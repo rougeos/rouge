@@ -39,24 +39,25 @@ const NOT_MOVED = {
   "packages/components/src/sidebar.tsx": { "px-0.75": 1, "ms-0.75": 1 },
   "packages/components/src/table.tsx": { "ps-[18px]": 1 },
   "packages/components/src/cellField.tsx": { "-mx-[5px]": 1 },
-  "apps/tasks/src/taskList.tsx": { "py-[3px]": 1 },
+  "../tools/tasks/src/taskList.tsx": { "py-[3px]": 1 },
   // Kit's own apps: after the library.
-  "apps/shell-controls/src/levelBar.tsx": { "ps-3.5": 1, "pe-4.5": 1 },
-  "apps/shell-menubar/src/nowPlayingPanel.tsx": { "pt-3.5": 1, "ps-3.5": 1 },
-  "apps/shell-menubar/src/overlayContent.tsx": { "ps-3.5": 1, "pe-4.5": 1 },
-  "apps/shell-notices/src/noticeCard.tsx": { "ps-[42px]": 2 },
-  "apps/tasks/src/markdown.tsx": { "ps-10": 1, "ps-15": 1, "ps-20": 1 },
-  "apps/tasks/src/reportSection.tsx": { "pt-px": 1 },
+  "../desktop/apps/shell-controls/src/levelBar.tsx": { "ps-3.5": 1, "pe-4.5": 1 },
+  "../desktop/apps/shell-menubar/src/nowPlayingPanel.tsx": { "pt-3.5": 1, "ps-3.5": 1 },
+  "../desktop/apps/shell-menubar/src/overlayContent.tsx": { "ps-3.5": 1, "pe-4.5": 1 },
+  "../desktop/apps/shell-notices/src/noticeCard.tsx": { "ps-[42px]": 2 },
+  "../tools/tasks/src/markdown.tsx": { "ps-10": 1, "ps-15": 1, "ps-20": 1 },
+  "../tools/tasks/src/reportSection.tsx": { "pt-px": 1 },
   // Off the set on purpose, and staying.
   // The window controls on the corner's diagonal; a title a point lower.
   "packages/components/src/windowFrame.tsx": { "ps-[13px]": 1, "pe-[13px]": 1, "pt-px": 1 },
   // A ruler a point wider than what it measures, so that places which fit exactly are counted.
-  "packages/components/src/fitCount.tsx": { "-me-px": 1 },
   // Places on a whole screen, and not spaces between things.
   "packages/lock-look/src/lockClock.tsx": { "py-[155px]": 1, "-my-[155px]": 1, "py-[116px]": 1, "-my-[116px]": 1 },
-  "apps/shell-launcher/src/launcherPlate.tsx": { "px-[72px]": 1, "py-[96px]": 1 },
+  "../desktop/apps/shell-launcher/src/launcherPlate.tsx": { "px-[72px]": 1, "py-[96px]": 1 },
   // 12 pt under the menu bar's 28, in a surface that is the whole screen.
-  "apps/shell-questions/src/questions.tsx": { "pt-10": 1 },
+  // Both: the corner under the menu bar where a notice stands.
+  "../desktop/apps/shell-questions/src/diskQuestion.tsx": { "pt-10": 1 },
+  "../desktop/apps/shell-questions/src/questions.tsx": { "pt-10": 1 },
   // The page of an error that no app caught, clear of the window controls.
   "packages/react/src/uncaught.ts": { "pt: 48": 1 },
 };
@@ -78,7 +79,7 @@ test("a space off the set is found, and one on it is not", () => {
 
 test("every padding, margin and gap is a step of the set or a name", () => {
   const found = {};
-  for (const path of [...files(join(kit, "packages")), ...files(join(kit, "apps"))]) {
+  for (const path of [...files(join(kit, "packages")), ...["apps", "../desktop/apps", "../tools/tasks", "../tools/website-shots"].flatMap((d) => files(join(kit, d)))]) {
     for (const written of offSet(readFileSync(path, "utf8"))) {
       const file = relative(kit, path);
       found[file] ??= {};

@@ -3,11 +3,11 @@
 # prints the packages: kit/docs/notices.md. Checked by kit/tests/ci/notices.py.
 #
 # [[notice]] fields
-#   name, license, used (where), keeper (the area that keeps the line: kit, os, mac, apps)
+#   name, license, used (where), keeper (the area that keeps the line: kit, os, mac, apps, branding)
 #   text       files of this repository that hold the license or notice text
 #   elsewhere  where the text lies, when it is not in this repository
 #   files      what the notice is for, when it is files of this repository
-#   decision   the decision that allows a license outside the set of kit/system/tests/spdx.py
+#   decision   the decision that allows a license outside the set of desktop/system/tests/spdx.py
 #   undecided  true: no decision allows it yet; the check says so and does not fail
 #   image      what the image does not carry yet, and the task for it
 #   ships      false: not in anything we ship (kept here because its text is in the repository)
@@ -17,19 +17,29 @@
 
 [[notice]]
 name = "Rouge's own code"
-license = "MIT"
-used = "everything we ship"
+license = "GPL-3.0-only"
+used = "everything we ship but the app framework"
 keeper = "kit"
 text = [
     "LICENSE",
+    "apps/LICENSE",
+    "hardware/apple/biometrics/LICENSE",
+    "hardware/apple/fwextract/LICENSE",
+    "hardware/apple/hil/LICENSE",
+    "hardware/apple/sep/LICENSE",
     "os/accounts/LICENSE",
     "os/picture-helper/LICENSE",
     "os/memory-guard/LICENSE",
+    "os/disk-views/LICENSE",
     "os/metadata-room/LICENSE",
+    "os/person-net/LICENSE",
     "os/services/answers/LICENSE",
     "os/services/apps/LICENSE",
     "os/services/audio-dsp/LICENSE",
+    "os/services/cable-write/LICENSE",
     "os/services/disks/LICENSE",
+    "os/services/bluetooth/LICENSE",
+    "os/services/environments/LICENSE",
     "os/services/example/LICENSE",
     "os/services/idle-guard/LICENSE",
     "os/services/leave/LICENSE",
@@ -41,19 +51,39 @@ text = [
     "os/services/secrets/LICENSE",
     "os/services/x11/LICENSE",
     "os/system-programs/LICENSE",
-    "os/video-translator/LICENSE",
-    "hardware/apple/biometrics/LICENSE",
-    "hardware/apple/fwextract/LICENSE",
-    "hardware/apple/hil/LICENSE",
-    "hardware/apple/sep/LICENSE",
+    "os/translate-32/LICENSE",
 ]
+decision = "D477"
+
+[[notice]]
+name = "The app framework"
+license = "MIT OR Apache-2.0"
+used = "the framework, on the image and in every app built on it"
+keeper = "kit"
+text = [
+    "kit/LICENSE",
+    "kit/LICENSE-MIT",
+    "kit/LICENSE-APACHE",
+]
+
+[[notice]]
+name = "The video translator, which players load into their own processes"
+license = "MIT OR Apache-2.0"
+used = "video decoding through VA-API"
+keeper = "os"
+text = [
+    "os/video-translator/LICENSE",
+    "os/video-translator/LICENSE-MIT",
+    "os/video-translator/LICENSE-APACHE",
+]
+decision = "D477"
 
 [[notice]]
 name = "Rouge's rule on programs from outside the system, its one file in the kernel"
 license = "MIT OR GPL-2.0-only"
 used = "every image"
 keeper = "os"
-text = ["os/system-programs/NOTICE", "os/system-programs/COPYING"]
+text = ["os/system-programs/NOTICE", "os/system-programs/COPYING", "os/system-programs/LICENSE-MIT"]
 files = ["os/system-programs/rule.bpf.c"]
 decision = "D438"
 
@@ -176,6 +206,13 @@ keeper = "kit"
 text = ["desktop/compositor/protocols/xdg-session-management-v1.xml"]
 
 [[notice]]
+name = "wayland-backend, as changed"
+license = "MIT"
+used = "inside the compositor"
+keeper = "kit"
+text = ["desktop/compositor/crates/wayland-backend/LICENSE.txt", "desktop/compositor/crates/wayland-backend/NOTICE"]
+
+[[notice]]
 name = "Code taken from Smithay's examples"
 license = "MIT"
 used = "inside the compositor"
@@ -290,6 +327,14 @@ text = ["os/files/bootc/patches/NOTICE"]
 elsewhere = "/usr/share/licenses/rouge/bootc on the image"
 
 [[notice]]
+name = "WirePlumber, with our patch"
+license = "MIT"
+used = "sound"
+keeper = "os"
+text = ["os/files/sound/patches/NOTICE"]
+elsewhere = "/usr/share/licenses/freedesktop-sdk/wireplumber on the image"
+
+[[notice]]
 name = "Flatpak, with our patches"
 license = "LGPL-2.1-or-later"
 used = "apps"
@@ -297,6 +342,51 @@ keeper = "os"
 text = ["os/patches/flatpak/NOTICE", "os/patches/flatpak/COPYING"]
 elsewhere = "/usr/share/licenses/rouge/flatpak on the image"
 decision = "D423"
+
+[[notice]]
+name = "xdg-desktop-portal, with our patch"
+license = "LGPL-2.1-or-later"
+used = "what apps in a sandbox may ask of the desktop"
+keeper = "os"
+text = ["os/patches/xdg-desktop-portal/NOTICE", "os/patches/xdg-desktop-portal/COPYING"]
+elsewhere = "/usr/share/licenses/rouge/xdg-desktop-portal on the image"
+decision = "D423"
+
+[[notice]]
+name = "Orca, with our patches"
+license = "LGPL-2.1-or-later"
+used = "the screen reader (test images only so far)"
+keeper = "os"
+text = ["os/patches/orca/NOTICE", "os/patches/orca/COPYING"]
+elsewhere = "/usr/share/licenses/rouge-screen-reader/orca on the image"
+decision = "D423"
+
+[[notice]]
+name = "dasbus, under the screen reader"
+license = "LGPL-2.1-or-later"
+used = "the screen reader (test images only so far)"
+keeper = "os"
+elsewhere = "/usr/share/licenses/rouge-screen-reader/dasbus on the image"
+decision = "D478"
+
+[[notice]]
+name = "systemd-boot, with our patch"
+license = "LGPL-2.1-or-later"
+used = "starting the computer"
+keeper = "os"
+text = ["os/patches/systemd/NOTICE"]
+elsewhere = "/usr/share/licenses/rouge/start-up-loader on the image"
+decision = "D423"
+
+[[notice]]
+name = "speech-dispatcher, with our patch"
+license = "LGPL-2.1-or-later AND GPL-2.0-or-later"
+used = "the test image: the screen reader's voice"
+keeper = "os"
+text = ["os/patches/speech-dispatcher/NOTICE", "os/patches/speech-dispatcher/COPYING", "os/patches/speech-dispatcher/COPYING.GPL-2"]
+elsewhere = "/usr/share/licenses/rouge-reader/speech-dispatcher on the image"
+decision = "D423"
+ships = false
 
 [[notice]]
 name = "Noto 3D, the emoji font, changed by us"
@@ -402,6 +492,15 @@ text = ["os/video-translator/NOTICE"]
 files = ["os/video-translator/src/border/kernel_abi.rs"]
 ships = false
 
+[[notice]]
+name = "Website and web preview tool"
+license = "GPL-3.0-only"
+used = "the public website and its local preview window"
+keeper = "branding"
+text = ["web/LICENSE"]
+decision = "D477"
+ships = false
+
 # Apps: the folders under apps/ ask for no npm package of their own. What their bundles hold is
 # the framework's: the lines above and the root lock below.
 
@@ -427,7 +526,7 @@ keeper = "kit"
 args = ["-p", "kit-node-host", "--no-default-features", "--features", "hunspell,overlay-surfaces,web"]
 
 [[packages]]
-lock = "kit/system/Cargo.lock"
+lock = "desktop/system/Cargo.lock"
 ships = true
 keeper = "kit"
 args = ["-p", "kit-system", "-p", "kit-artwork"]
@@ -454,6 +553,17 @@ ships = true
 keeper = "os"
 
 [[packages]]
+lock = "os/disk-views/Cargo.lock"
+ships = true
+keeper = "os"
+
+[[packages]]
+# Built into the portal and the shell's helper, whose locks hold what it needs; this one is its tests'.
+lock = "os/bus/Cargo.lock"
+ships = false
+keeper = "kit"
+
+[[packages]]
 lock = "os/layerkeep/Cargo.lock"
 ships = true
 keeper = "os"
@@ -465,6 +575,11 @@ keeper = "os"
 
 [[packages]]
 lock = "os/metadata-room/Cargo.lock"
+ships = true
+keeper = "os"
+
+[[packages]]
+lock = "os/person-net/Cargo.lock"
 ships = true
 keeper = "os"
 
@@ -494,12 +609,22 @@ ships = true
 keeper = "os"
 
 [[packages]]
+lock = "os/services/environments/Cargo.lock"
+ships = true
+keeper = "os"
+
+[[packages]]
 lock = "os/services/idle-guard/Cargo.lock"
 ships = true
 keeper = "os"
 
 [[packages]]
 lock = "os/services/leave/Cargo.lock"
+ships = true
+keeper = "os"
+
+[[packages]]
+lock = "os/services/bluetooth/Cargo.lock"
 ships = true
 keeper = "os"
 
@@ -530,6 +655,11 @@ keeper = "os"
 
 [[packages]]
 lock = "os/services/secrets/Cargo.lock"
+ships = true
+keeper = "os"
+
+[[packages]]
+lock = "os/translate-32/Cargo.lock"
 ships = true
 keeper = "os"
 
@@ -622,3 +752,8 @@ keeper = "kit"
 lock = "web/dev/preview-app/package-lock.json"
 ships = false
 keeper = "kit"
+
+[[packages]]
+lock = "os/who/Cargo.lock"
+ships = true
+keeper = "os"

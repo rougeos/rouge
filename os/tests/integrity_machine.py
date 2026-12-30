@@ -1,5 +1,7 @@
 """integrity_machine.py: the machine area and what is kept in it, and the ways a computer is left. Part
 of integrity.py, which lists its files."""
+import importlib.machinery
+import importlib.util
 import json
 import os
 import re
@@ -26,6 +28,8 @@ BT_PAIR = (
     "a() { busctl --timeout=3 get-property org.bluez /org/bluez/hci$1 org.bluez.Adapter1 Address | cut -d'\"' -f2; }; "
     "[ -n \"$(a 0)\" ] || { echo 'pair rc=no-bluetooth'; false; } && { "
     "d=dev_$(a 1 | tr : _); c=dev_$(a 2 | tr : _); "
+    # The service leaves the adapter not pairable (T2252); root pairs here.
+    "busctl set-property org.bluez /org/bluez/hci0 org.bluez.Adapter1 Pairable b true; "
     "for h in 1 2; do busctl set-property org.bluez /org/bluez/hci$h org.bluez.Adapter1 Alias s device-$h; "
     "busctl set-property org.bluez /org/bluez/hci$h org.bluez.Adapter1 Discoverable b true; done; "
     "systemd-run --quiet --collect --unit=rouge-test-btagent sh -c "
@@ -173,6 +177,93 @@ def t_bluetooth_sound():
     record("BT4", title, crit, all(checks.values()), "\n".join(ev))
 
 
+def t_bluetooth_questions():
+    """BS5: which questions of a pairing the virtual controllers can ask (task
+    T2252). The guest's part is in bluetooth-pair-guest.py."""
+    title = "Each question of a pairing can be asked between two virtual controllers"
+    crit = ("The first controller, with an agent as the service's (KeyboardDisplay), pairs with another that has an agent "
+            "of the test's: a number to compare, one to type on the device, one to type here and an old device's code each "
+            "come as that question and end paired; no, or no answer, pairs nothing")
+    with vm(overlay("BS5"), "BS5") as v:
+        v.login(300)
+        v.run("mkdir -p /run/bs5")
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "bluetooth-pair-guest.py"), "/run/bs5/guest.py")
+        _, up = v.run(BT_START, timeout=120)
+        _, out = v.run("python3 -I /run/bs5/guest.py 2>&1", timeout=1500)
+        v.poweroff()
+    try:
+        cases = json.loads(out.strip().splitlines()[-1])["cases"]
+    except (ValueError, IndexError, KeyError):
+        cases = {}
+    kinds = {"compare": "compare", "type-on-device": "shows-number", "type-here": "wants-number", "old-code": "wants-code"}
+    ok = all(cases.get(n, {}).get("end") == "paired"
+             and any(a[:2] == ["computer", k] for a in cases[n].get("asked", [])) for n, k in kinds.items())
+    ok = ok and all(cases.get(n, {}).get("end") not in ("paired", None)
+                    for n in ("refused", "compare-unanswered", "type-on-device-unanswered"))
+    record("BS5", title, crit, ok, f"{up}\n{out}")
+
+
+def t_bluetooth_service():
+    """BS1 to BS4, BS6 to BS13: rouge-bluetooth with the virtual controllers
+    (task T2252, os/docs/bluetooth-service.md). The guest's part is in
+    bluetooth-service-guest.py."""
+    titles = {
+        "BS1": ("The file and Watch say how the computer's Bluetooth is", "On with one adapter, the list to the person at the screen; "
+                "switched off is in the file when the call is answered"),
+        "BS2": ("Switched off stays off", "Over a restart of the service and of bluetoothd, and after another switches the adapter on; "
+                "the person switches it on again"),
+        "BS6": ("A pairing that nobody asked for is refused", "With no Add open a second virtual controller pairs with the computer, as "
+                "it is and made pairable by root: it fails and nothing is kept"),
+        "BS3": ("A pairing with a number to compare asks the person", "Nothing is paired before the answer; no pairs nothing and leaves the "
+                "row; yes pairs, trusted, and the device is in the list"),
+        "BS4": ("No, Cancel and no answer pair nothing", "After Cancel and after 30 s without an answer nothing is paired, and the "
+                "adapter is neither pairable nor searching"),
+        "BS7": ("A pairing is given up with its caller", "The caller goes away, the screen locks, another person comes, the computer sleeps, "
+                "each in the middle of a question: nothing paired, pairable or searching"),
+        "BS12": ("Nothing wakes by the clock with nobody watching", "With an adapter on and nothing under way the service gives up "
+                 "the processor at most 5 times in 10 s, and more with a Watch open"),
+        "BS11": ("Connect, Disconnect and Forget", "Each is so when it is answered; a forgotten device is in no list"),
+        "BS8": ("Only the person at the screen and root are served", "Somebody behind, a sandboxed app and a system service are refused and "
+                "change nothing"),
+        "BS13": ("A device is its pairer's to forget", "Another person is refused unless an administrator; paired anew, the old name does "
+                 "nothing; with the account gone it is nobody's"),
+        "BS9": ("The service and BlueZ may be killed and started again", "Switched off stays off; after each kill a pairing works, with "
+                "the service's agent"),
+        "BS10": ("No name and no address is written down", "After a pairing neither is in the state file or the service's log"),
+    }
+    with vm(overlay("BS1"), "BS1") as v:
+        v.login(300)
+        v.run("mkdir -p /run/bsg")
+        for f in ("bluetooth-pair-guest.py", "bluetooth-service-guest.py"):
+            push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), f), f"/run/bsg/{f}")
+        _, up = v.run(BT_START, timeout=120)
+        _, out = v.run("python3 -I /run/bsg/bluetooth-service-guest.py run 2>&1", timeout=900)
+        # The sleep in the middle of a question. A key on the serial console
+        # wakes the machine, as for SL1: its clock's alarm does not.
+        v.run("echo enabled > /sys/class/tty/ttyS0/power/wakeup 2>/dev/null; echo s2idle > /sys/power/mem_sleep; true")
+        v.run("systemd-run -q --unit=rouge-test-bs-sleep sh -c 'python3 -I /run/bsg/bluetooth-service-guest.py sleep > /run/bsg/sleep.out 2>&1'")
+        for _ in range(12):
+            time.sleep(5)
+            v.send("\n")
+        v.run("true", timeout=60)
+        _, slept = v.run("while systemctl is-active -q rouge-test-bs-sleep; do sleep 1; done; cat /run/bsg/sleep.out", timeout=200)
+        _, log = v.run("journalctl -b -u rouge-bluetooth -u bluetooth --no-pager -o short-monotonic | cut -c1-200 | tail -60")
+        v.poweroff()
+    try:
+        results = json.loads(out.strip().splitlines()[-1])
+    except (ValueError, IndexError):
+        results = {}
+    try:
+        woke = json.loads(slept.strip().splitlines()[-1])["BS7"]
+    except (ValueError, IndexError, KeyError):
+        woke = {"sleep: an answer from the guest": False}
+    results.setdefault("BS7", {}).update(woke)
+    ev = f"{up}\n{out}\n[the sleep]\n{slept}\n[the logs]\n{log}"
+    for tid, (title, crit) in titles.items():
+        checks = results.get(tid, {})
+        record(tid, title, crit, bool(checks) and all(checks.values()), ev if tid == "BS1" else "as BS1's evidence")
+
+
 def t_battery_history():
     """BH1: UPower's battery history, and its folder for the charge limit's
     choice, are in the machine area: they survive a restart and a kill, an
@@ -264,6 +355,34 @@ def t_machine_secret():
            crit, ok, f"results: {got}\n{out}")
 
 
+TRANSLATE_32 = {
+    "unit-file": "static", "unit-before": "inactive", "entry-before": "none", "kernel-alone": "ran32:7",
+    "off-before": "ended-by:SIGSYS", "start": "0",
+    "entry-on": "enabled,/usr/libexec/rouge-translate-32/rouge-translate-32", "on": "ran32:7",
+    "stop": "0", "entry-after": "none", "off-after": "ended-by:SIGSYS",
+    "product-start": "1", "product-entry": "none", "product-said": "yes"}
+
+
+def t_translate_32():
+    """G40: the translator for 32-bit programs is off until its one unit is
+    started, and off again when it is stopped (os/tests/translate-32-guest.py,
+    task T2408)."""
+    crit = ("Under a filter that ends whoever makes a 32-bit request, as a sandbox's does, a 32-bit program is ended "
+            "(SIGSYS) and /proc/sys/fs/binfmt_misc has no entry of ours; after `systemctl start rouge-translate-32` it "
+            "runs and ends as written; after stop it is ended again and the entry is gone. The unit cannot be enabled. "
+            "Without the test image's own file the start fails, says why, and registers nothing")
+    d = overlay("G40")
+    with vm(d, "G40") as v:
+        v.login(300)
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "translate-32-guest.py"), "/run/g40.py")
+        _, out = v.run("python3 -I -B /run/g40.py 2>&1", timeout=120)
+        v.poweroff()
+    got = dict(line.split(" ", 1) for line in out.replace("\r", "").splitlines() if line.split(" ", 1)[0] in TRANSLATE_32)
+    wrong = {k: got.get(k) for k, want in TRANSLATE_32.items() if got.get(k) != want}
+    record("G40", "32-bit programs go through the translator only while its one unit is started", crit, not wrong,
+           f"not as expected: {wrong}\n{out}" if wrong else out)
+
+
 def t_clock_stop():
     """CK1: the clock service ends at once although its name lookup gets no
     answer (os/tests/clock-stop-guest.sh, task T1193)."""
@@ -291,11 +410,56 @@ def t_idle_wakes():
         v.login(300)
         push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "idle-wakes-guest.sh"), "/run/iw1.sh")
         _, out = v.run("bash /run/iw1.sh 2>&1", timeout=300)
+        names = auth_actions()
+        push_file(v, AUTH_LINT, "/run/auth-actions-lint")
+        _, asked = v.run(
+            "python3 -I -B /run/auth-actions-lint check / 2>&1; echo \"lint $?\"; " + " ".join(
+                f"echo \"== {n}\"; pkaction --verbose --action-id {n} 2>&1; "
+                # A program of nobody's, in no session: allowed nothing.
+                f"setpriv --reuid=65534 --regid=65534 --clear-groups sh -c 'pkcheck --action-id {n} --process $$; "
+                "echo \"pkcheck $?\"' 2>&1;" for n, _ in names), timeout=120)
         v.poweroff()
     got = dict(re.findall(r"^result (\S+) (yes|no)", out, re.M))
     want = ["folders", "polkit", "NetworkManager", "udisks2", "fwupd"]
     record("IW1", "No service wakes to look for a folder that is not there", crit,
            all(got.get(w) == "yes" for w in want), f"results: {got}\n{out}")
+    record_auth_actions(names, asked.replace("\r", ""))
+
+
+AUTH_LINT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools", "auth-actions-lint")
+AUTH_LIST = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "files", "auth-actions", "auth-actions.list")
+
+
+def auth_actions():
+    """[(name, its description and message)] of the repository's list."""
+    loader = importlib.machinery.SourceFileLoader("auth_actions_lint", AUTH_LINT)
+    lint = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+    loader.exec_module(lint)
+    with open(AUTH_LIST) as f:
+        return [(name, lint.WORDS[word]) for name, _, word in lint.parse_list(f.read())]
+
+
+def record_auth_actions(names, out):
+    """AQ1, from IW1's machine: what polkit itself holds of the "is it really
+    you?" actions (T2530), and that it says no."""
+    shown = dict(re.findall(r"^== (\S+)\n(.*?)(?=^== |\Z)", out, re.M | re.S))
+    wrong = [] if re.search(r"^lint 0$", out, re.M) else ["the image's own files are refused"]
+    for name, (description, message) in names:
+        text = shown.get(name, "")
+        got = {k: v.strip() for k, v in re.findall(r"^  ([a-z_ ]+):(.*)$", text, re.M)}
+        # polkit may print a vendor and an icon that no one set, empty.
+        got = {k: v for k, v in got.items() if v or k not in ("vendor", "vendor_url", "icon")}
+        want = {"description": description, "message": message, "implicit any": "no",
+                "implicit inactive": "no", "implicit active": "auth_self"}
+        if got != want or not text.startswith(f"{name}:"):
+            wrong.append(f"{name}: pkaction shows {got}")
+        if not re.search(r"^pkcheck 1$", text, re.M):
+            wrong.append(f"{name}: a program of nobody's is not refused")
+    record("AQ1", "polkit holds the actions that ask whether it is you as written, and refuses them",
+           "pkaction shows each action of os/files/auth-actions/auth-actions.list with its words, no to anyone "
+           "outside the session at the screen, auth_self to that session, and no annotation; pkcheck for a program "
+           "of nobody's ends 1 (refused); the image's polkit files pass os/tools/auth-actions-lint",
+           bool(names) and not wrong, "; ".join(wrong) + "\n" + out)
 
 
 def t_keeper_hook():
@@ -423,9 +587,14 @@ def t_leave_service():
         "signout-later": "closed", "signin-again": "0", "signin-during": r"0 \d+ ms", "signout-finished": "2", "failed-stays": "failed", "failed-gone": "inactive", "gone": "0", "last-word": r"rouge-leave: uid \d+: SignOut", "big": "whole",
         "service-is": "active 0 .*",
         # Prepared first: the same answers, and what comes after "ready".
-        "prepare-others": others, "prepare-behind": no, "prepare-held": held,
+        # An administrator would be asked; this image's desktop cannot put the question.
+        "prepare-others": r"[01]\.\d asking; \d\.\d " + bob, "prepare-behind": no, "prepare-held": held,
         "ready-front": r"[01]\.\d ready; [0-4]\.\d closed", "ready-held": r"[01]\.\d ready; \d+\.\d " + firmware,
         "ready-second": r"[01]\.\d ready; \d+\.\d " + bob, "ready-alone": r"[01]\.\d ready; [89]\.\d closed, open b false",
+        # The sign-in screen's session: in front with both signed in, behind Ann's, and alone.
+        "greeter-others": r"[01]\.\d " + re.escape('AdministratorNeeded {"people":["ann","bob"],"more":0}'),
+        "greeter-beside": no, "greeter-beside-prepares": no, "greeter-beside-alone": no,
+        "greeter-signout": no, "greeter-hides": no, "greeter-behind": no, "greeter-alone": r'[01]\.\d Failed {"reason":"refused"}',
         "ready-restart": r'[01]\.\d ready; [0-2]\.\d begun; [4-7]\.\d Failed {"reason":"takenBack"}',
     }
     wrong = [f"{k}: {c.get(k)!r}, not {w}" for k, w in want.items() if not re.fullmatch(w, c.get(k) or "")]
@@ -443,7 +612,8 @@ def t_leave_service():
            "Ann is at the screen, Bob signed in behind her, each with a line that keeps the computer from stopping. "
            "rouge-leave answers NotAllowed to root, a system service, Bob (and while four "
            "connections of his that say nothing are open, to a fifth of his, and serves Ann), and to a sandboxed app of Ann's, by whichever sign. To Ann it says that a restart and a shutdown take an administrator, with Bob's name and nothing "
-           "of his line; a parameter does not go past that, and 7 s later both are signed in still. The same "
+           "of his line; a parameter does not go past that, and 7 s later both are signed in still. To a session like the sign-in "
+           "screen's it says both names while that is in front, to the program that leads it and to no other there, and NotAllowed behind Ann's and for a sign-out; with nobody signed in its restart is ordered. The same "
            "once Bob's desktop has crashed and only his service manager runs; once he is signed out nothing of his counts. It names a line of the "
            "system's. Once Bob has signed out, Ann's own line holds nothing: it says at once that a masked restart is refused, within 7 s that the "
            "login service took one back, within 5 s that the sign-out's unit failed (and six times more in a row, each one really started), and after 45 s that a "
@@ -475,7 +645,7 @@ def t_ending():
         v.send("\nbash /run/lv3.sh reboot\n")
         up = relogin(v, mark, timeout=600)
         after = f"no login after the restart\n{tail(v)}"
-        before = v.text()[mark:].replace("\r", "")
+        before = v.text(mark).replace("\r", "")
         if up:
             push_file(v, os.path.join(here, "ending-guest.sh"), "/run/lv3.sh")
             _, after = v.run("bash /run/lv3.sh after 2>&1", timeout=300)

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
@@ -71,7 +71,10 @@ test("a Files session serves the chooser without a browser or a saved window", {
   const db = await LiveDb.open(":memory:");
   const windows = new FilesWindows(db);
   const identified = byte => ({ kind: "identified", identity: Buffer.of(byte) });
-  const identify = async (_, names) => ({ directory: identified(1), entries: names.map(() => identified(2)) });
+  const identify = async (_, names) => ({
+    directory: identified(1),
+    entries: names.map(name => name === "what?.txt" || name === "con.txt" ? { kind: "missing" } : identified(2)),
+  });
   const { cache } = await startFiles(home, db, undefined, identify, undefined, undefined, adapter => {
     assert.equal(ops.length, 0);
     server = adapter;
@@ -110,6 +113,15 @@ test("a Files session serves the chooser without a browser or a saved window", {
   });
   const shown = root => send({ t: "windowshown", root, ms: 1, shown: "display" });
   const press = (root, id, early) => send({ t: "press", root, id, early });
+  const submit = (root, v) => send({ t: "submit", root, id: control("name"), v });
+  const rejectedName = async reason => {
+    await until(() => property(control("name"), "invalid"));
+    assert.equal(property(control("name"), "description"), reason);
+    const focus = ops.findLast(op => op[0] === "ff");
+    assert.equal(focus[1], control("name-control"));
+    send({ t: "focusedfirst", ask: focus[2], found: true });
+    assert.ok(enabled("save"));
+  };
   const checkSize = (root, size, minimum = size) => {
     const current = property(root, "window");
     assert.deepEqual(current.size, size);
@@ -132,11 +144,33 @@ test("a Files session serves the chooser without a browser or a saved window", {
   assert.equal(control("replace"), undefined);
   assert.deepEqual(pins, []);
   const field = control("name");
-  send({ t: "input", root: saveRoot, id: field, v: "bad/name", seq: 1 });
-  await until(() => !enabled("save"));
-  checkSize(saveRoot, [440, 197]);
-  send({ t: "input", root: saveRoot, id: field, v: "Card.pdf", seq: 2 });
-  await until(() => enabled("save"));
+  send({ t: "input", root: saveRoot, id: field, v: ".", seq: 1 });
+  submit(saveRoot, ".");
+  await rejectedName("Choose a name other than “.” or “..”.");
+  send({ t: "input", root: saveRoot, id: field, v: "bad/name", seq: 2 });
+  await until(() => !property(field, "invalid"));
+  assert.ok(enabled("save"));
+  press(saveRoot, saveID);
+  await rejectedName("A name can’t contain a slash (/).");
+  send({ t: "focus", root: saveRoot, id: field, on: true });
+  await until(() => control("name-error"));
+  const bubble = control("name-error");
+  assert.equal(property(bubble, "overlay").anchor, "file-dialog-name");
+  send({ t: "focus", root: saveRoot, id: field, on: false });
+  await until(() => removed(bubble));
+  assert.ok(property(field, "invalid"));
+  checkSize(saveRoot, [440, 175]);
+  const tooLong = "😀".repeat(64);
+  send({ t: "input", root: saveRoot, id: field, v: tooLong.slice(2), seq: 3 });
+  await until(() => !property(field, "invalid"));
+  send({ t: "input", root: saveRoot, id: field, v: tooLong, seq: 4 });
+  submit(saveRoot, tooLong);
+  await rejectedName("Choose a shorter name.");
+  assert.deepEqual(pins, []);
+  assert.equal(control("replace"), undefined);
+  checkSize(saveRoot, [440, 175]);
+  send({ t: "input", root: saveRoot, id: field, v: "Card.pdf", seq: 5 });
+  await until(() => !property(field, "invalid"));
   checkSize(saveRoot, [440, 175]);
   assert.equal(control("name"), field);
   const open = server.choose({ ...base, id: "two", kind: "open", picks: "files", allowsSeveral: true }, turn);
@@ -297,12 +331,136 @@ test("a Files session serves the chooser without a browser or a saved window", {
     filters: [{ name: "Text", kinds: [], patterns: ["*.txt"] }] }, turn);
   await until(() => roots().length === 6 && control("filter") && !property(roots()[5][1], "window").loading);
   const sixth = roots()[5][1];
+  shown(sixth);
+  submit(sixth, "");
+  await rejectedName("Enter a name.");
   checkSize(sixth, [440, 211]);
   send({ t: "input", root: sixth, id: control("name"), v: "Documents", seq: 1 });
-  await until(() => text("Choose a name that isn’t already in use."));
-  checkSize(sixth, [440, 233]);
+  await until(() => !property(control("name"), "invalid"));
+  const previousRow = row("Documents");
+  press(sixth, control("browse"));
+  await until(() => row("Documents") !== previousRow);
+  submit(sixth, "Documents");
+  await rejectedName("Choose a name that isn’t already in use.");
+  checkSize(sixth, [980, 600], [680, 360]);
+  send({ t: "row", root: sixth, id: row("Documents")[1], key: "Documents", action: 0 });
+  await until(() => row("Documents")[4].some(item => item.key === "Documents" && item.isSelected));
+  press(sixth, control("save"));
+  await until(() => enabled("toolbar-back") && enabled("save") && !property(control("name"), "invalid"));
+  assert.equal(pins.length, 3);
+  const opened = row("Documents");
+  press(sixth, control("toolbar-back"));
+  await until(() => row("Documents") !== opened && enabled("save"));
+  assert.ok(!property(control("name"), "invalid"));
   press(sixth, control("cancel"));
   assert.deepEqual(await filtered, { kind: "canceled" });
+
+  const checking = Promise.withResolvers();
+  const failed = server.choose({ ...base, id: "seven", kind: "save", name: "note.txt" },
+    { ...turn, pinChoice: () => checking.promise });
+  await until(() => roots().length === 7 && enabled("save"));
+  const seventh = roots()[6][1];
+  shown(seventh);
+  const previousReplace = control("replace-confirm");
+  press(seventh, control("save"));
+  await until(() => control("replace-confirm") !== previousReplace);
+  press(seventh, control("replace-confirm"));
+  await until(() => text("Checking…") && !enabled("save"));
+  checking.resolve({ kind: "noAnswer" });
+  await until(() => text("The disk didn’t respond. Try again.") && enabled("save"));
+  send({ t: "focus", root: seventh, id: control("name"), on: true });
+  send({ t: "focus", root: seventh, id: control("name"), on: false });
+  await new Promise(setImmediate);
+  assert.ok(!property(control("name"), "invalid"));
+  const notice = ops.findLast(op => op[0] === "c" && op[3].role === "alert")[1];
+  assert.equal(property(notice, "text"), "The disk didn’t respond. Try again.");
+  assert.equal(removed(notice), false);
+  checkSize(seventh, [440, 197]);
+  press(seventh, control("cancel"));
+  assert.deepEqual(await failed, { kind: "canceled" });
+
+  // Only the disk rejects these spellings. Keep the draft but retire the
+  // field error on edit and on leaving the folder, even on a cached Back.
+  const draft = () => {
+    const field = control("name");
+    return ops.findLast(op => op[0] === "v" && op[1] === field)?.[2];
+  };
+  const refuse = t.mock.fn(async () => ({ kind: "nameRefused", items: [0] }));
+  const refused = server.choose({ ...base, id: "name", kind: "save", name: "what?.txt" }, { ...turn, pinChoice: refuse });
+  await until(() => roots().length === 8 && enabled("save"));
+  const eighth = roots().at(-1)[1];
+  shown(eighth);
+  submit(eighth, "what?.txt");
+  await rejectedName("Choose a name Windows can use on this disk.");
+  checkSize(eighth, [440, 175]);
+  assert.equal(draft(), "what?.txt");
+  send({ t: "input", root: eighth, id: control("name"), v: "con.txt", seq: 1 });
+  await until(() => !property(control("name"), "invalid"));
+  const homeRow = row("Documents");
+  press(eighth, control("browse"));
+  await until(() => row("Documents") !== homeRow);
+  press(eighth, control("save"));
+  await rejectedName("Choose a name Windows can use on this disk.");
+  assert.deepEqual(refuse.mock.calls.map(call => call.arguments[0].items[0].name.toString()), ["what?.txt", "con.txt"]);
+  checkSize(eighth, [980, 600], [680, 360]);
+  send({ t: "row", root: eighth, id: row("Documents")[1], key: "Documents", action: 0 });
+  await until(() => row("Documents")[4].some(item => item.key === "Documents" && item.isSelected));
+  press(eighth, control("save"));
+  await until(() => enabled("toolbar-back") && enabled("save") && !property(control("name"), "invalid"));
+  const beforeReturn = row("Documents");
+  press(eighth, control("toolbar-back"));
+  await until(() => row("Documents") !== beforeReturn && enabled("save"));
+  assert.equal(draft(), "con.txt");
+  assert.ok(!property(control("name"), "invalid"));
+  press(eighth, control("cancel"));
+  assert.deepEqual(await refused, { kind: "canceled" });
+  assert.equal(refuse.mock.callCount(), 2);
+
+  for (const layout of ["simple", "browse"]) {
+    const count = roots().length;
+    const pinChoice = t.mock.fn(async () => ({ kind: "pinned", choice }));
+    pinChoice.mock.mockImplementationOnce(async () => ({ kind: "noRoom", items: [0] }));
+    pinChoice.mock.mockImplementationOnce(async () => ({ kind: "roomUnknown", items: [0] }), 1);
+    const retry = server.choose({ ...base, id: layout, kind: "save", name: "note.txt" }, { ...turn, pinChoice });
+    await until(() => roots().length > count && enabled("save"));
+    const root = roots().at(-1)[1];
+    shown(root);
+    if (layout === "browse") {
+      const previous = row("note.txt");
+      press(root, control("browse"));
+      await until(() => row("note.txt") !== previous);
+      send({ t: "row", root, id: row("note.txt")[1], key: "note.txt", action: 0 });
+      await until(() => row("note.txt")[4].some(item => item.key === "note.txt" && item.isSelected));
+    }
+    const replaceOnce = async attempts => {
+      const previous = control("replace-confirm");
+      press(root, control("save"));
+      await until(() => control("replace-confirm") !== previous);
+      assert.equal(pinChoice.mock.callCount(), attempts);
+      press(root, control("replace-confirm"));
+    };
+    const alert = () => ops.findLast(op => op[0] === "c" && op[3].role === "alert")[1];
+    for (const [attempts, message] of ["Not enough space. Try another disk.", "Can’t check free space. Try again."].entries()) {
+      await replaceOnce(attempts);
+      await until(() => property(alert(), "text") === message && enabled("save"));
+      send({ t: "focuswithin", root, id: control("name-control"), on: true });
+      send({ t: "focus", root, id: control("name"), on: true });
+      send({ t: "focus", root, id: control("name"), on: false });
+      await new Promise(setImmediate);
+      assert.equal(removed(alert()), false);
+      assert.equal(property(alert(), "text"), message);
+      assert.ok(!property(control("name"), "invalid"));
+      assert.equal(draft(), "note.txt");
+      assert.equal(await readFile(join(home, "note.txt"), "utf8"), "note");
+      assert.deepEqual(server.active(), [{ id: layout, isWaitingForPerson: true }]);
+      if (layout === "simple") {
+        checkSize(root, [440, 197]);
+      }
+    }
+    await replaceOnce(2);
+    assert.deepEqual(await retry, { kind: "chosen", choice, filter: undefined });
+    assert.equal(pinChoice.mock.callCount(), 3);
+  }
   send({ t: "closing", reason: "quit" });
   assert.equal(stopped, true);
 });

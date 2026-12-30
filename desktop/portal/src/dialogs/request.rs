@@ -100,7 +100,7 @@ impl Request {
                 details.insert("several", allows_several.into());
             }
             Kind::Save => {
-                if let Some(name) = options.current_name.filter(|name| is_name(name.as_bytes())) {
+                if let Some(name) = options.current_name.map(|name| cleaned(&name)).filter(|name| is_name(name.as_bytes())) {
                     details.insert("name", name.into());
                 }
                 if let Some(file) = options.current_file.and_then(path) {
@@ -299,6 +299,14 @@ pub mod tests {
         for (sent, is_kept) in [("Report.pdf", true), ("a/b", false), ("..", false), ("", false), (&"n".repeat(255), true), (&"n".repeat(256), false)] {
             let request = Request::read(Kind::Save, &call(HashMap::from([("current_name", Value::from(sent))]))).expect("a request");
             assert_eq!(text(&request, "name").is_some(), is_kept, "{sent}");
+        }
+    }
+
+    #[test]
+    fn a_suggested_name_reads_as_it_is_saved() {
+        for (sent, kept) in [("Bill\u{202e}fdp.sh", Some("Billfdp.sh")), ("Two\nlines.txt ", Some("Two lines.txt")), ("\u{2066}..", None), ("تقرير.pdf", Some("تقرير.pdf"))] {
+            let request = Request::read(Kind::Save, &call(HashMap::from([("current_name", Value::from(sent))]))).expect("a request");
+            assert_eq!(text(&request, "name").as_deref(), kept, "{sent:?}");
         }
     }
 

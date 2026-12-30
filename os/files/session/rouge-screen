@@ -10,6 +10,8 @@
 #                           OnFailure=); no user's name begins with "-"
 #   rouge-screen --waiting  status 0 while this start still owes a screen:
 #                           not good yet (rouge-update boot check)
+#   rouge-screen --word     25 s after the start (rouge-screen-word.timer): a
+#                           start that still owes a screen says so (T2452)
 # The greeter comes forward, or on a new computer the first start's setup
 # (task T1757); where none is wanted, or it does not come, the text login of
 # terminal 1. Or, where the text login is not kept (the one switch,
@@ -40,7 +42,43 @@ of_name() { case " $name " in *" $1 "*) ;; *) return 1 ;; esac; }
 
 # A screen, or a person, has been seen in this start: nothing later makes it a
 # failed one. A repair of a folder at sign-in, however long, comes after this.
-shown() { : >/run/rouge-screen.shown; }
+# The word of a slow start goes with it, so that terminal 1 holds nothing.
+shown() {
+  : >/run/rouge-screen.shown
+  [ ! -e /run/rouge-screen.word ] || to_tty1 '\033[2J\033[H'
+}
+
+# Through a program of its own: a redirection here could make terminal 1 this
+# script's controlling terminal, which its end would then hang up. Every call to
+# the console has an end: the next attempt waits behind it.
+console() { timeout -k 1 2 "$@"; }
+to_tty1() { printf '%b' "$1" | console tee /dev/tty1 >/dev/null; }
+
+# The word of a slow start, in the middle of terminal 1, by the kernel's own
+# console: writing it ends the start-up picture. While a compositor holds the
+# terminal it waits unseen. The kernel's letters are 8 by 16 dots on any screen,
+# so the image's large ones are loaded, which it takes only once the console has
+# the screen and nobody holds the terminal.
+word="This computer is still starting. It can take a few minutes."
+say_starting() {
+  # A terminal that did not take it shows nothing: the rest is left.
+  put_word || return 0
+  for _ in 1 2 3 4 5; do
+    ! console setfont -C /dev/tty1 latarcyrheb-sun32 2>/dev/null || break
+    sleep 0.2
+  done
+  # Again: other letters, other rows and columns.
+  put_word
+  # A screen that came meanwhile.
+  [ ! -e /run/rouge-screen.shown ] || to_tty1 '\033[2J\033[H'
+}
+put_word() {
+  size=$(console stty -F /dev/tty1 size 2>/dev/null) || size='25 80'
+  column=$(((${size#* } - ${#word}) / 2 + 1))
+  [ "$column" -gt 0 ] || column=1
+  # A line that follows, such as that of a start being counted, goes below.
+  to_tty1 "\033[2J\033[$((${size% *} / 2));${column}H$word\n\n"
+}
 
 # The same where it is in front now: the -failed run has nothing left to do.
 in_sight() {
@@ -57,6 +95,69 @@ waiting() {
 if [ "${1:-}" = --waiting ]; then
   waiting
   exit
+fi
+# Whether a screen may come to the front (task T1980). Sessions behind, each on
+# its own terminal, are no reason against it. It may, unless a person's session
+# holds the terminal in front (NAME's own counts too, unless the account service
+# says NAME is being signed out), or what is in front is a login session of
+# somebody other than NAME; and not over another screen of ours that is there
+# already with sessions behind it. 1: somebody is there. 2: it could not be
+# asked.
+may_come_forward() {
+  front_free
+  answer=$?
+  # A known answer ends a time without one (no_answer).
+  [ "$answer" = 2 ] || rm -f /run/rouge-screen.no-answer
+  return "$answer"
+}
+
+# Its question. Sets held to the terminal in front where a session's unit holds it.
+front_free() {
+  held=
+  # Every state in which a unit still holds its terminal: "activating" is also
+  # the wait for its own restart after a crash, "deactivating" lasts until it
+  # is gone.
+  units=$(systemctl list-units --state=active,activating,reloading,refreshing,deactivating,maintenance \
+    --no-legend --plain 'rouge-session@*.service') || return 2
+  read -r front </sys/class/tty/tty0/active || return 2
+  others=
+  while read -r unit _; do
+    [ -n "$unit" ] || continue
+    user=${unit#rouge-session@}
+    user=${user%.service}
+    if of_name "$user" && [ -e "/run/rouge-session/$user.leaving" ]; then
+      continue
+    fi
+    # The terminal the account service gave it; 8 for a start by hand.
+    own=8
+    { read -r line <"/run/rouge-session/$user.tty"; } 2>/dev/null && own=${line#XDG_VTNR=}
+    [ "tty$own" != "$front" ] || { held=$front; return 1; }
+    others=1
+  done <<END
+$units
+END
+  s=$(loginctl show-seat seat0 -p ActiveSession --value) || return 2
+  [ -n "$s" ] || return 0
+  class=$(loginctl show-session "$s" -p Class --value) || return 2
+  who=$(loginctl show-session "$s" -p Name --value) || return 2
+  [ -n "$class" ] && [ -n "$who" ] || return 2
+  # user, and user-early (root at a text login).
+  case "$class" in
+    user*) of_name "$who" ;;
+    greeter) [ -z "$others" ] || ! systemctl -q is-active "$screen" ;;
+    *) return 1 ;;
+  esac
+}
+
+# Without the lock, which a run that waits for a screen holds; nothing is
+# started, switched or counted. Not where somebody is there.
+if [ "${1:-}" = --word ]; then
+  waiting || exit 0
+  may_come_forward
+  [ $? != 1 ] || exit 0
+  : >/run/rouge-screen.word
+  say_starting
+  exit 0
 fi
 case "${1:-}" in --late) late=1 ;; --ended) ended=1 ;; *) name=${1:-} ;; esac
 # The marks are taken before anything is looked at: a session that ends from
@@ -79,71 +180,25 @@ flock -w 60 9 || exit 1
 case "$name" in '' | -failed) ;; *) shown ;; esac
 [ "$(systemctl is-system-running 2>/dev/null)" != stopping ] || exit 0
 
-# Whether a screen may come to the front (task T1980). Sessions behind, each on
-# its own terminal, are no reason against it. It may, unless a person's session
-# holds the terminal in front (NAME's own counts too, unless the account service
-# says NAME is being signed out), or what is in front is a login session of
-# somebody other than NAME; and not over another screen of ours that is there
-# already with sessions behind it. 1: somebody is there. 2: it could not be
-# asked.
-may_come_forward() {
-  front_free
-  answer=$?
-  # A known answer ends a time without one (no_answer).
-  [ "$answer" = 2 ] || rm -f /run/rouge-screen.no-answer
-  return "$answer"
-}
-
-# Its question. Sets held where a session's unit holds the terminal in front.
-front_free() {
-  held=
-  # Every state in which a unit still holds its terminal: "activating" is also
-  # the wait for its own restart after a crash, "deactivating" lasts until it
-  # is gone.
-  units=$(systemctl list-units --state=active,activating,reloading,refreshing,deactivating,maintenance \
-    --no-legend --plain 'rouge-session@*.service') || return 2
-  read -r front </sys/class/tty/tty0/active || return 2
-  others=
-  while read -r unit _; do
-    [ -n "$unit" ] || continue
-    user=${unit#rouge-session@}
-    user=${user%.service}
-    if of_name "$user" && [ -e "/run/rouge-session/$user.leaving" ]; then
-      continue
-    fi
-    # The terminal the account service gave it; 8 for a start by hand.
-    vt=8
-    { read -r line <"/run/rouge-session/$user.tty"; } 2>/dev/null && vt=${line#XDG_VTNR=}
-    [ "tty$vt" != "$front" ] || { held=1; return 1; }
-    others=1
-  done <<END
-$units
-END
-  s=$(loginctl show-seat seat0 -p ActiveSession --value) || return 2
-  [ -n "$s" ] || return 0
-  class=$(loginctl show-session "$s" -p Class --value) || return 2
-  who=$(loginctl show-session "$s" -p Name --value) || return 2
-  [ -n "$class" ] && [ -n "$who" ] || return 2
-  # user, and user-early (root at a text login).
-  case "$class" in
-    user*) of_name "$who" ;;
-    greeter) [ -z "$others" ] || ! systemctl -q is-active "$screen" ;;
-    *) return 1 ;;
-  esac
-}
-
 # A sign-in screen left behind a person's session in front is stopped; not
-# while a sign-in is under way, which has it behind for a moment.
+# while a sign-in or a change between people is under way, which have it behind
+# for a moment (the account service's notes: os/accounts/src/greet.rs).
 stop_left_behind() {
   [ -n "$held" ] || return 0
   case "$(systemctl show -P ActiveState $greeter)" in active | activating) ;; *) return 0 ;; esac
-  for t in /run/rouge/accounts/try-*; do [ ! -e "$t" ] || return 0; done
-  systemctl stop $greeter
+  for t in /run/rouge/accounts/try-* /run/rouge/accounts/changing; do [ ! -e "$t" ] || return 0; done
+  # Read anew, and after the notes: one that has ended since the first look has
+  # brought the sign-in screen to the front.
+  { read -r front </sys/class/tty/tty0/active && [ "$front" = "$held" ]; } || return 0
+  systemctl stop $greeter || exit 1
+  # One that came forward while it was being stopped is gone with it: the unit
+  # runs the rules again, which bring it back.
+  { read -r front </sys/class/tty/tty0/active && [ "$front" = "$held" ]; } || exit 1
 }
 
 # Whether terminal $1 is in front, waited for 2 s at most.
 in_front() {
-  n=0
+  n=0 at=
   while read -r at </sys/class/tty/tty0/active && [ "$at" != "tty$1" ] && [ "$n" -lt 20 ]; do
     n=$((n + 1))
     sleep 0.1
@@ -297,6 +352,9 @@ bring() {
     # Also without a display: this start's question is answered, and one that
     # is plugged in later does not make it a failed one.
     waiting || { shown; return 0; }
+    # The attempt's compositor has left the terminal: the word, if it is due, is
+    # on the screen now, and gets its large letters.
+    [ ! -e /run/rouge-screen.word ] || say_starting
     [ "$(cards)" != "$before" ] || attempts=$((attempts + 1))
     [ "$attempts" -lt 3 ] || [ "$(awake)" -lt 120 ] || cannot_start
   done
@@ -342,14 +400,14 @@ if [ "$name" = -failed ]; then
   fall_back
 fi
 
-# In the TEST image (the file, from test/session.bst) the sign-in screen comes
-# only where it is asked for, by the credential rouge.test.greeter
-# (os/docs/dev-image.md), until it can take a password. From the firmware it is
-# in @system, from a file on the ESP in @encrypted; only its presence is read.
+# In the TEST image (the file, from test/session.bst) the credential
+# rouge.test.text-login asks for the text login in the sign-in screen's place
+# (os/docs/dev-image.md). From the firmware it is in @system, from a file on
+# the ESP in @encrypted; only its presence is read.
 # The TEST image's 51-rouge-test-screen.conf asks the same.
-if [ -e /usr/libexec/rouge/session/greeter-only-when-asked ] &&
-   [ ! -e /run/credentials/@system/rouge.test.greeter ] &&
-   [ ! -e /run/credentials/@encrypted/rouge.test.greeter ]; then
+if [ -e /usr/libexec/rouge/session/text-login-when-asked ] &&
+   { [ -e /run/credentials/@system/rouge.test.text-login ] ||
+     [ -e /run/credentials/@encrypted/rouge.test.text-login ]; }; then
   [ -z "$name" ] || ask_to_come_forward
   text_login
   shown

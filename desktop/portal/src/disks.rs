@@ -574,8 +574,7 @@ impl Keeper {
         }
         let report = self.holds.report(self.snapshot.written);
         if let Some(file) = self.report.as_ref().filter(|_| report != self.reported) {
-            let new = file.with_extension("new");
-            match std::fs::write(&new, &report).and_then(|()| std::fs::rename(&new, file)) {
+            match rouge_portal::files::replace(file, &report) {
                 Ok(()) => self.reported = report,
                 Err(error) => say(format_args!("the desktop cannot be told for whom a drive is held: {error}")),
             }
@@ -728,8 +727,8 @@ mod tests {
         }
         let first = "/run/media/ann/3f9a1c2b-41-p1-417";
         let one = |name: &str, folder: &str| (name.to_owned(), vec![folder.to_owned()]);
-        // The base's two newer examples of a closing, once its file has them.
-        for newer in ["state-closing-asking", "state-closing-writing"] {
+        // The base's newer examples of a closing, once its file has them.
+        for newer in ["state-closing-asking", "state-closing-writing", "state-shared-closing"] {
             let is_there = examples.contains(&format!("\"{newer}\""));
             assert_eq!(seen.contains(&one(newer, first)), is_there, "{newer}");
             seen.retain(|(name, _)| name != newer);
@@ -1250,6 +1249,23 @@ mod tests {
         stand.take(Event::Ran);
         assert_eq!(stand.handles(), 0);
         process.wait().expect("ended");
+    }
+
+    /// Another program put a pipe where Flatpak writes: nothing waits for it, and the app that runs is known.
+    #[test]
+    fn a_pipe_among_flatpaks_files_is_not_waited_for() {
+        let stand = Stand::new("pipe");
+        let instances = stand.root.join("instances");
+        for (name, file) in [("1", "info"), ("2", "pid")] {
+            fs::create_dir_all(instances.join(name)).expect("a folder");
+            fs::write(instances.join(name).join("info"), format!("[Application]\nname={OTHER}\n")).expect("its file");
+            let pipe = instances.join(name).join(file);
+            let _ = fs::remove_file(&pipe);
+            rustix::fs::mknodat(rustix::fs::CWD, &pipe, rustix::fs::FileType::Fifo, rustix::fs::Mode::RUSR | rustix::fs::Mode::WUSR, 0).expect("a pipe");
+        }
+        stand.starts(APP);
+        let apps = running(&Places { slice: stand.root.join("slice"), instances }).expect("a slice");
+        assert_eq!(apps.keys().collect::<Vec<_>>(), [APP]);
     }
 
     async fn heard(events: &mut mpsc::Receiver<Event>) -> bool {

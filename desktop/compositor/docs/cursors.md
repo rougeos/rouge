@@ -33,9 +33,10 @@ pointer.
 
 ## Names and the set
 
-The 17 cursors of the set, by their names, which are also the CSS names that ask for them:
+The 23 cursors of the set, by their names, which are also the CSS names that ask for them:
 `default`, `context-menu`, `help`, `pointer`, `progress`, `wait`, `crosshair`, `text`, `alias`,
-`copy`, `not-allowed`, `grab`, `grabbing`, `ew-resize`, `ns-resize`, `nesw-resize`, `nwse-resize`.
+`copy`, `not-allowed`, `grab`, `grabbing`, `ew-resize`, `ns-resize`, `nesw-resize`, `nwse-resize`,
+`cell`, `vertical-text`, `move`, `zoom-in`, `zoom-out`, `dnd-ask`.
 
 Near names that share one of ours:
 
@@ -46,17 +47,11 @@ Near names that share one of ours:
 | `ne-resize`, `sw-resize` | `nesw-resize` |
 | `nw-resize`, `se-resize` | `nwse-resize` |
 | `no-drop` | `not-allowed` |
+| `all-scroll`, `all-resize` | `move` |
 
-The gaps in the set show the arrow. Each one is a drawing to make (T160):
-
-| Asked | Shown until drawn |
-|---|---|
-| `cell` | `default` |
-| `vertical-text` | `default` |
-| `move` | `default` |
-| `all-scroll` | `default` |
-| `zoom-in`, `zoom-out` | `default` |
-| `dnd-ask`, `all-resize` (cursor-shape version 2) | `default` |
+Every CSS name, and the two that cursor-shape version 2 adds (`dnd-ask`, `all-resize`), has one of
+ours. The arrow is shown for `default` and for a name we do not know. `move` is what a client asks
+for; a move of our own, by a window's title bar, keeps the arrow (above).
 
 ## Pictures from our theme
 

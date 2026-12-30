@@ -2,7 +2,7 @@
 name = "rouge-accounts"
 version = "0.1.0"
 edition = "2021"
-license = "MIT"
+license = "GPL-3.0-only"
 description = "Rouge's account service (spec 26)"
 publish = false
 
@@ -28,3 +28,7 @@ strip = false
 # A panic anywhere ends the process, so systemd restarts it whole (no thread
 # left dead, such as the userdb listener, while the rest runs on).
 panic = "abort"
+
+# Unoptimised, it leaves a copy of what it searches on the stack; the shipped build is optimised.
+[profile.test.package.memchr]
+opt-level = 3

@@ -17,7 +17,12 @@ A new step is a file of its own in `test/steps/`, with its time in it; the head 
 
 `--only STEP,...` runs some steps; `--shard K/N` runs the K-th of N parts of the (renderer, step)
 pairs, shared out by each step's measured time (`STEP_SECONDS` in the script, or `SECONDS` in a
-step's file; every pair is in exactly one part). Each step prints its time, with its fixed sleeps, its polling pauses and the
+step's file; every pair is in exactly one part). `--slices S` runs the part in S slices at once, each a
+process of its own with its own folder, compositors and sockets (T1394): a step waits far more than it
+works, and four slices kept a runner's four processors 15 to 45 % busy. The steps in `QUIET`, which hold one
+time of a frame against another or look in the middle of a short fade, run by themselves after the slices, for company makes them red. So a step that
+judges a small difference of times goes into `QUIET`. A slice that ends before its end is red as a whole
+(`FAIL slice 3/8.2 ended early, in gles stuck`), whatever it had passed until then. Each step prints its time, with its fixed sleeps, its polling pauses and the
 pictures it decoded, and the check ends with the steps sorted by time and the steps a failure came
 from. A traceback that Python prints without raising (from a finalizer or a thread) is printed
 whole and fails the step it came in, so a real one cannot pass unseen beside every check passing
@@ -141,6 +146,31 @@ corner resizes from them; `close ID` sends the polite close. The control socket'
 `test_key` with `state` and `close` are test input only. A modifier move of a maximized window
 un-maximizes and moves it (`windows` reports `maximized`).
 
+And apps that are paused as memory runs out (T1485, `test/steps/paused.py`). An app is really stopped, and a
+stand-in for the base's guard tells the compositor of it. The messages that the app was sent are counted once it
+goes on.
+
+- What waits while it is stopped: movements, keys, scrolls, scales, a close, the lock, a button that is down, its
+  open menu, what it copied, a ping it owes, its wish to keep the screen on.
+- The guard's line: no socket at the start, one that ends, one that says what is not known.
+- The question of the shell's program: what it is told, also behind the lock; which presses count and which do not;
+  a refusal of the guard's; what is dimmed; and its program ended while it stands.
+- Its program when it does not draw the question: ended after a press, the next one asked with a later number and
+  given longer as it starts, and nobody waited for behind the lock. The time between two looks is 0.15 s here
+  (`ROUGE_COMPOSITOR_TEST_MEMORY_LOOK_MS`), 5 s otherwise.
+- An app that stands still with no word of the guard's is cut off, and its window goes in the same turn.
+
+And no app takes the desktop from the others (T109; README, "What an app may have"). Each is tried with a
+program that does it without end, whose requests are written by hand, as no library of a real app would send them.
+
+- `test/steps/turns.py`: 1, 4 and 40 programs that write without a pause. A key is taken, another app is answered,
+  and beside 1 and 4 it draws on as before; each program has its turn. And a log that nobody takes: nothing waits
+  for it, and what is missing is said.
+- `test/steps/shares.py`: as many surfaces, windows, objects, commits that wait and pictures as there may be, which
+  goes on, and without end, which ends that app alone, tells it why, and leaves nothing of it. The compositor's own
+  memory is read at its highest. The limit for pictures is 64 MB here (`ROUGE_COMPOSITOR_TEST_PICTURES_MB`), and the
+  mark for all apps together 2 MB (`ROUGE_COMPOSITOR_TEST_HEAVY_MB`), which it is past from the start.
+
 Then the painter (task T120, stage 2 (i)), with the test painter (`examples/test-painter.rs`, a
 shell process that hands over plain colored pieces made in code and can be told to misbehave),
 each check naming its point: an ordinary client is not offered the painter's global; a hello with
@@ -216,7 +246,7 @@ content (24 points and no further) and the frame's four corners rounded; the ina
 the focus is elsewhere, the inactive shadow reaching 12 points, and the active ones again; a drag on the bar moves the window and the app sees no
 press; a drag just outside the right edge, and on the bar's top edge, resize; a double press on
 the bar zooms with the bar inside the output and the frame square with no shadow, and a second one gives back the place and the size;
-the zoom button zooms and back; the minimize button is drawn disabled and a press on it shows
+the zoom button zooms and back; with no dock the minimize button is drawn disabled and a press on it shows
 nothing and does nothing; a held button shows its
 pressed piece and a release outside it does nothing; the close button sends close; a window whose
 app does not answer is moved and zoomed by its frame, and its close is only logged; the painter
@@ -228,8 +258,15 @@ last, by either protocol, also while it was hidden or maximized meanwhile; and t
 server-framed windows, with the same bounds and judged the same way.
 What the bar is behind them has a step of its own (T828, `bar_grounds`), over plain colors: our
 windows' fill over the blur, light, dark and tinted, with neither the window's content nor its
-shadow in it; the opaque color with the blur off, failing and past its caps, where 32 apps' own
-materials keep theirs; what is under the window showing through; the corners; and no blur at rest.
+shadow in it; the opaque color with the blur off, and the wallpaper's even color under the fill
+when the blur fails and past its caps, where 32 apps' own materials keep theirs; what is under the window showing through; the corners; and no blur at rest.
+Whether that bar is dark for an app that says nothing has one too (T1534, `bar_tone`), by pictures and by the
+`windows` report's `top`: a light and a dark app, each known after one read of its first rows; a change while it runs,
+and two a second apart; nothing read while it draws below those rows, nor while it draws there without a pause, when
+the bar stays; one that opens white and turns dark; one that is dark below its first rows only; an app that stays
+light though the setting is dark; an app that says what it is and one with its own header, never read; one hidden and
+shown again; and, with the card's renderer, no answer at all: the bar has the setting's tone, frames go on, and it
+is asked again.
 Then a window's shape (task T120, stage 4, `shapes`), by picture and by `windows` (its `shape`
 field): set without a commit changes nothing, and at the commit the radius, drag region and
 controls are current; the buttons at the place asked; the corners cut and the shadow around; a
@@ -303,6 +340,16 @@ a tint and without. Eleven round parts one over the other fill each of their pix
 beside them, nor outside a window's curve. Sixteen round parts with a new color at each frame, then
 20,000 colors, leave the compositor answering (its times printed). A killed client leaves no fill.
 
+And what a see-through color has behind it with no blur (task T1608, `even_color`), at scale 1 and
+1.5 over the desktop's gradient, with 32 small surfaces of the shell holding every blur there is. A
+window's fill, light and dark, a client that paints its own color and its menu are each one even
+color, within 2 of the wallpaper's mean there with its saturation raised, over a window of blocks of
+color that would show sharp. It is within 2 of the mean of the window's own blur over the wallpaper
+alone. Moved across the screen the color is that of each place, by at most 3 levels between two places
+55 points apart, its corners with it. Full screen has it too, a window that closes keeps it in its
+last picture, at rest there is no frame, the client is told nothing, and with room again the blur is
+back.
+
 And the fill with the wallpaper the compositor draws (`fill_wallpaper`): the tint is the gradient's
 own mean, an opaque fill is the tone the design's code gives for it, light and dark, at scale 1 and
 2, and with no wallpaper there is none. `--pictures DIR` keeps the display with one window that is
@@ -345,6 +392,12 @@ And the lock's password (T1516), in two steps, with a stand-in for the account s
   service that goes while the screen is locked is found again. A piece that orders the lock and closes its feed, with a
   system key in the compositor's hand, locks after that key. With no place for a password in memory the cover says that
   none can be checked. With its memory shut, another process of the same user is refused it, and its map.
+
+A session that is behind another one has a step of its own, `session_behind` (T2314): ten apps, the bar and the
+stand-in that draws the locked screen, with `test_lock` in the place of a second session. No picture is made and none begun;
+every app that draws all the time goes on at one word a second, all in one wake-up of ours; once nobody asks there is none; each
+app is told that nobody sees it, one that opens behind too; the login service is told at once; and back in front the first
+picture is timed. On a virtual card, with two real sessions, `test/shown-check.py` counts how often the kernel wakes it.
 
 The sign-in screen has a step of its own, `greeter` (T2326; `test/steps/greeter.py`, whose head lists the faults that
 were seen), with the same stand-in as the service's other socket: the list and its changes, who is chosen, each end of
@@ -398,6 +451,11 @@ third of a second and then none, with one blur of its material. Held at its star
 seen, a press and a key are its own. What it draws anew on the way is seen. Closed on the way, it leaves
 from there. A full-screen window comes at once, and so do two of six that open together. With
 `--pictures`, a window entering at five moments, and at rest.
+
+And of a large window at scale 2, on pixman (`large_window`; T2439): on its way to the dock and back, held at
+53 and 100 ms, a column and a row of the screen's pixels are those of a small window at that moment, its
+picture holds a quarter of its pixels, and each pass draws no more than the window's place again. Of two such
+windows the second goes at once.
 
 And the two with a screen's desktops that move (`row_windows`; T629). The same is done with and without
 the animation, and once the row moves the pictures are the same, within 2, half way and at rest again: a
@@ -488,7 +546,9 @@ the bar still moves it. A rounded one: its corners darkened as the rest. Maximiz
 takes it out; fullscreen: nothing moves. With no painter, a still ring drawn in code; with
 `ROUGE_REDUCED_MOTION=1`, one phase held. Then the outside reading's points on it (S1 to S8, in
 [docs/window-frames.md](window-frames.md)), and two hundred stuck windows of one client: one
-copy of the spinner's cell a frame, and the frame time. Then the second pass's: the first press
+copy of the spinner's cell a frame, and the frame time. That time's bound is the frame's, or, on a runner that drew the same two hundred
+windows slowly while they answered, three times what they took then (p95, both), so that a slow machine
+slows both and the marks' own cost still shows (T2600). Then the second pass's: the first press
 after the timeout is the frame's (a popup grab, a drag and drop), the keyboard back on the popup's
 toplevel, a popup made while stuck dismissed, a move asked while stuck refused, a ping whose bind
 is destroyed, a client gone before its timeout, a stuck shaped window's close under its popup. Then a
@@ -636,6 +696,25 @@ way. The other steps run with `--wallpaper none`, so that one known color is beh
   going back makes one of the display's.
 - `--wallpaper none` is the plain color, with no picture and no color. Another word is refused.
 
+And a chosen picture (T1528, `test/steps/chosen_wallpaper.py`), on both renderers, with a program in
+the picture helper's place whose pictures say in each pixel where in the original it is from:
+- At 1, 1.25, 2 and 1.25 the shrink way the screen shows the picture's middle, unstretched, in the
+  right order of colors; it was asked for once, at the pass's pixels. The tint is its mean.
+- A second screen of the same size shares it. One of another size shows the middle of the picture
+  there is, then its own, which goes with the screen, also while a picture for another size is made. A
+  size whose picture fails keeps the one it had. A material's blur is of the picture, also after a
+  change.
+- A change is seen whole: with the parts 60 ms apart, no look at the screen finds two pictures.
+  With no pause made, no frame of a window that draws waits for it.
+- Nine answers and copies that are not to be shown give the gradient and its tint, one line in the
+  log each, and are asked for once. A file that names no copy changes nothing. A helper that hangs
+  is ended by the next choice. A choice that fails while the file names another, of which nobody hears,
+  is made when the file is back at it.
+- Locked, the picture is made and changes no pixel, and it is there in the opening's first frame. The opening
+  does not wait for a slow one. The sign-in screen reads no choice.
+
+The picture helper itself is not in it: its own test is G11 (os/docs/picture-helper.md).
+
 Then the focused window's feed (T431, `focus_feed`): a piece whose file says `feed = yes` has a
 feed that starts with `{"feed":1}` and `{"focus":null}`; a piece without the key, a `--shell`
 piece and an ordinary client have none, and the piece cannot write to its own. A window that takes
@@ -713,6 +792,9 @@ Escape, the end of the time, a press, the launcher and a prompt each give the ke
 says. Another window that opens stays behind. The panel comes back for an app that did not open, with a
 mouse button held at its release, and not once something was typed or the time is over.
 
+A press that may open nothing (T2301, `row_token`) starts none of that: what is typed next reaches the window in
+front, and the token is as good as another.
+
 And its rules where something goes meanwhile (`opening_edges`): the window that had the keyboard closes, before
 the app is started or after, or is unmapped, and another opens; a letter with the panel still there; a menu of
 the panel's, of a surface that has the keyboard at a press, and a second one; a prompt before the token; a
@@ -733,7 +815,11 @@ control socket's file taken over when stale, removed at a clean stop and at a de
 SIGABRT and SIGBUS, and a connection to it let go of as soon as it has ended. In `speed` (T1513) the
 thread that draws has its request for a fast core where the kernel takes one, and no other thread of the
 compositor and no program it starts has it; a kernel that refuses is named once in the log. The same for
-its short turns (T1577), on a kernel that has them. In `stuck`, a
+its short turns (T1577), on a kernel that has them. And a dragged window and a row of pictures never stand
+still for more than 100 ms by the compositor's own doing (T2411): what the kernel counts as waiting for a
+core, no more of it than other programs ran, and what the host took, is taken away first, and only a time
+that this brings under the limit is UNJUDGED. On a busy machine that is the most that can be the machine's:
+a stop by computing is red there too, a stop by sleeping can be UNJUDGED. In `stuck`, a
 translucent rounded window's corners and a rounded window smaller than the spinner.
 
 Then the first click (T275's C1, D213, `first_click`): a press on an inactive window reaches its
@@ -741,6 +827,14 @@ app before the window's keyboard enter and activation, and nothing is raised whi
 the release the window is raised and activated; a press on the active window brings nothing else;
 a popup grab and a move with the first press's serial raise and activate at once; a drag with it
 leaves the window behind and inactive through the drop.
+
+Then the first click on an app of GTK 3 with another app's copy (T1683, `first_click_paste`), a stand-in
+that logs all it is sent (`log FILE all`): the keyboard, the copy, and the release after them, for a tap,
+a click and a long press. With the wait made 1.5 s (`ROUGE_COMPOSITOR_TEST_FIRST_CLICK_MS`, test input
+only): the hand's times, also of a double click; the pointer's movement told after; each thing that
+sends the release first, in order and once; a menu, a drag and a move asked for meanwhile; a drag
+begun in the press; the lock, another session, a window that closes and an app that ends; and the apps
+that wait for nothing.
 
 Then activation tokens (task T511, `activation`), with a token's life cut to 3 s
 (`ROUGE_COMPOSITOR_TEST_PRESS_MS`, test input only): a good one from a press, its release, a key
@@ -790,10 +884,14 @@ Then the machine that sleeps by itself (task T1552, `machine_sleeps`): when the 
 that nobody is there and that somebody is, by the time in the file, by a new one, by `never`, by another word and by
 no file; the wake that nobody follows, a sleep that was called off, an input before the word that the machine woke,
 and a word that is not the login service's; a login service that is there after the compositor, and one that gives
-no answer; a film; and what the unit is told meanwhile. The signs of life come more
-often (`ROUGE_COMPOSITOR_TEST_ALIVE_MS`), and `test_idle` with `slept_ms` is a sleep of that length (both with test
-input only). Not shown here: a real sleep, and a compositor that hangs. The words to the service manager were tried
-with a program of a few lines under a real one.
+no answer; and a film. `test_idle` with `slept_ms` is a sleep of that length (with test input only). Not shown here: a
+real sleep.
+
+In the same step, that the unit is watched (T2425): from `READY=1` on, for 30 s with somebody there and for 5 minutes
+with nobody; that a sign of life goes with a turn that the loop makes anyway, and a timer gives it at rest; and that a
+compositor that is stopped gives none. The signs come more often there (`ROUGE_COMPOSITOR_TEST_ALIVE_MS`, with test
+input only). Not shown here: that a real service manager ends it and starts it anew, locked. That is the base's test of
+the session.
 
 Then the keyboard's layout (task T1774, `keyboard_layout`), with a locale service of the check's own (`LocaleBus`):
 at the start; a change while a window has the keyboard, while Shift and a key are held, with Caps Lock on, and while
@@ -849,7 +947,7 @@ Then the scales between 1 and 2 (`scale_ways`), on a 1200x900 output: at 1.25, 1
 nudged (to 5/3) the exact way, a fractional-scale client is told the exact scale and its buffer is
 shown one for one, a whole-scale client is told 2, and a frame's 1 pt line is the nearest whole
 number of pixels, unbroken across the bar, the content on the next row; at 1.5, two windows side by
-side at odd points meet with no gap and no blended column; in the shrink way at each scale every
+side at odd points meet with no gap, no column shared and none blended; in the shrink way at each scale every
 client is told 2, the picture is the screen's size and a window is where it is; fresh starts at 1.5
 each way give different pictures, and switching the way at run time gives each fresh start's
 picture pixel for pixel; an unknown way is refused. Then what the outside reading of the scale
@@ -884,7 +982,11 @@ resized by its client while fitted keeps that size and is not put back; 900x700 
 width and fits its height, fits at 1.5, is as it was at 1.25 again, and is home at 1; a maximized
 or fullscreen window taken out at 1.5 is fitted and is home at 1, and one taken out at 1 is home;
 a reserving piece added at 1.5 and gone leaves the home, and one that stays gives the window its
-size back in the room left. Then where a window lies at 2 under a bar of the shell (T956), after the
+size back in the room left. Two windows side by side have a step of their own (`side_by_side`, T361;
+`test/steps/side_by_side.py`), on 840x630 at 1.25, 1.5 and 1.75: a window with four others dragged to its sides, 0
+points from it and 1, from four places each, one of them with a bar of ours, has as many pixels to each; the pointer
+on the first pixel of one and on the last but one of the other is told so; the same again after another scale and back, and
+while an edge is dragged; one that goes is seen going from where it was. Then where a window lies at 2 under a bar of the shell (T956), after the
 change, once its client has chosen its size again (a configure that asks for none) and back at 1:
 one whose smallest height is more than the room, not moved and moved, and one whose smallest width
 is; one as wide as the room, and one a little narrower; one the person hung over a corner; one taken out of maximized, with a size of
@@ -895,19 +997,22 @@ the time of a whole frame at 2560x1600 and 3840x2160, 1.5 nudged, each way (MEAS
 `.github/workflows/desktop.yml` runs the `checked` build with `test-hooks`, the unit tests (`cargo test --profile
 checked --bins`: today the rule on owners and modes of the pieces' folders), `cargo clippy -D
 warnings` and this check on
-arm64. The job with the virtual card also builds the program without a feature, runs `test/plain-check.py` and
-clippy on it, and `test/shown-check.py` with it; all of it on
+arm64. Two jobs have a virtual card (T1394): `scanout`, and `starts`, which also builds the program without a
+feature, runs `test/plain-check.py` and clippy on it, and `test/shown-check.py` with it, and
+`test/early-check.py` (from the start-up picture to the first frame, T1631); all of it on
 arm64 on pushes to `main` and `kit/` branches that touch this folder, and on x86_64 too on `main`
 and in a run that `kit/tests/tools/ci desktop` starts (T990); on a branch, a first job of
 a few seconds ends the run when the branch changes nothing of the workflow's paths against `main`
 (a merge of `main` brings other parts' files into a push; T375). The toolchain is
 `rust-toolchain.toml`'s, the same as `kit/`'s. For each processor type one job builds the programs and
 hands them on as an artifact, and eight jobs side by side take them and each run one part of the check
-(`--shard K/N`, the job's place in the matrix; T2128). The unit tests, clippy and the cursor theme's check
-are a job of their own, which no part waits for. A green run gives its verdict in 13 minutes when runners
-are free (12 min 56 s and 13 min 25 s, runs 52142566336 and 52139609414 on 2026-12-27; 14 min 50 s in
-52145199835, whose jobs waited for runners): the build about 3 minutes, a part 8 to 10. Four parts that
-each built for themselves took 23 (run 52132740676). Both architectures pass the same 8,272 lines.
+(`--shard K/N`, the job's place in the matrix; T2128) in four slices at once (`--slices 4`, T1394). The unit
+tests, clippy and the cursor theme's check are a job of their own, which no part waits for. The verdict comes
+after about 8 minutes when runners are free: 7 min 54 s, 9 min 26 s and 7 min 54 s on arm64 (runs 52502960718,
+52511038181 and 52512661260 on 2026-12-29), and a minute more with x86_64. It waits for the build (2 to 4
+minutes) and then the slowest part (about 5 minutes); `portal` and `starts`, which run from the start, take 7 to 8.
+Without the slices it took 20 minutes on the same day (run 52498444481), and with four parts that each built for
+themselves 23 (run 52132740676). Both architectures pass the same 12,388 lines.
 
 **A wait for the clients** (`caught_up`): where a step has nothing of its own to wait for, it asks each
 probe to `sync` (it has then taken all the compositor told it, and the compositor has its answers) and
@@ -921,7 +1026,10 @@ a window and then a background over the whole output, and takes a picture of eac
 nothing): llvmpipe's first start takes seconds, and the first frame of a buffer that covers the
 whole output compiles a variant of its own (about 68 ms on a runner, against the 50 ms that
 `layer_first` allows; T380), so a step that came first would otherwise pay them in its own
-timings. Each step then starts from a copy of Mesa's shader cache as that warm-up left it, and
+timings. On llvmpipe it first drags a window with our title bar (T2411): that driver compiles a
+program again for a picture of another size, 115 to 300 ms in the middle of a drag, and the product
+does not draw with it. The line of the warm-up says how long it was. So a stop of that kind on a real
+chip is not seen here. Each step then starts from a copy of Mesa's shader cache as that warm-up left it, and
 from nothing an earlier step compiled: the order of the steps, which the parts change whenever a
 step is added or weighed again, cannot change a step's timings.
 

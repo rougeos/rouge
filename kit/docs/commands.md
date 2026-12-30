@@ -127,6 +127,8 @@ named `A`–`Z`, digits, punctuation (`[`, `/`, `Mod++` for the plus key), `Up`,
 isPhysical }`, read through the same parser. A key held down acts again each time it repeats, a
 chord too (`Mod+Z` goes on undoing), unless its stroke says `doesRepeat: false`. A sequence
 (`Mod+K Mod+S`) is shown by `Shortcut` but cannot be bound (below, "Left out").
+`shortcutOfKeys` writes the keys as another app's menu names them (`Control`, `Super`, `plus`) in this notation, to be
+shown; one it does not know is `undefined`, and that row has no shortcut.
 
 An entry's form decides its platforms: a string or a list is every platform; `{ default, mac }`
 splits them; `"none"` is no key, and it is still an entry, so a command is never forgotten.
@@ -313,9 +315,14 @@ How a key reaches the registry:
 
 **Matching.** A stroke matches when its modifiers match exactly (Shift on a letter must match;
 on a character typed with Shift, such as `?` or `{`, Shift is not counted), and its key matches
-the key as typed or, with Command held, the key on the US layout (so `Mod+[` works whatever the
-layout makes of it). `Mod` is Command on macOS and Control elsewhere; on macOS, `Ctrl` is the
+the key as typed. `Mod` is Command on macOS and Control elsewhere; on macOS, `Ctrl` is the
 Control key and is distinct.
+
+**Other layouts.** With `Mod` held, a key that types a character outside ASCII is the US layout's key
+in its place, so `Mod+[` works on a German keyboard. On a layout without Latin letters (Russian, Greek,
+Hebrew, Arabic; 230 of the system's 594 layouts and variants) every key is, whatever it types, and with Control held too (T1797): `Mod+Q`
+is the key in Q's place, which types a semicolon in Greek. What is typed without `Mod` or Control
+is never changed, nor what AltGr types. Behaviour `place-keys`. On macOS the system does the same.
 
 **What still reaches commands while a field has focus:** every Command or Control chord the
 field does not keep (step 1). So in the search field, `Mod+[` goes Back and `Mod+Shift+N` makes a
@@ -414,8 +421,11 @@ nothing and reports a `missing-input` error, which the inspect report lists.
   logo key types nothing. The shell's global menu bar (D80) draws the key window's menus. The desktop
   prototype does this now for Files and Messages: it makes each app's registry, gives it to its
   window, and draws `CommandMenuBar` from it in the global bar, so the bar, the window's keys and the
-  window's own menu row all come from that app's `commands.ts`. The real shell will read the same `cm`
-  document from the core instead of sharing a JavaScript object.
+  window's own menu row all come from that app's `commands.ts`. For the real shell, each
+  window's menus are on the session bus, which answers the desktop's own menu bar and launcher and nobody else
+  ([the design](proposals/app-commands-on-the-desktop.md)). An app does nothing for that.
+  The launcher finds the commands in them (T741). An app made with Qt or Electron keeps its menus in its own window for
+  now, so the launcher finds that app and none of its commands.
 - **The person's choice on our desktop** (D257): Command, which is the default, or Control, said by
   the settings portal (`com.rougeos.desktop.keyboard`, `shortcut-key`: `command` or `control`; any
   other word changes nothing). The renderer's portal worker reads and follows it, so a start waits
@@ -431,18 +441,23 @@ nothing and reports a `missing-input` error, which the inspect report lists.
 
 The registry publishes a document to the core in the same batch as the commit that changed it
 (`native.publishCommands`, the `cm` operation). It holds the menus as drawn, with each item's
-state. That document is what the shell's menu bar will read (D80), and what a window without a
+state. That document is what the shell's menu bar reads (D80), and what a window without a
 global bar draws in the window.
 
 **Each menu, submenu, separator and item has a number** in that document. It keeps it while its window is
 there, whatever its title, its state or the language, and no number is given twice while the app runs. So a
 press on a menu read long ago runs the same item or nothing.
 
+The bar of our desktop shows the menus of the window in front after its app's name (T2369). It has their titles, and
+asks for what is in one as the person opens it, so an app's `isEnabled` and `isChecked` are drawn as they are then, and
+as they change while it is open. An item that is chosen runs in the window that it was shown for, once that has the
+keyboard again, or nowhere. An app does nothing for it but give its menus to `useCommandRegistry`.
+
 The core runs an item by its number, with the `menuitem` event ([protocol.md](protocol.md)). `CommandWindow`
 hears it and the registry runs the item as its key would (`runMenuItem`): from outside any scope, and nothing
-where it is disabled, behind a dialog or gone. What the desktop's bar will send it by is not built yet
-([the plan](proposals/app-commands-on-the-desktop.md)); the inspect interface's `menuitem` request sends it now, and
-the desktop prototype calls the registry directly.
+where it is disabled, behind a dialog or gone. The desktop's bar and launcher send it over the session bus
+([the design](proposals/app-commands-on-the-desktop.md)), and so does the inspect interface's `menuitem` request; the
+desktop prototype calls the registry directly.
 
 ## What the inspect interface reports
 
@@ -503,9 +518,8 @@ runtime exists, with the TSX package calling it, rather than to write them twice
 
 - **Key-up bindings.** The window's `key` event is sent on key down only; a key-up binding never
   matches. It needs a key-up event from the backend (the renderer has it) and a flag in the event.
-- **Physical keys.** `isPhysical` is accepted and not used: with Command held the key already
-  arrives as the US physical character; without it, it arrives as typed. It needs the physical key
-  code in the event.
+- **Physical keys.** `isPhysical` is accepted and not used: the key arrives as typed, but for what
+  "Other layouts" says above. It needs the physical key code in the event.
 - **Sequences** (`Mod+K Mod+S`): shown, not bound. It needs a pending-stroke state in the registry.
 - **Copy of text selected outside a field** (`select-text`) from a menu: its key copies it,
   the menu's Copy does not know of it. The core would tell of that selection as it does of a field.

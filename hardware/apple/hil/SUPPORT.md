@@ -7,22 +7,22 @@ Do not edit manually.
 
 | Board | SoC | Target Pin | Support Progress | Pass / Applicable | Partial | Fail | Untested |
 | --- | --- | --- | --- | ---: | ---: | ---: | ---: |
-| `j313` — MacBook Air 13" (M1) | M1 | `7.4.0-rouge-apple` (`f7dd48d36`) | `[###############-----]` 74.1% | 43 / 58 | 6 | 3 | 6 |
+| `j313` — MacBook Air 13" (M1) | M1 | `7.4.0-rouge-apple` (`1.20261228.7974`) | `[#################---]` 82.8% | 48 / 58 | 4 | 3 | 3 |
 | `j813` — MacBook Air 13" (M5) | M5 | _unpinned_ | `[--------------------]` 0.0% | 0 / 69 | 0 | 0 | 69 |
 
 ## Category Breakdown
 
 | Category | `j313` (M1) | `j813` (M5) |
 | --- | ---: | ---: |
-| Boot & Firmware | 3/6 (50%) | 0/6 (0%) |
+| Boot & Firmware | 5/6 (83%) | 0/6 (0%) |
 | Display | 1/3 (33%) | 0/4 (0%) |
 | GPU & Graphics | 3/3 (100%) | 0/5 (0%) |
 | Networking | 3/3 (100%) | 0/5 (0%) |
 | Storage & I/O | 4/4 (100%) | 0/4 (0%) |
 | Input | 3/4 (75%) | 0/4 (0%) |
-| Power & Thermal | 5/8 (62%) | 0/9 (0%) |
+| Power & Thermal | 7/8 (88%) | 0/9 (0%) |
 | Security & SEP | 5/6 (83%) | 0/6 (0%) |
-| Audio | 3/5 (60%) | 0/5 (0%) |
+| Audio | 4/5 (80%) | 0/5 (0%) |
 | Camera & Media | 7/8 (88%) | 0/11 (0%) |
 | SoC & Compute | 6/8 (75%) | 0/10 (0%) |
 
@@ -33,10 +33,10 @@ Do not edit manually.
 | Feature | ID | Probe | `j313` (M1) | `j813` (M5) |
 | --- | --- | --- | --- | --- |
 | EL2 Linux Boot | `boot` | `boot` | PASS | UNTESTED (T605) |
-| Bootloader Internal Keyboard | `boot-kbd-internal` | manual | UNTESTED | UNTESTED (T605) |
+| Bootloader Internal Keyboard | `boot-kbd-internal` | manual | PASS | UNTESTED (T605) |
 | NVRAM Access | `nvram` | `nvram` | PASS | UNTESTED (T605) |
 | Clean Reboot & Shutdown | `reboot` | manual | PASS | UNTESTED (T605) |
-| Bootloader Stub Compatibility (272) | `stub-272` | manual | UNTESTED (T605) | UNTESTED (T605) |
+| Bootloader Stub Compatibility (272) | `stub-272` | manual | PASS | UNTESTED (T605) |
 | Standalone Rouge-Only Install & Firmware Updates | `rouge-only-install` | manual | UNTESTED (T474) | UNTESTED (T474) |
 
 ### Display
@@ -94,10 +94,10 @@ Do not edit manually.
 | MagSafe 3 Charging & Status LED | `magsafe` | `magsafe` | N/A | UNTESTED (T597) |
 | SMC Sensors & Thermal Telemetry | `smc` | `smc` | PASS | UNTESTED (T605) |
 | Power Profiles & Thermal Policy | `power-profiles` | `power_profiles` | PASS | UNTESTED (T1186) |
-| AOP Ambient Light & Inertial Sensors | `sensors-aop` | `sensors_aop` | PARTIAL (T601) | UNTESTED (T601) |
+| AOP Ambient Light & Inertial Sensors | `sensors-aop` | `sensors_aop` | PASS | UNTESTED (T601) |
 | Idle Power Telemetry & SoC Low-Power States | `idle-power` | `idle_power` | PASS | UNTESTED (T597) |
 | Suspend-to-Idle (s2idle) | `s2idle` | `s2idle` | PASS | UNTESTED (T597) |
-| Deep Suspend-to-RAM (S2R) | `deep-sleep` | `deep_sleep` | PARTIAL (T605) | UNTESTED (T597) |
+| Deep Suspend-to-RAM (S2R) | `deep-sleep` | `deep_sleep` | PASS | UNTESTED (T597) |
 | Hibernation (Suspend-to-Disk) | `hibernation` | `hibernation` | FAIL (T605) | UNTESTED (T597) |
 
 ### Security & SEP
@@ -119,7 +119,7 @@ Do not edit manually.
 | Per-Machine Acoustic Speaker DSP Tuning (Phase 2) | `speaker-dsp-tuning` | `speaker_dsp_tuning` | PARTIAL (T600) | UNTESTED (T600) |
 | 3.5 mm Headphone Jack & Detection | `headphones` | `headphones` | PASS | UNTESTED (T605) |
 | Built-in Microphone Array | `mics` | `mics` | PASS | UNTESTED (T605) |
-| Hardware Microphone Lid-Close Disconnect | `mic-lid-disconnect` | manual | UNTESTED | UNTESTED (T605) |
+| Hardware Microphone Lid-Close Disconnect | `mic-lid-disconnect` | manual | PASS | UNTESTED (T605) |
 
 ### Camera & Media
 
@@ -154,22 +154,17 @@ Do not edit manually.
 
 ## Open Gaps & Task Mapping
 
-### `j313` — MacBook Air 13" (M1) (15 remaining)
+### `j313` — MacBook Air 13" (M1) (10 remaining)
 
 | Feature | State | Task | Evidence |
 | --- | --- | --- | --- |
 | `ane` | FAIL | T605 | no Apple Neural Engine accel/platform device found |
 | `auto-brightness` | PARTIAL | T601 | kbd_backlight + iio (aop-sensors-als) present, session auto-brightness inactive |
-| `boot-kbd-internal` | UNTESTED | — | Pending manual bootloader keyboard check. |
-| `deep-sleep` | PARTIAL | T605 | mem_sleep=s2idle [deep], apple-sleep and PMP ready; requires on-disk aura Stage 1 boot object for deep S2R resume handoff |
 | `display-p3` | PARTIAL | T598 | card1-eDP-1 active without verified wide-gamut Display P3 color-management pipeline |
 | `ext-display` | UNTESTED | — | 2 external DRM connector(s) present, none currently connected |
 | `hibernation` | FAIL | T605 | disk hibernation not advertised in /sys/power/state (freeze mem) |
-| `mic-lid-disconnect` | UNTESTED | — | Pending manual lid-close microphone check. |
 | `rouge-only-install` | UNTESTED | T474 | Pending manual standalone Rouge-only install and firmware update check. |
-| `sensors-aop` | PARTIAL | T601 | iio device present (aop-sensors-als) but channels unreadable/ENODATA — calibration missing |
 | `speaker-dsp-tuning` | PARTIAL | T600 | card=0 [AppleJ313      ]: macaudio - MacBook Air J313, rouge-audio-dsp=active (safety clamp only), Phase 2 acoustic tuning profile absent |
-| `stub-272` | UNTESTED | T605 | Pending manual bootloader stub check. |
 | `touchid-lid-disable` | UNTESTED | T463 | Pending manual lid-close Touch ID check. |
 | `video` | PARTIAL | T603 | video16 (avd) present, VA-API v4l2_request driver missing |
 | `x86-compat` | FAIL | T604 | deferred by D301 (ARM containers only for now; small 4 KiB KVM + FEX VM deferred until needed) |

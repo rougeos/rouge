@@ -17,8 +17,9 @@
 //!   it. At most `READS` are in progress, `READS_EACH` of them for one app;
 //!   one more is not started, and its client is unknown.
 //! - **What a client gains by a false mark.** It can only lie about itself:
-//!   how far its own content scrolls, and how large its own windows are
-//!   shown (app_scale.rs). For a person who has added a typing method also:
+//!   how far its own content scrolls, how large its own windows are shown
+//!   (app_scale.rs), and whether the release of a first click on it waits a
+//!   moment (first_click.rs). For a person who has added a typing method also:
 //!   it is offered text input, and learns with that when a method is turned
 //!   on or off while it has the keyboard; and with GTK 4's mark its keys come
 //!   as text.
@@ -29,7 +30,7 @@
 //! method (T1922, typing.rs): whether text may be put in its fields
 //! (`Marks::takes_text`; docs/proposals/text-insert.md, section 3). Of the
 //! toolkits only Qt takes an offer that comes later, so the connection waits
-//! for the answer before it is let in, `WAIT` at most (`comes`). That is too
+//! for the answer before it is let in, `WAIT_TO_COME` at most (`comes`). That is too
 //! early for the toolkit itself: Electron's data file is not there yet.
 
 use std::{
@@ -56,6 +57,9 @@ use crate::{
 
 /// How long a window's first configure waits for the answer.
 const WAIT: Duration = Duration::from_millis(100);
+/// And a connection, before it is let in. Longer: on a busy computer a read can take over 100 ms, and what is not known
+/// by then never is, for as long as the app runs. Nobody waits but that app.
+const WAIT_TO_COME: Duration = Duration::from_secs(1);
 /// Reads in progress at most, of everyone and of one app.
 const READS: usize = 32;
 const READS_EACH: usize = 4;
@@ -147,6 +151,10 @@ struct Marks {
     web_engine: bool,
     /// KDE's desktop style for Quick's controls.
     kde_style: bool,
+    /// KDE's platform theme, which loads the library of Quick's controls into every app.
+    kde_theme: bool,
+    /// Quick's controls as a program in QML takes them in, by their module.
+    controls_module: bool,
     firefox: bool,
     chromium: bool,
     embedded: bool,
@@ -176,6 +184,8 @@ impl Marks {
             n if n.starts_with("libQt6QuickControls2.so") => self.controls = true,
             n if n.starts_with("libQt6WebEngineCore.so") => self.web_engine = true,
             n if n.starts_with("libqqc2desktopstyleplugin.so") => self.kde_style = true,
+            n if n.starts_with("KDEPlasmaPlatformTheme") => self.kde_theme = true,
+            n if n.starts_with("libqtquickcontrols2plugin.so") => self.controls_module = true,
             n if n.starts_with("libxul.so") => self.firefox = true,
             n if n.starts_with("chrome_100_percent.pak") => self.chromium = true,
             n if n.starts_with("libcef.so") => self.embedded = true,
@@ -233,7 +243,9 @@ impl Marks {
         match (self.widgets, self.quick) {
             // Which of the two draws what is under the pointer cannot be
             // told, and a wrong division makes a page six times too slow.
-            (true, true) if self.controls => return Toolkit::Unknown,
+            // Under KDE's theme that library says nothing by itself (T2534): an app of widgets was
+            // taken for unknown, and a finger scrolled it six times too far.
+            (true, true) if self.controls && (!self.kde_theme || self.controls_module) => return Toolkit::Unknown,
             // Quick's library beside widgets is mostly KDE's style for them
             // (Breeze), which asks for it: every app of widgets that wears
             // it maps both. The programs in QML that were looked at map
@@ -376,7 +388,7 @@ impl Comp {
         let key = crate::clients::key_of(&data);
         match self.toolkits.start(Waits::Coming(Some(Box::new((stream, data)))), key, pid) {
             Ok(n) => {
-                let timer = self.handle.insert_source(Timer::from_duration(WAIT), move |_, _, state| {
+                let timer = self.handle.insert_source(Timer::from_duration(WAIT_TO_COME), move |_, _, state| {
                     state.comes_unread(n);
                     TimeoutAction::Drop
                 });
@@ -395,7 +407,7 @@ impl Comp {
         if let Some((Waits::Coming(coming), _)) = self.toolkits.of.get_mut(&n)
             && let Some(coming) = coming.take()
         {
-            tracing::info!("toolkit: {:?} not read within {} ms as it connects: no text is put in its fields", coming.1.process.and_then(Process::pid), WAIT.as_millis());
+            tracing::info!("toolkit: {:?} not read within {} ms as it connects: no text is put in its fields", coming.1.process.and_then(Process::pid), WAIT_TO_COME.as_millis());
             self.let_in(coming.0, coming.1);
         }
     }
@@ -531,6 +543,8 @@ mod tests {
         const WEB_ENGINE: &str = "/usr/lib/libQt6WebEngineCore.so.6.11.3";
         const KIRIGAMI: &str = "/usr/lib/libKirigami.so.6.33.0";
         const KDE_STYLE: &str = "/usr/lib/qml/org/kde/desktop/private/libqqc2desktopstyleplugin.so";
+        const THEME: &str = "/usr/lib/plugins/platformthemes/KDEPlasmaPlatformTheme6.so";
+        const MODULE: &str = "/usr/lib/qml/QtQuick/Controls/libqtquickcontrols2plugin.so";
         for (apps, files, toolkit) in [
             ("KCalc, Kate, Okular, Gwenview", &[WIDGETS, QUICK, QML, BREEZE][..], Toolkit::QtWidgets),
             ("Ark, qBittorrent", &[WIDGETS], Toolkit::QtWidgets),
@@ -542,6 +556,10 @@ mod tests {
             ("Kirigami without KDE's style", &[WIDGETS, QUICK, QML, CONTROLS, KIRIGAMI], Toolkit::Unknown),
             ("KClock", &[WIDGETS, QUICK, QML, BREEZE, CONTROLS], Toolkit::Unknown),
             ("Filelight, Elisa", &[WIDGETS, QUICK, QML, CONTROLS], Toolkit::Unknown),
+            // With KDE's platform theme (T2534).
+            ("KCalc, Dolphin with the theme", &[WIDGETS, QUICK, QML, BREEZE, CONTROLS, THEME], Toolkit::QtWidgets),
+            ("A program in QML with its own style, with the theme", &[WIDGETS, QUICK, QML, CONTROLS, THEME, MODULE], Toolkit::Unknown),
+            ("A program in QML with KDE's style, with the theme", &[WIDGETS, QUICK, QML, CONTROLS, THEME, MODULE, KDE_STYLE], Toolkit::QtKde),
         ] {
             assert_eq!(of_list(&list(files)), toolkit, "{apps}");
             let backwards: Vec<_> = files.iter().rev().copied().collect();

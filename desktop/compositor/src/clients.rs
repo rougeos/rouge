@@ -57,7 +57,7 @@ use smithay::reexports::{
     wayland_protocols::wp::linux_dmabuf::zv1::server::zwp_linux_dmabuf_v1,
     wayland_server::{
         Client, ListeningSocket, Resource,
-        backend::{ClientId, ObjectId},
+        backend::{ClientId, DisconnectReason, ObjectId},
         protocol::{wl_buffer::WlBuffer, wl_seat},
     },
 };
@@ -194,6 +194,8 @@ pub struct Peer {
     told: AtomicBool,
     /// The buffers it destroyed that may still be held here.
     kept: Mutex<Kept>,
+    /// What it has here, and may have (shares.rs).
+    pub share: Arc<crate::shares::Share>,
     /// `Peers::left`, set when a connection of its goes.
     pub left: Arc<AtomicBool>,
 }
@@ -300,6 +302,11 @@ impl Peers {
         Key::Process(self.unknown)
     }
 
+    /// Everyone there is.
+    pub fn all(&self) -> Vec<Arc<Peer>> {
+        self.known.values().filter_map(Weak::upgrade).collect()
+    }
+
     /// Their record for one more connection, or None: they have their share.
     /// `process`: who connects, asked for only with the first.
     fn one_more(&mut self, key: Key, process: impl FnOnce() -> Option<OwnedFd>) -> Option<Arc<Peer>> {
@@ -311,7 +318,7 @@ impl Peers {
         let Some(peer) = self.known.get(&key).and_then(Weak::upgrade).filter(is_it) else {
             self.last += 1;
             let process = if matches!(key, Key::Process(_)) { process() } else { None };
-            let peer = Arc::new(Peer { key: key.clone(), number: self.last, process, told: AtomicBool::new(false), kept: Mutex::default(), left: self.left.clone() });
+            let peer = Arc::new(Peer { key: key.clone(), number: self.last, process, told: AtomicBool::new(false), kept: Mutex::default(), share: Arc::default(), left: self.left.clone() });
             self.known.insert(key, Arc::downgrade(&peer));
             return Some(peer);
         };
@@ -436,13 +443,17 @@ fn take<S: Listening>(socket: &S, app: Option<&Arc<App>>, state: &mut Comp) -> i
         };
         let Some(peer) = state.peers.one_more(key, || awake::process_of(&stream)) else { continue };
         let pid = pid.ok();
-        let app_by_unit = pid.filter(|_| app.is_none()).and_then(|pid| awake::app_by_unit(&stream, pid, &state.awake.places));
+        let group = pid.and_then(|pid| awake::group_as_it_comes(&stream, pid, &state.awake.places));
+        let app_by_unit = group.as_deref().filter(|_| app.is_none()).and_then(|group| awake::app_by_unit(group, &state.awake.places));
+        let unit = group.as_deref().and_then(crate::paused::unit_of).map(str::to_owned);
+        let is_portal = app.is_none() && group.as_deref().is_some_and(awake::is_portal_unit);
+        let unit_start = group.as_deref().and_then(|group| Some((group.to_owned(), awake::start_of(group, &state.awake.places)?)));
         // The process itself, in a sandbox or not: who started it is outside.
         let process = pid.map(Process::connected_now);
         let asked = process.and_then(|p| state.started_for(p));
         let raised = crate::app_scale::Raised::read(state.scale_switch.as_deref());
         let socket = Some(stream.as_raw_fd());
-        let data = ClientState { socket, peer: Some(peer), came: crate::apps::now(), app: app.cloned(), app_by_unit, process, asked, raised, ..ClientState::default() };
+        let data = ClientState { socket, peer: Some(peer), came: crate::apps::now(), app: app.cloned(), app_by_unit, is_portal, unit_start, unit, process, asked, raised, ..ClientState::default() };
         state.comes(stream, data);
     }
     Ok(())
@@ -453,9 +464,45 @@ impl Comp {
     pub fn let_in(&mut self, stream: UnixStream, data: ClientState) {
         let data = Arc::new(data);
         match self.dh.insert_client(stream, data.clone()) {
-            Ok(_) => self.app_came(&data),
+            Ok(_) => {
+                self.paused_came(&data);
+                self.app_came(&data);
+            }
             Err(e) => tracing::warn!("client: {e}"),
         }
+    }
+
+    /// The connections of one process or app.
+    pub fn connections_of(&self, peer: &Arc<Peer>) -> Vec<ClientId> {
+        let handle = self.dh.backend_handle();
+        let mut ids = Vec::new();
+        handle.with_all_clients(|id| ids.push(id));
+        let is_its = |id: &ClientId| handle.get_client_data(id.clone()).is_ok_and(|d| d.downcast_ref::<ClientState>().and_then(|c| c.peer.as_ref()).is_some_and(|p| Arc::ptr_eq(p, peer)));
+        ids.retain(is_its);
+        ids
+    }
+
+    /// Everyone with a connection that is not ended yet, and which those are: one pass over them for all.
+    pub fn everyone(&self) -> Vec<(Arc<Peer>, Vec<ClientId>)> {
+        let handle = self.dh.backend_handle();
+        let mut ids = Vec::new();
+        handle.with_all_clients(|id| ids.push(id));
+        let mut of: HashMap<u64, Vec<ClientId>> = HashMap::new();
+        for id in ids {
+            let data = handle.get_client_data(id.clone()).ok();
+            if let Some(peer) = data.as_ref().and_then(|d| d.downcast_ref::<ClientState>()?.peer.as_ref()) {
+                of.entry(peer.number).or_default().push(id);
+            }
+        }
+        // (The library names none that it has disconnected, though what that one had goes a little later.)
+        self.peers.all().into_iter().filter_map(|p| of.remove(&p.number).map(|ids| (p, ids))).collect()
+    }
+
+    /// Ends a connection whose program is not waited for: cleared away, with its windows, at the end
+    /// of this turn.
+    pub fn cut_off(&mut self, client: ClientId) {
+        self.dh.backend_handle().kill_client(client, DisconnectReason::ConnectionClosed);
+        self.peers.left.store(true, Ordering::Relaxed);
     }
 
     /// Whether programs went: looked at after each turn of theirs.
@@ -464,7 +511,16 @@ impl Comp {
         self.let_go_of_the_gone();
         if self.peers.left.swap(false, Ordering::Relaxed) {
             self.awake_left();
+            self.game_left();
             self.apps_left();
+        }
+    }
+
+    /// At the end of a turn: one that the library disconnected, as what it did not read was too much,
+    /// is cleared away with its windows now, and not when another client speaks.
+    pub fn clients_cut_off(&mut self) {
+        if self.peers.left.load(Ordering::Relaxed) {
+            clear_away(self);
         }
     }
 }

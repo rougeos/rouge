@@ -1,5 +1,6 @@
-# The question whether the network wants a sign-in page (rouge-online,
-# os/services/online/README.md). rouge-network alone may ask it.
+# The question whether the network wants a sign-in page, and whether the internet
+# is there (rouge-online, os/services/online/README.md). rouge-network alone may
+# ask it.
 [Unit]
 Description=Whether a network wants a sign-in page (socket)
 

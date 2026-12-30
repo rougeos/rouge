@@ -1,0 +1,29 @@
+{
+  "language": "es",
+  "messages": {
+    "HiwZYs6V": {
+      "source": "Switch Apps",
+      "where": [
+        "src/switcherRow.tsx:85"
+      ],
+      "state": "draft",
+      "translation": "Cambiar de app"
+    },
+    "m8oFkQAU": {
+      "source": "Switch Apps: {$name}",
+      "where": [
+        "src/switcherSaid.tsx:45"
+      ],
+      "state": "draft",
+      "translation": "Cambiar de app: {$name}"
+    },
+    "qkqfXnlP": {
+      "source": "Unnamed App",
+      "where": [
+        "src/useSwitcher.ts:36"
+      ],
+      "state": "draft",
+      "translation": "App sin nombre"
+    }
+  }
+}

@@ -1,11 +1,11 @@
 ---
 id: T2054
 title: Web view: the engine runs in a program of its own
-status: in-progress
+status: done
 owner: t2054-engine-program
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T13:19Z
+updated: 2026-12-30T02:12Z
 ---
 
 ## Goal
@@ -23,11 +23,11 @@ Nothing of Chromium is compiled here. If pictures or keys arrive clearly later t
 
 ## Done when
 
-- [ ] The engine runs in a program of its own inside the app's sandbox, on Linux and on macOS, and the app talks to it by messages of ours that name no engine
+- [x] The engine runs in a program of its own inside the app's sandbox, on Linux and on macOS, and the app talks to it by messages of ours that name no engine
 - [x] A crash of the engine leaves the app's window and its other pages' state; the page says so and can be loaded again
 - [x] Measured against today's single process: the time from a key and a pointer move to the picture, memory for each app with a page open, and how soon it is given back after the last page closes
 - [x] It is stated who owns a picture at each moment, and a check covers a picture that is given back late or never
-- [ ] What a hostile page or a hostile app could do with the messages is written down, and both outside readers have read the program before it merges
+- [x] What a hostile page or a hostile app could do with the messages is written down, and both outside readers have read the program before it merges
 
 ## Log
 
@@ -194,3 +194,17 @@ Nothing of Chromium is compiled here. If pictures or keys arrive clearly later t
 - 2026-12-28T12:47Z Handed over. kit/t2054-in-process-out at 51fc09a07 is pushed and ready to land; its whole run is 52278449760.
   - Left: landing it, one question on the last piece that is with kit-coordinator, and the design round of the notice when it is called for. No job is running.
 - 2026-12-28T13:19Z In the 59th build (kit/joint-59a); both whole runs started.
+- 2026-12-28T13:44Z On main with the 59th build (dee5decaf).
+- 2026-12-28T15:24Z blocked: The coordinator: the last piece is being weighed and nothing of it lands for now. The first three pieces are on main; no agent is at work on it.
+- 2026-12-30T02:12Z unblocked
+- 2026-12-30T02:12Z checked: The engine runs in a program of its own inside the app's sandbox, on Linux and on macOS, and the app talks to it by messages of ours that name no engine
+- 2026-12-30T02:12Z checked: What a hostile page or a hostile app could do with the messages is written down, and both outside readers have read the program before it merges
+- 2026-12-30T02:12Z done
+
+## Result
+
+The engine that draws web pages runs in a program of its own, on Linux and on macOS, inside the app's sandbox. A crash leaves the app's window as it is, and all its memory is back within 11 seconds after the last page closes. On main since the 59th build (dee5decaf); both halves were read by both outside readers.
+
+The piece that was still being weighed does not land. The task stood as blocked for that longer than it had to: the coordinator's mistake.
+
+What a browser needs next are tasks of their own: pages that live apart from their view, profiles, and copying on Linux (T2342).

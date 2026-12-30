@@ -13,21 +13,22 @@ const read = (path) => readFileSync(new URL(path, KIT), "utf8");
 
 // Each field, and the check that judges what it says: a file that reads the field by its name.
 const JUDGED_BY = {
-  titleBar: "apps/tasks/test/behaviour.py",
+  titleBar: "../tools/tasks/test/behaviour.py",
   frameless: "packages/components/test/shape.py",
   shaped: "packages/components/test/shape.py",
   shape: "packages/components/test/shape.py",
   material: "packages/components/test/material.py",
-  controls: "apps/tasks/test/mac_window.py",
+  controls: "../tools/tasks/test/mac_window.py",
   closable: "packages/components/test/lifetime.py",
   minimizable: "packages/components/test/lifetime.py",
   buttons: "packages/components/test/window_controls_mac.py",
-  fullScreen: "apps/tasks/test/mac_window.py",
+  fullScreen: "../tools/tasks/test/mac_window.py",
   drawnOn: "packages/components/test/drawn_on.py",
   inactive: "packages/components/test/overlay_surfaces.py",
   id: "packages/components/test/description.py",
   title: "packages/components/test/description.py",
   windows: "packages/components/test/several_windows.py",
+  windowPictures: "../desktop/apps/shell-dock/test/dock.py",
 };
 
 /** The text from the first `opening` after `start` to the bracket that closes it. */

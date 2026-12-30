@@ -5,7 +5,8 @@ status: in-progress
 owner: t2200-system-menu
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T13:18Z
+updated: 2026-12-28T22:30Z
+blocked: Waits for the trial on the image with the 64th build (tonight), and for the owner's look at the menu.
 preview: canvas kit/t2200-menu: System menu and the end of a session
 ---
 
@@ -63,9 +64,9 @@ Lean: 1
 
 ## Done when
 
-- [ ] The desktop's program can sign out, restart, shut down, sleep and lock, each by one call of ours, with a stand-in for the checks; every answer of the base's service has its own case
-- [ ] The owner has said yes to what the menu holds, to the question before a session ends (T933) and to the key that opens it (T1790)
-- [ ] On an image: each row of the menu does what it says, by the pointer and by the keyboard alone, and a screen reader hears each by its name
+- [x] The desktop's program can sign out, restart, shut down, sleep and lock, each by one call of ours, with a stand-in for the checks; every answer of the base's service has its own case
+- [x] The owner has said yes to what the menu holds, to the question before a session ends (T933) and to the key that opens it (T1790)
+- [x] On an image: each row of the menu does what it says, by the pointer and by the keyboard alone, and a screen reader hears each by its name
 
 ## Log
 
@@ -169,3 +170,64 @@ Lean: 1
   - The trial merge with T1734 passes: kit/t2200-trial-1734 0e729b8a1 (245 checks on each renderer).
   - Whole kit and desktop runs started on b4efd2c98, with x86_64.
 - 2026-12-28T13:18Z In the 59th build (kit/joint-59a), joined with T1734; both whole runs started.
+- 2026-12-28T13:44Z On main with the 59th build (dee5decaf).
+- 2026-12-28T13:51Z On main with the 59th build. Next, small: the Settings row of the menu (com.rougeos.Settings), on kit/t2200-settings from kit/joint-60a (62801ecf0).
+  - The whole runs of kit/t2200-ask b4efd2c98: the compositor's passed on both architectures (52302224468); of kit's (52302219732) every arm64 job and each x86_64 job that ended passed before it was stopped, as main's own run repeats it.
+- 2026-12-28T14:32Z The Settings row is made (kit/t2200-settings), and its check in the real bar found a fault under it: an app started from a menu of a shell piece opened behind the window in front, 3 of 3 (gh-52309385102).
+  - A piece asked for the app's token with the last press on its own layer surface; a press in a menu goes to the menu's.
+  - Repaired in kit/crates/backend-rune: every token is asked for with the program's last press, as our windows do. No change to the renderer or the compositor.
+- 2026-12-28T15:03Z kit/t2200-settings 162572b5c is ready for the 63rd: the Settings row, and the repair that brings an app started from a menu of the bar in front.
+  - Seen on the head (gh-52318692960): system-menu-key 9 of 9 twice, menubar 61, two faults red. With the same Rust (gh-52316068714): launch-token 33, dock 30, notices 44, clippy; launcher has one red line, T2396's.
+  - Not tried: x86_64, the real Settings app, an app opened from the dock's own menus.
+- 2026-12-28T15:06Z The menu's Settings row goes to main in the 63rd (kit-coordinator). Next, for the 64th, on kit/t2200-not-opened from kit/joint-63: an app that does not start says so.
+  - A start whose unit came and ended has the dock's mark already, with the words "Settings could not open" (T780). One that gets no unit at all was only logged, from the menu and from the dock's own press.
+  - The answer to a press goes into the same table of states, so there is one mark and one text, whoever pressed.
+- 2026-12-28T15:23Z kit/t2200-not-opened, first hosted job (gh-52322444735 on 2cf0395a1): the system menu's part passes, 12 of 12, with three new checks. Settings that cannot be started is said in the dock ("Settings could not open"), opens again from the menu, and the dock then no longer says it. Two faults put in turned red the lines meant.
+  - The dock's part had two red lines, from this change: its stand-in for the service manager refused every start, and the check never noticed. The dock now says at once that such an app could not open.
+  - Repaired in the stand-in and not in the dock, with a check of a refused start (d3579367f). gh-52325236762 runs on it.
+  - The launcher's part has its one known red line (T2396).
+- 2026-12-28T15:39Z kit/t2200-not-opened d3579367f, second hosted job (gh-52325236762): dock 37 passed, three times; system-menu-key 12; notices 44; apps-again 17; the system helper's units test 55. A fault put in turns the new dock check red.
+  - The job as a whole reads failed for a format check of my own that the repository does not ask for. Clippy of the stand-in had not run behind it and runs by itself now.
+  - Not proven: x86_64, the real Settings app, a real user manager.
+- 2026-12-28T15:40Z Clippy of the system helper's workspace passes on d3579367f (gh-52328065099). The coordinator has read and accepted that head for the 64th (#16269); T2200 closes with that landing.
+- 2026-12-28T17:17Z On main with the 64th build (642944739). An app that was not opened says so in its dock item's menu and by a mark. Left: the trial on an image and the owner's look.
+- 2026-12-28T18:57Z blocked: Waits for the trial on the image with the 64th build (tonight), and for the owner's look at the menu.
+- 2026-12-28T20:02Z checked: The desktop's program can sign out, restart, shut down, sleep and lock, each by one call of ours, with a stand-in for the checks; every answer of the base's service has its own case
+- 2026-12-28T20:02Z checked: The owner has said yes to what the menu holds, to the question before a session ends (T933) and to the key that opens it (T1790)
+- 2026-12-28T20:02Z Items 1 and 2 are true by now, and ticked on the coordinator's word to say which are and why.
+  - Item 1, run again on main (0c0f2577d and after): `leaveService.test` 12 of 12. "Each call asks its own method, once", "each error of the service's has its own end", "after begun, each last reason is heard", and the cases with no service and no answer. `sessionEnd.test` 14 of 14 for what the desktop does with each, `sleepComputer.test` 3, `systemMenu.test` 7. Lock is one word to the compositor (`askForLock`).
+  - Item 2: the owner in this thread, 2026-12-28T06:18Z: "Good. Ship it!", to an iteration that asked about the menu, the question before a session ends and the key.
+  - Item 3 begins: one script for an image, first under QEMU. It presses each row but Restart, Shut Down and Sleep, by the pointer and by the keys, reads what a screen reader is told, and answers the question with No.
+- 2026-12-28T20:02Z started
+- 2026-12-28T20:08Z The trial is written: kit/t2200-image-trial, `os/tests/system-menu-guest.py`, one program that takes an account's name and password and needs no hand.
+  - It makes a keyboard and a pointer of its own, so the same file runs in a test machine and on the test computer.
+  - Two sessions, by the keys and by the pointer: the rows and what a screen reader is told of each, Settings, Lock Screen and the password, the question before Sign Out answered with Cancel, and Sign Out.
+  - A new test, G43, runs it in a machine and chooses Restart at the end.
+  - Not run yet: it waits for the image of base run 52366193308 (the 64th).
+- 2026-12-28T20:09Z G43 runs against the 64th's image: https://github.com/rougeos/rouge/actions/runs/52375777456 (57b8de8ea).
+- 2026-12-28T20:22Z First run of G43 (52375777456): nothing of the menu was tried. My program asked the person's bus before the session had started it.
+  - Repaired: the accessibility bus is told by a file of the trial's own, for its time only, that a screen reader reads. A step that ends early no longer keeps the next ones from being tried. Second run started.
+- 2026-12-28T20:35Z Second run of G43 (52378178353, a7fcad1aa) on the 64th's image, by the keys and by the pointer alike:
+  - The menu opens, a screen reader finds the six rows and is told of each in turn by its name, Escape closes it, and Settings opens with the keyboard. Escape gives the keyboard back to the window.
+  - Lock Screen is not known: my program read the lock's answer in the wrong place, so it stopped there. The question and Sign Out were not reached. Repaired, third run started.
+- 2026-12-28T20:49Z Third run of G43 (52380424776, cbf6d57e2) on the 64th's image, alike by the keys and by the pointer:
+  - Lock Screen locks and the password opens it. With work under way Restart, Shut Down and Sign Out get their dots, and Sign Out asks. The question went, and the session, its window and the work were still there. With no work Sign Out signs out with no question and the folder is closed, in 2.1 s and 4.2 s.
+  - By the keys the question was ended with Escape and not with Cancel: my program presses Cancel only once it is told that Cancel has the focus.
+  - Two lines red, twice each. A screen reader was not told that Cancel has the focus: that is T2430, on main with the 65th, which this image does not have. And the question's dialog gave an empty name: not understood yet, the next run reads it object by object.
+  - Restart was not tried, as it needs every line before it green. That comes on an image with the 65th (base run 52378108775, still building).
+- 2026-12-28T21:00Z On the test computer, run by os-coordinator on the image with the 64th (c5537844b, 64 s, nothing left behind): every line holds by the keys and by the pointer, but for the two that the 65th brings.
+  - Those are that the mark says it opens something (T2427), and that a screen reader is told Cancel has the focus (T2430).
+  - Restart from the menu, pressed there by os-coordinator: the computer was back after 41 s.
+  - The empty name is explained: the question is a dialog with its name, inside a second dialog with no name. The renderer calls any plain modal box a dialog, and our Dialog's dimmed ground is one. So a screen reader meets a dialog without a name first, in every dialog of ours on Linux.
+  - Left for item 3: Sleep and Shut Down, which nobody may choose on the test computer. G43 now chooses them in a virtual machine.
+- 2026-12-28T21:14Z Sleep and Shut Down work on an image, chosen in the menu (run 52384547686, a virtual machine, the 64th's image, fcd7577a2).
+  - Sleep: the computer sleeps, wakes with the screen locked, and the password opens it. Shut Down: the computer turns off.
+  - Still red there, as expected before the 65th: the mark does not say that it opens something, and a reader is not told that Cancel has the focus. So the script did not choose Restart.
+  - Left for item 3: the same run on the image with the 65th (base run 52378108775), where every line should hold.
+- 2026-12-28T21:56Z The trial runs on the image with the 65th: integrity run 52393895584, G43, on base run 52378108775 (9594c1e6f) with the script at fcd7577a2. Every line should hold there, and Restart is chosen for the first time by the script.
+- 2026-12-28T22:30Z The trial on an image is whole (77a8423ed1, run 52397425817, x86_64, on the image with the 65th): every line of G43 passes, Restart included.
+  - By the keyboard alone and by the pointer, each in a session of its own: the menu opens, a screen reader finds each row by its name, Settings, Lock Screen and Sign Out do what they say, and the question comes first where work is under way.
+  - Restart started the computer again, Sleep put it to sleep and it woke locked, Shut Down turned it off. These three once each, chosen in the menu with the keyboard.
+  - The test leaves nothing behind.
+  - What is left is the owner's look at the menu.
+- 2026-12-28T22:30Z checked: On an image: each row of the menu does what it says, by the pointer and by the keyboard alone, and a screen reader hears each by its name

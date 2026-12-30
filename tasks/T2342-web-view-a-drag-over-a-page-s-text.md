@@ -1,11 +1,11 @@
 ---
 id: T2342
-title: Web view: a drag over a page's text selects it
-status: queued
+title: Web view: text copied in a page reaches the clipboard on Linux
+status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T09:25Z
+updated: 2026-12-30T02:13Z
 parent: T2054
 ---
 
@@ -22,3 +22,25 @@ For the link there is only a guess: the engine may refuse to go to a data: addre
 - [ ] A drag over text in a page selects it, and Copy takes it, on Linux and on macOS
 - [ ] A link to a place in the same page is followed on a page from a server; what holds for a data: page is known and written down
 - [ ] A check with the real engine that is seen red without the repair
+
+## Log
+
+- 2026-12-29T10:36Z assigned: t2342-page-select
+- 2026-12-29T10:37Z started
+- 2026-12-29T10:38Z Job gh-52502793859 started: a server page in the real engine, drag, Copy and in-page link, as built and with the press carrying its own held button.
+- 2026-12-29T11:02Z Findings (gh-52502793859, gh-52504772569, gh-52504784175; Linux arm64, real engine).
+  - A drag selects plain text, on a server page and a data: page. No repair made. T2239's check listened for selectionchange on the window, where it is not fired: its red line was most likely the check.
+  - A link to a place in the same page: followed from a server, not on a data: page. Written in kit/docs/web-view.md.
+  - Real fault: after Control+C the desktop's clipboard holds nothing (also with the Wayland ozone flag). Not repaired: told to kit-coordinator.
+- 2026-12-29T11:02Z Read by the coordinator. Dragging over a page's text works, so the fault of the title is not there; the old check most likely listened in the wrong place.
+  - What is broken is Copy on Linux: after Control+C in a page the clipboard is empty. Paste into a page, a page's own copy buttons, macOS and x86_64 were not tried.
+  - The likely repair is that the app, and not the engine, writes to the clipboard. Three rules for it: only when the person presses Copy or Cut; a page never reads the clipboard by itself; a password field gives nothing.
+  - It needs new messages between the app and the engine, so it follows T2054. On main only our demo and our screenshot tool show web pages today.
+  - The check and the page of the documentation are on kit/t2342-page-select (69af5bbfa4).
+- 2026-12-29T11:02Z assigned: kit-coordinator
+- 2026-12-29T11:02Z blocked: T2054: the repair of Copy needs new messages between the app and the engine
+- 2026-12-29T11:02Z reworded the title; it was: Web view: a drag over a page's text selects it
+- 2026-12-29T15:23Z The check of a real page and the note on what does not work are on main (038043d043). Left: Copy on Linux, and the same on macOS.
+- 2026-12-30T02:12Z unblocked
+- 2026-12-30T02:12Z It waited for T2054, which is done: the messages between the app and the engine can be extended. Begun again.
+- 2026-12-30T02:13Z started

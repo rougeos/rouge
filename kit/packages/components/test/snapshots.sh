@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The components' snapshot check (Linux, inside the build machine): renders every entry of the
-# component library, and of the prototypes and apps built from it (apps/prototypes, apps/tasks), in light and dark at
+# component library, and of the prototypes and apps built from it (apps/prototypes, tools/tasks), in light and dark at
 # scale 1 (an external display) and at scale 2 (a Retina screen), fails if an entry fails to
 # render, then runs the alignment and ring checks (test/checks.mjs) and, when a resvg binary is
 # given, the icon comparison against resvg, on each. The prototypes are drawn at scale 2 only
@@ -15,14 +15,27 @@ set -euo pipefail
 kit=$(cd "$(dirname "$0")/../../.." && pwd)
 out=${1:-$kit/tests/results/components}
 cd "$kit"
-# Each step has a time limit, so a step that hangs fails the run loudly instead of holding the
-# machine: the checks take seconds, a full snapshot run a few minutes.
+# Every step runs, whatever the one before it said, and the script fails at its end: one red line
+# hides no other (T2415). Each step has a time limit, and one that does not end within it ends the
+# script loudly instead of holding the machine: the checks take seconds, a full snapshot run a few
+# minutes. A step that ends with an error and prints no FAIL line (it broke, or an entry did not
+# render) gets one here, an entry's with its name.
+red=()
 limited() {
-  local secs=$1; shift
-  local code=0
-  timeout --kill-after=10 "$secs" "$@" || code=$?
-  if [ "$code" = 124 ] || [ "$code" = 137 ]; then echo "FAIL: did not end within ${secs} s: $*" >&2; fi
-  return "$code"
+  local secs=$1 code=0 said
+  shift
+  said=$(mktemp)
+  timeout --kill-after=10 "$secs" "$@" 2>&1 | tee "$said" || code=${PIPESTATUS[0]}
+  if [ "$code" = 124 ] || [ "$code" = 137 ]; then
+    echo "FAIL snapshots.time-limit: did not end within ${secs} s: $*; the steps after it were not run"
+    exit 1
+  fi
+  if [ "$code" != 0 ]; then
+    red+=("$*")
+    # (An entry that did not render is named.)
+    grep -q '^FAIL ' "$said" || sed -n 's/^\[snapshot\] FAIL /FAIL snapshots.entry: /p' "$said" | grep . || echo "FAIL snapshots.step: ended with $code and no FAIL line of its own: $*"
+  fi
+  rm -f "$said"
 }
 for scale in 1 2; do
   limited 900 node packages/canvas/node/cli.mjs snapshot packages/components --out "$out/scale-$scale" --scale "$scale"
@@ -64,13 +77,17 @@ for scale in 1 2; do
     # Buttons and the segmented control on a window's material, against their tokens (T185).
     limited 60 node packages/components/test/material-buttons.mjs "$out/prototypes/scale-$scale" "$scale"
     # The locked screen as its program draws it, against the approved design in the prototypes (T2218).
-    limited 300 node packages/canvas/node/cli.mjs snapshot apps/lock --out "$out/lock/scale-$scale" --scale "$scale"
+    # The installer's pages: every control has its words and no sentence is cut off (T2445).
+    limited 300 node packages/canvas/node/cli.mjs snapshot ../desktop/apps/installer --out "$out/installer/scale-$scale" --scale "$scale"
+    limited 120 node packages/components/test/checks.mjs "$out/installer/scale-$scale"
+    limited 60 node ../desktop/apps/installer/test/pictures.mjs "$out/installer/scale-$scale" "$scale"
+    limited 300 node packages/canvas/node/cli.mjs snapshot ../desktop/apps/lock --out "$out/lock/scale-$scale" --scale "$scale"
     limited 120 node packages/components/test/checks.mjs "$out/lock/scale-$scale"
-    limited 120 node apps/lock/test/pictures.mjs "$out/lock/scale-$scale" "$out/prototypes/scale-$scale" "$scale"
+    limited 120 node ../desktop/apps/lock/test/pictures.mjs "$out/lock/scale-$scale" "$out/prototypes/scale-$scale" "$scale"
   fi
-  limited 900 node packages/canvas/node/cli.mjs snapshot apps/tasks --out "$out/tasks/scale-$scale" --scale "$scale"
+  limited 900 node packages/canvas/node/cli.mjs snapshot ../tools/tasks --out "$out/tasks/scale-$scale" --scale "$scale"
   limited 120 node packages/components/test/checks.mjs "$out/tasks/scale-$scale"
-  limited 60 node apps/tasks/test/layout.mjs "$out/tasks/scale-$scale"
+  limited 60 node ../tools/tasks/test/layout.mjs "$out/tasks/scale-$scale"
   # The code examples' pages (apps/canvas/examples, T148): every page renders in light and dark.
   limited 900 node packages/canvas/node/cli.mjs snapshot apps/canvas/examples --out "$out/examples/scale-$scale" --scale "$scale"
 done
@@ -105,3 +122,8 @@ for scale in 1 2; do
   fi
   limited 60 node packages/components/test/pill-ends.mjs "$out/pill-ends/scale-$scale" "$scale" "$stills"
 done
+if [ "${#red[@]}" -gt 0 ]; then
+  echo "snapshots.sh: ${#red[@]} of its steps are red:"
+  printf '  %s\n' "${red[@]}"
+  exit 1
+fi

@@ -190,7 +190,7 @@ fn identity(directory: BorrowedFd<'_>, name: Option<&CStr>) -> io::Result<Place>
 /// The mount that an open descriptor was reached through. Asked of the system's own list of the
 /// process's descriptors, so that no file system is asked: it answers for one whose disk is gone.
 #[cfg(target_os = "linux")]
-pub(super) fn mount_of(fd: libc::c_int) -> io::Result<u64> {
+pub(crate) fn mount_of(fd: libc::c_int) -> io::Result<u64> {
     let info = std::fs::read_to_string(format!("/proc/self/fdinfo/{fd}"))?;
     let mount = info.lines().find_map(|l| l.strip_prefix("mnt_id:")?.trim().parse().ok());
     mount.ok_or_else(|| io::Error::from_raw_os_error(libc::ENOSYS))
@@ -222,6 +222,10 @@ pub(super) const HOLDING: [u32; 6] = [
 pub(super) const MSDOS: u32 = 0x4d44;
 #[cfg(target_os = "linux")]
 pub(super) const EXFAT: u32 = 0x2011_BAB0;
+/// The kernel's `ntfs3` driver (`fs/ntfs3/super.c`), which the base mounts NTFS with. Nothing is held
+/// there; the rules for names and room know it by this.
+#[cfg(target_os = "linux")]
+pub(crate) const NTFS: u32 = 0x7366_746E;
 
 /// What the holds of a process share. The app has one; the checks that release a volume or reach the
 /// limit have their own, so that they leave the other checks' holds alone.

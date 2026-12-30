@@ -5,7 +5,7 @@ status: queued
 owner: mac-coordinator
 area: mac
 created: 2026-12-22
-updated: 2026-12-27T19:28Z
+updated: 2026-12-29T17:11Z
 ---
 
 ## Goal
@@ -39,3 +39,25 @@ Design and build a Rouge-only Apple Silicon install and firmware update flow (al
 - 2026-12-27T18:37Z The branch is read by the OS coordinator: the unit, the service's folder and the two pins with all the code they bring in. It lands beside the thirteenth joint branch.
 - 2026-12-27T18:40Z Phase 2 packaging merged onto main at 831c39738 (os-coordinator #13992: rouge-apple-fwextract-als.service, area.d/rouge-apple-fwextract.conf, config.bst, fwextract.bst pin 62ed2c99d). Verified ancestry and deleted merged branch mac/t474-als-biometrics and its Actions caches.
 - 2026-12-27T19:28Z Verified Phase 2 packaging live on bare-metal M1 booted from sealed run 52139148199 image (matching main 831c39738 Apple elements): rouge-machine-area applied /usr/lib/rouge/area.d/rouge-apple-fwextract.conf (1 MiB btrfs qgroup on /var/lib/rouge/area/services/rouge-apple-fwextract, 0700 owned by rouge-apple-fwextract), and rouge-apple-fwextract-als.service exited 0 with clean skip when aop-als-cal.bin is absent, 0 failed units.
+- 2026-12-29T09:55Z Completed Phase 3-4 engineering design for Rouge-only Apple Silicon installs and standalone on-device firmware refresh:
+  - Minimal Rouge-only NVMe layout retains only iBootSystemContainer, the ~2.5 GiB APFS Stage-1 boot stub, and RecoveryOSContainer (~8.5 GiB total) alongside Rouge ESP, btrfs root, and D426 swap placeholder.
+  - Proposed two-tier SEP-authenticated firmware store (Option A) keeping active.json (A/B SHA-256 manifest) and per-machine ALS calibration inside the existing 1M machine-area quota while storing non-secret content-addressed blobs in /var/lib/rouge/machine/apple-firmware (capped at 64 MiB, verified against active.json on every boot, zero generic machine.area changes).
+  - Cycle-free boot order splits pre-area ISC extraction (Touch ID) from post-area store/APFS staging ahead of wireless-load, NetworkManager, and bluetooth, keeping network and block-device access strictly separated across units.
+  - Sent Option A to os-coordinator for alignment before starting Phase 3 implementation.
+- 2026-12-29T09:56Z The OS coordinator agrees to where the firmware is kept: the list in the machine's encrypted area, the files by their hash on the machine's own subvolume.
+  - A Mac that still has macOS keeps its Wi-Fi without the machine area, as today.
+  - A Mac without macOS needs a way to fill the store again with no network, after a reset for instance.
+  - Both are answered before the building starts.
+- 2026-12-29T10:01Z A Mac that runs only Rouge has its firmware without a network: it can be read from the recovery partition, which stays on the disk, also after a reset.
+  - That is built first, on its own.
+  - The store and the updater, which only bring newer firmware, come after it and hold nothing up.
+- 2026-12-29T10:14Z Implemented T474 Phase 3a on mac/t474-phase3a (0ca6704101ba) and recorded D302:
+  - Added single-source offline Recovery extraction (--source auto|macos|recovery) with bounded unpacking and sealed-volume verification so Rouge-only Macs extract Wi-Fi, Bluetooth, and camera tuning offline without a macOS partition or network connection, while dual-boot Macs remain unchanged and independent of the machine's encrypted area.
+  - Added read-only udev access for the internal Recovery partition on nvme-apple and full unit/adversarial test coverage (94/94 fwextract tests, 25/25 variant_check, service-check, log-lines PASS).
+  - Verified live on the M1 laptop extracting all Wi-Fi, Bluetooth, Touch ID, and camera tuning files offline from the Recovery container; handed mac/t474-phase3a to os-coordinator for review.
+- 2026-12-29T10:15Z os-coordinator (#18451) read and accepted mac/t474-phase3a (0ca6704101ba, 94/94 tests PASS) for merge to main alongside mac/kernel-rev9 once CI run 52494834895 finishes. Follow-up after merge: bump os/elements/variants/apple/fwextract.bst to the merged commit (plus note Recovery extraction time in README) with a variant-only run, then verify a live auto-mode start with the macOS partition hidden before closing.
+- 2026-12-29T13:25Z Phase 3a is on main (c48e7a6ec5), together with the ninth revision of the Mac's kernel.
+- 2026-12-29T13:29Z Pushed mac/t474-fwextract-pin (fcfe22129) bumping os/elements/variants/apple/fwextract.bst to c48e7a6ec5 and documenting dual-boot vs Recovery start times in hardware/apple/fwextract/README.md; warm Apple variant-only CI run 52530954883 is running.
+- 2026-12-29T15:41Z Apple variant-only CI run 52530954883 on mac/t474-fwextract-pin (fcfe221291) passed 100% green (lint sources + variant apple aarch64, 129.8 min). Handed to os-coordinator for D186 merge onto main.
+- 2026-12-29T15:44Z mac/t474-fwextract-pin merged onto main at 68c194bfc7 (os-coordinator #18698). Triggered Apple variant-publish=true from main for signed rev9 + T474 Phase 3a image.
+- 2026-12-29T17:11Z Run 52555524696 built and cached rev9 + T474 Phase 3a on main (84.8 min) before stopping on a lint (sources) flake; cleaned up merged mac/t474-fwextract-pin branch/caches and triggered warm variant-publish=true run 52571761072 on latest main (1deb5f689c, including the read-back fix).

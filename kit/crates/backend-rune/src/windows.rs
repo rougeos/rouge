@@ -568,6 +568,7 @@ pub(crate) fn after_batch(h: &mut Host, mut batch: Left, moves: Moves) {
     for (slot, mut share) in shares {
         share.is_animated = batch.is_animated;
         share.landing.push(batch.landing.clone());
+        share.lost.push(batch.lost.clone());
         if is_shown_by_one && share.is_changed && open.contains(&slot) {
             share.presenting.extend(batch.presenting.clone());
         }
@@ -784,6 +785,8 @@ fn gone(h: &mut Host) {
     crate::popups::forget(slot);
     crate::shape::forget(slot);
     crate::material::forget(slot);
+    #[cfg(target_os = "linux")]
+    crate::menu_address::forget(slot);
     crate::window::forget(slot);
     crate::window_names::forget(slot);
     crate::content_size::forget(slot);
@@ -879,6 +882,8 @@ pub(crate) fn released(slot: Slot) {
     crate::window_names::released(slot);
     crate::shape::window_released(slot);
     crate::material::released(slot);
+    #[cfg(target_os = "linux")]
+    crate::menu_address::forget(slot);
     #[cfg(all(feature = "overlay-surfaces", target_os = "linux"))]
     crate::popup_exit::window_released();
 }

@@ -2,7 +2,7 @@
 name = "rouge-power-modes"
 version = "0.1.0"
 edition = "2024"
-license = "MIT"
+license = "GPL-3.0-only"
 description = "The power modes of the battery menu, for the whole machine (os/docs/power-modes.md)"
 publish = false
 

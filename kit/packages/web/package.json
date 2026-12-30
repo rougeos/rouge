@@ -3,7 +3,8 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "license": "MIT",
+  "sideEffects": false,
+  "license": "MIT OR Apache-2.0",
   "description": "Web pages in an app: an element that shows one, drawn by an engine in a program of its own",
   "exports": {
     ".": "./src/index.ts"

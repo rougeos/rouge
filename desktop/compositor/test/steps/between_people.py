@@ -117,7 +117,7 @@ def person(hc, renderer, target, rt, say):
         a.start()
         ok = known()
         first = a.words[0][1] if a.words else None
-        say(ok and first == {"op": "people", "version": 1, "shown": True}, f"it says `people` first, and that it is in front with a frame: {first}, after {time.monotonic() - began:.1f} s")
+        say(ok and first == {"op": "people", "version": 2, "shown": True}, f"it says `people` first, and that it is in front with a frame: {first}, after {time.monotonic() - began:.1f} s")
 
         # In front, open.
         say(l.says([("no", 1), ("no", 1)], l.word("get_ready", 1, picked=True), l.word("open", 1)) and c.stage() == "open", f"in front neither `get_ready` nor `open` fits: {l.got}")
@@ -277,6 +277,27 @@ def person(hc, renderer, target, rt, say):
         time.sleep(0.2)
         say(said == [("people", None)] and c.stage() == "locked", f"an `open` whose answer had no connection any more: it lapses, and is not answered on the next: {said}, {c.stage()}")
 
+        # In front as the connection ends, with no `lock` on the next: an open desktop stays open, and leaving the
+        # front locks it, however it was opened.
+        def left(*does):
+            """The lock after `does`, once the connection has ended, behind another session, and back; and who counts keys then."""
+            did, known = all(do() is not False for do in does), l.is_known()
+            a.stop()
+            stages = [c.stage()]
+            a.start()
+            did = known() and did
+            for goes in (away, front):
+                goes()
+                time.sleep(0.2)
+                stages.append(c.stage())
+            return [did, *stages, l.keys()]
+
+        given = lambda op, change, answer, **more: lambda: l.says([(answer, change)], l.word(op, change, **more))
+        ends = {"the word": left(away, given("open", 15, "will_open"), front, lambda: hc.stage_is(c.ctl, "open")), "the password": left(opens),
+                "nothing, but picked": left(away, given("get_ready", 16, "drawn", picked=True), l.event("front"))}
+        want = {how: [True, "locked" if "picked" in how else "open", "locked", "locked", "never"] for how in ends}
+        say(ends == want, f"the connection ends in front: it is locked once another session was there, and nobody picked it, opened by {ends}")
+
 
 def program(hc, renderer, target, rt, say):
     right, blue = "vexqjypzwkbm", (32, 64, 160)
@@ -332,7 +353,9 @@ def program(hc, renderer, target, rt, say):
         a.say(say="get_ready", change=3, picked=True)
         ok = hc.wait_for(lambda: d.told()["n"] > told and not d.told()["rests"], 3, 0.02)
         a.say(say="lock", change=3)
-        say(ok and until(lambda t: t["rests"]), f"the change is given up: it rests again: {d.told()}")
+        # (Its answer has come too: the words after it are counted from here.)
+        ok = ok and until(lambda t: t["rests"]) and hc.wait_for(lambda: l.words()[-1:] == [("locked", 3)], 2, 0.01)
+        say(ok, f"the change is given up: it rests again: {d.told()}")
 
         told, n = d.told()["n"], len(a.words)
         a.say(say="get_ready", change=4, picked=True)
@@ -533,6 +556,14 @@ def request(hc, renderer, target, rt, say):
         say(ok and still and over, f"brought back, as the other's desktop does not answer: it says why, and takes no key yet: {still}, {d.told()}")
         click()
         say(until(lambda t: t["field"] and t["check"] == "cannot"), f"until a press: {d.told()}")
+        ok = asks()
+        a.say(step="changing", change=25)
+        time.sleep(0.1)
+        away()
+        a.say(answer="back", change=25, reason="error")
+        over = until(lambda t: not t["change"] and t["rests"])
+        front()
+        say(ok and over and until(lambda t: not t["rests"] and not t["field"] and (t["check"], t["why"]) == ("ready", None)), f"given up while a third session is in front: back in front later, it says nothing of that: {d.told()}")
         came = a.came
         ok = asks()
         a.say(step="changing", change=23)
@@ -736,7 +767,8 @@ def greeter(hc, renderer, target, rt, say):
 
     # Somebody who is not in the list (yet).
     others = [everyone[0], everyone[2]]
-    with screen("wayland-greeter-absent", people=others, greets={"say": "get_ready", "change": 1, "picked": True, "user": mei}) as (a, l):
+    wait_s = 3
+    with screen("wayland-greeter-absent", limit=wait_s, people=others, greets={"say": "get_ready", "change": 1, "picked": True, "user": mei}) as (a, l):
         assert hc.wait_for(lambda: ("drawn", 1) in l.words(), 5, 0.01), "no `drawn`"
         time.sleep(0.3)
         nobody = l.seen()
@@ -746,14 +778,24 @@ def greeter(hc, renderer, target, rt, say):
         who = signs_in(a, l)
         say(nobody is None and ok and who == mei, f"who was picked is not in the list: nobody is chosen, and no key counts, until they are: {nobody}, {who}")
         a.people = others
-        ok = l.shows(None) and l.says([("drawn", 2)], l.word("get_ready", 2, picked=True, user=ann)) and l.shows((0, None))
+        ok = l.shows((0, None)) and l.says([("drawn", 2)], l.word("get_ready", 2, picked=True, user=ann)) and l.shows((0, None))
         ok = ok and l.says([("drawn", 3)], l.word("get_ready", 3, picked=True, user=mei)) and l.shows(None)
-        ok = ok and l.says([("drawn", 4)], l.word("get_ready", 4, picked=True))
+        ok = ok and l.says([("drawn", 4)], l.word("get_ready", 4, picked=True)) and l.shows((0, None))
         a.people = everyone
         time.sleep(0.3)
-        still = l.seen()
-        hc.press(l.ctl, RIGHT)
-        say(ok and still is None and l.shows((0, None)), f"nor is another chosen in their place, and the next word ends it: then an arrow chooses: {l.got}, {still}, {l.seen()}")
+        who = signs_in(a, l)
+        say(ok and who == tom, f"nor is another chosen in their place, and the next word ends it: then somebody is, as at the start: {l.got}, {who}")
+        # One who does not come (T2472).
+        lists = lambda: l.logged().count("the accounts: ")
+        n, a.people = lists(), others
+        ok = hc.wait_for(lambda: lists() > n, 3, 0.02) and l.says([("drawn", 5)], l.word("get_ready", 5, picked=True, user=mei))
+        since = time.monotonic()
+        time.sleep(0.5)
+        l.types("ve")
+        ok = ok and l.seen() is None and l.shows((0, None), wait_s + 2)
+        took = time.monotonic() - since
+        who = signs_in(a, l)
+        say(ok and wait_s - 1 < took < wait_s + 1 and who == tom, f"who was picked does not come: the wait for them has an end, and somebody is chosen as at the start: {l.got}, {took:.1f} s, {who}")
 
     # With a program that draws it, and a limit longer than its own second.
     with screen("wayland-greeter-draws", limit=6, draws=True) as (a, l):
@@ -789,6 +831,46 @@ def greeter(hc, renderer, target, rt, say):
         a.say(say="get_ready", change=2, picked=True, user=ann)
         ok = until(lambda t: (t.get("chosen"), t.get("field")) == (ann, True)) and hc.wait_for(is_its, 2, 0.02)
         say(ok and hc.wait_for(lambda: l.words(n)[-1:] == [("drawn", 2)] and l.keys() == "take", 1, 0.01), f"and once it draws they count: {d.told()}, {l.words(n)}, {l.keys()}")
+        for ways in (("sleep",), ("away", "front")):
+            n, since = d.told()["n"], time.monotonic()
+            hc.press(l.ctl, hc.ESCAPE, hc.ESCAPE, hc.ESCAPE)
+            is_aside = hc.wait_for(lambda: not is_its(), 2, 0.02)
+            for way in ways:
+                hc.told_to(l.ctl, {"cmd": "test_lock", "event": way})
+            is_old = hc.wait_for(is_its, 0.3, 0.02)
+            is_new = until(lambda t: t["n"] > n) and hc.wait_for(is_its, 2, 0.02)
+            say(is_aside and is_new and not is_old, f"Escape three times puts it aside, and it has another chance after {ways[0]}, as this screen never opens, with a new picture: {is_aside}, {is_old}, {is_new}")
+            hc.press(l.ctl, hc.ESCAPE)
+            took = time.monotonic() - since
+            time.sleep(0.1)
+            say(until(lambda t: is_its(), 1) and took < 1.8, f"and one Escape after {ways[0]} puts nothing aside: {is_its()}, {took:.1f} s after the first (from 1.8 s on, the check itself was too slow)")
+
+    # Its button for Return, as the meaning of that changes: the chosen one has a field, and then is signed in.
+    picked = {"say": "get_ready", "change": 1, "picked": True, "user": mei}
+    with screen("wayland-greeter-returns", limit=6, draws=True, others=True, greets=picked) as (a, l):
+        d = l.d
+        until = lambda pred, within=3: bool(hc.wait_for(lambda: pred(d.answers()), within, 0.02))
+        button = lambda state: hc.told_to(l.ctl, {"cmd": "test_button", "x": 40, "y": 300, "state": state})
+        changes = lambda: [asks for _, asks in a.words if asks["op"] == "change"]
+
+        def lets_go():
+            button("release")
+            d.says({"submit": "now"})
+            time.sleep(0.3)
+
+        assert until(lambda t: t.get("people")) and d.up() == "configured %d %d" % hc.SIZE, f"it is told of nobody: {d.told()}"
+        assert until(lambda t: (t["chosen"], t.get("field")) == (mei, True) and l.keys() == "take", 5), f"nobody can sign in: {d.told()}"
+        l.types("ve")
+        ok = until(lambda t: t["typed"] == 2)
+        button("press")
+        a.people = [{**p, "state": "active"} if p["user"] == mei else p for p in everyone]
+        ok = until(lambda t: t["field"] is False) and ok
+        lets_go()
+        early = changes(), len(a.tries)
+        button("press")
+        lets_go()
+        say(ok and early == ([], 0) and changes() == [{"op": "change", "user": mei}] and not a.tries,
+            f"pressed for a password and let go as they are signed in, it does nothing; pressed then, it asks for their own locked screen: {early}, {changes()}, {len(a.tries)}")
 
     # A service that comes and goes.
     with screen("wayland-greeter-comes-and-goes") as (a, l):
@@ -882,3 +964,18 @@ def greeter(hc, renderer, target, rt, say):
         ok = l.shows((0, None))
         who = signs_in(a, l)
         say(ok and who == tom, f"and the next person has a field: {l.seen()}, {who}")
+
+    # Any word but `active` asks for the password, with a service that brings people forward (T2507).
+    with screen("wayland-greeter-open", people=signed_in, last=mei, others=True) as (a, l):
+        ok, did = l.shows(None, LIMIT_S + 5), []
+        for state in ("moon", "open"):
+            a.people = signed_in
+            ok = l.shows(None) and ok
+            a.people = [{**p, "state": state} if p["user"] == mei else p for p in everyone]
+            ok = l.shows((0, None)) and ok
+            n = len(a.words), len(a.tries)
+            hc.press(l.ctl, hc.ENTER)
+            time.sleep(0.4)
+            did += [asks for _, asks in a.words[n[0]:]] + a.tries[n[1]:]
+        who = signs_in(a, l)
+        say(ok and not did and who == mei, f"somebody whose folder is open with no desktop, or whose state is not known: a field, Return alone does nothing, and they sign in with the password: {l.seen()}, {did}, {who}")

@@ -5,11 +5,12 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-28T12:06Z
-blocked: Waiting for the owner’s review of the Stop button and sidebar in iteration 9.
+updated: 2026-12-30T03:16Z
+blocked: Waiting for the owner to review iteration 10 and choose the sidebar icon.
 waiting: the owner
 parent: T117
-preview: canvas kit/t797-single: Apps/Files/Copy and move; Apps/Files/Copy and move — sidebar; Apps/Files/Copy and move — last browser closed; Apps/Files/Copy and move — folder
+preview: canvas kit/t797-single: Apps/Files/Copy and move; Apps/Files/Copy and move — sidebar; Apps/Files/Copy and move — last browser closed; Apps/Files/Copy and move — folder; Apps/Files/Copy and move — sidebar icons
+priority: high
 ---
 
 ## Goal
@@ -71,6 +72,15 @@ In iteration 7 the owner chose one window for all transfers (D550). Show the sam
 - 2026-12-28T12:06Z agent, iteration 9: I replaced the tiny × above the speed with a labeled Stop button beside the progress bar. It stops just that transfer.
   - Close tucks all transfers into the sidebar. Click anywhere on the transfer summary at the bottom of the sidebar to bring them back. I replaced the pop-out icon there with an upward chevron. The preview uses simulated transfers.
   - your turn: Does this fix the button you meant? If I missed it, please point me to the one you saw.
+- 2026-12-30T03:07Z owner: I think you don't actually LOOK at the designs that you give me, and so you don't have any idea if it's correct or not. Literally NOTHING is aligned here.
+  - Spacing between title <> bar <> speed is inconsistent.
+  - Let's have a X stop button. Regular size icon button. Aligned with the bar. Maybe no need for a checkmark since we say finished anyway.
+  - Also, we can hide finished transfers after just a little while (if the last transfer, then close the window).
+  - Side bar look: yes. Give me just a few different options for the icon.
+- 2026-12-30T03:07Z agent, state: I’ll line up a regular × with the bar, even out the gaps above and below it, and remove the checkmark. I’ll check the rendered rows at normal size, let finished transfers clear after a short pause, and show a few icon choices in the same sidebar.
+- 2026-12-30T03:16Z agent, iteration 10: Which icon should open the transfer window from the sidebar? Please close the preview and use Open Preview again to see the new “Copy and move — sidebar icons” tab. Left to right, the choices are an up chevron, a circled up chevron, diagonal arrows and a window. Click any of them to try it.
+  - I missed the alignment in the last draft. I checked the new single and grouped rows at actual size. The × that stops a copy is now a regular-size button centered on the bar, halfway between the title and speed.
+  - In this preview, Finished stays for three seconds without a checkmark. Then the row disappears. The window closes when the last row goes away. Stopped copies stay visible.
 
 ## Done when
 
@@ -218,3 +228,23 @@ In iteration 7 the owner chose one window for all transfers (D550). Show the sam
   - Rendered all four examples at 1× and 2× in light and dark, plus thirteen additional states at 1×. The one-, two- and three-transfer windows stayed 90, 182 and 254 pt tall. The sidebar summary stayed 180 × 74 pt with the larger chevron, including when another transfer joined.
   - Files type checking passed. Simulated data only. No live input, real transfers, workflow run or change to installed Files.
 - 2026-12-28T12:06Z blocked: Waiting for the owner’s review of the Stop button and sidebar in iteration 9.
+- 2026-12-30T00:54Z priority: high
+- 2026-12-30T03:07Z The owner, December 29, 2026, on iteration 9
+  - “I think you don't actually LOOK at the designs that you give me, and so you don't have any idea if it's correct or not. Literally NOTHING is aligned here.”
+  - “Spacing between title <> bar <> speed is inconsistent.”
+  - “Let's have a X stop button. Regular size icon button. Aligned with the bar. Maybe no need for a checkmark since we say finished anyway.”
+  - “Also, we can hide finished transfers after just a little while (if the last transfer, then close the window).”
+  - “Side bar look: yes. Give me just a few different options for the icon.”
+- 2026-12-30T03:08Z unblocked: The owner requested another iteration of the row and a choice of sidebar icons.
+- 2026-12-30T03:08Z started: Reviewing the rendered spacing and control positions in iteration 9, then revising the previews.
+- 2026-12-30T03:09Z The preview builds its destination folders from the same records the transfer window reads. Keep those records when a successful row goes away. Switching examples remounts the preview and resets its clock.
+- 2026-12-30T03:11Z The preview keeps each successful copy or confirmed move visible for three more reports, then removes its row. The last one takes the window or sidebar summary with it.
+  - Stopped transfers, conflicts, warnings and failures stay for review. When no window remains, the canvas explains how to replay the example.
+  - Reviewed the timing and destination logic in source. No live queue change. Rendering and interaction checks are separate.
+- 2026-12-30T03:16Z preview: canvas kit/t797-single: Apps/Files/Copy and move; Apps/Files/Copy and move — sidebar; Apps/Files/Copy and move — last browser closed; Apps/Files/Copy and move — folder; Apps/Files/Copy and move — sidebar icons
+- 2026-12-30T03:16Z I measured the Stop button in iteration 9. Its center was 12 pt below the progress bar. In local preview 712a5889e4 the 24 pt × shares the bar’s centerline. The title, bar and speed are 21 pt apart, within 0.1 pt in the rendered trees.
+  - I looked at individual and grouped rows at actual size. I also compared the four sidebar icons and corrected a discrepancy between their speed and the open window.
+  - The simulated copy shows Finished at 13 seconds, still shows it at 15 and disappears at 16. A stopped folder stays visible with the count and Show in Files. Three seconds is a proposal.
+  - Files type checking passed. I rendered all five examples in light and dark at 1× and 2× plus 26 additional states at 1×. The local canvas uses the current tabs and links to the Tasks sources in their old location for this preview only (f894db6d3b).
+  - No live input, real transfers, workflow run or installed change.
+- 2026-12-30T03:16Z blocked: Waiting for the owner to review iteration 10 and choose the sidebar icon.

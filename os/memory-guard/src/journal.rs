@@ -49,6 +49,7 @@ impl Journal {
                 let what = match how {
                     _ if !pausing => "would go on",
                     Over::Room => "there is room again",
+                    Over::Unasked => "nobody is there to be asked",
                     Over::Empty => "nothing is left paused",
                     Over::WentOn => "go on was asked for",
                     Over::Ended => "the last paused app was ended",

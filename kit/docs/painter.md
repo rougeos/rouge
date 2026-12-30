@@ -11,7 +11,7 @@ together for every window; the app never sees how the pieces travel.
 
 Linux only, and only in a process the shell started as its painter (the compositor's side, its
 rules and its fallbacks are in `desktop/compositor/README.md`, "The painter"). T258, stage 2;
-the painter app itself is stage 3 (`kit/apps/shell-painter`, below).
+the painter app itself is stage 3 (`desktop/apps/shell-painter`, below).
 
 ## Use
 
@@ -50,6 +50,11 @@ painter.serve("rouge", request => {
 - **Sets**: `painter.use(name)` names another set while serving (a set's name is 1 to 64 letters,
   digits, `.`, `_` or `-`). At most four names in ten seconds, the first included; a fifth throws
   here rather than reaching the compositor.
+- **The accent**: the pieces are in the accent the person chose, and the compositor asks for them
+  again when another is chosen, with nothing for `paint` to do. The name that reaches the
+  compositor then has the accent after it (`rouge-1-2b7fff`). When several are chosen in a row, a
+  new name waits until a third of those ten seconds has gone since the last; the last one chosen
+  is always named.
 - **Failures**: `onFailed` (option) gets each piece that was not handed over, as `{kind, detail}`:
   a picture's kinds (`needsGpu`, `busy`, `failed`, see [pictures.md](pictures.md)), and two of the
   painter's own, for a piece the compositor would refuse: `overBound` (larger than its kind may
@@ -69,7 +74,7 @@ painter.serve("rouge", request => {
 
 ## The desktop's painter app
 
-`kit/apps/shell-painter` (`com.rougeos.Painter`, set `rouge-1`) paints the frame of the window frame
+`desktop/apps/shell-painter` (`com.rougeos.Painter`, set `rouge-1`) paints the frame of the window frame
 our apps draw for themselves (`packages/components/src/windowFrame.tsx`), from the same parts: the
 controls are `WindowControl` and the title `WindowTitle` (both taken out of the window frame,
 which uses them), the shadow is the window's own token (`shadow-window`, `shadow-window-inactive`)
@@ -114,7 +119,7 @@ Cursors are T106's: the app answers them as failed, and the compositor keeps its
 To declare it as a piece of the shell, as the background is ([shell-surfaces.md](shell-surfaces.md)):
 
 ```
-cd apps/shell-painter
+cd ../desktop/apps/shell-painter
 kit-react shell-piece --name painter --installed /usr/lib/rouge/apps/painter --order 5 \
   --out "$DESTDIR/usr/share/rouge/shell.d/painter.shell"
 ```
@@ -138,7 +143,7 @@ dropped.
 - `crates/backend-rune/src/picture.rs`: the pictures thread, which renders the pieces.
 - `crates/node-host/src/lib.rs`: `painterServe`, `painterSet`, `painterAnswer`.
 - `packages/react/src/painter.ts`: `painter.serve`, `painter.use` and `painter.shadowReach`.
-- `apps/shell-painter`: the desktop's painter app.
+- `desktop/apps/shell-painter`: the desktop's painter app.
 
 The Rust interface for apps (`crates/kit`) is not started; until it is, the backend's
 `painter_serve`, `painter_set` and `painter_answer` (`kit_core::backend::Backend`) are what Rust

@@ -10,10 +10,14 @@ import json
 import os
 import re
 import subprocess
+import sys
 import tempfile
 import time
 
 import fg
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import guest_lib  # noqa: E402
 
 ONE, TWO, MAKER, LOST, SPEAKS = (f"org.rouge.Test.Jobs.{n}" for n in ("One", "Two", "Maker", "Lost", "Speaks"))
 # The app that the test's own list has settings for, and one it has none for.
@@ -37,6 +41,9 @@ RUNTIME = "org.rouge.Test.Platform"
 TRIAL, TRIED = "/usr/libexec/rouge-test/store.mjs", "org.rouge.Test.Jobs.Store"
 MATCHED = {"result": "matched", "install": 1, "update": 1, "remove": 1, "jobs": 3}
 UNITS = ["rouge-apps-pull", "rouge-apps-place", "rouge-apps-bus"]
+# Where downloading and installing run (T2605): a slice that the memory guard
+# does not walk (os/memory-guard), so nothing there is paused or offered.
+INSTALLS = "rougeinstall.slice"
 STORE = "org.freedesktop.impl.portal.PermissionStore /org/freedesktop/impl/portal/PermissionStore org.freedesktop.impl.portal.PermissionStore"
 # Follows a job until it is at one of the steps: its row, the steps it was
 # seen at, and the whole list then.
@@ -150,6 +157,9 @@ for d in "$HOME" "$HOME"/* "$HOME"/*/* /home /run/user /run/user/*; do echo "$d:
 [ -e "$HOME/user/as-mine" ] && echo "a file of the person's" >> seen
 (exec 3<> /dev/tcp/127.0.0.1/PORT) 2> /dev/null && echo "a network" >> seen
 [ -s maker ] && echo "its file" >> seen
+# Long enough to be looked at from outside, for where it runs. The runtime has
+# no sleep.
+SECONDS=0; while ((SECONDS < 4)); do :; done
 E
     sed -i "s/PORT/$port/" "$d/files/bin/apply_extra"; chmod 755 "$d/files/bin/apply_extra" ;;
   *.Speaks)
@@ -161,6 +171,16 @@ E
   esac
   flatpak build-export --disable-sandbox "${sign[@]}" "$repo" "$d" stable > /dev/null
 done
+flatpak build-update-repo "${sign[@]}" "$repo" > /dev/null
+chmod -R a+rX "$repo"
+"""
+# A source of its own with nothing but a runtime, served beside the test's.
+ELSEWHERE = r"""
+key=$1/gnupg runtime=$2 repo=$1/repo/elsewhere dir=$3
+sign=(--gpg-sign="$(gpg --homedir "$key" --batch --with-colons --list-secret-keys | awk -F: '/^fpr:/ { print $10; exit }')" --gpg-homedir="$key")
+mkdir -p "$dir/files/share"; echo here > "$dir/files/share/here"
+printf '[Runtime]\nname=%s\n' "$runtime" > "$dir/metadata"
+flatpak build-export --runtime --files=files "${sign[@]}" "$repo" "$dir" 1 > /dev/null
 flatpak build-update-repo "${sign[@]}" "$repo" > /dev/null
 chmod -R a+rX "$repo"
 """
@@ -217,7 +237,7 @@ def settings_of_a_first_install(s, note, publish, do, install, apps, guard, star
 def changes(s, note, evidence, source, repo, work, port):
     user, home = s.user, f"/home/{s.user}"
     flat, run = f"{home}/config/flatpak", f"/run/user/{s.uid}"
-    for name, text in (("watch", WATCH), ("say", SAY), ("ways", WAYS), ("apps", APPS), ("marks", MARKS), ("layout", LAYOUT)):
+    for name, text in (("watch", WATCH), ("say", SAY), ("ways", WAYS), ("apps", APPS), ("marks", MARKS), ("layout", LAYOUT), ("elsewhere", ELSEWHERE)):
         with open(f"{work}/{name}", "w") as f:
             f.write(text)
 
@@ -298,12 +318,17 @@ def changes(s, note, evidence, source, repo, work, port):
 
     # The maker's script runs in the second half.
     fg.as_user(user, f"echo mine > {home}/user/as-mine; systemctl --user log-level debug")
-    maker, seen = do("Install", install(MAKER)), starts(MAKER, "echo \"$(</app/extra/seen)\"")
+    job = begin("Install", install(MAKER))
+    follow(job, "installing", "done", "failed")
+    second = guest_lib.wait_for(lambda: fg.sh(f"for p in $(pgrep -u {user} -f '^/usr/libexec/rouge-apps/rouge-apps --place'); do cat /proc/$p/cgroup; done")[1], bool, 15)
+    maker, seen = follow(job), starts(MAKER, "echo \"$(</app/extra/seen)\"")
     fg.as_user(user, f"rm {home}/user/as-mine; systemctl --user log-level info")
     costs = fg.sh(f"journalctl -q -o cat --since=-60 _UID={s.uid} | grep -a 'rouge-apps-.*Consumed'")[1]
     words = seen[1].splitlines()
     note("a maker's script runs shut in, and gets its file", is_done(maker) and "its file" in words and "a network" not in words
          and "a file of the person's" not in words, (maker, seen))
+    mine = f"/user@{s.uid}.service/{INSTALLS}/"
+    note("an app is put in place in the slice for installing", f"{mine}rouge-apps-place@" in second.state, second.state)
 
     # The source falls silent. In the middle of that first half: a terminal
     # installs and removes, which must not take away the lock that is held. It
@@ -338,6 +363,11 @@ def changes(s, note, evidence, source, repo, work, port):
     follow(job, "preparing", "downloading")
     time.sleep(2)
     running, start = halves(), time.time()
+    stands = fg.sh("; ".join(f"cat /proc/{pid}/cgroup /proc/{pid}/oom_score_adj" for pid in running))[1].split()
+    top = f"/sys/fs/cgroup/user.slice/user-{s.uid}.slice/user@{s.uid}.service/{INSTALLS}"
+    limits = fg.sh(f"cat {top}/cpu.weight {top}/memory.high {top}/memory.max")[1].split()
+    note("an app is downloaded in the slice for installing, with its limits", len(running) == 1 and len(stands) == 2
+         and f"{mine}rouge-apps-pull@" in stands[0] and stands[1] == "500" and limits[:1] == ["100"] and len(limits) == 3 and "max" not in limits, (running, stands, limits))
     said = s.one("Cancel", {"job": job}, keep="cancel")
     end = follow(job)
     took = time.time() - start
@@ -346,16 +376,22 @@ def changes(s, note, evidence, source, repo, work, port):
          and took < 10 and not set(running) & set(left) and TWO not in apps(), (running, said, end, round(took, 1), left))
     job = begin("Install", two)
     follow(job, "preparing", "downloading")
-    time.sleep(2)
+    started = guest_lib.wait_for(halves, lambda pids: len(pids) == 1)
+    time.sleep(2)  # for the kill to fall in the download; nothing is judged on it
     running = halves()
     fg.sh(f"kill -9 {s.show('MainPID')}")
-    time.sleep(3)
-    left = halves()
-    shown = s.one("Watch", keep="watch-interrupted")[0].get("jobs", [])
+
+    def cut():
+        jobs = s.one("Watch", keep="watch-interrupted")[0].get("jobs", [])
+        return halves(), jobs, [(j.get("job"), j.get("step"), j.get("error")) for j in jobs]
+
+    # Short: a half that outlives the service may end by itself later.
+    after_kill = guest_lib.wait_for(cut, lambda c: not set(running) & set(c[0]) and c[2] == [(job, "failed", "Interrupted")], 15)
+    left, shown, _ = after_kill.state
     web("CONT")
     end = do("Install", two)
-    note("a job that was cut is said, and the same call makes it again", len(running) == 1 and not set(running) & set(left)
-         and [(j["job"], j["step"], j.get("error")) for j in shown] == [(job, "failed", "Interrupted")] and is_done(end), (running, left, shown, end))
+    note("a job that was cut is said, and the same call makes it again", len(running) == 1 and after_kill and is_done(end),
+         (str(started), running, left, shown, after_kill.seconds, end))
 
     # An update while the app is open: two apps have something newer, and the
     # open one goes on as it was.
@@ -489,10 +525,32 @@ def changes(s, note, evidence, source, repo, work, port):
     end, took = follow(job), round(time.time() - begun, 1)
     note("a job says which other source it waits for, and can be cancelled", made[0] == 0 and [(r["job"], r["step"], r.get("waits_for")) for r in rows] == [(job, "preparing", "flathub")]
          and end["row"].get("step") == "cancelled" and "waits_for" not in end["row"] and took < 10, (made, job, rows, end, took))
-    flathub("127.0.0.1 dl.flathub.org")
+
+    # Flathub still says nothing, and a source that comes after it in the
+    # order has the runtime: that one is asked after a few seconds (T1987).
+    later = f"{source}-later"
+
+    def elsewhere(runtime):
+        return fg.sh(["bash", "-euo", "pipefail", f"{work}/elsewhere", repo, runtime, f"{work}/jobs/{runtime}"])
+
+    # It is added before it has the runtime: a source that the account saw to
+    # have it is asked first, and flathub would not be waited for at all.
+    made_before = elsewhere("org.rouge.Test.Other")
+    fg.sh(f"cp {work}/remotes/{source}.flatpakrepo {work}/remotes/{later}.flatpakrepo")
+    added = fg.as_user(user, f"flatpak remote-add --user --gpg-import={repo}/key.gpg {later} http://127.0.0.1:{port}/elsewhere")
+    there = elsewhere("org.rouge.Test.Nowhere")
+    begun = time.time()
+    end = do("Install", lost)
+    took, here = round(time.time() - begun, 1), fg.as_user(user, "flatpak list --user --columns=application,origin")[1].split("\n")
+    note("a silent source is passed over for a later one that has the runtime", made_before[0] == 0 and added[0] == 0 and there[0] == 0 and is_done(end) and 4 < took < 30
+         and f"org.rouge.Test.Nowhere\t{later}" in here and f"{LOST}\t{source}" in here, (made_before, added, there, took, end, here))
+    do("Remove", {"id": LOST, "installations": guard(apps().get(LOST, {}))})
+    fg.as_user(user, f"flatpak remote-delete --user --force {later}")
+    fg.sh(f"rm {work}/remotes/{later}.flatpakrepo")
+    flathub("127.0.0.1 dl.flathub.org dl.flatport.org")
     fg.sh("ip link delete as-nowhere")
     begun, end = time.time(), do("Install", lost)
-    note("it fails when that source does", end["row"].get("error") == "SourceDown" and "waits_for" not in end["row"] and time.time() - begun < 30, end)
+    note("it fails when that source does", end["row"].get("error") == "SourceDown" and "waits_for" not in end["row"] and time.time() - begun < 30, end, needs_route=True)
 
     # A language is added: no new build, and yet something to fetch.
     def spoken():

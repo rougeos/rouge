@@ -1,13 +1,9 @@
-// The password's field where somebody else takes the password (T2218): the library's own field, with as
-// many dots as it is told, drawn with the focus, and the button for Return at its end. It has no
-// keyboard and knows no letter: whoever draws it has only the count.
-//
-// No caret: one that blinks would wake the computer twice a second, all night.
+// The password's field on the locked and the sign-in screen (T2218; secretField.tsx), always drawn with the focus,
+// and the button for Return at its end.
 import type { FC } from "react";
-import { arrowRight } from "@rouge-kit/icons";
-import { IconButton, Preview, TextInput } from "@rouge-kit/components";
 import type { Text } from "@rouge-kit/intl";
-import { tiwi } from "@rouge-kit/style";
+import { LockSubmit } from "./lockSubmit.tsx";
+import { SecretField } from "./secretField.tsx";
 
 //
 // Props.
@@ -28,38 +24,23 @@ interface LockFieldProps {
 }
 
 //
-// Style.
-//
-
-// All of the field that hears the pointer, on a surface that lets it through elsewhere.
-const Submit = tiwi.view``;
-
-//
 // Component.
 //
 
 export const LockField: FC<LockFieldProps> = props => {
   const { label, placeholder, submitLabel, typed, isInvalid, isClosed, canSubmit, onSubmit } = props;
 
-  // `Preview`: the field is shown focused, and has no focus.
   return (
-    <Preview>
-      <TextInput
-        label={label}
-        value={"•".repeat(typed)}
-        placeholder={placeholder}
-        size="large"
-        isSecure
-        isInvalid={isInvalid}
-        isDisabled={isClosed}
-        forceState={isClosed ? undefined : ["focus"]}
-        trailing={
-          <Submit takesPointer role="none">
-            <IconButton label={submitLabel} icon={arrowRight} size="small" isRound isDisabled={!canSubmit} testID="lock-submit" onPress={onSubmit} />
-          </Submit>
-        }
-        testID="lock-field"
-      />
-    </Preview>
+    <SecretField
+      label={label}
+      placeholder={placeholder}
+      size="large"
+      typed={typed}
+      hasKeys
+      isInvalid={isInvalid}
+      isClosed={isClosed}
+      trailing={<LockSubmit label={submitLabel} size="small" canSubmit={canSubmit} onSubmit={onSubmit} />}
+      testID="lock-field"
+    />
   );
 };

@@ -238,16 +238,16 @@ def network_link(qsock, up):
 
 
 def t_network_online():
-    """NW19 to NW23: whether a network wants a sign-in page (T751): the word,
-    when it is asked, hostile replies, and the walls around the one that asks
-    (os/tests/network-online-guest.py)."""
+    """NW19 to NW23, NW25: whether a network wants a sign-in page (T751): the
+    word, when it is asked, hostile replies, the walls around the one that asks,
+    and what a server of ours adds (os/tests/network-online-guest.py)."""
     qsock = os.path.join(tempfile.mkdtemp(prefix="nw19-"), "qmp.sock")
     with vm(overlay("NW19"), "NW19", extra_args=["-qmp", f"unix:{qsock},server=on,wait=off"]) as v:
         v.login(300)
         # The question goes out by the network that the computer uses: with a
         # cable that is the cable, and no test asks anybody but its own.
         network_link(qsock, False)
-        checks, said = network_parts(v, "unasked", "page", "sleeps", "words", "hostile", "walls", guest="network-online-guest.py",
+        checks, said = network_parts(v, "unasked", "page", "sleeps", "words", "hostile", "walls", "server", guest="network-online-guest.py",
                                      more=("unit-locks-guest.py",))
         v.poweroff()
     network_record("NW19", "A network that wants a sign-in page is noticed",
@@ -259,17 +259,23 @@ def t_network_online():
     network_record("NW20", "Each kind of reply gives its word, in time",
                    "302, 200, 511, 204, 500, silence, and nobody there: `sign_in` or `unknown`, each within 7 s. While a "
                    "check waits, another call is answered within 2 s, and the calls that come meanwhile share the one question", checks, said, "words")
-    network_record("NW21", "Nobody asks a network by itself, nor for the sign-in screen or the setup",
+    network_record("NW21", "Nobody asks a network by itself, nor for the sign-in screen; the setup of a new computer may",
                    "For 20 s after a join, with nobody signed in, no program of the computer asks the network for a page. With the sign-in screen's "
-                   "user at the screen, and with the setup's, CheckInternet is refused and nothing is asked, while the setup's other "
-                   "calls are taken; it is also refused to another service's user", checks, said, "unasked")
+                   "user at the screen CheckInternet is refused to it and to the setup's user, and it is refused to another service's; nothing is "
+                   "asked. With the setup at the screen its call is one question, and the hotel sees it", checks, said, "unasked")
     network_record("NW22", "A hostile reply is given up in time",
                    "A line without an end, a byte at a time, half a line, a status that is no number, another protocol, and bytes that are no "
                    "text: each check ends within 7 s with `unknown`, and nothing of the reply is in the log", checks, said, "hostile")
     network_record("NW23", "The one that asks can reach one address and nothing else, and rouge-network has no network",
                    "While a check waits, G22's comparison finds the locks of its unit on it. A program in its place, under the same unit, reaches "
-                   "192.0.2.1 and not the network around it, this computer, the bus or a second process, and writes nowhere. Only rouge-network may "
+                   "192.0.2.1 and not the network around it, this computer or the bus, starts no sixth process, and writes nowhere. Only rouge-network may "
                    "ask it. rouge-network has the loopback alone", checks, said, "walls")
+    network_record("NW25", "With a server of ours the computer knows whether the internet is there",
+                   "With servers of the test's that a file names, under the image's own unit: `online` only for the right certificate, or for one "
+                   "wrong by its date alone with the right plain answer. A page in its place is `sign_in`, with the server's address to open: "
+                   "within 2 s where HTTPS is dropped without a word, and never while an HTTPS connection may still answer (3 s). Both servers "
+                   "silent is `no_internet`; one alone, or one with no way to the other, is `unknown`. After the file's last day, and without the "
+                   "file, only nobody's address is asked", checks, said, "server")
 
 
 def t_network_life():
@@ -314,6 +320,114 @@ def t_network_helper():
                    "Without its user the program's unit fails, and the cable stays as it is. Nothing that the program tried was refused, by its own log",
                    checks, f"{said}\n[after a sleep]\n{rest}\n[the helper's log]\n{log}\n[NetworkManager's log, its start]\n{manager}",
                    "no-radio", "prepare", "helper", "slept")
+
+
+def t_network_rules():
+    """NW26: whose the saved networks and the switch are, and which address a
+    network sees (T2344)."""
+    t0 = time.time()
+    with vm(overlay("NW26"), "NW26") as v:
+        v.login(300)
+        checks, first = network_parts(v, "prepare", "rules", "choices")
+        mark = v.mark()
+        v.send("\nsystemctl reboot\n")
+        second = f"no login after the restart\n{tail(v)}"
+        if relogin(v, mark):
+            more, second = network_parts(v, "after-rules")
+            checks.update(more)
+            v.poweroff()
+    network_record("NW26", "A network is forgotten by whoever saved it, each person finds Wi-Fi as they left it, and each network sees an address of its own",
+                   "Of three people, none an administrator, each forgets the networks they saved first and is refused the others', also after joining "
+                   "them; an administrator forgets any. Once the account of whoever saved one is gone, nobody knows whose it is. A change of a saved "
+                   "network leaves its password and its address. Two networks see two addresses, neither the card's own, and after a restart the same. "
+                   "Wi-Fi that one person turned off is on for the other and off again for the first, over a sign-out and a restart. While it is off "
+                   "the radio is never up: when the service is killed, when NetworkManager starts anew, and at a start with a saved network near",
+                   checks, f"NW26 took {time.time() - t0:.0f} s\n{first}\n[after the restart]\n{second}", "prepare", "rules", "choices", "after-rules")
+
+
+def cable_parts(v, *parts):
+    return network_parts(v, *parts, guest="network-cable-guest.py", more=("network-cables.py",))
+
+
+def t_cable():
+    """NC1, NC5 to NC10: a cable under systemd-networkd with the image's files.
+    The image does not start networkd yet: the test does (T2345,
+    os/tests/network-cable-guest.py). The numbers are those of
+    specs/42-networks.md, section 6."""
+    with vm(overlay("NC1"), "NC1") as v:
+        v.login(300)
+        checks, said = cable_parts(v, "files", "taken", "renewal", "families", "changes", "names", "two")
+        v.poweroff()
+    network_record("NC1", "networkd's files for a cable", "networkd is not started by the image. Started by the test, it joins a cable. No address is made of the card's own, "
+                   "and the same network gives the same ones again. Root alone can ask it or change it, over the bus and its sockets. Started again or killed, it is back "
+                   "within 3 s and has left what others made", checks, said, "files")
+    network_record("NC5", "An address that another device has is not used", "It is declined, and another one is used within 30 s", checks, said, "taken")
+    network_record("NC6", "An address server that goes away or says no at the renewal", "Silent: the address is kept until its time is up, and not longer. A no: another address before that",
+                   checks, said, "renewal")
+    network_record("NC7", "One kind of address alone, both, a translator, and IPv6 that leads nowhere", "A page within 15 s, and pages open within 5 s where they can",
+                   checks, said, "families")
+    network_record("NC8", "A router that changes", "The preferred of three routers carries the traffic, and the next one when it leaves. Another range is used within 10 s, and no IPv4 address "
+                   "of the old one is left", checks, said, "changes")
+    network_record("NC9", "Name servers that are slow, not there, or cut their answers short", "Each name is found: the first within 6 s, the next within 1 s, or 3 s where each "
+                   "answer takes 2", checks, said, "names")
+    network_record("NC10", "Two cables", "The first carries the traffic. One pulled, put back or taken out: a page at every moment, never 3 s without. What carries a cable's address "
+                   "goes out by that cable", checks, said, "two")
+
+
+def t_cable_slow():
+    """NC2: the same with a switch and a server that are slow."""
+    with vm(overlay("NC2"), "NC2") as v:
+        v.login(300)
+        checks, said = cable_parts(v, "late", "slow")
+        v.poweroff()
+    network_record("NC2", "A switch that opens its port after 30 s, and a server that answers after 40 s and after 3 min", "Joined within 6 s of the port's opening, three of "
+                   "three; within 10 s of the server's 40 s, and within 70 s of its 3 min. No address is made up before", checks, said, "late", "slow")
+
+
+def t_cable_away():
+    """NC12: the service's half with its units, on a cable whose router is away
+    for 3 minutes (T2345)."""
+    with vm(overlay("NC12"), "NC12") as v:
+        v.login(300)
+        checks, said = cable_parts(v, "away")
+        v.poweroff()
+    network_record("NC12", "A router that is away for 3 minutes, beside a second computer", "The card keeps its address and the second computer is reached without a gap; pages open "
+                   "again when the router is back. The word that gives networkd the cables starts and stops the watch while the computer runs", checks, said, "away")
+
+
+def t_cable_late(tid):
+    """C1A to C1D: five of the 20 late ports that C1 asks for before the cable
+    is the default. Run only by name, the four side by side."""
+    with vm(overlay(tid), tid) as v:
+        v.login(300)
+        checks, said = cable_parts(v, "late-of-five")
+        v.poweroff()
+    network_record(tid, "A switch that opens its port after 30 s: five of C1's 20", "Joined within 6 s of the port's opening, five of five", checks, said, "late")
+
+
+def t_cable_odd():
+    """NC4, NC11: the same with odd and damaged answers, and with networkd
+    killed under load."""
+    with vm(overlay("NC4"), "NC4") as v:
+        v.login(300)
+        checks, said = cable_parts(v, "odd", "unsaid", "others")
+        _, pref = v.run("c=/usr/lib/modules/$(uname -r)/config; [ -s $c ] && { grep -qx CONFIG_IPV6_ROUTER_PREF=y $c && echo yes || echo no; }")
+        v.poweroff()
+    network_record("NC4", "Odd and damaged answers of an address server", "Each odd answer: joined, or no address. 10,000 damaged ones: joined afterwards, and no service "
+                   "started again", checks, said, "odd")
+    # Judged where the running kernel has IPV6_ROUTER_PREF (T1917), recorded on
+    # an older one, which leaves IPv6 on the other cable. Settings that could
+    # not be read are a failure.
+    known, pref = checks.get("unsaid", {}), pref.strip()
+    if pref == "no":
+        result = "recorded" if len(known) == 2 else False
+    else:
+        result = pref == "yes" and len(known) == 2 and all(known.values())
+    record("NC10b", "A cable that is put back, where the router does not say its card's address",
+           "First again within 15 s, over IPv4 and IPv6. Not judged on a kernel without IPV6_ROUTER_PREF", result,
+           f"IPV6_ROUTER_PREF: {pref or 'not read'}\n" + ("\n".join(f"{what}: {'yes' if ok else 'no'}" for what, ok in known.items()) or said))
+    network_record("NC11", "networkd killed under load", "Killed 20 times beside 10,000 routes of others: two downloads go on, and nothing of the others' is touched",
+                   checks, said, "others")
 
 
 def t_network_quiet():

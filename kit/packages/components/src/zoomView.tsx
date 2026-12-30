@@ -93,15 +93,21 @@ export const ZoomView: FC<ZoomViewProps> = props => {
 
   useImperativeHandle(ref, () => ({
     zoomTo: (next, options) => {
-      if (!viewport.current) return;
+      if (!viewport.current) {
+        return;
+      }
       sent.current = { count: sent.current.count + 1, zoom: next };
       native.zoomTo(viewport.current, next, options?.at && [options.at.x, options.at.y]);
     },
     target: () => {
       const now = viewport.current && native.zoom(viewport.current);
       const asked = sent.current.zoom;
-      if (!now) return { zoom, scale: zoom === "fit" ? 1 : zoom };
-      if (now.commands >= sent.current.count) return { zoom: now.zoom, scale: now.scale };
+      if (!now) {
+        return { zoom, scale: zoom === "fit" ? 1 : zoom };
+      }
+      if (now.commands >= sent.current.count) {
+        return { zoom: now.zoom, scale: now.scale };
+      }
       const scale = asked === "fit" ? now.fit : Math.min(Math.max(asked, Math.min(minZoom, now.fit)), Math.max(maxZoom, now.fit));
       return { zoom: asked === "fit" ? asked : scale, scale };
     },

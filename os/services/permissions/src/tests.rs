@@ -3,12 +3,12 @@
 
 use super::*;
 use serde_json::{json, Value};
-use std::collections::HashMap;
+use rouge_peer::read_message;
+use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::net::UnixListener;
 use std::path::Path;
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
-use std::sync::Arc;
 
 const MS: Duration = Duration::from_millis(1);
 const LONG: Duration = Duration::from_secs(20);
@@ -24,6 +24,8 @@ fn commit(n: usize) -> String {
 struct Known {
     /// Of each app, the words that were answered, and what was asked about.
     answers: HashMap<String, (HashMap<String, bool>, Option<Value>)>,
+    /// The app and the word of each question alone that is used up.
+    alone: HashSet<(String, String)>,
     about: HashMap<String, Value>,
     fails: bool,
     /// How long a Save takes.
@@ -84,7 +86,8 @@ fn answers(known: &Mutex<Known>, method: &str, p: &Value) -> Value {
             known.reads += 1;
             let (words, asked) = known.answers.get(&app).cloned().unwrap_or_default();
             let state = |w: &str| words.get(w).map_or("unanswered", |yes| if *yes { "yes" } else { "no" });
-            let words: Vec<Value> = ["notifications", "files"].iter().map(|w| json!({"word": w, "state": state(w), "may_ask": true})).collect();
+            let may_ask = |w: &str| !known.alone.contains(&(app.clone(), w.to_string()));
+            let words: Vec<Value> = ["notifications", "files", "microphone", "reauthentication"].iter().map(|w| json!({"word": w, "state": state(w), "may_ask": may_ask(w)})).collect();
             let mut said = json!({"id": app, "words": words});
             if let Some(asked) = asked {
                 said["asked"] = asked;
@@ -93,6 +96,14 @@ fn answers(known: &Mutex<Known>, method: &str, p: &Value) -> Value {
         }
         "Save" => {
             known.saved.push(p.clone());
+            if p["origin"] == "alone" {
+                let word = p["answers"][0]["word"].as_str().unwrap().to_string();
+                if !known.alone.insert((app.clone(), word.clone())) {
+                    return json!({"error": "com.rougeos.Answers.AlreadyAsked", "parameters": {}});
+                }
+                known.answers.entry(app).or_default().0.insert(word, p["answers"][0]["yes"].as_bool().unwrap());
+                return json!({"parameters": {}});
+            }
             let (words, asked) = known.answers.entry(app).or_default();
             if asked.as_ref().is_some_and(|a| a["installation"] != p["asked"]["installation"]) {
                 words.clear();
@@ -134,10 +145,18 @@ impl World {
             changed: Condvar::new(),
             others,
             starts: AtomicUsize::new(0),
+            uses: Mutex::default(),
+            told: Condvar::new(),
+            teller: Mutex::default(),
+            watchers: AtomicUsize::new(0),
             repeat: 100 * MS,
+            put_off: 4000 * MS,
             uid: 0,
         };
-        let world = World { service: Arc::new(service), known, dir };
+        let service = Arc::new(service);
+        let asks = service.clone();
+        std::thread::spawn(move || asks.ask_alone());
+        let world = World { service, known, dir };
         world.is_from(APP, true);
         world
     }
@@ -149,6 +168,7 @@ impl World {
 
     fn is_from(&self, app: &str, is_confirmed: bool) {
         let mut about = json!({"id": app, "name": "The App", "name_from": "source", "source": "flathub", "title": "Flathub", "maker": "not_confirmed", "running": false, "new_field": 1});
+        about["reasons"] = json!([{"word": "microphone", "text": "To talk"}]);
         if is_confirmed {
             about["maker"] = "confirmed".into();
             about["publisher"] = "example.org".into();
@@ -187,7 +207,10 @@ impl World {
 
     fn call(&self, method: &str, parameters: Value, more: bool) -> Caller {
         let (mut ours, mut its) = UnixStream::pair().unwrap();
-        let call = json!({"method": format!("com.rougeos.Permissions.{method}"), "parameters": parameters, "more": more});
+        let mut call = json!({"method": format!("com.rougeos.Permissions.{method}"), "parameters": parameters, "more": more});
+        if method == "Tell" {
+            call["oneway"] = true.into();
+        }
         ours.write_all(format!("{call}\0").as_bytes()).unwrap();
         let service = self.service.clone();
         std::thread::spawn(move || service.answer(&mut its));
@@ -310,6 +333,37 @@ fn a_first_start_and_its_answer() {
     // The next build asks for nothing new.
     w.start(|s| s.asked.commit = commit(1)).goes();
     assert_eq!((w.saved().len(), &w.saved()[1]["answers"], &w.saved()[1]["asked"]["commit"]), (2, &json!([]), &json!(commit(1))));
+}
+
+/// Whether it is you (D475): the switch starts on also for an app that nobody
+/// confirmed, a no is kept as one, and an update that declares it asks for it
+/// alone.
+#[test]
+fn whether_it_is_you() {
+    let w = World::calm("whether-it-is-you");
+    w.is_from(APP, false);
+    let dialog = w.call("Watch", json!({}), true);
+    assert_eq!(World::question(&dialog), Value::Null);
+    let start = w.start(|s| s.words = vec!["files".into(), "reauthentication".into()]);
+    let q = World::question(&dialog);
+    assert_eq!((&q["kind"], &q["permissions"]), (&json!("first"), &json!([{"word": "files", "on": false}, {"word": "reauthentication", "on": true}])));
+    w.show(&q);
+    let answers = json!([{"word": "files", "yes": false}, {"word": "reauthentication", "yes": false}]);
+    assert_eq!(w.one("Answer", json!({"number": q["number"], "answers": answers})), done());
+    start.goes();
+    assert_eq!(w.saved()[0]["answers"], answers);
+    assert_eq!(World::question(&dialog), Value::Null);
+
+    w.was_asked(&[("files", true)], "1f-2");
+    let start = w.start(|s| {
+        s.words = vec!["files".into(), "reauthentication".into()];
+        s.asked.commit = commit(1);
+    });
+    let q = World::question(&dialog);
+    assert_eq!((&q["kind"], &q["permissions"]), (&json!("update"), &json!([{"word": "reauthentication", "on": true}])));
+    w.show(&q);
+    assert_eq!(w.one("Answer", json!({"number": q["number"], "answers": [{"word": "reauthentication", "yes": true}]})), done());
+    start.goes();
 }
 
 #[test]
@@ -525,7 +579,7 @@ fn an_answer_while_it_is_read() {
     let number = q["number"].as_str().unwrap();
     assert!(w.service.questions().answered(number, Instant::now()).is_some());
     w.was_asked(&[("files", true), ("notifications", true)], "1f-2");
-    w.service.questions().saved(number, true, Instant::now());
+    w.service.questions().saved(number, Some(End::Answered), Instant::now());
     go.send(()).unwrap();
     late.goes();
     first.goes();
@@ -588,7 +642,8 @@ fn an_other_that_has_no_place() {
             let _ = write_message(&mut s, answers(&known, call["method"].as_str().unwrap(), &call["parameters"]).to_string().as_bytes(), LONG);
         }
     });
-    assert_eq!(others.kept(APP, &mut || true), Ok(Kept::default()));
+    let open = ["notifications", "files", "microphone", "reauthentication"].map(String::from).to_vec();
+    assert_eq!(others.kept(APP, &mut || true), Ok(Kept { open, ..Kept::default() }));
 
     // A socket that nobody listens at any more, for a moment.
     drop(UnixListener::bind(&others.apps).unwrap());
@@ -598,7 +653,7 @@ fn an_other_that_has_no_place() {
     std::thread::spawn(move || {
         std::thread::sleep(300 * MS);
         let about = json!({"parameters": {"name": "The App", "source": "x", "maker": "ours", "running": true}});
-        serve(&again, move |_, _| about.clone());
+        serve(&again, move |method, _| if method.ends_with("About") { about.clone() } else { json!({"error": "org.varlink.service.MethodNotFound"}) });
         std::fs::rename(&again, &apps).unwrap();
     });
     assert!(others.about(APP, &mut || true).unwrap().running);
@@ -608,11 +663,9 @@ fn an_other_that_has_no_place() {
 /// Only what is confirmed is said of where an app is from.
 #[test]
 fn who_an_app_is_from() {
-    let start = messages::tests::start(APP);
-    let need = Need { is_first: true, words: vec!["files".into()] };
     let about = |maker, title: Option<&str>| {
-        let about = About { name: Some("The App".into()), name_from: Some(NameFrom::Source), title: title.map(String::from), maker, publisher: Some("example.org".into()), running: false };
-        let q = question(&start, &need, Some(about));
+        let about = About { name: Some("The App".into()), name_from: Some(NameFrom::Source), title: title.map(String::from), maker, publisher: Some("example.org".into()), is_packaged_by_source: None, running: false, reasons: vec![] };
+        let q = question(Kind::First, APP, &["files".into()], None, Some(about));
         (q.source, q.publisher, q.risks, q.permissions[0].on)
     };
     let publisher = Some("example.org".to_string());
@@ -620,6 +673,248 @@ fn who_an_app_is_from() {
     assert_eq!(about(Maker::NotConfirmed, Some("Flathub")), ("Flathub".into(), None, vec!["maker-not-confirmed"], false));
     assert_eq!(about(Maker::Ours, Some("Rouge")), ("Rouge".into(), None, vec![], true));
     assert_eq!(about(Maker::Confirmed, None), (String::new(), publisher, vec!["unknown-source"], true));
+    assert_eq!(about(Maker::Ours, None), (String::new(), None, vec![], true), "one that comes with the image");
+}
+
+/// The question says who made the package as `rouge-apps` says it, and
+/// nothing where that says nothing.
+#[test]
+fn who_packaged_an_app() {
+    for said in [Some(true), Some(false), None] {
+        let mut about = json!({"name": "The App", "name_from": "source", "title": "Flatport", "maker": "confirmed", "running": false});
+        if let Some(is_packaged) = said {
+            about["is_packaged_by_source"] = is_packaged.into();
+        }
+        let q = question(Kind::First, APP, &["files".into()], None, Some(serde_json::from_value(about).unwrap()));
+        assert_eq!(serde_json::to_value(&q).unwrap().get("is_packaged_by_source").and_then(Value::as_bool), said);
+        assert!(q.risks.is_empty() && q.permissions[0].on);
+    }
+}
+
+/// The rule beside the sound server.
+struct Rule(Caller);
+
+impl Rule {
+    fn new(w: &World) -> Rule {
+        let mut rule = Rule(w.call("Tell", json!({}), false));
+        rule.all();
+        rule
+    }
+    fn say(&mut self, parameters: Value) {
+        self.0.s.write_all(format!("{}\0", json!({"method": "com.rougeos.Permissions.Tell", "parameters": parameters, "oneway": true})).as_bytes()).unwrap();
+    }
+    fn all(&mut self) {
+        self.say(json!({}));
+    }
+    fn app(&mut self, number: i64, state: &str) {
+        self.of(APP, number, state);
+    }
+    fn of(&mut self, app: &str, number: i64, state: &str) {
+        self.say(json!({"use": {"number": number, "word": "microphone", "state": state, "app": app, "name": "x"}}));
+    }
+    fn ends(&mut self, number: i64) {
+        self.say(json!({"use": {"number": number, "word": "microphone"}}));
+    }
+}
+
+/// The states in the next list.
+fn states(sign: &Caller) -> Vec<String> {
+    let said = sign.next();
+    assert_eq!(said["continues"], true);
+    said["parameters"]["uses"].as_array().unwrap().iter().map(|u| u["state"].as_str().unwrap().to_string()).collect()
+}
+
+fn is_closed(c: &Caller) -> bool {
+    c.heard.recv_timeout(LONG) == Err(RecvTimeoutError::Disconnected)
+}
+
+#[test]
+fn who_records_is_told() {
+    let w = World::calm("uses");
+    assert!(is_closed(&w.call("Uses", json!({}), true)), "not known before the rule is there");
+    let mut rule = Rule::new(&w);
+    let sign = loop {
+        let sign = w.call("Uses", json!({}), true);
+        if let Ok(first) = sign.heard.recv_timeout(LONG) {
+            assert_eq!(first, json!({"parameters": {"uses": []}, "continues": true}));
+            break sign;
+        }
+    };
+    let begun = running_time();
+    // Many at once, the shortest too, in their order.
+    for n in 0..5 {
+        rule.app(n, "open");
+        rule.ends(n);
+    }
+    for _ in 0..5 {
+        assert_eq!((states(&sign), states(&sign)), (vec!["open".to_string()], vec![]));
+    }
+    rule.say(json!({"use": {"number": 9, "word": "microphone", "state": "open", "name": "a\nprogram"}}));
+    let said = sign.next()["parameters"]["uses"][0].clone();
+    assert_eq!((&said["name"], &said["app"], &said["word"]), (&json!("a program"), &Value::Null, &json!("microphone")));
+    assert!((begun..=running_time()).contains(&said["since"].as_i64().unwrap()));
+    assert_eq!(w.one("Uses", json!({}))["parameters"]["uses"].as_array().unwrap().len(), 1);
+    // Three at a time.
+    let more = [w.call("Uses", json!({}), true), w.call("Uses", json!({}), true)];
+    more.iter().for_each(|c| drop(states(c)));
+    assert!(is_closed(&w.call("Uses", json!({}), true)));
+    // Another rule in its place, or none: not known.
+    let new = Rule::new(&w);
+    assert!(is_closed(&rule.0) && is_closed(&sign) && more.iter().all(is_closed));
+    let sign = loop {
+        let sign = w.call("Uses", json!({}), true);
+        if sign.heard.recv_timeout(LONG).is_ok() {
+            break sign;
+        }
+    };
+    new.0.leave();
+    assert!(is_closed(&sign));
+    // What is no call of it ends it too.
+    let mut rule = Rule::new(&w);
+    rule.say(json!({"use": {"number": 1, "word": "files", "state": "open"}}));
+    assert!(is_closed(&rule.0) && is_closed(&w.call("Uses", json!({}), true)));
+}
+
+#[test]
+fn a_word_alone_is_asked_about() {
+    let w = World::calm("alone");
+    let dialog = w.call("Watch", json!({}), true);
+    World::question(&dialog);
+    let mut rule = Rule::new(&w);
+    // Too short to ask.
+    rule.app(1, "waiting");
+    rule.ends(1);
+    assert_eq!(dialog.heard.recv_timeout(600 * MS), Err(RecvTimeoutError::Timeout));
+    // It stands while one of its recordings waits, and goes with the last.
+    let begun = Instant::now();
+    rule.app(2, "waiting");
+    rule.app(3, "waiting");
+    let q = World::question(&dialog);
+    assert!(begun.elapsed() >= uses::ASK_AFTER);
+    assert_eq!((&q["kind"], &q["id"], &q["name"]), (&json!("alone"), &json!(APP), &json!("The App")));
+    assert_eq!(q["permissions"], json!([{"word": "microphone", "on": false, "reason": "To talk"}]));
+    rule.ends(2);
+    assert_eq!(dialog.heard.recv_timeout(300 * MS), Err(RecvTimeoutError::Timeout));
+    rule.ends(3);
+    assert_eq!(World::question(&dialog), Value::Null);
+    // The next one asks anew, and a yes is kept.
+    rule.app(4, "waiting");
+    let q = World::question(&dialog);
+    w.show(&q);
+    let yes = json!([{"word": "microphone", "yes": true}]);
+    assert_eq!(w.one("Answer", json!({"number": q["number"], "answers": yes})), done());
+    assert_eq!(World::question(&dialog), Value::Null);
+    assert_eq!(w.saved(), [json!({"app": APP, "origin": "alone", "answers": yes})]);
+    // The rule says so a moment later: nothing is asked meanwhile, or again.
+    rule.app(5, "waiting");
+    assert_eq!(dialog.heard.recv_timeout(600 * MS), Err(RecvTimeoutError::Timeout));
+}
+
+#[test]
+fn a_word_alone_that_is_closed_is_a_no() {
+    let w = World::calm("alone-closed");
+    let dialog = w.call("Watch", json!({}), true);
+    World::question(&dialog);
+    let mut rule = Rule::new(&w);
+    rule.app(1, "waiting");
+    let q = World::question(&dialog);
+    let close = || w.one("Close", json!({"number": q["number"]}));
+    assert_eq!(close(), error("Gone"), "nobody saw it yet");
+    w.show(&q);
+    // One that is not kept ends the question, and it comes again after a while.
+    w.known.lock().unwrap().fails = true;
+    let failed = Instant::now();
+    assert_eq!(close(), error("Failed"));
+    assert_eq!((World::question(&dialog), close()), (Value::Null, error("Gone")));
+    w.known.lock().unwrap().fails = false;
+    let q = World::question(&dialog);
+    assert!(q["kind"] == "alone" && failed.elapsed() >= w.service.put_off);
+    w.show(&q);
+    // Settings was quicker: that counts, and the question goes.
+    w.known.lock().unwrap().alone.insert((APP.into(), "microphone".into()));
+    assert_eq!(w.one("Close", json!({"number": q["number"]})), done());
+    assert_eq!(World::question(&dialog), Value::Null);
+    let saved = json!({"app": APP, "origin": "alone", "answers": [{"word": "microphone", "yes": false}]});
+    assert_eq!((w.saved(), w.known.lock().unwrap().answers.len()), (vec![saved], 0));
+}
+
+/// A locked screen, or no dialog yet: it waits, and holds no start up.
+#[test]
+fn a_word_alone_waits_for_the_screen() {
+    let w = World::new("alone-waits", Times { to_be_shown: 700 * MS, in_line: 900 * MS });
+    let mut rule = Rule::new(&w);
+    rule.app(1, "waiting");
+    std::thread::sleep(1500 * MS);
+    let dialog = w.call("Watch", json!({}), true);
+    let q = World::question(&dialog);
+    assert_eq!(q["kind"], "alone");
+    std::thread::sleep(1500 * MS);
+    assert_eq!(dialog.heard.try_recv().ok(), None, "the same one still");
+    // Behind a start that came later, whose question nobody shows either.
+    let start = w.start(|_| {});
+    assert_eq!(World::question(&dialog)["kind"], "first");
+    start.stops("nobody-to-ask");
+    let again = World::question(&dialog);
+    assert_eq!(again, q);
+    w.show(&q);
+    assert_eq!(w.one("Answer", json!({"number": q["number"], "answers": []})), done());
+    assert_eq!(w.saved()[0]["answers"], json!([{"word": "microphone", "yes": false}]));
+}
+
+/// One that nobody saw makes room for the next app that waits.
+#[test]
+fn several_apps_wait_for_a_word() {
+    let w = World::calm("alone-several");
+    let apps = ["a.b.A", "a.b.B", "a.b.C"];
+    apps.iter().for_each(|app| w.is_from(app, true));
+    let dialog = w.call("Watch", json!({}), true);
+    World::question(&dialog);
+    let mut rule = Rule::new(&w);
+    let mut asked = Vec::new();
+    // They always begin together, in this order; the one asked about goes.
+    for round in 0..4 {
+        (1..).zip(apps).for_each(|(n, app)| rule.of(app, 10 * round + n, "waiting"));
+        asked.push(World::question(&dialog)["id"].as_str().unwrap().to_string());
+        // The next one of the others would come at once.
+        (1..4).for_each(|n| rule.ends(10 * round + n));
+        while World::question(&dialog) != Value::Null {}
+    }
+    assert_eq!(asked, ["a.b.A", "a.b.B", "a.b.C", "a.b.A"]);
+}
+
+/// The rule begins anew: a question on the screen does not go for that.
+#[test]
+fn a_word_alone_and_a_rule_that_begins_anew() {
+    let w = World::calm("alone-anew");
+    let dialog = w.call("Watch", json!({}), true);
+    World::question(&dialog);
+    let mut rule = Rule::new(&w);
+    rule.app(1, "waiting");
+    let q = World::question(&dialog);
+    w.show(&q);
+    rule.0.leave();
+    assert_eq!(dialog.heard.recv_timeout(2000 * MS), Err(RecvTimeoutError::Timeout));
+    // It has told of the app again, and then of all.
+    let mut rule = Rule(w.call("Tell", json!({"use": {"number": 7, "word": "microphone", "state": "waiting", "app": APP}}), false));
+    rule.all();
+    assert_eq!(dialog.heard.recv_timeout(4000 * MS), Err(RecvTimeoutError::Timeout));
+    // Nobody comes back.
+    let lost = Instant::now();
+    rule.0.leave();
+    assert_eq!(World::question(&dialog), Value::Null);
+    assert!((4500 * MS..7000 * MS).contains(&lost.elapsed()), "{:?}", lost.elapsed());
+}
+
+/// The switch of the microphone starts off, whoever the app is from.
+#[test]
+fn the_microphone_in_the_first_dialog() {
+    let w = World::calm("microphone");
+    let dialog = w.call("Watch", json!({}), true);
+    World::question(&dialog);
+    let start = w.start(|s| s.words = vec!["microphone".into(), "files".into()]);
+    let q = World::question(&dialog);
+    assert_eq!(q["permissions"], json!([{"word": "files", "on": true}, {"word": "microphone", "on": false, "reason": "To talk"}]));
+    start.leave();
 }
 
 /// Starts leave room for the dialog, and one too many is told nothing.

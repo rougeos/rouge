@@ -1,6 +1,6 @@
 # The cargo-vendor source: Rust crates for an element
 
-`cargo-vendor` (`os/plugins/cargo-vendor.py`, MIT, task T221) gives an element the crates of a Cargo workspace, so that `cargo build --offline --frozen` works in BuildStream's sandbox, which has no network. It replaces the community plugin `cargo2` for our own elements: that plugin is LGPL while this repository is MIT (D122), and it could not read the renderer fork (git crates only among workspace members, inheritance missing in some dependency tables).
+`cargo-vendor` (`os/plugins/cargo-vendor.py`, GPL-3.0-only, task T221) gives an element the crates of a Cargo workspace, so that `cargo build --offline --frozen` works in BuildStream's sandbox, which has no network. It replaces the community plugin `cargo2` for our own elements: that plugin is LGPL while this repository is MIT (D122), and it could not read the renderer fork (git crates only among workspace members, inheritance missing in some dependency tables).
 
 ## How it works
 
@@ -84,16 +84,15 @@ Registering the plugin moves no cache key: `bst show --deps all` of `oci/image.b
 
 ## Tests
 
-`os/tests/cargo_vendor.py` needs no network: the digest, the source table, the staged config, and BuildStream itself on a throwaway project (track, fetch in a fresh cache, checkout, a fetch with a wrong ref that must fail, and a lock file that moved while the ref did not, in a cache that holds the old ref's crates; that last one needs `git`). It runs where BuildStream and cargo are installed, for example the builder image:
+`os/tests/cargo_vendor.py` needs no network: the digest, the source table, the staged config, and BuildStream itself on a throwaway project (track, fetch in a fresh cache, checkout, a fetch with a wrong ref that must fail, and a lock file that moved while the ref did not, in a cache that holds the old ref's crates; that last one needs `git`). `base.yml`'s x86_64 image job runs it in the builder image, and fails when a test is skipped. The same here:
 
 ```sh
-podman run --rm --privileged --device /dev/fuse -v "$PWD/os:/src" -w /src \
-  <the image in os/tools/bst> python3 -B -m unittest tests/cargo_vendor.py
+BST_COMMAND=python3 os/tools/bst -B -m unittest -v tests/cargo_vendor.py
 ```
 
 ## How the plugin was written
 
-From public documentation only, so that it can be MIT:
+From public documentation only, so that it can be under our own licence:
 
 - BuildStream 2's API reference for `Source` and `Plugin` (the documentation in `buildstream/source.py` and `buildstream/plugin.py` of BuildStream 2.8, which is what docs.buildstream.build publishes): the ref methods, track, fetch, stage, previous sources, `is_cached`, `get_unique_key`, and how a project declares a local plugin;
 - BuildStream's own core source plugins `local`, `tar` and `remote` (Apache-2.0), read as examples of that interface;

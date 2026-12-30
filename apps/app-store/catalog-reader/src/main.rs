@@ -1,9 +1,9 @@
-//! Software's package trial (T2070). Only the unqualified name and summary
-//! of explicit desktop components are needed to exercise the handoff.
+//! Software's catalog reader. The app checks the source and bundle before
+//! using FlatPort details, and resolves competing icon claims across the catalog.
 
 use flate2::read::MultiGzDecoder;
 use quick_xml::{Reader, events::Event};
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 use std::{
     error::Error,
     fs::File,
@@ -16,6 +16,49 @@ type Result<T> = std::result::Result<T, Box<dyn Error>>;
 const PACKED: u64 = 16 << 20;
 const UNPACKED: u64 = 96 << 20;
 const OUTPUT: usize = 24 << 20;
+
+enum Field {
+    Bundle,
+    Label(&'static str),
+    Icon(u16),
+    FlatPort(&'static str),
+}
+
+// Only these seven keys can contribute to a record. Leave the code lists
+// intact for Software to interpret, independently of the bundle architecture.
+fn flatport_key(key: &str) -> Option<&'static str> {
+    match key {
+        "FlatPort::tier" => Some("tier"),
+        "FlatPort::wayland" => Some("wayland"),
+        "FlatPort::sandbox" => Some("sandbox"),
+        "FlatPort::disclosures" => Some("disclosures"),
+        "FlatPort::tested-version" => Some("testedVersion"),
+        "FlatPort::tested-arch" => Some("testedArch"),
+        "FlatPort::tested-date" => Some("testedDate"),
+        _ => None,
+    }
+}
+
+fn is_complete_flatport(fields: &Map<String, Value>) -> bool {
+    let tested = ["testedVersion", "testedArch", "testedDate"].map(|key| fields.contains_key(key));
+    ["tier", "wayland", "sandbox"]
+        .iter()
+        .all(|key| fields.contains_key(*key))
+        && matches!(tested, [true, true, true] | [false, false, false])
+}
+
+// Match declaredIcons in listings.ts. The full name is a single ASCII leaf.
+fn is_icon_name(name: &str) -> bool {
+    let Some(stem) = name.strip_suffix(".png") else {
+        return false;
+    };
+    name.len() <= 255
+        && !stem.is_empty()
+        && !stem.starts_with('.')
+        && stem
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
+}
 
 fn catalog() -> Result<File> {
     let mut args = std::env::args_os().skip(1);
@@ -93,6 +136,9 @@ fn read() -> Result<()> {
     let (mut has_root, mut is_desktop) = (false, false);
     let mut listing = json!({});
     let mut bundles = Vec::<String>::new();
+    let mut artwork = Vec::new();
+    let (mut has_custom, mut is_in_custom) = (false, false);
+    let mut flatport: Option<Map<String, Value>> = None;
     let mut field = None;
     let mut text = String::new();
 
@@ -107,8 +153,15 @@ fn read() -> Result<()> {
             if depth < 3 && !s.trim().is_empty() {
                 return Err("unexpected text".into());
             }
-            if field.is_some() {
-                if text.len() + s.len() > 16 << 10 {
+            if let Some(current) = &field {
+                let size = text.len() + s.len();
+                if let Field::FlatPort(key) = current {
+                    let limit = if *key == "disclosures" { 1024 } else { 256 };
+                    if size > limit || s.chars().any(char::is_control) {
+                        flatport = None;
+                        return Ok(());
+                    }
+                } else if size > 16 << 10 {
                     return Err("field limit".into());
                 }
                 text.push_str(s);
@@ -118,11 +171,19 @@ fn read() -> Result<()> {
         match event {
             Event::Start(element) => {
                 depth += 1;
+                // A malformed optional record must not hide ordinary listings.
+                if matches!(field, Some(Field::FlatPort(_))) {
+                    flatport = None;
+                    field = None;
+                    text.clear();
+                }
                 if depth > 40 || field.is_some() {
                     return Err("nesting".into());
                 }
                 let mut kind = String::new();
                 let mut is_translated = false;
+                let mut key = None;
+                let (mut width, mut height, mut scale) = (None, None, Some(1));
                 for (i, attr) in element.attributes().enumerate() {
                     if i >= 64 {
                         return Err("attribute limit".into());
@@ -131,7 +192,11 @@ fn read() -> Result<()> {
                     let value = attr.normalized_value(quick_xml::XmlVersion::Implicit1_0)?;
                     match attr.key.as_ref() {
                         b"type" => kind = value.into_owned(),
+                        b"key" if is_in_custom && depth == 4 => key = flatport_key(&value),
                         b"xml:lang" => is_translated = !value.is_empty(),
+                        b"width" => width = value.parse::<u16>().ok(),
+                        b"height" => height = value.parse::<u16>().ok(),
+                        b"scale" => scale = value.parse::<u16>().ok(),
                         _ => {}
                     }
                 }
@@ -144,11 +209,43 @@ fn read() -> Result<()> {
                         }
                         is_desktop = matches!(kind.as_str(), "desktop-application" | "desktop");
                         listing = json!({});
+                        has_custom = false;
+                        flatport = None;
                     }
                     (1 | 2, _) => return Err("structure".into()),
-                    (3, b"bundle") if is_desktop && kind == "flatpak" => field = Some("bundle"),
-                    (3, b"name") if is_desktop && !is_translated => field = Some("name"),
-                    (3, b"summary") if is_desktop && !is_translated => field = Some("summary"),
+                    (3, b"custom") if is_desktop => {
+                        is_in_custom = true;
+                        flatport = (!has_custom && !is_translated).then(Map::new);
+                        has_custom = true;
+                    }
+                    (4, b"value") => {
+                        if let (Some(key), Some(fields)) = (key, &flatport) {
+                            if is_translated || fields.contains_key(key) {
+                                flatport = None;
+                            } else {
+                                field = Some(Field::FlatPort(key));
+                            }
+                        }
+                    }
+                    (3, b"bundle") if is_desktop && kind == "flatpak" => {
+                        field = Some(Field::Bundle)
+                    }
+                    (3, b"name") if is_desktop && !is_translated => {
+                        field = Some(Field::Label("name"))
+                    }
+                    (3, b"summary") if is_desktop && !is_translated => {
+                        field = Some(Field::Label("summary"))
+                    }
+                    (3, b"icon")
+                        if is_desktop
+                            && kind == "cached"
+                            && scale == Some(1)
+                            && width == height =>
+                    {
+                        if let Some(size @ (64 | 128)) = width {
+                            field = Some(Field::Icon(size));
+                        }
+                    }
                     _ => {}
                 }
             }
@@ -167,17 +264,47 @@ fn read() -> Result<()> {
             Event::End(_) => {
                 if let Some(key) = field.take() {
                     let value = text.trim();
-                    if key == "bundle" {
-                        if bundles.len() >= 16 || value.is_empty() {
-                            return Err("bundle".into());
+                    match key {
+                        Field::Bundle => {
+                            if bundles.len() >= 16 || value.is_empty() {
+                                return Err("bundle".into());
+                            }
+                            bundles.push(value.into());
                         }
-                        bundles.push(value.into());
-                    } else if !value.is_empty() {
-                        listing[key] = value.into();
+                        Field::Label(key) if !value.is_empty() => listing[key] = value.into(),
+                        Field::FlatPort(key) => {
+                            if value.is_empty() || value != text {
+                                flatport = None;
+                            } else if let Some(fields) = &mut flatport {
+                                fields.insert(key.into(), value.into());
+                            }
+                        }
+                        Field::Icon(size) if is_icon_name(&text) => {
+                            // Truncation could make a disputed name appear uncontested.
+                            if artwork.len() >= 16 {
+                                return Err("icon limit".into());
+                            }
+                            artwork.push(json!({
+                                "type": "cached", "width": size, "height": size, "name": text
+                            }));
+                        }
+                        _ => {}
                     }
                     text.clear();
                 }
+                if depth == 3 {
+                    is_in_custom = false;
+                }
                 if depth == 2 {
+                    // Component-wide test details cannot identify one of several bundles.
+                    if bundles.len() == 1
+                        && let Some(fields) = flatport.take().filter(is_complete_flatport)
+                    {
+                        listing["flatport"] = Value::Object(fields);
+                    }
+                    if !artwork.is_empty() {
+                        listing["artwork"] = Value::Array(std::mem::take(&mut artwork));
+                    }
                     for bundle in bundles.drain(..) {
                         records += 1;
                         if records > 30_000 {

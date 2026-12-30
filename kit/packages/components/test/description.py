@@ -22,6 +22,13 @@ system's accessibility interface on macOS (macax.swift). The app is app/descript
   chosen.
 - `description.menu-system`: macOS, the system's own menu with the same entries: each heading is told
   in its place above its rows, as an item that cannot be chosen.
+- `description.dialog`: a dialog is told as one, by its title, and as modal; what it stands on, which
+  holds the input, is not told as another around it (T2476).
+- `description.refused`: Linux. Of two buttons alike, the one inside an element that refuses assistive
+  technology (`assistiveRefusal`, T2414) offers no named action, and a press asked for from outside does
+  nothing; the other's press and named action work.
+- `description.window-opens`: Linux. A window that opens with a status in it announces nothing: it is
+  read as it opens (T2431).
 - `description.window-name`: the window has the name that the app declares (`kit.name`), in the
   inspect tree and as it is read from outside. For two apps: this one, and the same code under
   another declaration. On Linux so does the application that holds the window (T981). On macOS that
@@ -59,6 +66,8 @@ PASSWORD = "AXSecureTextField" if IS_MAC else "40"
 # What a field that can be typed in says: AT-SPI's editable, enabled and focusable.
 TYPED_IN = ["enabled"] if IS_MAC else [7, 8, 11]
 ROW = "AXMenuItem" if IS_MAC else "35"
+DIALOG = "AXDialog" if IS_MAC else "16"
+MODAL = "modal" if IS_MAC else 16
 # app/description.tsx's menu: each row, and the heading it is under.
 ROWS = [("Force Quit", "Messages is not answering"), ("Force Quit", "Photos is not answering"), ("Settings", None)]
 SECRET = "Kumquat7"  # what app/description.tsx's Fill puts in the password field
@@ -71,7 +80,7 @@ class Refused(Exception):
 
 class Element(NamedTuple):
     """An element as it is read: `text` is a field's content, `states` AT-SPI's numbers, or on macOS
-    whether it is enabled."""
+    whether it is enabled and whether it is modal."""
     role: str
     name: str
     description: Optional[str]
@@ -111,9 +120,9 @@ def mac_reader(pid):
         r = subprocess.run([os.path.join(work.name, "macax"), str(pid)], capture_output=True, text=True, timeout=30, cwd=work.name)
         if r.returncode == 3:
             raise Refused()
-        # A password field is a text field by its role, and told by its subrole.
-        return [Element(PASSWORD if n.get("subrole") == PASSWORD else n.get("role", ""), n.get("title") or n.get("description") or "",
-                        n.get("help"), n.get("value"), ["enabled"] if n.get("enabled") else []) for n in map(json.loads, r.stdout.splitlines())]
+        # A password field is a text field by its role, and a dialog a window: each is told by its subrole.
+        return [Element(n["subrole"] if n.get("subrole") in (PASSWORD, DIALOG) else n.get("role", ""), n.get("title") or n.get("description") or "",
+                        n.get("help"), n.get("value"), [s for s in ("enabled", "modal") if n.get(s)]) for n in map(json.loads, r.stdout.splitlines())]
 
     return read
 
@@ -233,6 +242,41 @@ def menu(a, read):
     check("description.menu-press", all(label == f"Chosen: {name}" for name, _, label in chosen), {"row, answer, the app": chosen})
 
 
+def dialog(a, read):
+    """A dialog of the library, open: every dialog that is told, by its name and whether it is modal."""
+    walk = lambda n: [n, *(m for c in n.get("children") or [] for m in walk(c))]
+    told = lambda seen: [(e.name, MODAL in e.states) for e in seen if e.role == DIALOG]
+    a.action("erase")
+    a.inspect.idle(5)
+    got = told(until(read, lambda s: any(name == "Erase Disk?" for name, _ in told(s))))
+    inside = [n.get("label") for n in walk(a.tree()) if n.get("role") == "dialog"]
+    check("description.dialog", got == [("Erase Disk?", True)] and inside == ["Erase Disk?"], {"read (name, modal)": got, "inspect": inside})
+    a.action("erase-dialog-cancel")
+    a.inspect.idle(5)
+    until(read, lambda s: not told(s))
+
+
+def refused(a):
+    """Two buttons alike, each asked from outside for all that it offers."""
+    from atspi import Client
+    client = Client(a.p.pid)
+    said = lambda: (find(a.tree(), "asked") or {}).get("label")
+    action = "org.a11y.atspi.Action"
+    offered, after = {}, {}
+    for name in ("Sealed Letter", "Letter"):
+        at = client.find(name, BUTTON)["path"]
+        offered[name] = re.findall(r"\('([^']*)', '[^']*', '[^']*'\)", client.call(at, f"{action}.GetActions"))
+        after[name] = []
+        # One more than either offers.
+        for n in range(3):
+            client.call(at, f"{action}.DoAction", str(n))
+            time.sleep(0.3)
+            a.inspect.idle(5)
+            after[name].append(said())
+    check("description.refused", "Archive" in offered["Letter"] and "Archive" not in offered["Sealed Letter"] and set(after["Sealed Letter"]) == {"Asked: nothing"}
+          and {"Asked: Letter pressed", "Asked: Letter archived"} <= set(after["Letter"]), {"offered": offered, "after each": after})
+
+
 def system_menu(a):
     """The same menu as macOS shows it. The app ends with it open."""
     read = mac_reader(a.p.pid)
@@ -268,6 +312,25 @@ def run(a):
     check("description.changes", after.get("Save") == "Saved", {"read": after.get("Save")})
     password(a, read)
     menu(a, read)
+    dialog(a, read)
+    if not IS_MAC:
+        refused(a)
+
+
+def window_opens(work):
+    """The app started while a client is there, and what was announced until its status could be read."""
+    from atspi import Announced, Client
+    with Announced() as heard:
+        a = App(bundle=os.path.join(HERE, "app", "dist", "description.mjs"), size="640x480", n=8, cwd=declared(work, "Opens"), painter="cpu")
+        try:
+            a.wait_first_frame()
+            a.wait_sockets()
+            a.inspect.idle(5)
+            is_read = until(lambda: Client(a.p.pid).find("Asked: nothing"), bool) is not None
+            time.sleep(1.0)
+        finally:
+            a.stop()
+    check("description.window-opens", is_read and heard.count == 0, {"read": is_read, "announced": heard.count})
 
 
 def main():
@@ -294,6 +357,8 @@ def main():
                         system_menu(a)
                 finally:
                     a.stop()
+            if not IS_MAC:
+                window_opens(os.path.join(work, "opens"))
         check("description.window-name", all(got[:2] == (name, [name]) and (IS_MAC or got[2] == [name]) for name, got in names.items()), names)
         want = ["Documents", "Pictures", "Titles"]
         check("description.window-title", all(got[:2] == (name, [name]) and (IS_MAC or got[2] == ["Titles"]) for name, got in zip(want, titles))

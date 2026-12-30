@@ -10,7 +10,7 @@ import { newSurface } from "./displayScale.ts";
 import type { CompiledStyle } from "./elements.ts";
 import type { HostNode } from "./reconciler.ts";
 import { ReservedSurfaces, type ReservedSurface } from "./reservedSurfaces.ts";
-import { mountSurface, SurfaceContext } from "./surfaces.ts";
+import { mountShellSurface, SurfaceContext } from "./surfaces.ts";
 
 //
 // Props.
@@ -56,6 +56,10 @@ export interface ShellSurfaceProps {
   /** It is on `display` or nowhere: not shown while there is none of that name, and not on the main
    *  one meanwhile. */
   readonly isDisplayRequired?: boolean;
+  /** The app's word that every pixel of it is covered, by something opaque, from its first picture on and
+   *  at all times: nothing behind it is drawn, and the display server may count on that. Where it is not
+   *  so, what is seen there is what was there before. */
+  readonly isOpaque?: boolean;
   /** The display server closed it (its display went away). */
   readonly onClose?: () => void;
   readonly className?: string;
@@ -69,16 +73,16 @@ export interface ShellSurfaceProps {
 //
 
 export const ShellSurface: FC<ShellSurfaceProps> = props => {
-  const { name, level, edge, align, offset, isSpaceReserved, thickness, reservedThickness, keyboard, pointer, display, isDisplayRequired, onClose, className, style, testID, children } = props;
+  const { name, level, edge, align, offset, isSpaceReserved, thickness, reservedThickness, keyboard, pointer, display, isDisplayRequired, isOpaque, onClose, className, style, testID, children } = props;
 
   // Only what is given goes on the wire: the core takes a missing field as its default.
-  const given = { edge, align, offset, reserves: isSpaceReserved, thickness, reservedThickness, keyboard, pointer, display, needsDisplay: isDisplayRequired };
+  const given = { edge, align, offset, reserves: isSpaceReserved, thickness, reservedThickness, keyboard, pointer, display, needsDisplay: isDisplayRequired, opaque: isOpaque };
   const shell = { name, level, ...Object.fromEntries(Object.entries(given).filter(([, v]) => v !== undefined)) };
 
   // What the backend tells of it reaches the components in it.
   const element = useRef<HostNode>(null);
   const [surface] = useState(newSurface);
-  useLayoutEffect(() => (element.current ? mountSurface(element.current.id, surface) : undefined), [surface]);
+  useLayoutEffect(() => (element.current ? mountShellSurface(element.current.id, surface) : undefined), [surface]);
 
   // The part it is in keeps its space while the part is away (part.tsx).
   const reserved = useContext(ReservedSurfaces);

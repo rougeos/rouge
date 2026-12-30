@@ -1,11 +1,11 @@
 ---
 id: T2373
 title: Control Center: a card keeps its pressed look while its menu is open
-status: in-progress
+status: done
 owner: t2224-client
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T13:24Z
+updated: 2026-12-28T13:44Z
 parent: T1732
 ---
 
@@ -34,3 +34,5 @@ The image there was the desktop's build 45. It is the same on main today: the ca
 - 2026-12-28T13:24Z checked: It goes with the menu, however the menu is closed: a choice, Escape, a press elsewhere, a second press on the arrow
 - 2026-12-28T13:24Z checked: A check reads the look while the menu is open and after it, seen red without the change
 - 2026-12-28T13:24Z Whole kit run 52300735975 of 45190cb95 passed, arm64 and macos (x86_64 not run): 8283 PASS, 0 FAIL, 13 UNJUDGED in other parts, 29 KNOWN; card-menu 18 PASS in behaviour-9. Ready to land after joint-57a.
+- 2026-12-28T13:44Z On main with the 59th build (dee5decaf).
+- 2026-12-28T13:44Z done

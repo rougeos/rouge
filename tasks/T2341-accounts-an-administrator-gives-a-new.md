@@ -1,11 +1,11 @@
 ---
 id: T2341
 title: Accounts: an administrator gives a new password to somebody who forgot theirs
-status: in-progress
+status: done
 owner: t1813-accounts
 area: os
 created: 2026-12-28
-updated: 2026-12-28T14:06Z
+updated: 2026-12-29T00:02Z
 parent: T1813
 ---
 
@@ -59,8 +59,8 @@ Lean: 1
 ## Done when
 
 - [x] The owner has said for whom it works
-- [ ] The design says where the second key lies and what somebody with the computer in hand gains by it, read by both outside readers
-- [ ] A reset with an administrator's password keeps all files, the old password opens nothing, and the person is told at their next sign-in, each shown by a test
+- [x] The design says where the second key lies and what somebody with the computer in hand gains by it, read by both outside readers
+- [x] A reset with an administrator's password keeps all files, the old password opens nothing, and the person is told at their next sign-in, each shown by a test
 
 ## Log
 
@@ -115,3 +115,58 @@ Lean: 1
   - Meanwhile: the source checks on this tree, 36 passed, 0 failed, 3 not run here (they need Linux). All 35 deliberate faults still fit the code. No unit test of this stage has passed yet.
 - 2026-12-28T14:06Z The whole stage compiles, and the quick groups of unit tests pass: 170 passed, 0 failed (2 need root and run in the hosted job). It is committed on base/account-reset, local.
   - The searches over every crash point, the rest of the crate's tests and the build with the deliberate faults are queued in the shared light lock.
+- 2026-12-28T14:22Z The searches over every crash point: 70 of 71 pass, in 206 s.
+  - The one that failed was right: the code let root's own password request take the recovery key too, and the design gives that to a person's own request alone. Mended in the code, the test is as it was. The next run is queued.
+- 2026-12-28T14:44Z The mended code compiles and the quick groups pass: 170 passed, 0 failed. The rest of the crate passed before the mending: 148 passed, 0 failed.
+  - It is committed as f89415a08 on base/account-reset, local, with stage 4's last commit merged in, and waits for the coordinator's reading.
+  - After that: the push, and eight hosted jobs side by side (the crash searches and the rest of the crate, the same without user names, the 35 deliberate faults).
+- 2026-12-28T14:53Z The stage is one signed commit, 1426e26a4, read by the coordinator and pushed to base/account-reset. Source checks: 36 passed, 0 failed, 3 not run here.
+  - Eight hosted jobs run side by side: the whole crate, the same where no user has a name, and the 35 deliberate faults in six parts.
+  - The texts for the two outside readings are prepared. They wait for the jobs.
+- 2026-12-28T15:00Z The first eight hosted jobs were red by a fault of the jobs themselves: the container's own user has the number that the tests give to their second account. Not one deliberate fault has run in them.
+  - They are corrected and started again. The branch is as it was.
+  - One more test is red there and is looked into: it is not of this stage's code.
+- 2026-12-28T15:18Z Both outside reviews of the new password by an administrator are read. Twelve points are being repaired, most of them small.
+  - Next: the coordinator reads the repairs, then a run on the image, after tonight's landings.
+- 2026-12-28T15:42Z Review points repaired: two signed commits on base/account-reset, 9c6fa785a and f2fb6c43e. Not pushed yet: the coordinator reads the range first.
+  - Tests on the last commit, debug build on aarch64: 174 quick ones and all 76 of the steps pass. Each repair was taken out once, and its test was red then.
+  - Hosted jobs on the commit before (1426e26a4, x86_64): every test passes but one about memory in an unoptimized build. That one is looked at apart.
+- 2026-12-28T15:44Z The coordinator has read both commits and approves them (f2fb6c43e). They are pushed once, merged with the twentieth joint branch, so that the image run shows what lands.
+  - The test about memory is explained: a library leaves something behind in an unoptimized build alone, and the image is optimized. The change for test builds comes with T1940.
+- 2026-12-28T15:51Z The 35 faults put into the code on purpose have all been looked at. Three were caught by no test: one went with the repairs, and two have a test now, each seen red: the check of the folder at a reset, and the form of the new password.
+  - One local commit, tests alone (1e215db47).
+- 2026-12-28T16:40Z Review points repaired, committed on the work branch and not pushed yet.
+  - Run on it: the quick unit tests, the searches over every crash point, check-sources. The image tests AC16 to AC18 run with the push.
+- 2026-12-28T17:02Z The repairs of the review points are read and approved. A last short look by the same reader follows, then it waits for the twentieth joint branch.
+- 2026-12-28T17:04Z The local commits of the work branch have new messages and so new numbers, with the same content: 9c6fa785a is 1645e1f7b, f2fb6c43e is 67e62b7f3, 1e215db47 is ab7364fdb. The head is 772c2f551. Not pushed yet.
+- 2026-12-28T17:58Z Review points repaired, in one local commit more (e0d49149d). Run on it: the quick unit tests, the `steps::` tests with their searches, one test as root, check-sources. Not pushed yet.
+- 2026-12-28T17:59Z The last review points are repaired and read (e0d49149d). One new word in a person's own list, own_password, is told to Kit and Apps. Next: one image run with the accounts tests, once the twentieth is on main.
+- 2026-12-28T18:42Z Ready, and waits for one thing: tonight's landing on main (its full run ends at about 19:20Z). This piece is merged onto that and gets its own run then.
+- 2026-12-28T19:28Z Merged main (the eighteenth to twenty-first) and T2409's branch. The service's logic and its tests had no conflict; spec 26 keeps both sides' lines, and Kit's copy of the examples is the base's.
+  - check-sources: 37 passed, 4 need Linux. The service's own tests: 326 passed, and the root test of a sign-in passes with both additions.
+- 2026-12-28T19:41Z Pushed d2a9fcea5: run 52370949492, the x86_64 image and the accounts tests. AC16 to AC18 run on an image for the first time.
+- 2026-12-28T19:47Z Read AC1 to AC18 against the merged service while the image builds: AC7, AC13 and the time limits of three new requests do not fit yet, so they will be red in run 52370949492. Repaired in the tests, local, not read yet.
+- 2026-12-28T19:48Z Pushed 3440e6b8c, repairs of the accounts tests and three time limits, without a run of its own. The accounts tests are started on it by hand once the images of run 52370949492 are there.
+- 2026-12-28T20:15Z Kit's newest list reader on main reads this branch's examples: 33 of 34 tests, the last one red by the order of the lines in a copy that goes when this lands. The image is still being built.
+- 2026-12-28T20:23Z In the twenty-second joint branch, whose full run is 52378108775 since 20:22Z. Its rows are read when that run's tests have ended.
+- 2026-12-28T20:56Z Both accounts runs read (52370949492 on the image, 52378083140 by hand on 3440e6b8c): AC1 to AC17 are green.
+  - Two rows are red by the tests' own fault: LK1 did not expect the note that an unlock with the recovery key leaves, and AC18 did not start the service again.
+  - The repair is a commit of the tests alone, with the measured times; it waits for the coordinator's reading.
+- 2026-12-28T21:00Z The tests' repair is approved and pushed (fa8490ba8). Run by hand 52384335511 judges it: parts AC and HC alone, on the image that is there.
+- 2026-12-28T21:18Z Run by hand 52384335511 on fa8490ba8: all 20 rows of part AC and all 18 of part HC are green, LK1, AC17 and AC18 with them.
+  - Switching advanced protection on took 0.07 s after the confirmation; the limit is 3 s.
+- 2026-12-28T21:59Z The root tests' workflow (accounts-root) was red on every branch with this work, in one test: the hosted runner's OpenSSL was older than a function that the service uses; our image has it.
+  - Its jobs run on the newer runner image now (6ae55ed58). Run 52394335637 shows whether all root tests are green there.
+- 2026-12-28T22:24Z The root tests' run 52394335637 on the newer runner was red in two other tests. The cause is in the tests' own stand-in script, which the newer runner's basic tools do not run as the older one's do; the service does not use them.
+  - Now only the one test that needs the newer OpenSSL runs there (1cf65df394, run 52397775626); all others are back on the runner where they passed.
+- 2026-12-28T22:37Z The root tests are green on 1cf65df394 in all five jobs (run 52397775626). The branch lands with the twenty-second joint branch.
+- 2026-12-28T23:06Z The account service's root tests run on one kind of hosted machine again, the newer one (branch base/root-tests-2604, one commit from 1cf65df394, tests only, not pushed: the coordinator reads it first).
+  - The two tests that had failed there did so for tools of that machine, not for the service. The six tests that lean most on the repaired part pass on the build machine; the proof on the hosted one is the run after the push.
+- 2026-12-28T23:10Z The branch base/root-tests-2604 is read and pushed (21a5f38819).
+- 2026-12-29T00:02Z checked: The design says where the second key lies and what somebody with the computer in hand gains by it, read by both outside readers
+- 2026-12-29T00:02Z checked: A reset with an administrator's password keeps all files, the old password opens nothing, and the person is told at their next sign-in, each shown by a test
+- 2026-12-29T00:02Z done
+
+## Result
+
+On main (463cddb27f, full run 52404729987). An administrator gives a new password, the files are kept, the old one opens nothing, and the person is told (AC16 to AC18). Advanced protection switches it off for oneself. The pages in Settings and the lock's words are Kit's and Apps' next.

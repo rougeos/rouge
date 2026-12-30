@@ -20,6 +20,8 @@ import type { ControlMetrics } from "./scale.ts";
 //
 
 const SIGN = 14;
+const GAP = 6;
+const MOST = 288;
 
 //
 // Props.
@@ -36,6 +38,8 @@ export interface FieldReasonProps {
   readonly isShown: boolean;
   /** Where it goes while there is room (default: bottom). */
   readonly side?: "top" | "bottom";
+  /** Where it sits along the field (default: at its start). */
+  readonly align?: "start" | "center";
 }
 
 //
@@ -54,8 +58,6 @@ const Bubble = tiwi.view`
   flex
   flex-row
   items-start
-  gap-1.5
-  max-w-72
   corner-continuous
   bg-surface-1
   dark:bg-surface-2
@@ -72,6 +74,7 @@ const Sign = tiwi.icon`
 
 const Words = tiwi.text`
   shrink
+  text-balance
   whitespace-normal
   text-primary
 `;
@@ -81,18 +84,19 @@ const Words = tiwi.text`
 //
 
 export const FieldReason: FC<FieldReasonProps> = props => {
-  const { anchor, text, metrics, said, isShown, side = "bottom" } = props;
+  const { anchor, text, metrics, said, isShown, side = "bottom", align = "start" } = props;
   const py = (metrics.height - metrics.line) / 2 - 0.5;
-  const size = { min_h: metrics.height, radius: metrics.radius, size: metrics.text, lh: metrics.line, pl: metrics.pad - 0.5, pr: metrics.pad - 0.5, pt: py, pb: py };
+  const size = { min_h: metrics.height, radius: metrics.radius, size: metrics.text, lh: metrics.line, pl: metrics.pad - 0.5, pr: metrics.pad - 0.5, pt: py, pb: py, gap: GAP, max_w: MOST };
 
   return (
     <>
       {said > 0 ? <Said key={said} role="status" aria-label={text} /> : undefined}
       {isShown ? (
-        <Bubble overlay={{ anchor, side, align: "start", gap: 4, passive: true, restore: false }} style={size} role="none" testID={`${anchor}-error`}>
+        <Bubble overlay={{ anchor, side, align, gap: 4, passive: true, restore: false }} style={size} role="none" testID={`${anchor}-error`}>
           {/* Centered on the first line. */}
           <Sign glyph={triangleAlert} stroke={2} style={{ w: SIGN, h: SIGN, mt: (metrics.line - SIGN) / 2 }} />
-          <Words>{text}</Words>
+          {/* A balanced text with a limit of its own is as wide as its longest line, and the bubble with it. */}
+          <Words style={{ max_w: MOST - 2 * metrics.pad - SIGN - GAP }}>{text}</Words>
         </Bubble>
       ) : undefined}
     </>

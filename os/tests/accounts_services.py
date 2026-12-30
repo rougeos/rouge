@@ -37,7 +37,7 @@ SV_TITLES = {
     "SV8": ("The state survives a start of the machine", "the count goes on after a reboot; the secret's SHA-256, carried "
             "by the host across the reboot, is the same; owner and modes kept; the socket active"),
     "SV13": ("The machine area's folders have their limits", "shared/ 4 MiB, crash/ 6 MiB, services/ 6 MiB, "
-             "shared/bluetooth/ 2 MiB, shared/networkmanager/ 1 MiB and the skeleton's folder 1 MiB, each filled until "
+             "shared/bluetooth/ 2 MiB, shared/networkmanager/ 1 MiB, shared/networkmanager-state/ 256 KiB and the skeleton's folder 1 MiB, each filled until "
              "a write fails with 'Disk quota exceeded'; with all of them full an account is made, renamed and given a "
              "new password; a folder with room again is written and the service answers"),
     "SV14": ("An earlier image's area gets the limits with nothing lost", "the folders made plain and the quotas off, "
@@ -231,11 +231,14 @@ RP_TITLES = {
     "RP7": ("What an ordinary start pays", "40 starts with nothing to ask: the call to rouge-answers takes at most 10 ms in the middle one"),
     "RP8": ("What an app is said to have", "flatpak info and rouge-apps count the yes, and rouge-apps says so when the answers cannot be read, which words an app declares, and which app has its first question still to come; the command line gives nothing that was not answered; without the ask "
             "lines neither service is asked"),
+    "RP9": ("Whether it is the person", "an app that declares polkit is asked about it, the switch on also where nobody confirmed the maker; after a yes it "
+            "reaches polkit's list and question and no other method; after a no, in the dialog or later, it has no system bus at all; one that does not "
+            "declare it has no line and nothing; an update that declares it asks again"),
 }
 
 
 def part_rp():
-    """RP1 to RP8: a start that waits for the person's answer (our Flatpak's
+    """RP1 to RP9: a start that waits for the person's answer (our Flatpak's
     patch 0014, os/services/permissions; task T1733), with two people signed
     in and a ceiling of the test's in the place of the image's."""
     t0 = time.time()
@@ -347,8 +350,9 @@ def part_sp():
         b.boot()
         b.run("mkdir -p /run/sp && chmod 755 /run/sp", check=True)
         b.push(SPG, "/run/sp/spg.py")
+        b.push(FG, "/run/sp/fg.py")
         b.push(FG_REPO, "/run/sp/flatpak-repo.sh")
-        b.run("chmod 644 /run/sp/spg.py /run/sp/flatpak-repo.sh", check=True)
+        b.run("chmod 644 /run/sp/spg.py /run/sp/fg.py /run/sp/flatpak-repo.sh", check=True)
         made = b.ag("setup", "u1").get("result", {})
         if not (isinstance(made.get("u1"), dict) and made["u1"].get("uid")):
             raise RuntimeError(f"setup: {made}")

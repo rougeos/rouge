@@ -87,6 +87,12 @@ Among the cases:
   design's Fira Code); `tabular-nums` gives digits of equal width (OpenType `tnum`, inherited);
   `whitespace-normal` wraps between words, and a word longer than its line between its
   characters (never inside one), as `line-clamp-*` does, so no `break-*` class is needed;
+  `text-balance` on a wrapped text makes its lines about equally long; `text-pretty` fills the lines
+  and keeps the last one from being a short word alone; `text-wrap` takes either back. Neither takes
+  more lines than the text has without it. Balanced is for a title or a sentence: a text of more than
+  six lines, a text that is cut and a monospaced one stay as they were. A balanced text with a
+  `max-w-*` of its own is as wide as its longest line, and so is a box around it (`tooltipPanel.tsx`;
+  T1602);
   `truncate` is one line, clipped, with an ellipsis (`truncate-fade` fades it instead and
   `truncate-middle` cuts its middle, below);
   `underline` underlines in the text's colour (at the font's own position: `underline-offset-*`,
@@ -253,12 +259,11 @@ What a system does not have:
 | Kind | macOS | Rouge's desktop |
 | --- | --- | --- |
 | `context-menu` | its own | its own |
-| `vertical-text` | its own | the arrow (not in our set) |
 | `help`, `progress`, `wait` | the arrow (macOS offers them only privately, and we use no private interface) | its own |
-| `move` | the open hand | the arrow (not in our set) |
-| `cell` | the crosshair | the arrow (not in our set) |
+| `move` | the open hand | its own |
+| `cell` | the crosshair | its own |
 | `nesw-resize`, `nwse-resize` | its own from macOS 15, the crosshair before | its own |
-| `zoom-in`, `zoom-out` | their own from macOS 15, the arrow before | the arrow (not in our set) |
+| `zoom-in`, `zoom-out` | their own from macOS 15, the arrow before | their own |
 | `col-resize`, `row-resize` | their own | the arrows of `ew-resize` and `ns-resize` |
 
 Another Wayland compositor shows its own theme's picture for each shape the app asks for. The

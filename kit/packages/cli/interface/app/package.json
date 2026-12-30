@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
-  "license": "MIT",
+  "license": "MIT OR Apache-2.0",
   "description": "The app whose bundle is kept with each published number of the framework's interface (kit/docs/interface-number.md)",
   "kit": {
     "id": "com.rougeos.test.Interface",

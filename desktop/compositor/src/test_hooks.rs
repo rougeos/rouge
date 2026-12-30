@@ -36,10 +36,15 @@ hooks! {
     CursorDebug = "ROUGE_CURSOR_DEBUG",
     DmabufNode = "ROUGE_COMPOSITOR_TEST_DMABUF_NODE",
     DrawMs = "ROUGE_COMPOSITOR_TEST_DRAW_MS",
+    DumpMs = "ROUGE_COMPOSITOR_TEST_DUMP_MS",
+    EarlyPicture = "ROUGE_COMPOSITOR_TEST_EARLY_PICTURE",
+    Engine = "ROUGE_COMPOSITOR_TEST_ENGINE",
     Entering = "ROUGE_COMPOSITOR_TEST_ENTERING",
     FailRenders = "ROUGE_COMPOSITOR_TEST_FAIL_RENDERS",
     Fault = "ROUGE_COMPOSITOR_TEST_FAULT",
     Fences = "ROUGE_COMPOSITOR_TEST_FENCES",
+    FirstClickMs = "ROUGE_COMPOSITOR_TEST_FIRST_CLICK_MS",
+    FirstRefuse = "ROUGE_COMPOSITOR_TEST_FIRST_REFUSE",
     Flips = "ROUGE_COMPOSITOR_TEST_FLIPS",
     GuardMs = "ROUGE_COMPOSITOR_TEST_GUARD_MS",
     HeldNoWake = "ROUGE_COMPOSITOR_TEST_HELD_NO_WAKE",
@@ -51,15 +56,22 @@ hooks! {
     KeyboardRefuse = "ROUGE_KEYBOARD_REFUSE",
     LateMs = "ROUGE_COMPOSITOR_TEST_LATE_MS",
     LauncherMs = "ROUGE_COMPOSITOR_TEST_LAUNCHER_MS",
+    Leave = "ROUGE_COMPOSITOR_TEST_LEAVE",
+    Memory = "ROUGE_COMPOSITOR_TEST_MEMORY",
+    MemoryLookMs = "ROUGE_COMPOSITOR_TEST_MEMORY_LOOK_MS",
     MenuKeyMs = "ROUGE_COMPOSITOR_TEST_MENU_KEY_MS",
     LockStartsMs = "ROUGE_COMPOSITOR_TEST_LOCK_STARTS_MS",
     NoRoundProgram = "ROUGE_COMPOSITOR_TEST_NO_ROUND_PROGRAM",
     OpeningMs = "ROUGE_COMPOSITOR_TEST_OPENING_MS",
     PasteMs = "ROUGE_COMPOSITOR_TEST_PASTE_MS",
+    HeavyMb = "ROUGE_COMPOSITOR_TEST_HEAVY_MB",
+    PicturesMb = "ROUGE_COMPOSITOR_TEST_PICTURES_MB",
+    PictureHelper = "ROUGE_COMPOSITOR_TEST_PICTURE_HELPER",
     PingMs = "ROUGE_COMPOSITOR_TEST_PING_MS",
     PlacesMs = "ROUGE_COMPOSITOR_TEST_PLACES_MS",
     Pointer = "ROUGE_COMPOSITOR_TEST_POINTER",
     PressMs = "ROUGE_COMPOSITOR_TEST_PRESS_MS",
+    ReaderPid = "ROUGE_COMPOSITOR_TEST_READER_PID",
     RecordMs = "ROUGE_COMPOSITOR_TEST_RECORD_MS",
     RecordWriteMs = "ROUGE_COMPOSITOR_TEST_RECORD_WRITE_MS",
     Refresh = "ROUGE_COMPOSITOR_TEST_REFRESH",
@@ -70,14 +82,18 @@ hooks! {
     ScreensPanic = "ROUGE_COMPOSITOR_SCREENS_TEST_PANIC",
     ScreensRefuse = "ROUGE_COMPOSITOR_SCREENS_TEST_REFUSE",
     Shift = "ROUGE_COMPOSITOR_TEST_SHIFT",
+    SetupDrawsMs = "ROUGE_COMPOSITOR_TEST_SETUP_DRAWS_MS",
     ShortcutKeyFolder = "ROUGE_SHORTCUT_KEY_FOLDER",
     ShortcutKeyMs = "ROUGE_COMPOSITOR_TEST_SHORTCUT_KEY_MS",
     Shut = "ROUGE_COMPOSITOR_TEST_SHUT",
+    Status = "ROUGE_COMPOSITOR_TEST_STATUS",
     StoreBytes = "ROUGE_COMPOSITOR_TEST_STORE_BYTES",
     SwitcherMs = "ROUGE_COMPOSITOR_TEST_SWITCHER_MS",
     TakenMs = "ROUGE_COMPOSITOR_TEST_TAKEN_MS",
     ToolkitMs = "ROUGE_COMPOSITOR_TEST_TOOLKIT_MS",
     TypedMs = "ROUGE_COMPOSITOR_TEST_TYPED_MS",
+    VolumeTool = "ROUGE_COMPOSITOR_TEST_WPCTL",
+    WallpaperPartMs = "ROUGE_COMPOSITOR_TEST_WALLPAPER_PART_MS",
     // How long a second of unused.rs's times is.
     ScreenSecondMs = "ROUGE_COMPOSITOR_TEST_SCREEN_SECOND_MS",
     // scanout_check.rs says what each of these orders does.
@@ -95,6 +111,7 @@ hooks! {
     ScanoutSee = "ROUGE_SCANOUT_CHECK_SEE",
     #[cfg(feature = "scanout-check")]
     ScanoutUntold = "ROUGE_SCANOUT_CHECK_UNTOLD",
+    WokeByFile = "ROUGE_COMPOSITOR_TEST_WOKE_BY_FILE",
 }
 
 pub fn var_os(hook: Hook) -> Option<OsString> {
@@ -131,6 +148,8 @@ pub struct Options {
 /// Their part of the usage text.
 #[cfg(not(feature = "test-hooks"))]
 pub const USAGE: &str = "";
+// (`--size WxH` stays in it: by these words the image's check knows a program that has the hooks, which
+// the one for people has not.)
 #[cfg(feature = "test-hooks")]
 pub const USAGE: &str = "\nFor the checks: [--headless [--size WxH]] [--physical-size WxH [--internal]]\n\
     [--scale-way exact|shrink] [--control [--control-path PATH]]\n\

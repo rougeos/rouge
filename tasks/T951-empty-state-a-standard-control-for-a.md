@@ -5,7 +5,7 @@ status: in-progress
 owner: t951-empty-state
 area: kit
 created: 2026-12-23
-updated: 2026-12-28T13:20Z
+updated: 2026-12-28T14:40Z
 waiting: the owner
 preview: canvas kit/t951-empty-state: Empty state: the scale; Empty state; Empty state: narrow, long words; Empty state: while loading
 ---
@@ -137,3 +137,10 @@ A design round comes first.
   - The preview takes the branch's Mac module from run 52302332348 (kept until 2026-12-31), so it builds nothing here.
   - Sheet and the text to post are with kit-coordinator; not posted to the owner yet. The text is in the worktree, build/t951/iter5.txt.
 - 2026-12-28T13:20Z The coordinator looked at the scale in light and dark and posted iteration 5.
+- 2026-12-28T13:58Z Building in the library on kit/t951-build (6fc5a28ef, from kit/joint-61a), with the coordinator's leans: icon 65%, text 75% (two theme tokens, one place), loading is nothing for 0.3 s then the spinner, titles as on a Mac.
+  - Not in it: balanced lines (the toolkit has none until T1602). Plain tests seen red with three faults. Hosted gh-52309959376 runs types, unit, the new part, pictures and seven faults.
+- 2026-12-28T14:31Z EmptyState is built on kit/t951-build (485c6226c), not landed.
+  - Hosted gh-52312389843: types, 236 unit tests, the new behaviour part (7 lines), the spinner part (13) and 6 pictures pass; six planted faults turned their line red. The seventh was too weak and was seen with a stronger one in gh-52314801671.
+  - Not in it: balanced lines (T1602). A pane loading in its window's first frame gets the spinner at once, with no 0.3 s wait (docs/motion.md: no entrance there). Not opened on a Mac.
+- 2026-12-28T14:40Z Kit coordinator: on main in the 62nd build (6c8ec37c3), with the choices the round leans to: the icon at 65 percent, the text at 75, nothing for 0.3 seconds while a pane loads and then the spinner.
+  - One thing differs from the pictures the owner saw: a sentence is not broken into two about equal lines yet, because the toolkit can not do that (T1602).

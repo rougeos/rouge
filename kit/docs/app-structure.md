@@ -324,7 +324,7 @@ The pieces, all in `@rouge-kit/react` (`packages/react/src/fakes.tsx`):
   an argument from the app's root (the Tasks app's `onAnswer` and `onCreate`, made in `main.tsx`
   from `tools/task`). The canvas gives writers that refuse, so an entry that fakes nothing still
   cannot write.
-- **Tests use the same mechanism.** `apps/tasks/test/controllers.test.mjs` draws the Tasks window
+- **Tests use the same mechanism.** `tools/tasks/test/controllers.test.mjs` draws the Tasks window
   over the fixture with its real controllers, records what each returned, and draws it again
   over an empty database with fakes that return the recorded values: the two trees must be equal.
   A component that read the database around its controller draws something else the second time
@@ -571,6 +571,30 @@ if ("reason" in db) return showNewer(db); // { reason: "newer", found: 8, newest
 - A database opened with `isShared` may gain the `-shm` file that any reader of it makes.
 - The answer holds for what was read. Where two versions of an app can run at once, check again inside
   the write transaction that migrates.
+
+## The database kept before a change of shape
+
+`open` with `newestVersion` also keeps the database as it was, beside it, before the app gets one to
+migrate (D282). So the app migrates after `open` and does nothing else for it:
+
+```ts
+const db = await LiveDb.open(path, { newestVersion: 7, shapeVersion: 6 });
+if (db.reason === "noRoom") return showNoRoom(db); // not opened, nothing changed
+if (db.reason === "newer") return showNewer(db); // db.kept: { path, version }, where there is one
+```
+
+- **`shapeVersion`** is the highest version whose migration changed the shape. Without it, it is
+  `newestVersion`: every migration keeps. Name it when the last ones changed data alone. A migration
+  that changes no shape then makes no copy, and the earlier copy stays.
+- **One copy**, `<path>.before-change`, which the next change of shape replaces. It is whole, the log
+  included, and gets that name only once it is on the disk. It shares its blocks where the file system
+  can (btrfs); elsewhere it takes as much room as the database.
+- **No room** for it: the answer is `noRoom`, and the database is not opened, so it is not migrated.
+- **Migrate in one transaction.** A start that finds a half-migrated database below `shapeVersion`
+  keeps that, over the copy from before.
+- **`kept`** is named to a newer database's answer only if this version can read it. What was written
+  since the change is not in it. Say so before going on with it.
+- `openState` keeps none.
 
 ## The app's small state
 

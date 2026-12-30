@@ -5,7 +5,7 @@
 # started with rouge.installer=1, only what installer/may-run names runs, and
 # the installer's service answers the screens. The product image does not
 # carry any of it yet; the lint job checks.
-# License texts: none. Only our own files (MIT): that text is in the image with rouge/memory-guard.bst.
+# License texts: none. Only our own files (GPL-3.0-only): that text is in the image with rouge/memory-guard.bst.
 kind: manual
 
 sources:
@@ -26,11 +26,14 @@ variables:
 config:
   install-commands:
   - install -Dm755 rouge-install "%{install-root}%{bindir}/rouge-install"
+  # The computer's start-up keys (task T2361); the engine does not call it yet.
+  - install -Dm755 rouge-enroll "%{install-root}%{bindir}/rouge-enroll"
   - install -Dm755 installer/rouge-installer "%{install-root}%{libexecdir}/rouge/installer/rouge-installer"
+  - install -Dm755 installer/rouge-setup-screen-failed "%{install-root}%{libexecdir}/rouge/installer/rouge-setup-screen-failed"
   - install -Dm644 installer/com.rougeos.Installer.varlink "%{install-root}%{datadir}/rouge/installer/com.rougeos.Installer.varlink"
   - install -Dm755 installer/rouge-stick-generator "%{install-root}%{indep-libdir}/systemd/system-generators/rouge-stick-generator"
   - install -Dm755 installer/rouge-stick-mask "%{install-root}%{libexecdir}/rouge/installer/rouge-stick-mask"
   - install -Dm644 installer/may-run "%{install-root}%{indep-libdir}/rouge/installer/may-run"
   - install -Dm644 installer/follow "%{install-root}%{indep-libdir}/rouge/installer/follow"
   - install -Dm644 installer/smallest-disk "%{install-root}%{indep-libdir}/rouge/installer/smallest-disk"
-  - install -Dm644 -t "%{install-root}%{unitdir}" installer/rouge-stick.target installer/rouge-installer.socket installer/rouge-installer.service installer/rouge-installer-test.service
+  - install -Dm644 -t "%{install-root}%{unitdir}" installer/rouge-stick.target installer/rouge-installer.socket installer/rouge-installer.service installer/rouge-installer-test.service installer/rouge-setup-screen-failed.service

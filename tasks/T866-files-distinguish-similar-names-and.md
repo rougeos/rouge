@@ -1,12 +1,11 @@
 ---
 id: T866
 title: Files — Distinguish similar names and offer a way out of a failed folder
-status: in-progress
+status: done
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-27T05:42Z
-blocked: Kit T951 supplies the shared empty state. Check its empty and failed listing variants in Files before installed verification.
+updated: 2026-12-29T07:45Z
 parent: T854
 preview: canvas kit/t866-files-recovery-labels: Apps/Files/Similar Names; Apps/Files/Folder Access; Apps/Files/Empty Folder; Apps/Files/No Matches
 ---
@@ -32,7 +31,7 @@ Start with a fresh offscreen design. Keep the approved spacing and selection beh
 
 - [x] Keep distinct endings and full accessible names in the working List, with Large Icons and Columns covered by T775. Preserve the original bytes for operations.
 - [x] Separate a loading folder, no matches, an empty folder and a failed read. Give the person a useful recovery action and only state a reason when known.
-- [ ] After the design round, check both appearances at the minimum size, navigation and retry against a real directory on an installed build.
+- [x] After the design round, check both appearances at the minimum size, navigation and retry against a real directory on an installed build.
 
 ## Log
 
@@ -93,3 +92,46 @@ Start with a fresh offscreen design. Keep the approved spacing and selection beh
 - 2026-12-27T03:07Z T1932 takes the approved middle cut into the working Name column independently of the T951 recovery and empty states. The owner confirmed the distinction between a fade and keeping both ends of file names in T1626.
 - 2026-12-27T05:42Z T1932 landed in 1fd1c7954. The three revision and extension pairs are distinct at minimum size in both appearances. The complete accessible names and selection keys survived. Both Linux targets passed the new check. Recovery states still depend on T951.
 - 2026-12-27T05:42Z checked: Keep distinct endings and full accessible names in the working List, with Large Icons and Columns covered by T775. Preserve the original bytes for operations.
+- 2026-12-28T14:33Z Kit’s T951 trial on 485c6226c passed both Files empty-state cases. Both actions fit at 480 × 270 with long text. At 150 pt the pane scrolls the focused button into view. The focus ring is still to check on the running app.
+- 2026-12-28T17:09Z unblocked: Kit 62 includes EmptyState (6c8ec37c3). Connect the approved Files recovery actions and check focus at minimum size. Use the live browser and keep Open and Save separate.
+- 2026-12-28T17:09Z Integrating on kit/t866-live from 010fed933. Kit confirmed both recovery actions fit at 480 × 270 with long text and both can be reached by Tab at 150 points high. The real folder check is still open.
+- 2026-12-28T17:11Z Table can display EmptyState below the headings. IconGrid and List accept plain empty text only. Checking focus transitions with the shared pane in Large Icons and Columns and coordinating with Kit. The browser, real-cache tests and Linux keyboard checks are being updated together.
+- 2026-12-28T17:13Z Kit opened T2440 for the other two controls. Keep all three controls in place while their buttons appear and disappear, so the next arrow key stays in the folder. Kit plans to combine them with Files in 65 if both are checked by 20:45 UTC, otherwise 66.
+- 2026-12-28T17:16Z Combined Kit T2440 bc71b6925 with 010fed933 for the Files checks. Table keeps its app icon reader and now uses the shared focus handler. The Files commit will stay separate.
+  - The new List tests failed before the change and pass with it. The tests include a repeated failure, recovery with the same search, and a late reply after leaving a folder.
+  - Extracted eight messages for each language. All 125 messages in each of German and Korean are complete drafts.
+- 2026-12-28T17:20Z All 41 focused checks passed with the shared controls. On the Mac the full serial run reached its 160 second limit before completion, with host load above 99. Moving the full checks to the two hosted Linux runners. Kit 64 on main at 642944739 matches the Files and component sources used here.
+- 2026-12-28T17:22Z Pushed cbf99d74b on kit/t866-live over main 642944739 and a separate copy of Kit T2440 for the trial. The hosted runner did not yet see matching binaries at dispatch for either processor. Checking actual jobs 52346382458 and 52346458744 before retrying.
+- 2026-12-28T17:26Z The first arm64 job stopped before tests for lack of matching binaries. Its replacement is 52346881647. The x86_64 job 52346458744 found Kit 64 from 52345559535 and passed.
+  - Typecheck passed. Of 835 unit tests, 834 passed and one for an absent helper did not apply. All 132 Files behaviour checks passed and the 17 canvas entries rendered in both appearances.
+  - The running window shows the Retry focus ring in List, Large Icons and Columns at 680 × 360. A second denial returns focus to List. Restoring folder permission and retrying shows Recovered.md.
+- 2026-12-28T17:27Z Hosted arm64 52346881647 passed with the same results as x86_64 52346458744 on Kit 64. The ten light and dark pictures of the running recovery cases match byte for byte across processors. All 34 canvas pictures match too.
+  - Reviewed the focus rings and both actions at minimum size, including the narrow second column. Clear Search returns to the matching directory and Go Up selects its child. The tests run against real directories on hosted Linux.
+  - Sent Kit the Files commit cbf99d74b alone to follow T2440. The trial copy of the shared controls stays out. Production Open and Save remain disabled.
+- 2026-12-28T17:27Z blocked: Waiting for Kit 65 to land T2440 and cbf99d74b together, then for the installed Files check at minimum size in both appearances.
+- 2026-12-28T17:28Z Kit accepted cbf99d74b for build 65 after T2440 at 1695c6552, subject to the Kit checks. Compared that revision with the Linux trial base e7118ef16. Both the entire Kit tree and the starting Files tree match.
+- 2026-12-28T17:30Z Verified Kit 65’s follow-up 997c276b0. The separate website example now supplies the retry callback for its folder data. It was outside the Files typecheck. The joined tree has the same Files code as cbf99d74b and needs the full Kit typecheck.
+- 2026-12-28T19:24Z Checked the Files sources in Kit 65 at 946c8bc84. List, Large Icons and Columns all keep their controls mounted and pass the folder message through emptyContent.
+  - On the T2451 branch, both 52364435827 and 52364675220 passed the keyboard checks for Clear Search, Go Up and Retry, including a second denial and successful retry. The installed check still needs the image carrying Kit 65.
+- 2026-12-28T19:59Z Kit 65 landed on main at 3d698d72c. Its Files sources match the reviewed combined branch, including emptyContent in all three views.
+- 2026-12-28T19:59Z blocked: Waiting for installed Files on image 22. Check empty, no-match and failed folders at minimum size in light and dark appearances.
+- 2026-12-29T02:49Z I inspected the 680 × 360 Downloads window on the test PC with image 22 (1.20261229.8505). In light appearance, Columns kept the adjacent listing visible and showed the complete “This Folder Is Empty” message and Go Up button.
+  - The picture covers layout only. Check the dark appearance and exercise the actions on the installed system.
+- 2026-12-29T02:49Z blocked: Waiting for the installed 680 × 360 dark empty folder and both appearances of no matches and a failed read. Check keyboard focus, Go Up, Clear Search and Retry against a real folder.
+- 2026-12-29T02:50Z Asked OS to include the dark empty folder and keyboard recovery with the next planned Files trial. A denied folder needs a suitable test directory.
+- 2026-12-29T07:24Z OS checked 680 × 360 in light appearance on image 23. The empty, no-match and permission-denied views offered Go Up, Clear Search and Retry as appropriate. Tab reached Go Up then Retry. Retry opened the folder after access returned. Go Up selected the folder just left.
+  - Space activates the focused Go Up button. Return belongs to the window default under the Kit keyboard rules. Sent the location of the Dark Mode tile to OS.
+- 2026-12-29T07:24Z blocked: Check all three states in dark appearance at 680 × 360 and confirm that Clear Search restores the listing on the installed desktop.
+- 2026-12-29T07:36Z I checked the installed light appearance pictures. The minimum-size window shows the empty and permission-denied folders. Focus moves from Go Up to Retry. After Retry opens the empty folder, Go Up returns to Home with that folder selected.
+  - Correction to the earlier size report. The picture of No Matching Items and Clear Search shows a wider window. Requested a search in a populated folder at 680 × 360 in both appearances.
+- 2026-12-29T07:36Z blocked: OS will check the three states in Dark Mode and repeat the no-match search in light appearance at 680 × 360. Confirm Clear Search restores the files.
+- 2026-12-29T07:41Z I checked the new 680 × 360 pictures from image 23. In both light and dark, No Matching Items shows Clear Search in Home. Pressing it clears the field and restores all six rows. OS also verified the empty Downloads folder in both appearances.
+- 2026-12-29T07:41Z blocked: Waiting for the permission-denied folder with Go Up and Retry at 680 × 360 in Dark Mode on an installed image.
+- 2026-12-29T07:45Z unblocked: OS supplied the last dark permission-denied picture on installed image 23.
+- 2026-12-29T07:45Z I checked the last picture at 680 × 360 in Dark Mode. The failed folder shows the full permission explanation with Go Up and Retry. The keyboard focus ring on Retry is visible. Both appearances are now covered on image 23.
+- 2026-12-29T07:45Z checked: After the design round, check both appearances at the minimum size, navigation and retry against a real directory on an installed build.
+- 2026-12-29T07:45Z done
+
+## Result
+
+Files preserves distinguishing filename endings and gives recovery actions for empty, failed and filtered folders. The installed image 23 checks covered light and dark at 680 × 360, returning to the containing folder, restoring all six search results and retrying after access returned.

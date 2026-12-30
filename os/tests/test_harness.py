@@ -19,6 +19,7 @@ import pwd
 import re
 import shutil
 import signal
+import struct
 import subprocess
 import sys
 import tempfile
@@ -45,6 +46,29 @@ sys.path.insert(0, HERE)  # integrity.py imports integrity_groups from its own f
 integ = load("integrity_host", "integrity.py")
 vmtest = load("vmtest_host", "../tools/vmtest.py")
 upd = load("updates_host", "updates.py")
+
+
+class TaskManagersTwoRows(unittest.TestCase):
+    """G7's comparison of Task Manager's two rows with the two units (T853)."""
+
+    UNITS = [(20.0, 80e6), (20.0, 148e6)]
+    SMALL = ("t/a", "org.a · 10:15 AM 20.0% 80 MB")
+    LARGE = ("t/b", "org.a · 10:15 AM 19.5% 147.6 MB")
+
+    def judged(self, rows, units=UNITS):
+        return load("integrity_play", "integrity_play.py").g7_two_launches(rows, units)
+
+    def test_right_in_both_orders(self):
+        self.assertTrue(self.judged([self.SMALL, self.LARGE]))
+        self.assertTrue(self.judged([self.LARGE, self.SMALL]))
+        self.assertTrue(self.judged([self.SMALL, self.LARGE], self.UNITS[::-1]))
+
+    def test_red(self):
+        self.assertFalse(self.judged([self.SMALL, ("t/b", self.SMALL[1])]), "two equal rows")
+        self.assertFalse(self.judged([self.SMALL, self.SMALL]), "a row twice")
+        self.assertFalse(self.judged([self.SMALL, self.LARGE], self.UNITS[:1]), "a unit is missing")
+        self.assertFalse(self.judged([self.SMALL]), "a row is missing")
+        self.assertFalse(self.judged([self.SMALL, ("t/b", "org.a · — 20.0% 148 MB")]), "no start time")
 
 
 class NamesOfTheHarness(unittest.TestCase):
@@ -349,7 +373,7 @@ class FactsRead(unittest.TestCase):
 
 class SongsNumber(unittest.TestCase):
     """now-playing-guest.py's copy of what a request for a picture says (T882), against the two
-    examples given with the program's own (kit/system/artwork/src/song.rs, T677)."""
+    examples given with the program's own (desktop/system/artwork/src/song.rs, T677)."""
 
     def setUp(self):
         # It reads its user and app from its arguments.
@@ -389,46 +413,35 @@ class FirstFrameLines(unittest.TestCase):
         self.assertEqual(self.times(cut), {"claimed": 10.6})
 
 
-class MacVmSlots(unittest.TestCase):
-    """mac-vm's holder of a shared slot (T704), with a lock that only runs its command."""
+class ReadySaid(unittest.TestCase):
+    """What the compositor's lines on READY=1 are taken for (G3, T1505, T2434)."""
 
-    def setUp(self):
-        loader = importlib.machinery.SourceFileLoader("mac_vm_host", os.path.join(HERE, "../tools/mac-vm"))
-        self.m = importlib.util.module_from_spec(importlib.util.spec_from_loader("mac_vm_host", loader))
-        loader.exec_module(self.m)
-        root = tempfile.TemporaryDirectory()
-        self.addCleanup(root.cleanup)
-        os.makedirs(os.path.join(root.name, "build", "locks"))
-        open(os.path.join(root.name, "build", "locks", "heavy"), "w").close()
-        self.holders, popen = [], subprocess.Popen
+    # The two lines of run 52330790450.
+    BOUND = ("2026-12-28T16:22:28.121817Z  WARN rouge_compositor::shell: session: READY=1 at the bound (2000 ms); not waited for: "
+             "shell process `shell` (it reserves space, and no exclusive zone yet of `com.rougeos.Shell.dock`)\n")
+    SENT = "2026-12-28T16:22:28.122199Z  INFO rouge_compositor::shell: session: READY=1 sent 2001 ms after start (the bound); usable area 0,28 1280x739\n"
+    IN_TIME = "2026-12-28T16:22:27.221817Z  INFO rouge_compositor::shell: session: READY=1 sent 1104 ms after start (every shell process is in); usable area 0,28 1280x651\n"
 
-        def local(cmd, **kw):
-            # The holder's own command, without the OrbStack machine and the lock.
-            self.holders.append(popen(cmd[cmd.index("sh"):], **kw))
-            return self.holders[-1]
-        for target, name, value in ((self.m, "ROOT", root.name), (self.m, "log", lambda msg: None),
-                                    (self.m.subprocess, "Popen", local)):
-            p = unittest.mock.patch.object(target, name, value)
-            p.start()
-            self.addCleanup(p.stop)
-        self.addCleanup(self.end_holders)
+    def test_the_dock_alone_is_written_down(self):
+        self.assertEqual(integ.ready_said(self.BOUND + self.SENT), "dock late")
+        self.assertEqual(integ.ready_said((self.BOUND + self.SENT).replace("\n", "\r\n")), "dock late")
+        self.assertEqual(integ.ready_said(self.IN_TIME + self.BOUND + self.SENT), "dock late")
 
-    def end_holders(self):
-        for h in self.holders:
-            h.kill()
-            h.wait()
-            h.stdin.close()
-            h.stdout.close()
+    def test_in_time(self):
+        self.assertEqual(integ.ready_said(self.IN_TIME), "in")
 
-    def test_a_second_run_right_after_the_first_lets_its_slot_go(self):
-        first = self.m.hold_slot()
-        self.assertIsNone(first.poll())
-        self.m.release_slot(first)
-        second = self.m.hold_slot()
-        self.assertEqual(first.wait(timeout=10), 0)
-        self.assertIsNone(second.poll())
-        self.m.release_slot(second)
-        self.assertEqual(second.wait(timeout=10), 0)
+    def test_anything_else_missing_is_late(self):
+        dock = "`com.rougeos.Shell.dock`"
+        for missing in ("`com.rougeos.Shell.menu-bar`", f"`com.rougeos.Shell.menu-bar`, {dock}", f"{dock}, `com.rougeos.Shell.menu-bar`"):
+            self.assertEqual(integ.ready_said(self.BOUND.replace(dock, missing) + self.SENT), "late", missing)
+        other = "), `dev-strip` (it reserves space, and no exclusive zone yet)\n"
+        for line in (self.BOUND.replace(")\n", other), self.BOUND.replace("process `shell`", "process `dev-strip`"),
+                     self.BOUND.replace(f" of {dock}", ""), self.BOUND[:-10] + "\n"):
+            self.assertEqual(integ.ready_said(line + self.SENT), "late", line)
+
+    def test_what_is_not_said_is_late(self):
+        for said in ("", self.BOUND, self.SENT, self.BOUND + self.SENT + self.SENT):
+            self.assertEqual(integ.ready_said(said), "late", said)
 
 
 class ZonesAtTop(unittest.TestCase):
@@ -453,6 +466,48 @@ class ZonesAtTop(unittest.TestCase):
     def test_a_piece_started_again_after_the_area_was_whole(self):
         self.assertEqual(self.zones(("shell", "Exclusive(28)", "0,28 1280x772"), ("dev-strip", "Exclusive(33)", "0,0 1280x767"),
                                     ("shell", "Exclusive(28)", "0,28 1280x739")), {"shell": True, "dev-strip": False})
+
+
+class CoverParts(unittest.TestCase):
+    """The sign-in screen's cover (G20) on 1280x800: the middle is at 640, 400."""
+
+    def parts(self, *lit):
+        return {k: n for k, n in integ.cover_parts(lit, 1280, 800).items() if n}
+
+    def test_the_sign_the_name_and_the_field(self):
+        self.assertEqual(self.parts((640, 378), (655, 420)), {"middle": 2})
+        self.assertEqual(self.parts((598, 429), (681, 446), (430, 440)), {"name": 3})
+        self.assertEqual(self.parts((520, 456), (759, 491)), {"field": 2})
+
+    def test_what_is_none_of_the_covers(self):
+        self.assertEqual(self.parts((10, 10), (640, 520), (300, 440), (500, 470)), {"rest": 4})
+
+
+class StripIn(unittest.TestCase):
+    """Where the development strip lies in a picture (G7): 33 rows, its top one a line."""
+
+    STRIP, LINE, WALLPAPER, BLACK = (246, 246, 247), (214, 214, 216), (99, 90, 87), (0, 0, 0)
+
+    def strip(self, first, *below):
+        """The strip's top line at row `first`; `below`: the colours of the last rows, from the bottom up."""
+        def pixel(x, y):
+            if 800 - y <= len(below):
+                return below[799 - y]
+            return self.LINE if y == first else self.STRIP if first < y < first + 33 else self.WALLPAPER
+        return integ.strip_in(pixel, 800)
+
+    def test_along_the_bottom(self):
+        self.assertEqual(self.strip(767), (self.STRIP, 767))
+
+    def test_under_a_round_corner(self):
+        # Black, then the curve's soft edge.
+        self.assertEqual(self.strip(767, *[self.BLACK] * 6, (120, 120, 120), (190, 190, 190)), (self.STRIP, 767))
+
+    def test_above_the_dock(self):
+        self.assertEqual(self.strip(679, *[self.BLACK] * 6), (self.STRIP, 679))
+
+    def test_no_strip(self):
+        self.assertEqual(self.strip(900), (self.WALLPAPER, 800))
 
 
 class NoTpmWaits(unittest.TestCase):
@@ -775,6 +830,56 @@ class KernelFaults(unittest.TestCase):
         self.assertEqual(faults([other, fault, other, code, "Code: not after a fault", trap, code, other]),
                          [fault, code, trap, code])
         self.assertEqual(faults([other, code]), [])
+
+
+class CrashEvidence(unittest.TestCase):
+    """crash-guest.py's journal lines and its word on a missing stack (T2617)."""
+
+    guest = load("crash_guest", "crash-guest.py")
+
+    def test_the_last_lines_are_those_since_the_process_started(self):
+        def entry(at, words):
+            return {"__MONOTONIC_TIMESTAMP": str(at), "_PID": "7", "SYSLOG_IDENTIFIER": "rouge-compositor", "MESSAGE": words}
+        said = [entry(1, "the one before it"), *[entry(1_000_000 + n, f"line {n}") for n in range(250)],
+                entry(9_000_000, "long after")]
+        lines = self.guest.window(said, 1_000_000, 2_000_000)
+        self.assertEqual(len(lines), 200)
+        self.assertTrue(lines[0].endswith("rouge-compositor[7]: line 50"), lines[0])
+        self.assertTrue(lines[-1].endswith(": line 249"), lines[-1])
+
+    def test_a_stack_of_the_main_thread_that_says_nothing_is_none(self):
+        other = "Stack trace of thread 9:\n#0  0x1 poll (libc.so.6 + 0x1)\n"
+        empty = "Stack trace of thread 7:\n#0  0x2 n/a (n/a + 0x0)\nELF object binary architecture: AMD x86-64"
+        self.assertFalse(self.guest.has_stack(empty + "\n" + other, "7"))
+        self.assertFalse(self.guest.has_stack(other, "7"))
+        self.assertTrue(self.guest.has_stack(other, "9"))
+
+    def test_a_cut_core_is_told_with_who_cut_it(self):
+        # An ELF core of one segment of 3 MiB at 4096, and only 1 MiB of it written.
+        head = b"\x7fELF\x02\x01".ljust(32, b"\0") + struct.pack("<Q", 64)
+        head = head.ljust(54, b"\0") + struct.pack("<HH", 56, 1)
+        head = head.ljust(64, b"\0") + struct.pack("<IIQQQQQQ", 1, 6, 4096, 0, 0, 3 << 20, 3 << 20, 4096)
+        with tempfile.NamedTemporaryFile() as core:
+            core.write(head.ljust(1 << 20, b"\0"))
+            core.flush()
+            e = {"COREDUMP_PID": "7", "COREDUMP_FILENAME": core.name}
+            why = self.guest.why_no_stack(e, [])
+            self.assertIn("is cut, 1 of 3 MiB", why)
+            self.assertIn("SIGKILL", why)
+            self.assertIn("systemd-coredump cut it", self.guest.why_no_stack(e, ["Core of 7 was truncated to 1 bytes."]))
+            core.truncate(4096 + (3 << 20))
+            self.assertIn("is whole", self.guest.why_no_stack(e, []))
+        self.assertIn("no core of it is kept. Resource limits disable it for process 7",
+                      self.guest.why_no_stack({"COREDUMP_PID": "7"}, ["Resource limits disable it for process 7."]))
+
+
+class StickLines(unittest.TestCase):
+    def test_two_answers_in_one_line_are_two(self):
+        # Image 27's run 52558406742: a line of the kernel's took the end of ours with it.
+        text = upd.without_kernel("I9 one: is said ok: shown at 1280x800[   76.558050] BTRFS info\r\n"
+                                  "[   88.568189] BTRFS info\r\nI9 killed: failed ok: [\"failed\"]\r\nI9 last FAIL: x ok: y\r\n")
+        self.assertEqual(upd.stick_lines("I9", text), [("one: is said", "ok", "shown at 1280x800"),
+                                                       ("killed: failed", "ok", '["failed"]'), ("last", "FAIL", "x ok: y")])
 
 
 if __name__ == "__main__":

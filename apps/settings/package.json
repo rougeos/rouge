@@ -3,15 +3,18 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
-  "license": "MIT",
-  "description": "Manage power and sound",
+  "license": "GPL-3.0-only",
+  "description": "Manage connections, keyboards, power, sound and your password",
   "kit": {
     "id": "com.rougeos.Settings",
     "name": "Settings",
-    "summary": "Manage power and sound",
-    "description": "Check battery status, choose when the computer sleeps and adjust sound output.",
+    "summary": "Manage connections, keyboards, power, sound and your password",
+    "description": "Check Wi-Fi, Bluetooth, keyboard layouts and battery status. Choose when the computer sleeps, adjust sound output and change your password.",
     "icon": "icon.svg",
     "hasWindow": true,
+    "links": [
+      "rouge-settings"
+    ],
     "size": [
       980,
       680

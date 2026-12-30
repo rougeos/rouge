@@ -2,11 +2,11 @@
 id: T1105
 title: Files — Check Browse Home with a Linux assistive client
 status: in-progress
-owner: Apps delivery agent
+owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T07:00Z
-blocked: T1224 covers the available hosted reader. Installed image and braille checks remain separate.
+updated: 2026-12-30T01:47Z
+blocked: Waiting for image 31 with desktop 76 or newer. Check returning to a multiple selection, the first arrow and Ctrl+O while Back keeps focus. The six original count checks passed on image 30.
 parent: T118
 ---
 
@@ -19,7 +19,7 @@ Use an isolated Linux desktop, a private session bus and generated Home. Leave t
 ## Done when
 
 - [x] Read the actions and names for files and folders with an assistive client. Confirm a selectable document has no Open, a folder offers it once and a change of kind updates the actions. Keep keyboard and ordinary selection usable.
-- [ ] Check the spoken or braille output with an actual reader if available. If the environment lacks one, identify the remaining verification and keep it open. Distinguish a fixture, the public bus, the screen reader and the installed image.
+- [x] Check the spoken or braille output with an actual reader if available. If the environment lacks one, identify the remaining verification and keep it open. Distinguish a fixture, the public bus, the screen reader and the installed image.
 
 ## Log
 
@@ -51,3 +51,77 @@ Use an isolated Linux desktop, a private session bus and generated Home. Leave t
 - 2026-12-24T06:46Z Kit confirmed the remaining issue and is testing whether Orca gives focus priority over changed attributes. This is still a hypothesis.
 - 2026-12-24T06:56Z Kit traced the remaining case to Orca 50.3. Focus runs at higher priority than a changed attribute and can read a cached row count. Reordering signals in T1285 did not help. Kit withdrew that reorder and retained the separate count corrections for review. Preserve the failing example.
 - 2026-12-24T07:00Z Kit accepted the two table corrections and documented the remaining Orca focus issue. T1285 remains the failing test. Keep the table identity stable and avoid delaying focus. The installed check remains open.
+- 2026-12-29T11:35Z assigned: apps-coordinator
+- 2026-12-29T11:35Z T2423 makes the built-in reader a launch goal. Files and desktop menus go first. Kit landed the table corrections in 1106105a0. Repeat T1285 on the installed image and compare speech with the visible rows, including focus and selection on Back. Time the audit so the lead can estimate the remaining apps.
+- 2026-12-29T11:35Z blocked: Waiting for the first image with the T2423 built-in reader and voice. T1224 and T1285 used hosted transcripts. The actual speech, installed workflow and device checks remain open.
+- 2026-12-29T11:38Z unblocked
+- 2026-12-29T11:38Z The first phase can run in parallel with Kit T2602 on a hosted machine. Delegating the hosted audit with current Files to estimate repair work. Keep T1285 intact and keep the installed check for the image with T2423. No product changes in this pass.
+- 2026-12-29T11:39Z started: Repeating the Files trip with current Kit and generated folders. Comparing what Orca writes with focus, row counts and selection after each action.
+- 2026-12-29T11:40Z Found a pushed checkout with the same Files and Kit trees as desktop 71. The hosted test will compare four columns and shortened names, then repeat the older assistive Open sequence after the keyboard trip.
+- 2026-12-29T11:42Z Started hosted arm64 trial gh-52513066519 on 0d008627b1 at 11:42 UTC. Kit and Files match desktop 71, with built modules found from run 52506046860.
+  - The keyboard trip and a separate replay of T1285 use private generated Home folders. Check by 11:56 UTC if pending.
+- 2026-12-29T11:44Z The hosted wait has run about three minutes while I checked the earlier result. T1226 found that Orca 50.3 could reuse a stale count even after the bus data changed.
+  - The current Files toolbar already shows the item count and changes to selection count on Back. The new trial separates the opening moment from the next key.
+- 2026-12-29T11:45Z gh-52513066519 used Kit run 52506046860. Orca 50.3 still said three rows in both the one-file and five-file folder after toolbar Back. AT-SPI was correct. All four toolbar returns named the restored folder.
+  - Alt+Left left the keyboard trip in Study and gave no words. A shorter keyboard-only follow-up will try Ctrl+[ and continue to Rename and the view switch even if Back fails.
+- 2026-12-29T11:46Z Started keyboard follow-up gh-52513761448 on the same sources at 11:46 UTC. Check by 11:59 UTC.
+  - The first run compared sorted names with an unsorted expected list. Its final directory comparison is inconclusive. This run compares both sorted lists.
+- 2026-12-29T11:48Z About three minutes into the keyboard follow-up. All 23 first-run observations now checked against the current four-column table.
+  - Row counts, positions and selected children agreed with the generated listing. The two stale counts remained uncorrected on the next selection.
+- 2026-12-29T11:49Z gh-52513761448 recorded 34 keyboard stops in 92 seconds. Ctrl+O named both folders. The first Down gave one or five rows and each arrow named the right item. Ctrl+[ returned Home with Study or Change named and focused the list.
+  - Alt+Left did nothing in both sessions despite being listed. Shift+F10 named File Actions and Rename. Menu and direct Rename both read the selected draft. Escape restored Readme and the Home names were unchanged.
+  - Large Icons was silent on Space. Entering the grid gave its shape without the selected Study. Right moved to Readme.txt in Files and on AT-SPI but Orca said nothing.
+- 2026-12-29T11:51Z Compared both transcripts with their original logs. In 57 intervals the two jobs recorded 154 Orca phrases and 46 public accessibility snapshots. Each hosted job took about three minutes to return.
+  - Highest impact is silent icon selection, estimated 2–4 hours in Kit. T1122 covered table rows and left selected grid cells out. Allow 4–8 hours for stale counts only if reproduced with the shipping reader.
+  - Allow 1–3 hours for view confirmation, 0.5–1.5 to isolate Alt+Left and 0.5–1 for repeated Home labels. This sample totals about 8–18 hours, counting shared work once. It falls to 4–10 if counts are fixed.
+  - This covers Orca 50.3 text on Linux arm64 with generated folders. The installed T2423 speech, devices and additional workflows remain open.
+- 2026-12-29T11:51Z Reviewed the two hosted transcripts against the reported focus and selection. Sent results to Kit and the lead. T2607 asks Kit to check view confirmation and grid selection together. Kit T2602 has the earlier T1226 finding and our new stale counts.
+  - The sampled routes are an estimated 8–18 active engineering hours with focused retests. Allow 2–4 for the silent grid, 1–3 for view confirmation, 4–8 for stale counts, and 1–2.5 for the shortcut and repeated names. Count shared changes once.
+  - If the shipping reader handles counts, the estimate falls to about 4–10 hours. This excludes other workflows, full build waits and installed speech.
+- 2026-12-29T11:51Z blocked: Waiting for the first image with D478 speech and the T2607 grid review. Listen for the selected item and folder count, compare Alt+Left with the primary Back shortcut and check focus on the installed desktop. Hosted transcripts cover neither voice output nor devices.
+- 2026-12-29T12:12Z Kit T2602 traced the wrong row count to the reader’s cache when focus and replacement rows arrive together. The first test used Orca 50.3. The same behavior in 51.2 is a source reading only. OS is weighing a shared repair. Keep the one-row and five-row cases for the shipping reader.
+- 2026-12-29T13:05Z Kit T2607 is in the desktop 72 candidate at 98b52d0e38. Checked the two revised Files test lines against IconGrid. Linux exposes the view as a list with options and macOS keeps the grid.
+  - Kit’s Orca 50.3 trial heard the name and position on entry and arrow presses, and the selected segment on Space. Extending with Shift is still silent. Repeat the actual Files route with the matching desktop build and retain the one-row and five-row counts.
+- 2026-12-29T13:05Z blocked: Repeat the Files keyboard route with the desktop 72 binaries, then listen on the first image with D478 speech. Check the new Linux list role, Shift selection, folder counts, the Back shortcut and focus.
+- 2026-12-29T14:10Z unblocked: Desktop 72 is on main. Its Files, Kit, desktop and package trees match the pushed joint revision. The T2607 Linux list and option roles are ready for an Orca keyboard check.
+- 2026-12-29T14:10Z Repeat the hosted arm64 keyboard route on desktop 72, including Shift selection and one-row and five-row folders after Back. The job has its own seat, generated files and no speech server. Installed speech remains separate.
+- 2026-12-29T14:10Z Hosted arm64 job 52538113108 is using the matching native module from 52532393984. It verifies the Files and Kit tree IDs and both package manifests against 5d1470103d before launch.
+- 2026-12-29T14:16Z Desktop 72 on hosted arm64, job 52538113108. The two Files walks completed 36 and 17 steps in 119 and 71 seconds. Captured Orca speech requests on an isolated seat, with generated files and no speech server.
+  - Large Icons announced Home, three items and Study when selected and on return by Tab. Right announced Readme.txt. Shift+Left selected both items in Files and AT-SPI but Orca said nothing. Left alone announced Change.
+  - Orca reported three rows on both first visits to the one-file folder and on all three visits to the five-file folder. It got one row right on a later visit. Back by Ctrl+[ and the toolbar worked. Alt+Left stayed on Echo. Rename and Escape both announced the expected item.
+- 2026-12-29T14:16Z blocked: Waiting for the installed reader with D478 speech in T2423. Listen for multi-selection in Large Icons, folder counts after navigation, Back, Rename and focus in the shipping app.
+- 2026-12-29T14:17Z Kit opened T2623 for Shift selection and the stale counts in five of six folder visits. Repeat both routes when that change lands.
+- 2026-12-29T14:17Z blocked: Waiting for Kit T2623 and the installed T2423 reader. Recheck Shift selection, folder counts, Back, Rename and focus with actual speech.
+- 2026-12-29T14:35Z OS T2423 reports that a patched Orca gave the right row count in a test program on arm64. That container had no compositor for a keyboard trial. Kit T2623 is tracing Shift selection in three controls. Keep the six Files folder visits as the check of the combined reader and desktop.
+- 2026-12-29T18:49Z unblocked: Kit’s Linux selection announcements landed in desktop 74 at 6e252fc20d. The row count repair in T2423 needs the installed reader.
+- 2026-12-29T18:49Z started: Repeat the Files keyboard walk on desktop 74. Check Shift selection, navigation and the six folder visits. Keep the OS reader trial separate.
+- 2026-12-29T18:51Z Hosted arm64 job 52590040513 is repeating the two keyboard walks on kit/joint-74 at a3d0a9f604 with modules from 52583605089. I compared the Files and Kit sources and the package manifests against 6e252fc20d. The only Kit difference is the author note about web links.
+  - The reader records its speech requests. T2423 still needs a check with the installed voice. I found no app binding for the new reader keys or Control-F3, and no duplicate selection announcements in Apps.
+- 2026-12-29T18:51Z blocked: Waiting for the desktop 74 Files trial in job 52590040513. The previous run took four minutes. Review the observations separately from the job result.
+- 2026-12-29T18:56Z unblocked: The two desktop 74 walks finished on Linux arm64. Job 52590040513 took 38 seconds to prepare and 116 to run. Reviewed 53 reader intervals and 46 AT-SPI observations. The accessibility bus agreed with Files.
+- 2026-12-29T18:56Z Shift+Left in Large Icons now produced “Study added, 2 chosen” exactly once. Right and Left still spoke the item. Rename, Escape, Ctrl+[ and toolbar Back worked. Alt+Left still left Echo selected.
+  - The hosted reader said three rows on every visit to the one-item and five-item folders. This reader lacks the T2423 fix. These are captured speech requests. Listening to the installed voice still needs an image with the reader and desktop 74.
+- 2026-12-29T18:56Z blocked: Waiting for an installed image with T2423 and desktop 74. Listen to folder counts on all six visits, Shift selection, Back, Rename and focus. Check Alt+Left with the system reader enabled.
+- 2026-12-29T18:57Z blocked: OS will tell Apps when image 30 is built. It is the first planned image with both the reader’s row count repair (T2423) and desktop 74 or later (T2623). Recheck speech for selection, folder counts, Back, Rename and focus.
+- 2026-12-29T22:10Z Read the desktop 76 screen reader change (T2644). With several items selected, focus the list, table or icon grid and listen for the count once. With no selection, the first arrow should announce one chosen.
+  - Keep the image 30 folder count check. Check these additions on image 31 with desktop 76. The Files dialogs reviewed in source have no named group repeating a dialog description.
+- 2026-12-29T23:24Z OS started the full image 30 run 52635974972. I checked the branch at 67e55ac12e. It includes the image 29 reader and pins Files to cbceefe867, which includes the selection change from desktop 74.
+  - Wait for the TEST image to check the actual speech on all six folder visits. The shortcut to turn on the reader is separate (T2603).
+- 2026-12-30T01:00Z The arm64 artifact is available. Use image 30 after the Settings trial in T498, subject to the shared VM memory limit.
+- 2026-12-30T01:00Z blocked: Waiting for the image 30 guest in T498 to finish the Settings trial. Then use the installed reader for the Files checks.
+- 2026-12-30T01:04Z unblocked: While the image downloads, prepare the six folder visits with the installed reader. Use the same sample names and counts as the hosted run.
+- 2026-12-30T01:04Z Compared the image 30 sources with the base voice and reader checks G47 and G48. Use their output monitor and speech log in the disposable guest. Capture only generated example folders.
+  - Run the installed reader through its user unit. Its keyboard shortcut is separate in T2603. Check the spoken folder name and count against Files each time, including the return visits.
+- 2026-12-30T01:13Z blocked: Waiting for the arm64 image 30 disk in T498. The reader walk and audio capture are prepared.
+- 2026-12-30T01:27Z blocked: Waiting for Settings T498 and T2559 in the same image 30 guest to finish. The disk is ready.
+- 2026-12-30T01:36Z unblocked: Settings finished on arm64 image 30. Starting the installed reader and Files in the same isolated TEST guest.
+- 2026-12-30T01:38Z Opened the installed Files app from the launcher with the image 30 reader running. The reader spoke the Home table and the generated ReaderWalk folder. The first Study and Change visits sent the correct one and five rows to the voice. The hosted desktop 74 run had sent three for both.
+  - The evidence compares row labels excluding the column header, speech dispatcher requests and the guest’s audio output monitor. This guest has a virtual sink and no microphone input.
+- 2026-12-30T01:41Z With the installed voice, Alt+Left from Echo returned to ReaderWalk with Change selected. Ctrl+[ and toolbar Back also worked. Shift+F10 and Return opened Rename. Escape restored the table with the same selection. The seven sample documents were unchanged.
+  - Large Icons announced Study added, 2 chosen once. On one repeat opening with Ctrl+O after toolbar Back, focus stayed on Back and the reader gave no row count in the interval. Repeating with the public accessibility Open action used in the earlier comparison.
+- 2026-12-30T01:43Z Listened to the installed reader through the virtual sound output and matched the recordings to speech requests and the rendered rows. For the two keyboard opens and four AT-SPI Open actions, the reader gave 1, 5, 1, 5, 5 and 1 rows in order, with four columns. All six were correct. Folder names repeated two or three times. The two-item selection announcement played once.
+  - A different case was reproducible twice. Click toolbar Back and press Ctrl+O to reopen the still-selected folder without returning focus to the table. Focus stays on Back. The reader said only Study over 8 seconds. Moving focus to the file gave the count and name.
+  - Stopping the reader and voice together after the walk hit the one-second stop timeout. A separate clean start and stop of the reader alone succeeded. Sent both observations to OS and Kit.
+- 2026-12-30T01:43Z checked: Check the spoken or braille output with an actual reader if available. If the environment lacks one, identify the remaining verification and keep it open. Distinguish a fixture, the public bus, the screen reader and the installed image.
+- 2026-12-30T01:46Z blocked: The original six spoken counts and selection trial passed. On image 31 with desktop 76 or newer, verify T2644 including returning to a multi-selection, the first arrow and opening a folder while the Back button retains focus.
+- 2026-12-30T01:47Z blocked: Waiting for image 31 with desktop 76 or newer. Check returning to a multiple selection, the first arrow and Ctrl+O while Back keeps focus. The six original count checks passed on image 30.

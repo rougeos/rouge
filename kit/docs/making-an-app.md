@@ -106,7 +106,7 @@ keeps it under the main checkout's `build/kit-mac/`):
   app's under `Apps/<name>`, with hot reload; a design round's focused canvas
   (`kit/apps/canvas/dev/focus-mac`) finds an app's entries there too. This is where screens are designed and reviewed.
 - **The app's own window**: there is no generic opener yet. The Tasks app's
-  `apps/tasks/dev/open-mac` is the pattern (the canvas's `build-mac`, then the app's bundle, then
+  `tools/tasks/dev/open-mac` is the pattern (the canvas's `build-mac`, then the app's bundle, then
   `kit-react start` with the Mac environment and the app's inspect socket); an app copies it into its own
   `dev/` until a generic `open-mac <folder>` exists (missing, below). Not tried with an app made
   by `create`.
@@ -242,11 +242,41 @@ camera[de]=Um eine Seite als Notiz zu erfassen
   app with a permission that ships in another is refused until the language has its row (`KEY_LANGUAGES`,
   `packages/cli/node/package.mjs`).
 - **It grants nothing, and protects nobody.** The words only decide what the person is asked. The package asks
-  Flatpak for its window and the graphics card as before (D184), so a packaged app with `microphone` still has no
-  sound and cannot record, and one with `camera` reaches no camera. Which of Flatpak's permissions an app of ours
+  Flatpak for its window and the graphics card as before (D184), and for sound only with `playsSound` (below), so a
+  packaged app with `microphone` alone has no sound and cannot record, and one with `camera` reaches no camera. Which of Flatpak's permissions an app of ours
   gets is the owner's ruling, one at a time; an app that needs one asks in a task of area `kit`. The same holds for
   `files`, `notifications` and `location`: their reason is written although the package asks Flatpak for none of them.
 - **An app in the image** may declare them; nothing is written from it.
+
+### An app that plays sound
+
+An app that plays sound says so in its `kit` section (a video is shown with `useVideo` and `<Video>`,
+[video.md](video.md)):
+
+```json
+"playsSound": true
+```
+
+- **The package then asks its sandbox for the sound server's socket** (`sockets=pulseaudio`), and playing needs
+  no question (D190). Without it the packaged app is silent.
+- **The same socket carries recording.** The rule that keeps the microphone shut until the person says yes is
+  so far in the TEST and dev images only ([os/files/microphone](../../os/files/microphone/README.md)).
+- **An app in the image** may declare it; nothing is written from it.
+
+### An app that installs apps
+
+Software asks the service that installs apps. An app of ours that does so says it in its `kit` section:
+
+```json
+"usesAppsService": true
+```
+
+- **The package then asks its sandbox for one thing more:** that service's socket, to read
+  (`filesystems=xdg-run/rouge-apps/apps:ro`). Nothing else, and no other folder: the field takes no path.
+- **The field asks, and the image decides.** It gives nothing by itself: the image says which app the service
+  answers. An app that declares it and has no grant starts as it would without it.
+- **Only our own apps** (an id under `com.rougeos`) with a window may declare it. A trial build (below) drops it.
+- **An app in the image** may declare it; `service-files` writes nothing from it.
 
 **A trial build needs another id.** On Rouge, an app under `com.rougeos` starts only from the image itself
 (T527). So a package of one of our apps that you install in an account, to try it, is made with `--id` and an
@@ -279,6 +309,7 @@ npx kit-react package --framework framework.json --arch x86_64 --out ../../build
   characters, holds a line break, another control character or one that overrides the direction of text, and a
   shipped language that the package cannot name (above);
 - a piece of the desktop (`hasWindow` false): it ships in the image;
+- `usesAppsService` for an app without a window, or with an id outside `com.rougeos`;
 - a broken translation in `locales/`, or one missing or out of date in a language the app declares
   ("Languages", above).
 

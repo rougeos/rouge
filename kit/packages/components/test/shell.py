@@ -19,7 +19,7 @@ process for now), from test/app/shell.tsx:
 - the inspect interface's `tree` of a shell app: a surface with its name, level and size;
 - a shell app's `first-frame` line, once its surface is shown: the first batch's frame presented by
   the surface that shows it, with a time since launch that makes sense;
-- the desktop's background (apps/shell-background), started as it ships, from its own declaration:
+- the desktop's background (../desktop/apps/shell-background), started as it ships, from its own declaration:
   shown, the size of the display, its wallpaper's colors at two corners, and a window over it;
 - the same app started with no display, 20 times: it exits 69 each time, with its one line;
 - a bar whose JavaScript thread ends, by an error thrown from a timer and by `process.exit`: its
@@ -41,7 +41,7 @@ from checks import check, failures  # noqa: E402
 from driving import typed  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "shell.mjs")
-BACKGROUND = os.path.join(KIT, "apps", "shell-background")
+BACKGROUND = os.path.join(KIT, "..", "desktop", "apps", "shell-background")
 APP_ID = "com.rougeos.ShellTestWindow"
 
 
@@ -75,10 +75,10 @@ def near(c, want, tol=24):
     return all(abs(a - b) <= tol for a, b in zip(c, want))
 
 
-def window(env=None):
+def window(env=None, n=0):
     # Started in its own folder, which declares nothing: from the demo's (kitapp's default), the
     # demo's declared id would replace the KIT_APP_ID given here.
-    a = App(bundle=BUNDLE, size="400x300", painter="cpu", n=0, cwd=os.path.dirname(BUNDLE),
+    a = App(bundle=BUNDLE, size="400x300", painter="cpu", n=n, cwd=os.path.dirname(BUNDLE),
             env={"SHELL_TEST_MODE": "window", "KIT_APP_ID": APP_ID, **(env or {})})
     a.wait_first_frame(60)
     a.wait_sockets()

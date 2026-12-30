@@ -1,11 +1,11 @@
 ---
 id: T2299
 title: Apps: the microphone stays shut until the person says yes to that app
-status: in-progress
-owner: t2299-microphone
+status: done
+owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-28T13:56Z
+updated: 2026-12-29T10:50Z
 parent: T1733
 ---
 
@@ -23,12 +23,12 @@ First a trial, since two things are only read and not tried: what well-known app
 
 ## Done when
 
-- [ ] Without a yes, an app sees no microphone, gets no sound from one, and cannot record what other apps play; playing goes on as before. Shown by an image test that is red without the rule.
-- [ ] A yes counts at once, without a restart of the app, and so does taking it back. An answer that cannot be read is a no.
-- [ ] Tried with four apps that record (a browser, a recorder, a voice chat, a video call): what each does while it waits, after a no and after a yes.
-- [ ] A package with our section installs, starts and records with an unchanged Flatpak on another Linux.
-- [ ] The menu bar's sign can read from the same place which app records now (T110, Kit). Its form is agreed with Kit.
-- [ ] Read by both outside readers before it merges.
+- [x] Without a yes, an app sees no microphone, gets no sound from one, and cannot record what other apps play; playing goes on as before. Shown by an image test that is red without the rule.
+- [x] A yes counts at once, without a restart of the app, and so does taking it back. An answer that cannot be read is a no.
+- [x] Tried with four apps that record (a browser, a recorder, a voice chat, a video call): what each does while it waits, after a no and after a yes.
+- [x] A package with our section installs, starts and records with an unchanged Flatpak on another Linux.
+- [x] The menu bar's sign can read from the same place which app records now (T110, Kit). Its form is agreed with Kit.
+- [x] Read by both outside readers before it merges.
 
 ## Log
 
@@ -133,3 +133,80 @@ First a trial, since two things are only read and not tried: what well-known app
   - The sound server answers a new recording only once it is linked to something that it also lists as a source or a speaker. The second silent source was made so that it is never listed, so the answer never came: the app's recording hung, with no error.
   - So a silent source that no app sees cannot work. Two ways are compared with real apps now: the app gets the usual error 'no such source', or a source that is listed.
   - Seen on the way: Firefox lost its own playing through the hanging recording. That state does not go into an image.
+- 2026-12-28T14:14Z The open point is closed: an app that asks for what the computer plays hears silence, with every answer, also when the answer changes meanwhile. All rows of the lab's set on links hold with the sound server's next version.
+  - Why not simply an error: Firefox opens one stream for both ways, and with an error the page lost its own playing. After a no that is an ordinary case: what the speakers play is then the only source it lists.
+  - Why not a source that every app sees: after a no, Chromium took it for a microphone and reported a fault.
+  - So the silent source is shown only to the connection that asked for what is played. Mumble with its echo cancelling was fine in every form.
+  - Next: the rest of the set, the older sound server, real apps, the image test, the services' tests.
+- 2026-12-28T14:37Z On the sound server's next version all of the lab's sets that have run are green: links, the main set, what happens when a service fails, and one device that plays and records.
+  - The questions' service passes its 48 tests and rouge-answers its 30. In the queue: today's sound server, real apps, the image test's own code, the apps' service.
+- 2026-12-28T15:38Z The rule and its test are ready to be read; nothing is pushed.
+  - Real apps found a fault in my own repairs: Firefox ended its recording at the yes, because the silent microphone went from its list. Now a connection that had it keeps it with the yes, and loses it with a no. A new connection never sees it.
+  - Firefox and the GNOME recorder then go on in the same recording, as Chromium and Mumble did before.
+  - The test is G39 now (G34 is taken). Two new rows hold that case; each was red with a rule made wrong on purpose.
+  - The rule needs the desktop's dialog, which listens only where the image asks at a first start. So that switch goes in first (T1733). G39 is red on an image without it.
+  - On the way: the integrity script still wanted 19 rows of this test, which has 31. It would have been red in the image, whatever the rule did.
+- 2026-12-28T15:56Z The final state is checked, and the coordinator has the range to read.
+  - On the sound server's next version and on today's: all 31 rows of G39's own code in the lab, and the sets for failures and for one device that plays and records.
+  - rouge-apps: 142 tests pass. check-sources: 36 passed, 0 failed, 3 need Linux.
+  - Not run yet: G39 in an image. That is the full run after the first-start switch is on main.
+- 2026-12-28T15:57Z The three commits are read whole and approved. One outside reading of the rule and its small plugin is being prepared; then one full run, once the first-start question is switched on.
+- 2026-12-28T16:03Z The text for one more outside reading of the rule and its plugin is ready; the coordinator starts it.
+  - The page now also says what has to stay true of the sound server.
+  - check-sources on the newest commit: 36 passed, 0 failed, 3 need Linux.
+- 2026-12-28T16:17Z A second outside reading is in, its points are being repaired.
+- 2026-12-28T17:59Z The points of the second outside reading are being repaired: of ten, nine are repaired, each with a test, and one is a sentence in the page. The last trials on the build machine are running.
+- 2026-12-28T18:46Z The review points are repaired and the change is read. The joint branch with tonight's test repairs is merged into the work branch, on the machine only; check-sources: 37 passed, 0 failed. The last trials run before the test in the image.
+- 2026-12-28T19:38Z The last trials on the build machine have passed on the merged version, with both versions of the sound server. G39's 36 rows are green there. What is left is the test in the image, which waits for its turn tonight.
+- 2026-12-28T19:39Z Review points repaired. The branch is pushed (ef48b8e9f), and its image run is under way.
+- 2026-12-28T20:50Z The test in the image: 35 of 36 rows of G39 are right. The last one waits for the switch that asks, which this image did not have yet.
+  - The order: this comes after the switch that asks. It goes into the twenty-third joint branch, which stands on the twenty-second.
+- 2026-12-28T21:35Z The branch with the switch that asks is pushed (7dedc92c0a). Its image run is 52390424912, with G39 beside the desktop's own dialog for the first time.
+- 2026-12-28T23:15Z Waiting for the branch's image run (52390424912), whose image compiles the desktop's framework from the start, about an hour and a half.
+  - Then its test of the microphone (G39) runs, and the next commit, which is read and approved, is pushed.
+- 2026-12-28T23:29Z checked: Without a yes, an app sees no microphone, gets no sound from one, and cannot record what other apps play; playing goes on as before. Shown by an image test that is red without the rule.
+- 2026-12-28T23:29Z checked: A yes counts at once, without a restart of the app, and so does taking it back. An answer that cannot be read is a no.
+- 2026-12-28T23:29Z checked: A package with our section installs, starts and records with an unchanged Flatpak on another Linux.
+- 2026-12-28T23:29Z checked: The menu bar's sign can read from the same place which app records now (T110, Kit). Its form is agreed with Kit.
+- 2026-12-28T23:29Z checked: Read by both outside readers before it merges.
+- 2026-12-28T23:29Z Image run 52390424912 is green, G39 all 36 rows, G24 green. Read row by row; the boxes it shows are ticked (the package on another Linux by the 07:05 trial).
+  - The image has sound server 1.6.11, so 'told as refused' after a new recording is not judged, and after a no such a recording hears silence, not nothing.
+  - Correction to 21:35: the report does not show that the desktop's own dialog was connected during G39; its answers came from the test's part.
+  - Two rows lean on something they do not check: that the made-up microphone is really gone in 'no microphone', and that the second app's list can be read where it must be empty. G24's 'the app records' now counts silent bytes. Test repairs, not faults of the rule.
+- 2026-12-28T23:29Z Still open.
+  - Box 3: a real video call was not tried (six apps were: two browsers, two recorders, two voice chats).
+  - On the test PC: a real app and a real microphone with the desktop's dialog on screen, yes, no, after a lock, and playing unaffected.
+  - Kit: the sign for who records (T110) and the switch in Settings.
+  - Next versions: sound server 1.6.12 before any product image; what the computer plays as its own permission (T2320).
+- 2026-12-28T23:46Z The test repairs are committed (dab68c47c9, local): G39 shows that the microphone is gone and that the second app saw a source before its no; G24 gives its app a yes and checks for the source's sound. Lab: 36 of 36 rows with both sound servers; each new condition seen red. G24 itself has not run in a machine yet. The desktop's real dialog getting the question is left for the test PC.
+- 2026-12-29T00:08Z On an image (run 52411718460) an app gets nothing from the microphone until the person said yes to it (G39 green). One older sound check is red by its own fault, a tool that the test app does not have, and is being repaired.
+- 2026-12-29T00:12Z In an image: G39 passes. G24 was red by the test itself (the test app has no tr); the recording is now counted outside the app. Red with silence and green with the sound in the lab, not yet run in a machine.
+- 2026-12-29T00:35Z Not ready for the twenty-third yet: in the older sound check (G24) the app has the person's yes and still records silence. The check of the microphone itself (G39) is green in the same run.
+  - Being looked into: whether the test's own source makes no sound there, or the yes comes too late for an app's very first recording.
+- 2026-12-29T00:39Z G24 in an image: with the yes the app still recorded silence, cause not yet found. The row now records what the app's stream is linked to and whether the same source sounds outside the app; green in the lab. Next: one more run of G3.
+- 2026-12-29T00:46Z Seen again on the build machine with the real service that keeps a person's answers: right after a person's very first yes, the app still records silence. The cause is being looked for.
+  - So the microphone waits for the twenty-fourth joint branch, unless it is repaired before the next full run starts.
+- 2026-12-29T00:50Z Correction to the entry before: what was seen on the build machine was a fault of the test set-up there, not of the rule. With it repaired, an app hears the sound at once after a person's first yes, with the real service too.
+  - So the silence on the image has no known cause yet. The run that shows what the app's recording is connected to is under way.
+- 2026-12-29T01:03Z The run on the image says where it is: after a person's very first yes the rule did not hear of it, and the app's recording stayed on the silent microphone. All of the other microphone checks pass in the same run.
+  - So the rule leaves the twenty-third joint branch and comes with the twenty-fourth. The cause is now looked for in a virtual machine with this same image.
+- 2026-12-29T01:23Z G24's image run showed the yes not reaching the recording; cause still open. The answers are now also read again when an app without a yes begins to record (local, lab: red without it, green with it). Next: the same steps in a virtual machine here, which waits for a free slot.
+- 2026-12-29T01:29Z A net is built and read: when an app without a yes begins to record, the answers are read once more, at most once a second. So a yes that was missed counts at the next recording.
+  - The cause itself is still looked for, on hosted machines now, four variants of the test at once. The net stays out of those runs, since it would hide the fault.
+- 2026-12-29T01:34Z Four trial branches for hosted runs are ready (local): the same test twice each, with more to see, to find why the yes did not arrive.
+- 2026-12-29T01:52Z The fault is found, and it is the test's. An app's first start drops what was said about it before, on purpose: the old answer may have been about another app of that name. The test gave its yes before the app had ever started, which nobody can do: Settings has no switch for an app that has not asked.
+  - Seen in the first of four trials on an image: the rule hears the yes within 4 ms. Three seconds later the app's first start sets it back to unanswered, and the app then records silence, as it should.
+  - Left: the test in the right order, one whole green run of it, and a real video call.
+  - The entry that said that a person's very first yes does not reach the rule is wrong with this.
+- 2026-12-29T01:55Z Correction: the earlier entries saying that a person's first yes did not reach the rule on an image were wrong. It did. The sound check gave its yes before the app had ever been started, and a first start drops what was said before, as the answers' service says it does. The check now gives its yes after that start and also judges that an earlier one does not count. Not yet run on an image.
+- 2026-12-29T02:15Z The corrected check is green on an image (part G3, run 52429073352), in the right order now: the app starts for the first time, records silence, and hears the microphone after the person's yes. A yes given before the first start does not count, and the check says so. All eight rows of that part pass. The microphone goes into the twenty-fourth joint branch.
+- 2026-12-29T05:03Z assigned: os-coordinator
+- 2026-12-29T06:43Z On the twenty-fourth image the sound checks pass (G24, run 52449855772). The longer check G39 has one row to run again: the test listened before the sound had begun. That is repaired in the test.
+- 2026-12-29T08:23Z The full run of the twenty-fourth image shows it: apps heard only silence until the yes. One comparison sound went to another output of the test machine; the test names its output now and runs again (run 52477525780).
+- 2026-12-29T10:03Z In the twenty-fourth image, on main; main's run of it is building. Left: a real video call, tried by hand on the test PC once that run is green.
+- 2026-12-29T10:50Z A real call on the test PC with image 24, between two ends on one page, with a made-up microphone that gives a tone.
+  - Chromium: while the system's question stands, the call is up and carries silence. After Allow the tone is heard at the far end by itself, and the orange sign is in the menu bar.
+  - Firefox, with the yes already given: the tone at once. After Don't Allow: silence, the page is told that the microphone has ended, the call stays up, and there is no sign.
+  - A microphone that is connected after the yes is taken into the running call by itself. While the question stands the sound programs use under 2 % of one processor core.
+- 2026-12-29T10:50Z checked: Tried with four apps that record (a browser, a recorder, a voice chat, a video call): what each does while it waits, after a no and after a yes.
+- 2026-12-29T10:50Z done

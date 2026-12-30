@@ -1,13 +1,10 @@
-// Over the icon of an app that does not answer: the icon darkened, with a spinner. It turns for 10
+// Over the icon of an app that does not answer: its tile darkened, with a spinner. It turns for 10
 // seconds and then stays as a still sign, so that an app that never comes back does not keep a
 // display drawing for as long as it hangs (T780).
 import { useEffect, useState, type FC } from "react";
 import { loaderCircle } from "@rouge-kit/icons";
-import { Image } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import type { AppIconFile } from "@rouge-kit/system";
 import { Icon } from "./icon.tsx";
-import { useAppIconVeil } from "./useAppIconVeil.ts";
 
 //
 // Constants.
@@ -21,9 +18,6 @@ const TURNS_MS = 10_000;
 //
 
 interface AppIconVeilProps {
-  /** The icon's file, where the veil takes the shape of its picture; undefined for the shape of our
-   *  tile. */
-  readonly file: AppIconFile | undefined;
   /** The side of the icon's box. */
   readonly size: number;
 }
@@ -31,12 +25,6 @@ interface AppIconVeilProps {
 //
 // Style.
 //
-
-const Shape = tiwi(Image)`
-  absolute
-  inset-0
-  opacity-65
-`;
 
 const Tile = tiwi.view`
   absolute
@@ -67,8 +55,7 @@ const Spinner = tiwi.view`
 //
 
 export const AppIconVeil: FC<AppIconVeilProps> = props => {
-  const { file, size } = props;
-  const { image } = useAppIconVeil(file, size);
+  const { size } = props;
   const [isTurning, setIsTurning] = useState(true);
   useEffect(() => {
     const timer = setTimeout(() => setIsTurning(false), TURNS_MS);
@@ -79,9 +66,7 @@ export const AppIconVeil: FC<AppIconVeilProps> = props => {
 
   return (
     <>
-      {file === undefined ? <Tile role="none" style={{ abs: [margin, margin], w: tile, h: tile, radius: tile / 4 }} />
-        : image ? <Shape source={{ pixels: image }} isDecorative />
-        : undefined}
+      <Tile role="none" style={{ abs: [margin, margin], w: tile, h: tile, radius: tile / 4 }} />
       <Middle role="none">
         <Spinner role="none" $turning={isTurning ? "yes" : "no"}><Icon icon={loaderCircle} size={Math.round(tile * 0.5)} stroke={2.25} /></Spinner>
       </Middle>

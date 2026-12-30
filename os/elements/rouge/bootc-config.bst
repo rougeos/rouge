@@ -2,7 +2,7 @@
 # /etc and /var rebuilt in memory at every boot, the users' and machine's
 # subvolumes mounted from the OS's own btrfs filesystem, and a machine ID
 # derived from the TPM, or kept on @machine on a machine without one.
-# License texts: none. Our own files (MIT, the text is in the image with rouge/memory-guard.bst); 10-bootc-var.conf carries gnome-build-meta's notice in itself, and the TPM entries are systemd's, whose texts the image has.
+# License texts: none. Our own files (GPL-3.0-only, the text is in the image with rouge/memory-guard.bst); 10-bootc-var.conf carries gnome-build-meta's notice in itself, and the TPM entries are systemd's, whose texts the image has.
 kind: manual
 
 sources:
@@ -26,7 +26,7 @@ config:
   - install -Dm644 00-rouge.toml "%{install-root}%{indep-libdir}/bootc/install/00-rouge.toml"
   - install -Dm644 10-bootc-var.conf "%{install-root}%{indep-libdir}/tmpfiles.d/10-bootc-var.conf"
   - install -Dm644 dracut-rouge.conf "%{install-root}%{indep-libdir}/dracut/dracut.conf.d/10-rouge.conf"
-  - install -Dm644 -t "%{install-root}%{kargsdir}" 20-rouge-root.toml 30-rouge-initrd.toml 40-rouge-credentials.toml 50-rouge-volatile.toml 75-rouge-device-memory.toml 80-rouge-preempt.toml
+  - install -Dm644 -t "%{install-root}%{kargsdir}" 20-rouge-root.toml 30-rouge-initrd.toml 40-rouge-credentials.toml 50-rouge-volatile.toml 75-rouge-device-memory.toml 80-rouge-preempt.toml 85-rouge-thunderbolt.toml
   # The picture of start-up (T217, D424): os/tools/seal-image puts it into the
   # signed start file (its .splash section), where the boot stub draws it.
   # How the real picture takes the placeholder's place: splash/make-splash.
@@ -46,6 +46,7 @@ config:
   - |
     m="%{install-root}%{indep-libdir}/dracut/modules.d/90rouge-boot-failed"
     install -Dm755 -t "$m" dracut/90rouge-boot-failed/module-setup.sh dracut/90rouge-boot-failed/rouge-boot-failed.sh
+    install -Dm644 -t "$m" dracut/90rouge-boot-failed/50-rouge-no-terminal.conf dracut/90rouge-boot-failed/70-rouge-initrd-no-status.conf
     # The same program counts in the running system (rouge/update.bst).
     install -Dm755 dracut/90rouge-boot-failed/rouge-boot-failed.sh "%{install-root}%{libexecdir}/rouge/count-failed"
   - install -Dm755 -t "%{install-root}%{indep-libdir}/dracut/modules.d/90rouge-tpm2-hwdb" dracut/90rouge-tpm2-hwdb/module-setup.sh

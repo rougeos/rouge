@@ -3,7 +3,8 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "license": "MIT",
+  "sideEffects": false,
+  "license": "MIT OR Apache-2.0",
   "description": "What Node's own calls cannot do safely with a person's files: a rename, a move and a copy that never replace another item (D505), moves to the Trash and back, an open that takes only a regular file, the lasting identity of an item",
   "exports": {
     ".": "./src/index.ts"

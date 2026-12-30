@@ -100,6 +100,15 @@ config:
   # Identical compiled locales stored once, as hard links (T095): BuildStream
   # keeps no hard links, so each copy would be a file of its own in the layer.
   - python3 %{libexecdir}/rouge/link-identical --expect-some /layer%{indep-libdir}/locale
+  # The image's own app installation (T515; delivery/core.bst, TEST image):
+  # its Platform, translations and drivers are the image's files a second
+  # time, so each identical one becomes a hard link, and a computer downloads
+  # it once. Only names inside the installation become links.
+  - |
+    core=/layer%{datadir}/rouge/flatpak/core
+    if [ -d "$core" ]; then
+      python3 %{libexecdir}/rouge/link-identical --expect-some --only "$core" /layer%{prefix}
+    fi
   # The font caches (T373). fontconfig's own integration command builds them
   # with the font folders' times set to 0, while the image carries every
   # folder at SOURCE_DATE_EPOCH, so every program found every cache stale and
@@ -123,6 +132,14 @@ config:
     if [ -d /layer%{datadir}/fonts ]; then
       fc-cache -rs --sysroot /layer
       find /layer%{indep-libdir}/fontconfig/cache -type l -name '*.cache-*' -delete
+    fi
+  # Flatpak deploys with time 0 on every folder, and the caches inside a
+  # platform, its font cache for one, hold only at that time. The image would
+  # give its one date and every app would build its own at its first start.
+  - |
+    core=/layer%{datadir}/rouge/flatpak/core
+    if [ -d "$core" ]; then
+      find "$core/app" "$core/runtime" -type d -printf '0 %p\n' >> /content-dates
     fi
   # bootc images must ship /etc only, never /usr/etc.
   - test ! -e /layer/usr/etc

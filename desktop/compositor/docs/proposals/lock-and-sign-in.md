@@ -173,7 +173,7 @@ front when it is ready. Only then do the session's programs end. [OS]
 
 | Event | Open | Locking | Locked | Opening |
 | --- | --- | --- | --- | --- |
-| The order to lock | Locking | No change | No change: a program that repeats it could else end every check | Locked at once, with the cover |
+| The order to lock | Locking | No change | No change: a program that repeats it could else end every check | Locking: the move turns round where it is (T2220). It shows nothing that the person was not let in to see a moment before |
 | Sleep is coming | Locked at once, with the cover. A session that started open stays open where the password cannot be checked | The same | The same. A running check ends, the field is emptied | The same |
 | Awake again | | | The first frame is the locked one. Sleep is held again (below) | |
 | A screen comes, or lights up | It shows the desktop | Its first frame is the cover, in the very commit that lights it | As in Locking | As in Locking |
@@ -205,7 +205,7 @@ front when it is ready. Only then do the session's programs end. [OS]
 
 ### The program that draws
 
-`kit/apps/lock`, a program of its own, not a part of the desktop's one program: an error there would take the lock with
+`desktop/apps/lock`, a program of its own, not a part of the desktop's one program: an error there would take the lock with
 it. That is decided (spec 02, D236).
 
 - It is a piece of the shell, declared by a file that only root can write, with a new line `lock = yes`. One piece can
@@ -429,11 +429,12 @@ gives no new tries. [OS]
    the cover, with the lock program's surface over it if it has one ready.
 3. When every lit screen **has shown** that frame, the compositor waits up to 1 s for the lock program's own first
    frame, then stops drawing and lets the machine sleep.
-4. It draws again at the word that the machine is awake or at the first input, whichever comes first, so a sleep that
-   was called off leaves no still picture. The first frame is the locked one, and sleep is held again.
+4. It draws again at the word that the machine is awake or, once it has slept, at the first input, whichever comes
+   first, so a sleep that was called off leaves no still picture. The first frame is the locked one, and sleep is held
+   again.
 
-The line is let go after 2 s at the most, though the frame has not been shown; the compositor goes on trying, and
-stops drawing only once the cover was seen. A session that started open (`--start open`: test images, and the first
+The screens are put out before the line is let go (T2683; [the README](../../README.md), "A sleep and a wake"). The
+line is let go after 2 s at the most, though the frame has not been shown. A session that started open (`--start open`: test images, and the first
 setup) is locked by a sleep where the password can be checked then; else it stays open, and the log says so. Step 6
 is built without the wait for the lock program's frame, which comes with step 5.
 
@@ -450,14 +451,14 @@ is built without the wait for the lock program's frame, which comes with step 5.
 
 | | |
 | --- | --- |
-| **Volume, brightness, keyboard light, media keys** | Work. The desktop's program goes on receiving them and acting, as today. The lock program is told of them too and draws the pill, since nothing of the desktop's program is seen. With the lock program dead they work without a pill |
+| **Volume, brightness, keyboard light, media keys** | Work. The desktop's program goes on receiving them and acting, as today. What it made of the level is passed on to the lock program, which draws the pill, since nothing of the desktop's program is seen (T2219, [lock-line.md](lock-line.md)). With the lock program dead they work without a pill |
 | **Music** | Plays on, and the play key works for whoever stands there. No title, no picture, no buttons on the screen |
-| **Battery, network** | Shown. The network menu shows networks and joins known ones, so whoever stands there can too. A new network's password is a second secret in the lock program: not in the first version |
+| **Battery, network** | Shown. After a press, the network menu shows the names of the networks near by that the computer has saved, and joins one, so whoever stands there can too (T2219). The names are asked for as it opens, and not kept. One whose password did not work is left out, and it cannot be opened on a cable or with Wi-Fi off. **One with no password** is offered, and joined, only while the computer is on no network, by cable or Wi-Fi: it proves nothing, as anybody can put up another of its name, so nobody at the keyboard may move a computer onto it that is on a network. Where it is on none, the computer joins such a network by itself, so there it gives nobody more. The desktop's program asks this again as it joins (`desktop/apps/shell/src/joinAtLock.ts`), whatever was in the list. Of two of one name the one with no password says so. A new network's password is a second secret in the lock program: not in the first version |
 | **Notifications** | Collected, silent, not shown |
 | **Screen reader, larger text, contrast** | The person's own settings hold. In the greeter the shortcut and the button of spec 04 (H6). The image has no screen reader or voice yet (R, spec 04), so that part waits for them |
-| **Keyboard layout** | The menu in the look. The compositor has one layout, from its start, and no way to change it (R): it needs that first |
+| **Keyboard layout** | The menu in the look, for a person with two or more layouts (T2485). The bar always says which is on, so that nobody types a password in another than they think. A lock begins with the account's own, whatever is on in the session, and so it does again after a sleep or another session. Control-Space goes to the next, but never to a typing method. The cover cannot say which is on, so with it on the main screen the account's own holds and the key does nothing. If the layout that is on leaves the list, what was typed in it goes. After the way in the session has again the one that it had |
 | **The way back to the desktop** (D84) | Does nothing. There is no app to come back from, and it never opens the lock |
-| **Sleep, restart, shut down** | From the menu, without a password, as in the approved look: whoever stands there can hold the power button. The leave service names others who are signed in and asks first (R, its branch). With others signed in the sign-in screen asks for an administrator (D422). **Sign Out is not offered:** anyone walking by could throw away open work |
+| **Sleep, restart, shut down** | From the menu, without a password, as in the approved look: whoever stands there can hold the power button. The leave service names others who are signed in and asks first (R, its branch). The sign-in screen has Restart and Shut Down (T2455), whose compositor asks that service itself. With anybody signed in it says who of those on it, and nothing happens: an administrator is not asked there yet (D422). It offers neither while somebody signs in, whom the service cannot see before their session is there. **Sign Out is not offered:** anyone walking by could throw away open work. The person is asked once, as open apps are closed. Where an app has work under way or does not close, or others are signed in, the computer stays on and the screen says why without a name; some apps may have been closed by then (T2219) |
 | **Memory is full** (D197) | Apps are paused and the person must choose; the names of apps are the session's. A check also needs 512 MB (R). So apps are paused while there is still room for one check, and the choice comes after unlocking. With too little room the service says so without checking or counting, and the lock offers a restart [OS] |
 
 **What does not work while locked**
@@ -492,6 +493,7 @@ restart.
 | A damaged folder, or an image that is not this account's | "This account cannot be opened", with the short code for whoever helps. No try is counted. The words are the service's reasons, never the raw error |
 | A new password asked for | Nobody asks for one today. "I forgot my password" with the recovery key is the owner's question already (spec 26 section 15, question 3) and stays there |
 | The recovery key | In the same field. Its dots are longer; nothing else differs |
+| The account that is shown is removed | The next one of the list is shown with an empty field, or else the one before. What was typed goes, and a sign-in that runs is given up. Known and left: whoever is in the middle of the password as that happens types the rest into the next one's field, as dots, and Return makes it one wrong try. Nobody left: as with no account at all (T2472) |
 | No account at all | The first setup, not this screen (T497) |
 
 **Before a sign-in nothing of a person's folder can be read,** since it is encrypted. So the greeter shows the gold and

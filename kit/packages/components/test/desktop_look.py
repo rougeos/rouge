@@ -21,7 +21,7 @@ where a missing one is a FAIL.
 
 Linux:
 
-    python3 packages/components/test/desktop_look.py   # after building appWindow.tsx, the painter and apps/shell
+    python3 packages/components/test/desktop_look.py   # after building appWindow.tsx, the painter and ../desktop/apps/shell
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
 import os, shutil, subprocess, sys, tempfile, time
@@ -37,7 +37,7 @@ from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
 from painter import APP as PAINTER, APP_BUNDLE as PAINTER_BUNDLE  # noqa: E402
 from shape import open_app, stop  # noqa: E402
 
-PROGRAM = os.path.join(KIT, "apps", "shell")
+PROGRAM = os.path.join(KIT, "..", "desktop", "apps", "shell")
 SCREEN = (1280, 800)  # points
 WINDOW = "820x520"
 # The gradient's colors, top left to bottom right.

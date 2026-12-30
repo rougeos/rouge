@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! Pure, zero-device, zero-crate Stage 1 speaker protection limiter (`T600`).
 //!
 //! Safety boundary: ONLY the Stage 1 fixed per-sample ceiling (`ceiling_cdb <= -600`),
@@ -620,7 +620,10 @@ mod tests {
             let blk = limiter
                 .process_block(input, &mut out_actual)
                 .expect("process_block");
-            for (in_f, out_f) in input.chunks_exact(2).zip(out_ref.chunks_exact_mut(2)) {
+            for (in_f, out_f) in input
+                .chunks_exact(cfg.channels)
+                .zip(out_ref.chunks_exact_mut(cfg.channels))
+            {
                 for ch in 0..2 {
                     let x = f64::from(in_f[ch]) / FULL_SCALE_IN_F64;
                     let y = b0 * x + ref_z1[ch];
@@ -642,7 +645,7 @@ mod tests {
         for &freq in &[30.0, 120.0, 1_000.0, 12_000.0] {
             let omega = 2.0 * PI * freq / f64::from(cfg.sample_rate_hz);
             for _ in 0..8 {
-                for (f, dst) in in_buf.chunks_exact_mut(2).enumerate() {
+                for (f, dst) in in_buf.chunks_exact_mut(cfg.channels).enumerate() {
                     let s = ((omega * (frame + f as u64) as f64).sin() * f64::from(i32::MAX))
                         .round() as i32;
                     dst.fill(s);

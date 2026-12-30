@@ -9,7 +9,7 @@ use cef::*;
 use kit_core::surface::{self as ks, Alpha, Caret, Frame as Picture, FrameHandle, Input, Layer, SurfaceSize};
 use kit_web::ViewOptions;
 use kit_web::focus::{Ask, Focus};
-use kit_web::line::message::Command as Do;
+use kit_web::line::message::{Cause, Command as Do, Ended};
 use kit_web::line::within;
 
 use crate::{Sent, keys, page, string};
@@ -28,7 +28,7 @@ pub enum Event {
     Loading { loading: bool, can_back: bool, can_forward: bool },
     LoadFailed { address: String, reason: String },
     /// The page's own process is gone; a reload brings it back.
-    Crashed,
+    Crashed(Ended),
     /// The page is gone, whoever closed it. The last event.
     Closed,
 }
@@ -74,7 +74,7 @@ impl CefView {
 
     /// Whether there is a page now.
     pub fn open(self: &Arc<Self>, o: &ViewOptions) -> bool {
-        let info = WindowInfo { windowless_rendering_enabled: 1, shared_texture_enabled: 1, runtime_style: RuntimeStyle::ALLOY, ..Default::default() };
+        let info = WindowInfo { windowless_rendering_enabled: 1, shared_texture_enabled: i32::from(!crate::SERVED.get().is_some_and(|served| served.is_software())), runtime_style: RuntimeStyle::ALLOY, ..Default::default() };
         let settings = BrowserSettings {
             windowless_frame_rate: if o.frame_rate == 0 { 60 } else { o.frame_rate as i32 },
             background_color: if o.transparent { 0 } else { 0xFFFF_FFFF },
@@ -162,7 +162,7 @@ impl CefView {
             modifier: info.modifier,
             planes: &planes,
         };
-        self.surface.present(layer, Picture { handle, width: w, height: h, alpha: Alpha::Premultiplied });
+        self.surface.present(layer, Picture { handle, width: w, height: h, alpha: Alpha::Premultiplied, form: Default::default() });
     }
 }
 
@@ -244,7 +244,7 @@ wrap_render_handler! {
             // SAFETY: the framework lends `width * height * 4` bytes for this call.
             let data = unsafe { std::slice::from_raw_parts(buffer, len) };
             let layer = if type_ == PaintElementType::POPUP { Layer::Popup } else { Layer::Main };
-            let picture = Picture { handle: FrameHandle::Bgra { data, stride: width as u32 * 4 }, width: width as u32, height: height as u32, alpha: Alpha::Premultiplied };
+            let picture = Picture { handle: FrameHandle::Bgra { data, stride: width as u32 * 4 }, width: width as u32, height: height as u32, alpha: Alpha::Premultiplied, form: Default::default() };
             self.view.surface.present(layer, picture);
         }
         fn on_ime_composition_range_changed(&self, browser: Option<&mut Browser>, _range: Option<&Range>, bounds: Option<&[Rect]>) {
@@ -309,14 +309,14 @@ wrap_focus_handler! {
 wrap_request_handler! {
     struct KitRequest { view: Arc<CefView> }
     impl RequestHandler {
-        fn on_render_process_terminated(&self, browser: Option<&mut Browser>, _status: TerminationStatus, _code: ::std::os::raw::c_int, _error: Option<&CefString>) {
+        fn on_render_process_terminated(&self, browser: Option<&mut Browser>, status: TerminationStatus, code: ::std::os::raw::c_int, _error: Option<&CefString>) {
             if let Some(browser) = browser {
                 self.view.update_focus(browser, |f| {
                     f.ends();
                     None
                 });
             }
-            (self.view.events)(Event::Crashed)
+            (self.view.events)(Event::Crashed(Ended { cause: cause(status), code }))
         }
     }
 }
@@ -369,6 +369,17 @@ wrap_life_span_handler! {
             }
             1
         }
+    }
+}
+
+fn cause(status: TerminationStatus) -> Cause {
+    match status {
+        TerminationStatus::PROCESS_CRASHED => Cause::Crashed,
+        TerminationStatus::PROCESS_WAS_KILLED => Cause::Killed,
+        TerminationStatus::PROCESS_OOM | TerminationStatus::EVICTED_FOR_MEMORY => Cause::OutOfMemory,
+        TerminationStatus::LAUNCH_FAILED => Cause::DidNotStart,
+        TerminationStatus::ABNORMAL_TERMINATION | TerminationStatus::INTEGRITY_FAILURE => Cause::Abnormal,
+        _ => Cause::Unknown,
     }
 }
 

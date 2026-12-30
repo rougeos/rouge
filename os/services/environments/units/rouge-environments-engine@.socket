@@ -1,0 +1,15 @@
+# The socket of one environment's engine (os/services/environments/README.md;
+# task T2353). The manager's own, outside the engine's view, so that no
+# container can put another in its place.
+[Unit]
+Description=Rouge dev environments: the engine's socket of environment %i
+
+[Socket]
+ListenStream=%t/rouge-environments/engine-%i.sock
+SocketMode=0600
+DirectoryMode=0700
+RemoveOnStop=yes
+# A start that fails closes the connections that wait, so that each call costs
+# one try, and the socket stays (os/docs/service.md, "A start that fails").
+FlushPending=yes
+TriggerLimitIntervalSec=0

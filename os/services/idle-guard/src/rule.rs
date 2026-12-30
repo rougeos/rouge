@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! What is decided, apart from the bus: who keeps the computer awake, the
 //! times, and whether it is on battery.
 

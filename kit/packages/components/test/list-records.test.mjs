@@ -144,7 +144,8 @@ test("another selected row sends the rows it changes", async () => {
   await sent({ items: notes() });
   const marks = (records) => records.map((r) => [r.key, r.isSelected]);
   assert.deepEqual(marks(await sent({ items: notes(), selected: ["d"] })), [["b", false], ["c", false], ["d", true]]);
-  assert.deepEqual(marks(await sent({ items: notes(), selected: [] })), [["d", false]]);
+  // With none left the keyboard's ring goes to the first row: one splice, from it to the row let go.
+  assert.deepEqual(marks(await sent({ items: notes(), selected: [] })), [["a", false], ["b", false], ["c", false], ["d", false]]);
 });
 
 test("a disabled row is never told as selected, whatever the app names", async () => {

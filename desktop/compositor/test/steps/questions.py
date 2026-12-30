@@ -6,7 +6,7 @@ import os
 import socket
 import time
 
-SECONDS = (1, 6)
+SECONDS = (39, 39)
 
 APP = "org.example.Mail"
 OTHER = "org.example.Other"
@@ -298,6 +298,25 @@ def step(hc, renderer, target, work):
         time.sleep(0.6)
         say(question="up", number="11", app=APP)
         hc.check(too_soon(4), f"{renderer}: a press at once after the same question is said again is no yes: {question()} (T1734)")
+        # Another surface above everything lies over it, and takes the pointer in its corner alone.
+        desk("layer over overlay 800 600 000000")
+        desk("layer-input over 0 0 1 1")
+        press_on_question()
+        through = counts("11")
+        desk("layer-destroy over")
+        hc.check(through is True, f"{renderer}: a press on it through a surface that lets the pointer through is one on it: {through} (T2487)")
+        # Beside its card it lets the pointer through itself: to a surface that lies under it, as to a window.
+        desk("layer under overlay 800 600 000000")
+        desk("layer question overlay 200 100 993366")
+        desk("layer-input question 0 0 100 100")
+        before = int(desk("pointer").split()[3])
+        time.sleep(0.6)
+        click(450, 300)
+        got = bool(hc.wait_for(lambda: int(desk("pointer").split()[3]) > before, 5))
+        beside = counts("11")
+        desk("layer-destroy under")
+        desk("layer question overlay 200 100 993366")
+        hc.check(got and beside is False, f"{renderer}: a press beside its card is of what lies under it, and no answer: {got} {beside} (T2487)")
         press_on_question()
         yes = counts("11")
         say(question="down", number="11", saved=True)
@@ -323,6 +342,150 @@ def step(hc, renderer, target, work):
         hc.ask(ctl, {"cmd": "unlock"})
         hc.check(behind is False and stands == "10" and over == {"mayShow": False} and APP not in opening(),
                  f"{renderer}: behind the lock no press counts, and a yes with no press that counted opens no app: {behind} {stands} {over} {opening()} (T1734)")
+
+        # T2572: a start that nobody pressed for (a command, another program) has no token. The yes to its
+        # question is a press for that app: the first window of its sandbox takes it, once.
+        def sandbox_of(name, app):
+            box = hc.Sandbox(rt, name, os.path.join(rt, "questions"), engine="org.flatpak", app=app)
+            boxes.append(box)
+            return dict(cenv, WAYLAND_DISPLAY=box.path)
+
+        mail, stranger = sandbox_of("started", APP), sandbox_of("started-other", OTHER)
+
+        def opens(env):
+            """A program with a window, which shows no token: the window, and it is closed again."""
+            before = {w["id"] for w in windows()}
+            app = hc.Probe(target, env)
+            app("asked off")
+            app("toplevel 200 150 aa5533")
+            hc.wait_for(lambda: {w["id"] for w in windows()} - before, 5)
+            hc.wait_for(lambda: any(w["focused"] or w["attention"] for w in windows() if w["id"] not in before), 2)
+            w = next((w for w in windows() if w["id"] not in before), None)
+            app.close()
+            hc.check(bool(hc.wait_for(lambda: not {x["id"] for x in windows()} - before, 5)), f"{renderer}: that window is gone (set-up) (T2572)")
+            return w
+
+        def in_front(w):
+            return bool(w and w["focused"] and not w["attention"])
+
+        def behind(w):
+            return bool(w and w["attention"] and not w["focused"])
+
+        def question_of_a_command(number, saved):
+            """The person is in a window, the question comes by itself, and they press on it."""
+            click(400, 390)
+            hc.check(bool(hc.wait_for(lambda: focused(), 5)), f"{renderer}: the person is in a window (set-up) (T2572)")
+            say(question="up", number=number, app=APP)
+            becomes({"mayShow": True, "up": number, "asked": False}, question)
+            press_on_question()
+            hc.check(counts(number) is True, f"{renderer}: the press on the question counts (set-up) (T2572)")
+            say(question="down", number=number, **({"saved": True} if saved else {}))
+            becomes({"mayShow": True}, question)
+
+        click(400, 390)
+        w = opens(mail)
+        hc.check(behind(w), f"{renderer}: a start with no question opens behind: {w} (T2572)")
+
+        question_of_a_command("30", saved=True)
+        other_one = opens(stranger)
+        first_one = opens(mail)
+        click(400, 390)
+        second_one = opens(mail)
+        hc.check(behind(other_one), f"{renderer}: after a yes, a window of another app stays behind: {other_one} (T2572)")
+        hc.check(in_front(first_one), f"{renderer}: after a yes to the question of a start with no token, the app's window comes to the front: {first_one} (T2572)")
+        hc.check(behind(second_one), f"{renderer}: the press counts once: {second_one} (T2572)")
+
+        question_of_a_command("31", saved=False)
+        w = opens(mail)
+        hc.check(behind(w), f"{renderer}: a question that goes with no yes kept brings nothing forward: {w} (T2572)")
+
+        question_of_a_command("32", saved=True)
+        click(400, 390)
+        w = opens(mail)
+        hc.check(behind(w), f"{renderer}: the person pressed elsewhere since the yes: the app's window stays behind: {w} (T2572)")
+
+        question_of_a_command("33", saved=True)
+        time.sleep(10.5)
+        w = opens(mail)
+        hc.check(behind(w), f"{renderer}: a window long after the yes stays behind: {w} (T2572)")
+
+        # T2540: the card can be moved. As the shell's: a surface over the whole screen that takes
+        # the pointer on its card alone, which is in the middle here.
+        desk("layer-destroy question")
+        # A bar that keeps its room, as the menu bar does.
+        desk("layer menu top 800 28 112233 anchor=tlr exclusive=28")
+        desk("layer question overlay 0 0 993366 anchor=tblr exclusive=-1")
+        desk("layer-input question 300 250 200 100")
+
+        def button(x, y, state):
+            hc.check(hc.ask(ctl, {"cmd": "test_button", "x": x, "y": y, "state": state}).get("ok"), f"{renderer}: a {state} at {x},{y} (set-up) (T2540)")
+
+        def motion(x, y):
+            hc.check(hc.ask(ctl, {"cmd": "test_motion", "x": x, "y": y}).get("ok"), f"{renderer}: the pointer to {x},{y} (set-up) (T2540)")
+
+        def origin(x, y):
+            """Where the question's surface begins, read by the pointer at that point of the screen, which
+            is to be on its card. None where it is not: what the pointer had before is then read."""
+            seen = []
+            for by in (0, 3):
+                motion(x - by, y - by)
+                at = desk("pointer").split()
+                seen.append([x - by - int(at[5]), y - by - int(at[6])])
+            return seen[0] if seen[0] == seen[1] else None
+
+        def drag(number, start, to):
+            """A press on the card, the piece's word that it was on an empty part, and the pointer to `to`."""
+            motion(*start)
+            before, left = int(desk("pointer").split()[3]), desk("leaves")
+            button(*start, "press")
+            hc.check(bool(hc.wait_for(lambda: int(desk("pointer").split()[3]) > before, 5)), f"{renderer}: the card has the press (set-up) (T2540)")
+            say(question="move", number=number)
+            hc.check(bool(hc.wait_for(lambda: desk("leaves") != left, 5)), f"{renderer}: the compositor takes the pointer for the move: {left} {desk('leaves')} (T2540)")
+            motion(*to)
+
+        say(question="up", number="20", app=APP)
+        becomes({"mayShow": True, "up": "20", "asked": False}, question)
+        time.sleep(0.6)
+        drag("20", (400, 300), (500, 340))
+        button(500, 340, "release")
+        went = origin(450, 340)
+        hc.check(went == [100, 40], f"{renderer}: a press that the piece calls a move takes the card along: {went} (T2540)")
+        dragged = counts("20")
+        hc.check(dragged is False, f"{renderer}: the press of a move answers nothing: {dragged} (T2540)")
+        click(500, 340)
+        yes = counts("20")
+        hc.check(yes is True, f"{renderer}: a press on the card where it is now counts, as soon as before: {yes} (T2540)")
+        desk("layer-input question 300 250 200 100")
+        kept = origin(450, 340)
+        hc.check(kept == [100, 40], f"{renderer}: a commit of the surface leaves it where the person put it: {kept} (T2540)")
+
+        drag("20", (500, 340), (0, 0))
+        button(0, 0, "release")
+        first = origin(100, 78)
+        drag("20", (100, 78), (799, 599))
+        button(799, 599, "release")
+        second = origin(700, 550)
+        hc.check(first == [-300, -222] and second == [300, 250],
+                 f"{renderer}: past each edge the card stays whole on the screen, under the bar: {first} {second} (T2540)")
+
+        say(question="up", number="21", app=APP)
+        becomes({"mayShow": True, "up": "21", "asked": False}, question)
+        middle = origin(400, 300)
+        hc.check(middle == [0, 0], f"{renderer}: the next question is in the middle again: {middle} (T2540)")
+        # A word that comes when the button is up again, and one of another question, move nothing.
+        click(400, 300)
+        say(question="move", number="21")
+        motion(450, 320)
+        button(400, 300, "press")
+        say(question="move", number="20")
+        time.sleep(0.3)
+        motion(450, 320)
+        button(450, 320, "release")
+        stayed = origin(400, 300)
+        hc.check(stayed == [0, 0], f"{renderer}: no move without the button held on this question's card: {stayed} (T2540)")
+        say(question="down", number="21")
+        becomes({"mayShow": True}, question)
+        desk("layer-destroy menu")
 
         say(question="up", number="12", app=APP)
         stands = becomes({"mayShow": True, "up": "12", "asked": False}, question)

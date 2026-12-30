@@ -174,13 +174,17 @@ fn let_answer_in(_wait: &AtomicU64, _since: u64) {
 // limit draw the window busy until the app answers. An app that is idle gets no pings.
 
 /// Events sent to the app (not counting pings, `presented`, `error`, `closed`, `closing`,
-/// `commandkey`, `motionreduced`, `displayscale`, `windowshown` and `windowfocus`, which nobody
+/// `commandkey`, `accent`, `motionreduced`, `displayscale`, `windowshown` and `windowfocus`, which nobody
 /// waits on).
 static SENT: AtomicU64 = AtomicU64::new(0);
 /// The count of the last event an input made (`input_made`), and the app's answer to the last it has
 /// answered: what a held input waits for.
 static INPUT_SENT: AtomicU64 = AtomicU64::new(0);
 static INPUT_ANSWER: Answer = Answer { input: AtomicU64::new(0), batches: AtomicU64::new(0) };
+/// The same of the last size told to the app (`size`): what it draws to one is not there until it has
+/// answered, which inspect's `idle` waits for (T2448).
+static SIZE_SENT: AtomicU64 = AtomicU64::new(0);
+static SIZE_ANSWER: Answer = Answer { input: AtomicU64::new(0), batches: AtomicU64::new(0) };
 /// The highest count the app has answered.
 static ANSWERED: AtomicU64 = AtomicU64::new(0);
 /// Since when (wall clock, ms) events have waited for the app, or 0.
@@ -202,6 +206,7 @@ pub fn sent(e: &kit_core::protocol::Event) -> bool {
             | Event::Closing { .. }
             | Event::DisplayScale { .. }
             | Event::CommandKey
+            | Event::Accent
             | Event::MotionReduced { .. }
             | Event::WindowShown { .. }
             | Event::WindowFocus { .. }
@@ -211,6 +216,9 @@ pub fn sent(e: &kit_core::protocol::Event) -> bool {
     let n = expect_answer();
     if input_made(e) {
         INPUT_SENT.store(n, Ordering::Release);
+    }
+    if matches!(e, Event::Size { .. }) {
+        SIZE_SENT.store(n, Ordering::Release);
     }
     true
 }
@@ -248,7 +256,7 @@ pub fn pong(seq: u64) {
     #[cfg(target_os = "linux")]
     crate::ping::code_turned();
     let is_news = ANSWERED.fetch_max(seq, Ordering::AcqRel) < seq;
-    input_answered(ANSWERED.load(Ordering::Acquire));
+    answered_to(ANSWERED.load(Ordering::Acquire));
     let was_shown = {
         // One step for the watchdog, which decides under the same lock ([`too_late`]).
         let mut l = LOG.lock().unwrap();
@@ -374,25 +382,37 @@ pub fn ask() {
 /// had sent by that answer that are not applied yet, and its calls (the input hold, and `act` and
 /// `idle`).
 pub fn input_outstanding() -> (u64, u64) {
+    outstanding_of(&INPUT_SENT, &INPUT_ANSWER)
+}
+
+/// As `input_outstanding`, of the last size told, and how many sizes have been (by the count of
+/// the last one): `idle` alone asks (T2448).
+pub fn size_outstanding() -> ((u64, u64), u64) {
+    (outstanding_of(&SIZE_SENT, &SIZE_ANSWER), SIZE_SENT.load(Ordering::Acquire))
+}
+
+fn outstanding_of(sent: &AtomicU64, answer: &Answer) -> (u64, u64) {
     if GONE.load(Ordering::Acquire) || crate::rows::js_here() {
         return (0, 0);
     }
     let answered = ANSWERED.load(Ordering::Acquire);
-    if answered < INPUT_SENT.load(Ordering::Acquire) {
+    if answered < sent.load(Ordering::Acquire) {
         return (1, 0);
     }
-    input_answered(answered);
-    (0, not_applied(INPUT_ANSWER.batches.load(Ordering::Acquire)))
+    answered_to(answered);
+    (0, not_applied(answer.batches.load(Ordering::Acquire)))
 }
 
-/// The app has answered every event up to `answered`: once that covers the last input, the
-/// batches it had sent by then are read. The batches answering an event come before the pong that
-/// says it was answered, on the same path; read later (the count of the input set just after a ping
-/// took it), the count only grows.
-fn input_answered(answered: u64) {
-    let input = INPUT_SENT.load(Ordering::Acquire);
-    if input <= answered {
-        INPUT_ANSWER.is_to(input, &SUBMITTED);
+/// The app has answered every event up to `answered`: once that covers the last input, or the last
+/// size, the batches it had sent by then are read. The batches answering an event come before the
+/// pong that says it was answered, on the same path; read later (the count of the input set just
+/// after a ping took it), the count only grows.
+fn answered_to(answered: u64) {
+    for (sent, answer) in [(&INPUT_SENT, &INPUT_ANSWER), (&SIZE_SENT, &SIZE_ANSWER)] {
+        let n = sent.load(Ordering::Acquire);
+        if n <= answered {
+            answer.is_to(n, &SUBMITTED);
+        }
     }
 }
 
@@ -427,6 +447,7 @@ fn input_made(e: &kit_core::protocol::Event) -> bool {
         | Event::LongPress { .. }
         | Event::Action { .. }
         | Event::Context { .. }
+        | Event::Drop { .. }
         | Event::Row { .. }
         | Event::Key { .. }
         | Event::KeyDown { .. }

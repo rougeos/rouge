@@ -1,8 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <protocol name="rouge_painter_v1">
-  <copyright>
-    Part of Rouge's compositor (desktop/compositor). Licensed as the compositor is.
-  </copyright>
+  <copyright>SPDX-License-Identifier: MIT OR Apache-2.0</copyright>
 
   <description summary="the pieces of the desktop's frames, painted by a shell process">
     The painter is one of the shell's processes (desktop/compositor/docs/window-frames.md,

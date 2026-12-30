@@ -3,6 +3,9 @@
 // selection kept as AppKit's table view keeps it (selection.ts). The table's single-column
 // sibling: the same selection, keys, insets and looks (table.tsx has what was measured).
 //
+// With no row chosen the keyboard stands on the first that can be: that row draws the ring, and Down,
+// Return or Space choose it (selectable.ts, T2571).
+//
 // Ours: rows 20, 24 and 28 pt by control size (the table's), 40 pt when any row has a subtitle
 // (a 13 pt title over a 12 pt subtitle); a 16 pt icon in a 22 pt column, as the sidebar's.
 // A person's row (a conversation, a contact): a 32 pt disc with their initials before the texts,
@@ -23,19 +26,30 @@
 // as the text; on a gray fill (the fill look, the accent without the focus, any look in an inactive
 // window) it keeps its own tone (test/row-icon-ink.mjs holds them). A disabled row's icon is dimmed
 // with its text, whatever its tone.
+//
+// Or its icon is a drawing in colors (drawn-icons.ts: a folder), as in a table (T2386): it takes no ink,
+// and on a selection in the accent it is its pale one (drawnIconPicture.tsx).
 import type { Icon as IconData } from "@rouge-kit/icons";
-import { native, TemplateList, when } from "@rouge-kit/react";
+import { native, TemplateList, when, type DecodedImage, type KeyDownEvent, type Offer } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { useLayoutEffect, useMemo, useRef, type FC } from "react";
+import { useContext, useLayoutEffect, useMemo, useRef, type FC, type ReactNode } from "react";
+import { CellField, EDITING_KEYS, type ItemEdit } from "./cellField.tsx";
 import { CutTextTooltip } from "./cutTextTooltip.tsx";
+import { EmptyContent } from "./emptyContent.tsx";
+import { isDrawnIcon, type DrawnIcon } from "./drawn-icons.ts";
+import { DrawnIconPicture } from "./drawnIconPicture.tsx";
 import type { FocusRingPlacement } from "./focus.ts";
 import { useForced, type ForcedState } from "./preview.tsx";
 import { type ControlSize, DEFAULT_SIZE, labelStyle, useMetrics } from "./scale.ts";
 import { runPosition, SELECTABLE_KEYS, useSelectable } from "./selectable.ts";
 import { useOnMaterial } from "./material-context.ts";
+import { KEYS_WITH_MENU, MENU_KEY, MENU_KEYS, noMenu, useRowMenu } from "./row-menu.ts";
 import { ROW_INKS, rowInk, selectionFamily, selectionShowsFocus, useFocusPreview, useSelectionLook, type RowInk, type SelectionLook } from "./selection-look.ts";
 import type { SelectionMode } from "./selection.ts";
 import { useSidebarEnds } from "./sidebar-ends.ts";
+import { useEditedRow } from "./useEditedRow.ts";
+import { PaneMarginContext } from "./window-context.ts";
+import { useDrawnIcons } from "./useDrawnIcons.ts";
 import { t, type Text } from "@rouge-kit/intl";
 
 //
@@ -49,7 +63,9 @@ export interface ListItem {
   /** A line of its own under the subtitle, in a sidebar (a mail's first words under its subject).
    *  The subtitle is then in the title's ink, and every row of the list is the taller one. */
   readonly detail?: Text;
-  readonly icon?: IconData;
+  /** A sign in one ink, or a drawing in colors (`drawnIcons.folder`), which takes no `iconTone` and has
+   *  no filled twin. */
+  readonly icon?: IconData | DrawnIcon;
   /** The icon is drawn as its filled twin, in the same place, size and ink as the outline; a glyph
    *  that has no filled twin keeps its outline. Default: the outline. */
   readonly isIconFilled?: boolean;
@@ -67,6 +83,8 @@ export interface ListItem {
    *  only drawn. */
   readonly badgeLabel?: Text;
   readonly isDisabled?: boolean;
+  /** What a drag of the row carries to another app's window. */
+  readonly offer?: Offer;
 }
 
 const SELS = ["rest", "off", "f1", "ft", "fm", "fb", "a1", "at", "am", "ab", "t1", "tt", "tm", "tb"] as const;
@@ -87,6 +105,9 @@ interface Rec {
   hasSubtitle: boolean;
   detail: string;
   glyph: IconData | null;
+  /** The icon, when it is a drawing; and its pale one, on a selection in the accent. */
+  drawing: DecodedImage | undefined;
+  drawingOnAccent: DecodedImage | undefined;
   hasIcon: boolean;
   isIconFilled: boolean;
   iconInk: IconInk;
@@ -97,12 +118,25 @@ interface Rec {
   badge: string;
   hasBadge: boolean;
   isSelected: boolean;
+  offer: Offer | null;
   /** The cursor's row, when it draws the list's focus ring (not on a selection in the accent). */
   isCursor: boolean;
+  /** The row an open menu is about, when the selection does not say so. */
+  isOutlined: boolean | undefined;
   sel: Sel;
   band: "even" | "odd";
   /** The ink of the secondary text, the disc and the badge on a selection drawn in the accent. */
   ink: RowInk;
+}
+
+/** What a row draws that differs between the template and the row React draws. */
+interface RowValues {
+  readonly sel: any;
+  readonly band: any;
+  readonly iconInk: any;
+  readonly ink: any;
+  readonly isDisabled: any;
+  readonly drawingWindows: any;
 }
 
 //
@@ -112,10 +146,18 @@ interface Rec {
 const ROW_HEIGHTS: Record<ControlSize, number> = { small: 20, regular: 24, large: 28 };
 const TWO_LINE_HEIGHT = 40;
 const AVATAR_ROW_HEIGHT = 52;
+/** The box of a row's icon, in points: the Glyph's classes say the same. */
+const ICON_SIZE = 16;
 // A sidebar's row (T1593): 10.5 pt above the title and under the last line, with one line under the
 // title or with two.
 const SIDEBAR_ROW_HEIGHT = 52;
 const SIDEBAR_DETAIL_ROW_HEIGHT = 67;
+/** The list's padding above its first row and below its last (the Scroller's `py-[3px]`, to be
+ *  changed with it), which is also the room a row brought into view keeps from the edge: the lean of
+ *  T1953, the owner's to change. */
+const ENDS = 3;
+// How far in from the list's start a menu about no row opens from the keyboard: where the rows begin.
+const BLANK_INSET = 10;
 
 function iconInk({ iconTone = "primary", isDisabled }: ListItem, ink: RowInk): IconInk {
   if (isDisabled || iconTone === "primary") {
@@ -157,6 +199,11 @@ export interface ListProps {
    *  `fill`, or `tint` (selection-look.ts). A SelectionLookContext above sets it for every list inside. */
   readonly look?: SelectionLook;
   readonly emptyText?: Text;
+  /** Shown in the place of `emptyText` when there are no items, as the table's: centered inside the
+   *  list, an EmptyState as a pane has it. Tab goes from the list to its controls, and their keys are
+   *  theirs: while it is shown the list claims none. When a button in it has the focus and goes or is
+   *  disabled, the list takes the focus, so that the arrows work at once. */
+  readonly emptyContent?: ReactNode;
   /** When its rows fit, a drag still stretches the list and springs it back (`bounce-always-y` on
    *  its rows). Off by default: a list with nothing to scroll does not move. */
   readonly shouldBounce?: boolean;
@@ -171,6 +218,10 @@ export interface ListProps {
   readonly shouldAutoFocus?: boolean;
   /** Where the keyboard's focus ring goes: on the cursor's row (default) or around the list. */
   readonly focusRing?: FocusRingPlacement;
+  /** One row's title being edited, for as long as the app gives it: a field in the title's place,
+   *  with the error under it over the rows below; nothing moves. As the table's `edit`: the field
+   *  belongs to the item and moves with it, and the app has the last word on when it ends. */
+  readonly edit?: ItemEdit;
   /** Previews only: `focus` draws the list as keyboard-focused. */
   readonly forceState?: readonly ForcedState[];
   readonly className?: string;
@@ -213,7 +264,32 @@ const Body = tiwi.view`
   flex-col
   grow
   min-h-0
+
+  ${{
+    // In a split view the rows end where the pane's divider begins; the list goes on over it to the
+    // pane's end, where its scroll bar is (as in sidebar.tsx).
+    width: {
+      box: "w-full",
+      pane: `
+        -me-2.5
+        w-auto
+      `,
+    },
+  }}
+`;
+
+// The edited title's place: as tall as its line, the field over its edges.
+const TitleEdit = tiwi.view`
+  flex
+  flex-row
+  items-center
   w-full
+  min-w-0
+`;
+
+const LineTitleEdit = tiwi(TitleEdit)`
+  grow
+  w-0
 `;
 
 const EmptyLayout = tiwi.view`
@@ -248,6 +324,7 @@ const Scroller = tiwi(TemplateList<Rec>)`
   ${{
     bounce: "bounce-always-y",
     fade: "scroll-fade",
+    reaching: "pe-2.5",
   }}
 `;
 
@@ -258,9 +335,16 @@ const RowFrame = tiwi.view`
 const Outer = tiwi.view`
   flex
   flex-row
-  px-2.5
+  ps-2.5
   w-full
   h-full
+
+  ${{
+    end: {
+      own: "pe-2.5",
+      pane: "pe-0",
+    },
+  }}
 `;
 
 const Band = tiwi.view`
@@ -381,6 +465,17 @@ const Cursor = tiwi.view`
       ring-inset
     `,
   }}
+`;
+
+// Around the row a menu is about, when it is not selected (row-menu.ts): the ring's look and shape.
+const Outline = tiwi.view`
+  absolute
+  inset-0
+  rounded-md
+  corner-continuous
+  ring-2
+  ring-focus-ring
+  ring-inset
 `;
 
 const IconCell = tiwi.view`
@@ -647,8 +742,8 @@ export const List: FC<ListProps> = props => {
   const {
     label, items, selectionMode = "single", selected, defaultSelected, size = DEFAULT_SIZE, rowHeight: rowHeightGiven,
     isAlternating = false, accessoryPlacement = "center", titleCut = "end", reveal, contentKey, look: ownLook = "accent",
-    emptyText = t`No Items`, shouldBounce = false, isInSidebar = false, shouldAutoFocus, focusRing = "row", forceState, className,
-    testID = "list", onSelectionChange,
+    emptyText = t`No Items`, emptyContent, shouldBounce = false, isInSidebar = false, shouldAutoFocus, focusRing = "row", forceState, className,
+    edit, testID = "list", onSelectionChange,
   } = props;
   const forced = useForced(forceState);
   const isTwoLine = useMemo(() => items.some((i) => i.subtitle), [items]);
@@ -668,14 +763,33 @@ export const List: FC<ListProps> = props => {
   const disabled = useMemo(() => new Set(items.filter((i) => i.isDisabled).map((i) => i.id)), [items]);
   const byKey = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
   const s = useSelectable({
-    order, disabled, rowHeight, mode: selectionMode, selected, defaultSelected, onSelectionChange,
+    order, disabled, rowHeight, inset: ENDS, mode: selectionMode, selected, defaultSelected, onSelectionChange, hasFirstSpot: focusRing === "row",
     text: (k) => String(byKey.get(k)?.title ?? ""),
   });
   const isPreview = useFocusPreview();
-  const isFocused = s.focused || !!forced.forceState?.includes("focus") || isPreview;
+  // An edit of an item that is here. The list looks as focused from the frame that opens it.
+  const editIndex = useMemo(() => (edit ? order.indexOf(edit.item) : -1), [order, edit?.item]);
+  const editing = editIndex >= 0 ? edit : undefined;
+  const isEditing = useRef(false);
+  isEditing.current = !!editing;
+  const { isAway: isEditAway, onRange: onEditRange, show: showEdit, leave: leaveEdit, onFocus: onEditFocus } = useEditedRow(s.listRef, editing?.item, editIndex, editing?.item);
+  const menu = useRowMenu({
+    order, disabled, selected: s.state.selected, cursor: s.state.cursor,
+    elementOf: (row) => `${testID}-${row}`,
+    isFocused: s.focused,
+    holder: s.wrapRef,
+    isEditing,
+    keep: s.keep,
+    blankPlace: () => {
+      const r = s.bodyRef.current ? native.rect(s.bodyRef.current) : undefined;
+      return r ? [r[0] + BLANK_INSET, r[1] + ENDS] : undefined;
+    },
+  });
+  const isFocused = (menu ? menu.isFocused : s.focused) || !!editing || !!forced.forceState?.includes("focus") || isPreview;
   const look = useSelectionLook(ownLook, "list");
   const isOnMaterial = useOnMaterial();
   const family = selectionFamily(look, isFocused);
+  const drawnOf = useDrawnIcons(ICON_SIZE);
 
   const cache = useRef(new Map<string, { item: ListItem; sig: string; rec: Rec }>());
   const records = useMemo<Rec[]>(() => {
@@ -684,22 +798,30 @@ export const List: FC<ListProps> = props => {
       const isOn = s.state.selected.has(it.id);
       const sel: Sel = it.isDisabled ? "off" : !isOn ? "rest" : (`${family}${{ one: "1", top: "t", mid: "m", bot: "b" }[runPosition(order, s.state.selected, i)]}` as Sel);
       const band = isAlternating && i % 2 === 1 ? "odd" : "even";
-      // The cursor's row draws the ring, unless its selection already shows the focus.
-      const isCursor = s.state.cursor === it.id && !(isOn && selectionShowsFocus(look));
-      const sig = `${sel}${band}${isCursor ? "c" : ""}`;
+      // The cursor's row draws the ring, unless its selection already shows the focus. While a menu is
+      // open there is no ring but the one on the row it is about.
+      const isCursor = s.spot === it.id && !(isOn && selectionShowsFocus(look)) && !menu?.isOpen;
+      const isOutlined = menu?.outlined === it.id || undefined;
+      const sig = `${sel}${band}${isCursor ? "c" : ""}${isOutlined ? "o" : ""}`;
+      const drawn = it.icon && isDrawnIcon(it.icon) ? it.icon : undefined;
+      const drawing = drawn && drawnOf(drawn, false);
+      const drawingOnAccent = drawn && isOn && family === "a" ? drawnOf(drawn, true) : undefined;
       const old = cache.current.get(it.id);
-      if (old && old.item === it && old.sig === sig) {
+      if (old && old.item === it && old.sig === sig && old.rec.drawing === drawing && old.rec.drawingOnAccent === drawingOnAccent) {
         next.set(it.id, old);
         return old.rec;
       }
       const ink = isOn ? rowInk(family) : "none";
       // Rows are data the core draws: their text is made now (formatting in the core is a later stage).
       const made: Rec = {
-        key: it.id, title: String(it.title), name: it.badge && it.badgeLabel ? `${it.title}, ${it.badgeLabel}` : String(it.title), subtitle: String(it.subtitle ?? ""), hasSubtitle: !!it.subtitle, detail: String(it.detail ?? ""), glyph: it.icon ?? null, hasIcon: !!it.icon,
+        key: it.id, title: String(it.title), name: it.badge && it.badgeLabel ? `${it.title}, ${it.badgeLabel}` : String(it.title), subtitle: String(it.subtitle ?? ""), hasSubtitle: !!it.subtitle, detail: String(it.detail ?? ""), glyph: it.icon && !isDrawnIcon(it.icon) ? it.icon : null, hasIcon: !!it.icon,
+        drawing, drawingOnAccent,
         isIconFilled: !!it.isIconFilled, iconInk: iconInk(it, ink),
         accessory: it.accessory != null ? String(it.accessory) : "", hasAccessory: it.accessory != null && it.accessory !== "",
         avatar: it.avatar ?? "", hasAvatar: !!it.avatar, badge: it.badge ? String(it.badge) : "", hasBadge: !!it.badge,
-        isSelected: isOn, sel, band, isCursor, ink,
+        isSelected: isOn, sel, band, isCursor, isOutlined, ink,
+        // The one the core has, when it says the same: items made anew at each render bring a new object.
+        offer: old && JSON.stringify(old.rec.offer) === JSON.stringify(it.offer ?? null) ? old.rec.offer : (it.offer ?? null),
       };
       // An app may make its items anew at each render, and a localized title is always a new object.
       // The record holds the finished text: an equal one is the one the core has, and is not sent.
@@ -709,9 +831,10 @@ export const List: FC<ListProps> = props => {
     });
     cache.current = next;
     return out;
-  }, [items, order, s.state.selected, s.state.cursor, family, look, isAlternating]);
+  }, [items, order, s.state.selected, s.spot, menu?.isOpen, menu?.outlined, family, look, isAlternating, drawnOf]);
 
   const ends = useSidebarEnds();
+  const hasPaneMargin = useContext(PaneMarginContext) && isInSidebar;
   const titleText = { size: m.text, lh: m.line };
   // 12 pt text sits high in its line: lowered as the small controls' labels are (scale.ts `lower`).
   const lower = isTwoLine ? undefined : labelStyle(m);
@@ -732,27 +855,143 @@ export const List: FC<ListProps> = props => {
     }
   }, [shown, contentKey, items.length === 0]);
 
+  const hasEmptyContent = items.length === 0 && emptyContent != null && emptyContent !== false;
+  const onKey = (e: KeyDownEvent) => {
+    if (menu && e.key === MENU_KEY) {
+      menu.openForSelection();
+      return;
+    }
+    s.onKey(e);
+  };
+  // A row, written once for the template and for the one row React draws (`editing`).
+  const drawRow = (r: Rec, v: RowValues, field?: ReactNode) => {
+    // Heard by the row's frame as well as by the row, which is passed over when it is disabled.
+    const onContextMenu = !menu ? undefined : field ? noMenu : (at: { x: number; y: number }) => menu.onPress(String(r.key), at);
+    return (
+      <RowFrame role="none" style={{ h: rowHeight }} onContextMenu={onContextMenu}>
+        <Outer role="none" $end={hasPaneMargin ? "pane" : "own"}>
+          <Band role="none" $band={v.band}>
+            <Line
+              $plain={isPlain}
+              $sel={v.sel}
+              role="option"
+              testID={`${testID}-${r.key}`}
+              offer={field === undefined ? r.offer : undefined}
+              aria-label={r.name}
+              aria-selected={r.isSelected}
+              aria-disabled={v.isDisabled}
+              pressSelects
+              focusable={false}
+              onContextMenu={onContextMenu}
+              onPress={(e: { shift?: boolean; cmd?: boolean; alt?: boolean }) => {
+                // The press that left the field, where the app kept the edit.
+                if (!isEditing.current) {
+                  s.live.current(String(r.key), { shift: !!e?.shift, cmd: !!e?.cmd, alt: !!e?.alt });
+                }
+              }}
+            >
+              {field ? undefined : <Cursor role="none" $cur={r.isCursor} />}
+              {menu && !field ? when(r.isOutlined, <Outline role="none" />) : undefined}
+              {when(r.hasIcon, (
+                <IconCell role="none" $ink={v.iconInk}>
+                  {when(r.glyph, <Glyph glyph={r.glyph!} filled={r.isIconFilled} stroke={1.75} />)}
+                  {when(r.drawing, <DrawnIconPicture picture={r.drawing!} size={ICON_SIZE} windows={v.drawingWindows} testID={`${testID}-${r.key}-drawing`} />)}
+                  {when(r.drawingOnAccent, <DrawnIconPicture picture={r.drawingOnAccent!} size={ICON_SIZE} windows="active" testID={`${testID}-${r.key}-drawing-on-accent`} />)}
+                </IconCell>
+              ))}
+              {when(r.hasAvatar, (
+                <AvatarCell role="none">
+                  <Disc role="none" $ink={v.ink}><Initials $material={isOnMaterial} $ink={v.ink}>{r.avatar}</Initials></Disc>
+                </AvatarCell>
+              ))}
+              {isOnTitle ? (
+                <Texts role="none">
+                  <TextLine role="none">
+                    {field ? <LineTitleEdit role="none" style={{ h: m.line }}>{field}</LineTitleEdit> : <LineTitleText $strong={isSidebarRow} style={titleText}>{r.title}</LineTitleText>}
+                    {when(r.hasAccessory, <Accessory $material={isOnMaterial} $ink={v.ink} $onTitle>{r.accessory}</Accessory>)}
+                  </TextLine>
+                  <TextLine role="none" $fixed={isSidebarRow}>
+                    <SubtitleText $material={isOnMaterial} $ink={v.ink}>{r.subtitle}</SubtitleText>
+                    {when(r.hasBadge, <Badge role="none" $ink={v.ink}><BadgeText $ink={v.ink}>{r.badge}</BadgeText></Badge>)}
+                  </TextLine>
+                  {hasDetails ? (
+                    <TextLine role="none" $fixed>
+                      <LineSubtitle $material={isOnMaterial} $ink={v.ink}>{r.detail}</LineSubtitle>
+                    </TextLine>
+                  ) : undefined}
+                </Texts>
+              ) : (
+                <Texts role="none">
+                  {field ? <TitleEdit role="none" style={{ h: m.line }}>{field}</TitleEdit> : <TitleText style={{ ...titleText, ...lower }}>{r.title}</TitleText>}
+                  {when(r.hasSubtitle, <Subtitle $material={isOnMaterial} $ink={v.ink}>{r.subtitle}</Subtitle>)}
+                </Texts>
+              )}
+              {isOnTitle ? undefined : when(r.hasBadge, <Badge role="none" $ink={v.ink}><BadgeText $ink={v.ink}>{r.badge}</BadgeText></Badge>)}
+              {isOnTitle ? undefined : when(r.hasAccessory, <Accessory $material={isOnMaterial} $ink={v.ink} style={{ ...titleText, ...lower }}>{r.accessory}</Accessory>)}
+            </Line>
+          </Band>
+        </Outer>
+      </RowFrame>
+    );
+  };
+  const edited = editing ? records[editIndex] : undefined;
+  const editedRow = editing && edited ? {
+    key: editing.item,
+    content: drawRow(edited, { sel: edited.sel, band: edited.band, iconInk: edited.iconInk, ink: edited.ink, isDisabled: edited.sel === "off", drawingWindows: edited.drawingOnAccent ? "inactive" : "all" }, (
+      <CellField
+        key={editing.item}
+        label={editing.label}
+        text={editing.text}
+        initialSelection={editing.initialSelection}
+        error={editing.error}
+        reasonAlign="start"
+        isAway={isEditAway}
+        isPreview={!!forced.forceState?.includes("focus")}
+        metrics={m}
+        height={Math.min(rowHeight - 4, m.line + 4)}
+        testID={`${testID}-edit`}
+        onChange={editing.onChange}
+        onCommit={editing.onCommit}
+        onCancel={editing.onCancel}
+        onShow={showEdit}
+        leaveRef={leaveEdit}
+      />
+    )),
+  } : undefined;
+
   return (
     <Rows
       ref={s.wrapRef}
       // With a row selected in a look that shows the focus, no ring of the list's own, not even
       // the renderer's default (focus.ts, NO_FOCUS_RING); a cursor row off the selection keeps its.
-      $ring={s.state.selected.size > 0 && selectionShowsFocus(look) ? "quiet" : focusRing}
+      $ring={menu?.isOpen || s.first !== null || (s.state.selected.size > 0 && selectionShowsFocus(look)) ? "quiet" : focusRing}
       className={className}
       role="listbox"
       aria-label={label}
       aria-multiselectable={selectionMode === "multiple"}
+      aria-activedescendant={s.first === null ? undefined : `${testID}-${s.first}`}
       testID={testID}
       focusable
       autoFocus={shouldAutoFocus}
       forceState={forced.forceState}
-      keys={SELECTABLE_KEYS}
-      onKeyDown={s.onKey}
-      onFocus={() => s.setFocused(true)}
-      onBlur={() => s.setFocused(false)}
+      // While a title is edited its field has the keys: a letter typed there selects no row. The controls of an
+      // empty list keep theirs: the list would take their Space.
+      // Return is the window's, but while there is a row here for it to choose.
+      keys={editing ? EDITING_KEYS : hasEmptyContent ? (menu ? MENU_KEYS : undefined)
+        : [...(menu ? KEYS_WITH_MENU : SELECTABLE_KEYS), ...(s.first !== null ? ["Enter"] : [])]}
+      onKeyDown={onKey}
+      // Its own focus or that of what is in it: the field of an edit gives it back without the
+      // selection ever changing its color.
+      onFocusWithin={s.setFocused}
+      onFocus={(e) => {
+        onEditFocus();
+        s.arrive(e);
+      }}
     >
-      <Body ref={s.bodyRef} measure role="none">
-        {items.length === 0 ? (
+      <Body ref={s.bodyRef} $width={hasPaneMargin ? "pane" : "box"} measure role="none">
+        {hasEmptyContent ? (
+          <EmptyContent holder={s.wrapRef}>{emptyContent}</EmptyContent>
+        ) : items.length === 0 ? (
           <EmptyLayout role="none"><Empty $material={isOnMaterial} testID={`${testID}-empty`}>{emptyText}</Empty></EmptyLayout>
         ) : (
           <CutNames isEnabled={titleCut === "middle"} testID={testID}>
@@ -766,61 +1005,14 @@ export const List: FC<ListProps> = props => {
               initialScroll={shown !== undefined ? { row: shown } : undefined}
               $bounce={shouldBounce}
               $fade={isInSidebar}
+              $reaching={hasPaneMargin}
               style={isInSidebar ? ends : undefined}
               testID={`${testID}-list`}
-              row={(r) => (
-                <RowFrame role="none" style={{ h: rowHeight }}>
-                  <Outer role="none">
-                    <Band role="none" $band={r.band.is("even", "odd")}>
-                      <Line
-                        $plain={isPlain}
-                        $sel={r.sel.is(...SELS)}
-                        role="option"
-                        testID={`${testID}-${r.key}`}
-                        aria-label={r.name}
-                        aria-selected={r.isSelected}
-                        aria-disabled={r.sel.eq("off")}
-                        pressSelects
-                        focusable={false}
-                        onPress={(e: { shift?: boolean; cmd?: boolean; alt?: boolean }) =>
-                          s.live.current(String(r.key), { shift: !!e?.shift, cmd: !!e?.cmd, alt: !!e?.alt })}
-                      >
-                        <Cursor role="none" $cur={r.isCursor} />
-                        {when(r.hasIcon, <IconCell role="none" $ink={r.iconInk.is(...ICON_INKS)}><Glyph glyph={r.glyph} filled={r.isIconFilled} stroke={1.75} /></IconCell>)}
-                        {when(r.hasAvatar, (
-                          <AvatarCell role="none">
-                            <Disc role="none" $ink={r.ink.is(...ROW_INKS)}><Initials $material={isOnMaterial} $ink={r.ink.is(...ROW_INKS)}>{r.avatar}</Initials></Disc>
-                          </AvatarCell>
-                        ))}
-                        {isOnTitle ? (
-                          <Texts role="none">
-                            <TextLine role="none">
-                              <LineTitleText $strong={isSidebarRow} style={titleText}>{r.title}</LineTitleText>
-                              {when(r.hasAccessory, <Accessory $material={isOnMaterial} $ink={r.ink.is(...ROW_INKS)} $onTitle>{r.accessory}</Accessory>)}
-                            </TextLine>
-                            <TextLine role="none" $fixed={isSidebarRow}>
-                              <SubtitleText $material={isOnMaterial} $ink={r.ink.is(...ROW_INKS)}>{r.subtitle}</SubtitleText>
-                              {when(r.hasBadge, <Badge role="none" $ink={r.ink.is(...ROW_INKS)}><BadgeText $ink={r.ink.is(...ROW_INKS)}>{r.badge}</BadgeText></Badge>)}
-                            </TextLine>
-                            {hasDetails ? (
-                              <TextLine role="none" $fixed>
-                                <LineSubtitle $material={isOnMaterial} $ink={r.ink.is(...ROW_INKS)}>{r.detail}</LineSubtitle>
-                              </TextLine>
-                            ) : undefined}
-                          </Texts>
-                        ) : (
-                          <Texts role="none">
-                            <TitleText style={{ ...titleText, ...lower }}>{r.title}</TitleText>
-                            {when(r.hasSubtitle, <Subtitle $material={isOnMaterial} $ink={r.ink.is(...ROW_INKS)}>{r.subtitle}</Subtitle>)}
-                          </Texts>
-                        )}
-                        {isOnTitle ? undefined : when(r.hasBadge, <Badge role="none" $ink={r.ink.is(...ROW_INKS)}><BadgeText $ink={r.ink.is(...ROW_INKS)}>{r.badge}</BadgeText></Badge>)}
-                        {isOnTitle ? undefined : when(r.hasAccessory, <Accessory $material={isOnMaterial} $ink={r.ink.is(...ROW_INKS)} style={{ ...titleText, ...lower }}>{r.accessory}</Accessory>)}
-                      </Line>
-                    </Band>
-                  </Outer>
-                </RowFrame>
-              )}
+              onVisibleRange={onEditRange}
+              reactRow={editedRow}
+              row={(r) => drawRow(r as unknown as Rec, {
+                sel: r.sel.is(...SELS), band: r.band.is("even", "odd"), iconInk: r.iconInk.is(...ICON_INKS), ink: r.ink.is(...ROW_INKS), isDisabled: r.sel.eq("off"), drawingWindows: r.drawingOnAccent.not().map({ true: "all", false: "inactive" }),
+              })}
             />
           </CutNames>
         )}

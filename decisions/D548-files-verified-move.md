@@ -36,7 +36,7 @@ The source will have no Trash entry to restore. Files must verify the destinatio
 
 ## Relationship to earlier decisions
 
-This resolves Q534. [D529](D529-files-transfer-requests.md) covers how Files records and runs a transfer. Q541 concerns which gestures request a move.
+This resolves Q534. [D529](D529-files-transfer-requests.md) covers how Files records and runs a transfer. [D563](D563-files-drag-between-disks.md) settles which drops request a move between disks.
 
 ## Specification
 

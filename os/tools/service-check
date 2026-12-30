@@ -31,7 +31,11 @@ merges. So it keeps what a service may install small, and reads little.
         %t/NAME/ with SocketMode=0600 and DirectoryMode=0700; Service= and
         Unit= only its own units; SystemCallFilter= refuses @aio or io_uring's
         three calls; ProtectKernelTunables=yes only with PrivateNetwork=yes or
-        BindReadOnlyPaths=/sys. A service that the registry says runs as
+        BindReadOnlyPaths=/sys. A rouge-* service of a person's manager, read
+        with its drop-ins: with PrivateNetwork= or PrivateIPC= it has one
+        command (no other Exec...= that starts a program, no second
+        ExecStart=), and its Slice= is session.slice or one of ours, not
+        app.slice (OUR_SLICES names our slices, WITH_AN_APP the exceptions). A service that the registry says runs as
         the person has no system unit and no sysusers.d file; only a service
         that runs as the person may install a shell piece
         (usr/share/rouge/shell.d/NAME.shell, a regular file with only command,
@@ -42,7 +46,9 @@ merges. So it keeps what a service may install small, and reads little.
         settings file and the bus file of its second name (rouge-notices,
         which no .portal file lists); their content is read: a bus file starts
         only its own unit, the settings name those two backends and nobody
-        else, and no .portal file lists Notification yet. --no-xattr: for
+        else, and no .portal file lists Notification yet. rouge-environments
+        alone may install the bus file of org.freedesktop.Flatpak (BUS_NAMES),
+        read the same way. --no-xattr: for
         a local run on a file system without extended attributes (file
         capabilities are then not checked); without it, such a file system is
         a failure.
@@ -55,10 +61,26 @@ merges. So it keeps what a service may install small, and reads little.
         installed and given to `paths`: every file of units/ must have one
         place there, sysusers.conf too, X.conf is X.d/rouge-NAME.conf, and a
         program under usr/libexec/ is stood in for. A service built from a
-        pinned commit is not judged. Then the registry, and of os/files the
-        sysusers.d files and the names of the rouge-* units, as `users` reads
-        them in an image. And every `u` line of any .conf file under os/files
-        and os/services has a number.
+        pinned commit is not judged by `paths`. Each path that a line of an
+        element under os/elements/services/ installs (`install`, `ln -s`)
+        must be in BOUND and in allowed-paths; a path there that no line
+        installs is noted. Then the registry, and of
+        os/files the sysusers.d files, as `users` reads them in an image.
+        Every rouge-* unit file under os/, desktop/ and hardware/ (folders
+        named tests, target and node_modules aside), a variant's under
+        os/files/variants/ among them, is read as `users` reads an image's:
+        its name is covered and its text refuses what every unit of ours
+        refuses. One that goes into a person's manager (by allowed-paths, or
+        by the folder an element's command installs it to) is held to the two
+        rules for those, with its drop-ins. Also covered: the names of rouge-* drop-in folders, and the
+        rouge-* names that an element's commands put under a unit folder.
+        And every `u` line of any .conf file under os/files and os/services
+        has a number. NOT judged, only the image's lint sees it: a unit that
+        an element writes or changes while it builds (or a program writes,
+        such as a generator), one taken from a pinned commit where that
+        differs from the files here, and a name built from a variable. A
+        drop-in's content is read only for the two rules of a person's
+        service.
     os/tools/service-check users [ROOT]
         The registry os/files/services/users on its own: names rouge-NAME,
         none another's name with more after a dash, none a name the base
@@ -77,10 +99,13 @@ merges. So it keeps what a service may install small, and reads little.
         registered name with its number, no home folder and no login shell,
         and in no member list, and nobody by the name of a service that runs
         as the person; every rouge-* unit of the image belongs to a
-        registered or a reserved name; a kernel module's option that gives
+        registered or a reserved name, and each in a user unit folder follows
+        the two rules of a person's service, with its drop-ins; a kernel module's option that gives
         a power to a user number (its name ends in _uid) is one of
         MODULE_UIDS below, set once, with the number of the service named
-        there, and that service's unit is in the image.
+        there, and that service's unit is in the image. In an image with
+        Flatpak, org.freedesktop.Flatpak is rouge-environments' and nobody
+        else's, and Flatpak's own helper is not there.
 
 Patterns: `*` is any run of characters but `/`, `**` any run at all,
 `{name}` the service's name. Exit status 0 when everything passes, 1
@@ -132,6 +157,9 @@ BOUND = [
     "usr/lib/systemd/system/sockets.target.wants/{name}-*.socket",
     "usr/lib/systemd/system/timers.target.wants/{name}.timer",
     "usr/lib/systemd/system/timers.target.wants/{name}-*.timer",
+    # Started again when the machine area, where its state is, is opened again
+    # (T2449): a service that stops with the area.
+    "usr/lib/systemd/system/rouge-machine-area.service.wants/{name}.service",
     "usr/lib/systemd/user/{name}.service",
     "usr/lib/systemd/user/{name}.socket",
     # A template that whoever needs it starts, one instance each time (T919).
@@ -139,6 +167,7 @@ BOUND = [
     "usr/lib/systemd/user/{name}@.socket",
     "usr/lib/systemd/user/{name}-*.service",
     "usr/lib/systemd/user/{name}-*.socket",
+    "usr/lib/systemd/user/{name}-*.path",
     "usr/lib/systemd/user/default.target.wants/{name}.service",
     "usr/lib/systemd/user/default.target.wants/{name}.socket",
     "usr/lib/systemd/user/default.target.wants/{name}-*.service",
@@ -147,6 +176,7 @@ BOUND = [
     "usr/lib/systemd/user/graphical-session.target.wants/{name}.socket",
     "usr/lib/systemd/user/graphical-session.target.wants/{name}-*.service",
     "usr/lib/systemd/user/graphical-session.target.wants/{name}-*.socket",
+    "usr/lib/systemd/user/graphical-session.target.wants/{name}-*.path",
     "usr/lib/sysusers.d/{name}.conf",
     "usr/lib/rouge/area.d/{name}.conf",
     "usr/share/rouge/shell.d/{name}.shell",
@@ -164,6 +194,13 @@ PORTALS = {"rouge-portal": "rouge", "rouge-secrets": "rouge-secrets"}
 # A second bus name of a backend, that of a second program of its package: a
 # bus file and no .portal file, so that the front end does not ask it (T1832).
 SECOND_NAMES = {"rouge-portal": "rouge-notices"}
+# The one other bus name a service may take, with its reason: a bus file that
+# starts its own user unit, and nothing beside it. `flatpak run` asks
+# org.freedesktop.Flatpak for a session at every start of an app, and
+# Flatpak's own helper under that name runs a caller's command on the
+# computer. So the name is taken by a service of ours that runs none (T2355,
+# decision D457).
+BUS_NAMES = {"rouge-environments": "org.freedesktop.Flatpak"}
 # In no .portal file yet: apps' notifications reach the desktop only after
 # that program has been read and tried (T1832). Adding it is a decision, made here.
 NOT_YET = "org.freedesktop.impl.portal.Notification"
@@ -196,14 +233,43 @@ AREA_DECLARED = "usr/lib/rouge/area.d/"
 AREA_LIMIT_MAX = 4 * 1024 * 1024
 # A person's socket is theirs alone.
 USER_SOCKET = {"SocketMode": "0600", "DirectoryMode": "0700"}
-UNIT_KINDS = (".service", ".socket", ".timer")
+UNIT_KINDS = (".service", ".socket", ".timer", ".path")
+# Every kind of unit file.
+ALL_UNIT_KINDS = UNIT_KINDS + (".mount", ".automount", ".target", ".slice", ".swap", ".scope")
+# Where an element puts a unit of ours, as its commands write it: the name after a unit folder.
+ELEMENT_UNIT = re.compile(r"(?:%\{(?:unitdir|userunitdir|userunits)\}|systemd/(?:system|user))/(rouge-[A-Za-z0-9_.@-]+)")
+# What a .path unit may say of what it watches (task T482). The others, such as
+# PathExists=, start the service again for as long as they hold.
+PATH_KEYS = ("PathChanged", "Unit")
 NOT_IN_UNITS = ("Alias", "Also", "RequiredBy")
 # One more group of calls is refused in every unit of ours (task T1228):
 # `~@aio`, or, in a unit whose program needs the older calls of that group,
 # these three by name.
 URING = frozenset(("io_uring_setup", "io_uring_enter", "io_uring_register"))
 # The desktop's own units: a filter there reaches every program that the desktop starts.
-NOT_HELD = ("rouge-session@.service", "rouge-dev-apps.service")
+# rouge-person-net.service: a filter in a unit of a person's manager takes new rights from what it
+# starts, and newuidmap needs its own to give the person's containers their numbers (T2143).
+# rouge-environments-engine@.service: the same filter would reach every container of an environment (T2353).
+NOT_HELD = ("rouge-session@.service", "rouge-dev-apps.service", "rouge-person-net.service",
+            "rouge-environments-engine@.service")
+# Task T2592. A person's service manager makes a private network or IPC namespace in the user
+# namespace of the command that asks first. Another command of the same unit cannot join it: systemd
+# runs it without the network's, with only a warning, or it fails for IPC's (seen, T919, G22). Each
+# key below was tried with systemd 259: before the main program (ExecCondition=, ExecStartPre=, a
+# first ExecStart=) the MAIN program loses; ExecStartPost= races it and can take it from either;
+# ExecReload=, ExecStop= and ExecStopPost= lose their own. So such a unit has one command.
+OWN_NAMESPACE = ("PrivateNetwork", "PrivateIPC")
+MORE_COMMANDS = ("ExecCondition", "ExecStartPre", "ExecStartPost", "ExecReload", "ExecStop", "ExecStopPost")
+# A person's unit without Slice= is in app.slice: it is taken for an app, so it is paused when
+# memory runs out and offered to the person to end (spec 32, T1622).
+# Our own slices: a name that is none of them would make a new slice, with no
+# settings. rougeinstall: os/files/memory (T2605); rougenet: os/person-net.
+OUR_SLICES = ("rougeinstall.slice", "rougenet.slice")
+# Units of ours that do belong with an app, by name, each with its reason.
+WITH_AN_APP = (
+    "rouge-x11@.service",  # the X server of one app: paused and ended with it (T919, D196)
+    "rouge-environments-engine@.service",  # an environment's containers, the person's own programs (T2353)
+)
 
 
 def pattern(p, name):
@@ -452,7 +518,7 @@ class Rules:
         self.name = name
         self.as_person = as_person
         self.own = own
-        self.in_bound = matcher(BOUND + list(portal_paths(name) + second_paths(name)), name)
+        self.in_bound = matcher(BOUND + list(portal_paths(name) + second_paths(name) + bus_name_paths(name)), name)
         self.in_own = matcher(own, name)
 
     def fault(self, p, own_list):
@@ -598,6 +664,71 @@ def check_kernel_settings(p, lines, bad):
         bad.append(f"{p}: ProtectKernelTunables=yes needs PrivateNetwork=yes, or BindReadOnlyPaths=/sys beside it")
 
 
+def check_person_unit(p, lines, bad):
+    """The rules for a unit of ours that a person's service manager runs,
+    given with its drop-ins' lines after its own."""
+    name = os.path.basename(p)
+    if not (name.startswith("rouge-") and name.endswith(".service")):
+        return
+    own, commands, chosen = {}, {}, ""
+    for s, k, v in lines:
+        if s != "Service":
+            continue
+        if k in OWN_NAMESPACE:
+            own[k] = v.lower() in ("yes", "true", "on", "1")
+        elif k == "Slice":
+            chosen = v
+        elif k == "ExecStart" or k in MORE_COMMANDS:
+            # An empty value takes back the lines before it; a lone ";" parts two commands.
+            commands[k] = commands.get(k, []) + re.split(r"\s;\s", v) if v else []
+    asked = [f"{k}=" for k, on in own.items() if on]
+    if asked:
+        more = [f"{k}=" for k in MORE_COMMANDS if commands.get(k)]
+        if len(commands.get("ExecStart", ())) > 1:
+            more.append("a second ExecStart=")
+        if more:
+            bad.append(f"{p}: {' and '.join(asked)} with {', '.join(more)}: a person's manager gives only one of a "
+                       "unit's commands the namespace (os/docs/service.md, \"The per-user unit\"); give it one command")
+    if name in WITH_AN_APP:
+        return
+    stem, dot, kind = chosen.rpartition(".")
+    if not (chosen in OUR_SLICES or kind == "slice" and stem.split("-")[0] == "session"):
+        bad.append(f"{p}: Slice={chosen or ' (not set, so app.slice)'}: a service of ours in a person's manager is not "
+                   "an app; say Slice=session.slice (or name it in WITH_AN_APP, os/tools/service-check, with the reason)")
+
+
+def drop_in_folders(name):
+    """The names of the drop-in folders that systemd reads for NAME, the
+    least exact first; service.d, for every service, is left out."""
+    stem, _, kind = name.rpartition(".")
+    base, at, instance = stem.partition("@")
+    parts = base.split("-")
+    folders = ["-".join(parts[:i]) + f"-.{kind}.d" for i in range(1, len(parts))]
+    if at and instance:
+        folders.append(f"{base}@.{kind}.d")
+    return folders + [f"{name}.d"]
+
+
+def drop_in_lines(found, bad):
+    """The lines of the drop-ins FOUND ({file name: (path, name to say)}), in
+    the order systemd reads them: by file name."""
+    out = []
+    for f in sorted(found):
+        out += unit_lines(found[f][0], bad, found[f][1])
+    return out
+
+
+def installed_drop_ins(root, unit, user_folders):
+    """The drop-ins of UNIT under ROOT; of two files of one name, the one in
+    the later of USER_FOLDERS wins."""
+    found = {}
+    for folder in drop_in_folders(unit):
+        for d in user_folders:
+            for path in glob.glob(os.path.join(root, d, folder, "*.conf")):
+                found[os.path.basename(path)] = (path, os.path.relpath(path, root))
+    return found
+
+
 def check_refused(p, lines, bad):
     check_run_folder(p, lines, bad)
     check_kernel_settings(p, lines, bad)
@@ -616,8 +747,9 @@ def own_unit(value, name):
     return bool(dot) and "." + kind in UNIT_KINDS and (stem == name or stem.startswith(name + "-"))
 
 
-def check_unit(p, full, name, bad):
-    """A service's own unit, by its lines."""
+def check_unit(p, full, name, bad, top):
+    """A service's own unit, by its lines. TOP holds the checkout, whose
+    drop-ins count with the unit."""
     where = next((w for w in WANTED_BY if p.startswith(w)), None)
     lines = unit_lines(full, bad, p)
     users = [v for s, k, v in lines if s == "Service" and k == "User"]
@@ -625,6 +757,9 @@ def check_unit(p, full, name, bad):
     if where == "usr/lib/systemd/system/" and p.endswith(".service") and users != [name]:
         bad.append(f"{p}: User= must be {name} (it is {users or 'not set'}): a system service runs as its own user")
     is_user = where == "usr/lib/systemd/user/"
+    if is_user:
+        drop_ins = installed_drop_ins(top, os.path.basename(p), (where.rstrip("/"),))
+        check_person_unit(p, lines + drop_in_lines(drop_ins, bad), bad)
     home = f"%t/{name}/" if is_user else f"/run/{name}/"
     if is_user and p.endswith(".socket"):
         for key, want in USER_SOCKET.items():
@@ -644,6 +779,8 @@ def check_unit(p, full, name, bad):
         elif k in ("Service", "Unit") and s in ("Socket", "Timer", "Path"):
             if not own_unit(v, name):
                 bad.append(f"{p}: {k}={v} names a unit that is not the service's own")
+        elif s == "Path" and k not in PATH_KEYS:
+            bad.append(f"{p}: {k}= is not allowed in [Path], only {' and '.join(f'{key}=' for key in PATH_KEYS)}")
 
 
 def key_file(top, p, section, bad):
@@ -707,6 +844,11 @@ def second_paths(name):
     return (bus_file(SECOND_NAMES[name]),) if name in SECOND_NAMES else ()
 
 
+def bus_name_paths(name):
+    """The bus file of the service's one name in BUS_NAMES."""
+    return (f"usr/share/dbus-1/services/{BUS_NAMES[name]}.service",) if name in BUS_NAMES else ()
+
+
 def check_bus(name, top, path, files, bad):
     """A bus file starts one of the service's own user units, and nothing else."""
     bus = key_file(top, path, "D-BUS Service", bad)
@@ -762,6 +904,44 @@ def check_portal(name, top, files, bad):
             only_keys(PORTAL_CONF, conf, ("default",), bad)
             if conf.get("default", PORTAL_DEFAULT) != PORTAL_DEFAULT:
                 bad.append(f"{PORTAL_CONF}: default={conf['default']}; it must be {PORTAL_DEFAULT}")
+
+
+def check_bus_names(root, bad):
+    """In an image with Flatpak, each name of BUS_NAMES is the service's: its
+    bus file starts its unit, no other bus file or user unit claims the name,
+    and nothing of Flatpak's own helper is there."""
+    if not os.path.lexists(os.path.join(root, "usr/bin/flatpak")):
+        return
+    for name, bus_name in BUS_NAMES.items():
+        unit = f"usr/lib/systemd/user/{name}.service"
+        ours = f"usr/share/dbus-1/services/{bus_name}.service"
+        if not os.path.isfile(os.path.join(root, unit)):
+            bad.append(f"{unit}: is not in an image with Flatpak; `flatpak run` asks {bus_name} at every start")
+        bus = key_file(root, ours, "D-BUS Service", bad)
+        if bus is not None and (bus.get("SystemdService") != f"{name}.service" or bus.get("Exec") != "/bin/false"):
+            bad.append(f"{ours}: must start {name}.service and nothing else")
+        for folder in ("usr/share/dbus-1/services", "usr/local/share/dbus-1/services", "etc/dbus-1/services"):
+            for path in sorted(glob.glob(os.path.join(root, folder, "*"))):
+                rel = os.path.relpath(path, root)
+                if rel != ours and re.search(rf"^\s*Name\s*=\s*{re.escape(bus_name)}\s*$", text_of(path), re.M):
+                    bad.append(f"{rel}: claims {bus_name}, which {name} answers")
+        for folder in ("usr/lib/systemd/user", "usr/local/lib/systemd/user", "etc/systemd/user"):
+            for path in sorted(glob.glob(os.path.join(root, folder, "**", "*"), recursive=True)):
+                rel = os.path.relpath(path, root)
+                if rel != unit and os.path.isfile(path) \
+                        and re.search(rf"^\s*BusName\s*=\s*{re.escape(bus_name)}\s*$", text_of(path), re.M):
+                    bad.append(f"{rel}: BusName={bus_name}, which {name} answers")
+    for rel in ("usr/libexec/flatpak-session-helper", "usr/lib/systemd/user/flatpak-session-helper.service"):
+        if os.path.lexists(os.path.join(root, rel)):
+            bad.append(f"{rel}: Flatpak's own helper runs a caller's command on the computer (T2355, D457)")
+
+
+def text_of(path):
+    """A file's text; nothing for what is no regular file."""
+    if not os.path.isfile(path):
+        return ""
+    with open(path, encoding="utf-8", errors="replace") as f:
+        return f.read()
 
 
 def check_portal_folder(root, bad):
@@ -846,7 +1026,7 @@ def check_shell_piece(p, full, name, files, bad):
         bad.append(f"{p}: shows must be yes or no, not {got['shows']!r}")
 
 
-def check_entry(p, full, files, rules, own_list, users, opts, notes, bad):
+def check_entry(p, full, files, rules, own_list, users, opts, notes, bad, top):
     try:
         check_mode(p, full, opts, notes, bad)
     except OSError as e:
@@ -889,7 +1069,7 @@ def check_entry(p, full, files, rules, own_list, users, opts, notes, bad):
     else:
         where = next((w for w in WANTED_BY if p.startswith(w)), None)
         if where and p.endswith(UNIT_KINDS) and "/" not in p[len(where):]:
-            check_unit(p, full, rules.name, bad)
+            check_unit(p, full, rules.name, bad, top)
 
 
 def area_limit(full, p, name, bad):
@@ -983,11 +1163,14 @@ def cmd_paths(name, top, element, opts):
         entries = walk(top, bad)
     files = [p for p, full in entries if not os.path.isdir(full) or os.path.islink(full)]
     for p, full in entries:
-        check_entry(p, full, files, rules, own_list, users, opts, notes, bad)
+        check_entry(p, full, files, rules, own_list, users, opts, notes, bad, top)
     if users.get(name, (0,))[0] is not None:
         check_area(name, top, files, bad)
     if name in PORTALS:
         check_portal(name, top, files, bad)
+    for path in bus_name_paths(name):
+        if path in files:
+            check_bus(name, top, path, files, bad)
     if not files and os.path.isdir(top):
         bad.append(f"{top}: the checkout is empty; {element} installs nothing")
     print(f"service-check paths {name} ({element}): {len(files)} files")
@@ -1106,6 +1289,60 @@ def check_module_uids(root, users, bad):
             bad.append(f"{where}: {option} gives a power to {owner}, whose unit is not in the image")
 
 
+def check_covered(where, file_name, names, bad):
+    """A rouge-* name under a unit folder is a registered service's or a
+    reserved one's, or starts with one and a dash."""
+    stem = file_name.split(".", 1)[0].split("@", 1)[0]
+    if not any(stem == n or stem.startswith(n + "-") for n in names):
+        bad.append(f"{where}: a unit of the base that the reserved list does not cover "
+                   "(add its name to os/files/services/users)")
+
+
+def check_base_unit(where, path, names, bad):
+    """One rouge-* unit, of an image or of the repository: its name, and by
+    its text what every unit of ours refuses."""
+    check_covered(where, os.path.basename(path), names, bad)
+    # A link is another file's unit, or a masked one.
+    if os.path.isfile(path) and not os.path.islink(path):
+        check_refused(where, unit_lines(path, bad, where), bad)
+
+
+# The desktop's socket that still keeps systemd's own limit on starts.
+KEEPS_TRIGGER_LIMIT = {"rouge-portal-notices.socket"}
+
+
+def check_socket_starts(units, bad):
+    """A service of ours whose start fails costs next to nothing and is not
+    stopped for good (os/docs/service.md, "A start that fails"). UNITS is
+    {name: (where, path)} of the rouge-* sockets and services."""
+    for name, (where, path) in sorted(units.items()):
+        if not name.endswith(".socket") or name in KEEPS_TRIGGER_LIMIT:
+            continue
+        sock = {k: v for s, k, v in unit_lines(path, bad, where) if s == "Socket"}
+        # One start by design (rouge-x11@.socket).
+        if sock.get("TriggerLimitIntervalSec") == "infinity" and sock.get("TriggerLimitBurst") == "1":
+            continue
+        if sock.get("TriggerLimitIntervalSec") != "0":
+            bad.append(f"{where}: TriggerLimitIntervalSec=0 is missing: systemd's own limit stops the socket until the next start")
+        if sock.get("Accept", "no") not in ("no", "false", "0", "off"):
+            continue
+        if sock.get("FlushPending") not in ("yes", "true", "1", "on"):
+            bad.append(f"{where}: FlushPending=yes is missing: a waiting caller starts a service that cannot start over and over")
+        other = sock.get("Service") or name.removesuffix(".socket") + ".service"
+        if other not in units:
+            continue
+        where, path = units[other]
+        service = {k: v for s, k, v in unit_lines(path, bad, where) if s == "Service"}
+        if service.get("Restart", "no") == "no":
+            continue
+        longest = number(service.get("RestartMaxDelaySec", ""))
+        # systemd does not forget how often it started a unit again, so a long
+        # longest wait would be met after any few crashes since the start.
+        if service.get("RestartSteps", "0") in ("", "0") or longest is None or longest > 10:
+            bad.append(f"{where}: RestartSteps= and RestartMaxDelaySec= of at most 10 (seconds) are needed: the tries "
+                       "of a program that fails grow apart, and no caller waits long")
+
+
 def check_base_units(root, users, reserved, bad):
     """Every rouge-* unit in the image is a registered service's or a
     reserved name's, so the reserved list cannot fall behind; and each one
@@ -1113,13 +1350,17 @@ def check_base_units(root, users, reserved, bad):
     names = list(users) + reserved
     for d in ("usr/lib/systemd/system", "usr/lib/systemd/user", "etc/systemd/system", "etc/systemd/user"):
         for path in sorted(glob.glob(os.path.join(root, d, "rouge-*"))):
-            stem = os.path.basename(path).split(".", 1)[0].split("@", 1)[0]
-            if not any(stem == n or stem.startswith(n + "-") for n in names):
-                bad.append(f"{d}/{os.path.basename(path)}: a unit of the base that the reserved list does not cover "
-                           "(add its name to os/files/services/users)")
-            # A link is another file's unit, or a masked one.
+            check_base_unit(f"{d}/{os.path.basename(path)}", path, names, bad)
+        check_socket_starts({os.path.basename(path): (f"{d}/{os.path.basename(path)}", path)
+                             for path in glob.glob(os.path.join(root, d, "rouge-*"))
+                             if os.path.isfile(path) and not os.path.islink(path)}, bad)
+    folders = ("usr/lib/systemd/user", "etc/systemd/user")
+    for d in folders:
+        for path in sorted(glob.glob(os.path.join(root, d, "rouge-*.service"))):
             if os.path.isfile(path) and not os.path.islink(path):
-                check_refused(f"{d}/{os.path.basename(path)}", unit_lines(path, bad, path), bad)
+                where = f"{d}/{os.path.basename(path)}"
+                drop_ins = installed_drop_ins(root, os.path.basename(path), folders)
+                check_person_unit(where, unit_lines(path, bad, where) + drop_in_lines(drop_ins, bad), bad)
 
 
 def check_sysusers_folder(root, users, bad):
@@ -1144,6 +1385,7 @@ def cmd_users(root):
         check_base_units(root, users, reserved, bad)
         check_module_uids(root, users, bad)
         check_portal_folder(root, bad)
+        check_bus_names(root, bad)
     return report(bad)
 
 
@@ -1243,24 +1485,19 @@ def check_service_source(name, element, top, notes, bad):
     print(f"  {name}: {len(sources)} files of os/services/{d}/ read")
 
 
-def check_base_sources(users, reserved, top, bad):
-    """os/files: the sysusers.d files and the names of the rouge-* units."""
+def check_base_sources(users, top, bad):
+    """os/files: the sysusers.d files."""
     sources = {}
     for root, dirs, files in os.walk(os.path.join(REPO, "os", "files")):
         dirs.sort()
         for f in sorted(files):
-            source = os.path.join(root, f)
             if os.path.basename(root) in ("sysusers", "sysusers.d") and f.endswith(".conf"):
+                source = os.path.join(root, f)
                 rel = f"usr/lib/sysusers.d/{f}"
-            elif f.startswith("rouge-") and f.endswith(UNIT_KINDS + (".path", ".mount", ".target", ".slice")):
-                rel = f"usr/lib/systemd/system/{f}"
-            else:
-                continue
-            stage(top, rel, source)
-            sources[rel] = os.path.relpath(source, REPO)
+                stage(top, rel, source)
+                sources[rel] = os.path.relpath(source, REPO)
     said = []
     check_sysusers_folder(top, users, said)
-    check_base_units(top, users, reserved, said)
     bad += [as_in_repository(m, top, sources) for m in said]
 
 
@@ -1287,19 +1524,206 @@ def check_numbered(bad):
                                    "has no number; every user of ours has a fixed one")
 
 
-def check_unit_sources(bad):
+# A folder of the person's units, as an element's commands write it.
+USER_FOLDER = r"(?:%\{userunitdir\}|%\{userunits\}|systemd/user(?![\w.-]))"
+ROUGE_SERVICE = re.compile(r"(rouge-[A-Za-z0-9_.@-]*?\.service)(?![A-Za-z0-9_-])")
+
+
+def person_units(bad):
+    """{unit: {file name: (path, name to say)}}: every rouge-* service that a
+    person's service manager runs, with the drop-ins we install for it. Which
+    those are is read from where they are installed: each service's
+    allowed-paths, and each element's commands that name one beside a folder
+    of the person's units. A drop-in's file is the one of its name in
+    os/files/services/NAME/ or os/services/NAME/."""
+    units, drop_ins = {}, []
+    for path in sorted(glob.glob(os.path.join(REPO, "os", "files", "services", "*", "allowed-paths"))):
+        service = os.path.basename(os.path.dirname(path))
+        for line in read_own(path, bad):
+            if not line.startswith("usr/lib/systemd/user/"):
+                continue
+            rest = line[len("usr/lib/systemd/user/"):].split("/")
+            if len(rest) == 1 and ROUGE_SERVICE.fullmatch(rest[0]):
+                units.setdefault(rest[0], {})
+            elif len(rest) == 2 and rest[0].endswith(".service.d"):
+                drop_ins.append((service, rest[0][:-len(".d")], rest[1], line))
+    for root, dirs, files in os.walk(ELEMENTS):
+        for f in files:
+            if not f.endswith(".bst"):
+                continue
+            text = text_of(os.path.join(root, f)).replace("\\\n", " ")
+            text = "\n".join(l for l in text.split("\n") if not l.lstrip().startswith("#"))
+            # A shell variable that holds such a folder stands for it.
+            held = re.findall(rf"^\s*(\w+)=[^\n]*{USER_FOLDER}", text, re.M)
+            folder_of = "|".join([USER_FOLDER] + [rf"\$\{{?{v}\b" for v in held])
+            for line in text.split("\n"):
+                if re.search(folder_of, line):
+                    for unit in ROUGE_SERVICE.findall(line):
+                        units.setdefault(unit, {})
+    for service, unit, name, line in drop_ins:
+        sources = [os.path.join("os", t, service, name) for t in ("files/services", "services")]
+        source = next((s for s in sources if os.path.isfile(os.path.join(REPO, s))), None)
+        if source is None:
+            bad.append(f"os/files/services/{service}/allowed-paths: {line}: no {name} in {' or '.join(map(os.path.dirname, sources))}, "
+                       "so the unit cannot be judged with it")
+        elif unit in units:
+            units[unit][name] = (os.path.join(REPO, source), source)
+    return units
+
+
+def check_unit_sources(names, bad):
     """Every unit file of the repository's, wherever its element takes it
-    from: those the two checks above read by name say it again, once."""
+    from. A rouge-* one is read as the image's lint reads it (its name and
+    check_refused); the name of a rouge-* drop-in folder is judged too, and,
+    as in the image, not what is in it. Any other .service is held to the
+    lines about the run folder and the kernel's settings."""
+    persons = person_units(bad)
+    units = {}
     for top in ("os", "desktop", "hardware"):
         for root, dirs, files in os.walk(os.path.join(REPO, top)):
             dirs[:] = sorted(d for d in dirs if d not in ("target", "node_modules", "tests"))
+            for d in dirs:
+                if d.startswith("rouge-") and d.endswith(".d") and d[:-2].endswith(ALL_UNIT_KINDS):
+                    check_covered(os.path.relpath(os.path.join(root, d), REPO), d, names, bad)
             for f in sorted(files):
                 path = os.path.join(root, f)
-                if f.endswith(".service") and not os.path.islink(path):
-                    rel = os.path.relpath(path, REPO)
+                rel = os.path.relpath(path, REPO)
+                if not f.endswith(ALL_UNIT_KINDS):
+                    continue
+                if f.startswith("rouge-"):
+                    check_base_unit(rel, path, names, bad)
+                    if f in persons and not os.path.islink(path):
+                        check_person_unit(rel, unit_lines(path, bad, rel) + drop_in_lines(persons[f], bad), bad)
+                    if not os.path.islink(path):
+                        units[f] = (rel, path)
+                elif f.endswith(".service") and not os.path.islink(path):
                     lines = unit_lines(path, bad, rel)
                     check_run_folder(rel, lines, bad)
                     check_kernel_settings(rel, lines, bad)
+    check_socket_starts(units, bad)
+
+
+def check_element_units(names, bad):
+    """The rouge-* names that an element's commands put under a unit folder:
+    a unit that it installs under another name or writes itself has no file
+    of that name here, and only its name can be judged."""
+    for root, dirs, files in os.walk(ELEMENTS):
+        dirs.sort()
+        for f in sorted(files):
+            if not f.endswith(".bst"):
+                continue
+            path = os.path.join(root, f)
+            with open(path, encoding="utf-8", errors="replace") as text:
+                for n, line in enumerate(text, 1):
+                    if line.lstrip().startswith("#"):
+                        continue
+                    for m in ELEMENT_UNIT.finditer(line):
+                        unit = m.group(1).rstrip(".")
+                        if unit.removesuffix(".d").endswith(ALL_UNIT_KINDS):
+                            check_covered(f"{os.path.relpath(path, REPO)}:{n}: {unit}", unit, names, bad)
+
+
+# The install commands, read before anything is built: what `paths` says of a
+# built checkout 40 minutes into a run, said at once of what a line names.
+DIRS = {"prefix": "/usr", "indep-libdir": "/usr/lib", "libexecdir": "/usr/libexec", "datadir": "/usr/share",
+        "sysconfdir": "/etc"}
+
+
+def installs(text):
+    """([(line number, path, is a folder)], [(line number, the known start of
+    each path)] of the lines not read) of an element's install commands."""
+    block = re.search(r"^variables:\n((?:[ #].*\n|\n)*)", text, re.M)
+    pairs = re.findall(r"^ +([\w-]+): *(.*?) *$", block.group(1) if block else "", re.M)
+    names = {**DIRS, **{k: v.strip("'\"") for k, v in pairs}}
+
+    def expand(s):
+        for _ in range(5):
+            s = re.sub(r"%\{([\w-]+)\}", lambda m: names.get(m[1], m[0]), s)
+        return s
+
+    found, unread, depth, held = [], [], None, ""
+    for n, raw in enumerate(text.split("\n"), 1):
+        line = raw.strip()
+        indent = len(raw) - len(raw.lstrip())
+        if depth is None or not line or line.startswith("#"):
+            if line == "install-commands:":
+                depth = indent
+            continue
+        if indent < depth or (indent == depth and not line.startswith("- ")):
+            depth = None
+            continue
+        line = held + line.removeprefix("- ")
+        held = line[:-1] if line.endswith("\\") else ""
+        if held or "%{install-root}" not in line:
+            continue
+        try:
+            words = shlex.split(line)
+        except ValueError:
+            words = []
+        into, folders, rest, args = None, False, [], iter(words[1:])
+        for w in args:
+            if w == "-t":
+                into = next(args, "")
+            elif w == "-m":
+                next(args, "")
+            elif w == "-d":
+                folders = True
+            elif not w.startswith("-"):
+                rest.append(w)
+        targets = []
+        if words[:1] == ["install"] or words[:1] == ["ln"] and "-s" in words[1]:
+            if folders:
+                targets = rest
+            elif into:
+                targets = [into.rstrip("/") + "/" + os.path.basename(s) for s in rest]
+            elif len(rest) == 2:
+                src, dest = rest
+                targets = [dest + os.path.basename(src) if dest.endswith("/") else dest]
+        targets = [expand(x) for x in targets]
+        if targets and all(x.startswith("%{install-root}") and not re.search(r"[$*?;&|<>]|%\{", x[15:])
+                           for x in targets):
+            found += [(n, os.path.normpath(x[15:].lstrip("/")), folders) for x in targets]
+        else:
+            starts = re.findall(r"%\{install-root\}([^\s\"']*)", expand(line))
+            unread.append((n, [re.split(r"[$*?]|%\{", s)[0].lstrip("/") for s in starts]))
+    return found, unread
+
+
+def check_install_lines(users, notes, bad):
+    """Every path that a line of a service's elements installs is in BOUND and
+    in the service's allowed-paths."""
+    skipped = []
+    for d in sorted(glob.glob(os.path.join(ELEMENTS, "services", "*", ""))):
+        name = "rouge-" + os.path.basename(os.path.dirname(d))
+        if name not in users:
+            continue
+        found, starts = [], []
+        for path in sorted(glob.glob(os.path.join(d, "**", "*.bst"), recursive=True)):
+            rel = os.path.relpath(path, REPO)
+            got, unread = installs(text_of(path))
+            found += [(f"{rel}:{n}", p, is_folder) for n, p, is_folder in got]
+            skipped += [f"{rel}:{n}" for n, _ in unread]
+            starts += [s for _, some in unread for s in some if s]
+        if not found:
+            continue
+        own_list = f"os/files/services/{folder(name)}/allowed-paths"
+        own = read_own(os.path.join(REPO, own_list), bad)
+        rules = Rules(name, own, users[name][0] is None)
+        for where, p, is_folder in found:
+            if not is_folder:
+                why = rules.fault(p, own_list)
+                if why:
+                    bad.append(f"{where}: {why}")
+            elif not (rules.in_own(p + "/x") or any(line.startswith(p + "/") for line in own)):
+                bad.append(f"{where}: {p}: a folder that no path in {own_list} is in")
+        for line in own:
+            match = pattern(line, name).match
+            if not any(not is_folder and match(p) for _, p, is_folder in found) \
+                    and not line.startswith(tuple(starts)):
+                notes.say(f"{own_list}: {line}: no element installs it")
+    if skipped:
+        notes.say(f"{len(skipped)} install lines not read (a loop, a glob, a variable of the shell), "
+                  f"left to the built image: {', '.join(skipped)}")
 
 
 def cmd_sources():
@@ -1311,8 +1735,10 @@ def cmd_sources():
             name = "rouge-" + os.path.basename(os.path.dirname(path))
             if name in users:
                 check_service_source(name, users[name][1], os.path.join(tmp, name), notes, bad)
-        check_base_sources(users, reserved, os.path.join(tmp, "base"), bad)
-        check_unit_sources(bad)
+        check_install_lines(users, notes, bad)
+        check_base_sources(users, os.path.join(tmp, "base"), bad)
+        check_unit_sources(list(users) + reserved, bad)
+        check_element_units(list(users) + reserved, bad)
     check_numbered(bad)
     # Each `paths` reads the registry again, and says its faults again.
     return report(list(dict.fromkeys(bad)))

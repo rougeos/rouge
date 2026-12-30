@@ -30,10 +30,11 @@ pub const RATIO_UNKNOWN: f64 = 2.0;
 /// to be trusted for what comes next (pages of zeros compress without end).
 pub const RATIO_MOST: f64 = 3.0;
 /// What goes out now can compress far worse than what went out before, and
-/// the average hides it. So the price of the moment is taken too: the share
-/// of what was swapped out that zram could not compress at all (the kernel
-/// counts both, and pages that leave zram move neither), once this much went
-/// out...
+/// the average hides it. So the price of the moment is taken too, once this
+/// much was swapped out: what zram's memory grew by for it, and at least the
+/// share that zram could not compress at all. Both are held against what was
+/// swapped out, which only counts up: pages read back or freed meanwhile can
+/// lower the price, never raise it...
 pub const PRICE_FROM: u64 = 64 * MIB;
 /// ...since no longer ago than this.
 const PRICE_WINDOW: Duration = Duration::from_secs(10);
@@ -87,22 +88,25 @@ pub struct Reading {
 /// costs now, from 0 to 1.
 #[derive(Default, Clone)]
 pub struct Price {
-    /// `Reading::swapped` at earlier looks.
-    seen: VecDeque<(Duration, u64, u64)>,
+    /// `Reading::swapped` and zram's memory at earlier looks.
+    seen: VecDeque<(Duration, u64, u64, u64)>,
 }
 
 impl Price {
     /// Takes the counters at `at`; 0 while too little has gone out lately to
     /// say.
-    pub fn take(&mut self, at: Duration, swapped: Option<(u64, u64)>) -> f64 {
-        let Some((out, huge)) = swapped else { return 0.0 };
+    pub fn take(&mut self, at: Duration, swapped: Option<(u64, u64)>, zram: Option<(u64, u64)>) -> f64 {
+        let (Some((out, huge)), Some((_, used))) = (swapped, zram) else { return 0.0 };
         while self.seen.front().is_some_and(|s| at.saturating_sub(s.0) > PRICE_WINDOW) {
             self.seen.pop_front();
         }
         // Against the latest look that saw enough less gone out.
         let price = self.seen.iter().rev().find(|s| out.saturating_sub(s.1) >= PRICE_FROM);
-        let price = price.map_or(0.0, |s| (huge.saturating_sub(s.2) as f64 / (out - s.1) as f64).min(1.0));
-        self.seen.push_back((at, out, huge));
+        let price = price.map_or(0.0, |s| {
+            let cost = huge.saturating_sub(s.2).max(used.saturating_sub(s.3));
+            (cost as f64 / (out - s.1) as f64).min(1.0)
+        });
+        self.seen.push_back((at, out, huge, used));
         price
     }
 }
@@ -187,6 +191,8 @@ pub enum Event {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Over {
     Room,
+    /// No desktop is left that could be asked.
+    Unasked,
     /// The last paused unit left by itself.
     Empty,
     WentOn,
@@ -245,7 +251,7 @@ impl Judge {
             self.next = at + if self.listens(at) { next } else { next.min(self.deaf_until - at) };
             return None;
         };
-        let room = room(r, self.price.take(at, r.swapped));
+        let room = room(r, self.price.take(at, r.swapped, r.zram));
         let next = interval(room);
         self.next = at + if self.listens(at) { next } else { next.min(DEAF_LOOK) };
         let stall = r.full_us.map(|total| self.stall.share(at, total));

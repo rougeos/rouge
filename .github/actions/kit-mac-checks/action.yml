@@ -424,6 +424,32 @@ runs:
         if [ "$code" = 2 ]; then code=0; fi
         { echo; echo "edit-menu.mac: $(( $(date +%s) - t ))s, exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL|UNJUDGED) ' || true; } >> "$GITHUB_STEP_SUMMARY"
           exit "$code"
+    - name: A drag selects from one text into the next, and Command-C copies it (select-across.mac, T2575)
+      # With the native module and the workspace above; its presses and keys are posted through the
+      # system. UNJUDGED (2): no press reached the window.
+      if: ${{ !cancelled() }}
+      shell: bash
+      run: |
+        echo "::group::A drag selects from one text into the next, and Command-C copies it (select-across.mac, T2575)"
+        trap 'echo ::endgroup::' EXIT
+        t=$(date +%s); code=0; log="$KIT_CI_LOGS/select-across-mac.log"
+        (cd kit/packages/components/test/app && node ../../../cli/node/cli.mjs build --entry selectAcross.tsx --css app.css --out dist/selectAcross.mjs) >"$log" 2>&1 || code=$?
+        if [ "$code" != 0 ]; then
+          out="FAIL select-across.mac: its app does not build (exit $code): $(tail -3 "$log" | tr '\n' ' ' | cut -c1-600)"
+        else
+          # Two minutes at most (perl's alarm, as above).
+          out=$(KIT_ADDON="$PWD/kit/target/addon/kit_node_host.node" \
+            perl -e 'alarm shift; exec @ARGV or die "exec: $!"' 120 python3 kit/packages/components/test/select_across_mac.py 2>>"$log") || code=$?
+          if [ -z "$out" ]; then
+            [ "$code" != 0 ] || code=1
+            out="FAIL select-across.mac: the check printed nothing (exit $code): $(tail -3 "$log" | tr '\n' ' ' | cut -c1-600)"
+          fi
+        fi
+        printf '%s\n' "$out"
+        { printf '%s\n' "$out" | grep -E '^UNJUDGED ' || true; } | while IFS= read -r l; do echo "::warning title=select-across.mac UNJUDGED::${l:0:900}"; done
+        if [ "$code" = 2 ]; then code=0; fi
+        { echo; echo "select-across.mac: $(( $(date +%s) - t ))s, exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL|UNJUDGED) ' || true; } >> "$GITHUB_STEP_SUMMARY"
+        exit "$code"
     - name: The press that brings a window forward (os.mac.activating-press, T2210)
       # The Linux part's own script and app (test/first_click.py, test/app/firstClick.tsx), with the
       # native module and the workspace above; its presses and keys are posted through the system, so
@@ -607,6 +633,25 @@ runs:
         fi
         printf '%s\n' "$out"
         { echo; echo "os.mac.script-fonts: $(( $(date +%s) - t ))s, exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL) ' || true; } >> "$GITHUB_STEP_SUMMARY"
+        exit "$code"
+    - name: Balanced and pretty lines (wrap-style, T1602)
+      # The app of kit/packages/components/test/app/wrapStyle.tsx draws each text off screen beside the
+      # lines it must take; the check builds it and compares the pixels. No input is posted.
+      if: ${{ !cancelled() }}
+      shell: bash
+      run: |
+        echo "::group::"'Balanced and pretty lines (wrap-style, T1602)'
+        trap 'echo ::endgroup::' EXIT
+        t=$(date +%s); code=0; log="$KIT_CI_LOGS/wrap-style-mac.log"
+        # Two minutes at most (perl's alarm, as above).
+        out=$(KIT_ADDON="$PWD/kit/target/addon/kit_node_host.node" \
+          perl -e 'alarm shift; exec @ARGV or die "exec: $!"' 120 python3 kit/packages/components/test/wrap_style.py 2>"$log") || code=$?
+        if ! printf '%s\n' "$out" | grep -qE '^(PASS|FAIL) ' || { [ "$code" != 0 ] && ! printf '%s\n' "$out" | grep -q '^FAIL '; }; then
+          [ "$code" != 0 ] || code=1
+          out="$out"$'\n'"FAIL wrap-style: the check stopped (exit $code): $(tail -3 "$log" | tr '\n' ' ' | cut -c1-600)"
+        fi
+        printf '%s\n' "$out"
+        { echo; echo "wrap-style: $(( $(date +%s) - t ))s, exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL) ' || true; } >> "$GITHUB_STEP_SUMMARY"
         exit "$code"
     - name: The web engine's line on a Mac, with a stand-in for the engine (macos.web, T2054)
       # The tests of crates/web: its ports, and the start, the end and the pages of a program that

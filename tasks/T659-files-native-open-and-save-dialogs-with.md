@@ -5,11 +5,12 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-28T11:25Z
-blocked: Waiting for review of access iteration 8, Kit’s T2324 fix for taller Quick Look footers and an installed caller trial. Sandboxed callers still need T1701 and T935.
+updated: 2026-12-30T03:23Z
+blocked: Waiting for the owner’s review of iteration 9 and an installed caller trial with a tall Quick Look footer. Sandboxed callers also need T1701 and T935. The production listener stays off.
 waiting: the owner
 parent: T651
-preview: canvas kit/t659-save-layout: Open with Access; Open with Read Only; Open a Read-Only Selection; Save in Downloads; Simple Save; Attach a Picture; Save with Quick Look; Save in Nested Folders; Save a Long Name; Save in a Byte Folder; Save in a Literal Folder; Save in Mixed Scripts; Save a Picture
+preview: canvas kit/t659-save-layout: Desktop notifications; Open with Access; Open with Read Only; Open a Read-Only Selection; Save in Downloads; Simple Save; Attach a Picture; Save with Quick Look; Save in Nested Folders; Save a Long Name; Save in a Byte Folder; Save in a Literal Folder; Save in Mixed Scripts; Save a Picture
+priority: high
 ---
 
 ## Goal
@@ -67,6 +68,14 @@ A person should be able to attach a picture in another app, try several pictures
   - In Open a Read-Only Selection, one file is read-only, so the whole selection is. Select 01 Dawn.svg alone to get the choice back.
   - Kit also proposes two desktop messages if something fails. “Firefox wanted to save a file, but Files is not responding. Try again.” and “Firefox did not get the file you chose. Try again.”
   - Do the access choice and these two messages read clearly?
+- 2026-12-30T03:15Z owner: Why do we need to deal with this readonly not readonly thing all of a sudden? Where is this coming from?
+  - Also, where are these desktop messages? Can I see them?
+- 2026-12-30T03:18Z agent, state: I made that look like a new step in every Open dialog. It came from T935 on December 26, about picking a folder for another app. You suggested starting with what the app requested and letting the person change it. Kit applied that to files too.
+  - For example, if a photo editor needs your permission to change the original, Read Only lets it open the photo without saving over it. Read and Save lets it edit that photo in place. You can just press Open to accept the default. There’s no choice in Save, for a viewer, or if the app can already write there.
+  - I only quoted the two messages in the last preview. They were missing from the examples. They’re desktop notifications for when Files can’t open the dialog or the app doesn’t receive the file. I’ll show both in context here.
+- 2026-12-30T03:22Z agent, iteration 9: Do the two messages make clear what went wrong? Please close the preview and use Open Preview again. The first tab, Desktop notifications, shows two separate examples under the clock. I’ve held them on screen for comparison.
+  - On the left, Firefox asked to save a file and the Save dialog never opened. On the right, you chose a file and pressed Open, but Firefox didn’t get it. Firefox can treat both errors like Cancel, so the desktop explains what happened. Cancel itself shows neither message.
+  - The next three tabs simulate the case where an app needs permission to change the original. Open uses the setting shown. Read and Save lets the app edit the original. Read Only lets it view the file. The ordinary Attach and Save examples are unchanged.
 
 ## Done when
 
@@ -398,3 +407,30 @@ A person should be able to attach a picture in another app, try several pictures
 - 2026-12-28T11:25Z Compared Kit 54 run 52261210386 with the Save merge run 52263335227 using the job lists. All 48 job names and outcomes matched, with 38 passes and ten skips in each. Both ran at the requested main commits.
   - Kit’s later fix for the taller footer (T2324) passed branch run 52268379625 at c57a4932d. Kit reports 48 checks for panel placement, including the wrapped notice. The run excluded x86_64 and did not check the installed Save dialog.
   - The fix is still outside main. Check the real caller after it lands. Access iteration 8 stays on kit/t659-save-layout at 474a3ccb8. The Files entry point still leaves the production dialog listener off.
+- 2026-12-28T12:50Z Kit’s taller footer fix T2324 is on main at ba357ca5f. The Quick Look component and dialog test match the checked branch at c57a4932d. Files puts the panel inside Body beside the file list, above the Save controls.
+  - The installed caller still needs a trial with a wrapped notice. Access iteration 8 stays separate and the production listener stays off.
+- 2026-12-28T12:50Z blocked: Waiting for review of access iteration 8 and an installed caller trial with a taller footer on the image after 18. Sandboxed callers also need T1701 and T935. The production listener stays off.
+- 2026-12-28T17:50Z Verified that Kit 63 looks for bundled apps in the image first, as the base does (T2404). The image test in T515 checks the app’s name and permission list. The Save dialog asks whether the app can write to a specific folder.
+  - Asked OS and Kit to try that same folder query on the test app in the next image run before deciding whether T2410 needs a repair. The result is pending.
+- 2026-12-28T17:51Z OS agreed to include the Save dialog’s exact folder query in the T515 image trial, from the test account without selecting an installation. The result for T2410 is expected around 20:30 UTC.
+- 2026-12-28T21:11Z T2410 reported that the installed sample returned hidden for Home and a subfolder on x86_64 in 52366986088. A writable folder, arm64 and the dialog itself remain untested.
+  - Kit accepted the T2468 request to distinguish a refused NTFS name, a full volume and an unknown space reading on the held folder. Neither PinResult nor the Save status on main has those cases yet. Check both Save layouts with T2031. A failed check must keep the draft and return no choice.
+  - Leave access iteration 8 separate and the production listener off.
+- 2026-12-28T22:08Z The T2468 Save replies now have messages in both layouts on kit/t2031-save-refusals at 1e7616ad3b for build 67. Both Linux trials passed the new checks. T2031 tracks the pictures and the remaining tests on a disposable NTFS volume.
+  - A retry asks again before replacing. A missing space reading refuses the save. The changes exclude access iteration 8, and the production listener remains off.
+- 2026-12-28T22:19Z The Files tree in Kit build 67 at 69585ac61c matches the reviewed Save branch. In the full window the name explanation moves above the field and both lines fit. Installed verification and the access review remain open.
+- 2026-12-29T00:07Z Desktop 67 landed the name and disk space refusals at 6010eb28d5. The whole Files tree matches the reviewed Save branch. T2031 covers the installed trial with disposable media. Access iteration 8 stays separate and the production listener remains off.
+- 2026-12-30T00:54Z priority: high
+- 2026-12-30T03:18Z The owner, December 29, 2026, on iteration 8
+  - “Why do we need to deal with this readonly not readonly thing all of a sudden? Where is this coming from?”
+  - “Also, where are these desktop messages? Can I see them?”
+- 2026-12-30T03:18Z unblocked: The owner asked where the access choice comes from and to see the two desktop notices.
+- 2026-12-30T03:19Z started: Checked the original answer in T935 and the limits in D239. Preparing both desktop notices in the focused preview.
+- 2026-12-30T03:22Z preview: canvas kit/t659-save-layout: Desktop notifications; Open with Access; Open with Read Only; Open a Read-Only Selection; Save in Downloads; Simple Save; Attach a Picture; Save with Quick Look; Save in Nested Folders; Save a Long Name; Save in a Byte Folder; Save in a Literal Folder; Save in Mixed Scripts; Save a Picture
+- 2026-12-30T03:22Z The owner’s December 26 answer in T935 concerns access to a folder picked for another app. D239 extends the choice to individual files when the desktop can enforce it. Neither this reply nor the new preview changes the decision.
+  - Kit found that Firefox and several other apps treat dialog errors like Cancel. The owner asked for a reason on the desktop in T935. The two sentences in iteration 8 were Kit’s proposals. I had quoted them without showing them.
+- 2026-12-30T03:22Z Added Desktop notifications as the first tab in local preview 3c43d2d58c. The two examples use the approved desktop prototype from T203 with the proposed T935 messages. I added short headings and held both examples open so they can be compared.
+  - I checked the renderings and the layout trees at 1× and 2×. Both 360 pt banners sit 8 pt below the menu bar and 8 pt from the right edge. Both messages fit in two lines in light and dark.
+  - All 14 examples rendered. The 26 pictures of the earlier dialogs match iteration 8 byte for byte. Focused type checking passed. Preview tabs use the current canvas with a local link to the earlier Tasks location in 29f21eaf7e.
+  - Simulated only. No app received a file or a permission. No live notification, workflow or installed change.
+- 2026-12-30T03:23Z blocked: Waiting for the owner’s review of iteration 9 and an installed caller trial with a tall Quick Look footer. Sandboxed callers also need T1701 and T935. The production listener stays off.

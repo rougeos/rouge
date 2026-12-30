@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: GPL-3.0-only
 """
 rouge-hil: Automated Hardware-in-the-Loop (HIL) Regression Suite for Rouge Apple Silicon.
 
@@ -2031,6 +2031,10 @@ def _probe_speaker_dsp_tuning(env: ProbeEnv) -> ProbeOutcome:
                 parsed = None
             if isinstance(parsed, dict):
                 dsp_block = parsed.get("dsp")
+                if not isinstance(dsp_block, dict):
+                    limiter_block = parsed.get("limiter")
+                    if isinstance(limiter_block, dict):
+                        dsp_block = limiter_block.get("dsp")
                 if isinstance(dsp_block, dict) and any(
                     dsp_block.get(k) for k in ("excursion_hp_hz", "eq", "envelope")
                 ):

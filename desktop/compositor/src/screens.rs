@@ -82,6 +82,15 @@ pub struct ScreenState {
     /// When the last pass that drew nothing ran (a flood of commits
     /// without damage gets one pass a refresh interval).
     pub last_empty_pass: Option<Instant>,
+    /// A surface shown here has committed a new picture with damage since the last pass began.
+    pub is_damaged: bool,
+    /// The pass under way, or the last one, began with such a commit.
+    pub was_damaged: bool,
+    /// The last pass that drew nothing had one all the same: its damage came to nothing here,
+    /// and the next such commit waits as any other.
+    pub was_empty_for_damage: bool,
+    /// A pass is put off after one that drew nothing.
+    pub empty_timer: bool,
     /// When the last pass began: what clients are told of a frame's time
     /// where the hardware does not say.
     pub pass_began: Time<Monotonic>,
@@ -144,6 +153,10 @@ impl ScreenState {
             render_queued: false,
             render_failures: 0,
             last_empty_pass: None,
+            is_damaged: false,
+            was_damaged: false,
+            was_empty_for_damage: false,
+            empty_timer: false,
             pass_began: now,
             overdue_timer: None,
             pace: crate::pace::Pace::new(),
@@ -253,10 +266,7 @@ impl Comp {
             return self.main_screen();
         }
         if let Some(loc) = self.space.element_location(window) {
-            let at = Rectangle::new(loc, crate::shape::geometry(window).size);
-            let shown = |s: &ScreenId| self.output_rect(*s).intersection(at).map_or(0, |r| i64::from(r.size.w) * i64::from(r.size.h));
-            // (`rev`: of two that show as much, the first one.)
-            return self.screens.ids().collect::<Vec<_>>().into_iter().rev().max_by_key(shown).unwrap_or(ScreenId::FIRST);
+            return self.screen_of(Rectangle::new(loc, crate::shape::geometry(window).size));
         }
         if let Some(parent) = crate::dialogs::parent_of(window) {
             return self.window_screen(&parent);
@@ -264,6 +274,13 @@ impl Comp {
         let client = window.toplevel().and_then(|t| t.wl_surface().client());
         let of_app = self.windows().rev().find(|w| w.toplevel().and_then(|t| t.wl_surface().client()) == client);
         of_app.map_or_else(|| self.main_screen(), |w| self.window_screen(w))
+    }
+
+    /// The screen that shows most of `at`.
+    pub fn screen_of(&self, at: Rectangle<i32, Logical>) -> ScreenId {
+        let shown = |s: &ScreenId| self.output_rect(*s).intersection(at).map_or(0, |r| i64::from(r.size.w) * i64::from(r.size.h));
+        // (`rev`: of two that show as much, the first one.)
+        self.screens.ids().collect::<Vec<_>>().into_iter().rev().max_by_key(shown).unwrap_or(ScreenId::FIRST)
     }
 
     /// The screen any surface is on: a window's, a layer surface's, a popup's of either.
@@ -397,7 +414,7 @@ impl Comp {
         reach = reach.merge(around);
         let is_shadowed = crate::mode::mode_of(window) == crate::mode::Mode::Normal
             && (framed.is_some()
-                || self.shape_radius(window).unwrap_or_else(|| window.user_data().get::<RefCell<WinData>>().and_then(|d| d.borrow().radius).unwrap_or(0)) > 0);
+                || self.shape_radius(window).unwrap_or_else(|| window.user_data().get::<RefCell<WinData>>().and_then(|d| d.borrow().radius).or_else(|| self.own_frame_radius(window)).unwrap_or(0)) > 0);
         if is_shadowed || self.grips_show {
             let by = crate::frames::SHADOW_REACH_MAX as i32;
             reach = reach.merge(Rectangle::new(

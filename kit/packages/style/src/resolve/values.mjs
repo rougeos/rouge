@@ -12,6 +12,7 @@ const PROPERTY_DEFAULTS = {
 };
 
 /** Substitute var(--x, fallback), innermost first, from `vars` then @property defaults. */
+const CHOSEN = "--chosen-";
 export function substitute(v, vars, depth = 0) {
   if (depth > 20 || !v.includes("var(")) return v;
   const i = v.lastIndexOf("var(");
@@ -24,6 +25,8 @@ export function substitute(v, vars, depth = 0) {
   const comma = topLevelIndex(inner, ",");
   const name = (comma < 0 ? inner : inner.slice(0, comma)).trim();
   const fallback = comma < 0 ? undefined : inner.slice(comma + 1).trim();
+  // The accent a person chose, which only the core knows: the name stays beside our own color.
+  if (name.startsWith(CHOSEN) && fallback) return substitute(`${v.slice(0, i)}chosen(${name.slice(CHOSEN.length)}, ${fallback})${v.slice(j + 1)}`, vars, depth + 1);
   // A theme variable (a non-inline @theme writes var(--color-x)) comes from the theme.
   const val = vars[name] ?? (vars.__theme && !name.startsWith("--tw-") ? vars.__theme(name) : null) ?? fallback ?? PROPERTY_DEFAULTS[name] ?? "";
   return substitute(v.slice(0, i) + val + v.slice(j + 1), vars, depth + 1);
@@ -160,7 +163,8 @@ function alphaOf(s) {
 }
 const NAMED = { white: [1, 1, 1, 1], black: [0, 0, 0, 1], transparent: [0, 0, 0, 0] };
 
-/** Returns [r,g,b,a] (sRGB 0..1), {l, d} for light-dark(), "current", or null. */
+/** Returns [r,g,b,a] (sRGB 0..1), {l, d} for light-dark(), "current", or null. A pair that follows
+ *  the accent a person chose has `a`, the token whose place it takes (design/accent.md). */
 export function parseColorRaw(v) {
   v = v.trim().toLowerCase();
   if (v === "currentcolor") return "current";
@@ -180,6 +184,12 @@ export function parseColorRaw(v) {
     const [l, d] = splitTop(body).map(parseColorRaw);
     return l && d && typeof l !== "string" && typeof d !== "string" && Array.isArray(l) && Array.isArray(d) ? { l, d } : null;
   }
+  if (name === "chosen") {
+    const [token, own] = splitTop(body);
+    const c = parseColorRaw(own);
+    if (!c || typeof c === "string") return null;
+    return Array.isArray(c) ? { l: c, d: c, a: token } : { ...c, a: token };
+  }
   if (name === "color-mix") {
     // color-mix(in oklab, C p%, transparent): Tailwind's opacity modifier.
     const parts = splitTop(body);
@@ -190,7 +200,7 @@ export function parseColorRaw(v) {
     const other = parseColorRaw(parts[2]);
     if (!c || typeof c === "string" || !other || typeof other === "string") return null;
     const scale = (x) => [x[0], x[1], x[2], x[3] * pct];
-    if (Array.isArray(other) && other[3] === 0) return c.l ? { l: scale(c.l), d: scale(c.d) } : scale(c);
+    if (Array.isArray(other) && other[3] === 0) return c.l ? { ...c, l: scale(c.l), d: scale(c.d) } : scale(c);
     return null;
   }
   const [main, alpha] = body.split("/");
@@ -209,7 +219,7 @@ export function parseColor(v) {
   const c = parseColorRaw(v);
   if (!c || c === "current") return c;
   if (Array.isArray(c)) return toHex(c);
-  return { l: toHex(c.l), d: toHex(c.d) };
+  return { ...c, l: toHex(c.l), d: toHex(c.d) };
 }
 
 // --- motion

@@ -1,0 +1,42 @@
+#!/bin/sh
+# What systemd-fsck@.service runs here (50-rouge-fsck-limit.conf): systemd's own
+# check, which repairs what it finds, of every partition but the one that is
+# mounted at /efi. That one stays another system's (Windows, task T1619), and
+# nothing of ours repairs it: it is used read-only, and shared-efi looks before
+# it opens it.
+#
+#   check-partition DEVICE
+#
+# It is told by the mount unit that a generator of systemd's made for /efi, which
+# is there before anything is checked: systemd itself is not asked, as it may
+# not answer in time. Both partitions have their names from that generator, so
+# another name is another partition, also where a link is not there yet. A
+# computer with one start-up partition has it at /boot and no such unit: all is
+# as systemd has it. A unit that names nothing leaves open whose the partition
+# is, and so does a name that cannot be followed: then nothing is repaired in
+# this start.
+#
+# An end without a check is a success: the unit is then active, as after a
+# check. An ExecCondition= would leave it inactive: the one start that its limit
+# allows would be used up, and its ExecStopPost= would tell of a check that did
+# not succeed.
+# The ROUGE_TEST_ variables are for its test (os/tests/rouge-update-unit.py).
+set -u
+for made in generator.early generator generator.late; do
+    unit=${ROUGE_TEST_UNITS:-/run/systemd}/$made/efi.mount
+    [ -e "$unit" ] || continue
+    theirs=$(sed -n 's/^What=//p' "$unit")
+    if [ -z "$theirs" ]; then
+        echo "<4>$1 is not checked in this start: $unit does not say what is mounted at /efi"
+        exit 0
+    fi
+    if ! theirs=$(readlink -f "$theirs") || ! this=$(readlink -f "$1"); then
+        echo "<4>$1 is not checked in this start: it cannot be told whether it is what is mounted at /efi"
+        exit 0
+    fi
+    if [ "$theirs" = "$this" ]; then
+        echo "$1 is another system's start-up partition: it is not checked, and never repaired, by this system"
+        exit 0
+    fi
+done
+exec "${ROUGE_TEST_FSCK:-/usr/lib/systemd/systemd-fsck}" "$1"

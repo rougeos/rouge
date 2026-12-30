@@ -6,9 +6,11 @@
 # manager's longest (ALONE below) have a job each, side by side with a job
 # for all the others.
 #
-# The kernel, btrfs-progs and libcryptsetup are the runner's, not the
+# The kernel, btrfs-progs, libcryptsetup and OpenSSL are the runner's, not the
 # image's: the booted machines of accounts.yml test the service on ours. A
-# runner without dm-crypt or btrfs fails the job; nothing is skipped.
+# runner without dm-crypt or btrfs fails the job; nothing is skipped. The
+# runner is Ubuntu 26.04 for its OpenSSL (3.5): the service seals with HPKE
+# (os/accounts/src/seal.rs), which OpenSSL has from 3.2 on, and 24.04 has 3.0.
 #
 # Started by a push that changes the service. The job is root on a machine
 # that is thrown away: read-only permission, no secret, no cache.
@@ -19,7 +21,7 @@ on:
   # Work branches (base/<name>) run it too, when they change the service.
   push:
     branches: [main, 'base/**']
-    paths: [os/accounts/**, os/metadata-room/**, os/peer/**, .github/workflows/accounts-root.yml]
+    paths: [os/accounts/**, os/metadata-room/**, os/disk-views/**, os/peer/**, .github/workflows/accounts-root.yml]
 
 permissions:
   contents: read
@@ -58,7 +60,7 @@ jobs:
   space:
     needs: parts
     name: as root, ${{ matrix.part }} (x86_64)
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     # More than twice the longest part, 14 min with its setup.
     timeout-minutes: 36
     strategy:
@@ -81,9 +83,10 @@ jobs:
         grep -qw btrfs /proc/filesystems || missing+=(btrfs)
         sudo dmsetup targets | grep -q '^crypt ' || missing+=(dm-crypt)
         [ -e /dev/loop-control ] || missing+=(loop)
-        uname -r; btrfs --version | head -1; dpkg-query -W libcryptsetup12; rustc --version; nproc; df -h /var/tmp
+        python3 -c 'import ctypes; ctypes.CDLL("libcrypto.so.3").OSSL_HPKE_CTX_new' || missing+=("HPKE in OpenSSL")
+        uname -r; btrfs --version | head -1; dpkg-query -W libcryptsetup12; openssl version; rustc --version; nproc; df -h /var/tmp
         if [ ${#missing[@]} -gt 0 ]; then
-          echo "::error::the runner's kernel $(uname -r) lacks: ${missing[*]}"; exit 1
+          echo "::error::the runner (kernel $(uname -r)) lacks: ${missing[*]}"; exit 1
         fi
     - name: Build the test program
       id: build
@@ -155,3 +158,20 @@ jobs:
         cargo test --locked --test root --no-run
         t=$(cargo test --locked --test root --no-run --message-format=json | jq -r 'select(.executable != null and .profile.test) | .executable' | head -1)
         sudo env TMPDIR=/var/tmp "$t" --ignored --test-threads=1
+    - name: rouge-disk-views on real file systems
+      if: matrix.part == 'others'
+      working-directory: os/disk-views
+      run: |
+        "$GITHUB_WORKSPACE/os/tools/ci-apt-install" dosfstools exfatprogs ntfs-3g
+        load() { missing=(); for m in vfat exfat ntfs3 ext4 btrfs; do sudo modprobe "$m" 2>/dev/null || true; grep -qw "$m" /proc/filesystems || missing+=("$m"); done; }
+        load
+        if [ ${#missing[@]} -gt 0 ]; then
+          "$GITHUB_WORKSPACE/os/tools/ci-apt-install" "linux-modules-extra-$(uname -r)"; load
+        fi
+        [ ${#missing[@]} -eq 0 ] || { echo "::error::the runner's kernel $(uname -r) lacks: ${missing[*]}"; exit 1; }
+        cargo test --locked --no-run
+        t=$(cargo test --locked --no-run --message-format=json | jq -r 'select(.executable != null and .profile.test) | .executable' | head -1)
+        sudo unshare -m --propagation private env TMPDIR=/var/tmp "$t" --ignored --test-threads=1
+        # The program itself, and how long it waits (about 16 s). It answers this unit alone.
+        cargo build --locked
+        sudo systemd-run --wait --pipe --collect --unit=rouge-disks.service python3 -I "$PWD/tests/limit.py" "$PWD/target/debug/rouge-disk-views"

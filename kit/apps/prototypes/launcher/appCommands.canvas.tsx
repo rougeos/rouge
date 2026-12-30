@@ -1,6 +1,6 @@
 // Two ways to an app's commands without its menus, put to the owner (T741): the launcher finds them
 // beside the apps, and a panel of its own lists every shortcut. The panels are the launcher's own
-// (kit/apps/shell-launcher), over the desktop prototype. The commands are those of the Files window
+// (desktop/apps/shell-launcher), over the desktop prototype. The commands are those of the Files window
 // behind, so a command that is picked runs there, and the menu bar shows where it is.
 //
 // The way from a real app to the launcher is not built: here the list is read from the window's
@@ -14,10 +14,10 @@ import {
 import { Button, Column, Row } from "@rouge-kit/components";
 import { addKeyListener, fake, Fakes } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { LauncherPanel } from "../../shell-launcher/src/launcherPanel.tsx";
-import { ShortcutsPanel } from "../../shell-launcher/src/shortcutsPanel.tsx";
-import { useAppCommands, type AppCommand, type AppCommandsController } from "../../shell-launcher/src/useAppCommands.ts";
-import { useLauncherApps, type LauncherApp } from "../../shell-launcher/src/useLauncherApps.ts";
+import { LauncherPanel } from "../../../../desktop/apps/shell-launcher/src/launcherPanel.tsx";
+import { ShortcutsPanel } from "../../../../desktop/apps/shell-launcher/src/shortcutsPanel.tsx";
+import { useAppCommands, type AppCommand, type AppCommandsController } from "../../../../desktop/apps/shell-launcher/src/useAppCommands.ts";
+import { useLauncherApps, type LauncherApp } from "../../../../desktop/apps/shell-launcher/src/useLauncherApps.ts";
 import { Desktop } from "../desktop/desktop.tsx";
 import {
   AsColumns, AsGallery, AsIcons, BringAllToFront, FILES_KEYMAP, FILES_MENUS, FilesHelp, NewWindow, ShowPathBar, ShowStatusBar,
@@ -55,7 +55,7 @@ const APPS = [
 ];
 
 const DESKTOP_COMMANDS: readonly AppCommand[] = [["Launcher", "Mod+Space"], ["Shortcuts", "Mod+?"], ["Emoji & Symbols", "Mod+Ctrl+Space"]]
-  .map(([name, shortcut]) => ({ id: `desktop.${name}`, name: name!, place: [], shortcut, isChecked: undefined, isDisabled: false }));
+  .map(([name, shortcut]) => ({ id: `desktop.${name}`, name: name!, place: [], shortcut, isChecked: undefined, isDisabled: false, menu: undefined }));
 
 const SHORTCUTS_KEY = parseStroke("Mod+?");
 // Command-Space is the Mac's own and never reaches the canvas: Control-Space stands for it here.
@@ -74,7 +74,7 @@ function rowsOf(items: readonly ResolvedMenuItem[], place: readonly string[]): A
     if (item.kind === "separator") {
       return [];
     }
-    return [{ id: item.value, name: String(item.title), place, shortcut: item.shortcut, isChecked: item.isChecked, isDisabled: !item.isEnabled }];
+    return [{ id: item.value, name: String(item.title), place, shortcut: item.shortcut, isChecked: item.isChecked, isDisabled: !item.isEnabled, menu: undefined }];
   });
 }
 
@@ -185,8 +185,7 @@ const AppCommands: FC = () => {
 
   const fakes = useMemo(() => {
     const commands: AppCommandsController = {
-      app: FILES_APP,
-      commands: answer,
+      front: { app: FILES_APP, commands: answer },
       desktopCommands: DESKTOP_COMMANDS,
       run: command => {
         if (command.id === "desktop.Launcher") {

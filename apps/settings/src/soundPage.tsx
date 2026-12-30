@@ -2,7 +2,7 @@ import type { FC } from "react";
 import { Column, Section, SectionRow, Slider, Switch } from "@rouge-kit/components";
 import { t } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
-import { isolated } from "@rouge-kit/system";
+import { soundDeviceName } from "@rouge-kit/system";
 import { AreaTile } from "./areaTile.tsx";
 import { useSoundOutput, type Output } from "./useSoundOutput.ts";
 
@@ -43,7 +43,7 @@ export const SoundPage: FC<SoundPageProps> = props => {
     <Section title={t`Output`} note={note} testID="settings-output">
       {device ? (
         <>
-          <SectionRow label={t`Play Through`} detail={device.name ? isolated(device.name) : t`Device name unknown`}
+          <SectionRow label={t`Play Through`} detail={soundDeviceName(device) ?? t`Device name unknown`}
             picture={picture} isDetailClamped testID="settings-sound-device" />
           <SectionRow label={t`Volume`} isLabelOfControl={volume !== undefined}
             value={percent !== undefined ? t`${percent}%` : t`Unknown`} testID="settings-sound-volume-row">

@@ -67,8 +67,8 @@ that is over, or has already brought a window forward, counts as none here.
 
 ## What a good token does
 
-- **For a window that is open:** it is raised and gets the keyboard. A minimized one is shown again (once
-  minimizing exists). If a dialog holds it (T664), the dialog comes forward.
+- **For a window that is open:** it is raised and gets the keyboard. A minimized one comes
+  back (T2390), unless the press is from before it was minimized. If a dialog holds it (T664), the dialog comes forward.
 - **For a window not yet shown:** the consent stays with the window. When the window first appears, rules 2
   to 5 are judged again. If they hold it takes the keyboard, and otherwise it opens as an unasked one.
 - **While a menu or a move holds the input:** it waits for that to end, and is then judged again.
@@ -135,6 +135,7 @@ owner's design round, with the dock (T780).
 | An open window of the client that has the keyboard, which asks to come forward with a token that opens nothing (T820) | yes: raised, with the keyboard, or its dialog when one holds it. It uses no press. Not while an app opens, a menu or a held button has the input, or for a dialog of another app's window: marked then, and nothing is kept for later |
 | The first window of a program that the person's last press started, with no token | yes |
 | The first window of an app in a sandbox that the shell's token named, with no token ("An app that shows no token") | yes, and it uses the press |
+| The first window of an app in a sandbox whose first start's question the person just answered with a yes, with no token ("A yes to the question of a start") | yes, and it uses the press |
 | A new window of the app that press went to, the press still good and not typing (a control in a window behind, or in the bar) | yes, and it uses the press |
 | A new window of a client whose window went with the keyboard, nothing pressed since, within 10 s of the last that went (a splash screen, then the app's window) | yes: one, however many went. One that opens while a menu or a held button has the input opens as any does then, on top without the keyboard, and another may still follow |
 | A dialog of a client that does not have the keyboard | no. It opens above its parent, with the mark |
@@ -147,8 +148,8 @@ owner's design round, with the dock (T780).
 | Any, while the screen is locked | never |
 
 **Typing** is two or more plain keys in the parent within the last second. A modifier does not count, and a
-shortcut sets the count to zero. The compositor keeps the count, the time and whether the last key was a Tab,
-never which other. This was agreed with the file dialogs' design (`kit/docs/proposals/file-dialogs.md`, section 7).
+shortcut sets the count to zero. The compositor keeps the count, the time and whether only spaces came after a Tab,
+never which other key it was. This was agreed with the file dialogs' design (`kit/docs/proposals/file-dialogs.md`, section 7).
 
 Return sets the count to zero too, because it asks for something, as a shortcut does. Otherwise a command typed
 in a palette and sent with Return would open its dialog without the keyboard. The cost, accepted: in running
@@ -191,6 +192,17 @@ The names are compared whole. The launcher names a desktop entry, and a Flatpak 
 named after it (`<app id>.<more>`): an app started from one of those gets nothing by its name. A prefix would hand one
 app the launch of another.
 
+## A service that asks about a press (T625)
+
+The portal service opens a web link for a sandboxed app only right after the person's press in it. It asks by a
+small protocol of ours, `rouge_press_v1` (`press_asked.rs`), with the app's id, and is answered with a token or not.
+It is offered to the portal service's unit alone (`rouge-portal.service` in `session.slice`).
+
+The press is judged as for a token, but by the app and not by a serial: the last press went to a client of that app
+in Flatpak's sandbox (engine `org.flatpak`, the sandbox's own id; no unit's name counts here), is no plain key (as under "Typing" below: a letter or a space in a text opens nothing, one alone neither), is at most 10 s old, has not brought a window forward, was not asked about before, and the app has a window. A locked
+screen has forgotten it. The token stands for that press, so it brings the browser's window forward, on whichever
+desktop that window is.
+
 ## The values
 
 All three are to be tuned, and are in one place in the code.
@@ -198,7 +210,7 @@ All three are to be tuned, and are in one place in the code.
 | Value | Proposed | Why |
 | --- | --- | --- |
 | How long a press counts | 10 s | See below |
-| Typing | 2 plain keys in 1 s; Return, Escape, and a Space right after a Tab, are none | Agreed with T625; the Space, T664; Escape, T1070 |
+| Typing | 2 plain keys in 1 s; Return, Escape, and a Space right after a Tab, with each further Space, are none | Agreed with T625; the Space, T664; Escape, T1070 |
 | Tokens kept for each app | 16; those that open nothing are dropped first, and of them those made for no press, then the oldest | An app cannot fill the memory, or push out another's. Counted for a process with all its connections, or an app in a sandbox with all its processes and sandboxes, as its share of connections is (`clients.rs`) |
 | Tokens kept in all | 1,024, never more; then one that opens nothing is not kept, and a good one takes the place of one that opens nothing, or of the oldest good one | The same, for many processes at once. All the good ones are of the last press, but not of one app: each program started for it counts for itself |
 
@@ -225,10 +237,11 @@ Whoever got the press.
 
 ### What our own side does
 
-- **The renderer has one call added by a patch of ours** (`kit/patches/rune`), for a press or key in an ordinary
-  window. The rest it had **(R)**: it names the last press or release of an ordinary window, and the last
-  press or key of a layer surface. It has a call that gives a layer surface a token for a program it starts, and
-  one that activates a window with a token handed to it. At its first window it reads `XDG_ACTIVATION_TOKEN` and
+- **The renderer has one call added by a patch of ours** (`kit/patches/rune`), which asks for a token with the last
+  press, key or release that the app was sent, whichever of its surfaces had it: a window, a layer surface, a menu
+  out of either. A piece of the shell asks with it too (T2200): the renderer's own call for a layer surface **(R)**
+  names the last press on that surface alone, so an app started from a bar's menu stayed behind. The rest it had: a
+  call that activates a window with a token handed to it. At its first window it reads `XDG_ACTIVATION_TOKEN` and
   removes it from the environment, as the protocol asks, so that what it starts does not inherit it.
 - **The framework hands on the token a launch brings** (`show` in `launches.rs`), with the window it brings
   forward or opens within 10 s. The token of the start itself is one of these: it is taken out of the process's
@@ -437,6 +450,11 @@ What is typed meanwhile is dropped. It has gone nowhere, so it does not end the 
 counts, gives the keyboard back. A window that nobody asked for takes it only if nobody had it. Holding those
 keys for the new window is the second landing ([type-ahead.md](proposals/type-ahead.md)).
 
+A press may also open nothing: a row of an app's own menu at its icon in the bar (T2301). The shell asks for that
+token with `can-open-nothing` in the place of an app's id, which no app can have. No wait begins, so what is typed
+next goes to the window in front, and ends the token as any typing does. The token is as good as another. The word
+counts from the shell alone; from anybody else no token begins a wait.
+
 ## The app that a token names (T662)
 
 A token that opens something may name the app it is for, with the protocol's `set_app_id`. The shell's piece that shows
@@ -452,6 +470,19 @@ the apps is then told that this one is opening, until a window of its shows, for
   the app is found, so `startApp`, `openFile`, `openFileWith`, `openFiles` and `openSettings` all name it. A surface
   of the shell asks at the press, and names it where the caller says which app: not `openFile` or `openFiles`, which
   know the app only after the file was looked at.
+
+## A yes to the question of a start
+
+A start that nobody pressed for (a command, another program) has no token, and opens behind. But the question that
+holds it up is answered with a press, and that press is for this app (T2572). So once the yes is saved:
+
+- The start's token is good again, for a window of that app alone, if it has one that is remembered.
+- The app is named for the press, as by the shell's token: the first window of a client from a sandbox with that app
+  id takes it. So a start with no token comes forward too.
+
+Both go by the rules of every press: it opens one window, while it is still the last one, and at most 10 s after it.
+A question that is closed, or a no, gives nothing, and nor does a start with no question. A yes about one thing that
+a running app wants now opens nothing.
 
 ## The checks
 

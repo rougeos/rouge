@@ -101,7 +101,7 @@ Alive  () -> (a(su) requests)
 | `several` | `b` | open | whether more than one may be chosen; no when left out | |
 | `filters` | `a(sa(us))` | open, save | as the portal has them: a name, then patterns (0) and MIME types (1) | 256 filters, 2,048 entries in all, 255 bytes an entry; each filter's name cleaned, and cut at 256 bytes |
 | `filter` | `u` | open, save | which filter to begin with: its place in `filters`, counted from 0 | |
-| `name` | `s` | save | the suggested name. The portal has it as text only | one name, 255 bytes, or left out |
+| `name` | `s` | save | the suggested name. The portal has it as text only | one name, 255 bytes, on one line and without what turns the direction of writing, or left out |
 | `file` | `ay` | save | the file that is being saved again | 4,095 bytes, or left out |
 | `names` | `aay` | saveSeveral | the names the app wants to save | 1 to 1,000, each one name of at most 255 bytes, none twice |
 
@@ -181,6 +181,7 @@ The asking app is told the same for all that end it. The log says which one it w
 
 - **What has changed is never part of a choice.** `pinChoice` gives a choice only when nothing changed. Otherwise it says what did, and gives none. To go on with what is there now, Files asks for its identity again and calls once more. So a changed item cannot slip through because nobody looked at the list. *(A change to T625's types.)*
 - **A new name that is there by now** counts as changed.
+- **A save looks at what the disk would do with it** (T2468). A new name that FAT, exFAT or NTFS must not be given is refused (`nameRefused`). A file to be saved over on NTFS needs room beside it, its own size and 8 MiB (`noRoom`, or `roomUnknown` where the disk does not say): with none left, the driver can lose the old file. No choice is held after any of them. It is no promise: another program can take the room afterwards.
 - **`pinChoice` has the look's times** (below), counted in the same steps: 5 seconds in which it got no further, and 30 in all. One try at a time for one mount, and the next waits its turn: two dialogs confirmed at the same moment on one disk are no fault. Past them the dialog says that the folder does not answer, and stays. Until then it shows that it is at work, and can be canceled.
 - **One choice for a request at a time.** `pinChoice` belongs to its request. A second attempt closes the folder of the first at once, though the dialog stays open, and a result that comes late never takes the place of a newer one. Files can also give a choice back without a new one.
 - **Where nothing proves which file it is** (FAT, exFAT, network folders, FUSE), the choice goes on: "cannot tell" is not "changed" (decided, the kit coordinator). Stopping would refuse every file on a USB stick.
@@ -216,10 +217,14 @@ If one of these fails, the whole request ends with an error. An answer is never 
 **Which folders an app can be given** (decided: that Home as a whole is not, the owner; the rest, the kit coordinator). An app gets a folder with all that is in it. So the service has a list of what may be given, and refuses all else:
 
 - **A folder inside Home,** at any depth. Home is what the person sees under that name: `user` in the account's folder (D25). Not Home as a whole, and not a hidden folder directly in it, nor anything in that one.
-- **A mounted disk, or a folder on it:** in `/run/media/<account>/` and in `/var/mnt/`.
+- **A folder on an external disk,** in `/run/media/<account>/<volume>/`, a btrfs subvolume on it too. Never the disk as a whole (D456).
+- **A disk or a network share in `/var/mnt/`, or a folder on it,** whole ones too: D456 speaks of external disks alone.
 - **So never:** `/` and every folder above Home, the settings and keys (`config`) and the apps' own folders (`apps`) beside it, and the system's.
 - **Home is known by its device and inode, not by its path:** the service compares each folder above the chosen one with it, and the chosen one too. So another way to Home does not give it as a whole, nor what is hidden in it. What cannot be told is refused.
+- **A disk's top is known by the mount, not only by its path:** the folder is the root of a mount (`statx`), and what it shows is also what is mounted in `/run/media` (the kernel's list of mounts). So a second view of it, or a bind mount in Home or elsewhere, is refused too. A folder on it that is mounted somewhere by itself is still a folder on it. Both this and the path's own rule have to agree before a folder is given.
+- **Files at the top of a disk are opened and saved as ever.** The rule is about a folder that an app asks for, not about the folder that a chosen file is in.
 - **The whole request ends with an error** when one of several folders is refused. It should not come to that: Files goes by the same list, and says in the dialog that this folder cannot be given, in place of a dead button (decided, the kit coordinator).
+- **Still to do for the top of a disk:** `pinChoice` answers `notAllowed` there, as the look does. The words in the dialog for that, that a folder on the disk has to be chosen, are the Apps team's, in Files.
 - **A mounted disk that dies between the confirmation and the look** counts as the disk it is mounted in, for as long as it is dead: with one mounted inside Home, choices in Home then fail too. Accepted: `pinChoice` has just had an answer from it.
 
 **The front end** then gives the app access, by folder and name (read). That is what lets an editor save by putting a new file in the old one's place.
@@ -277,12 +282,12 @@ The service keeps one record for each request, in one place, changed by one task
 
 - **The bus calls `Choose` and `Alive` carry no time limit,** and that is said in the code: bus libraries commonly end a call after 25 seconds by themselves. What ends a request is this table alone.
 - **`Alive` is asked every 5 seconds,** one question at a time, and only while a request waits.
-- **Before the 30 or the 10 seconds of the table end a request, it is asked once more** and has 2 seconds to answer: a dialog shown in the last moment counts (found by Apps). That question goes out also while another one is open, for the answer to an older one says how it was then. So Files can have 17 of them at most, and an answer to one counts for those before it.
+- **Before the 30 or the 10 seconds of the table end a request, it is asked once more** and has 2 seconds to answer: a dialog shown in the last moment counts (found by Apps). That question goes out also while another one is open, for the answer to an older one says how it was then. So Files can have 65 of them at most, and an answer to one counts for those before it.
 - **The 10 seconds begin** when the service first hears a 2, whatever it heard before.
 - **`Close` goes to the connection that has the request,** also when Files' name is another one's by now.
 - **`Close` can come right behind its request,** on another interface and another path. So both go through one place, in the order they arrive, and no object is made for a request. A request's path is free for the next one as soon as `Close` is answered.
 - **The front end's call is always answered,** also after `Close`, so that nothing waits there.
-- **At most** 8 requests for one app and 16 in all. All apps with no id share one app's part. One more ends at once. So two names that a program outside a sandbox makes up can fill all 16: accepted, for the person sees the dialogs.
+- **At most** 8 requests for one app. An app that has none open always gets one, up to 64 in all; one that has some gets another while fewer than 16 are open. All apps with no id share one app's part. One more ends at once. Only a program outside a sandbox can make up names: accepted, for the person sees the dialogs.
 - **An app that asks too often is refused at once,** without Files: more than 4 requests at a stroke, then more than one a second. So one app cannot keep Files or this service busy with requests it closes again. 64 apps are counted at a time, each by itself. New names beyond that count as one app together, and those that were there keep their own count.
 - **When this service ends,** the front end tells the apps, and Files sees the name go and closes its dialogs. A request does not survive a restart of the service.
 - **Before the session is up,** or after it, there is nobody to choose: Files cannot start, and the request ends as a start that failed.
@@ -373,7 +378,7 @@ The service keeps one record for each request, in one place, changed by one task
 
 **Both halves together, with no display** (`test/dialogs.py --files`, the step `framework`): one file and several, a save under a new name and over a file, a folder whose name is no text, a filter, a cancel and a `Close`. A folder asked for, which Files does not serve. A file replaced after `pinChoice` has compared it and before the look. The service ends with two dialogs open and is started again. Files stands still and goes on, and Files is killed. Folders, one and two; Home and a hidden folder, which are refused while the dialog is open; and an app in a sandbox, with the choice left at saving and at reading only. A second step, `framework_before`, has a Files that knows neither folders nor the choice. Both run on arm64 and x86_64 in the `kit` workflow's part `portal-dialogs`, which has the framework's built module; run without `--files`, the check says `UNJUDGED` for each.
 
-**Not covered yet:** a disk in `/run/media` (its rule has a unit test); several names, which are not served; a second choice in one dialog and a changed item, which are `pinChoice`'s; FAT itself (the stand-in's disk has no lasting numbers either). By hand and not in the check: a file the person may use only through a group, and the flood within the unit's limits.
+**Not covered yet:** a disk in `/run/media` with the front end and Files (its rule has unit tests, one with mounts in a namespace of its own; a btrfs subvolume is not in it); several names, which are not served; a second choice in one dialog and a changed item, which are `pinChoice`'s; FAT itself (the stand-in's disk has no lasting numbers either). By hand and not in the check: a file the person may use only through a group, and the flood within the unit's limits.
 
 **With the front end in between, in a Linux machine** (tried by hand, 2026-12-23, with xdg-desktop-portal 1.22.1, the image's version, and 1.22.2). The two files of `units/` with `FileChooser` named in both, the real document portal, both halves, and the stand-alone Files of the step `framework`:
 

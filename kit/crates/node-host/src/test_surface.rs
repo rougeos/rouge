@@ -32,7 +32,7 @@ impl Painter {
     fn paint(&self, hold: &dyn SurfaceHold, layer: Layer, size: SurfaceSize, bgra: [u8; 4]) {
         let (width, height) = size.pixels();
         let data = bgra.repeat(width as usize * height as usize);
-        hold.present(layer, Frame { handle: FrameHandle::Bgra { data: &data, stride: width * 4 }, width, height, alpha: Alpha::Opaque }, None);
+        hold.present(layer, Frame { handle: FrameHandle::Bgra { data: &data, stride: width * 4 }, width, height, alpha: Alpha::Opaque, form: Default::default() }, None);
     }
 }
 
@@ -89,7 +89,7 @@ fn refused(hold: Arc<dyn SurfaceHold>, size: SurfaceSize) {
             // DRM_FORMAT_ARGB8888, in an order of its pixels that nobody makes: a card in software takes plain rows
             // from any memory.
             let handle = FrameHandle::Dmabuf { fourcc: 0x3432_5241, modifier: 0x7f00_0000_0000_0001, planes: &planes };
-            hold.present(Layer::Main, Frame { handle, width, height, alpha: Alpha::Opaque }, None);
+            hold.present(Layer::Main, Frame { handle, width, height, alpha: Alpha::Opaque, form: Default::default() }, None);
             std::thread::sleep(std::time::Duration::from_millis(100));
         }
         eprintln!("kit: test surface went on with ten that are refused");

@@ -9,6 +9,10 @@ sources:
 - kind: local
   path: services/network
   directory: services/network
+# One file of that service's, which says whose account a number is.
+- kind: local
+  path: services/answers/src/folder.rs
+  directory: services/answers/src
 - kind: local
   path: peer
   directory: peer
@@ -52,10 +56,16 @@ config:
   - install -Dm755 -t "%{install-root}%{libexecdir}/%{name}" services/network/target/release/rouge-network
   - install -Dm644 -t "%{install-root}%{unitdir}" services/network/units/rouge-network.service services/network/units/rouge-network.socket
   - install -Dm644 -t "%{install-root}%{datadir}/%{name}" services/network/com.rougeos.Network.varlink
+  # Its folder's size limit in the machine area (os/docs/service.md).
+  - install -Dm644 services/network/area.conf "%{install-root}%{indep-libdir}/rouge/area.d/rouge-network.conf"
   # The socket is on. The service starts with NetworkManager, or at a first
   # connection before that.
   - install -d "%{install-root}%{unitdir}/sockets.target.wants"
   - ln -s ../rouge-network.socket "%{install-root}%{unitdir}/sockets.target.wants/rouge-network.socket"
+  # Also each time the machine area is opened again (the unit's PartOf= stops
+  # it when that is closed).
+  - install -d "%{install-root}%{unitdir}/rouge-machine-area.service.wants"
+  - ln -s ../rouge-network.service "%{install-root}%{unitdir}/rouge-machine-area.service.wants/rouge-network.service"
   - install -Dm644 services/network/sysusers.conf "%{install-root}%{indep-libdir}/sysusers.d/rouge-network.conf"
   # The licence of every crate in Cargo.lock: ours and each vendored one,
   # as services/portal/portal.bst does (writes INDEX and copies every licence

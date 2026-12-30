@@ -33,17 +33,21 @@
 // as in Table). A row that opens nothing (`isOpenable: false`) is never selected, but the keyboard
 // stops on it, so that its menu can be asked for without a pointer: the ring goes there alone and
 // the selection stays where it was.
+//
+// With no row selected (none matches, or its row is folded away) the keyboard stands on the first
+// row that can be chosen: that row draws the ring, and Down, Return or Space choose it (T2560).
 import type { Icon as IconData } from "@rouge-kit/icons";
 import { chevronDown, chevronRight } from "@rouge-kit/icons";
 import { native, TemplateList, when, type HostNode, type KeyDownEvent, type ScrollPlace } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { useCallback, useEffect, useMemo, useRef, useState, type FC } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, type FC } from "react";
 import { useForced, type ForcedState } from "./preview.tsx";
 import { MENU_KEY, useRowMenu } from "./row-menu.ts";
 import { useKeepInView } from "./selectable.ts";
 import { useOnMaterial } from "./material-context.ts";
 import { ROW_INKS, selectionShowsFocus, useFocusPreview, useSelectionLook, type RowInk, type SelectionLook } from "./selection-look.ts";
 import { useSidebarEnds } from "./sidebar-ends.ts";
+import { PaneMarginContext } from "./window-context.ts";
 import { t, type Text } from "@rouge-kit/intl";
 
 //
@@ -54,14 +58,23 @@ export interface SidebarItem {
   readonly id: string;
   readonly label: Text;
   readonly icon?: IconData;
-  /** A count or short text at the end of the row (unread messages, items). */
+  /** A count or short text at the end of the row (unread messages, items). A count stays. A word
+   *  (anything not written in digits) is drawn only where it fits whole beside the whole name; it is
+   *  in the row's name for a screen reader either way (T1974). */
   readonly badge?: string | number;
+  /** A shorter word badge, drawn where the whole `badge` does not fit whole beside the name and this
+   *  one does (T2631). A screen reader is told the whole one, or `badgeLabel`, at any width. Without a
+   *  `badge`, or beside a count, it means nothing. */
+  readonly shortBadge?: string;
   /** What the badge says to a screen reader: announced after the label ("Disk 2"), in the row's name
-   *  and its disclosure button's. Without it the badge is only drawn. */
+   *  and its disclosure button's. Without it a word is announced as it is and a count not at all. */
   readonly badgeLabel?: Text;
   readonly children?: SidebarItem[];
   /** A disabled row: dimmed, never selected, no menu, and the keyboard passes it over. */
   readonly isDisabled?: boolean;
+  /** A first-level row that can be dragged into another place in its section, and another before it,
+   *  in a sidebar with `onReorder`. Its children move with it. */
+  readonly isMovable?: boolean;
   /** `false` for a row that opens nothing for now (a disk that is away): dimmed and never selected,
    *  but it has its menu and its actions, and the keyboard stops on it. A screen reader is not
    *  told that it opens nothing: `badgeLabel` is what says why, and without one nothing does. */
@@ -89,6 +102,7 @@ export interface SidebarAction {
 export type SidebarRowHeight = 24 | 28 | 32;
 
 type Depth = (typeof DEPTHS)[number];
+type Fit = (typeof FITS)[number];
 /** How a row is drawn: its fill and its ring, in one field, since a template lets one prop of a
  *  component depend on the record. `Keys`: the ring while the sidebar has the keyboard's focus;
  *  `Menu`: the ring while a menu about the row is open, however it was asked for. */
@@ -104,9 +118,24 @@ interface Rec {
   name: string;
   glyph: IconData | null;
   badge: string;
-  hasBadge: boolean;
+  /** A badge that is a number: it never gives way. */
+  hasCount: boolean;
+  /** A badge in words, with no shorter one: it is left out where it does not fit whole beside the name
+   *  (T1974). */
+  hasWord: boolean;
+  /** A badge in words with a shorter one to draw where it does not fit (`shortBadge`, or empty). */
+  hasPair: boolean;
+  shortBadge: string;
+  /** How the name takes its room: `grow`, all that is left; `word`, its own width, beside a word;
+   *  `pair`, its own width, beside a word and its shorter one. */
+  fit: Fit;
   depth: Depth;
   isExpandable: boolean;
+  /** For dragging rows into another order: the first-level row it moves with, its section (none for a
+   *  heading), and whether that row moves. */
+  block: string;
+  group: string;
+  isMovable: boolean;
   /** Has an icon and does not expand: its icon stays put (`chevron="icon"`). */
   hasLeafIcon: boolean;
   /** Null for a row that does not expand (a leaf). */
@@ -131,7 +160,7 @@ interface Rec {
   actionName3: string;
 }
 
-interface Flat { key: string; item?: SidebarItem; title?: string; depth: number; parent: string | null }
+interface Flat { key: string; item?: SidebarItem; title?: string; depth: number; parent: string | null; top?: SidebarItem; section: string }
 
 //
 // Constants.
@@ -142,6 +171,9 @@ export const SIDEBAR_ROW_HEIGHT: SidebarRowHeight = 28;
 /** Nested rows step in this far per level (AppKit's outline view: 13 pt, measured). */
 const INDENT = 13;
 const TYPEAHEAD_MS = 1000;
+const FITS = ["grow", "word", "pair"] as const;
+/** A badge written in digits, with the marks a formatted count has ("1,204", "99+"). */
+const COUNT = /^\p{Nd}[\p{Nd}.,\s]*\+?$/u;
 const DEPTHS = ["d0", "d1", "d2", "d3", "d4"] as const;
 const TONES = ["rest", "restKeys", "restMenu", "selected", "selectedKeys", "focused", "tint", "tintKeys", "disabled"] as const;
 // The room a menu about no row keeps from the list's start when the keyboard asks for it.
@@ -158,18 +190,23 @@ const TOP_INSET = 0;
 
 function flatten(sections: readonly SidebarSection[], open: ReadonlySet<string>): Flat[] {
   const out: Flat[] = [];
-  const walk = (items: readonly SidebarItem[], depth: number, parent: string | null) => {
+  const walk = (items: readonly SidebarItem[], depth: number, parent: string | null, section: string, above?: SidebarItem) => {
     for (const it of items) {
-      out.push({ key: it.id, item: it, depth, parent });
-      if (it.children?.length && open.has(it.id)) walk(it.children, depth + 1, it.id);
+      const top = above ?? it;
+      out.push({ key: it.id, item: it, depth, parent, top, section });
+      if (it.children?.length && open.has(it.id)) walk(it.children, depth + 1, it.id, section, top);
     }
   };
   for (const s of sections) {
-    if (s.title) out.push({ key: `section:${s.id}`, title: String(s.title), depth: 0, parent: null });
-    walk(s.items, 0, null);
+    if (s.title) out.push({ key: `section:${s.id}`, title: String(s.title), depth: 0, parent: null, section: "" });
+    walk(s.items, 0, null, s.id);
   }
   return out;
 }
+
+// Where each first-level row is in its section, for what a screen reader is told after a move.
+const placesOf = (sections: readonly SidebarSection[]) =>
+  new Map(sections.flatMap((s) => s.items.map((it, i) => [it.id, { name: String(it.label), at: i + 1, of: s.items.length }] as const)));
 
 // A secondary press that opens nothing, and that nothing around it hears (a section's heading).
 const noMenu = () => {};
@@ -222,15 +259,23 @@ export interface SidebarProps {
   readonly onSelect?: (id: string) => void;
   readonly onExpandedChange?: (ids: string[]) => void;
   readonly onAction?: (row: string, action: string) => void;
+  /** With it, a first-level row with `isMovable` is dragged into another place among its section's
+   *  movable rows: `before` the row with that id, or after the last of them (`null`). The app gives the
+   *  sections in the new order. For a keyboard and a screen reader, give the same in the row's menu
+   *  (Move Up, Move Down). */
+  readonly onReorder?: (id: string, before: string | null) => void;
 }
 
 //
 // Style.
 //
 
-// The sidebar takes the focus as a whole; its ring is drawn on the selected row, the one the
-// keyboard is on (focus.ts, ROW_FOCUS_RING), never around the sidebar. With a row selected in a
-// look that shows the focus by itself, it draws none at all (`quiet`; focus.ts, NO_FOCUS_RING).
+// The sidebar takes the focus as a whole; its ring is drawn on the row the keyboard is on (focus.ts,
+// ROW_FOCUS_RING), never around the sidebar: a ring around it shows at the divider's edge alone and
+// reads as the divider's. With a row selected in a look that shows the focus by itself, it draws
+// none at all (`quiet`; focus.ts, NO_FOCUS_RING), nor of its own while the keyboard stands on a row
+// that is not selected. With no row to stand on, the ring is
+// inside the sidebar's edge, on all four sides (`empty`).
 const List = tiwi.view`
   group
   flex
@@ -242,6 +287,11 @@ const List = tiwi.view`
 
   ${{
     quiet: "outline-none",
+    empty: `
+      focus-visible:ring-2
+      ring-focus-ring
+      ring-inset
+    `,
   }}
 `;
 
@@ -256,6 +306,13 @@ const Rows = tiwi(TemplateList<Rec>)`
 
   ${{
     bounce: "bounce-always-y",
+    // In a split view the rows end where the pane's divider begins; the list goes on over it to the
+    // pane's end, where its scroll bar is.
+    reaching: `
+      pe-2.5
+      -me-2.5
+      w-auto
+    `,
   }}
 `;
 
@@ -263,13 +320,37 @@ const RowBox = tiwi.view`
   w-full
 `;
 
+// What a screen reader is told and nothing shows.
+const Said = tiwi.view`
+  absolute
+  w-px
+  h-px
+`;
+
+// Behind the dragged row's copy: the row's pill, raised over the list.
+const Lift = tiwi.view`
+  h-full
+  mx-2.5
+  rounded-md
+  corner-continuous
+  bg-surface-2
+  shadow-md
+`;
+
 // The row is the list's full width; the selection is inset 10 pt from each edge (measured).
 const Outer = tiwi.view`
   flex
   flex-row
-  px-2.5
+  ps-2.5
   w-full
   h-full
+
+  ${{
+    end: {
+      own: "pe-2.5",
+      pane: "pe-0",
+    },
+  }}
 `;
 
 const Pill = tiwi.view`
@@ -402,6 +483,92 @@ const Label = tiwi.text`
   }}
 `;
 
+// The name and a word at the row's end share this; the actions and a count are outside it, so that
+// they never leave the row. Beside a word it is one line high and wraps: a word that does not fit
+// whole beside the whole name goes to a second line, which is clipped (T1974, the lean of the
+// owner's question: how a word gives way is here alone).
+const Middle = tiwi.view`
+  flex
+  flex-row
+  grow
+  min-w-0
+  overflow-hidden
+
+  ${{
+    fit: {
+      grow: `
+        items-center
+        h-full
+      `,
+      word: `
+        flex-wrap
+        h-4
+      `,
+      pair: "h-4",
+    },
+  }}
+`;
+
+// The name and its chevron. Beside a word its own width, so that the line breaks before the word.
+const Name = tiwi.view`
+  flex
+  flex-row
+  items-center
+  min-w-0
+
+  ${{
+    fit: {
+      grow: "grow",
+      word: "shrink",
+      pair: "shrink",
+    },
+  }}
+`;
+
+// Between a name and a word, so that the word is at the row's end.
+const Room = tiwi.view`
+  grow
+`;
+
+// The room left beside a name whose word has a shorter one (T2631), one line high, with two layers
+// over each other. The whole word is in the first, as in `Middle`: it wraps out of sight where it does
+// not fit. The second holds the shorter one two lines up, out of sight, unless the unseen copy of the
+// whole word above it wraps and so takes those two lines.
+const Slot = tiwi.view`
+  relative
+  grow
+  min-w-0
+  h-4
+  overflow-hidden
+`;
+
+const Layer = tiwi.view`
+  absolute
+  inset-0
+  flex
+  flex-col
+  overflow-hidden
+`;
+
+// A word at the end of a line that it leaves for the next where it does not fit whole.
+const Line = tiwi.view`
+  flex
+  flex-row
+  flex-wrap
+  justify-end
+  shrink-0
+
+  ${{
+    raised: "-mt-8",
+  }}
+`;
+
+// Holds the first line, so that a word too long for it goes to the second.
+const Strut = tiwi.view`
+  w-0
+  h-4
+`;
+
 // On the accent (the `accent` look, focused) the count and the actions take the row's ink.
 const Badge = tiwi.text`
   shrink-0
@@ -482,7 +649,7 @@ export const Sidebar: FC<SidebarProps> = props => {
     label, sections, selected: selectedProp, defaultSelected = null, expanded: expandedProp, defaultExpanded = [], actions = [],
     actionsShown = "selected", rowHeight = SIDEBAR_ROW_HEIGHT, look: ownLook = "fill", shouldBounce = true, chevron: chevronAt = "end",
     topInset = TOP_INSET, initialScroll, className, testID = "sidebar", forceState, shouldRevealChevrons = false,
-    onSelect, onExpandedChange, onAction,
+    onSelect, onExpandedChange, onAction, onReorder,
   } = props;
   const forced = useForced(forceState);
   const [selOwn, setSelOwn] = useState<string | null>(defaultSelected);
@@ -502,29 +669,50 @@ export const Sidebar: FC<SidebarProps> = props => {
   const [away, setAway] = useState<string | null>(null);
   const ringRow = away !== null && shut.has(away) && !disabled.has(away) ? away : null;
   const cursor = ringRow ?? sel;
+  const first = useMemo(() => order.find((id) => !disabled.has(id) && !shut.has(id)) ?? null, [order, disabled, shut]);
+  const isUnplaced = ringRow === null && (sel === null || !order.includes(sel) || disabled.has(sel));
+  // The row the keyboard is on: the cursor's, or the first one while the cursor has no row.
+  const spot = isUnplaced ? first : cursor;
 
   const listRef = useRef<HostNode>(null);
   const wrapRef = useRef<HostNode>(null);
   // Keeps a row in view after the keyboard moved to it, in the frame that draws the move.
   const keep = useKeepInView(listRef);
+  // The row that may be about to move (below).
+  const moving = useRef<string | null>(null);
   const menu = useRowMenu({
     order, disabled, cursor,
-    // What the menu key is about: the row the ring is on.
+    // What the menu key is about: the row the ring is on. A ring on the first row for want of a
+    // selection is not one: the menu is then about no row (T2060).
     selected: new Set(cursor === null || disabled.has(cursor) ? [] : [cursor]),
     elementOf: (row) => `${testID}-${row}`,
     isFocused: isFocusedOwn,
-    focus: () => {
-      if (wrapRef.current) {
-        native.focus(wrapRef.current);
-      }
-    },
+    holder: wrapRef,
     keep,
+    // Closed with nothing chosen, or not opened at all: the row is not about to be moved.
+    onNothingChosen: () => {
+      moving.current = null;
+    },
     blankPlace: () => {
       const r = wrapRef.current ? native.rect(wrapRef.current) : undefined;
       return r ? [r[0] + BLANK_INSET, r[1] + topInset] : undefined;
     },
   });
   const isFocused = (menu ? menu.isFocused : isFocusedOwn) || !!forced.forceState?.includes("focus") || isPreview;
+  // A row the user moved, or may move from its menu: once it has another place, a screen reader is
+  // told which, once.
+  const places = useRef(placesOf(sections));
+  const [said, setSaid] = useState<{ readonly text: string; readonly turn: number } | undefined>(undefined);
+  useEffect(() => {
+    const key = moving.current;
+    const was = key === null ? undefined : places.current.get(key);
+    places.current = placesOf(sections);
+    const is = key === null ? undefined : places.current.get(key);
+    if (onReorder && was && is && was.at !== is.at) {
+      moving.current = null;
+      setSaid((old) => ({ text: t.string`${is.name}, ${is.at} of ${is.of}`, turn: (old?.turn ?? 0) + 1 }));
+    }
+  }, [sections]);
   // The one row an open menu is about, when the selection does not show it.
   const outlined = menu?.only === sel ? null : menu?.only ?? null;
   // The ring goes back to the selection when the app selects another row, when its row goes or
@@ -549,7 +737,12 @@ export const Sidebar: FC<SidebarProps> = props => {
       const isSel = !!it && it.id === sel;
       // Rows are data the core draws: their text is made now (formatting in the core is a later stage).
       const hasBadge = it?.badge != null && it.badge !== "";
-      const name = hasBadge && it?.badgeLabel ? `${it.label}, ${it.badgeLabel}` : String(it?.label ?? "");
+      const badge = hasBadge ? String(it.badge) : "";
+      const isWord = hasBadge && typeof it.badge === "string" && !COUNT.test(badge);
+      const shortBadge = isWord ? it.shortBadge ?? "" : "";
+      const hasPair = shortBadge !== "";
+      const said = hasBadge ? it.badgeLabel ?? (isWord ? badge : undefined) : undefined;
+      const name = said !== undefined ? `${it!.label}, ${said}` : String(it?.label ?? "");
       const acts = actions.map((a) => !!it && !it.isDisabled && (actionsShown === "always" || isSel) && (!it.actions || it.actions.includes(a.id)));
       const actionName = (i: number): string => {
         if (!it || !acts[i]) return "";
@@ -559,7 +752,7 @@ export const Sidebar: FC<SidebarProps> = props => {
       // The ring the row would have: the menu's on the row it is about, else the keyboard's on the
       // row it stands on. While a menu is open there is no other.
       const isMenuRow = f.key === outlined;
-      const isRinged = !menu?.isOpen && !!it && it.id === cursor;
+      const isRinged = !menu?.isOpen && !!it && it.id === spot;
       const tone: Tone = it?.isDisabled ? "disabled"
         : !isSel ? (isMenuRow ? "restMenu" : isRinged ? "restKeys" : "rest")
         : hasAccent ? "focused"
@@ -567,7 +760,9 @@ export const Sidebar: FC<SidebarProps> = props => {
         : isRinged ? "selectedKeys" : "selected";
       const made: Rec = {
         key: f.key, isHeader: !it, isItem: !!it, label: String(it?.label ?? f.title ?? ""), name, glyph: it?.icon ?? null,
-        badge: it?.badge != null ? String(it.badge) : "", hasBadge,
+        badge, hasCount: hasBadge && !isWord, hasWord: isWord && !hasPair, hasPair, shortBadge,
+        fit: hasPair ? "pair" : isWord ? "word" : "grow",
+        block: f.top?.id ?? f.key, group: f.section, isMovable: !!f.top?.isMovable && !f.top.isDisabled,
         depth: DEPTHS[Math.min(f.depth, 4)]!, isExpandable: !!it?.children?.length, hasLeafIcon: !it?.children?.length,
         isExpanded: it?.children?.length ? open.has(it.id) : null,
         chevron: it && open.has(it.id) ? chevronDown : chevronRight,
@@ -587,7 +782,7 @@ export const Sidebar: FC<SidebarProps> = props => {
     });
     cache.current = next;
     return out;
-  }, [flat, sel, cursor, open, actions, actionsShown, look, hasAccent, menu?.isOpen, outlined]);
+  }, [flat, sel, spot, open, actions, actionsShown, look, hasAccent, menu?.isOpen, outlined]);
 
   // The template's handlers are captured once; they reach the current state through this.
   const live = useRef({
@@ -627,7 +822,10 @@ export const Sidebar: FC<SidebarProps> = props => {
     },
     toggle: (k) => toggle(k),
     action: (k, a) => onAction?.(k, a),
-    menu: (k, at) => menu?.onPress(k, at),
+    menu: (k, at) => {
+      moving.current = k;
+      menu?.onPress(k, at);
+    },
   };
 
   const go = (key: string | undefined) => {
@@ -644,6 +842,7 @@ export const Sidebar: FC<SidebarProps> = props => {
   const typed = useRef({ text: "", at: 0 });
   const onKey = (e: KeyDownEvent) => {
     if (menu && e.key === MENU_KEY) {
+      moving.current = cursor;
       menu.openForSelection();
       return;
     }
@@ -651,8 +850,11 @@ export const Sidebar: FC<SidebarProps> = props => {
     if (!rows.length) return;
     const at = rows.findIndex((f) => f.key === cursor);
     const cur = at >= 0 ? rows[at]! : undefined;
+    // Return, and a space that does not go on a typed name, choose the row the keyboard came to.
+    const isSpace = e.key === " " && Date.now() - typed.current.at >= TYPEAHEAD_MS;
+    if (isUnplaced && first !== null && (e.key === "Enter" || isSpace)) return go(first);
     switch (e.key) {
-      case "ArrowDown": return go(rows[at < 0 ? 0 : Math.min(rows.length - 1, at + 1)]!.key);
+      case "ArrowDown": return go(isUnplaced && first !== null ? first : rows[at < 0 ? 0 : Math.min(rows.length - 1, at + 1)]!.key);
       case "ArrowUp": return go(rows[at < 0 ? rows.length - 1 : Math.max(0, at - 1)]!.key);
       case "Home": return go(rows[0]!.key);
       case "End": return go(rows[rows.length - 1]!.key);
@@ -680,6 +882,7 @@ export const Sidebar: FC<SidebarProps> = props => {
   // The list on the content panel's lines (T167, T176, T298; design/components.md, "Scroll edge
   // treatments"): its rows start on its top edge; the rest is every sidebar's (sidebar-ends.ts).
   const ends = useSidebarEnds();
+  const hasPaneMargin = useContext(PaneMarginContext);
   const insets = useMemo(() => ({ pt: topInset, ...ends }), [topInset, ends]);
 
   const n = Math.min(actions.length, 4);
@@ -687,19 +890,26 @@ export const Sidebar: FC<SidebarProps> = props => {
   return (
     <List
       ref={wrapRef}
-      $quiet={menu?.isOpen || (selectionShowsFocus(look) && flat.some((f) => f.item && f.item.id === sel))}
+      $quiet={menu?.isOpen || (isUnplaced && first !== null) || (selectionShowsFocus(look) && flat.some((f) => f.item && f.item.id === sel))}
+      $empty={first === null && ringRow === null}
       measure
       className={className}
       role="tree"
       aria-label={label}
-      aria-activedescendant={ringRow === null ? undefined : `${testID}-${ringRow}`}
+      aria-activedescendant={spot !== null && (ringRow !== null || isUnplaced) ? `${testID}-${spot}` : undefined}
       testID={testID}
       focusable
       forceState={forced.forceState}
-      keys={["ArrowDown", "ArrowUp", "ArrowRight", "ArrowLeft", "Home", "End", "*", ...(menu ? [MENU_KEY] : [])]}
+      // Return is the window's, but while there is a row here for it to choose.
+      keys={["ArrowDown", "ArrowUp", "ArrowRight", "ArrowLeft", "Home", "End", "*", ...(isUnplaced && first !== null ? ["Enter", " "] : []), ...(menu ? [MENU_KEY] : [])]}
       onKeyDown={onKey}
-      onFocus={() => {
+      onFocus={(e) => {
         setIsFocused(true);
+        // The row the keyboard comes to may be scrolled out of sight (T2571). Above the first of all
+        // is its section's title, which comes with the list's start.
+        if (isUnplaced && first !== null && e.isFromKeyboard) {
+          keep(first, first === flat.find((f) => f.item)?.key ? "start" : undefined);
+        }
         if (isLeft.current) {
           isLeft.current = false;
           setAway(null);
@@ -712,6 +922,15 @@ export const Sidebar: FC<SidebarProps> = props => {
     >
       <Rows
         $bounce={shouldBounce}
+        reorder={onReorder && {
+          blockField: "block", groupField: "group", movableField: "isMovable",
+          onReorder: (id, before) => {
+            moving.current = id;
+            onReorder(id, before);
+          },
+          lift: <Lift />,
+        }}
+        $reaching={hasPaneMargin}
         items={records}
         keyField="key"
         countedField="isItem"
@@ -737,7 +956,7 @@ export const Sidebar: FC<SidebarProps> = props => {
               </Header>
             ))}
             {when(r.isItem, (
-              <Outer role="none" onContextMenu={menu ? (at: { x: number; y: number }) => live.current.menu(String(r.key), at) : undefined}>
+              <Outer role="none" $end={hasPaneMargin ? "pane" : "own"} onContextMenu={menu ? (at: { x: number; y: number }) => live.current.menu(String(r.key), at) : undefined}>
                 <Pill
                   $behind={isOnMaterial ? "material" : "chrome"}
                   $tone={r.tone.is(...TONES)}
@@ -748,6 +967,8 @@ export const Sidebar: FC<SidebarProps> = props => {
                   aria-expanded={r.isExpanded}
                   focusable={false}
                   onPress={() => live.current.select(String(r.key))}
+                  // On the row a screen reader is on, too: its command for a menu (T2195).
+                  onContextMenu={menu ? (at: { x: number; y: number }) => live.current.menu(String(r.key), at) : undefined}
                 >
                   <Indent role="none" $depth={r.depth.is(...DEPTHS)} />
                   {chevronAt === "icon" ? (
@@ -759,11 +980,40 @@ export const Sidebar: FC<SidebarProps> = props => {
                   ) : (
                     <IconCell role="none" $dim={r.isShut}><icon glyph={r.glyph} stroke={1.75} style={ICON} /></IconCell>
                   )}
-                  <Label $dim={r.isShut}>{r.label}</Label>
-                  {/* After the label, before the count and the actions, so their columns line up on
-                      every row; at the row's end when it has neither. */}
-                  {chevronAt === "end" ? when(r.isExpandable, disclosure()) : undefined}
-                  {when(r.hasBadge, <Badge $material={isOnMaterial} $ink={r.ink.is(...ROW_INKS)}>{r.badge}</Badge>)}
+                  <Middle role="none" $fit={r.fit.is(...FITS)}>
+                    {/* The chevron is with the name, so that a word that wraps leaves it in place. */}
+                    <Name role="none" $fit={r.fit.is(...FITS)}>
+                      <Label $dim={r.isShut}>{r.label}</Label>
+                      {/* After the label, before the count and the actions, so their columns line
+                          up on every row; at the row's end when it has neither. */}
+                      {chevronAt === "end" ? when(r.isExpandable, disclosure()) : undefined}
+                    </Name>
+                    {when(r.hasWord, <Room role="none" />)}
+                    {/* The row's name says the word, and here it may be clipped away: a screen reader
+                        is not told of it twice. */}
+                    {when(r.hasWord, <Badge aria-hidden $material={isOnMaterial} $ink={r.ink.is(...ROW_INKS)}>{r.badge}</Badge>)}
+                    {when(r.hasPair, (
+                      <Slot role="none">
+                        <Layer role="none">
+                          <Line role="none">
+                            <Strut role="none" />
+                            <Badge aria-hidden $material={isOnMaterial} $ink={r.ink.is(...ROW_INKS)}>{r.badge}</Badge>
+                          </Line>
+                        </Layer>
+                        <Layer role="none">
+                          <Line role="none" $raised>
+                            <Strut role="none" />
+                            <Badge aria-hidden $material={isOnMaterial} $ink={r.ink.is(...ROW_INKS)}>{r.badge}</Badge>
+                          </Line>
+                          <Line role="none">
+                            <Strut role="none" />
+                            <Badge aria-hidden $material={isOnMaterial} $ink={r.ink.is(...ROW_INKS)}>{r.shortBadge}</Badge>
+                          </Line>
+                        </Layer>
+                      </Slot>
+                    ))}
+                  </Middle>
+                  {when(r.hasCount, <Badge $material={isOnMaterial} $ink={r.ink.is(...ROW_INKS)}>{r.badge}</Badge>)}
                   {acts.map((a, i) => when((r as any)[`hasAction${i}`], (
                     <Action key={a.id} $material={isOnMaterial} $ink={r.ink.is(...ROW_INKS)} role="button" aria-label={(r as any)[`actionName${i}`]} focusable={false} testID={`${testID}-${r.key}-${a.id}`}
                       onPress={() => live.current.action(String(r.key), a.id)}>
@@ -777,6 +1027,7 @@ export const Sidebar: FC<SidebarProps> = props => {
           );
         }}
       />
+      {said ? <Said key={said.turn} role="status" aria-label={said.text} /> : undefined}
     </List>
   );
 };

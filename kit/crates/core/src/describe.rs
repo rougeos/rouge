@@ -6,7 +6,7 @@ use serde_json::{Map, Value, json};
 
 use crate::overrides::Overrides;
 use crate::style::{
-    AlignItems, AlignSelf, BlurFade, BorderStyle, Color, ColorValue, CornerCurve, Direction, Edge, Env, Inherited, Justify, Length, Style, TextAlign, Truncate,
+    AlignItems, AlignSelf, BlurFade, BorderStyle, Color, ColorValue, CornerCurve, Direction, Edge, Env, Inherited, Justify, Length, Style, TextAlign, Truncate, WrapStyle,
 };
 use crate::tree::Tree;
 use crate::{NodeId, ROOT};
@@ -97,6 +97,9 @@ pub fn style_json(s: &Style, dark: bool) -> Value {
             put(k, json!(x));
         }
     }
+    if s.basis_auto == Some(true) {
+        put("basisAuto", json!(true));
+    }
     if let Some(p) = four([s.pt, s.pr, s.pb, s.pl]) {
         put("padding", p);
     }
@@ -186,6 +189,13 @@ pub fn style_json(s: &Style, dark: bool) -> Value {
     }
     if let Some(x) = s.truncate_fade {
         put("truncateFade", json!(x));
+    }
+    if let Some(w) = s.wrap_style {
+        put("wrapStyle", json!(match w {
+            WrapStyle::Auto => "auto",
+            WrapStyle::Balance => "balance",
+            WrapStyle::Pretty => "pretty",
+        }));
     }
     if let Some(a) = s.align {
         put("textAlign", json!(match a {

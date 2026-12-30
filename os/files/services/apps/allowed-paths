@@ -10,6 +10,9 @@ usr/lib/systemd/user/rouge-apps-place@.service
 usr/lib/systemd/user/rouge-apps-bus@.service
 usr/lib/systemd/user/rouge-apps-hold@.service
 usr/lib/systemd/user/rouge-apps.socket
+# The step at sign-in, before everything of a session (T515).
+usr/lib/systemd/user/rouge-apps-sweep.service
+usr/lib/systemd/user/default.target.wants/rouge-apps-sweep.service
 usr/lib/systemd/user/rouge-apps-rules.socket
 usr/lib/systemd/user/rouge-apps-pull.socket
 usr/lib/systemd/user/rouge-apps-place.socket

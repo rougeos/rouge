@@ -17,6 +17,8 @@ depends:
 - test/install.bst
 - test/sleep-evidence.bst
 - test/memory-tests.bst
+# A made-up sound card, for integrity G24 (task T2477).
+- test/sound-card.bst
 # Virtual Bluetooth controllers, to pair with (task T896).
 - test/btvirt.bst
 # Graphics test tools: anvil, the test clients, kmscube (task T069).
@@ -32,6 +34,13 @@ depends:
 # Inter and Fira Code, the desktop's own fonts, in the folder that every
 # program and every sandboxed app reads (tasks T341, T381).
 - rouge/desktop-fonts.bst
+# fcitx5 and its Korean engine (task T2308), which the compositor will start:
+# TEST/dev image only, with the compositor (os/files/product-absent).
+- rouge/typing.bst
+# The screen reader's voice (task T2423, D478): speech-dispatcher with eSpeak
+# NG, started when the reader asks for it. TEST/dev image only until both
+# outside readings are done (os/files/product-absent).
+- reader/speech-dispatcher.bst
 # Our own compositor, rouge-compositor (task T240): the build with the checks'
 # hooks (T1915, T1995), at the path of the one for people. In no product image
 # (the lint job checks).
@@ -64,10 +73,22 @@ depends:
 # The questions about it, and the starts that wait for them (the same task):
 # TEST/dev image only until the desktop draws them (os/files/product-absent).
 - services/permissions/permissions.bst
+# The microphone stays shut until the person said yes to an app (task T2299),
+# with those two: TEST/dev image only until the sound server's next version
+# (os/files/product-absent).
+- rouge/microphone.bst
+# The screen reader (task T2423, D478), its accessibility library laid over
+# freedesktop-sdk's, and the unit that nothing starts yet: TEST/dev image only
+# until the desktop takes its keys (os/files/product-absent).
+- reader/orca.bst
 # The computer's networks for the person at the screen (task T898), with what
 # the base gives it (rouge/network-rights.bst): TEST/dev image only until both
 # outside readings are done (os/files/product-absent).
 - services/network/network.bst
+# The computer's Bluetooth (T2252), with what the base gives it
+# (rouge/bluetooth-rights.bst): TEST/dev image only until both outside
+# readings are done.
+- services/bluetooth/bluetooth.bst
 # Whether a network wants a sign-in page, for that service (task T751).
 - services/online/online.bst
 # External disks for the person at the screen (task T2034), with what the base
@@ -85,6 +106,9 @@ depends:
 # installed under /usr/lib/rouge/apps (task T257, stage 3): TEST/dev image
 # only, never in a product image (the lint job checks).
 - kit/launcher.bst
+# The memory guard may pause apps here (task T1622): the desktop's program
+# above asks what to end. TEST/dev image only, with the desktop.
+- rouge/memory-pausing.bst
 # The play set (task T299): apps to open windows with, the development
 # strip, and Tasks and the demo opened at the start of a session. dev/TEST
 # image only, never in a product image (the lint job checks).
@@ -97,7 +121,8 @@ depends:
 - kit/lock.bst
 # The framework's helper for system values, kit-system (task T571, D228),
 # beside the native module: what an app reads the battery and the sound
-# output through. dev/TEST image only, with the framework.
+# output through; and rouge-menus (T2454), the desktop's reader of the apps'
+# menus. dev/TEST image only, with the framework.
 - kit/system.bst
 # The picture helper (task T675, os/docs/picture-helper.md): how the
 # framework, Files and Quick Look get the pixels of a picture or a PDF page
@@ -119,7 +144,15 @@ depends:
 # run with no window (Files alone). TEST/dev image only for now, as the
 # framework it runs on (os/files/product-absent).
 - apps/files.bst
+# The image's own app installation (task T515): the apps that come with it,
+# sandboxed, and what they run on. In no product image while the framework is
+# not (os/files/product-absent).
+- delivery/core.bst
 - apps/system-apps.bst
+# Settings (T2387), made as Files is; it runs only while it has a window.
+- apps/settings.bst
+# Task Manager (T853), as Settings.
+- apps/task-manager.bst
 # The account service with its test hook (spec 26 section 6.8), for the
 # accounts tests.
 - test/accounts-test-hook.bst
@@ -127,6 +160,8 @@ depends:
 # service, rouge-signin.
 - test/session.bst
 - test/setup-standin.bst
+# The stick's screens until Kit's program is there (T2512).
+- test/installer-screen-standin.bst
 
 (?):
 # Nvidia's driver, as in rouge-nvidia, for the lab's machine (spec 28
@@ -135,3 +170,9 @@ depends:
     depends:
       (>):
       - nvidia/stack.bst
+# The translator for 32-bit programs (task T2408), which nothing starts:
+# TEST image only (os/files/product-absent).
+- arch == "x86_64":
+    depends:
+      (>):
+      - rouge/translate-32.bst

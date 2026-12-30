@@ -70,6 +70,7 @@ const Title = tiwi.text`
   text-sm
   font-semibold
   text-center
+  text-balance
   whitespace-normal
 `;
 
@@ -79,6 +80,7 @@ const Description = tiwi.text`
 
   text-xs
   text-center
+  text-balance
   whitespace-normal
 `;
 

@@ -3,12 +3,13 @@ with six pages: the last ones were outside the window, in a row that could not b
 
 The focused canvas, as the preview script starts it, at that script's size:
 
-- with six pages: a menu, inside the window, that shows the first; the fifth is chosen in it and shown;
-- started again with the same pages: the fifth is still there;
-- started again with others, the fifth among them: the first of the new ones;
-- with three pages: all three side by side, inside the window;
-- asked for the smallest window there is: the menu is clear of the light and dark switch beside it,
-  also with the longest title chosen.
+- with six pages: a tab for each, inside the window, the first shown; a press on the fifth shows it,
+  and the arrow key then goes to the sixth;
+- started again with the same pages: the sixth is still there;
+- started again with others, the sixth among them: the first of the new ones;
+- with one page: no tabs;
+- asked for the smallest window there is: every tab is inside it and none lies over the light and dark
+  switch, also with the longest title chosen.
 
 What is shown is read from the inspect tree. Run inside a headless session (tests/lib/session.sh), from
 kit/:
@@ -19,16 +20,18 @@ Each check prints PASS or FAIL with what it saw; the exit status is the number o
 import json, os, sys, tempfile, time
 
 import pan
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "tests", "lib"))
+from driving import key
 from pan import Canvas, check, failures, walk
 
 SIX = ["Foundations/Color/Colors", "Foundations/Focus/Focus ring", "Foundations/Icons/Icon twins", "Foundations/Color/Text colors",
        "Code examples/Select", "Components/Progress bar/Progress bar"]
-FIFTH = "Select"
+NAMES = [e.rsplit("/", 1)[1] for e in SIX]
 
 
 def start(entries, work=None):
     c = Canvas(work, KIT_CANVAS_MODE="focus", KIT_CANVAS_FOCUS=json.dumps({"tid": "T0", "folder": tempfile.mkdtemp(), "entries": entries}))
-    until(lambda: c.node("focus-entries") and c.node("canvas-frame"), 90, c)
+    until(lambda: c.node("canvas-title") and c.node("canvas-frame"), 90, c)
     return c
 
 
@@ -53,14 +56,31 @@ def is_inside(n, width=1567):
     return x >= 0 and x + w <= width
 
 
+def tabs(c):
+    return [n for n in walk([c.node("focus-entries") or {}]) if n.get("role") == "tab"]
+
+
 def shown(c):
-    return labels(c.node("focus-entries"), "text")
+    return [c.node("canvas-title")["label"]]
 
 
-def is_saved(c):
+def chosen(c):
+    return [n["label"] for n in tabs(c) if "selected" in (n.get("states") or [])]
+
+
+def press(c, name):
+    c.call("act", id=next(n["id"] for n in tabs(c) if n["label"] == name), action="press")
+
+
+def all_inside(c, width):
+    return [n["label"] for n in tabs(c)], all(is_inside(n, width) for n in tabs(c))
+
+
+def is_saved(c, name):
     """The canvas writes what was chosen a moment after."""
     with open(os.path.join(c.work, "state.json")) as f:
-        return json.load(f).get("selectedAmong") is not None
+        d = json.load(f)
+    return d.get("selectedAmong") is not None and d.get("selected") == next(n["id"] for n in tabs(c) if n["label"] == name).removeprefix("focus-entries-")
 
 
 def comes(c, name):
@@ -73,30 +93,31 @@ def comes(c, name):
 
 
 c = start(SIX)
-menu = c.node("focus-entries")
-check("focus.six-are-a-menu", is_inside(menu) and shown(c) == ["Colors"], [menu["bounds"], shown(c)])
-c.call("act", id="focus-entries", action="press")
-rows = until(lambda: [n for n in walk(c.node("focus-entries-list") or []) if n.get("role") == "option"], 10, c)
-check("focus.the-menu-has-each", [n.get("label") for n in rows] == [e.rsplit("/", 1)[1] for e in SIX], [n.get("label") for n in rows])
-c.call("act", id=next(n["id"] for n in rows if n.get("label") == FIFTH), action="press")
-until(lambda: shown(c) == [FIFTH], 10, c)
-check("focus.the-fifth-is-shown", c.node("example-select") is not None, shown(c))
-until(lambda: is_saved(c), 10, c)
+seen = all_inside(c, pan.WINDOW[0])
+check("focus.six-are-tabs", seen == (NAMES, True) and shown(c) == ["Colors"] and chosen(c) == ["Colors"], [seen, shown(c), chosen(c)])
+press(c, "Select")
+until(lambda: shown(c) == ["Select"], 10, c)
+check("focus.a-press-shows-the-page", c.node("example-select") is not None and chosen(c) == ["Select"], [shown(c), chosen(c)])
+c.call("act", id=next(n["id"] for n in tabs(c) if n["label"] == "Select"), action="focus")
+time.sleep(0.25)
+key("Right")
+seen = comes(c, "Progress bar")
+check("focus.an-arrow-goes-to-the-next", seen == ["Progress bar"] and chosen(c) == ["Progress bar"], [seen, chosen(c)])
+until(lambda: is_saved(c, "Progress bar"), 10, c)
 c.stop()
 
 c = start(SIX, c.work)
-seen = comes(c, FIFTH)
-check("focus.a-new-start-keeps-it", seen == [FIFTH], seen)
-c.stop()
-
-c = start([SIX[5], SIX[4], *SIX[:3]], c.work)
 seen = comes(c, "Progress bar")
-check("focus.other-pages-open-on-their-first", seen == ["Progress bar"], seen)
+check("focus.a-new-start-keeps-it", seen == ["Progress bar"], seen)
 c.stop()
 
-c = start(SIX[:3])
-tabs = c.node("focus-entries")
-check("focus.three-are-side-by-side", is_inside(tabs) and labels(tabs, "radio") == ["Colors", "Focus ring", "Icon twins"], [tabs["bounds"], labels(tabs, "radio")])
+c = start([SIX[4], SIX[5], *SIX[:3]], c.work)
+seen = comes(c, "Select")
+check("focus.other-pages-open-on-their-first", seen == ["Select"], seen)
+c.stop()
+
+c = start(SIX[:1])
+check("focus.one-page-has-no-tabs", c.node("focus-entries") is None and shown(c) == ["Colors"], shown(c))
 c.stop()
 
 pan.WINDOW = (420, 400)  # kit's own smallest, under which no window of the canvas could go
@@ -104,15 +125,15 @@ c = start(SIX)
 
 
 def is_clear():
-    menu, light = c.node("focus-entries")["bounds"], c.node("appearance")["bounds"]
-    return menu[0] + menu[2] <= light[0], [menu, light]
+    light = c.node("appearance")["bounds"]
+    boxes = [n["bounds"] for n in tabs(c)]
+    clear = all(y >= light[1] + light[3] or x + w <= light[0] for x, y, w, _ in boxes)
+    return len(boxes) == len(SIX) and clear and all_inside(c, 720)[1], [light, boxes]
 
 
-check("focus.narrow-menu-is-clear", *is_clear())
-c.call("act", id="focus-entries", action="press")
-rows = until(lambda: [n for n in walk(c.node("focus-entries-list") or []) if n.get("role") == "option"], 10, c)
-c.call("act", id=next(n["id"] for n in rows if n.get("label") == "Progress bar"), action="press")
+check("focus.narrow-tabs-are-clear", *is_clear())
+press(c, "Progress bar")
 until(lambda: shown(c) == ["Progress bar"], 10, c)
-check("focus.narrow-menu-is-clear-with-the-longest", *is_clear())
+check("focus.narrow-tabs-are-clear-with-the-longest", *is_clear())
 c.stop()
 sys.exit(len(failures))

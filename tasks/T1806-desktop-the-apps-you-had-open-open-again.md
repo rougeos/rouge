@@ -5,7 +5,8 @@ status: in-progress
 owner: t1806-apps-again
 area: kit
 created: 2026-12-26
-updated: 2026-12-28T13:19Z
+updated: 2026-12-28T15:24Z
+blocked: Waits for T2200's closing order on main (the 63rd build): the box Open These Apps Again in the question before a restart or a sign-out comes next, then the setting. The offer after a fault is on main.
 parent: T426
 preview: canvas kit/t1806-offer: Desktop: the apps you had open
 ---
@@ -102,3 +103,5 @@ Lean: 1
 - 2026-12-28T12:47Z Handoff: kit/t1806-notice dc77c41fa is pushed and handed in (run 52286575180 passed), waiting to land.
   - Left: the box in Restart and Sign Out (check T2200's closing order first), then the setting. No job running.
 - 2026-12-28T13:19Z In the 59th build (kit/joint-59a); both whole runs started.
+- 2026-12-28T13:44Z On main with the 59th build (dee5decaf).
+- 2026-12-28T15:24Z blocked: Waits for T2200's closing order on main (the 63rd build): the box Open These Apps Again in the question before a restart or a sign-out comes next, then the setting. The offer after a fault is on main.

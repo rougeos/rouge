@@ -7,6 +7,8 @@ import { PassThrough } from "node:stream";
 import { after, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { serviceFiles } from "../../../kit/packages/cli/node/service-files.mjs";
+import { readDeclaration } from "../../../kit/packages/cli/node/declaration.mjs";
 import { startFakeService } from "@rouge-kit/system/testing";
 import { build } from "esbuild";
 import { act, createElement } from "react";
@@ -21,10 +23,13 @@ await build({
   stdin: {
     contents: `export { useBatteryStatus } from "./useBatteryStatus.ts";
       export { useSleepTimes } from "./useSleepTimes.ts";
+      export { useKeyboard } from "./useKeyboard.ts";
+      export { useReopening } from "./useReopening.ts";
       export { useSoundOutput } from "./useSoundOutput.ts";
       export { openWindowState, useSettingsWindow } from "./useSettingsWindow.ts";
       export { LiveDb } from "@rouge-kit/live-query";
-      export { sound } from "@rouge-kit/system";
+      export { appReopening, keyboard, sound } from "@rouge-kit/system";
+      export { runLaunch } from "../../../kit/packages/react/src/launch.ts";
       export { render } from "@rouge-kit/react";`,
     resolveDir: join(app, "src"),
   },
@@ -45,7 +50,7 @@ globalThis.__kitHost = {
   dropBytes() {},
 };
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-const { LiveDb, useBatteryStatus, useSleepTimes, useSoundOutput, openWindowState, useSettingsWindow, sound, render } =
+const { LiveDb, appReopening, useReopening, keyboard, useKeyboard, useBatteryStatus, useSleepTimes, useSoundOutput, openWindowState, useSettingsWindow, sound, render, runLaunch } =
   await import(pathToFileURL(bundle).href);
 
 let page;
@@ -158,6 +163,112 @@ test("sound edits just a known field on the current device, and follows the valu
   assert.equal(writes.length, 3);
 });
 
+test("keyboard edits preserve other methods and wait for a fresh list", async t => {
+  const { report, writes, answer } = await helper(t, "keyboard", "keyboard.settings", () => useKeyboard(keyboard.settings));
+  assert.equal(page.value.kind, "unknown");
+  assert.equal(page.changes, undefined);
+  await report("noService");
+  assert.equal(page.changes, undefined);
+
+  const layout = { layout: "ch", variant: "fr" };
+  const other = { typing: "future" };
+  const added = { layout: "ch" };
+  await report("value", { methods: [layout] });
+  const stale = page.changes;
+  await report("value", { shortcutKey: "control", methods: [layout, other] });
+  await act(async () => {
+    stale.onAdd(added);
+    page.changes.onAdd(layout);
+    page.changes.onRemove(other); // Not the object from this reading.
+    page.changes.onMove(page.value.value.methods[0], -1);
+    page.changes.onAdd(added);
+    page.changes.onAdd({ typing: "pinyin" });
+  });
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].write, "keyboard.settings");
+  assert.deepEqual(writes[0].value, { methods: [layout, other, added] });
+  assert.equal(page.changes, undefined);
+  await answer("done");
+  assert.equal(page.changes, undefined);
+  assert.deepEqual(page.value.value.methods, [layout, other]);
+  await report("value", writes[0].value);
+  await act(async () => page.changes.onMove(page.value.value.methods[2], -1));
+  assert.deepEqual(writes[1].value, { methods: [layout, added, other] });
+  await report("value", writes[1].value);
+  assert.equal(page.changes, undefined);
+  await answer("done");
+  await act(async () => page.changes.onRemove(page.value.value.methods[0]));
+  assert.deepEqual(writes[2].value, { methods: [added, other] });
+  await answer("unknown");
+  assert.equal(page.refusal.kind, "unknown");
+  assert.deepEqual(page.value.value.methods, [layout, added, other]);
+  const previous = page.changes;
+  await report("unknown");
+  await act(async () => previous.onAdd({ typing: "pinyin" }));
+  assert.equal(page.changes, undefined);
+  await report("value", { methods: Array.from({ length: 16 }, (_, i) => ({ layout: String(i) })) });
+  await act(async () => page.changes.onAdd({ typing: "pinyin" }));
+  assert.equal(writes.length, 3);
+});
+
+test("only a saved first typing method calls for reopening apps", async t => {
+  const { report, answer } = await helper(t, "keyboard", "keyboard.settings", () => useKeyboard(keyboard.settings));
+  const typing = { typing: "korean" };
+  await report("value", { methods: [] });
+  await act(async () => page.changes.onAdd(typing));
+  assert.equal(page.hasFirst, false);
+  await answer("refused");
+  assert.equal(page.refusal.kind, "refused");
+  await report("value", { methods: [typing] });
+  assert.equal(page.hasFirst, false);
+  await report("value", { methods: [] });
+  await act(async () => page.changes.onAdd(typing));
+  await answer("done");
+  assert.equal(page.hasFirst, false);
+  await report("value", { methods: [typing] });
+  assert.equal(page.hasFirst, true);
+});
+
+test("Forget requires a current confirmation and waits for the desktop to clear the request", async t => {
+  const { report, writes, answer } = await helper(t, "keyboard", "keyboard.settings", () => useKeyboard(keyboard.settings));
+  await report("value", {});
+  assert.equal(page.onConfirmForget, undefined);
+  await act(async () => page.changes.onAskForget());
+  const cancelled = page.onConfirmForget;
+  await act(async () => page.onCancelForget());
+  await act(async () => cancelled());
+  assert.equal(page.onConfirmForget, undefined);
+  await act(async () => page.changes.onAskForget());
+  const stale = page.onConfirmForget;
+  await report("value", { methods: [{ layout: "us" }] });
+  await act(async () => stale());
+  assert.equal(page.onConfirmForget, undefined);
+  assert.deepEqual(writes, []);
+
+  await act(async () => page.changes.onAskForget());
+  await act(async () => page.onConfirmForget());
+  assert.deepEqual(writes[0].value, { isForgettingWords: true });
+  await answer("done");
+  assert.equal(page.forgetting, "pending");
+  await report("value", { isForgettingWords: true });
+  assert.equal(page.changes.onAskForget, undefined);
+  await report("unknown");
+  assert.equal(page.forgetting, "pending");
+  await report("value", { isForgettingWords: false });
+  assert.equal(page.forgetting, "done");
+
+  for (const result of ["refused", "unknown"]) {
+    await act(async () => page.changes.onAskForget());
+    await act(async () => page.onConfirmForget());
+    assert.equal(page.forgetting, "pending");
+    await answer(result);
+    assert.equal(page.forgetRefusal.kind, result);
+    assert.equal(page.forgetting, "none");
+    assert.equal(page.refusal, undefined);
+  }
+  assert.equal(writes.length, 3);
+});
+
 async function sleepService(t) {
   const calls = [];
   const service = { interface: "com.rougeos.Sleep", socket: { path: "" } };
@@ -259,6 +370,8 @@ test("a lost save and a refusal both trigger a reread, never a second write", as
   assert.deepEqual(calls.map(call => call.method), ["Watch", "SetTimes", "Watch", "Watch", "SetTimes", "Watch"]);
 });
 
+const linkedAreas = ["sound", "wifi", "bluetooth", "keyboard", "battery"];
+
 test("the window restores only a selected page and size, and works without a state folder", async t => {
   // The headless app check uses the reserved folder. Exercise the same
   // schema, reads and writes here without Kit's native WAL extension.
@@ -266,22 +379,108 @@ test("the window restores only a selected page and size, and works without a sta
     const db = await LiveDb.open(join(dir, name), options);
     return "reason" in db ? db : { db };
   });
-  const first = await openWindowState();
-  assert.ok(first);
-  await mount(t, () => useSettingsWindow(first));
-  assert.equal(page.area, "battery");
-  await act(async () => {
-    page.open("sound");
-    page.keep({ width: 840, height: 550 });
-  });
-  first.db.raw.close();
-  const again = await openWindowState();
-  assert.equal(again.area, "sound");
-  assert.deepEqual(again.size, { width: 840, height: 550 });
-  again.db.raw.exec("PRAGMA user_version = 2");
-  again.db.raw.close();
+  let saved = await openWindowState();
+  assert.equal(saved.area, "battery");
+  for (const area of [...linkedAreas, "general", "password", "permissions"]) {
+    await mount(t, () => useSettingsWindow(saved, () => {}));
+    assert.equal(page.area, saved.area);
+    await act(async () => {
+      page.open(area);
+      page.keep({ width: 840, height: 550 });
+    });
+    saved.db.raw.close();
+    saved = await openWindowState();
+    assert.equal(saved.area, area);
+    assert.deepEqual(saved.size, { width: 840, height: 550 });
+    assert.deepEqual({ ...saved.db.get("SELECT * FROM windows") }, { id: 1, area, width: 840, height: 550 });
+  }
+  saved.db.raw.exec("UPDATE windows SET area = 'unknown'");
+  saved.db.raw.close();
+  saved = await openWindowState();
+  assert.equal(saved.area, "battery");
+  assert.deepEqual(saved.size, { width: 840, height: 550 });
+  saved.db.raw.exec("PRAGMA user_version = 2");
+  saved.db.raw.close();
   assert.equal(await openWindowState(), undefined);
   opened.mock.restore();
   t.mock.property(process, "env", { ...process.env, ROUGE_RESERVED_DIR: "", XDG_DATA_HOME: "" });
   assert.equal(await openWindowState(), undefined);
+});
+
+for (const area of linkedAreas) {
+  test(`a first link to ${area} overrides the saved page and a repeat reveals it without saving again`, async t => {
+    const link = { kind: "link", uri: `rouge-settings:${area}` };
+    const clearSearch = t.mock.fn();
+    const writes = [];
+    const size = { width: 840, height: 550 };
+    const saved = { db: { run: (_, values) => writes.push(values) }, area: "password", size };
+    // The launch that started the app waits for the window's handler.
+    assert.equal(runLaunch(link), false);
+    await mount(t, () => useSettingsWindow(saved, clearSearch));
+    assert.equal(page.area, area);
+    assert.deepEqual(page.size, size);
+    assert.equal(clearSearch.mock.callCount(), 1);
+    assert.deepEqual(writes, [[area, 840, 550]]);
+
+    await act(async () => { runLaunch(link); });
+    assert.equal(page.area, area);
+    assert.equal(clearSearch.mock.callCount(), 2);
+    assert.equal(writes.length, 1);
+  });
+}
+
+test("the running window follows menu links without a state folder and ignores unrelated launches", async t => {
+  const clearSearch = t.mock.fn();
+  await mount(t, () => useSettingsWindow(undefined, clearSearch));
+  assert.equal(page.area, "battery");
+  for (const area of linkedAreas) {
+    await act(async () => { runLaunch({ kind: "link", uri: `rouge-settings:${area}` }); });
+    assert.equal(page.area, area);
+  }
+  await act(async () => page.open("password"));
+  assert.equal(clearSearch.mock.callCount(), linkedAreas.length + 1);
+  for (const launch of [
+    { kind: "activate", isByPress: true }, { kind: "restore", windows: [] },
+    { kind: "action", name: "wifi" }, { kind: "open", paths: ["rouge-settings:bluetooth"] },
+    ...["rouge-settings:apps.defaults", "rouge-settings:password", "rouge-settings:permissions", "rouge-settings:accounts",
+      "rouge-settings://wifi", "rouge-settings:keyboard/extra", "https:sound"].map(uri => ({ kind: "link", uri })),
+  ]) {
+    const answers = [];
+    await act(async () => { runLaunch(launch, answer => answers.push(answer)); });
+    assert.deepEqual(answers, [launch.kind === "link" ? false : undefined]);
+    assert.equal(page.area, "password");
+    assert.equal(clearSearch.mock.callCount(), linkedAreas.length + 1);
+  }
+});
+
+test("the app's desktop entry takes the links to its pages", () => {
+  const entry = serviceFiles(readDeclaration(app), { installed: "/usr/lib/rouge/apps/settings" })["applications/com.rougeos.Settings.desktop"];
+  assert.match(entry, /^MimeType=x-scheme-handler\/rouge-settings;$/m);
+  assert.match(entry, /^X-Rouge-OnBus=true$/m);
+});
+
+test("opening apps again is on where nothing is set, and a write names the choice (T1806)", async t => {
+  const { report, writes, answer } = await helper(t, "reopen", "reopen.settings", () => useReopening(appReopening.settings));
+  assert.equal(page.isOn, undefined);
+  assert.equal(page.onChange, undefined);
+  await report("noService");
+  assert.equal(page.isUnavailable, true);
+  assert.equal(page.onChange, undefined);
+  await report("value", {});
+  assert.equal(page.isOn, true);
+  assert.equal(page.isUnavailable, false);
+  await act(async () => page.onChange(false));
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].write, "reopen.settings");
+  assert.deepEqual(writes[0].value, { isReopeningApps: false });
+  assert.equal(page.onChange, undefined);
+  // What is shown is what is read back.
+  assert.equal(page.isOn, true);
+  await report("value", { isReopeningApps: false });
+  await answer("done");
+  assert.equal(page.isOn, false);
+  await act(async () => page.onChange(true));
+  await answer("refused");
+  assert.equal(page.refusal.kind, "refused");
+  assert.equal(page.isOn, false);
 });

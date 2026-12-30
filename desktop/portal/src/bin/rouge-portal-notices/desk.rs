@@ -15,7 +15,9 @@ use tokio::net::{UnixListener, UnixStream};
 use tokio::sync::{Semaphore, mpsc, oneshot};
 use tokio::time::timeout;
 
-use crate::{Event, say, wire};
+use rouge_portal::wire;
+
+use crate::{Event, say};
 
 /// One waits for notices. The others are being read, or refused.
 const CONNECTIONS: usize = 4;

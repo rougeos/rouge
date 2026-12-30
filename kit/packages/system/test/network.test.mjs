@@ -84,6 +84,7 @@ test("every state of the examples is read", () => {
   });
   assert.equal(readNetworkState(JSON.stringify(stateOf("state-wifi-held-off"))).wifi.heldOffBy, "switch");
   assert.equal(readNetworkState(JSON.stringify(stateOf("state-sign-in"))).internet, "signIn");
+  assert.equal(readNetworkState(JSON.stringify({ ...stateOf("state-sign-in"), sign_in_open: "http://203.0.113.7/" })).signInPage, "http://203.0.113.7/");
   assert.equal(readNetworkState(JSON.stringify(stateOf("state-no-internet"))).internet, "noInternet");
   assert.equal(readNetworkState(JSON.stringify(stateOf("state-metered"))).isMetered, true);
   assert.equal(readNetworkState(JSON.stringify(stateOf("state-not-kept"))).isKept, false);
@@ -100,6 +101,30 @@ test("a field or a word that is not known is passed over; another version is not
   assert.equal(read.wifi.heldOffBy, "other");
   assert.equal(read.wifi.joined.security, "other");
   assert.throws(() => readNetworkState(JSON.stringify({ ...state, version: 2 })));
+});
+
+// Before the tests that mock the timers: a mocked `setTimeout` stays behind them.
+test("a service that closes what waits for five seconds is shown again by itself, and a press is sent once", async (t) => {
+  let backAt = 0;
+  const fake = await start(t, { seen: [HOME], onCall: (call, serve) => (performance.now() < backAt ? call.close() : void serve()) });
+  t.mock.method(process.stderr, "write", () => true);
+  backAt = performance.now() + 5000;
+  const { kind } = follow(t, fake.network);
+  const menu = view(t, fake.network);
+  assert.deepEqual(await fake.network.setWifi(true), { kind: "notKnown" });
+  await until(() => menu.now().kind === "ended", "the end");
+  assert.deepEqual(menu.now(), { kind: "ended", reason: "lost" });
+  const giveUp = performance.now() + 20_000;
+  while (menu.now().kind !== "list") {
+    assert.ok(performance.now() < giveUp, "the list by itself");
+    assert.notEqual(menu.now().kind, "asking", "the end stays told between the tries");
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  assert.equal(kind(), "value");
+  const calls = fake.calls();
+  assert.equal(calls.filter((method) => method === "SetWifi").length, 1);
+  // 0, 1, 3 and 7 s: with a pause, not one try after another.
+  assert.equal(calls.filter((method) => method === "Look").length, 4);
 });
 
 test("the state follows the file, and no file is not known", async (t) => {
@@ -120,6 +145,42 @@ test("the state follows the file, and no file is not known", async (t) => {
     await fake.setState(text);
     await until(() => state.kind() === "unknown", what);
   }
+});
+
+test("the connection says how the computer is on a network, and never which", async (t) => {
+  const fake = await start(t, { state: stateOf("state-wifi-joined") });
+  const seen = [];
+  t.after(watch(fake.network.connection, () => seen.push(current(fake.network.connection).value)));
+  await until(() => seen.length === 1);
+  const joined = stateOf("state-wifi-joined");
+  const cases = [
+    [{ ...joined, cable: "joined" }, { kind: "cable" }],
+    [{ ...joined, wifi: { on: false } }, { kind: "wifiOff" }],
+    [{ ...joined, wifi: { on: true } }, { kind: "none" }],
+    [{ ...joined, wifi: { on: true, held_off_by: "switch", joined: joined.wifi.joined } }, { kind: "wifiOff" }],
+    [{ ...joined, wifi: undefined }, { kind: "noDevice" }],
+  ];
+  assert.deepEqual(seen, [{ kind: "wifi", bars: joined.wifi.joined.bars }]);
+  for (const [state, want] of cases) {
+    seen.length = 0;
+    await fake.setState(state);
+    await until(() => seen.length === 1, want.kind);
+    assert.deepEqual(seen, [want]);
+  }
+});
+
+test("the state as it is now is read from the file, whoever watches it, and the saved ones are asked for", async (t) => {
+  const fake = await start(t, { seen: [HOME, CAFE], onCall: (call, serve) => (call.method === "ListSaved" && saved ? call.answer(saved) : void serve()) });
+  let saved;
+  await fake.setState(undefined);
+  assert.equal(await fake.network.stateNow(), undefined);
+  await fake.setState(stateOf("state-wifi-joined"));
+  assert.deepEqual(await fake.network.stateNow(), readNetworkState(JSON.stringify(stateOf("state-wifi-joined"))));
+  assert.deepEqual(await fake.network.saved(), [{ savedId: HOME.network, security: "password", isJoinedByItself: true }]);
+  saved = EXAMPLES["list-saved-done"].answer.parameters;
+  assert.deepEqual((await fake.network.saved()).map((one) => [one.savedId, one.security, one.isJoinedByItself]), [["7f3a90c2", "password", true], ["c41d07be", "password", false], ["5e0c9a17", "enterprise", true]]);
+  await fake.end();
+  assert.equal(await fake.network.saved(), undefined);
 });
 
 test("no folder is no service, and a folder that comes, goes or is replaced is followed", async (t) => {
@@ -171,6 +232,16 @@ test("what is sent is what the examples send", async (t) => {
   view(t, network);
   await until(() => calls.length === 6);
   assert.deepEqual(calls, ["join-open", "join-saved", "leave", "set-wifi-on", "set-wifi-off", "look"].map((name) => EXAMPLES[name].request));
+});
+
+test("a saved network is joined by its id alone", async (t) => {
+  const calls = [];
+  const { network } = await start(t, { onCall: (call) => {
+    calls.push({ method: `com.rougeos.Network.${call.method}`, parameters: call.parameters });
+    call.answer({ network: "7f3a90c2" });
+  } });
+  assert.equal((await network.joinSaved("7f3a90c2")).kind, "done");
+  assert.deepEqual(calls, [EXAMPLES["join-saved"].request]);
 });
 
 test("a join that needs a password, or cannot be made, sends nothing", async (t) => {
@@ -334,7 +405,7 @@ test("an end during a reading ends the wait for it", async (t) => {
   t.after(() => { fs.open = open; });
   const fake = await start(t);
   let told = 0;
-  const followed = followNetworkState(fake.file, () => told++, () => {}, () => {});
+  const followed = followNetworkState(fake.file, (state) => state, () => told++, () => {}, () => {});
   t.after(followed.end);
   await until(() => told === 1, "the first reading");
   // Watches made by the first reading may bring one more: held too, it would be the one in the way.
@@ -472,7 +543,7 @@ test("a view that closes as the first answer comes ends the look", async (t) => 
   assert.deepEqual(fake.network.nearby.current(), { kind: "asking" });
 });
 
-test("a look that ends says why, and asks again only when asked", async (t) => {
+test("a look that ends says why, and asks again when asked", async (t) => {
   let end;
   const fake = await start(t, { seen: [HOME], onCall: (call, serve) => (end ? end(call) : void serve()) });
   const list = view(t, fake.network);
@@ -482,8 +553,6 @@ test("a look that ends says why, and asks again only when asked", async (t) => {
   await until(() => list.now().kind === "ended");
   assert.deepEqual(list.now(), { kind: "ended", reason: "lost" });
   await fake.start();
-  for (let n = 0; n < 200; n++) await new Promise(setImmediate);
-  assert.equal(fake.calls().length, 1);
   fake.network.nearby.askAgain();
   fake.network.nearby.askAgain();
   await until(() => list.now().kind === "list", "the list again");

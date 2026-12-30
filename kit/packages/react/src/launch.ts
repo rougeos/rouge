@@ -102,7 +102,12 @@ export type SentLaunch =
 export function readLaunch(sent: SentLaunch): Launch {
   if (sent.kind === "activate") return { kind: "activate", isByPress: sent.isByPress === true };
   if (sent.kind !== "open") return sent;
-  return { kind: "open", paths: sent.paths.map(path => (typeof path === "string" ? path : Buffer.from(path.bytes, "hex"))) };
+  return { kind: "open", paths: sentPaths(sent.paths) };
+}
+
+/** The paths of a launch or of a drop as the app is given them. */
+export function sentPaths(paths: readonly (string | { readonly bytes: string })[]): (string | Buffer)[] {
+  return paths.map(path => (typeof path === "string" ? path : Buffer.from(path.bytes, "hex")));
 }
 
 /** The backend's `launch`: every handler is called, or it waits for the first. `answer` is told what they
@@ -164,15 +169,19 @@ export function releaseLaunches(): void {
  * is good for one window, for a few seconds, and only until the person presses something else;
  * a program started without it opens all the same. Never put it in a command line or a log.
  *
+ * From a piece of the desktop's shell on, no window has the keyboard until the program's is there, for five
+ * seconds at most. `canOpenNothing` is for a press that may open none, as a row of another program's menu:
+ * the keyboard stays where it is.
+ *
  * Empty where the desktop has no such thing (macOS).
  */
-export function launchEnvironment(): Promise<Readonly<Record<string, string>>> {
+export function launchEnvironment({ canOpenNothing }: { readonly canOpenNothing?: boolean } = {}): Promise<Readonly<Record<string, string>>> {
   const l = launches();
   const req = ++l.lastAsked;
   return new Promise(resolve => {
     l.asked.set(req, resolve);
     try {
-      loadHost().request(JSON.stringify({ op: "activationToken", req }));
+      loadHost().request(JSON.stringify({ op: "activationToken", req, canOpenNothing }));
     } catch (e) {
       log(`[react] no activation token could be asked for: ${(e as Error)?.message ?? e}`);
       answerLaunchEnvironment(req, {});

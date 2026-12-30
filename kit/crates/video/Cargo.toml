@@ -1,0 +1,24 @@
+[package]
+name = "kit-video"
+version = "0.0.1"
+description = "Plays a video file into a surface with the GStreamer of the system, loaded on first use"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# For the check only (tests/play.rs): hand the sound to the caller instead of the speakers.
+test-hooks = []
+
+[dependencies]
+kit-core.workspace = true
+
+# dlopen: GStreamer is a shared library of the apps' runtime, found when the first video is opened
+# (src/gst.rs). Nothing links it, so building this needs none of it.
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"
+
+[[test]]
+name = "play"
+harness = false
+required-features = ["test-hooks"]

@@ -22,8 +22,8 @@
 // are returned as `deps`, so the plugins rebuild an extending module when its base changes.
 import { createHash } from "node:crypto";
 import { relative } from "node:path";
-import { NESTED } from "./resolve.mjs";
-import { TIWI_MODULE, walk, tokens, tiwiTags, styledTag, baseClassesOf } from "./tiwi-syntax.mjs";
+import { LOST, NESTED, PARTED } from "./resolve.mjs";
+import { TIWI_MODULE, walk, tokens, tiwiTags, styledTag, baseClassesOf, variantsOf } from "./tiwi-syntax.mjs";
 import { createModuleIndex } from "./tiwi-modules.mjs";
 
 // What this module exported before it was split, from where it now lives.
@@ -53,24 +53,6 @@ export function pickInContext(both, own, ctx) {
   return out;
 }
 
-/** The class strings of a styled template's variants, each as its classes. */
-function variantClassesOf(n) {
-  const out = [];
-  const add = (v) => {
-    const text = v?.type === "Literal" && typeof v.value === "string" ? v.value : v?.type === "TemplateLiteral" && !v.expressions.length ? v.quasis[0].value.cooked ?? "" : null;
-    if (text != null) out.push(tokens(text).map((t) => t.cls));
-  };
-  for (const e of n.quasi.expressions) {
-    if (e.type !== "ObjectExpression") continue;
-    for (const p of e.properties) {
-      if (p.type !== "Property") continue;
-      if (p.value.type === "ObjectExpression") for (const g of p.value.properties) add(g.value);
-      else add(p.value);
-    }
-  }
-  return out;
-}
-
 /**
  * Whether a class sets nothing alone and changes nothing in any of the lists it is compiled in
  * (`shadow-red-200` with no shadow, `from-50%` with no gradient): Tailwind would draw nothing
@@ -82,6 +64,43 @@ export function isIdle(cls, lists, res) {
   return lists.every((list) => eq(res(list).style, res(list.filter((c) => c !== cls)).style));
 }
 export const IDLE = "has no effect: alone and with the classes it is compiled with it sets nothing (a color, a width or a position whose shadow, ring or gradient is missing, or is written in another variant or another string: write them together)";
+
+/** A style with a part laid over it, as they are merged when a component renders. */
+function over(style, part) {
+  const out = { ...style };
+  for (const [k, v] of Object.entries(part)) out[k] = NESTED.has(k) ? over(out[k] ?? {}, v) : v;
+  return out;
+}
+
+/** The paths of the properties that differ between two styles (`motion`, `dark.abs`). */
+function differences(a, b, under = "") {
+  const out = [];
+  for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
+    if (NESTED.has(k)) out.push(...differences(a[k] ?? {}, b[k] ?? {}, `${under}${k}.`));
+    else if (!eq(a[k], b[k])) out.push(under + k);
+  }
+  return out;
+}
+
+/**
+ * Two variants that can both be on, `a` declared before `b`, where the two styles laid over each
+ * other are not what their classes make together: each gives a part of one value (a transition's
+ * time and its curve, two edges), and a variant's value takes the other's part along. Returns the
+ * property and a class of each to name, or null.
+ */
+export function lostBetween(res, ctx, a, b) {
+  const base = res(ctx).style;
+  const partOf = (cls) => pickInContext(res([...ctx, ...cls]).style, res(cls).style, base);
+  const both = res([...ctx, ...a, ...b]);
+  if (both.issues.some((i) => a.includes(i.cls) || b.includes(i.cls))) return null;
+  const drawn = over(over(base, partOf(a)), partOf(b));
+  const [path] = differences(both.style, drawn).filter((p) => p.split(".").at(-1) in PARTED);
+  if (path === undefined) return null;
+  // A class the property depends on: without it, the two together make something else.
+  const read = (style) => path.split(".").reduce((o, k) => o?.[k], style);
+  const named = (cls, other) => cls.find((c) => !eq(read(res([...ctx, ...cls.filter((x) => x !== c), ...other]).style), read(both.style))) ?? cls[0];
+  return { prop: path.split(".").at(-1), a: named(a, b), b: named(b, a) };
+}
 
 const defaultIndex = createModuleIndex();
 
@@ -147,7 +166,7 @@ export function styledPass({ code, id, program, s, resolver, opts = {}, diagnost
 
   const isStr = (v) => v && ((v.type === "Literal" && typeof v.value === "string") || (v.type === "TemplateLiteral" && v.expressions.length === 0));
   const strOf = (v) => (v.type === "Literal" ? { text: v.value, start: v.start + 1 } : { text: v.quasis[0].value.cooked ?? "", start: v.start + 1 });
-  const known = new Map(); // component name in this module -> its full base classes
+  const known = new Map(); // component name in this module -> its full base classes and its variants
   const imports = new Map(); // local name -> { spec, name }
   for (const st of program.body) {
     if (st.type !== "ImportDeclaration") continue;
@@ -160,19 +179,20 @@ export function styledPass({ code, id, program, s, resolver, opts = {}, diagnost
   const handle = (node, name) => {
     const info = styledTag(node.tag, tags);
     if (!info) return;
-    let inherited = [];
+    let inherited = [], theirs = []; // the base component's classes and variants
     if (info.base) {
-      if (known.has(info.base)) inherited = known.get(info.base);
+      if (known.has(info.base)) ({ ctx: inherited, variants: theirs } = known.get(info.base));
       else {
         const imp = imports.get(info.base);
         const ctx = imp ? index.importedContext(id, imp.spec, imp.name, deps) : null;
-        if (ctx) inherited = ctx;
+        if (ctx) ({ ctx: inherited, variants: theirs } = ctx);
         else if (opts.verbose) report(info.baseNode.start, "info", info.base, `${info.base} is not a styled component the compiler can see; its classes are not used as context`);
       }
     }
     const ctx = [...inherited, ...baseClassesOf(node)];
-    const lists = [ctx, ...variantClassesOf(node).map((v) => [...ctx, ...v])];
-    if (name) known.set(name, ctx);
+    const mine = variantsOf(node);
+    const lists = [ctx, ...mine.map((v) => [...ctx, ...v.classes])];
+    if (name) known.set(name, { ctx, variants: [...theirs, ...mine] });
     // A base segment is resolved with what comes before it (the base component's classes and the
     // earlier segments); a variant with all of the base.
     const prior = [...inherited];
@@ -185,6 +205,20 @@ export function styledPass({ code, id, program, s, resolver, opts = {}, diagnost
       prior.push(...tokens(q.value.cooked ?? "").map((t) => t.cls));
       s.overwrite(start, start + raw.length, tok ? JSON.stringify(tok).slice(1, -1) : "", { contentOnly: true });
     }
+    const variants = []; // { group, classes, start } in the order declared, as they are merged
+    const compileVariant = (group, v) => {
+      const { text, start } = strOf(v);
+      const before = diagnostics.length;
+      s.overwrite(v.start, v.end, JSON.stringify(compile(text, start, ctx) ?? ""), { contentOnly: true });
+      // One with an error of its own is not looked at again beside the others.
+      if (diagnostics.length === before) variants.push({ group, classes: tokens(text).map((t) => t.cls), start });
+    };
+    // Tiwi looks a value up by name: a number passed for `2: …` finds nothing, and nothing says so.
+    const isNumber = (key) => {
+      if (key.type !== "Literal" || typeof key.value !== "number") return false;
+      report(key.start, "error", "", `a variant's key is a name, and ${key.value} is a number: write a word for it`);
+      return true;
+    };
     for (const e of node.quasi.expressions) {
       if (e.type !== "ObjectExpression") {
         report(e.start, "error", code.slice(e.start, e.end), `variant definition \`${code.slice(e.start, e.end).slice(0, 40)}\` is not an object literal: its classes cannot be compiled (write the object inside the template)`);
@@ -196,22 +230,27 @@ export function styledPass({ code, id, program, s, resolver, opts = {}, diagnost
           continue;
         }
         const key = p.key.type === "Identifier" ? p.key.name : p.key.value;
-        if (key === "$defaultVariants") continue;
-        if (isStr(p.value)) {
-          const { text, start } = strOf(p.value);
-          s.overwrite(p.value.start, p.value.end, JSON.stringify(compile(text, start, ctx) ?? ""), { contentOnly: true });
-        } else if (p.value.type === "ObjectExpression") {
+        if (key === "$defaultVariants" || isNumber(p.key)) continue;
+        if (isStr(p.value)) compileVariant(key, p.value);
+        else if (p.value.type === "ObjectExpression") {
           for (const g of p.value.properties) {
             if (g.type !== "Property" || g.computed || !isStr(g.value)) {
               report(g.start, "error", "", `a value of variant "${key}" is not a class string: it cannot be compiled`);
               continue;
             }
-            const { text, start } = strOf(g.value);
-            s.overwrite(g.value.start, g.value.end, JSON.stringify(compile(text, start, ctx) ?? ""), { contentOnly: true });
+            if (!isNumber(g.key)) compileVariant(key, g.value);
           }
         } else report(p.value.start, "error", "", `variant "${key}" is neither a class string nor a group of class strings`);
       }
     }
+    // Two values of one group are never on together. A base component's are merged before these.
+    variants.forEach((b, i) => {
+      for (const a of [...theirs, ...variants.slice(0, i)]) {
+        if (a.group === b.group) continue;
+        const lost = lostBetween(res, ctx, a.classes, b.classes);
+        if (lost) report(b.start, "error", lost.b, LOST(lost.a, lost.b, lost.prop));
+      }
+    });
   };
 
   walk(program, (node) => {

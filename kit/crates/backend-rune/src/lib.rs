@@ -18,9 +18,11 @@ macro_rules! eprintln {
     ($($part:tt)*) => { ::kit_core::lines::say(::std::format_args!($($part)*)) };
 }
 
+pub mod accent;
 mod activation;
 mod app_size;
 mod arc;
+mod at_once;
 mod autocorrect;
 #[cfg(target_os = "linux")]
 mod bus;
@@ -35,6 +37,7 @@ mod cut_text;
 mod display_scale;
 mod drags;
 mod draggable;
+mod reorder;
 mod drawers;
 mod first_content;
 mod first_rows;
@@ -43,6 +46,7 @@ mod graphics_drivers;
 mod group_focus;
 mod group_press;
 mod caret;
+mod carried;
 mod host;
 #[cfg(target_os = "linux")]
 mod hung;
@@ -53,11 +57,16 @@ mod keys;
 mod launches;
 mod live;
 mod material;
+#[cfg(target_os = "linux")]
+mod menu_address;
 mod min_size;
 mod motion;
 mod motion_reduced;
 mod multiline;
+#[cfg(target_os = "linux")]
+mod opaque;
 mod overlay;
+mod own_svg;
 mod paint;
 #[cfg(target_os = "linux")]
 mod painter;
@@ -72,6 +81,7 @@ mod popup_exit;
 mod popups;
 mod platform;
 mod present;
+mod quit;
 mod pointer;
 mod probe_log;
 mod range;
@@ -87,6 +97,8 @@ mod resized;
 mod renderer_faults;
 #[cfg(test)]
 mod renderer_limits;
+#[cfg(test)]
+mod wrap_style;
 #[cfg(all(test, target_os = "linux"))]
 mod renderer_signals;
 mod restore;
@@ -105,6 +117,8 @@ mod view;
 mod view_size;
 mod window;
 mod window_names;
+#[cfg(target_os = "linux")]
+mod window_pictures;
 mod windows;
 #[cfg(target_os = "linux")]
 mod work_line;
@@ -115,7 +129,7 @@ use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use kit_core::backend::{Backend, EventSink, WindowSpec};
-use kit_core::protocol::{Batch, Event, Request};
+use kit_core::protocol::{Batch, Event, QuitWord, Request};
 use rune::{App, AppHandle, AppSpec, Tx};
 use serde_json::{Value, json};
 
@@ -257,9 +271,6 @@ pub(crate) fn emit(e: Event) {
     let e = template::translate(e);
     rows::note_event(&e);
     probe_log::sent(&e);
-    if shell::active() {
-        shell::note_used(&e);
-    }
     let s = SINK.lock().unwrap().clone();
     if let Some(s) = s {
         let counted = busy::sent(&e);
@@ -465,6 +476,7 @@ pub(crate) fn app_for(slot: Slot) -> App<Host> {
         scroll_record::encoded(f);
         drags::frame_encoded(f);
         present::frame_ended(f);
+        closing::frame_drawn();
         if records_first_rows {
             first_rows::encoded(slot, f);
         }
@@ -502,8 +514,10 @@ pub(crate) fn app_for(slot: Slot) -> App<Host> {
 }
 
 pub use graphics_drivers::keep_graphics_drivers;
+pub use own_svg::draw_own_svg;
 
 fn run_loop(w: WindowSpec) {
+    kit_core::surface::set_painter(kit_core::surface::Painter::NotYet);
     // First: a start that hangs is ended too.
     #[cfg(target_os = "linux")]
     if w.ends_when_hung {
@@ -574,6 +588,7 @@ fn run_loop(w: WindowSpec) {
     let _ = HANDLE.set(Handle { app: app.handle() });
     // Kept for the life of the program.
     let _shortcut_key = w.is_command_logo.then(|| shortcut_key::follow(app.handle()));
+    let _accent = accent::follow(accent::changed);
     // Before any launch is handed over (launches.rs).
     launches::ask_the_desktop(if shape::can_restore() { window_names::kept_session() } else { None });
     if !w.shell {
@@ -624,6 +639,8 @@ impl Backend for RuneBackend {
         // SAFETY: set before the thread that reads it starts; nothing else reads the
         // environment concurrently at this point of start-up.
         unsafe { std::env::set_var("RUNE_ANY_THREAD", "1") };
+        // Before the app's first page, which may ask before the drawing thread runs.
+        kit_core::surface::set_painter(kit_core::surface::Painter::NotYet);
         std::thread::Builder::new()
             .name("kit-ui".into())
             .spawn(move || {
@@ -897,8 +914,22 @@ impl Backend for RuneBackend {
                 });
                 json!(true)
             }
-            Request::ActivationToken { req } => {
-                launches::give_token(req);
+            Request::Copy { req, text } => {
+                HANDLE.get().ok_or("not running")?.app.update_if(move |_, tx| {
+                    tx.copy_then(text, move |_: &mut Host, result, _| emit(Event::Copied { req, taken: result.is_ok() }));
+                    false
+                });
+                json!(true)
+            }
+            Request::ActivationToken { req, can_open_nothing } => {
+                launches::give_token(req, can_open_nothing);
+                json!(true)
+            }
+            Request::QuitCopies { req, copies, within } => {
+                let tell = move |(said, copy, answers)| emit(Event::QuitCopies { req, said, copy, answers });
+                if !quit::ask(copies, std::time::Duration::from_millis(within), tell) {
+                    tell((QuitWord::Done, None, None));
+                }
                 json!(true)
             }
             Request::HeldWindows { req } => {

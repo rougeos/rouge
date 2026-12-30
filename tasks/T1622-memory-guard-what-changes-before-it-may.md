@@ -1,12 +1,11 @@
 ---
 id: T1622
 title: Memory guard: what changes before it may pause apps
-status: in-progress
-owner: t1308-guard
+status: done
+owner: t1622-guard
 area: os
 created: 2026-12-26
-updated: 2026-12-28T01:45Z
-blocked: On main with the fifteenth joint branch, pausing switched off. Before it is switched on: the desktop's dialog, and both outside readers once more.
+updated: 2026-12-29T23:17Z
 parent: T1308
 ---
 
@@ -20,10 +19,10 @@ The desktop's dialog (T1485) and this come before the switch. The switch itself 
 
 ## Done when
 
-- [ ] The three points that must change and the smaller ones are repaired, each with a test that fails without the repair
-- [ ] An app of ours that was ended while paused opens again
-- [ ] One person's programs cannot end the pause for the others, tried in a test
-- [ ] Both outside harnesses have read the guard as it is after that
+- [x] The three points that must change and the smaller ones are repaired, each with a test that fails without the repair
+- [x] An app of ours that was ended while paused opens again
+- [x] One person's programs cannot end the pause for the others, tried in a test
+- [x] Both outside harnesses have read the guard as it is after that
 
 ## Log
 
@@ -44,3 +43,56 @@ The desktop's dialog (T1485) and this come before the switch. The switch itself 
 - 2026-12-28T00:49Z Room in MG1 judged against the pause's own start (0645aac2d); three runs of MG1 on the images of 52185682085 under way.
 - 2026-12-28T01:04Z MG1 green three times side by side on 0645aac2d (runs 52197641621, 52197654151, 52197667253). Available at the pause and at the end: 11 to 1004, 8 to 934, 32 to 921 MiB. The margin of 200 MiB stays.
 - 2026-12-28T01:45Z blocked: On main with the fifteenth joint branch, pausing switched off. Before it is switched on: the desktop's dialog, and both outside readers once more.
+- 2026-12-28T22:20Z To do before pausing is switched on, asked for by the desktop (T1485):
+  - the guard reads an app's id also from the unit of its X server (rouge-x11@ID-N.service), so that the question has one line for the app and End ends both.
+- 2026-12-29T03:10Z unblocked
+- 2026-12-29T03:10Z The desktop's question for memory is on main with its sixty-eighth version. The last piece begins: the app's X server counts as the app, and the switch. It lands after the twenty-fourth joint branch, once both outside readers have read it.
+- 2026-12-29T03:11Z started
+- 2026-12-29T03:11Z Preparing the switch on base/guard-switch: the desktop's X server units first, then pausing as shipped.
+- 2026-12-29T03:26Z X server units count as their app (tests, red without). Pausing is installed by its own element, only beside the desktop (TEST/dev images); MG1 and M1 updated. Source checks pass; no image run yet.
+- 2026-12-29T04:18Z base/guard-switch is ready to read (3 commits, local). It must not land before the image's compositor and desktop pins carry the memory question: the pins on main do not yet.
+- 2026-12-29T04:18Z Correction to the pins: the twenty-fourth joint branch's compositor and desktop pins have the memory question, main's do not yet. The switch lands after it, never before.
+- 2026-12-29T04:22Z Read by the coordinator: base/guard-switch 288153f787 (three commits). Pausing goes only into images that have the desktop, for now TEST and dev.
+  - It lands after the twenty-fourth, whose desktop has the question. Both outside readers have the text now. Its first image run comes after their points.
+- 2026-12-29T04:29Z The first outside reading is in. The coordinator's decision from it: a person's apps are paused only while that person has a desktop that is connected and can ask. With nobody to ask, the guard only watches.
+  - That also settles what was open for an image for people: somebody signed in without a desktop. Review points are being sorted; the second reading is still running.
+- 2026-12-29T04:44Z assigned: t1622-guard
+- 2026-12-29T05:46Z Tried on a machine of our image: pausing with and without telling the person's service manager. The answer is with the coordinator; no code changed.
+- 2026-12-29T05:46Z Tried on our image: the guard does not have to tell a person's service manager that it pauses an app. That part is taken out, about 950 lines.
+  - Review points are being repaired. Pausing stays switched off until then.
+- 2026-12-29T05:47Z Taking the helper out; the rules for pausing are tried on a test VM first.
+- 2026-12-29T05:59Z Tried the three repair rules on a test VM: they work, but one needs a different check than the one ordered (that one would take a new right). Code unchanged; the coordinator decides.
+- 2026-12-29T05:59Z The rules for pausing were shown to work on a machine. They need no new right for the guard. The code is changed now.
+- 2026-12-29T06:21Z Memory guard, local commits: units are frozen and thawed by their file alone (the helper is gone), and a unit that its manager is busy with is not left frozen. Unit tests pass. Trying the binary on a test machine next.
+- 2026-12-29T06:47Z Memory guard checked on a test machine: the memory test's parts pass but one line that the way of installing explains, and a paused app now sees its end signal at a sign-out. Two local commits wait for the coordinator's reading; nothing is pushed.
+- 2026-12-29T07:11Z Review points repaired in code, unit tests pass; now checking them on a test machine.
+- 2026-12-29T07:47Z Review points are repaired on a local commit: unit tests pass and the memory test's parts pass on a test machine. It waits for the coordinator's reading; nothing is pushed.
+- 2026-12-29T07:52Z The review points are repaired and read. Apps are paused only while a desktop is there that can ask.
+  - In image 25; two last readings are under way.
+- 2026-12-29T09:32Z Review points repaired, and it is in the twenty-fifth image, whose full run is under way (run 52484854570). Its own tests (MG1, MG2) run there on an image for the first time.
+- 2026-12-29T11:06Z Image 25's full run: the question came, the chosen app ended and the others went on. Three services of the desktop were listed beside the apps; they now stand with the desktop. Being tried again.
+- 2026-12-29T11:11Z Image 25's second full run has started, with the repairs of the first.
+- 2026-12-29T12:13Z Tried in a virtual machine with image 25: the desktop's services run in the session's own slice, the question at an app's first start comes, and the services behind it answer. The portal has its private network. The test of the memory guard on it is running.
+- 2026-12-29T12:15Z Tried with memory running out: the question names apps only, only apps are paused, and nothing of the desktop's or of a second person's is. It closes when image 25 is on main.
+- 2026-12-29T12:15Z Tried in a virtual machine with the changed units over the test image: the desktop's services are beside the desktop, and the memory question lists apps only.
+- 2026-12-29T12:50Z checked: The three points that must change and the smaller ones are repaired, each with a test that fails without the repair
+- 2026-12-29T12:50Z checked: Both outside harnesses have read the guard as it is after that
+- 2026-12-29T12:50Z Image 25 is on main. When memory runs out, the desktop asks; the chosen app ends, the others wait and go on, and a person without a desktop is not paused. Both parts of its test were green on the image.
+  - Two points stay open because no test shows them yet: that the ended app opens again, and that one person's programs cannot end the pause for somebody else.
+- 2026-12-29T14:30Z The tests for the last two points are being written.
+- 2026-12-29T14:32Z Writing the two missing rows; trying them on the arm64 test image.
+- 2026-12-29T15:38Z The two rows are written and were seen failing and passing on the arm64 test image; a local commit waits for the coordinator's reading.
+- 2026-12-29T15:38Z Two open tests are written and green on a virtual machine: an app of ours that is ended from the question opens again afterwards, and the guard's rules between two signed-in people hold. The first goes into image 29's suite.
+- 2026-12-29T17:18Z Its two new checks go in with image 29, whose full run comes next. No agent is at work on it until then.
+- 2026-12-29T18:58Z Nobody works on it at the moment: its rows are in image 29, whose full run began at 18:34Z. It goes on with that run's result.
+- 2026-12-29T20:39Z checked: An app of ours that was ended while paused opens again
+- 2026-12-29T20:39Z checked: One person's programs cannot end the pause for the others, tried in a test
+- 2026-12-29T20:39Z Both open points are seen on image 29 (full run 52586903756, tests MG1 and MG2):
+  - an app of ours that was ended from the question opens again with a window, and the programs of one person cannot end the pause of another's apps.
+  - It closes when image 29 is on main.
+- 2026-12-29T22:19Z blocked: Finished and part of image 29, whose tests are green. It closes when image 29 is on main.
+- 2026-12-29T23:17Z done
+
+## Result
+
+On main with image 29. The memory guard's review points are repaired, an app that was ended while paused opens again, and one person's programs cannot end the pause for another.

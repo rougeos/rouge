@@ -3,7 +3,7 @@ stand-in for the account service (`Accounts`, with people).
 
 Each of these is a fault that was put back and seen here:
 1. a field with nobody who could sign in;
-2. the next person put in the place of one who leaves the list;
+2. nobody put in the place of one who leaves the list, or what was typed for them kept (T2472);
 3. a choice that keeps what was typed;
 4. a try that is given up and whose connection stays;
 5. a try given up as the session it brings comes to the front;
@@ -23,7 +23,13 @@ Each of these is a fault that was put back and seen here:
 19. a reason that stays when its sign has gone;
 20. another piece of the shell started here;
 21. a socket that any program can come to;
-22. an Escape on an empty field that leaves the choice where it is.
+22. an Escape on an empty field that leaves the choice where it is;
+23. a choice that counts after a press of another button than the first;
+24. a letter for the next person under the picture of the one before;
+25. the setup of a new computer taken for this screen (T2432);
+26. a level told of a key that no desktop's program has;
+27. a restart that is asked for here, where no desktop could do it;
+28. a Tab that takes the arrows from the choice.
 
 What this cannot try, and an image's test has to: that the service takes the compositor of the
 sign-in screen for what it is, and that the session it starts comes to the front."""
@@ -34,7 +40,7 @@ import re
 import socket
 import time
 
-SECONDS = (35, 0)
+SECONDS = (39, 0)
 LEFT, RIGHT = 105, 106
 LIMIT_S = 1.5  # for the 45 s of check.rs
 
@@ -175,36 +181,35 @@ def step(hc, renderer, target, work):
         say(whose(t) == (tom, "tt") and named(f"< {tom}  "), f"and it stops at the last: {whose(t)}")
         then((0, "wrong"))
 
-        # The chosen one goes from the list while a password is typed.
+        # The chosen one goes from the list while a password is typed (T2472): the next is there, or the one before.
         types("vexq")
         then((4, None))
         a.people = everyone[:2]
-        say(shows(None) and named("<  >"), f"the chosen person has no account any more: no field, and nobody in their place: {seen()}")
-        n = len(a.tries)
-        types("jyp")
-        keys(hc.ENTER)
-        time.sleep(0.3)
-        say(len(a.tries) == n and seen() is None, f"what is typed on goes into nobody's field: asked {len(a.tries) - n} times, {seen()}")
+        say(shows((0, None)) and named(f"< {mei}  "), f"the last of the list has no account any more: the one before is there, with an empty field: {seen()}")
+        t = tries("jyp")
+        say(whose(t) == (mei, "jyp"), f"what is typed from then on is theirs, and nothing of what was typed before: {whose(t)}")
+        then((0, "wrong"))
         heard = are(everyone)
-        say(heard and seen() is None, f"nor as they are back: {seen()}")
-        keys(LEFT)
-        say(shows((0, None)), f"an arrow chooses, and the field is empty: {seen()}")
+        say(heard and seen() == (0, "wrong") and named(f"< {mei} >"), f"and they stay as the other is back: {seen()}")
+        types("vex")
+        then((3, None))
+        a.people = [everyone[0], everyone[2]]
+        say(shows((0, None)) and named(f"< {tom}  "), f"one in the middle goes: the next is there: {seen()}")
         t = tries("z")
         say(whose(t) == (tom, "z"), f"with only what is typed since: {whose(t)}")
         then((0, "wrong"))
-        # (The list that had them back empties the field too. Here none comes in between.)
-        types("vexq")
-        then((4, None))
-        a.people = everyone[:2]
-        then(None)
-        keys(LEFT)
-        say(shows((0, None)), f"they go once more, and an arrow chooses at once: {seen()}")
+        types("vex")
+        then((3, None))
+        n, gone = len(a.tries), are([])
+        types("qj")
+        keys(hc.ENTER)
+        time.sleep(0.3)
+        say(gone and seen() is None and len(a.tries) == n, f"nobody is left: no field, and nothing typed goes anywhere: {seen()}, {len(a.tries) - n}")
+        back = are(everyone)
+        say(back and shows((0, None)) and named(f"< {tom}  "), f"and somebody again: as at the start, who signed in last: {seen()}")
         t = tries("y")
-        say(whose(t) == (mei, "y"), f"and what was typed before it is in nobody's try: {whose(t)}")
+        say(whose(t) == (tom, "y"), f"and what was typed before is in nobody's try: {whose(t)}")
         then((0, "wrong"))
-        heard = are(everyone)
-        keys(RIGHT)
-        say(heard and shows((0, None)), f"and back to them: {seen()}")
 
         # A sign that is not true any more goes.
         closing = lambda *who: [someone(u, "closing" if u in who else "inactive") for u in (ann, mei, tom)]
@@ -232,7 +237,7 @@ def step(hc, renderer, target, work):
             ({"answer": "right"}, "cannot"),
             ({"answer": "yes"}, "cannot"),
             (b"done\n", "cannot"),
-            (b'{"answer":"done"' + b" " * 300 + b"}\n", "cannot"),
+            (b'{"answer":"done"' + b" " * 2000 + b"}\n", "cannot"),
             (b"", "cannot"),
         ):
             t = tries(says=says if isinstance(says, bytes) else (json.dumps(says) + "\n").encode())
@@ -357,6 +362,65 @@ def step(hc, renderer, target, work):
         if a:
             a.stop()
     program(hc, renderer, target, rt, say, right, everyone)
+    setup(hc, renderer, target, rt)
+    last_is_gone(hc, renderer, target, rt, say, right, everyone)
+
+
+def setup(hc, renderer, target, rt):
+    """The setup of a new computer (os/services/setup): a session of the same class, nobody's, that
+    starts open and has one program, by `--shell`."""
+    say = lambda ok, what: hc.check(bool(ok), f"{renderer}: the setup of a new computer: {what} (T2432)")
+    name, path, sock = "wayland-setup", os.path.join(rt, "setup-draws"), os.path.join(rt, "accounts-3")
+    probe = os.path.abspath(os.path.join(target, "examples", "probe-client"))
+    a, p = hc.Accounts(sock, "vexqjypzwkbm"), None
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(path)
+    listener.listen(4)
+    env = {"XDG_SESSION_CLASS": "greeter", "ROUGE_COMPOSITOR_TEST_CHECK": sock}
+    comp, ctl, _, log = hc.lock_start(renderer, target, rt, name, None, env, ("--no-shell-folders", "--shell", f"{probe} --connect {path}"), how="open")
+    try:
+        try:
+            p = hc.ShellProbe(listener, 10)
+        except TimeoutError:
+            pass
+        say(p, "its program is started")
+        # (Not in the middle, where the pointer is.)
+        shown = lambda: hc.pixel(hc.png_rgba(hc.ask(ctl, {"cmd": "picture"})["png"])[2], hc.SIZE[0] // 4, hc.SIZE[1] // 4)
+        up = p and p("layer setup top %d %d 3355aa anchor=tblr" % hc.SIZE)
+        say(p and hc.wait_for(lambda: shown() == (0x33, 0x55, 0xAA), 3, 0.05), f"and is on the screen: {up}, {shown()}")
+        say(os.path.exists(os.path.join(rt, name)), "a program that it starts has a socket to come to")
+        # (By the key: the test tool's own order asks for no way back.)
+        hc.press(ctl, hc.KEYS["q"], held=(hc.CONTROL, hc.SUPER))
+        text = lambda: open(os.path.join(rt, name + ".log"), errors="replace").read()
+        is_refused = hc.wait_for(lambda: "the screen is not locked (the key)" in text(), 3, 0.05)
+        stage = hc.lock_state(ctl)["stage"]
+        say(is_refused and stage == "open" and not a.came, f"nobody is asked who can sign in, and it is not locked, as nothing could open it: {bool(is_refused)}, {stage}, {a.came}")
+    finally:
+        if p:
+            p.close()
+        if comp.poll() is None:
+            hc.stop(comp, log)
+        log.close()
+        listener.close()
+        a.stop()
+
+
+def last_is_gone(hc, renderer, target, rt, say, right, everyone):
+    """A start where who signed in last has no account any more (T2472)."""
+    sock, name = os.path.join(rt, "accounts-3"), "wayland-greeter-4"
+    a = hc.Accounts(sock, right, everyone[:2])
+    a.last = everyone[2]["user"]
+    comp, ctl, _, log = hc.lock_start(renderer, target, rt, name, None, {"XDG_SESSION_CLASS": "greeter", "ROUGE_COMPOSITOR_TEST_CHECK": sock})
+    try:
+        seen = lambda: hc.field_seen(hc.png_rgba(hc.ask(ctl, {"cmd": "picture"})["png"])[2])
+        there = hc.wait_for(lambda: seen() == (0, None), 10, 0.03)
+        hc.press(ctl, *(hc.KEYS[c] for c in "vex"), hc.ENTER)
+        hc.wait_for(lambda: a.tries, 3, 0.01)
+        asked = [(t.user, t.raw.decode()) for t in a.tries]
+        say(there and asked == [(everyone[0]["user"], "vex")], f"a start where who signed in last has gone: the first of the list, with a field: {bool(there)}, {asked}")
+    finally:
+        hc.stop(comp, log)
+        a.stop()
 
 
 def program(hc, renderer, target, rt, say, right, everyone):
@@ -388,10 +452,10 @@ def program(hc, renderer, target, rt, say, right, everyone):
         say(not ran, f"no other piece of the shell is started: {ran}")
         say(here == ["wayland-greeter-2" + end for end in (".control", ".credentials", ".log")], f"and there is no socket but the check's own: {here}")
 
-        def click():
+        def click(button=0x110):
             n = d.p("pointer").split()[3]
             for state in ("press", "release"):
-                hc.told_to(ctl, {"cmd": "test_button", "x": 40, "y": 300, "state": state})
+                hc.told_to(ctl, {"cmd": "test_button", "x": 40, "y": 300, "state": state, "button": button})
             assert hc.wait_for(lambda: int(d.p("pointer").split()[3]) == int(n) + 2, 2), "a click on it"
 
         def types(text, *then):
@@ -405,6 +469,12 @@ def program(hc, renderer, target, rt, say, right, everyone):
         say(of(d.told()) == {"people": everyone, "chosen": mei, "step": None, "why": None, "check": "ready", "typed": 0},
             f"the lock's program is told the people, who is chosen, and nothing else of them: {of(d.told())}")
 
+        # The volume's keys: they are for the program of somebody's desktop, and there is none here (T2219).
+        n = len(d.lines())
+        hc.press(ctl, 115, 114, 113)
+        time.sleep(0.4)
+        say(d.lines()[n:] == [], f"a key for the volume types nothing and tells it nothing: {d.lines()[n:]}")
+
         # Its choice counts after a press on it, once, and only for one of the list.
         d.says({"choose": tom})
         say(is_not_chosen(tom), f"a choice without a press on it is none: {d.told()['chosen']}")
@@ -413,11 +483,50 @@ def program(hc, renderer, target, rt, say, right, everyone):
         click()
         d.says({"choose": tom}, {"choose": ann})
         say(until(lambda t: t["chosen"] == tom and t["typed"] == 0) and is_not_chosen(ann), f"after one it counts, once, and empties the field: {of(d.told())}")
+        for button in (0x111, 0x112):
+            click(button)
+            d.says({"choose": ann})
+        say(is_not_chosen(ann), f"only the first button presses: {d.told()['chosen']}")
         for other in ("nobody", tom.title(), ""):
             click()
             d.says({"choose": other})
         time.sleep(0.3)
         say(d.answers()["chosen"] == tom and hc.ask(ctl, {"cmd": "lock_state"})["program"]["runs"], f"one who is not in the list is not chosen, and it goes on: {d.told()['chosen']}")
+
+        # What a locked screen starts through the desktop's program is not started here (T2219; the rest: sign_in_power.py).
+        n = len(d.lines())
+        for word in ({"start": "sleep"}, {"join": "n1"}):
+            click()
+            d.says(word)
+            time.sleep(0.3)
+        came = [l for l in d.lines()[n:] if l.get("leave") or l.get("join")]
+        say(came == [], f"no sleep and no network is started here: {came}")
+        is_drawn = lambda p: p["drawn"] == p["told"]
+        leaves = lambda want: until(lambda t: (t.get("leave") or {}).get("is") == want and is_drawn(hc.ask(ctl, {"cmd": "lock_state"})["program"]), 1)
+        click()
+        d.says({"start": "restart"})
+        asked = leaves("asks")
+        click()
+        d.says({"answer": "yes"})
+        say(asked and leaves("failed"), f"with no service for a restart it says so at once: {asked}, {d.told().get('leave')}")
+        types("a", hc.BACKSPACE)  # (Escape would choose whom the screen began with.)
+        assert until(lambda t: not t.get("leave") and t["typed"] == 0), "the end of that"
+
+        # Another is chosen, and it stands still for less than the second it has.
+        def seen():
+            p = hc.ask(ctl, {"cmd": "lock_state"})["program"]
+            return p["shown"], p["late"]
+
+        assert until(lambda t: seen() == (1, False)), "it is not seen"
+        hc.press(ctl, LEFT)
+        hc.wait_for(lambda: d.told()["chosen"] == mei, 0.5, 0.005)
+        chosen = seen()
+        types("a")
+        letter = seen()
+        say((chosen, letter) == ((1, False), (0, False)), f"it has not drawn who is chosen now: it is seen until a letter is typed, and then the cover is: {chosen}, {letter}")
+        say(until(lambda t: t["typed"] == 1 and seen() == (1, False)), f"and it is seen again once it has: {seen()}")
+        hc.press(ctl, hc.ESCAPE, RIGHT)
+        assert until(lambda t: t["chosen"] == tom and t["typed"] == 0), "back to the one before"
 
         # Escape: first what is typed, and then the choice.
         types("ab")
@@ -443,6 +552,36 @@ def program(hc, renderer, target, rt, say, right, everyone):
             types("c")
             say(until(lambda t: (t["check"], t["why"], t["typed"]) == ("ready", None, 1)), f"and neither once something is typed: {of(d.told())}")
             hc.press(ctl, hc.BACKSPACE)
+
+        # Who set the password that counts, and when (T2499): beside a wrong one alone. The name is the longest there can be.
+        def tells(**answer):
+            a.says, n = (json.dumps(answer, ensure_ascii=False) + "\n").encode(), len(d.lines())
+            types("c", hc.ENTER)
+            checks = lambda: [l["check"] for l in d.lines()[n:] if "n" in l]
+            is_over = until(lambda t: "checking" in checks() and checks()[-1] != "checking")
+            return is_over and (d.told()["check"], d.told().get("password_set"))
+
+        was_set = {"what": "password_by_administrator", "time": 1798459200, "by": {"name": "e" * 31, "display_name": "\U0001f511" * 256}}
+        early = any("password_set" in l for l in d.lines())
+        got = tells(answer="wrong", seconds=0, password_set=was_set)
+        say(got == ("wrong", was_set) and not early, f"how the password was set, as the service says it, and never before: {str(got)[:200]}, {early}")
+        types("c")
+        say(until(lambda t: t["typed"] == 1 and "password_set" not in t), f"it goes as something is typed: {list(d.told())}")
+        hc.press(ctl, hc.BACKSPACE)
+        assert tells(answer="wrong", seconds=0, password_set=was_set) == ("wrong", was_set), "it is told again"
+        theirs = d.told()["chosen"]
+        hc.press(ctl, LEFT)
+        say(until(lambda t: t["chosen"] != theirs and "password_set" not in t), f"and as another is chosen: {list(d.told())}")
+        hc.press(ctl, RIGHT)
+        assert until(lambda t: t["chosen"] == theirs), "back to them"
+        for answer, check in (({"answer": "early", "seconds": 1}, "wait"), ({"answer": "unavailable", "reason": "repair"}, "cannot"), ({"answer": "wrong", "seconds": 0}, "wrong")):
+            got = tells(**answer)
+            say(got == (check, None), f"{answer}: nothing of it, nor of the one before: {str(got)[:200]}")
+        got = [tells(answer="early", seconds=1, password_set=was_set), tells(answer="wrong", seconds=0, password_set="eve")]
+        say(got == [("wait", None), ("wrong", None)], f"beside another answer it counts for nothing, and one that cannot be read leaves the answer as it is: {str(got)[:200]}")
+        time.sleep(0.05)
+        log_says = open(os.path.join(rt, "wayland-greeter-2.log"), errors="replace").read()
+        say("the sign-in: Wrong" in log_says and "\U0001f511" not in log_says and "eeee" not in log_says, "and the log has the answers, with nobody's name")
         a.says, a.starts = "its answer", 5
         n = len(a.tries)
         types(right, hc.ENTER)
@@ -454,6 +593,10 @@ def program(hc, renderer, target, rt, say, right, everyone):
         a.starts = 0
         a.people = [dict(everyone[0], state="active", unsaved=True), everyone[2]]
         say(until(lambda t: t["people"] == a.people), f"a change of the list is told: {d.told()['people']}")
+        types("vex")
+        until(lambda t: t["typed"] == 3)
+        a.people = [everyone[2]]
+        say(until(lambda t: (t["people"], t["chosen"], t["typed"]) == (a.people, tom, 0)), f"the chosen one goes: the next is, with nothing typed (T2472): {of(d.told())}")
         text = json.dumps(d.lines()) + open(os.path.join(rt, "wayland-greeter-2.log"), errors="replace").read()
         say(right not in text and right[:6] not in text, "and never what is typed")
         left = hc.found_in(d.pid, right)

@@ -43,6 +43,16 @@ for the call:
   (the software path);
 - `Alpha::Premultiplied` or `Straight`: Chromium's output is premultiplied BGRA in sRGB.
 
+Where the computer draws the app's windows in software, the web engine hands over bytes and no shared
+texture. The app says so in its hello, as its first window has found it (it waits 3 s at most for that,
+and takes a computer that has not said as one that draws in software). On a computer with a graphics
+card nothing changes.
+
+An engine that ends by itself within 30 s of its start is started once more, and the pages it had come
+back at their addresses: once for as long as the app runs, with one line in the app's journal. That one
+draws without the graphics card. What someone ended (the person, the system for its memory, a sign-out)
+and what the app ended is not started again. A page's history does not come back.
+
 Two layers: `Main`, the page, and `Popup`, which the engine draws for a `<select>` list or a
 date picker; the popup is placed where the engine says (`popup(rect)`) and drawn as a child of
 the surface element, so it is transformed with the page. It is cut off at the element's own edges,
@@ -252,6 +262,11 @@ download's name is counted in its own bytes, as a folder does.
   writes its report of an engine that crashed, in `/Library/Logs/DiagnosticReports` and not in the person's own
   folder. The way to the system's services (the bootstrap port) and the permissions that a person gave are the
   app's there today, and the walls' task changes that.
+- **The app's journal says why something ended**, in lines of the app's own with nothing of a page in them
+  (T2438): `kit: the web engine ended by itself: signal 6, after 1.6 s` (or `exit code N`), and for a page's
+  process `kit: a web page's process ended: killed, code 9`, whose words are `crashed`, `killed`,
+  `out of memory`, `did not start`, `ended abnormally` or `unknown`. The second kind is at most 20 lines a
+  minute, then one that says there were more.
 - **All pages are in one engine**, so a page that ends the engine takes the others along. They come back
   one by one, each by its own reload or a new address.
 
@@ -346,6 +361,13 @@ Reload. The notice of a page that answers again goes by itself.
 
 What the page says is asked for by JavaScript when it gets to it (`webHear`), so an app that is busy is not
 sent more than the limits above.
+
+**A `data:` page follows no link to a place in itself**: with the real engine on Linux the press reaches the
+page and nothing moves. The same page from a server goes there. An app that shows such links serves the page.
+
+**On Linux, Control+C in a page does not reach the desktop's clipboard.** A drag selects the text, and after
+Control+C the clipboard holds nothing. `packages/web/test/web_page.py` shows it; it needs the real engine, so
+it is no part of the workflow.
 
 The part `web-view` checks all of this with real input (`packages/web/test/web_view.py`).
 

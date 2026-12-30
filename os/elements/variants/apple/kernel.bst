@@ -13,8 +13,8 @@ kind: manual
 sources:
 - kind: git_repo
   url: github:rougeos/linux-apple.git
-  track: rouge-apple-7.4-rev7
-  ref: rouge-apple-7.4.0-rev7-0-g005b00ff71d2d7164ca659a59a543c6911d17971
+  track: rouge-apple-7.4-rev9
+  ref: rouge-apple-7.4.0-rev9-0-g8e3341044b78d6cdd47f643257864aa5353dbd7e
 - kind: git_repo
   url: gitlab:freedesktop-sdk/freedesktop-sdk.git
   ref: freedesktop-sdk-26.08.6-0-gc5c56bafc5ffd18a979e91622533d0b6bc1b9406
@@ -117,10 +117,13 @@ config:
       grep -qx 'CONFIG_ZRAM=m' "${cfg}"
       grep -qx 'CONFIG_ZRAM_BACKEND_ZSTD=y' "${cfg}"
       grep -qx 'CONFIG_ZRAM_BACKEND_WKDM=y' "${cfg}"
+      grep -qx 'CONFIG_IP_ADVANCED_ROUTER=y' "${cfg}"
+      grep -qx 'CONFIG_IP_MULTIPLE_TABLES=y' "${cfg}"
+      grep -qx 'CONFIG_IPV6_ROUTER_PREF=y' "${cfg}"
       for pruned in ARCH_QCOM ARCH_ROCKCHIP ARCH_TEGRA ARCH_MEDIATEK ARCH_EXYNOS \
                     DRM_AMDGPU DRM_NOUVEAU DRM_RADEON DRM_PANFROST DRM_MSM \
                     HYPERV XEN CHROME_PLATFORMS MELLANOX_PLATFORM \
-                    MODULE_COMPRESS_ZSTD UCLAMP_TASK_GROUP; do
+                    MODULE_COMPRESS_ZSTD UCLAMP_TASK_GROUP USB4_NET USB4_STREAM; do
         if grep -q "^CONFIG_${pruned}=[ym]\$" "${cfg}"; then
           echo "unexpected enabled config: CONFIG_${pruned}" >&2
           exit 1

@@ -5,7 +5,7 @@ status: in-progress
 owner: t086-swap
 area: os
 created: 2026-12-17
-updated: 2026-12-28T11:19Z
+updated: 2026-12-30T03:14Z
 blocked: The computer keeps answering when its memory is full (T1520, done). Next is the memory guard's pausing (T1542), then swap on disk. The room for it is decided and in the installer.
 ---
 
@@ -88,3 +88,21 @@ Lean: 1
   - Hibernation waits for Linux. It is looked at again with each new kernel.
 - 2026-12-26T22:48Z To hold when swap on the disk comes: the setup of a new computer has the person's password and recovery key in memory for some minutes. Its unit's memory must stay out of the swap on the disk, as the sign-in's does.
 - 2026-12-28T11:19Z blocked: The computer keeps answering when its memory is full (T1520, done). Next is the memory guard's pausing (T1542), then swap on disk. The room for it is decided and in the installer.
+- 2026-12-30T00:15Z The memory guard's pausing is finished (T1542, image 31), so the two halves go on now, each with an agent.
+  - Swap on disk, encrypted with a new key at each start, as designed on 25 December.
+  - Hibernation: where the work on it in Linux stands today, and what the owner has to choose (Q115).
+  - The Mac's side looks at whether its drivers bear it.
+- 2026-12-30T00:18Z started
+- 2026-12-30T00:18Z Swap on disk, first piece, on branch base/disk-swap: the mechanism behind a switch that is off; its tests and trials in a virtual machine are next.
+- 2026-12-30T00:25Z Hibernation: where Linux stands was read again today. Nothing is merged; two proposals are open, neither ready. The page is in spec 22, section 5.1, with the ways and a recommendation. Not pushed yet.
+- 2026-12-30T01:18Z Swap on disk, off by default: built and tried in a virtual machine (branch base/disk-swap). Swap on our own partition is encrypted, what is written is not readable there, and without the partition the computer has compressed memory as before. Test M2 passes; the same test fails without the change. A measurement under full memory is running.
+- 2026-12-30T01:55Z Measured in a virtual machine while a program takes all memory, three runs each, longest silence of a stand-in session. With swap on disk: 0.7 to 2.4 s at 4 GB, 0.3 to 2.8 s at 2 GB. With compressed memory only: under 0.1 s at both, and the program is stopped with much less taken. Swap on disk stays switched off.
+- 2026-12-30T01:56Z Coordinator: read whole. Encrypted swap on the disk is built and works in a virtual machine; it stays switched off.
+  - Measured with the memory full: more programs fit (about 9.8 GiB against 5.3 on a 4 GB computer), but the session was silent for up to 2.4 s there and 2.8 s with 2 GB, against under 0.1 s with today's compressed memory.
+  - One more measurement, with apps being paused as the desktop does it, says whether it is worth trying on real disks.
+  - Two small repairs are asked for.
+- 2026-12-30T03:14Z Swap on disk, still switched off: the key can no longer be read back, and a partition that holds anything is left alone. In a virtual machine with 4 GB and pausing on, the session was not held up before or after the pause, with swap on disk or compressed memory only. A trial on real disks is what comes next.
+- 2026-12-30T03:14Z Swap on the disk is built and stays switched off. Its test passes in all 12 rows.
+  - With apps paused in time, the longest silence at 4 GB was under 0.03 s, with the disk as with compressed memory. Before, without pausing, it was up to 2.4 s.
+  - But apps are paused earlier than today: at about 2.7 GiB taken instead of 3.4. The limit that does this was chosen, not measured. It is looked at before a trial on a real disk, since more room is the point of the change.
+  - Two outside readings are going.

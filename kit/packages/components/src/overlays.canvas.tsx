@@ -464,6 +464,19 @@ const DialogDemo: FC<DialogDemoProps> = props => {
   );
 };
 
+// The dialog comes a moment after the press, as a device's question would.
+const UnaskedDemo: FC = () => {
+  const [open, setOpen] = useState(true);
+  return (
+    <Preview><DialogStage>
+      <Button onPress={() => setTimeout(() => setOpen(true), 2000)}>Ask in Two Seconds</Button>
+      {open ? (
+        <Dialog title="Pair This Device?" description="“Keyboard” wants to connect to this computer." confirmLabel="Pair" isUnasked hasNoDefaultButton onConfirm={() => setOpen(false)} onCancel={() => setOpen(false)} testID="dialog" />
+      ) : null}
+    </DialogStage></Preview>
+  );
+};
+
 // A field, a select and a checkbox, given no size: large in a dialog, regular in a popover.
 const ExportFields: FC<ExportFieldsProps> = props => {
   const { id } = props;
@@ -544,6 +557,26 @@ export const MenuEntryOpen = entry("Menu", () => (
   </Stage>
 ), { group: "Components/Menu", size: [640, 540], keywords: ["dropdown"] });
 
+const ALTERNATES: MenuEntry[] = [
+  { value: "keep", label: "Keep in Dock", isChecked: true },
+  { separator: true },
+  { value: "quit", label: "Quit", alternate: { value: "forceQuit", label: "Force Quit", isDestructive: true } },
+];
+
+export const MenuAlternate = entry("Menu: Option held", () => (
+  <Stage>
+    <Note>An item may have an alternate, shown and chosen in its place while Option is held. The row is as wide as the wider of the two, so that nothing moves. Left: as it opens. Right: with Option held.</Note>
+    <Line4>
+      <Menu label="App" entries={ALTERNATES} onAction={() => {}} isInitiallyOpen testID="alternate-off" trigger={<Button>App</Button>} />
+    </Line4>
+    <MenuRoom />
+    <Line4>
+      <Menu label="App" entries={ALTERNATES} onAction={() => {}} isInitiallyOpen isInitiallyOptionHeld testID="alternate-on" trigger={<Button>App</Button>} />
+    </Line4>
+    <MenuRoom />
+  </Stage>
+), { group: "Components/Menu", size: [640, 800], keywords: ["alternate"] });
+
 export const MenuSubmenu = entry("Menu: submenu", () => (
   <Stage>
     <Note>{SUBMENU_NOTE}</Note>
@@ -621,6 +654,8 @@ export const TooltipOpen = entry("Tooltip", () => (
       <Tooltip label="New Folder" shortcut="Mod+Shift+N" isInitiallyOpen><IconButton icon={icons.folder} label="New Folder" /></Tooltip>
       <Gap24 />
       <Tooltip label="Below, when there is no room above" side="bottom" isInitiallyOpen><Button>Below</Button></Tooltip>
+      <Gap24 />
+      <Tooltip label="Keeps the versions of this file for thirty days, then removes the oldest" side="bottom" isInitiallyOpen><Button>Two Lines</Button></Tooltip>
     </Line6>
   </Stage>
 ), { group: "Components/Tooltip", size: [720, 260] });
@@ -629,6 +664,8 @@ export const PopoverOpen = entry("Popover", () => <PopoverDemo />, { group: "Com
 
 export const DialogOpen = entry("Dialog", () => <DialogDemo />, { group: "Components/Dialog", size: [640, 400] });
 export const DialogDestructive = entry("Dialog: destructive", () => <DialogDemo isDestructive />, { group: "Components/Dialog", size: [640, 400] });
+
+export const DialogUnasked = entry("Dialog: comes by itself, no default", () => <UnaskedDemo />, { group: "Components/Dialog", size: [640, 400] });
 
 export const DialogGuidelines = entry("Dialog: large controls, a fixed title", () => (
   <Stage>

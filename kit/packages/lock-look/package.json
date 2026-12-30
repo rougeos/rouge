@@ -3,7 +3,8 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "license": "MIT",
+  "sideEffects": false,
+  "license": "MIT OR Apache-2.0",
   "description": "The look of the lock screen and of the way from it into the desktop, shared by the lock program, the first-start setup and the prototypes",
   "exports": {
     ".": "./src/index.ts"

@@ -102,7 +102,7 @@ test("each question is read, and none", async (t) => {
   await until(() => seen.length === 5, "the five");
   assert.deepEqual(seen[0], {
     number: "7", kind: "first", id: "org.example.Paperkite", name: "Paperkite", nameFrom: "source", source: "Flathub", maker: "confirmed",
-    publisher: "paperkite.example", risks: [], isRunning: false, token: "aGVsbG8gdGhlcmUgdG9rZW4",
+    publisher: "paperkite.example", isPackagedBySource: false, risks: [], isRunning: false, token: "aGVsbG8gdGhlcmUgdG9rZW4",
     permissions: [{ word: "files", isOn: true, reason: undefined }, { word: "notifications", isOn: true, reason: undefined }],
   });
   assert.deepEqual([seen[1].nameFrom, seen[1].maker, seen[1].risks, seen[1].token], ["app", "not_confirmed", ["maker-not-confirmed", "unknown-source"], undefined]);
@@ -117,6 +117,20 @@ test("a word that is not known is read as the one that claims less, and a publis
   const { seen } = following(t, questions);
   await until(() => seen.length === 1, "the question");
   assert.deepEqual([seen[0].kind, seen[0].nameFrom, seen[0].maker, seen[0].publisher], ["not-known", "app", "not_confirmed", undefined]);
+});
+
+test("who made the package is read only of a confirmed maker, and only as a yes or a no", async (t) => {
+  const first = EXAMPLES["watch-first"].answer.parameters.question;
+  const said = [
+    { is_packaged_by_source: true }, { is_packaged_by_source: false }, { is_packaged_by_source: null },
+    { maker: "not_confirmed", is_packaged_by_source: true },
+  ];
+  for (const [fields, expected] of said.map((fields, at) => [fields, [true, false, undefined, undefined][at]])) {
+    const { questions } = await serving(t, [{ question: { ...first, ...fields } }]);
+    const { seen } = following(t, questions);
+    await until(() => seen.length === 1, "the question");
+    assert.equal(seen[0].isPackagedBySource, expected, JSON.stringify(fields));
+  }
 });
 
 test("a question goes when the watch ends, and is asked for again", async (t) => {

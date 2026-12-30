@@ -14,14 +14,18 @@ import type { Text } from "@rouge-kit/intl";
 
 export interface ContextMenuProps {
   readonly label: Text;
-  /** A function makes them for the rows of a table inside, by their keys: every selected row for a
+  /** A function makes them for the rows of a table, list, sidebar or grid of icons inside (the grid's
+   *  items), by their keys: every selected row for a
    *  press on one of them or for the menu key, the pressed row alone for one that is not selected (the
    *  selection stays), and `[]` for a press beside the rows. With no entries, no menu opens. Neither
-   *  does one on the table's header or on a disabled row, where it is not called. A list or a function,
+   *  does one on a table's header or on a disabled row, where it is not called. A list or a function,
    *  for as long as the menu is there. */
   readonly entries: MenuEntry[] | ((rows: readonly string[]) => MenuEntry[]);
   /** Over the children and in their middle, not at the pointer: an icon's in the dock. */
   readonly side?: "top";
+  /** For a key that leads to the menu, where the menu key and Shift F10 do not: each new number above 0 opens
+   *  it with its first item highlighted. With `side` and a list of entries. */
+  readonly openRequest?: number;
   /** Previews only: open at this point in the window. */
   readonly defaultAt?: [number, number];
   /** Previews only: with `defaultAt`, open for these rows. */
@@ -60,7 +64,7 @@ const Region = tiwi.view`
 
 /** A menu that opens at the pointer on a secondary press (right-click, Control-click) over its children. */
 export const ContextMenu: FC<ContextMenuProps> = props => {
-  const { label, entries, side, defaultAt, defaultRows = [], defaultSubmenu, shouldFill, testID, children, onAction, onOpenChange } = props;
+  const { label, entries, side, openRequest, defaultAt, defaultRows = [], defaultSubmenu, shouldFill, testID, children, onAction, onOpenChange } = props;
   const [asked, setAsked] = useState<OpenMenu | undefined>(defaultAt && { place: { at: defaultAt }, rows: defaultRows, list: undefined, isByKeys: false });
   const key = useAnchorKey(testID && `${testID}-menu`);
   const region = useAnchorKey(testID);
@@ -71,8 +75,18 @@ export const ContextMenu: FC<ContextMenuProps> = props => {
   const show = useCallback((menu: OpenMenu) => {
     if (typeof now.current !== "function" || now.current(menu.rows).length > 0) {
       setAsked(menu);
+    } else {
+      menu.onNothingChosen?.();
     }
   }, []);
+
+  // A number that stood at the mount is an old request.
+  const requestAtMount = useRef(openRequest);
+  useEffect(() => {
+    if (openRequest && openRequest !== requestAtMount.current) {
+      show({ place: { at: [0, 0] }, rows: [], list: undefined, isByKeys: true });
+    }
+  }, [openRequest]);
 
   const shown = typeof entries !== "function" ? entries : asked ? entries(asked.rows) : [];
   // Nothing is left to choose: it is closed, and does not come back with the next entries.
@@ -119,7 +133,10 @@ export const ContextMenu: FC<ContextMenuProps> = props => {
               onAction(v, open.rows);
             }
           }}
-          onClose={close}
+          onClose={() => {
+            open.onNothingChosen?.();
+            close();
+          }}
         />
       ) : undefined}
     </Region>

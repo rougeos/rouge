@@ -35,7 +35,7 @@ use smithay::{
 use crate::{clients, sandbox::App, shortcut_key::ShortcutKey, state::Comp};
 
 /// The engine whose apps have metadata that is read.
-const FLATPAK: &str = "org.flatpak";
+pub(crate) const FLATPAK: &str = "org.flatpak";
 /// The group and the key of an app's metadata that say that it follows the choice itself.
 const GROUP: &str = "X-Rouge";
 const KEY: &str = "follows-shortcut-key";
@@ -60,6 +60,8 @@ const OTHERS: [u32; 19] = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 26, 27, 51, 5
 pub struct Verdict {
     pub is_translated: bool,
     pub is_terminal: bool,
+    /// For game mode (game.rs), whichever keys it is told.
+    pub is_game: bool,
 }
 
 /// The modifiers a client is told with a key held.
@@ -113,6 +115,13 @@ pub struct Translate {
     is_told: bool,
 }
 
+impl Translate {
+    /// Whether the installed entry of a Flatpak app says that it is a game.
+    pub fn is_game(&self, app: &App) -> bool {
+        app.engine.as_deref() == Some(FLATPAK) && key_of(app).and_then(|key| self.known.get(&key)).is_some_and(|(_, said)| said.is_game)
+    }
+}
+
 fn key_of(app: &App) -> Option<String> {
     let id = app.id.as_deref()?;
     Some(match &app.instance {
@@ -126,8 +135,11 @@ fn is_id(id: &str) -> bool {
     !id.starts_with('.') && !id.is_empty() && id.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_'))
 }
 
-/// Flatpak's installations, the person's before the system's (as app_folders.rs has them).
-fn installations(variable: impl Fn(&str) -> Option<OsString>) -> Vec<PathBuf> {
+/// The installation that the image carries, for our apps that are Flatpaks (T515).
+const IMAGE_APPS: &str = "/usr/share/rouge/flatpak/core";
+
+/// Flatpak's installations, the image's, then the person's before the system's (as app_folders.rs has them).
+pub(crate) fn installations(variable: impl Fn(&str) -> Option<OsString>) -> Vec<PathBuf> {
     let path = |name: &str| variable(name).map(PathBuf::from).filter(|p| p.is_absolute());
     let home = path("HOME");
     let persons = match path("FLATPAK_USER_DIR") {
@@ -138,7 +150,7 @@ fn installations(variable: impl Fn(&str) -> Option<OsString>) -> Vec<PathBuf> {
         }
     };
     let system = path("FLATPAK_SYSTEM_DIR").unwrap_or_else(|| "/var/lib/flatpak".into());
-    persons.into_iter().chain([system]).collect()
+    [IMAGE_APPS.into()].into_iter().chain(persons).chain([system]).collect()
 }
 
 /// The text of a regular file that is not too large. None: there is no file.
@@ -185,15 +197,14 @@ fn verdict(installations: &[PathBuf], id: &str) -> Verdict {
             Ok(None) => continue,
             Err(_) => return Verdict::default(),
         };
-        if value(&metadata, GROUP, KEY) == Some("true") {
-            return Verdict::default();
-        }
         // Without its entry nothing says that it is no terminal.
         let Ok(Some(entry)) = text(&active.join(format!("export/share/applications/{id}.desktop"))) else {
             return Verdict::default();
         };
         let categories = value(&entry, "Desktop Entry", "Categories").unwrap_or_default();
-        return Verdict { is_translated: true, is_terminal: categories.split(';').any(|c| c == "TerminalEmulator") };
+        let is_in = |category| categories.split(';').any(|c| c == category);
+        let is_translated = value(&metadata, GROUP, KEY) != Some("true");
+        return Verdict { is_translated, is_terminal: is_translated && is_in("TerminalEmulator"), is_game: is_in("Game") };
     }
     Verdict::default()
 }
@@ -246,11 +257,13 @@ impl Comp {
         // The answer of an instance stays: an app updated while it runs is as it was.
         known.entry(key).or_insert((n, said));
         self.translate_sync();
+        // (Its window may be in front and full screen by now.)
+        self.keep_awake_look();
     }
 
     /// What is known of `client`, if it is translated now.
     fn translated(&self, client: &Client) -> Option<Verdict> {
-        if self.shortcut_key != ShortcutKey::Command || self.lock.is_shut() {
+        if self.shortcut_key != ShortcutKey::Command || self.keys_are_taken() {
             return None;
         }
         let app = clients::app_of(client).filter(|app| app.engine.as_deref() == Some(FLATPAK))?;
@@ -369,6 +382,16 @@ mod tests {
     }
 
     #[test]
+    fn the_images_installation_is_read_first() {
+        let set = |name: &str| match name {
+            "FLATPAK_USER_DIR" => Some("/person".into()),
+            "FLATPAK_SYSTEM_DIR" => Some("/computer".into()),
+            _ => None,
+        };
+        assert_eq!(installations(set), ["/usr/share/rouge/flatpak/core", "/person", "/computer"].map(PathBuf::from));
+    }
+
+    #[test]
     fn only_a_read_app_without_the_flag_is_translated() {
         let root = std::env::temp_dir().join(format!("rouge-translate-{}", std::process::id()));
         let [person, system] = ["person", "system"].map(|name| root.join(name));
@@ -385,18 +408,24 @@ mod tests {
         app(&system, "org.a.Follows", "[Application]\n[X-Rouge]\nfollows-shortcut-key=true\n", "Utility;");
         app(&system, "org.a.Other", "[Application]\nfollows-shortcut-key=true\n[X-Rouge]\nfollows-shortcut-key=false\n", "");
         app(&system, "org.a.Terminal", "[Application]\n", "System;TerminalEmulator;");
+        app(&system, "org.a.Game", "[Application]\n", "Game;ArcadeGame;");
+        app(&system, "org.a.GameFollows", "[X-Rouge]\nfollows-shortcut-key=true\n", "Emulator;Game;");
+        app(&system, "org.a.GameTool", "[Application]\n", "Development;GameTool;");
         put(&system, "org.a.NoEntry", "metadata", "[Application]\n");
         app(&system, "org.a.Huge", &"#\n".repeat(200_000), "");
         // The person's installation comes first.
         app(&person, "org.a.Twice", "[X-Rouge]\nfollows-shortcut-key=true\n", "");
         app(&system, "org.a.Twice", "[Application]\n", "");
         let folders = [person, system];
-        let translated = Verdict { is_translated: true, is_terminal: false };
+        let translated = Verdict { is_translated: true, ..Verdict::default() };
         for (id, want) in [
             ("org.a.Plain", translated),
             ("org.a.Follows", Verdict::default()),
             ("org.a.Other", translated),
-            ("org.a.Terminal", Verdict { is_translated: true, is_terminal: true }),
+            ("org.a.Terminal", Verdict { is_terminal: true, ..translated }),
+            ("org.a.Game", Verdict { is_game: true, ..translated }),
+            ("org.a.GameFollows", Verdict { is_game: true, ..Verdict::default() }),
+            ("org.a.GameTool", translated),
             ("org.a.NoEntry", Verdict::default()),
             ("org.a.Huge", Verdict::default()),
             ("org.a.Twice", Verdict::default()),

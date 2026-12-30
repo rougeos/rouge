@@ -22,6 +22,7 @@ import time
 
 here = os.path.dirname(os.path.abspath(__file__))
 files = os.path.join(here, "..", "files", "test-install")
+os.environ["ROUGE_LIBRARY"] = os.path.join(here, "..", "files", "update")
 path = sys.argv[1] if len(sys.argv) > 1 else os.path.join(files, "installer", "rouge-installer")
 
 
@@ -174,7 +175,10 @@ if sys.argv[2] == "--check":
         time.sleep(0.02)
     sys.exit()
 job = json.load(sys.stdin)
-json.dump(job, open(d + "/job", "w"))
+# Whole from the moment it is there: the test reads it as soon as it sees it.
+with open(d + "/job.new", "w") as f:
+    json.dump(job, f)
+os.rename(d + "/job.new", d + "/job")
 ev(step="erasing")
 while not os.path.exists(d + "/go"):
     if os.getppid() != parent:
@@ -384,7 +388,7 @@ check("and sees it end", seen[-1]["state"] == "installed" and seen[-1]["disk_unt
 with open(tmp + "/job") as f:
     job = json.load(f)
 check("the child gets the disk's facts and nothing from the caller",
-      job["diskseq"] == 7 and job["facts"]["serial"] == "S2" and set(job) == {"facts", "diskseq", "image", "follows", "swap", "windows"} and job["swap"] == 0 and job["windows"] == [], job)
+      job["diskseq"] == 7 and job["facts"]["serial"] == "S2" and set(job) == {"facts", "diskseq", "image", "follows", "swap", "windows", "protect"} and job["swap"] == 0 and job["windows"] == [], job)
 
 for f in ("go", "job"):
     if os.path.exists(f"{tmp}/{f}"):
@@ -402,6 +406,113 @@ to_end(w)
 with open(tmp + "/job") as f:
     check("the child gets the answers that are known", json.load(f)["answers"] == {"timeZone": "Europe/Berlin"})
 check("a second Start once it ended: UnknownPlan", error(call(address, "Start", with_answers)) == "UnknownPlan")
+
+# Little room (D463): told under 100 GB, as disks are sold, and stops nothing.
+for size, want in ((64 * 10 ** 9, 43 * 10 ** 9), (100 * 10 ** 9 - 512, 79 * 10 ** 9 - 512), (100 * 10 ** 9, None)):
+    kept_size, disks["sdb"]["size"] = disks["sdb"]["size"], size
+    got = call(address, "Plan", {"disk": 7})["parameters"]["plan"]["warnings"]
+    check(f"little room on {size} bytes: {want}", [(n["code"], n["names"]) for n in got] == ([] if want is None else [
+        ("little_room", {"size_bytes": str(size), "left_bytes": str(want), "suggested_bytes": "100000000000"})]), got)
+    disks["sdb"]["size"] = kept_size
+kept_swap, ri.swap_for = ri.swap_for, lambda memory, size: 16 << 30
+got = call(address, "Plan", {"disk": 7})["parameters"]["plan"]
+ri.swap_for = kept_swap
+check("  the plan's swap is not left for a person", got["swap_bytes"] == 16 << 30 and int(got["warnings"][0]["names"]["left_bytes"])
+      == disks["sdb"]["size"] - (16 << 30) - 21 * 10 ** 9, got)
+
+# The computer's start-up keys (task T2361).
+kept_keys = ri.protection_offered, ri.enroll, ri.journal
+ri.journal = lambda msg: None
+ri.protection_offered = lambda given: False
+check("keys: where they are not offered, nothing is run or said", s.protection() == "not_offered")
+ri.protection_offered = lambda given: True
+for state, want in (("setup", "can"), ("foreign_on", "needs_cleared_keys"), ("foreign_off", "needs_cleared_keys"),
+                    ("protected", "already"), ("older_on", "already"), ("after_restart", "already"),
+                    ("ours_off", "turned_off"), ("older_off", "not_offered"), ("something_new", "unknown")):
+    ri.enroll = lambda *a, state=state: (0, {"state": state})
+    check(f"keys: {state} is {want}", s.protection() == want, s.protection())
+ri.enroll = lambda *a: (1, {"why": "no_secure_boot"})
+check("keys: a firmware that cannot be read is unknown", s.protection() == "unknown")
+def keys_of(plan_answer):
+    p = plan_answer["parameters"]["plan"]
+    return p["protection"], p["protect"]
+
+
+ri.enroll = lambda *a: (0, {"state": "setup"})
+kept_disks = dict(disks)
+disks.clear()
+disks["sdb"] = disk(7)
+check("keys: the computer and the plan say they will be written",
+      call(address, "Probe")["parameters"]["computer"]["protection"] == "can"
+      and keys_of(call(address, "Plan", {"disk": 7})) == ("can", True))
+# Beside another system, on a disk that stays.
+for what, other, want in (
+        ("an empty disk", ("erase", [], None), ("can", True)),
+        ("a disk of files", ("erase_named", ["files"], None), ("can", True)),
+        ("a disk with Windows", ("erase_named", ["windows", "files"], None), ("not_offered", False)),
+        ("a disk with Linux", ("erase_named", ["linux"], None), ("not_offered", False)),
+        ("a set shared with Linux", ("erase_shared", ["lvm"], None), ("not_offered", False)),
+        ("a disk that could not be looked into", ("not_offered", [], ri.Why("in_use", "in use")), ("not_offered", False))):
+    disks["sdc"] = disk(8, name="sdc", verdict=other)
+    got = keys_of(call(address, "Plan", {"disk": 7}))
+    check(f"keys, beside {what}: {want[0]}", got == want, got)
+disks["sdc"] = disk(8, name="sdc", verdict=("erase_named", ["windows"], None))
+check("keys: the system on the disk that is erased does not count", keys_of(call(address, "Plan", {"disk": 8})) == ("can", True))
+disks["sda"] = disk(1, name="sda", verdict=("not_offered", [], ri.Why("running", "the stick")))
+del disks["sdc"]
+check("keys: nor does the running system's disk", keys_of(call(address, "Plan", {"disk": 7})) == ("can", True))
+# Into given partitions (rouge-install --into-*) the rest of the disk stays,
+# whatever that disk is said to hold.
+disks["sdb"] = disk(7, given={"root": {"name": "sdb3"}})
+got = keys_of(call(address, "Plan", {"disk": 7}))
+check("keys: into given partitions of a disk, another system stays on it", got == ("not_offered", False), got)
+disks["sdb"] = disk(7)
+# A system that comes between the plan and the start.
+for f in ("go", "job"):
+    if os.path.exists(f"{tmp}/{f}"):
+        os.unlink(f"{tmp}/{f}")
+p = call(address, "Plan", {"disk": 7})["parameters"]["plan"]
+check("keys: offered before the other system is there", (p["protection"], p["protect"]) == ("can", True), p)
+disks["sdc"] = disk(8, name="sdc", verdict=("erase_named", ["windows"], None))
+r = call(address, "Start", {"plan": p["plan"]})
+while not os.path.exists(tmp + "/job"):
+    time.sleep(0.02)
+with open(tmp + "/job") as f:
+    job = json.load(f)
+w = watcher()
+said = reply(w)["parameters"]["plan"]
+check("keys: a system that came since the plan: the run writes none, and Watch's plan says so",
+      r == {"parameters": {}} and job["protect"] is False and (said["protection"], said["protect"]) == ("not_offered", False),
+      (r, job["protect"], said))
+go("ok")
+to_end(w)
+del disks["sdc"]
+kept_here, s.system_for_here = s.system_for_here, lambda: ("nvidia", "ghcr.io/x/n:z")
+got = keys_of(call(address, "Plan", {"disk": 7}))
+check("keys: the stick's second system is not offered them", got == ("not_offered", False), got)
+s.system_for_here = kept_here
+disks.clear()
+disks.update(kept_disks)
+ri.enroll = lambda *a: (0, {"state": "protected"})
+disks["sdc"], kept_sdc = disk(8, name="sdc"), disks["sdc"]
+got = keys_of(call(address, "Plan", {"disk": 7}))
+check("keys: nothing to write, the plan says so", got == ("already", False), got)
+disks["sdc"] = kept_sdc
+ri.protection_offered, ri.enroll, ri.journal = kept_keys
+
+
+def found(state=None, why=None, wrote=()):
+    return ri.protection(state, why, wrote)
+
+
+for what, asked, told, want in (
+        ("not asked for", False, found("setup"), None),
+        ("written, to be enforced at the next start", True, found("ours_off", wrote=["db", "KEK", "PK"]), "protected"),
+        ("found in place meanwhile", True, found("protected"), "protected"),
+        ("Secure Boot off and nothing written", True, found("ours_off"), "failed"),
+        ("a write that failed", True, found(why="read_back", wrote=["db"]), "failed"),
+        ("a run that said nothing of them", True, None, "failed")):
+    check(f"keys, at the end: {what}", s.ending(asked, told) == want, s.ending(asked, told))
 
 # The plan's swap: from the computer's memory and the disk's size, and the run
 # is told the same.
@@ -861,7 +972,8 @@ kept = {n: getattr(ri, n) for n in ("describe", "resolve_tools", "execute")}, s.
 handed = []
 s.child_events, ri.resolve_tools = Said, lambda names: {}
 ri.execute = lambda t, o, keys, arch, image: handed.append(o) or {"failed": False}
-s.run({"diskseq": 7, "facts": s.facts(disks["sdb"]), "image": {}, "follows": "x", "swap": 0, "windows": [[8, "windows_active"]]})
+s.run({"diskseq": 7, "facts": s.facts(disks["sdb"]), "image": {}, "follows": "x", "swap": 0, "windows": [[8, "windows_active"]],
+       "protect": True})
 for n, f in kept[0].items():
     setattr(ri, n, f)
 s.child_events = kept[1]
@@ -869,7 +981,8 @@ for n, f in kept[2].items():
     s.signal.signal(n, f)
 os.umask(kept[3])
 kept = kept[4]
-check("the engine gets what was confirmed", [o.get("windows") for o in handed] == [[[8, "windows_active"]]], handed)
+check("the engine gets what was confirmed, and whether to write the keys",
+      [(o.get("windows"), o.get("protect")) for o in handed] == [([[8, "windows_active"]], True)], handed)
 
 # The last write was made and the run could not say so: the disk's own table
 # decides.
@@ -1253,7 +1366,8 @@ for ending, state, untouched, code, *more in (
         seen = to_end(watching)
         check(f"stand-in {ending}: the run", all(fits(r, replies["Watch"]) for r in seen)
               and seen[-1]["state"] == state and seen[-1]["start_windows"] is (windows_is == "paused") and seen[-1]["disk_untouched"] is untouched
-              and (seen[-1]["note"] or {}).get("code") == code, seen[-1:])
+              and (seen[-1]["note"] or {}).get("code") == code
+              and seen[-1]["protection"] == ("protected" if state == "installed" else None), seen[-1:])
         # Watch sends the newest state: a watcher that wakes late misses the
         # percentages in between, the last one too.
         percents, last = [x["percent"] for x in seen if x["percent"] is not None], 70 if waits and code else 100
@@ -1286,6 +1400,18 @@ for which, want in (("both", ["15", "16"]), ("second", ["16"])):
     finally:
         standin.kill()
         standin.wait()
+
+# A disk of 64 GB, and one that is large enough.
+at = os.path.join(tmp, "standin-small")
+standin = subprocess.Popen([sys.executable, STANDIN, at, "--small-disk", "--seconds", "0.5"], stderr=subprocess.DEVNULL)
+try:
+    there = eventually(lambda: answers(at)) and call(at, "Probe")
+    plans = [call(at, "Plan", {"disk": n})["parameters"] for n in (17, 11)] if there else []
+    check("stand-in, a small disk: its plan warns, another's does not", there and all(fits(p, replies["Plan"]) for p in plans)
+          and [[n["code"] for n in p["plan"]["warnings"]] for p in plans] == [["little_room"], []], plans)
+finally:
+    standin.kill()
+    standin.wait()
 
 # Nothing on the stick puts a computer to sleep: logind's targets need these
 # services, which the mask leaves off while they are not listed.

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! Varlink Unix socket server (`com.rougeos.Power`) at
 //! `$XDG_RUNTIME_DIR/rouge-power/power` with single-instance lock file.
 //!

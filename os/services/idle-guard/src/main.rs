@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! `rouge-idle-guard`: orders the idle sleep (spec 22 section 12, D166, D430).
 //! logind's own idle action is off; where this program is not running, nobody
 //! orders a sleep.
@@ -18,6 +18,7 @@
 //! It also answers who reads and sets the two times (com.rougeos.Sleep,
 //! varlink.rs), on threads of their own that do nothing for 1 and 2.
 
+mod choice;
 mod rule;
 mod varlink;
 
@@ -419,14 +420,17 @@ async fn listen(bus: &Connection) -> Result<Signals> {
     Ok(signals.ok_or("no rules")?)
 }
 
-async fn run(listener: UnixListener) -> Result<()> {
+async fn run(listeners: Vec<UnixListener>) -> Result<()> {
     // First: a reload that comes before this handler would end the process.
     let mut hup = signal(SignalKind::hangup())?;
     let mut term = signal(SignalKind::terminate())?;
 
     let set = Arc::new(tokio::sync::Notify::new());
     let shared = Arc::new(Shared::new(Path::new(SETTINGS), Path::new(DEFAULTS), set.clone()));
-    varlink::serve(listener, shared.clone())?;
+    let Ok([sleep, choice]) = <[UnixListener; 2]>::try_from(listeners) else {
+        return Err("not the two sockets".into());
+    };
+    varlink::serve(sleep, choice, shared.clone())?;
 
     let bus = Connection::system().await?;
     let listening = Connection::system().await?;
@@ -481,8 +485,8 @@ async fn run(listener: UnixListener) -> Result<()> {
 
 fn main() -> ExitCode {
     // First, while there is one thread: it changes the environment.
-    let listener = match rouge_peer::listen_activated() {
-        Ok(listener) => listener,
+    let listeners = match rouge_peer::listen_activated_named(&["sleep", "choice"]) {
+        Ok(listeners) => listeners,
         Err(e) => {
             rouge_peer::log!("rouge-idle-guard: {e}");
             return ExitCode::FAILURE;
@@ -495,7 +499,7 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    match runtime.block_on(run(listener)) {
+    match runtime.block_on(run(listeners)) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             rouge_peer::log!("rouge-idle-guard: {e}");

@@ -122,8 +122,9 @@ const result = await openSettings({ page: "apps.defaults", kind: "application/pd
 
 - **Only for a press by the person,** first thing in its handler: a button such as "Choose the app for PDF
   files…". Never by itself, at start or on a timer. Nothing checks this yet, so it is yours to keep.
-- **`page`** is one of a short list. Today that is `apps.defaults`, Default Apps. `kind` is the kind of file it
-  is about, or `x-scheme-handler/https` for the browser and `x-scheme-handler/mailto` for mail. The links of
+- **`page`** is one of a short list: `apps.defaults`, Default Apps; `battery`; `sound`; `wifi`; `bluetooth`;
+  `keyboard`. `BUILT_SETTINGS_PAGES` says which of them Settings has, for a row that offers one. `kind` is for
+  `apps.defaults`: the kind of file it is about, or `x-scheme-handler/https` for the browser and `x-scheme-handler/mailto` for mail. The links of
   Settings itself (`x-scheme-handler/rouge-settings`) have no app to choose, and reject.
 - **It answers `delivered` or `unconfirmed`,** and no more: not whether the page has that kind, which app is
   the default, or what the person did.
@@ -285,6 +286,9 @@ const stop = serveFileRequests({
 | `changed` | `items` | These are now other files, are gone, or took a name that was free. Show them again, and ask again before anything is replaced. |
 | `notAllowed` | `items` | No app can be given these: a link, a pipe, a device, a folder where files are chosen, or a folder as above. |
 | `folderUnavailable` | | The folder is gone, is another one, or could not be opened. |
+| `nameRefused` | `items` | A save: new names that the folder's disk does not take, as FAT, exFAT and NTFS do with `what?.txt` ([the names](../fs/README.md#names-that-a-fat-exfat-or-ntfs-disk-does-not-take)). |
+| `noRoom` | `items` | A save over these files on an NTFS disk with too little room. There, with none left, saving can lose the old file. |
+| `roomUnknown` | `items` | The same, and the disk did not say how much room it has. Do not tell the person that it is safe. |
 | `noAnswer` | | The disk stood still for 5 seconds, or it took 30 in all. The person can try again or choose another place. |
 | `superseded` | | Another `pinChoice` or `releaseChoice` came after it, or the request ended. It comes at once. |
 

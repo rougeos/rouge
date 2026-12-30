@@ -1,11 +1,11 @@
 ---
 id: T2367
 title: Apps: only the desktop reaches an app's menu
-status: in-progress
-owner: t2367-menu-reach
+status: done
+owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-28T13:50Z
+updated: 2026-12-29T12:50Z
 parent: T741
 ---
 
@@ -22,9 +22,9 @@ Kit's page is kit/docs/proposals/app-commands-on-the-desktop.md on its branch ki
 ## Done when
 
 - [x] The five questions of Kit's author are answered from the source of the versions we ship, each with the file it was read in
-- [ ] Seen on an image: an app in a sandbox tries another app's menu by its own name and by its connection's number, and is refused; the desktop's own way works
-- [ ] Seen on an image: only the desktop can own the name under which menus are registered
-- [ ] What a permission to talk with another app gives over its menu is written down, and what our list of permissions does about it
+- [x] Seen on an image: an app in a sandbox tries another app's menu by its own name and by its connection's number, and is refused; the desktop's own way works
+- [x] Seen on an image: only the desktop can own the name under which menus are registered
+- [x] What a permission to talk with another app gives over its menu is written down, and what our list of permissions does about it
 
 ## Log
 
@@ -43,3 +43,20 @@ Kit's page is kit/docs/proposals/app-commands-on-the-desktop.md on its branch ki
   - Repaired (d9e0d704d), read and pushed. Run 52304751178 tests it on the image that is already built.
 - 2026-12-28T13:30Z The by-hand run 52304751178 stopped at once: G36 runs inside G3, and I had asked for it by its own name. Started again as run 52305250909.
 - 2026-12-28T13:50Z G36 is green on an image (run 52305250909): only the desktop reaches an app's menu. It goes into the next joint branch.
+- 2026-12-28T15:30Z Landing: its rule and test are in the nineteenth joint branch, whose image is being built now.
+- 2026-12-28T17:10Z In both whole runs of tonight (52339641444, 52339767119); their tests come from about 17:45Z.
+- 2026-12-28T18:50Z In tonight's landing. Its full run is in its tests since 18:37Z; it goes to main once the red rows, all of them faults of tests, are green with their repairs on the same image.
+- 2026-12-28T19:13Z checked: Seen on an image: an app in a sandbox tries another app's menu by its own name and by its connection's number, and is refused; the desktop's own way works
+- 2026-12-28T19:13Z checked: Seen on an image: only the desktop can own the name under which menus are registered
+- 2026-12-28T19:13Z On main (c679471ad, run 52346729081): G36 shows on an image that only the desktop reaches an app's menu.
+- 2026-12-29T05:03Z assigned: os-coordinator
+- 2026-12-29T06:43Z Still right on the twenty-fourth image (G36). Left: the written page on what a permission to talk with another app means for its menu.
+- 2026-12-29T08:24Z Writing the page on what a permission to talk with another app gives over its menu (branch base/menu-page).
+- 2026-12-29T08:26Z The page is written (os/docs/flatpak-ceiling.md, 'Talking with another app, and its menu'), committed on base/menu-page, not pushed. Waiting for the OS coordinator to read it.
+- 2026-12-29T08:26Z The page is written and read: 'Talking with another app, and its menu' in os/docs/flatpak-ceiling.md. It lands with the twenty-fifth image; then this task is done.
+  - What it says of other makers' apps is as accepted before: an app that is given the right to talk with one of them also reaches its menu.
+- 2026-12-29T10:07Z In the twenty-fifth image; its page is on that branch. Closes when the image is on main and its rows are read.
+- 2026-12-29T11:47Z Done in image 25, whose repaired full run is going now (52512914129). It closes when that image is on main.
+- 2026-12-29T12:50Z checked: What a permission to talk with another app gives over its menu is written down, and what our list of permissions does about it
+- 2026-12-29T12:50Z Image 25 is on main, with the page. Its full run was green.
+- 2026-12-29T12:50Z done

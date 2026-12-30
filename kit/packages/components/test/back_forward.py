@@ -16,7 +16,7 @@ On Linux under our compositor, headless, with its test input, twice: with popove
 window (`back-forward.window.…`) and in surfaces of their own (`back-forward.surface.…`). Its binary
 as for the painter's check (painter.py): without one the part prints UNJUDGED, except on arm64 in
 the workflow, where a missing one is a FAIL. On macOS (`back-forward.mac.…`) in a real window, with
-input posted through the system (apps/tasks/test/macpointer.swift): UNJUDGED where the session takes
+input posted through the system (../tools/tasks/test/macpointer.swift): UNJUDGED where the session takes
 none.
 
     python3 packages/components/test/back_forward.py   # after building test/app/backForward.tsx
@@ -36,7 +36,7 @@ from kitapp import Inspect, find, inspect_path  # noqa: E402
 BUNDLE = os.path.join(HERE, "app", "dist", "backForward.mjs")
 CLI = os.path.join(KIT, "packages", "cli", "node", "cli.mjs")
 NODE = os.environ.get("KIT_NODE", "node")
-POINTER_SRC = os.path.join(KIT, "apps", "tasks", "test", "macpointer.swift")
+POINTER_SRC = os.path.join(KIT, "..", "tools", "tasks", "test", "macpointer.swift")
 IS_MAC = sys.platform == "darwin"
 SIZE = "520x320"
 # How long the app is watched after a press that must do nothing.

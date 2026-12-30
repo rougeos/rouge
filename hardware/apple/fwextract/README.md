@@ -1,6 +1,6 @@
 # Apple Silicon Per-Machine Vendor Firmware Extractor
 
-Pure-MIT, Python 3 standard-library-only, read-only extractor for Apple Silicon
+Pure Python 3 standard-library-only (`GPL-3.0-only`, `D477`), read-only extractor for Apple Silicon
 Macs. Stages strictly allowlisted per-machine vendor firmware into
 `/run/rouge-apple-firmware/firmware` fresh on every boot without bundling vendor
 firmware in the repository or OCI images and without ever opening internal NVMe
@@ -36,8 +36,8 @@ choosing under an allowed name; the hashes catch accidents, not an attacker.
 
 1. **Read-only disk access**: Block devices are opened exclusively with
    `O_RDONLY | O_NOFOLLOW | O_CLOEXEC`. Partition discovery restricts itself to
-   internal `nvme-apple` partitions typed by udev as Apple ISC or APFS GPT
-   partitions, sorted numerically.
+   internal `nvme-apple` partitions typed by udev as Apple ISC, APFS, or
+   Recovery GPT partitions, sorted numerically.
 2. **Dedicated non-root confinement**: `rouge-apple-fwextract.service` runs as
    dedicated system user `rouge-apple-fwextract` (UID `852`, registered in
    `os/files/services/users`) with zero Linux capabilities,
@@ -50,22 +50,31 @@ choosing under an allowed name; the hashes catch accidents, not an attacker.
    (`ReadWritePaths=/run/rouge-apple-firmware`). Udev rules in
    `70-rouge-apple.rules` assign `GROUP:="rouge-apple-fwextract"` and
    `MODE:="0440"` strictly to internal `nvme-apple` GPT partitions carrying the
-   Apple ISC or APFS partition type GUIDs — never to whole disks, external
-   drives, or Rouge's own Linux/LUKS/RecoveryOS partitions (while their GPT
+   Apple ISC, APFS, or Recovery partition type GUIDs — never to whole disks,
+   external drives, or Rouge's own Linux/LUKS partitions (while their GPT
    partition type is untouched).
-3. **One candidate, or fail**: Every candidate APFS/ISC partition is inspected;
-   no partition silently wins by name order. If more than one container, or more
-   than one System volume in a container, holds `/usr/share/firmware`, the run
-   fails naming all candidates. A source partition that returns `EACCES`, is not
-   valid APFS, has a sealed System volume lacking `/usr/share/firmware`, or
-   fails any Fletcher-64, SHA-256, unsealed-downgrade, DER, or structure check
-   aborts the entire run with no fallback.
+3. **One source per boot, one candidate, or fail (D302)**: `--source` selects
+   `auto` (default), `macos`, or `recovery`, and never mixes sources on a boot.
+   In `auto` mode, internal Apple APFS partitions are inspected first; when a
+   sealed macOS System volume holds firmware, Wi-Fi, Bluetooth, and camera
+   tuning are extracted exclusively from it without opening the Recovery
+   partition. Only when no Apple APFS partition holds a sealed macOS System
+   volume (a Rouge-only install) does `auto` fall back to the retained internal
+   Recovery container (requiring its inner volume to be sealed as well). Every
+   candidate partition of the chosen source is inspected; no partition silently
+   wins by name order. If more than one container, or more than one matching
+   volume in a container, holds firmware, the run fails naming all candidates.
+   A candidate partition that returns `EACCES`, is not valid APFS, has a sealed
+   System volume lacking firmware, or fails any Fletcher-64, SHA-256,
+   unsealed-downgrade, DER, or structure check aborts the entire run with no
+   fallback.
 4. **Run-level resource budgets**: A single shared `RunBudget` bounds total
    B-tree node visits (`8192`), total media bytes read (`64 MiB`), total
    inflated payload bytes (`32 MiB`, checked before decompression), total
-   staged files (`64`), and block cache memory (`4 MiB`) across the entire
-   run. Only the single newest snapshot (highest XID) is inspected per volume,
-   and B-tree cycle/depth bounds are enforced on every tree walk.
+   decompressed chunks (`512`), total staged files (`64`), and block/chunk
+   cache memory (`4 MiB`) across the entire run. Only the single newest
+   snapshot (highest XID) is inspected per volume, and B-tree cycle/depth
+   bounds are enforced on every tree walk.
 5. **Strict allowlist, ASCII-only names, and anti-shadowing**: Input filenames
    must be pure ASCII (no Unicode case-folding collisions). Distinct on-disk
    files mapping to the same target relative path are refused. Every target
@@ -105,11 +114,11 @@ choosing under an allowed name; the hashes catch accidents, not an attacker.
 - **What it can do that an unprivileged user cannot**:
   `rouge-apple-fwextract.service` (UID `852`, zero capabilities) holds
   read-only `0440` group access strictly to internal `nvme-apple` GPT Apple
-  ISC/APFS partitions (never whole disks, external drives, or Rouge's own
-  partitions while their GPT partition type is untouched) and writes only under
-  `/run/rouge-apple-firmware`. In `--stage-als-cal` mode (run after
-  `rouge-machine-area.service`), it performs no block-device access or APFS
-  parsing; it reads only its own machine-area file
+  ISC, APFS, and Recovery partitions (never whole disks, external drives, or
+  Rouge's own partitions while their GPT partition type is untouched) and
+  writes only under `/run/rouge-apple-firmware`. In `--stage-als-cal` mode (run
+  after `rouge-machine-area.service`), it performs no block-device access or
+  APFS parsing; it reads only its own machine-area file
   (`/var/lib/rouge/area/services/rouge-apple-fwextract/aop-als-cal.bin`) and
   stages `apple/aop-als-cal.bin` (`0644`) with its own manifest
   (`/run/rouge-apple-firmware/manifest-als.json`) under `.fwextract.lock`
@@ -153,7 +162,7 @@ Packaged by `os/elements/variants/apple/fwextract.bst` and
   creates system user `rouge-apple-fwextract` (UID `852`)
 - `os/files/variants/apple/udev/70-rouge-apple.rules`:
   sets `GROUP:="rouge-apple-fwextract"`, `MODE:="0440"` strictly on internal
-  `nvme-apple` GPT Apple ISC and APFS partitions
+  `nvme-apple` GPT Apple ISC, APFS, and Recovery partitions
 - `os/files/variants/apple/systemd/rouge-apple-fwextract.service` (core run:
   `--exclude isp`, `MemoryMax=128M`, `MemorySwapMax=0`, `SuccessExitStatus=2`),
   `os/files/variants/apple/systemd/rouge-apple-wireless-load.service`, and
@@ -162,6 +171,16 @@ Packaged by `os/elements/variants/apple/fwextract.bst` and
   `/run/rouge-apple-firmware/firmware` with its own
   `/run/rouge-apple-firmware/manifest-isp.json`, `MemoryMax=128M`,
   `MemorySwapMax=0`)
+
+### Start Timing
+
+Measured on an Apple Silicon laptop (`TimeoutStartSec=30s` for each unit):
+
+- **macOS System volume source** (dual-boot): ~0.51 s for the core run
+  (`rouge-apple-fwextract.service`) and ~0.50 s for the camera tuning run
+  (`rouge-apple-fwextract-isp.service`).
+- **Recovery source** (Rouge-only, D302): ~0.49 s for the core run and ~0.24 s
+  for the camera tuning run.
 
 ### Camera Driver Timing (`apple-isp`)
 
@@ -182,8 +201,11 @@ userspace opens a camera stream, and each new stream start requests them fresh.
 # Read-only check (no writes)
 python3 -IB rouge-apple-fwextract.py --check
 
-# Full read-only dry-run with SHA-256 plan
+# Full read-only dry-run with SHA-256 plan (auto: macOS if present, else Recovery)
 python3 -IB rouge-apple-fwextract.py --dry-run
+
+# Deterministic dry-run forcing the retained Recovery container on a dual-boot Mac
+python3 -IB rouge-apple-fwextract.py --source recovery --dry-run
 
 # Stage fresh into /run/rouge-apple-firmware/firmware
 python3 -IB rouge-apple-fwextract.py --output-dir /run/rouge-apple-firmware/firmware

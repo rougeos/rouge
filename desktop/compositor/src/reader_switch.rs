@@ -1,0 +1,695 @@
+//! Turning the screen reader on and off (T2603, D478): Command-F5 and Command-Option-S. reader.rs
+//! says which keys the reader then gets.
+//!
+//! - **The keys are the compositor's**, before any app and before any grab of the reader's (state.rs,
+//!   `key_does`). No protocol here lets an app hold the system's keys back, and no shortcut of an app
+//!   or of the person's is looked at before them. While the screen is locked, and while a question
+//!   for an administrator stands, they work too.
+//! - **The compositor alone starts and stops** `rouge-screen-reader.service` at the person's service
+//!   manager (mode `replace`), on a thread of its own, one order at a time, the newest wish last. On
+//!   is RestartUnit, so that off and on again ends a reader that hangs, however quick the keys were (a
+//!   StartUnit takes back a stop that waits). A stop that the manager did not take is given again.
+//! - **Off** forgets at once all that the reader asked for, without the bus, takes nothing more from
+//!   it, and then stops the unit.
+//! - **Locked**, the unit is stopped, and started again once the screen is open if the reader is on.
+//!   At the locked screen the keys change the wish alone.
+//! - **Kept** as `~/config/desktop/screen-reader.json`, `{"isOn": true}`, written and followed by one
+//!   thread. A write by another (the settings' helper) is a wish like a key.
+//! - **A reader that ends by itself, or does not start,** is started again after `PAUSE`, `STARTS`
+//!   times in `WITHIN` at most. Then it is off until the person asks again, with one line in the log.
+//!   The kept choice stays, so that the next session tries again.
+//! - **Told** to the piece of the shell with `keys = system` (feed.rs): `"reader": true` or `false` in
+//!   its state line, and it says `{"reader":"on"}` or `{"reader":"off"}`.
+//! - **In a session that is nobody's** (the sign-in screen, the setup of a new computer, the stick)
+//!   the keys change the wish alone: it is off at the start, it is in the compositor's memory and
+//!   nowhere else, no folder is written and no unit is asked for. It is told on the lock's line.
+//!
+//! **What the unit has to hold** (the base writes it): the reader as its main process (`Type=exec`),
+//! `Restart=no` (the compositor restarts it), `StartLimitIntervalSec=0` (the compositor bounds the
+//! starts, and a person may press the keys many times), `KillMode=control-group`, `TimeoutStopSec=1`
+//! and `SendSIGKILL=yes` (a reader that hangs is gone within a second or two), and
+//! `PartOf=graphical-session.target` (it ends with the session).
+
+use std::{
+    collections::VecDeque,
+    fs::File,
+    future::{Future, poll_fn},
+    io::{self, Read, Write},
+    os::{
+        fd::{AsRawFd, FromRawFd, OwnedFd},
+        unix::net::UnixStream,
+    },
+    path::{Path, PathBuf},
+    sync::mpsc,
+    task::Poll,
+    thread,
+    time::Duration,
+};
+
+use smithay::{
+    input::keyboard::{ModifiersState, keysyms},
+    reexports::calloop::{
+        LoopHandle,
+        channel::{Event, Sender, channel},
+    },
+};
+use tokio::{
+    sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel},
+    time::Instant,
+};
+use zbus::{
+    Connection, MatchRule, MessageStream,
+    message::Type,
+    zvariant::{OwnedObjectPath, OwnedValue},
+};
+
+use crate::{
+    login::{in_time, next_of},
+    shortcut_key::{FileId, object_and_id},
+    state::Comp,
+    test_hooks::{self, Hook},
+};
+
+const NAME: &str = "screen-reader.json";
+const IS_ON: &str = "isOn";
+const UNIT: &str = "rouge-screen-reader.service";
+const UNIT_PATH: &str = "/org/freedesktop/systemd1/unit/rouge_2dscreen_2dreader_2eservice";
+const BUS: &str = "org.freedesktop.DBus";
+const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
+const SYSTEMD: &str = "org.freedesktop.systemd1";
+const PATH: &str = "/org/freedesktop/systemd1";
+const MANAGER: &str = "org.freedesktop.systemd1.Manager";
+const UNIT_IFACE: &str = "org.freedesktop.systemd1.Unit";
+const NO_SUCH_UNIT: &str = "org.freedesktop.systemd1.NoSuchUnit";
+
+/// So many starts in `WITHIN`, and no more.
+const STARTS: usize = 5;
+const WITHIN: Duration = Duration::from_secs(60);
+/// The pause before the next start.
+const PAUSE: Duration = Duration::from_secs(1);
+/// When a unit that is down with an order pending is looked at again.
+const AGAIN: Duration = Duration::from_millis(500);
+/// The shortest time between two reads of the file, and the wait when nothing can be watched.
+const BETWEEN: Duration = Duration::from_millis(100);
+const UNWATCHED: i32 = 30_000;
+
+/// Whether the key is one that turns the reader on or off: Command-F5, or Command-Option-S.
+/// `first` is the key's first-level symbol.
+pub fn is_key(first: Option<u32>, letter: impl FnOnce() -> Option<char>, held: &ModifiersState) -> bool {
+    if !held.logo || held.ctrl || held.shift {
+        return false;
+    }
+    if held.alt { letter() == Some('s') } else { first == Some(keysyms::KEY_F5) }
+}
+
+/// The wish for the unit: whether it is to run, and which wish this is.
+type Wish = (bool, u64);
+
+/// The compositor's side.
+#[derive(Default)]
+pub struct Switch {
+    /// The keys are the compositor's.
+    is_enabled: bool,
+    /// Nobody is signed in: no unit and no file, the wish alone.
+    is_nobodys: bool,
+    /// The person's wish, as kept.
+    is_wanted: bool,
+    /// How often the person said it: what the file said before the last of these comes too late.
+    said: u64,
+    /// The unit did not stay up, and it is off until asked again.
+    is_given_up: bool,
+    /// Whether the unit was last wished to run, and the number of that wish.
+    runs: bool,
+    wish: u64,
+    file: Option<(mpsc::Sender<(bool, u64)>, UnixStream)>,
+    service: Option<UnboundedSender<Wish>>,
+}
+
+impl Switch {
+    pub fn is_enabled(&self) -> bool {
+        self.is_enabled
+    }
+
+    pub fn is_nobodys(&self) -> bool {
+        self.is_nobodys
+    }
+
+    pub fn is_on(&self) -> bool {
+        self.is_wanted && !self.is_given_up
+    }
+
+    /// The keys from now on, in a session that is nobody's.
+    pub fn keeps_keys_for_nobody(&mut self) {
+        (self.is_enabled, self.is_nobodys) = (true, true);
+    }
+
+    /// The file said `is_on` after the person's word number `after`. False: there is a newer one.
+    fn takes_file(&mut self, is_on: bool, after: u64) -> bool {
+        if after != self.said {
+            return false;
+        }
+        (self.is_wanted, self.is_given_up) = (is_on, false);
+        true
+    }
+
+    fn says(&mut self, is_on: bool) {
+        (self.is_wanted, self.is_given_up) = (is_on, false);
+        self.said += 1;
+    }
+
+    /// The service thread gave up on the wish `wish`. False: there is a newer one.
+    fn takes_given_up(&mut self, wish: u64) -> bool {
+        let is_newest = wish == self.wish && self.runs;
+        self.is_given_up |= is_newest;
+        is_newest
+    }
+
+    /// The wish for the unit, where it is another than before.
+    fn moves(&mut self, is_locked: bool) -> Option<Wish> {
+        if self.is_nobodys {
+            return None;
+        }
+        let run = self.is_enabled && self.is_on() && !is_locked;
+        // (With the reader on, the thread is told at the start even behind the lock: the unit may
+        // still run from before.)
+        if run == self.runs && (self.wish > 0 || !self.is_on()) {
+            return None;
+        }
+        self.runs = run;
+        self.wish += 1;
+        Some((run, self.wish))
+    }
+}
+
+impl Comp {
+    /// The keys, or our own shell: the reader on or off from now on.
+    pub fn reader_switch_set(&mut self, is_on: bool) {
+        if !self.reader_switch.is_enabled {
+            return;
+        }
+        let was = self.reader_switch.is_on();
+        self.reader_switch.says(is_on);
+        if let Some((writes, wake)) = &mut self.reader_switch.file {
+            // (A full pipe has its wake in it already.)
+            _ = writes.send((is_on, self.reader_switch.said));
+            _ = wake.write(&[0]);
+        }
+        self.reader_switch_moved(was);
+    }
+
+    pub fn reader_switch_toggle(&mut self) {
+        self.reader_switch_set(!self.reader_switch.is_on());
+    }
+
+    /// The wish, or the lock, may have moved.
+    pub fn reader_switch_settle(&mut self) {
+        let is_locked = self.lock.is_shut();
+        let Some(wish) = self.reader_switch.moves(is_locked) else { return };
+        // At once, whatever the unit does.
+        self.reader.shuts(!wish.0);
+        // (A thread that ended by a fault leaves its end of this closed.)
+        if self.reader_switch.service.as_ref().is_some_and(|service| service.send(wish).is_ok()) {
+            return;
+        }
+        match serve(&self.handle) {
+            Ok(service) => {
+                _ = service.send(wish);
+                self.reader_switch.service = Some(service);
+            }
+            Err(e) => self.reader_switch_given_up(wish.1, &e),
+        }
+    }
+
+    /// `was`: whether it was on before what changed now.
+    fn reader_switch_moved(&mut self, was: bool) {
+        let is_on = self.reader_switch.is_on();
+        if was != is_on {
+            tracing::info!("the screen reader is {}", if is_on { "on" } else { "off" });
+            self.feed_update();
+            self.voice_reader_moved();
+        }
+        self.reader_switch_settle();
+    }
+
+    fn reader_switch_given_up(&mut self, wish: u64, why: &str) {
+        let was = self.reader_switch.is_on();
+        if self.reader_switch.takes_given_up(wish) {
+            tracing::warn!("the screen reader is off: its unit does not stay up ({why})");
+            self.reader_switch_moved(was);
+        }
+    }
+}
+
+/// Follows the kept choice in `folder` (None: the person's), and starts and stops the unit by it.
+pub fn start(state: &mut Comp, folder: Option<std::ffi::OsString>) -> io::Result<()> {
+    let folder = match folder {
+        Some(folder) => PathBuf::from(folder),
+        None => PathBuf::from(std::env::var_os("HOME").ok_or(io::ErrorKind::NotFound)?).join("config/desktop"),
+    };
+    // The keys work also where the choice cannot be kept.
+    state.reader_switch.is_enabled = true;
+    // Off until it is said to be on, also for a reader that runs from before. (The check of the reader's
+    // keys has a reader and no unit.)
+    if test_hooks::var_os(Hook::ReaderPid).is_none() {
+        state.reader.shuts(true);
+    }
+    let (tell, told) = channel();
+    state
+        .handle
+        .insert_source(told, |event, _, state: &mut Comp| {
+            let Event::Msg((is_on, after)) = event else { return };
+            let was = state.reader_switch.is_on();
+            if state.reader_switch.takes_file(is_on, after) {
+                state.reader_switch_moved(was);
+            }
+        })
+        .map_err(|e| io::Error::other(e.to_string()))?;
+    let (writes, written) = mpsc::channel();
+    let (wake, woken) = UnixStream::pair()?;
+    wake.set_nonblocking(true)?;
+    woken.set_nonblocking(true)?;
+    state.reader_switch.file = Some((writes, wake));
+    thread::Builder::new().name("reader-choice".into()).spawn(move || follows(&folder, &tell, &written, woken))?;
+    Ok(())
+}
+
+/// What the file says, and which file it was. None: nothing that can be taken.
+fn read(file: &Path) -> Option<(bool, FileId)> {
+    let (said, id) = object_and_id(file).ok()??;
+    Some((said.get(IS_ON)?.as_bool()?, id))
+}
+
+/// Writes the choice: whole, under the folder's lock as the settings' helper takes it, what else
+/// the file says kept. The file that was made.
+fn keep(folder: &Path, is_on: bool) -> io::Result<Option<FileId>> {
+    std::fs::create_dir_all(folder)?;
+    let held = File::open(folder)?;
+    held.lock()?;
+    let file = folder.join(NAME);
+    let mut said = object_and_id(&file).ok().flatten().map(|(said, _)| said).unwrap_or_default();
+    said.insert(IS_ON.into(), is_on.into());
+    let new = folder.join(format!(".{NAME}.new"));
+    _ = std::fs::remove_file(&new);
+    let written = File::create_new(&new).and_then(|mut to| {
+        writeln!(to, "{}", serde_json::Value::Object(said))?;
+        to.sync_all()
+    });
+    written.and_then(|()| std::fs::rename(&new, &file)).inspect_err(|_| _ = std::fs::remove_file(&new))?;
+    held.sync_all()?;
+    Ok(read(&file).map(|(_, id)| id))
+}
+
+/// The one thread that reads and writes the file, so that it never takes its own write for another's.
+fn follows(folder: &Path, tell: &Sender<(bool, u64)>, writes: &mpsc::Receiver<(bool, u64)>, mut woken: UnixStream) {
+    // SAFETY: a plain libc call, and a new descriptor of our own.
+    let inotify = match unsafe { libc::inotify_init1(libc::IN_CLOEXEC | libc::IN_NONBLOCK) } {
+        ..0 => None,
+        // SAFETY: it is open, and nobody else's.
+        fd => Some(unsafe { OwnedFd::from_raw_fd(fd) }),
+    };
+    let file = folder.join(NAME);
+    let (mut above, mut seen, mut last) = (Vec::new(), None, 0);
+    loop {
+        // Watched first and read second: a change between the two is an event already waiting.
+        let is_watched = inotify.as_ref().is_some_and(|i| crate::layout::watch(i, folder, &mut above).is_ok());
+        // What the person has just asked goes before what the file says.
+        let mut wish = None;
+        while let Ok(newer) = writes.try_recv() {
+            wish = Some(newer);
+        }
+        if let Some((is_on, number)) = wish {
+            last = number;
+            match keep(folder, is_on) {
+                Ok(id) => seen = id,
+                Err(e) => {
+                    tracing::warn!("{NAME} is not written: {e}");
+                    // What it still says is no word of another's.
+                    seen = read(&file).map(|(_, id)| id);
+                }
+            }
+        } else if let Some((is_on, id)) = read(&file)
+            && seen != Some(id)
+        {
+            seen = Some(id);
+            if tell.send((is_on, last)).is_err() {
+                return;
+            }
+        }
+        let watch = inotify.as_ref().map_or(-1, AsRawFd::as_raw_fd);
+        let mut polls = [libc::pollfd { fd: woken.as_raw_fd(), events: libc::POLLIN, revents: 0 }, libc::pollfd { fd: watch, events: libc::POLLIN, revents: 0 }];
+        // SAFETY: two entries of a local array; a descriptor below 0 is passed over.
+        unsafe { libc::poll(polls.as_mut_ptr(), 2, if is_watched { -1 } else { UNWATCHED }) };
+        let mut buf = [0u8; 4096];
+        // The compositor is gone.
+        if matches!(woken.read(&mut buf), Ok(0)) {
+            return;
+        }
+        if polls[1].revents != 0 {
+            // SAFETY: reading into a local buffer of its size; the events are not parsed.
+            unsafe { libc::read(watch, buf.as_mut_ptr().cast(), buf.len()) };
+            // (Unless the person asked: that waits for nothing.)
+            if polls[0].revents == 0 {
+                thread::sleep(BETWEEN);
+            }
+        }
+    }
+}
+
+/// What the service thread knows, whichever connection it is on.
+#[derive(Default)]
+struct Known {
+    wish: Wish,
+    /// An off has not been given to the manager yet.
+    must_stop: bool,
+    /// We stopped the unit, and have not started it since.
+    is_stopped: bool,
+    /// We started the unit, and no off came since: one that runs may stay.
+    is_ours: bool,
+    starts: VecDeque<Instant>,
+    /// Since our last start the unit has not been seen down.
+    is_started: bool,
+    not_before: Option<Instant>,
+    why: String,
+}
+
+impl Known {
+    fn takes(&mut self, wish: Wish) {
+        if wish.0 {
+            // A wish of the person's, or of the lock's end: all the starts again.
+            self.starts.clear();
+            self.not_before = None;
+        } else {
+            (self.is_ours, self.is_started) = (false, false);
+        }
+        self.must_stop = !wish.0;
+        self.wish = wish;
+    }
+
+    /// Whether another start may be tried now; false: that was the last, and the wish is over.
+    fn may_start(&mut self, now: Instant) -> bool {
+        while self.starts.front().is_some_and(|at| now.duration_since(*at) >= WITHIN) {
+            self.starts.pop_front();
+        }
+        if self.starts.len() >= STARTS {
+            self.wish.0 = false;
+            self.must_stop = true;
+            return false;
+        }
+        self.starts.push_back(now);
+        true
+    }
+
+    /// The unit is down, or could not be asked for.
+    fn is_down(&mut self, why: impl Into<String>) {
+        self.is_started = false;
+        self.not_before = Some(Instant::now() + PAUSE);
+        self.why = why.into();
+    }
+}
+
+/// What is sent to it is the wish for the unit.
+fn serve(handle: &LoopHandle<'static, Comp>) -> Result<UnboundedSender<Wish>, String> {
+    let (tell, told) = channel::<(u64, String)>();
+    let heard = |event: Event<(u64, String)>, _: &mut (), state: &mut Comp| {
+        if let Event::Msg((wish, why)) = event {
+            state.reader_switch_given_up(wish, &why);
+        }
+    };
+    handle.insert_source(told, heard).map_err(|e| e.to_string())?;
+    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|e| e.to_string())?;
+    let (wish, mut wishes) = unbounded_channel();
+    let serves = move || {
+        let mut known = Known::default();
+        runtime.block_on(async {
+            while let Err(e) = follow(&tell, &mut wishes, &mut known).await {
+                tracing::debug!("the service manager is not there for the screen reader: {e}");
+                known.is_down(e.to_string());
+                // With nothing to run and nothing to stop, nothing is tried until the next wish.
+                if !known.wish.0 && !known.must_stop {
+                    let Some(newer) = wishes.recv().await else { return };
+                    known.takes(newer);
+                } else {
+                    // (No start of the reader's: it is tried as long as it is wished.)
+                    tokio::time::sleep(PAUSE).await;
+                    while let Ok(newer) = wishes.try_recv() {
+                        known.takes(newer);
+                    }
+                }
+            }
+        });
+    };
+    thread::Builder::new().name("reader-unit".into()).spawn(serves).map(|_| wish).map_err(|e| e.to_string())
+}
+
+enum Next {
+    /// None: the compositor is gone.
+    Wish(Option<Wish>),
+    Changed,
+    /// Another service manager has the name, or none.
+    Another,
+    Due,
+}
+
+/// On one connection. Ok: the compositor is gone.
+async fn follow(tell: &Sender<(u64, String)>, wishes: &mut UnboundedReceiver<Wish>, known: &mut Known) -> zbus::Result<()> {
+    let (bus, mut owners, mut changes) = in_time(async {
+        let bus = Connection::session().await?;
+        let rule = MatchRule::builder().msg_type(Type::Signal).sender(BUS)?.interface(BUS)?.member("NameOwnerChanged")?;
+        let owners = MessageStream::for_match_rule(rule.arg(0, SYSTEMD)?.build(), &bus, None).await?;
+        let rule = MatchRule::builder().msg_type(Type::Signal).sender(SYSTEMD)?.path(UNIT_PATH)?.interface(PROPERTIES)?.member("PropertiesChanged")?;
+        let changes = MessageStream::for_match_rule(rule.arg(0, UNIT_IFACE)?.build(), &bus, None).await?;
+        // Without it no change of a unit is told.
+        bus.call_method(Some(SYSTEMD), PATH, Some(MANAGER), "Subscribe", &()).await?;
+        zbus::Result::Ok((bus, owners, changes))
+    })
+    .await??;
+    // When the unit is to be looked at.
+    let mut look: Option<Instant> = None;
+    loop {
+        while let Ok(newer) = wishes.try_recv() {
+            known.takes(newer);
+        }
+        if known.must_stop {
+            if !known.is_stopped
+                && let Err(why) = order(&bus, "StopUnit").await?
+                && why != NO_SUCH_UNIT
+            {
+                return Err(zbus::Error::Failure(why));
+            }
+            (known.must_stop, known.is_stopped, look) = (false, true, None);
+            continue;
+        }
+        let is_due = known.not_before.is_none_or(|at| at <= Instant::now());
+        if known.wish.0 && !known.is_started && is_due {
+            if !known.may_start(Instant::now()) {
+                _ = tell.send((known.wish.1, known.why.clone()));
+                continue;
+            }
+            known.is_stopped = false;
+            match order(&bus, if known.is_ours { "StartUnit" } else { "RestartUnit" }).await? {
+                Ok(()) => {
+                    (known.is_started, known.is_ours, known.not_before) = (true, true, None);
+                    look = Some(Instant::now());
+                }
+                Err(why) => known.is_down(why),
+            }
+            continue;
+        }
+        if look.is_some_and(|at| at <= Instant::now()) {
+            look = None;
+            if known.is_started {
+                match in_time(state_of(&bus)).await?? {
+                    (true, false) => known.is_down("it ended, or failed as it started"),
+                    (true, true) => look = Some(Instant::now() + AGAIN),
+                    (false, _) => {}
+                }
+            }
+            continue;
+        }
+        let start_at = known.not_before.filter(|_| known.wish.0 && !known.is_started);
+        let due = look.into_iter().chain(start_at).min();
+        let mut sleep = std::pin::pin!(due.map(tokio::time::sleep_until));
+        let next = poll_fn(|cx| {
+            if let Poll::Ready(wish) = wishes.poll_recv(cx) {
+                return Poll::Ready(Ok(Next::Wish(wish)));
+            }
+            if let Poll::Ready(change) = next_of(&mut changes, cx) {
+                return Poll::Ready(change.map(|_| Next::Changed));
+            }
+            if let Poll::Ready(owner) = next_of(&mut owners, cx) {
+                return Poll::Ready(owner.map(|_| Next::Another));
+            }
+            match sleep.as_mut().as_pin_mut().map(|sleep| sleep.poll(cx)) {
+                Some(Poll::Ready(())) => Poll::Ready(Ok(Next::Due)),
+                _ => Poll::Pending,
+            }
+        });
+        match next.await? {
+            Next::Wish(None) => return Ok(()),
+            Next::Wish(Some(newer)) => known.takes(newer),
+            Next::Changed => look = Some(Instant::now()),
+            Next::Due => {}
+            Next::Another => return Err(zbus::Error::Failure("the service manager started again".into())),
+        }
+    }
+}
+
+/// The inner error: the manager says no, and the name of why.
+async fn order(bus: &Connection, member: &str) -> zbus::Result<Result<(), String>> {
+    match in_time(bus.call_method(Some(SYSTEMD), PATH, Some(MANAGER), member, &(UNIT, "replace"))).await? {
+        Ok(_) => Ok(Ok(())),
+        Err(zbus::Error::MethodError(why, ..)) => Ok(Err(why.to_string())),
+        Err(e) => Err(e),
+    }
+}
+
+/// Whether the unit is down, and whether an order for it is pending.
+async fn state_of(bus: &Connection) -> zbus::Result<(bool, bool)> {
+    let get = async |property: &str| -> zbus::Result<Option<OwnedValue>> {
+        match bus.call_method(Some(SYSTEMD), UNIT_PATH, Some(PROPERTIES), "Get", &(UNIT_IFACE, property)).await {
+            Ok(said) => Ok(Some(said.body().deserialize()?)),
+            // (Forgotten already.)
+            Err(zbus::Error::MethodError(..)) => Ok(None),
+            Err(e) => Err(e),
+        }
+    };
+    // The job first: once none is left, the state that is read after it is how the last one ended.
+    let job = match get("Job").await? {
+        Some(job) => <(u32, OwnedObjectPath)>::try_from(job).map_or(0, |job| job.0),
+        None => 0,
+    };
+    let Some(state) = get("ActiveState").await? else { return Ok((true, false)) };
+    let is_down = matches!(<&str>::try_from(&*state), Ok("inactive" | "failed"));
+    Ok((is_down, job != 0))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn switch() -> Switch {
+        Switch { is_enabled: true, ..Switch::default() }
+    }
+
+    #[test]
+    fn the_two_keys_and_no_other() {
+        let held = |logo, alt, ctrl, shift| ModifiersState { logo, alt, ctrl, shift, ..ModifiersState::default() };
+        let is = |first, letter, held: ModifiersState| is_key(Some(first), || letter, &held);
+        assert!(is(keysyms::KEY_F5, None, held(true, false, false, false)));
+        assert!(is(keysyms::KEY_s, Some('s'), held(true, true, false, false)));
+        for (first, letter, held) in [
+            (keysyms::KEY_F5, None, held(false, false, false, false)),
+            (keysyms::KEY_F5, None, held(true, true, false, false)),
+            (keysyms::KEY_F5, None, held(true, false, true, false)),
+            (keysyms::KEY_s, Some('s'), held(true, false, false, false)),
+            (keysyms::KEY_s, Some('s'), held(true, true, false, true)),
+            (keysyms::KEY_s, Some('s'), held(false, true, false, false)),
+            (keysyms::KEY_a, Some('a'), held(true, true, false, false)),
+        ] {
+            assert!(!is(first, letter, held), "{first:x} {held:?}");
+        }
+    }
+
+    #[test]
+    fn quick_presses_settle_on_the_last() {
+        let mut switch = switch();
+        // (One that we started, and that runs.)
+        let mut known = Known { is_ours: true, is_started: true, ..Known::default() };
+        for is_on in [true, false, true, false, true] {
+            switch.says(is_on);
+            known.takes(switch.moves(false).unwrap());
+        }
+        assert_eq!(known.wish, (true, 5));
+        assert!(!known.must_stop && !known.is_ours, "an off between two orders is forgotten: a reader that hangs stays");
+    }
+
+    #[test]
+    fn where_nobody_is_signed_in_it_is_a_wish_alone() {
+        let mut switch = Switch::default();
+        switch.keeps_keys_for_nobody();
+        assert!(switch.is_enabled() && !switch.is_on(), "not off at the start");
+        for (is_on, is_locked) in [(true, true), (false, true), (true, false), (false, false), (true, false)] {
+            switch.says(is_on);
+            assert_eq!((switch.is_on(), switch.moves(is_locked)), (is_on, None), "a unit is asked for");
+        }
+    }
+
+    #[test]
+    fn locked_it_does_not_run_and_the_wish_holds() {
+        let mut switch = switch();
+        switch.says(true);
+        assert_eq!(switch.moves(false), Some((true, 1)));
+        // Locked while it starts.
+        assert_eq!(switch.moves(true), Some((false, 2)));
+        assert_eq!(switch.moves(true), None);
+        // Off and on at the locked screen start nothing.
+        for is_on in [false, true] {
+            switch.says(is_on);
+            assert_eq!(switch.moves(true), None);
+        }
+        // Unlocked while it stops.
+        assert_eq!(switch.moves(false), Some((true, 3)));
+        // Off at the locked screen holds after it.
+        switch.moves(true);
+        switch.says(false);
+        assert_eq!((switch.moves(true), switch.moves(false)), (None, None));
+    }
+
+    #[test]
+    fn the_kept_choice_starts_it_and_a_key_before_it_holds() {
+        let mut kept = switch();
+        assert!(kept.takes_file(true, 0));
+        assert_eq!(kept.moves(false), Some((true, 1)));
+        // Behind the lock the thread hears of it too: the unit may run from before.
+        let mut locked = switch();
+        locked.takes_file(true, 0);
+        assert_eq!(locked.moves(true), Some((false, 1)));
+        let mut pressed = switch();
+        pressed.says(true);
+        assert!(!pressed.takes_file(false, 0) && pressed.is_on(), "what the file said before a key undoes it");
+        assert!(pressed.takes_file(false, 1) && !pressed.is_on(), "another's later word is not taken");
+        let mut nobody = Switch::default();
+        nobody.keeps_keys_for_nobody();
+        assert!(nobody.takes_file(true, 0) && nobody.is_on());
+        assert_eq!(nobody.moves(false), None, "it runs where nobody is");
+    }
+
+    #[test]
+    fn a_reader_that_keeps_ending_is_off_after_a_few_starts() {
+        let mut switch = switch();
+        switch.says(true);
+        let mut known = Known::default();
+        known.takes(switch.moves(false).unwrap());
+        let began = Instant::now();
+        assert!((0..STARTS as u64).all(|i| known.may_start(began + Duration::from_secs(i))));
+        assert!(!known.may_start(began + Duration::from_secs(10)) && !known.wish.0 && known.must_stop);
+        // A word on an older wish says nothing.
+        assert!(!switch.takes_given_up(0) && switch.is_on());
+        assert!(switch.takes_given_up(1) && !switch.is_on());
+        assert!(switch.is_wanted, "the kept choice stays");
+        assert_eq!(switch.moves(false), Some((false, 2)));
+        // Asked again, all the starts are there again.
+        switch.says(true);
+        known.takes(switch.moves(false).unwrap());
+        assert!(known.may_start(began + Duration::from_secs(11)));
+        // Ends that are far apart are not counted together.
+        let mut known = Known::default();
+        assert!((0..20).all(|i| known.may_start(began + WITHIN / 4 * i)));
+    }
+
+    #[test]
+    fn the_file_is_kept_whole_with_what_else_it_says() {
+        let folder = std::env::temp_dir().join(format!("rouge-reader-kept-{}", std::process::id()));
+        std::fs::create_dir(&folder).unwrap();
+        let file = folder.join(NAME);
+        std::fs::write(&file, r#"{"later":1}"#).unwrap();
+        assert_eq!(read(&file), None);
+        let id = keep(&folder, true).unwrap().unwrap();
+        assert_eq!(read(&file), Some((true, id)));
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "{\"isOn\":true,\"later\":1}\n");
+        keep(&folder, false).unwrap();
+        assert_eq!(read(&file).map(|r| r.0), Some(false));
+        assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 1);
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+}

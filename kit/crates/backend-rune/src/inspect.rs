@@ -15,7 +15,7 @@ use kit_core::inspect::{Action, Drawn, InspectNode, Inspector};
 use kit_core::protocol::Event;
 use kit_core::review::{CoreEdit, CoreView, DrawnFont, EditFn, Layout, Placed, ReadFn};
 use kit_core::role::Role;
-use kit_core::style::Env;
+use kit_core::style::{Color, Env};
 use serde_json::{Value, json};
 
 use crate::host::{Host, OWN_WINDOW, Slot};
@@ -101,7 +101,6 @@ impl RuneInspector {
     /// wake. `IDLE_READ` is a frame at 60 Hz, and an unchanged frame count says nothing was drawn
     /// between the two reads. With KIT_SHELL_TRACE each read is said on standard error.
     fn wait_overlay_idle(&self, overlay: &str, timeout_s: f64) -> Result<(), String> {
-        const IDLE_READ: Duration = Duration::from_millis(16);
         let end = Instant::now() + Duration::from_secs_f64(timeout_s);
         let mut before: Option<u64> = None;
         let mut last = Value::Null;
@@ -128,6 +127,9 @@ impl RuneInspector {
         Err(format!("shell surface not idle after {timeout_s} s: {last}"))
     }
 }
+
+/// Between two reads of idle: a frame at 60 Hz.
+const IDLE_READ: Duration = Duration::from_millis(16);
 
 /// What a request takes.
 enum Target {
@@ -274,6 +276,24 @@ fn with_password_names(mut tree: InspectNode, slot: Option<Slot>) -> Result<Insp
     Ok(tree)
 }
 
+/// `tree` without the recovery keys that are drawn (kit_core::recovery_keys): a screen reader is told them,
+/// a program that looks at the window is not. The element that draws one says so itself, so the answer is
+/// the same while it still shows a key that has just been wiped. A held key's text anywhere else is left
+/// out too.
+fn without_keys(mut tree: InspectNode) -> InspectNode {
+    if tree.description.as_deref() == Some(kit_core::recovery_keys::MARK) {
+        (tree.label, tree.description, tree.value) = (Some("recovery key, shown".into()), None, None);
+        tree.children.clear();
+    }
+    for said in [&mut tree.label, &mut tree.description, &mut tree.value] {
+        if said.as_deref().is_some_and(kit_core::recovery_keys::is_in) {
+            *said = Some("recovery key, shown".into());
+        }
+    }
+    tree.children = tree.children.into_iter().map(without_keys).collect();
+    tree
+}
+
 fn each_unnamed_field<F: FnMut(&mut InspectNode)>(n: &mut InspectNode, f: &mut F) {
     if n.role == "textbox" && n.label.is_none() {
         f(n);
@@ -377,7 +397,7 @@ impl Inspector for RuneInspector {
                 Err(_) if !shown => Ok(vec![]),
                 Err(e) => Err(format!("shell surface {overlay}: {e}")),
             })?;
-            return with_password_names(with_popups(tree, None)?, None);
+            return Ok(without_keys(with_password_names(with_popups(tree, None)?, None)?));
         }
         let of = target(surface)?;
         let r = self.call("tree", of.address(json!({})), Duration::from_secs(20))?;
@@ -386,7 +406,7 @@ impl Inspector for RuneInspector {
             Target::Window(slot) => Some(slot),
             Target::Surface(_) => None,
         };
-        with_password_names(with_popups(convert(acc), slot)?, slot)
+        Ok(without_keys(with_password_names(with_popups(convert(acc), slot)?, slot)?))
     }
 
     fn act(&self, id: &str, action: Action, surface: Option<&str>) -> Result<(), String> {
@@ -485,6 +505,13 @@ impl Inspector for RuneInspector {
         Ok(())
     }
 
+    fn accent(&self, set: Option<Option<Color>>) -> Result<[Color; 2], String> {
+        if let Some(chosen) = set {
+            crate::accent::stand_in(chosen);
+        }
+        Ok([kit_core::accent::now(), crate::accent::of_first_frame().ok_or("nothing was drawn yet")?])
+    }
+
     fn reduced_motion(&self, on: Option<bool>) -> Result<(), String> {
         // Read by the view, which hands it to the renderer for each build it makes.
         let h = crate::HANDLE.get().ok_or("not running")?;
@@ -496,6 +523,18 @@ impl Inspector for RuneInspector {
             tx.instant();
             true
         });
+        Ok(())
+    }
+
+    #[cfg(feature = "test-hooks")]
+    fn motion_scale(&self, scale: Option<f32>) -> Result<(), String> {
+        // Read by the view, which hands it to the renderer for each build it makes.
+        let h = crate::HANDLE.get().ok_or("not running")?;
+        h.app.update_if(move |s: &mut crate::view::Host, _tx: &mut rune::Tx| {
+            s.program.motion_scale.set(scale);
+            false
+        });
+        h.update_each(|_s: &mut crate::view::Host, _tx: &mut rune::Tx| true);
         Ok(())
     }
 
@@ -594,28 +633,43 @@ impl Inspector for RuneInspector {
         }
         // Idle includes pictures: none still loading (decoded off the frame's path, so the
         // renderer's own idle does not see them), then the frames their arrival asked for. And
-        // it includes the app: every event it was sent answered, every batch applied, and no
-        // input held for that answer (busy.rs, the input hold), within the timeout: the
-        // renderer's own idle sees none of them, and a held click is still to come.
+        // it includes the app: the input it was sent answered, its batches applied, and no input
+        // held for that answer (busy.rs, the input hold), within the timeout: the renderer's own
+        // idle sees none of them, and a held click is still to come.
+        //
+        // And every size it was told (T2448): what is drawn to a measured size (`useViewSize`) is
+        // not in the window until the app has answered. Not the other events that no input made: a
+        // list that scrolls itself sends them without pause. Two reads in a row must find all this
+        // with no other size told between them: a size is told after the layout, which may follow
+        // the renderer saying idle, and an answer may be applied after it too.
         let end = std::time::Instant::now() + Duration::from_secs_f64(timeout_s);
-        // A held input let go sends the app its event: then the app is waited for again.
-        for _ in 0..3 {
+        let mut asked: Option<Instant> = None;
+        let mut before: Option<u64> = None;
+        loop {
             answers(end);
             self.wait_windows_idle(surface, end)?;
-            if (crate::busy::input_outstanding() == (0, 0) && !crate::busy::input_waiting()) || std::time::Instant::now() >= end {
-                break;
+            let (sizes, told) = crate::busy::size_outstanding();
+            let loading = crate::image::loading();
+            let held = crate::busy::input_waiting() || crate::busy::input_outstanding() != (0, 0);
+            let quiet = sizes == (0, 0) && !loading && !held;
+            if quiet && before == Some(told) {
+                return Ok(());
             }
-        }
-        if !crate::image::loading() {
-            return Ok(());
-        }
-        while crate::image::loading() {
-            if std::time::Instant::now() >= end {
-                return Err(format!("not idle after {timeout_s} s: a picture is still loading"));
+            before = quiet.then_some(told);
+            if Instant::now() >= end {
+                return match (loading, sizes.0) {
+                    (true, _) => Err(format!("not idle after {timeout_s} s: a picture is still loading")),
+                    (false, 0) => Ok(()),
+                    (false, _) => Err(format!("not idle after {timeout_s} s: the app has not answered the size it was told")),
+                };
             }
-            std::thread::sleep(Duration::from_millis(20));
+            // Asked, so that the wait is the app's answer time and not the watchdog's pace.
+            if sizes.0 > 0 && asked.is_none_or(|t| t.elapsed() >= Duration::from_millis(50)) {
+                crate::busy::ask();
+                asked = Some(Instant::now());
+            }
+            std::thread::sleep(IDLE_READ);
         }
-        self.wait_windows_idle(surface, end)
     }
 
     fn drawn(&self, ids: &[String], surface: Option<&str>) -> Result<Vec<Option<Drawn>>, String> {

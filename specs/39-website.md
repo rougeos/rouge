@@ -65,7 +65,7 @@ The owner, 2026-12-26: "The tech stack is cloudflare/tanstack start/vite/react/t
 The owner, 2026-12-26: "When you want feedback on something, send a task to my inbox with a direct link that opens the local server and everything needed for me to see. We'll just need a system so that I don't have thousands of local servers running. Maybe a mix local-server + electron so that it opens a window with the website and on window close it closes the server too or something. The important thing is that I can quickly launch a preview without having to do any manual action, in the right worktree, and just provide feedback from there. Look at how we do it for desktop components."
 
 - Mirrors [kit/docs/design-rounds.md](../kit/docs/design-rounds.md) and [14-task-board.md](14-task-board.md):
-  - Task field: `preview: web <branch>: <route>` (implemented in `tools/task` and `kit/apps/tasks` under `T1651`).
+  - Task field: `preview: web <branch>: <route>` (implemented in `tools/task` and `tools/tasks` under `T1651`).
   - Launcher: `web/dev/preview-mac --task ID` (`T1650`), started directly by the Tasks app's **Open Preview** button.
   - Resolves the branch's worktree via `git worktree list`, starts its Vite / TanStack Start dev server on a free ephemeral `127.0.0.1` port inside a managed process group, opens a dedicated Electron window (`web/dev/preview-app/`, kept outside `web/package.json` with `ELECTRON_CACHE` and `userData` inside `build/`), and shows the live HMR site beside the task's `## Thread` feedback panel (plus desktop/mobile viewport presets and Light/Dark switch).
   - Closing the window — or force-killing it — terminates the entire dev server process group and updates `build/preview/<ID>/status.json` so zero local servers ever leak.
@@ -81,7 +81,7 @@ Every app and desktop screenshot shown on the website is generated reproducibly 
 - **Density:** Scale 2 (Retina) source renders, compressed to web-ready formats (WebP/PNG) with explicit pixel dimensions in a generated TypeScript manifest for zero layout shift.
 
 ### Agreed architecture (coordinated with `kit-coordinator` and `apps-coordinator`, 2026-12-26)
-1. **Marketing canvas entries (`kit/apps/website-shots/`):** Dedicated workspace package beside `demo` and `prototypes` (leaving `apps/` strictly for shipped applications) that imports real screens/components from `apps/` and `kit/` over deterministic, localized `<Fakes>` data. Opts out of `kit-canvas`'s default workspace sidebar discovery via `"isListedInCanvas": false` in its `"kit"` block (`T1654`), while remaining directly runnable via `kit-canvas snapshot kit/apps/website-shots`. Starting targets: `Files` and `Preview`.
+1. **Marketing canvas entries (`tools/website-shots/`):** Dedicated workspace package beside `demo` and `prototypes` (leaving `apps/` strictly for shipped applications) that imports real screens/components from `apps/` and `kit/` over deterministic, localized `<Fakes>` data. Opts out of `kit-canvas`'s default workspace sidebar discovery via `"isListedInCanvas": false` in its `"kit"` block (`T1654`), while remaining directly runnable via `kit-canvas snapshot tools/website-shots`. Starting targets: `Files` and `Preview`.
 2. **Headless capture command:** Uses `kit-canvas snapshot` / `kit/apps/canvas/dev/snapshot-mac` with `--scale 2`, emitting exact light and dark PNGs plus a JSON summary. Asset paths include `<locale>` from day one (`en` first, falling back to `en` where a locale shot is absent); full `--locale` rendering is tracked in `T1655` once stage 4 translation catalogs land under `T165`.
 3. **Web asset pipeline (`web/scripts/sync-shots`):** Converts rendered PNGs to optimized web assets (WebP + fallback PNG where needed) under `web/public/shots/<locale>/<id>.<light|dark>.webp` (or imported assets), writes a typed `web/src/shots/manifest.ts` (dimensions, alt text keys, light/dark paths per locale), and renders via a shared `<ProductShot />` Tiwi component that swaps light/dark and locale cleanly.
 4. **Regeneration cadence:** One command regenerates all website shots whenever visual changes land in `kit/` or `apps/`, keeping the website permanently in sync with the real OS look.
@@ -125,8 +125,8 @@ Audience pages are surfaced cleanly in the footer and a quiet home-page section 
   - Decision/question number range `D600`–`D699` / `Q600`–`Q699` reserved in [open-questions.md](open-questions.md).
 - **Kit (`kit-coordinator`):**
   - Source visual tokens from `kit/design/theme.css` and `kit/design/tokens.md` without drifting.
-  - `T1651`: `preview: web <branch>: <route>` in `tools/task` and `kit/apps/tasks`.
-  - Canvas screenshot tooling: dedicated marketing canvas entry location (`kit/apps/website-shots/`, `"isListedInCanvas": false` from `T1654`, wired in `T1653`) + `--locale` support in `kit-canvas snapshot` + approved desktop renders.
+  - `T1651`: `preview: web <branch>: <route>` in `tools/task` and `tools/tasks`.
+  - Canvas screenshot tooling: dedicated marketing canvas entry location (`tools/website-shots/`, `"isListedInCanvas": false` from `T1654`, wired in `T1653`) + `--locale` support in `kit-canvas snapshot` + approved desktop renders.
 - **Apps (`apps-coordinator`):**
   - Source app scope from [17-first-party-apps.md](17-first-party-apps.md); coordinate approved sample-data `<Fakes>` fixtures and screen exports for marketing canvas entries.
   - Google OAuth verification (`T1951` under `T405`, `specs/19-adapters.md`, `D500`/`D503`): once `Q79` settles the permanent domain, `web/` publishes the verified domain, live public homepage, Privacy Policy (including Google API Services User Data Policy / Limited Use wording), and Terms of Service early so Apps can submit free Google OAuth verification ahead of launch.

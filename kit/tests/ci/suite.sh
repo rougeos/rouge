@@ -2,7 +2,7 @@
 # One CI job's work, as stages (tests/ci/stage.sh), in the container that tests/ci/box.sh started.
 # Every stage runs even when an earlier one failed, except where a later one cannot (no
 # packages installed, nothing built); the exit status is non-zero when any stage failed.
-#   kit/tests/ci/suite.sh build|unit|behaviour|behaviour-SHARD|pictures|conformance|conformance-frames|autocorrect|debug-check|apps-screens
+#   kit/tests/ci/suite.sh build|unit|unit-first|behaviour|behaviour-SHARD|pictures|conformance|conformance-frames|autocorrect|debug-check|apps-screens
 # behaviour runs every behaviour suite; behaviour-SHARD only the parts that declare that shard
 # (tests/ci/shards.py parts SHARD), in one session for the components' parts.
 # The commands are the ones the full check runs on the build machine (kit/docs/ci.md).
@@ -18,19 +18,54 @@ setup() {
   stage setup "rm -rf node_modules && npm ci --no-audit --no-fund" || exit 1
   set_up=1
 }
+# The packages whose tests load the native module or start the system helper. The tests of every other
+# package, and the checks of our own tools, need nothing built (T1394): in the workflow they are a job
+# that starts with the run, `unit-first`. A package whose tests come to need the module is red there
+# ("kit_node_host.node not found"), and goes into this list.
+needs_module=(apps/files apps/preview kit/packages/apps kit/packages/fs kit/packages/system)
+unit_first() {
+  stage typecheck "npm run typecheck" || failed=1
+  # No translation file of the library or an app is broken (kit-react intl; docs/making-an-app.md).
+  stage translations "node packages/cli/node/cli.mjs intl check --all" || failed=1
+  # Which earlier run's artifact a run takes (tests/ci/renderer.sh, find).
+  stage artifact-source "python3 tests/ci/unittest-lines.py ci.artifact tests/ci/renderer_test.py" || failed=1
+  # Which native module for macOS a worktree takes without compiling it (apps/canvas/dev/addon-prebuilt).
+  stage mac-module "python3 tests/ci/unittest-lines.py ci.mac-module tests/ci/mac_module_test.py" || failed=1
+  # The answer about GitHub's runs that all waiting loops share (tests/tools/github_runs.py, T918).
+  stage github-runs "python3 tests/ci/unittest-lines.py ci.github-runs tests/ci/github_runs_test.py" || failed=1
+  # An agent's job on a hosted runner, as the tool starts and reads it (tests/tools/remote, T886).
+  stage hosted-job "python3 tests/ci/unittest-lines.py ci.hosted-job tests/ci/hosted_job_test.py" || failed=1
+  # The build machine makes room when its disk is too full for a run (tests/tools/remote, T2498).
+  stage remote-disk "python3 tests/ci/unittest-lines.py ci.remote-disk tests/ci/remote_disk_test.py" || failed=1
+  # How the behaviour shards are evened, and what says that they are not (tests/ci/shards.py, T1127).
+  stage shards "python3 tests/ci/unittest-lines.py ci.shards tests/ci/shards_test.py" || failed=1
+  # Every picture check runs, whatever the one before it said (packages/components/test/snapshots.sh, T2415).
+  stage every-picture-check "python3 tests/ci/unittest-lines.py ci.every-picture-check tests/ci/snapshots_test.py" || failed=1
+  # A wait that runs out says so, and the summary counts it (tests/lib/waits.py, T419).
+  stage waits "python3 tests/ci/unittest-lines.py ci.waits tests/ci/waits_test.py" || failed=1
+  # Importing the checks' library makes no folder on the machine (tests/lib/kitapp.py, T1171).
+  stage run-folder "python3 tests/ci/unittest-lines.py ci.run-folder tests/ci/run_folder_test.py" || failed=1
+  # What the judged job names (T2600).
+  stage judged "python3 tests/ci/unittest-lines.py ci.judged tests/ci/judged_test.py" || failed=1
+  # What starts the workflow is what its plan job counts as its own (.github/workflows/kit.yml).
+  stage plan "python3 tests/ci/unittest-lines.py ci.plan tests/ci/plan_test.py" || failed=1
+  # The image's own package resolver accepts this commit's workspace (T257): npm skips a folder
+  # under apps/* with no package.json, the image's build refuses it.
+  stage image-resolver "bash tests/ci/image-resolver.sh" || failed=1
+}
 suite() {
 case "$1" in
 build)
-  # The system helper (system/README.md), for the menu bar's part (T555): built in its own workspace
-  # and target, as system/tests/run.sh builds it, and put beside the native module, where the
+  # The system helper (desktop/system/README.md), for the menu bar's part (T555): built in its own workspace
+  # and target, as desktop/system/tests/run.sh builds it, and put beside the native module, where the
   # package's lookup finds it (packages/system/README.md), so that it goes to the test jobs with it.
   # Built beside the stages below, giving way to them: the job ends 18 to 27 s earlier (T1127, docs/ci.md).
   # Its output is in its log and comes after theirs.
   # The stand-ins go with it: the test jobs have no cargo, the notices' check drives the first three
-  # (apps/shell-notices) and the menu bar's the player (apps/shell-menubar). The build of the whole workspace makes them already. Never in the image,
+  # (desktop/apps/shell-notices) and the menu bar's the player and the app with an icon (desktop/apps/shell-menubar). The build of the whole workspace makes them already. Never in the image,
   # which installs its programs by name (os/elements/kit/system.bst).
-  stage system-helper "renice -n 10 \$\$ >/dev/null; mkdir -p target/addon; cd system && cargo build --release --locked -q \
-    && install -m 755 target/release/kit-system target/release/kit-system-fake-{helper,units,power,player} ../target/addon/ && ls -la ../target/addon/" >/dev/null 2>&1 &
+  stage system-helper "renice -n 10 \$\$ >/dev/null; mkdir -p target/addon; cd ../desktop/system && cargo build --release --locked -q \
+    && install -m 755 target/release/kit-system target/release/rouge-menus target/release/kit-system-fake-{helper,units,status-app,power,player} ../../kit/target/addon/ && ls -la ../../kit/target/addon/" >/dev/null 2>&1 &
   helper=$!
   # The native module (as build-addon.sh builds it locally), the virtual pointer the session
   # needs, and the headless scrolling tool of the conformance suite. /usr/bin/time reports the
@@ -60,34 +95,26 @@ build)
   # What the unit-rust job's cargo needs, so that it runs offline (tests/ci/cargo-offline.sh).
   stage cargo-offline "bash tests/ci/cargo-offline.sh pack target/cargo-offline.tar.zst" || failed=1
   ;;
+# What of the unit tests needs nothing built.
+unit-first)
+  setup
+  # Each package has two minutes: a test that waits for what is not built here would never end.
+  stage npm-test "node tests/tools/lock-check.mjs && python3 tests/ci/packages.py ${needs_module[*]}" || failed=1
+  unit_first
+  ;;
 # The unit tests in two jobs, side by side (T2140): `unit` is what needs no cargo, `unit-rust` what
 # does, with the task tool. The checks on real volumes are steps of the workflow after them: the file
 # operations after `unit-rust`, an app's small state after `unit`.
+# With KIT_UNIT_FIRST, `unit` leaves out what `unit-first` runs in a job of its own (T1394).
 unit)
   setup
-  stage typecheck "npm run typecheck" || failed=1
-  stage npm-test "npm test" || failed=1
-  # No translation file of the library or an app is broken (kit-react intl; docs/making-an-app.md).
-  stage translations "node packages/cli/node/cli.mjs intl check --all" || failed=1
-  # Which earlier run's artifact a run takes (tests/ci/renderer.sh, find).
-  stage artifact-source "python3 tests/ci/unittest-lines.py ci.artifact tests/ci/renderer_test.py" || failed=1
-  # Which native module for macOS a worktree takes without compiling it (apps/canvas/dev/addon-prebuilt).
-  stage mac-module "python3 tests/ci/unittest-lines.py ci.mac-module tests/ci/mac_module_test.py" || failed=1
-  # The answer about GitHub's runs that all waiting loops share (tests/tools/github_runs.py, T918).
-  stage github-runs "python3 tests/ci/unittest-lines.py ci.github-runs tests/ci/github_runs_test.py" || failed=1
-  # An agent's job on a hosted runner, as the tool starts and reads it (tests/tools/remote, T886).
-  stage hosted-job "python3 tests/ci/unittest-lines.py ci.hosted-job tests/ci/hosted_job_test.py" || failed=1
-  # How the behaviour shards are evened, and what says that they are not (tests/ci/shards.py, T1127).
-  stage shards "python3 tests/ci/unittest-lines.py ci.shards tests/ci/shards_test.py" || failed=1
-  # A wait that runs out says so, and the summary counts it (tests/lib/waits.py, T419).
-  stage waits "python3 tests/ci/unittest-lines.py ci.waits tests/ci/waits_test.py" || failed=1
-  # Importing the checks' library makes no folder on the machine (tests/lib/kitapp.py, T1171).
-  stage run-folder "python3 tests/ci/unittest-lines.py ci.run-folder tests/ci/run_folder_test.py" || failed=1
-  # What starts the workflow is what its plan job counts as its own (.github/workflows/kit.yml).
-  stage plan "python3 tests/ci/unittest-lines.py ci.plan tests/ci/plan_test.py" || failed=1
-  # The image's own package resolver accepts this commit's workspace (T257): npm skips a folder
-  # under apps/* with no package.json, the image's build refuses it.
-  stage image-resolver "bash tests/ci/image-resolver.sh" || failed=1
+  if [ -z "${KIT_UNIT_FIRST:-}" ]; then
+    stage npm-test "npm test" || failed=1
+    unit_first
+  else
+    # From the root: npm takes a folder as from where it runs.
+    stage npm-test "cd .. && npm test ${needs_module[*]/#/-w }" || failed=1
+  fi
   ;;
 unit-rust)
   setup
@@ -98,6 +125,9 @@ unit-rust)
     stage cargo-sources "bash tests/ci/cargo-offline.sh unpack target/cargo-offline.tar.zst" && offline="CARGO_NET_OFFLINE=true "
   fi
   stage cargo-test "${offline}cargo test -p kit-core -p kit-style-resolve -p kit-macros -p kit-autocorrect -p kit-intl -p kit-web" || failed=1
+  # The video player (crates/video): generated clips through play, pause, seek and the end, and what it
+  # refuses. It needs the GStreamer of the container (setup-fedora.sh) and nothing built.
+  stage video "${offline}cargo test -p kit-video --features test-hooks" || failed=1
   # The autocorrect lists are the files their generator wrote (crates/autocorrect/README.md).
   stage autocorrect-data "cd crates/autocorrect/data && sha256sum -c SHA256SUMS" || failed=1
   # The two style resolvers agree (a class list and components); the task tool the Tasks app runs.
@@ -105,20 +135,20 @@ unit-rust)
   stage task-tool "python3 tests/ci/unittest-lines.py tools.task ../tools/task_test.py" || failed=1
   # The three Cargo workspaces stay apart: kit's, the compositor's and the system helper's
   # (tests/ci/locks.py; T570).
-  stage cargo-lock "git diff --exit-code -- Cargo.lock system/Cargo.lock && echo PASS Cargo.lock unchanged || { echo 'FAIL Cargo.lock changed'; exit 1; }
+  stage cargo-lock "git diff --exit-code -- Cargo.lock ../desktop/system/Cargo.lock && echo PASS Cargo.lock unchanged || { echo 'FAIL Cargo.lock changed'; exit 1; }
     python3 tests/ci/locks.py" || failed=1
-  # The system helper (system/README.md; T570): its crates against their list of record, from the
+  # The system helper (desktop/system/README.md; T570): its crates against their list of record, from the
   # lock alone; then its build and checks, which fetch its crates (never offline: they are not in
   # what the build job hands over).
-  stage system-licences "python3 system/tests/licences.py" || failed=1
-  stage system "bash system/tests/run.sh" || failed=1
+  stage system-licences "python3 ../desktop/system/tests/licences.py" || failed=1
+  stage system "bash ../desktop/system/tests/run.sh" || failed=1
   # The list of notices against the repository and every lock file (kit/docs/notices.md; T1595).
   stage notices "python3 tests/ci/notices.py" || failed=1
   ;;
 behaviour)
   setup
   stage components "bash packages/components/test/behaviour.sh" || failed=1
-  stage tasks "bash apps/tasks/test/behaviour.sh" || failed=1
+  stage tasks "bash ../tools/tasks/test/behaviour.sh" || failed=1
   stage worker "bash apps/canvas/test/worker.sh" || failed=1
   ;;
 behaviour-*)
@@ -132,7 +162,7 @@ behaviour-*)
   # What this shard ran, for the guard job (tests/ci/shards.py check).
   echo "$shard $parts" >"$KIT_CI_LOGS/shard.txt"
   [ -z "$comp" ] || stage components "bash packages/components/test/behaviour.sh --only $comp" || failed=1
-  [ -z "$tasks" ] || stage tasks "bash apps/tasks/test/behaviour.sh" || failed=1
+  [ -z "$tasks" ] || stage tasks "bash ../tools/tasks/test/behaviour.sh" || failed=1
   [ -z "$worker" ] || stage worker "bash apps/canvas/test/worker.sh" || failed=1
   ;;
 pictures)
@@ -148,7 +178,7 @@ pictures)
 # Files and Settings behaviour parts, and a copy of the repository installed clean with every canvas entry drawn.
 apps-screens)
   setup
-  stage components "bash packages/components/test/behaviour.sh --only files-home,settings" || failed=1
+  stage components "bash packages/components/test/behaviour.sh --only files-home,settings,app-menus" || failed=1
   stage conformance "KIT_SCROLL_TRACE=/src/kit/target/release/examples/scroll_trace bash tests/conformance/run.sh --only clean-install" || failed=1
   ;;
 autocorrect)
@@ -171,11 +201,11 @@ debug-check)
   # Not the web engine's program (a prototype): it downloads the engine and compiles a TLS
   # library, 330 s and not 22. It sees the Linux code: the macOS code is read by no job.
   # A finding has a line that begins FAIL, which is what `tests/tools/ci status` and the summary show.
-  stage clippy "rustup component add clippy && cargo clippy --locked --workspace --exclude kit-web-cef --all-targets --keep-going -- -D warnings 2>&1 \
+  stage clippy "rustup component add clippy && cargo clippy --locked --workspace --exclude kit-web-cef --all-targets --features kit-video/test-hooks --keep-going -- -D warnings 2>&1 \
     | awk '/^error/ { e = \$0 } e && /^ *--> / { print \"FAIL clippy kit/\" \$2 \": \" e; e = \"\" } { print }'" || failed=1
   # The same for the system helper's workspace (T1374), whose crates nothing else here has fetched.
-  stage clippy-system "cd system && cargo clippy --locked --workspace --all-targets --keep-going --message-format=short -- -D warnings 2>&1 \
-    | sed -E 's#^([^ ]+: error.*)#FAIL clippy kit/system/\1#' || { echo 'FAIL clippy kit/system'; exit 1; }" || failed=1
+  stage clippy-system "cd ../desktop/system && cargo clippy --locked --workspace --all-targets --keep-going --message-format=short -- -D warnings 2>&1 \
+    | sed -E 's#^([^ ]+: error.*)#FAIL clippy desktop/system/\1#' || { echo 'FAIL clippy desktop/system'; exit 1; }" || failed=1
   ;;
 # The conformance groups in two jobs, side by side (tests/conformance/run.py, FRAMES; T2140).
 conformance|conformance-frames)

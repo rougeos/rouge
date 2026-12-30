@@ -1,0 +1,19 @@
+# Where the person's holder is asked for their network (rouge-person-net.service).
+[Unit]
+Description=The network of this person's apps and containers
+ConditionUser=!@system
+
+[Socket]
+ListenStream=%t/rouge-person-net/socket
+FileDescriptorName=listen
+SocketMode=0600
+DirectoryMode=0700
+RemoveOnStop=yes
+# A start that fails costs one try for each caller, and never stops the
+# socket for good (os/docs/service.md, "A start that fails").
+FlushPending=yes
+TriggerLimitIntervalSec=0
+
+[Install]
+# Enabled by the image's user preset (rouge/presets.bst).
+WantedBy=sockets.target

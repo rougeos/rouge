@@ -9,7 +9,7 @@ export interface Input {
   readonly early?: "shown" | "focus" | "pointer" | "repeat";
   /** The window it was made in, as a line in the log names it. None: it was made in no `<Window>`. */
   readonly window?: string;
-  /** On a shell surface: when it went down, and whether it is a held key that came again. */
+  /** When it went down, and whether it is a held key that came again. */
   readonly began?: InputBegan;
 }
 
@@ -41,9 +41,7 @@ export function handling(input: Input | undefined, run: () => void) {
   }
 }
 
-/** When the press or the key being handled went down: for a piece of the desktop that takes it only
- *  if it went down after something was on the screen. Undefined outside of a press or a key on a shell
- *  surface, and after an await. Ask on the first line of the handler. */
+/** When the press or the key being handled went down: for what takes it only if it went down after something was on the screen. Undefined outside of a press or a key, for a press that no device made, and after an await. Ask on the first line of the handler. */
 export const inputBegan = (): InputBegan | undefined => handled.input?.began;
 
 const REASONS = {

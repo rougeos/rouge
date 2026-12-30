@@ -107,7 +107,8 @@ test("another selection from the app sends the rows it changes", async () => {
   await sent({ rows: ROWS, selected: ["b"] });
   const marks = (records) => records.map((r) => [r.key, r.isSelected]);
   assert.deepEqual(marks(await sent({ rows: ROWS, selected: ["d"] })), [["b", false], ["c", false], ["d", true]]);
-  assert.deepEqual(marks(await sent({ rows: ROWS, selected: [] })), [["d", false]]);
+  // With none left the keyboard's ring goes to the first row: one splice, from it to the row let go.
+  assert.deepEqual(marks(await sent({ rows: ROWS, selected: [] })), [["a", false], ["b", false], ["c", false], ["d", false]]);
   // As many keys as before, but not the same.
   await sent({ rows: ROWS, selected: ["a"] });
   assert.deepEqual(marks(await sent({ rows: ROWS, selected: ["b"] })), [["a", false], ["b", true]]);
@@ -196,6 +197,23 @@ test("each thing a row shows is sent when it changes, alone", async () => {
   await sent({ ...anew({ d: { isFolder: true } }), selected: ["c"] });
   assert.deepEqual((await sent({ ...anew({ d: { isFolder: true } }), selected: ["c"], isDisabled: (r) => r.id === "d" })).map((r) => [r.key, r.gi]), [["d", "row"]]);
   assert.deepEqual((await sent({ ...anew({ d: { isFolder: true } }), selected: ["c"] })).map((r) => [r.key, r.gi]), [["d", "accent"]]);
+});
+
+test("a row whose item is not there is sent as absent, at rest and selected", async () => {
+  const sent = table();
+  const given = { ...anew({ d: { isFolder: true } }), selected: ["b"] };
+  const marks = (records) => records.map((r) => [r.key, r.sel, r.ink, r.gi]);
+  await sent(given);
+  const isAbsent = (r) => r.id === "d";
+  assert.deepEqual(marks(await sent({ ...given, isAbsent })), [["d", "rest", "absent", "row"]]);
+  // Selected, it has the shape of any other row, and keeps its own ink.
+  const selected = (await sent({ ...given, isAbsent, selected: ["b", "d"] })).find((r) => r.key === "d");
+  const plain = (await table()({ ...given, selected: ["b", "d"] })).find((r) => r.key === "d");
+  assert.deepEqual(marks([selected, plain]), [["d", plain.sel, "absent", "row"], ["d", plain.sel, "row", plain.gi]]);
+  assert.notEqual(plain.gi, "row");
+  // Disabled as well, it is a disabled row.
+  await sent({ ...given, isAbsent });
+  assert.deepEqual(marks(await sent({ ...given, isAbsent, isDisabled: isAbsent })), [["d", "off", "row", "row"]]);
 });
 
 test("another width for a column makes no record again", async () => {

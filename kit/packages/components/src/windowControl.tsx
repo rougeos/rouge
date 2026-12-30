@@ -1,6 +1,6 @@
 // One of a window's three controls (close, minimize, zoom): the light in its 20 px hit square, as
 // the window frame draws it (windowFrame.tsx) and as the desktop's painter paints it for the
-// compositor's frames (apps/shell-painter). Its looks: the accent, each control a step lower in
+// compositor's frames (desktop/apps/shell-painter). Its looks: the accent, each control a step lower in
 // brightness than the one before it so they can be told apart; a hairline edge, so that it stands
 // off the title bar whatever the accent and the display (owner, 2026-12-18, T124); the glyph
 // while the pointer is over the group; grey when the window is inactive and the pointer is not

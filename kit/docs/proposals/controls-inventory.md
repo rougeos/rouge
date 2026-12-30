@@ -127,7 +127,7 @@ they matter on a desktop with a pointer and a keyboard.
 | Control | What it is | Ours | Build | Guideline |
 | --- | --- | --- | --- | --- |
 | List (plain, inset) | A column of selectable rows | HAVE `List`: icon, title, subtitle, accessory, initials, count; single and multiple selection | | Selection kept as AppKit keeps it (built) |
-| List sections | Headers (and footers) over groups of rows | PART: not in `List`; the Tasks app has its own (`apps/tasks/src/taskList.tsx`) | S | |
+| List sections | Headers (and footers) over groups of rows | PART: not in `List`; the Tasks app has its own (`tools/tasks/src/taskList.tsx`) | S | |
 | List, sidebar style | The source list | HAVE `Sidebar`: sections, disclosure, counts, row actions | | |
 | List, bordered, alternating rows (macOS) | A list framed in a page, bands on every other row | PART: `List alternating`; no frame (`Table framed` has one) | S | |
 | List rows of any content | Rows the app draws itself | PART: rows are data (`ListItem`); apps build their own on the template list | M: an app-defined row on the template list | |
@@ -143,9 +143,9 @@ they matter on a desktop with a pointer and a keyboard.
 
 | Control | What it is | Ours | Build | Guideline |
 | --- | --- | --- | --- | --- |
-| Split view, two columns (`NavigationSplitView`) | Sidebar and content | PART: `WindowFrame layout="unified"` with `Sidebar`, laid out by each app; no split view component, no dragging the divider, no collapsing the sidebar | M | View menu and Control-Command-S toggle the sidebar |
-| Split view, three columns | Sidebar, list and detail (Mail) | PART: the Tasks app lays out its three panes itself | M, with the two-column view | |
-| Resizable panes (`HSplitView`, `VSplitView`) | Panes with a divider to drag | MISSING (inventory: Split view and resize handle) | M | Double-click a divider to collapse where it makes sense |
+| Split view, two columns (`NavigationSplitView`) | Sidebar and content | HAVE: `SplitView` with a pane that `isSidebar`, in `WindowFrame layout="unified"` (T822) | | View menu and Control-Command-S toggle the sidebar |
+| Split view, three columns | Sidebar, list and detail (Mail) | HAVE: `SplitView` with three panes (T822); the Tasks app still lays out its own | | |
+| Resizable panes (`HSplitView`, `VSplitView`) | Panes with a divider to drag | PART: `SplitView` divides a width, not a height, and one `SplitView` is a window's whole content (T822) | S to M: the vertical one | Double-click a divider to collapse where it makes sense |
 | Arrangement view (new in macOS 27.1) | A primary view with a secondary one overlaid or beside it | MISSING | M | |
 | Navigation stack | Push a view, go back | MISSING as a component; the Files prototype keeps its own history | S: back and forward in the toolbar with a history | Command-[ and Command-] |
 | Tab view (`TabView`) | Tabs that switch the content | MISSING (a tab list exists only in the old demo app) | M | |

@@ -26,11 +26,11 @@ use std::time::{Duration, Instant};
 
 #[cfg(target_os = "linux")]
 use kit_core::surface::DmabufPlane;
-use kit_core::surface::{Alpha, Caret, Cursor, Frame, FrameHandle, Input, Layer, SurfaceClient, SurfaceHold, SurfaceHost, SurfaceSize};
+use kit_core::surface::{Alpha, Caret, Cursor, Frame, FrameHandle, Input, Layer, Painter, SurfaceClient, SurfaceHold, SurfaceHost, SurfaceSize, painter};
 
 use crate::ViewOptions;
 use crate::folder::{self, Folder};
-use crate::line::message::{ADDRESS, Answer, Asks, Command as Do, LIST, Life, TYPED, ToApp, ToEngine, fitting, lets_go, written};
+use crate::line::message::{ADDRESS, Answer, Asks, Cause, Command as Do, Ended, LIST, Life, TYPED, ToApp, ToEngine, fitting, lets_go, written};
 use crate::line::closing::is_held_up;
 use crate::line::{Arrived, End, Ledger, Line, NUMBER, Picture, Room, UNSEEN, Verdict, WAITING_BYTES, within};
 #[cfg(target_os = "linux")]
@@ -68,6 +68,12 @@ const PASSED_ON: [&str; 12] = [
 const ERRORS: &str = "KIT_WEB_ENGINE_ERRORS";
 /// How far a picture may go past its view, in pixels a side: a graphics card rounds sizes up.
 const SPARE: u32 = 64;
+/// How long the engine's start waits for the app's first window to say what draws it.
+const PAINTER: Duration = Duration::from_secs(3);
+/// An engine that ends by itself sooner than this after its start is started once more, in software.
+const SOON: Duration = Duration::from_secs(30);
+/// Most lines a minute on pages' processes that ended, before one that says there were more.
+const ENDED_LINES: u32 = 20;
 /// The longest side of a page's own list, which may be larger than its view.
 pub const POPUP: u32 = 4096;
 /// The most parts of one text: 1 MiB, more than anybody writes at once, and far from what may wait for an engine.
@@ -167,6 +173,11 @@ struct State {
     /// Until when that thread sleeps; `None` when no limit runs.
     sleeps_until: Option<Instant>,
     has_quit: bool,
+    journal: Journal,
+    /// Whether an engine was started once more: once an app, and every program from then on draws in software.
+    is_again: bool,
+    /// The views that had a page in the program whose line closed by itself.
+    lost: Vec<u64>,
 }
 
 /// A program at work.
@@ -219,6 +230,8 @@ struct Slot {
     state: PageState,
     opened: Instant,
     has_picture: bool,
+    /// Its page went with an engine that is started once more: the view asks for it again when it is heard.
+    is_to_return: bool,
     heard: VecDeque<Event>,
     /// How many of those the engine counts, and how long they were on the line.
     unheard: u32,
@@ -254,12 +267,68 @@ impl After {
     }
 }
 
+/// The journal's line on an engine's program that went by itself. `status` is `waitpid`'s.
+fn engine_ended(status: Option<i32>, ran: Duration) -> String {
+    let how = match status {
+        Some(status) if libc::WIFSIGNALED(status) => format!("signal {}", libc::WTERMSIG(status)),
+        Some(status) => format!("exit code {}", libc::WEXITSTATUS(status)),
+        None => "not over yet".into(),
+    };
+    format!("the web engine ended by itself: {how}, after {:.1} s", ran.as_secs_f32())
+}
+
+/// Whether the engine is to draw its pages without shared textures. An app that has not said by `limit` is
+/// taken to draw in software: a picture copied where it need not be costs little.
+fn drawn_in_software(painter: impl Fn() -> Painter, is_wanted: impl Fn() -> bool, limit: Duration) -> bool {
+    let from = Instant::now();
+    while painter() == Painter::NotYet && from.elapsed() < limit && is_wanted() {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    matches!(painter(), Painter::Software | Painter::NotYet)
+}
+
+/// Whether someone ended the program: the person, the system for its memory, or a sign-out. A program that
+/// is not over yet counts too, as nothing says how it ends.
+fn is_by_force(status: Option<i32>) -> bool {
+    status.is_none_or(|status| libc::WIFSIGNALED(status) && [libc::SIGKILL, libc::SIGTERM, libc::SIGINT, libc::SIGHUP].contains(&libc::WTERMSIG(status)))
+}
+
+/// The journal's lines on pages' processes that ended. An engine says when they do, so there is a most.
+#[derive(Default)]
+struct Journal {
+    /// Since when `ends` are counted.
+    since: Option<Instant>,
+    ends: u32,
+}
+
+impl Journal {
+    fn line(&mut self, Ended { cause, code }: Ended, now: Instant) -> Option<String> {
+        if self.since.is_none_or(|since| now.duration_since(since) >= Duration::from_secs(60)) {
+            *self = Journal { since: Some(now), ends: 0 };
+        }
+        self.ends = self.ends.saturating_add(1);
+        if self.ends > ENDED_LINES {
+            return (self.ends == ENDED_LINES + 1).then(|| "more web pages' processes ended, and are not written here for now".into());
+        }
+        let cause = match cause {
+            Cause::Crashed => "crashed",
+            Cause::Killed => "killed",
+            Cause::OutOfMemory => "out of memory",
+            Cause::DidNotStart => "did not start",
+            Cause::Abnormal => "ended abnormally",
+            Cause::Unknown => "unknown",
+        };
+        Some(format!("a web page's process ended: {cause}, code {code}"))
+    }
+}
+
 impl PageState {
     fn new(address: String) -> PageState {
         PageState { standing: Standing::Live, address, title: String::new(), is_loading: true, can_go_back: false, can_go_forward: false }
     }
 
-    fn take(&mut self, life: Life, address: Option<String>, title: String, is_loading: bool, back: bool, forward: bool) {
+    /// True when the page stops with this.
+    fn take(&mut self, life: Life, address: Option<String>, title: String, is_loading: bool, back: bool, forward: bool) -> bool {
         let standing = match life {
             Life::Live => Standing::Live,
             Life::Crashed => Standing::Stopped,
@@ -267,7 +336,9 @@ impl PageState {
         };
         // A page that has not shown a document yet has no address: the one it was asked for stays, for a reload.
         let address = address.unwrap_or_else(|| std::mem::take(&mut self.address));
+        let stops = standing == Standing::Stopped && self.standing != Standing::Stopped;
         *self = PageState { standing, address, title, is_loading, can_go_back: back, can_go_forward: forward };
+        stops
     }
 }
 
@@ -374,6 +445,12 @@ impl View {
 
     /// What the page did since the last call.
     pub fn hear(&self) -> VecDeque<Event> {
+        let is_to_return = self.shared.lock().views.get_mut(&self.id).is_some_and(|slot| {
+            std::mem::take(&mut slot.is_to_return) && slot.page.is_none() && slot.state.standing == Standing::Stopped
+        });
+        if is_to_return {
+            self.reload();
+        }
         let mut s = self.shared.lock();
         let State { views, run, .. } = &mut *s;
         let Some(slot) = views.get_mut(&self.id) else { return VecDeque::new() };
@@ -427,7 +504,8 @@ impl View {
                 let Some(slot) = s.views.get(&self.id) else { return };
                 let is_elsewhere = address.is_some_and(|a| a != slot.state.address);
                 if address.is_none() && s.run.as_ref().is_some_and(|r| r.is_silent) {
-                    self.shared.stop(s, End::Closed, &mut after);
+                    // Not as closed by the program: it is ours that ends it, and the journal says nothing of it.
+                    self.shared.stop(s, End::Broken("it does not answer"), &mut after);
                 }
                 if let Some(page) = s.views.get(&self.id).and_then(|v| v.page) {
                     return self.shared.say(s, ask(page));
@@ -617,6 +695,7 @@ impl Slot {
             state,
             opened: Instant::now(),
             has_picture: false,
+            is_to_return: false,
             heard: VecDeque::new(),
             unheard: 0,
             unheard_bytes: 0,
@@ -828,7 +907,10 @@ impl Shared {
                 return;
             }
         };
-        line.begin(ToEngine::Hello { number: NUMBER, can: vec![], folder: folder.path.clone(), is_new: folder.is_new });
+        let software = cfg!(target_os = "linux") && drawn_in_software(painter, is_at_work, PAINTER);
+        let again = self.lock().is_again;
+        let software = software || again;
+        line.begin(ToEngine::Hello { number: NUMBER, can: vec![], folder: folder.path.clone(), is_new: folder.is_new, software, again });
         let how = How { program: &self.program, variables: &self.variables, shows_errors: self.shows_errors };
         // The program's end is held until the reason is told: the thread that reads takes its closing for the end.
         let Ok(program) = Program::start(&how, &line.way, &theirs, Instant::now() + START) else {
@@ -836,6 +918,8 @@ impl Shared {
             return;
         };
         drop(theirs);
+        let started = Instant::now();
+        let mut was_asked = false;
         let mut s = self.lock();
         while let Some(run) = s.run.as_mut().filter(|r| r.number == number) {
             let now = Instant::now();
@@ -844,6 +928,7 @@ impl Shared {
             if idle.is_some_and(|t| t <= now) {
                 run.line.send(ToEngine::End, vec![]).ok();
                 s.run = None;
+                was_asked = true;
                 break;
             }
             if answer.is_some_and(|t| t <= now) {
@@ -856,10 +941,42 @@ impl Shared {
         while line.ended().is_none() && Instant::now() < until {
             s = self.sleep(s, Some(until));
         }
+        was_asked |= s.has_quit;
         drop(s);
+        // Closed by the program and not for anything that we asked of it: it ends, or has ended, by itself.
+        let went = !was_asked && line.ended() == Some(End::Closed);
+        let ran = started.elapsed();
         // The thread that reads ends with the line, whatever the program does.
         line.end(End::Closed);
-        program.end();
+        let status = program.end();
+        if went {
+            eprintln!("kit: {}", engine_ended(status, ran));
+            if ran < SOON && !is_by_force(status) {
+                self.open_again();
+            }
+        }
+    }
+
+    /// The pages of an engine that ended soon after its start come back, in a new one that draws in software.
+    /// Once an app: what ends that one too stays ended.
+    fn open_again(&self) {
+        let mut after = After::default();
+        {
+            let s = &mut *self.lock();
+            if s.is_again || s.has_quit {
+                return;
+            }
+            s.is_again = true;
+            eprintln!("kit: the web engine is started once more, and draws without the graphics card");
+            for id in std::mem::take(&mut s.lost) {
+                if let Some(slot) = s.views.get_mut(&id).filter(|slot| slot.page.is_none()) {
+                    slot.is_to_return = true;
+                    // Said once more, so that the view is heard again.
+                    slot.tell(Event::State(slot.state.clone()), &mut after);
+                }
+            }
+        }
+        after.tell();
     }
 
     /// The engine does not answer. In one go for it and its pages: an answer that came between the two would
@@ -907,6 +1024,10 @@ impl Shared {
                     End::OtherNumber(n) => format!("the web engine speaks number {n}, and this app {NUMBER}"),
                     End::Broken(rule) => format!("the web engine was ended: {rule}"),
                 });
+                if why == End::Closed {
+                    s.lost = s.run.as_ref().map(|r| r.shown_by.values().copied().collect()).unwrap_or_default();
+                    s.lost.retain(|id| s.views.get(id).is_some_and(|slot| slot.state.standing != Standing::Stopped));
+                }
                 self.stop(s, why, after);
             }
             // Also for a program that was asked to end, and did.
@@ -946,7 +1067,7 @@ impl Shared {
             }
             _ => return Ok(()),
         };
-        surface.present(p.layer, Frame { handle, width: p.width, height: p.height, alpha: Alpha::Premultiplied }, Some(held));
+        surface.present(p.layer, Frame { handle, width: p.width, height: p.height, alpha: Alpha::Premultiplied, form: Default::default() }, Some(held));
         Ok(())
     }
 }
@@ -984,9 +1105,11 @@ impl State {
         let shown_by = run.shown_by.get(&page).copied();
         let slot = shown_by.and_then(|id| self.views.get_mut(&id));
         let event = match message {
-            ToApp::State { life, address, title, loading, can_back, can_forward, .. } => {
+            ToApp::State { life, address, title, loading, can_back, can_forward, ended, .. } => {
+                // Whether this is the first that the app sees of a stop, of a page that it shows or holds.
+                let mut stops = false;
                 if let Some(slot) = slot {
-                    slot.state.take(life, address, title, loading, can_back, can_forward);
+                    stops = slot.state.take(life, address, title, loading, can_back, can_forward);
                     if run.is_silent && slot.state.standing == Standing::Live {
                         slot.state.standing = Standing::Silent;
                     }
@@ -995,7 +1118,10 @@ impl State {
                     }
                     slot.tell(Event::State(slot.state.clone()), after);
                 } else if let Some(offer) = run.offers.values_mut().find(|o| o.page == page) {
-                    offer.state.take(life, address, title, loading, can_back, can_forward);
+                    stops = offer.state.take(life, address, title, loading, can_back, can_forward);
+                }
+                if let Some(ended) = ended.filter(|_| stops) {
+                    after.error = self.journal.line(ended, Instant::now());
                 }
                 return Ok(None);
             }

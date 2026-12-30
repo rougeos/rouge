@@ -2,13 +2,12 @@
 id: T372
 title: Settings app: the design (areas, layout, first screens)
 status: in-progress
-owner: settings design agent
+owner: kit-coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-28T13:18Z
-blocked: waiting for the owner's answer
+updated: 2026-12-29T11:12Z
 waiting: the owner
-preview: canvas kit/t372-settings-design: Settings: one subject an area; Settings: Appearance; Settings: Wallpaper; Settings: Agents; Settings: Agents, Access and Work; Settings: Screen A, one page; Settings: Screen B, a tab for each screen; Settings: Screen C, a list of screens; Settings: Screen B and C, one of three screens; Settings: names for System & Updates (compare); Settings: the languages you type in (compare); Settings: no shortcuts, or a marked link (compare)
+preview: canvas kit/t372-settings-design: Settings: one subject an area; Settings: Account; Settings: Network; Settings: Keyboard and Language & Time; Settings: search; Settings: Screen; Settings: Screen, gone into one of several; Settings: Agents; Settings: Agents, a third tab or none (compare); Settings: Maintenance; Settings: Appearance; Settings: Wallpaper; Settings: at its smallest
 priority: high
 ---
 
@@ -42,6 +41,10 @@ Settings, iteration 9: three things to choose. Open Preview shows each side by s
 2. Not all three: I say which in the thread
 
 Lean: 1
+
+## Answer
+
+- 2026-12-29T07:15Z wrote: I gave feedback.
 
 ## Thread
 
@@ -161,6 +164,30 @@ Lean: 1
   - Sound: device then volume in both, and Output has its title. Sync says Coming Soon. Command or Control follows the keyboard. Start Over has its icons again.
   - Rows: a pressed one hides the lines beside it, and digits are of equal width only where numbers stand under each other. Both are changes to the library, so every app gets them once this lands.
   - Not tried by me: dragging in a real window. I only have pictures of it. If a screen does not follow the pointer or lands oddly, tell me.
+- 2026-12-29T07:15Z owner: Can you put the variants in a radio control or in multiple lines of tabs or something. Using the dropdown is annoying to quickly go back and forth.
+- 2026-12-29T07:19Z agent, iteration 10: The pages are now tabs above the design, on several lines and always seen, so one press goes to any of them. The three questions above still wait for your answer.
+- 2026-12-29T10:54Z owner: - We could maybe try something where we it only says "Account", and Other users is the 3rd tab in there.
+  - In Wi-fi, the check for sign-in pages item is way too technical. Let's call it "help with public wifi or something".
+  - In network: what's private networks?
+  - For languages, let's just duplicate the "languages you type in section" in both "Keyboard" and "Language & Time", at the end in both cases.
+  - Let's go with no shortcuts for now.
+  - We also need to preview what search will look like. And because the nav design has changed, it's going to be at the top instead of above the sidebar.
+  - Screen: let's go for a mix of A and C. But it will reconfigure based on the situation: if there's more than one display, show the arrangement (no need for the menu bar on every screen setting for now, let's default to yes), and under show the display list to navigate to each display (Like C). If there's only one display, no need for the arrangement section (no main screen either), and show the single screen settings directly inline. For the single screen setting, let's go with teh A option, where we see little mignatures of the screen. Let's use the real wallpaper for that + arrangement.
+  - Agents: Add an agent should be closer to the actual accounts. The "Work" page doesn't really make sense. Let's go back to the drawing board on that.
+  - Let's go with the maintenance option that starts on Updates.
+- 2026-12-29T11:03Z agent: Seen. I am on all nine points now, as iteration 11.
+  - I will post when it is on screen.
+- 2026-12-29T11:10Z agent, iteration 11: Your nine points are drawn.
+  - Account is one area: You, Internet Accounts, Other Users. System & Updates is now Maintenance and opens on Updates. No shortcuts.
+  - Wi-Fi: the row is now "Help With Public Wi-Fi".
+  - Private networks means this: your own computers and phones reach each other wherever they are, as with Tailscale. I renamed the row "Reach Your Devices From Anywhere". It is not built.
+  - Languages You Type In ends both pages: the Keyboard tab (not Typing) and Language & Time.
+  - Search is at the top right. Its entry shows: at rest, results, nothing found, and a result opened.
+  - Screen: several screens give the arrangement and a list; one screen gives its settings on the page. The pictures use the wallpaper you chose in Appearance. It is still a drawing until we have photos.
+  - Agents: "Add" is now with the accounts, and Work is gone. One choice for you, in "Agents, a third tab or none": A, nothing more (what agents do is in the Agents app). B, a Usage tab: what each account used, and a spending limit. C, a While Away tab: when it tells you, and sleep and battery. None of this is built.
+  - I lean to A: one place to follow their work, and Settings keeps who they are and what they can reach.
+  - your turn: A, B or C for Agents, and what is wrong elsewhere?
+- 2026-12-29T11:11Z agent: Repaired: a screen's place now names the screen it stands beside, and the search field (now the small size) has room around it.
 
 ## Done when
 
@@ -402,3 +429,33 @@ Lean: 1
   - The design itself waits for the owner's answer to iteration 9.
 - 2026-12-28T10:04Z priority: high
 - 2026-12-28T13:18Z In the 59th build (kit/joint-59a); both whole runs started.
+- 2026-12-28T13:44Z On main with the 59th build (dee5decaf).
+- 2026-12-29T07:15Z answered: I gave feedback.
+- 2026-12-29T07:16Z The owner, 2026-12-29, in the thread: "Can you put the variants in a radio control or in multiple lines of tabs or something. Using the dropdown is annoying to quickly go back and forth."
+  - This is about the preview window itself, so it is its own task, T2557, and comes to this preview first.
+  - The three questions (which Screen page, the name for System & Updates, where the typing languages are) have no answer yet.
+- 2026-12-29T11:01Z assigned: t372-settings-11
+- 2026-12-29T11:03Z The owner, 2026-12-29T10:54Z, in the thread (words as written):
+  - "We could maybe try something where we it only says "Account", and Other users is the 3rd tab in there."
+  - "In Wi-fi, the check for sign-in pages item is way too technical. Let's call it "help with public wifi or something"."
+  - "For languages, let's just duplicate the "languages you type in section" in both "Keyboard" and "Language & Time", at the end in both cases."
+  - "Let's go with no shortcuts for now."
+  - "Screen: let's go for a mix of A and C. But it will reconfigure based on the situation: if there's more than one display, show the arrangement (no need for the menu bar on every screen setting for now, let's default to yes), and under show the display list to navigate to each display (Like C). If there's only one display, no need for the arrangement section (no main screen either), and show the single screen settings directly inline. For the single screen setting, let's go with teh A option, where we see little mignatures of the screen. Let's use the real wallpaper for that + arrangement."
+  - "Agents: Add an agent should be closer to the actual accounts. The "Work" page doesn't really make sense. Let's go back to the drawing board on that."
+  - "Let's go with the maintenance option that starts on Updates."
+  - Also asked: what private networks are, and a preview of search, at the top of the window.
+- 2026-12-29T11:09Z preview: canvas kit/t372-settings-design: Settings: one subject an area; Settings: Account; Settings: Network; Settings: Keyboard and Language & Time; Settings: search; Settings: Screen; Settings: Screen, gone into one of several; Settings: Agents; Settings: Agents, a third tab or none (compare); Settings: Maintenance; Settings: Appearance; Settings: Wallpaper; Settings: at its smallest
+- 2026-12-29T11:09Z Iteration 11 is on kit/t372-settings-design: the owner's nine points of 2026-12-29T10:54Z.
+  - Checked: types, 40 Settings entries drawn off screen in light and dark with none failed, the changed pages looked at, also at 720 by 480.
+  - Not checked: a live window (dragging screens, typing in the search field, going into a screen).
+  - Open for the owner: Agents' third tab (lean: none).
+- 2026-12-29T11:10Z Iteration 11 is posted, on kit/t372-settings-design at 686cbad208: the owner's nine points of 2026-12-29T10:54Z.
+  - Checked: types; 40 Settings entries drawn off screen in light and dark, none failed; changed pages looked at, also at 720 by 480.
+  - Not checked: a live window (dragging screens, typing in the search field, going into a screen).
+  - Open for the owner: Agents' third tab (lean: none).
+- 2026-12-29T11:11Z The coordinator looked at iteration 11: Screen, one of several screens, search, and the choice for Agents, some in light and some in dark. They follow the owner's remarks.
+  - Two small repairs are on the way: a screen's row names the wrong neighbor, and the search field stands too close to the top edge.
+  - Waiting for the owner: A, B or C for the third tab of Agents. The lean is A.
+- 2026-12-29T11:11Z Two repairs after the coordinator's look, pushed to kit/t372-settings-design: a screen's place names its neighbor (list and Position row); the header's search field is the small size, 4 pt above and to the right.
+  - Checked: types; several screens, one of them, and Account at 720 wide, light and dark.
+- 2026-12-29T11:12Z assigned: kit-coordinator

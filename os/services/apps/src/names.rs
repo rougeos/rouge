@@ -96,6 +96,12 @@ impl Listed {
         Names { name: given(said.name, "not-listed"), developer: given(said.developer, "not-listed"), version: given(said.version, "not-given") }
     }
 
+    /// Whether the list has the source's mark that the app's maker verified it,
+    /// for this build; None when the list was not read or does not name it.
+    pub fn has_mark(&self, build: &str) -> Option<bool> {
+        self.0.as_ref().ok()?.iter().find(|s| s.bundle == build).map(|s| s.confirmed.is_some())
+    }
+
     /// The name of this build, and whether the source confirmed who publishes
     /// it, with their address if it said one.
     pub fn maker(self, build: &str) -> (Option<String>, Maker, Option<String>) {

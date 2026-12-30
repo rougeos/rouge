@@ -43,9 +43,7 @@ pub(crate) fn keyboard(h: &mut Host, focused: bool, tx: &mut Tx) {
     if focused {
         h.focus_moved(tx);
         h.window_in_use = true;
-        if crate::shell::active() {
-            crate::shell::note_used_surface(h.slot);
-        } else {
+        if !crate::shell::active() {
             crate::windows::note_used(h.slot);
         }
     } else if !to_popup {

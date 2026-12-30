@@ -1,0 +1,17 @@
+# The names under which an app may ask "is it really you?" (T2530,
+# os/docs/apps.md, "Asking whether it is you").
+#
+# One action a line: NAME APPS WORD
+#   NAME  the polkit action that the app asks about
+#   APPS  the Flatpak app ids that may use it, separated by commas;
+#         `any` for the generic name alone; `-` while no app id is known
+#   WORD  what the person is told is asked for: reauthenticate, unlock,
+#         command_line or ssh_agent
+#
+# The polkit file is made from this one (os/tools/auth-actions-lint).
+# A new name is a reviewed change to this file.
+com.rougeos.reauthenticate any reauthenticate
+com.1password.1Password.unlock com.onepassword.OnePassword unlock
+com.1password.1Password.authorizeCLI com.onepassword.OnePassword command_line
+com.1password.1Password.authorizeSshAgent com.onepassword.OnePassword ssh_agent
+dev.ardia.linux.reauthenticate dev.ardia.Ardia reauthenticate

@@ -3,7 +3,8 @@
 inside the booted TEST image, as root, after the Flatpak tests of the same
 part, whose signed repository and helpers it uses (/run/fg/repo-dir;
 flatpak-guest.py as fg.py beside this file). What changes an app is in
-apps-jobs-guest.py, beside it as jobs.py.
+apps-jobs-guest.py, beside it as jobs.py. F31, what Software gets from inside
+its sandbox (T516), is in apps-software-guest.py, beside it as software.py.
 
     apps-service-guest.py USER
 
@@ -13,13 +14,19 @@ machine has no network to the outside. The image is not written to: the folder
 of the sources it names, its apps and its ceiling are stood in for with a bind
 mount.
 
+The machine needs a default route, though it leads nowhere: the service tells
+"no network" from "a source is down" by it. A runner's test machine has one, a
+machine on the Mac may have none (seen with QEMU 11.2 and restrict=on). Without
+one the checks that need it say "not judged: no default route", and F14 does not
+pass; the other checks count.
+
 Beside this file, would-get.json holds the examples of os/tests/flatpak-would-get
 as the service answers them: {"all.at-install": {"gets": …, "refused": …}, …},
 and answers.json the whole answers of os/tests/apps-service-answers, by name.
 appsService.ts and serviceCall.ts, with what they import, are the desktop's
 reader of the service (kit/packages/system/src).
 
-Its last line is JSON: {"checks": {name: bool}, "evidence": text}.
+Its last line is JSON: {"checks": {name: bool, or null: not judged}, "evidence": text}.
 """
 import json
 import os
@@ -30,7 +37,9 @@ import traceback
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import fg  # noqa: E402
+import guest_lib  # noqa: E402
 import jobs  # noqa: E402
+import software  # noqa: E402
 
 WORK = "/run/as"
 REPO = "/run/fg/repo-dir"
@@ -44,6 +53,7 @@ UNIT = "rouge-apps.service"
 RULES_LOG = "SYSLOG_IDENTIFIER=rouge-apps"
 EXAMPLES = {"all": "GetsAll", "part": "GetsPart", "none": "GetsNone", "every": "GetsEvery"}
 BIG, MANY = "org.rouge.Test.Ceil.Big", "org.rouge.Test.Ceil.Many"
+FILES_AND_BUS = "org.rouge.Test.FilesAndBus"
 CLIENT = r"""
 import json, socket, sys, time
 path, method, parameters, more = sys.argv[1], sys.argv[2], json.loads(sys.argv[3]), len(sys.argv) > 4
@@ -195,8 +205,9 @@ found = subprocess.run(["pgrep", "-f", "^/usr/libexec/rouge-apps/rouge-apps --ru
 print(len(found), "process"); print(open(f"/proc/{found[0]}/status").read())
 """
 # A runtime whose translations are an extension of their own, and an app on
-# it, added to the test's repository; and two apps past the service's limits:
-# one asks for 501 folders, the other brings 70 KB of settings.
+# it, added to the test's repository; two apps past the service's limits: one
+# asks for 501 folders, the other brings 70 KB of settings; and one that asks
+# for what its first start asks about and for what is refused for good.
 WORDS = r"""
 dir=$1 repo=$2/repo arch=$(flatpak --default-arch) r=org.rouge.Test.WordsRt
 sign=(--gpg-sign="$(gpg --homedir "$2/gnupg" --batch --with-colons --list-secret-keys | awk -F: '/^fpr:/ { print $10; exit }')" --gpg-homedir="$2/gnupg")
@@ -211,6 +222,7 @@ p=org.rouge.Test.Platform/$arch/1 many="" big=$(printf '%070000d' 0)
 for ((i = 0; i < 501; i++)); do many+="~/user/$i;"; done
 put $3 "[Application]\nname=$3\nruntime=$p\nsdk=$p\ncommand=x\n\n[Context]\nfilesystems=$many\n" stable
 put $4 "[Application]\nname=$4\nruntime=$p\nsdk=$p\ncommand=x\n\n[Environment]\nBIG=$big\n" stable
+put $5 "[Application]\nname=$5\nruntime=$p\nsdk=$p\ncommand=x\n\n[Context]\nfilesystems=home;\nsockets=session-bus;\n" stable
 flatpak build-update-repo "${sign[@]}" "$repo" >/dev/null
 chmod -R a+rX "$repo"
 """
@@ -225,6 +237,12 @@ print(s.recv(65536).rstrip(b"\0").decode())
 # Before the name of a check that is F28's, not F14's.
 F28 = "F28: "
 checks, evidence, times = {}, [], [("", time.time())]
+# The machine's default routes as run() found them, before any check changes them.
+found = {"routes": ""}
+
+
+def default_routes():
+    return fg.sh("ip -4 route show default; ip -6 route show default")
 
 
 def beside(name):
@@ -248,13 +266,15 @@ def alike(messages, example):
     return bool(seen) and seen[-1] == want[-1] and all(m in want for m in seen)
 
 
-def note(name, ok, seen):
-    checks[name] = bool(ok)
+def note(name, ok, seen, needs_route=False):
+    is_judged = not needs_route or found["routes"] != ""
+    ok = bool(ok) if is_judged else None
+    checks[name] = ok
     # Written as it is known, for accounts.py when this is ended from outside.
     took = time.time() - times[-1][1]
     times.append((name, time.time()))
-    print(json.dumps({"check": name, "ok": bool(ok), "seconds": round(took, 1)}), file=sys.stderr, flush=True)
-    evidence.append(f"--- {name}: {'ok' if ok else 'NOT AS IT MUST BE'}\n{str(seen)[-1500:]}")
+    print(json.dumps({"check": name, "ok": ok, "seconds": round(took, 1)}), file=sys.stderr, flush=True)
+    evidence.append(f"--- {name}: {'ok' if ok else 'NOT AS IT MUST BE' if is_judged else 'not judged: no default route'}\n{str(seen)[-1500:]}")
 
 
 class Service:
@@ -384,6 +404,16 @@ def reader_folder():
     folder = f"{WORK}/reader"
     here = os.path.dirname(os.path.abspath(__file__))
     fg.sh(f"install -Dm644 -t {folder} {here}/*.ts {here}/store-sources.mjs")
+    # The reader's files import the package of localized text, for names that are
+    # shown. Nothing here shows one, so a stand-in takes its place: the package
+    # is TypeScript, which node does not read under node_modules.
+    package = f"{folder}/node_modules/@rouge-kit/intl"
+    fg.sh(f"install -d -m755 {package}")
+    for name, text in (("package.json", '{"name": "@rouge-kit/intl", "type": "module", "exports": "./index.js"}'),
+                       ("index.js", 'export const t = () => { throw new Error("a text is asked of the stand-in"); };')):
+        with open(f"{package}/{name}", "w") as f:
+            f.write(text + "\n")
+        os.chmod(f"{package}/{name}", 0o644)
     return folder
 
 
@@ -411,8 +441,8 @@ def store_at(user, stage, expected):
 
 
 def places(s, test):
-    """The apps beside the account's. The image's are read where T515 will put
-    them: no image has any yet, so one is stood in for. The whole computer's
+    """The apps beside the account's. The image's are read where T515 puts them,
+    with a stand-in for its own, which are out of the way here. The whole computer's
     place is not looked at, whatever is in it."""
     share = f"{WORK}/share-apps"
 
@@ -438,7 +468,7 @@ def places(s, test):
     note("the whole computer's place changes no answer, missing or with an app in it", missing == filled == account and not made and put[0] == 0,
          (missing, made, put, filled))
 
-    fg.sh(f"mkdir -p {share} && cp -a {fg.CEIL_SHARE}/. {share}/ && mkdir {share}/core")
+    fg.sh(f"mkdir -p {share} && cp -a {fg.CEIL_SHARE}/. {share}/ && mkdir -p {share}/core")
     put = install(f"{share}/core")
     mounted = fg.sh(f"mount --bind {share} {fg.CEIL_SHARE} && ls {IMAGE}")
     filled = seen()
@@ -576,9 +606,11 @@ def permissions(s, test):
 def run(user):
     s = Service(user)
     os.makedirs(WORK, exist_ok=True)
+    fg.without_the_images_apps()
     with open(f"{WORK}/client.py", "w") as f:
         f.write(CLIENT)
     home = f"/home/{user}"
+    found["routes"] = default_routes()[1]
 
     at_the_seat(user)
 
@@ -593,8 +625,8 @@ def run(user):
     note("a call starts it when it is not there", before == "inactive" and s.show("ActiveState") == "active" and first[1] is None and os.listdir(MACHINE) == ["overrides"],
          (before, first, os.listdir(MACHINE)))
     sources = {x["name"]: x for x in first[0].get("sources", [])}
-    note("List names the image's sources", sources.get("flathub", {}).get("state") == "on"
-         and sources["flathub"].get("catalogue_missing") == "never-fetched" and first[0].get("shared_disk") == 0, first)
+    note("List names the image's sources, Flatport before Flathub", list(sources) == ["flatport", "flathub"]
+         and all(x.get("state") == "on" and x.get("catalogue_missing") == "never-fetched" for x in sources.values()) and first[0].get("shared_disk") == 0, first)
 
     # What it sees of the person's: Flatpak's folder, which it may write, and
     # the one that names the open apps.
@@ -639,14 +671,14 @@ def run(user):
     # Flatpak asks every source of the account for what an app needs, and in the
     # test's machine nothing answers for Flathub's name: each install would wait
     # four minutes. Until the checks that are about it, nobody is there at once.
-    fg.sh(f"touch /etc/hosts; cp -a /etc/hosts {WORK}/hosts; echo 127.0.0.1 dl.flathub.org >> /etc/hosts; sleep 3")
+    fg.sh(f"touch /etc/hosts; cp -a /etc/hosts {WORK}/hosts; echo 127.0.0.1 dl.flathub.org dl.flatport.org >> /etc/hosts; sleep 3")
     web = fg.sh(f"systemd-run --unit=as-web python3 -m http.server {PORT} --bind 127.0.0.1 -d {REPO}/repo && mount --bind {WORK}/remotes {REMOTES}")
     s.restart()
     added = fg.as_user(user, f"flatpak remote-add --user --gpg-import={REPO}/key.gpg {SOURCE} http://127.0.0.1:{PORT}/")
     evidence.append(f"--- set up\n{web}\n{added}")
     test = {"source": SOURCE}
 
-    look = s.one("Look", {"id": APP, **test}, keep="look")
+    look = s.one("Look", {"id": APP, **test})
     note("Look says what an install would bring", look[1] is None and look[0].get("can") == "yes" and look[0].get("branch") == "stable" and len(look[0].get("commit", "")) == 64
          and look[0].get("download", 0) > 0 and [b["id"] for b in look[0].get("brings", [])] == ["org.rouge.Test.Platform"]
          and "permissions" in look[0] and "version" not in look[0] and look[0].get("version_missing") == "no-catalogue", look)
@@ -654,10 +686,13 @@ def run(user):
     note("a source the image does not name is UnknownSource", s.one("Look", {"id": APP, "source": "elsewhere"})[1] == "com.rougeos.Apps.UnknownSource", "")
 
     # Translations: a runtime with its languages apart, as Flathub's are.
-    words = fg.sh(["bash", "-euc", WORDS, "words", f"{WORK}/words", REPO, MANY, BIG], timeout=120)
+    words = fg.sh(["bash", "-euc", WORDS, "words", f"{WORK}/words", REPO, MANY, BIG, FILES_AND_BUS], timeout=120)
     translated = s.one("Look", {"id": "org.rouge.Test.Words", **test})[0]
     brings = {b["id"]: b.get("partial", False) for b in translated.get("brings", [])}
     note("Look says that translations come in part", brings == {"org.rouge.Test.WordsRt": False, "org.rouge.Test.WordsRt.Locale": True}, (words, translated))
+    asks = s.one("Look", {"id": FILES_AND_BUS, **test}, keep="look")[0]
+    note("Look says what the first start will ask, and what is refused beside it", asks.get("asks") == ["files"]
+         and [(r["what"]["name"], r["part"]) for r in asks.get("permissions", {}).get("refused", [])] == [("session-bus", []), ("home", [])], asks)
 
     r = s.ask("Refresh", test, more=True, keep="refresh")
     steps = [a.get("parameters", {}).get("step") for a in r["answers"]]
@@ -672,17 +707,19 @@ def run(user):
         return fg.sh(f"pgrep -u {user} -f '^/usr/libexec/rouge-apps/'")[1].split()
     fg.sh("systemctl kill -s STOP as-web")
     fg.as_user(user, f"systemd-run --user --quiet --unit=as-refresh {s.client('Refresh', test)}")
-    time.sleep(3)
+    started = guest_lib.wait_for(workers, lambda pids: len(pids) == 2)
+    time.sleep(3)  # for the kill to fall in the fetch; nothing is judged on it
     during, main = workers(), s.show("MainPID")
     fg.sh(f"kill -9 {main}")
-    time.sleep(3)
-    left = [p for p in workers() if p in during]
+    # Short: a worker that outlives the service may end by itself later.
+    gone = guest_lib.wait_for(lambda: [p for p in workers() if p in during], lambda left: not left, 15)
+    left = gone.state
     fg.sh("systemctl kill -s CONT as-web")
     after = {x["name"]: x for x in s.one("List")[0].get("sources", [])}.get(SOURCE, {}).get("catalogue", {}).get("path", "")
     again = s.one("Refresh", test)
     note("the service killed in a refresh leaves no process and the catalogue whole", main in during and len(during) == 2 and not left
          and after == path and os.path.exists(f"{after}/appstream.xml.gz") and again == ({"step": "done", "changed": False}, None),
-         (during, main, left, after, again))
+         (str(started), during, main, str(gone), after, again))
 
     # Which source supplied a catalogue (T1765), with a second one beside.
     two = f"{SOURCE}-two"
@@ -734,6 +771,7 @@ def run(user):
     jobs.changes(s, note, evidence, SOURCE, REPO, WORK, PORT)
 
     installed = fg.as_user(user, f"flatpak install --user -y --noninteractive {SOURCE} {APP}", timeout=900)
+    fg.allow(user, APP)
     listed = s.one("List", keep="list")[0]
     app = {a["id"]: a for a in listed.get("apps", [])}.get(APP, {})
     note("List has an app once it is installed", installed[0] == 0 and app.get("source") == SOURCE and app.get("place") == "account"
@@ -761,6 +799,7 @@ def run(user):
         ({"id": APP, "name_missing": "not-given", "source": SOURCE, "title": "The test", "maker": "confirmed", "running": False}, None),
         ({}, "com.rougeos.Apps.UnknownApp")), about)
     places(s, test)
+    software.sandboxed(s, note, evidence, grant, SOURCE, REPO, WORK)
     permissions(s, test)
 
     # An update that the service begins itself holds off the idle sleep
@@ -843,20 +882,34 @@ def run(user):
     out = {"id": "org.gnome.Maps", "source": "flathub"}
     fg.sh(f"cat {WORK}/hosts > /etc/hosts; sleep 3")
     r = s.ask("Look", out, keep="look-source-down")
-    note("a source that does not answer is SourceDown, in time", [a.get("error") for a in r["answers"]] == ["com.rougeos.Apps.SourceDown"] and r["seconds"] < 31, r)
-    routes = fg.sh("ip -4 route show default; ip -6 route show default")
-    gone = fg.sh("while ip -4 route del default 2>/dev/null; do :; done; while ip -6 route del default 2>/dev/null; do :; done; ip -4 route show default; ip -6 route show default")
+    note("a source that does not answer is SourceDown, in time", [a.get("error") for a in r["answers"]] == ["com.rougeos.Apps.SourceDown"] and r["seconds"] < 31, r, needs_route=True)
+    routes = default_routes()
+    # The route is what a router announces, and the network service takes it up
+    # again when the next announcement comes, also in the middle of the question:
+    # its device is disconnected for this one question, not the route deleted.
+    devices = sorted(set(re.findall(r" dev (\S+)", routes[1])))
+    down = [fg.sh(f"nmcli device disconnect {d}") for d in devices]
+    gone = default_routes()
     r = s.ask("Look", out, keep="look-offline")
-    note("no network is Offline", routes[1] != "" and gone[1] == "" and [a.get("error") for a in r["answers"]] == ["com.rougeos.Apps.Offline"] and r["seconds"] < 31, (routes, gone, r))
-    # As they were printed, but for two words that "ip" prints and does not take
-    # back: the time a route has left, and the number of its next hop.
-    lines = [re.sub(r" (expires|nhid) \S+", "", line).strip() for line in routes[1].splitlines()]
-    for line in lines:
-        fg.sh(f"ip {'-6' if ':' in line else '-4'} route replace {line}")
-    now = fg.sh("ip -4 route show default; ip -6 route show default")
-    note("the network is there again", lines and {*lines} <= {re.sub(r" (expires|nhid) \S+", "", line).strip() for line in now[1].splitlines()}, (routes, now))
+    after = default_routes()
+    note("no network is Offline", routes[1] != "" and gone[1] == "" and after[1] == "" and [a.get("error") for a in r["answers"]] == ["com.rougeos.Apps.Offline"] and r["seconds"] < 31,
+         (routes, down, gone, r, "at its end:", after), needs_route=True)
+
+    def kept(text):
+        """Routes without the two words that change: the time one has left, and
+        the number of its next hop."""
+        return {re.sub(r" (expires|nhid) \S+", "", line).strip() for line in text.splitlines()}
+    up = [fg.sh(f"nmcli device connect {d}") for d in devices]
+    begun, now = time.time(), default_routes()
+    while not kept(routes[1]) <= kept(now[1]) and time.time() - begun < 30:
+        time.sleep(1)
+        now = default_routes()
+    note("the network is there again", routes[1] != "" and kept(routes[1]) <= kept(now[1]), (routes, up, now), needs_route=True)
 
     told = beside("answers.json")
+    if not found["routes"]:
+        # It was Offline, as said above.
+        s.kept["look-source-down"] = told["look-source-down"]
     unlike = {name: (s.kept.get(name), told.get(name)) for name in {*s.kept, *told} if not alike(s.kept.get(name), told.get(name) or [{}])}
     note("its answers have the names and types of the examples", told and not unlike, (unlike, "not alike:", sorted(unlike)))
 

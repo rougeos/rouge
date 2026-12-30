@@ -22,7 +22,8 @@ in front of it, apart from it, before each step. Linux's names begin `first-clic
   `.behind`: the pointer's place (and on our compositor the wheel) reach it in the window behind.
 - `.late.*` (our compositor): a press and release on a window behind that the compositor sends at once,
   to an app held still or running, so that the app may hear of the keyboard before it judges the press, still takes that press for the one that brought
-  the window forward: a destructive button does not run, a caret stays, a plain button acts. `.late.after-key`:
+  the window forward: a destructive button does not run, a caret stays, a plain button acts, a surface gets
+  neither the left button's (`.late.surface`) nor the right one's (`.late.secondary`). `.late.after-key`:
   and a press after the window got the keyboard without one, read together with that, is an ordinary one.
 
 X11 is not judged here: no X server is driven by this check.
@@ -51,13 +52,15 @@ from reading import focused, out  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "first_click.mjs")
 NAME = "os.mac.activating-press" if IS_MAC else "first-click"
-POINTER_SRC = os.path.join(KIT, "apps", "tasks", "test", "macpointer.swift")
+POINTER_SRC = os.path.join(KIT, "..", "tools", "tasks", "test", "macpointer.swift")
 # The height that tells window `a` (600 and its title bar) from `b` (400), as firstClick.tsx has them.
 TALL = 520
 
 
 # The presses made for each of the two ways a late press is made (`late_steps`).
 LATE_TRIES = 4
+# And of the right button's.
+LATE_RIGHT = 20
 
 
 class Desk:
@@ -197,10 +200,11 @@ class OursDesk(Desk):
             time.sleep(0.02)
         self.rest()
 
-    def late(self, id, held, at=0.5, first=None):
+    def late(self, id, held, at=0.5, first=None, button=None):
         """A press and release in `id` of window a that the compositor sends at once, so that the app has
         the keyboard's coming by the time it judges the press. `held`: the app is held still until all
-        is sent. `first`: asked of the compositor before the press."""
+        is sent. `first`: asked of the compositor before the press. `button`: another than the left one, in
+        two requests, one right after the other."""
         x, y, w, h = self.node(id)["bounds"]
         hand = self.hand("a")
         if held:
@@ -208,7 +212,12 @@ class OursDesk(Desk):
         try:
             if first:
                 self.request(first)
-            self.request({"cmd": "test_click", **hand.at(x + w * at, y + h / 2)})
+            where = hand.at(x + w * at, y + h / 2)
+            if button is None:
+                self.request({"cmd": "test_click", **where})
+            else:
+                for state in ("press", "release"):
+                    self.request({"cmd": "test_button", "button": button, "state": state, **where})
         finally:
             if held:
                 os.kill(self.app.p.pid, signal.SIGCONT)
@@ -220,8 +229,7 @@ class OursDesk(Desk):
         self.rest()
 
     def right_click(self, id):
-        """Held for a moment, as `click` is and for its reason: of a right press that is sent with its
-        release, the renderer does not keep the order against the keyboard's coming."""
+        """Held for a moment, as `click` is and for its reason."""
         x, y, w, h = self.node(id)["bounds"]
         hand = self.hand("a")
         for state in ("press", "release"):
@@ -578,6 +586,19 @@ def late_steps(desk):
     wait_for(lambda: "up Primary 1" in desk.got()[before:], 3, 0.05)
     presses = [line for line in desk.got()[before:] if line.startswith(("down", "up"))]
     judge("late.surface", presses == ["down Primary 1", "up Primary 1"], presses)
+
+    before = len(desk.got())
+    for n in range(LATE_RIGHT):
+        # (No wait for a run's end: no press of these is to be counted.)
+        desk.take_b()
+        desk.rest()
+        desk.late("page", n % 4 != 3, button=OursHand.RIGHT)
+    time.sleep(0.8)
+    desk.right_click("page")
+    wait_for(lambda: "up Secondary 1" in desk.got()[before:], 3, 0.05)
+    presses = [line for line in desk.got()[before:] if line.startswith(("down", "up"))]
+    reached = sum(line.startswith("down") for line in presses) - 1
+    judge("late.secondary", presses == ["down Secondary 1", "up Secondary 1"], f"{reached} of {LATE_RIGHT} reached the page: {presses}")
 
 
 def linux():

@@ -15,10 +15,12 @@ each axis, in every frame:
   fingers scrolled, or their glide;
 - at rest it is where the rule puts it.
 
-And a way is drawn in many frames, not in the one at its end.
+And a way is drawn in many frames, not in the one at its end; and the first frame that has a view,
+the window's own and one that opens in the place of another, has the content where it opens.
 
-Named cases, then random sequences from a fixed seed: `ZOOM_SEED`, `ZOOM_SEQUENCES` (how many),
-`ZOOM_ONLY` (the numbers of those to run alone, commas). A failed sequence prints what it did.
+Named cases, then random sequences from a fixed seed: `ZOOM_SEED`, `ZOOM_SEQUENCES` (how many: 40,
+and 200 or more before a change to the view lands, docs/zoom.md), `ZOOM_ONLY` (the numbers of those
+to run alone, commas). A failed sequence prints what it did.
 Without the compositor's binary an UNJUDGED line, as the other checks under it (pinch.py).
 
     python3 packages/components/test/zoom_jump.py            # after building test/app/zoomJump.tsx"""
@@ -35,7 +37,7 @@ import flick  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "zoomJump.mjs")
 SEED = int(os.environ.get("ZOOM_SEED", "2718"))
-SEQUENCES = int(os.environ.get("ZOOM_SEQUENCES", "200"))
+SEQUENCES = int(os.environ.get("ZOOM_SEQUENCES", "40"))
 ONLY = [int(n) for n in os.environ.get("ZOOM_ONLY", "").split(",") if n]
 # Points: what a whole pixel and f32 rounding leave.
 EPS = 1.5
@@ -54,9 +56,11 @@ WAY_FRAMES = 8
 WAY_SHARE = 0.5
 # How much of what is left of a way a second of it goes at most: a fifth or so in a frame.
 WAY_FASTEST = 15.0
-# How long no frame is drawn when everything stands.
+# How long the content has not moved when it is at rest: a way that is due begins sooner.
 STILL_S = 0.3
-KEYS = {"f": 33, "1": 2, "2": 3, "5": 6, "3": 4, "r": 19, "p": 25}
+KEYS = {"f": 33, "1": 2, "2": 3, "5": 6, "3": 4, "r": 19, "p": 25, "o": 24}
+# The content the app begins with, at 100%.
+WIDE = (1440, 960)
 CONTROL_KEY = 29
 
 
@@ -105,11 +109,12 @@ class Stand:
         return new
 
     def settle(self):
-        """Until nothing is drawn any more."""
+        """Until the content rests. Its bars may still fade: they are not judged."""
         until, quiet = time.monotonic() + 4, time.monotonic() + STILL_S
         while time.monotonic() < min(until, quiet):
             time.sleep(0.02)
-            if self.read():
+            drawn = self.frames[-1:] + self.read()
+            if any(a["content"] != b["content"] or b["pinched"] for a, b in zip(drawn, drawn[1:])):
                 quiet = time.monotonic() + STILL_S
 
     def send(self, cmd, **more):
@@ -304,6 +309,12 @@ def judge(frames, is_at_rest=True, is_pointed=False):
                 # One that began beside the content is about its middle, which may be out of the view.
                 moved = min(moved, *(abs(start[0] + start[1] / 2 - at[i] - size / 2) for start in starts))
             on_its_way = min(WAY_FASTEST * after, 1.0) * max((abs(to[i] - was_at[i]) for to in goals), default=0.0)
+            if is_on_way:
+                # It goes straight there, which is no zoom about a point of the view after a command
+                # that came during another's way.
+                share = min(WAY_FASTEST * after, 1.0)
+                straight = min((off_the_line(at[i], was_at[i], was_at[i] + share * (to[i] - was_at[i])) for to in goals), default=math.inf)
+                moved = min(moved, straight + on_its_way)
             explained = 1.05 * fingers + abs(out[i] - was_out[i]) + 2 * glide[i] * after + on_its_way
             if out[i] > most + EPS and not is_pinch:
                 said = "out of the view"
@@ -336,8 +347,23 @@ def beyond_a_zoom(at, size, was_at, was_size, port):
     return max(ends[0] - at, at - ends[1], 0.0)
 
 
+def off_the_line(at, start, end):
+    """How far a place is from the stretch between two others."""
+    return max(min(start, end) - at, at - max(start, end), 0.0)
+
+
 def shape(frame):
     return frame["content"][3] / frame["content"][2]
+
+
+def off_its_opening(frame, scale=None):
+    """How far the content is from where a view opens it: in the middle, at `scale` or, for none, at its fit."""
+    if frame["view"] is None:
+        return math.inf
+    place, port = frame["view"][:2], frame["view"][2:]
+    size = [side * (scale or min(p / s for p, s in zip(port, WIDE))) for side in WIDE]
+    opening = [at + (p - s) / 2 for at, p, s in zip(place, port, size)] + size
+    return max(abs(a - b) for a, b in zip(frame["content"], opening))
 
 
 def way(frames):
@@ -496,6 +522,8 @@ def main():
         if not s.window or not find(s.app.tree(), "zoom"):
             check("zoom.jump.ready", False, {"window": s.window})
             return len(failures)
+        s.settle()
+        first = {"the window's": off_its_opening(s.frames[0])}
         s.reset()
         # The input arrives: a pinch changes the scale and two fingers scroll.
         before = s.frames[-1]
@@ -510,6 +538,18 @@ def main():
               {"scale": [before["scale"], pinched["scale"]], "scrolled": moved})
         if failures:
             return len(failures)
+        for name, key, scale in (("another's, at 300%", "3", 3), ("another's, at Fit", "f", None)):
+            s.key(key)
+            s.settle()
+            s.pan(-3000, -3000)
+            s.settle()
+            start = len(s.frames)
+            s.key("o")
+            s.settle()
+            # A new view has carried out no command yet; the one before it has.
+            opened = next((f for f in s.frames[start:] if not f["commands"]), None)
+            first[name] = opened and off_its_opening(opened, scale)
+        check("zoom.jump.the first frame is as it opens", all(off is not None and off <= EPS for off in first.values()), {"points off": first})
         # Every other check is of the frames there are. A way drawn in one frame, at its end, would
         # pass them all.
         ways = []

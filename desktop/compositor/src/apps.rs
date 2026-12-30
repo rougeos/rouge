@@ -70,11 +70,17 @@ use crate::{
 pub const LATE: Duration = Duration::from_secs(10);
 /// How long a program that is ended has from the word to the kill.
 const KILL_AFTER: Duration = Duration::from_secs(2);
+/// The apps one line may name to quit: as many as a disk or anything else is held by.
+const QUIT: usize = 64;
 /// The launches known at once.
 const LAUNCHES: usize = 64;
 /// The programs by themselves that the piece is told of, the oldest first, and
-/// the focused one. (Of apps there are no more than are installed.)
+/// the focused one.
 const PROGRAMS: usize = 64;
+/// The apps it is told of, those with a window before the others. Nobody has as many installed and
+/// running; a program outside a sandbox can make up more (sandbox.rs), and the piece reads no line
+/// that is longer than so many names (T109).
+const APPS: usize = 128;
 /// The binds of `xdg_wm_base` kept of one client, to ask it through.
 const BINDS: usize = 4;
 
@@ -115,11 +121,13 @@ pub struct Apps {
     shells: HashMap<ClientId, Vec<Rc<ShellClient>>>,
     /// `LATE`, or the check's (main.rs).
     pub late: Duration,
+    /// What a window of a package with several entries is shown as.
+    pub parts: crate::parts::Parts,
 }
 
 impl Default for Apps {
     fn default() -> Self {
-        Apps { launches: Vec::new(), last: 0, binds: None, shells: HashMap::new(), late: LATE }
+        Apps { launches: Vec::new(), last: 0, binds: None, shells: HashMap::new(), late: LATE, parts: Default::default() }
     }
 }
 
@@ -184,12 +192,19 @@ fn rows<C: Clone>(members: &[Member<C>], who: &[Which]) -> BTreeMap<Which, Row<C
     of.into_iter().map(|(w, its)| (w.clone(), row(its))).collect()
 }
 
-/// Those that the piece is told of: every app, and the programs with a window.
-fn listed<'a, C>(rows: &'a BTreeMap<Which, Row<C>>, focus: Option<&'a Which>) -> impl Iterator<Item = (&'a Which, &'a Row<C>)> {
+/// Those that the piece is told of: the apps, and the programs with a window.
+fn listed<'a, C>(rows: &'a BTreeMap<Which, Row<C>>, focus: Option<&'a Which>, keep: &BTreeSet<&str>) -> impl Iterator<Item = (&'a Which, &'a Row<C>)> + use<'a, C> {
     let is_program = |w: &Which| matches!(w, Which::Program(_));
     let programs = rows.iter().filter(move |(w, r)| is_program(w) && r.windows > 0).enumerate();
-    let apps = rows.iter().filter(move |(w, _)| !is_program(w));
-    apps.chain(programs.filter(move |(n, (w, _))| *n < PROGRAMS || focus == Some(*w)).map(|(_, row)| row))
+    let mut apps: Vec<_> = rows.iter().filter(move |(w, _)| !is_program(w)).collect();
+    if apps.len() > APPS {
+        // (A package of which a part is told is told with it.)
+        let is_kept = |w: &Which| matches!(w, Which::App(id) if keep.contains(id.as_str()));
+        apps.sort_by_key(|(w, r)| (focus != Some(*w) && !is_kept(w), r.windows == 0));
+        apps.truncate(APPS);
+        apps.sort_by_key(|(w, _)| *w);
+    }
+    apps.into_iter().chain(programs.filter(move |(n, (w, _))| *n < PROGRAMS || focus == Some(*w)).map(|(_, row)| row))
 }
 
 /// Whether one more launch can be known.
@@ -211,13 +226,27 @@ fn gives_way(launches: &[bool], is_shells: bool) -> Room {
 }
 
 /// What the piece says back on its feed (feed.rs), one line each:
-/// `{"apps":"ask"}`, `{"apps":"ask","id":"…"}`, `{"apps":"end","program":3}`.
+/// `{"apps":"ask"}`, `{"apps":"ask","id":"…"}`, `{"apps":"end","program":3}`,
+/// `{"apps":"quit","by":"disk","ids":["…"]}` (closing.rs).
 #[derive(Debug, PartialEq, Eq, PartialOrd, Ord, serde::Deserialize)]
 #[serde(try_from = "Line")]
 pub enum Say {
     /// Whether that app answers; None: everyone in the list.
     Ask(Option<String>),
     End(u64),
+    /// The windows of these apps are to close; none: that one's order is taken back.
+    Quit(Asker, Vec<String>),
+}
+
+/// What in the desktop's program gives an order to quit (closing.rs).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Asker {
+    /// The dialog of a disk that cannot be ejected.
+    Disk,
+    Dock,
+    /// The menu under the app's name in the bar.
+    Bar,
 }
 
 #[derive(serde::Deserialize)]
@@ -226,6 +255,8 @@ struct Line {
     apps: Word,
     id: Option<String>,
     program: Option<u64>,
+    ids: Option<Vec<String>>,
+    by: Option<Asker>,
 }
 
 #[derive(serde::Deserialize)]
@@ -233,15 +264,17 @@ struct Line {
 enum Word {
     Ask,
     End,
+    Quit,
 }
 
 impl TryFrom<Line> for Say {
     type Error = &'static str;
 
     fn try_from(l: Line) -> Result<Self, Self::Error> {
-        match (l.apps, l.id, l.program) {
-            (Word::Ask, id, None) => Ok(Say::Ask(id)),
-            (Word::End, None, Some(program)) => Ok(Say::End(program)),
+        match (l.apps, l.id, l.program, l.ids, l.by) {
+            (Word::Ask, id, None, None, None) => Ok(Say::Ask(id)),
+            (Word::End, None, Some(program), None, None) => Ok(Say::End(program)),
+            (Word::Quit, None, None, Some(ids), Some(by)) if ids.len() <= QUIT => Ok(Say::Quit(by, ids)),
             _ => Err("not a word on apps"),
         }
     }
@@ -263,10 +296,21 @@ fn signal(process: &OwnedFd, signal: libc::c_int) -> std::io::Result<()> {
     if r == 0 { Ok(()) } else { Err(std::io::Error::last_os_error()) }
 }
 
+/// A part of a package that is shown by itself (parts.rs): an app of the piece's list beside its package's.
+struct Part {
+    of: String,
+    windows: usize,
+}
+
 /// Everyone as they are now.
 struct Seen {
     of: HashMap<ClientId, Which>,
     rows: BTreeMap<Which, Row<ClientId>>,
+    /// By the part's id. Its windows are counted in its package's row too: that row's program is
+    /// there for as long as any of them is.
+    parts: BTreeMap<String, Part>,
+    /// The packages of which a window is shown, or about to be, as a part.
+    parted: BTreeSet<String>,
     /// Whose last window that never showed was made when.
     waiting: HashMap<Which, Duration>,
     /// Who has the focus.
@@ -275,16 +319,31 @@ struct Seen {
 
 impl Seen {
     fn listed(&self) -> impl Iterator<Item = (&Which, &Row<ClientId>)> {
-        listed(&self.rows, self.focus.as_ref())
+        let keep = self.parts.values().map(|p| p.of.as_str()).chain(match &self.focus {
+            Some(Which::App(id)) => self.parts.get(id).map(|p| p.of.as_str()),
+            _ => None,
+        });
+        listed(&self.rows, self.focus.as_ref(), &keep.collect())
     }
 
     /// A program of the app is connected.
     fn has(&self, id: &str) -> bool {
-        self.rows.contains_key(&Which::App(id.to_string()))
+        self.rows.contains_key(&Which::App(id.to_string())) || self.parts.contains_key(id)
     }
 
+    /// The windows shown under this very id: of a package, its own alone.
     fn windows_of(&self, id: &str) -> usize {
-        self.rows.get(&Which::App(id.to_string())).map_or(0, |r| r.windows)
+        let Some(row) = self.rows.get(&Which::App(id.to_string())) else { return self.parts.get(id).map_or(0, |p| p.windows) };
+        row.windows - self.in_parts(id)
+    }
+
+    /// A program that a launch of `id` waits for is connected: the app's, or its package's.
+    fn is_there_for(&self, parts: &crate::parts::Parts, id: &str) -> bool {
+        self.has(id) || self.rows.keys().any(|w| matches!(w, Which::App(package) if parts.is_of(package, id)))
+    }
+
+    fn in_parts(&self, package: &str) -> usize {
+        self.parts.values().filter(|p| p.of == package).map(|p| p.windows).sum()
     }
 }
 
@@ -346,15 +405,67 @@ impl Comp {
         let mut last = HashMap::new();
         for (m, w) in members.iter_mut().zip(&who) {
             let Some(&since) = waiting.get(&m.client) else { continue };
-            let is_launched = |l: &Launch| *w == Which::App(l.id.clone()) && l.began <= since;
+            let is_launched = |l: &Launch| matches!(w, Which::App(package) if self.apps.parts.is_of(package, &l.id)) && l.began <= since;
             m.is_opening = time.saturating_sub(since) < self.apps.late || self.apps.launches.iter().any(is_launched);
             let of_all = last.entry(w.clone()).or_insert(since);
             *of_all = since.max(*of_all);
         }
         let rows = rows(&members, &who);
         let of: HashMap<ClientId, Which> = members.into_iter().map(|m| m.client).zip(who).collect();
-        let focus = self.feed_focused().and_then(|s| s.client()).and_then(|c| of.get(&c.id()).cloned());
-        Seen { of, rows, waiting: last, focus }
+        let (mut parts, mut parted) = (BTreeMap::<String, Part>::new(), BTreeSet::new());
+        let windows = self.windows().map(|w| (w, None));
+        let unmapped = self.unmapped.iter().filter_map(|w| Some((w, Some(w.user_data().get::<RefCell<WinData>>()?.borrow().waiting?))));
+        for (w, since) in windows.chain(unmapped) {
+            let Some(Which::App(package)) = crate::state::client_id(w).and_then(|c| of.get(&c)) else { continue };
+            let Some(Which::App(id)) = self.shown_as(w, &of) else { continue };
+            if id == *package {
+                continue;
+            }
+            parted.insert(package.clone());
+            match since {
+                None => parts.entry(id).or_insert(Part { of: package.clone(), windows: 0 }).windows += 1,
+                Some(since) => {
+                    let of_it = last.entry(Which::App(id)).or_insert(since);
+                    *of_it = since.max(*of_it);
+                }
+            }
+        }
+        let focus = self.feed_focused().and_then(|s| match self.window_for_surface(s) {
+            Some(w) => self.shown_as(&w, &of),
+            None => of.get(&s.client()?.id()).cloned(),
+        });
+        Seen { of, rows, parts, parted, waiting: last, focus }
+    }
+
+    /// The part that a window of `package` names, or, of a dialog that names none, the nearest window
+    /// over it of the same package. (Only for what is shown: whatever an app may do goes by its
+    /// package.)
+    pub fn part_of(&self, w: &Window, package: &str) -> Option<String> {
+        let named = |w: &Window| crate::parts::of(w.toplevel()?.wl_surface());
+        if let Some(part) = named(w) {
+            return Some(part);
+        }
+        if !self.apps.parts.has_any(package) {
+            return None;
+        }
+        let over: Vec<_> = crate::dialogs::parents(w)
+            .map(|p| {
+                let client = p.toplevel().and_then(|t| t.wl_surface().client());
+                let data = client.as_ref().and_then(|c| c.get_data::<ClientState>());
+                (data.filter(|d| d.app.is_some()).and_then(awake::id_of).map(str::to_string), named(&p))
+            })
+            .collect();
+        crate::parts::nearest(package, over.iter().map(|(its, part)| (its.as_deref(), part.clone())))
+    }
+
+    /// What a window is shown as; `of` says who each program is. A part that somebody connected is
+    /// already (a program of the system's, a package installed since) is left to them, and the window
+    /// is its package's. None: its client is none of them.
+    pub fn shown_as(&self, w: &Window, of: &HashMap<ClientId, Which>) -> Option<Which> {
+        let who = of.get(&crate::state::client_id(w)?)?;
+        let Which::App(package) = who else { return Some(who.clone()) };
+        let part = self.part_of(w, package).map(Which::App);
+        Some(part.filter(|part| !of.values().any(|other| other == part)).unwrap_or_else(|| who.clone()))
     }
 
     /// Who each connected program with a window is (switcher.rs).
@@ -402,9 +513,26 @@ impl Comp {
                 }
             }
         }
+        // (Its package's row is there: `listed` keeps it.)
+        for (id, part) in seen.parts.iter().filter(|(_, p)| apps.contains_key(&p.of)).collect::<Vec<_>>() {
+            let answers = seen.rows.get(&Which::App(part.of.clone())).is_none_or(|r| r.answers);
+            apps.entry(id.clone()).or_insert_with(|| serde_json::json!({"id": id, "windows": part.windows, "answers": answers, "of": part.of}));
+        }
+        for id in &seen.parted {
+            if let (Some(app), Some(row)) = (apps.get_mut(id), seen.rows.get(&Which::App(id.clone()))) {
+                app["ownWindows"] = (row.windows - seen.in_parts(id)).into();
+            }
+        }
         for l in &self.apps.launches {
             let app = apps.entry(l.id.clone()).or_insert_with(|| serde_json::json!({"id": l.id, "windows": 0, "answers": true}));
             app["opening"] = serde_json::json!({"since": l.since.as_millis() as u64, "late": l.is_late});
+        }
+        for (w, since) in &seen.waiting {
+            if let Which::App(id) = w
+                && let Some(app) = apps.get_mut(id)
+            {
+                app["waiting"] = (since.as_millis() as u64).into();
+            }
         }
         Told { apps: apps.into_values().collect(), programs: programs.into(), focus: seen.focus }
     }
@@ -416,14 +544,17 @@ impl Comp {
             match s {
                 Say::Ask(id) => self.apps_ask(id),
                 Say::End(program) => self.program_end(program),
+                // It counts only with a press, on a feed that stays (feed.rs).
+                Say::Quit(..) => {}
             }
         }
     }
 
     /// Asks an app whether it answers, or everyone in the list.
     fn apps_ask(&mut self, id: Option<String>) {
-        let only = id.map(Which::App);
         let seen = self.seen();
+        // (A part is its package's program.)
+        let only = id.map(|id| Which::App(seen.parts.get(&id).map_or(id, |p| p.of.clone())));
         let asked: Vec<ClientId> = seen.listed().filter(|(w, _)| only.as_ref().is_none_or(|o| *w == o)).flat_map(|(_, r)| r.ask.clone()).collect();
         // Through a bind that it made a window with, if it has a window.
         let of_window = |t: &ToplevelSurface| Some((t.wl_surface().client()?.id(), t.client()));
@@ -572,9 +703,12 @@ impl Comp {
         let l = &mut self.apps.launches[n];
         l.timer = None;
         let left = (l.since + self.apps.late).saturating_sub(now());
-        if left.is_zero() {
+        if left.is_zero() && self.paused.is_any() {
+            // Nothing that opens now is quick, or runs at all: it has its time again.
+            return self.launch_waits(n, self.apps.late);
+        } else if left.is_zero() {
             l.is_late = true;
-        } else if self.seen().has(&self.apps.launches[n].id) {
+        } else if self.seen().is_there_for(&self.apps.parts, &self.apps.launches[n].id) {
             // One came again.
             return self.launch_waits(n, left);
         } else {
@@ -626,7 +760,8 @@ impl Comp {
     /// A program connected.
     pub fn app_came(&mut self, client: &ClientState) {
         let id = awake::id_of(client);
-        self.apps.launches.iter_mut().filter(|l| Some(l.id.as_str()) == id).for_each(|l| l.came = true);
+        let parts = &self.apps.parts;
+        self.apps.launches.iter_mut().filter(|l| id.is_some_and(|id| parts.is_of(id, &l.id))).for_each(|l| l.came = true);
         self.feed_apps();
     }
 
@@ -640,7 +775,7 @@ impl Comp {
             let seen = self.seen();
             for n in (0..self.apps.launches.len()).rev() {
                 let l = &mut self.apps.launches[n];
-                if l.came && !l.is_late && !seen.has(&l.id) {
+                if l.came && !l.is_late && !seen.is_there_for(&self.apps.parts, &l.id) {
                     l.came = false;
                     let left = (l.since + self.apps.late).saturating_sub(now());
                     self.launch_waits(n, left.min(self.apps.late / 10));
@@ -751,13 +886,36 @@ mod tests {
                 Which::Program(n) => *n,
                 Which::App(id) => panic!("no app: {id}"),
             };
-            listed(&all, focus.as_ref()).map(|(w, _)| number(w)).collect()
+            listed(&all, focus.as_ref(), &BTreeSet::new()).map(|(w, _)| number(w)).collect()
         };
         let first: Vec<u64> = (1..=PROGRAMS as u64).collect();
         assert_eq!(told(None), first);
         assert_eq!(told(Some(3)), first);
         let last = PROGRAMS as u64 + 4;
         assert_eq!(told(Some(last)), [first, vec![last]].concat());
+    }
+
+    /// However many names are made up, those with a window are told, and the one in front.
+    #[test]
+    fn the_package_of_a_part_is_told_however_many_there_are() {
+        let mut all: BTreeMap<Which, Row<u32>> = (0..APPS).map(|n| (app(&format!("org.example.A{n:03}")), Row { windows: 1, answers: true, ask: vec![] })).collect();
+        all.insert(app("org.example.Zed"), Row { windows: 1, answers: true, ask: vec![] });
+        let is_told = |keep: &BTreeSet<&str>| listed(&all, None, keep).any(|(w, _)| *w == app("org.example.Zed"));
+        assert!(!is_told(&BTreeSet::new()), "cut, as the last of too many");
+        assert!(is_told(&BTreeSet::from(["org.example.Zed"])));
+    }
+
+    #[test]
+    fn apps_with_a_window_are_told_first() {
+        let row = |windows| Row::<u32> { windows, answers: true, ask: vec![] };
+        let name = |i: usize| Which::App(format!("org.example.A{i:04}"));
+        let rows: BTreeMap<Which, Row<u32>> = (0..1000).map(|i| (name(i), row(usize::from(i % 10 == 9)))).collect();
+        let focus = name(998);
+        let told: Vec<&Which> = listed(&rows, Some(&focus), &BTreeSet::new()).map(|(w, _)| w).collect();
+        assert_eq!(told.len(), APPS);
+        assert!(told.is_sorted() && told.contains(&&focus));
+        assert!((0..100).all(|i| told.contains(&&name(i * 10 + 9))), "each with a window");
+        assert!(told.contains(&&name(0)), "and the first of the others");
     }
 
     #[test]
@@ -771,17 +929,27 @@ mod tests {
     }
 
     #[test]
-    fn the_piece_has_three_words() {
+    fn the_piece_has_four_words() {
         let said = |line: &str| serde_json::from_str::<Say>(line).ok();
         assert_eq!(said(r#"{"apps":"ask"}"#), Some(Say::Ask(None)));
         assert_eq!(said(r#"{"apps":"ask","id":"org.example.Film"}"#), Some(Say::Ask(Some(FILM.into()))));
         assert_eq!(said(r#"{"apps":"end","program":3}"#), Some(Say::End(3)));
+        assert_eq!(said(r#"{"apps":"quit","by":"disk","ids":["org.example.Film"]}"#), Some(Say::Quit(Asker::Disk, vec![FILM.into()])));
+        assert_eq!(said(r#"{"apps":"quit","by":"dock","ids":[]}"#), Some(Say::Quit(Asker::Dock, Vec::new())));
+        let many = |n: usize| format!(r#"{{"apps":"quit","by":"disk","ids":[{}]}}"#, vec![r#""a""#; n].join(","));
+        assert!(said(&many(QUIT)).is_some() && said(&many(QUIT + 1)).is_none());
         for bad in [
             r#"{"apps":"end"}"#,
             r#"{"apps":"end","id":"org.example.Film"}"#,
             r#"{"apps":"end","id":"org.example.Film","program":3}"#,
             r#"{"apps":"end","program":-3}"#,
             r#"{"apps":"ask","program":3}"#,
+            r#"{"apps":"quit","by":"disk"}"#,
+            r#"{"apps":"quit","ids":[]}"#,
+            r#"{"apps":"quit","by":"panel","ids":[]}"#,
+            r#"{"apps":"quit","by":"disk","id":"org.example.Film"}"#,
+            r#"{"apps":"ask","by":"disk"}"#,
+            r#"{"apps":"end","program":3,"ids":[]}"#,
             r#"{"apps":"ask","pid":3}"#,
             r#"{"apps":"kill","program":3}"#,
             r#"{"id":"org.example.Film"}"#,

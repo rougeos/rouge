@@ -364,6 +364,25 @@ for (const result of [{ kind: "exists" }, { kind: "copied", completedBytes: 5, i
   });
 }
 
+for (const shouldQuit of [false, true]) {
+  test("the last result retry stays protected " + (shouldQuit ? "when Quit arrives" : "without Quit"), async t => {
+    const copied = { kind: "copied", completedBytes: 5, isShared: false };
+    const f = await blockedAnswer(t, copied);
+    assert.deepEqual(f.work.map(item => item?.summary), ["Copying 1 item", "Saving 1 change"]);
+    if (shouldQuit) {
+      f.work.at(-1).onQuitRequest();
+      assert.equal(f.quit.mock.callCount(), 0);
+      assert.equal(f.queue.snapshot().quit.phase, "finish");
+    }
+    f.unlock();
+    f.fire();
+    assert.deepEqual(f.store.read()[0].result, copied);
+    assert.equal(f.calls.length, 1);
+    assert.equal(f.work.at(-1), undefined);
+    assert.equal(f.quit.mock.callCount(), Number(shouldQuit));
+  });
+}
+
 test("Finish keeps the host guard until both live answers have had their last write", async t => {
   const quit = t.mock.fn();
   const { db, observer, queue, calls, work, store } = await session(t, quit);
@@ -413,6 +432,7 @@ test("Cancel Finish leaves the delayed answer live without quitting", async t =>
   const copied = { kind: "copied", completedBytes: 5, isShared: false };
   const f = await blockedAnswer(t, copied, { isFinishing: true });
   f.queue.answerQuit(f.queue.snapshot().quit, "cancel");
+  assert.equal(f.work.at(-1).summary, "Saving 1 change");
   f.unlock();
   f.fire();
   assert.deepEqual(f.store.read()[0].result, copied);

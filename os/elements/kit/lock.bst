@@ -1,5 +1,5 @@
 # The program that draws the approved locked screen (tasks T2218, T2296;
-# kit/apps/lock): a piece of the shell with no window of its own, which the
+# desktop/apps/lock): a piece of the shell with no window of its own, which the
 # compositor starts and gives a line to (desktop/compositor/README.md). It
 # draws over the compositor's plain cover on every display. It never has the
 # password, and the lock needs nothing of it: with the program gone or not
@@ -15,8 +15,9 @@
 # What the session offers it: its display connection and its line from the
 # compositor, the session bus (the accessibility bus, light or dark, reduced
 # motion), files that it only reads (the person's name, whether there is a
-# network, the battery) and a Vulkan device (lavapipe is enough). The sign-in
-# screen's compositor starts without the shell's folders and keeps the cover.
+# network, the battery) and a Vulkan device (lavapipe is enough). At the
+# sign-in screen it is the only piece that runs, as that screen's user, and
+# draws the people and who is chosen (T2398).
 # License texts: none. Our app; the framework's npm packages and the icons its bundle holds have their texts from kit/launcher.bst, which it needs.
 kind: manual
 
@@ -24,7 +25,7 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: 58f22078dd1231a7b1a09d5e2829769154d85441
+  ref: c921faf3daea42bca26aa81d0b2dd05a87380d6c
 - kind: local
   path: files/kit-launcher
   directory: os-launcher
@@ -67,13 +68,13 @@ config:
   # without it the program is a piece like any other and is never seen there.
   - |
     set -eu
-    cd kit/apps/lock
-    node ../../packages/cli/node/cli.mjs build --entry src/main.tsx --out dist/app.mjs --css src/app.css
+    cd desktop/apps/lock
+    node ../../../kit/packages/cli/node/cli.mjs build --entry src/main.tsx --out dist/app.mjs --css src/app.css
     node -e '
       const d = JSON.parse(require("fs").readFileSync("package.json", "utf8")).kit || {};
       if (d.id !== "com.rougeos.Lock" || d.hasWindow !== false || d.drawsLock !== true) {
         console.error("lock declares", d); process.exit(1); }'
-    node ../../packages/cli/node/cli.mjs shell-piece --name lock --installed "%{appsdir}/lock" \
+    node ../../../kit/packages/cli/node/cli.mjs shell-piece --name lock --installed "%{appsdir}/lock" \
       --order 30 --out ../../../lock.shell
     cat ../../../lock.shell
     for want in "command = %{bindir}/kit-react start --app %{appsdir}/lock --bundle %{appsdir}/lock/dist/app.mjs" \
@@ -84,9 +85,9 @@ config:
     done
 
   install-commands:
-  - install -Dm644 kit/apps/lock/package.json "%{install-root}%{appsdir}/lock/package.json"
-  - install -Dm644 kit/apps/lock/dist/app.mjs "%{install-root}%{appsdir}/lock/dist/app.mjs"
-  - install -Dm644 -t "%{install-root}%{appsdir}/lock/dist/app.locales" kit/apps/lock/dist/app.locales/*.json
+  - install -Dm644 desktop/apps/lock/package.json "%{install-root}%{appsdir}/lock/package.json"
+  - install -Dm644 desktop/apps/lock/dist/app.mjs "%{install-root}%{appsdir}/lock/dist/app.mjs"
+  - install -Dm644 -t "%{install-root}%{appsdir}/lock/dist/app.locales" desktop/apps/lock/dist/app.locales/*.json
   # Root's and mode 0644, as the compositor requires of a piece (files in an
   # artifact are root's).
   - install -Dm644 lock.shell "%{install-root}%{datadir}/rouge/shell.d/lock.shell"

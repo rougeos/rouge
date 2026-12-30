@@ -12,6 +12,9 @@
   menu; the keyboard's ring goes there alone, the menu key is about it, and it goes back to the
   selection when the app selects another row, when the sidebar loses the focus, and when the row opens
   again or goes;
+- with no row selected, the keyboard's focus is on the first row: its ring, no ring of the sidebar's, the
+  reader told of that row, not selected; Down, Return and Space choose it, Up goes to the last row, a
+  pointer's press shows no ring; an empty sidebar draws the ring inside its edge (T2560);
 - the menu moves neither the scroll nor the selection, and a cell edited elsewhere ends as usual;
 - a sidebar in a ContextMenu with a plain list opens that list as before.
 
@@ -26,12 +29,13 @@ KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from assistive import assistive  # noqa: E402
+from atspi import Client  # noqa: E402
 from checks import check, failures  # noqa: E402
 from driving import click, key, wait_for  # noqa: E402
 from kitapp import App, find, pointer, window_rect  # noqa: E402
 from reading import bounds, focused, in_view, out  # noqa: E402
 from row_menu import (  # noqa: E402
-    MENU, about, apart, choose, closed, dismiss, ground, none_opens, opened, ringed, secondary, secondary_on,
+    MENU, about, apart, choose, closed, dismiss, ground, menu_by_client, none_opens, opened, painted, ringed, secondary, secondary_on,
 )
 
 BUNDLE = os.path.join(HERE, "app", "dist", "rowMenuSidebar.mjs")
@@ -87,6 +91,17 @@ def pressed(a):
     secondary(a, x - 6, y + h / 2)
     check("row-menu-sidebar.beside-the-fill.is-the-rows", opened(a) == "projects", about(a))
     dismiss(a)
+
+
+def client(a):
+    c = Client(a.p.pid)
+    time.sleep(1.0)
+    objects = c.walk()
+    row = lambda name: next((n for n in objects if n["name"] == name and "Action" in n["ifaces"]), None)
+    held = state(a)
+    got = menu_by_client(a, c, row("Projects"), "sb-projects")
+    check("row-menu-sidebar.client.show-menu.about-that-row", got.get("about") == "projects" and state(a) == held, got)
+    check("row-menu-sidebar.client.show-menu.under-that-row", got.get("under") is True, got)
 
 
 def nothing_there(a):
@@ -312,6 +327,90 @@ def plain(a):
     check("row-menu-sidebar.plain-list.as-before", bool(menu) and abs(menu[0] - at[0]) < 1.5 and abs(menu[1] - at[1]) < 1.5 and chose == "cut", {"pointer": at, "menu": menu, "chose": chose})
 
 
+def edges(a):
+    """The colors on both sides of the middle of the sidebar's four edges, clear of its rows."""
+    x, y, w, h = bounds(a, "sb")
+    at = painted(a)
+    spots = {"left": [(x + d, y + h / 2) for d in range(-4, 5)], "right": [(x + w + d, y + h / 2) for d in range(-4, 5)],
+             "top": [(x + 4, y + d) for d in range(-4, 5)], "bottom": [(x + 4, y + h + d) for d in range(-4, 5)]}
+    return {side: [at(px, py) for px, py in points] for side, points in spots.items()}
+
+
+def ringed_edges(a, rest):
+    now = edges(a)
+    return [side for side in rest if any(apart(p, q) > 8 for p, q in zip(rest[side], now[side]))]
+
+
+def unplaced(a):
+    """No row selected, the focus brought to the sidebar by the keyboard."""
+    a.inspect.act("do-away")
+    a.inspect.act("do-home")
+    wait_for(lambda: out(a, "selected") == "home")
+
+    def arrive():
+        a.inspect.act("do-none")
+        wait_for(lambda: out(a, "selected") == "")
+        forget(a)
+        key("shift+Tab")
+        key("Tab")
+        wait_for(lambda: focused(a) != [], tries=4)
+        a.inspect.idle(5)
+
+    a.inspect.act("do-none")
+    click(a, "t-f0")
+    a.inspect.idle(5)
+    rest = edges(a)
+    click(a, "sb-home")
+    c = Client(a.p.pid)
+    time.sleep(1.0)
+    a.inspect.act("do-none")
+    forget(a)
+    key("shift+Tab")
+    with c.events() as events:
+        key("Tab")
+        a.inspect.idle(5)
+    heard = [line.split(":")[0].strip() for line in events.lines if "StateChanged ('focused', 1" in line]
+    rows = places(a)
+    rings, around = ringed(a, rows), ringed_edges(a, rest)
+    check("row-menu-sidebar.unplaced.ring-on-the-first-row", rings == ["home"] and state(a) == {"selected": "", "told": ""}, {"rings": rings, **state(a)})
+    check("row-menu-sidebar.unplaced.no-ring-around", around == [], around)
+    # AT-SPI's state 23 is "selected".
+    # Read again: its states as they are now, with nothing selected.
+    row = c.node(heard[-1]) if heard else None
+    check("row-menu-sidebar.unplaced.reader-hears-the-row", bool(row) and row["name"] == "Home" and 23 not in row["states"], row)
+    for name, press in (("down", "Down"), ("return", "Return"), ("space", "space")):
+        arrive()
+        # A space within a second of a typed letter goes on that name.
+        time.sleep(1.2)
+        key(press)
+        wait_for(lambda: out(a, "told") == "home,")
+        check(f"row-menu-sidebar.unplaced.{name}-chooses-it", state(a) == {"selected": "home", "told": "home,"}, state(a))
+    arrive()
+    key("Up")
+    wait_for(lambda: out(a, "selected") == "m29")
+    check("row-menu-sidebar.unplaced.up-goes-to-the-last", out(a, "selected") == "m29", state(a))
+    a.inspect.call("scroll", id="sb-list", y=0)
+    a.inspect.act("do-none")
+    click(a, "t-f0")
+    x, y, w, h = bounds(a, "sb-off")
+    pointer("move", int(window_rect(a.p.pid)["x"] + x + w / 2), int(window_rect(a.p.pid)["y"] + y + h / 2))
+    pointer("click")
+    a.inspect.idle(5)
+    rings = ringed(a, places(a))
+    check("row-menu-sidebar.unplaced.pointer-shows-no-ring", focused(a) == ["sb"] and rings == [] and ringed_edges(a, rest) == [], {"focused": focused(a), "rings": rings})
+    # Nothing to stand on.
+    a.inspect.act("do-empty")
+    wait_for(lambda: not find(a.tree(), "sb-home"))
+    click(a, "t-f0")
+    a.inspect.idle(5)
+    rest = edges(a)
+    key("shift+Tab")
+    wait_for(lambda: focused(a) == ["sb"], tries=4)
+    a.inspect.idle(5)
+    around = ringed_edges(a, rest)
+    check("row-menu-sidebar.empty.ring-inside-all-four-edges", focused(a) == ["sb"] and around == ["left", "right", "top", "bottom"], {"focused": focused(a), "edges": around})
+
+
 def main():
     if not os.path.exists(BUNDLE):
         check("row-menu-sidebar.app", False, f"no bundle at {os.path.relpath(BUNDLE, KIT)} (its part builds it)")
@@ -322,7 +421,7 @@ def main():
         a.wait_first_frame(30)
         a.wait_sockets()
         a.inspect.idle(5)
-        for part in (pressed, nothing_there, primary, away_pointer, away_keys, ring_returns, scrolled, edited, variant, plain):
+        for part in (client, pressed, nothing_there, primary, away_pointer, away_keys, ring_returns, scrolled, edited, variant, plain, unplaced):
             try:
                 part(a)
             except Exception as e:  # noqa: BLE001

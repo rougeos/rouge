@@ -33,6 +33,34 @@ def t_canvas():
               {"exit": p.returncode, "failed": idx.get("failed"), "error": err[:120]})
     finally:
         shutil.rmtree(broken, ignore_errors=True)
+    # A picture is taken once the entry is at rest (T2448): what this entry draws to its measured size
+    # comes 600 ms after it was told the size.
+    late = tempfile.mkdtemp(prefix="canvas-late-")
+    try:
+        shutil.copy(os.path.join(kit, "tests", "conformance", "fixtures", "late.canvas.txt"), os.path.join(late, "late.canvas.tsx"))
+        lout = os.path.join(late, "out")
+        p = subprocess.run([NODE, cli, "snapshot", late, "--out", lout], cwd=kit, capture_output=True, text=True, timeout=120)
+        trees = [open(os.path.join(lout, f)).read() for f in os.listdir(lout) if f.endswith(".tree.json")] if os.path.exists(lout) else []
+        check("canvas.late-entry", p.returncode == 0 and len(trees) == 1 and '"late-text"' in trees[0],
+              {"exit": p.returncode, "trees": len(trees), "drawn": bool(trees) and '"late-text"' in trees[0]})
+    finally:
+        shutil.rmtree(late, ignore_errors=True)
+    # The pictures that an entry draws itself are waited for, and named as missing where they do not come (T2523).
+    drawing = tempfile.mkdtemp(prefix="canvas-drawing-")
+    try:
+        shutil.copy(os.path.join(kit, "tests", "conformance", "fixtures", "drawing.canvas.txt"), os.path.join(drawing, "drawing.canvas.tsx"))
+        dout = os.path.join(drawing, "out")
+        p = subprocess.run([NODE, cli, "snapshot", drawing, "--out", dout], cwd=kit, capture_output=True, text=True, timeout=120)
+        idx = json.load(open(os.path.join(dout, "index.json"))) if os.path.exists(os.path.join(dout, "index.json")) else {}
+        errors = {r["title"]: r.get("error") for r in idx.get("results", [])}
+        tree = os.path.join(dout, "drawing--draws-itself.tree.json")
+        drawn = os.path.exists(tree) and '"all-drawn"' in open(tree).read()
+        told = {"exit": p.returncode, "drawn": drawn, "errors": errors, "stderr": "" if errors else p.stderr[-600:]}
+        check("canvas.draws-itself", drawn and errors.get("Draws itself", "none") is None, told)
+        check("canvas.pictures-that-never-come", p.returncode != 0 and idx.get("failed") == 2 and "not all there after" in (errors.get("Never done") or "")
+              and "not drawn: tooLarge" in (errors.get("Too large") or "") and "[snapshot] FAIL Drawing / Never done" in p.stderr, told)
+    finally:
+        shutil.rmtree(drawing, ignore_errors=True)
 
 
 def t_clean_install():
@@ -56,7 +84,7 @@ def t_clean_install():
     os.makedirs(copy)
     for f in ("package.json", "package-lock.json"):
         shutil.copy(os.path.join(top, f), copy)
-    for d in ("kit", "apps"):
+    for d in ("kit", "apps") + ("desktop/apps", "tools/tasks", "tools/website-shots"):
         if os.path.isdir(os.path.join(top, d)):
             shutil.copytree(os.path.join(top, d), os.path.join(copy, d), symlinks=True, ignore=lambda _, names: [n for n in names if n in skip])
     os.symlink(os.path.join(kit, "target"), os.path.join(copy, "kit", "target"))  # the native module, built

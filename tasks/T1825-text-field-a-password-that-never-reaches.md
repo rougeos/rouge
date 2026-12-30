@@ -1,12 +1,11 @@
 ---
 id: T1825
 title: Text field: a password that never reaches the app's own code
-status: in-progress
+status: done
 owner: t1825-password-field
 area: kit
 created: 2026-12-26
-updated: 2026-12-28T01:40Z
-blocked: Settings' password page, after the owner's answer on T372. The accounts service's part is on main.
+updated: 2026-12-29T07:35Z
 parent: T1813
 ---
 
@@ -28,7 +27,7 @@ It is needed before Settings can change a password. The base builds other parts 
 
 - [x] A page, read by the base's side and the apps before any code: what an app writes, where the typed text is held and when it is wiped, how it reaches a service, and what the field cannot protect from
 - [x] The field exists with a stand-in for tests; both outside readers have read it
-- [ ] Settings' password page uses it, and nothing of what was typed is found in the app's own code, its log or its saved state
+- [x] Settings' password page uses it, and nothing of what was typed is found in the app's own code, its log or its saved state
 
 ## Log
 
@@ -174,3 +173,13 @@ It is needed before Settings can change a password. The base builds other parts 
 - 2026-12-27T21:40Z blocked: Settings' password page, after the owner's answer on T372. The accounts service's part is on main.
 - 2026-12-28T01:40Z The check that a password's message is wiped holds in an optimized build too. It failed there because the compiler had left out the copy that the check looks for as its control, not because of the wiping.
   - Tried on both processor types, in both builds: green as it is, red with the wiping taken out (gh-52203215562, gh-52203227460). It comes with the forty-eighth build.
+- 2026-12-28T18:12Z unblocked
+- 2026-12-28T18:12Z Settings' own password page goes to the apps' coordinator: it is in apps/settings, and it no longer waits for the layout's answer (T372). What it stands on is on main. The last item is checked with that page.
+- 2026-12-28T18:13Z blocked: The last item is checked with Settings' own password page, which the apps' coordinator makes (T2446).
+- 2026-12-29T07:35Z unblocked
+- 2026-12-29T07:35Z checked: Settings' password page uses it, and nothing of what was typed is found in the app's own code, its log or its saved state
+- 2026-12-29T07:35Z done
+
+## Result
+
+An app can have a password typed without its own code ever holding it. Settings' password page uses it since the 66th build: the 161 checks on each processor type found nothing of what was typed in the app's code, its log or its saved state, and the page was tried on an installed image.

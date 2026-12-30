@@ -48,20 +48,20 @@ use smithay::reexports::calloop::{
 
 use crate::{
     accounts_line::{AccountsLine, Holder, TURN},
-    check::{self, Answer, Said},
+    check::{self, Answer, Answered, Said},
     greet,
     lock::{Event, Sign, Stage},
     state::Comp,
 };
 
-/// The version of the page that is spoken here.
-const VERSION: u32 = 1;
+/// The version of the page that is spoken here: with the question for an administrator (administrator.rs).
+const VERSION: u32 = 2;
 /// How long the lock's program has for its new picture.
 const DRAWS: Duration = Duration::from_millis(1500);
 /// How long a sign-in screen in front waits to be told who was picked, from its `people`,
 /// or from its list where the service says nothing on the other connection. After it nobody
 /// else's screen can be meant.
-const TOLD: Duration = Duration::from_secs(2);
+pub const TOLD: Duration = Duration::from_secs(2);
 /// From the press to the service's first word of the change, with a new connection if one is
 /// needed; and then for the change, as long as this session is in front. (The service gives
 /// one up before that.)
@@ -74,7 +74,7 @@ const MOMENT: Duration = Duration::from_millis(1500);
 const FRAME: Duration = Duration::from_millis(16);
 
 /// The sign-in screen's connection for these words.
-pub const WORDS: Holder = Holder { line: |state| &mut state.between.line, longest: 256, said: Comp::between_said, lost: Comp::between_lost };
+pub const WORDS: Holder = Holder { line: |state| &mut state.between.line, longest: check::LONGEST, end: b'\n', opened: |_| {}, said: Comp::between_said, lost: Comp::between_lost };
 
 /// What the account service says at any moment.
 #[derive(Debug, PartialEq, Eq, serde::Deserialize)]
@@ -252,6 +252,11 @@ impl Between {
         self.keys == Keys::Take
     }
 
+    /// Whether the service has been told, on the connection that is open now, that they are known here.
+    pub fn is_open(&self) -> bool {
+        self.is_open
+    }
+
     /// Whether the service knows these words.
     pub fn speaks(&self) -> bool {
         self.speaks
@@ -331,7 +336,7 @@ impl Comp {
     }
 
     /// The connection that these words go over.
-    fn between_holder(&self) -> Holder {
+    pub fn between_holder(&self) -> Holder {
         if self.lock.is_greeter { WORDS } else { check::HOLDER }
     }
 
@@ -340,8 +345,10 @@ impl Comp {
     fn between_said(&mut self, line: &[u8]) -> Result<(), &'static str> {
         match serde_json::from_slice(line).map_err(|_| check::ELSE)? {
             Said::Word(word) => self.between_word(word),
+            Said::Question(word) => self.asking_word(word),
             Said::Step(step) => self.between_step(step),
-            Said::Answer(Answer::Ready { people, others }) => {
+            Said::Answer(Answered { question: Some(_), .. }) => Err(TURN),
+            Said::Answer(Answered { answer: Answer::Ready { people, others }, .. }) => {
                 self.between.line.answers()?;
                 self.between_ready(people, others)?;
                 // For somebody who is signed in there is a field only where nobody can bring them.
@@ -351,7 +358,7 @@ impl Comp {
                 self.lock_field();
                 Ok(())
             }
-            Said::Answer(answer) => self.between_answered(answer),
+            Said::Answer(Answered { answer, .. }) => self.between_answered(answer),
         }
     }
 
@@ -425,6 +432,7 @@ impl Comp {
         if !std::mem::take(&mut self.between.is_open) {
             return;
         }
+        self.asking_ends();
         let locks = self.between.locks;
         self.between_over();
         self.between.locks = locks;
@@ -616,12 +624,15 @@ impl Comp {
         Ok(())
     }
 
-    /// And what came of it.
+    /// And what came of it. Behind another session nobody sees that, and as this one comes to the front, which may
+    /// be hours later, it is long over.
     pub fn between_answered(&mut self, answer: Answer) -> Result<(), &'static str> {
         tracing::info!("the change to another person: {answer:?}");
         let (sign, why) = self.between.change.as_ref().and_then(|c| c.ends(answer)).ok_or(TURN)?;
         self.between_change_over();
-        (self.lock.said, self.check.greet.why) = (sign, why);
+        if self.lock.is_in_front() {
+            (self.lock.said, self.check.greet.why) = (sign, why);
+        }
         self.lock_field();
         Ok(())
     }
@@ -903,7 +914,7 @@ mod tests {
         assert_eq!(change(true, None).ends(no()), Some((Some(Sign::Cannot), Some("memory".into()))));
         let closing = Answer::Unavailable { reason: "closing".into() };
         assert_eq!(change(true, None).ends(closing), Some((Some(Sign::Wait), Some("closing".into()))));
-        for answer in [back(41), Answer::Done { change: 41 }, Answer::Right, Answer::Wrong { seconds: 0 }] {
+        for answer in [back(41), Answer::Done { change: 41 }, Answer::Right, Answer::Wrong { seconds: 0, password_set: None }] {
             assert_eq!(change(true, None).ends(answer), None);
         }
         // Taken.

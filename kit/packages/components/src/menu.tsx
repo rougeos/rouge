@@ -3,8 +3,10 @@ import { tiwi } from "@rouge-kit/style";
 import { useEffect, useRef, useState, type FC, type ReactNode } from "react";
 import { isMenuItem, MENU_SIZE, type MenuEntry } from "./menu-entry.ts";
 import { useAnchorKey, useHold } from "./menu-hold.ts";
+import { useMenuRowStop } from "./menu-row.ts";
 import { MenuList } from "./menuList.tsx";
 import { PressableContext } from "./usePressable.ts";
+import type { KeyDownEvent } from "@rouge-kit/react";
 import type { Text } from "@rouge-kit/intl";
 
 //
@@ -18,13 +20,30 @@ export interface MenuProps {
   /** Along the trigger's bottom edge: its start (default), centre or end. On a Mac the system's
    *  menu always opens at the start. */
   readonly align?: "start" | "center" | "end";
+  /** The key (test id) of an element that the menu opens over, in its middle, and not below its trigger:
+   *  an icon's place in the dock. */
+  readonly over?: string;
+  /** False while its entries are on their way, where they are asked for only as it opens: it is drawn once
+   *  they are here, whole and at its size. The trigger is drawn open at once. Never for longer than a person
+   *  takes for "at once" (100 ms): the app gives up then, and has it drawn without them. */
+  readonly isReady?: boolean;
   /** Previews only: open. */
   readonly isInitiallyOpen?: boolean;
   /** Previews only: open, with this item's submenu showing. */
   readonly defaultSubmenu?: string;
+  /** Previews only: with Option held. */
+  readonly isInitiallyOptionHeld?: boolean;
   /** For a key that leads to the menu: each new number above 0 opens it with its first item
    *  highlighted, or closes it when it is open. */
   readonly openRequest?: number;
+  /** For a surface that never has the keyboard (the locked screen): where the open menu puts its key
+   *  handler. The keys come from there alone. */
+  readonly keysTo?: { current: ((e: Pick<KeyDownEvent, "key">) => void) | null };
+  /** On such a surface: the keys are on the trigger. */
+  readonly hasKeys?: boolean;
+  /** The key (test id) of an element of the surface that the open menu stays inside. It is then drawn in the
+   *  surface, never in one of its own, which the locked screen's display server refuses. */
+  readonly within?: string;
   readonly testID?: string;
   /** The trigger: a pressable control (a Button, an IconButton, or a control that calls
    *  usePressable), which takes the press that opens the menu, its open state and its key from
@@ -34,6 +53,9 @@ export interface MenuProps {
   /** Told true as the menu opens, and false as it closes, also when it goes from the screen while
    *  open: for what an app does only while its entries are seen. */
   readonly onOpenChange?: (isOpen: boolean) => void;
+  /** Told the value of the entry that is marked: for a surface whose screen reader hears no focus, and says
+   *  it in its own words. */
+  readonly onHighlight?: (value: string | undefined) => void;
 }
 
 //
@@ -52,10 +74,11 @@ const TriggerBox = tiwi.view`
 
 /** A button that opens a menu of actions below it. */
 export const Menu: FC<MenuProps> = props => {
-  const { label, entries, align = "start", isInitiallyOpen, defaultSubmenu, openRequest, testID, trigger, onAction, onOpenChange } = props;
+  const { label, entries, align = "start", over, isReady = true, isInitiallyOpen, defaultSubmenu, isInitiallyOptionHeld, openRequest, keysTo, hasKeys, within, testID, trigger, onAction, onOpenChange, onHighlight } = props;
   const [isOpen, setIsOpen] = useState(!!isInitiallyOpen || !!defaultSubmenu);
   // The item chosen as the menu opens: the first that can be, when it was no pointer that opened it.
   const [initial, setInitial] = useState<string>();
+  const [place, setPlace] = useState<Text>();
   const key = useAnchorKey(testID);
   const box = useRef<any>(null);
   const tell = useRef(onOpenChange);
@@ -65,10 +88,17 @@ export const Menu: FC<MenuProps> = props => {
     tell.current?.(true);
     return () => tell.current?.(false);
   }, [isOpen]);
-  const hold = useHold(box, { open: () => { setInitial(undefined); setIsOpen(true); }, close: () => setIsOpen(false) });
-  const openByKey = () => {
-    setInitial(entries.filter(isMenuItem).find((i) => !i.isDisabled)?.value);
+  const row = useMenuRowStop(box, { open: () => openByKey(), close: () => setIsOpen(false) });
+  const open = (first: string | undefined) => {
+    setInitial(first);
+    setPlace(row?.place());
     setIsOpen(true);
+  };
+  const hold = useHold(box, { open: () => open(undefined), close: () => setIsOpen(false) });
+  const openByKey = () => {
+    const first = entries.filter(isMenuItem).find((i) => !i.isDisabled);
+    // Not a slider in a row of menus, which the arrows go along (menuRow.tsx).
+    open(row && first?.level !== undefined ? undefined : first?.value);
   };
   // A press that no pointer gesture owns: Space, or assistive technology.
   const onPress = () => {
@@ -84,24 +114,32 @@ export const Menu: FC<MenuProps> = props => {
   return (
     <>
       <TriggerBox ref={box} measure role="none">
-        <PressableContext.Provider value={{ isOpen, popup: "menu", testID: key, onPress, onTrack: hold.onTrack }}>
+        <PressableContext.Provider value={{ isOpen, popup: "menu", testID: key, hasKeys, onPress, onTrack: hold.onTrack }}>
           {trigger}
         </PressableContext.Provider>
       </TriggerBox>
-      {isOpen ? (
+      {isOpen && isReady ? (
         <MenuList
           label={label}
+          description={place}
           entries={entries}
           role="menu"
-          overlay={{ anchor: key, side: "bottom", align, gap: 2, modal: !hold.isHeld, fit: true }}
+          overlay={over
+            ? { anchor: over, side: "top", align: "center", gap: 4, modal: !hold.isHeld, fit: true, within }
+            : { anchor: key, side: "bottom", align, gap: 2, modal: !hold.isHeld, fit: true, within }}
           size={MENU_SIZE}
           initial={initial}
           openSubmenu={defaultSubmenu}
+          isOptionHeld={isInitiallyOptionHeld}
+          keysTo={keysTo}
+          hasKeys={!!keysTo}
           drive={hold.drive}
           testID={`${key}-menu`}
           onPick={(v) => { setIsOpen(false); onAction(v); }}
           onSwitch={onAction}
+          onHighlight={onHighlight}
           onClose={() => setIsOpen(false)}
+          onSide={row?.step}
         />
       ) : undefined}
     </>

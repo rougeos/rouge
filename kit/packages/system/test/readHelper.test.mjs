@@ -34,7 +34,7 @@ test("an accepted first line, then each line once, whatever the cuts", () => {
 });
 
 test("a first line that is not the protocol's: refused, and nothing after it is read", () => {
-  for (const first of ["not json", '{"protocol":0,"family":"power"}', '{"protocol":1,"family":"sound"}', "", "{}"]) {
+  for (const first of ["not json", "null", "4", '{"protocol":0,"family":"power"}', '{"protocol":1,"family":"sound"}', "", "{}"]) {
     const bytes = `${first}\n${FIRST}\n${VALUE}\n`;
     for (const chunks of everyCut(bytes)) {
       assert.deepEqual(read(chunks), [`refuse ${first}`], JSON.stringify(chunks));

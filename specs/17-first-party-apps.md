@@ -52,6 +52,8 @@ Across the apps:
 
 **Engine work (T503).** The design uses sample pages. A real tab needs its own page, with the same history in both layouts and a clear distinction between the current site and the address being typed. Verify the first real navigation and Back on each platform with Kit. [D255](../decisions/D255-web-pages-inside-apps.md) covers sign-in, filling passwords, web links and browser permissions.
 
+**Opening a link from another app (T2055).** A sandboxed app can open an HTTP or HTTPS link in the person’s chosen browser through [OpenURI](../kit/docs/changes/2026-12-29-T2055.md). The most recent press must have been in that app less than ten seconds ago. It counts for one link. If the request is refused, leave the address visible so the person can copy it. This request cannot open a file, a folder or a mail address.
+
 **Typing during a redirect (T2240).** In a trial with a simulated page, Personal and Studio both had *Last light* open in tab 2. Replacing the editor whenever the address changed erased unfinished edits in all eight redirect cases. Sharing one editor across profiles let Studio submit Personal’s draft in all four layouts. Giving each profile and tab its own edit kept the draft through a redirect and a cancelled swipe. Escape then showed the latest page. Switching profiles left the new field clear of the old draft.
 
 The trial also replayed old Submit commands after cancellation or a switch away and back. In a blank tab an old command could open a page and undo a visit in the other profile. Checking the current edit blocked these commands while accepting all four submissions held through title changes.
@@ -64,7 +66,13 @@ In 16 generated cases across both tab layouts, using the row number ran a differ
 
 **What Reload opens (T2054, T2147).** In the Linux x86_64 engine trial, a reader followed a link from an article. While the new site had yet to answer, Reload opened the article again. Once the new page’s title appeared, Stop followed by Reload requested that new page. Show the address the engine reports. Keep the initial address fixed when switching layouts. Feeding each reported address back to the view as its starting address caused an extra visit on every link and Back in the trial with a simulated host.
 
-**Desktop coverage (T2271, T2273).** Kit exercised the engine on Linux arm64 and x86_64 and on Apple silicon Macs. Both Linux targets also passed the article and Back check through the public React component. The Mac still needs that check with the web demo and the local articles. Windows needs a native host and a pinned engine distribution. The installed browser remains unverified on every target.
+**Desktop coverage (T2271, T2273, T2276).** Both Linux targets passed the article and Back check through the public React component. On Apple silicon, Kit’s web demo opened a local page, followed a link and went Back with the engine in its own process (T2054, run 52210496364). Windows needs a native host and a pinned engine distribution. The installed browser remains unverified on every target.
+
+**First Cosmos window (T503).** On Linux arm64, Linux x86_64 and Apple silicon Macs, the development window at `d1e2f6fec4` opened *The outer islands* and followed the link to *A winter crossing* in Kit’s separate Chromium process. Back restored the first article, its title and its address. The reader could go Forward, then Back again. Each local article received one request. On Linux, Reload requested the first one again.
+
+**Stopping a visit (T503, T2685).** On both Linux processors, Cosmos at `3f2f6d1960` passed the same navigation checks using Kit’s page object from `f0349dfd5c`. When the reader typed a new address and the server took time to answer, the field kept the new address while the article stayed on screen. Stop restored the article’s address and left Forward available. With the original view, the field reverted to the article’s address as soon as the reader pressed Return.
+
+These trials used a single view. The four layouts in T2058 still use sample pages. Verify that the live page survives a layout change and that each profile keeps its own site data (T2686). Before including Cosmos in an image, check that text copied from a page pastes into another app (T2342).
 
 **Back in a live page (T2253, T2273).** On both Linux targets, a single Kit WebView opened *The outer islands* in the separate browser engine with no history in either direction. Following a link to *A winter crossing* made Back available. Back restored the original title and address. Only Forward was available then. Each run requested each article once.
 
@@ -98,6 +106,10 @@ Today the engine refuses site questions. Camera and microphone withdrawal and a 
 
 [D255](../decisions/D255-web-pages-inside-apps.md) calls for camera and microphone support in the first Cosmos release. Its Flatpak must declare both under [D450](../decisions/D450-a-package-names-the-microphone-in-a-section-of-ours.md). The system’s answer applies to Cosmos. A site still needs permission in the profile and tab that asked. Check that withdrawing access in Settings stops capture while playback continues (T503).
 
+**Microphone trial (T503, T2299).** The image 24 system check heard a test tone on the same recording after approval. A first launch clears answers given before the app has opened. For the Cosmos check, start with no saved microphone answer and call from a site allowed by the current profile. Check for silence until the person approves the system question. The same recording should then pick up speech without restarting the call.
+
+After a refusal, silence can also mean the system denied access. When the person turns the microphone back on in Settings, check whether the page must ask again or the browser needs to look for devices again.
+
 The following reasons are proposed for translation with the app.
 
 ```ini
@@ -130,7 +142,13 @@ Try a small edit, save, then reopen the result in both the new editor and the or
 
 **Hardware decoding ([D442](../decisions/D442-apps-decode-video-in-hardware.md)).** Apps allowed to use the graphics card may also use the video decoder. The goal is hardware playback by default wherever the computer supports the format. Verify the active decoder in the installed player while checking sound, pause and seeking. Record any software fallback separately. OS is checking support across devices and runtimes in T2071.
 
+**System decoder ([D479](../decisions/D479-video-formats-chip-first-then-the-systems-decoders.md)).** The system will decode H.264 and H.265 when the video chip cannot, and AAC sound on every computer. The first test image with this service will grant access only to `com.rougeos.Videos` (T2628).
+
+Once Kit supports `kit.decodesVideo` (T2642), the player will set it to `true` alongside `kit.playsSound`. This adds only `xdg-run/rouge-media/decode:ro` to the Flatpak filesystem permissions. The image must also grant the player access to that socket.
+
 **Proposed by the owner on 26 December 2026 (T1685).** Connect to a Plex or Jellyfin server, choose a library and browse its contents in the video player. For example, someone could open a movie’s details or pick a season and find an episode. Show when the server is unavailable so a connection problem never looks like an empty library.
+
+For the library trial, test a known server address separately from automatic discovery. Under [D454](../decisions/D454-each-persons-apps-share-a-network-of-their-own.md), `localhost` reaches the same person’s networked apps and containers. Image 22 does not forward discovery traffic. Check discovery again with the relay in T2333.
 
 Where to connect an account (Q208), what the two integrations can share (Q209), playback from the server and syncing watch progress remain open.
 
@@ -183,6 +201,8 @@ When Terminal reconnects, check which sessions are still running before attachin
 
 Under [D457](../decisions/D457-a-linked-app-opens-in-its-environment.md), the app’s own icon opens the environment linked first. Explain that a linked app can also read and type in that environment’s terminals.
 
+Image 22 answers requests for host commands but refuses `HostCommand` (T2355). Test the link flow once the service supports it (T2356).
+
 In the proposed link dialog (T826, T2357), tell the person to retry the command that prompted the link. Reopening the app gives it the linked folders and container engine. If the app was already running when the person turned on developer mode, it needs to reopen before retrying the command too.
 
 When removing a link in Settings, explain what stops immediately and what stays available. Under the proposal, commands and the engine connection stop immediately. The running app can still access the linked folders, including files already open in them, until it closes. Leave closing the app, reopening it and retrying commands to the person.
@@ -219,21 +239,25 @@ T889 follows the source and app ID from the catalog to the app page. The same ID
 
 **Choosing a source ([D459](../decisions/D459-three-sources-of-apps-in-one-order.md), T1600).** New consumer machines will prefer `rouge`, then `flatport`, then `flathub` for a new install. Show the source on the app page and let the person choose another available copy before pressing Install.
 
-For example, when FlatPort and Flathub both offer LibreOffice, the app page defaults to FlatPort. Someone who already installed LibreOffice from Flathub keeps getting updates from Flathub.
+For example, when Flatport and Flathub both offer LibreOffice, the app page defaults to Flatport. Someone who already installed LibreOffice from Flathub keeps getting updates from Flathub.
 
 The image sets the order once. When T1600 delivers that order in `List.sources`, check the sources in that order for the app ID and architecture. Skip disabled sources. Choose the first offer only once every earlier enabled source is known to lack the app. The current alphabetical list of third-party sources and the order of search results cannot decide this.
 
-If FlatPort is off, Flathub can be the default for LibreOffice. If FlatPort is on but its source mark or catalog is missing, leave the default unset. Explain that FlatPort is temporarily unavailable and let the person choose Flathub explicitly. This also covers a first sign-in before the catalog arrives.
+If Flatport is off, Flathub can be the default for LibreOffice. If Flatport is on but its source mark or catalog is missing, leave the default unset. Explain that Flatport is temporarily unavailable and let the person choose Flathub explicitly. This also covers a first sign-in before the catalog arrives.
 
 Keep an explicit choice through a catalog refresh. Pass the chosen source to both `Look` and `Install`. If that offer disappears, require a new choice before installing from another source.
+
+**Before installation (T508, T2441).** Software’s browse mode has no permission to call [`Look`](../os/docs/apps-service.md#software-in-its-sandbox). Once the service permits that call, use the selected build’s `asks` in order. For example, if the app will ask about files on first launch, show that question beside the matching folder requests in `permissions.refused`. Keep unrelated refusals visible. Installation grants no extra access by itself.
+
+An empty list rules out permission questions. The system may still ask about the publisher. If the list is missing or unreadable, retain the permission report and leave the first-launch questions unknown.
 
 **Cached catalogs (T851).** Display a saved listing, its details and its icon only while `List` reports an enabled source and the matching catalog. Match both the catalog’s own mark and its supplier’s mark. Replacing the signing keys can leave the source mark unchanged while removing the catalog. When `List` reports `never-fetched`, hide the saved entries until a matching catalog is available again.
 
 **Open for managed machines (T2338).** An organization might allow only `rouge`, or both `rouge` and `flatport`.
 
-**FlatPort catalog trial (T851).** Read validation details from the system’s FlatPort catalog only. Match the source, catalog and Flatpak bundle before displaying them. Keep the rating separate from [publisher confirmation](../decisions/D443-what-the-first-dialog-asks.md) and the app’s permission requests.
+**Flatport catalog trial (T851).** Read validation details from the system’s Flatport catalog only. Match the source, catalog and Flatpak bundle before displaying them. Keep the rating separate from [publisher confirmation](../decisions/D443-what-the-first-dialog-asks.md) and the app’s permission requests.
 
-Under T1600, the system confirms FlatPort apps without supplying a publisher address. Leave the address out. An author listed in the catalog cannot supply that confirmation.
+Under T1600, the system confirms Flatport apps without supplying a publisher address. Leave the address out. An author listed in the catalog cannot supply that confirmation.
 
 The trial uses seven `FlatPort::` keys in the signed AppStream catalog’s `<custom>` section. Software localizes the explanations offline.
 
@@ -326,6 +350,14 @@ The system can turn its automatic update into a manual one with the same job ID.
 
 An app can close while its Software page stays open (T1652). Use the [open build mark](../os/docs/apps-service.md) from the service to refresh the local list. A job remembers what was running when it finished. Only the current list can say whether the old version is still open. If the service cannot tell, omit the restart advice and any claim that the app is up to date. A failed read leaves the prior information marked as stale.
 
+## Opening Settings from status menus
+
+Each desktop status menu should offer a direct route to its page in Settings (T2533, T498, owner feedback on 28 December 2026). Under [D234](../decisions/D234-an-app-invites-to-a-page-of-settings.md), a press opens the page. Changing a setting takes another action inside Settings.
+
+Use `wifi` for Wi-Fi, `bluetooth` for Bluetooth, `keyboard` for the input menu, `sound` for Sound and `battery` for Battery or Power. Kit and Settings share the [list of available pages](../kit/packages/apps/src/settingsLink.ts). Offer a menu item only with a working destination. Delivery of a link confirms receipt alone.
+
+A link takes precedence over the last saved page at launch. With the window already open, raise it and clear the search, even if it hid the current page. Keep the size. Ordinary starts restore the saved page. Ignore unknown or unavailable destinations without disturbing the current view. Password remains available only from inside Settings.
+
 ## Wi-Fi and Bluetooth in Settings
 
 Follow the Wi-Fi choice of the account at the screen, including when people switch accounts. Only the person at the screen can change networks. Show a hardware address, if needed, as belonging to the current network ([D462](../decisions/D462-who-forgets-a-network-and-whose-wifi-switch.md)). The preference for automatic sign-in checks is separate (T2159).
@@ -346,11 +378,25 @@ If the app crashes, the system tries restarting it. If that fails, the system go
 
 ## App permissions in Settings
 
-For each installed app, use [Access](../os/docs/apps-service.md#accessid) to find the permissions it declares (T498, T1743). Show microphone and camera separately when each appears in `asks`. Sound playback alone gives no reason to show a microphone switch. A present, empty list means the app declares none. A missing or unreadable list leaves that unknown.
+For each installed app, use [Access](../os/docs/apps-service.md#accessid) to find what the system asks at first launch (T498, T1743). An empty `asks` list means there is no launch question. A missing or unreadable list leaves that unknown. Keep microphone and camera separate. Sound playback alone gives no reason to show a microphone switch.
 
-If `first_start` is true and `asks` contains permissions, explain the first launch question in place of switches. Once answered, read the person’s choices from [Answers](../os/services/answers/README.md). A reason supplied by the app describes what it wants to do. Only the person can grant access.
+If `first_start` is true and `asks` contains permissions, explain the first launch question in place of those switches. Once answered, read the person’s choices from [Answers](../os/services/answers/README.md).
 
-The proposed `Reasons(id)` call (T2299) returns the installed package’s explanations, one line of up to 120 characters per permission in a preferred language or English. Attribute each explanation to the app. The system has not verified it. Match it to a request from `Access`. A missing reason leaves that request visible, and an explanation alone never adds a switch.
+**Permission to request an identity check ([D475](../decisions/D475-apps-may-ask-whether-it-is-you.md), T2559).** The switch starts on in the first permission dialog. In Settings, list an installed app if it declares `reauthentication` or has a saved answer for it. A saved choice applies to the app on its next launch.
+
+**Images 27 and 28 (T2530).** The dialog and Settings can save this permission. The desktop still needs the separate password prompt. Until it ships, no app can get an identity check result. Once available, the computer will handle the password and tell the app only whether the check passed.
+
+Use the saved answer for the switch. When the app has already had its first launch and this question is still unanswered, let the person make a choice. Keep an unreadable answer distinct from a refusal. After a lost reply, check the saved answer before offering a new change. Never repeat a write automatically.
+
+**Image 23 (T2299).** An app can record without a system microphone question. `About(id)` omits `reasons`, and trying to save an answer for `microphone` returns `UnknownWord`. Keep the microphone switch hidden on this image.
+
+**Package explanations (T2299).** On image 24, `About(id)` includes an optional `reasons` list. Each entry pairs a permission (`word`) with one line of up to 120 characters (`text`) in a preferred language or English. Attribute it to the app. The system has not verified it. A missing reason leaves the request visible, and an explanation alone never adds a switch.
+
+**First use on image 24 (T498, T2299).** [D450](../decisions/D450-a-package-names-the-microphone-in-a-section-of-ours.md) calls for asking about a declared microphone at first launch. On image 24, Flatpak reports only files and notifications for the launch question. The microphone question comes when recording starts, even if the package gives a reason. The app receives silence until the person allows access.
+
+Read `microphone` from `Answers.Read(app)` even when it is absent from `Access.asks`. Show the switch on for `yes`, off for `no`, and hide it for `unanswered`. After removing and reinstalling the app, check that the switch stays hidden until the person answers again.
+
+Save a change with origin `settings` and the revision just read. After that change, the app cannot prompt again for the microphone. The person can still change the answer in Settings.
 
 Under [D452](../decisions/D452-the-microphone-does-not-give-what-the-computer-plays.md), the microphone switch controls microphone input alone. While the system waits for an answer, the app receives silence (T2299). Recording the computer’s own audio needs a separate permission planned in T2320.
 
@@ -371,6 +417,8 @@ Send one request at a time with the account, its displayed revision and the desi
 **Decided in [D526](../decisions/D526-storage-by-account.md) (T805).** Everyone sees their own breakdown. For other accounts the system supplies a single Other People total to ordinary sessions, without account names, identifiers or counts. Mark incomplete readings as partial without identifying anyone. Only administrators can see individual totals. Neither view exposes other people’s files.
 
 **Under review.** Start from Battery & Storage (T372). Put the app’s program, data and cache on its existing page. Account for retained data after removal. Let people find their largest files and reveal them in Files.
+
+**Low-space warnings (T1781, T2479, T802).** The desktop already warns when usable space runs low and again when the disk is almost full. Both warnings should open Storage in Settings. The installed app and the shared list of Settings links still lack that destination. Check that the warning and the page agree on what the person can use, excluding space reserved for recovery.
 
 OS T803 covers measurements. On the trial image the outer volume reported 969 GB used out of 976 GB with 3 GB of files. The system had already allocated space to the account. Show disk capacity, the account’s free space and possible growth separately. Do not present space allocated to an account as bytes of files. Count shared runtimes once on their own line. Leave unknown usage unattributed. A reclaimable estimate is part of used space, so keep it separate from the capacity bar. Cleanup actions remain open.
 

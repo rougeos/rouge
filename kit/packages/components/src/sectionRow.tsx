@@ -9,7 +9,10 @@
 // keyboard ring and the mark of a found row span that width, square between the panel's first
 // and last row. While it is pressed, the lines above and under it hide, as the separators beside a
 // pressed table header or joined button do (owner, 2026-12-28, T372: "When section rows are
-// pressed, we should hide separators, like we do in other similar controls.").
+// pressed, we should hide separators, like we do in other similar controls."). One that does
+// something at once, and opens nothing, has no chevron (`isAction`).
+//
+// What is no row (a chart, a bar, a picture) is a SectionPart (sectionPart.tsx).
 import { useContext, type FC, type ReactNode } from "react";
 import { chevronRight } from "@rouge-kit/icons";
 import { t, type Text } from "@rouge-kit/intl";
@@ -20,6 +23,7 @@ import { Pressable } from "./pressable.tsx";
 import type { ForcedState } from "./preview.tsx";
 import { Row } from "./row.tsx";
 import { SectionPlaceContext } from "./section-context.ts";
+import { SectionLine } from "./sectionLine.tsx";
 
 //
 // Props.
@@ -52,6 +56,14 @@ export interface SectionRowProps {
   /** The control is given this row's label as its own name, so assistive technology is not told
    *  the label twice: `<SectionRow label={t`Wi-Fi`} isLabelOfControl><Switch label={t`Wi-Fi`} />`. */
   readonly isLabelOfControl?: boolean;
+  /** For a row with `onPress`: it does something at once and opens nothing (joins a network,
+   *  checks again), so it has no chevron. */
+  readonly isAction?: boolean;
+  /** The line under the label says how something stands, and a screen reader is told when it
+   *  changes or comes, once; a row with no such line and no control says it with its label. What
+   *  runs beside it (a percentage, the time left) goes in `value`, which is not told. Not for a row
+   *  with `onPress`. */
+  readonly isStatus?: boolean;
   /** Previews only, for a row with `onPress`: paint as pressed or keyboard focused. */
   readonly forceState?: readonly ForcedState[];
   readonly testID?: string;
@@ -69,8 +81,12 @@ const Still = tiwi(Column)`
   corner-continuous
 
   ${{
-    first: "rounded-t-lg",
-    last: "rounded-b-lg",
+    place: {
+      first: "rounded-t-lg",
+      middle: "",
+      last: "rounded-b-lg",
+      only: "rounded-lg",
+    },
     marked: "bg-accent-tint",
   }}
 `;
@@ -89,26 +105,12 @@ const Opening = tiwi(Pressable)`
   ring-inset
 
   ${{
-    first: "rounded-t-lg",
-    last: "rounded-b-lg",
-    marked: "bg-accent-tint",
-  }}
-`;
-
-// The hairline stands 12 pt in from the panel's edges, between two rows and in neither, so that it
-// hides while the row on either side of it is pressed. Hidden by ink, its point kept, so nothing moves.
-// Above a marked row it is a point of the mark, from edge to edge: rows marked together are one tint,
-// with no panel showing between them.
-const Line = tiwi.view`
-  h-px
-  shrink-0
-
-  ${{
-    plain: `
-      mx-3
-      bg-line-0
-      adjacent-active:bg-transparent
-    `,
+    place: {
+      first: "rounded-t-lg",
+      middle: "",
+      last: "rounded-b-lg",
+      only: "rounded-lg",
+    },
     marked: "bg-accent-tint",
   }}
 `;
@@ -196,37 +198,35 @@ const Chevron = tiwi.view`
 // and controls (test/checks.mjs, rowCentring).
 
 export const SectionRow: FC<SectionRowProps> = props => {
-  const { label, spokenLabel, detail, isDetailClamped, value, isAlignedNumber, picture, isWarning, isWide, isDisabled, isMarked, isLabelOfControl, forceState, testID, children, onPress } = props;
+  const { label, spokenLabel, detail, isDetailClamped, value, isAlignedNumber, picture, isWarning, isWide, isDisabled, isMarked, isLabelOfControl, isAction, isStatus, forceState, testID, children, onPress } = props;
   const place = useContext(SectionPlaceContext);
-  const isFirst = place === "first" || place === "only";
-  const isLast = place === "last" || place === "only";
 
   const content = (
     <Inset role="none">
       <Content role="group" testID={testID && `${testID}-content`}>
         {picture !== undefined && <Start role="none" $disabled={isDisabled}>{picture}</Start>}
         <Labels role="group">
-          <Label role={isLabelOfControl ? "none" : undefined} $disabled={isDisabled} testID={testID && `${testID}-label`}>{label}</Label>
-          {detail !== undefined && <Detail $warning={isWarning} $disabled={isDisabled} $clamped={isDetailClamped} testID={testID && `${testID}-detail`}>{detail}</Detail>}
+          <Label role={isLabelOfControl ? "none" : isStatus && detail === undefined ? "status" : undefined} $disabled={isDisabled} testID={testID && `${testID}-label`}>{label}</Label>
+          {detail !== undefined && <Detail role={isStatus ? "status" : undefined} $warning={isWarning} $disabled={isDisabled} $clamped={isDetailClamped} testID={testID && `${testID}-detail`}>{detail}</Detail>}
           {isWide && <Under role="none">{children}</Under>}
         </Labels>
         {value !== undefined && <Value $aligned={isAlignedNumber} $disabled={isDisabled} testID={testID && `${testID}-value`}>{value}</Value>}
         {!isWide && children}
-        {onPress && <Chevron role="none" $disabled={isDisabled}><Icon icon={chevronRight} size={14} /></Chevron>}
+        {onPress && !isAction && <Chevron role="none" $disabled={isDisabled}><Icon icon={chevronRight} size={14} /></Chevron>}
       </Content>
     </Inset>
   );
 
   return (
     <>
-      {!isFirst && <Line role="none" $plain={!isMarked} $marked={isMarked} testID={testID && `${testID}-line`} />}
+      <SectionLine isMarked={isMarked ?? false} testID={testID && `${testID}-line`} />
       {onPress ? (
         <Opening label={spokenLabel ?? label} description={detail !== undefined && value !== undefined ? t`${detail}, ${value}` : detail ?? value}
-          isDisabled={isDisabled} forceState={forceState} $first={isFirst} $last={isLast} $marked={isMarked} testID={testID} onPress={onPress}>
+          isDisabled={isDisabled} forceState={forceState} $place={place} $marked={isMarked} testID={testID} onPress={onPress}>
           {content}
         </Opening>
       ) : (
-        <Still role="none" $first={isFirst} $last={isLast} $marked={isMarked} testID={testID}>{content}</Still>
+        <Still role="none" $place={place} $marked={isMarked} testID={testID}>{content}</Still>
       )}
     </>
   );

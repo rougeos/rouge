@@ -10,7 +10,7 @@ const USAGE = "usage: kit-react intl extract | check [--release] [--all] | add L
 
 /** The framework's packages and the repository's apps that have translations or declare some. */
 function everyPackage() {
-  return ["kit/packages", "kit/apps", "apps"].flatMap((root) =>
+  return ["kit/packages", "kit/apps", "desktop/apps", "tools", "apps"].flatMap((root) =>
     readdirSync(join(REPOSITORY, root))
       .sort()
       .map((name) => join(REPOSITORY, root, name))

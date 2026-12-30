@@ -50,6 +50,8 @@ pub enum Folder {
     Closed,
     /// Open, with this much free inside it.
     Open(u64),
+    /// Open, can take no new file, and the service has no room for it (T2494).
+    Stuck,
     /// Opening, closing, or in the middle of the service's own step.
     Busy,
     /// Open, and what is free inside it could not be read.
@@ -62,6 +64,8 @@ pub enum Now {
     Closed,
     /// The bytes its file takes and what is free inside it, read together.
     Open { holds: u64, free: u64 },
+    /// As `Folder::Stuck`, with the bytes its file takes.
+    Stuck { holds: u64 },
     Busy,
     Unread,
 }
@@ -174,6 +178,7 @@ pub fn images(dir: &Path, names: &[String], now: &mut dyn FnMut(&str, Instant) -
         let (holds, folder) = match found {
             Now::Closed => (takes, Folder::Closed),
             Now::Open { holds, free } => (Some(holds), Folder::Open(free)),
+            Now::Stuck { holds } => (Some(holds), Folder::Stuck),
             Now::Busy => (takes, Folder::Busy),
             Now::Unread => (takes, Folder::Unread),
         };
@@ -227,7 +232,7 @@ fn free_inside(i: &Image, free: u64) -> Result<u64, Why> {
 fn holds(i: &Image) -> Result<u64, Why> {
     let file = i.holds.ok_or(Why::NotRead)?;
     match i.folder {
-        Folder::Closed => Ok(file),
+        Folder::Closed | Folder::Stuck => Ok(file),
         Folder::Open(free) => file.checked_sub(free).ok_or(Why::Busy),
         Folder::Busy => Err(Why::Busy),
         Folder::Unread => Err(Why::NotRead),
@@ -252,6 +257,7 @@ pub fn body(r: &Reading, who: &Reader) -> Value {
     let (used, free) = match image {
         Ok(i) => match i.folder {
             Folder::Open(free) => (holds(i), free_inside(i, free)),
+            Folder::Stuck => (holds(i), Ok(0)),
             Folder::Unread => (Err(Why::NotRead), Err(Why::NotRead)),
             Folder::Closed | Folder::Busy => (Err(Why::Busy), Err(Why::Busy)),
         },
@@ -272,7 +278,7 @@ pub fn body(r: &Reading, who: &Reader) -> Value {
             }
             for i in &others {
                 match i.folder {
-                    Folder::Closed => {}
+                    Folder::Closed | Folder::Stuck => {}
                     Folder::Open(free) => shared.add(free_inside(i, free)),
                     Folder::Busy => shared.add(Err(Why::Busy)),
                     Folder::Unread => shared.add(Err(Why::NotRead)),
@@ -283,6 +289,11 @@ pub fn body(r: &Reading, who: &Reader) -> Value {
             // way, so there is no figure.
             if r.moved {
                 figure(&mut v, "shared", Err(Why::Busy));
+            } else if matches!(image, Ok(i) if i.folder == Folder::Stuck) && shared.why.is_none() {
+                // None of what is unused can be had for this folder, so it is
+                // kept from it: the warning counts `free` and `shared`.
+                figure(&mut v, "kept", Ok(kept + shared.total));
+                figure(&mut v, "shared", Ok(0));
             } else {
                 shared.put(&mut v, "shared");
             }
@@ -526,6 +537,21 @@ mod tests {
 
     fn sum(v: &Value) -> u64 {
         ["used", "free", "shared", "others", "system", "kept"].iter().map(|f| n(v, f)).sum()
+    }
+
+    // Task T2494: a folder that can take no new file and gets no room: the
+    // warning, which counts `free` and `shared`, finds nothing.
+    #[test]
+    fn a_stuck_folder_is_told_of_no_room_beside_it() {
+        let stuck = |user: &str| Image { folder: Folder::Stuck, ..open(user, 3 * G, 0) };
+        let r = reading(vec![stuck("ann"), open("bob", 5 * G, 2 * G)]);
+        let v = of(&r, &who("ann", false));
+        assert_eq!((n(&v, "free"), n(&v, "shared"), n(&v, "used"), n(&v, "kept")), (0, 0, 3 * G, 482 * G));
+        assert_eq!(sum(&v), n(&v, "capacity"));
+        // The other is told as before.
+        let v = of(&r, &who("bob", false));
+        assert_eq!((n(&v, "shared"), n(&v, "kept"), n(&v, "others")), (476 * G, 4 * G, 3 * G));
+        assert_eq!(sum(&v), n(&v, "capacity"));
     }
 
     // SPC1: the design's own measured run, and less free than what is kept.

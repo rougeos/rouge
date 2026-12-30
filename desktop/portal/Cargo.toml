@@ -7,11 +7,11 @@
 name = "rouge-portal"
 version = "0.1.0"
 edition = "2024"
-license = "MIT"
+license = "GPL-3.0-only"
 publish = false
 description = "The desktop's portal backend: one session service, one module an interface"
 
-# Each feature is named, and nothing else is on. The first five are in kit/system's lock file, at the
+# Each feature is named, and nothing else is on. The first five are in desktop/system's lock file, at the
 # same versions (README.md, "Crates").
 [dependencies]
 zbus = { version = "5", default-features = false, features = ["tokio"] }
@@ -21,6 +21,15 @@ serde_json = { version = "1", default-features = false, features = ["std"] }
 rustix = { version = "1", default-features = false, features = ["std", "event", "fs", "process", "time"] }
 # Who is at the other end of a socket (os/peer). It needs only `libc`, which the lock file has.
 rouge-peer = { path = "../../os/peer" }
+# The session's bus, each message measured before it is kept (os/bus).
+rouge-bus = { path = "../../os/bus" }
+# The rules of default apps, by which the browser is found (kit/crates/core/src/apps). What it
+# brings besides ours is MIT or Apache 2.0.
+kit-core = { path = "../../kit/crates/core" }
+
+# The unit tests of an app's own link stand the clock still (links/app.rs). No further crate.
+[dev-dependencies]
+tokio = { version = "1", default-features = false, features = ["test-util"] }
 
 [features]
 # For checks on a machine without login sessions, where `rouge-peer` refuses everybody: the socket of

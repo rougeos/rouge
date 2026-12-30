@@ -111,6 +111,16 @@ fn slice_uid(seg: &str) -> Option<u32> {
     n.parse().ok()
 }
 
+/// Another program's words or a person's, fit to be shown in a line of ours: no
+/// control character, none that turns the direction of writing, and `most`
+/// characters.
+pub fn clean(s: &str, most: usize) -> String {
+    let turns = |c: char| matches!(c, '\u{200E}' | '\u{200F}' | '\u{061C}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}' | '\u{2028}' | '\u{2029}');
+    let shown = s.chars().map(|c| if c.is_control() { ' ' } else { c }).filter(|c| !turns(*c));
+    let s: String = shown.skip_while(|c| c.is_whitespace()).take(most).collect();
+    s.trim_end().into()
+}
+
 /// The kind of a caller of user ID `uid` whose control group is `path`.
 pub fn classify(path: &str, uid: u32) -> Result<Kind, Refused> {
     let segs: Vec<&str> = path.split('/').filter(|s| !s.is_empty()).collect();

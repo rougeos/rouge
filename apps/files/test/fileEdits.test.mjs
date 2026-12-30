@@ -42,7 +42,7 @@ await build({
     name: "edit-host",
     setup(b) {
       b.onResolve({ filter: /^(edit-host|@rouge-kit\/react|\.\/(?:files|fileDialogs)\.tsx)$/ }, ({ path, importer }) =>
-        path === "edit-host" || importer.endsWith("/startFiles.tsx") ? { path: "host", namespace: "test" } : undefined);
+        path === "edit-host" || /\/(?:startFiles|filesWindow)\.tsx$/.test(importer) ? { path: "host", namespace: "test" } : undefined);
       b.onLoad({ filter: /.*/, namespace: "test" }, () => ({
         resolveDir: app,
         contents: `
@@ -370,8 +370,18 @@ test("the real browser supplies Home edits on Linux only", async t => {
   assert.equal(frame.edits.canCreate, process.platform === "linux");
   if (process.platform !== "linux") return;
   folderWriter(t, session.cache);
+  const reports = [];
+  globalThis.__kitHost.request = text => {
+    const request = JSON.parse(text);
+    if (request.op === "unfinished") {
+      reports.push(request.summary);
+    }
+    return "true";
+  };
   await act(() => { assert.ok(frame.edits.beginCreate()); });
+  assert.deepEqual(reports, []);
   await act(() => frame.edits.confirm("Album"));
+  assert.deepEqual(reports, ["Saving 1 change", null]);
   assert.equal(frame.edits.problem, undefined);
   assert.ok((await stat(join(home, "Album"))).isDirectory());
   assert.equal(frame.byName.get("Album").kind, "directory");

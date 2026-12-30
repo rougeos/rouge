@@ -4,7 +4,7 @@
 # holds to units that run as its own user and to no tmpfiles.d file: so a
 # change to the service cannot widen its rights. Its calls to NetworkManager
 # are opened in files/network (rouge/network.bst).
-# License texts: none. Only our own files (MIT): that text is in the image with rouge/memory-guard.bst.
+# License texts: none. Only our own files (GPL-3.0-only): that text is in the image with rouge/memory-guard.bst.
 kind: manual
 
 sources:

@@ -1,12 +1,11 @@
 ---
 id: T1709
 title: Files — Open a second window and restore both in the same process
-status: in-progress
+status: done
 owner: apps-coordinator
 area: apps
 created: 2026-12-26
-updated: 2026-12-28T12:23Z
-blocked: Waiting for the installed desktop check on joint image 18. OS will send observations and pictures for T1709, T1490 and T1706. T2369 covers the desktop menu separately.
+updated: 2026-12-29T10:46Z
 parent: T1490
 preview: canvas kit/t1709-new-window: Apps/Files/New Window
 ---
@@ -36,7 +35,7 @@ Keep ordinary activation and folder Open distinct from New Window. T1684 covers 
 
 - [x] Review the New Window command with the owner. Check that a new browser has a new identity, follows the last used view per T786 once available and can navigate without changing its neighbor. Keep commands with the focused window.
 - [x] Check both close orders, closing during a read, activation and an outside Open. Only the first new window reuses the last place. Confirm that a closed controller cannot touch a replacement, and closing one browser leaves transfers and the other browser alive.
-- [ ] On restart, restore each known offered window once with its own folder, selection, size and position. Keep an unknown, missing or repeated ID from displacing another. Verify through the installed launcher on the desktop.
+- [x] On restart, restore each known offered window once with its own folder, selection, size and position. Keep an unknown, missing or repeated ID from displacing another. Verify through the installed launcher on the desktop.
 
 ## Log
 
@@ -120,3 +119,55 @@ Keep ordinary activation and folder Open distinct from New Window. T1684 covers 
 - 2026-12-28T11:57Z OS confirmed the eighteenth joint image will include this change. The seventeenth stays at 58f22078d. OS will send the image version, observations and pictures from the installed launcher, both close orders and the two-window sign-in.
 - 2026-12-28T11:57Z blocked: Waiting for the installed desktop check on joint image 18. OS will send observations and pictures for T1709, T1490 and T1706. T2369 covers the desktop menu separately.
 - 2026-12-28T12:23Z Main run 52289559139 completed successfully on b34265fc0. Both unit jobs passed. The separate Apps jobs are branch-only and skipped on main. The installed launcher check on image 18 remains open.
+- 2026-12-28T12:53Z Check the Files revision inside the image before the installed trial. At 97f3b83f1 the base/joint-18 branch still pins Files to 58f22078d, which lacks both New Folder and Rename (098fe6376) and New Window (b34265fc0).
+  - OS moved desktop 55 to image 17. Verify both changes in the published image before checking Home and restoring the two windows from the launcher. Image 18 is the planned target.
+- 2026-12-28T13:33Z The image 18 branch at b30f720cf now pins Files to 4c377e2b6. I checked both New Folder and Rename (098fe6376) and New Window (b34265fc0) are ancestors. The installed image still needs verification.
+- 2026-12-28T14:45Z Checked the Files revision in each image recipe. Image 17 at 58f22078d lacks New Window and New Folder and Rename. T2385 now uses 658bf0896 for image 18 and image 19 uses 00733f960. Both include b34265fc0 and 098fe6376.
+  - OS confirmed the launcher and restore checks for image 18. Still need the installed version, both close orders, and the folder, selection and measured bounds of both windows after sign-in for T1490 and T1706.
+- 2026-12-28T14:52Z Compared main 52289559139 at b34265fc0 with branch 52288476355 at fcd9d3078. Main finished successfully on that commit. Its behaviour-1 jobs ran files-home even though the separate Apps jobs were skipped.
+  - On arm64 and x86_64 all four results agree. Files passed 815 unit tests with the same one skip for a missing helper. All 95 desktop checks passed, including 10 restore checks. The type checks passed.
+  - The 980 × 600 windows at (10, 20) and (20, 82) kept their order, focus and selections after restart. Work had first selected and Home had Work selected. Closing the front window left the first selection intact.
+  - Compared the four Home screenshots per architecture and their accessibility trees. Only the Modified times changed. They show New Folder, extension confirmation, a conflicting name and the renamed item. The two-window evidence is in the compositor checks. The installed launcher and sign-in checks remain open with T1490 and T1706.
+- 2026-12-28T14:52Z The one skipped unit case tests the missing thumbnail helper fallback on macOS only. Its platform guard skips Linux explicitly. Both close orders ran and passed on both Linux architectures.
+- 2026-12-28T15:27Z OS confirmed that the test PC is on image 17. The next planned installation is image 19, which includes image 18. Check the installed version before trying New Window, both close orders and the sign-in restore with T1490 and T1706.
+- 2026-12-28T15:32Z blocked: OS now plans to install image 19, which includes 18. Check New Window from the launcher and restore both windows with T1490 and T1706. T2369 covers the desktop menu separately.
+- 2026-12-28T16:57Z The image 19 virtual machine in 52330790450 reopened Files in front of the other app after sign-in. Typing Files in the launcher also brought its window forward.
+  - This was one window. Check independent folders, both close orders and two restored windows on Station01. The revised image at ad9aa997d5 keeps the same Files sources.
+- 2026-12-28T19:16Z OS merged images 18 through 21 at c679471ad. Files is pinned to Kit 64 at 642944739. Requested one installed trial covering two folders, two saved views, window positions, both close orders and a fresh sign-in. The title change in T2451 comes later.
+- 2026-12-28T19:16Z blocked: Waiting for OS to install the combined image through 21 and check two windows from the launcher with T1490 and T1706. T2369 covers the desktop menu.
+- 2026-12-28T21:01Z On the installed desktop from main (1.20261228.8253, Kit 64), the launcher opened Files. I compared the Ctrl+N, pre-sign-out, sign-in and relaunch pictures. The second Home window opened 32 points right and down. Documents and Downloads came back once each, in different views, at their original sizes and positions.
+  - The folders were empty and two development windows covered part of the desktop. The earlier checks on both processors verified focus and file selection. Asked for any installed evidence of those details and the reverse closing order.
+- 2026-12-28T21:01Z blocked: Waiting for the remaining installed selection and focus evidence with T1706. Two-window sign-in restore is confirmed for placement, folders and views.
+- 2026-12-28T21:06Z The reverse close order passed on image 8253. The launcher reopened Home at the last position in Columns and Ctrl+N placed a second Home separately.
+  - OS confirmed that the sign-in trial did not check selected files. Requested two different selections and overlapping windows before and after the next planned sign-out, alongside T2451.
+- 2026-12-28T21:06Z blocked: Waiting for installed sign-in with a file selected in each window. Verify both selections and which Files window returns in front.
+- 2026-12-29T02:49Z OS reported three sign-ins on the test PC with image 22 (1.20261229.8505). Home and Documents returned once each with their folders, sizes and positions.
+  - I compared the pictures. Before sign-out Home had Trip Plan.md selected and Documents was in front with Letter.txt selected. Afterwards Documents still showed Letter.txt. The two windows started by the test image obscured Home and the overlap.
+  - Asked OS to minimize only the test windows before touching Files at the next planned sign-in. Their position above Files does not establish whether the relative order of the two Files windows changed.
+- 2026-12-29T02:49Z blocked: At the next installed sign-in, verify the selection in Home and which of the two Files windows is in front before activating either. Documents retained its selection on image 22.
+- 2026-12-29T03:12Z Desktop 68 includes T741. Reviewed the Files menu on main at fbf812412d. New Window depends on the window’s edit state, New Folder and Rename on the listing and selection. Losing keyboard focus alone does not disable them. No app binds Command-?.
+  - On an installed desktop, invoke New Window from the launcher and the shortcut list. Check which window receives it with two overlapping windows. Check the menu bar separately when T2369 lands.
+- 2026-12-29T03:23Z Removed the idle macOS compilation cache for the approved New Window preview under the shared build lock. The preview module and its inputs remain available. No change to Files or the installed sign-in trial.
+  - The cache measured 26 GiB including shared blocks. Free space rose by about 85 MiB during removal.
+- 2026-12-29T06:05Z The menu bar now follows the front window on main with desktop 69 (T2369). Kit expects image 25 to include it. With two Files windows open, check that New Window acts on the front folder and that Rename follows its selection.
+- 2026-12-29T07:24Z On image 23 (1.20261229.8824), OS minimized the test windows after sign-in without activating Files. Documents returned in front in List and Home behind it in Columns with Trip Plan.md still selected. Both kept their size of 680 × 360 and their position.
+  - Image 22 showed the selection in Documents. The launcher command with two overlapping windows is a separate check.
+- 2026-12-29T07:24Z blocked: Check New Window from the launcher and the shortcut list with overlapping Files windows once desktop 68 is installed (T741). Check the menu bar on desktop 69 (T2369).
+- 2026-12-29T07:36Z Correction after inspecting the sign-in picture from image 23. I previously recorded both windows at 680 × 360. Only Documents was that size. Home was larger.
+  - Documents is in front in List. Home behind it has Trip Plan.md selected in Columns. OS will check New Window with two windows during a later test PC session.
+- 2026-12-29T08:50Z Image 24 reached main in 9f1333da64 with desktop 68 (fbf812412d). Asked OS to check New Window through Command-Space and Command-? with Documents in front of Home. Each new window should start in Documents with nothing selected. The original selection and Home should stay unchanged.
+  - The image’s own main run is 52484587034. The separate menu bar check requires desktop 69.
+- 2026-12-29T08:50Z blocked: OS has the launcher and shortcut-list steps for the next installed image 24 session. Check the menu bar on desktop 69 or later (T2369).
+- 2026-12-29T10:28Z OS found Ctrl+N in a disk folder opened Home in the T2031 rehearsal. D556 also applies to a volume. Fix this on the Files integration branch in T2031 and check the new window has its own selection and history.
+- 2026-12-29T10:36Z New Window in an external folder is fixed in e59dbbe24f on kit/t2032-files-disks. The two Linux trials in T2031 passed Ctrl+N, independent selection, Ctrl+W and the saved Home rows with a test card. Verify the same actions after desktop 72 reaches an installed image.
+- 2026-12-29T10:43Z On the test PC with image 24: New Window, from the launcher and from the list of shortcuts, opens the folder in front with nothing selected; the first window keeps its selected file. The restart's part of the last item was not tried.
+- 2026-12-29T10:46Z unblocked: The installed launcher and shortcut-list checks passed on image 24. The independent menu bar check stays in T2369.
+- 2026-12-29T10:46Z I compared the two before-and-after pairs on image 24. The launcher and shortcut list each opened Documents with nothing selected, leaving the original file selected. The larger new window hid Home completely at the same top-left corner. T2589 tracks desktop placement.
+  - Restart was checked separately. On the installed desktop, Documents and Downloads returned once each with their original sizes and positions. Images 22 and 23 confirmed both selections and relative order. The Linux tests also cover unknown and repeated placement IDs, delayed offers and closing either window.
+- 2026-12-29T10:46Z checked: On restart, restore each known offered window once with its own folder, selection, size and position. Keep an unknown, missing or repeated ID from displacing another. Verify through the installed launcher on the desktop.
+- 2026-12-29T10:46Z done
+
+## Result
+
+New Window opens the current folder with no selection. The first browser keeps its selection and history. The Files implementation landed in b34265fc0 and passed its main run on both architectures.
+The test PC verified two-window restoration across sign-in and opening the front folder from both the launcher and the shortcut list. The desktop menu is tracked by T2369, overlapping placement by T2589 and external volumes by T2031.

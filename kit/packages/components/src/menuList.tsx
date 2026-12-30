@@ -63,6 +63,10 @@
 // with checkmark + shorcuts doesn't look good. I don't think we should support both for now."):
 // its key still works, being its command's.
 //
+// A slider's row (`level`) is our slider across the row, after the icons' space where the menu has
+// icons, at least 200 wide. It is reached by the arrows and lit, as a switch's row is; the
+// pointer does not light it.
+//
 // A switch's row (`isSwitchedOn`) is a heading with our switch at its end, as the Wi-Fi menu of a
 // Mac has. A press, Space or Return turns it, and the menu stays open: what it lists may change
 // under it. The keys reach it and light it; the pointer does not light it, since it is no action.
@@ -72,17 +76,21 @@
 // menu's answer is its onPick or onClose. Not in a preview, nor for a menu bar's menus.
 import { formatShortcut } from "@rouge-kit/commands";
 import { check, chevronRight } from "@rouge-kit/icons";
-import { native, SurfaceContext, useIsCommandLogo, type KeyDownEvent, type OverlaySpec, type SystemMenuEntry } from "@rouge-kit/react";
+import { native, SurfaceContext, useIsCommandLogo, type AdjustEvent, type KeyDownEvent, type OverlaySpec, type SystemMenuEntry } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { useContext, useEffect, useRef, useState, type FC, type ReactNode } from "react";
 import { AppIcon } from "./appIcon.tsx";
+import { isDrawnIcon } from "./drawn-icons.ts";
+import { DrawnIconPicture } from "./drawnIconPicture.tsx";
 import { Icon, IconContext } from "./icon.tsx";
 import { headingsOf, isMenuItem, SUBMENU_GAP, SUBMENU_GRACE_MS, SUBMENU_OPEN_MS, APEX_STEP, type MenuEntry, type MenuItem } from "./menu-entry.ts";
 import { isInside, useAnchorKey, type MenuDrive, type Pt } from "./menu-hold.ts";
 import { useInPreview } from "./preview.tsx";
 import { labelStyle, useMetrics, type ControlSize } from "./scale.ts";
+import { Slider } from "./slider.tsx";
 import { Switch } from "./switch.tsx";
-import type { Text } from "@rouge-kit/intl";
+import { useDrawnIcons } from "./useDrawnIcons.ts";
+import { t, type Text } from "@rouge-kit/intl";
 
 //
 // Constants.
@@ -96,6 +104,8 @@ const ROW_MARGIN = 4;
 const ICON_STROKE = 1.75;
 /** The system's menu is no narrower than ours (Surface's min-w-40). */
 const MIN_WIDTH = 160;
+/** A step of Left and Right on a slider's row. */
+const LEVEL_STEP = 0.05;
 
 const far = (a: Pt, p: Pt) => Math.hypot(p[0] - a[0], p[1] - a[1]) >= APEX_STEP;
 
@@ -109,13 +119,15 @@ function towardRect(a: Pt, p: Pt, r: [number, number, number, number]) {
   return !(neg && pos);
 }
 
+const systemIcon = ({ icon }: MenuItem) => (icon && !isDrawnIcon(icon) ? icon : undefined);
+
 /** The entries as the system's menu takes them. */
 function systemEntries(entries: MenuEntry[], isOn: (e: MenuItem) => boolean): SystemMenuEntry[] {
-  return entries.map((e) => {
+  return entries.filter((e) => !isMenuItem(e) || e.level === undefined).map((e) => {
     if ("separator" in e) return { separator: true };
     if ("group" in e) return { group: e.group };
-    if (e.submenu) return { label: String(e.label), icon: e.icon, isDisabled: e.isDisabled, entries: systemEntries(e.submenu, isOn) };
-    return { value: e.value, label: String(e.label), icon: e.icon, shortcut: e.shortcut, isDisabled: e.isDisabled, isChecked: e.isSwitchedOn ?? isOn(e), isDestructive: e.isDestructive };
+    if (e.submenu) return { label: String(e.label), icon: systemIcon(e), isDisabled: e.isDisabled, entries: systemEntries(e.submenu, isOn) };
+    return { value: e.value, label: String(e.label), icon: systemIcon(e), shortcut: e.shortcut, isDisabled: e.isDisabled, isChecked: e.isSwitchedOn ?? isOn(e), isDestructive: e.isDestructive };
   });
 }
 
@@ -126,6 +138,8 @@ function systemEntries(entries: MenuEntry[], isOn: (e: MenuItem) => boolean): Sy
 export interface MenuListProps {
   /** The popup's accessible name. */
   readonly label: Text;
+  /** Said after its name: its place in a row of menus. */
+  readonly description?: Text;
   readonly entries: MenuEntry[];
   readonly role: "menu" | "listbox";
   readonly overlay: OverlaySpec;
@@ -141,13 +155,15 @@ export interface MenuListProps {
   readonly size: ControlSize;
   /** Previews only: this item's submenu shows. */
   readonly openSubmenu?: string;
+  /** Option is held: a submenu's, as its menu hears it, and previews'. */
+  readonly isOptionHeld?: boolean;
   /** More in the popup's overlay (a menu bar's live titles). */
   readonly extra?: ReactNode;
   /** The surface, for the menu above to read where it is. */
   readonly surfaceRef?: { current: any };
   /** A submenu: where it puts its key handler for the menu above, which keeps the focus and
    *  passes the keys on while the submenu has them. */
-  readonly keysTo?: { current: ((e: KeyDownEvent) => void) | null };
+  readonly keysTo?: { current: ((e: Pick<KeyDownEvent, "key">) => void) | null };
   /** A submenu's: the keys act on it, or on a submenu of its own. A screen reader follows its row. */
   readonly hasKeys?: boolean;
   /** Where it puts its handle for a held press (useHold): the press's moves and its release. */
@@ -156,6 +172,8 @@ export interface MenuListProps {
   readonly onPick: (value: string) => void;
   /** A switch's row was turned; the menu stays. Where a switch can be listed. */
   readonly onSwitch?: (value: string) => void;
+  /** Told the value of the row that is marked. */
+  readonly onHighlight?: (value: string | undefined) => void;
   readonly onClose: () => void;
   /** A submenu: Left gives the keys back to the menu it came from. */
   readonly onBack?: () => void;
@@ -163,7 +181,8 @@ export interface MenuListProps {
   readonly onLeaving?: (value: string) => void;
   /** A submenu: the pointer came into it. */
   readonly onPointerInside?: () => void;
-  /** In a menu bar: Left or Right that the menu does not use moves to the menu before or after. */
+  /** In a menu bar or a row of menus: Left or Right that the menu does not use moves to the menu before or
+   *  after. */
   readonly onSide?: (dir: 1 | -1) => void;
 }
 
@@ -249,11 +268,31 @@ const Spacer = tiwi.view`
   grow
 `;
 
+// The labels of a row with an alternate, one over the other: the one not shown gives its width alone.
+const Labels = tiwi.view`
+  flex
+  flex-col
+  shrink-0
+`;
+
+const UnseenLabel = tiwi.view`
+  flex
+  flex-col
+  h-0
+  overflow-hidden
+  opacity-0
+`;
+
 // The switch stands as far from its label as a check does from a shortcut.
 const SwitchSlot = tiwi.view`
   flex
   ms-3
   shrink-0
+`;
+
+const SliderSlot = tiwi.view`
+  grow
+  min-w-[200px]
 `;
 
 // A shortcut is lighter than its label: the second gray (T862, D250; a third, lighter one from
@@ -317,9 +356,12 @@ const SubAnchor = tiwi.view`
 /** The popup: a modal overlay with the rows, the highlight, the keys and any submenu. */
 export const MenuList: FC<MenuListProps> = props => {
   const {
-    label, entries, role, overlay, control, initial, selected, minWidth, size, openSubmenu, extra, surfaceRef, keysTo, hasKeys = false, drive, testID,
-    onPick, onSwitch, onClose, onBack, onLeaving, onPointerInside, onSide,
+    label, description, entries, role, overlay, control, initial, selected, minWidth, size, openSubmenu, extra, surfaceRef, keysTo, hasKeys = false, drive, testID,
+    onPick, onSwitch, onHighlight, onClose, onBack, onLeaving, onPointerInside, onSide, isOptionHeld = false,
   } = props;
+  // Heard by the list that has the keys, and passed on to its submenus.
+  const [isAltDown, setIsAltDown] = useState(false);
+  const isOption = isOptionHeld || isAltDown;
   // The rows' shortcuts are written in the person's key.
   useIsCommandLogo();
   const m = useMetrics(size);
@@ -332,6 +374,13 @@ export const MenuList: FC<MenuListProps> = props => {
   const items = entries.filter(isMenuItem);
   const enabled = items.filter((i) => !i.isDisabled);
   const isSwitch = (e: MenuItem | undefined) => e?.isSwitchedOn !== undefined;
+  const isSlider = (e: MenuItem | undefined) => e?.level !== undefined;
+  // A row that is a control of its own: no press chooses it, and the pointer does not light it.
+  const isControl = (e: MenuItem | undefined) => isSwitch(e) || isSlider(e);
+  const setLevel = (e: MenuItem, level: number) => {
+    const next = Math.min(1, Math.max(0, Math.round(level * 100) / 100));
+    if (!chosenNow.current && !e.isDisabled && next !== e.level) e.onLevel?.(next);
+  };
   const headings = headingsOf(entries);
   // What stands under a switch, up to the next separator, speaks for it: without an icon of its own
   // it begins at the switch's label, not at the column of the other rows'.
@@ -344,6 +393,10 @@ export const MenuList: FC<MenuListProps> = props => {
   }
   const own = useRef<any>(null);
   const [hi, setHi] = useState<string | null>(initial ?? openSubmenu ?? null);
+  // The same, for the keys: two can come before React has drawn the first (an arrow, and Return).
+  const hiNow = useRef(hi);
+  const light = (v: string | null) => { hiNow.current = v; setHi(v); };
+  useEffect(() => onHighlight?.(hi ?? undefined), [hi]);
   const [sub, setSub] = useState<{ value: string; hasKeys: boolean } | null>(openSubmenu ? { value: openSubmenu, hasKeys: false } : null);
   // The same, for the pointer and the keys: a timer opens and closes a submenu, and the pointer can
   // reach another row before React has drawn that.
@@ -351,21 +404,24 @@ export const MenuList: FC<MenuListProps> = props => {
   const showSub = (next: typeof sub) => { openSubNow.current = next; setSub(next); };
   const typed = useRef({ text: "", at: 0 });
   const hasIcons = items.some((i) => i.icon || i.app);
+  // Its tile, as an app's icon, is a little larger than a sign: the drawing fills less of its box.
+  const drawnSize = m.icon + 2;
+  const drawnOf = useDrawnIcons(drawnSize);
   const isPreview = useInPreview();
   const lk = useAnchorKey(testID);
   const subSurface = useRef<any>(null);
   // The keys stay with the top menu's focused list; while a submenu has them (opened by the
   // keys, or the pointer went into it) they are passed on to it.
-  const childKeys = useRef<((e: KeyDownEvent) => void) | null>(null);
+  const childKeys = useRef<((e: Pick<KeyDownEvent, "key">) => void) | null>(null);
   const [areKeysInSub, setAreKeysInSub] = useState(false);
   // Timers and the pointer's way toward an open submenu: the triangle's apex, the apex before it
   // (to judge the move that brought the pointer onto another row), and the row (or none: a
   // disabled row) waiting to take the highlight while the pointer is on its way.
-  const t = useRef({
+  const timers = useRef({
     open: null as ReturnType<typeof setTimeout> | null, grace: null as ReturnType<typeof setTimeout> | null,
     pending: undefined as string | null | undefined, apex: null as Pt | null, back: null as Pt | null,
   });
-  useEffect(() => () => { if (t.current.open) clearTimeout(t.current.open); if (t.current.grace) clearTimeout(t.current.grace); }, []);
+  useEffect(() => () => { if (timers.current.open) clearTimeout(timers.current.open); if (timers.current.grace) clearTimeout(timers.current.grace); }, []);
 
   // The system's menu, if it shows ours. What it answers goes to the handlers of the last render.
   const isSystem = !isPreview && !openSubmenu && !keysTo && !onSide && native.hasSystemMenus();
@@ -394,31 +450,39 @@ export const MenuList: FC<MenuListProps> = props => {
     setIsLeaving(true);
     onLeaving?.(v);
   };
+  // What the row shows is what a press on it chooses, and what it goes on showing while it blinks.
+  const [isChosenAlternate, setIsChosenAlternate] = useState(false);
+  const alternateOf = (e: MenuItem) => ((chosen === e.value ? isChosenAlternate : isOption) ? e.alternate : undefined);
+  const shownLabel = (e: MenuItem) => alternateOf(e)?.label ?? e.label;
   const pick = (v: string) => {
     if (chosenNow.current) return;
-    if (isPreview || !own.current) return onPick(v);
+    const item = itemOf(v);
+    const alternate = item && alternateOf(item);
+    const value = alternate?.value ?? v;
+    if (isPreview || !own.current) return onPick(value);
     leave(v);
-    setHi(v);
+    light(v);
     setChosen(v);
-    native.afterDrawn(own.current, () => answer.current.onPick(v));
+    setIsChosenAlternate(!!alternate);
+    native.afterDrawn(own.current, () => answer.current.onPick(value));
   };
 
   const turn = (v: string) => { if (!chosenNow.current) onSwitch?.(v); };
 
   const itemOf = (v: string | null) => (v == null ? undefined : items.find((i) => i.value === v));
-  const clearOpen = () => { if (t.current.open) clearTimeout(t.current.open); t.current.open = null; };
-  const clearGrace = () => { if (t.current.grace) clearTimeout(t.current.grace); t.current.grace = null; };
+  const clearOpen = () => { if (timers.current.open) clearTimeout(timers.current.open); timers.current.open = null; };
+  const clearGrace = () => { if (timers.current.grace) clearTimeout(timers.current.grace); timers.current.grace = null; };
   // The row waiting on the way to the submenu takes the highlight once the pointer has stopped
   // for SUBMENU_GRACE_MS (restarted by every move judged inside the triangle).
   const startGrace = () => {
     clearGrace();
-    t.current.grace = setTimeout(() => { t.current.grace = null; const v = t.current.pending; if (v !== undefined) highlight(v); }, SUBMENU_GRACE_MS);
+    timers.current.grace = setTimeout(() => { timers.current.grace = null; const v = timers.current.pending; if (v !== undefined) highlight(v); }, SUBMENU_GRACE_MS);
   };
   const openSub = (v: string, hasKeys: boolean) => {
     clearOpen();
     clearGrace();
     setAreKeysInSub(hasKeys);
-    setHi(v);
+    light(v);
     showSub({ value: v, hasKeys });
   };
   // Highlight an item (the pointer or the keys): another item's submenu closes at once, this
@@ -426,11 +490,11 @@ export const MenuList: FC<MenuListProps> = props => {
   const highlight = (v: string | null) => {
     clearGrace();
     clearOpen();
-    t.current.pending = undefined;
-    setHi(v);
+    timers.current.pending = undefined;
+    light(v);
     if (openSubNow.current && openSubNow.current.value !== v) { showSub(null); setAreKeysInSub(false); }
     const it = itemOf(v);
-    if (v && it?.submenu && !it.isDisabled && openSubNow.current?.value !== v) t.current.open = setTimeout(() => openSub(v, false), SUBMENU_OPEN_MS);
+    if (v && it?.submenu && !it.isDisabled && openSubNow.current?.value !== v) timers.current.open = setTimeout(() => openSub(v, false), SUBMENU_OPEN_MS);
   };
   // A row lights under the pointer only once the pointer has moved over the menu (AppKit): a
   // menu that opens under a resting pointer (a submenu, or one opened from the keyboard) draws
@@ -460,10 +524,10 @@ export const MenuList: FC<MenuListProps> = props => {
     if (openSubNow.current && openSubNow.current.value !== v) {
       // The move that brought the pointer here, if it was long enough to judge (a jump), and
       // otherwise the moves that follow.
-      const r = subRect(), a = t.current.back, p = t.current.apex;
-      if (t.current.pending === undefined && r && a && p && far(a, p) && !towardRect(a, p, r)) { highlight(v); return; }
-      t.current.pending = v;
-      if (!t.current.grace) startGrace();
+      const r = subRect(), a = timers.current.back, p = timers.current.apex;
+      if (timers.current.pending === undefined && r && a && p && far(a, p) && !towardRect(a, p, r)) { highlight(v); return; }
+      timers.current.pending = v;
+      if (!timers.current.grace) startGrace();
       return;
     }
     highlight(v);
@@ -472,54 +536,56 @@ export const MenuList: FC<MenuListProps> = props => {
     if (!isOver) {
       if (openSubNow.current) {
         // The open submenu's item stays highlighted; a row the pointer leaves no longer waits.
-        if (t.current.pending === v) { t.current.pending = undefined; clearGrace(); }
+        if (timers.current.pending === v) { timers.current.pending = undefined; clearGrace(); }
         return;
       }
       clearOpen();
-      setHi((h) => (h === v ? null : h));
+      if (hiNow.current === v) light(null);
       return;
     }
     setAreKeysInSub(false);
     onPointerInside?.();
-    if (openSubNow.current?.value === v) { t.current.pending = undefined; clearGrace(); return; }
+    if (openSubNow.current?.value === v) { timers.current.pending = undefined; clearGrace(); return; }
     enterRow(v);
   };
   const onDisabledHover = (v: string, isOver: boolean) => {
     if (!hasMoved.current || chosenNow.current) return;
     if (isOver) enterRow(null);
-    else if (openSubNow.current && t.current.pending === null) { t.current.pending = undefined; clearGrace(); }
+    else if (openSubNow.current && timers.current.pending === null) { timers.current.pending = undefined; clearGrace(); }
   };
   // Every move over the menu: the safe triangle toward an open submenu (see the top of the file).
   const subRect = () => (openSubNow.current && subSurface.current ? native.rect(subSurface.current) : null);
   const onPointer = ({ x, y }: { x: number; y: number }) => {
     const p: Pt = [x, y];
     const r = subRect();
-    if (!r || !t.current.apex || t.current.pending === undefined) {
+    if (!r || !timers.current.apex || timers.current.pending === undefined) {
       // No submenu, or the pointer has not yet gone over another row: the apex follows it.
-      t.current.back = t.current.apex;
-      t.current.apex = p;
+      timers.current.back = timers.current.apex;
+      timers.current.apex = p;
       return;
     }
     if (x >= r[0] && x <= r[0] + r[2] && y >= r[1] && y <= r[1] + r[3]) return; // in the submenu
-    const a = t.current.apex;
+    const a = timers.current.apex;
     if (!far(a, p)) return;
     if (towardRect(a, p, r)) {
-      t.current.apex = p;
+      timers.current.apex = p;
       startGrace();
     } else {
-      highlight(t.current.pending);
+      highlight(timers.current.pending);
     }
   };
 
   const move = (by: number) => {
     if (!enabled.length) return;
+    const hi = hiNow.current;
     const at = enabled.findIndex((i) => i.value === hi);
     const next = at < 0 ? (by > 0 ? 0 : enabled.length - 1) : Math.min(enabled.length - 1, Math.max(0, at + by));
     highlight(enabled[next].value);
   };
-  const onKey = (e: KeyDownEvent) => {
+  const onKey = (e: Pick<KeyDownEvent, "key">) => {
     if (chosenNow.current) return;
     if (openSubNow.current && areKeysInSub && childKeys.current) return childKeys.current(e);
+    const hi = hiNow.current;
     const it = itemOf(hi);
     switch (e.key) {
       case "ArrowDown": return move(1);
@@ -528,17 +594,20 @@ export const MenuList: FC<MenuListProps> = props => {
       case "End": return enabled.length && highlight(enabled[enabled.length - 1].value);
       // The end and start directions: right and left while text runs left to right (Q86).
       case "ArrowRight":
+        if (it && isSlider(it)) return setLevel(it, it.level! + LEVEL_STEP);
         if (hi && it?.submenu && !it.isDisabled) openSub(hi, true);
         else onSide?.(1);
         return;
       case "ArrowLeft":
+        if (it && isSlider(it)) return setLevel(it, it.level! - LEVEL_STEP);
         return onBack ? onBack() : onSide?.(-1);
       case "Enter":
       case " ":
         if (hi && it?.submenu && !it.isDisabled) return openSub(hi, true);
         if (hi && isSwitch(it) && !it?.isDisabled) return turn(hi);
+        if (isSlider(it)) return;
         // On macOS no key is held while the choice waits, and none may be lost to a picture: no blink.
-        if (hi && enabled.some((i) => i.value === hi)) process.platform === "darwin" ? onPick(hi) : pick(hi);
+        if (hi && enabled.some((i) => i.value === hi)) process.platform === "darwin" ? onPick(alternateOf(it!)?.value ?? hi) : pick(hi);
         else close();
         return;
       case "Escape":
@@ -552,7 +621,7 @@ export const MenuList: FC<MenuListProps> = props => {
     ty.at = now;
     const at = enabled.findIndex((i) => i.value === hi);
     const order = [...enabled.slice(at + (ty.text.length === 1 ? 1 : 0)), ...enabled.slice(0, at + (ty.text.length === 1 ? 1 : 0))];
-    const found = order.find((i) => String(i.label).toLowerCase().startsWith(ty.text));
+    const found = order.find((i) => String(shownLabel(i)).toLowerCase().startsWith(ty.text));
     if (found) highlight(found.value);
   };
 
@@ -564,7 +633,7 @@ export const MenuList: FC<MenuListProps> = props => {
   const under = useRef<string | null>(null);
   const childDrive = useRef<MenuDrive | null>(null);
   const rowAt = (p: Pt) => (isInside(own.current ? native.rect(own.current) : null, p) ? items.find((e) => isInside(rows.current[e.value] ? native.rect(rows.current[e.value]) : null, p)) : undefined);
-  const hoverAny = (e: MenuItem, isOver: boolean) => (e.isDisabled || isSwitch(e) ? onDisabledHover(e.value, isOver) : onRowHover(e.value, isOver));
+  const hoverAny = (e: MenuItem, isOver: boolean) => (e.isDisabled || isControl(e) ? onDisabledHover(e.value, isOver) : onRowHover(e.value, isOver));
   const mine = useRef<MenuDrive | null>(null);
   if (drive) {
     drive.current = mine.current = {
@@ -586,6 +655,7 @@ export const MenuList: FC<MenuListProps> = props => {
         if (!isInside(own.current ? native.rect(own.current) : null, p)) return "none";
         const e = rowAt(p);
         if (e && !e.isDisabled && isSwitch(e)) { turn(e.value); return "inside"; }
+        if (isSlider(e)) return "inside";
         if (e && !e.isDisabled && !e.submenu) { pick(e.value); return "chose"; }
         return "inside";
       },
@@ -604,8 +674,10 @@ export const MenuList: FC<MenuListProps> = props => {
       overlay={isPreview ? { ...overlay, modal: false } : overlay}
       onDismiss={overlay.modal ? close : undefined}
       onPointerMove={onMove}
+      onAltKey={keysTo ? undefined : setIsAltDown}
       role={role}
       aria-label={label}
+      aria-description={description}
       testID={testID}
       focusable={!keysTo}
       aria-activedescendant={hi !== null && !itemOf(hi)?.isDisabled ? `${lk}-${hi}` : undefined}
@@ -624,13 +696,18 @@ export const MenuList: FC<MenuListProps> = props => {
             if ("group" in e) return <GroupLabel key={`g${k}`} role="none" style={{ ...text, pl: labelInset, pr: labelInset, pt: groupPad + 1, pb: groupPad - 1 }}>{e.group}</GroupLabel>;
             const isOn = role === "listbox" ? e.value === selected : !!e.isChecked;
             const isCheckable = role === "listbox" || e.isChecked !== undefined;
+            const alternate = alternateOf(e);
+            const isDestructive = alternate ? alternate.isDestructive : e.isDestructive;
+            const percent = Math.round((e.level ?? 0) * 100);
             return (
               <Row
                 key={e.value}
-                $tone={e.isWarning ? "warning" : e.isDestructive ? "danger" : "normal"}
-                role={isSwitch(e) ? "switch" : role === "menu" ? "menuitem" : "option"}
-                aria-label={e.label}
-                aria-description={e.detail ?? headings.get(e.value)}
+                $tone={e.isWarning ? "warning" : isDestructive ? "danger" : "normal"}
+                role={isSlider(e) ? "slider" : isSwitch(e) ? "switch" : role === "menu" ? "menuitem" : "option"}
+                range={isSlider(e) ? { v: e.level!, min: 0, max: 1, step: LEVEL_STEP, text: t.string`${percent}%` } : undefined}
+                onAdjust={isSlider(e) ? (a: AdjustEvent) => setLevel(e, a.limit ? (a.limit === "min" ? 0 : 1) : a.value ?? e.level! + (a.step ?? 0) * LEVEL_STEP) : undefined}
+                aria-label={shownLabel(e)}
+                aria-description={e.description ?? e.detail ?? headings.get(e.value)}
                 aria-selected={role === "listbox" ? isOn : undefined}
                 aria-checked={e.isSwitchedOn ?? (role === "menu" && e.isChecked !== undefined ? isOn : undefined)}
                 aria-haspopup={e.submenu ? "menu" : undefined}
@@ -640,16 +717,27 @@ export const MenuList: FC<MenuListProps> = props => {
                 disabled={e.isDisabled}
                 focusable={false}
                 onHoverChange={(isOver: boolean) => hoverAny(e, isOver)}
-                onPress={e.isDisabled ? undefined : () => (isSwitch(e) ? turn(e.value) : e.submenu ? openSub(e.value, false) : pick(e.value))}
+                onPress={e.isDisabled || isSlider(e) ? undefined : () => (isSwitch(e) ? turn(e.value) : e.submenu ? openSub(e.value, false) : pick(e.value))}
                 testID={`${lk}-${e.value}`}
                 ref={(n: any) => { rows.current[e.value] = n; }}
                 measure
                 style={{ ...text, h: m.height, pl: m.pad, pr: m.pad, radius: m.radius }}
               >
                 {chosen === e.value ? <Blink role="none" testID={`${lk}-${e.value}-blink`} style={{ radius: m.radius }} /> : undefined}
-                {hasIcons && !isSwitch(e) && !notes.has(e.value) ? <Slot $at="lead" style={slotStyle}>{e.app ? <AppIcon icon={e.app.file} size={m.icon + 4} /> : e.icon ? <Icon icon={e.icon} /> : undefined}</Slot> : undefined}
-                <Label $heading={isSwitch(e)} style={labelStyle(m)} testID={`${lk}-${e.value}-label`}>{e.label}</Label>
-                <Spacer />
+                {hasIcons && !isSwitch(e) && !notes.has(e.value) ? <Slot $at="lead" style={slotStyle}>{e.app ? <AppIcon icon={e.app.file} size={m.icon + 4} /> : !e.icon ? undefined : isDrawnIcon(e.icon) ? <DrawnIconPicture picture={drawnOf(e.icon, false)} size={drawnSize} windows="all" testID={`${lk}-${e.value}-drawing`} /> : <Icon icon={e.icon} />}</Slot> : undefined}
+                {isSlider(e) ? (
+                  <SliderSlot role="none">
+                    <Slider label={e.label} value={e.level} isDrawnInRow isDisabled={e.isDisabled} testID={`${lk}-${e.value}-slider`} onChange={(level) => setLevel(e, level)} />
+                  </SliderSlot>
+                ) : (
+                  <>
+                    <Labels role="none">
+                      <Label $heading={isSwitch(e)} style={labelStyle(m)} testID={`${lk}-${e.value}-label`}>{shownLabel(e)}</Label>
+                      {e.alternate ? <UnseenLabel role="none"><Label style={labelStyle(m)}>{alternate ? e.label : e.alternate.label}</Label></UnseenLabel> : undefined}
+                    </Labels>
+                    <Spacer />
+                  </>
+                )}
                 {e.detail ? <Detail style={labelStyle(m)}>{e.detail}</Detail> : undefined}
                 {e.shortcut && !isCheckable ? <Shortcut>{formatShortcut(e.shortcut)}</Shortcut> : undefined}
                 {/* A row that opens a submenu and is checked has both, the check first. */}
@@ -677,12 +765,13 @@ export const MenuList: FC<MenuListProps> = props => {
           onClose={onClose}
           onBack={() => { setAreKeysInSub(false); showSub(null); }}
           onLeaving={leave}
-          onPointerInside={() => { clearGrace(); clearOpen(); t.current.pending = undefined; setAreKeysInSub(true); setHi(sub.value); }}
+          onPointerInside={() => { clearGrace(); clearOpen(); timers.current.pending = undefined; setAreKeysInSub(true); light(sub.value); }}
           surfaceRef={subSurface}
           drive={childDrive}
           size={size}
           // Right on an item with no submenu goes on to the next menu of a menu bar.
           onSide={onSide ? (d) => { if (d > 0) onSide(d); } : undefined}
+          isOptionHeld={isOption}
           testID={`${lk}-${sub.value}-menu`}
         />
       ) : undefined}

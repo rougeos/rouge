@@ -1,11 +1,11 @@
 ---
 id: T878
 title: Session: one call to sign out, restart and shut down
-status: in-progress
-owner: coordinator
+status: done
+owner: t878-question
 area: os
 created: 2026-12-23
-updated: 2026-12-28T13:01Z
+updated: 2026-12-29T23:34Z
 ---
 
 ## Goal
@@ -49,7 +49,7 @@ A firmware update being written always holds a restart, whatever you choose here
 
 - [x] One page of design: where it lives, who may call, the answers, what happens with a second person signed in; read by Kit before any code
 - [x] The owner has said what a restart does while another person is signed in
-- [ ] Built, read by both outside harnesses, and tested on the image: each of the three, with a line of the person's, a line of another account's and one of the system's
+- [x] Built, read by both outside harnesses, and tested on the image: each of the three, with a line of the person's, a line of another account's and one of the system's
 
 ## Log
 
@@ -258,3 +258,53 @@ A firmware update being written always holds a restart, whatever you choose here
   - It is built after the change between two people (T1940) is on main.
 - 2026-12-28T12:59Z Kit's half has its task: T2380, the question that wants an administrator's password. It is built after T2315 is on main.
 - 2026-12-28T13:01Z The desktop's half is T2380.
+- 2026-12-28T22:33Z The desktop has begun to plan its half of the administrator's question (T2380), against the agreed lines and a stand-in.
+  - Our half begins when the change between two people is on main.
+- 2026-12-29T00:07Z The change between two people is on main since the twenty-second joint branch (463cddb27f), so our half of the administrator's question begins: first the account service's part, then the leave service's.
+  - The base's part of Restart and Shut Down on the sign-in screen (T2455) goes with it: the words for the desktop first.
+- 2026-12-29T00:13Z The account service's part of the administrator's question is begun on base/admin-question: the question's states, limits and counts, its socket, and the app data switch as the first that asks.
+- 2026-12-29T00:31Z The words for Restart and Shut Down at the sign-in screen (T2455) are written, for the coordinator to pass on. The account service's part compiles, and its first tests against a stand-in for the compositor run.
+- 2026-12-29T00:42Z The account service's part of the question works against a stand-in for the desktop: 23 tests of its own, the service's other 445 still pass. Each rule is being taken out once to see its test fail. Then it is read.
+- 2026-12-29T01:04Z Restart and Shut Down at the sign-in screen, the leave service's part (T2455): written with its examples file and an addition to the image test LV2, for the coordinator to read. The question itself passes its unit tests; each of its rules is being taken out once to see its test turn red.
+- 2026-12-29T01:25Z The account service's half of the question for an administrator's password is read by the coordinator: approved, with one change.
+  - A password that is typed just before the two minutes are over is to count, also when its check takes longer. After that change it goes to both outside readers. Everything is local until they have answered.
+- 2026-12-29T01:27Z Sign-in screen's Restart and Shut Down: review points repaired, and a new image check O37 that the account service's stop waits for a sign-in that is opening its folder. Not run on an image yet.
+- 2026-12-29T01:44Z Our half of the question for an administrator's password is finished in its first form, and read by the coordinator. The whole suite of the account service is green: 474 tests.
+  - New since the last entry: a password typed in time counts, however long its check takes.
+  - Both outside readers have it now. Beside that, it is being tried with the desktop's real code for the question.
+- 2026-12-29T01:46Z The question for an administrator: the account service's own code and the desktop's compositor have run together, without an image. All 15 steps pass: yes, wrong password, no, lock, somebody else in front, the longest list of names. Still to come: the same on an image.
+- 2026-12-29T01:47Z Both halves of the question ran together for the first time: the account service's own code and the desktop's real code, without an image. All 15 steps passed.
+  - Among them: a wrong password and then the right one, Escape, a lock with half a password typed, somebody else in front, and the longest question.
+  - The accounts were made up, so nothing is said yet of a real folder or of the system's own units. That needs an image.
+- 2026-12-29T01:56Z Both outside readers have read our half of the question. At its core they find it right: no yes reaches another asker or counts twice, and nobody guesses faster here than at the lock.
+  - To repair: a yes that crosses a computer going to sleep in that very moment, and the order of two messages when somebody else comes forward while a question stands.
+  - One worry was tried on a real login service and does not hold: a lock is noticed.
+  - Smaller points and four tests that judged too little are repaired with it.
+- 2026-12-29T02:37Z The desktop's question: review points repaired, one commit on base/admin-question (local). Whole suite green: account service 481 passed (91 root tests not run here), the shared crate 59 and 2, leave service 37, check-sources 37 of 37 run. Next: the desktop's trial again on this head.
+- 2026-12-29T02:38Z The question's two halves together, without an image: the service of the new head against a copy of the desktop's compositor, all 15 steps pass. The limits of 2 and 10 minutes are not waited out there; the unit tests move the clock.
+- 2026-12-29T03:23Z Second stage, the third piece is being written: the leave service has an administrator asked at Prepare.
+  - The question's own side has its review points repaired and is merged with the sign-in screen's step (local, 0e5f83abac).
+  - The interface of the leave service is written down as com.rougeos.Leave.varlink; its tests are green, and each new rule is being taken out once.
+- 2026-12-29T04:22Z The red side of O37 did not come out red: part O passed whole on the image with the planted fault (52438909049). The agent looks for the reason before the branch goes further.
+- 2026-12-29T04:28Z Second stage, third piece (the leave service asks at Prepare): written, not finished, one local commit marked so on base/admin-question.
+  - Left: ten of 26 rules to be taken out once, the whole suites, four tests, a run on an image and a reading.
+  - This agent ends here; the work goes on with a new one, with a hand-off page.
+- 2026-12-29T04:43Z Third piece taken over by a new agent: the leave suite whole, the rules taken out that are left, four tests.
+- 2026-12-29T04:44Z assigned: t878-question
+- 2026-12-29T05:43Z Third piece: suites green (leave 56, accounts 483, shared crate 61), every new rule seen to turn its test red, the sign-in screen's last test change merged. Local; next: the coordinator's reading, an image run, both outside readings.
+- 2026-12-29T05:44Z The third piece, an administrator is asked at Restart and Shut Down, is read whole by the coordinator, with its tests: no change wanted.
+  - A yes counts for one call, for the people it named, on the connection it was asked for, and ends at a lock, a sleep or a change of who is in front.
+  - Every rule was taken out once and turned a test red. The readings that a service like this needs come next, then an image.
+- 2026-12-29T05:58Z The third piece: review points are being repaired. Then it goes into an image.
+- 2026-12-29T06:15Z Leave service: review points repaired and tested, committed on the work branch, not pushed. Leave, peer and accounts tests pass.
+- 2026-12-29T06:16Z Review points repaired, each with a test that fails without the repair, and read by the coordinator.
+  - Next it is joined with the twenty-fifth image and tried there.
+- 2026-12-29T06:43Z base/joint-25 merged into base/admin-question (a37761fda8, local, not pushed): accounts, leave and peer suites and check-sources pass.
+- 2026-12-29T08:23Z In the twenty-fifth image, which gets its full run once the twenty-fourth is on main.
+- 2026-12-29T10:03Z In the twenty-fifth image, whose full run (52484854570) is building its images; no agent is at work on it until that run is read.
+- 2026-12-29T11:15Z In image 25. Its first full run was right but for one row of a test, which was older than the rule it checks; the test is corrected and runs again now.
+- 2026-12-29T12:15Z AC12 was not run here: the tool for the Mac's virtual machine has no accounts test.
+- 2026-12-29T12:50Z checked: Built, read by both outside harnesses, and tested on the image: each of the three, with a line of the person's, a line of another account's and one of the system's
+- 2026-12-29T12:50Z Image 25 is on main. An administrator is asked at a restart or a shut-down while others are signed in, and the row that was corrected is green on the image.
+- 2026-12-29T12:50Z done
+- 2026-12-29T23:34Z Correction: on today's images the administrator is NOT asked yet. The service and the desktop have their halves, and the test on the image turns the switch on for itself. The images have the switch off until a change between two people also ends rightly at a sleep and at a sign-out (T1940), which is being built now.
