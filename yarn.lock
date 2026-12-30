@@ -817,6 +817,20 @@ __metadata:
   languageName: unknown
   linkType: soft
 
+"@rouge-apps/cosmos@workspace:apps/cosmos":
+  version: 0.0.0-use.local
+  resolution: "@rouge-apps/cosmos@workspace:apps/cosmos"
+  dependencies:
+    "@rouge-kit/cli": "workspace:*"
+    "@rouge-kit/components": "workspace:*"
+    "@rouge-kit/icons": "workspace:*"
+    "@rouge-kit/intl": "workspace:*"
+    "@rouge-kit/react": "workspace:*"
+    "@rouge-kit/style": "workspace:*"
+    "@rouge-kit/web": "workspace:*"
+  languageName: unknown
+  linkType: soft
+
 "@rouge-apps/files@workspace:apps/files":
   version: 0.0.0-use.local
   resolution: "@rouge-apps/files@workspace:apps/files"
