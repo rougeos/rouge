@@ -198,6 +198,12 @@ def crash(user):
     note("the page's processes, before and after", f"{renderers} -> {page_processes()}")
     checks["the page's process crashed"] = bool(renderers) and not set(renderers) & set(page_processes())
     checks["and the app stays, with its window"] = before is not None and inside() is not None and shown(u)
+    # In the record whether DL7 passes or not, for both of its halves: a page
+    # that went by itself in `draws` is said here too (T2435).
+    said = sh("journalctl -b -o short-monotonic --no-pager | grep -E 'kit: |kit-web|libcef|segfault|trap |"
+              "dumped core|Out of memory|oom-kill' | cut -c1-200 | tail -25")[1]
+    note("what the system's log says of the engine's processes", said or "nothing")
+    checks["the journal says how the page's process ended"] = "kit: a web page's process ended: " in said
 
 
 def program(root):
