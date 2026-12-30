@@ -239,7 +239,8 @@ impl View {
     /// What the bars show of content at `scale` whose corner is at `at`: how far it is scrolled, and
     /// how far it can be. Nothing along a side where all of it is in view.
     pub fn scroll(&self, scale: f32, at: [f32; 2]) -> ([f32; 2], [f32; 2]) {
-        let max = [0, 1].map(|axis| (self.length(axis, scale) - self.port[axis]).max(0.0));
+        // As `fits` has it: a rounding's overhang is nothing to scroll.
+        let max = [0, 1].map(|axis| if self.fits(axis, scale) { 0.0 } else { self.length(axis, scale) - self.port[axis] });
         ([0, 1].map(|axis| if max[axis] > 0.0 { self.is.inset - at[axis] } else { 0.0 }), max)
     }
 
@@ -916,6 +917,10 @@ mod tests {
         assert_eq!(v.scroll(1.5, [-648.0, -360.0]), ([648.0, 360.0], [648.0, 360.0]));
         near(&v.scroll(0.8, [-43.2, 9.0]).1, &[43.2, 0.0]);
         assert_eq!(v.scroll(0.75, [0.0, 22.0]), ([0.0; 2], [0.0; 2]));
+        // Wider than the view by a rounding only, as `port / size * size` can come out: no bar.
+        let over = 648.0001 / 864.0;
+        assert!(864.0 * over > 648.0);
+        assert_eq!(v.scroll(over, [0.0, 22.0]), ([0.0; 2], [0.0; 2]));
     }
 
     #[test]
