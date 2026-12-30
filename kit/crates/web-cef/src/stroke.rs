@@ -65,7 +65,7 @@ pub fn watch(page: u32, host: BrowserHost) {
         return;
     }
     let observer = host.add_dev_tools_message_observer(Some(&mut Observer::new(page)));
-    WATCHED.with_borrow_mut(|w| w.insert(page, Watched { host, _observer: observer, sent: 0, asked: None }));
+    WATCHED.with_borrow_mut(|w| w.insert(page, Watched { host, _observer: observer, sent: 0, asked: None, console: HashMap::new() }));
     prepare(page, None);
 }
 
@@ -116,6 +116,10 @@ fn send(page: u32, session: Option<&str>, method: &str, params: Value) -> i32 {
 }
 
 fn heard(page: u32, message: &[u8]) {
+    let console = [&br#"{"method":"Runtime.consoleAPICalled""#[..], br#"{"method":"Runtime.exceptionThrown""#];
+    if console.iter().any(|start| message.starts_with(start)) {
+        return counted(page, session_of(message));
+    }
     // What the engine says of the page's console and faults comes here too, and as much of it as the page
     // likes: none of that is read.
     let is_ours = [&br#"{"id":"#[..], br#"{"method":"Runtime.bindingCalled""#, br#"{"method":"Target.attachedToTarget""#];
@@ -152,6 +156,26 @@ fn heard(page: u32, message: &[u8]) {
                 answered(page, id as i32, &message["result"]);
             }
         }
+    }
+}
+
+/// The session that a message of the browser's is of, which it writes last; none for the page's own.
+fn session_of(message: &[u8]) -> Option<&str> {
+    let rest = message.strip_suffix(br#""}"#)?;
+    let (before, id) = rest.split_at_checked(rest.len().checked_sub(32)?)?;
+    before.ends_with(br#","sessionId":""#).then(|| std::str::from_utf8(id).ok())?
+}
+
+/// The console's words are not read. A frame's process keeps each value that they were said with until then.
+fn counted(page: u32, session: Option<&str>) {
+    let is_due = WATCHED.with_borrow_mut(|w| {
+        let Some(watched) = w.get_mut(&page) else { return false };
+        let count = watched.console.entry(session.map(String::from)).or_default();
+        *count = (*count + 1) % KEPT;
+        *count == 0
+    });
+    if is_due {
+        send(page, session, "Runtime.discardConsoleEntries", json!({}));
     }
 }
 
