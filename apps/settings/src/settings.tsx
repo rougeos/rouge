@@ -8,10 +8,11 @@ import {
 import { t, Tr } from "@rouge-kit/intl";
 import { Window } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import type { Accounts, AccountsService, AnswersService, keyboard, Network, ServiceAddress } from "@rouge-kit/system";
+import type { Accounts, AccountsService, AnswersService, appReopening, keyboard, Network, ServiceAddress } from "@rouge-kit/system";
 import type { Bluetooth } from "@rouge-kit/system/bluetooth";
 import { AreaTile } from "./areaTile.tsx";
 import { BluetoothPage } from "./bluetoothPage.tsx";
+import { GeneralPage } from "./generalPage.tsx";
 import { KeyboardPage } from "./keyboardPage.tsx";
 import { PasswordPage } from "./passwordPage.tsx";
 import { PermissionsPage } from "./permissionsPage.tsx";
@@ -54,6 +55,7 @@ export interface SettingsProps {
   readonly network: Network;
   readonly bluetooth: Bluetooth;
   readonly keyboardSettings: typeof keyboard.settings;
+  readonly reopeningSettings: typeof appReopening.settings;
 }
 
 //
@@ -159,7 +161,7 @@ const Page = tiwi(Column)`
 //
 
 export const Settings: FC<SettingsProps> = props => {
-  const { saved, output, sleep, accounts, accountsService, answersService, network, bluetooth, keyboardSettings } = props;
+  const { saved, output, sleep, accounts, accountsService, answersService, network, bluetooth, keyboardSettings, reopeningSettings } = props;
   const [query, setQuery] = useState("");
   const clearSearch = useCallback(() => setQuery(""), []);
   const { size, area, open, keep } = useSettingsWindow(saved, clearSearch);
@@ -170,6 +172,7 @@ export const Settings: FC<SettingsProps> = props => {
   const change = useChangePassword(accounts, accountsService, area === "password");
   const hasNoBattery = battery.status === "noBattery";
   const areas = {
+    general: { name: t`General`, terms: [t`Apps`, t`Open Apps Again When You Sign In`] },
     battery: { name: hasNoBattery ? t`Power` : t`Battery`, terms: [t`Power`, t`Battery`, t`Sleep`, t`Health`, t`Charge`] },
     sound: { name: t`Sound`, terms: [t`Output`, t`Volume`, t`Mute`] },
     wifi: { name: t`Wi-Fi`, terms: [t`WiFi`, t`Wireless`, t`Network`, t`Internet`] },
@@ -215,6 +218,7 @@ export const Settings: FC<SettingsProps> = props => {
                 </Header>
                 <PageScroll key={area} role="none" testID="settings-scroll">
                   <Page role="group" aria-label={title}>
+                    {area === "general" && <GeneralPage reopeningSettings={reopeningSettings} />}
                     {area === "battery" && <PowerPage battery={battery} times={times} />}
                     {area === "sound" && <SoundPage output={output} />}
                     {area === "wifi" && <WifiPage network={network} />}

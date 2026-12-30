@@ -24,6 +24,8 @@ to show. **Not Set** means the question has no saved answer yet. Choose
 **Allow** or **Don’t Allow** there. Change a saved answer with the switch.
 The change applies the next time the app starts.
 
+**General** has **Open Apps Again When You Sign In**, on unless turned off.
+
 If Settings can’t confirm a change, use **Check Again** to read the
 current answer. This never repeats the write.
 

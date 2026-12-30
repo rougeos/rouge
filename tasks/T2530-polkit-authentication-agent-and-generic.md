@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-30T02:10Z
+updated: 2026-12-30T04:16Z
 priority: high
 ---
 
@@ -133,3 +133,4 @@ Lean: 1
 - 2026-12-30T02:10Z Coordinator: seen in pictures on image 30's own desktop. The question "Restart the Computer?" is shown with the administrator's name and a password field; the right password goes through, Escape and locking the screen end it with a no, and an app's own question gets a plain no.
   - Test G49 passes there with nothing red. It lands with image 31, switched on in the test image alone.
   - Not tried yet: a wrong password on the real desktop, the Cancel button, arm64.
+- 2026-12-30T04:16Z The pace of an app's questions is already limited (5 s after one that is taken back); a test now holds it (base/is-it-you-pace). No program change.

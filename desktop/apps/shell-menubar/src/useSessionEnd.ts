@@ -4,8 +4,8 @@
 // text, and in no log.
 import { useSyncExternalStore } from "react";
 import { controller } from "@rouge-kit/react";
-import { apps as installedApps, current, LEAVE_COVER_MS, loginSession, prepareLeave, useSystemValue, watch, type AppIconFile } from "@rouge-kit/system";
-import { orderEnd, sayLeaves, watchEndRefused, watchEnding, watchLeave, watchLocked } from "@rouge-kit/shell-feed";
+import { appReopening, apps as installedApps, current, LEAVE_COVER_MS, loginSession, prepareLeave, useSystemValue, watch, type AppIconFile, type ReopenSettings, type SystemValue } from "@rouge-kit/system";
+import { orderEnd, sayLeaves, sayReopenAfterEnd, watchEndRefused, watchEnding, watchLeave, watchLocked } from "@rouge-kit/shell-feed";
 import { createSessionEnd, type SessionEnd, type SessionEndStore } from "./sessionEnd.ts";
 import { sleepComputer } from "./sleepComputer.ts";
 
@@ -47,11 +47,23 @@ export interface SessionEndController {
   readonly waiting: SessionWaiting | undefined;
   /** The end that has begun: the screen is covered. */
   readonly begun: SessionEnd | undefined;
+  /** The box "Open Them Again When You Sign In" of the question; undefined where it has none: the
+   *  question is no question about unfinished work, or the person's setting is off (T1806). */
+  readonly reopening: { readonly isTicked: boolean; readonly onChange: (isTicked: boolean) => void } | undefined;
   /** The question's default button: wait, or try again. */
   readonly confirm: () => void;
   readonly cancel: () => void;
   /** Ends now, whatever is unfinished. */
   readonly endAnyway: () => void;
+}
+
+//
+// Functions.
+//
+
+/** The setting as last read: on, where nothing is set and where it is not known. */
+function isReopeningOn(setting: SystemValue<ReopenSettings>): boolean {
+  return setting.kind !== "value" || setting.value.isReopeningApps !== false;
 }
 
 //
@@ -81,6 +93,8 @@ export function sessionEnd(): SessionEndStore {
     watchLeave,
     sayLeaves,
     sleep: sleepComputer,
+    isReopeningOn: () => isReopeningOn(current(appReopening.settings)),
+    sayReopens: sayReopenAfterEnd,
     coverMs: LEAVE_COVER_MS,
   });
   return store;
@@ -91,8 +105,9 @@ export function sessionEnd(): SessionEndStore {
 //
 
 export const useSessionEnd = controller(function useSessionEnd(): SessionEndController {
-  const { subscribe, state, confirm, cancel, endAnyway } = sessionEnd();
-  const { question, waiting, begun } = useSyncExternalStore(subscribe, state);
+  const { subscribe, state, confirm, cancel, endAnyway, setReopening } = sessionEnd();
+  const { question, waiting, begun, isUnticked } = useSyncExternalStore(subscribe, state);
+  const reopenSetting = useSystemValue(appReopening.settings);
   const installed = useSystemValue(installedApps.names);
   const nameOf = (app: string) => (installed.kind === "value" ? installed.value.names.get(app) : undefined) ?? app;
 
@@ -117,6 +132,7 @@ export const useSessionEnd = controller(function useSessionEnd(): SessionEndCont
     question: shown,
     waiting: waiting && { end: waiting.end, appName: waiting.app === undefined ? "" : nameOf(waiting.app) },
     begun,
+    reopening: question?.kind === "unfinished" && isReopeningOn(reopenSetting) ? { isTicked: !isUnticked, onChange: setReopening } : undefined,
     confirm,
     cancel,
     endAnyway,

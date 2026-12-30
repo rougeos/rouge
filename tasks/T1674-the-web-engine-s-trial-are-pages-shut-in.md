@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-30T02:12Z
+updated: 2026-12-30T04:29Z
 parent: T1662
 ---
 
@@ -44,3 +44,6 @@ It comes before all other work on the engine, because its answer decides which w
 - 2026-12-26T14:06Z Answer to the desktop's coordinator: the plan stands on x86_64 and nothing is missing from the system for it. The comparison of memory with a build outside a sandbox is dropped, agreed with the desktop: nothing of ours runs a program outside a sandbox for a number.
 - 2026-12-29T19:55Z No run has a 16 KiB aarch64 image among its artifacts, so nothing was run. It needs a base run by hand with variant pages16k.
 - 2026-12-30T02:12Z The image with 16 KiB pages is being built by hand from image 30's branch (run 52660840838). The six steps follow on it in a virtual machine.
+- 2026-12-30T03:45Z 16 KiB round: making a virtual machine on the Mac of the run's image-pages16k-aarch64.
+- 2026-12-30T04:05Z Image downloaded. The disk's making waits for the shared build slot.
+- 2026-12-30T04:29Z Still waiting for the shared build slot to make the disk (over an hour).

@@ -3,116 +3,145 @@
 //
 // Usage:
 //   node scripts/sync-shots.mjs --from ../build/website-shots/en --locale en [--format webp|png]
-import { execFileSync } from 'node:child_process'
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { readImageDimensions } from './image-dimensions.mjs'
+import {execFileSync} from "node:child_process";
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import {dirname, join, resolve} from "node:path";
+import {fileURLToPath} from "node:url";
+import {readImageDimensions} from "./image-dimensions.mjs";
 
-const scriptDir = dirname(fileURLToPath(import.meta.url))
-const webDir = resolve(scriptDir, '..')
-const repoRoot = resolve(webDir, '..')
-const publicShotsDir = join(webDir, 'public', 'shots')
-const manifestPath = join(webDir, 'src', 'shots', 'manifest.ts')
+const scriptDir = dirname(fileURLToPath(import.meta.url));
+const webDir = resolve(scriptDir, "..");
+const repoRoot = resolve(webDir, "..");
+const publicShotsDir = join(webDir, "public", "shots");
+const manifestPath = join(webDir, "src", "shots", "manifest.ts");
 
-const MANIFEST_START = '/* @shots-manifest-start */'
-const MANIFEST_END = '/* @shots-manifest-end */'
+const MANIFEST_START = "/* @shots-manifest-start */";
+const MANIFEST_END = "/* @shots-manifest-end */";
 
 function parseArgs(argv) {
-  let fromDir = ''
-  let locale = 'en'
-  let format = 'auto'
+  let fromDir = "";
+  let locale = "en";
+  let format = "auto";
   for (let i = 0; i < argv.length; i++) {
-    const arg = argv[i]
-    if (arg === '--from') {
-      fromDir = argv[++i] ?? ''
-    } else if (arg === '--locale') {
-      locale = argv[++i] ?? ''
-    } else if (arg === '--format') {
-      format = argv[++i] ?? 'auto'
+    const arg = argv[i];
+    if (arg === "--from") {
+      fromDir = argv[++i] ?? "";
+    } else if (arg === "--locale") {
+      locale = argv[++i] ?? "";
+    } else if (arg === "--format") {
+      format = argv[++i] ?? "auto";
     } else {
-      throw new Error(`sync-shots: unknown argument: ${arg}`)
+      throw new Error(`sync-shots: unknown argument: ${arg}`);
     }
   }
   if (!fromDir) {
-    fromDir = join(repoRoot, 'build', 'website-shots', locale)
+    fromDir = join(repoRoot, "build", "website-shots", locale);
   }
   if (!/^[a-z]{2,3}(?:-[A-Za-z0-9]+)*$/.test(locale)) {
-    throw new Error(`sync-shots: invalid locale: ${locale}`)
+    throw new Error(`sync-shots: invalid locale: ${locale}`);
   }
-  if (!['auto', 'webp', 'png'].includes(format)) {
-    throw new Error(`sync-shots: invalid format (expected auto, webp, or png): ${format}`)
+  if (!["auto", "webp", "png"].includes(format)) {
+    throw new Error(
+      `sync-shots: invalid format (expected auto, webp, or png): ${format}`
+    );
   }
-  return { fromDir: resolve(fromDir), locale, format }
+  return {fromDir: resolve(fromDir), locale, format};
 }
 
 function findCwebp() {
-  for (const candidate of ['cwebp', '/opt/homebrew/bin/cwebp', '/usr/local/bin/cwebp']) {
+  for (const candidate of [
+    "cwebp",
+    "/opt/homebrew/bin/cwebp",
+    "/usr/local/bin/cwebp",
+  ]) {
     try {
-      execFileSync(candidate, ['-version'], { stdio: 'ignore' })
-      return candidate
+      execFileSync(candidate, ["-version"], {stdio: "ignore"});
+      return candidate;
     } catch {
       // Try next candidate.
     }
   }
-  return undefined
+  return undefined;
 }
 
 function slug(value) {
-  return String(value).replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g, '').toLowerCase()
+  return String(value)
+    .replace(/[^a-zA-Z0-9]+/g, "-")
+    .replace(/^-|-$/g, "")
+    .toLowerCase();
 }
 
 function readExistingManifest() {
   if (!existsSync(manifestPath)) {
-    return {}
+    return {};
   }
-  const source = readFileSync(manifestPath, 'utf8')
-  const start = source.indexOf(MANIFEST_START)
-  const end = source.indexOf(MANIFEST_END)
+  const source = readFileSync(manifestPath, "utf8");
+  const start = source.indexOf(MANIFEST_START);
+  const end = source.indexOf(MANIFEST_END);
   if (start < 0 || end < 0 || end <= start) {
-    return {}
+    return {};
   }
-  return JSON.parse(source.slice(start + MANIFEST_START.length, end).trim())
+  return JSON.parse(source.slice(start + MANIFEST_START.length, end).trim());
 }
 
 function writeAsset(srcPng, destFile, cwebpBin, targetFormat) {
-  if (targetFormat === 'webp') {
+  if (targetFormat === "webp") {
     // High-quality WebP with sharp YUV keeps crisp 1px hairlines and Inter text
     // while keeping Retina 2x screenshots lightweight for Cloudflare edge delivery.
-    execFileSync(cwebpBin, ['-quiet', '-q', '90', '-m', '6', '-sharp_yuv', srcPng, '-o', destFile], {
-      stdio: 'inherit',
-    })
+    execFileSync(
+      cwebpBin,
+      ["-quiet", "-q", "90", "-m", "6", "-sharp_yuv", srcPng, "-o", destFile],
+      {
+        stdio: "inherit",
+      }
+    );
   } else {
-    copyFileSync(srcPng, destFile)
+    copyFileSync(srcPng, destFile);
   }
 }
 
 function formatKiB(bytes) {
-  return `${(bytes / 1024).toFixed(1)} KiB`
+  return `${(bytes / 1024).toFixed(1)} KiB`;
 }
 
 function buildManifestSource(shots) {
   const ordered = Object.fromEntries(
-    Object.keys(shots).sort().map(key => {
-      const entry = shots[key]
-      const sortedLocales = [...entry.locales].sort((a, b) => (a === 'en' ? -1 : b === 'en' ? 1 : a.localeCompare(b)))
-      const sortedAssets = Object.fromEntries(sortedLocales.map(loc => [loc, entry.assets[loc]]))
-      return [key, {
-        id: entry.id,
-        title: entry.title,
-        width: entry.width,
-        height: entry.height,
-        pixelWidth: entry.pixelWidth,
-        pixelHeight: entry.pixelHeight,
-        scale: entry.scale,
-        locales: sortedLocales,
-        assets: sortedAssets,
-      }]
-    }),
-  )
+    Object.keys(shots)
+      .sort()
+      .map(key => {
+        const entry = shots[key];
+        const sortedLocales = [...entry.locales].sort((a, b) =>
+          a === "en" ? -1 : b === "en" ? 1 : a.localeCompare(b)
+        );
+        const sortedAssets = Object.fromEntries(
+          sortedLocales.map(loc => [loc, entry.assets[loc]])
+        );
+        return [
+          key,
+          {
+            id: entry.id,
+            title: entry.title,
+            width: entry.width,
+            height: entry.height,
+            pixelWidth: entry.pixelWidth,
+            pixelHeight: entry.pixelHeight,
+            scale: entry.scale,
+            locales: sortedLocales,
+            assets: sortedAssets,
+          },
+        ];
+      })
+  );
 
   return `// Generated by web/scripts/sync-shots.mjs — do not edit by hand.
-// Regenerate from the real apps with \`npm run shots:generate\` in \`web/\`.
+// Regenerate from the real apps with \`./yarn shots:generate\` in \`web/\`.
 
 export type ShotAppearance = 'light' | 'dark'
 
@@ -171,97 +200,105 @@ export function resolveShot(id: ShotId, locale: string): ResolvedShot {
     dark: pair.dark,
   }
 }
-`
+`;
 }
 
-const { fromDir, locale, format } = parseArgs(process.argv.slice(2))
-const indexPath = join(fromDir, 'index.json')
+const {fromDir, locale, format} = parseArgs(process.argv.slice(2));
+const indexPath = join(fromDir, "index.json");
 if (!existsSync(indexPath)) {
-  console.error(`sync-shots: missing snapshot summary at ${indexPath}`)
-  process.exit(1)
+  console.error(`sync-shots: missing snapshot summary at ${indexPath}`);
+  process.exit(1);
 }
 
-const summary = JSON.parse(readFileSync(indexPath, 'utf8'))
+const summary = JSON.parse(readFileSync(indexPath, "utf8"));
 if (summary.failed > 0 || (summary.fileErrors?.length ?? 0) > 0) {
-  console.error(`sync-shots: snapshot run had ${summary.failed} failure(s); refusing to sync`)
-  process.exit(1)
+  console.error(
+    `sync-shots: snapshot run had ${summary.failed} failure(s); refusing to sync`
+  );
+  process.exit(1);
 }
 if (!Array.isArray(summary.results) || summary.results.length === 0) {
-  console.error('sync-shots: snapshot summary contains no rendered entries')
-  process.exit(1)
+  console.error("sync-shots: snapshot summary contains no rendered entries");
+  process.exit(1);
 }
 
-const cwebpBin = findCwebp()
-if (format === 'webp' && !cwebpBin) {
-  console.error('sync-shots: --format webp requested, but `cwebp` was not found on PATH')
-  process.exit(1)
+const cwebpBin = findCwebp();
+if (format === "webp" && !cwebpBin) {
+  console.error(
+    "sync-shots: --format webp requested, but `cwebp` was not found on PATH"
+  );
+  process.exit(1);
 }
-const targetFormat = format === 'auto' ? (cwebpBin ? 'webp' : 'png') : format
-const scale = Number(summary.scale) || 2
+const targetFormat = format === "auto" ? (cwebpBin ? "webp" : "png") : format;
+const scale = Number(summary.scale) || 2;
 
-const localeDir = join(publicShotsDir, locale)
-mkdirSync(localeDir, { recursive: true })
+const localeDir = join(publicShotsDir, locale);
+mkdirSync(localeDir, {recursive: true});
 
-const existing = readExistingManifest()
-const nextShots = {}
-const writtenFiles = new Set()
+const existing = readExistingManifest();
+const nextShots = {};
+const writtenFiles = new Set();
 
 for (const result of summary.results) {
   if (result.error) {
-    console.error(`sync-shots: entry ${result.id} failed: ${result.error}`)
-    process.exit(1)
+    console.error(`sync-shots: entry ${result.id} failed: ${result.error}`);
+    process.exit(1);
   }
-  const id = slug(result.title)
+  const id = slug(result.title);
   if (!id) {
-    console.error(`sync-shots: cannot derive shot id from title ${JSON.stringify(result.title)}`)
-    process.exit(1)
+    console.error(
+      `sync-shots: cannot derive shot id from title ${JSON.stringify(result.title)}`
+    );
+    process.exit(1);
   }
   if (nextShots[id]) {
-    console.error(`sync-shots: duplicate shot id "${id}" (from "${result.title}")`)
-    process.exit(1)
+    console.error(
+      `sync-shots: duplicate shot id "${id}" (from "${result.title}")`
+    );
+    process.exit(1);
   }
 
-  const srcLight = join(fromDir, result.light)
-  const srcDark = join(fromDir, result.dark)
-  const lightPng = readImageDimensions(srcLight)
-  const darkPng = readImageDimensions(srcDark)
+  const srcLight = join(fromDir, result.light);
+  const srcDark = join(fromDir, result.dark);
+  const lightPng = readImageDimensions(srcLight);
+  const darkPng = readImageDimensions(srcDark);
   if (lightPng.width !== darkPng.width || lightPng.height !== darkPng.height) {
     console.error(
-      `sync-shots: ${id} light (${lightPng.width}x${lightPng.height}) and dark (${darkPng.width}x${darkPng.height}) dimensions differ`,
-    )
-    process.exit(1)
+      `sync-shots: ${id} light (${lightPng.width}x${lightPng.height}) and dark (${darkPng.width}x${darkPng.height}) dimensions differ`
+    );
+    process.exit(1);
   }
 
-  const lightFile = `${id}.light.${targetFormat}`
-  const darkFile = `${id}.dark.${targetFormat}`
-  const destLight = join(localeDir, lightFile)
-  const destDark = join(localeDir, darkFile)
+  const lightFile = `${id}.light.${targetFormat}`;
+  const darkFile = `${id}.dark.${targetFormat}`;
+  const destLight = join(localeDir, lightFile);
+  const destDark = join(localeDir, darkFile);
 
   // Remove any stale alternate extension for this shot id in this locale.
-  const otherExt = targetFormat === 'webp' ? 'png' : 'webp'
-  rmSync(join(localeDir, `${id}.light.${otherExt}`), { force: true })
-  rmSync(join(localeDir, `${id}.dark.${otherExt}`), { force: true })
+  const otherExt = targetFormat === "webp" ? "png" : "webp";
+  rmSync(join(localeDir, `${id}.light.${otherExt}`), {force: true});
+  rmSync(join(localeDir, `${id}.dark.${otherExt}`), {force: true});
 
-  writeAsset(srcLight, destLight, cwebpBin, targetFormat)
-  writeAsset(srcDark, destDark, cwebpBin, targetFormat)
-  writtenFiles.add(lightFile)
-  writtenFiles.add(darkFile)
+  writeAsset(srcLight, destLight, cwebpBin, targetFormat);
+  writeAsset(srcDark, destDark, cwebpBin, targetFormat);
+  writtenFiles.add(lightFile);
+  writtenFiles.add(darkFile);
 
-  const outLight = readImageDimensions(destLight)
-  const outDark = readImageDimensions(destDark)
-  const width = Math.round(outLight.width / scale)
-  const height = Math.round(outLight.height / scale)
+  const outLight = readImageDimensions(destLight);
+  const outDark = readImageDimensions(destDark);
+  const width = Math.round(outLight.width / scale);
+  const height = Math.round(outLight.height / scale);
 
   // Preserve assets for other locales already present in the manifest.
-  const prevAssets = existing[id]?.assets ?? {}
+  const prevAssets = existing[id]?.assets ?? {};
   const assets = {
     ...prevAssets,
     [locale]: {
       light: `/shots/${locale}/${lightFile}`,
       dark: `/shots/${locale}/${darkFile}`,
     },
-  }
-  const locales = Object.keys(assets)
+  };
+  const locales = Object.keys(assets);
 
   nextShots[id] = {
     id,
@@ -273,17 +310,17 @@ for (const result of summary.results) {
     scale,
     locales,
     assets,
-  }
+  };
 
   console.log(
     `sync-shots: ${locale}/${id} (${width}x${height} @${scale}x = ${outLight.width}x${outLight.height}px) ` +
       `light ${formatKiB(outLight.bytes)} (png ${formatKiB(lightPng.bytes)}), ` +
-      `dark ${formatKiB(outDark.bytes)} (png ${formatKiB(darkPng.bytes)})`,
-  )
+      `dark ${formatKiB(outDark.bytes)} (png ${formatKiB(darkPng.bytes)})`
+  );
 }
 
-mkdirSync(dirname(manifestPath), { recursive: true })
-writeFileSync(manifestPath, buildManifestSource(nextShots))
+mkdirSync(dirname(manifestPath), {recursive: true});
+writeFileSync(manifestPath, buildManifestSource(nextShots));
 console.log(
-  `sync-shots: wrote ${Object.keys(nextShots).length} shot(s) (${writtenFiles.size} ${targetFormat} assets) -> web/src/shots/manifest.ts`,
-)
+  `sync-shots: wrote ${Object.keys(nextShots).length} shot(s) (${writtenFiles.size} ${targetFormat} assets) -> web/src/shots/manifest.ts`
+);

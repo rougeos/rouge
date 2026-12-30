@@ -20,6 +20,8 @@ build-depends:
 
 depends:
 - freedesktop-sdk.bst:public-stacks/runtime-minimal.bst
+# ip, for the way back of what comes from the home network.
+- freedesktop-sdk.bst:components/iproute2.bst
 # pasta; newuidmap and newgidmap.
 - freedesktop-sdk.bst:components/passt.bst
 - freedesktop-sdk.bst:components/shadow.bst
@@ -51,7 +53,7 @@ config:
   - ln -s rouge-person-net "%{install-root}%{programdir}/enter"
   - install -Dm644 person-net/network-launcher "%{install-root}%{datadir}/flatpak/network-launcher"
   - install -Dm644 person-net/containers.conf "%{install-root}%{datadir}/rouge/person-net/containers.conf"
-  - install -Dm644 -t "%{install-root}%{userunitdir}" person-net/units/rouge-person-net.service person-net/units/rouge-person-net.socket
+  - install -Dm644 -t "%{install-root}%{userunitdir}" person-net/units/rouge-person-net.service person-net/units/rouge-person-net.socket person-net/units/rouge-person-reached.service person-net/units/rouge-person-reached.path
   - install -Dm644 person-net/units/50-rouge-person-net.conf "%{install-root}%{userunitdir}/podman.service.d/50-rouge-person-net.conf"
   - install -Dm644 -t "%{install-root}%{unitdir}" "person-net/units/rouge-apps-net@.service" "person-net/units/rouge-apps-relay@.service"
   - install -Dm644 person-net/units/60-rouge-person-net.conf "%{install-root}%{unitdir}/user@.service.d/60-rouge-person-net.conf"

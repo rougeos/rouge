@@ -1287,7 +1287,8 @@ answers, with `imageApps: "not-known"`. `known` with no such app is a system tha
 Look goes by what the machine says when it is asked, so a page keeps no answer of `list` beside it. A
 service older than the field gives `not-known` for every machine, as it cannot say that it saw them all.
 
-**What the person said each app may do** (today, notifications) is `answers.list`, read with
+**What the person said each app may do** (notifications, the microphone, confirming that it is you,
+and being reached from another device at home: `AnswerWordName`) is `answers.list`, read with
 `useSystemValue` and kept current, and `answersService`, which saves. Both are for Settings and the
 desktop alone: the list names every app with an answer, so put it in no log. A switch, in a
 controller:

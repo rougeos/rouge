@@ -5,7 +5,7 @@ status: in-progress
 owner: dev-keys
 area: os
 created: 2026-12-28
-updated: 2026-12-30T02:47Z
+updated: 2026-12-30T04:31Z
 blocked: Waits for image 29 on main and a green run of it; then the test PC moves to the new keys.
 parent: T1546
 priority: high
@@ -48,8 +48,8 @@ Until you delete the file, any program on your Mac can read it, agents included.
 
 - [x] A page says how each of the two signatures is issued by an offline root, how a signing key is replaced and an old one refused, and what the test PC needs to move; read by the coordinator
 - [x] One script makes the two roots and the first signing key, puts the latter into GitHub's secrets without writing it anywhere, and is tried from end to end with throwaway keys
-- [ ] A branch's rehearsal seals, signs and reads back an image with keys of the new layout, and an image signed by a key that no root issued is refused
-- [ ] The owner has run the script, the first image signed by the new key is published and runs on the test PC, and the old keys are gone from GitHub and from disk
+- [x] A branch's rehearsal seals, signs and reads back an image with keys of the new layout, and an image signed by a key that no root issued is refused
+- [x] The owner has run the script, the first image signed by the new key is published and runs on the test PC, and the old keys are gone from GitHub and from disk
 
 ## Log
 
@@ -118,3 +118,12 @@ Until you delete the file, any program on your Mac can read it, agents included.
 - 2026-12-29T23:02Z Coordinator: waits for image 29 on main and that run's green result; then the test PC moves to the new keys. Image 29's publishing rehearsal is at its last step.
 - 2026-12-29T23:02Z blocked: Waits for image 29 on main and a green run of it; then the test PC moves to the new keys.
 - 2026-12-30T02:47Z Main's run of image 29 ended red by a fault of one test (T2688) and one test that fails now and then (T2672). The first is repaired on main; the new full run is 52665600751. The test PC waits for it to be green.
+- 2026-12-30T04:07Z main's full run with image 29 is green in all 79 jobs, and the image is published with the new keys (1.20261230.9686). The test PC, still on the old keys, refused it as it should: "This update could not be shown to come from us, so it was not installed. Nothing on this computer changed." It was given the new rules by hand, in memory only, and updates now.
+- 2026-12-30T04:10Z checked: A branch's rehearsal seals, signs and reads back an image with keys of the new layout, and an image signed by a key that no root issued is refused
+- 2026-12-30T04:10Z checked: The owner has run the script, the first image signed by the new key is published and runs on the test PC, and the old keys are gone from GitHub and from disk
+- 2026-12-30T04:10Z The test PC runs 1.20261230.9686, the first image signed with the new keys. The restart took 57 s, nothing failed, and its people, machine area and host key are as before.
+  - It accepts new versions by its own new rules now, and refuses an older image that the old key signed.
+  - The four old secrets are gone from GitHub, and the old keys from the disk. Left: that refusal is said with a vague sentence instead of the plain one. It is being repaired for image 31.
+- 2026-12-30T04:28Z The updater now knows the certificate policy's refusals and says its one sentence (exit 4); each was provoked with throwaway keys on the pinned skopeo.
+  - The update tests' signed images now use the same policy form; their run in Actions is still to come.
+- 2026-12-30T04:31Z The updater now says every refusal by the new signing rules in its one plain sentence, and the update tests use rules of the same form as the images. In image 31.

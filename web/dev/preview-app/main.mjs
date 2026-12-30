@@ -9,14 +9,23 @@
 //   automatically via vite-runner.mjs if Electron itself is SIGKILL'd.
 // - Writes build/preview/<TID>/status.json atomically for the Tasks app.
 
-import { execFile, spawn } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, statSync, watch } from "node:fs";
+import {execFile, spawn} from "node:child_process";
+import {existsSync, mkdirSync, readFileSync, statSync, watch} from "node:fs";
 import http from "node:http";
 import net from "node:net";
-import { dirname, join } from "node:path";
-import { createInterface } from "node:readline";
-import { fileURLToPath } from "node:url";
-import { app, BrowserWindow, ipcMain, Menu, nativeTheme, shell, webContents } from "electron";
+import {dirname, join} from "node:path";
+import {createInterface} from "node:readline";
+import {setTimeout as sleep} from "node:timers/promises";
+import {fileURLToPath} from "node:url";
+import {
+  app,
+  BrowserWindow,
+  ipcMain,
+  Menu,
+  nativeTheme,
+  shell,
+  webContents,
+} from "electron";
 import {
   buildLocalPreviewUrl,
   findTaskFile,
@@ -52,21 +61,51 @@ function parseCliArgs(argv) {
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     switch (a) {
-      case "--task": opts.task = argv[++i] ?? ""; break;
-      case "--title": opts.title = argv[++i] ?? ""; break;
-      case "--branch": opts.branch = argv[++i] ?? ""; break;
-      case "--route": opts.route = argv[++i] ?? "/"; break;
-      case "--page-key": opts.pageKey = argv[++i] ?? ""; break;
-      case "--page-label": opts.pageLabel = argv[++i] ?? ""; break;
-      case "--headless-smoke": opts.smoke = opts.headlessTest = true; break;
-      case "--worktree": opts.worktree = argv[++i] ?? ""; break;
-      case "--main": opts.main = argv[++i] ?? ""; break;
-      case "--status": opts.status = argv[++i] ?? ""; break;
-      case "--tasks-dir": opts.tasksDir = argv[++i] ?? ""; break;
-      case "--tool": opts.tool = argv[++i] ?? ""; break;
-      case "--background": opts.background = true; break;
-      case "--headless-test": opts.headlessTest = true; break;
-      case "--headless-hold-ms": opts.headlessHoldMs = Number.parseInt(argv[++i] ?? "0", 10) || 0; break;
+      case "--task":
+        opts.task = argv[++i] ?? "";
+        break;
+      case "--title":
+        opts.title = argv[++i] ?? "";
+        break;
+      case "--branch":
+        opts.branch = argv[++i] ?? "";
+        break;
+      case "--route":
+        opts.route = argv[++i] ?? "/";
+        break;
+      case "--page-key":
+        opts.pageKey = argv[++i] ?? "";
+        break;
+      case "--page-label":
+        opts.pageLabel = argv[++i] ?? "";
+        break;
+      case "--headless-smoke":
+        opts.smoke = opts.headlessTest = true;
+        break;
+      case "--worktree":
+        opts.worktree = argv[++i] ?? "";
+        break;
+      case "--main":
+        opts.main = argv[++i] ?? "";
+        break;
+      case "--status":
+        opts.status = argv[++i] ?? "";
+        break;
+      case "--tasks-dir":
+        opts.tasksDir = argv[++i] ?? "";
+        break;
+      case "--tool":
+        opts.tool = argv[++i] ?? "";
+        break;
+      case "--background":
+        opts.background = true;
+        break;
+      case "--headless-test":
+        opts.headlessTest = true;
+        break;
+      case "--headless-hold-ms":
+        opts.headlessHoldMs = Number.parseInt(argv[++i] ?? "0", 10) || 0;
+        break;
       default:
         break;
     }
@@ -78,11 +117,19 @@ const opts = parseCliArgs(process.argv.slice(2));
 const taskId = normalizeTaskId(opts.task);
 
 const isPage = opts.branch === "@page";
-const targetValid = isPage ? !!opts.pageKey : isValidBranch(opts.branch) && !!opts.worktree;
+const targetValid = isPage
+  ? !!opts.pageKey
+  : isValidBranch(opts.branch) && !!opts.worktree;
 
-if (!taskId || !targetValid || !isValidRoute(opts.route) || !opts.main || !opts.status) {
+if (
+  !taskId ||
+  !targetValid ||
+  !isValidRoute(opts.route) ||
+  !opts.main ||
+  !opts.status
+) {
   process.stderr.write(
-    "[web-preview] invalid arguments: missing task, preview target, main checkout or status file\n",
+    "[web-preview] invalid arguments: missing task, preview target, main checkout or status file\n"
   );
   process.exit(2);
 }
@@ -93,13 +140,19 @@ const targetLabel = isPage ? opts.pageLabel : opts.branch;
 const title = opts.title || taskId;
 
 // Redirect all Electron runtime state inside <main>/build/ BEFORE app.whenReady().
-const userDataDir = join(opts.main, "build", "preview", "electron-userdata", taskId);
+const userDataDir = join(
+  opts.main,
+  "build",
+  "preview",
+  "electron-userdata",
+  taskId
+);
 const sessionDataDir = join(userDataDir, "session");
 const logsDir = join(userDataDir, "logs");
 const crashDumpsDir = join(userDataDir, "crashes");
-mkdirSync(sessionDataDir, { recursive: true });
-mkdirSync(logsDir, { recursive: true });
-mkdirSync(crashDumpsDir, { recursive: true });
+mkdirSync(sessionDataDir, {recursive: true});
+mkdirSync(logsDir, {recursive: true});
+mkdirSync(crashDumpsDir, {recursive: true});
 app.setPath("userData", userDataDir);
 app.setPath("sessionData", sessionDataDir);
 app.setPath("logs", logsDir);
@@ -118,7 +171,7 @@ function putStatus(state, extra = {}) {
     state,
     branch: opts.branch,
     route: opts.route,
-    ...(isPage ? { pageKey: opts.pageKey } : {}),
+    ...(isPage ? {pageKey: opts.pageKey} : {}),
     since: nowSeconds(),
     ...extra,
   };
@@ -145,7 +198,7 @@ function allocateFreePort() {
     server.listen(0, "127.0.0.1", () => {
       const addr = server.address();
       const port = typeof addr === "object" && addr ? addr.port : 0;
-      server.close((err) => {
+      server.close(err => {
         if (err) {
           reject(err);
         } else {
@@ -157,13 +210,13 @@ function allocateFreePort() {
 }
 
 function probeHttpReady(url, signal, onConnect) {
-  return new Promise((resolve) => {
-    const req = http.get(url, { signal }, (res) => {
+  return new Promise(resolve => {
+    const req = http.get(url, {signal}, res => {
       res.resume();
       // Any HTTP response means Vite is listening and serving (even a 500 error overlay).
       resolve(res.statusCode !== undefined);
     });
-    req.once("socket", (socket) => socket.once("connect", onConnect));
+    req.once("socket", socket => socket.once("connect", onConnect));
     req.once("error", () => resolve(false));
   });
 }
@@ -184,15 +237,19 @@ const viteLogTail = [];
 function recordViteOutput(line) {
   if (!isPage && line.trim()) {
     viteLogTail.push(line);
-    if (viteLogTail.length > 40) viteLogTail.shift();
+    if (viteLogTail.length > 40) {
+      viteLogTail.shift();
+    }
   }
 }
 
 function startViteRunner(port, webDir) {
   const runnerScript = join(here, "vite-runner.mjs");
-  const env = { ...process.env };
+  const env = {...process.env};
   // Use bundled request metadata for local website previews, even offline.
-  if (!isPage) env.CLOUDFLARE_CF_FETCH_ENABLED = "false";
+  if (!isPage) {
+    env.CLOUDFLARE_CF_FETCH_ENABLED = "false";
+  }
   delete env.ELECTRON_RUN_AS_NODE;
 
   const child = spawn(
@@ -211,23 +268,25 @@ function startViteRunner(port, webDir) {
       cwd: webDir,
       env,
       stdio: ["pipe", "pipe", "pipe"],
-    },
+    }
   );
 
   viteRunner = child;
   // The supervisor writes the group id before forwarding any project logs.
   // Only its first stdout line identifies the group we may need to stop.
   let first = true;
-  createInterface({ input: child.stdout }).on("line", (line) => {
+  createInterface({input: child.stdout}).on("line", line => {
     if (first) {
       first = false;
       const control = /^__VITE_PGID__:(\d+)$/.exec(line);
-      if (control) vitePgid = Number(control[1]);
+      if (control) {
+        vitePgid = Number(control[1]);
+      }
       return;
     }
     recordViteOutput(line);
   });
-  createInterface({ input: child.stderr }).on("line", recordViteOutput);
+  createInterface({input: child.stderr}).on("line", recordViteOutput);
 
   child.on("exit", (code, signal) => {
     if (!shuttingDown && mainWindow && !mainWindow.isDestroyed()) {
@@ -252,21 +311,30 @@ async function waitForViteReady(child, url) {
   const onExit = () => controller.abort();
   child.once("exit", onExit);
   let connected;
-  const onConnect = () => { connected ??= elapsed(); };
+  const onConnect = () => {
+    connected ??= elapsed();
+  };
   try {
     while (!controller.signal.aborted) {
       if (await probeHttpReady(url, controller.signal, onConnect)) {
-        console.log(`[web-preview] Vite connected after ${connected} ms, first response after ${elapsed()} ms`);
+        console.log(
+          `[web-preview] Vite connected after ${connected} ms, first response after ${elapsed()} ms`
+        );
         return;
       }
-      if (!controller.signal.aborted) await new Promise((r) => setTimeout(r, 200));
+      if (!controller.signal.aborted) {
+        await sleep(200);
+      }
     }
     if (child.exitCode !== null || child.signalCode !== null) {
       const tail = viteLogTail.slice(-3).join(" | ");
       const info = `code=${child.exitCode} signal=${child.signalCode}`;
-      throw new Error(`Vite exited before becoming ready (${info})${tail ? `: ${tail}` : ""}`);
+      throw new Error(
+        `Vite exited before becoming ready (${info})${tail ? `: ${tail}` : ""}`
+      );
     }
-    const stage = connected === undefined ? "Vite to start" : "the first page response";
+    const stage =
+      connected === undefined ? "Vite to start" : "the first page response";
     throw new Error(`Timed out after 120 seconds waiting for ${stage}.`);
   } finally {
     clearTimeout(timer);
@@ -275,7 +343,7 @@ async function waitForViteReady(child, url) {
 }
 
 function stopViteCleanly() {
-  return new Promise((resolve) => {
+  return new Promise(resolve => {
     const runner = viteRunner;
     viteRunner = null;
     const pgid = vitePgid;
@@ -283,7 +351,11 @@ function stopViteCleanly() {
 
     if (!runner || runner.exitCode !== null || runner.signalCode !== null) {
       if (pgid > 1) {
-        try { process.kill(-pgid, "SIGKILL"); } catch { /* gone */ }
+        try {
+          process.kill(-pgid, "SIGKILL");
+        } catch {
+          /* gone */
+        }
       }
       resolve();
       return;
@@ -313,9 +385,17 @@ function stopViteCleanly() {
 
     const hardTimer = setTimeout(() => {
       if (pgid > 1) {
-        try { process.kill(-pgid, "SIGKILL"); } catch { /* gone */ }
+        try {
+          process.kill(-pgid, "SIGKILL");
+        } catch {
+          /* gone */
+        }
       }
-      try { runner.kill("SIGKILL"); } catch { /* gone */ }
+      try {
+        runner.kill("SIGKILL");
+      } catch {
+        /* gone */
+      }
       done();
     }, 2200);
   });
@@ -324,14 +404,16 @@ function stopViteCleanly() {
 function readCurrentThread() {
   const filePath = findTaskFile(tasksDir, taskId);
   if (!filePath) {
-    return { entries: [], error: `Task file for ${taskId} not found in tasks/` };
+    return {entries: [], error: `Task file for ${taskId} not found in tasks/`};
   }
   try {
     const text = readFileSync(filePath, "utf8");
     const parsed = parseTaskThread(text);
     return {
       entries: parsed.entries,
-      error: parsed.malformed ? "Thread section could not be parsed cleanly." : "",
+      error: parsed.malformed
+        ? "Thread section could not be parsed cleanly."
+        : "",
       updatedAt: Date.now(),
     };
   } catch (err) {
@@ -365,11 +447,15 @@ function pushThreadIfChanged(force = false) {
 function startTaskWatching() {
   if (existsSync(tasksDir)) {
     try {
-      taskWatcher = watch(tasksDir, { persistent: false }, (_eventType, filename) => {
-        if (!filename || String(filename).startsWith(taskId)) {
-          pushThreadIfChanged(false);
+      taskWatcher = watch(
+        tasksDir,
+        {persistent: false},
+        (_eventType, filename) => {
+          if (!filename || String(filename).startsWith(taskId)) {
+            pushThreadIfChanged(false);
+          }
         }
-      });
+      );
       taskWatcher.on("error", () => {
         // Fallback polling timer remains active.
       });
@@ -383,7 +469,11 @@ function startTaskWatching() {
 
 function stopTaskWatching() {
   if (taskWatcher) {
-    try { taskWatcher.close(); } catch { /* ignore */ }
+    try {
+      taskWatcher.close();
+    } catch {
+      /* ignore */
+    }
     taskWatcher = null;
   }
   if (taskPollTimer) {
@@ -393,25 +483,29 @@ function stopTaskWatching() {
 }
 
 function sendOwnerReply(text) {
-  return new Promise((resolve) => {
+  return new Promise(resolve => {
     const cleaned = String(text ?? "").trim();
     if (!cleaned) {
-      resolve({ ok: false, error: "Reply cannot be empty." });
+      resolve({ok: false, error: "Reply cannot be empty."});
       return;
     }
     execFile(
       "python3",
       [toolPath, "--dir", tasksDir, "thread", "owner", taskId, cleaned],
-      { cwd: opts.main, timeout: 15_000, encoding: "utf8" },
+      {cwd: opts.main, timeout: 15_000, encoding: "utf8"},
       (err, _stdout, stderr) => {
         if (err) {
-          const msg = (stderr || err.message || "Failed to write thread reply").trim();
-          resolve({ ok: false, error: msg });
+          const msg = (
+            stderr ||
+            err.message ||
+            "Failed to write thread reply"
+          ).trim();
+          resolve({ok: false, error: msg});
           return;
         }
         pushThreadIfChanged(true);
-        resolve({ ok: true });
-      },
+        resolve({ok: true});
+      }
     );
   });
 }
@@ -438,7 +532,7 @@ app.on("window-all-closed", () => {
   void shutdownAndExit(0);
 });
 
-app.on("before-quit", (event) => {
+app.on("before-quit", event => {
   if (!shuttingDown) {
     event.preventDefault();
     void shutdownAndExit(0);
@@ -458,7 +552,7 @@ function getGuestWebContents() {
 
 function getNavigationState(contents = getGuestWebContents()) {
   if (!contents || contents.isDestroyed()) {
-    return { canGoBack: false, canGoForward: false, url: "" };
+    return {canGoBack: false, canGoForward: false, url: ""};
   }
   const history = contents.navigationHistory;
   const canGoBack =
@@ -510,7 +604,11 @@ function navigateGuestBack() {
     return false;
   }
   const history = target.navigationHistory;
-  if (history && typeof history.canGoBack === "function" && typeof history.goBack === "function") {
+  if (
+    history &&
+    typeof history.canGoBack === "function" &&
+    typeof history.goBack === "function"
+  ) {
     if (!history.canGoBack()) {
       return false;
     }
@@ -530,7 +628,11 @@ function navigateGuestForward() {
     return false;
   }
   const history = target.navigationHistory;
-  if (history && typeof history.canGoForward === "function" && typeof history.goForward === "function") {
+  if (
+    history &&
+    typeof history.canGoForward === "function" &&
+    typeof history.goForward === "function"
+  ) {
     if (!history.canGoForward()) {
       return false;
     }
@@ -572,7 +674,10 @@ function buildEditableCheckScript(skipWhenWebviewFocused) {
   })()`;
 }
 
-function attachNavigationShortcuts(contents, { skipWhenWebviewFocused = false } = {}) {
+function attachNavigationShortcuts(
+  contents,
+  {skipWhenWebviewFocused = false} = {}
+) {
   const isMac = process.platform === "darwin";
   const editableCheckJs = buildEditableCheckScript(skipWhenWebviewFocused);
 
@@ -631,7 +736,7 @@ function attachNavigationShortcuts(contents, { skipWhenWebviewFocused = false } 
       const direction = input.key === "ArrowLeft" ? "back" : "forward";
       void contents
         .executeJavaScript(editableCheckJs, true)
-        .then((shouldSkip) => {
+        .then(shouldSkip => {
           if (shouldSkip) {
             return;
           }
@@ -668,9 +773,9 @@ function attachWindowNavigationGestures(win) {
 function installAppMenu() {
   const isMac = process.platform === "darwin";
   const template = [
-    ...(isMac ? [{ role: "appMenu" }] : []),
-    { role: "fileMenu" },
-    { role: "editMenu" },
+    ...(isMac ? [{role: "appMenu"}] : []),
+    {role: "fileMenu"},
+    {role: "editMenu"},
     {
       label: "History",
       submenu: [
@@ -698,15 +803,15 @@ function installAppMenu() {
           accelerator: "CmdOrCtrl+R",
           click: () => reloadGuest(),
         },
-        { type: "separator" },
-        { role: "resetZoom" },
-        { role: "zoomIn" },
-        { role: "zoomOut" },
-        { type: "separator" },
-        { role: "togglefullscreen" },
+        {type: "separator"},
+        {role: "resetZoom"},
+        {role: "zoomIn"},
+        {role: "zoomOut"},
+        {type: "separator"},
+        {role: "togglefullscreen"},
       ],
     },
-    { role: "windowMenu" },
+    {role: "windowMenu"},
   ];
   appMenu = Menu.buildFromTemplate(template);
   Menu.setApplicationMenu(appMenu);
@@ -721,11 +826,13 @@ app.on("web-contents-created", (_event, contents) => {
   guestWebContentsId = contents.id;
   const expectedOrigin = new URL(previewUrl).origin;
   if (isPage) {
-    contents.session.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
+    contents.session.setPermissionRequestHandler(
+      (_contents, _permission, callback) => callback(false)
+    );
     contents.session.setPermissionCheckHandler(() => false);
   }
 
-  attachNavigationShortcuts(contents, { skipWhenWebviewFocused: false });
+  attachNavigationShortcuts(contents, {skipWhenWebviewFocused: false});
 
   const syncNav = () => pushNavState(contents);
   contents.on("did-navigate", syncNav);
@@ -743,7 +850,9 @@ app.on("web-contents-created", (_event, contents) => {
 
   if (isPage) {
     contents.on("will-redirect", (event, url, _inPlace, isMainFrame) => {
-      if (isMainFrame && URL.parse(url)?.origin !== expectedOrigin) event.preventDefault();
+      if (isMainFrame && URL.parse(url)?.origin !== expectedOrigin) {
+        event.preventDefault();
+      }
     });
   }
 
@@ -762,7 +871,7 @@ app.on("web-contents-created", (_event, contents) => {
     }
   });
 
-  contents.setWindowOpenHandler(({ url: targetUrl }) => {
+  contents.setWindowOpenHandler(({url: targetUrl}) => {
     try {
       const parsed = new URL(targetUrl);
       if (!isPage && parsed.protocol === "https:") {
@@ -771,7 +880,7 @@ app.on("web-contents-created", (_event, contents) => {
     } catch {
       // Ignore invalid URLs.
     }
-    return { action: "deny" };
+    return {action: "deny"};
   });
 });
 
@@ -791,17 +900,19 @@ ipcMain.handle("preview:get-nav-state", () => getNavigationState());
 
 ipcMain.handle("preview:go-back", () => {
   const ok = navigateGuestBack();
-  return { ok, ...getNavigationState() };
+  return {ok, ...getNavigationState()};
 });
 
 ipcMain.handle("preview:go-forward", () => {
   const ok = navigateGuestForward();
-  return { ok, ...getNavigationState() };
+  return {ok, ...getNavigationState()};
 });
 
 ipcMain.handle("preview:get-thread", () => readCurrentThread());
 
-ipcMain.handle("preview:send-reply", async (_event, text) => sendOwnerReply(text));
+ipcMain.handle("preview:send-reply", async (_event, text) =>
+  sendOwnerReply(text)
+);
 
 ipcMain.handle("preview:set-theme", (_event, source) => {
   if (source === "system" || source === "light" || source === "dark") {
@@ -821,13 +932,13 @@ ipcMain.handle("preview:toggle-devtools", (_event, id) => {
   if (target.isDevToolsOpened()) {
     target.closeDevTools();
   } else {
-    target.openDevTools({ mode: "detach" });
+    target.openDevTools({mode: "detach"});
   }
   return true;
 });
 
 async function boot() {
-  putStatus("starting", { pid: process.pid });
+  putStatus("starting", {pid: process.pid});
 
   const page = isPage ? readPageTarget(tasksDir, taskId) : undefined;
   if (page && page.pageKey !== opts.pageKey) {
@@ -837,8 +948,14 @@ async function boot() {
     previewUrl = page.url;
   } else {
     vitePort = await allocateFreePort();
-    previewUrl = buildLocalPreviewUrl(vitePort, page?.devServer.route ?? opts.route);
-    const runner = startViteRunner(vitePort, page?.devServer.cwd ?? join(opts.worktree, "web"));
+    previewUrl = buildLocalPreviewUrl(
+      vitePort,
+      page?.devServer.route ?? opts.route
+    );
+    const runner = startViteRunner(
+      vitePort,
+      page?.devServer.cwd ?? join(opts.worktree, "web")
+    );
     await waitForViteReady(runner, previewUrl);
   }
 
@@ -860,25 +977,30 @@ async function boot() {
       webviewTag: true,
     },
   });
-  attachNavigationShortcuts(mainWindow.webContents, { skipWhenWebviewFocused: true });
+  attachNavigationShortcuts(mainWindow.webContents, {
+    skipWhenWebviewFocused: true,
+  });
   attachWindowNavigationGestures(mainWindow);
 
-  mainWindow.webContents.on("will-attach-webview", (event, webPreferences, params) => {
-    delete webPreferences.preload;
-    webPreferences.nodeIntegration = false;
-    webPreferences.contextIsolation = true;
-    webPreferences.sandbox = true;
+  mainWindow.webContents.on(
+    "will-attach-webview",
+    (event, webPreferences, params) => {
+      delete webPreferences.preload;
+      webPreferences.nodeIntegration = false;
+      webPreferences.contextIsolation = true;
+      webPreferences.sandbox = true;
 
-    const expectedOrigin = new URL(previewUrl).origin;
-    try {
-      const parsed = new URL(params.src || "");
-      if (parsed.origin !== expectedOrigin) {
+      const expectedOrigin = new URL(previewUrl).origin;
+      try {
+        const parsed = new URL(params.src || "");
+        if (parsed.origin !== expectedOrigin) {
+          event.preventDefault();
+        }
+      } catch {
         event.preventDefault();
       }
-    } catch {
-      event.preventDefault();
     }
-  });
+  );
 
   // Read-only checks for page previews and smoke tests. No clicks, keystrokes or window activation.
   if (opts.headlessTest && (isPage || opts.smoke)) {
@@ -888,26 +1010,32 @@ async function boot() {
       const guest = getGuestWebContents();
       if (guest && guest.getURL() === previewUrl && !guest.isLoading()) {
         const checks = {
-          guestHasRequire: await guest.executeJavaScript("typeof window.require !== 'undefined'"),
+          guestHasRequire: await guest.executeJavaScript(
+            "typeof window.require !== 'undefined'"
+          ),
           threadItems: await mainWindow.webContents.executeJavaScript(
-            `document.querySelectorAll('#thread-list [role="listitem"]').length`,
+            `document.querySelectorAll('#thread-list [role="listitem"]').length`
           ),
         };
-        process.stdout.write(`${JSON.stringify({ event: "headless-ready", pid: process.pid, vitePgid, port: vitePort, checks })}\n`);
-        putStatus("open", { pid: process.pid, port: vitePort });
+        process.stdout.write(
+          `${JSON.stringify({event: "headless-ready", pid: process.pid, vitePgid, port: vitePort, checks})}\n`
+        );
+        putStatus("open", {pid: process.pid, port: vitePort});
         if (opts.headlessHoldMs > 0) {
           setTimeout(() => mainWindow.close(), opts.headlessHoldMs);
         }
         return;
       }
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      await sleep(50);
     }
     throw new Error("Timed out waiting for preview guest.");
   }
 
   if (opts.headlessTest) {
     await mainWindow.loadFile(join(here, "shell.html"));
-    const checks = await mainWindow.webContents.executeJavaScript(`(async () => {
+    const checks = await mainWindow.webContents.executeJavaScript(
+      `(async () => {
+      const delay = ms => new Promise(resolve => { setTimeout(resolve, ms); });
       const wv = document.getElementById("preview-webview");
       const waitDomReady = () => new Promise((resolve, reject) => {
         const t = setTimeout(() => reject(new Error("webview dom-ready timeout")), 15000);
@@ -938,10 +1066,10 @@ async function boot() {
 
       // Theme switching via nativeTheme.themeSource -> prefers-color-scheme in webview
       document.querySelector('[data-theme="dark"]').click();
-      await new Promise((r) => setTimeout(r, 150));
+      await delay(150);
       const darkMatches = await wv.executeJavaScript("window.matchMedia('(prefers-color-scheme: dark)').matches");
       document.querySelector('[data-theme="light"]').click();
-      await new Promise((r) => setTimeout(r, 150));
+      await delay(150);
       const lightMatches = await wv.executeJavaScript("window.matchMedia('(prefers-color-scheme: light)').matches");
       document.querySelector('[data-theme="system"]').click();
 
@@ -957,7 +1085,7 @@ async function boot() {
         const deadline = Date.now() + timeoutMs;
         while (Date.now() < deadline) {
           if (fn()) return;
-          await new Promise((r) => setTimeout(r, 40));
+          await delay(40);
         }
         throw new Error("Timed out waiting for " + label + " (route=" + metaRoute.textContent + ", backDisabled=" + btnBack.disabled + ", fwdDisabled=" + btnForward.disabled + ")");
       };
@@ -1024,18 +1152,28 @@ async function boot() {
         navAfterForwardBtn,
         navAfterFull,
       };
-    })()`, true);
+    })()`,
+      true
+    );
 
     // Keyboard shortcut verification via real Electron before-input-event on guest & shell.
     const guest = getGuestWebContents();
-    const waitShellNav = async (expectedRoute, expectBack, expectForward, label) => {
+    const waitShellNav = async (
+      expectedRoute,
+      expectBack,
+      expectForward,
+      label
+    ) => {
       const deadline = Date.now() + 10_000;
       while (Date.now() < deadline) {
-        const snap = await mainWindow.webContents.executeJavaScript(`({
+        const snap = await mainWindow.webContents.executeJavaScript(
+          `({
           route: document.getElementById("meta-route").textContent,
           backDisabled: document.getElementById("btn-back").disabled,
           forwardDisabled: document.getElementById("btn-forward").disabled,
-        })`, true);
+        })`,
+          true
+        );
         if (
           snap.route === expectedRoute &&
           snap.backDisabled === !expectBack &&
@@ -1043,7 +1181,7 @@ async function boot() {
         ) {
           return snap;
         }
-        await new Promise((r) => setTimeout(r, 40));
+        await sleep(40);
       }
       throw new Error(`Timed out waiting for ${label}`);
     };
@@ -1055,7 +1193,12 @@ async function boot() {
       keyCode: isMac ? "[" : "Left",
       modifiers: [isMac ? "meta" : "alt"],
     });
-    const navAfterShortcutBack = await waitShellNav("/guide", true, true, "shortcut Back");
+    const navAfterShortcutBack = await waitShellNav(
+      "/guide",
+      true,
+      true,
+      "shortcut Back"
+    );
 
     // Send Forward shortcut directly to embedded guest webContents
     guest.sendInputEvent({
@@ -1063,31 +1206,51 @@ async function boot() {
       keyCode: isMac ? "]" : "Right",
       modifiers: [isMac ? "meta" : "alt"],
     });
-    const navAfterShortcutForward = await waitShellNav("/help", true, false, "shortcut Forward");
+    const navAfterShortcutForward = await waitShellNav(
+      "/help",
+      true,
+      false,
+      "shortcut Forward"
+    );
 
     // Focus the shell's #thread-input textarea and verify Cmd+Left / Alt+Left do NOT navigate away.
-    await mainWindow.webContents.executeJavaScript(`(() => {
+    await mainWindow.webContents.executeJavaScript(
+      `(() => {
       const ta = document.getElementById("thread-input");
       ta.value = "hello world";
       ta.focus();
       ta.setSelectionRange(ta.value.length, ta.value.length);
-    })()`, true);
+    })()`,
+      true
+    );
     if (isMac) {
-      mainWindow.webContents.sendInputEvent({ type: "keyDown", keyCode: "Left", modifiers: ["meta"] });
-      mainWindow.webContents.sendInputEvent({ type: "keyDown", keyCode: "Left", modifiers: ["alt"] });
-      await new Promise((r) => setTimeout(r, 180));
+      mainWindow.webContents.sendInputEvent({
+        type: "keyDown",
+        keyCode: "Left",
+        modifiers: ["meta"],
+      });
+      mainWindow.webContents.sendInputEvent({
+        type: "keyDown",
+        keyCode: "Left",
+        modifiers: ["alt"],
+      });
+      await sleep(180);
     }
-    const navAfterEditableArrow = await mainWindow.webContents.executeJavaScript(`({
+    const navAfterEditableArrow =
+      await mainWindow.webContents.executeJavaScript(
+        `({
       route: document.getElementById("meta-route").textContent,
       backDisabled: document.getElementById("btn-back").disabled,
       forwardDisabled: document.getElementById("btn-forward").disabled,
-    })`, true);
+    })`,
+        true
+      );
 
     checks.navAfterShortcutBack = navAfterShortcutBack;
     checks.navAfterShortcutForward = navAfterShortcutForward;
     checks.navAfterEditableArrow = navAfterEditableArrow;
 
-    putStatus("open", { pid: process.pid, port: vitePort });
+    putStatus("open", {pid: process.pid, port: vitePort});
     process.stdout.write(
       `${JSON.stringify({
         event: "headless-ready",
@@ -1097,7 +1260,7 @@ async function boot() {
         url: previewUrl,
         userData: app.getPath("userData"),
         checks,
-      })}\n`,
+      })}\n`
     );
     if (opts.headlessHoldMs > 0) {
       setTimeout(() => void shutdownAndExit(0), opts.headlessHoldMs);
@@ -1111,7 +1274,7 @@ async function boot() {
       return;
     }
     markedOpen = true;
-    putStatus("open", { pid: process.pid, port: vitePort });
+    putStatus("open", {pid: process.pid, port: vitePort});
   };
 
   mainWindow.once("ready-to-show", () => {
@@ -1137,11 +1300,16 @@ async function boot() {
   markOpenOnce();
 }
 
-app.whenReady().then(boot).catch(async (err) => {
-  const reason = isPage
-    ? "Could not start the page preview. Check its local target and dependencies."
-    : err instanceof Error ? err.message : String(err);
-  putStatus("failed", { reason });
-  await stopViteCleanly();
-  app.exit(1);
-});
+app
+  .whenReady()
+  .then(boot)
+  .catch(async err => {
+    const reason = isPage
+      ? "Could not start the page preview. Check its local target and dependencies."
+      : err instanceof Error
+        ? err.message
+        : String(err);
+    putStatus("failed", {reason});
+    await stopViteCleanly();
+    app.exit(1);
+  });
