@@ -1,6 +1,6 @@
 # Build tools, never in an image (task T257, stage 2): the npm packages the
 # style compiler and the bundle step load in the build sandbox, each taken
-# as a tarball (a remote source) from npm's registry at the version the repository's package-lock.json
+# as a tarball (a remote source) from npm's registry at the version the repository's yarn.lock
 # names (D179: JavaScript text only). React, react-reconciler and scheduler
 # end up inside every app's bundle; tailwindcss, magic-string and its
 # sourcemap-codec are the style compiler's; esbuild's is only its
@@ -8,10 +8,12 @@
 # binary through ESBUILD_BINARY_PATH: its per-platform packages, which hold
 # the prebuilt binaries, are not taken, and its install script never runs.
 #
-# Each tarball's sha256 below is the one of the file whose sha512 the lock
-# file names as its integrity. The build fails when any of them holds a
-# file named *.node or *.wasm, or an ELF, Mach-O or WebAssembly object
-# (os/files/kit-tools/npm-text-only, with a self-test that runs first).
+# Yarn's lock keeps a checksum of its own archive of a package, not of the
+# registry's tarball: a new version's tarball is checked against the sha512
+# that the registry names for it, and pinned by its sha256 below. The build
+# fails when any of them holds a file named *.node or *.wasm, or an ELF, Mach-O
+# or WebAssembly object (os/files/kit-tools/npm-text-only, with a self-test
+# that runs first).
 kind: manual
 
 sources:

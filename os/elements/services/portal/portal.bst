@@ -64,7 +64,7 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: 8fd874e7066407dc83e96b66730515c4ab7bdf12
+  ref: 2ccd6491526728687b1f36374932af2da6ef239d
 - kind: cargo-vendor
   manifest: desktop/portal/Cargo.toml
   ref: c6319eb03690e1a034d7f97659631172d0ee482f242fe8afa27e86a3331d85a0

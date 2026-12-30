@@ -12,9 +12,6 @@
 # declaration; nothing is added or edited here. What it asks for is checked
 # against files/delivery/core/rights/com.rougeos.Cosmos.
 #
-# BEFORE THIS LANDS: the pin is a commit on a work branch, for a trial. It
-# moves to a commit of main with the pin of every kit element.
-#
 # NOTHING SHUTS A PAGE IN YET: delivery/web-engine.bst. Until the protection of
 # pages is in (T2732), this Cosmos is for test images and local pages only.
 # License texts: none. `kit-react package` writes them into the package's own
@@ -25,7 +22,7 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: 8fd874e7066407dc83e96b66730515c4ab7bdf12
+  ref: 2ccd6491526728687b1f36374932af2da6ef239d
 - kind: local
   path: files/kit-launcher
   directory: os-launcher
