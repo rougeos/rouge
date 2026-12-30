@@ -24,7 +24,7 @@ function shift(hex: string, step: number): string {
 
 function deeperColors(accent: string): FolderColors {
   const own = folderColors(accent);
-  return Object.fromEntries(Object.entries(own).map(([name, hex]) => [name, name === "paperFoot" ? hex : shift(hex as string, -0.15)])) as unknown as FolderColors;
+  return Object.fromEntries(Object.entries(own).map(([name, hex]) => [name, name === "paperFoot" ? hex : shift(hex as string, -0.21)])) as unknown as FolderColors;
 }
 
 // One ink, on the tile's grid of 16 cells: the shape, with its sign and its fold cut out of it.
