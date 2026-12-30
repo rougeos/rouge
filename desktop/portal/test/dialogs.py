@@ -298,7 +298,7 @@ def gives(desk):
         (desk.folder / "two.txt").chmod(0o400)
         asked, dialog = desk.show(options={"multiple": GLib.Variant("b", True)})
         dialog.choose(desk.folder, "one.txt", "two.txt")
-        check("one of two the person cannot write: both to read only", desk.ended(asked) == DONE and asked.result[1]["writable"] is False, asked.result)
+        check("one of two the person cannot write: the answer lets the other be written", desk.ended(asked) == DONE and asked.result[1]["writable"] is True, asked.result)
         asked, dialog = desk.show("SaveFile")
         dialog.choose(desk.folder, "two.txt")
         check("a save over it: an error", desk.ended(asked) == ENDED, asked.result)
@@ -453,7 +453,7 @@ def folders(desk):
     if os.geteuid() != 0:  # root writes it all the same
         (home / "Music").chmod(0o500)
         asked, _ = ask(home, "Photos", "Music", **several)
-        check("one of two the person cannot write in: both to read only", asked.response == DONE and asked.result[1]["writable"] is False, asked.result)
+        check("one of two the person cannot write in: the answer lets the other be written", asked.response == DONE and asked.result[1]["writable"] is True, asked.result)
         (home / "Music").chmod(0o300)
         asked, _ = ask(home, "Music")
         check("one the person cannot read: an error", asked.result == (ENDED, {}), asked.result)

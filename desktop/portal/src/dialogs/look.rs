@@ -54,6 +54,7 @@ pub struct Choice {
 #[derive(Debug, PartialEq, Eq)]
 pub struct Found {
     pub uris: Vec<String>,
+    /// Whether the person can write any of them. The front end gives the rest for reading alone.
     pub is_writable: bool,
 }
 
@@ -92,14 +93,14 @@ impl Choice {
             return Err("the folder to save in cannot be read");
         }
         progress.step();
-        let (mut uris, mut is_writable) = (Vec::with_capacity(self.items.len()), true);
+        let (mut uris, mut is_writable) = (Vec::with_capacity(self.items.len()), false);
         for (name, there) in &self.items {
             if progress.is_stopped() {
                 return Err("nobody waits for it any more");
             }
             // Joined with an empty name, a path gets a slash at its end.
             let address = if name.is_empty() { path.clone() } else { path.join(OsStr::from_bytes(name)) };
-            is_writable &= self.is_writable(name, *there, &address, home)?;
+            is_writable |= self.is_writable(name, *there, &address, home)?;
             uris.push(uri(&address));
             progress.step();
         }
@@ -415,6 +416,9 @@ mod tests {
         with(0o400);
         assert!(folder.look(Kind::OpenFiles, &item).is_ok_and(|found| !found.is_writable));
         assert!(folder.look(Kind::Save, &item).is_err());
+        let beside = folder.file("beside");
+        let both = [item[0], (b"beside".as_slice(), there(&beside))];
+        assert!(folder.look(Kind::OpenFiles, &both).is_ok_and(|found| found.is_writable && found.uris.len() == 2), "one that is read-only takes the right from the other");
         with(0o000);
         assert!(folder.look(Kind::OpenFiles, &item).is_err());
         with(0o600);
