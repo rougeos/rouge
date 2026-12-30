@@ -1032,7 +1032,7 @@ export const Sidebar: FC<SidebarProps> = props => {
                   )))}
                   {acts.map((a, i) => when((r as any)[`hasBusy${i}`], (
                     <Action key={`${a.id}-busy`} $material={isOnMaterial} $ink={r.ink.is(...ROW_INKS)} role="button" aria-label={(r as any)[`actionName${i}`]} disabled focusable={false} testID={`${testID}-${r.key}-${a.id}-busy`}>
-                      <Spinner size={12} isImmediate />
+                      <Spinner size={16} isImmediate />
                     </Action>
                   )))}
                 </Pill>
