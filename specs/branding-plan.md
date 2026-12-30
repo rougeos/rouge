@@ -4,8 +4,9 @@
 
 ## First review
 
-- **Home (T1645).** The third round made the OS look like three apps. Open on the complete desktop, including the menu bar, with the whole computer in view. Let visitors arrange windows, see which app has the microphone, follow an agent working independently and go back an update without losing their work. Show what belongs to each person on a shared machine.
-- **Cosmos (T1663).** The owner asked for different styles side by side. Compare the openings at the same size, with a way to open each at full size. Back and Forward are already in the preview app (T2350).
+- **Website tooling (T2697).** Move the website and its preview runtime to vendored Yarn under [D567](../decisions/D567-yarn-package-manager.md). Keep installs independent of Kit, check both lockfiles in CI and preserve the previews under review.
+- **Home (T1645).** The fourth round showed the desktop but gave visitors little reason to switch. Get the owner's approval on the story, opening copy and section order before changing the design. Explain what Rouge is and what someone could do with it in everyday language. Leave the current preview in place. When design resumes, keep the header and laptop in view and give the text more room.
+- **Cosmos (T1663).** Get the owner's approval on factual browser copy before adapting it for A, C or D. Explain how Cosmos handles open tabs and bookmarks. State performance targets clearly and give one example of a question an AI assistant could answer using selected pages. Keep tab placement secondary.
 - **Feature icons (T2374).** With Kit and Apps, try one SVG per approved feature in a Settings example and in the tour. Reuse the T224 tile, material and small-size checks. Keep this study separate from the outstanding name and localization choices (T1675).
 - **Next.** Settle the home direction before adapting it for other audiences or building out the rest of the site. Leave the guide, audience pages and decision archive available for review on their own branches. Keep previews local under T1647.
 
