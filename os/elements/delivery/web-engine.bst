@@ -32,13 +32,15 @@
 # Pages are shut in by the engine's own protection through the helper
 # (os/docs/web-engine-delivery.md). Without the helper the engine shows no page
 # in a package and says why.
+# Another commit of ours: the framework's half of shutting pages in (T2732),
+# until it is on main, for trials only.
 kind: manual
 
 sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: 2ccd6491526728687b1f36374932af2da6ef239d
+  ref: 43d8cc3aa2bd5353eb90df21942ec985b7a62e8a
 - kind: cargo-vendor
   manifest: kit/Cargo.toml
   ref: c4ec0da9eb6741a472db1e96c0a494edbdafced1d4c2467559c4697af544ba44
