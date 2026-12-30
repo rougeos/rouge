@@ -99,7 +99,7 @@ class Desk:
 
     def __init__(self, hc, target, ctl, cenv, dock, screen):
         self.hc, self.target, self.ctl, self.cenv, self.dock, self.screen, self.probes = hc, target, ctl, cenv, dock, screen, []
-        dock(f"layer {DOCK} top {screen[0]} {HEIGHT} 222222 anchor=blr exclusive={HEIGHT} keyboard=none")
+        dock(f"layer {DOCK} top {screen[0]} {HEIGHT} 222222 anchor=blr exclusive={HEIGHT} keyboard=none argb")
         self.bar(True)
         self.ask(cmd="test_motion", x=1, y=1)
         # A window goes where it is brought, and lines up with no other.
@@ -378,7 +378,7 @@ def icon(hc, d, say):
     # One point of that inside the place, and one past it.
     points = ((slot[0] + 36, slot[1] + 20), (slot[0] + 51, slot[1] + 20))
     # (Over its place in the dock from the start, so that the window is over those points all the way.)
-    p, i = d.app(900, 660, at=(280, 100))
+    p, i = d.app(900, 660, at=(280, 110))
     home = d.place(i)
     d.slot((i, *slot), front=front)
 
