@@ -62,12 +62,12 @@ start)
   # "The launch checks' own box"). Only on a GitHub runner, which is thrown away: the sysctl is the
   # host's.
   loose=()
-  mounts=(-v "$repo:/src" -v "$cargo_home:/cargo")
+  roots=
   if [ "${1:-}" = --roots ]; then
     shift
     [ -n "${GITHUB_ACTIONS:-}" ] || { echo "box.sh: --roots is for a GitHub runner only" >&2; exit 2; }
     name=kit-box-roots
-    mounts=(-v "$repo:/src")
+    roots=1
     loose=(--security-opt seccomp=unconfined --security-opt apparmor=unconfined --security-opt systempaths=unconfined)
     sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0
     # TEMPORARY (T2800): the flags one at a time.
@@ -111,6 +111,9 @@ start)
   rust=; [ "${1:-}" = --rust ] && rust=-rust
   cargo_home=${CARGO_HOME_HOST:-${RUNNER_TEMP:-/tmp}/cargo}
   mkdir -p "$cargo_home"
+  # The second box compiles nothing: it has the checkout and no cargo's home.
+  mounts=(-v "$repo:/src")
+  [ -n "$roots" ] || mounts+=(-v "$cargo_home:/cargo")
   t=$(date +%s)
   prepared=$registry:$(tag)$rust
   if [ -z "${KIT_BOX_IMAGE:-}" ] && exists "$prepared" && pull "$prepared" 2; then
