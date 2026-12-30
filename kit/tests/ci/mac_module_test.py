@@ -212,11 +212,11 @@ class Stamp(Case):
 
 THEME = "kit/design/theme.css"
 TOKENS = """@theme {
-  --color-accent: light-dark(#f0b100, #d08700);
-  --color-surface-1: #ffffff;
+  --color-only-through-var: light-dark(#f0b100, #d08700);
+  --color-never-read: #ffffff;
   --color-selection: #112233;
   --caret-width: 2px;
-  --caret-ink: var(--color-accent);
+  --caret-ink: var(--color-only-through-var);
 }
 """
 
@@ -257,7 +257,7 @@ class Theme(Case):
         self.changes(before, TOKENS.replace("#f0b100", "#00ff00"))
 
     def test_theme_value_begins_to_be_read_through_var(self):
-        css = TOKENS.replace("--color-selection: #112233", "--color-selection: var(--color-surface-1)")
+        css = TOKENS.replace("--color-selection: #112233", "--color-selection: var(--color-never-read)")
         before = self.built(css)
         self.changes(before, css.replace("#ffffff", "#000000"))
 
