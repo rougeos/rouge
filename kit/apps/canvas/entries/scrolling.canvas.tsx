@@ -606,6 +606,10 @@ export const BarFields = entry("Scroll bar: fields", () => (
       <TextArea testID="field-grow" label="Growing" defaultValue={"Line 1\nLine 2"} isGrowing />
       <TextInput testID="field-one" label="One line" defaultValue={LINES.replaceAll("\n", " ")} />
     </PaneBox>
+    <PaneBox>
+      <InsetTitle>A list beside the fields</InsetTitle>
+      <Tall testID="bar-outside">{LONG.map((i) => <Row key={i} i={i} />)}</Tall>
+    </PaneBox>
   </Strip>
 ), { group: "Lab/Scrolling" });
 

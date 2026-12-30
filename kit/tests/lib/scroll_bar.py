@@ -489,9 +489,10 @@ def fields(c, check, hold, fade):
     scrolls by itself has the bar of a scroll area. A page filling a card of 16 point corners
     ends its knob 10.5 points from each end, a bordered text area 3. With a character selected,
     the knob is dragged and the track pressed: the text moves under it, and what is typed next
-    replaces the selection, so neither moved it nor took the focus. A selection dragged past the edge still
+    replaces the selection, so neither moved it nor took the focus. The bar of a list beside the
+    field still takes the focus from it. A selection dragged past the edge still
     scrolls. A short text, a growing field that fits and a single-line field have no bar."""
-    c.open("Scroll bar: fields", ["box-page", "box-area", "field-short", "field-grow", "field-one"])
+    c.open("Scroll bar: fields", ["box-page", "box-area", "field-short", "field-grow", "field-one", "bar-outside"])
     time.sleep(0.5)
     # A field's own bounds are its whole text's, so the box it shows through is read from around it.
     boxes = {id: c.node(f"box-{id[6:]}")["bounds"] for id in ("field-page", "field-area")}
@@ -591,6 +592,36 @@ def fields(c, check, hold, fade):
         got = value()[at:at + 2]
         check("scroll-bar.field.track-press", bool(kn and moved and moved["top"] > kn["top"] + 10 and got[:1] == "C" and "B" not in value()),
               {"knob": kn, "after_press": moved, "typed_after": got})
+
+    # The bar of a scroll area beside the field does what it always did: the field loses the
+    # focus, and what is typed next does not reach it.
+    o = c.node("bar-outside")["bounds"]
+    out = {}
+    for how, key, lost in (("press", "D", "E"), ("drag", "F", "G")):
+        pointer("move", *c.screen(b, b[2] / 2, 20))
+        time.sleep(0.15)
+        pointer("click")
+        time.sleep(0.6)
+        typed(key)
+        wait_for(lambda: key in value())
+        kn = wheel(o, 15, -20000)
+        if kn:
+            gx, gy = c.screen(o, o[2] - kn["gap"] - kn["width"] / 2, kn["top"] + kn["len"] / 2)
+            if how == "press":
+                pointer("move", gx, gy + kn["len"] / 2 + 60)
+                time.sleep(0.15)
+                pointer("click")
+            else:
+                pointer("move", gx, gy)
+                time.sleep(0.15)
+                pointer("down")
+                pointer("move", gx, gy + 60)
+                pointer("up")
+            time.sleep(0.6)
+        typed(lost)
+        time.sleep(0.6)
+        out[how] = {"knob": kn, "typed_in_field": key in value(), "typed_after_reached_it": lost in value()}
+    check("scroll-bar.field.outside", all(x["knob"] and x["typed_in_field"] and not x["typed_after_reached_it"] for x in out.values()), out)
 
     # A selection dragged past the bottom edge scrolls the text, as before.
     kn = grab()
