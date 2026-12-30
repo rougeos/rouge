@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T10:08Z
+updated: 2026-12-30T10:17Z
 parent: T503
 ---
 
@@ -45,3 +45,6 @@ Today every page of an app shares one.
 - 2026-12-30T09:26Z Reproduced: without the 500 ms wait, about 1 press in 8 to 1 in 3 is lost on hosted arm64. The press leaves our view, the engine hands it to Chromium, the page never sees it; every lost one came before the page's first paint. Next: what the view showed at that moment, and whether waiting for a picture of the page itself ends the losses.
 - 2026-12-30T09:52Z Cause found: the press is dropped by Chromium before the page's first paint; the view then showed a blank picture, which the check took for the page. Waiting for a grey picture of the page: 0 lost in 1421 presses, against 150 lost in 1424 the old way. The check now waits for the page to say it has painted; running old and new side by side on hosted arm64.
 - 2026-12-30T10:08Z On main with the 80th build of the desktop (2ccd649152). The full runs were green on both processors.
+- 2026-12-30T10:16Z The press check's red is the check's fault: it pressed before the page had painted. Fixed on kit/engine-line: the two press checks wait for the page to say it has painted, and the 500 ms waits are gone. Hosted arm64, three loads: old check with no wait red 23 of 149 times, new one 0 of 149, link check 0 of 149, whole profiles file 7 of 7 in each job. Not run on x86_64 or macOS since the change.
+- 2026-12-30T10:17Z Read by the coordinator: right, and in Build 81 (7e28caa32e). A press before a page's first paint is dropped inside Chromium. The view is still blank then, so nobody has anything to press; only the check was wrong. It now waits for the page's own word that it has painted.
+  - Before and after, side by side on arm64: 23 of 149 red, 0 of 149. Its x86_64 run comes with Build 81's.

@@ -5,9 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T07:45Z
-blocked: Waiting for the owner to review the borderless name fields and roomier appearance choices. T2720 covers shared lists.
-waiting: the owner
+updated: 2026-12-30T11:34Z
+blocked: Waiting for the Kit T2787 field to show the two account inputs and revised Personal setup together. No account is created by the preview.
 parent: T118
 preview: canvas kit/t497-round5: Apps/Onboarding/Your first account; Apps/Onboarding/Personal setup; Apps/Onboarding/Welcome to Rouge; Apps/Onboarding/Wi-Fi; Apps/Onboarding/Choose a time zone
 priority: high
@@ -92,6 +91,9 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
   - The preview draws both screens in one program. Setup and the lock screen already share the animation code. Combining programs would make timing simpler, but it would also tie their startup and failures together. I’d first measure the gap on the Air. We haven’t tried that handoff on the installed system yet.
 - 2026-12-30T07:45Z agent, iteration 7: Do the name fields and the spacing in Personal setup feel right now?
   - Reopen the preview and try Your first account. The name fields have a light fill and no border. In Personal setup the choices are smaller, with more room between the groups. I kept the wallpaper in each theme preview.
+- 2026-12-30T11:31Z owner: The name fields have literally not changed. I asked for a fully borderless/bacgroundless input that could have right aligned text and a placeholder for typing inside a settings row.
+  - Personal setup is better, but there needs to be a little more space between the section headers and their content.
+- 2026-12-30T11:31Z agent, state: I used a light fill last time, so the fields still looked like separate boxes. I’ll use the settings row itself as the background, with the label on the left and the value or placeholder on the right. I’ll also add space under each Personal setup heading.
 
 ## Done when
 
@@ -340,3 +342,9 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
 - 2026-12-30T07:45Z Iteration 7 at d59c1d59f9 opens directly on the account fields. Both use the regular Kit light input. Theme previews are 120 × 76 pt, wallpapers 72 × 44 pt and accent choices 28 pt. Groups have 24 pt between them.
   - Types passed. I checked all five entries and nine extra screens in both themes and scales, plus the account and appearance samples with larger text at 1×. The focus ring still belongs to Kit. Accounts, passwords and the desktop remain samples.
 - 2026-12-30T07:45Z blocked: Waiting for the owner to review the borderless name fields and roomier appearance choices. T2720 covers shared lists.
+- 2026-12-30T11:31Z unblocked: The owner clarified that the fields must have no background and asked for more space below setup headings.
+- 2026-12-30T11:31Z The owner, December 30, 2026 UTC
+  - “The name fields have literally not changed. I asked for a fully borderless/bacgroundless input that could have right aligned text and a placeholder for typing inside a settings row.”
+  - “Personal setup is better, but there needs to be a little more space between the section headers and their content.”
+- 2026-12-30T11:34Z Signed ad0f437337 on kit/t497-round5. Increased the gap under Wallpaper and Accent Color from 4 to 8 pt. Kept 24 pt between groups. Setup types passed. I checked light and dark drawings at 1× and 2× plus a larger-text sample. Kit is supplying the transparent right-aligned input in T2787.
+- 2026-12-30T11:34Z blocked: Waiting for the Kit T2787 field to show the two account inputs and revised Personal setup together. No account is created by the preview.

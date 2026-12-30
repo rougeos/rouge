@@ -5,9 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T07:30Z
-blocked: Waiting for the owner’s review of the single transfer in iteration 12.
-waiting: the owner
+updated: 2026-12-30T13:40Z
+blocked: Waiting for desktop 81 to land before merging translations and checking the native Files window. The installed run must verify both commands on Linux, closing the last browser, Quit and T2779 resize behavior.
 parent: T117
 preview: canvas kit/t797-rows: Apps/Files/Copy and move; Apps/Files/Copy and move — sidebar; Apps/Files/Copy and move — last browser closed; Apps/Files/Copy and move — folder
 priority: high
@@ -94,10 +93,24 @@ In iteration 7 the owner chose one window for all transfers (D550). Show the sam
 - 2026-12-30T07:17Z agent, state: I’ll compare the single transfer with Finder, give the window buttons more room and use the same folder icon as Files. I’ll keep the grouped layout and round stop button, and restore the plain chevron in the sidebar.
 - 2026-12-30T07:30Z agent, iteration 12: Does the single transfer now have enough space below the window buttons?
   - Please reopen Open Preview for this version. The name sits just above the bar. “Copy and move — folder” shows the Files folder and file icons together. The grouped layout and round stop buttons stay as before. Click anywhere in the sidebar summary with the plain chevron to bring the window back.
+- 2026-12-30T10:47Z owner: Ok, that's much better. Let's try with bigger icons (and the progress bar not totally centered).
+- 2026-12-30T10:49Z agent, state: I’ll try larger file and folder icons and let the bar shift a little to the right. I’ll keep the stop button and the extra space below the window controls.
+- 2026-12-30T10:52Z agent, iteration 13: I doubled the file and folder icons from 20 to 40 pt. The progress bar moved 8 pt to the right. The round stop button and the space below the window controls stayed put.
+  - Compare the single transfer with “Copy and move — folder.” Do the larger icons feel right alongside the progress bar?
+- 2026-12-30T10:56Z owner: That's great! Can we use standard list enter/exit animations for when we add/remove transfers? With the window animating it's growth/shrink too.
+- 2026-12-30T10:56Z agent, state: I’ll check how Kit animates list changes and try the same motion for transfers and the window height.
+- 2026-12-30T10:56Z owner: Also, just checking: we use 13pt font size everywhere for this?
+- 2026-12-30T10:57Z agent: There are two sizes. The file or folder name in the window and sidebar, and the Stopped message, use 14 pt. The size, speed, percentage, group title and Show in Files button use 13 pt. I’ll leave them as they are for the motion example.
+- 2026-12-30T10:59Z owner: It should all be 13pt.
+- 2026-12-30T10:59Z agent, state: I’ll make all the transfer text 13 pt, including the names and status in the window and sidebar.
+- 2026-12-30T11:02Z agent, iteration 14: All transfer text is now 13 pt. Open “Copy and move — last browser closed” and watch for 16 seconds. The PDF joins after four seconds, then the window shrinks as transfers finish. Switch away and back to replay.
+  - Does the window feel in step with the rows? This is the preview. Kit is working on the same motion for desktop windows.
+- 2026-12-30T11:23Z owner: Ok yes that's good. Ship it. Great job.
+- 2026-12-30T11:24Z agent, state: I’ll take the approved window and sidebar into Files, check the transfer controls and animation, and coordinate the desktop resize with Kit.
 
 ## Done when
 
-- [ ] Show a copy and a move in one window. Collapse and restore the group, add a transfer while collapsed and keep the same row height on completion.
+- [x] Show a copy and a move in one window. Collapse and restore the group, add a transfer while collapsed and keep the same row height on completion.
   - Keep counts and measured speeds consistent. Disable Close while the group has no browser to return to.
 - [x] Show preparing, a stalled transfer, completion and a conflict. Avoid invented speed for a same-volume rename. Bring design choices to the owner in this task.
 - [ ] Connect the accepted design to real work and verify both architectures and the installed app. Track the transfer lifetime decision separately.
@@ -281,3 +294,63 @@ In iteration 7 the owner chose one window for all transfers (D550). Show the sam
   - Types passed. I checked the four examples in both themes and scales and twelve additional states at 1×, including stopping a folder, the last row alone and clearing the sidebar. The full sample name fits after accounting for the sidebar divider.
   - The transfers are simulated. No live file operations or keyboard test.
 - 2026-12-30T07:30Z blocked: Waiting for the owner’s review of the single transfer in iteration 12.
+- 2026-12-30T10:49Z unblocked: The owner asked to try larger icons and allow the bar to shift off center.
+- 2026-12-30T10:49Z The owner, December 30, 2026 UTC
+  - “Ok, that's much better. Let's try with bigger icons (and the progress bar not totally centered).”
+- 2026-12-30T10:50Z The 20-point Files icons in iteration 12 draw a tile about 16 points across. Trying 40-point icons beside the full row so the bar can move right without adding height.
+- 2026-12-30T10:51Z Reviewed all four previews offscreen in light and dark at 1× and 2×. The Files type check and twelve additional preview states passed.
+  - The 40-point icon boxes put the bar 64 points from the left and 48 from the right. The title and speed still sit 21 points above and below the bar. The round stop button and window heights stayed in place, and all four sidebar images matched iteration 12 exactly.
+- 2026-12-30T10:51Z The preview is on kit/t797-rows at local signed commit 6e594840c5. Only the transfer row changed. No workflow ran.
+- 2026-12-30T10:52Z blocked: Waiting for the owner’s review of the larger icons and bar placement in iteration 13.
+- 2026-12-30T10:56Z unblocked: The owner liked the larger icons and asked for motion when transfers enter and leave.
+- 2026-12-30T10:56Z The owner, December 30, 2026 UTC
+  - “That's great! Can we use standard list enter/exit animations for when we add/remove transfers? With the window animating it's growth/shrink too.”
+- 2026-12-30T10:57Z I checked the preview’s text sizes against Kit. The name and Stopped use the 14-point default. Transfer details, speed, the percentage and window title use 13 points.
+- 2026-12-30T10:57Z Kit T2779 tracks changes of height for an open desktop window. Checking the drawn example separately with the same resize motion on its parent.
+- 2026-12-30T10:58Z The preview uses a small stack of keyed transfer rows. Kit provides standard entrance and exit effects there, and layout changes can follow the draggable frame’s resize motion. A native Window still changes size immediately.
+- 2026-12-30T10:59Z The owner, December 30, 2026 UTC
+  - “It should all be 13pt.”
+- 2026-12-30T10:59Z The drawn transfer window resized from three rows to two over intermediate frames, from 253 to 182 points, while the row faded out. Native window sizing remains separate.
+- 2026-12-30T11:00Z The 13-point setting gives the title and details matching 16-point line heights. The initial motion sample showed an archive changing places as the speed meter advanced, so the PDF now joins last, keeping the existing rows in order.
+- 2026-12-30T11:02Z On the timed offscreen example, the window grew from 182 to 254 points at 4 seconds, then shrank to 182 at 11 seconds and to 108 at 16. The incoming PDF and outgoing rows faded on intermediate frames. All transfer text is 13 points, with the title and speed 21 points above and below the bar.
+- 2026-12-30T11:02Z Signed local preview e757f39fdd on kit/t797-rows. The Files type check and all four light and dark entries passed at 1×. Both scales passed before the timing adjustment, with a final 2× redraw waiting for memory pressure to clear.
+- 2026-12-30T11:02Z blocked: Waiting for review of the animated 13-point transfer preview in iteration 14. Kit T2779 covers the installed window.
+- 2026-12-30T11:03Z Memory pressure cleared. All four entries at e757f39fdd also drew successfully in both themes at 2×. The measured spacing and button alignment matched 1×.
+- 2026-12-30T11:24Z unblocked: Owner approved iteration 14. Preparing the transfer window for integration.
+- 2026-12-30T11:24Z The owner, December 30, 2026 UTC
+  - “Ok yes that's good. Ship it. Great job.”
+- 2026-12-30T11:26Z Integration starts on kit/t797-ship from joint-81. Match the approved e757f39fdd window, sidebar and list motion using the real transfer queue. Keep the desktop resize work separate in T2779.
+- 2026-12-30T11:26Z started: Integrating iteration 14 with the existing Files queue and window controls on kit/t797-ship. The approved preview stays on kit/t797-rows.
+- 2026-12-30T11:27Z The session owns the real queue, but the browser does not yet start a transfer from a selection. This change covers admitted jobs and leaves the destination picker and portal service untouched.
+  - The active producer handles regular files only. Stop and warnings can use real outcomes. A stopped folder needs future engine support.
+- 2026-12-30T11:29Z Restored the T1481 Skip change in 7649a88163. The current store claims only the exact submitted request. Updated the reopening fixture accordingly.
+  - All 72 queue and shared-reader checks passed, including stale choices, Quit, ordinary Stop and a late successful copy.
+- 2026-12-30T11:33Z The Files session now shares one transfer window across browsers on the work branch. Close moves its rows to an open sidebar. Losing the last sidebar restores the window and requests its return from the dock.
+  - The Files type check passed. Testing controls, saved outcomes and the three-second pause against a simulated window host next.
+- 2026-12-30T11:36Z The integrated host check passed with Kit’s real reconciler and a controlled producer. One browser and one transfer window shared Stop and progress through collapse, another job and restoration.
+  - At 2,999 ms the confirmed move remained. At 3,000 ms only it disappeared. A stop, a changed destination and an unanswered conflict survived the next clear. Saved successes and the destination fixture stayed intact.
+  - The launch fixture expected an empty render after the last browser. It now checks for no browser frames, allowing the session reader to stay mounted. 105 checks passed with ten platform skips.
+- 2026-12-30T11:42Z checked: Show a copy and a move in one window. Collapse and restore the group, add a transfer while collapsed and keep the same row height on completion.
+- 2026-12-30T11:42Z Signed the session window and sidebar in 41307684de on kit/t797-ship. German and Korean drafts are separate in d95e17d91c. No push or CI.
+  - The host test now covers a completed copy clearing from the collapsed sidebar too. Files types, component structure and both catalogs passed. Transfer checks passed 146 with 37 skips, external disks 25. The chooser timed out under load and passed unchanged on a separate run.
+  - The browser still needs a local destination picker and Copy To and Move To commands. Linux checks on both architectures, installed restoration from Minimize and native size changes remain open. T2779 covers native motion.
+- 2026-12-30T11:43Z Reviewed 41307684de. The session keeps one transfer reader after the last browser closes. Confirmed successes have separate deadlines, so a new job does not extend another job’s three seconds. The German and Korean drafts are separate at d95e17d91c for integration after desktop 81.
+  - Next connect Copy To and Move To for regular files in Home using the existing local folder request and selection checks. Keep the system dialog listener off. Verify cancellation and replacement of the source or destination before admission.
+- 2026-12-30T11:43Z started: Connecting Home file selections to the local folder chooser and the shared copy and move queue. Keeping the system dialog listener off.
+- 2026-12-30T11:45Z The chooser already records a folder identity, but its primary button always opens the folder. Keep double-click for navigation and require a separate confirmation for the selected folder.
+- 2026-12-30T11:47Z In 5690d2afb5, Choose Folder confirms one real directory. Double-click still navigates, a link can only navigate and files are disabled in this mode.
+  - Files types passed. Navigation, dialog and preview checks passed 112 with 17 platform skips.
+- 2026-12-30T11:49Z Added browser File menu commands and a session destination chooser on the work branch. Only Home provides the transfer handler. Files type checking passed.
+  - Checking the actual menu events and chooser button with generated folders and a controlled producer.
+- 2026-12-30T11:53Z The simulated window host opened both commands through Kit’s actual File menu. The List row shown as Report reached the queue as Report.pdf.
+  - Replacing the selected file or destination stopped confirmation, as did Cancel and changing the selection. Closing the last browser left both accepted jobs running. The controlled producer returned conflicts and both files stayed intact.
+- 2026-12-30T11:54Z Signed 6b3eee31eb after the separate chooser change 5690d2afb5 on kit/t797-ship. A duplicate request cannot reopen a chooser. The system listener remains off.
+  - Files types, component structure and whitespace passed. Of 503 focused checks, 439 passed and 64 skipped on the Mac. The host check used generated folders, controlled admission and a controlled producer.
+  - No push or CI. Both Linux architectures, the installed app and translation updates remain for integration.
+- 2026-12-30T11:55Z Reviewed 5690d2afb5 and 6b3eee31eb. Only regular files in Home can start the commands. The picker chooses a child folder. Home itself is not offered as a destination. Joining the two chooser changes locally without the translation drafts. The portal listener stays off.
+- 2026-12-30T11:57Z The transfer picker, window and sidebar are joined with the T659 chooser locally in 6573c9eb49. Copy To and Move To use the shared folder picker. Local and external requests with the same ID can be canceled separately. The 15 focused suites passed 433 checks with 86 skips, then the request suite passed the added case. The local branch leaves the shared catalogs unchanged.
+- 2026-12-30T11:57Z blocked: Waiting for desktop 81 to land before merging translations and checking the native Files window. The installed run must verify both commands on Linux, closing the last browser, Quit and T2779 resize behavior.
+- 2026-12-30T12:30Z Prepared the transfer window opt-in for T2779 in an isolated copy of 6573c9eb49 with Kit’s 189c65eba0 React changes and desktop 81’s window capture option. The new assertion failed before the opt-in. With it, Files types and both window tests passed. The same window requested 182 to 108 to 182 points, and the browser did not request motion. The actual desktop still needs testing.
+- 2026-12-30T12:50Z The native transfer window trial started on both processors with Kit 173a7d9831. It uses the window and queue from 6573c9eb49, opts into resizing and lets the second row finish after a controlled copy. The ordinary three-second delay removes that row. This checks motion independently of the installed file service.
+- 2026-12-30T12:54Z The Files transfer window passed its five desktop motion checks per processor with the T2779 branch. With two controlled producers the second row entered and retired after three seconds. The same window stayed focused and its top edge did not move. Reduced motion went directly to each height. The installed Copy To and Move To commands remain separate.
+- 2026-12-30T13:40Z Kit 52756788690 passed on fad0ac7724. Both processors kept the user’s dragged size through release. The Files trial still covers this code. The opt-in stays separate until Kit lands the resize option and desktop 81 releases the Files paths. Installed Copy To and Move To remain to check.

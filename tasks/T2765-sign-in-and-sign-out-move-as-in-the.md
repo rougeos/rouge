@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T09:44Z
+updated: 2026-12-30T11:04Z
 ---
 
 ## Goal
@@ -34,3 +34,10 @@ The moves for locking, waking and unlocking were built in T2220. The one from th
 - 2026-12-30T09:12Z Agreed with the base's coordinator for signing out (T2770, image 34): the session locks first, with the move; the sign-in screen gets ready behind and comes over the locked session; then the session ends. No picture passes from one person's session to the sign-in screen.
 - 2026-12-30T09:15Z Building the sign-in move as accepted: the flakes' time from the machine's clock, the sign-in screen settling, and the person's desktop opening by the lock's own move. Sign-out is not in this piece.
 - 2026-12-30T09:44Z Built on the branch: the shared time of the flakes, the settled sign-in picture, and the desktop arriving by the lock's opening. Compositor unit tests and the headless steps are green; the hand-over check and the faults are running as hosted jobs.
+- 2026-12-30T11:00Z Sign-in move built on kit/t2765-sign-in-move (e0eac6eed6), not landed.
+  - Targeted hosted jobs green: compositor unit tests and headless steps, the app parts arrival, lock, sign-in, lock-moves.
+  - Not run: the whole workflows, x86_64, anything on a real machine or graphics card.
+- 2026-12-30T11:04Z Sign-in's half read by the coordinator at e0eac6eed6, with its pictures: right, and in Build 81.
+  - The desktop arrives from the sign-in screen's last picture by the same move as an unlock. Coming to the front waits for it 0.3 s at the most; with no picture it opens as today.
+  - To be seen on the laptop: whether the first sign-in after a start is in time for it. The compositor's log says how long it waited.
+  - Left: signing out.

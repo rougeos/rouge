@@ -223,6 +223,8 @@ Keep the resource readings read-only (D523). The desktop checks the original lau
 
 ## Notes
 
+**Libraries (T496, owner, 30 December 2026).** The first interface shows a single local library. The database must distinguish multiple libraries so each note belongs to the right one. The shared adapter design remains open in Q209.
+
 [Defer a second recovery file](../decisions/D543-notes-defer-recovery-file.md) (T977). If the SQLite write fails, keep the unsaved text available for retry and warn before an ordinary close. A forced exit can still lose those edits.
 
 **Opening old notes in the single editor (T496, T791, T2241).** A line beginning with `- [x]` can be literal text in an older note or a checked task in an editor document. Two examples had identical title and body bytes. The trial knew each format in advance. It used `plainDocument` once for known plain text and kept the editor’s value intact on later saves. It left three titles with line breaks untouched.

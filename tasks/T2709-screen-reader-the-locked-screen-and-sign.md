@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T10:04Z
+updated: 2026-12-30T10:50Z
 parent: T2603
 ---
 
@@ -44,3 +44,9 @@ Sign-in also remembers that the reader was on, so that it speaks by itself after
 - 2026-12-30T09:17Z Joined with T2710 and the 80th build on kit/reader-82. The join needed one repair beyond the conflicts: sign-in's kept 'on' ran before the keys were the compositor's, so its voice would not have started. Targeted checks are running on both processors.
 - 2026-12-30T09:53Z Targeted checks on the joined tree are green on both processors (unit 793, clippy, the lock, voice, reader and speech steps). One expectation changed: the reader coming on is now said in the screen's language. The one full kit and desktop run, both processors, is started.
 - 2026-12-30T10:04Z Correction to the last but one line: the wrong order at the join would not have kept the voice from starting, only put its start off until the first sentence. A check for it is being run.
+- 2026-12-30T10:48Z Full runs on kit/reader-82 at 57d414396d, both processors.
+  - Kit 52725094936: every job passed, macOS too.
+  - Desktop 52725090478: every job passed after one rerun of x86_64 compositor part 5, which failed once on an app-menu step.
+  - The head a5a56a4b37 adds one check only, run alone on arm64 (gh-52727056780): green, and red with the wrong order put back.
+  - The material for the two outside readings is written and not sent.
+- 2026-12-30T10:50Z Joined with T2710 on kit/reader-82 (a5a56a4b37); the full kit and desktop runs are green on both processors. The outside readings have begun. For Build 82.
