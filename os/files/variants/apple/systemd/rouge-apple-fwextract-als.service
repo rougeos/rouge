@@ -10,7 +10,11 @@ Description=Stage per-machine Apple Silicon ambient light sensor calibration
 ConditionPathExists=/sys/firmware/devicetree/base/compatible
 ConditionPathIsMountPoint=/var/lib/rouge/area
 Wants=rouge-machine-area.service
-After=local-fs.target rouge-machine-area.service rouge-apple-fwextract.service rouge-apple-wireless-load.service
+# fwextract takes a non-blocking .fwextract.lock, so order this unit after
+# rouge-apple-fwextract-isp.service (order only, never Requires= or Wants=):
+# ALS calibration still stages if ISP extraction fails, waiting at worst for
+# isp's 30 s TimeoutStartSec.
+After=local-fs.target rouge-machine-area.service rouge-apple-fwextract.service rouge-apple-wireless-load.service rouge-apple-fwextract-isp.service
 
 [Service]
 Type=oneshot

@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T15:21Z
-blocked: Waiting for desktop 81 and the next Files group with T659 and T797. Include 58b5e71b2e and repeat on the installed reader. Keep the separate Large Icons count in T2797.
+updated: 2026-12-30T16:09Z
+blocked: Awaiting the Files integration under T797 and the installed reader check with the updated Open behavior. Test the one-row and five-row cases without pressing Tab.
 parent: T118
 ---
 
@@ -175,3 +175,8 @@ Use an isolated Linux desktop, a private session bus and generated Home. Leave t
 - 2026-12-30T15:21Z assigned: apps-coordinator
 - 2026-12-30T15:21Z I compared all four List opens in the hosted recording. Direct Open and Ctrl+O from Back now agree on focus, selection and row count over AT-SPI. The hosted Orca 50.3 count is stale for both routes. The installed 51.2 reader on image 31 had the correct direct count before this change. Repeat the two routes on that reader with the fix.
 - 2026-12-30T15:21Z blocked: Waiting for desktop 81 and the next Files group with T659 and T797. Include 58b5e71b2e and repeat on the installed reader. Keep the separate Large Icons count in T2797.
+- 2026-12-30T15:37Z unblocked: Include 58b5e71b2e in the Files integration on desktop 81. Keep the installed reader check separate from the hosted keyboard result.
+- 2026-12-30T15:37Z The focus change merged with the updated FilesBrowser and shortcut tests on the desktop 81 tree. Verify the integrated command paths with the four related navigation suites.
+- 2026-12-30T15:40Z Both Open-from-Back tests passed on the integrated desktop 81 Files sources, in List and Large Icons. The same run kept the selection on Back and allowed a direct open without selecting a child.
+- 2026-12-30T15:40Z blocked: Awaiting the Files integration under T797 and the installed reader check with the updated Open behavior. Test the one-row and five-row cases without pressing Tab.
+- 2026-12-30T16:09Z Confirmed both Linux runs at b82ccd1fc3 passed Open from toolbar Back in List and Large Icons. Each of the four checks focused the new folder once. This covers the command handler. The installed screen reader still needs the one-row and five-row visits after integration.

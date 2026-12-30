@@ -5,10 +5,11 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T14:43Z
-blocked: Waiting for desktop 81 to land before merging translations and checking the native Files window. The installed run must verify both commands on Linux, closing the last browser, Quit and T2779 resize behavior.
+updated: 2026-12-30T16:17Z
+blocked: Waiting for review of the two same-name conflicts in iteration 15. Then check the revised wording, keyboard and screen reader descriptions with live transfers on both architectures. Keep the installed sign-out check in T856.
+waiting: the owner
 parent: T117
-preview: canvas kit/t797-rows: Apps/Files/Copy and move; Apps/Files/Copy and move — sidebar; Apps/Files/Copy and move — last browser closed; Apps/Files/Copy and move — folder
+preview: canvas kit/t797-conflict: Apps/Files/Same name in two folders
 priority: high
 ---
 
@@ -107,6 +108,9 @@ In iteration 7 the owner chose one window for all transfers (D550). Show the sam
   - Does the window feel in step with the rows? This is the preview. Kit is working on the same motion for desktop windows.
 - 2026-12-30T11:23Z owner: Ok yes that's good. Ship it. Great job.
 - 2026-12-30T11:24Z agent, state: I’ll take the approved window and sidebar into Files, check the transfer controls and animation, and coordinate the desktop resize with Kit.
+- 2026-12-30T16:17Z agent, iteration 15: Can you tell which original would move if you chose Keep Both?
+  - The Linux trial showed two files named Same.txt going to the same folder. Both rows offered Same 2.txt and neither said where the file came from.
+  - The sample now shows “Copy from North” and “Move from South” beside the buttons. The window and buttons stay where you approved them. This is a still example. The buttons don’t change any files.
 
 ## Done when
 
@@ -358,3 +362,65 @@ In iteration 7 the owner chose one window for all transfers (D550). Show the sam
 - 2026-12-30T14:23Z The latest desktop 81 candidate 23b208f79b includes the Files startup change 57b9f4bc75 and its sidebar check. I tried combining that tree with 6573c9eb49 without changing the worktree. Both Files startup files stayed identical to Kit’s candidate and the transfer-window patch still applies. Waiting for the full run and landing.
 - 2026-12-30T14:43Z The review in T1689 found that two live conflicts with the same name and destination can hide which source would move. I traced Keep Both to the move operation. It changes the source location.
   - Keep the approved progress layout. Check that the person can identify Copy or Move and its source before accepting a new name. Check Close separately from dismissing a warning.
+- 2026-12-30T15:37Z unblocked: Desktop 81 landed with T2779, the eject UI and startup fixes. Integrate the approved transfers, dialog work and keyboard focus fix in a separate worktree. Preserve main’s desktop files for the image 33 pin.
+- 2026-12-30T15:37Z The combined Files worktree has 38 staged source and test files. No changes to the startup window, eject code, eject test or main Files entry. The desktop 81 German and Korean catalogs need the combined strings.
+- 2026-12-30T15:37Z assigned: apps-t797-catalogs
+- 2026-12-30T15:38Z started: Checking the German and Korean catalogs against the combined dialog and transfer changes on desktop 81. Preserve the new eject messages.
+- 2026-12-30T15:39Z Offline immutable install passed with Node 26.15.1. Main provided the packages and the earlier Files dialog worktree provided the cache for the identical lockfile.
+- 2026-12-30T15:39Z Kit found 59 new messages per language and kept 149. Checking the wording in the destination picker, access choice and transfer progress, including the warning before quitting.
+- 2026-12-30T15:40Z The integrated transfer window test passed with the new resize option. It checks that animation applies only to progress and that closing the last browser keeps the transfer result. The 17-file Mac run had 469 passes and 77 skips. Real window behavior on Linux remains open.
+- 2026-12-30T15:40Z I checked the combined conflict row. Once it has a suggested name, the bottom line changes from the original location to that name. Two same-name files going to the same destination can look alike. Keep the T1689 review open for the copy and move distinction before enabling the ambiguous case.
+- 2026-12-30T15:42Z The first German quit choices measured about 457 points with the default type and spacing in a 428-point window. Shorter wording brings the estimate to 404 points. This checks font advances and spacing, not a rendered window.
+- 2026-12-30T15:42Z Added 59 German and 59 Korean drafts for transfers, the destination picker and file access. Kept all 149 previous translations per language, including eject. Kit checked 208 messages per language with zero broken, missing or stale entries.
+  - A second extraction was byte-identical. The new placeholders and plural forms passed, and the staged source and test changes stayed untouched.
+- 2026-12-30T15:42Z assigned: apps-coordinator
+- 2026-12-30T15:43Z The Apps plan calls for formal Korean at the next Files catalog edit. This combined catalog has 18 candidates for review, versus 16 in the earlier count. Check each against T2519 and update the earlier drafts in this pass, retaining the meaning and placeholders.
+- 2026-12-30T15:43Z assigned: apps-t797-catalogs
+- 2026-12-30T15:43Z started: Reviewing the existing Korean prompts against Kit’s formal forms of address for T2519. The older count in the Apps plan was 16.
+- 2026-12-30T15:43Z All 16 prompts from desktop 69 remain. T2554 added two more at a14969a808 for opening a saved library when space runs out or a newer app saved it. All 18 are drafts.
+- 2026-12-30T15:44Z Updated only the form of address in 18 Korean prompts. All 208 Korean messages remain drafts. Kit’s formal Korean check found no mismatches across 209 Files variants, and all seven shared checks passed.
+  - Both catalogs passed with zero broken, missing or stale messages. Repeat extraction left both files byte-identical. The diff check passed.
+- 2026-12-30T15:44Z assigned: apps-coordinator
+- 2026-12-30T15:45Z Signed and pushed b82ccd1fc3 on kit/t797-81 for focused Linux checks. I verified the 18 corrected Korean forms and repeated the catalog check. Both languages have 208 draft entries and no missing, broken or stale strings. The Files bundle is 723 KiB with no build warnings.
+  - The combined branch is for testing. Check a real copy and move through the window and inspect ambiguous conflicts before considering a landing.
+- 2026-12-30T15:45Z assigned: apps-t797-window
+- 2026-12-30T15:47Z Preparing a bounded check for the shipped Linux Files bundle at b82ccd1fc3. The fixture will live in a disposable home and use only generated files.
+- 2026-12-30T15:48Z The browser publishes Copy To and Move To as numbered menu commands. Kit can send those exact presses under sway. Ctrl+Q closes windows in Files under T2754, so the trial will distinguish it from a session Quit request.
+- 2026-12-30T15:51Z Prepared build/t797-window/check for the coordinator to append after the Files build and Kit test seat startup. Shell syntax and the embedded Python both parsed. No launch or remote run here.
+  - It reads the published menu numbers, records the chooser, both progress windows, cleared results, equal-name conflicts, keyboard and last-browser behavior, then checks the saved answers and files after restart. It reports a missed Stop or speed sample separately.
+  - Ctrl+Q closes windows for Files under T2754. Its menu has no explicit Quit item. The test process receives SIGTERM without a question, leaving installed sign-out and the explicit Quit choices for separate verification.
+- 2026-12-30T15:52Z assigned: apps-coordinator
+- 2026-12-30T15:52Z I reviewed the Linux window driver. It opens Files with a disposable Home, runs the published Copy To and Move To commands, and records the windows and resulting bytes. It checks whether someone can tell the two Same.txt conflicts apart before choosing Keep Both. Ctrl+Q and installed sign-out need separate verdicts.
+- 2026-12-30T15:52Z Started the arm64 and x86_64 Linux checks at b82ccd1fc3 in gh-52785259160 and gh-52785259203. Each runs the 17 focused suites and builds Files before opening the window. Read both results by 16:08 UTC.
+- 2026-12-30T15:52Z blocked: Waiting for the Linux checks of Copy To, Move To, Stop, Keep Both and closing the last browser. Check the pictures and saved results on both processors.
+- 2026-12-30T15:56Z unblocked: Both processors passed all 546 tests. In each window Cancel left no request. Copy To showed Target selected and Choose Folder enabled, then no progress appeared in six seconds. Neither database had a transfer. Check the live window before waiting for idle and measure whether the file system supplies identities.
+- 2026-12-30T15:56Z Started gh-52785957244 on arm64 with the same app sources and the README correction. Capture the window a quarter second after Choose Folder, before the idle wait, and ask the same native module to identify Home, Copy.txt and Target.
+- 2026-12-30T15:56Z blocked: Waiting for the arm64 diagnostic, due by 16:11 UTC. Compare the file identity and the window state before any repeat on x86_64.
+- 2026-12-30T15:59Z unblocked: The native module identified Home, Target and Copy.txt. Choose Folder still had focus after the press. My driver clicked about 130 ms after selecting the folder. Kit ignores confirmations during the first 500 ms a window has focus. Repeat after the full interval.
+- 2026-12-30T15:59Z blocked: Waiting for gh-52786534137 on arm64. The driver now gives the focused chooser 650 ms before confirming and checks that it closes. Read by 16:14 UTC.
+- 2026-12-30T16:02Z unblocked: On gh-52786534137, the delayed press confirmed the folder. Real Copy and Move both committed their bytes. Each saved result survived the row clearing. The next driver step wrongly treated the default window ID as the focused window. The transfer report showed active and the browser showed inactive. Use each window’s focus report.
+- 2026-12-30T16:02Z blocked: Waiting for gh-52787034386 on arm64. Check Ctrl+W and restoration against the active surface, then check the same-name conflict and the remaining interactions. Read by 16:17 UTC.
+- 2026-12-30T16:05Z unblocked: I inspected the arm64 conflict trial gh-52787034386. A copy from North and a move from South each read Target/Same.txt and Keep both as Same 2.txt. The labels hide which source will move. The fixture needed its internal ID to choose the right row. This prevents landing.
+- 2026-12-30T16:05Z Both originals and the earlier Target file remained intact. Keep Both created the requested North copy only. Closing the last browser restored both rows, Ctrl+W and Ctrl+Q kept them visible and Tab reached Skip. After process termination, Files reopened the pending move as Stopped and never replayed it.
+  - Stop canceled the selected copy in a six-file batch and preserved all sources. The 32 MiB copies finished before a one-second rate was visible. Try a larger regular file and repeat on x86_64.
+- 2026-12-30T16:06Z Prepare a focused design check for the conflict text only. Keep the approved 428 pt frame, 13 pt type, icons, buttons, motion and the successful rows unchanged. The interrupted cases in T1689 stay separate.
+- 2026-12-30T16:06Z assigned: apps-t797-conflict
+- 2026-12-30T16:06Z started: Trying copy and move labels with the source in the live conflict row on kit/t797-conflict. Keep the approved progress layout and interrupted transfers unchanged.
+- 2026-12-30T16:08Z The arm64 tree exposes the two Keep Both buttons under identical names with no description. I’ll put the operation and source next to each choice and give both buttons complete paths for screen readers.
+- 2026-12-30T16:09Z I reviewed gh-52787810558 on x86_64. It failed on the same two indistinguishable conflicts as arm64. Tab reached Skip. Keep Both operated only on the requested item, and reopening did not retry the stopped move. The large file and the window both showed 284.4 MB/s at the same instant.
+- 2026-12-30T16:10Z The 428 pt sample now reads “Target/Same.txt already exists” above “Copy from North” or “Move from South”. The operation sits beside the choices.
+  - The desktop 81 native module matched. Files types passed and both themes drew at 1× and 2×. Checking longer and nested names now.
+- 2026-12-30T16:11Z The first conflict sample shows which row is a copy and which is a move. I also found that the transfer formatter renders 5 byte in English. Kit’s shared formatter already gives 5 bytes in Files. Use it in the local sample and verify the fit in light and dark.
+- 2026-12-30T16:12Z I checked the type result and the 1× and 2× pictures in both appearances. The two rows now read Copy from North and Move from South, with 5 bytes vs. 5 bytes fitting below the controls. The shared formatter replaces the second size implementation. The revised conflict wording still needs review and translation. After approval, check the test that currently expects 100 byte/s or 100 B/s.
+- 2026-12-30T16:12Z The arm64 repeat on 681363a158 also showed a matching speed for the file and the total at 253.5 MB/s. The only failed check on both processors is the hidden conflict source. The revised wording is still local.
+- 2026-12-30T16:12Z The 428 × 182 pt drawing keeps Skip and Keep Both at 282 and 333 pt from the window edge. The labels now identify North/Surveys and South/Surveys beside a long proposed name ending in 2.txt.
+  - Both buttons describe the full paths in the accessibility tree. Skip says “Skip moving” or “Skip copying”. The second collision shows Same 2.txt is taken and offers Same 3.txt.
+  - Reviewed the short and nested examples in light and dark at both scales. Longer paths can still lose their middle onscreen. The sample uses static data. No input, live file changes, test suites or preview update.
+- 2026-12-30T16:13Z assigned: apps-coordinator
+- 2026-12-30T16:13Z Reviewing the focused conflict sample against the Linux captures. Check the full paths in the button descriptions, long names and a second collision. The current preview stays on the approved layout until that review is complete.
+- 2026-12-30T16:14Z The four new messages include full paths for Skip and Keep Both. Check German and Korean in the same frame. The buttons use more of the 428 pt width in German.
+- 2026-12-30T16:16Z The German wording now fits both folder names. I shortened the proposed name captions in German and Korean. In the mixed-script example the number and extension appeared in reverse order. I separated the displayed stem from the numbered suffix so Kit can give each its own text direction. The file key and operation stay untouched.
+- 2026-12-30T16:17Z I reviewed the local sample at 8e6b54c8b8 in light and dark at both scales. Type checking passed. The corrected German and Korean labels fit, both catalogs have 212 drafts and the English, German and Korean button descriptions give the two full paths.
+  - The mixed-script proposal now keeps 2.txt together. A second conflict shows Same 2.txt is taken and offers Same 3.txt. Very long folder paths may still shorten in the middle. The static preview does not exercise a live transfer or an installed screen reader.
+- 2026-12-30T16:17Z preview: canvas kit/t797-conflict: Apps/Files/Same name in two folders
+- 2026-12-30T16:17Z blocked: Waiting for review of the two same-name conflicts in iteration 15. Then check the revised wording, keyboard and screen reader descriptions with live transfers on both architectures. Keep the installed sign-out check in T856.

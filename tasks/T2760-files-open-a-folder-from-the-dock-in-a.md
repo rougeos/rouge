@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-30
-updated: 2026-12-30T09:46Z
-blocked: Waiting for desktop 81 with T2754. Verify the dock command on installed Linux and the Air, including a second window with the first window’s selection intact.
+updated: 2026-12-30T16:36Z
+blocked: Waiting for image 33 with desktop 81 installed. Open a folder from the dock with zero windows and with one. Verify the first selection, unavailable folder, ordinary launch and dock indicator on both architectures, including the Air.
 parent: T1709
 ---
 
@@ -48,3 +48,6 @@ Follow Open Folder from the dock to Files. A person working in an existing windo
 - 2026-12-30T09:23Z I checked Kit’s updated T2754 with the Files browser and chooser shortcut table and menus. At e03cf878d3 the registry ignored Command-Q. At e93133d028 it sent Quit once and Command-W still sent Close. Both Kit shortcut conventions passed in a local Mac check. Sent Kit the comparison.
   - This covers command dispatch only. On desktop 81, close the Files windows and check the dock indicator before opening a folder from the dock again.
 - 2026-12-30T09:46Z Both halves are in Build 81: the dock asks for a new window (1e07ae92b3), and Files opens one (9e22721e09).
+- 2026-12-30T15:33Z What is built of this is on main with the desktop's 81st build (c0b80c9d85) and reaches a computer with image 33. Open until its last points are seen there.
+- 2026-12-30T16:36Z I compared startFiles.tsx, windowState.ts and the launch tests from 94093cef32 with the image 33 pin f148979be1. They match. On both processors, behavior shard 7 passed all 108 Files Home checks. The real dock and an unavailable folder still need an installed session.
+- 2026-12-30T16:36Z blocked: Waiting for image 33 with desktop 81 installed. Open a folder from the dock with zero windows and with one. Verify the first selection, unavailable folder, ordinary launch and dock indicator on both architectures, including the Air.
