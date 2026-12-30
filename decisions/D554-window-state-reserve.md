@@ -6,7 +6,7 @@ date: 2026-12-27
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: [D561]
+refined_by: [D486, D561]
 refines: [D513]
 specs:
   - specs/10-reactive-data.md
