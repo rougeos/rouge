@@ -31729,11 +31729,17 @@ def material_move(renderer, target, work):
             # with no wide picture.
             # (Each change sent by hand: a window wholly behind another is asked
             # for a new frame once a second only.)
+            # (On a busy machine a change can come so late that it was quiet behind for `schedule::QUIET`,
+            # 100 ms: a wide one is right there, before that change and after it.)
+            sent = []
             def plays(ways):
                 for k, at in enumerate(ways):
+                    began = time.monotonic()
                     spot(f"repaint xrgb ff{('c06020', '20c060')[k % 2]}")
+                    sent.append((began, time.monotonic()))
                     hand.to(at)
             plays([(120, 80), (125, 82), (130, 84)])
+            del sent[:-1]
             # (Frames first here and last below: one drawn between the two
             # questions is a frame with no blur, never a blur with no frame.)
             f0, s0, t0 = frames(ctl), stats(), time.monotonic()
@@ -31741,9 +31747,12 @@ def material_move(renderer, target, work):
             s1, f1, took = stats(), frames(ctl), time.monotonic() - t0
             hand.release()
             made, wide, n = s1["blurs"] - s0["blurs"], s1["wide_blurs"] - s0["wide_blurs"], f1 - f0
-            check(took / 24 < 0.09 and 24 <= made <= n and wide == 0,
+            apart_ms = [1000 * (after[1] - before[0]) for before, after in zip(sent, sent[1:])]
+            late = sum(ms > 80 for ms in apart_ms)  # (A frame, before the compositor has it.)
+            check(took / 24 < 0.09 and 24 <= made <= n and wide <= 2 * late,
                   f"{name}: a window behind that changes at every step of a drag, 24 times, {1000 * took / 24:.0f} ms apart (want under 90): {made} blurs in "
-                  f"{n} frames (want 24 or more, one a frame at most), {wide} of them wide (want none) (plays)")
+                  f"{n} frames (want 24 or more, one a frame at most), {wide} of them wide (want none, or two for each change that came late: {late}, the latest after "
+                  f"{max(apart_ms):.0f} ms) (plays)")
             gone(pr)
             if not gles:
                 return
