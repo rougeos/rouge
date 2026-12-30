@@ -100,7 +100,7 @@ A second test app, `com.rougeos.TestWeb`, shows one page. The sample app keeps n
 | Test | Exists | Shows | Red when |
 | --- | --- | --- | --- |
 | DL6 | yes | the sample app's install brings no engine; the web app's brings it; publishing without the flag is refused | the sample app declares the extension; or the mark is taken out |
-| DL7 | yes | the web app's page is drawn and reports its title; its process is shut in (`web-walls.py`); a page that crashes leaves the app | `kit-run` sets no `KIT_WEB_ENGINE`; the launcher starts the engine with no helper, or with one that runs pages open |
+| DL7 | yes | the web app's page is drawn and reports its title; its process is shut in (`web-walls.py`, and the three checks of `kit/crates/web/tests/walls.rs`); a page that crashes leaves the app | `kit-run` sets no `KIT_WEB_ENGINE`; the launcher starts the engine with no helper, or with one that runs pages open |
 | DL8 | yes | with the app open, a new engine is installed (by `flatpak update`; the service waits while the app is open, D540); the open app still has its old files and sees `.updated`; the next start has the new one; no app was rebuilt | the extension ships no `lib/web-engine/.ref` |
 | DL9 | in DL8 | the disk of two accounts, and of one with an old engine open, written down; after the app closes and the next operation nothing waits to be removed | the old checkout is still there |
 | DL10 | yes | a new engine is published and nothing asks for it: with the app open and somebody there the service's round puts it off (D540), with nobody there the service fetches it; the open app keeps its old files; the next start has the new one (T2378) | updates turned off |

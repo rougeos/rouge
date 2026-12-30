@@ -6,6 +6,7 @@
 #
 #   /web             the repository (ostree, archive mode)
 #   /web-refs.txt    each ref and its commit
+#   /walls           the framework's check that pages are shut in (DL7)
 #   /platform/usr/   the Platform's libraries that the engine links, for the
 #                    tests' stand-in for the Platform, which is made from the
 #                    image's own libraries and lacks some
@@ -54,6 +55,7 @@ config:
     rm -rf "%{install-root}/web/tmp" "%{install-root}/web/.lock"
     install -d "%{install-root}/web/tmp"
     install -Dm644 web-refs.txt "%{install-root}/web-refs.txt"
+    install -Dm755 /delivery/web-engine/checks/walls "%{install-root}/walls"
   - |
     set -eu
     for ld in /lib64/ld-linux-x86-64.so.2 /lib/ld-linux-aarch64.so.1; do [ -e "$ld" ] && break; done
@@ -65,7 +67,7 @@ config:
     }
     # The engine's folder has its build's name; the helper's programs and
     # libraries are in it.
-    for b in "$e"/*/kit-web-engine "$e"/*/libcef.so "$e"/*/zypak/*; do
+    for b in "$e"/*/kit-web-engine "$e"/*/libcef.so "$e"/*/zypak/* /delivery/web-engine/checks/walls; do
       "$ld" --list "$b" > linked
       while read -r n _ at _; do
         # The loader stays the image's. Everything else is here, libc's own

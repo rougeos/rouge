@@ -23,6 +23,9 @@
 #   /files/share/licenses/    CEF's licence, Chromium's credits, ours and the
 #                             crates'
 #   /metadata, /branch, /ref  as the framework's extension
+#   /checks/walls             the framework's check that pages are shut in
+#                             (kit/crates/web/tests/walls.rs), for the TEST
+#                             repository; no part of the extension
 #
 # BUILD is the hash of everything in that folder (names, whether executable, and
 # bytes), so a newer extension that differs in any file has its files elsewhere:
@@ -40,7 +43,7 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: 4e5e5fa71e9c03db813e7e5d82c8d281d47d59a5
+  ref: bec7e738e9a966a0c565d77f26faa5a8a605a4b3
 - kind: cargo-vendor
   manifest: kit/Cargo.toml
   ref: c4ec0da9eb6741a472db1e96c0a494edbdafced1d4c2467559c4697af544ba44
@@ -105,6 +108,8 @@ config:
     cd kit
     rm -f rust-toolchain.toml
     CEF_PATH="%{cefdir}" cargo build --release --frozen --offline -p kit-web-cef --bin kit-web-engine --jobs "$MAXJOBS"
+    cargo test --release --frozen --offline -p kit-web --test walls --no-run --jobs "$MAXJOBS" > walls.log 2>&1 ||
+      { cat walls.log; exit 1; }
 
   install-commands:
   - |
@@ -118,6 +123,11 @@ config:
     cp -R "%{cefdir}/locales" "$folder/locales"
     cp -R "/zypak%{libdir}/rouge-zypak" "$folder/zypak"
     install -Dm644 /dev/null "%{out}/%{web-engine-directory}/.ref"
+
+  - |
+    set -eu
+    exe=$(sed -n 's/^ *Executable tests\/walls\.rs (\(.*\))$/\1/p' kit/walls.log)
+    install -Dm755 "kit/$exe" "%{install-root}/checks/walls"
 
   # Every library the engine links is in the stock Platform (os-web/libraries,
   # by name) or here. A new one stops the build: the engine would not start.

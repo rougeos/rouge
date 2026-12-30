@@ -2,7 +2,8 @@
 """The web engine's extension put together by delivery/web-engine.bst's own install
 commands, for the trial on a hosted runner (web-walls-hosted; T2783), which cannot
 build that element whole: the engine's program is compiled there beside it. The
-command that gathers the crates' licence texts is left out.
+commands that gather the crates' licence texts and install the framework's check
+are left out.
 
     web-walls-assemble DEST SRC CEF ZYPAK ARCH
 
@@ -37,7 +38,7 @@ shutil.rmtree(f"{src}/os-web", ignore_errors=True)
 shutil.copytree(f"{top}/os/files/web-engine", f"{src}/os-web")
 os.makedirs(dest)
 for command in element["config"]["install-commands"]:
-    if "compiled.raw" in command:
+    if "compiled.raw" in command or "checks/walls" in command:
         continue
     for name, value in values.items():
         command = command.replace(name, value)

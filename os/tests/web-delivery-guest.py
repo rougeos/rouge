@@ -133,6 +133,31 @@ def shut_in(u, when):
     checks.update({name + when: ok for name, ok in got.items()})
 
 
+def framework_checks(u):
+    """The framework's own checks (kit/crates/web/tests/walls.rs, all three),
+    run in the app's sandbox on the installed extension."""
+    u(f"flatpak run --user --command=sh {APP} -c 'cat > \"$XDG_DATA_HOME/walls\" && chmod 755 \"$XDG_DATA_HOME/walls\"' "
+      "< /run/apprepo/walls")
+    launcher = "/app/lib/web-engine/kit-web-engine"
+    at = u(f"flatpak run --user --command=sed {APP} -n s/^d=//p {launcher}")[1].split()[-1]
+
+    def passes(test, engine, settings=""):
+        rc, out = u(f"timeout 200 flatpak run --user --env=KIT_WEB_ENGINE={engine} --env=KIT_WEB_ENGINE_ERRORS=1 {settings} "
+                    f"--command=sh {APP} -c 'exec \"$XDG_DATA_HOME/walls\" {test} --exact --ignored --test-threads=1 --nocapture' 2>&1",
+                    timeout=240)
+        note(f"{test} {settings} (rc {rc})", "\n".join(out.splitlines()[-30:]))
+        return rc == 0 and "test result: ok. 1 passed" in out
+
+    checks["the framework's check: a page's process is shut in"] = passes("a_pages_process_is_shut_in", launcher)
+    checks["and no switch of the app's environment opens it"] = passes(
+        "a_pages_process_is_shut_in", launcher, "--env=KIT_WEB_FLAGS=--no-sandbox")
+    checks["the framework's check: a page's process that ends is told"] = passes("a_pages_process_ends_and_is_told", launcher)
+    # The program with no helper before it: a package with no way.
+    checks["the framework's check: with no way no page is shown, and why is said"] = passes(
+        "with_no_way_no_page_is_shown", f"{at}/kit-web-engine",
+        "--env=KIT_WEB_WHY=" + shlex.quote("this package gives the web engine no way to shut pages in"))
+
+
 def start(u):
     """The app, opened as a launcher does, and what it has said of its page."""
     u("find ~/apps ~/.var -name web.json -delete 2>/dev/null; true")
@@ -182,6 +207,7 @@ def draws(user):
     u = base.User(user)
     # The development session's own apps lie over a window that opens under them.
     u("systemctl --user stop 'app-com.rougeos.Demo@*.service' 'app-com.rougeos.Tasks@*.service'")
+    framework_checks(u)  # before the app is open: each starts an engine of its own
     said = start(u)
     note("the windows", u.windows("title", "focused", "in_sight", "width", "height"))
     note("the processes", sh("ps -eo pid,ppid,stat,args | grep -E 'web-engine|kit|type=' | grep -v grep | cut -c1-220")[1])
