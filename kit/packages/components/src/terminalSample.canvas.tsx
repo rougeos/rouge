@@ -2,8 +2,8 @@
 // colors, wide letters, combining marks and lines that wrap. The script is the stand-in's own
 // (kit_core::terminal::stand_in), not escape codes: no terminal engine runs here.
 //
-// "Terminal panels" is a window's black panels (T2815), one and a split pair, in a light and a dark
-// window.
+// "Terminal panels" is a terminal on a window's content panels (T2815), one and a split pair, in a
+// light and a dark window.
 import { entry } from "@rouge-kit/canvas";
 import { Column, Preview, Row, SplitView, WindowContent, WindowFrame } from "@rouge-kit/components";
 import { tiwi } from "@rouge-kit/style";
@@ -114,15 +114,15 @@ const TerminalPanels: FC = () => (
     {APPEARANCES.map(appearance => (
       <Windows key={appearance} appearance={appearance}>
         <WindowFrame title="One panel" layout="unified" width={480} height={440}>
-          <WindowContent isAlone isBlack>
+          <WindowContent isAlone>
             <Session columns={58} rows={23} testID={`one-${appearance}`} />
           </WindowContent>
         </WindowFrame>
         <WindowFrame title="Split" layout="unified" width={640} height={440}>
           <SplitView
             panes={[
-              { id: "first", label: "First", minWidth: 160, isBlack: true, content: <Session columns={38} rows={23} testID={`first-${appearance}`} /> },
-              { id: "second", label: "Second", width: 308, minWidth: 160, isBlack: true, content: <Session columns={38} rows={23} testID={`second-${appearance}`} /> },
+              { id: "first", label: "First", minWidth: 160, content: <Session columns={38} rows={23} testID={`first-${appearance}`} /> },
+              { id: "second", label: "Second", width: 308, minWidth: 160, content: <Session columns={38} rows={23} testID={`second-${appearance}`} /> },
             ]}
             onResize={() => {}}
             onCollapsedChange={() => {}}
@@ -143,7 +143,7 @@ export const Terminal = entry("Terminal", () => (
   </Preview>
 ), { group: "Components/Terminal", size: "content" });
 
-export const TerminalBlackPanels = entry("Terminal panels", () => (
+export const TerminalOnPanels = entry("Terminal panels", () => (
   <Preview>
     <TerminalPanels />
   </Preview>

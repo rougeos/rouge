@@ -57,8 +57,6 @@ interface PaneContent {
   readonly minWidth: number;
   /** Lies on the window's material, not on a panel. */
   readonly isSidebar?: boolean;
-  /** Its panel is black in both appearances, as `WindowContent`'s `isBlack`. Not for a sidebar. */
-  readonly isBlack?: boolean;
   readonly content: ReactNode;
 }
 
@@ -424,7 +422,7 @@ export const SplitView: FC<SplitViewProps> = props => {
                 <Content ref={nodesOf(pane).content} role="none" $sidebar={pane.isSidebar} style={{ min_w: pane.minWidth, w: width }}>
                   <WindowAloneContext.Provider value={panes.slice(0, i).every(isGone)}>
                     <PaneMarginContext.Provider value={!!pane.isSidebar}>
-                      {pane.isSidebar ? pane.content : <WindowContent isBlack={pane.isBlack} testID={testID && `${testID}-${pane.id}-panel`}>{pane.content}</WindowContent>}
+                      {pane.isSidebar ? pane.content : <WindowContent testID={testID && `${testID}-${pane.id}-panel`}>{pane.content}</WindowContent>}
                     </PaneMarginContext.Provider>
                   </WindowAloneContext.Provider>
                 </Content>

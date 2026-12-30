@@ -21,25 +21,24 @@ const terminal = useTerminal()
 />
 ```
 
-## A black panel
+## On a content panel
 
-A terminal follows its appearance, and its ground is the content panel's own color: white in a light panel,
-`--color-window-content`'s dark value in a dark one. An app whose terminals are black in both appearances
-says so on the panel, not on the terminal (T2815):
+The terminal's ground is the content panel's own color, `--color-window-content`: white in a light window,
+black in a dark one, so a terminal and its panel are one surface (T2815). Its text, cursor, selection and
+program colors follow the appearance too. It takes no prop for this. Put it in a `WindowContent`, or in a
+pane of a `SplitView`, which draws one:
 
 ```tsx
-<WindowContent isBlack><TerminalView … /></WindowContent>
+<WindowContent><TerminalView … /></WindowContent>
 
-// Split: two black panels with the window's material between.
+// Split: two panels with the window's material between.
 <SplitView panes={[
-  { id: "first", label: t`First`, minWidth: 240, isBlack: true, content: <TerminalView … /> },
-  { id: "second", label: t`Second`, width: sizes.second, minWidth: 240, isBlack: true, content: <TerminalView … /> },
+  { id: "first", label: t`First`, minWidth: 240, content: <TerminalView … /> },
+  { id: "second", label: t`Second`, width: sizes.second, minWidth: 240, content: <TerminalView … /> },
 ]} … />
 ```
 
-The panel keeps its corners and its edge, and everything in it is in the dark appearance: text of the app's
-own, a bar, and the menus opened from inside. It is for the unified
-layout; a divided window has no panel.
+The panel keeps its corners and its edge.
 
 ## The contract
 

@@ -200,10 +200,10 @@ mod tests {
     use super::*;
 
     /// The pixel in the middle and the one in the corner of a terminal in a rounded panel, on a
-    /// magenta window. No terminal is open under its name, so it is its ground alone.
-    fn ground(window: Appearance, panel: &str) -> [[u8; 3]; 2] {
+    /// magenta window behind it. No terminal is open under its name, so it is its ground alone.
+    fn ground(window: Appearance) -> [[u8; 3]; 2] {
         let ops = format!(
-            r##"{{"ops":[["c",1,"view",{{"tw":{{"w":40,"h":40,"fill":"#ff00ff"}}}}],["c",2,"view",{{{panel}"tw":{{"w":40,"h":40,"radius":10,"clip":true}}}}],["c",3,"terminal",{{"source":"none","tw":{{"w":40,"h":40}}}}],["a",2,3,0],["a",1,2,0],["a",0,1,0]]}}"##
+            r##"{{"ops":[["c",1,"view",{{"tw":{{"w":40,"h":40,"fill":"#ff00ff"}}}}],["c",2,"view",{{"tw":{{"w":40,"h":40,"radius":10,"clip":true}}}}],["c",3,"terminal",{{"source":"none","tw":{{"w":40,"h":40}}}}],["a",2,3,0],["a",1,2,0],["a",0,1,0]]}}"##
         );
         let (send, got) = channel();
         let spec = Spec { width: 40.0, height: 40.0, scale: 1.0, appearance: window, accent: None };
@@ -214,11 +214,8 @@ mod tests {
 
     #[test]
     fn a_terminals_ground_is_the_content_panels_color() {
-        let (white, black, window) = ([255; 3], [4; 3], [255, 0, 255]);
-        assert_eq!(ground(Appearance::Light, ""), [white, window]);
-        assert_eq!(ground(Appearance::Dark, ""), [black, window]);
-        // A black panel (`WindowContent`'s `isBlack`), in a window of either appearance.
-        assert_eq!(ground(Appearance::Light, r#""appearance":"dark","#), [black, window]);
-        assert_eq!(ground(Appearance::Dark, r#""appearance":"dark","#), [black, window]);
+        let magenta = [255, 0, 255];
+        assert_eq!(ground(Appearance::Light), [[255; 3], magenta]);
+        assert_eq!(ground(Appearance::Dark), [[4; 3], magenta]);
     }
 }
