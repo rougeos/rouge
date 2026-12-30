@@ -313,6 +313,10 @@ def real_desktop(p, a, agent, uid, asks, journal, need):
         need(f"reauth: signed in with the image's own desktop (the switch {'on' if switched_on else 'as shipped'})",
              p.sign_in(p.A) and wait(lambda: g.active(agent), 20) and wait(lambda: p.session(p.A).get("Active") == "yes", 10), where())
         time.sleep(10)
+        p.fact("reauth: the compositor and the account service said", out(
+            f"systemctl show -P ExecStart rouge-session@{p.A}.service | cut -c1-200; "
+            f"journalctl -b -o cat --no-pager -t rouge-compositor | grep -i -E 'lock|account|check|service' | tail -8; "
+            f"journalctl -b -o cat --no-pager -u rouge-accounts | tail -6").replace("\n", " // "))
 
     def app_asks(label):
         since = int(time.time())
