@@ -171,18 +171,23 @@ if [ -n "$ended" ]; then
   trap '[ $? != 0 ] || rm -f /run/rouge-screen.took/*' EXIT
 fi
 # A person's session has left: somebody was here. A change between two people
-# (T1940) is the account service's to end, and it brings back who has to be: its
-# note is waited for, 20 s at most, without the lock, so that no sign-in screen
-# comes over whom it brings back. Past that the rules go by what they find.
+# (T1940) is the account service's to end, and it brings back who has to be.
+# While it runs, it holds a lock on its note, which ends with the service
+# however that ends. A run for NAME, which a sign-out waits for, leaves the
+# screen to the change, whose end asks these rules again. A run after sessions
+# have ended waits for that end, as long as a change can be and without the
+# lock of these rules, so that no sign-in screen comes over whom it brings back.
+changing=/run/rouge/accounts/changing
+change_runs() { { ! flock -s -n 8; } 8<"$changing"; } 2>/dev/null
 case "$name" in
   '' | -failed) ;;
   *)
     shown
-    n=0
-    while [ -e /run/rouge/accounts/changing ] && [ "$n" -lt 100 ]; do
-      sleep 0.2
-      n=$((n + 1))
-    done
+    if [ -n "$ended" ]; then
+      { flock -s -w 100 8; } 2>/dev/null 8<"$changing"
+    elif change_runs; then
+      exit 0
+    fi
     ;;
 esac
 # One at a time: its three callers would otherwise act on what another is

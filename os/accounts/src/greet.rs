@@ -411,11 +411,28 @@ fn is_desktop(state: Option<&str>) -> Option<bool> {
 
 /// A change between people is under way, or is over (`CHANGING`).
 pub(crate) fn note_change(is_under_way: bool) {
+    static LOCKED: Mutex<Option<std::fs::File>> = Mutex::new(None);
+    let mut locked = LOCKED.lock().unwrap_or_else(|e| e.into_inner());
     if !is_under_way {
         remove(CHANGING);
-    } else if let Err(e) = std::fs::write(CHANGING, "") {
-        rouge_peer::log!("greet: {CHANGING}: {e}");
+        *locked = None;
+    } else {
+        *locked = note_locked(CHANGING).map_err(|e| rouge_peer::log!("greet: {CHANGING}: {e}")).ok();
     }
+}
+
+/// The file `path`, locked for as long as what this returns lives: the screen
+/// rules wait on that lock, which ends with this service however it ends. It
+/// is locked before it has its name, so that nobody finds it free.
+fn note_locked(path: &str) -> io::Result<std::fs::File> {
+    let new = format!("{path}.new");
+    let file = std::fs::File::create(&new)?;
+    // SAFETY: a system call on a descriptor that is open.
+    if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
+        return Err(io::Error::last_os_error());
+    }
+    std::fs::rename(&new, path)?;
+    Ok(file)
 }
 
 impl World for System<'_> {
@@ -621,18 +638,21 @@ fn remove(path: &str) -> bool {
 /// Take back the tries that the service's last run left under way. Before the
 /// service answers anything, so that no request acts on their folders first.
 pub fn recover() {
+    // A change that the last run did not end.
+    let was_changing = std::path::Path::new(CHANGING).exists();
     note_change(false);
     undo_left(&mut System { caller: None, screen: GREETER_UNIT, by_key: false, sessions: Sessions::shared(), opening: None });
-    ask_where_the_screen_is(|| property(GREETER_UNIT, "ActiveState"), ask_rules);
+    ask_where_the_screen_is(was_changing, || property(GREETER_UNIT, "ActiveState"), ask_rules);
 }
 
 /// A try that had already shown its session leaves the sign-in screen behind
 /// it, which the screen rules stop: they are asked where that screen's unit
 /// runs or starts, and only there. At the start of the computer it does not,
 /// and rules run before a graphics card is there would not run again when it
-/// comes (rouge-screen.service stays active).
-fn ask_where_the_screen_is(state: impl Fn() -> String, ask: impl FnOnce()) {
-    if runs_or_starts(&state()) {
+/// comes (rouge-screen.service stays active). Where a change was cut short,
+/// the computer has long started, and nobody else asks them for its end.
+fn ask_where_the_screen_is(was_changing: bool, state: impl Fn() -> String, ask: impl FnOnce()) {
+    if was_changing || runs_or_starts(&state()) {
         ask();
     }
 }
@@ -794,6 +814,16 @@ pub(crate) fn close_screen(screen: &str, user: &str) {
 /// The screen rules say again what comes.
 pub(crate) fn ask_rules() {
     systemctl(&["restart", "--no-block", "rouge-screen.service"]);
+}
+
+/// The same for `user`, or for nobody by name; not waited for.
+pub(crate) fn tell_rules(user: Option<&str>) {
+    match user {
+        Some(user) => {
+            systemctl(&["restart", "--no-block", &format!("rouge-screen@{user}.service")]);
+        }
+        None => ask_rules(),
+    }
 }
 
 /// The same, and they are waited for, 10 s at most. It may end before they do,
@@ -1151,9 +1181,34 @@ mod tests {
     fn a_start_of_the_service_asks_the_screen_rules_only_where_the_sign_in_screen_is() {
         for (state, asks) in [("active", true), ("activating", true), ("inactive", false), ("failed", false), ("", false)] {
             let mut asked = false;
-            ask_where_the_screen_is(|| state.to_string(), || asked = true);
+            ask_where_the_screen_is(false, || state.to_string(), || asked = true);
             assert_eq!(asked, asks, "{state}");
         }
+    }
+
+    #[test]
+    fn a_change_that_was_cut_short_has_the_screen_rules_asked() {
+        let mut asked = false;
+        ask_where_the_screen_is(true, || "inactive".to_string(), || asked = true);
+        assert!(asked);
+    }
+
+    #[test]
+    fn the_note_of_a_change_is_locked_for_as_long_as_it_is_held() {
+        let folder = std::env::temp_dir().join(format!("changing-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let path = folder.join("changing");
+        let path = path.to_str().unwrap();
+        let is_free = || {
+            let file = std::fs::File::open(path).unwrap();
+            // SAFETY: a system call on a descriptor that is open.
+            unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_SH | libc::LOCK_NB) == 0 }
+        };
+        let held = note_locked(path).unwrap();
+        assert!(!is_free());
+        drop(held);
+        assert!(is_free());
+        std::fs::remove_dir_all(folder).unwrap();
     }
 
     #[test]
