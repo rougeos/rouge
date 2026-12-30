@@ -60,7 +60,7 @@ const TWELVE = link((["Messages", "Mail", "Notes", "Music", "Files", "Calendar",
 interface DeskProps {
   readonly caption: string;
   readonly asked: OpenWithAsked;
-  readonly hasTwoButtons?: boolean;
+  readonly hasOpenOnce?: boolean;
 }
 
 //
@@ -127,7 +127,7 @@ const SaidText = tiwi.text`
 //
 
 const Desk: FC<DeskProps> = props => {
-  const { caption, asked, hasTwoButtons } = props;
+  const { caption, asked, hasOpenOnce } = props;
   const [said, setSaid] = useState<string>();
 
   return (
@@ -142,7 +142,7 @@ const Desk: FC<DeskProps> = props => {
                 <Surface role="none">
                   <OpenWithDialog
                     asked={asked}
-                    hasTwoButtons={hasTwoButtons}
+                    hasOpenOnce={hasOpenOnce}
                     onOpen={(id, isAlways) => setSaid(isAlways ? `${id}, from now on` : `${id}, this once`)}
                     onCancel={() => setSaid("Canceled, nothing opens")}
                   />
@@ -201,8 +201,8 @@ export const OneApp = entry("Open With: a link, one app", () => (
 
 export const TwoOrThreeButtons = entry("Open With: a link, two or three buttons", () => (
   <Desks role="none">
-    <Desk caption="1: three buttons, as for a file" asked={link([STUDIO])} />
-    <Desk caption="2: Cancel and Open; a yes is kept" asked={link([STUDIO])} hasTwoButtons />
+    <Desk caption="1: three buttons, as for a file" asked={link([STUDIO])} hasOpenOnce />
+    <Desk caption="2: Cancel and Open; a yes is kept" asked={link([STUDIO])} />
   </Desks>
 ), SETTINGS);
 

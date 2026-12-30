@@ -1,13 +1,53 @@
 // The apps of the Open With dialog, one to choose (openWithDialog.tsx): a file's suggested ones under
 // their heading and the others under theirs, or the apps that declare a kind of link. Up and Down move
-// the choice.
-import type { FC } from "react";
-import { Column, Row } from "@rouge-kit/components";
-import { t, Tr } from "@rouge-kit/intl";
+// the choice, typing goes to a name, two presses on a file's app open it. It is a template list, so that
+// with 150 apps only the rows near the view are built.
+import { useLayoutEffect, useMemo, useRef, type FC } from "react";
+import { iconShape, useAppIcons } from "@rouge-kit/components";
+import { t } from "@rouge-kit/intl";
+import { native, TemplateList, type HostNode, type KeyDownEvent } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import type { OpenWithApp, OpenWithAsked } from "./openWith.ts";
-import { OpenWithRow } from "./openWithRow.tsx";
+import type { OpenWithApp, OpenWithAsked, OpenWithLinkApp } from "./openWith.ts";
+import { OpenWithRow, type OpenWithRec } from "./openWithRow.tsx";
 import { asker, plain } from "./plainText.ts";
+
+//
+// Constants.
+//
+
+const ROW = 36;
+const HEADING = 28;
+/** A link's app: its name's line, then a line for each thing said under it. */
+const NAME_LINE = 20;
+const FACT_LINE = 16;
+const ROW_PADDING = 8;
+/** About how many characters of "From …" one line holds. */
+const FROM_LINE = 44;
+/** Above the first row and below the last. */
+const EDGE = 4;
+const MOST = 268;
+const TYPED_WITHIN_MS = 1000;
+const KEYS = ["ArrowDown", "ArrowUp", "*"];
+
+/** The list's height: all of it, or as many rows as fit with the last cut in half, which says that
+ *  there is more. */
+const heightFor = (rows: readonly OpenWithRec[]) => {
+  let top = EDGE;
+  let cut = top;
+  for (const row of rows) {
+    if (row.isApp && top + row.height / 2 <= MOST) {
+      cut = top + row.height / 2;
+    }
+    top += row.height;
+  }
+  return top + EDGE <= MOST ? top + EDGE : cut;
+};
+
+const heading = (key: string, title: string, note: string): OpenWithRec => ({
+  key, isApp: false, isHeading: true, title, isTitleId: false, note, from: "", hasFrom: false, appId: "", hasAppId: false,
+  reason: "", hasReason: false, spoken: "", isChosen: false, isDisabled: false, height: HEADING,
+  hasPlate: false, square: undefined, cut: undefined, whole: undefined,
+});
 
 //
 // Props.
@@ -25,48 +65,25 @@ interface OpenWithListProps {
 // Style.
 //
 
-// The frame stays whole, and the rows scroll and fade inside it.
-const Frame = tiwi(Column)`
+const Frame = tiwi.view`
+  flex
+  flex-col
   shrink-0
-  overflow-hidden
   rounded-xl
   corner-continuous
+  overflow-hidden
   border-hairline
   border-line-1
   bg-fill-1
+  focus-visible:ring-2
+  ring-focus-ring
 `;
 
-const Rows = tiwi.scroll`
-  flex
-  flex-col
-  max-h-[268px]
-  p-1
-  scroll-fade
-  scroll-fade-min-0
-`;
-
-const Heading = tiwi(Row)`
-  shrink-0
-  items-end
-  h-7
-  px-2
-  pb-1
-  gap-2
-`;
-
-const HeadingTitle = tiwi.text`
-  flex-1
-  min-w-0
-  text-xs
-  font-semibold
-  text-secondary
-  truncate-fade
-`;
-
-const HeadingNote = tiwi.text`
-  shrink-0
-  text-xs
-  text-secondary
+const Rows = tiwi(TemplateList<OpenWithRec>)`
+  grow
+  min-h-0
+  w-full
+  py-1
 `;
 
 //
@@ -75,64 +92,120 @@ const HeadingNote = tiwi.text`
 
 export const OpenWithList: FC<OpenWithListProps> = props => {
   const { asked, chosen, onChoose, onOpen } = props;
-  const fileRow = (app: OpenWithApp) => {
-    const said = asker(app.name, app.id);
-    // What the person chose is told apart from what is merely used at present.
-    const mark = asked.kind !== "file" || app.id !== asked.defaultId ? undefined
-      : asked.defaultFrom === "person" ? t.string`Your default` : t.string`Used now`;
-    return (
-      <OpenWithRow
-        key={app.id}
-        title={said.name}
-        isTitleId={said.isId}
-        note={mark}
-        source={undefined}
-        appId={undefined}
-        icon={app.icon}
-        isChosen={app.id === chosen}
-        isDisabled={false}
-        testID={`open-with-${app.id}`}
-        onChoose={() => onChoose(app.id)}
-        onOpen={() => onOpen(app.id)}
-      />
-    );
+  const frame = useRef<HostNode>(null);
+  const list = useRef<HostNode>(null);
+  const typed = useRef({ text: "", at: 0 });
+  const isLink = asked.kind === "link";
+  const iconSize = isLink ? 32 : 24;
+  const apps: readonly OpenWithApp[] = useMemo(() => asked.kind === "link" ? asked.apps : [...asked.suggested, ...asked.others], [asked]);
+  const ids = useMemo(() => apps.map(app => app.id), [apps]);
+  const icons = useMemo(() => new Map(apps.flatMap(app => app.icon ? [[app.id, app.icon] as const] : [])), [apps]);
+  const { pictures } = useAppIcons(ids, icons, iconSize);
+
+  const rows = useMemo(() => {
+    const appRow = (app: OpenWithApp): OpenWithRec => {
+      const said = asker(app.name, app.id);
+      const picture = pictures.get(app.id);
+      const shape = picture && iconShape(picture);
+      // What the person chose is told apart from what is merely used at present.
+      const note = asked.kind !== "file" || app.id !== asked.defaultId ? ""
+        : asked.defaultFrom === "person" ? t.string`Your default` : t.string`Used now`;
+      const link = isLink ? app as OpenWithLinkApp : undefined;
+      const source = link ? plain(link.source) : "";
+      const from = link ? t.string`From ${source}` : "";
+      const appId = link && !said.isId ? plain(app.id) : "";
+      const reason = link && !link.canOpen ? t.string`Can’t be opened from a link.` : "";
+      const spoken = [said.name, note, from, appId === "" ? "" : t.string`Its ID is ${appId}.`, reason].filter(word => word !== "").join(", ");
+      const height = link
+        ? Math.max(ROW, ROW_PADDING + NAME_LINE + FACT_LINE * ((from.length > FROM_LINE ? 2 : 1) + (appId ? 1 : 0) + (reason ? 1 : 0)))
+        : ROW;
+      return {
+        key: app.id, isApp: true, isHeading: false, title: said.name, isTitleId: said.isId, note, from, hasFrom: from !== "",
+        appId, hasAppId: appId !== "", reason, hasReason: reason !== "", spoken,
+        isChosen: app.id === chosen, isDisabled: link ? !link.canOpen : false, height,
+        hasPlate: picture === undefined,
+        square: shape === "square" ? picture : undefined,
+        cut: shape === "tile" ? picture : undefined,
+        whole: shape === "other" ? picture : undefined,
+      };
+    };
+    if (asked.kind === "link") {
+      return asked.apps.map(appRow);
+    }
+    return [
+      ...(asked.suggested.length > 0 ? [heading("h:suggested", t.string`Suggested`, ""), ...asked.suggested.map(appRow)] : []),
+      ...(asked.others.length > 0 ? [heading("h:others", t.string`Other Apps`, t.string`File type not listed`), ...asked.others.map(appRow)] : []),
+    ];
+  }, [asked, chosen, pictures, isLink]);
+
+  useLayoutEffect(() => {
+    if (list.current && chosen !== undefined) {
+      native.show(list.current, { visible: chosen });
+    }
+  }, [chosen]);
+
+  // A press also gives the list the keyboard, as the library's lists do.
+  const press = (id: string, count: number | undefined) => {
+    if (rows.find(row => row.key === id)?.isDisabled !== false) {
+      return;
+    }
+    if (frame.current) {
+      native.focus(frame.current);
+    }
+    if (count === 2 && !isLink) {
+      onOpen(id);
+    } else {
+      onChoose(id);
+    }
+  };
+  // The row's handler is kept from the first render; it reaches the present choice through this.
+  const live = useRef(press);
+  live.current = press;
+
+  const move = (e: KeyDownEvent) => {
+    const open = rows.filter(row => row.isApp && !row.isDisabled);
+    const at = open.findIndex(row => row.key === chosen);
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      const next = open[at < 0 ? 0 : at + (e.key === "ArrowDown" ? 1 : -1)];
+      if (next) {
+        onChoose(next.key);
+      }
+      return;
+    }
+    if (e.key.length !== 1 || e.cmd || e.ctrl) {
+      return;
+    }
+    const now = Date.now();
+    const text = (now - typed.current.at < TYPED_WITHIN_MS ? typed.current.text : "") + e.key.toLowerCase();
+    typed.current = { text, at: now };
+    const named = open.find(row => apps.find(app => app.id === row.key)?.name?.toLowerCase().startsWith(text) ?? row.key.toLowerCase().startsWith(text));
+    if (named) {
+      onChoose(named.key);
+    }
   };
 
   return (
-    <Frame role="none">
-      <Rows role="radiogroup" aria-label={t`Apps`} focusGroup focusFollows>
-        {asked.kind === "file" ? (
-          <>
-            {asked.suggested.length > 0 ? <Heading role="none"><HeadingTitle><Tr>Suggested</Tr></HeadingTitle></Heading> : undefined}
-            {asked.suggested.map(fileRow)}
-            {asked.others.length > 0 ? (
-              <Heading role="none">
-                <HeadingTitle><Tr>Other Apps</Tr></HeadingTitle>
-                <HeadingNote><Tr>File type not listed</Tr></HeadingNote>
-              </Heading>
-            ) : undefined}
-            {asked.others.map(fileRow)}
-          </>
-        ) : asked.apps.map(app => {
-          const said = asker(app.name, app.id);
-          return (
-            <OpenWithRow
-              key={app.id}
-              title={said.name}
-              isTitleId={said.isId}
-              note={app.canOpen ? undefined : t.string`Can’t be opened from a link.`}
-              source={plain(app.source)}
-              appId={plain(app.id)}
-              icon={app.icon}
-              isChosen={app.id === chosen}
-              isDisabled={!app.canOpen}
-              testID={`open-with-${app.id}`}
-              onChoose={() => onChoose(app.id)}
-              onOpen={undefined}
-            />
-          );
-        })}
-      </Rows>
+    <Frame
+      ref={frame}
+      role="listbox"
+      aria-label={t`Apps`}
+      focusable
+      autoFocus={!isLink}
+      keys={KEYS}
+      style={{ h: heightFor(rows) }}
+      testID="open-with-apps"
+      onKeyDown={move}
+    >
+      <Rows
+        items={rows}
+        keyField="key"
+        countedField="isApp"
+        rowHeight={isLink ? NAME_LINE + 2 * FACT_LINE + ROW_PADDING : ROW}
+        listRef={list}
+        initialScroll={chosen !== undefined ? { visible: chosen } : undefined}
+        testID="open-with-rows"
+        row={r => <OpenWithRow r={r} iconSize={iconSize} testID="open-with" onPress={(id, count) => live.current(id, count)} />}
+      />
     </Frame>
   );
 };

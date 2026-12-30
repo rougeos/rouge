@@ -712,7 +712,7 @@
     "38_UVd9-": {
       "source": "Your default",
       "where": [
-        "src/openWithList.tsx:82"
+        "src/openWithList.tsx:112"
       ],
       "state": "draft",
       "translation": "La tua predefinita"
@@ -720,64 +720,32 @@
     "aTKNGUGa": {
       "source": "Used now",
       "where": [
-        "src/openWithList.tsx:82"
+        "src/openWithList.tsx:112"
       ],
       "state": "draft",
       "translation": "In uso ora"
     },
-    "VDvaN2bU": {
-      "source": "Apps",
+    "EdYkfkUc": {
+      "source": "From {$source}",
       "where": [
-        "src/openWithList.tsx:103"
+        "src/openWithList.tsx:115",
+        "src/questionCard.tsx:219"
       ],
       "state": "draft",
-      "translation": "App"
-    },
-    "nyQWMb8o": {
-      "source": "Suggested",
-      "where": [
-        "src/openWithList.tsx:106"
-      ],
-      "state": "draft",
-      "translation": "Suggerite"
-    },
-    "E4m8eDd7": {
-      "source": "Other Apps",
-      "where": [
-        "src/openWithList.tsx:110"
-      ],
-      "state": "draft",
-      "translation": "Altre app"
-    },
-    "LQ_fP_5l": {
-      "source": "File type not listed",
-      "where": [
-        "src/openWithList.tsx:111"
-      ],
-      "state": "draft",
-      "translation": "Tipo di file non indicato"
+      "translation": "Da {$source}"
     },
     "fRykXTwz": {
       "source": "Can’t be opened from a link.",
       "where": [
-        "src/openWithList.tsx:123"
+        "src/openWithList.tsx:117"
       ],
       "state": "draft",
       "translation": "Non può essere aperta da un link."
     },
-    "OrOk7wt_": {
-      "source": "From {$source}.",
-      "where": [
-        "src/openWithRow.tsx:128",
-        "src/questionCard.tsx:193"
-      ],
-      "state": "draft",
-      "translation": "Da {$source}."
-    },
     "QIif0z7M": {
       "source": "Its ID is {$appId}.",
       "where": [
-        "src/openWithRow.tsx:129",
+        "src/openWithList.tsx:118",
         "src/questionCard.tsx:196",
         "src/questionCard.tsx:197",
         "src/questionNotice.tsx:106"
@@ -785,14 +753,37 @@
       "state": "draft",
       "translation": "Il suo ID è {$appId}."
     },
-    "EdYkfkUc": {
-      "source": "From {$source}",
+    "nyQWMb8o": {
+      "source": "Suggested",
       "where": [
-        "src/openWithRow.tsx:150",
-        "src/questionCard.tsx:219"
+        "src/openWithList.tsx:136"
       ],
       "state": "draft",
-      "translation": "Da {$source}"
+      "translation": "Suggerite"
+    },
+    "E4m8eDd7": {
+      "source": "Other Apps",
+      "where": [
+        "src/openWithList.tsx:137"
+      ],
+      "state": "draft",
+      "translation": "Altre app"
+    },
+    "LQ_fP_5l": {
+      "source": "File type not listed",
+      "where": [
+        "src/openWithList.tsx:137"
+      ],
+      "state": "draft",
+      "translation": "Tipo di file non indicato"
+    },
+    "VDvaN2bU": {
+      "source": "Apps",
+      "where": [
+        "src/openWithList.tsx:191"
+      ],
+      "state": "draft",
+      "translation": "App"
     },
     "0TPEBZqF": {
       "source": {
@@ -878,6 +869,14 @@
       ],
       "state": "draft",
       "translation": "Pacchetto creato da {$source}."
+    },
+    "OrOk7wt_": {
+      "source": "From {$source}.",
+      "where": [
+        "src/questionCard.tsx:193"
+      ],
+      "state": "draft",
+      "translation": "Da {$source}."
     },
     "CR_YbTWR": {
       "source": "Published by {$publisher}, confirmed.",

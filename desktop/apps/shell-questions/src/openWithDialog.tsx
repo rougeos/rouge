@@ -22,9 +22,9 @@ import { plain } from "./plainText.ts";
 
 interface OpenWithDialogProps {
   readonly asked: OpenWithAsked;
-  /** For the design round, while the buttons of a link are chosen: Cancel and Open, where a yes is
-   *  kept, in place of the three. */
-  readonly hasTwoButtons?: boolean;
+  /** For the design round, while the owner chooses the buttons of a link: the three of a file, in
+   *  place of Cancel and Open, where a yes is kept. */
+  readonly hasOpenOnce?: boolean;
   /** `isAlways`: the app is kept for the kind of file or link. */
   readonly onOpen: (id: string, isAlways: boolean) => void;
   readonly onCancel: () => void;
@@ -67,11 +67,11 @@ const Why = tiwi.text`
 //
 
 export const OpenWithDialog: FC<OpenWithDialogProps> = props => {
-  const { asked, hasTwoButtons, onOpen, onCancel } = props;
+  const { asked, hasOpenOnce, onOpen, onCancel } = props;
   const isLink = asked.kind === "link";
   const [chosen, setChosen] = useState(() => asked.kind === "file" ? asked.defaultId
     : asked.apps.length === 1 && asked.apps[0]!.canOpen ? asked.apps[0]!.id : undefined);
-  const isKeptByOpen = isLink && hasTwoButtons;
+  const isKeptByOpen = isLink && !hasOpenOnce;
   const isSuggested = asked.kind === "link" || asked.suggested.some(app => app.id === chosen);
   const isTheirs = asked.kind === "file" && chosen === asked.defaultId && asked.defaultFrom === "person";
   const isUnreadable = asked.kind === "file" && asked.isUnreadable;
@@ -111,7 +111,7 @@ export const OpenWithDialog: FC<OpenWithDialogProps> = props => {
       isUnasked={isLink}
       hasOwnSurface
       testID="open-with"
-      onConfirm={() => chosen !== undefined && onOpen(chosen, !!isKeptByOpen)}
+      onConfirm={() => chosen !== undefined && onOpen(chosen, isKeptByOpen)}
       onCancel={onCancel}
     >
       <Content role="none">
