@@ -195,6 +195,9 @@ def draws(user):
 def crash(user):
     """The page's process killed; the app is left open, for the screen to be read."""
     u = base.User(user)
+    # PLANTED (T2435): the engine's program is ended before the page's process is looked for.
+    sh("pkill -ABRT -f '^/app/lib/web-engine/kit-web-engine$'")
+    time.sleep(5)
     before = inside()
     renderers = page_processes()
     for p in renderers:
