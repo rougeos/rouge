@@ -65,8 +65,20 @@ const database = () => new Promise((ok, no) => {
 })().catch(e => document.title = `failed ${e}`);
 </script>"#;
 
+/// For a page that is to be pressed: the title says "ready" once the page has painted. Chromium drops a press that
+/// comes before that. A picture is no sign of it, as the first one can be of nothing.
+macro_rules! ready_once_painted {
+    () => {
+        "new PerformanceObserver((l, o) => { if (l.getEntriesByName('first-contentful-paint').length) { o.disconnect(); document.title = 'ready'; } }).observe({ type: 'paint', buffered: true });"
+    };
+}
+
 /// A link over the whole page that asks for a new window.
-const LINK: &str = r#"<!doctype html><title>link</title><a href="/page" target="_blank" style="position:fixed;inset:0;background:#ddd">open</a>"#;
+const LINK: &str = concat!(
+    r#"<!doctype html><title>loading</title><a href="/page" target="_blank" style="position:fixed;inset:0;background:#ddd">open</a><script>"#,
+    ready_once_painted!(),
+    "</script>"
+);
 
 const FIELD: &str = r#"<!doctype html><title>loading</title><textarea id=t>alpha beta</textarea><script>
 t.focus(); t.setSelectionRange(0, 5); document.title = 'ready';
@@ -74,14 +86,18 @@ t.focus(); t.setSelectionRange(0, 5); document.title = 'ready';
 
 /// At each press it asks for one window, at the first for one at an address too long to be told. The title says
 /// how many it got of how many presses. A press it must be: Chromium gives a page no window without one.
-const MANY: &str = r#"<!doctype html><title>ready</title><div style="position:fixed;inset:0;background:#ddd">open</div><script>
+const MANY: &str = concat!(
+    r#"<!doctype html><title>loading</title><div style="position:fixed;inset:0;background:#ddd">open</div><script>
 let presses = 0, windows = 0;
 onclick = () => {
   const address = presses++ ? 'about:blank' : location.origin + '/' + 'a'.repeat(40000);
   if (window.open(address)) windows++;
   document.title = `got ${windows} of ${presses}`;
 };
-</script>"#;
+"#,
+    ready_once_painted!(),
+    "</script>"
+);
 
 /// Its address, without the `/` at the end.
 fn serve() -> String {
@@ -162,7 +178,6 @@ struct Page {
     screen: Arc<Screen>,
     news: Receiver<()>,
     title: String,
-    pictures: bool,
     /// The page that this one opened, on offer to the app.
     offered: Option<u64>,
     /// Every one so far.
@@ -179,7 +194,6 @@ impl Page {
                         assert!(s.standing != Standing::Stopped, "{what}: the page stopped");
                         self.title = s.title;
                     }
-                    Event::FirstPicture { .. } => self.pictures = true,
                     Event::LoadFailed { reason, .. } => panic!("{what}: {reason}"),
                     Event::Offered { offer, .. } => {
                         self.offered = Some(offer);
@@ -229,7 +243,7 @@ impl App {
         let screen = Arc::new(Screen { client: Mutex::default(), news: news.clone(), copied: Mutex::default() });
         let options = ViewOptions { url: format!("{}{path}", self.server), profile: Profile::parse(profile).unwrap(), ..ViewOptions::default() };
         let view = self.engine.open(screen.clone(), options, Arc::new(move || _ = news.send(())));
-        Page { view, screen, news: told, title: String::new(), pictures: false, offered: None, offers: Vec::new() }
+        Page { view, screen, news: told, title: String::new(), offered: None, offers: Vec::new() }
     }
 
     /// The page that was offered, taken.
@@ -239,7 +253,7 @@ impl App {
         let view = self.engine.take(offer, screen.clone(), Arc::new(move || _ = news.send(()))).expect("still on offer");
         // What it did before it was taken may not be said again.
         let title = view.state().map(|s| s.title).unwrap_or_default();
-        Page { view, screen, news: told, title, pictures: false, offered: None, offers: Vec::new() }
+        Page { view, screen, news: told, title, offered: None, offers: Vec::new() }
     }
 
     /// What a page of this profile finds there.
@@ -406,8 +420,7 @@ fn a_page_opened_by_another_sees_its_openers() {
     app.write("a", "of-a");
     for (profile, value) in [("a", "of-a"), (":1", "of-1"), ("b", "-")] {
         let mut page = app.open(profile, "/link");
-        page.until("the link, drawn", |p| p.title == "link" && p.pictures);
-        std::thread::sleep(Duration::from_millis(500));
+        page.until("the link, painted", |p| p.title == "ready");
         page.click();
         page.until("the page that the link opens, on offer", |p| p.offered.is_some());
         assert_eq!(app.take(page.offered.unwrap()).found()[0], value, "{profile}");
@@ -481,7 +494,7 @@ fn a_page_gets_no_more_windows_than_may_wait() {
     let (server, folder) = (serve(), folder("many"));
     let app = App::new(&folder, &server);
     let mut page = app.open("default", "/many");
-    page.until("the page", |p| p.title == "ready" && p.pictures);
+    page.until("the page, painted", |p| p.title == "ready");
     // The window that each press gets: none for the address that is too long, then eight that wait for the app,
     // and none past them.
     for (press, windows) in (1..).zip([0, 1, 2, 3, 4, 5, 6, 7, 8, 8, 8]) {
