@@ -5,9 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T11:13Z
-blocked: Waiting for the owner’s view on keeping Open read-only under Options for files or limiting the choice to folders. Save remains approved.
-waiting: the owner
+updated: 2026-12-30T11:57Z
+blocked: Waiting for desktop 81 before refreshing the shared Files catalogs and checking the native module. The installed dialog trial still needs T1701 and T935.
 parent: T651
 preview: canvas kit/t659-save-layout: Save with File Type; Save with Name Above; Save in Downloads; Simple Save with File Type; Save Dialog Unavailable; File Not Delivered; Open a Mixed Selection; Open an Editable File; Simple Save; Attach a Picture; Save with Quick Look; Save in Nested Folders; Save a Long Name; Save in a Byte Folder; Save in a Literal Folder; Save in Mixed Scripts; Save a Picture
 priority: high
@@ -138,6 +137,14 @@ A person should be able to attach a picture in another app, try several pictures
   - There is a direct precedent. [GTK’s Linux file picker](https://github.com/flatpak/xdg-desktop-portal-gtk/blob/main/src/filechooser.c) shows “Open files read-only”. [Windows Forms](https://learn.microsoft.com/en-us/dotnet/api/system.windows.forms.openfiledialog.showreadonly) offers a checkbox, hidden by default, that the app must honor. [On macOS](https://developer.apple.com/documentation/security/accessing-files-from-the-macos-app-sandbox) the developer declares what the app needs. People don’t have to decide each time.
   - I’d put “Open read-only” under Options for files, off by default. That keeps ordinary Open simple and still lets someone protect the original. For a whole folder I’d keep the choice visible because it covers every file inside. I’d only explain a mixed selection if it takes away the ability to save over another file you picked.
   - Would you keep the file option tucked away, or drop it for files and offer the choice only for folders?
+- 2026-12-30T11:18Z owner: Ok you can keep the checkbox as it is with "Allow changes to the original file". Checked by default.
+  - But then the mixed case makes no sense to me... if one file is readonly, you open all of them as readonly? The is the trickiest UX I've ever seen. Even that message with the actual file names is convoluted. I would just maybe show it in the list: add a readonly column when at least one file is readonly (only in this dialog) this way the user knowns, and the app can display an error when it tries to save.
+- 2026-12-30T11:18Z owner: And where were you thinking of adding "options" to this dialog anyway?
+- 2026-12-30T11:18Z agent, state: I’ll keep “Allow changes to the original file” checked by default. I’ll try a Read Only column in Open that appears when the folder contains a read-only file, and remove the mixed message. Today the desktop gives one answer for the whole selection. I’ll check with Kit and OS how to let each file keep its own permission.
+- 2026-12-30T11:20Z agent, state: I had in mind an Options button at the bottom left, in the space the checkbox uses now. It would reveal the checkbox in a small popover. That would add a click for a single setting, so I’ll keep the box visible as you suggested. No Options button.
+  - OS confirmed we can let each file keep its own permissions. With the box checked, you could save over Dawn even if Last light opens read-only. Uncheck it to protect both. That’s what I’ll show with the samples. The installed dialog still needs changes in OS and Kit.
+- 2026-12-30T11:22Z owner: Ok. We've spent too much time on this. Ship it.
+- 2026-12-30T11:23Z agent, state: I’ll close the design round here. The preview now marks only Last light as Read Only. I’ll carry the approved layouts into Files and check that the installed dialog delivers both files with the right permissions.
 
 ## Done when
 
@@ -569,3 +576,52 @@ A person should be able to attach a picture in another app, try several pictures
   - “1. Do all OSes support readonly files like this? I guess it would only be the case on removable drives, I don't think rouge itself should support readonly files in the user's documents.”
   - “2. Do other OSes ever give that sort of readonly permission thing? I think it's confusing, it's a pattern users are not used to. Is there prior art of this?”
 - 2026-12-30T11:13Z blocked: Waiting for the owner’s view on keeping Open read-only under Options for files or limiting the choice to folders. Save remains approved.
+- 2026-12-30T11:18Z unblocked: The owner approved the checked box and proposed a conditional Read Only column in Open.
+- 2026-12-30T11:19Z The owner, December 30, 2026 UTC
+  - “Ok you can keep the checkbox as it is with "Allow changes to the original file". Checked by default.”
+  - “But then the mixed case makes no sense to me... if one file is readonly, you open all of them as readonly? The is the trickiest UX I've ever seen. Even that message with the actual file names is convoluted. I would just maybe show it in the list: add a readonly column when at least one file is readonly (only in this dialog) this way the user knowns, and the app can display an error when it tries to save.”
+- 2026-12-30T11:19Z The T1718 interface sends one answer for a selection. Asked Kit and OS whether the writable files can keep their individual permissions. Trying the column with sample files only. Live access stays unchanged.
+- 2026-12-30T11:20Z The owner, December 30, 2026 UTC
+  - “And where were you thinking of adding "options" to this dialog anyway?”
+  - The proposed position was the left end of the button row. The checked box stays visible instead.
+- 2026-12-30T11:20Z OS confirmed the mixed selection is feasible in T2782. The OS change must be in the same image as the T935 change or earlier so every selected item arrives. Check a writable and a read-only file together with the box on, with it off and with a viewer. The change is still a proposal.
+- 2026-12-30T11:23Z The owner, December 30, 2026 UTC
+  - “Ok. We've spent too much time on this. Ship it.”
+- 2026-12-30T11:23Z I checked 251136f7f7 on kit/t659-save-layout. At 680 × 360, Last light alone is marked Read Only. Checked allows changes only to Dawn. Unchecked protects both. Documents hides the column. The 60 images outside Open match the previous round at both scales and in both themes.
+  - The approval ends the design round. The owner did not review a numbered iteration 17. Installed permissions still require T2782 and T935.
+- 2026-12-30T11:24Z OS started T2782 on base/mixed-open. Kit confirmed T935 will follow. Keeping the installed listener off until T1701 and the installed trial. Bringing the approved Save layout into the actual chooser separately on kit/t659-ship from joint-81.
+- 2026-12-30T11:25Z started: Bringing the approved compact and expanded Save forms into the live Files dialog and checking the existing review and refusal flows.
+- 2026-12-30T11:28Z Split Save fields from the buttons so the same form sits above the list in Browse and above Where in compact mode. Both forms use the requester’s File Type choices and keep All Files.
+  - The compact window now starts at 440 × 183 pt, or 440 × 223 pt with File Type. A suggested path and a disk status each get their own space.
+- 2026-12-30T11:30Z The recorded chooser exceeded 10 seconds under load. With a longer diagnostic deadline both trees passed, the updated one in 10.56 seconds and joint-81 in 9.48.
+  - The nearest local native module differs in 21 inputs, so I’m checking compiled layout styles and input with the recording host. No native build or download.
+- 2026-12-30T11:33Z The recorded chooser passed in 5.34 seconds at the original 10-second limit. It checks the four form variants, File Type and All Files across Browse, and a suggested destination with a filter.
+  - Files type checking and the component rules passed. Of 30 related request checks, 29 passed and one Linux byte-name case skipped on the Mac.
+  - The new canvas examples are Simple Save with File Type and Save with File Type. Native pictures and installed use remain unverified.
+- 2026-12-30T11:33Z Signed local commit 2443492ae2 on kit/t659-ship, based on joint-81. Only six Files sources and checks changed. The worktree is clean, ready for the Apps coordinator.
+  - No push, workflow, live listener or permission change. File Type keeps the existing request filter semantics, including the filename exactly as entered.
+- 2026-12-30T11:39Z started: Integrating the approved Open design on kit/t659-ship and checking which per-file access details Kit supplies. The installed listener stays off.
+- 2026-12-30T11:40Z Kit passes the requested default and accepts the final access choice. Its current folder and identity results do not tell Files which files are read-only.
+  - Asked for a check on the open folder that distinguishes a readable but unwritable file from a missing or unreadable one. The checkbox and request handling can proceed independently.
+- 2026-12-30T11:40Z The T1746 Linux trial confirms the existing public regular-file reader is enough. I’ll check W_OK only while its descriptor is held and discard stale results. No new Kit call needed for local files.
+- 2026-12-30T11:40Z Reviewed 2443492ae2. Both Save layouts share File Type and forward the typed filename. The compact window reserves space for the filter from its first frame. The native check still needs a matching module.
+  - OS found the same 14 results with and without its proposed portal patch in T2782. The remaining check is on the image. For Open I supplied T1746’s Linux measurement with four readers. Check the held files, withdraw stale results, and leave actual permissions to the portal.
+- 2026-12-30T11:45Z The Open dialog now holds the access choice per request. It keeps every selected item for the portal and never substitutes a new selection when access changes.
+  - The checkbox follows the approved sample for an empty or entirely read-only selection. The list checks batches of 64 with four readers and clears stale marks on a watch event.
+- 2026-12-30T11:46Z Checked Kit’s corrected notes at 731eb2a937 for T935. The existing portal delivers all chosen files. With changes allowed, the filesystem refuses a save to a read-only file. No base patch is planned. OS is checking this on the image in T2782. Desktop 82 and the installed chooser still need verification.
+- 2026-12-30T11:46Z OS confirmed that T935 can land independently of the base. F39 is the mixed-file check in T2782. F38 checks editor links.
+- 2026-12-30T11:48Z The recording host passed the mixed selection and both access defaults. It also checks the disabled checkbox with no selection, returning from an entirely read-only choice and sending both filenames in either mode.
+  - The first test attempt looked at a row from the preceding window. The check now waits for the new table. The focused request and launch pass ran 72 cases, 67 passed with five Linux-only cases skipped on macOS.
+- 2026-12-30T11:48Z The Linux arm64 test passed under an unprivileged account with generated files and the earlier prebuilt Kit reader from T1182. Byte FF and the literal escape kept different answers. A link and an unreadable file stayed unknown.
+  - A chmod event refreshed the same listing, cancellation and replacement withdrew the answer, and all returned handles closed. No write opens, active portal or installed caller.
+- 2026-12-30T11:50Z The final Files checks on macOS passed 118 chooser, cache and Quick Look cases and 36 focused launch cases. There were 39 platform skips. The Linux-only held-file case also passed separately on arm64.
+  - Files types and the component rules passed. The recording host covered permission refresh while an older answer was pending, then Cancel. All 334 read-only files were identified in four trials of 1,000 warm, generated Linux files, taking 63–131 ms.
+- 2026-12-30T11:51Z Signed local commit 6ad97a0023 on kit/t659-ship follows the Save changes at 2443492ae2. The worktree is clean. The checkbox uses a localized plural, and both the text transform and recorded dialog passed again.
+  - The installed listener remains off. No push, workflow, locale updates or grant changes. Native pictures, installed delivery and x86_64 still need verification.
+- 2026-12-30T11:51Z Reviewed 6ad97a0023. The checkbox appears only when an Open file request offers the choice. It preserves the selection and its evidence. Four readers share one queue across dialogs. Unknown files remain unmarked. Slow folders may delay the Read Only column until the scan ends.
+  - Reconcile folder confirmation from T797 commit 5690d2afb5 when joining the Files changes. Refresh translations from desktop 81 and check the native window and both Linux targets together.
+- 2026-12-30T11:51Z blocked: Waiting for desktop 81 and the T797 picker to join the Files changes. Verify installed delivery with T935 and T1701 before enabling the system listener.
+- 2026-12-30T11:55Z unblocked: The T797 picker is ready. Both signed candidates share the same Files base as the current desktop 81 branch. I can join and check them locally now without changing the paths Kit is landing.
+- 2026-12-30T11:57Z Joined Open, Save and the local transfer picker at signed 6573c9eb49 on kit/t659-t797-files. The Files tree in 1bbf95e972 matches the one in Kit’s 61bede27ca. The reserved desktop 81 paths are unchanged. The desktop listener is off.
+  - Types and component structure passed. Across 15 focused suites 433 passed and 86 skipped on the Mac. A new case canceled the transfer picker while an external Open used the same ID. The external request kept its access setting. The rerun passed 62 request cases with six skips.
+- 2026-12-30T11:57Z blocked: Waiting for desktop 81 before refreshing the shared Files catalogs and checking the native module. The installed dialog trial still needs T1701 and T935.

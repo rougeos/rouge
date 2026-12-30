@@ -1,12 +1,11 @@
 ---
 id: T2661
 title: Software — Wait for Update in the installed controller test
-status: in-progress
+status: done
 owner: apps-coordinator
 area: apps
 created: 2026-12-29
-updated: 2026-12-30T11:13Z
-blocked: Waiting for the installed arm64 report in T2776. The x86_64 run passed.
+updated: 2026-12-30T11:34Z
 parent: T851
 ---
 
@@ -19,7 +18,7 @@ Have the disposable F14 trial wait for that action before pressing it once. Keep
 ## Done when
 
 - [x] Reproduce the early press with a delayed watch. Show that the trial completes once the new mark arrives, and that a stale reading cannot start an update.
-- [ ] Check the normal ordering and the changed ordering, hand the fix to Kit and OS for the joint build and verify the installed F14 result on both architectures.
+- [x] Check the normal ordering and the changed ordering, hand the fix to Kit and OS for the joint build and verify the installed F14 result on both architectures.
 
 ## Log
 
@@ -50,3 +49,13 @@ Have the disposable F14 trial wait for that action before pressing it once. Keep
 - 2026-12-30T10:48Z blocked: Waiting for the installed arm64 report in T2776. The x86_64 run passed.
 - 2026-12-30T11:11Z The arm64 disk from run 52700542398 is built. At 11:10 UTC the F14 test had waited five minutes for all 4,096 MB of VM space. The Cosmos engine trial held 3,072 MB. Asked Kit and OS to coordinate the next slot.
 - 2026-12-30T11:13Z The Cosmos trial released the VM at 11:12 UTC. F14 has started on arm64. The result is still outstanding.
+- 2026-12-30T11:34Z unblocked: The arm64 F14 report is available in T2776’s VM results.
+- 2026-12-30T11:34Z I read the F14 row in the arm64 results for image 31 from run 52700542398. All 97 checks passed. The Software controller took 12 seconds. I checked the guest condition against the installed test on main at d00fbb4353. Build 1 launched, one install, one update and one removal completed in three jobs and no copy remained.
+  - On x86_64, run 52718170975 passed all 97 checks with the same conditions in four seconds for the controller. This is the installed controller trial. It does not test browsing and pressing the buttons in a real window.
+- 2026-12-30T11:34Z checked: Check the normal ordering and the changed ordering, hand the fix to Kit and OS for the joint build and verify the installed F14 result on both architectures.
+- 2026-12-30T11:34Z done
+
+## Result
+
+Software’s installed test waits for the Update action. With a delayed catalog notification, it updates once. A stale notification never starts an update.
+  - The change landed on main at d00fbb4353. Image 31 passed F14 on arm64 and x86_64. On each, one install, one update and one removal completed in three jobs. Production behavior is unchanged.

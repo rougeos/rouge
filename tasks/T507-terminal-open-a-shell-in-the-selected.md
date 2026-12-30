@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T11:04Z
-blocked: Waiting for Kit T2721 to verify the preview module selection and correct the control’s input failures. Then check the two entries again and post the design round. The installed shell and 16 KiB check still need T2734.
+updated: 2026-12-30T12:09Z
+blocked: Waiting for Kit T2721 to check input and preview module loading. Installed testing needs T2722, T2734 and a desktop package. Keep the preview closed until Kit confirms.
 parent: T118
 priority: high
 ---
@@ -121,3 +121,8 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
 - 2026-12-30T10:28Z blocked: Waiting for Kit T2721 to verify the preview module selection and correct the control’s input failures. Then check the two entries again and post the design round. The installed shell and 16 KiB check still need T2734.
 - 2026-12-30T11:01Z Ran Kit’s feature selector at b151b09d3f against the actual Terminal preview at 7d0cb9260d. Both display titles, both full canvas paths and the Running export requested terminal-engine. The Files transfer preview requested the default. I also read Kit’s checks for rejecting mismatched modules in both directions. Still waiting for the real module workflow and input checks.
 - 2026-12-30T11:04Z Kit’s next arm64 check, 52734880094 at b151b09d3f, stopped while preparing the Ghostty library. The native module did not build, so this gives no new input result. The earlier preview stays offscreen.
+- 2026-12-30T11:34Z Kit repaired library preparation at 268b2cffe5. Three of four view checks still fail. OS supplied libghostty-vt from base/zig in hosted jobs 52732448861 and 52732454609. Sent both to Kit for the engine check. Leave Open Preview off until the real input check and module fetch pass.
+- 2026-12-30T11:35Z Kit will compare the OS library with its own build after the input checks. The Apps plan now covers one installed check in a disposable environment. Print 120 numbered lines, verify the new size, scroll back and copy one line, then reattach to a program that was waiting for input when the window closed.
+- 2026-12-30T12:08Z unblocked: Preparing the commands for the installed window check with the tools that the session test environment actually supplies. The module and package checks remain with Kit and OS.
+- 2026-12-30T12:09Z Prepared one installed Terminal check for both processors. The session fixture supplies sh and stty. The commands produced rows 001 through 120 and checked the foreground child’s ID before and after input. The clipboard check distinguishes a prompt empty reply from silence. No window or installed engine was exercised here.
+- 2026-12-30T12:09Z blocked: Waiting for Kit T2721 to check input and preview module loading. Installed testing needs T2722, T2734 and a desktop package. Keep the preview closed until Kit confirms.

@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-30
-updated: 2026-12-30T10:08Z
+updated: 2026-12-30T13:44Z
 blocked: Waiting for the owner’s review of the Environments page in iteration 1. The installed editor check needs T2356 and T2357.
 waiting: the owner
 parent: T498
@@ -59,3 +59,7 @@ Kit owns the automatic offer in T2357. Software’s offer after installation sta
   - Links covers only apps with a link or a saved Don’t Link. For an editor with no previous answer, use the installed app list as well. Pass the environment ID on every Unlink. Leaving it out would remove every link.
   - OS has written the check that the next command uses the remaining environment and an unrelated running command continues. The installed editor and folder check is still open.
 - 2026-12-30T10:08Z Kit’s link interface and question landed on main at 86b10afde0 with desktop 80. I compared the Apps, Kit and desktop files at 2ccd649152 with the tested c1ffffbc48. The Settings design is still on the first iteration, and using a real editor still needs the packaged service.
+- 2026-12-30T11:46Z The first OS image trial for editor links (T2356, run 52724760735) exercised commands, unlinking and restart. Five checks failed because the test environment lacked utilities. Some other checks could pass without looking for the folder. OS is repeating F38 with corrected checks. Testing the installed editor itself remains open.
+- 2026-12-30T13:42Z Both shortened F38 editor-link trials exceeded 45 minutes. OS is repeating them in the normal setup order. I checked the revised test at 94dd7d4e96. It verifies command routing across two links and folder reads in test processes. I am separating out what still needs a running editor in T2358. The first Settings preview is unchanged.
+- 2026-12-30T13:43Z Prepared the installed Settings check for the two editors in T2358 and shared it with OS. After removing one link, read a fresh file in the running editor, quit fully, then try a different file in that folder. Verify that the file still exists and that the other project still opens and runs commands. Reopening a cached tab would not establish folder access. No installed editor was tested yet.
+- 2026-12-30T13:44Z OS plans to include the link service in image 33 and will confirm the image before scheduling T2358. If Settings uses the live service there, check both editors in the same visit. Otherwise repeat on the first image with both. Keep the launch from the editor’s own icon separate until Kit adds that part of T2357.
