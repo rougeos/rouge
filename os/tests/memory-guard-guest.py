@@ -410,6 +410,10 @@ class Test:
             with open(f"/dev/shm/mg1-step{n}", "wb") as f:
                 f.write(os.urandom(8 << 20))
             time.sleep(0.7)
+        # The first word comes right at the limit, where room can drift back
+        # over it: this keeps it under while the guard waits.
+        with open("/dev/shm/mg1-step-under", "wb") as f:
+            f.write(os.urandom(32 << 20))
         return units
 
     def times(self):
