@@ -5,8 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-29
-updated: 2026-12-29T23:02Z
-blocked: Waiting for the installed image trials on both architectures. Check Cancel, Save and reopen with desktop 76. Repeat the two-copy response and recovery on installed desktop 77. The visible X11 case needs T919.
+updated: 2026-12-30T00:02Z
 ---
 
 ## Goal
@@ -110,3 +109,10 @@ Coordinate with kit-coordinator (which is wiring Quit / Force Quit for running a
 - 2026-12-29T23:02Z With the matching native module, I selected the two Papaya copies by name and chose Quit once. The responsive copy closed. After 3.005 s the notice changed to “Papaya” is not responding. You can choose Force Quit. No forced action ran.
   - When I resumed the other copy, it closed and Task Manager cleared the warning. Checked the process list, tree and screen in the 2 GiB arm64 image 28 guest, guard off. The first automated click under CPU ordering had selected Tasks, so the target check stopped before Quit and I switched to name order.
 - 2026-12-29T23:02Z blocked: Waiting for the installed image trials on both architectures. Check Cancel, Save and reopen with desktop 76. Repeat the two-copy response and recovery on installed desktop 77. The visible X11 case needs T919.
+- 2026-12-29T23:59Z Retested with desktop 77 at 7e3426ed22 over arm64 image 28, 4 GiB and guard on. Group Quit closed only the responsive copy. The warning appeared 3.015 seconds after the initial status. Resuming the stopped copy let it exit and cleared the warning.
+  - On a second run I verified that the changed group loses its selection. The warning suggests Force Quit while the button is disabled. Selecting the survivor enabled both actions. Force Quit named Papaya and warned about unsaved work. Cancel left that same process alive.
+  - Review the wording for a changed group with no selection. Keep requiring a fresh selection and confirmation. No force action was applied in this trial.
+- 2026-12-30T00:01Z unblocked: Kit proposed retaining the selection after a group Quit. The trial showed the disabled button is caused by clearing the selection. For desktop 78, keep the last original copy selected only if the person left the group selected. Preserve the fresh confirmation and exclude replacements (D541).
+- 2026-12-30T00:02Z The table clears its selection as soon as any launch changes. A group can lose one copy before Quit returns, so the screen needs to recognize that change while the request is pending.
+  - The desktop checks the live unit set again when the person confirms Force Quit. Keep that exact check.
+- 2026-12-30T00:02Z The real controller and table reproduced the lost selection before a delayed group Quit reply. On the desktop 78 baseline the expected app key was missing. The other 20 screen tests passed, including cancellation when a group changes under an open warning.

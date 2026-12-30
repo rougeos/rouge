@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-29T23:21Z
-blocked: Kit will send the next desktop 77 run to repeat the second-copy test in T2649. The clean launch check still needs the installed image on both architectures.
+updated: 2026-12-29T23:59Z
+blocked: The early desktop 77 trial passed on arm64. Waiting for an installed main image with the T2649 fix on both architectures. Repeat the five launches, selection and sorting without replacing any part of the desktop.
 parent: T118
 preview: canvas kit/t506-disclosure: Apps/Task Manager/Running apps
 ---
@@ -357,3 +357,19 @@ Use T464 and Q503 to agree on which processes appear. Reuse desktop activity inf
 - 2026-12-29T23:03Z Restored the image’s desktop and memory guard and shut down the test VM. The guest journal confirms the memory guard stayed off throughout the recorded launches.
 - 2026-12-29T23:21Z OS verified the desktop loop with the native Kit module on arm64 (T210, f425fa1d28). Use both desktop and Kit runs of the same commit, with the matching Task Manager checkout, on a 4 GiB guest (T1542). The trial module has test hooks.
   - Kit tested the new waiting rule at 9000a46ca0. Repeat the two-copy case when the joint build includes that change. The installed checks on both processors remain separate.
+- 2026-12-29T23:41Z unblocked: Kit sent desktop 77 at 7e3426ed22. Verified that it includes 9000a46ca0 and that Task Manager matches the earlier trial. Preparing the arm64 repeat with T210 from desktop run 52638756449 and Kit run 52638760642.
+- 2026-12-29T23:43Z Built the matching Task Manager in 2 seconds. Cloned image 28 from the same cached disk as the earlier trial in 1 second. The 4 GiB shared VM allowance has 2 GiB occupied. Waiting for the two arm64 build artifacts before taking a VM slot.
+- 2026-12-29T23:44Z Replayed the earlier observations against the stricter check before trying the new helper. All four old first reports failed. With one copy open, four tree samples showed an extra copy in each view. The check distinguishes a wrong helper report from a wrong count on screen.
+- 2026-12-29T23:44Z blocked: Waiting for matching arm64 artifacts from 52638756449 and 52638760642. A single watcher checks both at two-minute intervals. The disk and comparison bundle are ready.
+- 2026-12-29T23:46Z unblocked: The arm64 Kit artifact is available. The full 4 GiB VM allowance is free. Starting the guest with its usual memory guard while the desktop artifact finishes.
+- 2026-12-29T23:49Z The 4 GiB image 28 guest reached SSH in 61.7 seconds. Papaya installed with the normal guard running and no pause in its log. Kit published its arm64 files at 23:45:59 UTC. At 23:48:40 the compositor was still outstanding.
+- 2026-12-29T23:49Z blocked: Waiting for desktop-bin-arm64 from 52638756449 for the 7e3426ed22 trial. The matching Kit build, test app and 4 GiB guest are ready.
+- 2026-12-29T23:53Z unblocked: The desktop and Kit runs now have matching arm64 builds of 7e3426ed22. Applying T210 with the native module and the Task Manager checkout.
+- 2026-12-29T23:54Z T210 verified the compositor, helper and native module from 7e3426ed22. Opened Task Manager through the launcher and matched its bundle to the checkout. Guard active, no frozen units.
+  - Don’t Open passed on arm64. The first report had waits=true. No early app row in 600 samples over 12.38 seconds. The launch ended with status 193 and left no row or warning.
+- 2026-12-29T23:59Z Passed the T2649 retest on arm64 with desktop 77 at 7e3426ed22, image 28 and the normal memory guard. The first report marked each of five starts as waiting. The same check failed all four earlier starts on 958be9d6e6.
+  - With the only switch off, the app stayed out of 3,141 samples over 64.13 seconds. After Open the helper reported the sandbox at 185 ms and the first row appeared within 1.136 seconds.
+  - With one copy running, no early count or row in 433 collapsed samples, 556 expanded samples or 516 in another launch. After Not Now the second copy appeared within 188, 177 and 161 ms. Quitting the selected child closed that launch with status 0 and kept the first copy.
+  - These are samples from the live tree, with one sample in the first 100 ms for the collapsed launch and four for the expanded one. Sent the readings to Kit and OS. T210 uses the trial module with test hooks.
+- 2026-12-29T23:59Z blocked: The early desktop 77 trial passed on arm64. Waiting for an installed main image with the T2649 fix on both architectures. Repeat the five launches, selection and sorting without replacing any part of the desktop.
+- 2026-12-29T23:59Z Confirmed no pause in the guest journal. Restored the original desktop and verified the test mounts were gone. Shut down the guest and removed its disposable clone.
