@@ -159,3 +159,12 @@ test("the key to what waits leads to it", () => {
   d.key();
   assert.equal(d.flow.view().reached, 1);
 });
+
+test("a button or a key that was down before the half second was over does nothing, whenever it comes up", () => {
+  const d = desk();
+  d.failed(PHOTOS);
+  d.settle();
+  d.flow.close({ at: d.clock - 400, isRepeat: false });
+  d.flow.close({ at: d.clock + 1, isRepeat: true });
+  assert.deepEqual(d.lines.filter((line) => line.question === "answered"), []);
+});
