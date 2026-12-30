@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T11:25Z
+updated: 2026-12-30T11:40Z
 parent: T651
 preview: canvas kit/t659-save-layout: Save with File Type; Save with Name Above; Save in Downloads; Simple Save with File Type; Save Dialog Unavailable; File Not Delivered; Open a Mixed Selection; Open an Editable File; Simple Save; Attach a Picture; Save with Quick Look; Save in Nested Folders; Save a Long Name; Save in a Byte Folder; Save in a Literal Folder; Save in Mixed Scripts; Save a Picture
 priority: high
@@ -590,3 +590,18 @@ A person should be able to attach a picture in another app, try several pictures
   - The approval ends the design round. The owner did not review a numbered iteration 17. Installed permissions still require T2782 and T935.
 - 2026-12-30T11:24Z OS started T2782 on base/mixed-open. Kit confirmed T935 will follow. Keeping the installed listener off until T1701 and the installed trial. Bringing the approved Save layout into the actual chooser separately on kit/t659-ship from joint-81.
 - 2026-12-30T11:25Z started: Bringing the approved compact and expanded Save forms into the live Files dialog and checking the existing review and refusal flows.
+- 2026-12-30T11:28Z Split Save fields from the buttons so the same form sits above the list in Browse and above Where in compact mode. Both forms use the requester’s File Type choices and keep All Files.
+  - The compact window now starts at 440 × 183 pt, or 440 × 223 pt with File Type. A suggested path and a disk status each get their own space.
+- 2026-12-30T11:30Z The recorded chooser exceeded 10 seconds under load. With a longer diagnostic deadline both trees passed, the updated one in 10.56 seconds and joint-81 in 9.48.
+  - The nearest local native module differs in 21 inputs, so I’m checking compiled layout styles and input with the recording host. No native build or download.
+- 2026-12-30T11:33Z The recorded chooser passed in 5.34 seconds at the original 10-second limit. It checks the four form variants, File Type and All Files across Browse, and a suggested destination with a filter.
+  - Files type checking and the component rules passed. Of 30 related request checks, 29 passed and one Linux byte-name case skipped on the Mac.
+  - The new canvas examples are Simple Save with File Type and Save with File Type. Native pictures and installed use remain unverified.
+- 2026-12-30T11:33Z Signed local commit 2443492ae2 on kit/t659-ship, based on joint-81. Only six Files sources and checks changed. The worktree is clean, ready for the Apps coordinator.
+  - No push, workflow, live listener or permission change. File Type keeps the existing request filter semantics, including the filename exactly as entered.
+- 2026-12-30T11:39Z started: Integrating the approved Open design on kit/t659-ship and checking which per-file access details Kit supplies. The installed listener stays off.
+- 2026-12-30T11:40Z Kit passes the requested default and accepts the final access choice. Its current folder and identity results do not tell Files which files are read-only.
+  - Asked for a check on the open folder that distinguishes a readable but unwritable file from a missing or unreadable one. The checkbox and request handling can proceed independently.
+- 2026-12-30T11:40Z The T1746 Linux trial confirms the existing public regular-file reader is enough. I’ll check W_OK only while its descriptor is held and discard stale results. No new Kit call needed for local files.
+- 2026-12-30T11:40Z Reviewed 2443492ae2. Both Save layouts share File Type and forward the typed filename. The compact window reserves space for the filter from its first frame. The native check still needs a matching module.
+  - OS found the same 14 results with and without its proposed portal patch in T2782. The remaining check is on the image. For Open I supplied T1746’s Linux measurement with four readers. Check the held files, withdraw stale results, and leave actual permissions to the portal.
