@@ -130,6 +130,11 @@ const Content = tiwi.view`
   shrink-0
 `;
 
+const FieldBox = tiwi.view`
+  flex
+  flex-col
+`;
+
 const FieldPage = tiwi.input`
   h-[364px]
   w-full
@@ -585,13 +590,15 @@ export const BarFields = entry("Scroll bar: fields", () => (
   <Strip>
     <PaneBox>
       <InsetTitle>A page in a card (16 pt)</InsetTitle>
-      <Card>
+      <Card testID="box-page">
         <FieldPage testID="field-page" multiline aria-label="Page" defaultValue={LINES} />
       </Card>
     </PaneBox>
     <PaneBox>
       <InsetTitle>Text area</InsetTitle>
-      <TextArea testID="field-area" label="Text area" defaultValue={LINES} minLines={8} maxLines={8} spelling="off" />
+      <FieldBox testID="box-area">
+        <TextArea testID="field-area" label="Text area" defaultValue={LINES} minLines={8} maxLines={8} spelling="off" />
+      </FieldBox>
     </PaneBox>
     <PaneBox>
       <InsetTitle>Short, growing, one line</InsetTitle>
