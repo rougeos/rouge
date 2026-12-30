@@ -85,7 +85,7 @@ The old checkout goes at the next install, update or removal after the app close
 
 ## Tests on an image
 
-A second test app, `com.rougeos.TestWeb`, shows one page. The sample app keeps no web view. These run in a job of their own, `web-engine.yml`, only when something of the engine, the delivery or the apps service changed (`os/tools/ci-plan`; `[web-engine]` or `[integrity:DL6]` asks for it). DL6 to DL8 and DL10 are built. DL9 is no test of its own: DL8's machine writes down its sizes. In CI the Platform is a stand-in; libraries that the engine needs and the image lacks come beside it from freedesktop-sdk, as `flatpak-spawn` does.
+A second test app, `com.rougeos.TestWeb`, shows one page. The sample app keeps no web view. These run in a job of their own, `web-engine.yml`, only when something of the engine, the delivery or the apps service changed (`os/tools/ci-plan`; `[web-engine]` or `[integrity:DL6]` asks for it). DL6 to DL8 and DL10 are built. The same file builds the repository for arm64 (artifact `web-repo-aarch64`) after the arm64 image, without tests: GitHub's arm64 runners have no `/dev/kvm`. DL6 to DL8 run there on an Apple Silicon Mac, with `os/tools/mac-vm test-delivery RUN_ID --web WEB_RUN_ID` ([mac-vm.md](mac-vm.md)). DL9 is no test of its own: DL8's machine writes down its sizes. In CI the Platform is a stand-in; libraries that the engine needs and the image lacks come beside it from freedesktop-sdk, as `flatpak-spawn` does.
 
 | Test | Exists | Shows | Red when |
 | --- | --- | --- | --- |
