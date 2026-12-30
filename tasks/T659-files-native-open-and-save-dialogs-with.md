@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T11:05Z
-blocked: Waiting for the owner to review the 20-point padding in the full Save dialog in iteration 16. Installed chooser and selection recovery still need T935.
+updated: 2026-12-30T11:08Z
+blocked: Waiting for the owner’s view on the Open examples. Save is approved. Installed use still needs T935 and T1701.
 waiting: the owner
 parent: T651
 preview: canvas kit/t659-save-layout: Save with File Type; Save with Name Above; Save in Downloads; Simple Save with File Type; Save Dialog Unavailable; File Not Delivered; Open a Mixed Selection; Open an Editable File; Simple Save; Attach a Picture; Save with Quick Look; Save in Nested Folders; Save a Long Name; Save in a Byte Folder; Save in a Literal Folder; Save in Mixed Scripts; Save a Picture
@@ -122,6 +122,14 @@ A person should be able to attach a picture in another app, try several pictures
 - 2026-12-30T11:03Z agent, state: I’ll keep the compact version and put 20 pt around the form in the full dialog too, with 12 pt between fields.
 - 2026-12-30T11:05Z agent, iteration 16: In Save with File Type and Save with Name Above, the centered form now has 20 pt of padding. The two fields still have 12 pt between them. Does the spacing look right in both versions?
   - Simple Save keeps the spacing you approved. Show Sizes is still available there.
+- 2026-12-30T11:07Z owner: Yep. That's good. No need to change more to the save flows.
+  - Now explain the open flows. Why do we need that message in mixed selection? Why do we need that checkbox to allow editable? When does that happen? Please actually explain the core thing we're trying to solve here.
+- 2026-12-30T11:08Z agent, state: I’ll leave Save as approved and check what the requesting app can ask for, what each Open control does, and when a person would actually need it.
+- 2026-12-30T11:08Z agent: Imagine opening Dawn in a photo editor to try a crop. Should Save be able to overwrite Dawn, or should the editor have to save a copy? That’s the one decision here. You can try the crop either way. My “viewing only” wording made that unclear.
+  - Normally you just press Open. The box starts checked so Save works on the original. Uncheck it to protect Dawn, including from autosave. For a folder, that same choice covers everything inside.
+  - The box only makes sense when the editor needs your permission to change the original. A viewer only gets to read. An app that can already write there can ignore the box. Neither gets one. The app can’t request this checkbox or set it for a particular Open.
+  - In the mixed example you own Dawn, but someone shared Last light with you for reading only. The system gives the editor one permission for the whole batch. Open both together and it can’t save over either one. Open Dawn separately and it can. The message is there because losing the ability to save over Dawn is surprising.
+  - I’d keep the choice where it works and show the message only when adding a file changes what you can do. For example, “You can’t save over Last light. Open Dawn separately to save changes to it.” These are sample files. Save stays as approved.
 
 ## Done when
 
@@ -543,3 +551,8 @@ A person should be able to attach a picture in another app, try several pictures
   - The full form has 20 pt of padding around the centered group. The cards are 68 and 108 pt tall. At both widths the fields measure 324 × 28 pt, with 12 pt between rows.
   - Focused types passed. All 18 entries drew offscreen in both themes at 1× and 2×, including a separate 680 × 360 trial. Switching the rulers off restored identical pictures.
 - 2026-12-30T11:05Z blocked: Waiting for the owner to review the 20-point padding in the full Save dialog in iteration 16. Installed chooser and selection recovery still need T935.
+- 2026-12-30T11:08Z unblocked: Save is approved. Checking the two Open controls the owner asked about.
+- 2026-12-30T11:08Z The owner, December 30, 2026 UTC
+  - “Yep. That's good. No need to change more to the save flows.”
+  - “Now explain the open flows. Why do we need that message in mixed selection? Why do we need that checkbox to allow editable? When does that happen? Please actually explain the core thing we're trying to solve here.”
+- 2026-12-30T11:08Z blocked: Waiting for the owner’s view on the Open examples. Save is approved. Installed use still needs T935 and T1701.
