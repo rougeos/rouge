@@ -419,10 +419,12 @@ def follow_slider_checks(a):
     early = [at for at, _, _ in fr if pressed < at < pressed + 40]
     check("follow-slider.press-on-track", bool(early) and not off and out(a, "fs") == "30",
           {"frames": len(fr), "before the answer": len(early), "off": off[:6], "value": out(a, "fs")})
-    glide_slider_checks(a, frames, raw, o)
+    # The knob's center at value 0 (the root, which the tree does not hold, plus 9): at the start it
+    # stood at 50, 100 pt on.
+    glide_slider_checks(a, frames, raw, o, kb[0] + kb[2] / 2 - 100)
 
 
-def glide_slider_checks(a, frames, raw, o):
+def glide_slider_checks(a, frames, raw, o, zero):
     """A value changed by the app (here by the knob's keys, which the app answers as it does a
     volume key) glides there on the motion of a changed state (T2763): in every frame the fill ends
     at the knob's center, a run of changes never turns back and ends on the last one, reduced motion
@@ -446,17 +448,15 @@ def glide_slider_checks(a, frames, raw, o):
 
     def at_value(v):
         kb = bounds(a, "fs-knob")
-        return abs(kb[0] + kb[2] / 2 - (bounds(a, "fs")[0] + 9 + 2 * v)) < 0.51
+        return abs(kb[0] + kb[2] / 2 - (zero + 2 * v)) < 0.51
 
     # 30 to 40, 20 pt of travel.
     xs, apart = recorded(lambda: key("Page_Up"))
     end = bounds(a, "fs-knob")[0] + 9
     said = [out(a, "fs"), node(a, "fs-knob").get("value")]
-    if len(xs) < 4:
-        not_judged("follow-slider.glide", "too few frames", xs)
-    else:
-        check("follow-slider.glide", len(between(xs, end)) >= 3 and xs == sorted(xs) and abs(xs[-1] - end) < 0.51 and at_value(40) and said == ["40", "40%"],
-              {"said": said, "centers": xs})
+    # A jump draws the two ends and nothing between, however many frames there are.
+    check("follow-slider.glide", len(between(xs, end)) >= 2 and xs == sorted(xs) and abs(xs[-1] - end) < 0.51 and at_value(40) and said == ["40", "40%"],
+          {"said": said, "centers": xs})
     check("follow-slider.glide-fill", not apart, apart[:6])
 
     # A held key: 15 steps of 1, one every 30 ms.
@@ -503,10 +503,14 @@ def glide_slider_checks(a, frames, raw, o):
     fr = frames()
     press = [m for m in a.inspect.call("drags").get("inputs", []) if m.get("phase") == "down"][-1]
     pressed = press["input"] + press["ui"]
+    # It was on its way when the press came.
+    gliding = [round(k[0] + k[2] / 2, 2) for at, k, _ in fr
+               if at <= pressed and zero + 90.5 < k[0] + k[2] / 2 < zero + 109.5]
     want = x - 60 - o["x"] - 9
     off = [[round(at - pressed, 1), round(k[0] - want, 2)] for at, k, f in fr
            if at - 5 > pressed and (abs(k[0] - want) > 0.51 or not f or abs((f[0] + f[2]) - (k[0] + k[2] / 2)) > 0.51)]
-    check("follow-slider.press-mid-glide", not off and out(a, "fs") == "15", {"off": off[:6], "value": out(a, "fs")})
+    check("follow-slider.press-mid-glide", bool(gliding) and not off and out(a, "fs") == "15",
+          {"on the way": gliding[:4], "off": off[:6], "value": out(a, "fs")})
     raw("up")
     time.sleep(0.3)
 

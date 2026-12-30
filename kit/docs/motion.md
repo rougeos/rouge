@@ -268,7 +268,7 @@ the default of a knob of three (0.5, 0.7, 1 s); the window page's values are its
 | Popover | `popover.tsx` | 0.25 s in, 0.2 s out (was no motion, D70) | on the set: Appear |
 | Dialog, tooltip, the launcher's panel | `dialog.tsx`, `tooltip.tsx` | no motion (D70) | Appear, if ever given one |
 | Sidebar disclosure, segmented control, checkbox, radio, buttons | the components | no motion (D62) | State or Resize, if ever |
-| A slider's knob and fill, when the app or a key changes the value | `slider.tsx` | 0.2 s; under the pointer, at a release and at a press on the track they land at once (T2763; the owner, 2026-12-29: "When slider controls change value programmatically (like when using keys to change volume) they should animate.") | on the set: State |
+| A slider's knob and fill, when the app or a key changes the value; the Control Center's level bars | `slider.tsx`, `levelBar.tsx` | 0.2 s; under the pointer, at a release and at a press on the track they land at once (T2763; the owner, 2026-12-29: "When slider controls change value programmatically (like when using keys to change volume) they should animate.") | on the set: State |
 
 ### The shell and the prototypes
 
