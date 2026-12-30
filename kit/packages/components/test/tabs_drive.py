@@ -121,7 +121,16 @@ def recorded(act, wait=0.9):
     return [(f["at"], f["nodes"]) for f in run.get("drawn") or []]
 
 
+def ghost(label, frames):
+    """What the drawn frames say of a closed tab's title, for the first few frames of its way out."""
+    gone = [k[:-6] for k in frames[0][1] if k.endswith("-place") and k not in frames[-1][1]]
+    for i in gone:
+        for t, f in frames[:8]:
+            print(f"GHOST {label} {round(t - frames[0][0])}: title={f.get(i + '-title')} place={f.get(i + '-place')}", flush=True)
+
+
 def report(label, frames):
+    ghost(label, frames)
     """Each frame's tab places; what is wrong between them; titles drawn outside their place."""
     t0 = frames[0][0] if frames else 0
     widths, faults, prev = [], [], None

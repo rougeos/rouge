@@ -273,7 +273,6 @@ export const Tabs: FC<TabsProps> = props => {
   const nodes = useRef(new Map<string, HostNode>());
   const places = useRef(new Map<string, HostNode>());
   const scroller = useRef<HostNode>(null);
-  const offset = useRef(0);
   const [drawn, setDrawn] = useState<Drawn>(() => ({
     ids: tabs.map(tab => tab.id), shown: tabs.map(tab => ({ tab, isGone: false })), entering: [], selected, list: 0,
   }));
@@ -337,6 +336,7 @@ export const Tabs: FC<TabsProps> = props => {
         return [id, rect?.[2] ?? 0] as const;
       })));
       const view = scroller.current ? (await native.rect(scroller.current))?.[2] ?? 0 : 0;
+      const at = scroller.current ? (await native.scroll(scroller.current))?.[0] ?? 0 : 0;
       if (isCanceled) {
         return;
       }
@@ -350,7 +350,7 @@ export const Tabs: FC<TabsProps> = props => {
       }));
       const added = drawn.entering.length;
       const isAppended = added > 0 && drawn.shown.slice(-added).every(item => drawn.entering.includes(item.tab.id));
-      const ahead = after - view - offset.current;
+      const ahead = after - view - at;
       if (isAppended && ahead > 0 && scroller.current) {
         setDrawn(last => ({ ...last, isLanding: true, room: { before: ahead, width: before + ahead } }));
         native.scrollTo(scroller.current, after - view, 0);
@@ -362,10 +362,10 @@ export const Tabs: FC<TabsProps> = props => {
         grow();
         return;
       }
-      const past = offset.current - (after - view);
+      const past = at - (after - view);
       setDrawn(last => ({
         ...last,
-        room: past > 0 ? { before: past, width: offset.current + view } : undefined,
+        room: past > 0 ? { before: past, width: at + view } : undefined,
         shown: last.shown.map(item => widths.has(item.tab.id) ? { ...item, width: widths.get(item.tab.id) } : item),
       }));
     };
@@ -382,9 +382,10 @@ export const Tabs: FC<TabsProps> = props => {
     if (!drawn.shown.some(item => item.isGone && item.width !== undefined)) {
       return;
     }
-    const timer = setTimeout(() => {
+    const timer = setTimeout(async () => {
       if (drawn.room && scroller.current) {
-        native.scrollTo(scroller.current, Math.max(0, offset.current - drawn.room.before), 0);
+        const at = (await native.scroll(scroller.current))?.[0] ?? 0;
+        native.scrollTo(scroller.current, Math.max(0, at - drawn.room.before), 0);
       }
       setDrawn(last => ({ ...last, room: undefined, isLanding: !!last.room, shown: last.shown.filter(item => !item.isGone) }));
     }, CLOSED_AFTER_MS);
@@ -413,10 +414,7 @@ export const Tabs: FC<TabsProps> = props => {
 
   return (
     <Strip role="none" ref={strip} testID={testID}>
-      <Scroller role="none" ref={scroller} measure horizontal scrollBar={false} style={{ h: metrics.height }}
-        onScroll={(at: { x: number }) => {
-          offset.current = at.x;
-        }}>
+      <Scroller role="none" ref={scroller} measure horizontal scrollBar={false} style={{ h: metrics.height }}>
         <Content key={drawn.list} role="none" style={{ h: metrics.height, min_w: drawn.room?.width }}>
           {isAlone ? undefined : (
             <UnderRow aria-hidden>
