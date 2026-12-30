@@ -625,7 +625,7 @@ on; the second layout in use; a shortcut right after; an app stopped while all o
 Typing does not work in it, and cannot be made to:
 
 - A key on a code that no keyboard key is named for is ignored.
-- On the code of a named key, only the low 16 bits of the character arrive: U+1F399 (a party popper) arrives as U+F399,
+- On the code of a named key, only the low 16 bits of the character arrive: U+1F389 (a party popper) arrives as U+F389,
   another character. Emoji below U+10000 arrive right.
 - The two halves of the sign cannot be sent as two keys: xkbcommon takes a half for no character.
 
