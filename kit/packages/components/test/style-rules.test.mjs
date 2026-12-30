@@ -95,9 +95,11 @@ test("one focus ring for every component", () => {
 });
 
 // A refused value has one look (T1900; components.md, "Text input"): the danger border and ring on every
-// field we draw, and the reason in the one bubble (fieldReason.tsx).
+// field we draw, and the reason in the one bubble (fieldReason.tsx). A document's editor is no such field:
+// every text is a document, so it takes no `error` and none of its values is refused; it has no border to
+// color either, and its `aria-description` says the way out of the text.
 test("every field shows a refused value the same way", () => {
-  const drawn = files(components).filter((f) => !f.endsWith(".canvas.tsx")).map((f) => ({ name: relative(kit, f), text: readFileSync(f, "utf8") })).filter((f) => /= tiwi\.input`/.test(f.text));
+  const drawn = files(components).filter((f) => !f.endsWith(".canvas.tsx")).map((f) => ({ name: relative(kit, f), text: readFileSync(f, "utf8") })).filter((f) => /= tiwi\.input`/.test(f.text) && !f.name.endsWith("/documentEditor.tsx"));
   assert.ok(drawn.length >= 3, `only ${drawn.length} fields found: ${drawn.map((f) => f.name)}`);
   const bad = drawn.filter((f) => !/\n    invalid: `\n      border-danger\n      ring-danger\/50\n      caret-danger\n    `,/.test(f.text) || !/<FieldReason /.test(f.text) || !/aria-description=\{error\}/.test(f.text));
   assert.deepEqual(bad.map((f) => f.name), []);
