@@ -88,13 +88,16 @@ config:
     clang++ -x c++ -std=c++17 -Wall -Wextra -Wpedantic -Werror -Iinclude -c vt_h_test.c -o vt_h_cpp.o
   # compiler_rt.o comes out of Zig's own linker without the note that says
   # its code needs no executable stack (the other object, straight from
-  # clang, has it). Without it a GNU link gives the whole program that links
-  # the archive an executable stack. Added here, and held by the link below.
+  # clang, has it). Without it a GNU link on x86_64 gives the whole program
+  # that links the archive an executable stack. Added here, and held by the
+  # link below.
   - |
     set -eu
     a="$PWD/.out%{libdir}/libghostty-vt.a"
     mkdir .rt && cd .rt
     ar x "$a" compiler_rt.o
+    # Zig writes mode 0 for a member of an archive.
+    chmod 644 compiler_rt.o
     objcopy --add-section .note.GNU-stack=/dev/null --set-section-flags .note.GNU-stack=contents,readonly compiler_rt.o
     ar rD "$a" compiler_rt.o
   # The archive links with the system's compiler into a shared library with
