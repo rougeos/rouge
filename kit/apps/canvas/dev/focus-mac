@@ -4,7 +4,7 @@
 # dev/preview-mac, which the Tasks app's Open Preview runs; not meant to be run by hand.
 #
 #   focus-mac --task ID --title TITLE --branch BRANCH --entry TITLE [--entry ...] --folder TASKS
-#             --tool TOOL --status FILE [--background]
+#             --tool TOOL --status FILE [--background | --prepare-only]
 #
 # It uses this checkout's own native module, run folder, state and log (mac-env.sh), so it never
 # stops or replaces the main checkout's canvas or its module. A branch whose Rust inputs are those
@@ -15,7 +15,7 @@
 set -euo pipefail
 source "$(dirname "$0")/mac-env.sh"
 
-tid= title= branch= folder= tool= status= background=false
+tid= title= branch= folder= tool= status= background=false prepare=false
 entries=()
 while (( $# )); do
   case $1 in
@@ -27,10 +27,13 @@ while (( $# )); do
     --tool) tool=$2; shift 2 ;;
     --status) status=$2; shift 2 ;;
     --background) background=true; shift ;;
-    -h|--help) sed -n 2,15p "$0"; exit 0 ;;
+    --prepare-only) prepare=true; shift ;;
+    -h|--help) sed -n 2,16p "$0"; exit 0 ;;
     *) mdie "unknown option $1" ;;
   esac
 done
+# A round made ready leaves the record of an open window alone.
+! $prepare || status=$status.prepare
 [[ $tid =~ ^T[0-9]+$ && -n $branch && -n $folder && -n $tool && -n $status && ${#entries[@]} -gt 0 ]] || mdie "focus-mac: missing arguments (see --help)"
 
 # The status file, written in one step: {"state", "branch", "pid", "since", "estimate", "reason"}.
@@ -51,6 +54,22 @@ PY
 fail() { put failed $$ "reason=$1"; mdie "$1"; }
 trap 'fail "the preview script stopped (see its log)"' ERR
 
+top=$(git -C "$KIT" rev-parse --show-toplevel)
+# An entry that shows a web view needs the native module built with its `web` feature, and the
+# engine's program (docs/web-view.md). Which entries do is read from this checkout's sources
+# (dev/web-engine). The module with the feature has a folder of its own, beside the one without,
+# which every other preview and this checkout's canvas go on using.
+needs_web=false
+if "$CANVAS_DEV/web-engine" shown "$top" "${entries[@]}"; then
+  needs_web=true
+  export KIT_ADDON_FEATURES=web
+  export KIT_ADDON=${KIT_ADDON%/*}-web/kit_node_host.node
+  # Said by dev/preview-mac of the other module.
+  unset KIT_ADDON_LOCKED
+else
+  unset KIT_ADDON_FEATURES KIT_WEB_ENGINE
+fi
+
 name=preview-$tid
 log=$KIT_MAC_BUILD/$name$MAC_KEY.log
 pidfile=$MAC_RUN/$name.pid
@@ -58,18 +77,31 @@ pidfile=$MAC_RUN/$name.pid
 # How long the native module will take: seconds when one with the same Rust inputs is on this
 # machine or main's workflow keeps one; else the time of the builds before this one and its own,
 # as the last ones took (dev/addon-queue).
-top=$(git -C "$KIT" rev-parse --show-toplevel)
 estimate=$("$CANVAS_DEV/addon-queue" seconds "$top" || echo 210)
 if "$CANVAS_DEV/addon-inputs" first "$top" "$KIT_ADDON" "$KIT_MAC_BUILD/target-main/addon-main/kit_node_host.node" \
   "$KIT_MAC_BUILD"/target/addon-*/kit_node_host.node >/dev/null; then
   estimate=5
 elif [[ -n $MAC_KEY ]]; then
   put building $$ "estimate=$estimate"
-  if "$CANVAS_DEV/addon-prebuilt" fetch "$top" >/dev/null 2>&1; then estimate=5; fi
+  # main's workflow keeps none with web views.
+  if ! $needs_web && "$CANVAS_DEV/addon-prebuilt" fetch "$top" >/dev/null 2>&1; then estimate=5; fi
 fi
 put building $$ "estimate=$estimate"
 mkdir -p "$(dirname "$status")"
 KIT_ADDON_REUSE=1 "$CANVAS_DEV/build-mac" > "$(dirname "$status")/build.log" 2>&1 || fail "the native module did not build (build/preview/$tid/build.log)"
+if $needs_web; then
+  put building $$ estimate=30
+  engine=$("$CANVAS_DEV/web-engine" ready "$top" 2>> "$(dirname "$status")/build.log") ||
+    fail "the web engine's program is not ready (build/preview/$tid/build.log)"
+  export KIT_WEB_ENGINE=$engine
+fi
+# Everything a press needs is made: nothing is opened (to get a round ready beforehand).
+if $prepare; then
+  trap - ERR
+  rm -f "$status"
+  mlog "ready for $tid: $KIT_ADDON${KIT_WEB_ENGINE:+ and $KIT_WEB_ENGINE}"
+  exit 0
+fi
 put starting $$
 
 # What the app that ran this (the Tasks app) has in its environment is not the window's.

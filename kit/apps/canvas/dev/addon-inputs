@@ -55,6 +55,14 @@ CRATES = ["autocorrect", "backend-rune", "core", "node-host"]
 NOT_BUILT = ("tests/", "examples/", "benches/", "docs/")
 # In each crate: its features and dependencies, and a build script that may come to exist.
 IN_CRATE = ["Cargo.toml", "build.rs"]
+# With web views (the `web` feature) the module is made of this crate too.
+WEB_CRATE = "web"
+
+
+def crates():
+    return CRATES + ([WEB_CRATE] if WEB_CRATE in features().split(",") else [])
+
+
 # Settings that change what Cargo makes of the same files. A build under one is never stamped.
 SETTINGS = ("RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS", "CARGO_BUILD_RUSTFLAGS", "CARGO_BUILD_TARGET", "CARGO_PROFILE_RELEASE_")
 ABSENT = "absent"
@@ -139,7 +147,7 @@ def in_key(rel):
         return True
     crate = crate_of(rel)
     inside = rel.split("/", 3)[3] if crate else ""
-    return crate in CRATES and not inside.startswith(NOT_BUILT) and not inside.endswith(".md")
+    return crate in crates() and not inside.startswith(NOT_BUILT) and not inside.endswith(".md")
 
 
 def stamp(top, depinfo, module):
@@ -244,7 +252,7 @@ def match(top, module, built_here=False, known=None):
 def key(top, commit=None):
     def git(*args, text=True, **kw):
         return subprocess.run(["git", "-C", top, *args], check=True, capture_output=True, text=text, **kw).stdout
-    paths = FILES + [f"kit/crates/{c}" for c in CRATES]
+    paths = FILES + [f"kit/crates/{c}" for c in crates()]
     if commit:
         listed = [line.partition("\t") for line in git("ls-tree", "-r", "-z", commit, "--", *paths).split("\0") if line]
         blobs = [(rel, meta.split()[2]) for meta, _, rel in listed if in_key(rel)]

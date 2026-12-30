@@ -1,0 +1,221 @@
+#!/usr/bin/env python3
+"""What the focused canvas (dev/focus-mac) needs on macOS for an entry that shows a web view
+(docs/web-view.md): whether it is one, the pinned browser distribution and the engine's program.
+
+  web-engine shown CHECKOUT TITLE...   exit 0 when an entry of one of these titles imports
+                                       @rouge-kit/web, itself or through the files it imports
+  web-engine ready CHECKOUT            print the engine's program for CHECKOUT: the distribution is
+                                       fetched first where it is missing (crates/web-cef/fetch.sh,
+                                       checked by its checksum), and the program is the one kept for
+                                       these sources, else built (CMake and Ninja needed)
+  web-engine job                       print the command for a hosted Mac that builds the program and
+                                       the native module with web views (`tests/tools/remote start
+                                       --hosted --rust --macos`)
+  web-engine take CHECKOUT FILES       keep what that job brought back (build/hosted-jobs/ID/files)
+  web-engine key CHECKOUT              print the name of the program's sources
+
+Which entry shows a web view is read from the sources of the branch: nothing that a task file holds
+is run or taken for a path. Everything is kept in the main checkout's build/, shared by its
+worktrees: the distribution in build/cef, and the program inside it, in Release beside the framework
+that it loads, as kit-web-engine-<key>, where <key> names its sources. The newest three are kept.
+"""
+import glob
+import hashlib
+import os
+import re
+import shutil
+import subprocess
+import sys
+
+# What the engine's program is made of.
+SOURCES = ["kit/crates/web", "kit/crates/web-cef", "kit/crates/core", "kit/Cargo.lock", "kit/Cargo.toml",
+           "kit/rust-toolchain.toml"]
+NOT_BUILT = ("/tests/", "/examples/", "/benches/", "/docs/")
+PLATFORM = "macosarm64"
+NAME = "kit-web-engine"
+KEEP = 3
+# The canvas's folders in a checkout (dev/focus-mac).
+FOLDERS = ["kit", "apps", "desktop/apps", "tools/tasks", "tools/website-shots"]
+WEB = "@rouge-kit/web"
+
+
+def say(text):
+    print(f"[web-engine] {text}", file=sys.stderr, flush=True)
+
+
+def git(top, *args):
+    return subprocess.run(["git", "-C", top, *args], check=True, capture_output=True, text=True).stdout
+
+
+def main_of(top):
+    return os.path.dirname(git(top, "rev-parse", "--path-format=absolute", "--git-common-dir").strip())
+
+
+def read(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return f.read()
+    except (OSError, UnicodeDecodeError):
+        return ""
+
+
+def imports(path, text):
+    """The files that `path` imports by a relative name."""
+    for name in re.findall(r"""(?:from\s+|import\s*\(\s*|^import\s+)["'](\.{1,2}/[^"']+)["']""", text, re.M):
+        at = os.path.normpath(os.path.join(os.path.dirname(path), name))
+        for c in (at, at + ".ts", at + ".tsx", os.path.join(at, "index.ts")):
+            if os.path.isfile(c):
+                yield c
+                break
+
+
+def shown(top, titles):
+    names = {t.strip() for t in titles} | {t.strip().rsplit("/", 1)[-1] for t in titles}
+    declares = re.compile(r"""\bentry\(\s*(["'`])(.+?)\1""")
+    todo = []
+    for folder in FOLDERS:
+        for path in glob.glob(os.path.join(glob.escape(top), folder, "**", "*.canvas.tsx"), recursive=True):
+            if "/node_modules/" not in path and any(m[1] in names for m in declares.findall(read(path))):
+                todo.append(path)
+    seen = set()
+    while todo:
+        path = todo.pop()
+        if path in seen:
+            continue
+        seen.add(path)
+        text = read(path)
+        if re.search(rf"""["']{re.escape(WEB)}["']""", text):
+            return True
+        todo += imports(path, text)
+    return False
+
+
+def key(top):
+    rels = [r for r in git(top, "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", *SOURCES).split("\0")
+            if r and not any(n in r for n in NOT_BUILT) and not r.endswith(".md")]
+    h = hashlib.sha256()
+    for rel in sorted(rels):
+        path = os.path.join(top, rel)
+        if os.path.isfile(path):
+            with open(path, "rb") as f:
+                h.update(f"{rel} {hashlib.sha256(f.read()).hexdigest()}\n".encode())
+    return h.hexdigest()[:16]
+
+
+def distribution(top):
+    """The pinned distribution, fetched where it is missing."""
+    fetch = os.path.join(top, "kit/crates/web-cef/fetch.sh")
+    version = re.search(r'^VERSION="([0-9A-Za-z.+-]+)"$', read(fetch), re.M)
+    if not version:
+        sys.exit("web-engine: fetch.sh names no version")
+    name = f"cef_binary_{version[1]}_{PLATFORM}_minimal"
+    folder = os.path.join(main_of(top), "build/cef")
+    path = os.path.join(folder, name)
+    if os.path.isdir(path):
+        return path
+    # Unpacked aside and moved into place, so that one that was cut short is never taken for whole.
+    new = os.path.join(folder, f".new-{os.getpid()}")
+    say(f"fetching the browser's files, about 100 MB")
+    try:
+        subprocess.run([fetch, new], check=True, stdout=sys.stderr)
+        try:
+            os.rename(os.path.join(new, name), path)
+        except OSError:
+            if not os.path.isdir(path):
+                raise
+    finally:
+        shutil.rmtree(new, ignore_errors=True)
+    return path
+
+
+def keep(top, program):
+    release = os.path.join(distribution(top), "Release")
+    path = os.path.join(release, f"{NAME}-{key(top)}")
+    new = f"{path}.new-{os.getpid()}"
+    shutil.copyfile(program, new)
+    os.chmod(new, 0o755)
+    os.replace(new, path)
+    older = sorted(glob.glob(os.path.join(glob.escape(release), NAME + "-*")), key=os.path.getmtime, reverse=True)
+    for old in older[KEEP:]:
+        os.remove(old)
+    return path
+
+
+def ready(top):
+    path = os.path.join(distribution(top), "Release", f"{NAME}-{key(top)}")
+    if os.path.isfile(path):
+        return path
+    if not (shutil.which("cmake") and shutil.which("ninja")):
+        sys.exit("web-engine: no engine is made for this code yet, and this Mac has no CMake and Ninja to make one: "
+                 "see `kit/apps/canvas/dev/web-engine job`")
+    say("building the engine's program")
+    env = dict(os.environ, CEF_PATH=distribution(top))
+    subprocess.run(["cargo", "build", "--release", "--locked", "-p", "kit-web-cef", "--bin", NAME],
+                   cwd=os.path.join(top, "kit"), env=env, check=True, stdout=sys.stderr)
+    target = env.get("CARGO_TARGET_DIR", os.path.join(top, "kit/target"))
+    return keep(top, os.path.join(target, "release", NAME))
+
+
+def module_of(top):
+    """Where dev/focus-mac looks for this checkout's module with web views."""
+    main = main_of(top)
+    own = os.path.realpath(top) != os.path.realpath(main)
+    target = "target" if own else "target-main"
+    folder = f"addon-{os.path.basename(top)}-web" if own else "addon-main-web"
+    return os.path.join(main, "build/kit-mac", target, folder, "kit_node_host.node")
+
+
+def take(top, files):
+    module = os.path.join(files, "kit_node_host.node")
+    check = subprocess.run([os.path.join(top, "kit/apps/canvas/dev/addon-inputs"), "match", top, module],
+                           env=dict(os.environ, KIT_ADDON_FEATURES="web"))
+    if check.returncode == 0:
+        to = module_of(top)
+        os.makedirs(os.path.dirname(to), exist_ok=True)
+        for suffix in ("", ".inputs"):
+            new = f"{to}{suffix}.new-{os.getpid()}"
+            shutil.copyfile(module + suffix, new)
+            os.replace(new, to + suffix)
+        say(f"module kept: {to}")
+    else:
+        say("the module is not for this checkout's sources: left")
+    # The job says which sources it built the program from.
+    if read(os.path.join(files, "engine.key")).strip() != key(top):
+        sys.exit("web-engine: the program is not for this checkout's sources: left")
+    say(f"program kept: {keep(top, os.path.join(files, NAME))}")
+
+
+JOB = r"""set -euo pipefail
+top=$(git rev-parse --show-toplevel)
+cd "$top/kit"
+command -v ninja >/dev/null || brew install ninja
+export CARGO_BUILD_JOBS=3
+KIT_ADDON_FEATURES=web crates/node-host/build-addon.sh
+KIT_ADDON_FEATURES=web apps/canvas/dev/addon-inputs stamp "$top" target/release/libkit_node_host.d target/addon/kit_node_host.node
+export CEF_PATH=$(crates/web-cef/fetch.sh "$RUNNER_TEMP/cef" | sed -n 's/^CEF_PATH=//p')
+cargo build --release --locked -p kit-web-cef --bin kit-web-engine
+cp target/addon/kit_node_host.node target/addon/kit_node_host.node.inputs target/release/kit-web-engine "$KIT_JOB_FILES/"
+apps/canvas/dev/web-engine key "$top" > "$KIT_JOB_FILES/engine.key"
+codesign -dv "$KIT_JOB_FILES/kit-web-engine" 2>&1 | grep -E 'flags|Signature'
+otool -l "$KIT_JOB_FILES/kit-web-engine" | grep -A4 LC_BUILD_VERSION
+ls -la "$KIT_JOB_FILES"
+"""
+
+
+def main(a):
+    if len(a) >= 2 and a[0] == "shown":
+        sys.exit(0 if shown(a[1], a[2:]) else 1)
+    elif len(a) == 2 and a[0] == "ready":
+        print(ready(a[1]))
+    elif a == ["job"]:
+        print(JOB, end="")
+    elif len(a) == 3 and a[0] == "take":
+        take(a[1], a[2])
+    elif len(a) == 2 and a[0] == "key":
+        print(key(a[1]))
+    else:
+        sys.exit(__doc__)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])
