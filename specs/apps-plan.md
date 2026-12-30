@@ -146,7 +146,9 @@ The two accounts saw separate lists. CPU sorting moved rows under the pointer du
 
 The latest launch and Quit trials used the arm64 TEST image 28 with the desktop and native module replaced for testing (T210), 4 GiB and the memory guard on. Repeat on a clean install from main on both architectures. Time the answer, sandbox launch and first row against the two-second target.
 
-The owner approved [Software](17-first-party-apps.md#browsing-software) iteration 7 for v1 (T508). The owner approved the separate download choice for each catalog on metered connections. Simplify the app page’s details and permission summary together. Group the details, align the actions and explain what the app gets immediately and what it must ask for. Check that the signed package can reach the apps service on both architectures (T2397, T515, T516, T2403). Verify that Software follows the image’s source order, currently Flatport before Flathub. Try cancelling an import and reopening the last complete catalog (T2069). Review the switch to Kit’s app icon control with images supplied by the catalog service (T2330).
+The owner approved [Software](17-first-party-apps.md#browsing-software) iteration 7 for v1 (T508) and the separate download choice for each catalog on metered connections. Use Flatport as the reference for a fuller app page. Show size with the other package details and keep it easy to find. Explain what the app gets immediately and what it must ask for.
+
+Check that the signed package can reach the apps service on both architectures (T2397, T515, T516, T2403). Verify that Software follows the image’s source order, currently Flatport before Flathub. Try cancelling an import and reopening the last complete catalog (T2069). Review the switch to Kit’s app icon control with images supplied by the catalog service (T2330).
 
 **Software update trial (T2661).** After Refresh, the inventory can show a new build up to a second before Software offers Update. The test on main now waits for the action. The production controller is unchanged. All 28 local replay cases passed. On image 31, F14 confirmed one install, one update and one removal in three distinct jobs on each architecture. The controller took 4 seconds on x86_64 and 12 seconds in the arm64 VM.
 
@@ -154,7 +156,9 @@ In Software, describe the question about letting the computer confirm it’s you
 
 The first-launch dialog and Settings both use “Ask you to confirm it’s you” (T2558, T2559, D475). On both Linux architectures the saved choice survived reopening and an update. Testing an actual identity check awaits the desktop password prompt (T2530).
 
-Image 30 stores each app’s permission to accept connections from other devices on the same network (T2334, D454). Review the switch on the app’s page first (T498). The automatic question needs the system to tell the desktop when an app is waiting for a connection (T2725, T2719). Try a game that uses UDP and gets no prompt. Check that a person can allow connections from Settings, reopen the page and withdraw permission.
+Image 30 stores each app’s permission to accept connections from other devices on the same network (T2334, D454). Review the switch on the app’s page first (T498). Keep the explanation to one sentence that applies to any app. Remove the switch for running in the background from the app pages.
+
+The automatic question needs the system to tell the desktop when an app is waiting for a connection (T2725, T2719). Try a game that uses UDP and gets no prompt. Check that a person can allow connections from Settings, reopen the page and withdraw permission.
 
 Desktop 69 includes the American English date fix and matching Software test (T2510). The Files branch brings all 18 Korean prompts into Kit’s formal style (T2519), including two added for startup failures. T2544 covers the two Task Manager questions. Keep the translations marked as drafts pending review.
 
@@ -208,7 +212,9 @@ On image 23 at 680 × 360, Files showed the empty folder and the full permission
 
 Check Copy To and Move To for regular files in Home on both Linux architectures (T797, T856, T1153). On both processors, the transfer speed matched the window total. The owner approved iteration 17. The title identifies the operation and source folder. The conflict replaces the progress bar, with the suggested name below. When Keep Both takes a name, refresh any other row offering it in the same folder. Verify that the second transfer still waits for its own choice.
 
-Check that Cancel and a replaced destination leave the queue untouched (T1173). Keep moves between volumes disabled. Check stopping a copy, skipped conflicts, completed warnings and row motion. Only the transfer window requests animated resizing (T2779). Verify it while the queue changes. After a short pause, clear only successful rows and close the window when empty (D566). Review interrupted copies and moves in the same window (T1689). Keep both locations under Details and never repeat an operation with an unknown result.
+Check that Cancel and a replaced destination leave the queue untouched (T1173). Keep moves between volumes disabled. Check stopping a copy, skipped conflicts, completed warnings and row motion. Only the transfer window requests animated resizing (T2779). Verify it while the queue changes. After a short pause, clear only successful rows and close the window when empty (D566).
+
+Review interrupted copies and moves in the same window (T1689). Explain what happened and help the person check both locations without repeating an operation. Keep the approved conflict buttons (T797). Use one text size for all three lines and fade long lines before the buttons.
 
 Keep shortcut menus and reordering together in T1690 with T2060. For Open With, connect Files (T644) to the desktop’s shared dialog (T2658). Check that cancelling preserves the selection and a one-time choice leaves the default alone.
 

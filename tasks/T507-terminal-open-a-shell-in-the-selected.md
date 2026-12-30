@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T22:59Z
+updated: 2026-12-30T23:08Z
 blocked: Waiting for feedback on iteration 5. Kit is finishing the tab control in T2814. Real sessions still need T2721.
 waiting: the owner
 parent: T118
@@ -233,3 +233,5 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
   - The menu and sessions use scripted output. The shared tab control is still under review in T2814.
 - 2026-12-30T22:59Z preview: canvas kit/t507-panels: Apps/Terminal/First shell; Apps/Terminal/Restored session; Apps/Terminal/Switch sessions
 - 2026-12-30T22:59Z blocked: Waiting for feedback on iteration 5. Kit is finishing the tab control in T2814. Real sessions still need T2721.
+- 2026-12-30T23:08Z Kit accepted the control fixes and matching panel colors for desktop 83 (T2721, T2815). The preview still uses scripted output. I gave Kit the lifetime requirements in T2819.
+  - A hidden pane should keep its screen and incoming output without keyboard or clipboard access. Closing the window releases local resources and leaves the environment session available for reattachment.

@@ -5,9 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-26
-updated: 2026-12-30T15:07Z
-blocked: Waiting for the owner’s review of the interrupted copies and moves in the shared transfer window, iteration 2.
-waiting: the owner
+updated: 2026-12-30T23:08Z
 parent: T881
 preview: canvas kit/t1689-preview: Apps/Files/Transfer review; Apps/Files/Transfer review — saved locations; Apps/Files/Transfer review — keep both
 ---
@@ -29,6 +27,12 @@ Design this separately from T797. Show what is known and where to look without r
   - Compare the two files named Coast survey.pdf. One was being copied from North and the other moved from South. Open Details to see both paths. Dismiss hides just that notice.
   - The examples use sample files. The progress bar stays still.
   - your turn: Can you tell which file needs checking and where to look for it?
+- 2026-12-30T22:58Z owner: - What is this "Details" button next to Skip/Keep both? I didn't approve this in the other task?
+  - Also: do you confirm that the middle line is the same font size? Every line should be the same font size here.
+  - "Result unknown" is not an acceptable state. We can do better.
+  - Same for "Request saved". What the hell does that mean? These states are not acceptable UX in the first place.
+- 2026-12-30T22:59Z owner: Also, third line shouldn't extend under the buttons. We have a standard overflow fade that we should use. (The buttons are a different column).
+- 2026-12-30T23:06Z agent, state: I added Details to show both paths after an interruption. It shouldn’t have appeared beside Skip and Keep Both. I’ll check all three text sizes, keep every line inside the text column and use the standard fade. I’ll also check what Files can establish after a restart and what action it can offer.
 
 ## Done when
 
@@ -101,3 +105,13 @@ Design this separately from T797. Show what is known and where to look without r
   - Local design commit d5657e7537 uses the approved 428 pt frame and 13 pt text. The copy progress is fixed. No live transfer, input check, persistent dismissal or installed restart was exercised.
 - 2026-12-30T15:07Z preview: canvas kit/t1689-preview: Apps/Files/Transfer review; Apps/Files/Transfer review — saved locations; Apps/Files/Transfer review — keep both
 - 2026-12-30T15:07Z blocked: Waiting for the owner’s review of the interrupted copies and moves in the shared transfer window, iteration 2.
+- 2026-12-30T23:06Z unblocked: The owner replied to the design. Reviewing the preview and the behavior it represents.
+- 2026-12-30T23:06Z started: Compare the design with the approved controls and verify the requested changes.
+- 2026-12-30T23:06Z The owner, 2026-12-30, on iteration 2
+  - “What is this "Details" button next to Skip/Keep both? I didn't approve this in the other task?
+  - Also: do you confirm that the middle line is the same font size? Every line should be the same font size here.
+  - "Result unknown" is not an acceptable state. We can do better.
+  - Same for "Request saved". What the hell does that mean? These states are not acceptable UX in the first place.”
+  - “Also, third line shouldn't extend under the buttons. We have a standard overflow fade that we should use. (The buttons are a different column).”
+- 2026-12-30T23:08Z In iteration 2 all three lines used text-xs (13 pt). The title was medium weight. The middle line was regular and lighter than the approved T797 conflict text.
+  - I compared the 428 pt window with T797 iteration 17. The extra Details button and the wrapping third line came from this draft. I will restore the approved conflict wording and controls and keep all lines clear of the buttons.

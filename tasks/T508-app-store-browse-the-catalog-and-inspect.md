@@ -5,9 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T23:04Z
-blocked: Waiting for feedback on the revised app page in iteration 9. The metered connection behavior is approved. The installed trial of Software management needs image 33 (T851).
-waiting: the owner
+updated: 2026-12-30T23:09Z
 parent: T118
 preview: canvas kit/t508-catalog-states: Apps/Software/Default access; Apps/Software/Metered connection; Apps/Software/Saved catalog offline; Apps/Software/Source unavailable; Apps/Software/Disk full; Apps/Software/App catalog; Apps/Software/Education; Apps/Software/Narrow app catalog; Apps/Software/Large app catalog; Apps/Software/Featured app; Apps/Software/Library; Apps/Software/Updates; Apps/Software/Automatic update
 ---
@@ -88,6 +86,9 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
 - 2026-12-30T23:04Z agent, iteration 9: Open Default access. Star Atlas now shows what it can use and what it can’t read in two sentences. Installed sits beside the app name.
   - Open Permission details and App information. Both rows line up, and the details appear just below the row you opened. I kept the separate Load Anyway choice for each catalog.
   - Is the app page easier to scan now, including with both rows open?
+- 2026-12-30T23:07Z owner: - I don't think we need to show the size next to the install button as long as it's easy to find elsewhere.
+  - To redo the app page: take inspiration from what we do in Flatport. We're going to need to show more information than what you have now.
+- 2026-12-30T23:08Z agent, state: I’ll compare the page with Flatport, give the missing details room and move the size away from Install while keeping it easy to find.
 
 ## Done when
 
@@ -543,3 +544,10 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
   - This is still a local design preview. After approval, carry it to the current Software branch and adapt the permission behavior checks to the new rows.
 - 2026-12-30T23:04Z preview: canvas kit/t508-catalog-states: Apps/Software/Default access; Apps/Software/Metered connection; Apps/Software/Saved catalog offline; Apps/Software/Source unavailable; Apps/Software/Disk full; Apps/Software/App catalog; Apps/Software/Education; Apps/Software/Narrow app catalog; Apps/Software/Large app catalog; Apps/Software/Featured app; Apps/Software/Library; Apps/Software/Updates; Apps/Software/Automatic update
 - 2026-12-30T23:04Z blocked: Waiting for feedback on the revised app page in iteration 9. The metered connection behavior is approved. The installed trial of Software management needs image 33 (T851).
+- 2026-12-30T23:08Z unblocked: The owner asked for a fuller app page using Flatport as a reference.
+- 2026-12-30T23:08Z started: Compare the information and layout with Flatport before revising the preview.
+- 2026-12-30T23:08Z The owner, 2026-12-30, on iteration 9
+  - “I don't think we need to show the size next to the install button as long as it's easy to find elsewhere.
+  - To redo the app page: take inspiration from what we do in Flatport. We're going to need to show more information than what you have now.”
+- 2026-12-30T23:09Z Compared the Flatport app page with Software. Flatport puts size with package details and keeps the app description, pictures, release notes and verification distinct. The sample will separate what the app does from what it can access.
+  - Keep Install beside the app name, make size visible without opening a disclosure and use samples for information the live catalog does not yet supply.
