@@ -9,10 +9,8 @@ use std::path::Path;
 /// Percent at which the desktop warns, and the minutes left that do too.
 pub const LOW: f64 = 10.0;
 const LOW_MINUTES: u64 = 15;
-/// Percent at which an awake computer is turned off; also with this little
-/// time left, where the percent is already low.
+/// Percent at which an awake computer is turned off.
 pub const OFF: f64 = 3.0;
-const OFF_MINUTES: u64 = 3;
 /// Percent at which a computer that woke by itself does not go back to sleep.
 pub const ASLEEP_OFF: f64 = 5.0;
 /// An empty reading counts only when it still is one after this long (µs).
@@ -36,7 +34,8 @@ const ALARM: (f64, f64) = (600.0, 86_400.0);
 #[derive(Debug, PartialEq, Clone, Copy)]
 pub struct Charge {
     pub percent: f64,
-    /// Until empty, where the battery says how fast it drains.
+    /// Until the computer turns itself off (OFF), where the battery says how
+    /// fast it drains.
     pub minutes: Option<u64>,
     /// A charger is online and the battery drains all the same.
     pub charger: bool,
@@ -47,10 +46,6 @@ impl Charge {
         self.percent <= LOW || self.minutes.is_some_and(|m| m <= LOW_MINUTES && self.percent <= 3.0 * LOW)
     }
 
-    fn is_empty(&self, at: f64) -> bool {
-        // With a charger the minutes are not believed.
-        self.percent <= at || !self.charger && self.percent <= LOW && self.minutes.is_some_and(|m| m <= OFF_MINUTES)
-    }
 }
 
 /// One battery: what it holds and can hold in µWh (or µAh), how fast that
@@ -124,18 +119,19 @@ pub fn charge(supplies: &Path, charger: bool) -> Option<Charge> {
     }
     // Weighted by what each holds, where all say it in one unit.
     let unit = [|c: &Cell| c.energy, |c: &Cell| c.charge].into_iter().find(|u| cells.iter().all(|c| u(c).is_some()));
-    let (mut percent, mut full, mut now, mut rate) = (0.0, 0.0, 0.0, 0.0);
+    let (mut percent, mut full, mut rate) = (0.0, 0.0, 0.0);
     // A battery that drains and does not say how fast leaves the time unknown.
     let mut unknown = false;
     for c in &cells {
-        let (n, f, r) = unit.and_then(|u| u(c)).unwrap_or((0.0, 1.0, None));
+        let (_, f, r) = unit.and_then(|u| u(c)).unwrap_or((0.0, 1.0, None));
         percent += c.percent * f;
         full += f;
-        now += n;
         rate += r.unwrap_or(0.0);
         unknown |= c.drains && r.is_none();
     }
-    let minutes = (!unknown && rate > 0.0).then(|| (now / rate * 60.0) as u64);
+    // What is over OFF, at this drain.
+    let left = (percent - OFF * full).max(0.0) / 100.0;
+    let minutes = (!unknown && rate > 0.0).then(|| (left / rate * 60.0).round() as u64);
     Some(Charge { percent: percent / full, minutes, charger })
 }
 
@@ -230,7 +226,7 @@ impl Rule {
         }
         let nobody = !opened && (closed || idle && self.woke.is_some_and(|w| w.ours));
         let dark = self.woke.is_some() && nobody;
-        if charge.is_empty(if dark { ASLEEP_OFF } else { OFF }) {
+        if charge.percent <= if dark { ASLEEP_OFF } else { OFF } {
             // A charger that came or went starts the reading again.
             let since = match self.empty_since {
                 Some((since, charger)) if charger == charge.charger => since,

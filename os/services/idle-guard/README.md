@@ -17,12 +17,12 @@ The guard turns a computer off before its battery is empty (`src/battery.rs`). T
 
 | Name | When | What happens |
 | --- | --- | --- |
-| warn | 10 % or less, or 15 minutes left at 30 % or less; stays until a charger, or 3 % more | `GetCharge`/`WatchCharge` say `low`; the words are the desktop's |
-| turn off | 3 % or less, or 3 minutes left at 10 % or less, twice 10 s apart | logind's `PowerOff`, as a person's |
+| warn | 10 % or less, or 15 minutes until it turns off at 30 % or less; stays until a charger, or 3 % more | `GetCharge`/`WatchCharge` say `low`; the words are the desktop's |
+| turn off | 3 % or less, twice 10 s apart | logind's `PowerOff`, as a person's |
 | with a charger online | 3 % or less and a battery that says `Discharging` at a rate, twice 60 s apart | the same |
 | too low to stay asleep | 5 % or less at a wake with the lid closed, or at a wake by our alarm with nobody there | the same |
 
-**What is read** (`/sys/class/power_supply`): batteries of type `Battery` that are present; a full one that waits for its turn counts with what it holds, and one that says `Charging` means a charger whatever the supplies say. A supply with `scope=Device` (a mouse) or of type `UPS` is not the computer's. A battery's percent is the higher of `capacity` and `energy_now/energy_full` (or `charge_…`), so one that lies low turns nothing off; one that lies high ends as today. Two are weighed by what each holds. Minutes come from `power_now` (or `current_now`), absent where they are 0. `capacity_level` and `alarm` decide nothing. **One battery that cannot be read, or a charger online with no battery draining: nothing is done**, and without a battery nothing ever is.
+**What is read** (`/sys/class/power_supply`): batteries of type `Battery` that are present; a full one that waits for its turn counts with what it holds, and one that says `Charging` means a charger whatever the supplies say. A supply with `scope=Device` (a mouse) or of type `UPS` is not the computer's. A battery's percent is the higher of `capacity` and `energy_now/energy_full` (or `charge_…`), so one that lies low turns nothing off; one that lies high ends as today. Two are weighed by what each holds. `minutes` are those until the computer turns itself off (3 %), 0 at or under it, from `power_now` (or `current_now`), absent where they are 0. They warn and never turn off: they come from the same counters as the percent, and one reading of the current jumps with the load. `capacity_level` and `alarm` decide nothing. **One battery that cannot be read, or a charger online with no battery draining: nothing is done**, and without a battery nothing ever is.
 
 **A charger that gives too little.** The kernel's ACPI battery driver says `Discharging` with a charger online only where the firmware says so and the rate is not 0 (`drivers/acpi/battery.c`); at a rate of 0 it says `Not charging`. So a rate is asked for, and a minute, as a controller may be late after a charger is plugged in. Other drivers' words were not read.
 

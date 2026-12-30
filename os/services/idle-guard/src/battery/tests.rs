@@ -46,10 +46,15 @@ fn what_a_laptop_says() {
     assert_eq!(d.charge(), None, "a computer with no battery");
     d.supply("AC", "type=Mains online=0");
     d.supply("BAT0", "type=Battery present=1 status=Discharging capacity=4 energy_now=2000000 energy_full=50000000 power_now=10000000");
-    assert_eq!(d.charge(), Some(Charge { percent: 4.0, minutes: Some(12), charger: false }));
+    assert_eq!(d.charge(), Some(Charge { percent: 4.0, minutes: Some(3), charger: false }));
     d.supply("hidpp", "type=Battery scope=Device status=Discharging capacity=1");
     d.supply("ups", "type=UPS status=Discharging capacity=1");
     assert_eq!(d.charge().unwrap().percent, 4.0, "a mouse and a UPS are not the computer's");
+    // The minutes are those until it turns itself off: at 5 %, 2 % of 50 Wh.
+    d.supply("BAT0", "capacity=5 energy_now=2500000");
+    assert_eq!(d.charge().unwrap().minutes, Some(6));
+    d.supply("BAT0", "capacity=2 energy_now=1000000");
+    assert_eq!(d.charge().unwrap().minutes, Some(0), "at or under OFF");
 }
 
 #[test]
@@ -81,7 +86,7 @@ fn one_waits_for_its_turn() {
         d.supply("BAT0", "type=Battery status=Discharging energy_now=1500000 energy_full=50000000 power_now=10000000");
         d.supply("BAT1", &format!("type=Battery status={waiting} energy_now=50000000 energy_full=50000000 power_now=0"));
         let both = d.charge().unwrap();
-        assert!(both.percent == 51.5 && both.minutes == Some(309), "{waiting}: {both:?}");
+        assert!(both.percent == 51.5 && both.minutes == Some(291), "{waiting}: {both:?}");
         d.supply("BAT1", "energy_now=1500000");
         assert_eq!(d.charge().unwrap().percent, 3.0, "{waiting}: both low");
         d.supply("BAT1", "status=Charging");
@@ -107,9 +112,9 @@ fn a_charger_that_gives_too_little() {
     assert_eq!(r.step(weak, 10 * S, false, false), Step::Stay(60 * S), "the charger came: read again");
     assert_eq!(r.step(weak, 69 * S, false, false), Step::Stay(S));
     assert_eq!(r.step(weak, 70 * S, false, false), Step::PowerOff);
-    let above = Charge { percent: 4.0, minutes: Some(1), charger: true };
+    let above = Charge { percent: 4.0, minutes: Some(0), charger: true };
     r.woke(80 * S, true, true);
-    assert_eq!(r.step(above, 100 * S, true, true), Step::Stay(60 * S), "no minutes, no sleep, 3 % and no more");
+    assert_eq!(r.step(above, 100 * S, true, true), Step::Stay(60 * S), "no sleep, 3 % and no more");
 }
 
 #[test]
@@ -139,11 +144,10 @@ fn awake() {
     assert_eq!(r.step(at(3.0), 112 * S, false, false), Step::Stay(10 * S), "the reading starts again");
     r.forget();
     assert_eq!(r.step(at(1.0), 200 * S, false, false), Step::Stay(10 * S), "the charger was there");
-    let soon = Charge { percent: 8.0, minutes: Some(2), charger: false };
+    let soon = Charge { percent: 8.0, minutes: Some(0), charger: false };
     let mut r = Rule::default();
     r.step(soon, 0, false, false);
-    assert_eq!(r.step(soon, 10 * S, false, false), Step::PowerOff);
-    assert_eq!(r.step(Charge { percent: 40.0, minutes: Some(2), charger: false }, 11 * S, false, false), Step::Stay(300 * S), "a wild current");
+    assert_eq!(r.step(soon, 10 * S, false, false), Step::Stay(60 * S), "the minutes alone turn nothing off");
     assert!(at(10.0).is_low() && !at(11.0).is_low());
 }
 

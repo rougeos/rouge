@@ -193,7 +193,7 @@ def steps():
     look()
 
     got = charge()
-    check("charge_said", got == {"on_battery": True, "percent": 50, "minutes": 1500, "low": False, "off_percent": 3}, got)
+    check("charge_said", got == {"on_battery": True, "percent": 50, "minutes": 1410, "low": False, "off_percent": 3}, got)
     # (50 - 5) % at 5 % an hour, halved: 4.5 h.
     left = alarms()
     check("alarm_set", len(left) == 1 and 15000 < left[0] <= 16200, left)

@@ -29,8 +29,10 @@ method SetTimes(battery: ?int, plugged: ?int) -> ()
 method Watch() -> (battery: int, plugged: int, may_set: bool)
 
 # The battery, for anyone: whether the computer runs on it, its charge in
-# percent and the minutes left (each absent where it is not known), whether it
-# is time to warn (low), and the percent at which the computer turns itself off.
+# percent and the minutes until the computer turns itself off, not until the
+# battery is empty (each absent where it is not known; 0 minutes at or under
+# off_percent), whether it is time to warn (low), and the percent at which the
+# computer turns itself off.
 # low, once true, stays so until a charger is there or the charge is clearly
 # higher. With a charger online percent is given only where the battery drains
 # all the same.
