@@ -5,7 +5,8 @@ status: in-progress
 owner: apps-t2799
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T17:30Z
+updated: 2026-12-30T17:48Z
+blocked: The full Kit workflow 52804257907 is still running. Its engine checks passed on both architectures.
 parent: T503
 ---
 
@@ -17,8 +18,8 @@ T2097 checked both event orders with a model. The current web view gives Cosmos 
 
 ## Done when
 
-- [ ] Give Cosmos a way to accept or cancel the download and observe its result through the public Kit interface. Keep the current refusal when no handler takes it.
-- [ ] Repeat T2097 with a live local page. Check the file contents, cancellation, the surviving tab and the originating profile on both Linux architectures.
+- [x] Give Cosmos a way to accept or cancel the download and observe its result through the public Kit interface. Keep the current refusal when no handler takes it.
+- [x] Repeat T2097 with a live local page. Check the file contents, cancellation, the surviving tab and the originating profile on both Linux architectures.
 
 ## Log
 
@@ -31,3 +32,16 @@ T2097 checked both event orders with a model. The current web view gives Cosmos 
 - 2026-12-30T17:27Z 33 JS checks pass, including both held event orders and refusing a missing, late or throwing handler. Trial 52801772779 passed engine clippy. With the web feature, clippy flagged the existing host callback signature. I will reuse its Wake type.
 - 2026-12-30T17:28Z f93407eb2e adds in-process checks for both orders, a refused parent, the last page closing, duplicate results and reuse of an engine’s own download number after restart. Hosted job 52802577719 runs them.
 - 2026-12-30T17:30Z The API guide now documents refusal, cancellation and which profile owns the transfer. The first live trial has been running for four minutes while I review the lifecycle and cleanup paths.
+- 2026-12-30T17:33Z Hosted arm64 run 52802577719 passed 99 Rust tests and 33 JavaScript checks. The engine, web crate and web-enabled Node host passed clippy. Review found that canceling a save without any tabs open must also check the engine is answering. I have added that check.
+- 2026-12-30T17:36Z Live ARM64 52802257078 passed all six local-page cases on 9d351cee34. Both event orders kept Personal and the expected bytes while the app selected Studio.\n9d4ac19858 requests a heartbeat on cancellation after all tabs close, with a regression and stricter live checks for interrupted streams. Hosted x86_64 checks started in 52803808028.
+- 2026-12-30T17:38Z Signed d4adac2b2e adds a complete small response before the page is accepted. A focused syntax check and 34 JavaScript tests passed.
+  - The full Kit run has started, with x86_64 alongside ARM64. Hosted engine trials 52804267560 and 52804283413 check both architectures on this head.
+- 2026-12-30T17:38Z Hosted x86_64 trial 52803808028 passed all three Rust download tests, including the heartbeat check, the web crate and engine clippy checks, and all 34 JavaScript tests.
+- 2026-12-30T17:38Z checked: Give Cosmos a way to accept or cancel the download and observe its result through the public Kit interface. Keep the current refusal when no handler takes it.
+- 2026-12-30T17:38Z blocked: Waiting for the two hosted live-engine jobs and the full Kit run to finish on d4adac2b2e.
+- 2026-12-30T17:45Z unblocked: Both live engine runs passed all seven cases on d4adac2b2e, ARM64 52804267560 and x86_64 52804283413.
+- 2026-12-30T17:45Z Both event orders delivered after the offer handler returned and before one close. With Studio selected, the surviving tab and file contents both confirmed Personal.
+  - The loopback server observed disconnection on cancellation, refusal and no handler. The pre-existing destination stayed intact and even the file sent in full before acceptance saved correctly.
+- 2026-12-30T17:45Z checked: Repeat T2097 with a live local page. Check the file contents, cancellation, the surviving tab and the originating profile on both Linux architectures.
+- 2026-12-30T17:45Z blocked: The full Kit workflow 52804257907 is still running. Its engine checks passed on both architectures.
+- 2026-12-30T17:48Z Apps checked mixed releases against cd39083c5e in arm64 run 52804671327. With d4adac2b2e throughout, one download was offered and canceled. All four mixed combinations refused, left no file and loaded the next page.

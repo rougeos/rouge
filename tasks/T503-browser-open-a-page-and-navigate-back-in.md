@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T17:44Z
+updated: 2026-12-30T17:52Z
 blocked: Waiting for the installed image 33 trial on the Air. Check first paint, offline address correction, navigation and Back. Keep personal accounts out until T2732 and T2783 are verified together.
 parent: T118
 priority: high
@@ -317,3 +317,6 @@ Use Kit’s Chromium web view and plan for Linux, macOS and Windows (D69). Confi
 - 2026-12-30T17:43Z The x86_64 test launcher in 52803889380 exited with code 127 before opening a page. Kit forwards only selected variables to its child. My launcher depended on another one. I fixed the test to write the checked executable path into the launcher, then verified it with an empty environment.
   - Both first runs used that launcher. The repeats are 52805154925 on arm64 and 52805150583 on x86_64. They use the same combined production sources on d4adac2b2e and c96bab200f. Check by 18:04 UTC.
 - 2026-12-30T17:44Z The first arm64 cancellation trial (52803837581) stopped at the same test launcher as x86_64. Both repeats with the corrected path are running. Separately, the x86_64 image 33 build stopped in a catalog service test (T851), before the installed Cosmos checks.
+- 2026-12-30T17:48Z All five arm64 combinations passed in 52804671327. The matching new versions offered one download and honored Cancel. The four combinations with an older app, native module or engine offered none. Two issued no request and two disconnected from the unfinished response. In every case the Downloads folder was empty and the next article opened.
+- 2026-12-30T17:50Z The corrected x86_64 trial 52805150583 passed. The only tab closed during the download. I paused the engine after bytes reached the temporary file. Cancel completed after 30.09 seconds with no file left. One fresh engine then saved all 262,148 bytes at the same path. This combined T2796 and T2799 on desktop 81.
+- 2026-12-30T17:52Z Arm64 run 52805154925 passed the same test. Cancel finished in 30.10 seconds after the last tab closed with the engine paused. No partial file remained. One new engine saved all 262,148 bytes to the same path. Both desktop 81 development runs now cover this case. The installed app still needs its own check.

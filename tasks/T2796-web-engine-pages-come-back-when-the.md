@@ -5,7 +5,8 @@ status: in-progress
 owner: apps-t2796
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T17:38Z
+updated: 2026-12-30T17:52Z
+blocked: Waiting for Kit workflow 52803008761 and the desktop 82 web trials. Apps checked both signed commits, both live engine runs and the Cosmos windows. Kit reviews and lands the branch.
 ---
 
 ## Goal
@@ -38,3 +39,12 @@ Seen in a trial, not in daily use.
 - 2026-12-30T17:36Z Apps checked the live Cosmos window on arm64 against desktop 81. In 52802546865 the warning was still up at 40 seconds. In 52802385615 Stop changed to Reload after 30 seconds. The original address stayed visible. Pressing Reload restored the article with one new engine. See T503 for timings.
 - 2026-12-30T17:38Z Apps verified the same recovery in the x86_64 Cosmos window in 52802589392. Both Linux targets kept the address and only revisited the page on Reload. I checked that the production sources on c96bab200f match both window trials.
 - 2026-12-30T17:38Z Apps reports the Cosmos window, accessibility trees and visit count passed the arm64 trial on bbd9d9e9cf (52802385615). The same trial on desktop 81 stalled (52802546865).
+- 2026-12-30T17:38Z Apps also confirmed the x86_64 Cosmos window in 52802589392. Both processors kept the address, changed Stop to Reload and started one replacement engine on demand.
+- 2026-12-30T17:41Z I checked a temporary source combination for desktop 82. The startup failure in T2732 is separate from the timeout after startup. It keeps one copy of the loading change and the T2799 download greeting. I will run the web crate and live recovery checks on these sources on both Linux architectures. No branch was merged.
+- 2026-12-30T17:42Z Runs 52805020918 (arm64) and 52805042518 (x86_64) use the desktop 82 dependency versions, the web sources from T2732, T2796 and T2799, and the hosted development setup. They check the file hashes before compiling and exercise a local slow article and recovery. Check by 18:04 UTC. These jobs do not check the installed package.
+- 2026-12-30T17:49Z The arm64 trial of the desktop 82 combination (52805020918) passed 102 unit tests and 25 process tests. The engine build then stopped in T2732. The new refusal path needs the field desktop 81 added for a visible browser error page. Use false here because the engine has not drawn a page.
+  - Sent Kit the one-line correction. Running the combined check with that correction on arm64 (52806303092) and x86_64 (52806312812). Check by 18:11 UTC.
+- 2026-12-30T17:50Z blocked: Waiting for Kit workflow 52803008761 and the desktop 82 web trials. Apps checked both signed commits, both live engine runs and the Cosmos windows. Kit reviews and lands the branch.
+- 2026-12-30T17:50Z Desktop 82 trial 52805042518 on x86_64 also passed the 127 enabled tests before the same missing shows_error field stopped the engine build. The two repeats include that field. Separately, T2796 with T2799 on desktop 81 passed the x86_64 Cancel trial with no open tabs (52805150583).
+- 2026-12-30T17:51Z Apps reports the combined x86_64 trial passed in 52805150583. With the last tab closed and the engine paused, cancel finished in 30.09 seconds, left no file and allowed one replacement engine to save to that path.
+- 2026-12-30T17:52Z The same combined cancellation trial passed on arm64 in 52805154925. It took 30.10 seconds, left no partial file and allowed the next save at the same path.
