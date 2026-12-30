@@ -103,7 +103,7 @@ export interface FilesTableProps {
   readonly testID: string;
   readonly onSelect: (keys: string[]) => void;
   readonly onSort: (sort: TableSort) => void;
-  readonly onOpen: (name: string) => void;
+  readonly onOpen: (name: string, source: "command" | "item") => void;
 }
 
 //
@@ -144,7 +144,7 @@ export const FilesTable: FC<FilesTableProps> = props => {
   const canAct = !edit && !isBusy;
   const canOpen = (keys: readonly string[]) =>
     canAct && keys.length === 1 && rows.some(row => row.name === keys[0] && isOpenable(row));
-  useCommandHandler(Open, () => onOpen(selected[0]), { isEnabled: canOpen(selected) });
+  useCommandHandler(Open, () => onOpen(selected[0], "command"), { isEnabled: canOpen(selected) });
   useCommandHandler(SelectAll, () => onSelect(rows.map(rowKey)), { isEnabled: canAct && rows.length > 0 });
 
   return (
@@ -171,7 +171,7 @@ export const FilesTable: FC<FilesTableProps> = props => {
       onSort={onSort}
       onOpen={keys => {
         if (canOpen(keys)) {
-          onOpen(keys[0]);
+          onOpen(keys[0], "item");
         }
       }}
     />

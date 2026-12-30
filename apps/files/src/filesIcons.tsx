@@ -37,7 +37,7 @@ export interface FilesIconsProps {
   readonly emptyContent: ReactNode;
   readonly testID: string;
   readonly onSelect: (keys: string[]) => void;
-  readonly onOpen: (name: string) => void;
+  readonly onOpen: (name: string, source: "command" | "item") => void;
 }
 
 //
@@ -56,7 +56,7 @@ export const FilesIcons: FC<FilesIconsProps> = props => {
   const canAct = !edit && !isBusy;
   const openable = canAct ? isOpenable : cannotOpen;
   const canOpen = (keys: readonly string[]) => keys.length === 1 && openable(byName.get(keys[0]));
-  useCommandHandler(Open, () => onOpen(selected[0]), { isEnabled: canOpen(selected) });
+  useCommandHandler(Open, () => onOpen(selected[0], "command"), { isEnabled: canOpen(selected) });
   useCommandHandler(SelectAll, () => onSelect(rows.map(itemKey)), { isEnabled: canAct && rows.length > 0 });
 
   return (
@@ -79,7 +79,7 @@ export const FilesIcons: FC<FilesIconsProps> = props => {
       onSelectionChange={isBusy ? undefined : onSelect}
       onOpen={keys => {
         if (canOpen(keys)) {
-          onOpen(keys[0]);
+          onOpen(keys[0], "item");
         }
       }}
       onItemsInView={onRowsInView}

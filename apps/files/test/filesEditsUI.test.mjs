@@ -69,10 +69,10 @@ async function preview(t, screen = Actions.render()) {
     });
   });
   const { registry } = tree.root.findByType(CommandWindow).props;
-  const focusPane = name => {
+  const focusPane = (name, isWithin = true) => {
     const pane = tree.root.findByProps({ name, isFocusScope: true });
     const scope = pane.find(node => typeof node.type === "string" && node.props.onFocusWithin);
-    return act(() => scope.props.onFocusWithin(true));
+    return act(() => scope.props.onFocusWithin(isWithin));
   };
   await focusPane("table");
   const key = async (key, mod = false) => {
@@ -423,6 +423,37 @@ test("a neighboring canvas column can become the active folder and create a chil
   assert.equal(ui.focusedPanes().at(-1), "files-columns-2-pane");
   assert.equal(ui.toolbar().title, "Plans");
 });
+
+for (const view of ["list", "icons"]) {
+  test(`Open from toolbar Back focuses the new folder once in ${view} view`, async t => {
+    const ui = await preview(t);
+    if (view === "icons") {
+      await ui.switchTo(view);
+    }
+    const listing = view === "list" ? ui.table : ui.icons;
+    for (const folder of ["Projects", "Atlas"]) {
+      await act(() => listing().onSelectionChange([folder]));
+      await act(() => listing().onOpen([folder]));
+    }
+    // The toolbar leaves the listing's command scope current.
+    await ui.focusPane("table", false);
+    await act(() => ui.host("files-toolbar-back").onPress());
+    assert.equal(ui.toolbar().title, "Projects");
+    assert.deepEqual(listing().selected, ["Atlas"]);
+    assert.deepEqual(ui.focusedPanes(), []);
+    const ctrl = ui.registry.platform === "other";
+    await act(() => {
+      assert.equal(ui.registry.key({ key: "o", cmd: true, ctrl, alt: false, shift: false }), true);
+    });
+    assert.equal(ui.toolbar().title, "Atlas");
+    assert.deepEqual(listing().selected, []);
+    assert.deepEqual(ui.focusedPanes(), ["files-table-pane"]);
+    await act(() => ui.toolbar().onSearch("Maps"));
+    await ui.focusPane("sidebar");
+    await act(() => ui.sidebar().onSelect("/"));
+    assert.deepEqual(ui.focusedPanes(), ["files-table-pane"]);
+  });
+}
 
 for (const view of ["list", "icons", "columns"]) {
   test(`Return leaves the ${view} selection alone while the sidebar has focus`, async t => {

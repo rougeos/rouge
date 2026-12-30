@@ -247,9 +247,15 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
       preload(path ? `${path}/${keys[0]}` : keys[0]);
     }
   };
-  const open = (key: string) => {
-    if (!holdEdit && byName.get(key)?.kind === "directory") {
-      openFolder(key, snapshot);
+  const open = (key: string, source?: "command" | "item") => {
+    if (holdEdit || byName.get(key)?.kind !== "directory") {
+      return;
+    }
+    // Open can run while Back still has focus. Move it with the visit,
+    // before a later listing refresh. Columns focuses its own active pane.
+    const didOpen = openFolder(key, snapshot);
+    if (didOpen && source === "command" && pane.current) {
+      void native.focusFirst(pane.current);
     }
   };
   const listingID = view === "columns" ? `${testID}-columns-${parts.length}`
