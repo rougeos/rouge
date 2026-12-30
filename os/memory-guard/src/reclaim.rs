@@ -132,8 +132,9 @@ pub fn walk(units: &[Unit], m: &impl Machine, cancelled: &dyn Fn() -> bool) -> E
             }
             // Its own figures over this write, against what the compressed
             // copy took: what others did meanwhile says nothing about it.
-            // A figure that cannot be read says nothing either.
-            let used = |r: &Reading| r.zram.map(|z| z.1);
+            // A figure that cannot be read says nothing either. With swap on a
+            // disk there is no such copy to count (zswap's is not read).
+            let used = |r: &Reading| Some(r.zram.map_or(0, |z| z.1));
             let (Some(now), Some(then), Some(after)) = (m.current(u), used(&r), m.reading().and_then(|a| used(&a))) else {
                 unread = true;
                 break;

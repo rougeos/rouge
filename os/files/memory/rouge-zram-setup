@@ -32,10 +32,21 @@ ZRAM_ALGORITHM=zstd
 #   example "level=1". Empty: zstd's default level (3). level=1 measured no
 #   different (2.1:1 against 2.2:1, same stall).
 ZRAM_ALGORITHM_PARAMS=
+# DISK_SWAP: THE SWITCH for swap on the disk (task T086). "yes": the swap
+#   partition of our type on the system's disk is used, encrypted, with zswap
+#   in front, instead of zram (rouge-disk-swap). Anything else: zram alone.
+#   Off until the owner-facing behaviour under pressure is good enough.
+DISK_SWAP=no
 set -u
 [ -r /etc/rouge/zram.conf ] && . /etc/rouge/zram.conf
 
 log() { echo "rouge-zram-setup: $*"; }
+
+# Started again while the disk is the swap: nothing to do, and zswap stays.
+if [ -e /run/rouge-disk-swap ] && grep -q '^/dev/' /proc/swaps; then
+  log "swap on the disk is in use; not changing it"; exit 0
+fi
+rm -f /run/rouge-disk-swap
 
 modprobe zram num_devices=1 || { log "cannot load the zram module"; exit 1; }
 for _ in $(seq 50); do [ -e /sys/block/zram0/disksize ] && break; sleep 0.1; done
@@ -66,3 +77,11 @@ if [ -w /sys/module/zswap/parameters/enabled ]; then
 fi
 
 log "zram0: ${size_mb} MiB, $ZRAM_ALGORITHM${ZRAM_ALGORITHM_PARAMS:+ ($ZRAM_ALGORITHM_PARAMS)}, zswap $(cat /sys/module/zswap/parameters/enabled 2>/dev/null)"
+
+# Last, so that whatever goes wrong there leaves the computer with the zram
+# above: rouge-disk-swap writes /run/rouge-disk-swap only once the disk is
+# swap, and dev-zram0.swap then leaves zram0 unused.
+if [ "$DISK_SWAP" = yes ]; then
+  /usr/libexec/rouge/disk-swap || log "no swap on the disk; compressed memory (zram) as without it"
+fi
+exit 0

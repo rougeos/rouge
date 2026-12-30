@@ -10,7 +10,7 @@ When memory runs out, apps are paused and the person chooses what to end (spec 3
 
 `src/rule.rs` holds the rule, as pure functions, and every number with its reason.
 
-- Room is MemAvailable, plus what zram can still take: `(SwapFree - 10 % of SwapTotal) x (1 - price)`, and no more of that free swap than there is anonymous memory to move into it. The price is the worse of 1/ratio and what a byte swapped out lately cost: what zram's memory grew by (`mem_used_total` in its `mm_stat`), and at least what did not compress at all (`huge_pages_since`), against `pswpout` in `/proc/vmstat`; the last 10 s, once 64 MiB went out. Reading back and freeing can only lower it. The 10 % is the guard's own margin. Without swap, or with a swap that is not zram, MemAvailable alone.
+- Room is MemAvailable, plus what zram can still take: `(SwapFree - 10 % of SwapTotal) x (1 - price)`, and no more of that free swap than there is anonymous memory to move into it. The price is the worse of 1/ratio and what a byte swapped out lately cost: what zram's memory grew by (`mem_used_total` in its `mm_stat`), and at least what did not compress at all (`huge_pages_since`), against `pswpout` in `/proc/vmstat`; the last 10 s, once 64 MiB went out. Reading back and freeing can only lower it. The 10 % is the guard's own margin. Without swap, MemAvailable alone. With swap on a disk (task T086, off unless switched on): MemAvailable plus what is free there above 15 %, at most 512 MiB and at most the anonymous memory, so that apps are paused early; the figures are chosen, not measured.
 - Memory is short when room is under 1 GiB, or when all work has waited for memory more than 25 % of the last 20 s and room is under 2 GiB.
 
 A pressure file that cannot be read makes the stall not known: room alone can then say memory is short, and nothing says it is calm. A gap longer than the stall's window starts the window anew. An order from the person (go on, end) is never followed by a judgement on the figures from before it. "Go on" halves the limits for a minute; after the end of the last paused unit the next look is 3 s off, at the whole limits.
@@ -112,7 +112,7 @@ When it cannot tell, it refuses the caller and pauses nothing: a reading that fa
 
 ## Not here
 
-Choosing a victim, ending anything by itself, settings, history, disk swap, and D225's rule for a system app without a window (marked in `src/guard.rs`).
+Choosing a victim, ending anything by itself, settings, history, and D225's rule for a system app without a window (marked in `src/guard.rs`).
 
 ## Checking it
 

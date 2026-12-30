@@ -75,10 +75,27 @@ fn larger_machines_act_later_in_proportion() {
 }
 
 #[test]
-fn room_without_zram_is_what_is_available() {
+fn room_without_swap_is_what_is_available() {
     let mut r = machine(8, 900, 0);
-    r.zram = None;
+    (r.zram, r.swap_total, r.swap_free) = (None, 0, 0);
     assert_eq!(room(&r, 0.0), 900 * MIB);
+}
+
+#[test]
+fn swap_on_a_disk_is_not_room_as_zram_is() {
+    // 8 GiB of memory with 8 GiB of swap on the disk, none of it used.
+    let disk = |available| Reading { zram: None, ..machine(8, available, 0) };
+    // zram would leave this computer alone; with the disk it is short.
+    assert_eq!(judge(room(&machine(8, 300, 0), 0.0), Some(0.0), false), None);
+    assert_eq!(judge(room(&disk(300), 0.0), Some(0.0), false), Some(Why::Room));
+    assert_eq!(room(&disk(300), 0.0), 812 * MIB);
+    assert_eq!(judge(room(&disk(600), 0.0), Some(0.0), false), None);
+    // Of swap that is nearly full nothing is counted, and of less free than
+    // the cap only that; nor more than there is to move there.
+    let r = Reading { swap_total: 1000 * MIB, swap_free: 150 * MIB, ..disk(300) };
+    assert_eq!(room(&r, 0.0), 300 * MIB);
+    assert_eq!(room(&Reading { swap_free: 250 * MIB, ..r }, 0.0), 400 * MIB);
+    assert_eq!(room(&Reading { anon: 40 * MIB, ..disk(300) }, 0.0), 340 * MIB);
 }
 
 #[test]

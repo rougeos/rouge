@@ -25,8 +25,8 @@ vt=$(timeout -k 1 2 loginctl show-session "$sid" -p VTNr --value) && [ "$vt" = "
   exit 1
 }
 
-# TimeoutStartSec= (20 s) holds for this command: the four below are bounded
-# to 2, 2, 2 and 7 s, and each is killed 1 s after that if it has not left.
+# TimeoutStartSec= (20 s) holds for this command: the five below are bounded
+# to 2, 2, 2, 2 and 7 s, and each is killed 1 s after that if it has not left.
 
 # The compositor is in the session's scope, which stands beside the person's
 # whole service manager (user@UID.service, weight 100). 1000 is the weight
@@ -34,6 +34,12 @@ vt=$(timeout -k 1 2 loginctl show-session "$sid" -p VTNr --value) && [ "$vt" = "
 # load the compositor keeps the ten to one it had as a service in that slice.
 timeout -k 1 2 systemctl set-property --runtime "session-$sid.scope" CPUWeight=1000 >/dev/null 2>&1 ||
   echo "session-up: the weight of session-$sid.scope is not set"
+# The compositor takes the password on the locked screen: where swap is on the
+# disk (task T086), nothing of this scope goes there. Where it is not, the scope
+# stays as it was.
+[ ! -e /run/rouge-disk-swap ] ||
+  timeout -k 1 2 systemctl set-property --runtime "session-$sid.scope" MemorySwapMax=0 >/dev/null 2>&1 ||
+  echo "session-up: session-$sid.scope can go to swap on the disk"
 
 # The person's service manager, asked as the person: not --machine, which
 # opens a PAM session of its own for every call. timeout is root's, outside;

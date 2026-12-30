@@ -12,6 +12,8 @@ StartLimitBurst=8
 OnFailure=rouge-screen@-failed.service
 
 [Service]
+# Holds a password or a key: never in swap (task T086).
+MemorySwapMax=0
 User=rouge-greeter
 PAMName=rouge-greeter
 TTYPath=/dev/tty1

@@ -32,6 +32,8 @@ struct Fake {
     /// No swap to spare.
     full: Cell<bool>,
     step_takes: u64,
+    /// The swap is on a disk: no figures of compressed memory.
+    disk: bool,
 }
 
 impl Machine for Fake {
@@ -42,7 +44,7 @@ impl Machine for Fake {
         self.time.set(self.time.get() + time.as_millis() as u64);
     }
     fn reading(&self) -> Option<Reading> {
-        Some(Reading { available: self.available.get() * MIB, swap_total: 1 << 40, swap_free: if self.full.get() { 0 } else { 1 << 40 }, zram: Some((0, self.zram.get())), ..Reading::default() })
+        Some(Reading { available: self.available.get() * MIB, swap_total: 1 << 40, swap_free: if self.full.get() { 0 } else { 1 << 40 }, zram: (!self.disk).then(|| (0, self.zram.get())), ..Reading::default() })
     }
     fn front(&self) -> Option<u32> {
         None
@@ -217,4 +219,11 @@ impl Machine for Shifting {
 fn units_with_nothing_left_in_memory_give_nothing() {
     let m = machine();
     assert_eq!(walk(&[unit(1000, 1, 0), unit(1000, 2, 0)], &m, &|| false), End::Useless);
+}
+
+#[test]
+fn with_swap_on_a_disk_a_unit_is_pushed_until_it_has_no_more() {
+    let m = Fake { disk: true, ..machine() };
+    assert_eq!(walk(&[unit(1000, 1, 48)], &m, &|| false), End::Done);
+    assert_eq!(*m.pushed.borrow(), [1, 1, 1]);
 }

@@ -1,0 +1,62 @@
+#!/bin/bash
+# Swap on the disk (task T086, D165, D426): the swap partition of our own type
+# on the disk the system started from, encrypted with a key made now and kept
+# nowhere, with zswap in front. Called by rouge-zram-setup, last, only where the
+# switch there is on. Exit 0 and /run/rouge-disk-swap: the disk is the swap.
+# Anything else: one line, and the computer keeps the zram it has.
+#
+# The partition is found by its type alone (never by a name or a label, which a
+# person or another system can give to anything), on the system's disk alone,
+# and only if it is the only one of that type there. It holds nothing anyone
+# keeps: an installation makes it empty, and every start overwrites it.
+set -u
+TYPE=bc2fdf53-86f8-4c70-8013-660b36e36a98
+NAME=rouge-swap
+# Under this it is not a swap partition of ours (an installation makes 8 GiB or
+# more; small for the tests' disks).
+LEAST=$((512 * 1024 * 1024))
+
+no() { echo "rouge-disk-swap: $*"; exit 1; }
+
+root=$(findmnt -nvo SOURCE /sysroot) && root=$(readlink -f "$root") && root=${root##*/} &&
+  [ -e "/sys/class/block/$root/partition" ] || no "the system's disk is not known"
+disk=$(readlink -f "/sys/class/block/$root") && disk=${disk%/*} && disk=${disk##*/}
+
+found=()
+for p in "/sys/class/block/$disk/$disk"*; do
+  [ -e "$p/partition" ] || continue
+  t=$(blkid -p -o value -s PART_ENTRY_TYPE "/dev/${p##*/}" 2>/dev/null)
+  [ "${t,,}" != "$TYPE" ] || found+=("${p##*/}")
+done
+[ "${#found[@]}" = 1 ] || no "${#found[@]} swap partitions of ours on $disk; one is needed"
+part=${found[0]}
+dev=/dev/$part
+[ "$(cat "/sys/class/block/$part/ro")" = 0 ] || no "$dev is read-only"
+[ "$(($(cat "/sys/class/block/$part/size") * 512))" -ge "$LEAST" ] || no "$dev is too small"
+# What a file system or another system's data says is there is not ours to
+# overwrite. (Blind to our own ciphertext, which has no signature.)
+held=$(blkid -p -u filesystem,raid,crypto -o value -s TYPE "$dev" 2>/dev/null)
+[ -z "$held" ] || no "$dev holds $held"
+
+[ ! -e "/dev/mapper/$NAME" ] || cryptsetup close "$NAME" || no "$NAME is open and in use"
+# Trimmed first: what the last start left, and which areas were in use.
+blkdiscard -f "$dev" 2>/dev/null
+# The key is read by cryptsetup from the kernel's random source and goes into
+# the kernel; it is written nowhere. Plain dm-crypt: no header to keep.
+cryptsetup open --type plain --cipher aes-xts-plain64 --key-size 512 --sector-size 4096 \
+  --key-file /dev/random --allow-discards --perf-no_read_workqueue "$dev" "$NAME" ||
+  no "$dev could not be opened encrypted"
+undo() { cryptsetup close "$NAME"; no "$*"; }
+mkswap -q "/dev/mapper/$NAME" || undo "mkswap failed on $dev"
+swapon --priority 100 --discard "/dev/mapper/$NAME" || undo "swapon failed on $dev"
+: > /run/rouge-disk-swap
+
+# zswap in front: pages are compressed in memory and written to the disk oldest
+# first; those that do not compress go on to the disk (design of 2026-12-25; the
+# pool's share is chosen to hold about what zram holds, not measured on real
+# disks). A setting refused leaves swap on the disk as it is, and says so.
+z=/sys/module/zswap/parameters
+for s in compressor=zstd max_pool_percent=40 shrinker_enabled=Y enabled=Y; do
+  echo "${s#*=}" > "$z/${s%%=*}" || echo "rouge-disk-swap: zswap ${s%%=*} not set"
+done
+echo "rouge-disk-swap: swap on $dev, encrypted, zswap $(cat $z/enabled 2>/dev/null)"

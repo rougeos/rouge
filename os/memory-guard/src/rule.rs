@@ -22,6 +22,17 @@ pub const STALL_ROOM: u64 = 2048 * MIB;
 /// systemd-oomd ends a program later, with 3 % free where pausing is on
 /// (pausing/oomd.conf.d) and 10 % as shipped.
 pub const SWAP_KEPT: f64 = 0.10;
+/// Swap on a disk (task T086) is not room as zram is: what goes there takes
+/// seconds to come back, and a computer with much of it stops answering long
+/// before it is full (trials of 2026-12-25). So of its free part no more than
+/// this is counted, about one password check (512 MiB): apps are paused when
+/// less than the other half of `PAUSE_ROOM` is really available, and the disk
+/// is the room that the freeze takes to hold. Chosen to ask early (spec 32
+/// section 2.2), not measured.
+pub const DISK_ROOM_MOST: u64 = 512 * MIB;
+/// The share of swap on a disk that is not counted at all: more than the 10 %
+/// at which systemd-oomd ends programs as shipped.
+pub const DISK_SWAP_KEPT: f64 = 0.15;
 /// zram's ratio is read once it holds this much: under it, a few pages
 /// decide the figure.
 pub const RATIO_FROM: u64 = 64 * MIB;
@@ -120,12 +131,17 @@ impl Price {
     }
 }
 
-/// What can still be had: what is available, and what moving memory into
-/// zram would give back, at the worse of its average price and `now`, the
+/// What can still be had: what is available, and with swap on a disk a little
+/// of what is free there (`DISK_ROOM_MOST`); with zram, what moving memory into
+/// it would give back, at the worse of its average price and `now`, the
 /// price of the moment. Free swap that there is no memory to move into (the
 /// rest is a driver's, the kernel's or locked) is not room.
 pub fn room(r: &Reading, now: f64) -> u64 {
-    let Some((orig, used)) = r.zram else { return r.available };
+    let Some((orig, used)) = r.zram else {
+        // No swap, or swap that is not zram.
+        let free = r.swap_free.saturating_sub((r.swap_total as f64 * DISK_SWAP_KEPT) as u64);
+        return r.available + free.min(r.anon).min(DISK_ROOM_MOST);
+    };
     let ratio = if orig >= RATIO_FROM && used > 0 {
         (orig as f64 / used as f64).clamp(1.0, RATIO_MOST)
     } else {
