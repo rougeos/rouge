@@ -107,6 +107,11 @@ def shown(unit, what):
     return sh("systemctl", "show", "-P", what, unit).stdout.strip()
 
 
+def mib(value):
+    """systemd's count of bytes in MiB; 0 where it says [not set]."""
+    return int(value) >> 20 if value.isdigit() else 0
+
+
 def active(unit):
     return sh("systemctl", "is-active", "--quiet", unit).returncode == 0
 
@@ -251,7 +256,7 @@ def installed(client=None):
     return {"state": state.get("state"), "note": state.get("note"), "seconds": round(time.monotonic() - began),
             "least MiB available": least, "lines said": len(lines), "slowest line s": max(lines, default=0),
             "voice MiB": held() if client else {},
-            "slice peak MiB": int(shown(SLICE, "MemoryPeak") or 0) >> 20 if client else 0}
+            "slice peak MiB": mib(shown(SLICE, "MemoryPeak")) if client else 0}
 
 
 def killed_for_memory():
@@ -321,7 +326,7 @@ def main():
 
     after = memory()
     print(f"I9 voice: memory: available fell from {before} to {after} MiB; the units hold {held()}, the slice "
-          f"{int(shown(SLICE, 'MemoryCurrent') or 0) >> 20} MiB in {shown(SLICE, 'TasksCurrent')} tasks", flush=True)
+          f"{mib(shown(SLICE, 'MemoryCurrent'))} MiB in {shown(SLICE, 'TasksCurrent')} tasks", flush=True)
     slices = {u: shown(u, "Slice") for u in SERVICES}
     limits = (shown(SLICE, "MemoryMax"), shown(SLICE, "TasksMax"))
     say("one limit holds all four together", set(slices.values()) == {SLICE} and limits == (str(192 << 20), "128"),
