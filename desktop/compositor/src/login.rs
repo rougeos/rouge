@@ -7,7 +7,9 @@
 //! The machine sleeps: it says so before it does, and waits for the same kind of line, held for
 //! a sleep. The compositor holds one all the time, and lets it go once nothing of the desktop is
 //! on a screen (lock.rs). A new one is taken as the machine is awake again, and asked for again
-//! every `AGAIN` while it is refused.
+//! every `AGAIN` while it is refused. The word that it is awake says whether its own clock woke
+//! it, to look at the battery (T2683): the base system's file says so (`WOKE_BY`), which is read
+//! here, before that word is passed on.
 //!
 //! The machine stops or starts anew (T426; specs/34-session.md, section 5): the
 //! login service says so to whoever asks, and waits for the lines that they hold
@@ -33,8 +35,12 @@
 //!   `STAYS`).
 
 use std::{
+    ffi::OsString,
+    fs::OpenOptions,
     future::poll_fn,
-    io,
+    io::{self, Read},
+    os::unix::fs::OpenOptionsExt,
+    path::{Path, PathBuf},
     pin::Pin,
     task::{Context, Poll},
     thread,
@@ -61,6 +67,10 @@ const HOLDS: Duration = Duration::from_secs(2);
 const LIMIT: Duration = Duration::from_secs(10);
 /// How long after a line for a sleep was refused it is asked for again.
 const AGAIN: Duration = Duration::from_secs(5);
+/// What the base system puts there before the login service says that a sleep is over, where the
+/// computer woke by its own clock; at any other wake there is no such file.
+const WOKE_BY: &str = "/run/rouge/sleep/woke-by";
+const BY_CLOCK: &[u8] = br#"{"woke_by":"clock"}"#;
 
 const BUS: &str = "org.freedesktop.DBus";
 const LOGIN: &str = "org.freedesktop.login1";
@@ -82,8 +92,8 @@ enum Told {
     TakenBack,
     /// The machine is about to sleep, with our line for that.
     Sleeps(Option<OwnedFd>),
-    /// The machine is awake, after a sleep or one that was called off.
-    Awake,
+    /// The machine is awake, after a sleep or one that was called off; whether its clock woke it.
+    Awake(bool),
     /// We hold a line for the next sleep.
     Held,
     /// Our session is to be locked.
@@ -118,6 +128,8 @@ struct Held {
     /// The line for a sleep, until that is told.
     sleep: Option<OwnedFd>,
     is_sleeping: bool,
+    /// The file that says what woke the computer.
+    woke_by: PathBuf,
     /// The log has it that a line for a sleep was refused.
     is_sleep_refused: bool,
     /// What was said last, of each.
@@ -127,15 +139,33 @@ struct Held {
     is_lock_refused: bool,
 }
 
-/// What is sent to it is told of our session.
-pub fn start(handle: &LoopHandle<'static, Comp>) -> Result<UnboundedSender<Say>, String> {
+/// Whether the file says, whole and plainly, that the clock woke the computer. Anything else, and
+/// no file, is a person's wake.
+fn is_clock_wake(file: &Path) -> bool {
+    let read = || -> io::Result<Vec<u8>> {
+        // Not waited for, whatever stands there.
+        let file = OpenOptions::new().read(true).custom_flags(libc::O_NONBLOCK | libc::O_NOCTTY).open(file)?;
+        if !file.metadata()?.is_file() {
+            return Ok(Vec::new());
+        }
+        let mut text = Vec::new();
+        // One byte more than the line with its end, so that a longer one is seen to be.
+        file.take(BY_CLOCK.len() as u64 + 2).read_to_end(&mut text)?;
+        Ok(text)
+    };
+    read().is_ok_and(|text| text.strip_suffix(b"\n").unwrap_or(&text) == BY_CLOCK)
+}
+
+/// What is sent to it is told of our session. `woke_by`: instead of the base system's file (the
+/// check's).
+pub fn start(handle: &LoopHandle<'static, Comp>, woke_by: Option<OsString>) -> Result<UnboundedSender<Say>, String> {
     let (tell, told) = channel();
     handle
         .insert_source(told, |event, _, state| match event {
             Event::Msg(Told::Ends(line)) => state.end_told("the login service", false, HOLDS, Box::new(move || drop(line))),
             Event::Msg(Told::TakenBack) => state.end_taken_back(),
             Event::Msg(Told::Sleeps(line)) => state.sleep_coming(line),
-            Event::Msg(Told::Awake) => state.sleep_over(),
+            Event::Msg(Told::Awake(is_by_clock)) => state.sleep_over(is_by_clock),
             Event::Msg(Told::Held) => state.sleep_held(),
             // (Refused, it says so in the log.)
             Event::Msg(Told::Lock) => drop(state.lock_order("the login service")),
@@ -147,7 +177,8 @@ pub fn start(handle: &LoopHandle<'static, Comp>) -> Result<UnboundedSender<Say>,
     let follows = move || {
         // (What it hands to a thread of its own is seldom, and that one goes at once.)
         let runtime = tokio::runtime::Builder::new_current_thread().enable_all().thread_keep_alive(Duration::from_millis(1)).build();
-        let (mut held, mut is_late) = (Held::default(), false);
+        let woke_by = woke_by.map_or_else(|| WOKE_BY.into(), PathBuf::from);
+        let (mut held, mut is_late) = (Held { woke_by, ..Held::default() }, false);
         let followed = runtime.map_err(zbus::Error::from).and_then(|runtime| {
             loop {
                 match runtime.block_on(follow(&tell, &mut says, &mut held)) {
@@ -215,7 +246,7 @@ async fn follow(tell: &Sender<Told>, says: &mut UnboundedReceiver<Say>, held: &m
                 Some("PrepareForShutdown") if word.body().deserialize()? => Told::Ends(held.line.take()),
                 Some("PrepareForShutdown") => Told::TakenBack,
                 Some("PrepareForSleep") if word.body().deserialize()? => Told::Sleeps(held.sleep.take()),
-                Some("PrepareForSleep") => Told::Awake,
+                Some("PrepareForSleep") => Told::Awake(is_clock_wake(&held.woke_by)),
                 _ => continue,
             },
             Next::Ours(word) => match word.header().member().map(|m| m.as_str()) {
@@ -254,10 +285,10 @@ async fn follow(tell: &Sender<Told>, says: &mut UnboundedReceiver<Say>, held: &m
             Told::Ends(_) => held.is_ending = true,
             Told::TakenBack => held.is_ending = false,
             Told::Sleeps(_) => held.is_sleeping = true,
-            Told::Awake => held.is_sleeping = false,
+            Told::Awake(_) => held.is_sleeping = false,
             Told::Held | Told::Lock => {}
         }
-        let is_awake = matches!(told, Told::Awake);
+        let is_awake = matches!(told, Told::Awake(_));
         if tell.send(told).is_err() {
             return Ok(());
         }
@@ -328,7 +359,7 @@ async fn begin(login: &Proxy<'_>, ours: &Proxy<'_>, owner: &str, tell: &Sender<T
         }
     } else {
         if std::mem::take(&mut held.is_sleeping) {
-            let _ = tell.send(Told::Awake);
+            let _ = tell.send(Told::Awake(is_clock_wake(&held.woke_by)));
         }
         take_sleep(login, tell, held).await;
     }
@@ -376,4 +407,44 @@ pub fn next_of(stream: &mut MessageStream, cx: &mut Context<'_>) -> Poll<zbus::R
 async fn line_of(login: &Proxy<'_>) -> Option<OwnedFd> {
     let line = login.call("Inhibit", &("shutdown", "Rouge", "The open windows are kept", "delay")).await;
     line.map_err(|e| tracing::warn!("the login service gives us no line, and does not wait for us as the machine stops: {e}")).ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_clock_woke_it_only_where_the_file_says_so_plainly() {
+        let folder = std::env::temp_dir().join(format!("rouge-woke-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let file = folder.join("woke-by");
+        assert!(!is_clock_wake(&file), "none there");
+        for (words, is_so) in [
+            ("{\"woke_by\":\"clock\"}\n", true),
+            ("{\"woke_by\":\"clock\"}", true),
+            ("{\"woke_by\":\"clock\"}\n\n", false),
+            ("{\"woke_by\":\"clock\"} ", false),
+            ("{\"woke_by\":\"clock\"}x", false),
+            ("{\"woke_by\":\"lid\"}\n", false),
+            ("{ \"woke_by\": \"clock\" }\n", false),
+            ("{\"woke_by\":\"clock\"", false),
+            ("clock\n", false),
+            ("", false),
+        ] {
+            std::fs::write(&file, words).unwrap();
+            assert_eq!(is_clock_wake(&file), is_so, "{words:?}");
+        }
+        std::fs::write(&file, "{\"woke_by\":\"clock\"}".repeat(1000)).unwrap();
+        assert!(!is_clock_wake(&file), "too long");
+        std::fs::remove_file(&file).unwrap();
+        std::fs::create_dir(&file).unwrap();
+        assert!(!is_clock_wake(&file), "a folder");
+        std::fs::remove_dir(&file).unwrap();
+        // A pipe with nobody to write is not waited for.
+        let path = std::ffi::CString::new(file.as_os_str().as_encoded_bytes()).unwrap();
+        // SAFETY: the path is NUL-terminated.
+        assert_eq!(unsafe { libc::mkfifo(path.as_ptr(), 0o600) }, 0);
+        assert!(!is_clock_wake(&file), "a pipe");
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
 }

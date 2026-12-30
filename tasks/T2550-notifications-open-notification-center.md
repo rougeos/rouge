@@ -1,11 +1,11 @@
 ---
 id: T2550
 title: Notifications: open Notification Center with two-finger swipe from right trackpad edge
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T06:42Z
+updated: 2026-12-30T05:39Z
 ---
 
 ## Goal
@@ -19,9 +19,9 @@ Match macOS trackpad behavior:
 
 ## Done when
 
-- [ ] Two-finger swipe inward from the right trackpad edge opens Notification Center (and swiping back out closes it)
-- [ ] Normal two-finger horizontal scrolling away from the right edge inside apps is unaffected
-- [ ] Covered by compositor gesture/input tests
+- [x] Two-finger swipe inward from the right trackpad edge opens Notification Center (and swiping back out closes it)
+- [x] Normal two-finger horizontal scrolling away from the right edge inside apps is unaffected
+- [x] Covered by compositor gesture/input tests
 
 ## Log
 
@@ -33,3 +33,11 @@ Match macOS trackpad behavior:
   - Not tried yet: a real touchpad. How near the edge the fingers begin (8 mm) and how far they go (10 mm) are settled there.
   - It leaves a full-screen window, a game, the locked screen and an open menu alone, and a resting thumb turns it off.
 - 2026-12-29T06:42Z assigned: kit-coordinator
+- 2026-12-30T05:39Z checked: Two-finger swipe inward from the right trackpad edge opens Notification Center (and swiping back out closes it)
+- 2026-12-30T05:39Z checked: Normal two-finger horizontal scrolling away from the right edge inside apps is unaffected
+- 2026-12-30T05:39Z checked: Covered by compositor gesture/input tests
+- 2026-12-30T05:39Z done
+
+## Result
+
+Two fingers from the right edge of the touchpad open the notifications, and back out close them; scrolling in apps is untouched. On main; read by the coordinator in main's own green runs 52678060022 (kit) and 52671021395 (desktop), both processor types.

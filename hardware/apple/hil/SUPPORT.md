@@ -7,22 +7,22 @@ Do not edit manually.
 
 | Board | SoC | Target Pin | Support Progress | Pass / Applicable | Partial | Fail | Untested |
 | --- | --- | --- | --- | ---: | ---: | ---: | ---: |
-| `j313` — MacBook Air 13" (M1) | M1 | `7.4.0-rouge-apple` (`1.20261228.7974`) | `[#################---]` 82.8% | 48 / 58 | 4 | 3 | 3 |
+| `j313` — MacBook Air 13" (M1) | M1 | `7.4.0-rouge-apple` (`1.20261229.9471`) | `[##################--]` 87.9% | 51 / 58 | 2 | 3 | 2 |
 | `j813` — MacBook Air 13" (M5) | M5 | _unpinned_ | `[--------------------]` 0.0% | 0 / 69 | 0 | 0 | 69 |
 
 ## Category Breakdown
 
 | Category | `j313` (M1) | `j813` (M5) |
 | --- | ---: | ---: |
-| Boot & Firmware | 5/6 (83%) | 0/6 (0%) |
+| Boot & Firmware | 6/6 (100%) | 0/6 (0%) |
 | Display | 1/3 (33%) | 0/4 (0%) |
 | GPU & Graphics | 3/3 (100%) | 0/5 (0%) |
 | Networking | 3/3 (100%) | 0/5 (0%) |
 | Storage & I/O | 4/4 (100%) | 0/4 (0%) |
-| Input | 3/4 (75%) | 0/4 (0%) |
+| Input | 4/4 (100%) | 0/4 (0%) |
 | Power & Thermal | 7/8 (88%) | 0/9 (0%) |
 | Security & SEP | 5/6 (83%) | 0/6 (0%) |
-| Audio | 4/5 (80%) | 0/5 (0%) |
+| Audio | 5/5 (100%) | 0/5 (0%) |
 | Camera & Media | 7/8 (88%) | 0/11 (0%) |
 | SoC & Compute | 6/8 (75%) | 0/10 (0%) |
 
@@ -37,7 +37,7 @@ Do not edit manually.
 | NVRAM Access | `nvram` | `nvram` | PASS | UNTESTED (T605) |
 | Clean Reboot & Shutdown | `reboot` | manual | PASS | UNTESTED (T605) |
 | Bootloader Stub Compatibility (272) | `stub-272` | manual | PASS | UNTESTED (T605) |
-| Standalone Rouge-Only Install & Firmware Updates | `rouge-only-install` | manual | UNTESTED (T474) | UNTESTED (T474) |
+| Standalone Rouge-Only Install & Firmware Updates | `rouge-only-install` | manual | PASS | UNTESTED (T474) |
 
 ### Display
 
@@ -83,7 +83,7 @@ Do not edit manually.
 | --- | --- | --- | --- | --- |
 | Internal Keyboard & Multitouch Trackpad | `input` | `input` | PASS | UNTESTED (T605) |
 | Keyboard Backlight Hardware (LED) | `kbd-backlight` | `kbd_backlight` | PASS | UNTESTED (T601) |
-| ALS Auto-Brightness & Keyboard Light Service | `auto-brightness` | `auto_brightness` | PARTIAL (T601) | UNTESTED (T601) |
+| ALS Auto-Brightness & Keyboard Light Service | `auto-brightness` | `auto_brightness` | PASS | UNTESTED (T601) |
 | Trackpad Force Click Haptics & Palm Rejection | `haptics-palm` | `haptics_palm` | PASS | UNTESTED (T478) |
 
 ### Power & Thermal
@@ -116,7 +116,7 @@ Do not edit manually.
 | Feature | ID | Probe | `j313` (M1) | `j813` (M5) |
 | --- | --- | --- | --- | --- |
 | Built-in Speakers & Protection DSP | `speakers` | `speakers` | PASS | UNTESTED (T600) |
-| Per-Machine Acoustic Speaker DSP Tuning (Phase 2) | `speaker-dsp-tuning` | `speaker_dsp_tuning` | PARTIAL (T600) | UNTESTED (T600) |
+| Per-Machine Acoustic Speaker DSP Tuning (Phase 2) | `speaker-dsp-tuning` | `speaker_dsp_tuning` | PASS | UNTESTED (T600) |
 | 3.5 mm Headphone Jack & Detection | `headphones` | `headphones` | PASS | UNTESTED (T605) |
 | Built-in Microphone Array | `mics` | `mics` | PASS | UNTESTED (T605) |
 | Hardware Microphone Lid-Close Disconnect | `mic-lid-disconnect` | manual | PASS | UNTESTED (T605) |
@@ -154,17 +154,14 @@ Do not edit manually.
 
 ## Open Gaps & Task Mapping
 
-### `j313` — MacBook Air 13" (M1) (10 remaining)
+### `j313` — MacBook Air 13" (M1) (7 remaining)
 
 | Feature | State | Task | Evidence |
 | --- | --- | --- | --- |
 | `ane` | FAIL | T605 | no Apple Neural Engine accel/platform device found |
-| `auto-brightness` | PARTIAL | T601 | kbd_backlight + iio (aop-sensors-als) present, session auto-brightness inactive |
 | `display-p3` | PARTIAL | T598 | card1-eDP-1 active without verified wide-gamut Display P3 color-management pipeline |
 | `ext-display` | UNTESTED | — | 2 external DRM connector(s) present, none currently connected |
 | `hibernation` | FAIL | T605 | disk hibernation not advertised in /sys/power/state (freeze mem) |
-| `rouge-only-install` | UNTESTED | T474 | Pending manual standalone Rouge-only install and firmware update check. |
-| `speaker-dsp-tuning` | PARTIAL | T600 | card=0 [AppleJ313      ]: macaudio - MacBook Air J313, rouge-audio-dsp=active (safety clamp only), Phase 2 acoustic tuning profile absent |
 | `touchid-lid-disable` | UNTESTED | T463 | Pending manual lid-close Touch ID check. |
 | `video` | PARTIAL | T603 | video16 (avd) present, VA-API v4l2_request driver missing |
 | `x86-compat` | FAIL | T604 | deferred by D301 (ARM containers only for now; small 4 KiB KVM + FEX VM deferred until needed) |

@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-30T03:19Z
+updated: 2026-12-30T07:03Z
 parent: T826
 ---
 
@@ -60,3 +60,9 @@ It waits for the environments, and for the answer whether we build zmx, which ne
   - Left: a real Terminal has not attached yet.
 - 2026-12-30T01:39Z Finished and merged into the branch of image 31. Nobody works on it now; it waits for that image's full run.
 - 2026-12-30T03:19Z Built and accepted; it waits in image 31, which goes out for its full run once image 30 is on main.
+- 2026-12-30T04:36Z Image 31 has gone out for its full run, after every local check passed.
+- 2026-12-30T05:40Z Two session tests failed once each on loaded arm64 builders; reproducing them 200 times under load on branch base/session-timing.
+- 2026-12-30T06:06Z The two session tests that failed on slow machines are at fault themselves, not the program that holds the sessions: both were made to fail on purpose. They are being repaired.
+- 2026-12-30T06:20Z Session test timing repaired on base/session-timing (0fb89a35c3): the causes were in the tests, not the holder; on hosted arm64 the two tests fail 0 of 200 under load, the forced cases pass, and the whole file passes 6 of 6 on one processor (two further tests of the same kind repaired).
+- 2026-12-30T06:20Z Four session tests repaired, each shown to fail before and to pass after on a slow machine; the program that holds the sessions is unchanged. In image 32.
+- 2026-12-30T07:03Z In image 31 after all: one of the four repaired tests failed again in an early build of the old code on arm64. Image 31's run has the repair.

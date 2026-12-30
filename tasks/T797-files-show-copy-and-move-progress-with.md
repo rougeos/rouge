@@ -5,11 +5,11 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T04:14Z
-blocked: Waiting for the owner to review the centered transfer rows and round buttons in iteration 11.
+updated: 2026-12-30T07:30Z
+blocked: Waiting for the owner’s review of the single transfer in iteration 12.
 waiting: the owner
 parent: T117
-preview: canvas kit/t797-single: Apps/Files/Copy and move; Apps/Files/Copy and move — sidebar; Apps/Files/Copy and move — last browser closed; Apps/Files/Copy and move — folder; Apps/Files/Copy and move — sidebar icons
+preview: canvas kit/t797-rows: Apps/Files/Copy and move; Apps/Files/Copy and move — sidebar; Apps/Files/Copy and move — last browser closed; Apps/Files/Copy and move — folder
 priority: high
 ---
 
@@ -86,6 +86,14 @@ In iteration 7 the owner chose one window for all transfers (D550). Show the sam
 - 2026-12-30T04:14Z agent, iteration 11: Does the bar look centered now?
   - The first tab shows a file. In “Copy and move — folder” you can compare a file and a folder side by side in the same window. Each bar has 48 points on each side, with the icon on the left and a round × on the right.
   - The sidebar has a round button with the up chevron.
+- 2026-12-30T06:44Z owner: - I didn't mean this folder icon. I meant the one we use in files.
+  - Stop button works.
+  - Multi-transfer looks good.
+  - Single transfer, layout is bad, too close to the traffic lights. Look at how macOS does it for reference.
+  - Collapsed: keep chevron, no iconbutton like before.
+- 2026-12-30T07:17Z agent, state: I’ll compare the single transfer with Finder, give the window buttons more room and use the same folder icon as Files. I’ll keep the grouped layout and round stop button, and restore the plain chevron in the sidebar.
+- 2026-12-30T07:30Z agent, iteration 12: Does the single transfer now have enough space below the window buttons?
+  - Please reopen Open Preview for this version. The name sits just above the bar. “Copy and move — folder” shows the Files folder and file icons together. The grouped layout and round stop buttons stay as before. Click anywhere in the sidebar summary with the plain chevron to bring the window back.
 
 ## Done when
 
@@ -260,3 +268,16 @@ In iteration 7 the owner chose one window for all transfers (D550). Show the sam
   - Types passed. All five examples rendered in both themes at 1× and 2×. I checked the pictures and measured the six bars on each scale. Each had 48 pt free on both sides. The rendered icons and all five stop buttons lined up exactly on the bar center. Title and detail centers are 21 pt from the bar within 0.05 pt.
   - This is a preview. No real copy, change to the queue, or live keyboard check.
 - 2026-12-30T04:14Z blocked: Waiting for the owner to review the centered transfer rows and round buttons in iteration 11.
+- 2026-12-30T07:17Z unblocked: Review the single-window spacing against Finder. Use the Files folder icon and restore the plain sidebar chevron.
+- 2026-12-30T07:17Z Owner, December 29, 2026
+  - “- I didn't mean this folder icon. I meant the one we use in files.
+  - Stop button works.
+  - Multi-transfer looks good.
+  - Single transfer, layout is bad, too close to the traffic lights. Look at how macOS does it for reference.
+  - Collapsed: keep chevron, no iconbutton like before.”
+- 2026-12-30T07:26Z I compared Finder’s single transfer window with the preview. The preview moved the whole row 10 pt up into the title bar. I am keeping the controls on their own line and placing the name directly above the bar. The new preview uses the current Files and Kit drawings.
+- 2026-12-30T07:30Z preview: canvas kit/t797-rows: Apps/Files/Copy and move; Apps/Files/Copy and move — sidebar; Apps/Files/Copy and move — last browser closed; Apps/Files/Copy and move — folder
+- 2026-12-30T07:30Z Iteration 12 on kit/t797-rows at 165b0f6300 gives one transfer its own title below the controls. Single, double and triple windows are 108, 182 and 254 pt tall. The bar still has 48 pt on both sides. The file and folder now use the drawings in the browser, and the whole summary is a single target with a plain chevron.
+  - Types passed. I checked the four examples in both themes and scales and twelve additional states at 1×, including stopping a folder, the last row alone and clearing the sidebar. The full sample name fits after accounting for the sidebar divider.
+  - The transfers are simulated. No live file operations or keyboard test.
+- 2026-12-30T07:30Z blocked: Waiting for the owner’s review of the single transfer in iteration 12.

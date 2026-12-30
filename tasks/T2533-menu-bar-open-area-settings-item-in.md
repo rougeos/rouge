@@ -1,11 +1,11 @@
 ---
 id: T2533
 title: Menu bar: Open <Area> Settings item in every status menu (Wi-Fi, Bluetooth, Sound, etc.)
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T06:30Z
+updated: 2026-12-30T05:39Z
 ---
 
 ## Goal
@@ -18,9 +18,9 @@ Coordinate deep-link page identifiers with apps-coordinator (T498) so each menu 
 
 ## Done when
 
-- [ ] Wi-Fi, Bluetooth, Sound, Battery, and every other relevant menu bar status menu include a consistent bottom action to open the corresponding Settings section
-- [ ] Clicking the item launches Settings (or raises the existing Settings window) directly to that section
-- [ ] Deep-link section contract is aligned with apps-coordinator (T498) and covered by tests
+- [x] Wi-Fi, Bluetooth, Sound, Battery, and every other relevant menu bar status menu include a consistent bottom action to open the corresponding Settings section
+- [x] Clicking the item launches Settings (or raises the existing Settings window) directly to that section
+- [x] Deep-link section contract is aligned with apps-coordinator (T498) and covered by tests
 
 ## Log
 
@@ -37,3 +37,11 @@ Coordinate deep-link page identifiers with apps-coordinator (T498) so each menu 
   - Checked on both processors: 112 checks on x86_64, both faults seen red on arm64.
 - 2026-12-29T06:30Z assigned: kit-coordinator
 - 2026-12-29T06:30Z Joined into kit/joint-70. What is left is the whole runs of that branch and its landing.
+- 2026-12-30T05:39Z checked: Wi-Fi, Bluetooth, Sound, Battery, and every other relevant menu bar status menu include a consistent bottom action to open the corresponding Settings section
+- 2026-12-30T05:39Z checked: Clicking the item launches Settings (or raises the existing Settings window) directly to that section
+- 2026-12-30T05:39Z checked: Deep-link section contract is aligned with apps-coordinator (T498) and covered by tests
+- 2026-12-30T05:39Z done
+
+## Result
+
+Every status menu has a row that opens its page in Settings, Sound's included. On main; read by the coordinator in main's own green runs 52678060022 (kit) and 52671021395 (desktop), both processor types.

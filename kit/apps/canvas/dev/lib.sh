@@ -48,13 +48,14 @@ guest_move_old_copy() {
     fi"
 }
 
-# Copy the workspace (sources only) onto the guest's disk: the root's package.json and lock, kit/
+# Copy the workspace (sources only) onto the guest's disk: the root's package.json, lock and Yarn, kit/
 # and the repository's apps/. Build output, node_modules and the folders of other trees stay as
 # they are there.
 sync_kit() {
   guest_move_old_copy || die "the guest's copy could not be moved (above)"
   guest_ssh "mkdir -p $GUEST_KIT"
-  rsync -a "$ROOT/package.json" "$ROOT/package-lock.json" -e "$(ssh_e)" "$GUEST_USER@127.0.0.1:$GUEST_ROOT/"
+  # Named from the root (-R), so that .yarn/releases and tools/yarn keep their folders.
+  (cd "$ROOT" && rsync -aR package.json yarn.lock .yarnrc.yml .yarn/releases tools/yarn -e "$(ssh_e)" "$GUEST_USER@127.0.0.1:$GUEST_ROOT/")
   rsync -a --delete --exclude node_modules --exclude /target/ --exclude dist/ --exclude /tests/results/ \
     --exclude /tests/run/ --exclude '*.db' --exclude '*.db-*' --exclude /.ext/ \
     --exclude __pycache__ --exclude .vite/ \

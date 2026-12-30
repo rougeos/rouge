@@ -121,9 +121,71 @@ for lock in sorted({p["lock"] for p in locks} - in_repository):
     failed.append(f"settings-notices.toml names {lock}, which is not in the repository")
 
 
+def yarn_packages(lock):
+    """The same from a yarn.lock: what the workspaces' `dependencies` reach (never their
+    devDependencies), each with the license its installed package.json names (yarn.lock holds none,
+    so this needs `tools/yarn install` to have run)."""
+    with open(os.path.join(root, lock)) as f:
+        blocks = f.read().split("\n\n")
+    entries, asked = {}, {}
+    for block in blocks:
+        rows = block.strip("\n").split("\n")
+        resolution = next((r.split('"')[1] for r in rows if r.startswith('  resolution: "')), None)
+        if not resolution:
+            continue
+        deps, inside = [], False
+        for row in rows[1:]:
+            if not row.startswith("    "):
+                inside = row in ("  dependencies:", "  optionalDependencies:")
+            elif inside:
+                name, _, wanted = row.strip().partition(": ")
+                deps.append(f"{name.strip(chr(34))}@{wanted.strip(chr(34))}")
+        entries[resolution] = deps
+        for key in rows[0].removesuffix(":").strip('"').split(", "):
+            asked[key] = resolution
+    todo = []
+    for resolution in entries:
+        name, _, place = resolution.partition("@workspace:")
+        if place:
+            with open(os.path.join(root, os.path.dirname(lock), place, "package.json")) as f:
+                todo += [f"{n}@{v}" for n, v in json.load(f).get("dependencies", {}).items()]
+    seen, found = set(), {}
+    while todo:
+        wanted = todo.pop()
+        name = wanted[:wanted.index("@", 1)]
+        value = wanted[len(name) + 1:]
+        resolution = asked.get(wanted) or asked.get(f"{name}@npm:{value}")
+        if not resolution:
+            failed.append(f"{lock}: nothing answers {wanted}")
+            continue
+        if resolution in seen:
+            continue
+        seen.add(resolution)
+        # Ours: its `dependencies` are in the list to begin with, and the lock's line for it has its
+        # devDependencies too.
+        if "@workspace:" in resolution:
+            continue
+        todo += entries[resolution]
+        version = resolution.rsplit("npm:", 1)[1]
+        # The copy installed at this version, hoisted or nested.
+        places = glob.glob(os.path.join(root, os.path.dirname(lock), "node_modules", name, "package.json")) \
+            + glob.glob(os.path.join(root, os.path.dirname(lock), "node_modules", "**", "node_modules", name, "package.json"), recursive=True)
+        for path in places:
+            with open(path) as f:
+                data = json.load(f)
+            if data.get("version") == version:
+                found[(name, version)] = data.get("license") or ""
+                break
+        else:
+            failed.append(f"{lock}: {name} {version} is not installed, so its license cannot be read: run tools/yarn install")
+    return found
+
+
 def packages(lock):
     """{(name, version): license} of what the lock puts into what ships, for Linux."""
     folder = os.path.dirname(lock["lock"])
+    if lock["lock"].endswith("yarn.lock"):
+        return yarn_packages(lock["lock"])
     if lock["lock"].endswith("package-lock.json"):
         with open(os.path.join(root, lock["lock"])) as f:
             entries = json.load(f)["packages"]

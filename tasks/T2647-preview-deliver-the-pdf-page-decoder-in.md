@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-30T03:19Z
+updated: 2026-12-30T04:53Z
 parent: T2646
 ---
 
@@ -43,3 +43,4 @@ Keep the PDF programs separate as in the image. Use the same confined helper and
   - Next: the extension in the base's own build, with the app delivery test, is running. Not run yet: the apps' own readPicture call on it.
 - 2026-12-30T01:19Z The extension was built whole on x86_64 and its delivery test passes: an app that uses it installs, updates and starts. The run's one red check was a known fault of the check itself, repaired since. It lands with image 31.
 - 2026-12-30T03:19Z Built and accepted; it waits in image 31, which goes out for its full run once image 30 is on main.
+- 2026-12-30T04:53Z In image 31, whose full run goes since 04:35Z. Nobody works on it meanwhile.

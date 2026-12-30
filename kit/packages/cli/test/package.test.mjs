@@ -495,6 +495,12 @@ test("code with no license stops the packaging: npm's own folder is not looked p
   assert.throws(() => licensesOf([join(dir, "index.js")]), /the npm package bare has no license file/);
 });
 
+// The image's build writes these names into the notices, from a folder named as the build likes:
+// the root is known by its lock file.
+test("the repository's own license is named for the project, whatever its folder is called", () => {
+  assert.deepEqual(Object.keys(licensesOf([join(dirname(KIT), "package.json")])), ["rouge/LICENSE"]);
+});
+
 test("every field a declaration is read for is in DECLARED_FIELDS", () => {
   const source = readFileSync(new URL("../node/declaration.mjs", import.meta.url), "utf8");
   const fields = new Set([...source.matchAll(/\bkit\.([a-zA-Z]+)\b(?= !== undefined)/g)].map((m) => m[1]));

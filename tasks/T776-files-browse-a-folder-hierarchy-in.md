@@ -5,8 +5,8 @@ status: in-progress
 owner: Files columns agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-29T23:24Z
-blocked: Waiting for the next test PC session with image 28 or later. Files source is unchanged in image 29. Check Return in Favorites and on the divider, first-row focus, Rename, folder replacement and interrupted reads in Columns.
+updated: 2026-12-30T07:58Z
+blocked: Waiting for the shared image 31 visit. Check Return in Favorites and on the divider, first-row focus, Rename, folder replacement and interrupted reads in Columns.
 parent: T775
 ---
 
@@ -114,3 +114,5 @@ Keep every column tied to the same directory and navigation model as list and ic
 - 2026-12-29T14:12Z blocked: Check Return in Favorites and on the divider, replacement and interrupted reads on image 27. Verify the first selectable row and Rename with desktop 72.
 - 2026-12-29T18:15Z blocked: Waiting for image 28 on the test PC. Check Return in Favorites and on the divider, the first selectable row, Rename, replacement of a folder and interrupted reads in Columns.
 - 2026-12-29T23:24Z blocked: Waiting for the next test PC session with image 28 or later. Files source is unchanged in image 29. Check Return in Favorites and on the divider, first-row focus, Rename, folder replacement and interrupted reads in Columns.
+- 2026-12-30T07:58Z Desktop 75 and 77 have identical Files sources. Both already include the Return fix d1e0f53deb and Kit’s first-row focus change f61af86752. OS scheduled the checks with Settings in one visit after image 31 reaches the test PC.
+- 2026-12-30T07:58Z blocked: Waiting for the shared image 31 visit. Check Return in Favorites and on the divider, first-row focus, Rename, folder replacement and interrupted reads in Columns.

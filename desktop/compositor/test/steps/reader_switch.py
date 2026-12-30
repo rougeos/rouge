@@ -11,11 +11,12 @@ off between two orders forgotten; no bound on the starts; a unit that ends not s
 
 Where nobody is signed in (the sign-in screen, the setup of a new computer, the installer's stick) the keys change the
 wish, and the voice's units follow it (voice.rs): `TARGET` at the person's manager, on the stick at the system's.
-Faults that were put back and seen there: no keys in such a session; a unit asked for by the keys themselves; what is
+Faults that were put back and seen there: a voice that died not ordered again; no keys in such a session; a unit asked for by the keys themselves; what is
 typed written to the log; the lock's line not told; the target not started, or not stopped, or stopped at once; an
 order that fails not given again, or given without end; a unit that is not there said twice; the variable read at
 sign-in, or in a person's session; the voice's socket waiting for its unit's order."""
 
+import contextlib
 import json
 import os
 import socket
@@ -159,7 +160,9 @@ def bus_with(hc):
                     self.message(4, [(1, "o", UNIT_PATH), (2, "s", "org.freedesktop.DBus.Properties"),
                                      (3, "s", "PropertiesChanged"), (7, "s", MANAGER_NAME)], "sa{sv}as", body, conn=conn)
                 except OSError:  # that compositor has ended
-                    self.conns.remove(conn)
+                    # (The thread of another of its connections tells this too, and may have taken it out.)
+                    with contextlib.suppress(ValueError):
+                        self.conns.remove(conn)
 
         def call(self, member, signature="", body=b""):
             """A call of the reader's to the compositor: the error's name, None for none."""
@@ -317,6 +320,8 @@ def nobody(hc, renderer, target, work, say):
             say(os.listdir(desktop) == [] and os.listdir(home) == [], f"{name}: nothing is written: {os.listdir(desktop)}, {os.listdir(home)}")
             if is_stick:
                 stick_again(hc, say, chord, voice, logged)
+            if name == "sign-in":
+                voice_dies(hc, say, chord, ctl, voice, manager, orders, logged)
             if name == "setup":
                 farewells(hc, say, chord, voice, manager, orders, logged)
         finally:
@@ -347,6 +352,32 @@ def stick_again(hc, say, chord, voice, logged):
     time.sleep(0.5)
     say(voice.texts()[n:] == [] and logged().count("the voice does not say it") == lines + 1,
         f"stick: a later sentence on the same connection has a second, with one line: {voice.texts()[n:]}")
+
+
+def voice_dies(hc, say, chord, ctl, voice, manager, orders, logged):
+    """A voice that ends while nothing is asked of it: its target is ordered again (T2675), once, and no
+    connection is made before there is something to say."""
+    since, n = len(manager.orders), len(voice.texts())
+    chord(F5, META)
+    is_on = hc.wait_for(lambda: voice.texts()[n:] == ["Screen reader on"] and orders(since) == [START], 5)
+    say(is_on, f"sign-in: on, before the voice dies: {orders(since)}, {voice.texts()[n:]}")
+    since, conns = len(manager.orders), len(voice.conns)
+    lines = logged().count("the voice does not say it")
+    voice.drop()
+    is_asked = hc.wait_for(lambda: orders(since) == [START], 5)
+    time.sleep(3)
+    say(is_asked and orders(since) == [START] and len(voice.conns) == conns,
+        f"sign-in: a voice that dies while idle has its target ordered once, and nothing connects: {orders(since)}, {len(voice.conns) - conns}")
+    n = len(voice.texts())
+    hc.told_to(ctl, {"cmd": "voice_say", "text": "once more", "lang": "en"})
+    is_heard = hc.wait_for(lambda: voice.texts()[n:] == ["once more"], 5)
+    say(is_heard and logged().count("the voice does not say it") == lines, f"sign-in: and the next sentence is said: {voice.texts()[n:]}")
+    chord(F5, META)
+    hc.wait_for(lambda: voice.texts()[-1:] == ["Screen reader off"], 5)
+    since = len(manager.orders)
+    voice.drop()
+    time.sleep(3)
+    say(START not in orders(since), f"sign-in: with the reader off a voice that ends orders no start: {orders(since)}")
 
 
 def farewells(hc, say, chord, voice, manager, orders, logged):

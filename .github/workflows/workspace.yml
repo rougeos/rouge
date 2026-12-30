@@ -1,0 +1,48 @@
+# The root workspace's tools as a developer has them (D567): Node from .node-version and Vite+ from
+# package.json through setup-vp, then the install from yarn.lock with no warning. web/ has web.yml.
+# The suites of kit.yml stay on the Node we ship (kit/tests/ci/setup-fedora.sh).
+name: workspace
+
+on:
+  push:
+    branches: [main, 'kit/**']
+    paths: [package.json, '*/**/package.json', '!web/**', yarn.lock, .yarnrc.yml, .yarn/**, tools/yarn, .node-version, kit/tests/ci/yarn-install.sh, kit/tests/tools/lock-check.mjs, .github/workflows/workspace.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: workspace-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  install:
+    name: workspace (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - { arch: arm64, runner: ubuntu-24.04-arm }
+        - { arch: x86_64, runner: ubuntu-24.04 }
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - uses: voidzero-dev/setup-vp@4cbb64a53e7dfdd97c7d96a8ba859a70b38ed060 # v1.23.3
+      with:
+        node-version-file: .node-version
+        version-file: package.json
+        package-manager: false
+        run-install: false
+    - name: Install from yarn.lock with no warning
+      run: kit/tests/ci/yarn-install.sh
+    - name: Exact versions, and every package in the lock
+      run: node kit/tests/tools/lock-check.mjs
+    - name: Node is .node-version's, and Vite+ runs
+      run: |
+        test "$(node --version)" = "v$(cat .node-version)"
+        tools/yarn vp --version
+        echo "node_modules: $(du -sm node_modules | cut -f1) MB; Yarn's cache: $(du -sm build/yarn | cut -f1) MB"

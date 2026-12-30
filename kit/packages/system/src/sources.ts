@@ -822,6 +822,34 @@ const screenFile: WritableSource<ScreenSettings, ScreenWrite> = {
  *  and on a Mac. */
 export const screenLock = { settings: screenFile } as const;
 
+/** Whether the apps that were open are opened again at the next sign-in. Undefined is not set:
+ *  they are. */
+export interface ReopenSettings {
+  readonly isReopeningApps: boolean | undefined;
+}
+
+/** Undefined puts it back to the default. */
+export interface ReopenWrite {
+  readonly isReopeningApps: ReopenSettings["isReopeningApps"];
+}
+
+function readReopenSettings(json: unknown): ReopenSettings {
+  const o = (typeof json === "object" && json !== null ? json : {}) as Record<string, unknown>;
+  return { isReopeningApps: typeof o.isReopeningApps === "boolean" ? o.isReopeningApps : undefined };
+}
+
+const reopenFile: WritableSource<ReopenSettings, ReopenWrite> = {
+  family: "reopen",
+  name: "reopen.settings",
+  read: readReopenSettings,
+  write: (value) => ({ isReopeningApps: value.isReopeningApps ?? null }),
+  isAbsentWithoutHelper: true,
+};
+
+/** The reopen family: whether the apps that were open are opened again. `noService` where there is
+ *  no helper: in a sandbox, and on a Mac. */
+export const appReopening = { settings: reopenFile } as const;
+
 /** The desktop's wallpaper: the desktop's own copy of the picture chosen, by its path, to show it.
  *  Undefined is the desktop's gradient. */
 export interface WallpaperSettings {

@@ -158,6 +158,7 @@ mod waiting;
 mod waiting_key;
 mod voice;
 mod voice_machine;
+mod volume;
 mod wallpaper;
 mod way;
 mod word_list;
@@ -748,7 +749,7 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
         tracing::warn!("no screen reader gets keys: {e}");
     }
     let _ending_file = is_session.then(|| {
-        match login::start(&state.handle) {
+        match login::start(&state.handle, test_hooks::var_os(Hook::WokeByFile)) {
             Ok(login) => {
                 // (A session of this class is one that the login service does not lock.)
                 if !is_nobodys {
@@ -875,6 +876,7 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
                 state.drag_follow();
                 state.drag_recheck();
                 state.lock_program_turn();
+                state.sleep_turn();
                 state.early_turn();
                 state.between_turn();
                 state.switcher_row_turn();

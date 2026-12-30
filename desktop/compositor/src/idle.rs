@@ -323,6 +323,13 @@ impl Comp {
         self.idle_timer();
     }
 
+    /// The machine woke by its clock: nobody is there, as before the sleep, and nobody was in between.
+    pub fn idle_system_stays(&mut self) {
+        self.idle.rule.told(&Who::System);
+        self.idle_say(Who::System, true);
+        self.idle_timer();
+    }
+
     /// Another session is in front (unseen.rs): the login service is told that nobody is there, at once.
     pub fn idle_behind(&mut self) {
         if !self.idle.rule.told(&Who::System) {

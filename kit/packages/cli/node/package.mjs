@@ -186,7 +186,7 @@ export function licensesOf(inputs) {
     }
     if (!files.length) throw new Error(`${npm ? `the npm package ${npm[2]}` : real} has no license file, and the bundle holds code of it`);
     // The repository's own folder may have any name on a machine: its license is the project's.
-    const name = npm ? npm[2].replace("/", "__") : existsSync(join(dir, "package-lock.json")) ? "rouge" : basename(dir);
+    const name = npm ? npm[2].replace("/", "__") : existsSync(join(dir, "yarn.lock")) ? "rouge" : basename(dir);
     if ((from.get(name)?.dir ?? dir) !== dir) throw new Error(`two folders of licenses are both named ${name}: ${from.get(name).dir} and ${dir}`);
     from.set(name, { dir, files });
   }
