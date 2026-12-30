@@ -81,6 +81,8 @@ The first piece of [spec 43](../../../specs/43-dev-environments.md) (T2353): nam
 
 Starting, changing and removing one environment wait for each other. A command does not stop an engine that was running before it and does not answer it; `stop` does.
 
+**No display and no desktop bus.** The engine's view has fresh `/tmp` and `/run` and none of the person's runtime folder, so an environment has no Wayland or X11 socket. `run` and a session pass on no variable of the computer's; a [linked app's command](#links) gets the variables that the app sends, which may name a display, with no socket behind the name. A clipboard tool there fails at once and never waits (task T1031, [D435](../../../decisions/D435-an-environments-programs-never-read-the-clipboard.md)). No environment can ask for windows yet (D409 is later); EE41 holds this.
+
 **What is kept.** `~/config/environments/<id>/environment.json` and `store/`, the engine's. Its state while it runs is under `$XDG_RUNTIME_DIR/rouge-environments/run-<id>/` and is emptied at each start.
 
 **The engine.** `rouge-environments-engine@<id>.socket` and `.service`, units of the person's manager, in `app.slice` with 4096 tasks at most. The service runs `rouge-person-net podman rouge-env engine <id>`, so it is in the person's network, and does not run without it ([os/person-net](../../person-net/README.md)). `rouge-env engine` then builds what Podman sees:
@@ -166,7 +168,7 @@ The Terminal is an app of this image and runs in a sandbox as every app does (T2
 
 ## Tests
 
-- `os/tests/environment-engine.py`, on a Linux machine with real rootless Podman and `sudo` (not part of the image suite yet): `sudo python3 -I os/tests/environment-engine.py FOLDER`, where `FOLDER` holds `rouge-env`, `rouge-person-net` and `rouge-session` built for it (`rouge-session` static: `cargo rustc --release --bin rouge-session -- -C target-feature=+crt-static`). EE29 to EE35, EE38 and EE39 are the sessions; EE40 is a linked app's commands.
+- `os/tests/environment-engine.py`, on a Linux machine with real rootless Podman and `sudo` (not part of the image suite yet): `sudo python3 -I os/tests/environment-engine.py FOLDER`, where `FOLDER` holds `rouge-env`, `rouge-person-net` and `rouge-session` built for it (`rouge-session` static: `cargo rustc --release --bin rouge-session -- -C target-feature=+crt-static`). EE29 to EE35, EE38 and EE39 are the sessions; EE40 is a linked app's commands. EE41 is no desktop socket in an environment.
 
 - `cargo test` here: the copies and the watch, what counts as an answer on the socket; what is replayed, who sets the size, the holder run with a real shell (`tests/session.rs`: in `.github/workflows/environments.yml`, not in the image's build), and what the service passes on.
 - `os/tools/service-check`: it alone may install the bus file of `org.freedesktop.Flatpak`, and every image is checked for who is named there.

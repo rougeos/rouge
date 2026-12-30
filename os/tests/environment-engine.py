@@ -13,7 +13,7 @@ it away at the end. It refuses to start where any of these is there already.
 
 The environment's image is made here from the machine's own programs, so no
 network outside is needed. EE39 (the installed
-Terminal) needs Rouge's image, with its Flatpak; elsewhere it says it is skipped. EE1 to EE40; one line each, exit 1 when one failed.
+Terminal) needs Rouge's image, with its Flatpak; elsewhere it says it is skipped. EE1 to EE41; one line each, exit 1 when one failed.
 """
 import fcntl
 import glob
@@ -2158,6 +2158,84 @@ def ee40():
         "journal": journal(env)})
 
 
+# What an environment is asked about itself: its variables, every socket file it
+# has, the kernel's list of sockets, and whether the desktop's can be opened. It
+# makes a socket of its own first, so that a search that finds nothing fails.
+DISPLAY_PROBE = """
+socat UNIX-LISTEN:/tmp/own.sock,unlink-early /dev/null >/dev/null 2>&1 &
+own=$!
+for i in $(seq 100); do [ -S /tmp/own.sock ] && break; sleep 0.1; done
+echo @vars; export -p
+echo @sockets; find / '(' -path /proc -o -path /sys ')' -prune -o -type s -print 2>/dev/null
+# One that is mounted by itself is a plain file to find, which reads the folder.
+while read -r _ _ _ _ at _; do [ -S "$at" ] && echo "$at"; done < /proc/self/mountinfo
+echo @kernel; cat /proc/net/unix
+echo @open; for s in "$@"; do socat -u OPEN:/dev/null "$s" >/dev/null 2>&1 && echo "$s"; done
+echo @end
+kill $own
+"""
+DISPLAY_VARS = ("WAYLAND_DISPLAY", "WAYLAND_SOCKET", "DISPLAY", "XAUTHORITY", "DBUS_SESSION_BUS_ADDRESS")
+
+
+def ee41():
+    """No socket of the desktop's in an environment, by a command or a session
+    (T1031, D435): no environment has a way to ask for windows."""
+    env = sessions_environment("no-display")
+    made_x11 = not os.path.isdir("/tmp/.X11-unix")
+    if made_x11:
+        os.mkdir("/tmp/.X11-unix")
+        os.chmod("/tmp/.X11-unix", 0o1777)
+    # What a desktop listens on, so that there is something to find.
+    paths = [f"{RUNTIME}/wayland-0", "/tmp/.X11-unix/X93", f"{RUNTIME}/bus"]
+    stand_ins, abstract = [], "t1031-abstract"
+    made = [p for p in paths if not os.path.exists(p)]
+    for path in (*made, "\0" + abstract):
+        s = socket.socket(socket.AF_UNIX)
+        s.bind(path)
+        s.listen(16)
+        if path[0] != "\0":
+            os.chown(path, UID, -1)
+        stand_ins.append(s)
+    opened = [f"UNIX-CONNECT:{p}" for p in paths] + [f"ABSTRACT-CONNECT:{abstract}"]
+    said = {}
+    try:
+        ctl("set-environment", "WAYLAND_DISPLAY=wayland-0", "DISPLAY=:93", "XAUTHORITY=/nowhere")
+        # The computer, asked the same: it has each of them.
+        outside = [o for o in opened if as_user(["socat", "-u", "OPEN:/dev/null", o])[0] == 0]
+        write(f"{WORK}/probe.sh", DISPLAY_PROBE)
+        caller = ["env", "WAYLAND_DISPLAY=wayland-0", "DISPLAY=:93", ENV_PROG]
+        said["a command"] = as_user([*caller, "run", env, "--", "sh", f"{WORK}/probe.sh", *opened])[1]
+        window = attach(env, session_of(env))
+        window.type(f"sh {WORK}/probe.sh {' '.join(opened)} > {WORK}/probe.out; echo do''ne\r")
+        window.sees("done\r\n", 60)
+        said["a session"] = open(f"{WORK}/probe.out").read()
+        window.close()
+    finally:
+        ctl("unset-environment", "WAYLAND_DISPLAY", "DISPLAY", "XAUTHORITY")
+        for s in stand_ins:
+            s.close()
+        for path in (*made, f"{WORK}/probe.sh", f"{WORK}/probe.out"):
+            if os.path.lexists(path):
+                os.unlink(path)
+        if made_x11:
+            os.rmdir("/tmp/.X11-unix")
+        env_cmd("remove", env)
+    checks = {"on the computer each is there to open": outside == opened}
+    for how, text in said.items():
+        parts = dict(re.findall(r"^@(\w+)\n(.*?)(?=^@)", text, re.M | re.S))
+        looked = {"vars", "sockets", "kernel", "open"} <= set(parts)
+        names = re.findall(r"^(?:export |declare -x )(\w+)", parts.get("vars", ""), re.M)
+        found = parts.get("sockets", "").split()
+        others = [f for f in found if f != "/tmp/own.sock" and not re.fullmatch(r"/run/rouge-sessions/[0-9a-f]{12}", f)]
+        checks[f"{how}: it looked, and saw its own socket"] = looked and "PATH" in names and "/tmp/own.sock" in found
+        checks[f"{how}: no variable names a display or a bus"] = looked and not set(names) & set(DISPLAY_VARS)
+        checks[f"{how}: no socket file but its own and the sessions'"] = looked and others == []
+        checks[f"{how}: the computer's abstract socket is not listed"] = looked and abstract not in parts["kernel"]
+        checks[f"{how}: none of the desktop's can be opened"] = looked and parts["open"] == ""
+    check("EE41 an environment has no socket of the desktop's and no name of one", checks,
+          {"outside": outside, "said": said})
+
+
 def cleanup():
     try:
         pwd.getpwnam(USER)
@@ -2232,6 +2310,7 @@ def main():
         guard("EE38", ee38)
         guard("EE39", ee39)
         guard("EE40", ee40)
+        guard("EE41", ee41)
         guard("EE34", ee34)
         guard("EE28", ee28)
     finally:
