@@ -5,9 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T10:57Z
-blocked: Waiting for feedback on the empty sidebar in iteration 7 and Kit T2778 for bounce in short notes and empty lists. The installed check still needs the shared editor.
-waiting: the owner
+updated: 2026-12-30T11:40Z
+blocked: Waiting for Kit’s tested T791 editor revision to bring the application onto the desktop 82 branch with T978. The temporary warning remains until T2784.
 parent: T118
 preview: canvas kit/t2738-notes: Apps/Notes/Local library; Apps/Notes/Empty library; Apps/Notes/Empty library at minimum size; Apps/Notes/Local library at minimum size; Apps/Notes/Long note; Apps/Notes/Long note at minimum size; Apps/Notes/Unsaved changes at minimum size
 priority: high
@@ -60,6 +59,27 @@ Start with durable notes in one local library. Preserve library identity so a se
   - Local library now asks the short list to bounce. Short notes and an empty list still need Kit’s update.
   - The database already keeps edits and selections separate for each library. I checked that both survive closing unexpectedly and that upgrading keeps both libraries. The interface still shows one.
   - the canvas around it is older than main's
+- 2026-12-30T10:58Z owner: Empty state is good. Short note still doesn't bounce scroll. Unsaved changes warning... I still think we don't know that, but if you really MUST let's try under the black content with the same width.
+- 2026-12-30T10:59Z agent, state: I’ll move the warning below the editor and match its width. It only appears when a save fails or another edit conflicts with yours. Kit is working on bounce for short notes and empty lists.
+- 2026-12-30T11:03Z agent, iteration 8: In Unsaved changes at minimum size, the warning now sits below the editor and matches its width. Does that placement work for you?
+  - This example simulates a failed save. The words you just typed are still in memory, and closing Notes could lose them. Retry gives you another chance to save. You won’t see this warning during a normal save.
+  - Short-note bounce still needs Kit’s update.
+  - the canvas around it is older than main's
+- 2026-12-30T11:15Z owner: Again, like I said, I don't think a failed save should be possible with this architecture. Unless maybe the OS is out of memory, but then the app would freeze or something. In general, I think all app local DBs should reserve space to allow small writes, like we did for windows, that way we don't have to overdesign for the case where a write truly fails. Because now that means that we also need to support local state for this, in addition to the DB backed state.
+  - Like collapsing the sidebar would also fail in that case. So reserving at least 1MB extra per app db doesn't seem like a very expensive solution to ensure this pretty much never happens.
+  - But if you really think it CAN still happen, and it worth the extra complexity, then sure go ahead.
+  - Though I don't like this UI. It's too big. It shouldn't need to be taller that the toolbar since the controls are the same size.
+- 2026-12-30T11:15Z agent, state: I’ll check what the window database reserves and what Notes actually keeps in memory. I’ll take the shared reserve idea to Kit and try the warning at toolbar height.
+- 2026-12-30T11:16Z agent, state: I tried a save while a second connection held the database busy. Notes kept responding and showed the words I typed, but the database still had the old text. Retry saved the edit once I released the lock. A full disk isn’t required. I forced this case to check it, so that tells us it can happen, not how often.
+  - The window reserve works because window positions and sidebar widths stay out of backups and history. A snapshot of a note can make the next edit need fresh disk space. I asked Kit in T2781 to test your 1 MB idea while keeping notes backed up.
+  - I’d keep the small safeguard. Normal edits go straight to the database. Only a refused edit stays in memory for Retry. There’s no second copy of the library. I’m checking the shorter row now.
+- 2026-12-30T11:17Z agent, iteration 9: In Unsaved changes at minimum size, the warning is now 44 pt tall, the same as the toolbar. Retry is 28 pt tall. The row still matches the width of the editor and sits 8 pt below it.
+  - Does the shorter row work for you? A normal save shows no message.
+  - the canvas around it is older than main's
+- 2026-12-30T11:21Z owner: I still don't like it. But go for now, we've spent way too much time on this for something that shouldn't be needed, the architecture should ensure it doesn't make sure to relay that to Kit.
+  - And for this, get another agent to start work on standardized banners, this one is terrible.
+  - Ship the rest, I can't look at more basic UI that for some reason takes forever to get right.
+- 2026-12-30T11:21Z agent, state: I’ll end this design round and move the approved Notes work into integration. I’ll ask Kit to put a different agent on shared banners and make preventing failed saves the priority. The current warning is temporary.
 
 ## Done when
 
@@ -207,3 +227,39 @@ Start with durable notes in one local library. Preserve library identity so a se
   - I inspected the empty sidebar at both window sizes. The preview’s existing 720 × 400 canvas minimum is unchanged since iteration 6, so I kept its matching canvas and module.
 - 2026-12-30T10:55Z blocked: Waiting for feedback on the empty sidebar in iteration 7 and Kit T2778 for bounce in short notes and empty lists. The installed check still needs the shared editor.
 - 2026-12-30T10:57Z Kit is adding shouldBounce to DocumentEditor and extending the same option on List to its empty state. The shared editor change needs a new Mac module. Waiting for the checked revision in T2778.
+- 2026-12-30T10:59Z unblocked: The owner approved the empty state and asked to try the warning below the editor.
+- 2026-12-30T10:59Z The owner, December 30, 2026 UTC
+  - “Empty state is good. Short note still doesn't bounce scroll. Unsaved changes warning... I still think we don't know that, but if you really MUST let's try under the black content with the same width.”
+- 2026-12-30T11:00Z The warning currently takes space inside the note. I’ll keep the editor mounted and put the notice after its card, with the card’s own spacing at the window edges whether the list is open or hidden.
+- 2026-12-30T11:01Z The warning is now a sibling of the editor’s card. The shared check paused under memory pressure. I prepared temporary examples of conflicting saves and of both warnings with the sidebar hidden.
+- 2026-12-30T11:02Z Signed 63576a58f7 on kit/t2738-notes. The Notes and focused canvas type checks passed. The 12 views without warnings at 1× matched iteration 7 exactly.
+  - At 600 × 390 the editor viewport and warning are both 412 points wide with 8 points between them. At 860 × 550 they are 637 points wide. Retry fits on one line.
+  - Waiting for memory pressure to clear again to draw at 2× and check the temporary conflict examples.
+- 2026-12-30T11:03Z blocked: Waiting for review of the warning below the editor in iteration 8 and the new Mac module for short-note bounce in T2778.
+- 2026-12-30T11:03Z The 2× drawings passed. All 24 views without a notice matched iteration 7 byte for byte across both scales and themes.
+  - Twelve extra offscreen pictures covered a conflicting edit and both warnings with the list hidden. The 8-point gap held throughout. The narrow conflict message wraps to two lines beside Save a Copy.
+  - The save logic and actions are unchanged. I did not use live input. Short note bounce still needs T2778.
+- 2026-12-30T11:15Z unblocked: The owner asked how a database reserve would change the need for a save warning, and asked for a shorter warning.
+- 2026-12-30T11:15Z The owner, December 30, 2026 UTC
+  - “Again, like I said, I don't think a failed save should be possible with this architecture. Unless maybe the OS is out of memory, but then the app would freeze or something. In general, I think all app local DBs should reserve space to allow small writes, like we did for windows, that way we don't have to overdesign for the case where a write truly fails. Because now that means that we also need to support local state for this, in addition to the DB backed state.”
+  - “Like collapsing the sidebar would also fail in that case. So reserving at least 1MB extra per app db doesn't seem like a very expensive solution to ensure this pretty much never happens.”
+  - “But if you really think it CAN still happen, and it worth the extra complexity, then sure go ahead.”
+  - “Though I don't like this UI. It's too big. It shouldn't need to be taller that the toolbar since the controls are the same size.”
+- 2026-12-30T11:16Z Both toolbar controls and recovery buttons are already 28 points tall. The extra height comes from the warning’s padding and border, plus the wrapped conflict message. I’ll use the toolbar’s 8-point spacing and keep its action size.
+- 2026-12-30T11:16Z I ran the normal edit, locked edit and competing revision checks on the Notes branch. All three passed. A second connection held a write open. The list kept the stored title while the editor kept the new text. Retry saved it once. With a competing revision, Save a Copy kept both versions.
+  - Kit T2781 covers the proposed space for ordinary databases. The window reserve is outside history and backups (D554). There is no new storage policy.
+- 2026-12-30T11:17Z Signed 3a58d3cc2c on kit/t2738-notes. Both notices now measure 44 points, the same as the toolbar, down from 54 for Retry and 60 for a narrow conflict. Both recovery buttons stay 28 points high.
+  - The warning matches the editor’s 412 or 637 points of width, with an 8-point gap. The accessibility tree still marks it as a live status. Recovery logic is unchanged.
+  - Both type checks passed. I checked 48 offscreen pictures across both themes, including competing edits and a hidden list. All 24 pictures without notices match iteration 8. No live input.
+- 2026-12-30T11:17Z Signed 3a58d3cc2c on kit/t2738-notes. I checked the Retry and Save a Copy examples at 600 × 390 offscreen. Both messages fit on one line at toolbar height, 44 pt. The button is 28 pt tall. The warning measures 412 pt across, matching the editor.
+  - Both type checks and 48 offscreen examples passed. All 24 without notices were unchanged. Recovery, the live status and the 8 pt gap are unchanged. No live input. The short-note bounce still needs T2778.
+- 2026-12-30T11:17Z blocked: Waiting for review of the toolbar-height warning in iteration 9 and the native module for short-note bounce in T2778. T2781 covers room for small writes.
+- 2026-12-30T11:21Z unblocked: Owner ended the design round. Move the accepted Notes work forward. Follow up with Kit on reliable writes and standard banners separately.
+- 2026-12-30T11:21Z The owner, December 30, 2026 UTC
+  - “I still don't like it. But go for now, we've spent way too much time on this for something that shouldn't be needed, the architecture should ensure it doesn't make sure to relay that to Kit.”
+  - “And for this, get another agent to start work on standardized banners, this one is terrible.”
+  - “Ship the rest, I can't look at more basic UI that for some reason takes forever to get right.”
+- 2026-12-30T11:23Z Kit assigned a new designer for T2784 and has begun the T2781 reserve measurements. The main branch has no Notes package yet. The approved window uses DocumentEditor only in the preview. It needs the actual application and closing checks in T978 and Kit’s T791 editor on the shared branch. Preparing that integration separately.
+- 2026-12-30T11:24Z Kit confirmed that T791 is being prepared for desktop 82, with the same document interface plus T2778 bounce. T978 integration starts from 3a58d3cc2c on kit/t496-notes-integrate. Kit assigned T2784 to a different designer.
+- 2026-12-30T11:40Z The local Notes application and the approved examples now share the editor in b0143c6194. The 32 checks included recovery after a failed save, checkbox changes and refusing an old library without converting it. Native Close and Quit and the installed app still need checking.
+- 2026-12-30T11:40Z blocked: Waiting for Kit’s tested T791 editor revision to bring the application onto the desktop 82 branch with T978. The temporary warning remains until T2784.

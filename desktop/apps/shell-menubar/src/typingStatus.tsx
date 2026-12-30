@@ -76,6 +76,7 @@ export const TypingStatus: FC<TypingStatusProps> = props => {
       align="end"
       isInitiallyOpen={isMenuInitiallyOpen}
       testID="menu-bar-typing"
+      anchor="menu-bar-typing-shape"
       trigger={<StatusItem label={label} icon={lettersOf(typing)} isFaint={typing.plain !== undefined} testID="menu-bar-typing-item" />}
       onAction={(value) => value === "settings" ? settings.open() : choose(typing.methods[Number(value)])}
     />

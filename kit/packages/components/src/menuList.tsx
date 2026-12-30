@@ -432,7 +432,7 @@ export const MenuList: FC<MenuListProps> = props => {
     if (!isSystem) return;
     const place = overlay.at ? { at: overlay.at } : { anchor: control ?? overlay.anchor };
     const isOn = (e: MenuItem) => (role === "listbox" ? e.value === selected : !!e.isChecked);
-    const look = { minWidth: role === "menu" ? MIN_WIDTH : undefined, gap: overlay.gap, iconSize: m.icon, iconStroke: ICON_STROKE };
+    const look = { minWidth: role === "menu" ? Math.max(MIN_WIDTH, minWidth ?? 0) : undefined, gap: overlay.gap, iconSize: m.icon, iconStroke: ICON_STROKE };
     const menu = { ...place, ...look, entries: systemEntries(entries, isOn), selected };
     return native.openSystemMenu(menu, (v) => (v === undefined ? answer.current.onClose() : answer.current.onPick(v)), surface);
   }, []);

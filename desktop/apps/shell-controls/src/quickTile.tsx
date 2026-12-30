@@ -12,11 +12,12 @@
 //
 // On, the tile is filled with the accent and its ink is the accent's; off, it is on fill-2;
 // unavailable, it is off and faded, and takes no press; busy (connecting, turning on), it is off
-// with an accent edge and its state line says what is happening, with no motion. Every state
-// has the same 1.5 pt edge, clear but for busy, so that turning busy moves nothing (the owner,
-// 2026-12-22: "Adding the "in progress" ring above the control center items shifts their
-// content. That shouldn't be the case."). A press changes
-// only the fill (D62: nothing on hover).
+// with an accent ring around it and its state line says what is happening, with no motion. The ring
+// takes no room, so that turning busy moves nothing (the owner, 2026-12-22: "Adding the "in
+// progress" ring above the control center items shifts their content. That shouldn't be the
+// case."). A press changes only the fill (D62: nothing on hover), the toggle's or the chevron's,
+// each up to the tile's own edge (T2746); on the accent it is a shade of the accent that the ink
+// still reads on.
 //
 // A tile with no `onToggle` turns nothing on or off and opens nothing: it is its icon and its two
 // lines, plain text for assistive technology and no button.
@@ -51,6 +52,8 @@ interface QuickTileProps {
   readonly menuLabel?: Text;
   /** The setting's menu, opened by the chevron. */
   readonly menu?: MenuEntry[];
+  /** As Menu's `minWidth`. */
+  readonly menuMinWidth?: number;
   /** Previews only: the menu open. */
   readonly isMenuInitiallyOpen?: boolean;
   /** For a press on the toggle that leads to the menu: each new number above 0 opens it. */
@@ -92,27 +95,21 @@ const Tile = tiwi(Row)`
       on: `
         bg-accent
         text-accent-ink
-        border-[1.5px]
-        border-transparent
       `,
       off: `
         bg-fill-2
         text-primary
-        border-[1.5px]
-        border-transparent
       `,
       unavailable: `
         bg-fill-2
         text-primary
         opacity-disabled
-        border-[1.5px]
-        border-transparent
       `,
       busy: `
         bg-fill-2
         text-primary
-        border-[1.5px]
-        border-accent
+        ring-[1.5px]
+        ring-accent
       `,
     },
   }}
@@ -128,12 +125,12 @@ const Toggle = tiwi(Pressable)`
   items-center
   gap-1.5
   py-1
-  ps-2
+  ps-2.5
   pe-0.5
 
   ${{
     look: {
-      on: `active:bg-accent-active`,
+      on: `active:bg-black/12`,
       off: `active:bg-fill-3`,
     },
   }}
@@ -188,8 +185,8 @@ const Chevron = tiwi(Pressable)`
     look: {
       on: `
         border-black/15
-        active:bg-accent-active
-        open:bg-accent-active
+        active:bg-black/12
+        open:bg-black/12
       `,
       off: `
         border-line-1
@@ -217,7 +214,7 @@ const Fact = tiwi(Row)`
   items-center
   gap-1.5
   py-1
-  ps-2
+  ps-2.5
   pe-2
 `;
 
@@ -226,7 +223,7 @@ const Fact = tiwi(Row)`
 //
 
 export const QuickTile: FC<QuickTileProps> = props => {
-  const { label, status, icon, filledIcon, state, menuLabel, menu, isMenuInitiallyOpen, menuOpenRequest, toggleRef, isFixedWidth, testID, onToggle, onMenu, onMenuOpenChange } = props;
+  const { label, status, icon, filledIcon, state, menuLabel, menu, menuMinWidth, isMenuInitiallyOpen, menuOpenRequest, toggleRef, isFixedWidth, testID, onToggle, onMenu, onMenuOpenChange } = props;
   const isOn = state === "on";
   const isDisabled = state === "unavailable";
   // A toggle's pressed state is told by itself: a line that only says it is not part of the name.
@@ -263,6 +260,7 @@ export const QuickTile: FC<QuickTileProps> = props => {
           label={menuLabel}
           entries={menu}
           align="end"
+          minWidth={menuMinWidth}
           isInitiallyOpen={isMenuInitiallyOpen}
           openRequest={menuOpenRequest}
           testID={`${testID}-detail`}

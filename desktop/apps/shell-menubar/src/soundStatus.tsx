@@ -39,6 +39,7 @@ export const SoundStatus: FC<SoundStatusProps> = props => {
       align="end"
       isInitiallyOpen={isMenuInitiallyOpen}
       testID="menu-bar-sound"
+      anchor="menu-bar-sound-shape"
       trigger={<StatusItem label={label} icon={soundGlyph(level, !!output?.isMuted)} isFilled isFaint={false} testID="menu-bar-sound-item" />}
       onAction={soundPick(controller)}
       onOpenChange={setIsMenuOpen}

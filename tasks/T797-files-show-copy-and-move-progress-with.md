@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T10:57Z
+updated: 2026-12-30T11:43Z
 parent: T117
 preview: canvas kit/t797-rows: Apps/Files/Copy and move; Apps/Files/Copy and move — sidebar; Apps/Files/Copy and move — last browser closed; Apps/Files/Copy and move — folder
 priority: high
@@ -100,10 +100,16 @@ In iteration 7 the owner chose one window for all transfers (D550). Show the sam
 - 2026-12-30T10:56Z agent, state: I’ll check how Kit animates list changes and try the same motion for transfers and the window height.
 - 2026-12-30T10:56Z owner: Also, just checking: we use 13pt font size everywhere for this?
 - 2026-12-30T10:57Z agent: There are two sizes. The file or folder name in the window and sidebar, and the Stopped message, use 14 pt. The size, speed, percentage, group title and Show in Files button use 13 pt. I’ll leave them as they are for the motion example.
+- 2026-12-30T10:59Z owner: It should all be 13pt.
+- 2026-12-30T10:59Z agent, state: I’ll make all the transfer text 13 pt, including the names and status in the window and sidebar.
+- 2026-12-30T11:02Z agent, iteration 14: All transfer text is now 13 pt. Open “Copy and move — last browser closed” and watch for 16 seconds. The PDF joins after four seconds, then the window shrinks as transfers finish. Switch away and back to replay.
+  - Does the window feel in step with the rows? This is the preview. Kit is working on the same motion for desktop windows.
+- 2026-12-30T11:23Z owner: Ok yes that's good. Ship it. Great job.
+- 2026-12-30T11:24Z agent, state: I’ll take the approved window and sidebar into Files, check the transfer controls and animation, and coordinate the desktop resize with Kit.
 
 ## Done when
 
-- [ ] Show a copy and a move in one window. Collapse and restore the group, add a transfer while collapsed and keep the same row height on completion.
+- [x] Show a copy and a move in one window. Collapse and restore the group, add a transfer while collapsed and keep the same row height on completion.
   - Keep counts and measured speeds consistent. Disable Close while the group has no browser to return to.
 - [x] Show preparing, a stalled transfer, completion and a conflict. Avoid invented speed for a same-volume rename. Bring design choices to the owner in this task.
 - [ ] Connect the accepted design to real work and verify both architectures and the installed app. Track the transfer lifetime decision separately.
@@ -300,3 +306,32 @@ In iteration 7 the owner chose one window for all transfers (D550). Show the sam
   - “That's great! Can we use standard list enter/exit animations for when we add/remove transfers? With the window animating it's growth/shrink too.”
 - 2026-12-30T10:57Z I checked the preview’s text sizes against Kit. The name and Stopped use the 14-point default. Transfer details, speed, the percentage and window title use 13 points.
 - 2026-12-30T10:57Z Kit T2779 tracks changes of height for an open desktop window. Checking the drawn example separately with the same resize motion on its parent.
+- 2026-12-30T10:58Z The preview uses a small stack of keyed transfer rows. Kit provides standard entrance and exit effects there, and layout changes can follow the draggable frame’s resize motion. A native Window still changes size immediately.
+- 2026-12-30T10:59Z The owner, December 30, 2026 UTC
+  - “It should all be 13pt.”
+- 2026-12-30T10:59Z The drawn transfer window resized from three rows to two over intermediate frames, from 253 to 182 points, while the row faded out. Native window sizing remains separate.
+- 2026-12-30T11:00Z The 13-point setting gives the title and details matching 16-point line heights. The initial motion sample showed an archive changing places as the speed meter advanced, so the PDF now joins last, keeping the existing rows in order.
+- 2026-12-30T11:02Z On the timed offscreen example, the window grew from 182 to 254 points at 4 seconds, then shrank to 182 at 11 seconds and to 108 at 16. The incoming PDF and outgoing rows faded on intermediate frames. All transfer text is 13 points, with the title and speed 21 points above and below the bar.
+- 2026-12-30T11:02Z Signed local preview e757f39fdd on kit/t797-rows. The Files type check and all four light and dark entries passed at 1×. Both scales passed before the timing adjustment, with a final 2× redraw waiting for memory pressure to clear.
+- 2026-12-30T11:02Z blocked: Waiting for review of the animated 13-point transfer preview in iteration 14. Kit T2779 covers the installed window.
+- 2026-12-30T11:03Z Memory pressure cleared. All four entries at e757f39fdd also drew successfully in both themes at 2×. The measured spacing and button alignment matched 1×.
+- 2026-12-30T11:24Z unblocked: Owner approved iteration 14. Preparing the transfer window for integration.
+- 2026-12-30T11:24Z The owner, December 30, 2026 UTC
+  - “Ok yes that's good. Ship it. Great job.”
+- 2026-12-30T11:26Z Integration starts on kit/t797-ship from joint-81. Match the approved e757f39fdd window, sidebar and list motion using the real transfer queue. Keep the desktop resize work separate in T2779.
+- 2026-12-30T11:26Z started: Integrating iteration 14 with the existing Files queue and window controls on kit/t797-ship. The approved preview stays on kit/t797-rows.
+- 2026-12-30T11:27Z The session owns the real queue, but the browser does not yet start a transfer from a selection. This change covers admitted jobs and leaves the destination picker and portal service untouched.
+  - The active producer handles regular files only. Stop and warnings can use real outcomes. A stopped folder needs future engine support.
+- 2026-12-30T11:29Z Restored the T1481 Skip change in 7649a88163. The current store claims only the exact submitted request. Updated the reopening fixture accordingly.
+  - All 72 queue and shared-reader checks passed, including stale choices, Quit, ordinary Stop and a late successful copy.
+- 2026-12-30T11:33Z The Files session now shares one transfer window across browsers on the work branch. Close moves its rows to an open sidebar. Losing the last sidebar restores the window and requests its return from the dock.
+  - The Files type check passed. Testing controls, saved outcomes and the three-second pause against a simulated window host next.
+- 2026-12-30T11:36Z The integrated host check passed with Kit’s real reconciler and a controlled producer. One browser and one transfer window shared Stop and progress through collapse, another job and restoration.
+  - At 2,999 ms the confirmed move remained. At 3,000 ms only it disappeared. A stop, a changed destination and an unanswered conflict survived the next clear. Saved successes and the destination fixture stayed intact.
+  - The launch fixture expected an empty render after the last browser. It now checks for no browser frames, allowing the session reader to stay mounted. 105 checks passed with ten platform skips.
+- 2026-12-30T11:42Z checked: Show a copy and a move in one window. Collapse and restore the group, add a transfer while collapsed and keep the same row height on completion.
+- 2026-12-30T11:42Z Signed the session window and sidebar in 41307684de on kit/t797-ship. German and Korean drafts are separate in d95e17d91c. No push or CI.
+  - The host test now covers a completed copy clearing from the collapsed sidebar too. Files types, component structure and both catalogs passed. Transfer checks passed 146 with 37 skips, external disks 25. The chooser timed out under load and passed unchanged on a separate run.
+  - The browser still needs a local destination picker and Copy To and Move To commands. Linux checks on both architectures, installed restoration from Minimize and native size changes remain open. T2779 covers native motion.
+- 2026-12-30T11:43Z Reviewed 41307684de. The session keeps one transfer reader after the last browser closes. Confirmed successes have separate deadlines, so a new job does not extend another job’s three seconds. The German and Korean drafts are separate at d95e17d91c for integration after desktop 81.
+  - Next connect Copy To and Move To for regular files in Home using the existing local folder request and selection checks. Keep the system dialog listener off. Verify cancellation and replacement of the source or destination before admission.
