@@ -17,12 +17,13 @@ function standIn() {
     terminalGoLive: () => calls.push("live"),
     terminalSetSize: () => {},
     terminalAnswered: (_id, ticket, took) => calls.push(`answered ${ticket} ${took}`),
+    terminalAct: (_id, action) => calls.push(action),
     terminalClose: () => calls.push("close"),
   };
   return { host: () => host, calls, tell: news => tell({ reset: resets, ...news }) };
 }
 
-const listeners = over => () => ({ onInput: async () => "written", onResize: async () => "written", onInputRefused() {}, onTitleChange() {}, onBell() {}, onCopy() {}, ...over });
+const listeners = over => () => ({ onInput: async () => "written", onResize: async () => "written", onInputRefused() {}, onTitleChange() {}, onBell() {}, onCopy() {}, onOpenLink() {}, ...over });
 const isSettled = promise => Promise.race([promise.then(() => true), new Promise(resolve => setTimeout(() => resolve(false), 20))]);
 const bytes = new Uint8Array([1]);
 
@@ -107,4 +108,24 @@ test("nor what was said before the view went", () => {
   detach();
   native.tell({ is: "copy", text: "old" });
   assert.deepEqual(heard, []);
+});
+
+test("what a menu asks reaches the view, and nothing does once it is gone", () => {
+  const native = standIn();
+  const session = makeTerminalSession(native.host, "t");
+  const detach = session.attach(listeners());
+  session.handle.selectAll();
+  session.handle.copy();
+  detach();
+  session.handle.paste();
+  assert.deepEqual(native.calls, ["open", "selectAll", "copy", "close"]);
+});
+
+test("a link goes to the app's listener", () => {
+  const native = standIn();
+  const links = [];
+  const session = makeTerminalSession(native.host, "t");
+  session.attach(listeners({ onOpenLink: url => links.push(url) }));
+  native.tell({ is: "link", text: "https://example.org/" });
+  assert.deepEqual(links, ["https://example.org/"]);
 });

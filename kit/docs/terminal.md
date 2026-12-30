@@ -2,8 +2,8 @@
 
 A terminal inside an app: `TerminalView` and `useTerminal` of `@rouge-kit/components`. The app owns the
 session and the connection; the control draws it. The engine underneath is Ghostty's,
-`libghostty-vt` (D483). It is not in yet: what runs today is a scripted stand-in, which is no terminal
-emulator.
+`libghostty-vt` (D483). A build with the Cargo feature `terminal-engine` has it; one without runs on a
+scripted stand-in, which is no terminal emulator ("Building", below).
 
 ## Using it
 
@@ -17,7 +17,7 @@ const terminal = useTerminal()
   onInput={bytes => stream.write(bytes)}
   // The control names them. The apps' own stream (`environment sessions`) takes rows first:
   onResize={({ columns, rows }) => session.resize(rows, columns)}
-  onInputRefused={...} onTitleChange={...} onBell={...}
+  onInputRefused={...} onTitleChange={...} onBell={...} onOpenLink={...}
 />
 ```
 
@@ -68,6 +68,8 @@ A row that only moved (output scrolling the screen) is not built again.
 | --- | --- |
 | What an engine is (`Engine`) | `crates/core/src/terminal/engine.rs` |
 | The stand-in and its script | `crates/core/src/terminal/stand_in.rs` |
+| The engine: libghostty-vt behind the trait | `crates/terminal-engine` (nothing else names it) |
+| What a key does | `crates/core/src/terminal/keys.rs` |
 | Queues, replay, calls | `crates/core/src/terminal/control.rs` |
 | Which rows are built again | `crates/core/src/terminal/screen.rs` |
 | Colors, light and dark | `crates/core/src/terminal/palette.rs` |
@@ -78,12 +80,65 @@ A row that only moved (output scrolling the screen) is not built again.
 Checks: `crates/core/tests/terminal.rs` and `packages/components/test/terminal-session.test.mjs`. The
 canvas entry is "Terminal".
 
+## Keys
+
+What the person's shortcuts are with (Command or Control, D257, D277) makes the difference. The program
+hears every key that this table does not take, encoded as its modes ask.
+
+| Key | Command chosen | Control chosen |
+| --- | --- | --- |
+| Control-C with a selection | copies, and lets the selection go | the same |
+| Control-C without | the program's | the program's |
+| Control-V, Shift-Insert | pastes | pastes |
+| Control-Shift-C, Control-Shift-V | copy, paste | copy, paste |
+| Command-C with a selection, Command-V | copy, paste | the window's |
+| Control-Shift-W, Q, T, N | the program's | the window's (our apps' own commands) |
+| Other chords with Command | the window's | the window's |
+| Shift-PageUp, PageDown, Home, End | scroll the view | scroll the view |
+
+The first two rows are the owner's (T1796). That Control-C lets the selection go, that Command-C and V do
+nothing with Control chosen, what the window keeps and that a program gets no real Control-V are the leans
+of the control's proposal, not yet the owner's word. Each is a line of `keys::action`.
+
+Typing goes back to the newest line and lets the selection go.
+
+## Pointer
+
+A drag selects cells; two presses a word, three a line; Shift and a press moves the selection's end. A drag
+past an edge scrolls a row for each movement, not by itself while the pointer rests. A program that asked
+for the mouse gets it, and Shift keeps it for selecting. The wheel is the program's if it asked for the
+mouse, types arrows on the alternate screen, and otherwise scrolls. A press with `cmd` on a link that the
+program marked (OSC 8) calls `onOpenLink`; an address in plain text is not found, and no hover shows it.
+
+## A program's output is hostile
+
+The library is built with its safety checks (ReleaseSafe): a fault in it ends the app and does not run on.
+Nothing of the library calls Rust; `csrc/vt.c` copies what it says into bounded buffers: answers 64 KiB a
+feed, a copy 1 MiB, a title 1 KiB, a cell 16 code points, history 10,000 lines and 128 MiB. A program sets
+the clipboard and never reads it (D435). `crates/terminal-engine/tests/hostile.rs` feeds it broken and
+oversized sequences.
+
+## Building
+
+The library is not in the repository. `tests/ci/terminal-engine.sh` builds it (Linux; the official Zig
+release and the release archives, each pinned by its sum) and prints `KIT_VT_PREFIX`:
+
+```sh
+eval "$(bash tests/ci/terminal-engine.sh)"
+cargo test -p kit-terminal-engine --features linked
+cargo test -p kit-backend-rune --features terminal-engine terminal::
+KIT_ADDON_FEATURES=terminal-engine crates/node-host/build-addon.sh
+```
+
+On a Mac nothing is needed: the control builds without the feature, with the stand-in. The image's element
+and the kit workflow do not name the feature yet.
+
+The canvas entry "Terminal" is written in the stand-in's script, so it shows that script as text where the
+engine is in.
+
 ## Not built yet
 
-- Keys, typed text, typing methods, paste, mouse and focus reports: the control's side of input is there
-  (`Terminal::input`), nothing in the view calls it.
-- Selection, copy, scrolling back, the key table.
-- Of the sketch (docs/proposals/terminal-control.md on `kit/t2721-engines`): `focus`, `copy`, `paste`,
-  `selectAll`, `clearHistory`, `scrollbackLines`, `isReadOnly`, `onSelectionChange`, `onOpenLink`.
+- `scrollbackLines`, `isReadOnly`, `onSelectionChange` of the proposal; an app's own "Select All" key.
+- The colors a program asks about (OSC 10, 11) are not answered.
 - The screen reader's lines come from the renderer's grid (a line a row, a wrapped line read as one, the
   cursor as the caret); no check of ours reads them yet.

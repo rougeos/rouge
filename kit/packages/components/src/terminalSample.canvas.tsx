@@ -73,6 +73,7 @@ export const TerminalSample: FC = () => {
         onInputRefused={() => {}}
         onTitleChange={() => {}}
         onBell={() => {}}
+        onOpenLink={() => {}}
       />
     </Screen>
   );
