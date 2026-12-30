@@ -99,6 +99,10 @@ export const PagesSample: FC = () => {
     view.current?.moveTo({ y: top.current });
   };
   const zoom = (by: number) => view.current?.zoomTo(view.current.target().scale * by);
+  // Named for the translator, as a message asks.
+  const count = SHAPES.length;
+  const percent = Math.round((shown?.scale ?? 1) * 100);
+  const offset = Math.round(shown?.visible.y ?? 0);
 
   return (
     <Layout keys={["PageUp", "PageDown"]} onKeyDown={e => turnTo(e.key === "PageUp" ? layout.pageAt(top.current - 1) : layout.pageAt(top.current + 1) + 1)}>
@@ -106,7 +110,7 @@ export const PagesSample: FC = () => {
         <Button testID="pages-sidebar" onPress={() => setIsSidebarShown(was => !was)}>{t`Thumbnails`}</Button>
         <Button testID="pages-out" onPress={() => zoom(0.8)}>{t`Zoom Out`}</Button>
         <Button testID="pages-in" onPress={() => zoom(1.25)}>{t`Zoom In`}</Button>
-        <Text testID="pages-told">{t`Page ${page} of ${SHAPES.length}, ${Math.round((shown?.scale ?? 1) * 100)}%, ${Math.round(shown?.visible.y ?? 0)}`}</Text>
+        <Text testID="pages-told">{t`Page ${page} of ${count}, ${percent}%, ${offset}`}</Text>
       </Bar>
       <Body>
         {isSidebarShown ? <PageThumbnails count={SHAPES.length} shapes={shapes} thumbnails={pictures} page={page} label={t`Thumbnails`} isFocusable className="bg-surface-1" testID="pages" onChoose={turnTo} /> : undefined}
@@ -126,7 +130,10 @@ export const PagesSample: FC = () => {
             onMoved={visible => setPage(layout.inView(visible.y, visible.height).page)}
           >
             <All>
-              {SHAPES.map((_, i) => <Sheet key={i} source={pictures.get(i + 1)!} label={t.string`Page ${i + 1}`} style={{ h: layout.heights[i]!, mb: GAP }} testID={`pages-page-${i + 1}`} />)}
+              {SHAPES.map((_, i) => {
+                const number = i + 1;
+                return <Sheet key={number} source={pictures.get(number)!} label={t.string`Page ${number}`} style={{ h: layout.heights[i]!, mb: GAP }} testID={`pages-page-${number}`} />;
+              })}
             </All>
           </ZoomView>
         </Stage>
