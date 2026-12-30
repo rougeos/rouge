@@ -11,7 +11,7 @@ import { quitApps, sayOfQuestion, watchApps, watchQuestionFeed, watchQuit, watch
 import { apps, useSystemValue, type AppIconFile } from "@rouge-kit/system";
 import { environments } from "@rouge-kit/system/environments";
 import { linkFlow, type LinkFailure, type LinkFlow } from "./linkFlow.ts";
-import { plain } from "./plainText.ts";
+import { asker, plain } from "./plainText.ts";
 import { diskQuestionStands, watchDiskQuestion } from "./useDiskQuestion.ts";
 import { questionStands, watchQuestion } from "./useQuestion.ts";
 
@@ -101,12 +101,12 @@ export const useLinkQuestion = controller(function useLinkQuestion(): LinkQuesti
   const installed = useSystemValue(apps.names);
 
   const named = ({ id, name }: { readonly id: string; readonly name: string }): LinkEnvironment => ({ id, name: plain(name) });
-  // An app that the system does not list has its id for a name.
-  const appName = view && (installed.kind === "value" ? installed.value.names.get(view.app) ?? view.app : installed.kind === "noService" ? view.app : undefined);
+  // An app that the system does not list, or with a name of which nothing is seen, is named by its id.
+  const appName = view && installed.kind !== "unknown" ? asker(installed.kind === "value" ? installed.value.names.get(view.app) : undefined, view.app).name : undefined;
   const question = view && appName !== undefined
     ? {
         number: view.number,
-        appName: plain(appName),
+        appName,
         icon: installed.kind === "value" ? installed.value.icons.get(view.app) : undefined,
         stage: view.stage,
         environments: view.environments.map(named),

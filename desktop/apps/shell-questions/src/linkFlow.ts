@@ -7,6 +7,8 @@
 //
 // - What the service lists as asking is the one way in. One dialog at a time, one for an app. A request
 //   that the service takes back takes its dialog with it, and a renamed environment is named anew.
+// - A press belongs to what was on the card when it was made. One that the compositor has not judged
+//   yet when the card changes is dropped: it never takes an environment the person did not see.
 // - It waits while another question of the system's stands: the compositor knows one at a time.
 // - "Link" and "Don't Link" answer. Escape and the close button are neither: the service is told that
 //   it was closed. A "Don't Link" or a close that could not be said closes all the same.
@@ -178,6 +180,14 @@ export function linkFlow(around: LinkSurroundings): LinkFlow {
     restartWait();
   };
 
+  /** Drops a press that the service was not told of: what it was made for is no longer on the card. */
+  const dropPress = () => {
+    if (sending && !sending.isSent) {
+      sending.stop?.();
+      sending = undefined;
+    }
+  };
+
   /** Done with this one. */
   const end = () => {
     if (requests.apps.includes(item!.app)) {
@@ -205,6 +215,7 @@ export function linkFlow(around: LinkSurroundings): LinkFlow {
       } else if (JSON.stringify(told.environments) !== JSON.stringify(item.environments)) {
         const chosen = told.environments.find(({ id }) => id === item!.chosen.id) ?? told.environments[0]!;
         item = { ...item, environments: told.environments, chosen };
+        dropPress();
         restartWait();
       }
     }
@@ -215,6 +226,7 @@ export function linkFlow(around: LinkSurroundings): LinkFlow {
         clear();
       } else if (chosen.name !== item.chosen.name) {
         item = { ...item, chosen };
+        dropPress();
         restartWait();
       }
     }

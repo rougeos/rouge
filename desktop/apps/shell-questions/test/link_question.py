@@ -37,6 +37,8 @@ WIDTH, HEIGHT = 1200, 800
 ESC = 1
 NAME = "com.rougeos.Environments"
 EDITOR, IDE = "org.example.Editor", "org.example.Ide"
+# Its name is two characters of which nothing is seen.
+UNSEEN = "org.example.Unseen"
 WORK, HOME = {"id": "0123456789ab", "name": "work"}, {"id": "ba9876543210", "name": "home-server"}
 SENTENCE = "{app} can read and change everything in {environment}, including what you type in its terminals."
 
@@ -141,6 +143,7 @@ class Links:
             command, self.told = desktop.marks(EDITOR)
             desktop.install(EDITOR, "Editor", command)
             desktop.install(IDE, "Workbench")
+            desktop.install(UNSEEN, "\u200b\u2060")
             self.service = None
             self.folder = desktop.at("rouge-environments")
 
@@ -349,6 +352,15 @@ def the_dialog():
         q.press("link-confirm")
         said = q.says("It could not be linked.")
         check("link.an-unknown-word-reads-as-not-linked", came and said and "Run the command again." not in q.card() and len(service.calls) == 1, {"card": q.card()})
+        q.press("link-close")
+        q.goes()
+
+        # An app with a name of which nothing is seen is asked about by its id.
+        service.calls.clear()
+        service.anew(UNSEEN)
+        came = q.settled()
+        named = q.says(SENTENCE.format(app=UNSEEN, environment="work"))
+        check("link.a-name-that-is-not-seen-gives-the-id", came and named, {"card": q.card()})
         q.press("link-close")
         q.goes()
 
