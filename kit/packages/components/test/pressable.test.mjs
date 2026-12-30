@@ -386,3 +386,11 @@ test("a Pressable that is a toggle reports pressed when on and not when off", ()
   assert.equal(byTestID(r, "plain")[0].props["aria-pressed"], undefined);
   act(() => r.unmount());
 });
+
+test("a menu's least width is its first list's, not a submenu's", () => {
+  const entries = [{ value: "more", label: "More", submenu: [{ value: "one", label: "One" }] }];
+  const r = render(h(m.Preview, undefined, h(m.Menu, { label: "Wi-Fi", entries, minWidth: 260, defaultSubmenu: "more", testID: "wifi", trigger: h(m.Button, undefined, "Wi-Fi"), onAction: () => {} })));
+  assert.deepEqual(byTestID(r, "wifi-menu")[0].props.style, { min_w: 260 });
+  assert.equal(byTestID(r, "wifi-menu-more-menu")[0].props.style, undefined);
+  act(() => r.unmount());
+});

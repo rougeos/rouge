@@ -8,6 +8,7 @@ import { t } from "@rouge-kit/intl";
 import { bluetoothEntries, bluetoothPick } from "@rouge-kit/shell-controls/bluetoothMenu";
 import { useBluetooth } from "@rouge-kit/shell-controls/useBluetooth";
 import { useSettingsRow } from "@rouge-kit/shell-controls/useSettingsRow";
+import { DEVICE_MENU_WIDTH } from "@rouge-kit/shell-controls/menuNote";
 import { StatusItem } from "./statusItem.tsx";
 
 //
@@ -41,6 +42,7 @@ export const BluetoothStatus: FC<BluetoothStatusProps> = props => {
       label={label}
       entries={bluetoothEntries(controller, settings)}
       align="end"
+      minWidth={DEVICE_MENU_WIDTH}
       isInitiallyOpen={isMenuInitiallyOpen}
       defaultSubmenu={initialSubmenu}
       testID="menu-bar-bluetooth"
