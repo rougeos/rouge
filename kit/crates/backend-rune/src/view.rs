@@ -26,13 +26,6 @@ pub use crate::keys::on_key;
 use crate::keys::key_name;
 use crate::multiline::{multiline_box, multiline_split};
 
-/// A long menu's ends: the rows under the arrow are blurred, this much (the Gaussian's standard
-/// deviation, in points) at the menu's end, falling to nothing where the strip meets the list.
-const MENU_END_BLUR: f32 = 8.0;
-/// How much of those rows shows, from the end of the menu (nothing, so there is no edge) to the
-/// list (all of it): (depth into the strip, alpha). It keeps the arrow readable over them.
-const MENU_END_ALPHA: &[(f32, f32)] = &[(0.25, 0.3), (0.55, 0.55), (0.8, 0.85)];
-
 fn role(r: Role) -> &'static str {
     // Rune's role names are ARIA's, as ours are; `image` is `image` there too.
     r.name()
@@ -209,16 +202,11 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             };
             let mut s = reports_scroll(s.min_h(0.0), id, p);
             if let Some(strip) = p.end_strips {
-                // A menu's list: nothing bounces or goes on to what is under it, and at an end with
-                // more the rows in the strip's room are blurred, by the offset of the frame drawn:
-                // not at all at the end, fully once the list is a row from it.
-                let ends = rune::ScrollFade::strength(strip).full_at(strip);
-                let ends = if h.are_menu_ends_solid.get() {
-                    // The strip's room is clear, cut hard.
-                    ends.stops(&[(0.999, 0.0)])
-                } else {
-                    ends.stops(MENU_END_ALPHA).blur(MENU_END_BLUR)
-                };
+                // A menu's list: nothing bounces or goes on to what is under it. At an end with more the
+                // rows in the strip's room are masked out, so that the menu's own material is what
+                // is under the arrow: they go by the offset of the frame drawn, not at all at the
+                // end, fully once the list is a row from it.
+                let ends = rune::ScrollFade::strength(strip).full_at(strip).stops(&[(0.999, 0.0)]);
                 s = s.overscroll_behavior(rune::OverscrollBehavior::None).scroll_fade(ends).scroll_margin(strip);
                 // At rest both ends stand on a whole row.
                 let snap = rune::ScrollSnapType::Mandatory(rune::ScrollSnapAxis::Y);

@@ -13,7 +13,7 @@
 // and back to the trigger when it closes.
 //
 // A menu longer than the room it has scrolls (docs/overlays.md, "A menu longer than its room"). An
-// end with more shows a mark in a strip a row high, over rows blurred under it, and the menu
+// end with more shows a mark in a strip a row high, in place of the rows there, and the menu
 // scrolls on while the pointer rests there; a press or a release on a strip chooses nothing. The wheel scrolls it, and
 // every key that moves the highlight brings its row into view, clear of the strips. The core owns
 // the position; what is here only asks it (`endStrips`).
@@ -113,9 +113,9 @@ function systemEntries(entries: MenuEntry[], isOn: (e: MenuItem) => boolean): Sy
 }
 
 /** For the comparison in the canvas only (T1543), to come out with the owner's choice: what the
- *  rows do under an arrow, the backend's blur, the library's scroll fade in its place, or nothing
- *  at all, with an opaque ground that comes in with the arrow. */
-export const MenuEndContext = createContext<"blur" | "fade" | "opaque">("blur");
+ *  rows do under an arrow: they are masked out whole as it fades in, or the library's scroll fade
+ *  takes them, with a soft edge. */
+export const MenuEndContext = createContext<"mask" | "fade">("mask");
 
 //
 // Props.
@@ -217,15 +217,10 @@ const FadedRows = tiwi(Rows)`
   scroll-fade-reveal-6
 `;
 
-// The comparison's third side: the rows are as they are, under an opaque strip.
-const PlainRows = tiwi(Rows)`
-  scroll-fade-none
-`;
-
 /** How much of the row under the arrow the comparison's fade hides whole, in points. */
 const HIDDEN = 16;
 
-// An end with more: the mark in the strip's room, over the rows that go on under it, blurred by
+// An end with more: the mark in the strip's room, over the rows that go on under it, masked out by
 // the backend (`endStrips`). Both come in with the offset alone, over a row's height, and the
 // pointer goes through the mark, to the menu that decides (`stripAt`).
 const Strip = tiwi.view`
@@ -242,15 +237,6 @@ const Strip = tiwi.view`
     end: {
       top: "-top-1",
       bottom: "-bottom-1",
-    },
-    ground: {
-      opaque: "bg-[light-dark(#ffffff,#1e1e1e)]",
-      none: "",
-    },
-    corner: {
-      top: "rounded-t-xl corner-continuous",
-      bottom: "rounded-b-xl corner-continuous",
-      none: "",
     },
   }}
 `;
@@ -350,8 +336,8 @@ export const MenuList: FC<MenuListProps> = props => {
   } = props;
   const m = useMetrics(size);
   const end = useContext(MenuEndContext);
-  const isFaded = end === "fade", isOpaque = end === "opaque";
-  const List = isFaded ? FadedRows : isOpaque ? PlainRows : Rows;
+  const isFaded = end === "fade";
+  const List = isFaded ? FadedRows : Rows;
   // (The comparison's alone: the library's fade has no part that comes in with the scroll and hides whole.)
   const [ends, setEnds] = useState<readonly [number, number]>([0, 1]);
   const followEnds = () => {
@@ -714,10 +700,10 @@ export const MenuList: FC<MenuListProps> = props => {
           })}
         </IconContext.Provider>
       </List>
-      <Strip $end="top" $ground={isOpaque ? "opaque" : "none"} $corner={isOpaque ? "top" : "none"} inert role="none" style={{ h: m.height + EDGE }} bind={[{ p: "opacity", src: `${lk}-rows.above`, i: [0, m.height], o: [0, 1] }]} testID={`${lk}-more-above`}>
+      <Strip $end="top" inert role="none" style={{ h: m.height + EDGE }} bind={[{ p: "opacity", src: `${lk}-rows.above`, i: [0, m.height], o: [0, 1] }]} testID={`${lk}-more-above`}>
         <Icon icon={chevronUp} size={m.icon} stroke={ICON_STROKE} />
       </Strip>
-      <Strip $end="bottom" $ground={isOpaque ? "opaque" : "none"} $corner={isOpaque ? "bottom" : "none"} inert role="none" style={{ h: m.height + EDGE }} bind={[{ p: "opacity", src: `${lk}-rows.below`, i: [0, m.height], o: [0, 1] }]} testID={`${lk}-more-below`}>
+      <Strip $end="bottom" inert role="none" style={{ h: m.height + EDGE }} bind={[{ p: "opacity", src: `${lk}-rows.below`, i: [0, m.height], o: [0, 1] }]} testID={`${lk}-more-below`}>
         <Icon icon={chevronDown} size={m.icon} stroke={ICON_STROKE} />
       </Strip>
       </Frame>

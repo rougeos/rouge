@@ -597,33 +597,27 @@ export const MenuLong = entry("Menu: long", () => (
   </Stage>
 ), { group: "Components/Menu", size: [1060, 1096], keywords: ["dropdown", "scroll"] });
 
-// Three ways for a long menu's ends, side by side (T1543; a comparison, not to be landed). Names long enough to
+// Two ways for a long menu's ends, side by side (T1543; a comparison, not to be landed). Names long enough to
 // pass under the arrow.
 const LONG_NAMES = ["Avenir Next Condensed", "American Typewriter", "Baskerville Old Face", "Big Caslon Display", "Bodoni Seventy-Two", "Century Schoolbook", "Franklin Gothic Medium", "Garamond Premier Pro", "Helvetica Neue Condensed", "Hoefler Text Ornaments", "Iowan Old Style Titling", "Letter Gothic Standard", "Lucida Sans Typewriter", "News Gothic Extended", "Palatino Linotype", "Rockwell Nova Condensed", "Source Serif Display", "Times New Roman", "Trebuchet Humanist", "Zapf Humanist Narrow"]
   .flatMap((name) => ["Regular", "Italic", "Semibold", "Bold Italic"].map((cut) => ({ value: `${name} ${cut}`, label: `${name} ${cut}` })));
 
-export const MenuLongEnds = entry("Menu: long, three ways", () => (
+export const MenuLongEnds = entry("Menu: long, two ways", () => (
   <Stage>
     <Top6>
       <LongRoom>
-        <Menu label="Progressive blur" entries={LONG_NAMES} onAction={() => {}} isInitiallyOpen testID="ends-blur"
-          trigger={<Button>Progressive blur</Button>} />
+        <Menu label="Mask" entries={LONG_NAMES} onAction={() => {}} isInitiallyOpen testID="ends-mask"
+          trigger={<Button>Mask</Button>} />
       </LongRoom>
       <MenuEndContext.Provider value="fade">
         <LongRoom>
-          <Menu label="Scroll fade" entries={LONG_NAMES} onAction={() => {}} isInitiallyOpen testID="ends-fade"
-            trigger={<Button>Scroll fade</Button>} />
-        </LongRoom>
-      </MenuEndContext.Provider>
-      <MenuEndContext.Provider value="opaque">
-        <LongRoom>
-          <Menu label="Opaque" entries={LONG_NAMES} onAction={() => {}} isInitiallyOpen testID="ends-opaque"
-            trigger={<Button>Opaque</Button>} />
+          <Menu label="Mask with a soft edge" entries={LONG_NAMES} onAction={() => {}} isInitiallyOpen testID="ends-fade"
+            trigger={<Button>Mask with a soft edge</Button>} />
         </LongRoom>
       </MenuEndContext.Provider>
     </Top6>
   </Stage>
-), { group: "Components/Menu", size: [1480, 1096], keywords: ["dropdown", "scroll"] });
+), { group: "Components/Menu", size: [1060, 1096], keywords: ["dropdown", "scroll"] });
 
 export const SelectLong = entry("Select: long", () => (
   <Stage>
