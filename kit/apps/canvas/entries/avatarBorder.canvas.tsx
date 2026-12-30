@@ -1,5 +1,5 @@
-// The avatar's border (T2594), for the owner to choose: today's `Avatar` beside three other borders, at
-// the sizes it is drawn in and in a piece of setup and of the sign-in screen. The three are drawn by a copy
+// The avatar's border (T2594), for the owner to choose: today's `Avatar` beside two other borders, at
+// the sizes it is drawn in and in a piece of setup and of the sign-in screen. The two are drawn by a copy
 // here; the shipped control is unchanged until one is chosen. No control draws a photo yet: a photo is
 // drawn here in the same circle and border. The portraits are not in the repository; dev/avatar-photos
 // fetches them (and names their source and license).
@@ -16,7 +16,7 @@ import { tiwi } from "@rouge-kit/style";
 // Types.
 //
 
-type Way = "today" | "grows" | "brighter" | "both" | "line";
+type Way = "today" | "line" | "quietLine";
 
 type Portrait = "pale-background" | "light-gray" | "dark" | "charcoal" | "busy" | "colorful";
 
@@ -38,10 +38,8 @@ const SIGN_IN = SIZES[4]!;
 
 const WAYS: readonly { readonly way: Way; readonly title: string; readonly detail: string }[] = [
   { way: "today", title: "Today", detail: "Half a point of white at every size" },
-  { way: "grows", title: "A: grows with the picture", detail: "Half a point to 32, 1 at 56 and 72, 1.5 at 96, 2 at 128" },
-  { way: "brighter", title: "B: brighter, not wider", detail: "Half a point; from 56 up twice as white" },
-  { way: "both", title: "C: wider and a little brighter", detail: "A's widths; from 56 up half as white again" },
-  { way: "line", title: "D: dark line in light", detail: "C in dark; in light, C's widths in a faint black (on sign-in, C)" },
+  { way: "line", title: "D: dark line in light", detail: "Half a point to 32, 1 at 56 and 72, 1.5 at 96, 2 at 128. Faint black in light; in dark and on sign-in, white, half as bright again from 56 up" },
+  { way: "quietLine", title: "E: D, as bright as A", detail: "D's widths and its black line in light; in dark and on sign-in, today's white" },
 ];
 
 const PORTRAITS: readonly { readonly value: Portrait; readonly label: string }[] = [
@@ -68,20 +66,16 @@ const MISSING = "The photos are missing: run kit/apps/canvas/dev/avatar-photos, 
 /** The sizes a photo is compared at, largest first. */
 const PHOTO_SIZES = [SIZES[4]!, SIZES[2]!, SIZES[1]!, SIZES[0]!];
 
-/** The border of a way at a diameter: its width and its color. `line` is C with a faint black line in
- *  place of the white one in light. */
-const borderOf = (way: Way, d: number) => {
-  const isWide = way === "grows" || way === "both" || way === "line";
+/** The border of a way at a diameter: its width and its color. On a wallpaper (sign-in) a line is
+ *  white in light too. */
+const borderOf = (way: Way, d: number, isOnWallpaper: boolean) => {
   const isLarge = d >= 56;
+  const isBright = way === "line" && isLarge;
   return {
-    width: isWide ? (d >= 128 ? "two" : d >= 96 ? "oneHalf" : isLarge ? "one" : "hair") : "hair",
-    white: way === "line" ? (isLarge ? "lineMedium" : "lineSoft")
-      : !isLarge || way === "today" || way === "grows" ? "soft" : way === "both" ? "medium" : "strong",
+    width: way !== "today" && isLarge ? (d >= 128 ? "two" : d >= 96 ? "oneHalf" : "one") : "hair",
+    white: way === "today" || isOnWallpaper ? (isBright ? "medium" : "soft") : isBright ? "lineMedium" : "lineSoft",
   } as const;
 };
-
-/** Sign-in always lies on a wallpaper, where D is as C. */
-const onWallpaper = (way: Way): Way => (way === "line" ? "both" : way);
 
 //
 // Props.
@@ -93,6 +87,8 @@ interface DiscProps {
 }
 
 interface PictureProps extends DiscProps {
+  /** On sign-in's wallpaper. */
+  readonly isOnWallpaper?: boolean;
   /** A photo in place of the initials. */
   readonly portrait?: Portrait;
 }
@@ -123,7 +119,6 @@ const Disc = tiwi.view`
     white: {
       soft: `border-white/30`,
       medium: `border-white/45`,
-      strong: `border-white/60`,
       lineSoft: `
         border-black/10
         dark:border-white/30
@@ -156,7 +151,6 @@ const Photo = tiwi(Image)`
     white: {
       soft: `border-white/30`,
       medium: `border-white/45`,
-      strong: `border-white/60`,
       lineSoft: `
         border-black/10
         dark:border-white/30
@@ -261,18 +255,18 @@ const Name = tiwi.text`
 `;
 
 const Compared = tiwi(Column)`
-  px-2
-  py-4
+  p-4
   gap-2
 `;
 
 const Table = tiwi(Row)`
-  gap-2
+  gap-3
 `;
 
 const Ground = tiwi(Column)`
   items-center
   gap-4
+  px-3
   py-3
   rounded-xl
   bg-surface-1
@@ -281,12 +275,7 @@ const Ground = tiwi(Column)`
 const Sizes = tiwi(Row)`
   h-[96px]
   items-center
-  gap-[6px]
-`;
-
-const Smallest = tiwi(Column)`
-  items-center
-  gap-[6px]
+  gap-3
 `;
 
 const Caption = tiwi.text`
@@ -301,7 +290,6 @@ const Note = tiwi.text`
 `;
 
 const Columns = tiwi(Row)`
-  flex-wrap
   gap-3
 `;
 
@@ -323,8 +311,8 @@ const Wide = tiwi.view`
 //
 
 const Picture: FC<PictureProps> = props => {
-  const { way, size, portrait } = props;
-  const border = borderOf(way, size.d);
+  const { way, size, portrait, isOnWallpaper = false } = props;
+  const border = borderOf(way, size.d, isOnWallpaper);
 
   if (portrait) {
     return (
@@ -364,7 +352,7 @@ const Ways: FC = () => (
         <Scene>
           <GoldBackground w={220} h={176} color={COLOR} speed={1} density="medium" isFrozen />
           <Over role="none" style={{ abs: [0, 0, 0, 0] }}>
-            <Picture way={onWallpaper(way)} size={SIGN_IN} />
+            <Picture way={way} size={SIGN_IN} isOnWallpaper />
             <Name>{NAME}</Name>
           </Over>
         </Scene>
@@ -376,23 +364,17 @@ const Ways: FC = () => (
 const OnPhotos: FC = () => (
   <Compared>
     {PHOTOS === "" ? <Caption testID="photos-missing">{MISSING}</Caption> : null}
-    <Note>Each circle at 96, 56, 32 and 24. Below 56, today to C are the same. Top row: initials.</Note>
+    <Note>Each circle at 96, 56, 32 and 24. Below 56, D and E are the same; in light they are the same at every size. Top row: initials.</Note>
     <Table>
       {WAYS.map(({ way, title }) => (
         <Ground key={way} testID={`photos-${way}`}>
           <Caption>{title}</Caption>
           <Sizes>
-            {PHOTO_SIZES.slice(0, 2).map(size => <Picture key={size.d} way={way} size={size} />)}
-            <Smallest>
-              {PHOTO_SIZES.slice(2).map(size => <Picture key={size.d} way={way} size={size} />)}
-            </Smallest>
+            {PHOTO_SIZES.map(size => <Picture key={size.d} way={way} size={size} />)}
           </Sizes>
           {PHOTOS === "" ? null : PORTRAITS.map(({ value }) => (
             <Sizes key={value}>
-              {PHOTO_SIZES.slice(0, 2).map(size => <Picture key={size.d} way={way} size={size} portrait={value} />)}
-              <Smallest>
-                {PHOTO_SIZES.slice(2).map(size => <Picture key={size.d} way={way} size={size} portrait={value} />)}
-              </Smallest>
+              {PHOTO_SIZES.map(size => <Picture key={size.d} way={way} size={size} portrait={value} />)}
             </Sizes>
           ))}
         </Ground>
@@ -417,7 +399,7 @@ const Scenes: FC<ScenesProps> = props => {
       <Wide>
         <GoldBackground w={300} h={200} color={COLOR} speed={1} density="medium" isFrozen />
         <Over role="none" style={{ abs: [0, 0, 0, 0] }}>
-          <Picture way={onWallpaper(way)} size={SIGN_IN} portrait={shown} />
+          <Picture way={way} size={SIGN_IN} portrait={shown} isOnWallpaper />
           <Name>{NAME}</Name>
         </Over>
       </Wide>
@@ -448,8 +430,8 @@ const InPlace: FC = () => {
 // Entries.
 //
 
-export const Photos = entry("The border on photos", () => <OnPhotos />, { group: "Components/Avatar", size: [1032, 900], padding: 0 });
+export const Photos = entry("The border on photos", () => <OnPhotos />, { group: "Components/Avatar", size: [868, 900], padding: 0 });
 
-export const Screens = entry("Photos in setup and on sign-in", () => <InPlace />, { group: "Components/Avatar", size: [964, 920], padding: 0 });
+export const Screens = entry("Photos in setup and on sign-in", () => <InPlace />, { group: "Components/Avatar", size: [956, 500], padding: 0 });
 
-export const Border = entry("The border, today and three ways", () => <Ways />, { group: "Components/Avatar", size: [1320, 970], padding: 0 });
+export const Border = entry("The border, today and three ways", () => <Ways />, { group: "Components/Avatar", size: [1320, 600], padding: 0 });
