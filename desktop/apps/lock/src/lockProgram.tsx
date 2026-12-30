@@ -33,7 +33,7 @@ export const LockProgram: FC = () => {
   return (
     <>
       {screens.map((display, i) => (
-        <LockDisplay key={display} display={display} onDrawn={setIsDrawn}>
+        <LockDisplay key={display} display={display} isDesktopOpen={state.stage === "open"} onDrawn={setIsDrawn}>
           {(w, h) => <LockScreen w={w} h={h} state={state} isMain={i === 0} onSubmit={submit} onChoose={choose} />}
         </LockDisplay>
       ))}
