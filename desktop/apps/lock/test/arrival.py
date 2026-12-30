@@ -181,11 +181,19 @@ def run(work):
             time.sleep(0.002)
         print(f"  after `open`: the picture to arrive with is drawn at {drawn} s, `will_open` at {said} s", flush=True)
         check("arrival.will-open", said is not None and said < 0.8, {"drawn": drawn, "will_open": said})
-        frames, since = [], time.monotonic()
+        frames, record, since = [], [], time.monotonic()
         tell(cmd="test_lock", event="front")
+        front = round(time.monotonic() - since, 3)
         while time.monotonic() - since < 2.5:
             at = time.monotonic() - since
             frames.append((round(at, 3), look(f"move-{int(at * 1000):04}")))
+            # The first pictures' record: when each was asked for and was here, and how much of the lock there was.
+            if len(frames) <= 5:
+                got = time.monotonic() - since
+                record.append({"asked": round(at, 3), "answered": round(got, 3), "lock": round(tell(cmd="lock_state")["lock"]["seen"], 4)})
+        for one, (_, rows) in zip(record, frames):
+            one["differs"] = differing(last, rows)
+        print(f"  `front` answered at {front} s; the move's first pictures: {json.dumps(record)}", flush=True)
         first = differing(last, frames[0][1])
         # (With a picture that was not there in time the desktop would be here, or the screen as it was locked.)
         check("arrival.the-move-begins-there", first < 0.006 and differing(last, behind) > first,
