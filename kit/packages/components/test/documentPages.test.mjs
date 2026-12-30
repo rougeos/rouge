@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { build } from "esbuild";
-import { appendFileSync, closeSync, mkdirSync, mkdtempSync, openSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, closeSync, mkdirSync, mkdtempSync, openSync, rmSync, writeFileSync, statSync } from "node:fs";
 import { stat } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -22,7 +22,7 @@ process.on("exit", () => rmSync(dir, { recursive: true, force: true }));
 await build({
   stdin: {
     contents: `
-      export { readDocumentPages, PAGES_LIMIT } from "./src/useDocumentPages.ts";
+      export { readDocumentPages, useDocumentPagesReadBy, PAGES_LIMIT } from "./src/useDocumentPages.ts";
       export { usePagesReadBy } from "./src/useQuickLookPages.ts";
       export { LARGEST_PAGE } from "./src/quickLookSize.ts";`,
     resolveDir: pkg,
@@ -40,7 +40,7 @@ await build({
   plugins: [styleCompilerEsbuild()],
   logLevel: "error",
 });
-const { readDocumentPages, usePagesReadBy, PAGES_LIMIT, LARGEST_PAGE } = await import(pathToFileURL(join(dir, "pages.mjs")).href);
+const { readDocumentPages, useDocumentPagesReadBy, usePagesReadBy, PAGES_LIMIT, LARGEST_PAGE } = await import(pathToFileURL(join(dir, "pages.mjs")).href);
 
 const LETTER = { width: 612, height: 792, unit: "points" };
 /** Long enough for the file to be looked at and the next page to be asked for: the code waits for
@@ -474,4 +474,98 @@ test("a read for a zoom that is no longer wanted is given up, and one that fails
   await d.readAll();
   assert.equal(d.now().pages.get(1).kind, "picture");
   d.reading.end();
+});
+
+/** The file's facts as a caller that opened it has them. */
+const facts = d => statSync(d.path, { bigint: true });
+/** Nothing of the document is left, and it is not read again. */
+const isGone = async (d, asked) => {
+  assert.equal(d.now().failure, "changed");
+  assert.deepEqual(d.numbers(), []);
+  assert.equal(d.now().thumbnails.size, 0);
+  assert.deepEqual({ held: d.held.size, open: d.open }, { held: 0, open: 0 });
+  await d.look(5, 6, { first: 1, last: 4 });
+  assert.equal(d.asked.length, asked);
+};
+
+test("expected: a file changed before it is opened fails as changed, and nothing is read", async () => {
+  const d = document();
+  d.item.expected = facts(d);
+  appendFileSync(d.path, "more");
+  await d.start();
+  assert.equal(d.opened, 1);
+  await isGone(d, 0);
+  await d.end();
+});
+
+test("expected: another file with the same content at the path fails as changed", async () => {
+  const d = document();
+  d.item.expected = { ...facts(d), ino: facts(d).ino + 1n };
+  d.item.expected.size = facts(d).size;
+  await d.start();
+  await isGone(d, 0);
+  await d.end();
+});
+
+test("expected: changed between two pages, the next read is not told, and every page is let go", async () => {
+  const d = document();
+  d.item.expected = facts(d);
+  await d.start();
+  await d.readAll();
+  await d.look(6);
+  const asked = d.asked.length;
+  appendFileSync(d.path, "more");
+  await d.asked.at(-1).gives();
+  await isGone(d, asked);
+  await d.end();
+});
+
+test("expected: changed while the first page is read, that page is never told", async () => {
+  const d = document();
+  d.item.expected = facts(d);
+  await d.start();
+  appendFileSync(d.path, "more");
+  await d.asked[0].gives();
+  assert.ok(d.states.every(state => state.pages.size === 0 && state.count === undefined));
+  await isGone(d, 1);
+  await d.end();
+});
+
+test("expected: changed during the read of a thumbnail, the document fails too", async () => {
+  const d = document({ count: 1 });
+  d.item.expected = facts(d);
+  await d.start();
+  await d.readAll();
+  await d.look(1, 1, { first: 1, last: 1 });
+  const asked = d.asked.length;
+  assert.equal(d.asked.at(-1).size.width, 144, "a thumbnail");
+  appendFileSync(d.path, "more");
+  await d.asked.at(-1).gives();
+  await isGone(d, asked);
+  await d.end();
+});
+
+test("expected: a file that did not change is read as without it", async () => {
+  const d = document({ count: 3 });
+  d.item.expected = facts(d);
+  await d.start();
+  await d.readAll();
+  assert.deepEqual(d.numbers(), [1, 2, 3]);
+  assert.equal(d.now().failure, undefined);
+  await d.end();
+});
+
+test("the hook above a window: nothing drawn, a view of page one reads it first and once, and gives the count and the shape", async () => {
+  const d = document();
+  let state;
+  const Above = () => { state = useDocumentPagesReadBy(d.item, { first: 1, last: 1 }, undefined, d.read, { largestPage: LARGEST_PAGE }); return null; };
+  let r;
+  const render = async change => { await act(async () => change()); await act(settle); };
+  await render(() => { r = create(h(Above)); });
+  await act(() => d.asked[0].gives());
+  assert.equal(state.count, 12);
+  assert.deepEqual([state.shape.width, state.shape.height], [612, 792]);
+  assert.deepEqual(d.asked.map(ask => ask.page).filter(page => page === 1), [1]);
+  await render(() => r.unmount());
+  assert.equal(d.open, 0);
 });

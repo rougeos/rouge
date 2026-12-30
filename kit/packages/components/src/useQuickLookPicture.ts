@@ -155,7 +155,7 @@ function shownFor(result: PictureResult): QuickLookPictureController {
 
 const failed = (failure: ImageErrorKind): QuickLookPictureController => ({ picture: undefined, failure });
 
-export const isUnchanged = (a: BigIntStats, b: BigIntStats) => a.size === b.size && a.mtimeNs === b.mtimeNs && a.ctimeNs === b.ctimeNs;
+export const isUnchanged = (a: Pick<BigIntStats, "size" | "mtimeNs" | "ctimeNs">, b: BigIntStats) => a.size === b.size && a.mtimeNs === b.mtimeNs && a.ctimeNs === b.ctimeNs;
 
 export const statOf = (file: OpenFile) => new Promise<BigIntStats>((resolve, reject) => {
   fstat(file.fd, { bigint: true }, (error, stats) => error ? reject(error) : resolve(stats));

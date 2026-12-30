@@ -17,6 +17,7 @@
 import type { OpenFile } from "@rouge-kit/fs";
 import { readPicture, type PictureResult } from "@rouge-kit/pictures";
 import { controller, useDisplayScale, type DecodedImage, type ImageErrorKind } from "@rouge-kit/react";
+import type { BigIntStats } from "node:fs";
 import { useEffect, useRef, useState } from "react";
 import { LARGEST_THUMBNAIL, type PageRange, type PageShape } from "./pageLayout.ts";
 import { FAILURES, isUnchanged, statOf, type PictureSize } from "./useQuickLookPicture.ts";
@@ -31,6 +32,11 @@ export interface PageSource {
   readonly id: string;
   /** Opens it for reading. The reader closes what it is given, once, when the showing ends. */
   readonly open: (signal: AbortSignal) => Promise<OpenFile>;
+  /** The file as the caller knows it (`fstat` with `bigint`), for a reader that keeps to the version
+   *  it opened: where what is read is of another file or another version, the whole document fails as
+   *  `changed`. It is looked at when the file is opened and after every read. Left out, a file that
+   *  changes is read again. It is taken with the `id`: another one needs another id. */
+  readonly expected?: Pick<BigIntStats, "dev" | "ino" | "size" | "mtimeNs" | "ctimeNs">;
 }
 
 export interface DocumentPagesOptions {
@@ -41,7 +47,7 @@ export interface DocumentPagesOptions {
 }
 
 /** Why a page, or the whole file, is not shown. `locked`: it needs a password. */
-export type DocumentPageFailure = ImageErrorKind | "locked";
+export type DocumentPageFailure = ImageErrorKind | "locked" | "changed";
 
 /** A page that was read. One that is not in `pages` is waited for. */
 export type DocumentPage =
@@ -138,7 +144,7 @@ export function useDocumentPagesReadBy(
   }, [source.id]);
 
   // After the effect above, so that a new showing is told too.
-  useEffect(() => reading.current?.look(inView, thumbnailsInView), [source.id, inView.first, inView.last, thumbnailsInView?.first, thumbnailsInView?.last, scales.current.zoom]);
+  useEffect(() => reading.current?.look(inView, thumbnailsInView), [source.id, inView.first, inView.last, thumbnailsInView?.first, thumbnailsInView?.last, scales.current.zoom, display]);
 
   return state;
 }
@@ -353,10 +359,20 @@ export function readDocumentPages(
     tell();
   };
 
+  /** Whether this is not the file, or not the version of it, that the caller expects. */
+  const isOther = (is: BigIntStats) => {
+    const { expected } = source;
+    return expected !== undefined && (is.dev !== expected.dev || is.ino !== expected.ino || !isUnchanged(expected, is));
+  };
+
   const readAll = async (file: OpenFile) => {
     let version = await statOf(file);
     if (!version.isFile()) {
       fail("unreadable");
+      return;
+    }
+    if (isOther(version)) {
+      fail("changed");
       return;
     }
     let hasChanged = false;
@@ -373,6 +389,13 @@ export function readDocumentPages(
       const result = await read({ file, page, size, fit: "contain", formats: ["pdf"], isBackground: false, signal: cancel.signal });
       current = undefined;
       const after = await statOf(file).catch(() => undefined);
+      if (!signal.aborted && after && isOther(after)) {
+        if (result.kind === "picture") {
+          result.image.release();
+        }
+        fail("changed");
+        return;
+      }
       if (signal.aborted || !after || !isUnchanged(version, after)) {
         if (result.kind === "picture") {
           result.image.release();
