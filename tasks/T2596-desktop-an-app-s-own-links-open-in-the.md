@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T23:40Z
+updated: 2026-12-30T00:34Z
 parent: T2055
 ---
 
@@ -65,3 +65,4 @@ Why the computer has to hold it too: apps also come from other sources than our 
 - 2026-12-29T22:19Z kit/t2596-app-links 747ce4dcc2: green. Hosted unit tests, clippy and the links check (71) on both processors (gh-52624130046, gh-52624154504), and the desktop run 52624159178. It waits for reading before it lands.
 - 2026-12-29T22:20Z The guard's second round is read and joined into kit/joint-77 (747ce4dcc2; green on both processors, 53 faults tried). It opens nothing until the question is drawn: what the question has to hold stands in desktop/portal/docs/app-links.md, and its look is designed with the owner. Before it opens anything, the whole is read once more by both outside harnesses.
 - 2026-12-29T23:40Z In the desktop's 77th build (7e3426ed22 on kit/joint-77), whose final runs are going.
+- 2026-12-30T00:34Z The guard is on main with the 77th (904a450a45). It opens nothing: next is the question's look (T2658, with the owner).

@@ -5,8 +5,8 @@ status: in-progress
 owner: status items agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-27T22:01Z
-blocked: the coordinator: no agent is at work on it. The status bar's prototype exists; the next step waits for the owner's design answers on the bar's pills (T347) and for the shell pieces on the image
+updated: 2026-12-29T23:51Z
+blocked: Its panels are tasks of their own now: Wi-Fi, sound, battery and Bluetooth, each with its own look to be judged. This one closes with the last of them.
 ---
 
 ## Goal
@@ -104,3 +104,4 @@ Lean: 1
 - 2026-12-27T21:44Z checked: What each panel needs from the base system (the services it reads and commands) listed for the OS coordinator
 - 2026-12-27T21:44Z What each panel needs from the base is listed in kit/design/status-items.md, section 7. Not built yet: the bar's own menus for Bluetooth, sound and battery (D210).
 - 2026-12-27T22:01Z Three of the bar's menus had no task: sound (T2222), battery (T2223), Bluetooth (T2224). They follow the Wi-Fi menu (T1897), whose look the owner is judging: one round's answer serves all four.
+- 2026-12-29T23:51Z blocked: Its panels are tasks of their own now: Wi-Fi, sound, battery and Bluetooth, each with its own look to be judged. This one closes with the last of them.

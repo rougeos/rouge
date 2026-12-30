@@ -5,10 +5,11 @@ status: in-progress
 owner: t448-resize-corners
 area: kit
 created: 2026-12-24
-updated: 2026-12-27T06:45Z
+updated: 2026-12-30T00:54Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T426
+priority: high
 ---
 
 ## Goal
@@ -114,3 +115,4 @@ Lean: 1
 - 2026-12-27T03:19Z The two pages are on main: hidden-from-captures.md and restoring-apps.md say what the owner chose on 2026-12-27. The way for apps to say no is with the owner.
 - 2026-12-27T03:19Z checked: The owner has chosen, and T426's page and T065 say the same
 - 2026-12-27T06:45Z For the build plan: a window that closes is seen for a quarter of a second more as a picture of the compositor's own (T1116). Where a window is hidden from captures, that picture has to be hidden too.
+- 2026-12-30T00:54Z priority: high

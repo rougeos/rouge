@@ -1,11 +1,11 @@
 ---
 id: T2649
 title: Apps that run: a start that still waits for the person's answer is not running yet
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T23:40Z
+updated: 2026-12-30T00:34Z
 parent: T2412
 ---
 
@@ -19,9 +19,9 @@ To find out first: what says so reliably and cheaply. The candidates are Flatpak
 
 ## Done when
 
-- [ ] A start that waits for the person's answer is starting in apps.runs and apps.copies, and running once the app is there; a no ends it with no word of a fault
+- [x] A start that waits for the person's answer is starting in apps.runs and apps.copies, and running once the app is there; a no ends it with no word of a fault
 - [x] An app that is no Flatpak is as before, and nothing is read again and again to know it
-- [ ] A check is red without it; tried on an image by Apps
+- [x] A check is red without it; tried on an image by Apps
 
 ## Log
 
@@ -72,3 +72,13 @@ To find out first: what says so reliably and cheaply. The candidates are Flatpak
 - 2026-12-29T23:20Z gh-52635124229 (arm64) and gh-52635139565 (x86_64): clippy clean; 24, 184 and 23 unit tests pass; 4 go red without the two rules. units.py 64 pass on arm64; on x86_64 63 pass and the known flaky the-bus-goes. Not landed; Apps repeats it on the image.
 - 2026-12-29T23:28Z Second repair read and joined into kit/joint-77 (9000a46ca0): the helper goes by the manager's word until the program is run. On a machine set up as the image is: 150 of 150 first lines wrong before, 0 of 150 after. Apps repeats it on the image.
 - 2026-12-29T23:40Z In the desktop's 77th build (7e3426ed22 on kit/joint-77), whose final runs are going.
+- 2026-12-29T23:58Z Apps repeated it with the 77th (7e3426ed22) on a test image, arm64: it holds.
+  - Five starts were told as waiting from the first line, also over a wait of 64 s. No early row, and no count of two while one copy was open.
+  - What stays: the same on an image with this build, on both processors.
+- 2026-12-29T23:58Z checked: A start that waits for the person's answer is starting in apps.runs and apps.copies, and running once the app is there; a no ends it with no word of a fault
+- 2026-12-29T23:58Z checked: A check is red without it; tried on an image by Apps
+- 2026-12-30T00:34Z done
+
+## Result
+
+An app that is being started, or that waits for the person's answer, is told as starting from its first line and never as running too early. On main with the desktop's 77th (904a450a45). Apps tried it on a test image: five starts of five, one of them waiting for 64 seconds. The same on an image with this build is in their own list.

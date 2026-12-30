@@ -1,11 +1,11 @@
 ---
 id: T2656
 title: Quit: an app that is not answering is told apart from one that waits for the person
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T23:40Z
+updated: 2026-12-30T00:34Z
 parent: T853
 ---
 
@@ -34,3 +34,12 @@ Today it is told only that the app stayed, as for one that waits for the person 
 - 2026-12-29T21:45Z Read by the coordinator and accepted for the 77th (kit/quit-not-answering, e19f9b9f9e). Task Manager's words for it come from the Apps area and land in the same build.
 - 2026-12-29T23:02Z Apps saw it work on a test image with the early 77 build (arm64): after a group's Quit the copy that answers closed, and after 3 s Task Manager said that the other one is not responding and that Force Quit is there. The warning went when that copy ended.
 - 2026-12-29T23:40Z In the desktop's 77th build (7e3426ed22 on kit/joint-77), whose final runs are going.
+- 2026-12-29T23:59Z Apps tried it with the 77th: the copy that answers closed, the other was named after 3 s. One thing left for Task Manager: the row that stays loses its selection, so Force Quit is dimmed while the sentence points to it. Proposed to Apps: that row stays selected.
+- 2026-12-30T00:08Z The row that stays is selected still, so Force Quit is ready: Apps' 80e415679d, read and joined into kit/joint-78.
+- 2026-12-30T00:34Z done
+
+## Result
+
+After Quit, each copy of an app that stays is told apart: one that asks something is left to it, and one that does not answer is named after 3 seconds, with Force Quit beside it. On main with the desktop's 77th (904a450a45), and tried by Apps on a test image.
+
+That Force Quit is ready without another click comes with the 78th (T2544).

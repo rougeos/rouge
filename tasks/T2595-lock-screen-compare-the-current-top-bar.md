@@ -5,10 +5,11 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T11:29Z
+updated: 2026-12-30T00:54Z
 waiting: the owner
 parent: T497
 preview: canvas kit/t2595-lock-controls: Lock controls: four ways side by side; Lock controls A: today; Lock controls B: setup's soft controls; Lock controls C: dark smoke; Lock controls D: softer shape; Lock controls: states, dark background; Lock controls: states, bright picture; Lock controls: states, busy picture
+priority: high
 ---
 
 ## Goal
@@ -43,3 +44,4 @@ Owner, 2026-12-29, in T497
 - 2026-12-29T11:29Z The coordinator looked at the pictures: B cannot be read over a bright or a busy picture, C and D can in all four backgrounds. The way of its choice is the owner's.
   - Found on the way: the ring of the keyboard's focus is weak on the bar in every way, today's too. It is made stronger in the way that is chosen.
 - 2026-12-29T11:29Z assigned: kit-coordinator
+- 2026-12-30T00:54Z priority: high

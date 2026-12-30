@@ -5,8 +5,11 @@ status: in-progress
 owner: t1922-typing-build
 area: kit
 created: 2026-12-28
-updated: 2026-12-29T22:09Z
+updated: 2026-12-29T23:58Z
+blocked: waiting for the owner's answer
+waiting: the owner
 parent: T878
+preview: canvas kit/t2658-link-look: Desktop/Administrator’s Question/A restart; Desktop/Administrator’s Question/Incorrect password; Desktop/Administrator’s Question/Several administrators; Desktop/Administrator’s Question/A shutdown, with many signed in; Desktop/Administrator’s Question/Another person's network; Desktop/Administrator’s Question/One's own app data; Desktop/Administrator’s Question/Too many attempts
 ---
 
 ## Goal
@@ -19,10 +22,23 @@ The lines between the compositor and the account service are agreed with the bas
 
 It is built after the change between two people (T2315), on the same connection. Until then a restart with somebody else signed in stays a notice with one button (T2200).
 
+## Choice
+
+Is the question that asks for an administrator's password right?
+
+It comes when something needs an administrator: a restart while somebody else is signed in, forgetting another person's network or device, or showing app data. Open Preview on this task shows it, with a wrong password, too many attempts and several administrators.
+
+It is on main already, and shows on no computer yet, so any change is still easy.
+
+1. It is right
+2. Change something: I write it in the thread
+
+Lean: 1
+
 ## Done when
 
 - [ ] The owner has seen the question for a restart, a forgotten network and an app's data, and said that the look is right
-- [ ] Built in the compositor against a stand-in for the account service: every answer and every ending of the agreed lines, each seen red once
+- [x] Built in the compositor against a stand-in for the account service: every answer and every ending of the agreed lines, each seen red once
 - [ ] No program of the desktop and no app gets a letter of the password, and none can answer or draw over the question
 - [ ] Tried on an image with the real account service
 
@@ -108,3 +124,7 @@ It is built after the change between two people (T2315), on the same connection.
 - 2026-12-29T20:37Z One check of the administrator's prompt was red twice on arm64 today (whether its button may ask): it judged before the stand-in service had the password in hand, unlike its neighbours. It waits for that now (kit/joint-76); proof on both processors under way.
 - 2026-12-29T20:59Z The cause of the red check is proven: with a stand-in service that notes the password 50 ms late the old check is red three times of three in that very place, and the repaired one is green (gh-52610878393); without the delay it is green five times of five on both processors and red when the button is never pressed (gh-52608614833, gh-52608639089). Two neighbouring checks do not take such a delay either; why is being looked at.
 - 2026-12-29T22:09Z On main with the 76th: whether the button asks is judged once the service has the password in hand.
+- 2026-12-29T23:49Z preview: canvas kit/t2658-link-look: Desktop/Administrator’s Question/A restart; Desktop/Administrator’s Question/Incorrect password; Desktop/Administrator’s Question/Several administrators; Desktop/Administrator’s Question/A shutdown, with many signed in; Desktop/Administrator’s Question/Another person's network; Desktop/Administrator’s Question/One's own app data; Desktop/Administrator’s Question/Too many attempts
+- 2026-12-29T23:50Z asked: Is the question that asks for an administrator's password right? It comes when something needs an administrator: a restart while somebody else is signed in, forgetting another person's network or device, or showing app data. Open Preview on this task shows it, with a wrong password, too many attempts and several administrators. It is on main already, and shows on no computer yet, so any change is still easy. (1: It is right; 2: Change something: I write it in the thread)
+- 2026-12-29T23:50Z checked: Built in the compositor against a stand-in for the account service: every answer and every ending of the agreed lines, each seen red once
+- 2026-12-29T23:58Z checked: Built in the compositor against a stand-in for the account service: every answer and every ending of the agreed lines, each seen red once

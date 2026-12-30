@@ -5,8 +5,8 @@ status: queued
 owner: kit coordinator
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T05:12Z
-blocked: after T044, and when the owner asks for list animation
+updated: 2026-12-29T23:51Z
+blocked: Not begun: animation of a list's added, removed and moved rows is built when the owner asks for it.
 ---
 
 ## Goal
@@ -33,3 +33,4 @@ The owner's bar (2026-12-16): "properly fade in/out the new/old items, and prope
   - So a list whose own React key changes but keeps its test id under the same parent is the same element to the renderer: it kept its scroll position and its momentum (plain, virtual, template and sidebar lists glided on to about 900 pt after the new key).
   - A remounted parent, and List and Table on a new key (their scroll view sits inside elements without a test id), start fresh.
   - Rows never fade or move in these cases; the identity is what T045 has to decide (for example a renderer key that includes the node, not only the test id).
+- 2026-12-29T23:51Z blocked: Not begun: animation of a list's added, removed and moved rows is built when the owner asks for it.
