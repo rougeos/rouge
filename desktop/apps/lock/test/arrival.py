@@ -3,7 +3,8 @@
 draws the locked screen as it ships. The last picture of the first and the first of the second are one, to the
 pixel but for a few; no picture of the move that follows is empty; and the desktop is there at the end.
 
-Without a graphics card the gold is its still picture in both. With one it is at the same moment in both by the
+Both compositors draw with OpenGL, so the move is the one with the grown, blurred picture. Without a graphics card
+the gold is its still picture in both. With one it is at the same moment in both by the
 computer's clock (`sharedClock`), which this does not see. The services are stand-ins. Our compositor's binary as
 for the locked screen's check (lock.py). Linux:
 
@@ -95,7 +96,7 @@ def screen(work, name, env, answer):
     accounts = os.path.join(work, f"{name}.accounts")
     Service(accounts, answer)
     env = {"HOME": home, "KIT_LANG": "en", "ROUGE_COMPOSITOR_TEST_CHECK": accounts, **env}
-    comp, log, log_path, ctl = start(1, work, name, "/bin/true", env, (W, H), more=("--shell-folders", folder, "--start", "locked"))
+    comp, log, log_path, ctl = start(1, work, name, "/bin/true", env, (W, H), "gles", ("--shell-folders", folder, "--start", "locked"))
 
     def told(**order):
         answer = ask(ctl, order, 30)
