@@ -70,7 +70,7 @@ test("a partially refused offer and an installed account grant stay separate", a
       gets: [{ what: graphics, from: "app", asked: true }],
       refused: [{ what: all, part: [graphics] }, { what: { kind: "folder", name: "home", level: "write" }, part: [] }],
     } },
-    installed: { access: { gets: [{ what: all, from: "account", asked: true }], refused: [] } },
+    installed: { first_start: false, access: { gets: [{ what: all, from: "account", asked: true }], refused: [] } },
   });
   const [proposed, current] = card.text().split("Current Access");
   assert.match(proposed, /Permission Requests.*store.*beta.*Partially Allowed.*All devices.*Graphics.*Request Refused.*Home folder.*Read and write/s);
@@ -78,6 +78,29 @@ test("a partially refused offer and an installed account grant stay separate", a
   assert.doesNotMatch(current, /Refused|Graphics|Home folder/);
   await card.toggle();
   assert.match(card.text(), /Build next.*device · dri.*folder · home · write.*Current Access.*Build old/s);
+});
+
+test("withheld answers leave installed access unavailable while the offer can still be reviewed", async t => {
+  const card = await render(t, {
+    look: { permissions: { gets: [{ what: { kind: "share", name: "network" }, from: "app", asked: true }], refused: [] } },
+    installed: {
+      first_start_missing: "not-for-you", asks: ["files"],
+      access: {
+        gets: [{ what: { kind: "folder", name: "xdg-config/gtk-3.0/gtk.css", level: "read" }, from: "image", asked: false }],
+        refused: [{ what: { kind: "folder", name: "home", level: "write" }, part: [] }],
+      },
+    },
+  });
+  for (const isExpanded of [false, true]) {
+    if (isExpanded) {
+      await card.toggle();
+    }
+    const [proposed, current] = card.text().split("Current Access");
+    assert.match(proposed, /Permission Requests.*store.*beta.*Network/s);
+    assert.match(current, /Installed from previous · stable.*Permission information is unavailable/s);
+    assert.doesNotMatch(current, /without asking|Shared appearance|gtk.css|Request Refused|Home folder|you’ll be asked/);
+  }
+  assert.match(card.text(), /Build next.*Current Access.*Build old/s);
 });
 
 test("system defaults stay visible even with no requests, and details restore the shared styles", async t => {
@@ -119,12 +142,14 @@ test("a prompt needs both a pending first start and a declared question, indepen
     installed: { first_start: true, asks: ["notifications", "files"], access_missing: "rules-not-readable" },
   });
   assert.match(card.text(), /No access without asking.*Current Access.*rules couldn’t be read.*notifications and files/s);
-  for (const fields of [{ first_start: true, asks: [] }, { first_start: false, asks: ["files"] },
-    { first_start: true }, { asks: ["files"] }]) {
+  for (const fields of [{ first_start: true, asks: [] }, { first_start: false, asks: ["files"] }, { first_start: true }]) {
     const current = await render(t, { installed: { ...fields, access: empty } });
     assert.match(current.text(), /Current Access.*no permission requests/s);
     assert.doesNotMatch(current.text(), /Permission Requests|you’ll be asked/);
   }
+  const unknown = await render(t, { installed: { asks: ["files"], access: empty } });
+  assert.match(unknown.text(), /Current Access.*unavailable/s);
+  assert.doesNotMatch(unknown.text(), /you’ll be asked|no permission requests/);
 });
 
 test("Software describes identity checks only as a pending question for the installed app", async t => {

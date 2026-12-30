@@ -8,6 +8,7 @@ export type Profile = "personal" | "studio";
 export interface BrowserController {
   readonly page: WebPage;
   readonly state: WebState;
+  readonly idleAddress: string;
   readonly isInitiallyBlank: boolean;
   readonly visit: (address: string) => boolean;
   readonly back: () => void;
@@ -32,10 +33,17 @@ export const useBrowser = controller(function useBrowser(defaultAddress: string 
   const studio = useWebPage({ address: "about:blank", profile: profile("studio") });
   const page = selected === "personal" ? personal : studio;
   const state = useWebState(page);
+  const { address, pending, error } = state;
+  const current = address === "about:blank" ? "" : address;
+  // The engine keeps the last document's address while showing its error page.
+  const idleAddress = pending && (pending.isFromPerson || current === "")
+    ? pending.address
+    : (error && webAddress(error.address)) ?? current;
 
   return {
     page,
     state,
+    idleAddress,
     isInitiallyBlank: selected === "studio" || initialAddress === "about:blank",
     visit: address => {
       const url = webAddress(address);
