@@ -457,6 +457,7 @@ Patches added after this base, with the checks their authors named (not reverted
 | A window can launch another app with a token that names it (`window-launch-token.patch`, `bb6af1ef`, in the pin from `be2f9afa`) | behaviour `launch-token`, `system-menu-key` (from a menu of the bar), `packages/apps/test/openFile.test.mjs`. Without the patch kit does not build (`launches.rs`) | T1191 |
 | A list box on Linux says the size of its set, also with few rows built (`linux-list-box-size.patch`, `be3eb972`, in the pin from `be2f9afa`) | behaviour `assistive` (`assistive.rows.list`), which fails without it; heard with Orca | T1213 |
 | A box that only arranges is a generic container, which readers skip (`generic-boxes.patch`, `ecfb01a3`) | behaviour `assistive` (`assistive.boxes.unnamed`, the stored trees) and conformance `a11y.tree-unchanged` | T2612 |
+| A frame that paints nothing keeps what is shown (`shown-through-a-reused-frame.patch`, `2d3ca9f3`): a picture stays after a rest | behaviour `rest-pictures` (our compositor) and `os.mac.rest-pictures`, which fails without it on macOS; on Linux the fault has not been made to show | T2749 |
 | The caret's blink wakes only for a change that shows (`caret-blink-unchanged-wakes.patch`, `b034f397`, in the pin from `be2f9afa`) | behaviour `main` (`caret.frames-a-cycle`), which fails without it | T520 |
 | VoiceOver says a column header that takes a press as a sort button (`voiceover-sort-button-macos.patch`, `39db39f1`, in the pin from `be2f9afa`) | `os.mac.reader-rows` (`.table.rows`), which fails without it | T1213 |
 | A table on Linux says when its row count changes, so a screen reader asks for it again (`linux-table-row-count.patch`, `657d2fc3`, in the pin from `be2f9afa`) | behaviour `assistive` (`assistive.table.count`), which fails without it; heard with Orca | T1226 |
@@ -604,6 +605,7 @@ This is the renderer's part of the running list of patches that their own projec
 | A window can launch another app with a token that names it (`window-launch-token.patch`, `bb6af1ef`) | yes | an overlay has the call already |
 | A list box on Linux says the size of its set, also with few rows built (`linux-list-box-size.patch`, `be3eb972`) | yes | a plain fault: a long list was said to have one item |
 | A box that only arranges is a generic container (`generic-boxes.patch`, `ecfb01a3`) | yes | every keyed box was read as a panel |
+| A frame that paints nothing keeps what is shown (`shown-through-a-reused-frame.patch`, `2d3ca9f3`) | yes | a plain fault: pictures on the screen vanished |
 | The caret's blink wakes only for a change that shows (`caret-blink-unchanged-wakes.patch`, `b034f397`) | yes | fewer wakes, nothing to see |
 | VoiceOver says a column header that takes a press as a sort button (`voiceover-sort-button-macos.patch`, `39db39f1`) | yes | the system's own tables tell theirs so |
 | A table on Linux says when its row count changes, so a screen reader asks for it again (`linux-table-row-count.patch`, `657d2fc3`) | yes | a plain fault: a screen reader goes on saying the count it first read |
@@ -3776,6 +3778,22 @@ checked by `basis_auto_tests` in `crates/backend-rune/src/paint.rs`.
 - **Tests**: none run in the renderer. In the framework: behaviour `assistive`, conformance `a11y.tree-unchanged`.
 - **Upstream**: a candidate, not reported.
 - **In the pin** since 2026-12-29: `ecfb01a3` (tag `pin-2026-12-29e`), on `fd8ee54f`.
+
+### Pictures stay after a rest (T2749)
+
+- **What**: `shown-through-a-reused-frame.patch`. A pure scroll's frame draws the last frame's instances
+  again and places no image; it now says so (`ImageAtlas::hold_shown`), and the frame's end keeps what
+  was shown. The idle rest also drops the pure scroll's stamp, since it may free an image painted out
+  of view (read from the source; no check shows that case).
+- **Why**: the frame's end took every image's slot for unused, the rest (2 s without a frame) freed
+  them, and the next such frame drew without them. In a window with something that scrolls, a pointer
+  moved over bare room was enough. `RUNE_SPATIAL_NODES=0` also removed it, at a cost to scrolling.
+- **What it costs**: the rest no longer frees images that are on the screen, which it was not meant to;
+  the first scroll or move after a rest paints the window anew.
+- **To take it out**: pictures vanish on macOS after a move, a rest and a move.
+- **Tests**: none run in the renderer. In the framework: `rest-pictures` and `os.mac.rest-pictures`.
+- **Upstream**: a candidate, not reported.
+- **In the pin** since 2026-12-30: `2d3ca9f3` (tag `pin-2026-12-30a`), on `ecfb01a3`.
 
 ### Something scaled in a box that is off by a part of a pixel keeps its width (T1118)
 
