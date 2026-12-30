@@ -85,7 +85,7 @@ pub struct Volume(Option<Arc<Mail>>);
 impl Comp {
     /// Whether `key` is for here and not for a piece of the shell.
     pub fn volume_takes(&self, key: SystemKey) -> bool {
-        Wish::of(key).is_some() && self.reader_switch.is_nobodys() && self.voice_speaks_here()
+        Wish::of(key).is_some() && self.reader_switch.is_on() && self.reader_switch.is_nobodys() && self.voice_speaks_here()
     }
 
     pub fn volume_key(&mut self, key: SystemKey) {
