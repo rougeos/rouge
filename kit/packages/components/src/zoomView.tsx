@@ -97,8 +97,13 @@ const Viewport = tiwi.scroll`
 // Component.
 //
 
-const View = (props: ZoomViewProps<"fit-width">) => {
-  const { children, contentSize, zoom, minZoom, maxZoom, insets = 0, startsAt = "center", initialPlace, parts, className, testID, ref, onSettled, onMoved } = props;
+// Two signatures, and no type to work out: with one generic signature, a view that is not given
+// "fit-width" was taken for one that is. The last is the one a `tiwi(ZoomView)` takes its props from.
+export function ZoomView(props: ZoomViewProps<"fit-width">): ReactNode;
+export function ZoomView(props: ZoomViewProps): ReactNode;
+// The implementation's own type parameter is what the structure check asks of a function component.
+export function ZoomView<P extends object>(props: P): ReactNode {
+  const { children, contentSize, zoom, minZoom, maxZoom, insets = 0, startsAt = "center", initialPlace, parts, className, testID, ref, onSettled, onMoved } = props as ZoomViewProps<"fit-width">;
   const viewport = useRef<HostNode>(null);
   // Commands sent, and the last of them: one that the view has not taken up yet is where it is going.
   const sent = useRef<{ count: number; zoom: ZoomOrWidth }>({ count: 0, zoom });
@@ -162,11 +167,4 @@ const View = (props: ZoomViewProps<"fit-width">) => {
       {children}
     </Viewport>
   );
-};
-
-// Two signatures, and no type to work out: with a generic one, a view that is not given "fit-width"
-// was taken for one that is. The last is the one a `tiwi(ZoomView)` takes its props from.
-export const ZoomView = View as {
-  (props: ZoomViewProps<"fit-width">): ReactNode;
-  (props: ZoomViewProps): ReactNode;
-};
+}

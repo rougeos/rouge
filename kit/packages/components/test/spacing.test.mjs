@@ -36,6 +36,8 @@ function offSet(source) {
 const NOT_MOVED = {
   // List, table and sidebar (T454, family 4). The cell editor's -5 follows a cell's padding.
   "packages/components/src/list.tsx": { "py-[3px]": 1 },
+  // The mark round a page's thumbnail, as Quick Look's round drew it (T102).
+  "packages/components/src/pageThumbnails.tsx": { "p-[3px]": 1 },
   "packages/components/src/sidebar.tsx": { "px-0.75": 1, "ms-0.75": 1 },
   "packages/components/src/table.tsx": { "ps-[18px]": 1 },
   "packages/components/src/cellField.tsx": { "-mx-[5px]": 1 },
