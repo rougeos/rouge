@@ -23,6 +23,9 @@ serde_json = { version = "1", features = ["raw_value"] }
 flate2 = "1"
 quick-xml = "0.38"
 
+[dev-dependencies]
+rouge-peer = { path = "../../peer", features = ["tests"] }
+
 [profile.release]
 debug = false
 # A panic ends the process; systemd starts it again whole.

@@ -48,7 +48,7 @@ From a terminal of a development image:
 varlinkctl call "unix:$XDG_RUNTIME_DIR/rouge-apps/apps" com.rougeos.Apps.List '{}'
 ```
 
-**Who may call:** programs of the person that run outside a sandbox. A sandboxed app does not see the socket, and is refused if it reaches it. One is not: Software ([below](#software-in-its-sandbox)).
+**Who may call:** programs of the person that run outside a sandbox. A sandboxed app does not see the socket, and is refused if it reaches it. One is not refused: Software ([below](#software-in-its-sandbox)).
 
 **Limits**
 
@@ -261,13 +261,34 @@ A refresh replaces the folder whole. Read it again after a `Refresh` that says `
 
 ## Software in its sandbox
 
-Software is an app of this image and runs in a sandbox as every app does (T516). It reaches this one socket and may call what only reads the machine: `List`, `Watch`, `Text` and `Art`. Any other call gives it `NotAllowed`, as every call does to every other sandboxed app.
+Software is an app of this image and runs in a sandbox as every app does (T516). It reaches this one socket. The system asks the person nothing at an install, an update or a removal: what is asked is that the request comes from the image's own Software (D410).
+
+| Software may call | and not |
+| --- | --- |
+| `List`, `Watch`, `Text`, `Art` | `Read`, `About`: it does not use them |
+| `Look`, `Access`, `Refresh` | `Links`: it judges no link |
+| `Install`, `Update`, `UpdateAll`, `Remove`, `Cancel` | `Settings`, `SetUpdates`: it has no such switch (`Watch` says `updates`), and one taken over could turn updates off |
+
+A call that it may not make gives it `NotAllowed`, as every call does to every other sandboxed app.
+
+**What it gets less of than the person's programs**
+
+- **`Access` says nothing of the person's answers.** `access` is what the app gets before any of them, and `first_start` is missing with `not-for-you`: what belongs to a word in `asks` stands in `refused` whether or not the person has allowed it. So a taken-over Software does not learn what the person allowed their other apps.
+- **`Cancel` is for jobs that it asked for**, and the parts of its `UpdateAll`. A job of the person's other programs, or of the service's own, is `NotAllowed`, also when Software's call joined it.
+- **Ten of its jobs** may not have ended at once: `Busy`. The rest of the line is for the person's programs.
+- **A job of its own begins only with 2 GiB free** on the account's disk, else it fails with `NoRoom`. The check is at the start of the job, not through it.
+
+**What a Software taken over can do**, and this is accepted (D410): install apps of the image's sources, update and remove apps, without a question. A removal keeps the app's data, and an app that is opened for the first time asks as every app does. Each job is a line in the journal, with who asked: `rouge-apps: job …: install org.example.App from flathub, asked by Software`.
 
 - **Which app that is** stands in the image: the id in `/usr/share/rouge/flatpak/software`. It has to be one of the ids that are [kept for the image's own apps](apps.md), so that no app from a source can have it. When either file cannot be read, no sandboxed app is answered.
 - **The app asks for the socket** in its metadata, `xdg-run/rouge-apps/apps:ro`, and the image grants it to that id and gives it in an override of the app's own, without which the override for every app would take it away. That override gives it nothing of the person's folder ([flatpak-ceiling.md](flatpak-ceiling.md)).
-- **It is judged when it connects**, for as long as that connection lasts.
+- **It is judged when it connects**, for as long as that connection lasts. All of these hold, or it is `NotAllowed`:
+  - its account is the one whose service this is;
+  - its scope and its mounts both say sandbox, and the scope has Software's id (`rouge_peer`);
+  - the id is the one in the image's file, and is kept for the image's apps, so that Flatpak starts it from the image alone;
+  - what is mounted at `/app` and `/usr` in its sandbox is the files of that app, and of a runtime, in the image's own installation. So a developer's build under this name, and a copy from any other place, are refused even where Flatpak's rule did not stop them. The image is signed, and with it what is in that installation.
 - **It has eight calls at once at most**, of which two may be a `Watch`, one a `Text` and three an `Art`, and one more an `Art` for a single picture. One too many gets `Busy`. The person's own programs have places of their own for each of these. The limit of it: the service takes one of its sixteen connections before it knows who calls, so a Software that connects without end could make the others wait, or be refused, for moments; its eight are held apart from theirs once it is known. A caller that stops reading a `Watch` keeps its own place, and only that one. One program of the person's can take all sixteen: it is the person.
-- `List` gives it the same as anyone. The `path` in it leads to a folder that it cannot open: it uses the next two calls.
+- `List` gives it the same as anyone. The `path` in it leads to a folder that it cannot open: it uses `Text` and `Art`.
 
 ## Text(source, source_mark, catalogue_mark)
 
@@ -417,7 +438,7 @@ For an app that is installed: what the copy that runs gets here now, with what w
 - An app that was removed and installed again is another install, with its old data or without.
 - It is false once they were asked, or once the app was opened with nothing to ask. On an image that asks about nothing it is always false.
 - It does not say whether the app declares any of the words: `asks` does. One that declares none has no switches to replace.
-- When the answers cannot be read, `first_start_missing` is `answers-not-readable`. It does not depend on `access`: either can be there without the other.
+- When the answers cannot be read, `first_start_missing` is `answers-not-readable`. It does not depend on `access`: either can be there without the other. For Software it is `not-for-you`: it is not told ([below](#software-in-its-sandbox)).
 
 **`asks`** has the words of the image's list ([os/services/answers/words](../services/answers/words)) that the app declares, in the list's order: what its first question is about, and what has a switch.
 
@@ -851,4 +872,3 @@ for await (const now of callApps("Refresh", { source: "flathub" }, true)) {
 
 - Erasing the data that a removed app left, and a list of such data (T516, stage D).
 - A download that is checked again when it is taken over (T1241): [the plan](apps-download.md).
-- The rest of the calls for Software in its sandbox, with the desktop asking the person (T516).

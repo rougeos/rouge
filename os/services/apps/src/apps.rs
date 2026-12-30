@@ -818,14 +818,16 @@ impl Apps {
         })
     }
 
-    pub fn access(&self, id: &str) -> Result<AccessAnswer, Reason> {
+    /// `is_bare`: what the app gets before any answer of the person's, and
+    /// nothing of whether they were asked.
+    pub fn access(&self, id: &str, is_bare: bool) -> Result<AccessAnswer, Reason> {
         let (account, image) = (self.in_account()?, self.in_image());
         let (app, place) = Self::installed(id, &account, &image)?;
         let metadata = app.metadata().map_err(|e| {
             rouge_peer::log!("rouge-apps: what {id} says of itself cannot be read: {}", plain(&e));
             "not-readable"
         });
-        let allowed = self.allowed(id, place);
+        let allowed = if is_bare { Ok(None) } else { self.allowed(id, place) };
         let (asks, gets) = match metadata {
             Ok(metadata) => {
                 let words = allowed.clone().ok().flatten().unwrap_or_default();
@@ -842,7 +844,7 @@ impl Apps {
             branch: app.piece.branch.clone(),
             commit: app.commit.clone(),
             access: gets,
-            first_start: allowed.map(|words| words.is_none()),
+            first_start: if is_bare { Err("not-for-you") } else { allowed.map(|words| words.is_none()) },
             asks,
         })
     }

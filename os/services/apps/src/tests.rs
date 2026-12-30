@@ -461,7 +461,7 @@ fn a_source_from_the_first_look_to_an_update() {
     let list = unread.list().unwrap();
     assert_eq!((list.apps.len(), list.image_apps), (0, "not-known"));
     assert_eq!(unread.look(EDITOR, SOURCE).unwrap(), LookAnswer { can: Err("not-known"), ..apps.look(EDITOR, SOURCE).unwrap() });
-    assert_eq!(unread.access(EDITOR).err(), Some(Reason::Failed));
+    assert_eq!(unread.access(EDITOR, false).err(), Some(Reason::Failed));
 
     install(&apps, EDITOR);
     // Its framework is no app. And a part of the list is no list: what is left
@@ -478,16 +478,16 @@ fn a_source_from_the_first_look_to_an_update() {
     assert!(app.disk > 100_000 && list.shared_disk.unwrap() > 400_000);
     let look = apps.look(EDITOR, SOURCE).unwrap();
     assert_eq!((look.can, look.brings.len()), (Ok(Can::AlreadyInstalled), 0));
-    let access = apps.access(EDITOR).unwrap();
+    let access = apps.access(EDITOR, false).unwrap();
     assert_eq!((access.place, access.source.as_str(), access.commit, access.access.err()), (Place::Account, SOURCE, look.commit, (!has_rules).then_some("rules-not-readable")));
     // Where the person is asked, what they allowed is a part of it: nobody
     // answers for them here.
     std::fs::write(&apps.folders.ceiling, "flatpak-ceiling 1\n#ask files\nshared ask \n").unwrap();
-    assert_eq!(apps.access(EDITOR).unwrap().access.err(), (!has_rules).then_some("rules-not-readable"));
+    assert_eq!(apps.access(EDITOR, false).unwrap().access.err(), (!has_rules).then_some("rules-not-readable"));
     std::fs::write(&apps.folders.ceiling, "flatpak-ceiling 1\nask files\n").unwrap();
-    assert_eq!(apps.access(EDITOR).unwrap().access.err(), Some("answers-not-readable"));
+    assert_eq!(apps.access(EDITOR, false).unwrap().access.err(), Some("answers-not-readable"));
     std::fs::remove_file(&apps.folders.ceiling).unwrap();
-    assert_eq!(apps.access("org.example.Lost").err(), Some(Reason::UnknownApp));
+    assert_eq!(apps.access("org.example.Lost", false).err(), Some(Reason::UnknownApp));
 
     // A new build is seen once the source is asked again.
     publish(&dir.join("repo"), "app org.example.Editor org.example.Platform 2");
@@ -502,7 +502,7 @@ fn a_source_from_the_first_look_to_an_update() {
     assert_eq!((list.apps[0].place, list.apps[0].in_image, &list.apps[0].update), (Place::Image, true, &Err("never-asked")));
     assert_eq!(list.shared_disk, Ok(0), "the image's own runtime is not the account's");
     assert_eq!(with_image.look(EDITOR, SOURCE).err(), Some(Reason::InImage));
-    assert_eq!(with_image.access(EDITOR).map(|a| a.place), Ok(Place::Image));
+    assert_eq!(with_image.access(EDITOR, false).map(|a| a.place), Ok(Place::Image));
     let both = Apps { image: apps.account.clone(), ..apps };
     let app = both.list().unwrap().apps.remove(0);
     assert_eq!((app.place, app.in_image, app.update), (Place::Account, true, Err("not-known")));
@@ -520,8 +520,8 @@ fn a_source_from_the_first_look_to_an_update() {
         let app = list.apps.remove(0);
         assert_eq!((app.id.as_str(), app.place, app.in_image, app.update), (EDITOR, Place::Account, false, update), "{}", image.display());
         assert_eq!((list.apps.len(), list.image_apps), (0, image_apps));
-        assert_eq!(without.access(EDITOR).map(|a| a.place), Ok(Place::Account));
-        assert_eq!(without.access("org.example.Lost").err(), Some(other));
+        assert_eq!(without.access(EDITOR, false).map(|a| a.place), Ok(Place::Account));
+        assert_eq!(without.access("org.example.Lost", false).err(), Some(other));
         assert_eq!(without.look(EDITOR, SOURCE).map(|l| l.can), Ok(Ok(Can::AlreadyInstalled)));
         assert_eq!(refresh(&without), Ok(false));
         assert_eq!(image.join("repo").exists(), before);
@@ -587,7 +587,7 @@ fn an_app_in_two_branches() {
 
     // What is installed says its own.
     sh(&apps.account, &format!("flatpak install --user -y --noninteractive {SOURCE} {EDITOR}//stable"));
-    let access = apps.access(EDITOR).unwrap();
+    let access = apps.access(EDITOR, false).unwrap();
     assert_eq!((access.branch, access.commit), ("stable".into(), stable.3));
 }
 
@@ -628,7 +628,7 @@ impl Asked {
     }
 
     fn first_start(&self) -> Or<bool> {
-        self.apps.access(EDITOR).unwrap().first_start
+        self.apps.access(EDITOR, false).unwrap().first_start
     }
 }
 
@@ -679,13 +679,18 @@ fn a_first_start_with_nothing_to_ask() {
 fn a_first_start_that_is_not_known() {
     let mut a = Asked::new();
     a.apps.bus = root().join("none");
-    let access = a.apps.access(EDITOR).unwrap();
+    let access = a.apps.access(EDITOR, false).unwrap();
     assert_eq!((access.first_start, access.access.err()), (Err("answers-not-readable"), Some("answers-not-readable")));
     // It is there whatever else is missing.
     let mut a = Asked::new();
     a.apps.rules = root().join("none");
-    let access = a.apps.access(EDITOR).unwrap();
+    let access = a.apps.access(EDITOR, false).unwrap();
     assert_eq!((access.first_start, access.access.err()), (Ok(true), Some("rules-not-readable")));
+    // For Software the answers are not asked, readable or not.
+    let mut a = Asked::new();
+    a.apps.bus = root().join("none");
+    let access = a.apps.access(EDITOR, true).unwrap();
+    assert_eq!((access.first_start, access.access.err()), (Err("not-for-you"), None));
 }
 
 #[test]
@@ -714,12 +719,12 @@ fn what_an_app_asks_for() {
     let both = format!("{files}{notices}");
     for (says, words) in [("", &[][..]), (files, &["files"]), (notices, &["notifications"]), (&both, &["notifications", "files"]), (others, &[])] {
         is_now(&format!("{app}{says}"));
-        assert_eq!(a.apps.access(EDITOR).unwrap().asks, Ok(words.iter().map(|w| w.to_string()).collect()), "{says}");
+        assert_eq!(a.apps.access(EDITOR, false).unwrap().asks, Ok(words.iter().map(|w| w.to_string()).collect()), "{says}");
     }
 
     is_now(&format!("{app}{both}"));
     let asks = |a: &Asked| {
-        let access = a.apps.access(EDITOR).unwrap();
+        let access = a.apps.access(EDITOR, false).unwrap();
         assert_eq!(access.asks, Ok(vec!["notifications".to_string(), "files".to_string()]));
         access.access.err()
     };
@@ -735,15 +740,15 @@ fn what_an_app_asks_for() {
     // A build that cannot be read: not one that asks for nothing.
     let none = Err("not-readable");
     is_now(&format!("{app}{both}nonsense\n"));
-    assert_eq!(a.apps.access(EDITOR).unwrap().asks, none);
+    assert_eq!(a.apps.access(EDITOR, false).unwrap().asks, none);
     is_now(&format!("{app}{both}#{}\n", "x".repeat(crate::permissions::METADATA_MAX)));
-    assert_eq!(a.apps.access(EDITOR).unwrap().asks, none);
+    assert_eq!(a.apps.access(EDITOR, false).unwrap().asks, none);
     std::fs::remove_file(&file).unwrap();
-    let access = a.apps.access(EDITOR).unwrap();
+    let access = a.apps.access(EDITOR, false).unwrap();
     assert_eq!((access.asks, access.access.err()), (none.clone(), Some("not-readable")));
     std::fs::write(&file, format!("{app}{both}")).unwrap();
     a.apps.rules = root().join("none");
-    assert_eq!(a.apps.access(EDITOR).unwrap().asks, none);
+    assert_eq!(a.apps.access(EDITOR, false).unwrap().asks, none);
 }
 
 /// What the first start would ask, before there is an install: of the words
@@ -2002,16 +2007,24 @@ fn an_installed_apps_icon() {
 }
 
 #[test]
-fn software_may_only_read() {
+fn software_may_show_and_change_apps() {
     let service = service(account("http://127.0.0.1:1/x"), 10_000, 10_000);
     let of = |who, method: &str, parameters: Value| Slow::call(&service, who, &json!({"method": format!("com.rougeos.Apps.{method}"), "parameters": parameters}).to_string()).rest();
     let id = "org.example.Editor";
+    // What Software has no use for, and could only harm with.
     for (method, parameters) in [
-        ("Look", json!({"id": id, "source": SOURCE})), ("Access", json!({"id": id})), ("About", json!({"id": id})), ("Refresh", json!({"source": SOURCE})),
-        ("Install", json!({"id": id, "source": SOURCE, "commit": "0f".repeat(32)})), ("Update", json!({"id": id})), ("UpdateAll", json!({})),
-        ("Remove", json!({"id": id, "installations": ["1f-2"]})), ("Cancel", json!({"job": "1-1"})), ("Settings", json!({})), ("SetUpdates", json!({"on": true})),
+        ("About", json!({"id": id})), ("Read", json!({"id": id})), ("Links", json!({"scheme": "example"})),
+        ("Settings", json!({})), ("SetUpdates", json!({"on": false})),
     ] {
         assert_eq!(of(Who::Software, method, parameters), [fails("NotAllowed")], "{method}");
+    }
+    for (method, parameters) in [
+        ("Look", json!({"id": id, "source": SOURCE})), ("Access", json!({"id": id})), ("Refresh", json!({"source": "elsewhere"})),
+        ("Install", json!({"id": id, "source": "elsewhere", "commit": "0f".repeat(32)})), ("Update", json!({"id": id})), ("UpdateAll", json!({})),
+        ("Remove", json!({"id": id, "installations": ["1f-2"]})), ("Cancel", json!({"job": "1-1"})),
+    ] {
+        let answer = of(Who::Software, method, parameters);
+        assert!(!answer.is_empty() && answer != [fails("NotAllowed")], "{method}: {answer:?}");
     }
     let marks = |mut answers: Vec<Value>| answers.pop().map(|a| a["parameters"]["sources_mark"].clone());
     for method in ["List", "Watch"] {
@@ -2020,6 +2033,60 @@ fn software_may_only_read() {
         assert_eq!(marks(of(Who::Software, method, json!({}))), theirs, "{method}");
     }
     assert_eq!(of(Who::Software, "Nothing", json!({}))[0]["error"], "org.varlink.service.MethodNotFound");
+}
+
+// The socket is one person's: a caller of another account is refused, Software
+// and the person's programs alike. The service's own user is 0 here.
+#[test]
+fn another_account_is_nobody() {
+    let service = service(account("http://127.0.0.1:1/x"), 10_000, 10_000);
+    let (ours, _theirs) = UnixStream::pair().unwrap();
+    let who = |uid: u32| {
+        let path = format!("/user.slice/user-{uid}.slice/user@{uid}.service/app.slice/x.service");
+        service.who(&ours, &rouge_peer::caller_for_tests(&path, uid).unwrap())
+    };
+    assert_eq!((who(0), who(1000)), (Some(Who::Person), None));
+}
+
+// Software cancels its own jobs alone, takes ten places of the line at most,
+// and leaves room on the disk.
+#[test]
+fn what_software_asks_for_is_bounded() {
+    let Played { jobs, say, tasks, .. } = played(fresh("state"));
+    let theirs = jobs.ask(install_of("A"), By::Person).unwrap();
+    let own = jobs.ask(Ask::All, By::Itself).unwrap();
+    let software = |id: &str| jobs.ask_of(install_of(id), By::Person, true);
+    let first = software("S0").unwrap();
+    for job in [&theirs, &own] {
+        assert_eq!(jobs.cancel_of(job, true), Err(Reason::NotAllowed));
+    }
+    // One that was there stays its first caller's.
+    assert_eq!(software("A"), Ok(theirs.clone()));
+    assert_eq!(jobs.cancel_of(&theirs, true), Err(Reason::NotAllowed));
+    for i in 1..10 {
+        software(&format!("S{i}")).unwrap();
+    }
+    assert_eq!(software("S10"), Err(Reason::Busy));
+    assert!(jobs.ask(install_of("B"), By::Person).is_ok(), "the person's places are their own");
+    assert_eq!(jobs.cancel_of(&first, true), Ok(()));
+    assert!(software("S10").is_ok());
+    // And the person cancels any.
+    assert_eq!(jobs.cancel(&theirs), Ok(()));
+    drop((say, tasks));
+}
+
+#[test]
+fn software_leaves_room_on_the_disk() {
+    let Played { mut jobs, say, tasks, .. } = played(fresh("state"));
+    Arc::get_mut(&mut jobs).unwrap().room = u64::MAX;
+    jobs.run().unwrap();
+    let job = jobs.ask_of(install_of("A"), By::Person, true).unwrap();
+    assert_eq!(until(&jobs, &job, is_end).step, JobStep::Failed { error: Reason::NoRoom, too_old: None });
+    assert!(!tasks.lock().unwrap().iter().any(|t| t.starts_with("pull")), "nothing is downloaded");
+    // The person's own program is not held to it.
+    let job = jobs.ask(install_of("B"), By::Person).unwrap();
+    say.send(Word::Failed(Reason::SourceDown, None)).unwrap();
+    assert_eq!(until(&jobs, &job, is_end).step, SOURCE_DOWN);
 }
 
 #[test]
@@ -2107,7 +2174,7 @@ fn service(apps: Apps, one: u64, silence: u64) -> Arc<Service> {
     let none = root().join("none");
     let halves = Halves { pull: none.join("pull"), place: none.join("place"), limits: limits(silence, 60_000), place_time: Duration::from_secs(60) };
     let jobs = Arc::new(Jobs::new(worker.clone(), halves, none.join("bus"), fresh("state")));
-    Arc::new(Service { worker, refreshes: Arc::new(Refreshes::default()), jobs, watches: AtomicUsize::new(0), marks: Marks::new(Box::new(|| Ok("m".into())), Duration::ZERO), sources: Marks::new(Box::new(|| Ok("s".into())), Duration::ZERO), uid: 0, repeat: Duration::from_millis(200), times: crate::catalogue::TIMES, callers: Callers::by(root().join("none/software"), root().join("none/reserved-ids")) })
+    Arc::new(Service { worker, refreshes: Arc::new(Refreshes::default()), jobs, watches: AtomicUsize::new(0), marks: Marks::new(Box::new(|| Ok("m".into())), Duration::ZERO), sources: Marks::new(Box::new(|| Ok("s".into())), Duration::ZERO), uid: 0, repeat: Duration::from_millis(200), times: crate::catalogue::TIMES, callers: Callers::by(root().join("none/software"), root().join("none/reserved-ids"), root().join("none/core")) })
 }
 
 const REFRESH: &str = r#"{"method":"com.rougeos.Apps.Refresh","parameters":{"source":"shop"},"more":true}"#;

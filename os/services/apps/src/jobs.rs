@@ -21,6 +21,12 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 /// How many jobs of callers may wait.
 const WAITING_MAX: usize = 20;
+/// How many of Software's may not have ended: the rest of the line is for the
+/// person's own programs, whatever it asks for.
+const SOFTWARE_MAX: usize = 10;
+/// The room that is left free on the account's disk when a job of Software's
+/// begins: one taken over does not fill it.
+const SOFTWARE_ROOM: u64 = 2 << 30;
 /// The files in the state folder.
 const JOBS: &str = "jobs";
 const UPDATES: &str = "updates";
@@ -54,6 +60,8 @@ struct Entry {
     waits_for: Option<String>,
     /// The `UpdateAll` that it is part of.
     parent: Option<String>,
+    /// Software asked for it, or for the whole that it is part of.
+    is_software: bool,
     /// Somebody cancelled it, and it has not ended yet.
     is_cancelled: bool,
     /// One of the service's own whose download ends for a job of the
@@ -226,6 +234,8 @@ pub struct Jobs {
     pub network: PathBuf,
     /// How long until a round or an update that was cut is tried again.
     pub pause: Duration,
+    /// The bytes that Software's jobs leave free.
+    pub room: u64,
 }
 
 type Held = BTreeMap<String, Vec<String>>;
@@ -249,7 +259,7 @@ impl Jobs {
                 Err("not-readable")
             }
         };
-        let cut = |j: SavedJob| Entry { job: j.job, ask: j.ask, source: j.source, by: j.by, step: failed(Reason::Interrupted), waits_for: None, parent: None, is_cancelled: false, gives_way: false, ended: Some(Instant::now()) };
+        let cut = |j: SavedJob| Entry { job: j.job, ask: j.ask, source: j.source, by: j.by, step: failed(Reason::Interrupted), waits_for: None, parent: None, is_software: false, is_cancelled: false, gives_way: false, ended: Some(Instant::now()) };
         let is_unclean = saved.is_unclean || !saved.jobs.is_empty();
         let entries = saved.jobs.into_iter().map(cut).collect();
         let since = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
@@ -274,6 +284,7 @@ impl Jobs {
             supplies: "/sys/class/power_supply".into(),
             network: "/run/rouge/network/state.json".into(),
             pause: LOOK,
+            room: SOFTWARE_ROOM,
         }
     }
 
@@ -331,7 +342,7 @@ impl Jobs {
 
     /// The job that does this already; or why there can be none now. One of
     /// the service's own is the person's from the moment they ask for it too.
-    fn there(board: &mut Board, ask: &Ask, by: By) -> Result<Option<String>, Reason> {
+    fn there(board: &mut Board, ask: &Ask, by: By, is_software: bool) -> Result<Option<String>, Reason> {
         // One of the service's own that has made its parts and left some out
         // is not all that the person asks for.
         let leaves_out = by == By::Person && !board.held.is_empty();
@@ -348,7 +359,8 @@ impl Jobs {
             return Err(Reason::Busy);
         }
         let waiting = board.entries.iter().filter(|e| e.step == JobStep::Waiting && e.parent.is_none()).count();
-        if waiting >= WAITING_MAX {
+        let of_software = board.entries.iter().filter(|e| e.is_active() && e.is_software && e.parent.is_none()).count();
+        if waiting >= WAITING_MAX || (is_software && of_software >= SOFTWARE_MAX) {
             return Err(Reason::Busy);
         }
         Ok(None)
@@ -357,14 +369,21 @@ impl Jobs {
     fn add(&self, board: &mut Board, ask: Ask, source: Option<String>, by: By, parent: Option<String>) -> String {
         board.given += 1;
         let job = format!("{}-{}", self.start, board.given);
-        board.entries.push(Entry { job: job.clone(), ask, source, by, step: JobStep::Waiting, waits_for: None, parent, is_cancelled: false, gives_way: false, ended: None });
+        let is_software = board.entries.iter().any(|e| Some(&e.job) == parent.as_ref() && e.is_software);
+        board.entries.push(Entry { job: job.clone(), ask, source, by, step: JobStep::Waiting, waits_for: None, parent, is_software, is_cancelled: false, gives_way: false, ended: None });
         job
     }
 
     /// The job for a call: the one that is there, or a new one.
     pub fn ask(&self, ask: Ask, by: By) -> Result<String, Reason> {
+        self.ask_of(ask, by, false)
+    }
+
+    /// The same, and whether it is Software that asks. A job that was there
+    /// stays its first caller's.
+    pub fn ask_of(&self, ask: Ask, by: By, is_software: bool) -> Result<String, Reason> {
         let mut board = self.lock();
-        if let Some(job) = Self::there(&mut board, &ask, by)? {
+        if let Some(job) = Self::there(&mut board, &ask, by, is_software)? {
             board.make_way();
             self.save(&board);
             self.tell(board);
@@ -381,7 +400,7 @@ impl Jobs {
         };
         let mut board = self.lock();
         // Another caller may have been faster.
-        if let Some(job) = Self::there(&mut board, &ask, by)? {
+        if let Some(job) = Self::there(&mut board, &ask, by, is_software)? {
             board.make_way();
             self.save(&board);
             self.tell(board);
@@ -401,10 +420,21 @@ impl Jobs {
                 (made.source.clone(), JobStep::Done { changed: false, restart: false })
             }
         };
+        let line = said_of(&ask, source.as_deref());
         let job = self.add(&mut board, ask, source, by, None);
-        if let Some(entry) = board.entry(&job).filter(|_| step != JobStep::Waiting) {
-            entry.end(step);
+        if let Some(entry) = board.entry(&job) {
+            entry.is_software = is_software;
+            if step != JobStep::Waiting {
+                entry.end(step);
+            }
         }
+        // For the person to find: what was asked for, and by whom.
+        let who = match (by, is_software) {
+            (By::Itself, _) => "the service itself",
+            (_, true) => "Software",
+            _ => "a program of the person's",
+        };
+        rouge_peer::log!("rouge-apps: job {job}: {line}, asked by {who}");
         board.make_way();
         self.save(&board);
         self.tell(board);
@@ -412,7 +442,16 @@ impl Jobs {
     }
 
     pub fn cancel(&self, job: &str) -> Result<(), Reason> {
+        self.cancel_of(job, false)
+    }
+
+    /// Software cancels what Software asked for and nothing else: one taken
+    /// over does not hold back the service's own updates.
+    pub fn cancel_of(&self, job: &str, is_software: bool) -> Result<(), Reason> {
         let mut board = self.lock();
+        if is_software && board.entry(job).is_some_and(|e| !e.is_software) {
+            return Err(Reason::NotAllowed);
+        }
         self.cut(&mut board, job, &|_| true)?;
         self.save(&board);
         self.tell(board);
@@ -553,6 +592,7 @@ impl Jobs {
                     _ => false,
                 };
                 let mut board = self.lock();
+                rouge_peer::log!("rouge-apps: job {job} ended: {end:?}");
                 let is_own = board.entry(&job).is_some_and(|e| e.by == By::Itself && !e.is_cancelled && !e.gives_way);
                 let parent = board.entry(&job).filter(|e| e.is_active()).and_then(|entry| {
                     let is_cut_short = matches!(end, JobStep::Failed { .. }) && entry.is_pulling();
@@ -729,6 +769,10 @@ impl Jobs {
             self.save(&board);
             board.pulled.clone().filter(|p| p.ask == *ask)
         };
+        let is_software = self.lock().entry(job).is_some_and(|e| e.is_software);
+        if is_software && room_at(&self.worker.apps.account).is_none_or(|free| free < self.room) {
+            return failed(Reason::NoRoom);
+        }
         if let Some(pulled) = pulled {
             let end = self.install(job, pulled);
             if !matches!(end, JobStep::Failed { .. }) {
@@ -1044,6 +1088,29 @@ impl Jobs {
         }
         true
     }
+}
+
+/// A job in the journal's words: its ids and source names are checked ones.
+fn said_of(ask: &Ask, source: Option<&str>) -> String {
+    let from = source.map(|s| format!(" from {s}")).unwrap_or_default();
+    match ask {
+        Ask::Install { id, .. } => format!("install {id}{from}"),
+        Ask::Update { id, .. } => format!("update {id}{from}"),
+        Ask::Remove { id, .. } => format!("remove {id}{from}"),
+        Ask::Shared => "update what apps share".into(),
+        Ask::All => "update all".into(),
+    }
+}
+
+/// The bytes free for the person on the disk of `folder`.
+fn room_at(folder: &std::path::Path) -> Option<u64> {
+    let path = std::ffi::CString::new(folder.as_os_str().as_encoded_bytes()).ok()?;
+    // SAFETY: a structure of numbers, which statvfs fills for a path.
+    let mut stat: libc::statvfs = unsafe { std::mem::zeroed() };
+    // SAFETY: a path that ends in zero and a structure that lives through the call.
+    let is_read = unsafe { libc::statvfs(path.as_ptr(), &mut stat) } == 0;
+    #[allow(clippy::unnecessary_cast)]
+    is_read.then(|| (stat.f_bavail as u64).saturating_mul(stat.f_frsize as u64))
 }
 
 fn say_unread<T: Default>(name: &str, e: &dyn std::fmt::Display) -> T {

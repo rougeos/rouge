@@ -23,6 +23,10 @@ import zlib
 import fg
 
 STORE = "com.rougeos.Store"
+# The app of the tests' source that Software installs, updates and removes.
+BOUGHT = "org.rouge.Test.Bought"
+# A folder of the computer's for what stands for a build of someone's own.
+DEV = "/run/fg-software-dev"
 # Another app of the image: it gets nothing by being there. Its id is one kept
 # for the image, so that it runs with the image's platform as Software does, not
 # with the person's copy.
@@ -114,6 +118,23 @@ def art(size, of):
 def show(**what):
     print(json.dumps(what), flush=True)
 
+def follow(job):
+    # The job row once it has ended.
+    call = Call("Watch", more=True)
+    while True:
+        row = next((j for j in call.next()["parameters"]["jobs"] if j["job"] == job), {})
+        if row.get("step") in ("done", "failed", "cancelled"):
+            call.s.close()
+            return row
+
+def change(method, parameters):
+    answer = Call(method, parameters).next()
+    job = answer.get("parameters", {}).get("job")
+    return follow(job) if job else {"error": said(answer)}
+
+def has(app):
+    return next((a for a in Call("List").next()["parameters"]["apps"] if a["id"] == app), {})
+
 mode, given = sys.argv[1], [json.loads(a) for a in sys.argv[2:]]
 if mode == "look":
     with open("/.flatpak-info") as f:
@@ -121,14 +142,33 @@ if mode == "look":
     show(folder=sorted(os.listdir(FOLDER)) if os.path.isdir(FOLDER) else None, path=path,
          person=[os.path.exists(a) for a in given])
 elif mode == "refused":
-    show(list=said(Call("List").next()))
+    show(list=said(Call("List").next()),
+         install=said(Call("Install", {"id": "org.rouge.Test.Bought", "source": "rouge-test", "commit": "0" * 64}).next()))
+elif mode == "install":
+    source, app = given
+    Call("Refresh", {"source": source}).next()
+    look = Call("Look", {"id": app, "source": source}).next().get("parameters", {})
+    asked = {"id": app, "source": source}
+    other = change("Install", {**asked, "commit": "0" * 64})
+    done = change("Install", {**asked, "commit": look.get("commit", "0" * 64)})
+    show(look=look, other=other, done=done, installed=has(app), access=Call("Access", {"id": app}).next().get("parameters", {}),
+         store=change("Install", {"id": "com.rougeos.Store", "source": source, "commit": "0" * 64}))
+elif mode == "change":
+    source, app, theirs = given
+    before = has(app)
+    Call("Refresh", {"source": source}).next()
+    update = change("Update", {"id": app, "installations": [before.get("installation", "1-1")]})
+    after = has(app)
+    remove = change("Remove", {"id": app, "installations": [after.get("installation", "1-1")]})
+    show(before=before, update=update, after=after, remove=remove, left=has(app), theirs=said(Call("Cancel", {"job": theirs}).next()))
 elif mode == "use":
     listed, of = marks()
     store = next(a for a in listed["apps"] if a["id"] == "com.rougeos.Store")
     installed = {"installed": [{"id": store["id"], "place": store["place"], "commit": store["commit"]}]}
     name = "com.rougeos.Store.png"
     show(marks=of, app=[store["place"], store["in_image"]], watch=said(Call("Watch").next()),
-         other=[said(Call(m, p).next()) for m, p in (("Look", {"id": "org.rouge.Test", "source": "rouge-test"}), ("Settings", {}), ("Access", {"id": "org.rouge.Test"}))],
+         other=[said(Call(m, p).next()) for m, p in (("About", {"id": "org.rouge.Test"}), ("Read", {"id": "org.rouge.Test"}), ("Links", {"scheme": "example"}),
+                                                     ("Settings", {}), ("SetUpdates", {"on": True}))],
          text=text(of), catalogue=[art(s, {"catalogue": {**of, "names": [name, "org.rouge.Gone.png"]}}) for s in (64, 128)],
          installed=[art(s, installed) for s in (64, 128)])
 elif mode == "full":
@@ -297,8 +337,8 @@ def sandboxed(s, note, evidence, grant, source, repo, work):
         whole = f.read()
     used = run("use")
     text = used.get("text", {})
-    note("F31: it may watch and list, and nothing that changes anything or asks for more",
-         used.get("app") == ["image", True] and used.get("watch") == "answered" and used.get("other") == ["NotAllowed"] * 3, used)
+    note("F31: it may watch and list, and none of what it has no use for",
+         used.get("app") == ["image", True] and used.get("watch") == "answered" and used.get("other") == ["NotAllowed"] * 5, used)
     note("F31: Text gives the catalogue's file as it is",
          text.get("end") == "done" and text.get("sha256") == hashlib.sha256(whole).hexdigest() and text.get("size") == len(whole) > 0, (text, len(whole)))
     note("F31: Art gives a catalogue's pictures, and says which is not there",
@@ -344,11 +384,65 @@ def sandboxed(s, note, evidence, grant, source, repo, work):
     given = run("look", app=OTHER, extra=f"--filesystem={SOCKET}"), run("refused", app=OTHER, extra=f"--filesystem={SOCKET}")
     back()
     note("F31: another app of the image does not get the socket, and given it by root is refused",
-         other.get("path", "").startswith(image) and other.get("folder", "?") is None and given[0].get("folder") == ["apps"] and given[1].get("list") == "NotAllowed", (other, given))
+         other.get("path", "").startswith(image) and other.get("folder", "?") is None and given[0].get("folder") == ["apps"]
+         and (given[1].get("list"), given[1].get("install")) == ("NotAllowed", "NotAllowed"), (other, given))
+
+    # An install, an update and a removal, each asked from inside Software.
+    export(work, repo, icons, "Bought", BOUGHT)
+    s.restart()
+    bought = run("install", source, BOUGHT)
+    look, installed = bought.get("look", {}), bought.get("installed", {})
+    note("F31: Software installs the build that Look showed, and no other",
+         look.get("can") == "yes" and bought.get("other", {}).get("error") == "Changed" and bought.get("done", {}).get("step") == "done"
+         and (installed.get("place"), installed.get("source"), installed.get("commit")) == ("account", source, look.get("commit")), bought)
+    access = bought.get("access", {})
+    note("F31: it is told what the app gets, and nothing of the person's answers",
+         access.get("first_start_missing") == "not-for-you" and "first_start" not in access and "access" in access, access)
+    # A job of the person's own, over before there is anything newer.
+    theirs = s.one("UpdateAll")[0].get("job")
+    for _ in range(60):
+        row = next((j for j in s.one("Watch")[0].get("jobs", []) if j["job"] == theirs), {})
+        if row.get("step") in ("done", "failed", "cancelled"):
+            break
+        time.sleep(1)
+    export(work, repo, icons, "Bought, newer", BOUGHT)
+    changed = run("change", source, BOUGHT, theirs)
+    note("F31: Software updates it and removes it",
+         changed.get("update", {}).get("step") == "done" and changed.get("after", {}).get("commit") not in (None, look.get("commit"))
+         and changed.get("remove", {}).get("step") == "done" and changed.get("left") == {}, changed)
+    note("F31: it cancels no job that it did not ask for", bool(theirs) and changed.get("theirs") == "NotAllowed", (theirs, changed))
+    logged = s.logged(f"install {BOUGHT} from {source}, asked by Software"), s.logged(f"remove {BOUGHT} from {source}, asked by Software")
+    note("F31: each install and removal is a line in the journal", logged[0][0] and logged[1][0], logged[1][1][-800:])
+
+    # A source of others' with an app under Software's id: it is not installed.
+    refused = bought.get("store", {}).get("error"), fg.as_user(user, f"flatpak install --user -y --noninteractive {source} {STORE} 2>&1", timeout=300)
+    note("F31: Software's id from another source is installed neither by the service nor by Flatpak",
+         refused[0] in ("InImage", "Reserved") and refused[1][0] != 0 and not os.path.exists(f"{home}/config/flatpak/app/{STORE}"), refused)
+
+    # A build of someone's own under Software's name: the scope and the sandbox
+    # say Software, and what is at /app is not the image's.
+    runtime = f"/run/user/{fg.uid_of(user)}"
+    os.makedirs(DEV, exist_ok=True)
+    with open(f"{DEV}/client.py", "w") as f:
+        f.write(CLIENT)
+    with open(f"{DEV}/info", "w") as f:
+        f.write(f"[Application]\nname={STORE}\n")
+    fg.sh(f"chmod -R a+rX {DEV}")
+    own = (f"$(command -v bwrap || echo /usr/libexec/flatpak-bwrap) --ro-bind /usr /usr --symlink usr/bin /bin --symlink usr/lib /lib "
+           f"--symlink usr/lib64 /lib64 --ro-bind /etc /etc --proc /proc --dev /dev --bind {runtime}/rouge-apps {runtime}/rouge-apps "
+           f"--ro-bind {DEV}/info /.flatpak-info --ro-bind {DEV} /app --setenv XDG_RUNTIME_DIR {runtime} /usr/bin/python3 -I /app/client.py refused")
+    built = fg.as_user(user, f"systemd-run --user --scope --quiet --unit=app-flatpak-{STORE}-4242 sh -c '{own}'", timeout=60)
+    note("F31: a build of someone's own under Software's name is refused", lines(built[1]).get("list") == "NotAllowed", built)
+
+    # The same from another account, which root lets reach the socket.
+    opened = f"chmod 711 {runtime} {runtime}/rouge-apps && chmod 666 {runtime}/rouge-apps/apps"
+    foreign = fg.sh(f"{opened} && systemd-run --scope --quiet --slice=user-65000.slice --unit=app-flatpak-{STORE}-4343 --uid=65000 --gid=65000 sh -c '{own}'", timeout=60)
+    closed = fg.sh(f"chmod 700 {runtime} {runtime}/rouge-apps && chmod 600 {runtime}/rouge-apps/apps")
+    note("F31: Software's name in another account is refused", lines(foreign[1]).get("list") == "NotAllowed" and closed[0] == 0, (foreign, closed))
 
     evidence.append(f"--- F31: what it took (recorded, not judged)\nthe text of {LARGE} bytes in ms {[t.get('ms') for t in measured.get('text', [])]}; "
                     f"24 pictures of 64 in ms {measured.get('art')}; of 128 {measured.get('large')}; a picture is {len(icons[64])} and {len(icons[128])} bytes\n"
                     f"{'' if 'text' in measured else measured}")
-    cleared = fg.sh(f"umount {fg.CEIL_SHARE} && rm -rf {share} {work}/store {work}/large {CONF} {out_file} {mine} {home}/user/fg-software.text")
+    cleared = fg.sh(f"umount {fg.CEIL_SHARE} && rm -rf {share} {work}/store {work}/large {DEV} {CONF} {out_file} {mine} {home}/user/fg-software.text")
     note("F31: nothing of the stand-in is left", cleared[0] == 0, cleared)
     s.restart()

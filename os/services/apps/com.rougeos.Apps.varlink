@@ -16,10 +16,12 @@
 # or runs, gives the same job: so after an answer that was lost, make the call
 # again.
 #
-# Software calls from inside its sandbox. It may call List, Watch, Text and Art,
-# and gets NotAllowed for every other call, as any other sandboxed app does for
-# all of them. It may have eight calls open at once, two of them Watch: Busy for
-# one more, whichever call it is.
+# Software calls from inside its sandbox. It may call List, Watch, Text, Art,
+# Look, Access, Refresh, Install, Update, UpdateAll, Remove and Cancel, and gets
+# NotAllowed for every other call, as any other sandboxed app does for all of
+# them. It may have eight calls open at once, two of them Watch: Busy for one
+# more, whichever call it is. Ten jobs that it asked for may not have ended:
+# Busy for one more. It cancels only jobs that it asked for.
 interface com.rougeos.Apps
 
 # The copy that runs: the account's, or the one that comes with the system.
@@ -458,7 +460,7 @@ method Access(id: string) -> (
   # It does not say whether the app declares any of the words: `asks` does. One
   # that declares none has no switches to replace.
   first_start: ?bool,
-  # answers-not-readable
+  # answers-not-readable, not-for-you (Software is not told)
   first_start_missing: ?string,
   # The words of the image's list that the app declares, in the list's order:
   # what its first question is about, and what has a switch. Present and empty:

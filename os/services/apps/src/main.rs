@@ -2,8 +2,8 @@
 //! updates and removes them (os/docs/apps-service.md). A user unit, started by
 //! its socket.
 //!
-//! It serves the person's own unsandboxed programs and, for what only reads,
-//! Software in its sandbox (callers.rs); nobody else.
+//! It serves the person's own unsandboxed programs and Software in its
+//! sandbox (callers.rs); nobody else.
 //! Varlink, one call per connection. The accept path is rouge_peer::serve:
 //! the caller is checked and takes a slot before anything of it is read. This
 //! process reads the call and sends the answer; what is between them is done
@@ -101,13 +101,19 @@ impl Service {
     /// One checked caller holding a slot, on its own thread.
     fn handle(&self, mut s: UnixStream, c: Caller) {
         static REFUSED: AtomicU64 = AtomicU64::new(0);
-        match self.callers.who(c.kind()).filter(|_| c.uid() == self.uid) {
+        match self.who(&s, &c) {
             Some(who) => self.admit(&mut s, who),
             None => {
                 sparingly(&REFUSED, &format!("uid {} ({}) refused", c.uid(), c.class()));
                 let _ = write_message(&mut s, &wire::error(wire::INTERFACE, Reason::NotAllowed), WRITE_TIME);
             }
         }
+    }
+
+    /// Who of those that may call this is: a caller of the person whose
+    /// service this is, and of no other account.
+    fn who(&self, s: &UnixStream, c: &Caller) -> Option<Who> {
+        (c.uid() == self.uid).then(|| self.callers.who(c.kind(), &|| callers::mounts_of(s))).flatten()
     }
 
     /// One that may call. Its place is taken before anything of it is read: one
@@ -138,18 +144,16 @@ impl Service {
             Ok(Call::Art { size, of }) => return self.art(s, name, who, size, &of),
             Ok(Call::Refresh { source, more }) => return self.refresh(s, name, source, more),
             Ok(Call::Watch { more }) => return self.watch(s, name, who, more),
-            Ok(Call::Change(ask)) => self.jobs.ask(ask, By::Person).and_then(|job| wire::answer(&Started { job }, false)),
-            Ok(Call::Cancel { job }) => self.jobs.cancel(&job).and_then(|()| wire::answer(&Empty {}, false)),
+            Ok(Call::Change(ask)) => self.jobs.ask_of(ask, By::Person, who == Who::Software).and_then(|job| wire::answer(&Started { job }, false)),
+            // Software is not told what the person allowed their other apps.
+            Ok(Call::Access { id, .. }) if who == Who::Software => self.asked(&Call::Access { id, is_bare: true }),
+            Ok(Call::Cancel { job }) => self.jobs.cancel_of(&job, who == Who::Software).and_then(|()| wire::answer(&Empty {}, false)),
             Ok(Call::Settings) => wire::answer(&self.jobs.setting(), false),
             Ok(Call::SetUpdates { on }) => {
                 let updates = if on { Updates::On } else { Updates::Off };
                 self.jobs.set_updates(updates, &|| !has_left(s)).and_then(|setting| wire::answer(&setting, false))
             }
-            Ok(call) => match self.worker.answer(&call, &|_| {}) {
-                Said::Answer(answer) => Ok(answer.into_bytes()),
-                Said::Failed(reason) => Err(reason),
-                _ => Err(Reason::Failed),
-            },
+            Ok(call) => self.asked(&call),
             Err(BadCall::Malformed) => {
                 sparingly(&BAD, "not a call");
                 Err(Reason::BadRequest)
@@ -164,6 +168,15 @@ impl Service {
             }
         };
         let _ = write_message(s, &result.unwrap_or_else(|reason| wire::error(name, reason)), WRITE_TIME);
+    }
+
+    /// A call that a process of its own answers.
+    fn asked(&self, call: &Call) -> Result<Vec<u8>, Reason> {
+        match self.worker.answer(call, &|_| {}) {
+            Said::Answer(answer) => Ok(answer.into_bytes()),
+            Said::Failed(reason) => Err(reason),
+            _ => Err(Reason::Failed),
+        }
     }
 
     /// The whole list of jobs and the marks of the open apps and of the
