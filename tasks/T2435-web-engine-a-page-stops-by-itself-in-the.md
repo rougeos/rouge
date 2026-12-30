@@ -2,10 +2,10 @@
 id: T2435
 title: Web engine: a page stops by itself in the image test, and the view says so
 status: in-progress
-owner: t-page-stops
+owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-30T03:39Z
+updated: 2026-12-30T04:53Z
 blocked: The repair is in the desktop's sixty-seventh version. The check runs forty times on the first image that holds it, the twenty-third joint branch's.
 ---
 
@@ -61,3 +61,5 @@ No app of the image has a web view yet, so nobody meets this today.
   - When a page does stop, the test now prints what the computer's log says of it. That comes with image 31, and closes this task.
 - 2026-12-30T03:39Z The stricter test is in image 31's branch: a page now fails when the web engine stopped by itself during its start. Clean run green (52669834890); with one planted stop the same test is red (52669897078).
 - 2026-12-30T03:39Z DL7 now also fails when the web engine stopped by itself during its start: green without a planted end (52669834890), red with one (52669897078).
+- 2026-12-30T04:53Z assigned: os-coordinator
+- 2026-12-30T04:53Z In image 31, whose full run goes since 04:35Z. Nobody works on it meanwhile.
