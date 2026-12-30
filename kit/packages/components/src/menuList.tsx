@@ -208,13 +208,16 @@ const Rows = tiwi.scroll`
   min-h-0
 `;
 
-// The comparison's other side (MenuEndContext): over the arrow's room, a row high, coming in over
-// a row of scroll.
+// The comparison's other side (MenuEndContext): the row under the arrow is gone but for its last
+// points (`HIDDEN`, `fadeOf`), and the fade comes in over a row of scroll.
 const FadedRows = tiwi(Rows)`
-  scroll-fade-6
+  scroll-fade-2
   scroll-fade-min-0
   scroll-fade-reveal-6
 `;
+
+/** How much of the row under the arrow the comparison's fade hides whole, in points. */
+const HIDDEN = 16;
 
 // An end with more: the mark in the strip's room, over the rows that go on under it, blurred by
 // the backend (`endStrips`). Both come in with the offset alone, over a row's height, and the
@@ -331,7 +334,15 @@ export const MenuList: FC<MenuListProps> = props => {
     onPick, onClose, onBack, onPointerInside, onSide,
   } = props;
   const m = useMetrics(size);
-  const List = useContext(MenuEndContext) === "fade" ? FadedRows : Rows;
+  const isFaded = useContext(MenuEndContext) === "fade";
+  const List = isFaded ? FadedRows : Rows;
+  // (The comparison's alone: the library's fade has no part that comes in with the scroll and hides whole.)
+  const [ends, setEnds] = useState<readonly [number, number]>([0, 1]);
+  const followEnds = () => {
+    const share = (side: string) => Math.min(1, Math.max(0, (native.value(`${lk}-rows.${side}`) ?? 0) / m.height));
+    const next = [share("above"), share("below")] as const;
+    setEnds((was) => (was[0] === next[0] && was[1] === next[1] ? was : next));
+  };
   const groupPad = (m.height - m.line) / 2;
   const text = { size: m.text, lh: m.line };
   // An icon slot as large as the size's icon.
@@ -413,6 +424,7 @@ export const MenuList: FC<MenuListProps> = props => {
     if (initialScroll === undefined && initial !== undefined) bringIn(initial);
   }, []);
   const onScroll = () => {
+    if (isFaded) followEnds();
     const dir = stripAt(pointer.current);
     const hasStopped = !dir && restingDir.current !== 0;
     scrollOn(dir);
@@ -647,7 +659,7 @@ export const MenuList: FC<MenuListProps> = props => {
       {/* The rows sit in the menu itself: with a group between, VoiceOver's press does not reach
           them (T535). */}
       <Frame role="none">
-      <List role="none" ref={list} measure scrollBar={false} scrollValue={`${lk}-rows`} endStrips={m.height} initialScroll={initialScroll === undefined ? undefined : { offset: initialScroll }} onScroll={onScroll} testID={`${lk}-rows`}>
+      <List role="none" ref={list} measure scrollBar={false} scrollValue={`${lk}-rows`} endStrips={m.height} style={isFaded ? { fade_inset_s: HIDDEN * ends[0], fade_inset_e: HIDDEN * ends[1] } : undefined} initialScroll={initialScroll === undefined ? undefined : { offset: initialScroll }} onScroll={onScroll} testID={`${lk}-rows`}>
         <IconContext.Provider value={{ size: m.icon, stroke: ICON_STROKE }}>
           {entries.map((e, k) => {
             if ("separator" in e) return <Separator key={`s${k}`} role="separator" />;
