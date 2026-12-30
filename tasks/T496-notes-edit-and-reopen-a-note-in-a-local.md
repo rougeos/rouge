@@ -5,9 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T11:03Z
-blocked: Waiting for review of the warning below the editor in iteration 8 and the new Mac module for short-note bounce in T2778.
-waiting: the owner
+updated: 2026-12-30T11:16Z
 parent: T118
 preview: canvas kit/t2738-notes: Apps/Notes/Local library; Apps/Notes/Empty library; Apps/Notes/Empty library at minimum size; Apps/Notes/Local library at minimum size; Apps/Notes/Long note; Apps/Notes/Long note at minimum size; Apps/Notes/Unsaved changes at minimum size
 priority: high
@@ -66,6 +64,14 @@ Start with durable notes in one local library. Preserve library identity so a se
   - This example simulates a failed save. The words you just typed are still in memory, and closing Notes could lose them. Retry gives you another chance to save. You won’t see this warning during a normal save.
   - Short-note bounce still needs Kit’s update.
   - the canvas around it is older than main's
+- 2026-12-30T11:15Z owner: Again, like I said, I don't think a failed save should be possible with this architecture. Unless maybe the OS is out of memory, but then the app would freeze or something. In general, I think all app local DBs should reserve space to allow small writes, like we did for windows, that way we don't have to overdesign for the case where a write truly fails. Because now that means that we also need to support local state for this, in addition to the DB backed state.
+  - Like collapsing the sidebar would also fail in that case. So reserving at least 1MB extra per app db doesn't seem like a very expensive solution to ensure this pretty much never happens.
+  - But if you really think it CAN still happen, and it worth the extra complexity, then sure go ahead.
+  - Though I don't like this UI. It's too big. It shouldn't need to be taller that the toolbar since the controls are the same size.
+- 2026-12-30T11:15Z agent, state: I’ll check what the window database reserves and what Notes actually keeps in memory. I’ll take the shared reserve idea to Kit and try the warning at toolbar height.
+- 2026-12-30T11:16Z agent, state: I tried a save while a second connection held the database busy. Notes kept responding and showed the words I typed, but the database still had the old text. Retry saved the edit once I released the lock. A full disk isn’t required. I forced this case to check it, so that tells us it can happen, not how often.
+  - The window reserve works because window positions and sidebar widths stay out of backups and history. A snapshot of a note can make the next edit need fresh disk space. I asked Kit in T2781 to test your 1 MB idea while keeping notes backed up.
+  - I’d keep the small safeguard. Normal edits go straight to the database. Only a refused edit stays in memory for Retry. There’s no second copy of the library. I’m checking the shorter row now.
 
 ## Done when
 
@@ -225,3 +231,12 @@ Start with durable notes in one local library. Preserve library identity so a se
 - 2026-12-30T11:03Z The 2× drawings passed. All 24 views without a notice matched iteration 7 byte for byte across both scales and themes.
   - Twelve extra offscreen pictures covered a conflicting edit and both warnings with the list hidden. The 8-point gap held throughout. The narrow conflict message wraps to two lines beside Save a Copy.
   - The save logic and actions are unchanged. I did not use live input. Short note bounce still needs T2778.
+- 2026-12-30T11:15Z unblocked: The owner asked how a database reserve would change the need for a save warning, and asked for a shorter warning.
+- 2026-12-30T11:15Z The owner, December 30, 2026 UTC
+  - “Again, like I said, I don't think a failed save should be possible with this architecture. Unless maybe the OS is out of memory, but then the app would freeze or something. In general, I think all app local DBs should reserve space to allow small writes, like we did for windows, that way we don't have to overdesign for the case where a write truly fails. Because now that means that we also need to support local state for this, in addition to the DB backed state.”
+  - “Like collapsing the sidebar would also fail in that case. So reserving at least 1MB extra per app db doesn't seem like a very expensive solution to ensure this pretty much never happens.”
+  - “But if you really think it CAN still happen, and it worth the extra complexity, then sure go ahead.”
+  - “Though I don't like this UI. It's too big. It shouldn't need to be taller that the toolbar since the controls are the same size.”
+- 2026-12-30T11:16Z Both toolbar controls and recovery buttons are already 28 points tall. The extra height comes from the warning’s padding and border, plus the wrapped conflict message. I’ll use the toolbar’s 8-point spacing and keep its action size.
+- 2026-12-30T11:16Z I ran the normal edit, locked edit and competing revision checks on the Notes branch. All three passed. A second connection held a write open. The list kept the stored title while the editor kept the new text. Retry saved it once. With a competing revision, Save a Copy kept both versions.
+  - Kit T2781 covers the proposed space for ordinary databases. The window reserve is outside history and backups (D554). There is no new storage policy.

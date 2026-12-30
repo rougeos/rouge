@@ -80,6 +80,8 @@ Revise the first setup preview (T497). Use the lock screen’s Accessibility men
 
 While installed checks wait, keep the approved Notes toolbar with Search and New Note above the shared sidebar and single editor (T496, T791, T1593). The first paragraph supplies the title. Keep the approved scrollbar (T2336, T2738). Check that short notes and the sidebar bounce even when all the content fits. Show the empty sidebar. Keep [library identity](17-first-party-apps.md#notes) in the database while the interface shows one library. Use temporary notes for this design round. Keep conversion of existing libraries separate (T2241).
 
+Check with Kit (T2781) whether each local database can reserve space for small edits while keeping backup and history. Use Notes to measure what still fails. Keep the original and the latest edit available if a write fails or another edit has already been saved (D543).
+
 Settings opens on the test PC from the launcher, dock and system menu (T2387). On a clean install, change a live setting and compare Power and Sound with the desktop controls (T498). Check that missing hardware and an unavailable service look different. Ship working pages while the visual review in T372 continues.
 
 Show the current Wi-Fi IP address in Settings on the Air (T2757). Check that the address belongs to the joined network and disappears on disconnect, even with a cable connected.
