@@ -208,7 +208,11 @@ When `isDuringSleep` is true, skip the unexpected disconnect warning. Still expl
 - In T2085 the old Size and Modified results stayed out of the replacement listing, but all four trials that kept the old selection selected a same-named file on the new disk. A fresh visit with a cleared selection prevented that in all four comparisons. The second disk stayed usable. A deliberately delayed lookup held one folder handle past a second on eject, sign-out and shutdown.
 - Count a pending read through the last child folder’s close (T2139). In the T2215 Linux arm64 trial the idle reader had no open descriptors or watches by 0.496 ms. When the trial held a completed metadata reply for 1.25 seconds, the root closed in 0.086 ms but a child folder was still open at one second. The last scan confirmed release 0.2 ms after delivery. This measures a delayed reply on tmpfs. The installed trial still needs service delivery and a blocked device read.
 
-**Opening by itself.** A drive that the person has used here before opens when it is plugged in, at the unlock, and after USB power loss during sleep ([D569](../decisions/D569-an-external-drive-asks-once-and-then-opens-by-itself.md), T2036). How an app asks for a drive, what access survives reconnection and how an agent uses one: [spec 45](45-external-drives-for-apps.md) (T2332).
+**Opening by itself ([D569](../decisions/D569-an-external-drive-asks-once-and-then-opens-by-itself.md), T2036).** The desktop asks each person whether to use a new drive. After No, the drive stays closed. The person can still open it later in Files.
+
+After Yes, Files shows the volumes the disk service opens when the drive connects or regains power after sleep. A drive connected while the screen is locked waits for unlock. After a restart it waits for sign-in. Locking the screen leaves an already open drive open.
+
+**Known drives (T2718).** Files and Settings list the drives this person approved. “Forget this drive” brings back the question next time for that person. It leaves app folder permissions alone. See [external drives for apps](45-external-drives-for-apps.md) for how to review and remove those separately (T2332).
 
 Trash on other volumes and the folder cache policy for removable media (Q206) remain open. The launcher initially skips removable drives ([D175](../decisions/D175-file-search-names-first.md)).
 
