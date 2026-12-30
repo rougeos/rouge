@@ -48,6 +48,9 @@ use crate::view::Host;
 /// own rest, 1.5 times its duration (kit/docs/motion.md).
 const REST: Duration = Duration::from_millis(150);
 const WAY: Duration = Duration::from_millis(480);
+/// The spring's duration from where fingers that pinched let go: as long as the Mac's Preview takes to
+/// bring a picture back, a quarter of a second but for what is not seen of it (T1118).
+const LET_GO: f32 = 0.26;
 /// How far a way has gone in its first frame, the one that begins it.
 const FIRST: Duration = Duration::from_millis(8);
 /// How far content has to go past the view for a bar to be drawn (the renderer's).
@@ -79,6 +82,7 @@ struct Element {
     built: [Option<f32>; 2],
     /// When it set off, while it is on its way, and how much of the way was left as last drawn.
     since: Option<Instant>,
+    spring: f32,
     left: f32,
     thumbs: Thumbs,
 }
@@ -110,6 +114,7 @@ impl Element {
             telling: Telling::default(),
             built: [None; 2],
             since: None,
+            spring: 0.0,
             left: 0.0,
             thumbs: Thumbs::default(),
         }
@@ -137,10 +142,15 @@ impl Element {
 
     /// Goes from `from`, as drawn, to where the view is, on the spring.
     fn go(&mut self, from: (f32, [f32; 2])) {
+        self.go_on(kit_core::theme::ZOOM_SPRING.0 as f32, from);
+    }
+
+    fn go_on(&mut self, spring: f32, from: (f32, [f32; 2])) {
         if !crate::shape::on_window_thread() || crate::paint::is_motion_reduced() {
             return self.show();
         }
         self.view.set_off(from);
+        self.spring = spring;
         self.since = Some(Instant::now().checked_sub(FIRST).unwrap_or_else(Instant::now));
         self.step();
     }
@@ -148,7 +158,7 @@ impl Element {
     /// The next frame of its way.
     fn step(&mut self) {
         let Some(since) = self.since else { return };
-        self.left = left(since.elapsed());
+        self.left = left(self.spring, since.elapsed());
         if self.left == 0.0 {
             self.since = None;
             self.view.arrive();
@@ -211,10 +221,10 @@ fn elements() -> MutexGuard<'static, HashMap<(bool, NodeId), Element>> {
     ELEMENTS.lock().unwrap()
 }
 
-/// How much of a way is left after `gone`: the spring's (`ZOOM_SPRING`, critically damped), and
-/// none once that is under half a thousandth.
-fn left(gone: Duration) -> f32 {
-    let turns = std::f32::consts::TAU / kit_core::theme::ZOOM_SPRING.0 as f32 * gone.as_secs_f32();
+/// How much of a way is left after `gone`: a critically damped spring's of this duration, in seconds,
+/// and none once that is under half a thousandth.
+fn left(spring: f32, gone: Duration) -> f32 {
+    let turns = std::f32::consts::TAU / spring * gone.as_secs_f32();
     let left = (1.0 + turns) * (-turns).exp();
     if left < 5e-4 { 0.0 } else { left }
 }
@@ -496,7 +506,7 @@ fn magnified(k: (bool, NodeId), m: &MagnifyEvent, tx: &mut Tx) -> bool {
     let far = [0, 1].map(|i| (drawn.1[i] - e.view.at()[i]).abs());
     let comes_back = drawn.0 != e.view.scale() || far.iter().any(|d| *d > PIXEL.get());
     if comes_back {
-        e.go(drawn);
+        e.go_on(LET_GO, drawn);
     } else {
         e.show();
     }

@@ -88,7 +88,7 @@ class Stand:
             return False
         data = data[: data.rfind(b"\n") + 1]
         self.read_to += len(data)
-        new = [r["view"] for r in map(json.loads, data.splitlines()) if r["k"] == "zoom"]
+        new = [dict(r["view"], t=r["t"]) for r in map(json.loads, data.splitlines()) if r["k"] == "zoom"]
         self.last = new[-1] if new else self.last
         self.frames += new
         return bool(new)
@@ -275,10 +275,25 @@ def judge(s):
     s.pinch_event("end")
     ok("from a corner out past fit, lifted")
     rests("from a corner out past fit")
+    # How the last one went: in many frames, and nearly all of it in a third of a second.
+    places = [(f["t"], f["content"][0]) for f in s.frames if not f["pinched"]][1:]
+    began, end = places[0][0], places[-1][1]
+    slow = [t - began for t, x in places if abs(x - end) > 0.05 * abs(places[0][1] - end)]
+    check(f"zoom.pixels.{s.scale}.it goes to its place in a quarter of a second", len({x for _, x in places}) >= 5 and max(slow) < 0.35,
+          {"frames": len(places), "seconds to 95%": round(max(slow), 3)})
     s.point(431, 297)
     s.key("f")
     ok("back to fit")
     rests("back to fit")
+    # With reduced motion it is there at once.
+    s.app.inspect.call("reduced_motion", on=True)
+    s.begin()
+    changes(0.8, 0.5)
+    s.pinch_event("end")
+    ok("with reduced motion, lifted")
+    rests("with reduced motion")
+    places = {round(f["content"][0], 1) for f in s.frames if not f["pinched"]} - {round(s.frames[0]["content"][0], 1)}
+    check(f"zoom.pixels.{s.scale}.with reduced motion it is there at once", len(places) == 1, {"places": sorted(places)})
 
 
 def main():
