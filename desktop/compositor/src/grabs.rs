@@ -171,12 +171,22 @@ impl Comp {
         let along = crate::dialogs::along(except);
         // (While a row of desktops moves, none of them is where it is seen.)
         let is_moving = self.screens.ids().any(|s| self.screens[s].row.is_moving());
-        let others = self
+        let mut others: Vec<_> = self
             .windows_in_sight()
             .filter(|w| !is_moving && *w != except && !along.contains(w))
             .map(|w| (self.whole_of(w), crate::mode::mode_of(w) == crate::mode::Mode::Normal))
             .collect();
-        let outputs = self.screens.ids().map(|s| (self.output_rect(s), self.usable_rect(s))).collect();
+        let mut outputs = Vec::new();
+        for s in self.screens.ids() {
+            let (output, mut usable) = (self.output_rect(s), self.usable_rect(s));
+            // The dock's strip ends some points past what is seen of it:
+            // windows line up with its own edge, as with a window over them.
+            if let Some((drawn, edge, amount)) = self.dock_drawn(s) {
+                usable = crate::align::without_strip(output, usable, edge, amount);
+                others.push((drawn, true));
+            }
+            outputs.push((output, usable));
+        }
         crate::align::Scene { others, outputs }
     }
 

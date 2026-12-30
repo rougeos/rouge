@@ -37,6 +37,8 @@ use std::collections::VecDeque;
 
 use smithay::utils::{Logical, Point, Rectangle};
 
+use crate::state::Edge;
+
 pub type Rect = Rectangle<i32, Logical>;
 
 /// The values in force, in points (README, "Moving and resizing a window").
@@ -87,6 +89,23 @@ pub struct Scene {
     pub others: Vec<(Rect, bool)>,
     /// Each output's rectangle and its usable area.
     pub outputs: Vec<(Rect, Rect)>,
+}
+
+/// The usable area as lines see it, without the strip of `amount` points
+/// that is kept at `edge` of the output, where that strip is the last one
+/// there: the edge it left is then the output's own. (The dock's, whose drawn
+/// edge is a line in its stead: `Comp::dock_drawn`.) Another piece's strip
+/// that ends nearer to the windows keeps its line.
+pub fn without_strip(output: Rect, mut usable: Rect, edge: Edge, amount: i32) -> Rect {
+    let axis = if matches!(edge, Edge::Left | Edge::Right) { 0 } else { 1 };
+    let ((olo, ohi), (mut lo, mut hi)) = (span(output, axis), span(usable, axis));
+    match edge {
+        Edge::Left | Edge::Top if lo == olo.saturating_add(amount) => lo = olo,
+        Edge::Right | Edge::Bottom if hi == ohi.saturating_sub(amount) => hi = ohi,
+        _ => return usable,
+    }
+    usable = from_spans(axis, (lo, hi), span(usable, 1 - axis));
+    usable
 }
 
 /// The speed is read over this much of the pointer's recent travel.
@@ -537,6 +556,17 @@ mod tests {
         // On from the line, 32 behind the pointer for the rest.
         assert_eq!(*xs.last().unwrap(), 340 + 120 - 32);
         assert_eq!(d.st.slip(), (32.0, 0.0));
+    }
+
+    #[test]
+    fn a_strip_gives_no_line_where_it_is_the_last_at_its_edge() {
+        let (out, usable) = (out_rect(), r(0, 30, 1280, 690));
+        // 80 kept at the bottom, the usable area ending there: the output's edge.
+        assert_eq!(without_strip(out, usable, Edge::Bottom, 80), r(0, 30, 1280, 770));
+        // Another piece's strip ends nearer to the windows: its line stays.
+        assert_eq!(without_strip(out, usable, Edge::Bottom, 40), usable);
+        assert_eq!(without_strip(out, r(70, 0, 1210, 800), Edge::Left, 70), out);
+        assert_eq!(without_strip(out, r(0, 0, 1210, 800), Edge::Right, 70), out);
     }
 
     #[test]

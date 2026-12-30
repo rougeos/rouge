@@ -33788,7 +33788,16 @@ def window_align(renderer, target, work):
         return
     rt = os.path.join(work, renderer + "-align")
     os.mkdir(rt, 0o700)
-    comp, ctl, cenv, log = start(renderer, target, rt, renderer + "-align", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"})
+    # A piece that draws a dock, for the last part.
+    pieces = os.path.join(rt, "pieces")
+    os.mkdir(pieces, 0o700)
+    sock = os.path.join(rt, "dock.sock")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(sock)
+    listener.listen(1)
+    with open(os.path.join(pieces, "dock.shell"), "w") as f:
+        f.write(f"command = {os.path.abspath(os.path.join(target, 'examples', 'probe-client'))} --connect {sock} dock\nfeed = yes\ndock = dock\n")
+    comp, ctl, cenv, log = start(renderer, target, rt, renderer + "-align", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}, ("--shell-folders", pieces))
     name = f"{renderer}: alignment"
     probes = []
     clock = [10_000_000]  # the input's time, in microseconds
@@ -34118,6 +34127,30 @@ def window_align(renderer, target, work):
         check(s.get("ok") and right == SIZE[0] // 2 and ok_hold(n) and abs(seq[-1][2] - (right - 136)) <= 1,
               f"{name}: at scale 2 (usable right edge {right} points): held for {n} at the screen's side (want {HOLD}), ended at {seq[-1][2]} (want {right - 136})")
         ask(ctl, {"cmd": "set_scale", "scale": 1})
+        pa.close()
+        probes.remove(pa)
+        wait_for(lambda: not windows(), 5)
+
+        # The dock keeps a strip of 80 points and its surface is 100 high; what
+        # is seen of it, where it takes the pointer, is 200 wide from x 150 and
+        # begins 70 above the screen's bottom. Its own edge is the line, not
+        # the strip's; beside it the screen's bottom is.
+        sh = ShellProbe(listener)
+        r = sh(f"layer dock bottom 0 100 00aa00 anchor=blr exclusive=80")
+        i = sh("layer-input dock 150 30 200 62")
+        dock_top, bottom = SIZE[1] - 70, SIZE[1]
+        U = []
+        wait_for(lambda: U.__setitem__(slice(None), (ask(ctl, {"cmd": "scale"}).get("outputs") or [{}])[0].get("usable") or []) or U[3:] == [SIZE[1] - 80], 5)
+        check(r == f"configured {SIZE[0]} 100" and i == "ok" and U[3:] == [SIZE[1] - 80], f"{name}: a dock that keeps 80 points: {r}, {i}, usable {U}")
+        pa, A = new(100, 60, "3355aa")
+        tall = fr(A)[3]
+        for what, x, line in (("over the dock", 200, dock_top - GAP), ("beside the dock", 500, bottom)):
+            place(A, x, SIZE[1] - 80 - tall - 40)
+            seq = drag(what, A, [(0, 1)] * (line - (SIZE[1] - 80 - 40) + HOLD + 10), off=50)
+            n = held(seq, 1, line - tall)
+            strip = held(seq, 1, SIZE[1] - 80 - tall)
+            check(ok_hold(n) and strip == 0,
+                  f"{name}: A's bottom edge going down {what}: held for {n} at {line} (want {HOLD} within a point), {strip} at the strip's edge {SIZE[1] - 80} (want 0)")
     finally:
         for pr in probes:
             pr.close()
