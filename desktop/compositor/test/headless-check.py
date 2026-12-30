@@ -34151,11 +34151,11 @@ def window_align(renderer, target, work):
         U = []
         wait_for(lambda: U.__setitem__(slice(None), (ask(ctl, {"cmd": "scale"}).get("outputs") or [{}])[0].get("usable") or []) or U[3:] == [SIZE[1] - 80], 5)
         check(r == f"configured {SIZE[0]} 100" and i == "ok" and U[3:] == [SIZE[1] - 80], f"{name}: a dock that keeps 80 points: {r}, {i}, usable {U}")
-        pa, A = new(100, 60, "3355aa")
+        pa, A = new(200, 100, "3355aa")
         tall = fr(A)[3]
         for what, x, line in (("over the dock", 200, dock_top - GAP), ("beside the dock", 500, bottom)):
-            check(place(A, x, SIZE[1] - 80 - tall - 40, 50), f"{name}: A placed {what}: {fr(A)}")
-            seq = drag(what, A, [(0, 1)] * (line - (SIZE[1] - 80 - 40) + HOLD + 10), off=50)
+            check(place(A, x, SIZE[1] - 80 - tall - 40), f"{name}: A placed {what}: {fr(A)}")
+            seq = drag(what, A, [(0, 1)] * (line - (SIZE[1] - 80 - 40) + HOLD + 10))
             n = held(seq, 1, line - tall)
             strip = held(seq, 1, SIZE[1] - 80 - tall)
             check(ok_hold(n) and strip == 0,
@@ -34167,8 +34167,8 @@ def window_align(renderer, target, work):
         wait_for(lambda: U.__setitem__(slice(None), (ask(ctl, {"cmd": "scale"}).get("outputs") or [{}])[0].get("usable") or []) or U[:1] == [80], 5)
         check(U[:1] == [80], f"{name}: the dock at the left side: {r}, usable {U}")
         for what, y, line in (("beside the side dock's end", 420, 0), ("against the side dock", 200, 92 + GAP)):
-            check(place(A, 200, y, 50), f"{name}: A placed {what}: {fr(A)}")
-            seq = drag(what, A, [(-1, 0)] * (200 - line + HOLD + 10), off=50)
+            check(place(A, 200, y), f"{name}: A placed {what}: {fr(A)}")
+            seq = drag(what, A, [(-1, 0)] * (200 - line + HOLD + 10))
             n, strip = held(seq, 0, line), held(seq, 0, 80)
             check(ok_hold(n) and strip == 0,
                   f"{name}: A's left edge going left {what}: held for {n} at {line} (want {HOLD} within a point), {strip} at the strip's edge 80 (want 0)")
