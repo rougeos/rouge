@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! Against servers of the tests' own that say what a hostile network could.
 
+mod name;
 mod round;
 mod server;
 mod tls;

@@ -28,7 +28,6 @@ fn a_file_that_is_not_whole_is_not_used() {
     assert_eq!(parse(HEAD), None);
     for (from, to) in [
         ("name online.example\n", ""),
-        ("address 203.0.113.7\naddress 2001:db8::7\n", ""),
         ("until 2028-06-30\n", ""),
         ("name", "name other.example\nname"),
         ("until", "until 2027-01-01\nuntil"),
@@ -51,6 +50,12 @@ fn a_file_that_is_not_whole_is_not_used() {
         let text = format!("{HEAD}{ROOT}").replacen(from, to, 1);
         assert_eq!(parse(&text), None, "{text}");
     }
+}
+
+#[test]
+fn a_name_alone_is_whole() {
+    let server = parse(&format!("name online.example\nuntil 2028-06-30\n{ROOT}")).unwrap();
+    assert!(server.name == "online.example" && server.addresses.is_empty());
 }
 
 /// What the program does not see, or sees only as a server that is never right:
@@ -86,10 +91,24 @@ fn lines<'a>(unit: &'a str, name: &str) -> Vec<&'a str> {
     unit.lines().filter_map(|l| l.strip_prefix(name)?.strip_prefix('=')).flat_map(str::split_whitespace).collect()
 }
 
+/// What a unit needs, beyond the addresses, for a file that names no address:
+/// the system's resolver and no other socket of this computer's, and any address
+/// but this computer's own, the cable's and those that mean many.
+const BY_NAME: [(&str, &[&str]); 4] = [
+    ("IPAddressDeny", &["localhost", "link-local", "multicast"]),
+    ("RestrictAddressFamilies", &["AF_INET", "AF_INET6", "AF_UNIX"]),
+    ("TemporaryFileSystem", &["/run:ro"]),
+    ("BindReadOnlyPaths", &["/sys", "-/run/systemd/resolve/io.systemd.Resolve"]),
+];
+
 /// The unit lets the program speak to nobody's address and to the servers in the
-/// file, and to no other: a service may bring no drop-in, so both name them.
+/// file, and to no other: a service may bring no drop-in, so both name them. A
+/// server with a name alone has addresses that nobody can list.
 fn is_one(unit: &str, file: Option<&str>) -> bool {
     let Some(mut named) = file.map_or(Some(Vec::new()), |text| parse(text).map(|s| s.addresses)) else { return false };
+    if file.is_some() && named.is_empty() {
+        return lines(unit, "IPAddressAllow").is_empty() && BY_NAME.iter().all(|(name, words)| lines(unit, name) == *words);
+    }
     named.push(NOBODY);
     let mut allowed: Vec<IpAddr> = lines(unit, "IPAddressAllow").iter().map(|a| a.parse().expect("an address alone")).collect();
     named.sort();
@@ -118,6 +137,15 @@ fn the_unit_and_the_file_name_the_same_addresses() {
     ] {
         assert!(!is_one(&unit(allow), file), "{allow}");
     }
+
+    let by_name = format!("name online.example\nuntil 2028-06-30\n{ROOT}");
+    let unit: String = BY_NAME.iter().map(|(name, words)| format!("{name}={}\n", words.join(" "))).collect();
+    assert!(is_one(&unit, Some(&by_name)));
+    assert!(!is_one(&unit, Some(&file)) && !is_one(&unit, None));
+    for (from, to) in [(" AF_UNIX", ""), ("localhost ", ""), ("/run:ro", "/var"), (" -/run/systemd/resolve/io.systemd.Resolve", "")] {
+        assert!(!is_one(&unit.replace(from, to), Some(&by_name)), "without {from}");
+    }
+    assert!(!is_one(&format!("{unit}IPAddressAllow=192.0.2.1\n"), Some(&by_name)));
 }
 
 /// An address is ours until that day and may be anybody's after it.

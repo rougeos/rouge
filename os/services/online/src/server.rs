@@ -10,10 +10,11 @@
 //! -----BEGIN CERTIFICATE-----
 //! ```
 //!
-//! One name, one or two addresses, and the roots that the servers' certificates
-//! come from: those and no others. `until` is the last day on which the
-//! addresses are surely ours. After it they may be anybody's, so the file counts
-//! as absent, and a computer that was not updated asks nobody's address again.
+//! One name, up to two addresses, and the roots that the servers' certificates
+//! come from: those and no others. With no address the name is looked up. `until`
+//! is the last day on which the addresses, or else the name, are surely ours.
+//! After it they may be anybody's, so the file counts as absent, and a computer
+//! that was not updated asks nobody's address again.
 
 use std::fs;
 use std::io::{ErrorKind, Write};
@@ -62,7 +63,7 @@ impl Server {
             }
         }
         let server = Server { name: name?, addresses, until: until?, path: path.into() };
-        (!server.addresses.is_empty() && server.addresses.first() != server.addresses.get(1)).then_some(server)
+        (server.addresses.is_empty() || server.addresses.first() != server.addresses.get(1)).then_some(server)
     }
 }
 
