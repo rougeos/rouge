@@ -127,6 +127,13 @@ self_test() (
   one os/files/variants/v/kernel/k 2 VARIANT_KERNEL_KEY
   one os/files/variants/v/other 2
   one os/elements/variants/v/arm-none-eabi-gcc.bst '# more' VARIANT_TOOLS_KEY
+  # libghostty-vt-tag, as the desktop's container runs it: in a checkout of
+  # another user's, and nothing but the tag on stdout.
+  mkdir -p os/tools; cp "${self}" "$(dirname "${self}")/libghostty-vt-tag" os/tools/
+  want="$("${self}" x86_64 | sed -n 's/^VT_TAG=//p')"
+  got="$(GIT_TEST_ASSUME_DIFFERENT_OWNER=1 GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 os/tools/libghostty-vt-tag x86_64 2>&1)" || true
+  if [ "${got}" = "${want}" ]; then echo "ok   another user's checkout: the tag alone"
+  else echo "FAIL another user's checkout: ${got}"; bad=1; fi
   # An input of the tag that is not there, or not in git, stops the tool.
   for f in os/elements/freedesktop-sdk.bst os/elements/plugins os/elements/rouge/zig.bst os/elements/rouge/libghostty-vt.bst os/patches/zig os/patches/ghostty; do
     mv "${f}" "${tmp}/.git/away"; git add -A

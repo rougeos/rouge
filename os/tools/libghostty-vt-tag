@@ -6,13 +6,18 @@
 #
 # prints libghostty-vt-PROCESSOR-HASH for this checkout. What the hash covers,
 # and its self-test: VT_TAG in os/tools/ci-keys. Needs git and coreutils; a
-# missing input is an error.
+# missing input is an error. Nothing but the tag
+# goes to stdout.
 set -euo pipefail
 case "${1:-}" in
   aarch64 | x86_64) ;;
   *) echo "usage: libghostty-vt-tag aarch64|x86_64" >&2; exit 2 ;;
 esac
 cd "$(dirname "$0")/../.."
+# A container's user is often not the checkout's: git would refuse it. Said for
+# these reading calls only, in the environment.
+n=${GIT_CONFIG_COUNT:-0}
+export "GIT_CONFIG_KEY_${n}=safe.directory" "GIT_CONFIG_VALUE_${n}=*" "GIT_CONFIG_COUNT=$((n + 1))"
 keys=$(os/tools/ci-keys "$1")
 tag=$(printf '%s\n' "${keys}" | sed -n 's/^VT_TAG=//p')
 [ -n "${tag}" ] || { echo "libghostty-vt-tag: ci-keys gave no tag" >&2; exit 1; }
