@@ -5,8 +5,7 @@ status: in-progress
 owner: t1806-apps-again
 area: kit
 created: 2026-12-26
-updated: 2026-12-28T15:24Z
-blocked: Waits for T2200's closing order on main (the 63rd build): the box Open These Apps Again in the question before a restart or a sign-out comes next, then the setting. The offer after a fault is on main.
+updated: 2026-12-30T03:03Z
 parent: T426
 preview: canvas kit/t1806-offer: Desktop: the apps you had open
 ---
@@ -105,3 +104,6 @@ Lean: 1
 - 2026-12-28T13:19Z In the 59th build (kit/joint-59a); both whole runs started.
 - 2026-12-28T13:44Z On main with the 59th build (dee5decaf).
 - 2026-12-28T15:24Z blocked: Waits for T2200's closing order on main (the 63rd build): the box Open These Apps Again in the question before a restart or a sign-out comes next, then the setting. The offer after a fault is on main.
+- 2026-12-30T02:55Z unblocked
+- 2026-12-30T02:55Z Taken up again: the order of closing that it waited for (T2200) is on main since the 59th and 64th builds. What is left is the box in the question, the setting and the trials.
+- 2026-12-30T03:03Z The box (question before a restart or a sign-out) and the setting (Settings, General) built on kit/t1806-setting; no compositor change. Node tests and types pass, each new rule seen red. Pushed; hosted checks next.
