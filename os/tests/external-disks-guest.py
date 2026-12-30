@@ -935,14 +935,26 @@ def alone_make(kind, serial):
     first openings and hold up the rest."""
     d = disk_of(serial)
     wait(lambda: os.path.exists(f"/dev/{d}1"))
-    sh("udevadm settle")
     label = ALONE[kind][0]
     mkfs = {"vfat": f"mkfs.vfat -n {label}", "exfat": f"mkfs.exfat -L {label}",
             "ext4": f"mkfs.ext4 -q -L {label} -E root_owner={uid(ANN)}:{pwd.getpwnam(ANN).pw_gid},lazy_itable_init=0,lazy_journal_init=0"}.get(kind)
     if mkfs:  # NTFS comes from another computer, with its file system
+        mon = subprocess.Popen(["udevadm", "monitor", "--kernel", "--udev", "--subsystem-match=block"], stdout=open("/run/g29/udev.txt", "w"))
+        time.sleep(0.3)
+        print("DIAG before", sh(f"udevadm info /dev/{d}1 | grep -E 'ID_FS|TAGS'")[1].replace("\n", " "))
         rc, o = sh(f"{mkfs} /dev/{d}1")
         say(f"alone-{kind}-made", "the file system", f"{rc} {o[-200:] if rc else ''}")
     sh("sync; udevadm settle")
+    if mkfs:
+        seen = wait(lambda: "ID_FS_TYPE=" in sh(f"udevadm info /dev/{d}1")[1], 8, 0.2)
+        mon.kill()
+        print("DIAG udev-has-fs", kind, seen if seen is None else f"{seen:.2f}")
+        if seen is None:
+            for what in (f"udevadm info /dev/{d}1", f"blkid -p /dev/{d}1", "cat /run/g29/udev.txt", f"udisksctl info -b /dev/{d}1",
+                         "journalctl -b -u systemd-udevd -u udisks2 -u rouge-disks --no-pager -o short-monotonic | tail -30", f"fuser -v /dev/{d}1 /dev/{d}"):
+                print("DIAG $", what)
+                for line in sh(what)[1].splitlines()[-60:]:
+                    print("DIAG  ", line[:200])
 
 
 def alone(kind, serial):

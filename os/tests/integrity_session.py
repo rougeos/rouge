@@ -2796,7 +2796,16 @@ def t_external_disks():
         g("without udev polkit options bus")
         g("setup", timeout=600)
         g("with-files")
-        for i in range(int(os.environ.get("DIAG_N", "8"))):
+        import shutil
+        for k in ("vfat", "exfat", "ext4"):
+            shutil.copy(img[f"alone-{k}"], img[f"alone-{k}"] + ".blank")
+        for i, k in enumerate(("vfat", "exfat", "ext4") * 8):
+            n = {"vfat": "LFT01", "exfat": "LFT02", "ext4": "LFT03"}[k]
+            shutil.copy(img[f"alone-{k}"] + ".blank", img[f"alone-{k}"])
+            plug(f"alone-{k}")
+            g(f"alone-make {k} {n}")
+            v.unplug(f"alone-{k}")
+        for i in range(0):
             plug("alone-ext4")
             g("alone-make ext4 LFT03")
             g("alone ext4 LFT03")
