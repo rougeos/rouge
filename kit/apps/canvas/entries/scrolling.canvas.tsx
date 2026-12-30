@@ -6,7 +6,7 @@
 // AppKit list the size of the long one beside it (kit/apps/canvas/README.md, "Glide and stretch").
 import { memo, useEffect, type FC, type ReactNode } from "react";
 import { entry, knob, setKnobs, useKnobs } from "@rouge-kit/canvas";
-import { List as KitList, RadioGroup } from "@rouge-kit/components";
+import { List as KitList, RadioGroup, TextArea, TextInput } from "@rouge-kit/components";
 import { request, TemplateList } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 
@@ -34,6 +34,7 @@ const SHORT = Array.from({ length: 14 }, (_, i) => i);
 // empty, held to that end.
 const TWENTY = Array.from({ length: 20 }, (_, i) => i);
 const WIDE = Array.from({ length: 40 }, (_, i) => i);
+const LINES = LONG.map((i) => `Line ${i + 1}`).join("\n");
 
 const FEW = Array.from({ length: 5 }, (_, i) => i);
 const FEW_ITEMS = FEW.map((i) => ({ id: String(i), title: `Row ${i + 1}` }));
@@ -127,6 +128,20 @@ const Content = tiwi.view`
   flex
   flex-col
   shrink-0
+`;
+
+const FieldBox = tiwi.view`
+  flex
+  flex-col
+`;
+
+const FieldPage = tiwi.input`
+  h-[364px]
+  w-full
+  p-3
+  text-sm
+  text-primary-solid
+  bg-surface-1
 `;
 
 const Low = tiwi.scroll`
@@ -564,6 +579,36 @@ export const BarInsets = entry("Scroll bar: insets", () => (
           <OverBarTitle>A bar over the list</OverBarTitle>
         </OverBar>
       </UnderFrame>
+    </PaneBox>
+  </Strip>
+), { group: "Lab/Scrolling" });
+
+// A multi-line field that scrolls by itself has the bar too (T2738): a page filling a rounded
+// card, as a document does, and a text area. A short text, a growing field that still fits and a
+// single-line field have none. The check `scroll-bar.field.*` reads this entry.
+export const BarFields = entry("Scroll bar: fields", () => (
+  <Strip>
+    <PaneBox>
+      <InsetTitle>A page in a card (16 pt)</InsetTitle>
+      <Card testID="box-page">
+        <FieldPage testID="field-page" multiline aria-label="Page" defaultValue={LINES} />
+      </Card>
+    </PaneBox>
+    <PaneBox>
+      <InsetTitle>Text area</InsetTitle>
+      <FieldBox testID="box-area">
+        <TextArea testID="field-area" label="Text area" defaultValue={LINES} minLines={8} maxLines={8} spelling="off" />
+      </FieldBox>
+    </PaneBox>
+    <PaneBox>
+      <InsetTitle>Short, growing, one line</InsetTitle>
+      <TextArea testID="field-short" label="Short" defaultValue={"Line 1\nLine 2"} spelling="off" />
+      <TextArea testID="field-grow" label="Growing" defaultValue={"Line 1\nLine 2"} isGrowing />
+      <TextInput testID="field-one" label="One line" defaultValue={LINES.replaceAll("\n", " ")} />
+    </PaneBox>
+    <PaneBox>
+      <InsetTitle>A list beside the fields</InsetTitle>
+      <Tall testID="bar-outside">{LONG.map((i) => <Row key={i} i={i} />)}</Tall>
     </PaneBox>
   </Strip>
 ), { group: "Lab/Scrolling" });
