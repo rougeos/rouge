@@ -268,7 +268,7 @@ fn each_page_has_a_hold_of_its_own() {
     assert_eq!(surface.said(), ["4 attach", "4 clear"], "another one");
     // Its own process is gone, and the engine keeps the page.
     let page = page_of(&both, &view).unwrap();
-    let state = ToApp::State { page, life: Life::Crashed, address: None, title: String::new(), loading: false, can_back: false, can_forward: false, ended: None };
+    let state = ToApp::State { page, life: Life::Crashed, address: None, title: String::new(), loading: false, can_back: false, can_forward: false, ended: None, shows_error: false };
     both.app.0.take(2, state, vec![], &mut Room::default()).unwrap();
     assert_eq!(surface.said(), ["4 no popup", "4 no cursor", "4 no caret"]);
     view.reload();
@@ -506,7 +506,7 @@ fn an_address_never_outlives_its_page() {
     both.engine_reads();
     let page = page_of(&both, &view).unwrap();
     let says = |address: Option<&str>| {
-        let state = ToApp::State { page, life: Life::Live, address: address.map(String::from), title: String::new(), loading: false, can_back: false, can_forward: false, ended: None };
+        let state = ToApp::State { page, life: Life::Live, address: address.map(String::from), title: String::new(), loading: false, can_back: false, can_forward: false, ended: None, shows_error: false };
         both.app.0.take(1, state, vec![], &mut Room::default())
     };
     let shown = || view.state().unwrap().address;
@@ -516,6 +516,38 @@ fn an_address_never_outlives_its_page() {
     says(Some("")).unwrap();
     assert_eq!(shown(), "", "nobody can say it, and it is not the one before");
     assert!(says(None).is_err());
+}
+
+/// The failure and the state that says it is shown are two messages: in either order, and none of an old
+/// failure is shown over a document.
+#[test]
+fn a_failure_is_shown_only_while_the_engine_says_that_it_is() {
+    let mut both = Both::new();
+    let view = both.open();
+    both.engine_reads();
+    let page = page_of(&both, &view).unwrap();
+    let take = |message: ToApp| both.app.0.take(1, message, vec![], &mut Room::default()).unwrap();
+    let state = |shows_error| take(ToApp::State { page, life: Life::Live, address: Some("a:".into()), title: String::new(), loading: false, can_back: false, can_forward: false, ended: None, shows_error });
+    let fails = |at: &str| take(ToApp::LoadFailed { page, address: at.into(), reason: "no".into() });
+    let shown = || view.state().unwrap().error.map(|e| e.address);
+    state(false);
+    fails("b:");
+    assert_eq!(shown(), None, "not shown yet");
+    state(true);
+    assert_eq!(shown().as_deref(), Some("b:"));
+    state(true);
+    assert_eq!(shown().as_deref(), Some("b:"));
+    // The newest one, over the same page of the engine's.
+    fails("c:");
+    assert_eq!(shown().as_deref(), Some("c:"));
+    state(false);
+    assert_eq!(shown(), None);
+    fails("late:");
+    assert_eq!(shown(), None);
+    // The state first: its failure comes after.
+    state(true);
+    fails("d:");
+    assert_eq!(shown().as_deref(), Some("d:"));
 }
 
 /// Both sides count a text the same way, and nothing that is too long goes without a word.
@@ -534,6 +566,7 @@ fn what_is_too_long_is_said_or_comes_in_parts() {
     both.engine_reads();
     view.go(&quotes(ADDRESS / 2 + 1));
     assert!(view.hear().contains(&Event::LoadFailed { address: String::new(), reason: TOO_LONG.into() }));
+    assert_eq!(view.state().unwrap().error.unwrap().reason, TOO_LONG, "and the page says so");
     assert!(!view.script(&quotes(ADDRESS / 2 + 1)) && view.script(&quotes(ADDRESS / 2)));
     let client = Client { id: view.id, shared: both.app.0.clone() };
     let long = "é\"".repeat(TYPED);
@@ -1070,7 +1103,7 @@ fn a_pages_end_is_written_once_for_each_stop_that_the_app_sees() {
     both.engine_reads();
     let page = page_of(&both, &view).unwrap();
     let says = |life, ended| {
-        let state = ToApp::State { page, life, address: None, title: String::new(), loading: false, can_back: false, can_forward: false, ended };
+        let state = ToApp::State { page, life, address: None, title: String::new(), loading: false, can_back: false, can_forward: false, ended, shows_error: false };
         let mut after = After::default();
         let mut s = both.app.0.lock();
         let number = s.runs;
@@ -1365,7 +1398,7 @@ fn a_page_that_did_not_answer_in_time_is_not_waited_for_again() {
     assert!(strokes(&mut both, &client, long, says), "it is waited for again");
     // And so does a new document.
     assert!(!strokes(&mut both, &client, short, |_, _| {}));
-    let next = ToApp::State { page, life: Life::Live, address: Some("new:".into()), title: String::new(), loading: true, can_back: false, can_forward: false, ended: None };
+    let next = ToApp::State { page, life: Life::Live, address: Some("new:".into()), title: String::new(), loading: true, can_back: false, can_forward: false, ended: None, shows_error: false };
     assert!(both.engine.say(next, vec![]));
     both.app_reads().unwrap();
     assert!(strokes(&mut both, &client, long, says), "a new document");

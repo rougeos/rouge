@@ -115,6 +115,19 @@ pub struct PageState {
     pub is_loading: bool,
     pub can_go_back: bool,
     pub can_go_forward: bool,
+    /// Why the page did not get where it was going: set while the engine's page about that is what it shows,
+    /// and for an address that was not opened at all. `address` stays the last document's.
+    pub error: Option<PageError>,
+    /// The newest failure that the engine told of, and whether its page about it is shown.
+    failed: Option<PageError>,
+    shows_error: bool,
+}
+
+/// An address that was not loaded, and the engine's word for why: for a log, not for a person.
+#[derive(Clone, PartialEq, Debug)]
+pub struct PageError {
+    pub address: String,
+    pub reason: String,
 }
 
 /// What a page does, in its order. Only the newest [`PageState`] waits, where an older one stood.
@@ -363,11 +376,12 @@ impl Journal {
 
 impl PageState {
     fn new(address: String) -> PageState {
-        PageState { standing: Standing::Live, address, title: String::new(), is_loading: true, can_go_back: false, can_go_forward: false }
+        PageState { standing: Standing::Live, address, title: String::new(), is_loading: true, can_go_back: false, can_go_forward: false, error: None, failed: None, shows_error: false }
     }
 
     /// True when the page stops with this.
-    fn take(&mut self, life: Life, address: Option<String>, title: String, is_loading: bool, back: bool, forward: bool) -> bool {
+    #[allow(clippy::too_many_arguments)]
+    fn take(&mut self, life: Life, address: Option<String>, title: String, is_loading: bool, back: bool, forward: bool, shows_error: bool) -> bool {
         let standing = match life {
             Life::Live => Standing::Live,
             Life::Crashed => Standing::Stopped,
@@ -376,8 +390,21 @@ impl PageState {
         // A page that has not shown a document yet has no address: the one it was asked for stays, for a reload.
         let address = address.unwrap_or_else(|| std::mem::take(&mut self.address));
         let stops = standing == Standing::Stopped && self.standing != Standing::Stopped;
-        *self = PageState { standing, address, title, is_loading, can_go_back: back, can_go_forward: forward };
+        // Another document took the engine's page about a failure, or a new loading what was not opened at all.
+        let is_over = !shows_error && (self.shows_error || (is_loading && !self.is_loading));
+        let failed = self.failed.take().filter(|_| !(self.shows_error && !shows_error));
+        let error = if shows_error { failed.clone() } else { self.error.take().filter(|_| !is_over) };
+        *self = PageState { standing, address, title, is_loading, can_go_back: back, can_go_forward: forward, error, failed, shows_error };
         stops
+    }
+
+    /// The engine tells of a failure. True when it is already what the page shows.
+    fn fails(&mut self, error: PageError) -> bool {
+        if self.shows_error {
+            self.error = Some(error.clone());
+        }
+        self.failed = Some(error);
+        self.shows_error
     }
 }
 
@@ -518,7 +545,7 @@ impl View {
         if written(address) > ADDRESS {
             return self.shared.with(|s, after| {
                 if let Some(slot) = s.views.get_mut(&self.id) {
-                    slot.tell(Event::LoadFailed { address: String::new(), reason: TOO_LONG.into() }, after);
+                    slot.refuses(TOO_LONG, after);
                 }
             });
         }
@@ -877,6 +904,13 @@ impl Slot {
         }
     }
 
+    /// An address that is not opened at all: the page says so, and keeps what it shows.
+    fn refuses(&mut self, reason: &str, after: &mut After) {
+        self.state.error = Some(PageError { address: String::new(), reason: reason.into() });
+        self.tell(Event::State(self.state.clone()), after);
+        self.tell(Event::LoadFailed { address: String::new(), reason: reason.into() }, after);
+    }
+
     fn tell(&mut self, event: Event, after: &mut After) {
         let older = self.heard.iter_mut().find(|e| matches!((e, &event), (Event::State(_), Event::State(_))));
         match older {
@@ -993,14 +1027,14 @@ impl Shared {
         // Before a program is started, which would have no page and nobody to end it.
         let address = slot.state.address.clone();
         if written(&address) > ADDRESS {
-            slot.tell(Event::LoadFailed { address: String::new(), reason: TOO_LONG.into() }, after);
+            slot.refuses(TOO_LONG, after);
             return slot.stand(Standing::Stopped, after);
         }
         // An offered page has its opener's, which is counted already.
         let (is_new, profile) = (slot.page.is_none(), slot.options.profile.clone());
         if is_new && !s.has_room(&profile) {
             let Some(slot) = s.views.get_mut(&id) else { return };
-            slot.tell(Event::LoadFailed { address: String::new(), reason: TOO_MANY.into() }, after);
+            slot.refuses(TOO_MANY, after);
             return slot.stand(Standing::Stopped, after);
         }
         if s.run.is_none() && !s.has_quit {
@@ -1350,12 +1384,12 @@ impl State {
         let shown_by = run.shown_by.get(&page).copied();
         let slot = shown_by.and_then(|id| self.views.get_mut(&id));
         let event = match message {
-            ToApp::State { life, address, title, loading, can_back, can_forward, ended, .. } => {
+            ToApp::State { life, address, title, loading, can_back, can_forward, ended, shows_error, .. } => {
                 // Whether this is the first that the app sees of a stop, of a page that it shows or holds.
                 let mut stops = false;
                 if let Some(slot) = slot {
                     let (was_loading, was_at) = (slot.state.is_loading, slot.state.address.clone());
-                    stops = slot.state.take(life, address, title, loading, can_back, can_forward);
+                    stops = slot.state.take(life, address, title, loading, can_back, can_forward, shows_error);
                     // A new document has not been late yet.
                     if (loading && !was_loading) || slot.state.address != was_at {
                         slot.is_late = false;
@@ -1368,7 +1402,7 @@ impl State {
                     }
                     slot.tell(Event::State(slot.state.clone()), after);
                 } else if let Some(offer) = run.offers.values_mut().find(|o| o.page == page) {
-                    stops = offer.state.take(life, address, title, loading, can_back, can_forward);
+                    stops = offer.state.take(life, address, title, loading, can_back, can_forward, shows_error);
                 }
                 if let Some(ended) = ended.filter(|_| stops) {
                     after.error = self.journal.line(ended, Instant::now());
@@ -1400,7 +1434,17 @@ impl State {
                 run.questions.insert(self.given, Question { view, page, number });
                 Some(Event::Question { question: self.given, asks })
             }
-            ToApp::LoadFailed { address, reason, .. } => Some(Event::LoadFailed { address, reason }),
+            ToApp::LoadFailed { address, reason, .. } => {
+                let error = PageError { address: address.clone(), reason: reason.clone() };
+                if let Some(view) = shown_by.and_then(|id| self.views.get_mut(&id)) {
+                    if view.state.fails(error) {
+                        view.tell(Event::State(view.state.clone()), after);
+                    }
+                } else if let Some(offer) = run.offers.values_mut().find(|o| o.page == page) {
+                    offer.state.fails(error);
+                }
+                Some(Event::LoadFailed { address, reason })
+            }
             ToApp::Visit { address, .. } => Some(Event::Visit { address }),
             ToApp::Download { address, name, .. } => {
                 self.given += 1;
