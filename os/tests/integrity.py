@@ -32,6 +32,7 @@ The tests and what they share are in integrity_*.py beside this file, which keep
   integrity_dev.py: the development door.
   integrity_memory.py: the memory guarantees, Node, fonts and the app
     repository.
+  integrity_disk_swap.py: swap on the disk.
   integrity_credentials.py: what reaches the product image from outside its
     signed UKI.
 """
@@ -60,6 +61,7 @@ import integrity_play  # noqa: E402
 import integrity_questions  # noqa: E402
 import integrity_dev  # noqa: E402
 import integrity_memory  # noqa: E402
+import integrity_disk_swap  # noqa: E402
 import integrity_credentials  # noqa: E402
 from integrity_lib import *  # noqa: E402,F401,F403
 from integrity_boot import *  # noqa: E402,F401,F403
@@ -71,13 +73,15 @@ from integrity_play import *  # noqa: E402,F401,F403
 from integrity_questions import *  # noqa: E402,F401,F403
 from integrity_dev import *  # noqa: E402,F401,F403
 from integrity_memory import *  # noqa: E402,F401,F403
+from integrity_disk_swap import t_disk_swap  # noqa: E402
 from integrity_credentials import *  # noqa: E402,F401,F403
 from integrity_lib import _login_and_check  # noqa: E402
 
 # The files that share() reaches.
 MODULES = (
     integrity_lib, integrity_boot, integrity_sleep, integrity_machine, integrity_network,
-    integrity_session, integrity_links, integrity_play, integrity_questions, integrity_dev, integrity_memory, integrity_credentials)
+    integrity_session, integrity_links, integrity_play, integrity_questions, integrity_dev, integrity_memory, integrity_disk_swap,
+    integrity_credentials)
 
 
 def share(name, value):
@@ -101,7 +105,7 @@ TESTS = {"B0": t_baseline, "S1": t_startup, "P0": t_product, "PN": t_product_nvi
          "SR1": t_sleep_record,
          "G23": t_idle_sleep,
          "G25": t_own_language,
-         "M1": t_memory, "MG1": t_memory_guard, "MG2": t_memory_question}
+         "M1": t_memory, "M2": t_disk_swap, "MG1": t_memory_guard, "MG2": t_memory_question}
 TESTS["G1"] = t_graphics  # graphics in the TEST image (task T069); records G1 and G2
 TESTS["G3"] = t_session  # a signed-in user's graphical session (task T208, spec 34); records G3, G4 and G5
 TESTS["G42"] = t_desktop_watch  # a desktop that hangs is ended by its unit's watch and starts again locked (task T2442)

@@ -250,6 +250,9 @@ GROUPS = {
     "memory": [
         # The memory guarantees: one boot of a 4 GiB machine, a few minutes.
         "M1",
+        # Swap on the disk behind its switch (T086): six starts of one
+        # machine of 4 GiB.
+        "M2",
         # The memory guard only watching and pausing (T1308): one boot of
         # a 4 GiB machine.
         "MG1",

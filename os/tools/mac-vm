@@ -870,7 +870,8 @@ REPO = "rougeos/rouge"
 GUEST_SCRIPTS = ("os/tools/app-publish", "os/tools/app-catalogue", "os/tests/app-delivery-guest.py", "os/tests/app-data-apart.py",
                  # The checks of --stock-platform, and the framework's call for pictures, which every run uses.
                  "os/tests/stock-platform.py", "kit/packages/pictures/src/helper.ts")
-DELIVERY_SCRIPTS = GUEST_SCRIPTS + ("os/tests/integrity.py", "os/tests/integrity_lib.py", "os/tests/integrity_memory.py", 
+DELIVERY_SCRIPTS = GUEST_SCRIPTS + ("os/tests/integrity.py", "os/tests/integrity_lib.py", "os/tests/integrity_memory.py",
+                                   "os/tests/integrity_disk_swap.py", 
                                    "os/tools/vmtest.py", "os/tools/mac-vm")
 
 
