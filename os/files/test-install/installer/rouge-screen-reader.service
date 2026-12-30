@@ -63,7 +63,8 @@ SystemCallErrorNumber=EPERM
 # It holds what is on the screen: no core file.
 LimitCORE=0
 TasksMax=64
-MemoryMax=256M
+# About 60 MiB of its own; the rest of what is counted is the files it reads.
+MemoryMax=320M
 MemorySwapMax=0
 # Short of memory, it is ended before the installation is.
 OOMScoreAdjust=500

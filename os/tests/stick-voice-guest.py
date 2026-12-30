@@ -304,7 +304,7 @@ w.add(box)
 w.show_all()
 
 def command(fd, _):
-    for line in os.read(fd, 4096).decode().split("\\n"):
+    for line in os.read(fd, 4096).decode().splitlines():
         word, _, rest = line.partition(" ")
         if word == "focus":
             fields[rest].grab_focus()
@@ -402,19 +402,33 @@ def reader_rows():
     line, first = reader_on()
     say("reader: a connection starts it and it speaks", first is not None and active(READER) and not line.closed(),
         f"first words {first} s after the connection; {states(READER_UNITS)}")
+    line.end()
+    until(reader_gone, 15)
 
+    # The form takes the installer's program's place, so that it has the screen and the keyboard as that one does,
+    # and is given the screen's own environment by the compositor.
     with open("/run/rouge-test-form.py", "w") as f:
         f.write(FORM)
     os.chmod("/run/rouge-test-form.py", 0o644)
+    with open("/run/rouge-test-program", "w") as f:
+        f.write(f"#!/bin/sh\nHOME=/run/user/855 exec /usr/bin/python3 -I /run/rouge-test-form.py {FORM_ORDERS}\n")
+    os.chmod("/run/rouge-test-program", 0o755)
     os.mkfifo(FORM_ORDERS)
     uid = int(sh("id", "-u", "rouge-setup").stdout)
     os.chown(FORM_ORDERS, uid, uid)
-    since = len(heard_lines())
-    form = subprocess.Popen([*AS, "env", "-i", "PATH=/usr/bin:/bin", "HOME=/run/user/855", "XDG_RUNTIME_DIR=/run/user/855",
-                             "WAYLAND_DISPLAY=wayland-rouge", "GDK_BACKEND=wayland",
-                             f"DBUS_SESSION_BUS_ADDRESS=unix:path={BUS}", "python3", "-I", "/run/rouge-test-form.py",
-                             FORM_ORDERS], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+    program = "/usr/libexec/rouge-installer/program"
+    with open(f"/usr/lib/systemd/system/{SCREEN}") as f:
+        line_of_screen = next(l.strip() for l in f if l.startswith("ExecStart=") and program in l)
+    dropin = f"/run/systemd/system/{SCREEN}.d/i9-form.conf"
+    os.makedirs(os.path.dirname(dropin), exist_ok=True)
+    with open(dropin, "w") as f:
+        f.write(f"[Service]\nExecStart=\n{line_of_screen.replace(program, '/run/rouge-test-program')}\n")
+    sh("systemctl", "daemon-reload")
+    sh("systemctl", "restart", SCREEN)
     time.sleep(8)
+    since = len(heard_lines())
+    line, _ = reader_on()
+
     order("focus secret")
     time.sleep(2)
     order("focus plain")
@@ -432,15 +446,11 @@ def reader_rows():
     order("focus secret")
     time.sleep(5)
     lines = heard_lines()[since:]
-    say("reader: a form is read, its field, list and password's field by name", named and listed and secret,
-        f"form {form.poll()}: {lines[-12:]}")
+    say("reader: a form is read, its field, list and password's field by name", named and listed and secret, f"{lines[-12:]}")
     said = [l for l in lines if MARKER in l.lower() or l.strip().lower() in set(MARKER)]
     journal = sh("journalctl", "-b", "--no-pager", "-o", "cat").stdout
     say("reader: nothing of the password is said or in the journal", secret and not said and MARKER not in journal
         and len(journal) > 1000, f"said with a letter: {said}; in the journal: {MARKER in journal}; {lines[-6:]}")
-    form.kill()
-    form.wait()
-
     print(f"I9 voice: memory with the screen, the reader and the voice up: available {memory()} of "
           f"{memory('MemTotal')} MiB (was {before}); reader {mib(shown(READER, 'MemoryCurrent'))}, its slice "
           f"{mib(shown('rouge-reader.slice', 'MemoryCurrent'))}, the voice's {mib(shown(SLICE, 'MemoryCurrent'))}", flush=True)
@@ -463,7 +473,7 @@ def reader_rows():
 
     reached = sh("nsenter", "-t", shown(READER, "MainPID"), "-m", *AS[:], "python3", "-I", "-c",
                  f"import socket; socket.socket(socket.AF_UNIX).connect({INSTALLER!r})")
-    say("reader: it cannot reach the installer's service", reached.returncode != 0 and "Error" in reached.stderr,
+    say("reader: it cannot reach the installer's service", os.path.exists(INSTALLER) and "Error" in reached.stderr,
         reached.stderr.strip()[-200:] or "connected")
 
     second = Line()
@@ -478,6 +488,9 @@ def reader_rows():
     say("reader: closing the connection ends it, and the voice after it", ended is not None and voice is not None,
         f"reader gone after {ended} s, the voice {voice} s after that; {states(READER_UNITS)}")
 
+    os.unlink(dropin)
+    sh("systemctl", "daemon-reload")
+    sh("systemctl", "restart", SCREEN)
     line, again = reader_on()
     was = shown(READER, "MainPID")
     # Off and on again at once, as a person who presses the keys twice does.
