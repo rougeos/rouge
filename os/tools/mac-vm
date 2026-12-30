@@ -903,11 +903,11 @@ def cmd_test_delivery(args):
     commit = gh_json(f"runs/{run}")["head_sha"]
     apps_commit = commit if apps_run == run else gh_json(f"runs/{apps_run}")["head_sha"]
     found = [artifact_of(run, commit, image_name), artifact_of(apps_run, apps_commit, "app-repo-aarch64")]
-    said = commits(run, commit)
+    said = commits(run, commit, apps_run)
     if image_name != "image-aarch64":
         said += f"\nthe image is the artifact {image_name}"
     if apps_run != run:
-        said += f"\nBUT the app repository is of another run: commit {apps_commit} (run {apps_run})"
+        said += f"\napp repository, of another run: commit {apps_commit} (run {apps_run})"
     if web:
         web_commit = gh_json(f"runs/{web}")["head_sha"]
         found.append(artifact_of(web, web_commit, "web-repo-aarch64"))
@@ -964,11 +964,14 @@ def artifact_of(run, commit, name):
     return {"run": run, "commit": commit, "name": name, "id": a["id"], "digest": a["digest"]}
 
 
-def commits(run, commit):
+def commits(run, commit, apps_run):
     """Which commit the image and the tests are of, and where they differ."""
     def git(*cmd):
         return subprocess.run(["git", "-C", CHECKOUT, *cmd], capture_output=True, text=True)
-    lines = [f"image and app repository: commit {commit} (both of run {run})",
+    what = f"image and app repository: commit {commit} (both of run {run})"
+    if apps_run != run:
+        what = f"image: commit {commit} (run {run})"
+    lines = [what,
              f"tests: commit {git('rev-parse', 'HEAD').stdout.strip()} (this checkout)"]
     changed = git("diff", "--name-only", "HEAD", "--", *DELIVERY_SCRIPTS).stdout.split()
     if changed:
