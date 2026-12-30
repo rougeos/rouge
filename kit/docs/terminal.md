@@ -120,7 +120,7 @@ oversized sequences.
 
 ## Building
 
-The library is not in the repository. `tests/ci/terminal-engine.sh` builds it (Linux; the official Zig
+The library is not in the repository. `tests/ci/terminal-engine.sh` builds it (the official Zig
 release and the release archives, each pinned by its sum) and prints `KIT_VT_PREFIX`:
 
 ```sh
@@ -130,7 +130,7 @@ cargo test -p kit-backend-rune --features terminal-engine terminal::
 KIT_ADDON_FEATURES=terminal-engine crates/node-host/build-addon.sh
 ```
 
-On a Mac nothing is needed: the control builds without the feature, with the stand-in. The image's element
+On a developer's Mac nothing is needed: the control builds without the feature, with the stand-in. The image's element
 and the kit workflow do not name the feature yet.
 
 The canvas entry "Terminal" is written in the stand-in's script, so it shows that script as text where the

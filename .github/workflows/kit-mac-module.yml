@@ -37,6 +37,8 @@ on:
       - kit/crates/backend-rune/**
       - kit/crates/core/**
       - kit/crates/node-host/**
+      - kit/crates/terminal-engine/**
+      - kit/tests/ci/terminal-engine.sh
       - '!kit/crates/**/*.md'
       - .github/workflows/kit-mac-module.yml
   workflow_dispatch:
