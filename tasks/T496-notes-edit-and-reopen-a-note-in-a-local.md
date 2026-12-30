@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T06:47Z
+updated: 2026-12-30T06:58Z
 blocked: Waiting for the shared editor’s scrollbar and a matching preview build in Kit T2738. The toolbar is approved. Check Long note while scrolling before posting the next iteration.
 parent: T118
 preview: canvas kit/t496-editor-preview: Apps/Notes/Local library; Apps/Notes/Local library at minimum size; Apps/Notes/Long note; Apps/Notes/Unsaved changes at minimum size
@@ -153,3 +153,4 @@ Start with durable notes in one local library. Preserve library identity so a se
   - Iteration 4 remains available on its original branch while that runs. No change to saved notes.
 - 2026-12-30T06:45Z Off-screen on iteration 4, I set the existing editor’s scroll position to the end of Repair café in a temporary copy of the preview. At 600 × 390 the last line was visible, the first paragraph had scrolled away and the right edge showed no scrollbar. I’ll repeat this view with the new Kit build.
 - 2026-12-30T06:47Z Kit published b756bb6826 with hosted preview support. The dry merge with iteration 4 is clean. Native module run 52697467580 and the separate scrollbar checks in 52696396722 are in progress. Waiting for Kit to confirm the matching module before changing the open preview.
+- 2026-12-30T06:58Z The module run 52697467580 passed on macOS arm64 in 10.8 minutes. Kit is checking the matching module before handing it over.

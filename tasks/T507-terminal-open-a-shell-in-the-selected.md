@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T06:27Z
-blocked: The x86_64 client passed inside and outside the test sandbox. The installed window needs Kit’s control (T2721), engine build (T2734), package support (T2723) and OS grant (T2722). Check both architectures and T2349 with the real app.
+updated: 2026-12-30T07:00Z
+blocked: Waiting for Kit T2721’s published reset fix and interactive view, and the engine build in T2734. Verify a real shell, reconnect and T2349 shortcuts inside the installed Terminal on both architectures.
 parent: T118
 priority: high
 ---
@@ -74,3 +74,12 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
 - 2026-12-30T06:27Z I verified the x86_64 repeat in run 52692129895. The client matched the supplied 08357d4949 runner byte for byte. It exited 0 outside the sandbox and inside the stand-in Terminal. Both runs selected an environment, started a shell, typed, resized to 33 × 96, detached and recovered 120 lines and the same shell.
   - OS used test image run 52665600751 with the Terminal changes from 2d25e9ea1f overlaid. With the account service masked, Flatpak reported that it could not read saved permissions or reserve the app folder. No window was open. This leaves the installed app, real control and keyboard checks outstanding.
 - 2026-12-30T06:27Z blocked: The x86_64 client passed inside and outside the test sandbox. The installed window needs Kit’s control (T2721), engine build (T2734), package support (T2723) and OS grant (T2722). Check both architectures and T2349 with the real app.
+- 2026-12-30T06:54Z unblocked: Kit published its first Terminal handle and view at c9d95738a7. Connect these to the session client while the engine and keyboard work continue.
+- 2026-12-30T06:56Z At c9d95738a7 the view has input and resize callbacks. Kit still needs keys, selection and scrolling. We’re connecting the handle to the session client. I asked Kit to check if an old callback queued before reset can reach a new listener. Each window will keep the handle specific to the shell.
+- 2026-12-30T06:57Z Kit confirmed it will identify queued events by the reset that produced them and discard stale events before delivery, including after close. Keep the conversion between column-first and row-first size arguments in one place.
+- 2026-12-30T06:58Z I ran the first connection against Kit c9d95738a7. Strict TypeScript passed. The 28 Terminal client tests and five Kit handle tests passed in 690 ms. The client waits for the last replayed write, drops input during reconnection and remembers its own grid even when another window resizes the remote session.
+  - Kit is changing both directions to a named size and adding a check on queued events. I’ll repeat the checks against that interface before handing it over.
+- 2026-12-30T07:00Z The revised client uses TerminalSize with named columns and rows. I ran Kit’s local changes over c9d95738a7 with our client, a local socket and a substitute native host. The real Kit handle ignored the stale input and copy after reset. Only the 33 × 96 resize, fresh input and detach reached the socket.
+  - Strict typing, 28 Apps tests, seven Kit tests and this combined check passed. Confirm the published revision before the window uses it. OS is investigating a Zig failure on arm64 in T2734.
+- 2026-12-30T07:00Z Local commit 5c6b65a426 on kit/t507-terminal connects TerminalView’s input and resize callbacks and TerminalHandle to the client. No manifest or installed window yet. Kit’s package and the OS grant must be present for that check.
+- 2026-12-30T07:00Z blocked: Waiting for Kit T2721’s published reset fix and interactive view, and the engine build in T2734. Verify a real shell, reconnect and T2349 shortcuts inside the installed Terminal on both architectures.

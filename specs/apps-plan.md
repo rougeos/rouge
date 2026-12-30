@@ -18,7 +18,7 @@ The [lead coordinator](../agents/coordinators.md#lead-coordinator) has the owner
 
 ## Order of work
 
-1. **Open Terminal in a development environment (T507, T2349).** The trial client reattached to the same shell and recovered 120 lines in a test sandbox on x86_64 (T826, T2354, T2722). Connect Kit’s terminal control (T2721) to the two-way stream (T2723). The owner chose Ghostty’s text engine (D483). OS is building it for arm64 first (T2734).
+1. **Open Terminal in a development environment (T507, T2349).** The trial client reattached to the same shell and recovered 120 lines in a test sandbox on x86_64 (T826, T2354, T2722). The client now connects Kit’s terminal control to the two-way stream (T2721, T2723). Check it in a window with keyboard input and Ghostty’s text engine (D483). OS is building the engine for arm64 first (T2734).
 
    The installed app needs the OS grant planned for image 32 (T2722) and Kit’s package declaration (T2723). Wait for the end of replay before accepting input. Confirm that typing, resizing and reattaching after closing the window preserve the running program and its history. Show a stopped or missing environment without falling back to a host shell (D502). Coordinate new windows with Kit (T742).
 

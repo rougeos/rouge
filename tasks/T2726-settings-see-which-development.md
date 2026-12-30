@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-30
-updated: 2026-12-30T06:23Z
+updated: 2026-12-30T06:56Z
 blocked: Waiting for the owner’s review of the Environments page in iteration 1. The installed editor check needs T2356 and T2357.
 waiting: the owner
 parent: T498
@@ -52,3 +52,5 @@ Kit owns the automatic offer in T2357. Software’s offer after installation sta
   - The Unlink contract at a0a375f301 confirms that omitting the environment removes every link and forgets a saved Don’t Link. Settings must always pass the selected environment’s ID.
 - 2026-12-30T06:14Z Kit published the refresh fix c936375dbe on kit/t2357-link-question. Run 52692766204 includes it and was still running when checked. The separate Settings test for the unanswered network permission is in build 79 at 517da01496.
 - 2026-12-30T06:23Z The T2357 branch now includes the refresh fix and a change to how its test waits between link requests. Run 52693646747 at 0d78193ac7 is in progress. The app’s pending design review is unchanged.
+- 2026-12-30T06:56Z I read Kit’s published link interface at c0feaff60d. It keeps the link order and distinguishes a saved Don’t Link from an unavailable list. A refresh can finish without current data. For a change with no clear outcome, read the list again and never repeat the write automatically.
+  - Kit reports that the link checks passed on a test service. The full run stopped before x86_64. The interface is due in build 80 or 81. The Settings preview still uses samples.
