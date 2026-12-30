@@ -1,12 +1,15 @@
 ---
 id: T2726
 title: Settings — See which development environments an editor can use and unlink one
-status: queued
+status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-30
-updated: 2026-12-30T05:20Z
+updated: 2026-12-30T05:52Z
+blocked: Waiting for the owner’s review of the Environments page in iteration 1. The installed editor check needs T2356 and T2357.
+waiting: the owner
 parent: T498
+preview: canvas kit/t2726-environment-links: Settings: Editor links
 ---
 
 ## Goal
@@ -16,6 +19,12 @@ On the Environments page in Settings, show the environments linked to each app a
 Explain what linking shares before saving a choice. When removing one link, explain which commands stop and why the editor can still see folders until it closes. Keep the other link intact.
 
 Kit owns the automatic offer in T2357. Software’s offer after installation stays with T508.
+
+## Thread
+
+- 2026-12-30T05:38Z agent, iteration 1: VS Code is linked to Website and Tools. Changes in this preview won’t affect your computer.
+  - Under VS Code, click Unlink next to Website. Read the dialog, then confirm and see what changed.
+  - Your turn: Before you confirmed, was it clear where new VS Code commands would run and when VS Code would lose access to Website’s folders?
 
 ## Done when
 
@@ -28,3 +37,13 @@ Kit owns the automatic offer in T2357. Software’s offer after installation sta
 - 2026-12-30T05:20Z OS confirmed the interface for T2356. Links returns stable environment IDs in the order linked. Read names from List. Commands run in the first linked environment.
   - OS is extending the requests file to signal link, unlink, rename and removal even without a pending question. At af9c5e2a16 it only reports requests. Read again after each change.
   - Always pass the chosen environment to Unlink. Explain that open editors keep folder access until they close.
+- 2026-12-30T05:28Z started: Preparing the Settings preview with one editor linked to two environments. Show where commands run, what linking shares and what changes when one link is removed.
+- 2026-12-30T05:30Z The preview uses the current Settings design at b43daaa236 in a separate worktree. Only the sample developer account gets Environments. I’ll use the two editors from T2358, with VS Code linked to both projects and Zed linked to neither.
+- 2026-12-30T05:38Z preview: canvas kit/t2726-environment-links: Settings: Editor links
+- 2026-12-30T05:38Z The Settings preview is on kit/t2726-environment-links at ccecf231dc. Its example links stay in memory. I checked the page in light and dark at 1× and 2× and the focused TypeScript build.
+  - Opening a modal at startup hid the snapshot controls. I inspected both dialogs separately with Kit’s Preview wrapper. The interactive entry opens them on demand.
+- 2026-12-30T05:38Z blocked: Waiting for the owner’s review of the Environments page in iteration 1. The installed editor check needs T2356 and T2357.
+- 2026-12-30T05:44Z I checked the desktop interface. The existing call answers a pending dialog. Kit is adding the separate Settings calls in T2357, including one live list that pairs environments with links in order, explicit Link and Unlink, and a distinct result when the service cannot be reached.
+- 2026-12-30T05:51Z I reviewed the first T2357 types at a20c650910. The list keeps the first environment at the front. A past Don’t Link is a property of an app. A refused or failed read is a separate result. Link and Unlink read again after any outcome, so a lost reply never needs an automatic second write.
+  - Asked Kit to check closing Settings during a refresh. The caller can otherwise wait for the two-second timeout.
+- 2026-12-30T05:52Z Kit confirmed the close-during-refresh issue and is fixing it in T2357 for both environment links and saved permissions.

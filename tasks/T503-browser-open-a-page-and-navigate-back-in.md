@@ -5,8 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T04:21Z
-blocked: Waiting for the window review in T2058 and a combined Kit build with T2685, T2686 and T2342. Check profile isolation and pasting text copied from a page before the installed trial. Keep Cosmos out of the image for now.
+updated: 2026-12-30T05:52Z
 parent: T118
 priority: high
 ---
@@ -168,3 +167,20 @@ Use Kit’s Chromium web view and plan for Linux, macOS and Windows (D69). Confi
 - 2026-12-30T02:47Z blocked: Waiting for the window review in T2058 and a combined Kit build with T2685, T2686 and T2342. Check profile isolation and pasting text copied from a page before the installed trial. Keep Cosmos out of the image for now.
 - 2026-12-30T04:21Z priority: high
 - 2026-12-30T04:21Z First installed target at the lead coordinator’s request is a Cosmos Flatpak on arm64 with 16 KiB pages. Check the shared engine and sandbox with OS (T1662, T1674), and profile separation, live tabs and clipboard access with Kit (T2685, T2686, T2342). Keep the same checks on x86_64.
+- 2026-12-30T05:28Z unblocked: Kit has combined page lifetime, profiles, clipboard and swipes on kit/engine-line at a797838ef0. Use it to try the live Cosmos window. The owner’s four-layout review in T2058 and the installed Flatpak remain separate.
+- 2026-12-30T05:29Z Merged Kit a797838ef0 into the local trial branch at a41165ef3d. The only differences from Kit are the existing Cosmos app and its lockfile entries. The trial will use Personal and Studio from T2058 and switch between the top and left layouts.
+- 2026-12-30T05:31Z The local Cosmos trial at b39f4f0ce2 keeps a live page each for Personal and Studio. Switching layout or profile attaches a new view to the selected page. Personal opens the starting address and Studio starts blank.
+  - TypeScript, the bundle, all six structure checks and the German and Korean catalogs passed. Runtime checks of page lifetime, profile separation and clipboard remain with the Apps coordinator. T2058 is unchanged.
+- 2026-12-30T05:33Z I reviewed the two live pages at b39f4f0ce2 on Kit a797838ef0. Hosted jobs 52687605691 on arm64 and 52687640287 on x86_64 are checking layout changes, profile history, two site preferences and pasting into a second app.
+  - OS reported that Chromium and Node ran on 16 KiB pages in T1674. The Cosmos engine package still needs T1662. These hosted runs use a development build.
+- 2026-12-30T05:42Z The arm64 trial 52687605691 stopped on the first title check. I read the page and the title in the picture and on the selected tab in the accessibility tree. The check looked for a separate heading inside that tab. Rerunning on the tab label in 52688795072 with the app unchanged.
+- 2026-12-30T05:46Z The development bundle lacks the icon and app details that Kit needs for a Flatpak. Preparing the package with the existing browser icon from Kit. The trial will check the two extension names and where they mount. The image and sandbox still need a separate run.
+- 2026-12-30T05:47Z The x86_64 job 52687640287 also showed the title on the selected tab. It spent 404 seconds building the native module because it had no matching artifact. The arm64 run reused one. I will read the corrected arm64 check before repeating the longer build.
+- 2026-12-30T05:47Z Local commit a0433f653b adds the existing browser icon and Cosmos package details. Kit built and checked package folders for aarch64 and x86_64 using an expected descriptor from the OS recipe, with Kit c921faf3daea-26.08 at lib/kit and Web 1-26.08 at lib/web-engine.
+  - Only metadata differs between the folders. Both icons match the source exactly. Neither package asks for network access. Kit rejects a network permission in the declaration. The installed sandbox still needs a network check with Kit and OS. Nothing installed or pushed.
+- 2026-12-30T05:49Z Arm64 run 52688795072 kept the page, Back and Forward through layout changes without a request. Reload and Stop passed. Studio opened the same site without Personal’s cookie, with Back enabled because the page started at about:blank. The check expected Back to be disabled.
+  - I saw the blank tab and the article in the pictures. Runs 52689631966 and 52689643358 now go Back in Studio to check that it reaches the blank tab and cannot go further.
+- 2026-12-30T05:49Z OS and Kit confirmed the installed network requirement in D190. The current package would have no network. Kit T2730 adds usesNetwork so the app can request it without a prompt. Check the emitted metadata, then an HTTP link in the installed app. Playback will also need playsSound.
+- 2026-12-30T05:50Z Pushed the trial package at a0433f653b on kit/t503-cosmos-lifetime for OS T2731. OS will try opening Cosmos from the launcher and typing the article address on both processors. Kit T2730 also needs the comparison without network access.
+- 2026-12-30T05:52Z OS will run T2731 with networking and again with networking disabled. Apps will compare the package with and without usesNetwork. The image needs one commit with Kit, the engine and Cosmos together.
+  - Keep the trial to local articles on a test image. OS flagged that the embedded engine lacks its own page sandbox. T1674 used a different Chromium build. The owner’s design review in T2058 is also pending.
