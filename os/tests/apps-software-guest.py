@@ -144,6 +144,8 @@ if mode == "look":
         path = next(line.partition("=")[2].strip() for line in f if line.startswith("app-path="))
     show(folder=sorted(os.listdir(FOLDER)) if os.path.isdir(FOLDER) else None, path=path,
          person=[os.path.exists(a) for a in given])
+elif mode == "first":
+    show(list=said(Call("List").next()))
 elif mode == "refused":
     show(list=said(Call("List").next()),
          install=said(Call("Install", {"id": "org.rouge.Test.Bought", "source": "rouge-test", "commit": "0" * 64}).next()))
@@ -335,6 +337,11 @@ def sandboxed(s, note, evidence, grant, source, repo, work):
             time.sleep(0.1)
         return {"raw": said}
 
+    def clean():
+        cleared = fg.sh(f"umount {fg.CEIL_SHARE} && rm -rf {share} {work}/store {work}/large {DEV} {CONF} {out_file} {mine} {home}/user/fg-software.text")
+        note("F31: nothing of the stand-in is left", cleared[0] == 0, cleared)
+        s.restart()
+
     # A file of the person's, which the sandbox must not show.
     mine = f"{home}/user/fg-software.mine"
     fg.as_user(user, f"touch {mine}")
@@ -343,6 +350,20 @@ def sandboxed(s, note, evidence, grant, source, repo, work):
          seen.get("folder") == ["apps"] and seen.get("person") == [False], seen)
 
     # The file that Text gives, from outside.
+    # A service that takes the stand-in for no Software fails every row below
+    # for one reason, so that reason is all that is said: the mounts it judges,
+    # its own and the sandbox's (os/peer/src/image_app.rs).
+    answered = run("first")
+    if answered.get("list") != "answered":
+        pid = fg.as_user(user, "systemctl --user show -p MainPID --value rouge-apps.service")[1].strip()
+        of = lambda r: "\n".join(l for l in r[1].splitlines() if (l.split() + [""] * 5)[4].startswith(("/usr", "/app")) or l.split()[4:5] == ["/"])
+        theirs = fg.as_user(user, f"flatpak run --command=cat {STORE} /proc/self/mountinfo", timeout=180)
+        note("F31: the service answers Software", False,
+             f"{answered}\nTHE SANDBOX\n{of(theirs)}\nTHE SERVICE (pid {pid})\n{of(fg.sh(f'cat /proc/{pid}/mountinfo'))}\n"
+             f"THE SERVICE'S LAST LINES\n{fg.sh(f'journalctl _PID={pid} -n 20 -o cat')[1]}")
+        clean()
+        return
+
     listed = s.one("List")[0]
     catalogue = next(x for x in listed.get("sources", []) if x["name"] == source).get("catalogue", {})
     text_file = f"{catalogue.get('path')}/appstream.xml.gz"
@@ -465,6 +486,4 @@ def sandboxed(s, note, evidence, grant, source, repo, work):
     evidence.append(f"--- F31: what it took (recorded, not judged)\nthe text of {LARGE} bytes in ms {[t.get('ms') for t in measured.get('text', [])]}; "
                     f"24 pictures of 64 in ms {measured.get('art')}; of 128 {measured.get('large')}; a picture is {len(icons[64])} and {len(icons[128])} bytes\n"
                     f"{'' if 'text' in measured else measured}")
-    cleared = fg.sh(f"umount {fg.CEIL_SHARE} && rm -rf {share} {work}/store {work}/large {DEV} {CONF} {out_file} {mine} {home}/user/fg-software.text")
-    note("F31: nothing of the stand-in is left", cleared[0] == 0, cleared)
-    s.restart()
+    clean()
