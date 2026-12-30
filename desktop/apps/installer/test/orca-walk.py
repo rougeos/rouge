@@ -25,6 +25,11 @@ import check as installer  # noqa: E402  (the stand-in and the relay)
 spec = importlib.util.spec_from_file_location("headless", os.path.join(ROOT, "desktop", "compositor", "test", "headless-check.py"))
 hc = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(hc)
+# The check's stand-in for a service manager: the stick's compositor asks the system's one which process the
+# reader is.
+spec = importlib.util.spec_from_file_location("reader_switch", os.path.join(ROOT, "desktop", "compositor", "test", "steps", "reader_switch.py"))
+switch = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(switch)
 
 ESC, TAB, ENTER, SPACE, UP, DOWN, SHIFT, META, F5 = 1, 15, 28, 57, 103, 108, 42, 125, 63
 NAMES = {ESC: "Escape", TAB: "Tab", ENTER: "Return", SPACE: "Space", UP: "Up", DOWN: "Down"}
@@ -93,8 +98,8 @@ runpy.run_path(orca, run_name="__main__")
 class Reader:
     """The base's half, stood in: the socket that is the reader."""
 
-    def __init__(self, work, env):
-        self.work, self.env, self.p, self.debugs = work, env, None, []
+    def __init__(self, work, env, system):
+        self.work, self.env, self.system, self.p, self.debugs = work, env, system, None, []
         self.path = os.path.join(work, "reader.sock")
         self.pid = os.path.join(work, "reader.pid")
         self.listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
@@ -113,6 +118,7 @@ class Reader:
             env = dict(os.environ, **self.env, GSETTINGS_BACKEND="memory", HOME=os.environ["ORCA_HOME"], GDK_BACKEND="wayland")
             self.p = subprocess.Popen([sys.executable, "-c", UNBUFFERED, os.environ["ORCA"], "--replace", "--enable", "speech", "--debug-file", debug],
                                       env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, cwd="/tmp")
+            self.system.pids = {switch.READER: self.p.pid}
             with open(self.pid, "w") as f:
                 f.write(str(self.p.pid))
             try:
@@ -157,7 +163,8 @@ class Stick:
         os.mkdir(rt, 0o700)
         name = "wayland-walk"
         bus = os.environ["DBUS_SESSION_BUS_ADDRESS"]
-        self.reader = Reader(self.work, {"XDG_RUNTIME_DIR": rt, "WAYLAND_DISPLAY": name, "DBUS_SESSION_BUS_ADDRESS": bus})
+        system = switch.bus_with(hc)(os.path.join(rt, "system-bus"))
+        self.reader = Reader(self.work, {"XDG_RUNTIME_DIR": rt, "WAYLAND_DISPLAY": name, "DBUS_SESSION_BUS_ADDRESS": bus}, system)
         os.mkdir(os.path.join(rt, "speech-dispatcher"), 0o700)
         self.voice = hc.Voice(os.path.join(rt, "speech-dispatcher", "speechd.sock"))
         bundle = bundle or installer.BUNDLE
@@ -166,7 +173,7 @@ class Stick:
             f.write(f"#!/bin/sh\ncd {APP} && exec {os.environ.get('KIT_NODE', 'node')} {CLI} start --app {APP} --bundle {bundle}\n")
         os.chmod(program, 0o700)
         env = {"XDG_SESSION_CLASS": "greeter", "ROUGE_SETUP": "stick", "HOME": self.work, "KIT_LANG": "en", "LANG": "C.UTF-8",
-               "DBUS_SESSION_BUS_ADDRESS": bus, "DBUS_SYSTEM_BUS_ADDRESS": f"unix:path={rt}/no-bus",
+               "DBUS_SESSION_BUS_ADDRESS": bus, "DBUS_SYSTEM_BUS_ADDRESS": f"unix:path={rt}/system-bus",
                "ROUGE_INSTALLER_SOCKET": self.relay.path, "ROUGE_READER_SOCKET": self.reader.path, "ROUGE_VOICE_SOCKET": self.voice.path,
                "ROUGE_COMPOSITOR_TEST_READER_PID": self.reader.pid, "ROUGE_COMPOSITOR_LOG": "trace", **(extra or {})}
         self.comp, self.ctl, _, self.log = hc.lock_start("pixman", COMPOSITOR, rt, name, None, env,
