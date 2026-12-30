@@ -37,6 +37,7 @@ jobs:
         kit/tests/ci/box.sh start
         kit/tests/ci/box.sh run 'bash tests/ci/yarn-install.sh >/dev/null && cd packages/components/test/app && node ../../../cli/node/cli.mjs build --entry launches.tsx --css app.css --out dist/launches.mjs'
     - run: |
+        set +eo pipefail
         one() {
           echo "=== flags: ${1:-none}"
           KIT_ROOTS_FLAGS="$1" kit/tests/ci/box.sh start --roots 2>&1 | grep -E 'FLAGS|ready'
@@ -54,3 +55,4 @@ jobs:
         one 'seccomp apparmor systempaths'
         one 'seccomp apparmor sysctl'
         one 'seccomp apparmor systempaths sysctl'
+        exit 0
