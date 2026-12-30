@@ -12,6 +12,7 @@ portal's socket (the portal's own part is desktop/portal/test/links.py):
 - the portal is told of a lock and of each asking, a lock ends the question, and one that the portal takes
   back goes;
 - long names, ids and kinds push no button off the screen;
+- one question at a time: the one about an environment (link_question.py) waits while this one stands;
 - a screen reader is told the question, each app, its id and its source.
 
 The desktop is the launcher's check's (../desktop/apps/shell-launcher/test/launcher.py).
@@ -30,6 +31,7 @@ from checks import check, failures  # noqa: E402
 from painter import COMPOSITOR, ask, wait_for  # noqa: E402
 import launcher  # noqa: E402
 from launcher import BUNDLE, Desktop, ask_ok  # noqa: E402
+from link_question import Environments  # noqa: E402
 from switcher import Window  # noqa: E402
 
 WIDTH, HEIGHT = 1200, 800
@@ -260,6 +262,18 @@ def answers():
         check("web-link.long-words-push-nothing-off", came and inside, boxes)
         q.portal.ask(None)
         q.goes()
+
+        # The environment's question arrives while this one stands: it is not there before this one ends.
+        service = Environments(q.d.at("rouge-environments"))
+        came = q.ask([app(CHAT, "Chat")], q.token())
+        service.ask(CHAT)
+        read = bool(wait_for(lambda: service.asked > 0, 8, 0.02))
+        time.sleep(1.5)
+        both = q.d.node("link-card") is not None
+        q.portal.ask(None)
+        after = bool(wait_for(lambda: q.d.node("link-card"), 8, 0.05))
+        check("web-link.one-question-at-a-time", came and read and not both and after and q.d.node("link-question") is None,
+              {"came": came, "read": read, "both": both, "after": after})
     finally:
         q.stop("web-link-question")
 
