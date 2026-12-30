@@ -59,7 +59,7 @@ export interface PageThumbnailsProps {
 
 const List = tiwi.scroll`
   shrink-0
-  h-full
+  min-h-0
   focus-visible:ring-2
   ring-focus-ring
   ring-inset
