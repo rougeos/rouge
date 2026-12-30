@@ -149,6 +149,7 @@ export const LinkCard: FC<LinkCardProps> = props => {
     : [t.string`${appName} can read and change everything in ${environment}, including what you type in its terminals.`];
   const failures: Readonly<Record<LinkFailure, string>> = {
     notSaved: t.string`Not saved. Try again.`,
+    notLinked: t.string`It could not be linked.`,
     notKnown: t.string`It may not have been saved. Try again.`,
     noEnvironment: t.string`That environment is no longer there.`,
   };

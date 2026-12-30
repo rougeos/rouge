@@ -63,8 +63,9 @@ export interface EnvironmentLinksService {
   readonly read: (options?: { readonly signal?: AbortSignal }) => Promise<LinksRead>;
   /** Links the app to this environment too. The first one linked stays where its commands run. */
   readonly link: (app: string, environment: string) => Promise<LinkChange>;
-  /** Takes this link away, and the app's commands in it are ended. Without `environment`: from all of
-   *  them, and a "Don't Link" is forgotten. */
+  /** Takes this link away: what the app started there is ended, and nothing new begins. What a program
+   *  left inside the environment stays there. Without `environment`: from all of them, and a "Don't
+   *  Link" is forgotten. */
   readonly unlink: (app: string, environment?: string) => Promise<LinkChange>;
 }
 
@@ -85,12 +86,13 @@ export interface LinkRequests {
   readonly environments: readonly Environment[];
 }
 
-/** How an answer ended. `failed`, `noEnvironment`: nothing was done, and it can be said again.
+/** How an answer ended. `failed` (it was not saved), `noEnvironment`: nothing was done, and it can be
+ *  said again. `notLinked`: nothing was done, for a reason that this file does not know.
  *  `never`: the person can do nothing about it (the app is gone, no dev mode, not allowed).
  *  `notKnown`: it may or may not have been done. */
 export type LinkEnd =
   | { readonly kind: "done" }
-  | { readonly kind: "failed" | "noEnvironment" | "never"; readonly reason: string }
+  | { readonly kind: "failed" | "noEnvironment" | "notLinked" | "never"; readonly reason: string }
   | { readonly kind: "notKnown" };
 
 export interface Environments {
@@ -257,7 +259,8 @@ function endOf(result: ServiceResult<undefined>): LinkEnd {
       if (result.error === `${NAME}.NotKnown`) return { kind: "notKnown" };
       const reason = reasonOf(result);
       if (reason === "no_environment") return { kind: "noEnvironment", reason };
-      return { kind: reason === "not_installed" || reason === "not_in_dev_mode" || reason === "not_allowed" ? "never" : "failed", reason };
+      if (reason === "not_installed" || reason === "not_in_dev_mode" || reason === "not_allowed") return { kind: "never", reason };
+      return { kind: reason === "failed" ? "failed" : "notLinked", reason };
     }
     case "notSent": return { kind: "failed", reason: result.reason };
     default: return { kind: "notKnown" };

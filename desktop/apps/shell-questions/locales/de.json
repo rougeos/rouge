@@ -273,7 +273,7 @@
       "source": "Not Now",
       "where": [
         "src/diskQuestionDialog.tsx:96",
-        "src/linkCard.tsx:183",
+        "src/linkCard.tsx:184",
         "src/questionCard.tsx:233"
       ],
       "state": "draft",
@@ -377,10 +377,18 @@
       "state": "draft",
       "translation": "Nicht gesichert. Erneut versuchen."
     },
+    "mb6RaIUD": {
+      "source": "It could not be linked.",
+      "where": [
+        "src/linkCard.tsx:152"
+      ],
+      "state": "draft",
+      "translation": "Es konnte nicht verknüpft werden."
+    },
     "5QsMHzBT": {
       "source": "It may not have been saved. Try again.",
       "where": [
-        "src/linkCard.tsx:152"
+        "src/linkCard.tsx:153"
       ],
       "state": "draft",
       "translation": "Vielleicht wurde nicht gespeichert. Erneut versuchen."
@@ -388,7 +396,7 @@
     "9iz3Bqod": {
       "source": "That environment is no longer there.",
       "where": [
-        "src/linkCard.tsx:153"
+        "src/linkCard.tsx:154"
       ],
       "state": "draft",
       "translation": "Diese Umgebung ist nicht mehr vorhanden."
@@ -396,7 +404,7 @@
     "yz7wBucq": {
       "source": "Close",
       "where": [
-        "src/linkCard.tsx:164"
+        "src/linkCard.tsx:165"
       ],
       "state": "draft",
       "translation": "Schließen"
@@ -404,7 +412,7 @@
     "AVlZoM4N": {
       "source": "Environment",
       "where": [
-        "src/linkCard.tsx:174"
+        "src/linkCard.tsx:175"
       ],
       "state": "draft",
       "translation": "Umgebung"
@@ -412,7 +420,7 @@
     "VLs54zvv": {
       "source": "Start Again",
       "where": [
-        "src/linkCard.tsx:184"
+        "src/linkCard.tsx:185"
       ],
       "state": "draft",
       "translation": "Neu starten"
@@ -420,7 +428,7 @@
     "DPfwMqDW": {
       "source": "Done",
       "where": [
-        "src/linkCard.tsx:186",
+        "src/linkCard.tsx:187",
         "src/questionCard.tsx:237"
       ],
       "state": "draft",
@@ -429,7 +437,7 @@
     "yZnsqij0": {
       "source": "Don’t Link",
       "where": [
-        "src/linkCard.tsx:189"
+        "src/linkCard.tsx:190"
       ],
       "state": "draft",
       "translation": "Nicht verknüpfen"
@@ -437,7 +445,7 @@
     "yzF66jOb": {
       "source": "Link",
       "where": [
-        "src/linkCard.tsx:190"
+        "src/linkCard.tsx:191"
       ],
       "state": "draft",
       "translation": "Verknüpfen"

@@ -25,7 +25,7 @@ import type { Environment, Environments, LinkEnd, LinkRequests } from "@rouge-ki
 //
 
 /** Why the last answer changed nothing, as far as the person is told. */
-export type LinkFailure = "notSaved" | "notKnown" | "noEnvironment";
+export type LinkFailure = "notSaved" | "notLinked" | "notKnown" | "noEnvironment";
 
 export interface LinkView {
   /** What the compositor knows this dialog by. */
@@ -244,7 +244,7 @@ export function linkFlow(around: LinkSurroundings): LinkFlow {
   const isArmed = (input: InputBegan | undefined) =>
     isSeen() && isDrawn && isWaited && !sending && countsFrom(input, armedAt);
 
-  const failed = (result: LinkEnd) => {
+  const failed = (result: LinkEnd, choice: Choice) => {
     if (result.kind === "done") {
       return;
     }
@@ -262,7 +262,8 @@ export function linkFlow(around: LinkSurroundings): LinkFlow {
       }
       item = { ...mine, environments, chosen: first, failure: "noEnvironment" };
     } else {
-      item = { ...mine, failure: result.kind === "notKnown" ? "notKnown" : "notSaved" };
+      const failure = result.kind === "notKnown" ? "notKnown" : result.kind === "notLinked" && choice === "link" ? "notLinked" : "notSaved";
+      item = { ...mine, failure };
     }
     restartWait();
     publish();
@@ -301,10 +302,10 @@ export function linkFlow(around: LinkSurroundings): LinkFlow {
       sending = undefined;
       if (choice === "refuse" && result.kind !== "done") {
         log("[links] a no was not saved");
-        return result.kind === "never" ? end() : failed(result);
+        return result.kind === "never" ? end() : failed(result, choice);
       }
       if (result.kind !== "done") {
-        return failed(result);
+        return failed(result, choice);
       }
       if (choice === "refuse") {
         return end();

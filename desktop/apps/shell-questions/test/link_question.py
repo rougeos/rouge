@@ -333,6 +333,17 @@ def the_dialog():
         q.press("link-later" if q.d.node("link-later") else "link-done")
         q.goes()
 
+        # A word of the service's that the desktop does not know.
+        service.calls.clear()
+        service.ask(EDITOR)
+        came = q.settled()
+        service.refusal = "a_word_to_come"
+        q.press("link-confirm")
+        said = q.says("It could not be linked.")
+        check("link.an-unknown-word-reads-as-not-linked", came and said and "Run the command again." not in q.card() and len(service.calls) == 1, {"card": q.card()})
+        q.press("link-close")
+        q.goes()
+
         # A refusal that the person can do nothing about.
         service.calls.clear()
         service.ask(EDITOR)

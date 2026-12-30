@@ -159,3 +159,11 @@ test("a watch that ends during a reading settles that reading's refresh", async 
   await pause(500);
   assert.equal(isOver, true);
 });
+
+test("an answer of the desktop's refused with a word not known is not linked, never a yes", async (t) => {
+  const { fake, state } = await started(t);
+  for (const [word, kind] of [["a_word_to_come", "notLinked"], ["failed", "failed"], ["not_installed", "never"], ["no_environment", "noEnvironment"]]) {
+    state.end = (call) => call.fail("Refused", { reason: word });
+    assert.deepEqual(await fake.environments.link(EDITOR, WORK.id), { kind, reason: word });
+  }
+});

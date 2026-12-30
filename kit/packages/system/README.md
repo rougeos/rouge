@@ -962,9 +962,10 @@ account.
   `done`, `refused` (certainly not done; `notInstalled`, `noEnvironment`, `notInDevMode`, `notAllowed`,
   `failed`, `noService`, `notSent`, `other`) or `notKnown`. Nothing is sent again by itself. Draw what
   the list says, never what a call said: it has been read again when the call ends.
-- `unlink` ends the app's commands in that environment. Without an environment it takes all of them
-  away and forgets a "Don't Link". The app has the folders until it closes, and a new link's folders
-  from its next start: say so.
+- `unlink` ends what the app started in that environment, and nothing new begins there. What a program
+  left inside the environment stays there: promise no more than this in your text. Without an
+  environment it takes all of the app's links away and forgets a "Don't Link". The app has the folders
+  until it closes, and a new link's folders from its next start: say so.
 - Take the app's name and icon from `apps.names`, never from the app.
 - A test plays the service with `startFakeEnvironments()` of `@rouge-kit/system/testing`; a canvas
   entry fakes the controller with `fakeEnvironmentLinks`.
