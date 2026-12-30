@@ -23,7 +23,7 @@ use std::{
 
 use smithay::{
     backend::renderer::utils::RendererSurfaceStateUserData,
-    desktop::{PopupKind, PopupManager, Window, utils::bbox_from_surface_tree},
+    desktop::{PopupKind, PopupManager, Window},
     reexports::wayland_server::{
         Client, DataInit, DisplayHandle, New, Resource, Weak,
         backend::{ClientId, GlobalId},
@@ -177,40 +177,37 @@ pub fn shown(mark: &Mark, capture: Capture) -> Shown {
 }
 
 /// The hidden parts of `root` and its subsurfaces, added to `parts`, `root` being at `at`. A
-/// surface below the root that is hidden as a whole is a part, with its own subsurfaces.
-fn parts_of_tree(root: &WlSurface, at: Point<i32, Logical>, parts: &mut Vec<Rect>) {
-    let mut whole = Vec::new();
+/// surface below the root that is hidden as a whole is a part, with its own subsurfaces; with
+/// `is_under_whole` the root is one too.
+fn parts_of_tree(root: &WlSurface, at: Point<i32, Logical>, is_under_whole: bool, parts: &mut Vec<Rect>) {
     with_surface_tree_downward(
         root,
-        at,
-        |surface, states, &at| {
+        (at, is_under_whole),
+        |surface, states, &(at, is_under_whole)| {
             let view = states.data_map.get::<RendererSurfaceStateUserData>().and_then(|d| d.lock().unwrap().view());
             // Not shown, and nothing of it is.
             let Some(view) = view else { return TraversalAction::SkipChildren };
             let at = at + view.offset;
             let hidden = states.cached_state.get::<Hidden>().current().clone();
+            let is_under_whole = is_under_whole || (hidden.is_whole && surface != root);
             let size = Rectangle::from_size(view.dst);
-            parts.extend(hidden.parts.iter().filter_map(|r| r.intersection(size)).map(|r| Rectangle::new(at + r.loc, r.size)));
-            if hidden.is_whole && surface != root {
-                whole.push((surface.clone(), at - view.offset));
+            if is_under_whole {
+                parts.push(Rectangle::new(at, view.dst));
+            } else {
+                parts.extend(hidden.parts.iter().filter_map(|r| r.intersection(size)).map(|r| Rectangle::new(at + r.loc, r.size)));
             }
-            TraversalAction::DoChildren(at)
+            TraversalAction::DoChildren((at, is_under_whole))
         },
         |_, _, _| {},
         |_, _, _| true,
     );
-    // (Outside the walk, which holds each surface's state.)
-    parts.extend(whole.into_iter().map(|(surface, at)| bbox_from_surface_tree(&surface, at)));
 }
 
 /// What is hidden of a popup, `at` its surface's place from the window geometry's corner: its
-/// surfaces' parts, and all of it when it says that it is hidden as a whole.
+/// surfaces' parts, and all of them when it says that it is hidden as a whole.
 pub fn mark_of_popup(surface: &WlSurface, at: Point<i32, Logical>) -> Mark {
     let mut mark = Mark::default();
-    if committed(surface).is_whole {
-        mark.parts.push(bbox_from_surface_tree(surface, at));
-    }
-    parts_of_tree(surface, at, &mut mark.parts);
+    parts_of_tree(surface, at, committed(surface).is_whole, &mut mark.parts);
     mark
 }
 
@@ -235,7 +232,7 @@ impl Comp {
         let Some(root) = w.toplevel().map(|t| t.wl_surface()) else { return mark };
         // In the app's points, from its surface's origin; an app drawn smaller has its own.
         let mut parts = Vec::new();
-        parts_of_tree(root, Point::default(), &mut parts);
+        parts_of_tree(root, Point::default(), false, &mut parts);
         let corner = crate::shape::sane_rect(w.geometry()).loc;
         for (popup, offset) in PopupManager::popups_for_surface(root) {
             let PopupKind::Xdg(ref xdg) = popup else { continue };
