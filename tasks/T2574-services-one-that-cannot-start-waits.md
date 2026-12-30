@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-30T03:19Z
+updated: 2026-12-30T04:36Z
 blocked: Built and read; in image 31, which is put together once image 30 is on main.
 ---
 
@@ -48,3 +48,4 @@ The trials and the choice between the ways are with the coordinator.
 - 2026-12-29T20:59Z Two follow-up cases measured and handled; committed locally for the coordinator to read.
 - 2026-12-29T21:36Z blocked: Built and read; in image 31, which is put together once image 30 is on main.
 - 2026-12-30T03:19Z Built and accepted; it waits in image 31, which goes out for its full run once image 30 is on main.
+- 2026-12-30T04:36Z Image 31 has gone out for its full run, after every local check passed.

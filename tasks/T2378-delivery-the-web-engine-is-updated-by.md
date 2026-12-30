@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-30T03:19Z
+updated: 2026-12-30T04:36Z
 parent: T1662
 ---
 
@@ -31,3 +31,4 @@ This task shows it on an image: a new engine is published in the test's source, 
 - 2026-12-29T19:38Z checked: The same row is red once with the service's own update of the engine left out.
 - 2026-12-29T19:50Z Coordinator: the row DL10 is read and accepted for image 31 (base/engine-row 5ae770a77d). A newer web engine is fetched without anybody asking for it, once nobody is at the computer. An open app keeps its old files, and its next start has the new engine. Seen green on a virtual machine, and red with the updates off.
 - 2026-12-30T03:19Z Built and accepted; it waits in image 31, which goes out for its full run once image 30 is on main.
+- 2026-12-30T04:36Z Image 31 has gone out for its full run, after every local check passed.

@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-30
-updated: 2026-12-30T04:03Z
+updated: 2026-12-30T04:25Z
 parent: T2603
 ---
 
@@ -29,3 +29,4 @@ Setup has a service manager of its own. The stick has none, so there the reader 
 - 2026-12-30T03:39Z Names of the stick's sockets and environment are settled for the desktop (not yet built)
 - 2026-12-30T03:41Z Work branch base/reader-setup started (local only); writing the units
 - 2026-12-30T04:03Z First setup and sign-in rows pass on an arm64 machine, each new rule seen red; next the installer's stick
+- 2026-12-30T04:25Z Waiting for the build slot to make the trial stick

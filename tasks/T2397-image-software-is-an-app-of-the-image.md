@@ -2,10 +2,10 @@
 id: T2397
 title: Image: Software is an app of the image, started from the launcher
 status: in-progress
-owner: os-coordinator
+owner: t2397-software
 area: os
 created: 2026-12-28
-updated: 2026-12-28T14:41Z
+updated: 2026-12-30T04:32Z
 blocked: Waits for T515 (the image's own app installation) and T516 (the apps service and its grant).
 parent: T508
 ---
@@ -47,3 +47,7 @@ Software asks the service for everything. It opens no source's folder by itself.
 - 2026-12-28T14:41Z reworded item 1 of 'Done when'; it was: Software is built from apps/software into the test and development images, as Settings is
 - 2026-12-28T14:41Z reworded item 3 of 'Done when'; it was: The helper that reads a catalogue is in the image for both kinds of processor (T2069)
 - 2026-12-28T14:41Z blocked: Waits for T515 (the image's own app installation) and T516 (the apps service and its grant).
+- 2026-12-30T04:31Z assigned: t2397-software
+- 2026-12-30T04:31Z started
+- 2026-12-30T04:31Z The image's own app installation has been in the test image for a while, with a sample app; nothing keeps Software out of it. Begun, for image 32. The first version reads the catalogue; installing comes with T516.
+- 2026-12-30T04:32Z Started: element for Software on the image pins, in the image's own app installation, on base/software-app.

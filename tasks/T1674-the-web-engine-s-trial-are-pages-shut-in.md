@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-30T04:05Z
+updated: 2026-12-30T04:29Z
 parent: T1662
 ---
 
@@ -46,3 +46,4 @@ It comes before all other work on the engine, because its answer decides which w
 - 2026-12-30T02:12Z The image with 16 KiB pages is being built by hand from image 30's branch (run 52660840838). The six steps follow on it in a virtual machine.
 - 2026-12-30T03:45Z 16 KiB round: making a virtual machine on the Mac of the run's image-pages16k-aarch64.
 - 2026-12-30T04:05Z Image downloaded. The disk's making waits for the shared build slot.
+- 2026-12-30T04:29Z Still waiting for the shared build slot to make the disk (over an hour).
