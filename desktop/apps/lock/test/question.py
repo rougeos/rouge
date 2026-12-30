@@ -284,6 +284,9 @@ def run(work, bus):
         hears = {"the lock's field": bool(wait_for(lambda: any("Password for " in said for said in bus.announced(0)), SOON, 0.05))}
         ok, found = objects(is_locked_screen)
         check("question.the-locked-screen-is-in-the-tree", ok, names_in(found))
+        # The clock's own words go over the bus as its minute changes, which is not of the typing.
+        if (second := time.localtime().tm_sec) > 50:
+            time.sleep(61 - second)
         keys("v")
         time.sleep(1)
         second = bus.mark()
@@ -409,7 +412,7 @@ def run(work, bus):
         picture("gone")
         check("question.a-reader-hears-each-thing", all(hears.values()), {what: heard for what, heard in hears.items() if not heard} or bus.announced(first)[:6])
         # (That events are seen at all is what the check above shows.)
-        check("question.typing-puts-nothing-on-the-bus", not any(traces.values()) and "\u2022" not in bus.since(0), {"events": {where: len(e) for where, e in traces.items()}})
+        check("question.typing-puts-nothing-on-the-bus", not any(traces.values()) and "\u2022" not in bus.since(0), {"events": traces})
 
         # Whether it is them (T2530): no window of the asking app is in front, so a press comes first. First as it is
         # for now: the app's name is only its own word.
