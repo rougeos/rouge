@@ -23,6 +23,9 @@ const CHAT = "org.example.Chat";
 const STAND_INS = {
   "@rouge-kit/system": `
     export const apps = {};
+    export const current = () => ({ kind: "value", value: { runs: globalThis.bar.runs } });
+    export const watch = (source, listener) => (globalThis.bar.heard.runs = listener, () => {});
+    export const askToEnd = async (start) => (globalThis.bar.asked.push("ask " + start), { kind: globalThis.bar.heeds });
     export const useSystemValue = () => ({ kind: "value", value: { runs: [{ id: "${CHAT}", start: globalThis.bar.start }, { id: "org.example.Other", start: "b" }] } });
     export const forceQuit = async (start) => (globalThis.bar.asked.push("end " + start), { kind: globalThis.bar.ends });
     export const openStatusMenu = (icon, onRead) => {
@@ -35,7 +38,8 @@ const STAND_INS = {
     };`,
   "@rouge-kit/apps": `export const startApp = async () => ({ kind: "started" });`,
   "@rouge-kit/shell-feed": `
-    export const watchApps = (listener) => (globalThis.bar.tell = listener, { now: globalThis.bar.told, stop: () => {} });
+    export const watchApps = (listener) => (globalThis.bar.tell.add(listener), { now: globalThis.bar.told, stop: () => globalThis.bar.tell.delete(listener) });
+    export const watchQuit = (listener) => (globalThis.bar.quits.add(listener), () => globalThis.bar.quits.delete(listener));
     export const askApps = (id) => void globalThis.bar.pings.push(id);
     export const quitApps = (by, ids) => void globalThis.bar.asked.push("quit " + ids + " by " + by);`,
   "@rouge-kit/react": `
@@ -69,7 +73,8 @@ performance.now = () => now;
 
 /** A run of the app of its own for each, with `windows` on the screen. */
 async function start(windows = 0) {
-  const bar = { asked: [], pings: [], openings: [], ends: "done", tell: undefined, start: `a${++runs}`, told: { apps: [{ id: CHAT, windows, answers: true }] } };
+  const bar = { asked: [], pings: [], openings: [], ends: "done", heeds: "done", tell: new Set(), quits: new Set(), heard: {}, start: `a${++runs}`, told: { apps: [{ id: CHAT, windows, answers: true }] } };
+  bar.runs = [{ id: CHAT, start: bar.start }];
   globalThis.bar = bar;
   let controller;
   const Probe = ({ icon }) => {
@@ -85,7 +90,9 @@ async function start(windows = 0) {
     goes: () => does(() => drawn.unmount()),
     /** What was asked since it was looked at last. */
     asked: () => bar.asked.splice(0),
-    tells: (windows, answers = true) => does(() => bar.tell({ apps: [{ id: CHAT, windows, answers }] })),
+    tells: (windows, answers = true, more = {}) => does(() => (bar.told = { apps: [{ id: CHAT, windows, answers, ...more }] }, bar.tell.forEach((hear) => hear(bar.told)))),
+    /** What the compositor says of an order of the bar's. */
+    says: (word, appId = CHAT, by = "bar") => does(() => bar.quits.forEach((hear) => hear({ by, word, appId }))),
     /** Opens the menu, over whatever is open; with `read`, the app's menu comes at once. */
     async open(read = { state: "none", rows: [] }) {
       await does(() => controller.onMenuOpenChange(true));
@@ -210,43 +217,117 @@ test("an app that does not answer has Force Quit: it hangs, or its menu is silen
   assert.equal(await it.later(0), "quit");
 });
 
-test("an app that goes on five seconds after our Quit, with no question up, has Force Quit", async () => {
+/** An app with a window whose Quit of ours was chosen. */
+async function quitting(t) {
   const it = await start(1);
   await it.open();
+  t.mock.timers.enable({ apis: ["setTimeout"] });
   await it.does(() => it.now().quit());
   await it.close();
-  assert.equal(await it.later(4999), "quit");
-  assert.equal(await it.later(1), "quitByForce");
-  // Also one that only hid its window.
+  it.asked();
+  it.after = (ms) => it.does(() => t.mock.timers.tick(ms));
+  return it;
+}
+
+test("an app that goes on in its icon once its windows have closed is asked to end, five seconds later", async (t) => {
+  const it = await quitting(t);
+  await it.after(60_000);
+  assert.deepEqual(it.asked(), []);
   await it.tells(0);
-  assert.equal(await it.later(0), "quitByForce");
+  await it.after(4999);
+  assert.deepEqual(it.asked(), []);
+  await it.after(1);
+  assert.deepEqual(it.asked(), [`ask ${it.bar.start}`]);
+  assert.deepEqual([it.bar.tell.size, it.bar.quits.size], [1, 0]);
 });
 
-test("one whose question is up is not forced, also after Quit again; answered with no, it is", async () => {
+test("its question is no window closed; said yes to, it is asked to end", async (t) => {
+  const it = await quitting(t);
+  await it.tells(2);
+  await it.after(60_000);
+  await it.tells(1);
+  await it.tells(0);
+  await it.after(5000);
+  assert.deepEqual(it.asked(), [`ask ${it.bar.start}`]);
+});
+
+test("said no to, it is left, also when its window is closed later", async (t) => {
+  for (const word of ["kept", "refused"]) {
+    const it = await quitting(t);
+    await it.says("kept", "org.example.Other");
+    await it.says("kept", CHAT, "dock");
+    assert.equal(it.bar.quits.size, 1);
+    await it.says(word);
+    await it.tells(0);
+    await it.after(60_000);
+    assert.deepEqual(it.asked(), [], word);
+    assert.equal(await it.later(60_000), "quit");
+    t.mock.timers.reset();
+  }
+});
+
+test("one with a window that waits to be shown, or that comes back, or is opened again, is not ended", async (t) => {
+  const waits = await quitting(t);
+  await waits.tells(0, true, { waitingSince: 1 });
+  await waits.after(60_000);
+  assert.deepEqual(waits.asked(), []);
+  t.mock.timers.reset();
+  const back = await quitting(t);
+  await back.tells(0);
+  await back.after(1000);
+  await back.tells(1);
+  await back.tells(0);
+  await back.after(60_000);
+  assert.deepEqual(back.asked(), []);
+  t.mock.timers.reset();
+  const opened = await quitting(t);
+  await opened.does(() => opened.now().open());
+  await opened.tells(0);
+  await opened.after(60_000);
+  assert.deepEqual(opened.asked(), []);
+});
+
+test("an app that ended is followed no more", async (t) => {
+  const it = await quitting(t);
+  await it.tells(0);
+  it.bar.runs = [];
+  await it.does(() => it.bar.heard.runs());
+  assert.equal(it.bar.quits.size, 0);
+  await it.after(60_000);
+  assert.deepEqual([it.asked(), it.bar.quits.size], [[], 0]);
+});
+
+test("one that will not end has Force Quit, until it is opened again", async (t) => {
+  const it = await quitting(t);
+  it.bar.heeds = "refused";
+  await it.tells(0);
+  await it.after(5000);
+  assert.equal(await it.open(), "quitByForce");
+  await it.does(() => it.now().open());
+  await it.close();
+  assert.equal(await it.open(), "quit");
+});
+
+test("a window that stays after our Quit, of an app that answers, is no reason for Force Quit", async () => {
   const it = await start(1);
   await it.open();
   await it.does(() => it.now().quit());
   await it.close();
+  await it.says("kept");
+  assert.equal(await it.later(60_000), "quit");
   await it.tells(2);
   assert.equal(await it.later(60_000), "quit");
-  await it.open();
-  await it.does(() => it.now().quit());
-  await it.close();
-  assert.equal(await it.later(5000), "quit");
-  await it.tells(1);
+  await it.tells(1, false);
   assert.equal(await it.later(0), "quitByForce");
 });
 
-test("a Quit of the app's own that does nothing ends in our Force Quit, however its item comes and goes", async () => {
+test("a Quit of the app's own that does nothing ends in our Quit, however its item comes and goes", async () => {
   const it = await start();
   await it.open(own("Quit"));
   await it.presses(5);
   assert.equal(await it.later(4999, own("Quit")), "none");
   await it.becomes(2);
-  assert.equal(await it.later(1, own("Quit")), "quitByForce");
-  // It opened a question, or says that it did: ours is beside it then, and it is not relied on alone.
-  await it.tells(1);
-  assert.equal(await it.later(0, own("Quit")), "quit");
+  assert.equal(await it.later(1, own("Quit")), "quit");
   await it.goes();
   const again = await start();
   // (A new run of the app, of which no Quit was chosen.)

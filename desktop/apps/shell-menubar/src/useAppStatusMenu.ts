@@ -2,13 +2,14 @@
 // quit, and ended. All go by the app's id, which is its sandbox's, and need nothing of the app itself. And the
 // app's own rows, which it is asked for as the person opens the menu, and never before.
 //
+// A Quit of ours quits: an app that only closes its windows and goes on in its icon is then asked to end.
 // Which row of ours ends it is decided as the menu is first drawn, and stays until it closes. An app can never
-// keep a person from ending it: one that does not answer, or goes on after a Quit, has Force Quit.
+// keep a person from ending it: one that does not answer, or will not end, has Force Quit.
 import { useEffect, useRef, useState } from "react";
 import { startApp } from "@rouge-kit/apps";
 import { controller, launchEnvironment, log } from "@rouge-kit/react";
-import { askApps, quitApps, watchApps, type ToldApps } from "@rouge-kit/shell-feed";
-import { apps, forceQuit, openStatusMenu, useSystemValue, type AppMenuRow, type OpenedStatusMenu, type StatusMenu } from "@rouge-kit/system";
+import { askApps, quitApps, watchApps, watchQuit, type ToldApps } from "@rouge-kit/shell-feed";
+import { apps, askToEnd, current, forceQuit, openStatusMenu, useSystemValue, watch, type AppMenuRow, type OpenedStatusMenu, type StatusMenu } from "@rouge-kit/system";
 
 //
 // Types.
@@ -51,8 +52,8 @@ const NONE: Read = { state: "none", rows: [] };
  *  between a press and what comes of it. */
 const WAIT_MS = 100;
 
-/** An app that goes on so long after a Quit, with no question up, did not take it: the time after which the
- *  dock and Task Manager say that one stays (desktop/compositor, closing.rs, `KEPT`). */
+/** After so long what a Quit did is judged: the time after which the dock and Task Manager say that one stays
+ *  (desktop/compositor, closing.rs, `KEPT`). */
 const STAYS_MS = 5000;
 
 /** What a row of an app's own says when it quits the app, `#` standing for the app's name: in English and the
@@ -69,10 +70,14 @@ const QUIT_WORDS = [
   "退出", "退出#", "退出 #", "退出“#”",
 ];
 
-/** Of the app's runs, by their starts: the last Quit that was chosen, and that its menu was silent. Kept here
- *  and not with its item, which an app can have go and come. */
-const tried = new Map<string, { readonly starts: readonly string[]; readonly at: number; readonly windows: number }>();
+/** Of the app's runs, by their starts: when a Quit row of its own was chosen, that its menu was silent, and that
+ *  it would not end when it was asked to. Kept here and not with its item, which an app can have go and come. */
+const chosenOwn = new Map<string, number>();
 const silent = new Set<string>();
+const stayed = new Set<string>();
+
+/** The Quits of ours that are not over, by app: how each is given up. */
+const quitting = new Map<string, () => void>();
 
 /** The app's own rows that quit it: at the top of its menu, and ones that can be chosen. */
 function quitRowsOf(rows: readonly AppMenuRow[], name: string): readonly number[] {
@@ -80,6 +85,67 @@ function quitRowsOf(rows: readonly AppMenuRow[], name: string): readonly number[
   return rows
     .filter((row) => !row.isSeparator && !row.isDisabled && !row.isMenu && row.mark === undefined && words.has(row.title.trim().toLowerCase()))
     .map((row) => row.id);
+}
+
+/** After our Quit of an app with a window: once its windows have all closed, and it still runs a while
+ *  later, it goes on in its icon alone, and is asked to end. It is given up where a window stays, which the
+ *  compositor says (the person said no to the app's question, say), or where one comes back. */
+function followQuit(appId: string, starts: readonly string[]): void {
+  quitting.get(appId)?.();
+  let told: ToldApps | undefined;
+  let timer: NodeJS.Timeout | undefined;
+  let wasGone = false;
+  const runsNow = () => {
+    const runs = current(apps.runs);
+    return runs.kind === "value" ? starts.filter((start) => runs.value.runs.some((run) => run.start === start)) : starts;
+  };
+  const stop = () => {
+    clearTimeout(timer);
+    quitting.delete(appId);
+    unwatch.forEach((end) => end());
+  };
+  const end = () => {
+    const still = runsNow();
+    stop();
+    still.forEach((start) => {
+      void askToEnd(start).then(({ kind }) => {
+        if (kind !== "done") {
+          stayed.add(start);
+        }
+      });
+    });
+  };
+  const look = () => {
+    const app = told?.apps.find((other) => other.id === appId);
+    // (A window that waits to be shown is one: a login window closes while the next one loads.)
+    const isGone = told !== undefined && (app === undefined || (app.windows === 0 && app.waitingSince === undefined));
+    if (isGone) {
+      wasGone = true;
+      timer ??= setTimeout(end, STAYS_MS);
+    } else if (wasGone) {
+      stop();
+    }
+  };
+  const listen = watchApps((now) => {
+    told = now;
+    look();
+  });
+  const unwatch = [
+    listen.stop,
+    watchQuit(({ by, word, appId: of }) => {
+      if (by === "bar" && (word === "refused" || (word === "kept" && of === appId))) {
+        stop();
+      }
+    }),
+    watch(apps.runs, () => {
+      if (runsNow().length === 0) {
+        stop();
+      }
+    }),
+  ];
+  quitting.set(appId, stop);
+  told = listen.now;
+  look();
 }
 
 //
@@ -113,16 +179,12 @@ export const useAppStatusMenu = controller(function useAppStatusMenu(appId: stri
   /** `read`: the app's menu, unless it is late. */
   const decide = (read: Read | undefined) => {
     const starts = startsNow();
-    const before = tried.get(appId);
-    // (A record of an earlier run of the app says nothing of this one.)
-    const quit = before && (before.starts.length === 0 || before.starts.some((start) => starts.includes(start))) ? before : undefined;
     const isSilent = read ? read.state === "silent" : starts.some((start) => silent.has(start));
-    const isOld = quit !== undefined && performance.now() - quit.at >= STAYS_MS;
-    // More windows than at the Quit: a question of the app's may be up, and it is not forced.
-    const stays = isOld && windowsNow() <= quit.windows;
+    const isStaying = starts.some((start) => stayed.has(start));
     // (A row of the app's own that did not end it is not relied on again.)
-    const hasOwn = !isOld && quitRowsOf(read?.rows ?? [], name).length > 0;
-    const quitRow: AppStatusQuitRow = hasQuitFailed || isSilent || stays || toldNow()?.answers === false ? "quitByForce" : hasOwn ? "none" : "quit";
+    const hasFailedOwn = starts.some((start) => performance.now() - (chosenOwn.get(start) ?? Infinity) >= STAYS_MS);
+    const hasOwn = !hasFailedOwn && quitRowsOf(read?.rows ?? [], name).length > 0;
+    const quitRow: AppStatusQuitRow = hasQuitFailed || isSilent || isStaying || toldNow()?.answers === false ? "quitByForce" : hasOwn ? "none" : "quit";
     return { quitRow, hasQuitFailed };
   };
 
@@ -164,6 +226,9 @@ export const useAppStatusMenu = controller(function useAppStatusMenu(appId: stri
   useEffect(() => closeMenu, [icon]);
 
   const open = () => {
+    // Wanted again: a Quit that is not over is given up, and it may be asked anew.
+    quitting.get(appId)?.();
+    startsNow().forEach((start) => stayed.delete(start));
     startApp(appId).then(
       ({ kind }) => {
         if (kind !== "started" && kind !== "activated") {
@@ -172,14 +237,6 @@ export const useAppStatusMenu = controller(function useAppStatusMenu(appId: stri
       },
       (error: Error) => log(`[bar] an app could not be opened: ${error.message}`),
     );
-  };
-
-  const remember = () => {
-    const before = tried.get(appId);
-    const starts = startsNow();
-    const isSameRun = before?.starts.some((start) => starts.includes(start)) === true;
-    // The windows as before the first Quit: a question that it brought up is still one more.
-    tried.set(appId, { starts, at: performance.now(), windows: isSameRun ? Math.min(before.windows, windowsNow()) : windowsNow() });
   };
 
   // Every start of it there is now, as the dock's Force Quit.
@@ -203,20 +260,23 @@ export const useAppStatusMenu = controller(function useAppStatusMenu(appId: stri
     },
     open,
     quit: () => {
-      remember();
       if (windowsNow() > 0) {
+        followQuit(appId, startsNow());
         quitApps("bar", [appId]);
       } else {
         void end();
       }
     },
-    forceQuit: () => void end(),
+    forceQuit: () => {
+      quitting.get(appId)?.();
+      void end();
+    },
     press: (row) => {
       if (app.menu === undefined) {
         return;
       }
       if (quitRowsOf(app.rows, name).includes(row)) {
-        remember();
+        startsNow().forEach((start) => chosenOwn.set(start, performance.now()));
       }
       // Most rows open nothing: what is typed next is for the window in front.
       const token = launchEnvironment({ canOpenNothing: true }).then((given) => given.XDG_ACTIVATION_TOKEN);

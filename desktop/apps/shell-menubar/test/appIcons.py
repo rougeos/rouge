@@ -27,8 +27,13 @@ service manager (desktop/system/fake-units).
 - `app-icons.and-says-so-once`: the menu opened after that one says it no more;
 - `app-icons.quit-asks-a-window-that-came-to-close`: a window opened between the menu and the press on Quit;
   the menu's rows stay, the window is asked to close, and nothing is ended;
-- `app-icons.one-that-stays-has-force-quit`: the window is there 5 s later: Force Quit in Quit's place, which
-  ends the app;
+- `app-icons.a-question-said-no-to-keeps-quit`: the app shows a second window at the close, which is its
+  question, and takes it away again, its own window staying: 6 s later nothing has been signalled, the row is
+  Quit still, and the window closed later ends nothing;
+- `app-icons.one-that-hides-in-its-icon-is-asked-to-end`: it closes its windows at our Quit and goes on: 5 s
+  later its process is sent the signal that ends a program, and the manager is told to stop nothing;
+- `app-icons.one-that-will-not-end-has-force-quit`: it goes on past that signal: it is left, and 10 s later the
+  menu has Force Quit, which ends it;
 - `app-icons.quit-ends-every-start-of-that-app-alone`: of two starts of an app both are over, and its
   icon is gone; another's stays;
 - `app-icons.one-that-ignores-the-stop-is-killed`: it is told to stop, killed after that, and gone;
@@ -120,12 +125,12 @@ class Bar:
                 desktop.install_flatpak("persons", id, id.split(".")[-1], "/bin/true")
         self.d = Desktop(BUNDLE, {
             "DBUS_SESSION_BUS_ADDRESS": self.address, "KIT_SYSTEM_HELPER": os.path.join(FAKES, "kit-system-fake-helper"),
-            "KIT_FAKE_UNITS": self.stand, "KIT_FAKE_GROUPS": self.groups, "TZ": ZONE,
+            "KIT_FAKE_UNITS": self.stand, "KIT_FAKE_GROUPS": self.groups, "KIT_SYSTEM_CGROUP": self.stand, "TZ": ZONE,
         }, prepare=prepare)
 
-    def app(self, id, sandboxed=True):
+    def app(self, id, sandboxed=True, declines=False):
         """An app of the store that runs: its process, its sandbox's facts and its unit. With no sandbox,
-        a program that is in none."""
+        a program that is in none. One that `declines` goes on past SIGTERM."""
         self.instances += 1
         number, start = str(self.instances), f"{self.instances:032x}"
         unit = f"app-flatpak-{id}-{number}.scope" if sandboxed else f"app-{id}@{number}.service"
@@ -136,6 +141,12 @@ class Bar:
                 f.write(f"[Application]\nname={id}\nruntime=runtime/org.example.Platform/x86_64/1\n")
 
         def join():
+            if declines:
+                signal.signal(signal.SIGTERM, signal.SIG_IGN)
+            # Its unit's control group, as the service manager's helper reads it.
+            os.makedirs(os.path.join(self.stand, unit), exist_ok=True)
+            with open(os.path.join(self.stand, unit, "cgroup.procs"), "w") as f:
+                f.write(f"{os.getpid()}\n")
             with open(self.groups, "a") as f:
                 f.write(f"{os.getpid()} {SLICE}/{unit}\n")
             if sandboxed:
@@ -144,7 +155,7 @@ class Bar:
         app = Lines("kit-system-fake-status-app", self.address, join)
         app.start, app.unit, app.ignores_stop = start, unit, False
         self.manage({"unit": unit, "active": "active", "sub": "running", "start": start, "job": 0,
-                           "result": "success", "code": 0, "status": 0})
+                           "result": "success", "code": 0, "status": 0, "group": f"/{unit}"})
         self.apps.append(app)
         return app
 
@@ -466,6 +477,64 @@ def icons():
         window.close()
         b.windows.remove(window)
         wait_for(lambda: all(w.get("app_id") != CHAT for w in ask(b.d.ctl, {"cmd": "windows"})["windows"]), 5, 0.05)
+
+        # Quit with a window: what the app then does with it. The window is the test client's, whose "extra" one
+        # is the question of an app that asks, and whose "close" is its window gone with the app running on.
+        def quit_with_a_window(declines=False):
+            app = b.app(CHAT, declines=declines)
+            b.icon(app)
+            b.shows("Chat", "Sync", "Sync", "Sync")
+            window, is_heard = b.window(CHAT)
+            b.menu("Chat")
+            asked = b.press_row("Chat", "quit") and bool(wait_for(lambda: int(window.say("pings").split()[3]) == 1, 5, 0.05))
+            return app, window, is_heard and asked
+
+        def rows_now():
+            rows, _ = b.menu("Chat")
+            b.close_menu("Chat")
+            return list(rows)
+
+        def gone(app, window):
+            app.end()
+            b.manage({"removed": app.unit})
+            window.close()
+            b.windows.remove(window)
+            wait_for(lambda: all(w.get("app_id") != CHAT for w in ask(b.d.ctl, {"cmd": "windows"})["windows"]), 5, 0.05)
+            b.shows("Sync", "Sync", "Sync")
+
+        app, window, asked = quit_with_a_window()
+        question = window.say(f"extra 1 200 120 aa3333 child app={CHAT}")
+        time.sleep(1.5)
+        window.say("extra-gone")
+        time.sleep(6.5)
+        rows = rows_now()
+        window.say("close")
+        words = b.serve(7)
+        check("app-icons.a-question-said-no-to-keeps-quit", asked and question == "extras 1" and rows == ["open", "quit"] and words == []
+              and app.p.poll() is None, {"asked": asked, "question": question, "rows": rows, "told": words, "ended_with": app.p.poll()})
+        gone(app, window)
+
+        app, window, asked = quit_with_a_window()
+        window.say("close")
+        began = time.monotonic()
+        ended = wait_for(lambda: app.p.poll() is not None, 12, 0.05)
+        took, words = time.monotonic() - began, b.serve(1)
+        check("app-icons.one-that-hides-in-its-icon-is-asked-to-end", asked and bool(ended) and app.p.returncode == -signal.SIGTERM and 4.5 < took < 9
+              and words == [], {"asked": asked, "ended_with": app.p.poll(), "after_s": round(took, 1), "told": words})
+        gone(app, window)
+
+        app, window, asked = quit_with_a_window(declines=True)
+        window.say("close")
+        time.sleep(16)
+        words = b.serve(0.5)
+        is_left = app.p.poll() is None
+        rows = rows_now()
+        b.keep("would-not-end")
+        b.menu("Chat")
+        picked, stopped = b.pick("Chat", "quitByForce"), b.serve(8, lambda: b.item("Chat") is None)
+        check("app-icons.one-that-will-not-end-has-force-quit", asked and is_left and words == [] and rows == ["open", "quitByForce"] and picked
+              and stopped[:1] == [("Stop", app.start)], {"asked": asked, "left": is_left, "told_before": words, "rows": rows, "told": stopped})
+        gone(app, window)
 
         # Two starts of the app, one with no icon.
         first, second = b.app(CHAT), b.app(CHAT)
