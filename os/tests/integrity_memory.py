@@ -459,7 +459,9 @@ def t_delivery():
                 "from, and started as it does (flatpak-spawn, a sandbox for the one file, no network) gives the pixels of a "
                 "JPEG and a PNG; started without that sandbox it refuses (T1017). The framework's own call for each, from inside the app, "
                 "gives the file's size and then its pixels, within 5 and 10 s; both times are recorded (T1016). The app's own appHelper() names the compiled program its package "
-                "holds, which reads the source's catalogue and lists the TEST app, and refuses it cut short (T2068). Its command started "
+                "holds, which reads the source's catalogue and lists the TEST app, and refuses it cut short (T2068). Started to show the "
+                "framework's terminal control, the app takes what the keyboard types to a real program in its sandbox, and the "
+                "program's answer, escape codes that fill the screen red, is what the screen then shows (T2811). Its command started "
                 "again while it is open ends with 0, and there is still one window of it (T661). The image's Flatpak fetches the "
                 "source's catalogue and finds in it the TEST app's name, summary, description, release and both icons (T669)"),
         "DL2": ("Updates follow the image's keys: a new key is taken, a withdrawn one refused, an older build can be published again",
@@ -505,7 +507,7 @@ def t_delivery():
     # Written to by the test, for the room: QEMU throws the changes away.
     v = vm(overlay("DL1"), "DL1", extra_args=["-drive", f"file={A.app_repo_disk},format=raw,if=virtio,snapshot=on",
                        "-vga", "none", "-device", "virtio-vga,xres=1280,yres=800", "-device", "qemu-xhci",
-                       "-device", "usb-tablet", "-qmp", f"unix:{qsock},server=on,wait=off"])
+                       "-device", "usb-tablet", "-device", "usb-kbd", "-qmp", f"unix:{qsock},server=on,wait=off"])
     guest = "python3 -I /run/apprepo/app-delivery-guest.py"
     done, place = set(), {}
 
@@ -520,12 +522,41 @@ def t_delivery():
             _, out = v.run("tail -c 3000 /run/dl.out")
             r = {"checks": {f"{cmd.split()[0]} answered": False}, "evidence": out}
         place["close"] = r.get("close")
+        place["window"] = r.get("window")
         return r["checks"], f"{r['evidence']}\n({cmd.split()[0]}, from outside: {time.time() - t0:.0f} s)"
 
     def judge(tid, checks, ev):
         done.add(tid)
         record(tid, *crits[tid], bool(checks) and all(checks.values()),
                "\n".join(f"{'ok' if ok else 'NOT OK'}: {n}" for n, ok in checks.items()) + "\n" + ev)
+
+    def red(rect):
+        """How much of the window's place on the screen is red, from 0 to 1."""
+        w, _, px = screendump(qsock, "DL1-terminal")
+        x0, y0, wide, high = rect
+        n = 0
+        for y in range(y0, y0 + high):
+            row = px[(y * w + x0) * 3:(y * w + x0 + wide) * 3]
+            n += sum(r > 120 and r > 2 * g and r > 2 * b for r, g, b in zip(row[::3], row[1::3], row[2::3]))
+        return n / (wide * high)
+
+    def terminal():
+        """The terminal control of the installed app (T2811): open, typed into from the machine's keyboard, read."""
+        checks, ev = phase(f"terminal {user} open", 300)
+        rect = place["window"]
+        if not rect:
+            return checks, ev
+        time.sleep(2)
+        before = red(rect)
+        press(qsock, rect[0] + rect[2] // 2, rect[1] + rect[3] // 2)
+        keys(qsock, *strokes(["r", "o", "u", "g", "e", "ret"]))
+        end, after = time.time() + 20, 0
+        while after < 0.5 and time.time() < end:
+            time.sleep(1)
+            after = red(rect)
+        checks["the program's answer changes the screen"] = before < 0.05 and after >= 0.5
+        c, e = phase(f"terminal {user} read", 120)
+        return {**checks, **c}, f"{ev}\nred part of the window: {before:.2f} before the keys, {after:.2f} after\n{e}"
 
     try:
         v.start()
@@ -543,7 +574,8 @@ def t_delivery():
         c, e = phase(f"install {user}", 3600 if stock else 900)
         with contextlib.suppress(Exception):
             screendump(qsock, "DL1-window")
-        judge("DL1", {**checks, **c}, ev + "\n" + e)
+        t, et = terminal()
+        judge("DL1", {**checks, **c, **{f"terminal: {n}": ok for n, ok in t.items()}}, ev + "\n" + e + "\n=== the terminal\n" + et)
         judge("DL2", *phase(f"update {user}", 900))
         judge("DL3", *phase(f"repair {user}", 900))
         judge("DL4", *phase(f"folder {user}", 600))

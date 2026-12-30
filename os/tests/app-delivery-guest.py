@@ -1081,6 +1081,52 @@ def beside(user, step):
         u(f"flatpak kill {TRIAL}; rm -f {home}/{MARKER} {report}")
 
 
+def terminal(user, step):
+    """The framework's terminal control in the installed TEST app (T2811;
+    os/files/delivery/terminal-check.tsx). `open` starts the app so that it
+    shows the control over a real program; the test then types, from outside;
+    `read` says what reached that program and puts the app back."""
+    u = User(user)
+    own = f"{u.home}/apps/{APP}/data"
+
+    def wait(ready, seconds=60):
+        end = time.time() + seconds
+        while not ready():
+            if time.time() >= end:
+                return False
+            time.sleep(0.5)
+        return True
+
+    if step == "open":
+        u(f"flatpak kill {APP}; systemctl --user stop 'app-com.rougeos.Demo@*.service' 'app-com.rougeos.Tasks@*.service'")
+        checks["no window is left that could take the keys"] = wait(lambda: u.windows() == [], 20)
+        u(f"rm -f {own}/ready {own}/typed; touch {own}/terminal-check")
+        _, entry = u(f'sed -n "s/^Exec=//p" "$FLATPAK_USER_DIR/exports/share/applications/{APP}.desktop"')
+        u.background("app-delivery-terminal", "exec " + re.sub(r" %[fFuU]", "", entry))
+        seen = []
+
+        def placed():
+            seen[:] = [w[1:] for w in u.windows("x", "y", "width", "height") or [] if w[0] == APP]
+            return len(seen) == 1 and None not in seen[0] and os.path.exists(f"{own}/ready")
+        checks["the app shows the terminal control, and its program is started"] = wait(placed)
+        if checks["the app shows the terminal control, and its program is started"]:
+            more["window"] = seen[0]
+        return
+    typed = []
+
+    def reached():
+        try:
+            typed[:] = [open(f"{own}/typed").read()]
+        except OSError:
+            return False
+        return typed == ["rouge"]
+    checks["what was typed into the terminal reached the program"] = wait(reached, 20)
+    note("what the program read", typed)
+    note("its journal", u.direct("journalctl", "--user", "-u", "app-delivery-terminal", "-o", "cat", "--no-pager", "-n", "30")[1])
+    u(f"flatpak kill {APP}; rm -f {own}/terminal-check {own}/ready {own}/typed")
+    checks["the app is closed again"] = wait(lambda: APP not in (u.windows() or [APP]), 20)
+
+
 def processes():
     """The command line of every process, as a list of its words."""
     for p in os.listdir("/proc"):
@@ -1101,7 +1147,7 @@ def document(words):
 if __name__ == "__main__":
     t0 = time.time()
     try:
-        {"setup": setup, "install": install, "update": update, "repair": repair, "folder": folder, "beside": beside,
+        {"setup": setup, "install": install, "update": update, "repair": repair, "folder": folder, "beside": beside, "terminal": terminal,
          "trial": lambda user: stock().trial(user)}[sys.argv[1]](*sys.argv[2:])
     except Exception as e:  # noqa: BLE001
         checks[f"{sys.argv[1]} ran to its end"] = False

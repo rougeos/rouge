@@ -7,7 +7,9 @@
 # declares a helper (kit T2067), for which it carries Software's catalog
 # reader (delivery/app-store-catalog-reader.bst, T2068), with a few lines of
 # its own that call appHelper() and say what the reader made of a catalogue
-# (files/delivery/helper-check.ts), for test DL1.
+# (files/delivery/helper-check.ts), for test DL1. For that test too it can show
+# the framework's terminal control over a real program in place of its own
+# window (files/delivery/terminal-check.tsx, T2811).
 #
 # Built offline as kit/play.bst and apps/files.bst are, from our repository
 # at the commit kit/node-host.bst is pinned to: the refs are moved together.
@@ -84,6 +86,15 @@ config:
     set -eu
     cp os-delivery/helper-check.ts apps/sample/src/helperCheck.ts
     printf 'import "./helperCheck.ts";\n' >> apps/sample/src/main.tsx
+  - |
+    set -eu
+    cp os-delivery/terminal-check.tsx apps/sample/src/terminalCheck.tsx
+    node -e '
+      const fs = require("fs"), f = "apps/sample/src/main.tsx", old = "render(<AppWindow />);";
+      const s = fs.readFileSync(f, "utf8");
+      if (s.split(old).length !== 2) throw new Error("main.tsx no longer reads " + old);
+      fs.writeFileSync(f, "import { isTerminalCheck, TerminalCheck } from \"./terminalCheck.tsx\";\n" +
+        s.replace(old, "render(isTerminalCheck ? <TerminalCheck /> : <AppWindow />);"));'
   - |
     set -eu
     cd apps/sample
