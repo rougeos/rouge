@@ -1,15 +1,17 @@
 # Build tools, never in an image (task T257, stage 2): the npm packages the
 # style compiler and the bundle step load in the build sandbox, each taken
-# as a tarball (a remote source) from npm's registry at the version the repository's package-lock.json
-# names (D179: JavaScript text only). React, react-reconciler and scheduler
-# end up inside every app's bundle; tailwindcss, magic-string and its
-# sourcemap-codec are the style compiler's; esbuild's is only its
-# JavaScript wrapper (lib/main.js), pointed at kit/tools/esbuild.bst's
-# binary through ESBUILD_BINARY_PATH: its per-platform packages, which hold
-# the prebuilt binaries, are not taken, and its install script never runs.
+# as a tarball (a remote source) from npm's registry at the version the
+# repository's yarn.lock names (D179: JavaScript text only). React,
+# react-reconciler and scheduler end up inside every app's bundle;
+# tailwindcss, magic-string and its sourcemap-codec are the style compiler's;
+# esbuild's is only its JavaScript wrapper (lib/main.js), pointed at
+# kit/tools/esbuild.bst's binary through ESBUILD_BINARY_PATH: its
+# per-platform packages, which hold the prebuilt binaries, are not taken, and
+# its install script never runs.
 #
-# Each tarball's sha256 below is the one of the file whose sha512 the lock
-# file names as its integrity. The build fails when any of them holds a
+# Each tarball's sha256 below is that of the file whose sha512 the registry
+# publishes as its integrity (yarn.lock's checksum is of Yarn's own archive
+# of the package, not of this file). The build fails when any of them holds a
 # file named *.node or *.wasm, or an ELF, Mach-O or WebAssembly object
 # (os/files/kit-tools/npm-text-only, with a self-test that runs first).
 kind: manual
@@ -36,10 +38,10 @@ sources:
   directory: tarballs
   ref: 3e30a765102ecded1dc1bf50d95de93d94ae0807f86cda155bb2aff4945ebb8b
 - kind: remote
-  url: npm:magic-string/-/magic-string-1.5.0.tgz
+  url: npm:magic-string/-/magic-string-1.5.3.tgz
   filename: magic-string.tgz
   directory: tarballs
-  ref: 4f23bb69fa749ebe4c1b38c6703a1552373fdb74df9772b32ec994d33b84671a
+  ref: bbd2916fa62bcec6958021f025dc3de46d0a43689690fe450445c0e0edc41492
 - kind: remote
   url: npm:@jridgewell/sourcemap-codec/-/sourcemap-codec-1.6.0.tgz
   filename: '@jridgewell__sourcemap-codec.tgz'
