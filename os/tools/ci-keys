@@ -120,7 +120,7 @@ self_test() (
   # A variant whose kernel elements name no folder of its own still has names.
   put os/elements/variants/w/kernel.bst '    path: files/kernel'
   put os/elements/variants/w/relink-kit.bst 'kind: filter'
-  git add -A; "${self}" x86_64 w | grep -q '^VARIANT_KERNEL_KEY=' || { echo "FAIL: no name for a variant with no folder of its own"; bad=1; }
+  git add -A; "${self}" x86_64 w | grep -qE '^VARIANT_KERNEL_KEY=own-x86_64-vkernel-w-[0-9a-f]{20}$' || { echo "FAIL: no name for a variant with no folder of its own"; bad=1; }
   if [ "${bad}" = 0 ]; then echo "self-test: all passed"; else echo "self-test: FAILED"; return 1; fi
 )
 
@@ -164,7 +164,7 @@ if [ "${variant}" != generic ]; then
   # Read from the elements, so that a folder added to one of them is in the
   # name too: an entry found by its exact name is never saved again.
   vfiles=($(sed -n 's#^ *path: \(files/[^ ]*\)$#os/\1#p' "${vkernel[@]}" | { grep -vx 'os/files/kernel' || true; } | sort -u))
-  echo "VARIANT_KERNEL_KEY=own-${arch}-vkernel-${variant}-$(hash_with_conf "${kconf}" "${kernel_inputs[@]}" "${vkernel[@]}" "${vfiles[@]}")"
+  echo "VARIANT_KERNEL_KEY=own-${arch}-vkernel-${variant}-$(hash_with_conf "${kconf}" "${kernel_inputs[@]}" "${vkernel[@]}" ${vfiles[@]+"${vfiles[@]}"})"
   # Variant-specific build-only tools (e.g. arm-none-eabi cross-GCC for T603),
   # keyed on their elements, aliases, and freedesktop-sdk hash so kernel or
   # other variant edits never rebuild them.
