@@ -50,9 +50,12 @@ export const FilesWindow: FC<FilesWindowProps> = props => {
 
   return (
     <Window id={id} title={title} initialSize={initialSize} onResizeEnd={onResizeEnd} onClose={onClose}>
-      <Bounds ref={bounds} role="none">
-        <FilesWindowTitle.Provider value={setTitle}>{children}</FilesWindowTitle.Provider>
-      </Bounds>
+      {/* Nothing is drawn before there is content: a window with no element in it is not shown yet. */}
+      {children && (
+        <Bounds ref={bounds} role="none">
+          <FilesWindowTitle.Provider value={setTitle}>{children}</FilesWindowTitle.Provider>
+        </Bounds>
+      )}
     </Window>
   );
 };
