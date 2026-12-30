@@ -3,7 +3,11 @@
 // snapshot takes, and the app's `reserved` inside it, which a snapshot leaves out. A note's body is
 // rewritten in an app process of its own, through LiveDb, under several ways of keeping room.
 //
-//   node small-writes.mjs [--only WAY] [--size BYTES]      as root: loop devices and mounts
+//   node small-writes.mjs [--only WAY,...] [--size BYTES,...] [--at-start]      as root: loop devices
+//   and mounts
+//
+// An edit adds its sentence at the note's end, so that SQLite writes only the last pages; with
+// --at-start at its beginning, so that every page of the note is written again.
 //
 // Ways: plain (LiveDb.open as it is), short-log (the log written into the file at 64 pages), pages
 // (what the windows' database does, in data/), pages-nocow (the same, the folder not copied on
@@ -52,9 +56,10 @@ function text(bytes, seed) {
 
 async function app(bundle) {
   const { LiveDb, isDiskFull } = await import(pathToFileURL(bundle).href);
-  let db, way, roomPath, note, revision, folder;
+  let db, way, roomPath, note, revision, folder, atStart;
   const does = {
-    async open({ name, size, data, reserved }) {
+    async open({ name, size, data, reserved, isAtStart }) {
+      atStart = isAtStart;
       way = WAYS[name];
       folder = data;
       const path = join(data, "notes.sqlite");
@@ -99,7 +104,7 @@ async function app(bundle) {
     edit({ count }) {
       const said = { ok: 0, first: null, released: 0, errors: {}, ms: 0 };
       const began = performance.now();
-      const write = () => db.run("UPDATE notes SET body = ?, revision = ? WHERE id = 1", [`${note} Sentence ${revision + 1}.`, revision + 1], ["notes"]);
+      const write = () => db.run("UPDATE notes SET body = ?, revision = ? WHERE id = 1", [atStart ? `Sentence ${revision + 1}. ${note}` : `${note} Sentence ${revision + 1}.`, revision + 1], ["notes"]);
       for (let i = 1; i <= count; i++) {
         try {
           try {
@@ -260,7 +265,7 @@ const CASES = {
 async function one(work, bundle, name, size, kase) {
   const { isSnapshot, every, isFilled, isNewStart } = CASES[kase];
   const volume = makeVolume(work, WAYS[name]);
-  const args = { name, size, data: volume.data, reserved: volume.reserved };
+  const args = { name, size, data: volume.data, reserved: volume.reserved, isAtStart };
   let running = start(bundle);
   let stop;
   try {
@@ -391,6 +396,7 @@ async function build(outfile) {
 }
 
 const argument = (name) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : undefined);
+const isAtStart = process.argv.includes("--at-start");
 
 if (argument("--app")) {
   await app(argument("--app"));
