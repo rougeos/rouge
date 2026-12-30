@@ -2,7 +2,7 @@
 
 An app can have a kind of link of its own, such as `example://` ([D473](../../../decisions/D473-a-browser-may-lead-back-into-an-app.md)). Signing in through the browser ends in one, and it can carry the secret of the sign-in, so the wrong app must never get it. This page says who decides what (task T2596). The code is [`src/links/app.rs`](../src/links/app.rs).
 
-The question is drawn by the desktop's program (task T2813). Its look is not settled: the branch takes the first of the two proposals of T2658.
+The question is drawn by the desktop's program (task T2813). Its look is to be the desktop's one Open With dialog, for files and for links (T2658): what is drawn now stands in for it.
 
 ## Who decides what
 
@@ -98,4 +98,4 @@ The desktop shows it on the surface of the system's other questions, so the comp
 
 ## Checks
 
-`cargo test` has the tests `promise_1` to `promise_7` for the steps above, with stand-ins for the computer, the card and the store; one for who counts as a browser, with a stand-in for `rouge-apps`; and two for reading `Links`. `cargo test` also has the card's own rules (`links::card`), and with the feature `any-caller` the calls on its socket. `test/links.py` runs the built program with a stand-in for `rouge-apps`: the step `own` for who is refused before what is asked, the press and the bounds, and a step for each answer that hands over nothing. The step `asked` goes the whole way with the real front end, a stand-in browser, two stand-in apps, a stand-in store and the check in the desktop's place; `shut` shows that the shipped build lets nobody else in. In the desktop, `test/webLinkFlow.test.mjs` has the rules of who may answer and when, and `test/webLinkQuestions.test.mjs` of `@rouge-kit/system` the calls; the portal and the desktop read the same example (`test/link-question.json`).
+`cargo test` has the tests `promise_1` to `promise_7` for the steps above, with stand-ins for the computer, the card and the store; one for who counts as a browser, with a stand-in for `rouge-apps`; and two for reading `Links`. `cargo test` also has the card's own rules (`links::card`), and with the feature `any-caller` the calls on its socket. `test/links.py` runs the built program with a stand-in for `rouge-apps`: the step `own` for who is refused before what is asked, the press and the bounds, and a step for each answer that hands over nothing. The step `asked` goes the whole way with the real front end, a stand-in browser, two stand-in apps, a stand-in store and the check in the desktop's place; `shut` shows that the shipped build lets nobody else in. In the desktop, `test/webLinkFlow.test.mjs` has the rules of who may answer and when, `test/web_link_question.py` the dialog under our compositor, over a stand-in for the portal's socket, and `test/webLinkQuestions.test.mjs` of `@rouge-kit/system` the calls; the portal and the desktop read the same example (`test/link-question.json`).
