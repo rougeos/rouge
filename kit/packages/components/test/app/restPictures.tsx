@@ -1,0 +1,114 @@
+// What a window still shows after it has rested (test/rest_pictures.py, T2749): pictures, an icon,
+// text, a blur and a shadow, and two buttons for the pointer to hover.
+import type { FC } from "react";
+import { file } from "@rouge-kit/icons";
+import { Image, render } from "@rouge-kit/react";
+import { tiwi } from "@rouge-kit/style";
+import { Button, Column, Icon, Row } from "../../src/index.ts";
+
+//
+// Constants.
+//
+
+const picture = (width: number, height: number) => ({
+  bytes: new TextEncoder().encode(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">
+    <rect width="${width}" height="${height}" fill="#c0392b"/><circle cx="${width / 2}" cy="${height / 2}" r="${height / 3}" fill="#2355c3"/>
+  </svg>`),
+});
+// Over 512 pixels on a side, so that it has a texture of its own on the GPU; and under.
+const LARGE = picture(1440, 900);
+const SMALL = picture(96, 60);
+
+//
+// Style.
+//
+
+const Page = tiwi(Column)`
+  w-full
+  h-full
+  gap-2
+  p-3
+  bg-surface-1
+`;
+
+const Line = tiwi(Row)`
+  gap-3
+`;
+
+const Large = tiwi(Image)`
+  w-[280px]
+  h-[175px]
+`;
+
+const Small = tiwi(Image)`
+  w-[96px]
+  h-[60px]
+`;
+
+const Under = tiwi.view`
+  w-[120px]
+  h-[60px]
+`;
+
+const Stripe = tiwi.view`
+  absolute
+  w-[60px]
+  h-[60px]
+  bg-[#1e8449]
+`;
+
+const Blurred = tiwi.view`
+  absolute
+  left-[30px]
+  w-[60px]
+  h-[60px]
+  backdrop-blur-[8px]
+`;
+
+const Mark = tiwi.view`
+  w-[40px]
+  h-[40px]
+  items-center
+  justify-center
+`;
+
+const Raised = tiwi.view`
+  w-[60px]
+  h-[40px]
+  rounded-md
+  bg-surface-2
+  shadow-lg
+`;
+
+const Words = tiwi.text`
+  text-ink-1
+`;
+
+//
+// Component.
+//
+
+const App: FC = () => (
+  <Page>
+    <Line>
+      <Large testID="large" source={LARGE} label="Large" />
+      <Small testID="small" source={SMALL} label="Small" />
+    </Line>
+    <Line>
+      <Mark testID="icon">
+        <Icon icon={file} />
+      </Mark>
+      <Words testID="words">A line of text that stays</Words>
+      <Under testID="blur">
+        <Stripe />
+        <Blurred />
+      </Under>
+      <Raised testID="shadow" />
+    </Line>
+    <Line>
+      <Button testID="one" onPress={() => {}}>One</Button>
+      <Button testID="two" onPress={() => {}}>Two</Button>
+    </Line>
+  </Page>
+);
+render(<App />);
