@@ -7,6 +7,9 @@
 //!
 //! A cell is a whole number of device pixels, and the font's size is chosen so that its advance is
 //! exactly the cell's width.
+//!
+//! The keyboard and the pointer come in here and go to the control ([`Terminal`]); what a key
+//! does is `kit_core::terminal::keys`.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -16,10 +19,12 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 
 use kit_core::NodeId;
-use kit_core::terminal::engine::{Cell, CursorShape, CursorState, Row, Underline};
+use kit_core::protocol::Kind;
+use kit_core::terminal::engine::{Button, Cell, CursorShape, CursorState, KeyMods, KeyName, KeyPress, MouseEvent, Pointer, Row, Select, Underline, Unit};
+use kit_core::terminal::keys::{self, Action};
 use kit_core::terminal::screen::Screen;
 use kit_core::terminal::{Size, Terminal, palette};
-use rune::{El, GridRow, Span, TextDecoration, TextStyle, Tx, el, grid};
+use rune::{El, GridRow, Ime, ImePurpose, Span, TextDecoration, TextStyle, Tx, el, grid, text};
 
 use crate::HANDLE;
 use crate::paint::color;
@@ -38,17 +43,23 @@ pub fn revision() -> u64 {
 }
 
 /// What layout and focus say of one element.
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 struct Place {
     scale: f32,
     /// The element's own size, in points; zero until it is laid out.
     size: [f32; 2],
     has_keyboard: bool,
+    /// What a typing method is composing, drawn at the cursor.
+    composing: String,
+    /// The part of a row that a trackpad has moved and not yet scrolled.
+    scrolled: f32,
+    /// The button that the program was told is down, and the cell it was last told of.
+    held: Option<(Button, u16, u16)>,
 }
 
 impl Default for Place {
     fn default() -> Self {
-        Place { scale: 1.0, size: [0.0; 2], has_keyboard: false }
+        Place { scale: 1.0, size: [0.0; 2], has_keyboard: false, composing: String::new(), scrolled: 0.0, held: None }
     }
 }
 
@@ -67,6 +78,177 @@ thread_local! {
 /// Elements that are gone take what was drawn for them (host.rs).
 pub(crate) fn forget_deleted(gone: &[NodeId]) {
     DRAWN.with_borrow_mut(|all| all.retain(|id, _| !gone.contains(id)));
+}
+
+/// Gives the terminals opened from now on the built engine. Without the feature `terminal-engine`
+/// the control runs on its scripted stand-in (docs/terminal.md).
+pub fn choose_engine() {
+    #[cfg(feature = "terminal-engine")]
+    kit_core::terminal::set_engine(kit_terminal_engine::engine);
+}
+
+/// The inset, its corner on a whole pixel.
+fn inset(scale: f32) -> f32 {
+    (INSET * scale).round() / scale
+}
+
+/// The cell under a place in the element, inside a screen of this size.
+fn cell_at(x: f32, y: f32, scale: f32, m: Metrics, size: Size) -> (u16, u16) {
+    let cell = |at: f32, long: f32, count: u16| (((at - inset(scale)) / long).floor().max(0.0) as u16).min(count.saturating_sub(1));
+    (cell(x, m.width, size.columns), cell(y, m.height, size.rows))
+}
+
+fn key_mods(m: rune::Mods) -> KeyMods {
+    // Off a Mac `cmd` says Control, or the logo key where the person chose it for shortcuts; the
+    // two keys stay themselves.
+    KeyMods { shift: m.shift, ctrl: m.ctrl, alt: m.alt, meta: m.logo || (cfg!(target_os = "macos") && m.cmd) }
+}
+
+/// The person's shortcuts are with Command (D257, D277).
+fn is_command_chosen() -> bool {
+    cfg!(target_os = "macos") || rune_core::keys::command_is_logo()
+}
+
+/// The terminal's key for one of the renderer's; `None` for text of several letters and for keys
+/// that no program hears.
+fn key_name(k: &rune::KeyEvent) -> Option<KeyName> {
+    use rune::Key;
+    Some(match &k.key {
+        Key::Text(t) => {
+            let mut letters = t.chars();
+            let c = letters.next()?;
+            if letters.next().is_some() {
+                return None;
+            }
+            KeyName::Char(c)
+        }
+        Key::Command(c) if k.mods.shift => KeyName::Char(c.to_ascii_uppercase()),
+        Key::Command(c) => KeyName::Char(*c),
+        Key::Up => KeyName::Up,
+        Key::Down => KeyName::Down,
+        Key::Left => KeyName::Left,
+        Key::Right => KeyName::Right,
+        Key::Enter => KeyName::Enter,
+        Key::Escape => KeyName::Escape,
+        Key::Tab => KeyName::Tab,
+        Key::Backspace => KeyName::Backspace,
+        Key::Delete => KeyName::Delete,
+        Key::Home => KeyName::Home,
+        Key::End => KeyName::End,
+        Key::PageUp => KeyName::PageUp,
+        Key::PageDown => KeyName::PageDown,
+        Key::Function(n) => KeyName::Function(*n),
+        _ => return None,
+    })
+}
+
+/// The selection to the clipboard. What is not a selection leaves the clipboard as it is.
+fn copy(terminal: &Terminal, tx: &mut Tx) {
+    if let Some(selected) = terminal.selected_text().filter(|t| !t.is_empty()) {
+        tx.copy_then(selected, |_: &mut Host, result, _| {
+            if let Err(e) = result {
+                eprintln!("kit: what was selected in a terminal was not put on the clipboard: {e}");
+            }
+        });
+    }
+}
+
+/// The person asked to paste. The clipboard is read now and for no other reason, off this thread,
+/// and nothing of it goes to a session that began meanwhile.
+fn paste(terminal: &Arc<Terminal>, tx: &mut Tx) {
+    let (to, resets) = (terminal.clone(), terminal.resets());
+    tx.read_clipboard(move |_h: &mut Host, content, _tx| {
+        if content.has_plain() && to.resets() == resets {
+            to.paste(content.text());
+        }
+    });
+}
+
+/// A key while the terminal has the keyboard. False: it is not the terminal's.
+fn on_key(terminal: &Arc<Terminal>, k: &rune::KeyEvent, is_repeat: bool, tx: &mut Tx) -> bool {
+    let Some(key) = key_name(k) else {
+        // Several letters at once, from a keyboard that types them.
+        let rune::Key::Text(typed) = &k.key else { return false };
+        terminal.text(typed);
+        return true;
+    };
+    let press = KeyPress { key, mods: key_mods(k.mods), is_repeat };
+    match keys::action(press, terminal.has_selection(), is_command_chosen()) {
+        Action::Pass => return false,
+        Action::Send => terminal.key(press),
+        Action::Copy { then_clear } => {
+            if !is_repeat {
+                copy(terminal, tx);
+                if then_clear {
+                    terminal.select(Select::Clear);
+                }
+            }
+        }
+        Action::Paste => {
+            if !is_repeat {
+                paste(terminal, tx);
+            }
+        }
+        Action::Page(pages) => terminal.scroll(pages * isize::try_from(terminal.size().rows.saturating_sub(1).max(1)).unwrap_or(1)),
+        Action::End { is_oldest } => terminal.scroll(if is_oldest { isize::MAX / 2 } else { isize::MIN / 2 }),
+    }
+    true
+}
+
+/// An action that the app asks for, as its menus do (`TerminalHandle`).
+pub fn act(source: &str, action: &str) {
+    let Some(h) = HANDLE.get() else { return };
+    let (source, action) = (source.to_owned(), action.to_owned());
+    let name = source.clone();
+    h.update_where(move |t| t.nodes.iter().find(|(_, n)| n.props.source.as_deref() == Some(name.as_str())).map(|(id, _)| *id), move |_h: &mut Host, tx: &mut Tx| {
+        let Some(terminal) = kit_core::terminal::get(&source) else { return false };
+        match action.as_str() {
+            "copy" => copy(&terminal, tx),
+            "paste" => paste(&terminal, tx),
+            "selectAll" => terminal.select(Select::All),
+            "clearHistory" => terminal.clear_history(),
+            _ => {}
+        }
+        true
+    });
+}
+
+/// The terminal element that has the keyboard.
+fn with_keyboard(h: &Host, tx: &Tx) -> Option<(NodeId, Arc<Terminal>)> {
+    let tree = h.tree();
+    let id = tree.find_key_in(h.root, tx.focused()?)?;
+    let node = &tree.nodes[&id];
+    if node.kind != Kind::Terminal {
+        return None;
+    }
+    Some((id, kit_core::terminal::get(node.props.source.as_deref()?)?))
+}
+
+/// What a typing method makes. False: no terminal has the keyboard.
+pub(crate) fn composed(h: &mut Host, ime: &Ime, tx: &mut Tx) -> bool {
+    let Some((id, terminal)) = with_keyboard(h, tx) else { return false };
+    let composing = match ime {
+        Ime::Preedit(text, ..) => text.clone(),
+        Ime::Commit(text) => {
+            // A letter alone is its key, so that the program's keyboard modes hold for it.
+            let mut letters = text.chars();
+            match (letters.next(), letters.next()) {
+                (Some(c), None) if !c.is_control() => terminal.key(KeyPress { key: KeyName::Char(c), mods: KeyMods::default(), is_repeat: false }),
+                _ => terminal.text(text),
+            }
+            String::new()
+        }
+        Ime::Select(_) | Ime::Enabled | Ime::Disabled => return false,
+    };
+    let source = h.tree().nodes[&id].props.source.clone().unwrap_or_default();
+    DRAWN.with_borrow(|all| {
+        if let Some(drawn) = all.get(&id) {
+            drawn.place.lock().unwrap().composing = composing;
+        }
+    });
+    rebuild(&source);
+    tx.live_only();
+    true
 }
 
 fn rebuild(source: &str) {
@@ -186,9 +368,14 @@ fn row(row: &Row, cursor: Option<CursorState>, m: Metrics, is_dark: bool, has_ke
             if l.is_italic { span.italic() } else { span }
         })
         .collect();
+    let row_selected = row.selected;
     let mut built = GridRow::new(line, spans, m.text).byte_order(true).wraps(row.is_wrapped);
     for (start, end, c) in fills {
         built = built.fill(start, end, c);
+    }
+    // Over the cells' own backgrounds, under the letters.
+    if let Some((first, last)) = row_selected {
+        built = built.fill(first, last.saturating_add(1), color(palette::selection(is_dark)));
     }
     for (range, l) in &runs {
         if let Some(under) = underline_of(range.clone(), l.under, l.under_ink) {
@@ -229,22 +416,24 @@ fn row(row: &Row, cursor: Option<CursorState>, m: Metrics, is_dark: bool, has_ke
 
 /// The element of node `id`, showing the terminal that `source` names.
 pub fn element(id: NodeId, node_key: &str, source: &str, is_dark: bool) -> El {
-    let outer = el().fill(color(palette::background(is_dark))).clip_x().clip_y().focusable(true).cursor(rune::Cursor::Text);
+    let outer = el().fill(color(palette::background(is_dark))).clip_x().clip_y().focusable(true).autofocus().cursor(rune::Cursor::Text);
     let terminal = kit_core::terminal::get(source);
     DRAWN.with_borrow_mut(|all| {
         let drawn = all.entry(id).or_default();
-        let place = *drawn.place.lock().unwrap();
+        let place = drawn.place.lock().unwrap().clone();
         let (kept, name) = (drawn.place.clone(), source.to_owned());
         let mut outer = outer.on_focus_change_any(move |on: bool, _tx: &mut Tx| {
             kept.lock().unwrap().has_keyboard = on;
+            if let Some(terminal) = kit_core::terminal::get(&name) {
+                terminal.focus(on);
+            }
             rebuild(&name);
         });
         let (kept, name) = (drawn.place.clone(), source.to_owned());
         outer = outer.child(el().key(format!("{node_key}-box-{id}-{source}")).pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).inert().on_layout_any(move |r: [f32; 4], tx: &mut Tx| {
             let mut place = kept.lock().unwrap();
-            let now = Place { scale: tx.scale(), size: [r[2], r[3]], ..*place };
-            if now.scale != place.scale || now.size != place.size {
-                *place = now;
+            if tx.scale() != place.scale || [r[2], r[3]] != place.size {
+                (place.scale, place.size) = (tx.scale(), [r[2], r[3]]);
                 drop(place);
                 rebuild(&name);
             }
@@ -264,12 +453,310 @@ pub fn element(id: NodeId, node_key: &str, source: &str, is_dark: bool) -> El {
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
         (is_dark, m.width.to_bits(), m.height.to_bits(), place.scale.to_bits(), place.has_keyboard).hash(&mut hasher);
         let shown = drawn.screen.draw(&terminal, hasher.finish(), |r, cursor| row(r, cursor, m, is_dark, place.has_keyboard));
+        outer = input(outer, &terminal, &drawn.place, source, m, shown.size);
         let mut cells = grid(shown.size.columns, m.width, m.height, shown.rows).color(color(palette::text(is_dark)));
         if let Some(c) = shown.cursor {
             cells = cells.grid_caret(c.column, c.row);
         }
-        // Its corner on a whole pixel.
-        let inset = (INSET * place.scale).round() / place.scale;
-        outer.child(el().pin(Some(inset), Some(inset), None, None).child(cells))
+        let inset = inset(place.scale);
+        outer = outer.child(el().pin(Some(inset), Some(inset), None, None).child(cells));
+        // The typing method's list opens at the cursor, and what it composes is shown there.
+        if place.has_keyboard {
+            let at = shown.cursor.unwrap_or_default();
+            let (x, y) = (inset + f32::from(at.column) * m.width, inset + f32::from(at.row) * m.height);
+            outer = outer.child(el().absolute(x, y).w(m.width).h(m.height).ime_cursor().ime_purpose(ImePurpose::Terminal));
+            if !place.composing.is_empty() {
+                let shown = text(place.composing.clone()).font(m.text).color(color(palette::text(is_dark)));
+                outer = outer.child(el().absolute(x, y).h(m.height).inert().fill(color(palette::selection(is_dark))).child(shown));
+            }
+        }
+        outer
     })
+}
+
+/// The element's keys, pointer and wheel, for one terminal as it is drawn now.
+fn input(outer: El, terminal: &Arc<Terminal>, place: &Arc<Mutex<Place>>, source: &str, m: Metrics, size: Size) -> El {
+    let t = terminal.clone();
+    let outer = outer.on_key_any(move |k: &rune::KeyEvent, tx: &mut Tx| {
+        let is_taken = on_key(&t, k, tx.key_repeat(), tx);
+        if is_taken {
+            tx.live_only();
+        }
+        is_taken
+    });
+    let (t, kept, name) = (terminal.clone(), place.clone(), source.to_owned());
+    let outer = outer.pointer_buttons([rune::PointerButton::Secondary, rune::PointerButton::Middle]).on_drag_any(move |d: &mut rune::Drag, tx: &mut Tx| {
+        tx.live_only();
+        let button = match tx.button() {
+            rune::PointerButton::Secondary => Button::Right,
+            rune::PointerButton::Middle => Button::Middle,
+            _ => Button::Left,
+        };
+        let mods = tx.mods();
+        let scale = kept.lock().unwrap().scale;
+        let (column, row) = cell_at(d.x, d.y, scale, m, size);
+        let event = |action| MouseEvent { action, button: Some(button), column, row, mods: key_mods(mods) };
+        let held = kept.lock().unwrap().held;
+        match d.phase {
+            rune::Phase::Down => {
+                // The press that brings a window forward is not the program's (D213).
+                if crate::signals::is_activating(tx) && !crate::shell::active() {
+                    return;
+                }
+                if t.mouse(event(Pointer::Press)) {
+                    kept.lock().unwrap().held = Some((button, column, row));
+                } else if button == Button::Left {
+                    if mods.cmd && t.open_link(column, row) {
+                        return;
+                    }
+                    let unit = match d.clicks {
+                        2 => Unit::Word,
+                        3.. => Unit::Line,
+                        _ => Unit::Cell,
+                    };
+                    if mods.shift && t.has_selection() {
+                        t.select(Select::Extend { column, row });
+                    } else {
+                        t.select(Select::Start { column, row, unit });
+                    }
+                }
+            }
+            rune::Phase::Move => match held {
+                Some((button, at, on)) => {
+                    if (at, on) != (column, row) {
+                        kept.lock().unwrap().held = Some((button, column, row));
+                        t.mouse(event(Pointer::Motion));
+                    }
+                }
+                None if button == Button::Left => {
+                    // Past an edge the view moves a row, so that the selection goes on into it.
+                    if d.y < 0.0 {
+                        t.scroll(1);
+                    } else if d.y > d.h {
+                        t.scroll(-1);
+                    }
+                    t.select(Select::Extend { column, row });
+                }
+                None => {}
+            },
+            rune::Phase::Up => {
+                if held.is_some() {
+                    kept.lock().unwrap().held = None;
+                    t.mouse(event(Pointer::Release));
+                }
+            }
+        }
+        rebuild(&name);
+    });
+    let (t, kept) = (terminal.clone(), place.clone());
+    let outer = outer.on_pointer_move_any(move |p: rune::PointerEvent, tx: &mut Tx| {
+        tx.live_only();
+        if !p.pressing {
+            let scale = kept.lock().unwrap().scale;
+            let (column, row) = cell_at(p.x, p.y, scale, m, size);
+            // The engine says nothing unless the program asked to hear every movement.
+            t.mouse(MouseEvent { action: Pointer::Motion, button: None, column, row, mods: key_mods(tx.mods()) });
+        }
+    });
+    let (t, kept, name) = (terminal.clone(), place.clone(), source.to_owned());
+    outer.on_wheel_any(move |w: rune::WheelEvent, tx: &mut Tx| {
+        tx.live_only();
+        let (rows, scale) = {
+            let mut place = kept.lock().unwrap();
+            place.scrolled += w.dy / m.height;
+            let rows = place.scrolled.trunc();
+            place.scrolled -= rows;
+            (rows as isize, place.scale)
+        };
+        let (column, row) = cell_at(w.x, w.y, scale, m, size);
+        if rows != 0 {
+            t.wheel(rows, column, row, key_mods(w.mods));
+            rebuild(&name);
+        }
+        true
+    })
+}
+
+/// The view over the built engine, in a window that is never shown: what keys, typed text and the
+/// pointer send, what is copied, and what a key costs up to the frame's drawing list.
+#[cfg(all(test, feature = "terminal-engine"))]
+mod tests {
+    use std::sync::mpsc::{Receiver, channel};
+    use std::time::{Duration, Instant};
+
+    use kit_core::terminal::{Call, News, Took};
+    use rune::{Key, KeyEvent, Mods};
+
+    use super::*;
+
+    const SCALE: f32 = 1.0;
+
+    struct Window {
+        rt: rune::Runtime<Host>,
+        terminal: Arc<Terminal>,
+        heard: Receiver<News>,
+    }
+
+    impl Window {
+        fn open(source: &str) -> Window {
+            choose_engine();
+            let (send, heard) = channel();
+            let send = Mutex::new(send);
+            let terminal = kit_core::terminal::open(source, Arc::new(move |_, n| _ = send.lock().unwrap().send(n)));
+            terminal.go_live();
+            let host = Host::default();
+            let batch = format!(r#"{{"ops":[["c",1,"view",{{}}],["c",2,"terminal",{{"source":"{source}","tw":{{"w":640,"h":400}}}}],["a",1,2,0],["a",0,1,0]]}}"#);
+            host.program.apply(kit_core::protocol::decode_batch(&batch).unwrap().ops);
+            let spec = rune::AppSpec::<Host>::new("terminal", (640.0, 400.0), Host::default, crate::view::view);
+            let mut rt = rune::App::new(spec).presence_opt_in(true).on_ime(composed).headless_runtime((640.0, 400.0), rune::Env::new(false, SCALE));
+            rt.update(move |s, _tx| *s = host);
+            rt.frame(0.0);
+            rt.update(|h, tx| {
+                let key = h.tree().nodes[&2].key.clone();
+                tx.focus(key, false)
+            });
+            let mut w = Window { rt, terminal, heard };
+            w.draw();
+            w.draw();
+            w
+        }
+
+        /// A frame with everything the terminal has, as a wake-up of the window brings one.
+        fn draw(&mut self) {
+            self.rt.update(|_, _| {});
+            self.rt.frame(0.0);
+        }
+
+        fn key(&mut self, key: Key, mods: Mods) {
+            self.rt.key(KeyEvent { key, mods });
+            self.draw();
+        }
+
+        /// The bytes of the next call to the program, answered as written.
+        fn sent(&mut self) -> Vec<u8> {
+            loop {
+                if let News::Call { ticket, call } = self.heard.recv_timeout(Duration::from_secs(10)).expect("a call") {
+                    self.terminal.answered(ticket, Took::Written);
+                    if let Call::Input(bytes) = call {
+                        return bytes;
+                    }
+                }
+            }
+        }
+
+        fn shows(&mut self, output: &str, last: &str) {
+            self.terminal.write(output.as_bytes().to_vec());
+            let began = Instant::now();
+            while !self.terminal.screen_text().ends_with(last) {
+                assert!(began.elapsed() < Duration::from_secs(10), "{:?}", self.terminal.screen_text());
+                std::thread::yield_now();
+            }
+            self.draw();
+        }
+
+        fn quiet(&self) {
+            std::thread::sleep(Duration::from_millis(50));
+            assert!(!self.heard.try_iter().any(|n| matches!(n, News::Call { call: Call::Input(_), .. })));
+        }
+    }
+
+    fn held(ctrl: bool) -> Mods {
+        // Off a Mac `cmd` is Control too.
+        Mods { ctrl, cmd: ctrl && !cfg!(target_os = "macos"), ..Mods::default() }
+    }
+
+    #[test]
+    fn keys_and_typed_text_reach_the_program() {
+        rune::credentials::scoped_headless(|| {
+            let mut w = Window::open("keys");
+            w.key(Key::Text("a".into()), Mods::default());
+            assert_eq!(w.sent(), b"a");
+            w.key(Key::Enter, Mods::default());
+            assert_eq!(w.sent(), b"\r");
+            w.key(Key::Up, Mods::default());
+            assert_eq!(w.sent(), b"\x1b[A");
+            w.key(Key::Tab, Mods::default());
+            assert_eq!(w.sent(), b"\t");
+            w.key(Key::Command('c'), held(true));
+            assert_eq!(w.sent(), [3]);
+            w.key(Key::Command('d'), held(true));
+            assert_eq!(w.sent(), [4]);
+            w.rt.ime(Ime::Commit("né 世".into()));
+            w.draw();
+            assert_eq!(w.sent(), "né 世".as_bytes());
+        });
+    }
+
+    #[test]
+    fn a_drag_selects_and_control_c_copies_and_then_interrupts() {
+        rune::credentials::scoped_headless(|| {
+            let mut w = Window::open("selects");
+            w.shows("hello world", "hello world");
+            let m = metrics(SCALE);
+            let at = |column: f32| (inset(SCALE) + column * m.width + 1.0, inset(SCALE) + m.height / 2.0);
+            let ((x0, y0), (x1, y1)) = (at(0.0), at(4.0));
+            w.rt.pointer_down(x0, y0);
+            w.rt.pointer_move(x1, y1);
+            w.rt.pointer_up(x1, y1);
+            w.draw();
+            assert_eq!(w.terminal.selected_text().as_deref(), Some("hello"));
+            let clipboard = rune::clipboard::memory();
+            w.rt.use_clipboard(&clipboard);
+            w.key(Key::Command('c'), held(true));
+            w.quiet();
+            assert_eq!(clipboard.text().as_deref().map(String::as_str), Some("hello"));
+            assert!(!w.terminal.has_selection());
+            w.key(Key::Command('c'), held(true));
+            assert_eq!(w.sent(), [3]);
+            w.key(Key::Command('v'), held(true));
+            w.draw();
+            assert_eq!(w.sent(), b"hello");
+        });
+    }
+
+    #[test]
+    fn a_program_that_asked_for_the_mouse_gets_it_and_the_wheel() {
+        rune::credentials::scoped_headless(|| {
+            let mut w = Window::open("mouse");
+            w.shows("\x1b[?1000h\x1b[?1006hready", "ready");
+            let m = metrics(SCALE);
+            let (x, y) = (inset(SCALE) + 2.5 * m.width, inset(SCALE) + 1.5 * m.height);
+            w.rt.pointer_down(x, y);
+            assert_eq!(w.sent(), b"\x1b[<0;3;2M");
+            w.rt.pointer_up(x, y);
+            assert_eq!(w.sent(), b"\x1b[<0;3;2m");
+            assert!(!w.terminal.has_selection());
+        });
+    }
+
+    /// Not a check: prints what a key costs from the press, through the program's echo, to the next
+    /// frame's drawing list, on a full screen of colored text. The drawing by the graphics card is
+    /// not in it.
+    #[test]
+    fn figures_for_a_key_to_its_frame() {
+        rune::credentials::scoped_headless(|| {
+            let mut w = Window::open("figures");
+            let line: String = (0..100).map(|n| format!("\x1b[3{}mw{n} ", n % 8)).collect();
+            w.shows(&format!("{}\r\n$ ", line.repeat(30)), "$");
+            let mut times: Vec<[Duration; 2]> = (0..200)
+                .map(|_| {
+                    let began = Instant::now();
+                    w.rt.key(KeyEvent { key: Key::Text("x".into()), mods: Mods::default() });
+                    let echo = w.sent();
+                    let sent = began.elapsed();
+                    let before = w.terminal.screen_text();
+                    w.terminal.write(echo);
+                    while w.terminal.screen_text() == before {
+                        std::thread::yield_now();
+                    }
+                    w.draw();
+                    [sent, began.elapsed()]
+                })
+                .collect();
+            for (i, what) in [(0, "key to the program's bytes"), (1, "key to the frame with its echo")] {
+                times.sort_by_key(|t| t[i]);
+                println!("FIGURE {what}: median {:?}, 95th {:?}, most {:?} ({} rows of {} columns)", times[100][i], times[190][i], times[199][i], w.terminal.size().rows, w.terminal.size().columns);
+            }
+        });
+    }
 }

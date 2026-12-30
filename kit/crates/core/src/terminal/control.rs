@@ -20,7 +20,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
-use super::engine::{Effects, Engine, Modes, Size, Source};
+use super::engine::{Button, Effects, Engine, KeyMods, KeyName, KeyPress, Modes, MouseEvent, Pointer, Select, Size, Source};
 
 /// How much output is queued before a write waits.
 pub const HELD: usize = 1 << 20;
@@ -34,6 +34,8 @@ pub const INPUT_HELD: usize = 4 << 20;
 const REPLIES_HELD: usize = 64 << 10;
 /// How long before a call that was not taken is made again.
 const AGAIN: Duration = Duration::from_millis(10);
+/// The most lines that one turn of the wheel says to a program.
+const WHEEL_MOST: usize = 20;
 /// The longest title.
 const TITLE: usize = 256;
 /// The most that a program puts on the clipboard at once.
@@ -72,6 +74,8 @@ pub enum News {
     Bell,
     /// Input too large to hold: nothing of it is sent.
     Refused,
+    /// The person asked to open a link that the program printed.
+    Link(String),
 }
 
 /// Each piece of news comes with the number of the reset it was made after (0 before the first):
@@ -175,6 +179,17 @@ struct Inner {
 
 pub struct Terminal {
     inner: Arc<Inner>,
+}
+
+/// What typing does to the view.
+fn typed(engine: &mut dyn Engine) {
+    if engine.has_selection() {
+        engine.select(Select::Clear);
+    }
+    let up = engine.scrolled();
+    if up > 0 {
+        engine.scroll(-(up as isize));
+    }
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -516,6 +531,129 @@ impl Terminal {
         self.inner.say(reset, news);
     }
 
+    /// A key for the program, encoded as its modes ask. Typing goes back to the newest line and
+    /// lets the selection go. Nothing during a replay.
+    pub fn key(&self, press: KeyPress) {
+        if self.is_replaying() {
+            return;
+        }
+        let bytes = {
+            let mut engine = self.inner.engine();
+            let bytes = engine.key(press);
+            if !bytes.is_empty() {
+                typed(&mut **engine);
+            }
+            bytes
+        };
+        if !bytes.is_empty() {
+            self.inner.changed();
+            self.input(&bytes);
+        }
+    }
+
+    /// Typed text that is no single key's, as a typing method gives it.
+    pub fn text(&self, text: &str) {
+        if self.is_replaying() || text.is_empty() {
+            return;
+        }
+        typed(&mut **self.inner.engine());
+        self.inner.changed();
+        // A letter is text, never a control key.
+        let text: String = text.chars().filter(|c| !c.is_control()).collect();
+        self.input(text.as_bytes());
+    }
+
+    /// A paste, marked and cleaned as the program's modes ask.
+    pub fn paste(&self, text: &str) {
+        if self.is_replaying() || text.is_empty() {
+            return;
+        }
+        // Before the engine makes a copy of it: the marks add a few bytes.
+        if text.len() > INPUT_HELD - 16 {
+            let reset = lock(&self.inner.queue).epoch;
+            self.inner.say(reset, [News::Refused]);
+            return;
+        }
+        let bytes = {
+            let mut engine = self.inner.engine();
+            typed(&mut **engine);
+            engine.paste(text)
+        };
+        self.inner.changed();
+        self.input(&bytes);
+    }
+
+    /// The keyboard came or went.
+    pub fn focus(&self, has_keyboard: bool) {
+        let bytes = self.inner.engine().focus(has_keyboard);
+        self.input(&bytes);
+    }
+
+    /// A mouse button or movement over a cell, for a program that asked. False: it did not, and
+    /// the pointer is the person's, to select with. Shift keeps it the person's.
+    pub fn mouse(&self, event: MouseEvent) -> bool {
+        if event.mods.shift || self.is_replaying() {
+            return false;
+        }
+        let (is_taken, bytes) = {
+            let mut engine = self.inner.engine();
+            let is_taken = engine.modes().is_mouse_reporting;
+            (is_taken, if is_taken { engine.mouse(event) } else { Vec::new() })
+        };
+        self.input(&bytes);
+        is_taken
+    }
+
+    /// The wheel by rows (positive: towards older lines): the program's if it takes the mouse,
+    /// arrows on a screen that keeps no history, else the view scrolls.
+    pub fn wheel(&self, rows: isize, column: u16, row: u16, mods: KeyMods) {
+        if rows == 0 {
+            return;
+        }
+        let steps = rows.unsigned_abs().min(WHEEL_MOST);
+        let mut bytes = Vec::new();
+        {
+            let mut engine = self.inner.engine();
+            let modes = engine.modes();
+            if modes.is_mouse_reporting && !mods.shift && !self.is_replaying() {
+                let button = Some(if rows > 0 { Button::WheelUp } else { Button::WheelDown });
+                for _ in 0..steps {
+                    bytes.extend(engine.mouse(MouseEvent { action: Pointer::Press, button, column, row, mods }));
+                }
+            } else if modes.is_alternate_screen && modes.is_alternate_scroll && !self.is_replaying() {
+                let key = if rows > 0 { KeyName::Up } else { KeyName::Down };
+                for _ in 0..steps {
+                    bytes.extend(engine.key(KeyPress { key, mods: KeyMods::default(), is_repeat: false }));
+                }
+            } else {
+                engine.scroll(rows);
+            }
+        }
+        self.input(&bytes);
+        self.inner.changed();
+    }
+
+    pub fn select(&self, select: Select) {
+        self.inner.engine().select(select);
+        self.inner.changed();
+    }
+
+    pub fn has_selection(&self) -> bool {
+        self.inner.engine().has_selection()
+    }
+
+    pub fn selected_text(&self) -> Option<String> {
+        self.inner.engine().selected_text()
+    }
+
+    /// Asks the app to open the link at this cell, if there is one.
+    pub fn open_link(&self, column: u16, row: u16) -> bool {
+        let Some(address) = self.inner.engine().link_at(column, row) else { return false };
+        let reset = lock(&self.inner.queue).epoch;
+        self.inner.say(reset, [News::Link(address)]);
+        true
+    }
+
     /// The answer to the call with this number.
     pub fn answered(&self, ticket: u64, took: Took) {
         let (reset, news) = {
@@ -546,6 +684,16 @@ impl Terminal {
             (queue.epoch, news)
         };
         self.inner.say(reset, news);
+    }
+
+    /// How many resets there were: what was asked for before the latest one is let go.
+    pub fn resets(&self) -> u64 {
+        lock(&self.inner.queue).epoch
+    }
+
+    /// Columns and rows of the screen.
+    pub fn size(&self) -> Size {
+        self.inner.engine().size()
     }
 
     pub fn is_replaying(&self) -> bool {
