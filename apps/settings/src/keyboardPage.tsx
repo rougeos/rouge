@@ -1,12 +1,13 @@
 import { useState, type FC } from "react";
 import {
-  Button, Column, Dialog, IconButton, Menu, Row, Section, SectionRow, type MenuEntry,
+  Button, Column, Dialog, IconButton, Menu, Row, Section, SectionRow, Select, type MenuEntry,
 } from "@rouge-kit/components";
 import { ellipsis, plus } from "@rouge-kit/icons";
 import { t, Tr, type Text } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
 import { isolated, layoutName, type Accounts, type AddedMethod, type keyboard, type KeyboardLayout } from "@rouge-kit/system";
 import { AddLayoutDialog } from "./addLayoutDialog.tsx";
+import { useHeldLetter, type HeldLetter } from "./useHeldLetter.ts";
 import { MAX_METHODS, TYPING_METHODS, useKeyboard } from "./useKeyboard.ts";
 import { useKeyboardLayouts } from "./useKeyboardLayouts.ts";
 
@@ -67,6 +68,7 @@ export const KeyboardPage: FC<KeyboardPageProps> = props => {
   const { accounts, keyboardSettings } = props;
   const { value, refusal, forgetRefusal, forgetting, hasFirst, changes, onCancelForget, onConfirmForget } = useKeyboard(keyboardSettings);
   const { own, layouts, available } = useKeyboardLayouts(accounts, value.kind === "value" ? value.value.methods : undefined);
+  const heldLetter = useHeldLetter();
   const [isAddingLayout, setIsAddingLayout] = useState(false);
 
   if (value.kind !== "value") {
@@ -148,6 +150,15 @@ export const KeyboardPage: FC<KeyboardPageProps> = props => {
           note={has("korean") ? t`The 한/영 key switches too, on keyboards that have it.` : undefined}>
           <SectionRow label={t`Switch Keyboards`} value={t`Control-Space`} testID="settings-keyboard-key"
             detail={methods.length > 1 ? t`Hold Control and press Space again to go through all of them.` : undefined} />
+        </Section>
+      )}
+      {heldLetter.value !== undefined && (
+        <Section testID="settings-keyboard-held">
+          <SectionRow label={t`Hold a Letter To`} detail={t`Terminals, games and password fields always repeat.`} isLabelOfControl>
+            <Select label={t`Hold a Letter To`} size="small" value={heldLetter.value} testID="settings-keyboard-held-select"
+              options={[{ value: "accents", label: t`Choose an Accent` }, { value: "repeat", label: t`Repeat the Letter` }]}
+              onChange={value => heldLetter.onChange(value as HeldLetter)} />
+          </SectionRow>
         </Section>
       )}
       {/* Always there: who has removed Pinyin can still have its words forgotten. */}
