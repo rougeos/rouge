@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { build } from "esbuild";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -122,4 +122,47 @@ test("the room given up is made again, a minute later at the soonest", async t =
   now += 60_000;
   db.run("INSERT INTO t VALUES (3)", [], ["t"]);
   assert.equal(statSync(spare).size, 1024 * 1024);
+});
+
+test("a database that believes the room is there still tries once more when another gave it up", async () => {
+  const { data, spare } = be();
+  const first = await opened(join(data, "a.sqlite"));
+  const second = await opened(join(data, "b.sqlite"));
+  fillFor(first, 1);
+  first.run("INSERT INTO t VALUES (1)", [], ["t"]);
+  assert.equal(existsSync(spare), false);
+  fillFor(second, 1);
+  second.run("INSERT INTO t VALUES (1)", [], ["t"]);
+  assert.equal(count(second), 1);
+  // Once: it knows now that there is none.
+  fillFor(second, 1);
+  assert.throws(() => second.run("INSERT INTO t VALUES (2)", [], ["t"]), isDiskFull);
+});
+
+// A snapshot or a backup holds `data` and not `reserved`, which the system then makes anew, or, where
+// it cannot, does not name.
+test("data restored without reserved opens with what it held", async () => {
+  const before = be();
+  const db = await opened(join(before.data, "a.sqlite"));
+  db.run("INSERT INTO t VALUES (1)", [], ["t"]);
+  // Copied while open, the log beside it, as a snapshot takes it.
+  for (const hasReserved of [true, false]) {
+    const restored = be({ hasReserved });
+    cpSync(before.data, restored.data, { recursive: true });
+    const again = await LiveDb.open(join(restored.data, "a.sqlite"));
+    assert.equal(count(again), 1);
+    again.run("INSERT INTO t VALUES (2)", [], ["t"]);
+    assert.equal(count(again), 2);
+    assert.equal(existsSync(restored.spare), hasReserved);
+  }
+});
+
+test("a spare of the wrong size is made again at the open", async () => {
+  for (const size of [0, 4096, 2 * 1024 * 1024]) {
+    const { data, spare } = be();
+    writeFileSync(spare, new Uint8Array(size));
+    const db = await opened(join(data, "a.sqlite"));
+    assert.equal(statSync(spare).size, 1024 * 1024, `from ${size}`);
+    assert.equal(count(db), 0);
+  }
 });

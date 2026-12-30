@@ -745,11 +745,12 @@ function spareRoom(path: string): Spare | undefined {
       triedAt = performance.now();
       try {
         rmSync(file);
-        return true;
-      } catch {
-        // Gone already: another of the app's databases or processes gave it up.
-        return false;
+      } catch (error) {
+        // Gone already: another of the app's databases or processes gave it up, and the room it
+        // freed may still be there. A file that cannot be removed frees nothing.
+        return (error as { code?: string }).code === "ENOENT";
       }
+      return true;
     },
     keep() {
       if (isThere || performance.now() - triedAt < SPARE_AGAIN_MS) return;
