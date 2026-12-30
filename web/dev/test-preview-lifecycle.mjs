@@ -405,6 +405,9 @@ try {
     "[test] 3/4 end-to-end preview-mac + Electron + real Vite (normal --close AND SIGKILL)..."
   );
 
+  // Allow one minute for dependency installation before the launcher's
+  // three-minute window deadline, even when reopening an existing preview.
+  const launchTimeoutMs = 240_000;
   const testTid = "T99999";
   const tmpTasksDir = join(tmpRoot, "tasks");
   mkdirSync(tmpTasksDir, {recursive: true});
@@ -497,7 +500,7 @@ Automated lifecycle test task.
       {
         encoding: "utf8",
         stdio: ["ignore", "pipe", "pipe"],
-        timeout: 180_000,
+        timeout: launchTimeoutMs,
       }
     );
 
@@ -664,7 +667,7 @@ Automated lifecycle test task.
       {
         encoding: "utf8",
         stdio: ["ignore", "pipe", "pipe"],
-        timeout: 60_000,
+        timeout: launchTimeoutMs,
       }
     );
 
