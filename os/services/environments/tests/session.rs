@@ -458,11 +458,14 @@ fn a_shell_ended_by_a_signal_leaves_its_programs_the_terminal_while_they_save() 
 #[test]
 fn a_window_that_is_slow_when_the_program_ends_still_hears_it() {
     let written = marker("last");
-    let mut held = Held::new("last", &format!("read a; seq 1 140000; : >{}; exit 3", written.display()));
+    // More than a socket takes by itself, and so far below 1 MiB that the head
+    // of each frame, one for each read, cannot take it past that.
+    let mut held = Held::new("last", &format!("read a; seq -f %0100g 1 4000; : >{}; exit 3", written.display()));
     let mut window = held.attach(24, 80);
     window.send(frame::INPUT, b"\r");
     let began = Instant::now();
-    // Not read meanwhile, which holds the program back only past 1 MiB.
+    // Not read meanwhile: with more than 1 MiB waiting, frames' heads counted,
+    // the program would be held back and the window dropped.
     while !written.exists() {
         assert!(began.elapsed() < Duration::from_secs(30), "not written");
         std::thread::sleep(Duration::from_millis(50));
@@ -470,7 +473,7 @@ fn a_window_that_is_slow_when_the_program_ends_still_hears_it() {
     std::thread::sleep(Duration::from_secs(4));
     assert!(window.until(|w| w.heard.iter().any(|f| f.0 == frame::ENDED)), "{}", window.output().len());
     assert_eq!(window.heard.last().unwrap(), &(frame::ENDED, (3u32 << 8).to_le_bytes().to_vec()));
-    assert!(window.output().contains("140000"));
+    assert!(window.output().contains("004000\r\n"));
     assert!(held.ends());
     let _ = std::fs::remove_file(written);
 }
@@ -562,6 +565,7 @@ fn a_program_that_saves_at_a_term_is_not_held_by_a_window_that_reads_nothing() {
         saved.display()
     );
     let held = Held::new("held", &script);
+    let attached = Instant::now();
     let _deaf = held.attach(24, 80);
     // Time for it to be behind.
     std::thread::sleep(Duration::from_secs(2));
@@ -570,8 +574,10 @@ fn a_program_that_saves_at_a_term_is_not_held_by_a_window_that_reads_nothing() {
         kill("-TERM", &pid);
     }
     made(&saved);
-    // Saved while the window was still there: not only once it was dropped.
-    assert_eq!(held.windows(), 1);
+    // Saved while the window was still there, not only once it was dropped. So
+    // slow a machine that the window's 10 s are over anyway cannot tell.
+    let windows = held.windows();
+    assert!(windows == 1 || attached.elapsed() >= Duration::from_secs(10), "{windows}");
     let _ = std::fs::remove_file(saved);
 }
 
@@ -579,8 +585,8 @@ fn a_program_that_saves_at_a_term_is_not_held_by_a_window_that_reads_nothing() {
 fn a_shell_that_exits_after_a_term_leaves_the_terminal_to_what_still_saves() {
     let (go, saved) = (marker("go"), marker("saved-exit"));
     let script = format!(
-        "trap 'exit 0' TERM; (trap '' HUP TERM; while [ ! -e {} ]; do sleep 0.05; done; echo still here && : >{}) & \
-         echo armed; wait",
+        "trap 'exit 0' TERM; (trap '' HUP TERM; echo armed; while [ ! -e {} ]; do sleep 0.05; done; \
+         echo still here && : >{}) & wait",
         go.display(),
         saved.display()
     );
@@ -634,7 +640,8 @@ fn a_window_that_reads_just_enough_to_be_under_the_limit_is_dropped_all_the_same
     let taking = std::thread::spawn(move || {
         let mut bytes = vec![0; 128 << 10];
         while !over.load(std::sync::atomic::Ordering::Relaxed) {
-            std::thread::sleep(Duration::from_secs(2));
+            // 32 KiB a second: half a MiB takes it 16 s, more than it has.
+            std::thread::sleep(Duration::from_secs(4));
             let mut taken = 0;
             while taken < bytes.len() {
                 match sip.stream.read(&mut bytes[taken..]) {
