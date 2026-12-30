@@ -24,7 +24,7 @@ interface EmptyContentProps {
 // Style.
 //
 
-// Its element is given no role: a scroll area of role `none` takes no drag (T2778).
+// Leave the role off so the empty text's accessible bounds follow it as it stretches (T2792).
 const Scroller = tiwi.scroll`
   grow
   min-h-0

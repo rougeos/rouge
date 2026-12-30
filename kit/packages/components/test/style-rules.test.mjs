@@ -95,9 +95,11 @@ test("one focus ring for every component", () => {
 });
 
 // A refused value has one look (T1900; components.md, "Text input"): the danger border and ring on every
-// field we draw, and the reason in the one bubble (fieldReason.tsx).
+// field we draw, and the reason in the one bubble (fieldReason.tsx). A document's editor is no such field:
+// every text is a document, so it takes no `error` and none of its values is refused; it has no border to
+// color either, and its `aria-description` says the way out of the text.
 test("every field shows a refused value the same way", () => {
-  const drawn = files(components).filter((f) => !f.endsWith(".canvas.tsx")).map((f) => ({ name: relative(kit, f), text: readFileSync(f, "utf8") })).filter((f) => /= tiwi\.input`/.test(f.text));
+  const drawn = files(components).filter((f) => !f.endsWith(".canvas.tsx")).map((f) => ({ name: relative(kit, f), text: readFileSync(f, "utf8") })).filter((f) => /= tiwi\.input`/.test(f.text) && !f.name.endsWith("/documentEditor.tsx"));
   assert.ok(drawn.length >= 3, `only ${drawn.length} fields found: ${drawn.map((f) => f.name)}`);
   const bad = drawn.filter((f) => !/\n    invalid: `\n      border-danger\n      ring-danger\/50\n      caret-danger\n    `,/.test(f.text) || !/<FieldReason /.test(f.text) || !/aria-description=\{error\}/.test(f.text));
   assert.deepEqual(bad.map((f) => f.name), []);
@@ -110,16 +112,17 @@ const SCALED = new Set(["ButtonFrame", "IconButtonFrame", "Field", "Area", "SegT
 // shows the focus by itself, and on a menu's rows: anything else that takes the focus keeps its ring.
 // And on a dialog's row of buttons, where the focus of one with no default button rests: it presses
 // nothing (T2538).
-test("no element turns its focus ring off but the lists and the menus", () => {
-  const allowed = new Set(["list.tsx", "table.tsx", "sidebar.tsx", "menuList.tsx"]);
+// And a settings row's field, which shows its focus by its caret and selection (T2787).
+test("no element turns its focus ring off but the lists, the menus and a document's page", () => {
+  const allowed = new Set(["list.tsx", "table.tsx", "sidebar.tsx", "menuList.tsx", "documentEditor.tsx"]);
   const bad = [];
   for (const f of files(components)) {
     if (f.endsWith(".canvas.tsx")) continue;
     for (const t of templates(readFileSync(f, "utf8"))) {
-      if (/(?<![\w:-])(\w+:)*outline-none(?![\w-])/.test(t.text) && !allowed.has(f.split("/").pop()) && !(f.endsWith("/dialog.tsx") && t.name === "Actions")) bad.push(`${relative(kit, f)}: ${t.name}`);
+      if (/(?<![\w:-])(\w+:)*outline-none(?![\w-])/.test(t.text) && !allowed.has(f.split("/").pop()) && !(f.endsWith("/dialog.tsx") && t.name === "Actions") && !(f.endsWith("/textInput.tsx") && t.name === "RowField")) bad.push(`${relative(kit, f)}: ${t.name}`);
     }
   }
-  assert.deepEqual(bad, [], `outline-none outside the lists and the menus:\n${bad.join("\n")}`);
+  assert.deepEqual(bad, [], `outline-none outside the lists, the menus and a document's page:\n${bad.join("\n")}`);
 });
 
 // The renderer draws a ring of its own, blue and three points wide, around an element that takes

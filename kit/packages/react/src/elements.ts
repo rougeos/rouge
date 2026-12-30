@@ -466,8 +466,19 @@ export interface InputProps extends BaseProps {
    *  its own. */
   password?: Password;
   multiline?: boolean;
+  /** A multi-line field whose text is a document: its first line is drawn as the title, and the value
+   *  carries its lists as marks at a line's start, two spaces before them for each level: `- `, `1. `,
+   *  `- [ ] ` and `- [x] `. The field draws them, and typing one starts a list. A backslash before what
+   *  looks like a mark says that it is text. The value is this field's own to read: it looks like
+   *  Markdown and is not, so give it to no Markdown reader. Every offset (`initialSelection`,
+   *  `onSelectionChange`) is the value's. */
+  document?: boolean;
   /** A multi-line field where Return submits and Shift+Return or Option+Return starts a new line. */
   returnSubmits?: boolean;
+  /** A multi-line field where Tab types a tab, as in a document, and Control-Tab goes on to the next
+   *  control (Shift-Tab or Shift-Control-Tab to the one before). A person cannot guess that, so say
+   *  it in `aria-description`. Nothing in a one-line or a secure field. */
+  insertsTab?: boolean;
   /** What the field does with misspelled words, with the platform's spell checker: nothing
    *  (`off`, the default here), mark them (`check`), or also correct a typing slip when the
    *  correction is near certain (`correct`; until that rule exists it marks as `check` does). A

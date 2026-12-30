@@ -726,6 +726,12 @@ Shift-Control-Tab as an app's shortcuts, from a field and with nothing focused, 
 as before. The keys are posted through the system (`mac_input.py`). UNJUDGED, with why, where a press or
 a key did not reach the window. About 15 s.
 
+Another, `os.mac.document-tab` (T791; `packages/components/test/document_tab_mac.py`), holds the keys of
+a document's editor: Tab types a tab there, Control-Tab goes on to the field after it and Shift-Tab goes
+back to the one before, neither writing anything. Its neighbours are text fields: a Mac's Tab stops at
+buttons only with "Keyboard navigation" on. The keys are posted through the system (`mac_input.py`). UNJUDGED, with
+why, where a press or a key did not reach the window.
+
 Another, `os.mac.several` (T820; `packages/components/test/several_windows_mac.py`), opens two windows of
 the app that the Linux part `several-windows` uses, and holds what is AppKit's in each: its own three
 buttons, one of them off in one window and on in the other, which of the two is in front, and the app's
@@ -886,6 +892,15 @@ kit/tests/tools/ci module --branch kit/NAME   # says the run
   no new source of code. The worktree that fetches it writes the branch into the stamp, so no other
   branch's checkout takes it, and never the main checkout.
 - The branch needs this workflow in its own copy: merge `main` first.
+
+**A module with a feature** (T2721). Some entries need more than the module's defaults. The canvas file
+says so on a line of its own, `// addon-features: terminal-engine`, and Open Preview asks for that
+module (`dev/addon-features`). Its features are part of its key, its artifact's name and its stamp, so
+no other preview takes it. It is made only by hand, on the branch, and never compiled on the Mac:
+
+```sh
+kit/tests/tools/ci module --branch kit/NAME --features terminal-engine
+```
 
 ## The renderer's compile on a 16 GB runner
 

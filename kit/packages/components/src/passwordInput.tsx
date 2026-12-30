@@ -20,8 +20,9 @@ export interface PasswordInputProps {
   /** From `usePassword`; one field for one password. */
   readonly password: Password;
   readonly placeholder?: Text;
-  /** `light`: a fill-2 field with no edge, turning surface-2 while focused. */
-  readonly variant?: "base" | "light";
+  /** `light`: a fill-2 field with no edge, turning surface-2 while focused. `row`: bare, at the
+   *  end of a `SectionRow`, as a text input's. */
+  readonly variant?: "base" | "light" | "row";
   /** The control scale (scale.ts). */
   readonly size?: ControlSize;
   /** Why the password cannot be used: "These passwords are not the same." As a text input's `error`. */

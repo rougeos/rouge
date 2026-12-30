@@ -2,7 +2,8 @@
 // optional picture (a colored tile, an app's icon, a person's picture: the row takes an element);
 // at the end a value, a control, or nothing. A control too wide for the end stands under the
 // label (`isWide`). A long label wraps; a long value keeps its width up to half the row and then
-// wraps too, so that nothing is cut off.
+// wraps too, so that nothing is cut off. A value
+// typed in the row is its child `<TextInput variant="row" />` (the child itself, not a wrapper).
 //
 // A row with `onPress` opens something ("Show All" too): it is one press target over the whole
 // width of the panel, with a chevron at its end, and takes no control. Its press fill, its
@@ -13,7 +14,7 @@
 // something at once, and opens nothing, has no chevron (`isAction`).
 //
 // What is no row (a chart, a bar, a picture) is a SectionPart (sectionPart.tsx).
-import { useContext, type FC, type ReactNode } from "react";
+import { isValidElement, useContext, type FC, type ReactNode } from "react";
 import { chevronRight } from "@rouge-kit/icons";
 import { t, type Text } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
@@ -136,6 +137,14 @@ const Start = tiwi(Row)`
 
 const Labels = tiwi(Column)`
   flex-1
+
+  ${{
+    // Beside a field, which takes the rest of the row, the label keeps its own width.
+    field: `
+      flex-auto
+      grow-0
+    `,
+  }}
 `;
 
 const Label = tiwi.text`
@@ -200,12 +209,14 @@ const Chevron = tiwi.view`
 export const SectionRow: FC<SectionRowProps> = props => {
   const { label, spokenLabel, detail, isDetailClamped, value, isAlignedNumber, picture, isWarning, isWide, isDisabled, isMarked, isLabelOfControl, isAction, isStatus, forceState, testID, children, onPress } = props;
   const place = useContext(SectionPlaceContext);
+  // Read off the child itself, so that the row is right in its first frame.
+  const hasField = !isWide && isValidElement<{ readonly variant?: unknown }>(children) && children.props.variant === "row";
 
   const content = (
     <Inset role="none">
       <Content role="group" testID={testID && `${testID}-content`}>
         {picture !== undefined && <Start role="none" $disabled={isDisabled}>{picture}</Start>}
-        <Labels role="group">
+        <Labels $field={hasField} role="group">
           <Label role={isLabelOfControl ? "none" : isStatus && detail === undefined ? "status" : undefined} $disabled={isDisabled} testID={testID && `${testID}-label`}>{label}</Label>
           {detail !== undefined && <Detail role={isStatus ? "status" : undefined} $warning={isWarning} $disabled={isDisabled} $clamped={isDetailClamped} testID={testID && `${testID}-detail`}>{detail}</Detail>}
           {isWide && <Under role="none">{children}</Under>}

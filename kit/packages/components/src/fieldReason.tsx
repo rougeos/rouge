@@ -39,7 +39,7 @@ export interface FieldReasonProps {
   /** Where it goes while there is room (default: bottom). */
   readonly side?: "top" | "bottom";
   /** Where it sits along the field (default: at its start). */
-  readonly align?: "start" | "center";
+  readonly align?: "start" | "center" | "end";
 }
 
 //

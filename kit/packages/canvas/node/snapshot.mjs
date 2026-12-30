@@ -340,6 +340,11 @@ export async function snapshot({ folders, out, only, scale = 1, timeout = 20, ke
     writeFileSync(join(out, "index.html"), contactSheet(summary));
     log(`${results.length} entries, ${summary.failed} failed, ${perEntry} ms per entry (light and dark), ${(summary.msTotal / 1000).toFixed(1)} s in all; ${join(out, "index.html")}`);
     for (const e of fileErrors) log(`FAIL ${e.file}: ${e.message}`);
+    // A run that drew nothing is no proof of anything.
+    if (!results.length && !fileErrors.length) {
+      log(`FAIL no entry was drawn: none in ${summary.folders.join(", ")}${only ? ` matches ${only}` : ""}`);
+      return { ...summary, failed: 1 };
+    }
     return summary;
   } catch (e) {
     failure = e;
