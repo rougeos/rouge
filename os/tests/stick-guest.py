@@ -144,6 +144,22 @@ def engine_mounts():
     return sorted(found)
 
 
+def left_behind(seconds=120):
+    """(the engine's processes, its mounts, the seconds waited), once none of
+    either is left, or what still is after seconds. A killed engine is not gone
+    at once: its last thread commits the target's file system as it unmounts
+    it, which lasts as long as the disk takes; until then the process is a
+    zombie and the disk is in use."""
+    began = time.monotonic()
+    while True:
+        left = sh("pgrep", "-a", "bootc|skopeo|unshare").stdout.strip()
+        mounts = engine_mounts()
+        waited = time.monotonic() - began
+        if not (left or mounts) or waited > seconds:
+            return left, mounts, waited
+        time.sleep(0.5)
+
+
 def bus_starts_nothing():
     """Nothing the message bus could start on demand starts, but what is on the
     list (systemd itself, oomd, logind)."""
@@ -246,7 +262,12 @@ def plan(disk):
 
 
 def start(disk):
-    return call("Start", plan=plan(disk))
+    """call("Start") for a new plan of the disk. A refused Plan is told as
+    what it is: its words sent as a plan would be refused for their length."""
+    got, why = call("Plan", disk=disk)
+    if not got:
+        return None, f"Plan: {why}"
+    return call("Start", plan=got["plan"]["plan"])
 
 
 SCREEN = "rouge-setup-screen.service"
@@ -362,32 +383,6 @@ def cannot_come():
     on_terminal("cannot come: it is said on the terminal", "Nothing on it was changed.",
                 f"graphics mode before: {drawing}; ", lambda: drawing and "cannot be shown" in terminal())
     able_to_come()
-
-
-def diag_procs():
-    out = []
-    for pid in os.listdir("/proc"):
-        if not pid.isdigit():
-            continue
-        try:
-            with open(f"/proc/{pid}/status") as f:
-                st = dict(l.split(":", 1) for l in f.read().splitlines() if ":" in l)
-            if st["Name"].strip() not in ("bootc", "skopeo", "unshare", "sync", "umount"):
-                continue
-            tasks = []
-            for tid in os.listdir(f"/proc/{pid}/task"):
-                with open(f"/proc/{pid}/task/{tid}/stat") as f:
-                    state_ = f.read().rsplit(")", 1)[1].split()[0]
-                try:
-                    with open(f"/proc/{pid}/task/{tid}/stack") as f:
-                        stack = [l.split()[1].split("+")[0] for l in f.read().splitlines()[:7]]
-                except OSError as e:
-                    stack = str(e)
-                tasks.append((tid, state_, stack))
-            out.append((pid, st["Name"].strip(), st["State"].strip(), st["PPid"].strip(), st["Threads"].strip(), tasks[:12]))
-        except (OSError, KeyError):
-            pass
-    return out
 
 
 def main():
@@ -507,21 +502,10 @@ def main():
     s = wait(lambda s: not s["state"].startswith("unread"), 60)
     say("killed: failed", s["state"] == "failed" and not s["disk_untouched"] and s.get("start_windows") is True,
         json.dumps([s["state"], s.get("note"), s.get("start_windows")]))
-    left = sh("pgrep", "-a", "bootc|skopeo|unshare").stdout.strip()
-    mounts = engine_mounts()
+    left, mounts, waited = left_behind()
     say("killed: nothing left", held and not left and not mounts,
-        f"mounted before: {len(held)}; after, processes: {left!r}, mounts: {mounts}")
+        f"mounted before: {len(held)}; {waited:.0f} s on, processes: {left!r}, mounts: {mounts}")
     say("killed: unfinished disk", "rouge-incomplete" in labels(target), f"partitions: {labels(target)}")
-    print(f"{ID} diag-a ok: {diag_procs()}", flush=True)
-    got, why = call("Plan", disk=disk)
-    print(f"{ID} diag-plan ok: {why or 'plan taken'}", flush=True)
-    t0 = time.monotonic()
-    while diag_procs() and time.monotonic() - t0 < 300:
-        time.sleep(1)
-    print(f"{ID} diag-b ok: gone {time.monotonic() - t0:.0f} s later: {diag_procs()}", flush=True)
-    print(f"{ID} diag-j ok: " + sh("journalctl", "-b", "-u", "rouge-installer", "-o", "short-monotonic", "--no-pager").stdout[-3000:].replace(chr(10), " | "), flush=True)
-    got, why = call("Plan", disk=disk)
-    print(f"{ID} diag-plan2 ok: {why or 'plan taken'}", flush=True)
     on_terminal("cannot come: how it ended is said", "the chosen disk is not installed")
     able_to_come()
 
@@ -532,16 +516,14 @@ def main():
     began = time.monotonic()
     sh("systemctl", "stop", "rouge-installer.service")
     took = time.monotonic() - began
-    time.sleep(5)  # as after the kill: a PID namespace takes a moment to go
-    left = sh("pgrep", "-a", "bootc|skopeo|unshare").stdout.strip()
-    mounts = engine_mounts()
+    left, mounts, waited = left_behind()
     after = sh("journalctl", "-b", "-u", "rouge-installer", "-o", "cat", "--no-pager").stdout
     s = state()
     say("stopped: failed", why is None and s["state"] == "failed" and not s["disk_untouched"]
         and (s.get("note") or {}).get("code") == "stopped" and "the installation stops" in after and took < 60,
         f"Start: {why or 'taken'}; stop took {took:.0f} s; {json.dumps([s['state'], s.get('note')])}")
     say("stopped: nothing left", held and not left and not mounts and "rouge-incomplete" in labels(target),
-        f"mounted before: {len(held)}; after, processes: {left!r}, mounts: {mounts}; partitions: {labels(target)}")
+        f"mounted before: {len(held)}; {waited:.0f} s on, processes: {left!r}, mounts: {mounts}; partitions: {labels(target)}")
 
     _, why = start(disk)
     say("a new plan is taken", why is None, f"Start: {why or 'taken'}")
