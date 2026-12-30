@@ -283,7 +283,8 @@ def main(user, app):
         ctl("stop", front, "t2782-standin.service", check=False)
         person("flatpak", "kill", app, check=False)
         person("flatpak", "uninstall", "--user", "-y", "--noninteractive", "--delete-data", app, check=False)
-        subprocess.run(["umount", f"{BASE}/ro"])
+        # Lazily: the document portal may still hold a file of it, and the result is the last line written.
+        subprocess.run(["umount", "-l", f"{BASE}/ro"], capture_output=True)
         shutil.rmtree(BASE, ignore_errors=True)
         shutil.rmtree(lent.WORK, ignore_errors=True)
         if os.path.exists(lent.GRANT):
