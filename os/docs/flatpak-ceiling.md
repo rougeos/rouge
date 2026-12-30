@@ -118,9 +118,9 @@ and only there (T2356, [spec 43](../../specs/43-dev-environments.md)):
   app's data directory, for the install of the app that the file names. Each
   is opened through no link, beneath `~/user`, and mounted by that
   descriptor; one inside another listed one is left out. A folder is also left
-  out, and the log says so, where the app's context says something of it
-  already, says no to a folder above it, or says no or read only for one
-  below it, by whatever name.
+  out, and the log says so, where the person's overrides or the command line say
+  something of it, say no to a folder above it, or say no or read only for one
+  below it, by whatever name (read as said, before the ceiling).
 
 Dev mode is read from the account service's list
 (`/run/rouge/accounts-list/<uid>.json`, root's). The link file is the
