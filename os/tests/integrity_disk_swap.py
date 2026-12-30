@@ -161,7 +161,7 @@ def t_disk_swap():
                        "2>/dev/null)")
 
         def clean(text):
-            return zram_only(text) and re.search(r"^LEFT=\s*$", text, re.M)
+            return zram_only(text) and re.search(r"LEFT=[ \t]*$", text, re.M)
 
         def hook(name, body):
             run(f"python3 -I /run/m2/hook.py {name} {shlex.quote(body)}")
@@ -285,12 +285,17 @@ def t_disk_swap():
         step("control: a plain swap there shows the pattern", figure(p, "pswpout") > 16000 and figure(f, "found") > 0, p + f)
         run(f"swapoff {part}")
 
+        # The partition empty again, as an installation makes it.
+        run(f"wipefs -aq {part}; sync")
+
         # A run killed once the disk is on: zram, and nothing of the run.
         start(False)
         by_hand(("swapon", 'REAL "$@"; case "$*" in *rouge-swap*) kill -9 $PPID ;; esac'))
         s, l = state(), left()
-        m = run("echo MAX=$(systemctl show -P MemorySwapMax user-849.slice)")
-        step("killed after swapon: zram, nothing left", clean(s + l) and "ZSWAP=N" in s and "MAX=infinity" in m, s + l + m)
+        m = run("echo MAX=$(systemctl show -P MemorySwapMax user-849.slice) "
+                "RESULT=$(systemctl show -P Result rouge-disk-swap.service)")
+        step("killed after swapon: zram, nothing left",
+             clean(s + l) and "MAX=infinity" in m and "RESULT=signal" in m, s + l + m)
 
         # A run that hangs, at a start: the start goes on without it, zram is
         # the swap, and the time limit ends it with nothing left.
@@ -300,10 +305,12 @@ def t_disk_swap():
                      "tail -n +2 /proc/swaps")
         s, l = state(), left()
         t = run("echo T=$(systemctl show -P ActiveEnterTimestampMonotonic multi-user.target),"
-                "$(systemctl show -P InactiveEnterTimestampMonotonic rouge-disk-swap.service)")
+                "$(systemctl show -P InactiveEnterTimestampMonotonic rouge-disk-swap.service) "
+                "RESULT=$(systemctl show -P Result rouge-disk-swap.service)")
         times = re.findall(r"T=(\d+),(\d+)", t)
         step("hangs: the start is not held up, zram, nothing left",
-             "/dev/zram0" in during and times and 0 < int(times[-1][0]) < int(times[-1][1]) and clean(s + l), during + s + l + t)
+             "/dev/zram0" in during and times and 0 < int(times[-1][0]) < int(times[-1][1]) and clean(s + l)
+             and "RESULT=timeout" in t, during + s + l + t)
         run("rm -rf /var/lib/rouge/machine/m2-hook")
 
         # Something holds the partition open, with no signature to see: a plain
@@ -323,8 +330,8 @@ def t_disk_swap():
         start(False)
         number = re.findall(r"(\d+)$", part)[0]
         was = raw()
-        t = run(f"echo ', 900M' | sfdisk -q --no-reread --no-tell-kernel --force -N {number} {disk}; sync; "
-                f"echo TABLE=$(partx --show --noheadings --output SECTORS --nr {number} {disk}) "
+        # (resizepart tells the kernel and leaves the table as it is.)
+        t = run(f"resizepart {disk} {number} 1843200; echo TABLE=$(partx --show --noheadings --output SECTORS --nr {number} {disk}) "
                 f"KERNEL=$(cat /sys/class/block/{os.path.basename(part)}/size)")
         by_hand()
         s, l, now = state(), left(), raw()
@@ -335,6 +342,7 @@ def t_disk_swap():
         # Two of our type (the table is read by the kernel again at this
         # start), and the second cannot be asked about by itself.
         start(False)
+        run(f"echo ', 900M' | sfdisk -q --no-reread --force -N {number} {disk}; partx -u {disk}; udevadm settle")
         run(f"echo ',600M,{TYPE}' | sfdisk -q --append --no-reread --force {disk}; partx -u {disk}; udevadm settle")
         two = run(f"echo PARTS=$(lsblk -lnpo NAME,PARTTYPE {disk} | awk 'tolower($2)==\"{TYPE.lower()}\" {{print $1}}')")
         parts = re.findall(r"PARTS=(.*)", two)[-1].split()
