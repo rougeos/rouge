@@ -206,6 +206,9 @@ export class LiveDb {
     }
     const db = new LiveDb(await openSqlite(path, options));
     db.spare = spareRoom(path);
+    // The log is written into the file early, and starts over, so that it stays short: what a
+    // snapshot holds of it is written again in new room, and 1 MiB goes a few times round a short one.
+    if (db.spare) db.raw.exec(`PRAGMA wal_autocheckpoint = ${LOG_PAGES}`);
     return db;
   }
 
@@ -475,10 +478,7 @@ export class LiveDb {
 
   /** Gives up the spare room where `error` says the disk is full, and there is room to give. */
   private takeSpare(error: unknown) {
-    if (!isDiskFull(error) || !this.spare?.release()) return false;
-    // A log that is long by now would go on growing into the room. Short, it starts over in place.
-    this.raw.exec(`PRAGMA wal_autocheckpoint = ${LOG_PAGES}`);
-    return true;
+    return isDiskFull(error) && this.spare?.release() === true;
   }
 
   private outermost<T>(fn: () => T): T {

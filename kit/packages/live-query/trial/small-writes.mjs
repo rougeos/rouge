@@ -104,7 +104,7 @@ async function app(bundle) {
       return { isNew, ms: performance.now() - began };
     },
     /** `count` edits of the first note, each a whole new body with a little more at its end. */
-    edit({ count }) {
+    edit({ count, isUnsynced }) {
       const said = { ok: 0, first: null, released: 0, errors: {}, ms: 0 };
       const began = performance.now();
       const update = () => db.run("UPDATE notes SET body = ?, revision = ? WHERE id = 1", [atStart ? `Sentence ${revision + 1}. ${note}` : `${note} Sentence ${revision + 1}.`, revision + 1], ["notes"]);
@@ -127,7 +127,7 @@ async function app(bundle) {
           // space of what it replaced is free, before the next. Without this an edit only changes a
           // page still in memory, and needs no room at all. The folder is synced, not the database's
           // files: a close of one of those would take the database's lock away.
-          run("sync", "-f", folder);
+          if (!isUnsynced) run("sync", "-f", folder);
         } catch (error) {
           said.first ??= i;
           const kind = isDiskFull(error) ? "full" : `${error.code}:${error.errcode}:${error.message}`;
@@ -359,6 +359,25 @@ async function costs(work, bundle, size) {
   }
 }
 
+/** What a write costs with room to spare, the log long or short: the app's thread stands still. */
+async function writeTimes(work, bundle, size) {
+  for (const name of ["plain", "short-log"]) {
+    const volume = makeVolume(work, WAYS[name]);
+    const running = start(bundle, volume, name);
+    try {
+      await running.ask("open", { name, size, data: volume.data, reserved: volume.reserved });
+      const took = [];
+      for (let i = 0; i < 500; i++) took.push((await running.ask("edit", { count: 1, isUnsynced: true })).ms);
+      took.sort((a, b) => a - b);
+      const mean = took.reduce((a, b) => a + b, 0) / took.length;
+      console.log(`write ${name} note ${size}: mean ${mean.toFixed(3)} ms, median ${took[250].toFixed(3)}, 99th ${took[495].toFixed(3)}, worst ${took[499].toFixed(1)} (500 edits)`);
+    } finally {
+      await running.end();
+      volume.drop();
+    }
+  }
+}
+
 /** What opening costs, in a new process each time: with the room to make, and with it there. */
 async function times(work, bundle) {
   for (const name of ["plain", "room-1", "room-4"]) {
@@ -441,6 +460,7 @@ if (argument("--app")) {
     console.log("");
     for (const size of sizes) await costs(work, bundle, size);
     await times(work, bundle);
+    for (const size of sizes) await writeTimes(work, bundle, size);
   } finally {
     rmSync(work, { recursive: true, force: true });
     rmSync(dirname(bundle), { recursive: true, force: true });

@@ -61,8 +61,9 @@ function fillFor(db, times) {
 
 test("a database in data has 1 MiB kept beside it in reserved, and no other has", async () => {
   const { data, spare } = be();
-  await opened(join(data, "a.sqlite"));
+  const db = await opened(join(data, "a.sqlite"));
   assert.equal(statSync(spare).size, 1024 * 1024);
+  assert.equal(db.get("PRAGMA wal_autocheckpoint").wal_autocheckpoint, 64);
   const other = be();
   await opened(join(homes, "elsewhere.sqlite"));
   await opened(":memory:");
@@ -79,7 +80,6 @@ test("a write told the disk is full gives the room up and is made once", async (
   db.run("INSERT INTO t VALUES (1)", [], ["t"]);
   assert.equal(count(db), 1);
   assert.equal(existsSync(spare), false);
-  assert.equal(db.get("PRAGMA wal_autocheckpoint").wal_autocheckpoint, 64);
   // With no room left, the next one is told.
   fillFor(db, 1);
   assert.throws(() => db.run("INSERT INTO t VALUES (2)", [], ["t"]), isDiskFull);
