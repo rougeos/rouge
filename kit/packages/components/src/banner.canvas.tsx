@@ -41,7 +41,7 @@ const MESSAGES: Record<Change, Record<Words, string>> = {
     Long: "Your last change could not be saved. Your text is still here. Keep this window open until it is saved.",
   },
   "Changed elsewhere": {
-    Short: "Changed elsewhere. Yours is still here.",
+    Short: "Changed elsewhere. Your text is kept.",
     Long: "This note was changed somewhere else while you were editing it. Your text is still here. Save a copy to keep both.",
   },
 };
