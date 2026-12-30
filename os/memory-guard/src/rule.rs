@@ -56,6 +56,15 @@ const DEAF: Duration = Duration::from_secs(2);
 /// Meanwhile the looks are no further apart than this: what would have been
 /// heard is looked for.
 const DEAF_LOOK: Duration = Duration::from_millis(100);
+/// The least memory (MemTotal) with which apps are paused; under it the
+/// guard only watches. The limits above are fixed sizes, and a computer this
+/// small is short from the start and never calm again: with 2048 MiB it
+/// paused a person's apps at sign-in (1016 MiB of room, stall 0 %), and room
+/// never came back to `GO_ROOM`. Calm takes `GO_ROOM` beside what the system
+/// itself holds, about `PAUSE_ROOM` of it there. A computer sold with 4 GiB
+/// shows less than 4096 MiB (the trials' 4 GiB machine: 3885) and is well
+/// over. `pausing/system/rouge-memory-small.service` has the same figure.
+pub const PAUSE_MEMORY: u64 = GO_ROOM + PAUSE_ROOM;
 /// The next look after one that failed: soon where memory was short lately.
 const AFTER_FAILURE: Duration = Duration::from_secs(10);
 const AFTER_FAILURE_SHORT: Duration = Duration::from_secs(1);
@@ -124,6 +133,12 @@ pub fn room(r: &Reading, now: f64) -> u64 {
     };
     let usable = r.swap_free.saturating_sub((r.swap_total as f64 * SWAP_KEPT) as u64).min(r.anon);
     r.available + (usable as f64 * (1.0 - now.max(1.0 / ratio))) as u64
+}
+
+/// Whether apps may be paused on a computer with `total` bytes of memory;
+/// where that is not known, as on any other.
+pub fn may_pause(total: Option<u64>) -> bool {
+    total.is_none_or(|t| t >= PAUSE_MEMORY)
 }
 
 /// The share of the last `STALL_WINDOW` in which everything was stalled.
@@ -290,7 +305,7 @@ impl Judge {
 
 /// The rule over time: says once that memory is short and once that it is
 /// over.
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct Watch {
     short: bool,
     calm_since: Option<Duration>,

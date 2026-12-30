@@ -52,6 +52,11 @@ fn bad(what: &str) -> io::Error {
 }
 
 impl Sources {
+    /// MemTotal; None when it cannot be read.
+    pub fn total_memory(&self) -> Option<u64> {
+        meminfo(&read(&self.proc.join("meminfo")).ok()?, "MemTotal")
+    }
+
     pub fn reading(&self) -> io::Result<Reading> {
         let m = read(&self.proc.join("meminfo"))?;
         let get = |n: &str| meminfo(&m, n).ok_or_else(|| bad(n));
@@ -112,6 +117,7 @@ mod tests {
         assert_eq!((r.available, r.swap_total, r.swap_free, r.zram, r.full_us), (102400, 2048000, 1024000, Some((900, 400)), Some(1234)));
         assert_eq!(r.anon, 42 * 1024);
         // No sample, not a sample of zero.
+        assert_eq!(s.total_memory(), Some(4_096_000_000));
         fs::remove_file(s.proc.join("pressure/memory")).unwrap();
         assert_eq!(s.reading().unwrap().full_us, None);
         fs::write(s.proc.join("swaps"), "Filename\n/dev/zram0 partition 1 0 100\n/dev/sda2 partition 1 0 1\n").unwrap();
@@ -121,5 +127,7 @@ mod tests {
         fs::write(s.proc.join("swaps"), "Filename\n/dev/zram0 partition 1 0 100\n").unwrap();
         fs::remove_file(s.sys.join("block/zram0/mm_stat")).unwrap();
         assert!(s.reading().is_err(), "not a reading with no room");
+        fs::write(s.proc.join("meminfo"), "MemTotal: what\n").unwrap();
+        assert_eq!(s.total_memory(), None);
     }
 }
