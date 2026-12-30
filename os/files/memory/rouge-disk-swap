@@ -141,12 +141,14 @@ mkswap -q "/dev/mapper/$NAME" || no "mkswap failed on $dev"
 # a disk, and is told so before it is: every login session's scope (the desktop,
 # the sign-in screen, setup, a text login), the slices of the sign-in screen's
 # and the setup's users (849, 855: files/session/rouge-greeter.conf,
-# services/setup/sysusers.conf), their units, the machine area and the helper
+# services/setup/sysusers.conf), their units, the machine area, the text
+# sign-in's units (login runs there until its session is open) and the helper
 # that checks an administrator's password. Not where zram is the swap, which
 # takes from these some 200 MiB for the sign-in screen (measured) and writes
 # nothing to a disk.
 UNITS=(session-.scope user-849.slice user-855.slice rouge-greeter.service rouge-setup-first.service
-  rouge-setup-screen.service rouge-machine-area.service polkit-agent-helper@.service)
+  rouge-setup-screen.service rouge-machine-area.service polkit-agent-helper@.service getty@.service
+  serial-getty@.service)
 for u in "${UNITS[@]}"; do
   case $u in *.scope) kind=Scope ;; *.slice) kind=Slice ;; *) kind=Service ;; esac
   mkdir -p "/run/systemd/system/$u.d" &&
@@ -157,7 +159,7 @@ systemctl daemon-reload || no "what holds passwords could not be kept out of swa
 # And what runs already has it, by the kernel's own figure.
 running=$(systemctl list-units --plain --no-legend --state=active 'session-*.scope' user-849.slice user-855.slice \
   rouge-greeter.service rouge-setup-first.service rouge-setup-screen.service rouge-machine-area.service \
-  'polkit-agent-helper@*.service') || no "what runs could not be listed"
+  'polkit-agent-helper@*.service' 'getty@*.service' 'serial-getty@*.service') || no "what runs could not be listed"
 while read -r u _; do
   [ -n "$u" ] || continue
   g=$(systemctl show -P ControlGroup "$u")

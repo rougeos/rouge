@@ -245,7 +245,7 @@ def t_disk_swap():
             f"rouge-session start {USER}", timeout=600)
         units = ("rouge-accounts.service rouge-accounts-ending@x.service rouge-greeter.service "
                  "rouge-setup-first.service rouge-setup-screen.service rouge-machine-area.service "
-                 "polkit-agent-helper@x.service user-849.slice user-855.slice")
+                 "polkit-agent-helper@x.service getty@tty9.service serial-getty@ttyS9.service user-849.slice user-855.slice")
         u = run(f"for u in {units}; do echo \"$u $(systemctl show -P MemorySwapMax $u)\"; done")
         listed = re.findall(r"^(\S+@?\S*\.(?:service|slice)) (\S+)$", u, re.M)
         # The kernel's figure: a 0 somewhere on the way from the group up.
@@ -260,7 +260,7 @@ def t_disk_swap():
                 "for p in $(pgrep -u rouge-greeter); do echo greeter=$(shut $p); done; "
                 f"s=$(systemctl --user -M {USER}@.host show -P MemorySwapMax rouge-secrets.service); echo secrets=$s")
         step("no swap for what holds passwords",
-             len(listed) == 9 and all(x == "0" for _, x in listed) and "account=yes" in g and "session=yes" in g
+             len(listed) == 11 and all(x == "0" for _, x in listed) and "account=yes" in g and "session=yes" in g
              and "greeter=no" not in g and "secrets=0" in g and len(scopes) >= 2 and set(scopes) == {"0"}, u + sc + g)
 
         p = press()
