@@ -196,7 +196,8 @@ An app's files are in `~/apps/<id>/` (T756, [D513](../../decisions/D513-app-data
 - **A Flatpak's `/tmp` (T2546, [D474](../../decisions/D474-temporary-files-in-one-folder-for-ten-days.md); patch `os/patches/flatpak/0019`)** is `tmp/` too. It is 0700 and the person's, as the `/tmp` it had before was, and `nosuid,nodev` as the person's folder is; programs can be run from it.
   - Copies of the app that run at once, and what it starts through the portal, share it, as they shared the one before. A copy started with `--sandbox` has a `/tmp` of its own in memory. An app given the host's `/tmp` (`--filesystem=/tmp`, which the image's ceiling gives to none) has that one. `--filesystem=host` does not take in `/tmp`.
   - Flatpak mounts over `/tmp/.X11-unix` at each start. A link or a file left there is removed first.
-  - A program's lock files and sockets of an earlier run are there when it starts again, as they are in an ordinary `/tmp`.
+  - **What an ended app left that says it is running goes before its next first start (T2802; patch `0022`).** In its sandbox an app has the same process number each time, so an old lock would name a living process. When no copy runs, the top of `tmp/` loses its sockets, and the files named `*.lock`, `*-lock`, `*lockfile` or `*.pid` that are empty or begin with a line that is a number. Other files, a `Cargo.lock` among them, subfolders and links stay. A second copy, started while one runs, removes nothing.
+    - Not covered: a lock in a subfolder, one that is a folder or a link, one with other words in it, and one outside `tmp/`.
   - A socket's path has 108 bytes at most; inside the app it is the short `/tmp/…`.
   - A player's picture that an app names by a path in `/tmp` is read from this folder (`desktop/system/artwork`).
 - **When `tmp/` is emptied (D474).** Closing an app, a crash, or signing out and in again deletes nothing.

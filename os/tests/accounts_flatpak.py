@@ -388,6 +388,7 @@ def judge_folders(fo, h):
     remade = "reserved was without the no-copy-on-write mark"
     tmp_there, tmp_gone = ({f"{w}={n}" for n in ("fg-gone", ".fg-hidden", "fg-slash")} for w in ("has", "lacks"))
     ren = fo.get("renamed") or {}
+    locks = judge_tmp_locks(fo.get("locks") or {})
     new_run = (ren.get("new_run") or [1, ""])[1].splitlines()
     return {
         "mounts": all({f"mount={d}" for d in dirs} | {"var_tmp=same"} <= set(lines(k)) for k in ("write", "write_other")),
@@ -422,6 +423,30 @@ def judge_folders(fo, h):
                    and subvols(out("after_cycle_state")),
         "restart": (fo.get("restart_cycle") or {}).get("ok") is True and kept | tmp_gone <= set(lines("after_restart"))
                    and subvols(out("after_restart_state")),
+        **locks,
+    }
+
+
+def judge_tmp_locks(lo):
+    """F12's verdicts about the lock files left in /tmp (T2802), from what
+    flatpak-guest.py tmp_locks() saw."""
+    def lines(k):
+        v = lo.get(k)
+        return (v[1] if isinstance(v, (list, tuple)) and len(v) > 1 else (v or "")).splitlines()
+
+    def has(k, word, names):
+        return {f"{word}={n}" for n in names} <= set(lines(k))
+    own = [next((n for n in (line.partition("=")[2] for line in lines("again"))
+                 if re.fullmatch(r"fg-launcher\.\d+\.pid\.lock", n)), "fg-launcher")]
+    later = ["fg-export", "fg-download.part", "fg-Cargo.lock", "fg-flake.lock", "fg-sub/below.lock"]
+    run_files = ["fg-number.pid", "fg-empty.lock", ".X7-lock", "fg-sock"]
+    return {
+        "a killed app starts again": "started=2" in lines("killed") and "started=2" in lines("again")
+                                     and "already" not in lines("again") and has("again", "lacks", run_files),
+        "files for later stay": has("killed", "has", later) and has("again", "has", later) and has("after", "has", later),
+        "no link followed": has("again", "has", ["fg-link.lock", "fg-fifo.lock"]) and lo.get("target") == "2",
+        "a second copy finds the lock": "already" in lines("second") and has("second", "has", own + run_files),
+        "after a stop": "started=2" in lines("after") and has("after", "lacks", run_files),
     }
 
 
@@ -1427,7 +1452,9 @@ def part_fp():
            "tmp keeps young files at the daily cleaning (whose timer is active), and old ones while the app runs, "
            "when the app beside it loses its own; closed, it loses them once past the age (a second for 10 days) "
            "but not the folder Flatpak mounts over; keeps them through a sign-out and sign-in; and is empty, hidden files included, at the first sign-in after a restart (the "
-           "mark of another boot), while cache and data are kept",
+           "mark of another boot), while cache and data are kept. An app of one copy that was killed with its lock in /tmp starts again (T2802): "
+           "at a first start the lock and process number files and sockets at the top of tmp go, files for later stay, no link is followed, "
+           "and a second copy still finds the first one's lock",
            all(f12.values()), ", ".join(f"{k} {v}" for k, v in f12.items()) + "\n" + json.dumps(fo, indent=1)[:9000])
 
     # F39: several files opened at once, with different rights (T2782).

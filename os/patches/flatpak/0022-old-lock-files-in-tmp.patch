@@ -1,0 +1,197 @@
+Subject: Remove an ended app's lock files from its tmp folder
+
+Since 0019 an app's /tmp outlives the app. An app that was ended hard
+leaves its lock or process number file there, and in its sandbox it has
+the same process number at each start: it takes the number for a living
+process, often itself, and ends at once, for good (seen with a launcher
+that writes /tmp/<name>.<uid>.pid.lock).
+
+Before the first copy of an app starts, the top of its tmp folder loses
+what can only say that a program is running: sockets, and files named
+*.lock, *-lock, *lockfile or *.pid that are empty or begin with a line
+that is a number. Every other file, subfolders and links stay.
+
+"First" is asked of the per-app .ref lock that every running copy holds,
+with F_GETLK: taking it would end the start of a sandbox that is just
+locking it. A second file, .first, keeps two starts from asking across
+each other. Numbers that do not repeat would need a change to bubblewrap,
+and would not cover sockets and locks that only have to exist. Without
+FLATPAK_APP_DATA_DIR nothing changes. Against Flatpak 1.18.6, after 0019.
+
+diff --git a/common/flatpak-run.c b/common/flatpak-run.c
+index 05df291..a2415a2 100644
+--- a/common/flatpak-run.c
++++ b/common/flatpak-run.c
+@@ -456,6 +456,152 @@ add_app_dir_tmp_args (FlatpakBwrap *bwrap,
+  * @per_app_dir_lock_fd: If >= 0, make use of per-app directories in
+  *  the host's XDG_RUNTIME_DIR to share /tmp between instances.
+  */
++/*
++ * A program's lock file, its process number file and its socket say "I am
++ * running". The app's tmp folder outlives the app (it is its /tmp too), so
++ * what an app that was ended hard left there is still there at its next
++ * start. In its sandbox it has the same process number each time: the number
++ * in an old lock is that of a living process, often its own, and the app
++ * takes itself for running already and ends. A /tmp in memory was emptied
++ * when the last copy had ended, so these go before the first copy starts.
++ * Everything else in the folder is kept.
++ */
++
++/* Whether @name is what a lock or a process number file is called. */
++static gboolean
++is_run_file_name (const char *name)
++{
++  return g_str_has_suffix (name, ".lock") ||
++         g_str_has_suffix (name, "-lock") ||
++         g_str_has_suffix (name, "lockfile") ||
++         g_str_has_suffix (name, ".pid");
++}
++
++/* Whether the file holds what such a file holds: nothing, or first a line
++ * with a number. A Cargo.lock or a flake.lock that an app keeps does not. */
++static gboolean
++is_run_file_content (int         dir_fd,
++                     const char *name)
++{
++  glnx_autofd int fd = -1;
++  struct stat st;
++  char buf[64];
++  ssize_t len;
++  ssize_t i = 0;
++
++  /* O_NONBLOCK: never wait, whatever the name has become */
++  fd = openat (dir_fd, name, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_NOCTTY | O_CLOEXEC);
++  if (fd < 0 || fstat (fd, &st) != 0 || !S_ISREG (st.st_mode) || st.st_size > 4096)
++    return FALSE;
++
++  len = TEMP_FAILURE_RETRY (read (fd, buf, sizeof buf));
++  if (len <= 0)
++    return len == 0;
++
++  while (i < len && buf[i] == ' ')
++    i++;
++  if (i == len || !g_ascii_isdigit (buf[i]))
++    return FALSE;
++  while (i < len && g_ascii_isdigit (buf[i]))
++    i++;
++  while (i < len && (buf[i] == ' ' || buf[i] == '\r'))
++    i++;
++
++  return i == len ? st.st_size == len : buf[i] == '\n';
++}
++
++/* Removes them from the top of the tmp folder. Nothing below it is looked at
++ * and no link is followed. What cannot be removed stays: it is never a
++ * reason not to start the app. */
++static void
++remove_run_files (GFile *app_id_dir)
++{
++  g_auto(GLnxDirFdIterator) iter = { 0 };
++  glnx_autofd int app_id_dir_fd = -1;
++  glnx_autofd int tmp_fd = -1;
++  g_autoptr(GError) local_error = NULL;
++
++  app_id_dir_fd = glnx_chaseat (AT_FDCWD,
++                                flatpak_file_get_path_cached (app_id_dir),
++                                GLNX_CHASE_MUST_BE_DIRECTORY,
++                                &local_error);
++  if (app_id_dir_fd >= 0)
++    tmp_fd = glnx_chaseat (app_id_dir_fd, "tmp",
++                           GLNX_CHASE_RESOLVE_BENEATH |
++                           GLNX_CHASE_RESOLVE_NO_SYMLINKS |
++                           GLNX_CHASE_MUST_BE_DIRECTORY,
++                           &local_error);
++
++  if (tmp_fd < 0 ||
++      !glnx_dirfd_iterator_init_at (tmp_fd, ".", FALSE, &iter, &local_error))
++    {
++      g_info ("Not looking for old lock files: %s", local_error->message);
++      return;
++    }
++
++  while (TRUE)
++    {
++      struct dirent *dent;
++
++      if (!glnx_dirfd_iterator_next_dent_ensure_dtype (&iter, &dent, NULL, &local_error))
++        {
++          g_info ("Not looking for old lock files: %s", local_error->message);
++          return;
++        }
++
++      if (dent == NULL)
++        return;
++
++      if (dent->d_type == DT_SOCK ||
++          (dent->d_type == DT_REG && is_run_file_name (dent->d_name) &&
++           is_run_file_content (iter.fd, dent->d_name)))
++        {
++          if (unlinkat (iter.fd, dent->d_name, 0) != 0)
++            g_info ("Unable to remove tmp/%s: %s", dent->d_name, g_strerror (errno));
++        }
++    }
++}
++
++/*
++ * If no copy of the app is running, removes what the last one left behind.
++ * Returns a lock that the caller closes once it holds its own lock on the
++ * per-app directory, so that a second start cannot look in between and take
++ * this one for absent; or -1.
++ *
++ * A running copy holds a read lock on .ref, from inside its sandbox. That is
++ * only asked about, never taken: the sandbox of a copy that is starting fails
++ * if it finds .ref locked for writing.
++ */
++static int
++flatpak_run_remove_old_run_files (const char *app_id,
++                                  GFile      *app_id_dir)
++{
++  g_autofree char *per_app_parent = flatpak_instance_get_apps_directory ();
++  g_autofree char *per_app_dir = g_build_filename (per_app_parent, app_id, NULL);
++  g_autofree char *ref_path = g_build_filename (per_app_dir, ".ref", NULL);
++  g_autofree char *first_path = g_build_filename (per_app_dir, ".first", NULL);
++  glnx_autofd int first_fd = -1;
++  glnx_autofd int ref_fd = -1;
++  struct flock first = { .l_type = F_WRLCK, .l_whence = SEEK_SET };
++  struct flock running = { .l_type = F_WRLCK, .l_whence = SEEK_SET };
++
++  if (g_mkdir_with_parents (per_app_dir, 0700) != 0)
++    return -1;
++
++  first_fd = open (first_path, O_RDWR | O_CREAT | O_CLOEXEC, 0600);
++  if (first_fd < 0 || TEMP_FAILURE_RETRY (fcntl (first_fd, F_SETLKW, &first)) != 0)
++    return -1;
++
++  /* Closed again before the caller locks .ref: closing any descriptor of a
++   * file drops the process's locks on it. */
++  ref_fd = open (ref_path, O_RDWR | O_CREAT | O_CLOEXEC, 0600);
++  if (ref_fd >= 0 && fcntl (ref_fd, F_GETLK, &running) == 0 &&
++      running.l_type == F_UNLCK)
++    remove_run_files (app_id_dir);
++
++  return g_steal_fd (&first_fd);
++}
++
+ static gchar *systemd_unit_name_escape (const gchar *in);
+ 
+ gboolean
+@@ -4352,12 +4498,19 @@ flatpak_run_app (FlatpakDecomposed   *app_ref,
+ 
+   if (!sandboxed)
+     {
++      glnx_autofd int first_start_fd = -1;
++
++      if (app_id_dir != NULL && flatpak_get_data_dir_mounts () != NULL)
++        first_start_fd = flatpak_run_remove_old_run_files (app_id, app_id_dir);
++
+       if (!flatpak_instance_ensure_per_app_dir (app_id,
+                                                 &per_app_dir_lock_fd,
+                                                 &per_app_dir_lock_path,
+                                                 error))
+         return FALSE;
+ 
++      glnx_close_fd (&first_start_fd);
++
+       if (!flatpak_instance_ensure_per_app_xdg_runtime_dir (app_id,
+                                                             per_app_dir_lock_fd,
+                                                             &shared_xdg_runtime_dir,

@@ -2854,7 +2854,79 @@ def folders(user, pw):
     manager(user)
     res["after_restart"] = inside("read")
     res["after_restart_state"] = state()
+    res["locks"] = tmp_locks(user)
     as_user(user, f"flatpak uninstall --user -y --noninteractive {none}; rm -rf {home}/apps/{none}")
+    return res
+
+
+# --- F12: lock files left in an app's /tmp (T2802) ------------------------------
+
+# A launcher of one copy, as Minecraft's: it writes its process number in /tmp
+# and ends at once, without a word of fault, while that number is alive.
+LOCKS_SH = r"""
+set -u
+lock=/tmp/fg-launcher.$UID.pid.lock
+if [ "$1" = keep ]; then
+  echo export > /tmp/fg-export; echo part > "$TMPDIR/fg-download.part"
+  echo '# for later' > /tmp/fg-Cargo.lock; echo '{}' > "$TMPDIR/fg-flake.lock"
+  exit 0
+fi
+if [ -e "$lock" ] && kill -0 "$(<"$lock")" 2>/dev/null; then echo already; else printf %s $$ > "$lock"; echo started=$$; fi
+for f in fg-export fg-download.part fg-Cargo.lock fg-flake.lock fg-sub/below.lock "${lock##*/}" \
+         fg-number.pid fg-empty.lock .X7-lock fg-fifo.lock fg-link.lock fg-sock; do
+  if [ -e "/tmp/$f" ] || [ -L "/tmp/$f" ]; then echo "has=$f"; else echo "lacks=$f"; fi
+done
+case "$1" in
+  killed) kill -KILL $$ ;;
+  stays) read -t 600 <> <(:) ;;
+esac
+"""
+
+
+def tmp_locks(user):
+    """An app that was ended hard starts again: what only says that it runs
+    is gone from its tmp folder at its first start, and no other file; a
+    second copy, started while one runs, finds the first one's lock."""
+    home = f"/home/{user}"
+    top = f"{home}/apps/{APP}"
+    lock = f"{top}/tmp/fg-launcher.{uid_of(user)}.pid.lock"
+    res = {}
+    with open(f"{WORK}/locks.sh", "w") as f:
+        f.write(LOCKS_SH)
+    os.chmod(f"{WORK}/locks.sh", 0o644)
+    command = f"flatpak run --command=bash {APP} -c \"$(cat {WORK}/locks.sh)\" x"
+
+    def run(what):
+        return as_user(user, f"{command} {what}", timeout=120)
+
+    # What a program leaves that was ended hard, beside its lock: put there as
+    # the person, since the test's runtime makes no socket and no FIFO.
+    def leave():
+        return as_user(user, f"cd {top}/tmp && echo 123 > fg-number.pid && : > fg-empty.lock && "
+                             "printf '         7\\n' > .X7-lock && rm -f fg-fifo.lock && mkfifo fg-fifo.lock && "
+                             f"echo 2 > {home}/user/fg-target && ln -sfn {home}/user/fg-target fg-link.lock && "
+                             "rm -f fg-sock && python3 -I -c 'import socket; socket.socket(socket.AF_UNIX).bind(\"fg-sock\")'")
+
+    as_user(user, f"rm -rf {top}/tmp/fg-* {top}/tmp/.X7-lock")
+    res["keep"] = run("keep")
+    as_user(user, f"mkdir -p {top}/tmp/fg-sub && echo 2 > {top}/tmp/fg-sub/below.lock")
+    res["killed"] = run("killed")
+    res["left"] = leave()
+    res["again"] = run("again")
+    res["target"] = sh(f"cat {home}/user/fg-target")[1]
+
+    # While a copy runs, a second one takes nothing away.
+    scopes = f"systemctl --user list-units --type=scope --state=running --no-legend --plain 'app-flatpak-{APP}-*.scope'"
+    as_user(user, f"rm -f {lock}")
+    # --expand-environment=no: systemd-run would make the script's $$ a $.
+    res["running"] = as_user(user, f"systemd-run --user --quiet --collect --expand-environment=no --unit=fg-locks {command} stays; "
+                                   f"for i in $(seq 100); do [ -s {lock} ] && break; sleep 0.2; done; cat {lock}", timeout=120)
+    res["left_running"] = leave()
+    res["second"] = run("second")
+    res["stopped"] = as_user(user, f"systemctl --user stop 'app-flatpak-{APP}-*.scope' fg-locks.service 2>&1; "
+                                   f"for i in $(seq 100); do [ -z \"$({scopes})\" ] && break; sleep 0.2; done; {scopes}; ls {lock}")
+    res["after"] = run("after")
+    as_user(user, f"rm -rf {top}/tmp/fg-* {top}/tmp/.X7-lock {home}/user/fg-target")
     return res
 
 
