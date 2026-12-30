@@ -1,0 +1,32 @@
+{
+  "name": "@rouge-apps/cosmos",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "license": "GPL-3.0-only",
+  "description": "Open a web page in Cosmos and navigate its history",
+  "kit": {
+    "id": "com.rougeos.Cosmos",
+    "name": "Cosmos",
+    "hasWindow": true,
+    "size": [1080, 700],
+    "titleBar": "hidden",
+    "minSize": [480, 280]
+  },
+  "scripts": {
+    "dev": "kit-react dev",
+    "build": "kit-react build",
+    "start": "kit-react start --bundle dist/app.mjs"
+  },
+  "dependencies": {
+    "@rouge-kit/components": "*",
+    "@rouge-kit/icons": "*",
+    "@rouge-kit/intl": "*",
+    "@rouge-kit/react": "*",
+    "@rouge-kit/style": "*",
+    "@rouge-kit/web": "*"
+  },
+  "devDependencies": {
+    "@rouge-kit/cli": "*"
+  }
+}

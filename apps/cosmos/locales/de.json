@@ -1,0 +1,77 @@
+{
+  "language": "de",
+  "messages": {
+    "fZDV3v9N": {
+      "source": "Cosmos",
+      "where": [
+        "src/browser.tsx:54"
+      ],
+      "state": "draft",
+      "translation": "Cosmos"
+    },
+    "UxKoFfFM": {
+      "source": "Navigation",
+      "where": [
+        "src/browser.tsx:78"
+      ],
+      "state": "draft",
+      "translation": "Navigation"
+    },
+    "iH8pglOJ": {
+      "source": "Back",
+      "where": [
+        "src/browser.tsx:79"
+      ],
+      "state": "draft",
+      "translation": "Zurück"
+    },
+    "rxWGWXIN": {
+      "source": "Forward",
+      "where": [
+        "src/browser.tsx:80"
+      ],
+      "state": "draft",
+      "translation": "Vorwärts"
+    },
+    "ygCKqBxk": {
+      "source": "Stop",
+      "where": [
+        "src/browser.tsx:83"
+      ],
+      "state": "draft",
+      "translation": "Stopp"
+    },
+    "HpK_8ddU": {
+      "source": "Reload",
+      "where": [
+        "src/browser.tsx:83"
+      ],
+      "state": "draft",
+      "translation": "Neu laden"
+    },
+    "Du6bPwWp": {
+      "source": "Address",
+      "where": [
+        "src/browser.tsx:90"
+      ],
+      "state": "draft",
+      "translation": "Adresse"
+    },
+    "gaGxUHpN": {
+      "source": "Enter a web address",
+      "where": [
+        "src/browser.tsx:92"
+      ],
+      "state": "draft",
+      "translation": "Webadresse eingeben"
+    },
+    "Aj2bxBA5": {
+      "source": "Enter an HTTP or HTTPS address without a username or password.",
+      "where": [
+        "src/browser.tsx:94"
+      ],
+      "state": "draft",
+      "translation": "Gib eine HTTP- oder HTTPS-Adresse ohne Benutzernamen und Passwort ein."
+    }
+  }
+}
