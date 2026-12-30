@@ -46,6 +46,10 @@ def main(work, *flags):
             os.remove(archive)
     for entry in pins["inside"]:
         check(entry, src)
+    for entry in pins.get("stamp", []):
+        with open(os.path.join(src, entry["file"]), "w") as f:
+            f.write(entry["text"] + "\n")
+        print(f"written: {entry['file']}")
     print(f"free after unpacking: {shutil.disk_usage(work).free / 1e9:.0f} GB")
 
 

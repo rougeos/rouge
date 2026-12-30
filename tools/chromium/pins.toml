@@ -68,6 +68,12 @@ what = "node v24.12.0 (DEPS)"
 file = "third_party/node/linux/node-linux-x64.tar.gz"
 sha256 = "bdea62a6857735d62165ec97242d79a693564c72d551890c4d009d2355abf14c"
 
+# What a checkout's hooks write and the archive leaves empty. gn gen refuses the
+# tree without it (seen on 2026-12-29). Written after the checks above.
+[[stamp]]
+file = "third_party/llvm-build/Release+Asserts/cr_build_revision"
+text = "llvmorg-24-init-17044-gc3223914-1"
+
 # Also in the archive, pinned by its hash alone:
 #   ninja 1.12.1.chromium.4 (CIPD sha256 3f1f1cc0f69a1bcfdf67fb6c2bc7419b1dd812bb8d0e79afa9bfa8a3553b5082)
 #   siso (not used), gperf, esbuild, tsc, the x86_64 sysroot (sha256

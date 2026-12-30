@@ -1,0 +1,76 @@
+# Building Chromium, and measuring it
+
+Stock Chromium Stable for Linux, x86_64 and arm64, from the release's own source archive (T2736). It is step 4 of [the web engine's plan](../../kit/docs/proposals/web-view-engine.md). Nothing of ours is in the engine yet. Never build it on a Mac.
+
+The scripts are here and not under `kit/`: every push that touches `kit/` starts the whole framework's checks, and these need none of them.
+
+## The stages
+
+One script each. All take a work folder, which holds everything (at least 200 GB free for a whole build). Any x86_64 Linux machine with Docker, Python 3.11 and xz can run them.
+
+```sh
+W=/somewhere/chromium
+tools/chromium/box $W make                        # the build machine (network)
+python3 -I tools/chromium/fetch.py $W             # 1. download and check
+python3 -I tools/chromium/unpack.py $W            # 2. unpack and check again
+tools/chromium/box $W /scripts/configure.sh x64   # 3. gn gen, every source present
+tools/chromium/box $W /scripts/build.sh x64       # 4. build
+tools/chromium/box $W python3 -I /scripts/package.py x64   # 5. $W/result/x64
+python3 -I tools/chromium/compare.py ONE/files TWO/files   # 6. bit for bit
+python3 -I tools/chromium/change.py $W source     # 7. then 4 again (or: header)
+```
+
+`arm64` in place of `x64` cross-compiles, from the same machine. `TARGETS` and `GN_LABEL` build and package something smaller than the browser (`TARGETS=d8 GN_LABEL=//v8:d8`). `python3 -I -B tools/chromium/test.py` tests the guards, the comparison and the table on made-up input.
+
+## The inputs
+
+[pins.toml](pins.toml) names all of them.
+
+- **Downloaded:** two files. The release's full source archive (4.8 GB, 25 GB unpacked) and the arm64 sysroot (18 MB).
+- **Inside the archive:** clang, Rust, Node, gn, ninja, gperf, the x86_64 sysroot, the PGO profile and V8's profiles. No depot_tools, no `gclient`, no hook. The "lite" archive (1 GB) lacks the compilers and the sysroot, so it is not used.
+- **The machine:** a Debian image by its digest, with Debian's packages as they stood at one moment (snapshot.debian.org).
+
+**What a build would fetch by itself:** with a plain checkout, the hooks of `DEPS` fetch the compilers, sysroots and profiles. None runs here. The compiling runs with `docker run --network none` ([box](box)), so anything still wanting the network fails the build. Only `box make` and `fetch.py` use the network.
+
+## The settings
+
+[args/x64.gn](args/x64.gn) and [args/arm64.gn](args/arm64.gn), each line with its reason. They are those of an official release, with Chromium's name, without debug data, and with no H.264 or AAC (the owner's open question).
+
+## The workflow
+
+`.github/workflows/chromium.yml`, started by hand. GitHub offers that only once the file is on `main`; the run itself must be on a work branch.
+
+| Stage | Runner | What |
+| --- | --- | --- |
+| `check` | free | fetch, unpack, `gn gen` for both targets, every source present |
+| `build` | paid | one target from nothing, packaged and kept 3 days |
+| `build-and-rebuild` | paid | the same, then the two one-line changes, each rebuilt |
+| `compare` | free | the kept results of two runs, bit for bit |
+
+```sh
+R=kit/t2736-chromium-build
+gh workflow run chromium.yml --ref $R -f stage=check
+gh workflow run chromium.yml --ref $R -f stage=build-and-rebuild -f target=x64 -f runner=LABEL
+gh workflow run chromium.yml --ref $R -f stage=build -f target=x64 -f runner=LABEL
+gh workflow run chromium.yml --ref $R -f stage=compare -f target=x64 -f first=RUN1 -f second=RUN2
+```
+
+**Before the first paid run:** write the label into [runners.toml](runners.toml) (it is empty, so every paid run is refused):
+
+```toml
+[runners."LABEL"]
+processors = 32
+dollars_per_minute = 0.082
+```
+
+The runner must be Linux x86_64 with GitHub's Ubuntu image (it has Docker).
+
+**Guards** ([guard.py](guard.py), on a free runner before the paid one is asked for): this repository only, started by hand, on a branch, never `main`, a label that is in the list, and a job whose time limit costs $30 at most. Whoever may push a branch may change the list on it: the guards stop mistakes, not a person with that right. One paid build runs at a time unless `alongside` is set. GitHub keeps only one run waiting in such a group, and a third cancels it.
+
+**A job that is killed** leaves its table, if it got as far as that step, and ninja's times. It leaves no objects and no compiler cache: the object folder is tens of GB, the repository's cache holds 10 GB, and as an artifact it would cost $0.25 per GB and month for something no later version can much use. So a build that stops at its limit is paid for and lost. The package (about 0.2 GB compressed) is kept 3 days, a few cents at most.
+
+## Price
+
+Read 2026-12-29 from GitHub's [price list](https://docs.github.com/en/billing/reference/actions-runner-pricing) and [billing page](https://docs.github.com/en/billing/concepts/product-billing/github-actions): Linux x64, 32 processors, **$0.082 a minute**; each job's minutes are rounded up; larger runners are billed for public repositories too. That runner has [128 GB and 1200 GB of disk](https://docs.github.com/en/actions/reference/runners/larger-runners). The arm64 target is built on the same x86_64 runner, at the same price. The 64-processor one in the plan's table is $0.162.
+
+## Figures

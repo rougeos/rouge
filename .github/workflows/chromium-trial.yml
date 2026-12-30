@@ -1,6 +1,6 @@
 # TEMPORARY (T2736): tries tools/chromium on free runners from this branch,
 # before chromium.yml is on main. Removed before the branch lands.
-name: chromium-trial  # second go
+name: chromium-trial  # third go
 
 on:
   push:
