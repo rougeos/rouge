@@ -48,7 +48,8 @@ def step(hc, renderer, target, work):
 
     def begin():
         n[0] += 1
-        env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_PLACES_MS": "100", "STATE_DIRECTORY": kept,
+        env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_PLACES_MS": "100",
+               "ROUGE_COMPOSITOR_TEST_RESTORE_SPEED": "20", "STATE_DIRECTORY": kept,
                "NOTIFY_SOCKET": note.getsockname(), "PATH": rt + ":" + os.environ.get("PATH", ""), "DBUS_SYSTEM_BUS_ADDRESS": f"unix:path={rt}/no-bus"}
         now["comp"], now["ctl"], now["env"], now["log"] = hc.start(renderer, target, rt, f"wayland-places-{n[0]}", env, ("--shell-folders", folder))
         now["desk"] = hc.ShellProbe(listener)
@@ -85,6 +86,11 @@ def step(hc, renderer, target, work):
         told = lambda: who in lines()[-1]["restore"]["start"]
         assert hc.wait_for(told, 5), f"{who} is not to be started: {lines()[-1]['restore']}"
         now["desk"]("feed-write " + (json.dumps({"restore": "started", "id": who}) + "\n").encode().hex())
+
+    def settled():
+        """The restore is over: an end that nobody told, in the middle of one, would only offer it all."""
+        over = lambda: not ask("test_places")["restore"]["guard"]["is_restoring"]
+        assert hc.wait_for(over, 10), ask("test_places")["restore"]
 
     def windows():
         return [w for w in ask("windows")["windows"] if w["mapped"]]
@@ -164,6 +170,7 @@ def step(hc, renderer, target, work):
             got = {k: at(k) for k in was}
             say(got == was, f"after an end that was {'told' if is_told else 'not told'} all stand where they did: {got}, was {was}")
             seen("s", "f1", "f2")
+            settled()
 
         # The step is still not the person's place.
         for key in ("f1", "f2"):
@@ -183,6 +190,7 @@ def step(hc, renderer, target, work):
             s, _ = settings(sid)
             say(at("s") == to, f"moved {wait} s before an end that was {'told' if is_told else 'not told'}, it comes back there: {at('s')}, {to}")
             seen("s")
+            settled()
     finally:
         if now:
             end()
