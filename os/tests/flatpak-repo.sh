@@ -353,6 +353,14 @@ if [ "$with_wayland" = wayland ]; then
     flatpak build-export --gpg-sign="$fpr" --gpg-homedir="$GNUPGHOME" "$dir/repo" "$lnk" stable >/dev/null
     rm -rf "$lnk"
   done
+  # An app that asks for the voice (integrity G47, T2650): its folder in the runtime folder, the whole
+  # host and the session bus.
+  v="$dir/voice"
+  mkdir -p "$v/files" "$v/export"
+  printf '[Application]\nname=org.rouge.Test.Voice\nruntime=org.rouge.Test.Platform/%s/1\nsdk=org.rouge.Test.Platform/%s/1\ncommand=bash\n\n[Context]\nfilesystems=xdg-run/speech-dispatcher;host;\nsockets=session-bus;\n' \
+    "$arch" "$arch" > "$v/metadata"
+  flatpak build-export --gpg-sign="$fpr" --gpg-homedir="$GNUPGHOME" "$dir/repo" "$v" stable >/dev/null
+  rm -rf "$v"
   # An app whose id the menu registrar's name begins with, which asks to own that name (integrity G36).
   named com.canonical.AppMenu "com.canonical.AppMenu.Registrar=own\n"
   # Two apps with the sound permission and nothing else (integrity G24, G39).

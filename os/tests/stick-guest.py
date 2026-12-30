@@ -93,7 +93,9 @@ def units(key="only what may run"):
     # The screen's own sockets, in its user's folder (T2512): Wayland's, and the
     # one where a sign-out is said to the compositor (specs/34-session.md).
     uid = sh("id", "-u", "rouge-setup").stdout.strip()
-    ours = ("/run/systemd/", "/run/udev/", "/run/dbus/", "/run/rouge-installer/", f"/run/user/{uid}/wayland-",
+    ours = ("/run/systemd/", "/run/udev/", "/run/dbus/", "/run/rouge-installer/",
+            "/run/rouge-voice/speech-dispatcher/speechd.sock",  # systemd's: a line asked for starts the voice (T2650)
+            f"/run/user/{uid}/wayland-",
             f"/run/user/{uid}/rouge-compositor/session")
 
     def fine(kind, at):

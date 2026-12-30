@@ -543,6 +543,7 @@ def self_test():
         ("a socket of xdg-run refused, spelt otherwise", "test", good + b"filesystem \\xdg-run/./bus\n", 1),
         ("the X servers' sockets refused", "test", good + b"filesystem xdg-run/rouge-x11\n", 1),
         ("one X server's socket refused", "product", good + b"filesystem xdg-run/rouge-x11/a-1/X0:ro\n", 1),
+        ("the voice's folder refused", "test", good + b"filesystem xdg-run/speech-dispatcher\n", 1),
         ("a folder on the short list", "product", good + b"filesystem xdg-run/rouge-apps\n", 0),
         ("a folder on the short list, spelt otherwise", "product", good + b"filesystem xdg-run//./rouge-apps/\n", 0),
         ("a socket in a folder on the short list", "product", good + b"filesystem xdg-run/rouge-apps/apps:ro\n", 0),

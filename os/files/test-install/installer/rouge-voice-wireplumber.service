@@ -1,0 +1,46 @@
+# Part of the voice on the stick (task T2650): rouge-voice.socket. Up only while the voice is.
+[Unit]
+Description=Voice on the stick: session manager
+ConditionKernelCommandLine=rouge.installer=1
+Requires=rouge-voice-pipewire.service
+After=rouge-voice-pipewire.service
+StopWhenUnneeded=yes
+
+[Service]
+User=rouge-setup
+Slice=rouge-voice.slice
+TimeoutStopSec=2
+# HOME is empty and root's. XDG_RUNTIME_DIR says where the sockets are; nothing is written there.
+Environment=HOME=/usr/share/rouge/voice/empty XDG_RUNTIME_DIR=/run/rouge-voice
+Environment=PIPEWIRE_CONFIG_DIR=/usr/share/pipewire
+# Outputs only, as for the two screen users on an installed computer (50-rouge-voice.conf).
+EnvironmentFile=/usr/share/rouge/voice/screen-users/rouge-setup
+Environment=WIREPLUMBER_DATA_DIR=/usr/share/rouge/wireplumber:/usr/share/wireplumber
+ExecStart=/usr/bin/wireplumber
+DevicePolicy=closed
+DeviceAllow=char-alsa rw
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ReadOnlyPaths=/run
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+# Not PrivateNetwork: cards that come and go are told by udev over netlink.
+BindReadOnlyPaths=/sys
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+IPAddressDeny=any
+SystemCallArchitectures=native
+SystemCallFilter=@system-service mincore
+SystemCallFilter=~@aio
+SystemCallErrorNumber=EPERM
+LimitCORE=0
+# Short of memory, sound is ended before the installation is.
+OOMScoreAdjust=500
+MemorySwapMax=0

@@ -1,0 +1,9 @@
+# What the voice on the stick may take of a small computer's memory, all four of its programs together
+# (task T2650). Measured while speaking: 38 to 45 MiB.
+[Unit]
+Description=Voice on the stick
+
+[Slice]
+MemoryMax=192M
+MemorySwapMax=0
+TasksMax=128
