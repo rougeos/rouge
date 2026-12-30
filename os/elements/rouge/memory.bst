@@ -45,9 +45,10 @@ config:
   # What holds passwords and keys never goes to swap (task T086).
   - |
     set -eu
-    for u in user-849.slice user-855.slice polkit-agent-helper@.service; do
+    for u in user-849.slice user-855.slice; do
       install -Dm644 no-swap.conf "%{install-root}%{unitdir}/$u.d/50-rouge-no-swap.conf"
     done
+    install -Dm644 no-swap-service.conf "%{install-root}%{unitdir}/polkit-agent-helper@.service.d/50-rouge-no-swap.conf"
   - install -Dm644 -t "%{install-root}%{unitdir}" rouge-zram-setup.service dev-zram0.swap
   - install -Dm644 50-rouge-memory.conf "%{install-root}%{indep-libdir}/sysctl.d/50-rouge-memory.conf"
   - install -Dm644 session.slice.conf "%{install-root}%{userunitdir}/session.slice.d/50-rouge.conf"

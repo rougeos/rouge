@@ -1,8 +1,10 @@
 """integrity_disk_swap.py: M2, swap on the disk (task T086). Part of
 integrity.py."""
+import base64
 import hashlib
 import os
 import re
+import shutil
 
 from integrity_lib import *  # noqa: E402,F401,F403
 import vmtest  # noqa: E402
@@ -23,7 +25,7 @@ held = bytearray(mark * (128 * 1024 * 1024 // len(mark)))
 out = lambda: int(dict(l.split() for l in open("/proc/vmstat"))["pswpout"])
 before = out()
 try:
-    open(group + "/memory.reclaim", "w").write("160M")
+    os.write(os.open(group + "/memory.reclaim", os.O_WRONLY), b"160M")
 except OSError:
     pass  # less than asked: the figure says how much
 os.sync()
@@ -77,23 +79,30 @@ def t_disk_swap():
         ev.append(f"-- {name} ({'ok' if good else 'NOT OK'})\n{text.strip()[-1800:]}")
 
     extra = ["-drive", f"file={other},if=none,id=m2o,format=raw", "-device", "virtio-blk-pci,drive=m2o,serial=m2other"]
-    with vm(d, "M2", memory=4096, extra_args=extra) as v:
+    # The TEST image's way to the switch (test/memory-tests.bst).
+    on = ["-smbios", "type=11,value=io.systemd.credential.binary:rouge.test.disk-swap=" + base64.b64encode(b"1").decode()]
+    code = vmtest.firmware_x86(True)[0]
+    variables = os.path.join(A.work, "vars-M2.fd")
+    shutil.copyfile(A.enrolled_vars, variables)
+    v, starts = None, 0
+
+    def start(switched):
+        """The machine started anew, with its disks and its security chip."""
+        nonlocal v, starts
+        if v:
+            v.poweroff()
+            v.stop()
+        starts += 1
+        v = vmtest.VM(d, os.path.join(A.out, f"serial-M2-{starts}.log"), vars_file=variables, code=code, secure_boot=True,
+                      tpm_dir=os.path.join(A.work, "tpm-M2"), memory=4096, extra_args=extra + (on if switched else []))
+        v.start()
+        v.login(600)
+        tools()
+
+    try:
 
         def run(cmd, timeout=180):
             return v.run(cmd, timeout=timeout)[1].replace("\r", "")
-
-        def restart():
-            mark = v.mark()
-            v.send("systemctl reboot\n")
-            if v.wait([vmtest.LOGIN], 600, since=mark)[0] is None:
-                raise RuntimeError("no login after the restart:\n" + tail(v))
-            v.login(300)
-            tools()
-
-        def switch(on):
-            # The TEST image's own way (test/memory-tests.bst): /etc is new at
-            # every start.
-            run(("touch" if on else "rm -f") + " /var/lib/rouge/machine/rouge-test-disk-swap; sync")
 
         def tools():
             run("mkdir -p /run/m2")
@@ -127,8 +136,7 @@ def t_disk_swap():
             found = re.findall(rf"{name}=(\d+)", text)
             return int(found[-1]) if found else -1
 
-        v.login(300)
-        tools()
+        start(False)
         out = run("r=$(readlink -f $(findmnt -nvo SOURCE /sysroot)); disk=/dev/$(lsblk -ndo PKNAME $r); "
                   f"sfdisk --relocate gpt-bak-std $disk >/dev/null 2>&1; echo ',,{TYPE}' | sfdisk -q --append --no-reread --force $disk; "
                   "partx -u $disk; udevadm settle; echo DISK=$disk; "
@@ -144,12 +152,11 @@ def t_disk_swap():
         # Off: as every image today.
         run(f"head -c 32M /dev/urandom > {part}; sync")
         before = run(f"sha256sum {part}")
-        restart()
+        start(False)
         s, after = state(), run(f"sha256sum {part}")
         step("switch off: zram, the partition as it was", zram_only(s) and before.split()[0] in after, s + after)
 
-        switch(True)
-        restart()
+        start(True)
         s = state()
         t = run("dmsetup table rouge-swap; echo UNDER=$(ls /sys/block/$(basename $(readlink -f /dev/mapper/rouge-swap))/slaves); "
                 "cryptsetup status rouge-swap")
@@ -192,8 +199,7 @@ def t_disk_swap():
              figure(p, "pswpout") > 16000 and figure(f, "found") == 0, p + f)
 
         # After a restart, with nothing writing there anew.
-        switch(False)
-        restart()
+        start(False)
         s, f = state(), search()
         step("after a restart nothing of it can be read", figure(f, "found") == 0 and zram_only(s), s + f)
         # The control: the same, into a plain swap there.
@@ -203,19 +209,21 @@ def t_disk_swap():
         step("control: a plain swap there shows the pattern", figure(p, "pswpout") > 16000 and figure(f, "found") > 0, p + f)
         run(f"swapoff {part}")
 
-        switch(True)
         run(f"mkfs.ext4 -qF {part}; sync")
         held = run(f"blkid -p -o value -s UUID {part}")
-        restart()
+        start(True)
         s, now = state(), run(f"blkid -p -o value -s UUID {part}")
         step("a partition that holds something: zram, one line, untouched",
              zram_only(s) and "holds ext4" in s and held.split()[-1] in now, s + now)
 
         run(f"sfdisk -q --delete --no-reread --force {disk} {re.findall(r'(\d+)$', part)[0]}; sync")
-        restart()
+        start(True)
         s = state()
         step("no partition: zram, one line", zram_only(s) and "0 swap partitions of ours" in s, s)
         v.poweroff()
+    finally:
+        if v:
+            v.stop()
     now = content(other)
     step("the other disk keeps every byte", now == theirs, f"{theirs} before, {now} after")
     record("M2", "swap on the disk: ours alone, encrypted, behind a switch; else zram", crit, ok,
