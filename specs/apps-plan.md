@@ -68,7 +68,7 @@ On image 29, leave App Permissions open during a service restart (T2618). Verify
 
 Revise the first setup preview (T497). Use the lock screen’s Accessibility menu, show the Wi-Fi password step and let people find a time zone by a nearby city such as San Francisco. Center the recovery check and the appearance choices. Show the selected wallpaper, visible accent colors and Light and Dark previews. Kit reviews the shared avatar border (T2594) and compares lock screen controls (T2595) separately.
 
-While installed checks wait, compare Notes with one editor and the shared sidebar row (T496, T791, T1593). The first paragraph supplies the title. Place Search and New Note in the top toolbar and check both at the minimum window width. Use temporary notes for this design round. Keep conversion of existing libraries separate (T2241).
+While installed checks wait, keep the approved Notes toolbar with Search and New Note above the shared sidebar and single editor (T496, T791, T1593). The first paragraph supplies the title. Check the editor’s standard scrollbar while scrolling a long note at both window sizes, with the list visible and hidden. It should clear the rounded corners of the content panel (T2336, T2738). Use temporary notes for this design round. Keep conversion of existing libraries separate (T2241).
 
 Settings opens on the test PC from the launcher, dock and system menu (T2387). On a clean install, change a live setting and compare Power and Sound with the desktop controls (T498). Check that missing hardware and an unavailable service look different. Ship working pages while the visual review in T372 continues.
 
@@ -158,7 +158,7 @@ The eighteenth joint image is the first candidate for a test app to request a di
 
 Image 24 asks about the microphone when an app starts recording (T2299). Desktop 71 lets people change a saved yes or no in Settings (T2569, T498). On the installed desktop, verify that the switch stays hidden until the first answer and that changing it leaves the app’s other permissions intact.
 
-In the [Cosmos trial](17-first-party-apps.md#app-permissions-in-settings) (T503), check that approval changes silence to live input on the same call. Check withdrawal during the call, another attempt after restoring access, and removal and reinstallation. A playback-only app should never prompt. Check the [D450](../decisions/D450-a-package-names-the-microphone-in-a-section-of-ours.md) launch question and camera separately when available.
+For a [Cosmos call](17-first-party-apps.md#app-permissions-in-settings) (T503), the web view first needs to ask about the requesting site (T2737). Keep this separate from the image 33 browsing trial. Check that only after approval for the site and the app does the call receive live input. Check withdrawal during the call, another attempt after restoring access, and removal and reinstallation. A playback-only app should never prompt. Check the [D450](../decisions/D450-a-package-names-the-microphone-in-a-section-of-ours.md) launch question and camera separately when available.
 
 The sixteenth base image uses desktop 47. Check window restoration across a restart (T1678), automatic locking and the language and region that apps receive after signing in again (T498).
 
