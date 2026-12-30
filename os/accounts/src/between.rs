@@ -1163,6 +1163,8 @@ pub(crate) mod tests {
         sleeps: Arc<Sleeps>,
         /// Whose account is in another state than at the start.
         states: Arc<Mutex<Vec<(&'static str, &'static str)>>>,
+        /// The switch to 2 is refused, as the computer is about to sleep.
+        is_refused_for_sleep: bool,
     }
 
     /// The sign-in screen's.
@@ -1234,6 +1236,10 @@ pub(crate) mod tests {
         fn activate(&self, session: &str, _: Instant) -> bool {
             let mut f = self.seat.lock().unwrap();
             f.1.push(session.into());
+            if session == "2" && self.is_refused_for_sleep {
+                self.sleeps.comes();
+                return false;
+            }
             if session == "1" && f.1.iter().filter(|s| *s == "1").count() <= self.refuses {
                 return false;
             }
@@ -1841,6 +1847,14 @@ pub(crate) mod tests {
                 is_over(&sessions);
             }
         }
+    }
+
+    #[test]
+    fn a_change_that_fails_as_a_sleep_comes_is_given_up_for_the_sleep() {
+        let seat = Fake { is_refused_for_sleep: true, ..Fake::default() };
+        let (sessions, seat, mut mei, mut tom) = two_on(seat, Limits { late: SHORT, ..AMPLE });
+        let n = stands_at(At::Switched, &sessions, &seat, &mut mei, &mut tom);
+        assert_eq!(mei.hears(), json!({"answer": "back", "change": n, "reason": "sleep"}));
     }
 
     #[test]
