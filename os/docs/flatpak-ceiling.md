@@ -120,7 +120,9 @@ and only there (T2356, [spec 43](../../specs/43-dev-environments.md)):
   descriptor; one inside another listed one is left out. A folder is also left
   out, and the log says so, where the person's overrides or the command line say
   something of it, say no to a folder above it, or say no or read only for one
-  below it, by whatever name (read as said, before the ceiling).
+  below it, by whatever name (read as said, before the ceiling). A read-only said of a folder above a
+  linked one does not narrow it: as everywhere in Flatpak, what is said of the
+  narrower folder wins.
 
 Dev mode is read from the account service's list
 (`/run/rouge/accounts-list/<uid>.json`, root's). The link file is the

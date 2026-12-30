@@ -117,7 +117,7 @@ index 4db28c0..f2e1b92 100644
  gboolean        flatpak_id_is_reserved        (const char     *id,
                                                 char          **list_error_out);
 diff --git a/common/flatpak-context.c b/common/flatpak-context.c
-index 23de922..eb1b00c 100644
+index 23de922..bbb5381 100644
 --- a/common/flatpak-context.c
 +++ b/common/flatpak-context.c
 @@ -43,6 +43,7 @@
@@ -159,7 +159,7 @@ index 23de922..eb1b00c 100644
    for (size_t i = 0; i < G_N_ELEMENTS (person_dirs); i++)
      {
        const char *name = person_dirs[i];
-@@ -6257,3 +6275,232 @@ flatpak_context_apply_ceiling (FlatpakContext *context, FlatpakCeiling *ceiling)
+@@ -6257,3 +6275,253 @@ flatpak_context_apply_ceiling (FlatpakContext *context, FlatpakCeiling *ceiling)
    for (int i = 0; context->ceiling_portal_services[i] != NULL; i++)
      context->ceiling_portal_services[i] = g_strdup (context->ceiling_portal_services[i]);
  }
@@ -277,7 +277,28 @@ index 23de922..eb1b00c 100644
 +  if (path == NULL)
 +    return NULL;
 +  real = realpath (path, NULL);
-+  return real != NULL ? g_strdup (real) : g_canonicalize_filename (path, "/");
++  if (real != NULL)
++    return g_strdup (real);
++
++  /* Not there yet: the way to it is resolved as far as it goes, as a folder
++   * below a linked /home is one by either name. */
++  {
++    g_autofree char *whole = g_canonicalize_filename (path, "/");
++    g_autofree char *parent = g_strdup (whole);
++    g_autofree char *resolved = NULL;
++
++    while (resolved == NULL && strcmp (parent, "/") != 0)
++      {
++        g_autofree char *up = g_path_get_dirname (parent);
++
++        g_free (parent);
++        parent = g_steal_pointer (&up);
++        resolved = realpath (parent, NULL);
++      }
++    if (resolved == NULL || strcmp (resolved, "/") == 0)
++      return g_steal_pointer (&whole);
++    return g_strconcat (resolved, whole + strlen (parent), NULL);
++  }
 +}
 +
 +/* The entry, if any, that keeps FOLDER out: anything said of the folder
