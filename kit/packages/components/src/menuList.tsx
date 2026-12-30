@@ -71,7 +71,7 @@ import { formatShortcut } from "@rouge-kit/commands";
 import { check, chevronDown, chevronRight, chevronUp } from "@rouge-kit/icons";
 import { native, SurfaceContext, type KeyDownEvent, type OverlaySpec, type SystemMenuEntry } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { useContext, useEffect, useLayoutEffect, useRef, useState, type FC, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type FC, type ReactNode } from "react";
 import { Icon, IconContext } from "./icon.tsx";
 import { isMenuItem, SCROLL_SPEED, SUBMENU_GAP, SUBMENU_GRACE_MS, SUBMENU_OPEN_MS, APEX_STEP, type MenuEntry, type MenuItem } from "./menu-entry.ts";
 import { isInside, useAnchorKey, type MenuDrive, type Pt } from "./menu-hold.ts";
@@ -111,6 +111,10 @@ function systemEntries(entries: MenuEntry[], isOn: (e: MenuItem) => boolean): Sy
     return { value: e.value, label: String(e.label), icon: e.icon, shortcut: e.shortcut, isDisabled: e.isDisabled, isChecked: isOn(e), isDestructive: e.isDestructive };
   });
 }
+
+/** For the comparison in the canvas only (T1543), to come out with the owner's choice: what the
+ *  rows do under an arrow, the backend's blur or the library's scroll fade in its place. */
+export const MenuEndContext = createContext<"blur" | "fade">("blur");
 
 //
 // Props.
@@ -202,6 +206,14 @@ const Rows = tiwi.scroll`
   flex-col
   shrink
   min-h-0
+`;
+
+// The comparison's other side (MenuEndContext): over the arrow's room, a row high, coming in over
+// a row of scroll.
+const FadedRows = tiwi(Rows)`
+  scroll-fade-6
+  scroll-fade-min-0
+  scroll-fade-reveal-6
 `;
 
 // An end with more: the mark in the strip's room, over the rows that go on under it, blurred by
@@ -319,6 +331,7 @@ export const MenuList: FC<MenuListProps> = props => {
     onPick, onClose, onBack, onPointerInside, onSide,
   } = props;
   const m = useMetrics(size);
+  const List = useContext(MenuEndContext) === "fade" ? FadedRows : Rows;
   const groupPad = (m.height - m.line) / 2;
   const text = { size: m.text, lh: m.line };
   // An icon slot as large as the size's icon.
@@ -634,7 +647,7 @@ export const MenuList: FC<MenuListProps> = props => {
       {/* The rows sit in the menu itself: with a group between, VoiceOver's press does not reach
           them (T535). */}
       <Frame role="none">
-      <Rows role="none" ref={list} measure scrollBar={false} scrollValue={`${lk}-rows`} endStrips={m.height} initialScroll={initialScroll === undefined ? undefined : { offset: initialScroll }} onScroll={onScroll} testID={`${lk}-rows`}>
+      <List role="none" ref={list} measure scrollBar={false} scrollValue={`${lk}-rows`} endStrips={m.height} initialScroll={initialScroll === undefined ? undefined : { offset: initialScroll }} onScroll={onScroll} testID={`${lk}-rows`}>
         <IconContext.Provider value={{ size: m.icon, stroke: ICON_STROKE }}>
           {entries.map((e, k) => {
             if ("separator" in e) return <Separator key={`s${k}`} role="separator" />;
@@ -672,7 +685,7 @@ export const MenuList: FC<MenuListProps> = props => {
             );
           })}
         </IconContext.Provider>
-      </Rows>
+      </List>
       <Strip $end="top" inert role="none" style={{ h: m.height + EDGE }} bind={[{ p: "opacity", src: `${lk}-rows.above`, i: [0, m.height], o: [0, 1] }]} testID={`${lk}-more-above`}>
         <Icon icon={chevronUp} size={m.icon} stroke={ICON_STROKE} />
       </Strip>

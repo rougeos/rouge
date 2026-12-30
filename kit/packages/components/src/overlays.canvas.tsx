@@ -12,6 +12,7 @@ import { IconButton } from "./iconButton.tsx";
 import { usePressable } from "./usePressable.ts";
 import { ContextMenu } from "./contextMenu.tsx";
 import { Menu } from "./menu.tsx";
+import { MenuEndContext } from "./menuList.tsx";
 import type { MenuEntry } from "./menu-entry.ts";
 import { MenuBar } from "./menuBar.tsx";
 import { Select } from "./select.tsx";
@@ -592,6 +593,24 @@ export const MenuLong = entry("Menu: long", () => (
         </Line4>
       </LongRoom>
       <Labeled><Note>A menu longer than the room it has scrolls. An end with more shows a mark in a strip one row high; the menu scrolls there while the pointer rests on it, and the mark goes at the end. Two fingers or a wheel scroll it too, and the arrow keys, Home, End and typing bring their item into view. To try: rest at the bottom mark, then at the top one; open Font and do the same in the submenu; press Arrange again and drag into the menu with the button held.</Note></Labeled>
+    </Top6>
+  </Stage>
+), { group: "Components/Menu", size: [1060, 1096], keywords: ["dropdown", "scroll"] });
+
+// Two ways for a long menu's ends, side by side (T1543; a comparison, not to be landed).
+export const MenuLongEnds = entry("Menu: long, blur or fade", () => (
+  <Stage>
+    <Top6>
+      <LongRoom>
+        <Menu label="Progressive blur" entries={MANY_FONTS} onAction={() => {}} isInitiallyOpen testID="ends-blur"
+          trigger={<Button>Progressive blur</Button>} />
+      </LongRoom>
+      <MenuEndContext.Provider value="fade">
+        <LongRoom>
+          <Menu label="Scroll fade" entries={MANY_FONTS} onAction={() => {}} isInitiallyOpen testID="ends-fade"
+            trigger={<Button>Scroll fade</Button>} />
+        </LongRoom>
+      </MenuEndContext.Provider>
     </Top6>
   </Stage>
 ), { group: "Components/Menu", size: [1060, 1096], keywords: ["dropdown", "scroll"] });
