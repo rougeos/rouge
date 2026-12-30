@@ -3,13 +3,14 @@
 
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use cef::*;
 use kit_core::surface::{self as ks, Alpha, Caret, Frame as Picture, FrameHandle, Input, Layer, SurfaceSize};
 use kit_web::ViewOptions;
 use kit_web::focus::{Ask, Focus};
-use kit_web::line::message::{Cause, Command as Do, Ended};
+use kit_web::line::message::{Cause, Command as Do, Ended, Profile};
 use kit_web::line::within;
 
 use crate::{Sent, keys, page, string};
@@ -51,11 +52,23 @@ pub struct CefView {
     buttons: Mutex<u32>,
     /// Where text goes in the page, and what the app was told of it.
     focus: Mutex<(Focus, Option<Caret>)>,
+    /// What it is to be: until its browser is there, the newest address asked for.
+    options: Mutex<ViewOptions>,
+    /// Fixed for its life.
+    profile: Profile,
+    /// No browser yet, as its profile's store is not ready.
+    is_waiting: AtomicBool,
+    has_focus: AtomicBool,
 }
 
 impl CefView {
-    pub fn new(surface: Sent, size: SurfaceSize, events: Events) -> CefView {
-        CefView { surface, events, size: Mutex::new(within(size)), buttons: Mutex::new(0), focus: Mutex::default() }
+    pub fn new(surface: Sent, size: SurfaceSize, events: Events, options: ViewOptions) -> CefView {
+        let profile = options.profile.clone();
+        CefView { surface, events, size: Mutex::new(within(size)), buttons: Mutex::new(0), focus: Mutex::default(), options: Mutex::new(options), profile, is_waiting: AtomicBool::new(true), has_focus: AtomicBool::new(false) }
+    }
+
+    pub fn profile(&self) -> &Profile {
+        &self.profile
     }
 
     fn with(&self, f: impl FnOnce(&Browser)) {
@@ -72,8 +85,10 @@ impl CefView {
         });
     }
 
-    /// Whether there is a page now.
-    pub fn open(self: &Arc<Self>, o: &ViewOptions) -> bool {
+    /// Whether there is a page now, in the store of `context`.
+    pub fn open(self: &Arc<Self>, context: &mut RequestContext) -> bool {
+        self.is_waiting.store(false, Ordering::Relaxed);
+        let o = self.options.lock().unwrap().clone();
         let info = WindowInfo { windowless_rendering_enabled: 1, shared_texture_enabled: i32::from(!crate::SERVED.get().is_some_and(|served| served.is_software())), runtime_style: RuntimeStyle::ALLOY, ..Default::default() };
         let settings = BrowserSettings {
             windowless_frame_rate: if o.frame_rate == 0 { 60 } else { o.frame_rate as i32 },
@@ -90,9 +105,12 @@ impl CefView {
             self.clone(),
         );
         let url = CefString::from(o.url.as_str());
-        match browser_host_create_browser_sync(Some(&info), Some(&mut client), Some(&url), Some(&settings), None, None) {
+        match browser_host_create_browser_sync(Some(&info), Some(&mut client), Some(&url), Some(&settings), None, Some(context)) {
             Some(b) => {
                 BROWSERS.with(|m| m.borrow_mut().insert(self.surface.page, b));
+                if self.has_focus.load(Ordering::Relaxed) {
+                    self.with_host(|h| h.set_focus(1));
+                }
                 true
             }
             None => {
@@ -548,11 +566,17 @@ impl CefView {
                 let sel = Range { from: at(cursor), to: at(cursor) };
                 self.with_host(|h| h.ime_set_composition(Some(&CefString::from(text.as_str())), Some(&lines), Some(&AT_THE_CARET), Some(&sel)));
             }
-            Input::Focus { on } => self.with_host(|h| h.set_focus(on as i32)),
+            Input::Focus { on } => {
+                self.has_focus.store(on, Ordering::Relaxed);
+                self.with_host(|h| h.set_focus(on as i32))
+            }
         }
     }
 
     pub fn go(&self, address: &str) {
+        if self.is_waiting.load(Ordering::Relaxed) {
+            self.options.lock().unwrap().url = address.into();
+        }
         self.with(|b| b.main_frame().iter().for_each(|f| f.load_url(Some(&CefString::from(address)))));
     }
 
@@ -578,6 +602,10 @@ impl CefView {
     }
 
     pub fn close(&self) {
+        // With no browser yet there is none to say that it has closed.
+        if self.is_waiting.swap(false, Ordering::Relaxed) {
+            return (self.events)(Event::Closed);
+        }
         let browser = BROWSERS.with(|b| b.borrow_mut().remove(&self.surface.page));
         if let Some(host) = browser.and_then(|b| b.host()) {
             host.close_browser(1)
