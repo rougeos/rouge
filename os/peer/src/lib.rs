@@ -95,6 +95,7 @@ macro_rules! log {
 }
 
 mod administrator;
+mod image_app;
 mod left;
 mod people;
 mod rule;
@@ -109,6 +110,7 @@ pub mod screen;
 pub mod session;
 pub mod state;
 
+pub use image_app::{is_image_app, is_under, mounts_of, read_list, reserved_ids, IMAGE_APPS, RESERVED_IDS};
 pub use left::{has_left, has_left_within};
 pub use people::{may_call, person_at, Who, PEOPLE, SETUP};
 pub use rule::clean;
