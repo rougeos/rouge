@@ -20,7 +20,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use kit_core::surface::{Button, Caret, Cursor, Frame, Input, Layer, Lent, Mods, SurfaceClient, SurfaceHold, SurfaceHost, SurfaceSize};
+use kit_core::surface::{Button, Caret, Cursor, Edit, Frame, Input, Layer, Lent, Mods, SurfaceClient, SurfaceHold, SurfaceHost, SurfaceSize};
 use kit_web::ViewOptions;
 use kit_web::engine::{Engine, Event, Standing, View};
 use kit_web::line::message::Profile;
@@ -68,6 +68,10 @@ const database = () => new Promise((ok, no) => {
 /// A link over the whole page that asks for a new window.
 const LINK: &str = r#"<!doctype html><title>link</title><a href="/page" target="_blank" style="position:fixed;inset:0;background:#ddd">open</a>"#;
 
+const FIELD: &str = r#"<!doctype html><title>loading</title><textarea id=t>alpha beta</textarea><script>
+t.focus(); t.setSelectionRange(0, 5); document.title = 'ready';
+</script>"#;
+
 /// Its address, without the `/` at the end.
 fn serve() -> String {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -90,6 +94,7 @@ fn answer(mut stream: TcpStream, counted: &AtomicUsize) {
     let (kind, kept, body) = match path.as_str() {
         "/sw.js" => ("text/javascript", "no-store", "".into()),
         "/link" => ("text/html", "no-store", LINK.into()),
+        "/field" => ("text/html", "no-store", FIELD.into()),
         // How often the server was asked: the same number again is the browser's own cache.
         "/counted" => ("text/plain", "max-age=3600", (counted.fetch_add(1, Ordering::SeqCst) + 1).to_string()),
         _ => ("text/html", "no-store", PAGE.to_owned()),
@@ -104,7 +109,11 @@ fn answer(mut stream: TcpStream, counted: &AtomicUsize) {
 struct Screen {
     client: Mutex<Option<Arc<dyn SurfaceClient>>>,
     news: Sender<()>,
+    /// What was given to the clipboard, and what it is to be told.
+    copied: Mutex<Option<Copied>>,
 }
+
+type Copied = (String, Box<dyn FnOnce(bool) + Send>);
 
 struct Hold(Arc<Screen>);
 
@@ -130,6 +139,10 @@ impl SurfaceHold for Hold {
     fn clear(&self) {}
     fn stop(&self) {}
     fn end(&self) {}
+    fn copy(&self, text: String, then: Box<dyn FnOnce(bool) + Send>) {
+        *self.0.copied.lock().unwrap() = Some((text, then));
+        self.0.news.send(()).ok();
+    }
 }
 
 struct Page {
@@ -196,7 +209,7 @@ impl App {
 
     fn open(&self, profile: &str, path: &str) -> Page {
         let (news, told) = channel();
-        let screen = Arc::new(Screen { client: Mutex::default(), news: news.clone() });
+        let screen = Arc::new(Screen { client: Mutex::default(), news: news.clone(), copied: Mutex::default() });
         let options = ViewOptions { url: format!("{}{path}", self.server), profile: Profile::parse(profile).unwrap(), ..ViewOptions::default() };
         let view = self.engine.open(screen.clone(), options, Arc::new(move || _ = news.send(())));
         Page { view, screen, news: told, title: String::new(), pictures: false, offered: None }
@@ -205,7 +218,7 @@ impl App {
     /// The page that was offered, taken.
     fn take(&self, offer: u64) -> Page {
         let (news, told) = channel();
-        let screen = Arc::new(Screen { client: Mutex::default(), news: news.clone() });
+        let screen = Arc::new(Screen { client: Mutex::default(), news: news.clone(), copied: Mutex::default() });
         let view = self.engine.take(offer, screen.clone(), Arc::new(move || _ = news.send(()))).expect("still on offer");
         // What it did before it was taken may not be said again.
         let title = view.state().map(|s| s.title).unwrap_or_default();
@@ -413,4 +426,34 @@ fn what_a_second_profile_costs() {
             std::fs::remove_dir_all(folder).ok();
         }
     }
+}
+
+#[test]
+#[ignore = "needs a real engine: KIT_WEB_ENGINE"]
+fn a_cut_removes_what_was_copied_and_nothing_else() {
+    let (server, folder) = (serve(), folder("cut"));
+    let app = App::new(&folder, &server);
+    // Whether another word is selected before the clipboard has answered, and what the field then holds.
+    for (moves, left) in [(true, "alpha beta"), (false, " beta")] {
+        let mut page = app.open("default", "/field");
+        let client = page.screen.client.lock().unwrap().clone().unwrap();
+        client.input(Input::Focus { on: true });
+        page.until("the field", |p| p.title == "ready");
+        std::thread::sleep(Duration::from_millis(500));
+        client.edit(Edit::Cut);
+        page.until("the text", |p| p.screen.copied.lock().unwrap().is_some());
+        if moves {
+            page.view.script("t.setSelectionRange(6, 10); document.title = 'moved'");
+            page.until("the other word", |p| p.title == "moved");
+        }
+        let (text, then) = page.screen.copied.lock().unwrap().take().unwrap();
+        assert_eq!(text, "alpha");
+        then(true);
+        std::thread::sleep(Duration::from_secs(1));
+        page.view.script("document.title = 'left ' + JSON.stringify(t.value)");
+        page.until("what is left", |p| p.title.starts_with("left "));
+        assert_eq!(page.title, format!("left \"{left}\""), "another word selected: {moves}");
+    }
+    app.quit();
+    std::fs::remove_dir_all(folder).ok();
 }

@@ -3,7 +3,9 @@
 #![cfg(target_os = "linux")]
 
 use std::collections::BTreeSet;
+use std::fs::File;
 use std::io::{BufRead, BufReader};
+use std::os::fd::{FromRawFd, OwnedFd};
 use std::os::unix::process::CommandExt;
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::SeqCst};
@@ -48,13 +50,15 @@ struct Noted {
     said: Mutex<Vec<String>>,
     holds: AtomicU32,
     client: Mutex<Option<Arc<dyn SurfaceClient>>>,
+    /// Run once, when a list is about to be put up.
+    at_popup: Mutex<Option<Box<dyn FnOnce() + Send>>>,
 }
 
 struct NotedHold(Arc<Noted>, u32);
 
 impl Noted {
     fn new(app: &Engine) -> Arc<Noted> {
-        Arc::new(Noted { engine: app.0.clone(), said: Mutex::default(), holds: AtomicU32::new(0), client: Mutex::default() })
+        Arc::new(Noted { engine: app.0.clone(), said: Mutex::default(), holds: AtomicU32::new(0), client: Mutex::default(), at_popup: Mutex::default() })
     }
 
     fn note(&self, hold: u32, what: &str) {
@@ -90,6 +94,11 @@ impl SurfaceHold for NotedHold {
         self.0.note(self.1, "present");
     }
     fn popup(&self, rect: Option<[f32; 4]>) {
+        if rect.is_some()
+            && let Some(run) = { self.0.at_popup.lock().unwrap().take() }
+        {
+            run();
+        }
         self.0.note(self.1, if rect.is_none() { "no popup" } else { "popup" });
     }
     fn cursor(&self, cursor: Cursor) {
@@ -1256,4 +1265,96 @@ fn a_page_that_comes_back_is_watched_again() {
     both.engine_reads();
     let page = page_of(&both, &view).unwrap();
     assert!(both.done.drain(..).any(|m| m == ToEngine::Watch { page }));
+}
+
+/// What an engine says of a page's list, cursor, caret and picture.
+fn draws(both: &mut Both, page: u32) {
+    // SAFETY: a new block of memory, taken over at once.
+    let file = unsafe { OwnedFd::from_raw_fd(libc::memfd_create(c"small".as_ptr(), libc::MFD_CLOEXEC)) };
+    File::from(file.try_clone().unwrap()).set_len(4).unwrap();
+    assert!(both.engine.say(ToApp::Popup { page, place: Some([1.0, 2.0, 3.0, 4.0]) }, vec![]));
+    assert!(both.engine.say(ToApp::Cursor { page, cursor: Cursor::Text }, vec![]));
+    assert!(both.engine.say(ToApp::Caret { page, place: Some([1.0, 2.0]), is_secret: false }, vec![]));
+    assert!(both.engine.say(ToApp::Picture(Picture { page, layer: Layer::Main, picture: 1, width: 1, height: 1, pixels: Pixels::Memory { stride: 4 } }), vec![file]));
+}
+
+#[test]
+fn what_was_on_its_way_does_not_reach_a_hidden_page() {
+    let mut both = Both::new();
+    let surface = Noted::new(&both.app);
+    let view = both.app.open(surface.clone(), ViewOptions::default(), Arc::new(|| {}));
+    both.engine_reads();
+    let page = page_of(&both, &view).unwrap();
+    view.show(false);
+    both.engine_reads();
+    surface.said();
+    both.done.clear();
+    draws(&mut both, page);
+    both.app_reads().unwrap();
+    assert_eq!(surface.said(), [""; 0]);
+    both.engine_reads();
+    assert!(both.done.contains(&ToEngine::PictureDone { page, picture: 1 }), "the picture is given back");
+}
+
+#[test]
+fn a_page_that_is_hidden_while_it_is_told_is_cleared_again() {
+    let mut both = Both::new();
+    let surface = Noted::new(&both.app);
+    let view = Arc::new(both.app.open(surface.clone(), ViewOptions::default(), Arc::new(|| {})));
+    both.engine_reads();
+    let page = page_of(&both, &view).unwrap();
+    surface.said();
+    let hidden = view.clone();
+    *surface.at_popup.lock().unwrap() = Some(Box::new(move || hidden.show(false)));
+    assert!(both.engine.say(ToApp::Popup { page, place: Some([1.0, 2.0, 3.0, 4.0]) }, vec![]));
+    both.app_reads().unwrap();
+    let said = surface.said();
+    assert_eq!(said[said.len() - 3..], ["1 no popup", "1 no cursor", "1 no caret"], "{said:?}");
+}
+
+#[test]
+fn a_page_that_did_not_answer_in_time_is_not_waited_for_again() {
+    let mut both = Both::new();
+    let (_view, client, page) = watched(&mut both);
+    let (long, short) = (Duration::from_secs(20), Duration::from_millis(200));
+    let says = move |both: &mut Both, stroke: u32| assert!(both.engine.say(ToApp::Stroke { page, stroke, free: true }, vec![]));
+    assert!(!strokes(&mut both, &client, short, |_, _| {}));
+    both.app.0.lock().stroke_wait = Some(long);
+    let from = Instant::now();
+    assert!(!client.is_free_stroke(MOVEMENT) && !client.is_free_stroke(MOVEMENT));
+    assert!(from.elapsed() < Duration::from_secs(5), "waited again");
+    // The engine is asked about each still, and an answer, however late, ends that.
+    both.engine_reads();
+    let asked: Vec<u32> = both.done.drain(..).filter_map(|m| if let ToEngine::Stroke { stroke, .. } = m { Some(stroke) } else { None }).collect();
+    says(&mut both, *asked.last().unwrap());
+    both.app_reads().unwrap();
+    assert!(strokes(&mut both, &client, long, says), "it is waited for again");
+    // And so does a new document.
+    assert!(!strokes(&mut both, &client, short, |_, _| {}));
+    let next = ToApp::State { page, life: Life::Live, address: Some("new:".into()), title: String::new(), loading: true, can_back: false, can_forward: false, ended: None };
+    assert!(both.engine.say(next, vec![]));
+    both.app_reads().unwrap();
+    assert!(strokes(&mut both, &client, long, says), "a new document");
+}
+
+#[test]
+fn an_answer_after_the_deadline_is_not_used() {
+    let mut both = Both::new();
+    let (view, client, _) = watched(&mut both);
+    both.app.0.lock().stroke_wait = Some(Duration::from_millis(300));
+    let asked = std::thread::spawn(move || client.is_free_stroke(MOVEMENT));
+    let stroke = loop {
+        both.engine_reads();
+        if let Some(stroke) = both.done.drain(..).find_map(|m| if let ToEngine::Stroke { stroke, .. } = m { Some(stroke) } else { None }) {
+            break stroke;
+        }
+        std::thread::yield_now();
+    };
+    {
+        // Held over the deadline, with the answer put there meanwhile.
+        let mut s = both.app.0.lock();
+        std::thread::sleep(Duration::from_millis(600));
+        s.views.get_mut(&view.id).unwrap().asked = Some((stroke, Some(true)));
+    }
+    assert!(!asked.join().unwrap());
 }

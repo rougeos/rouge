@@ -25,6 +25,9 @@ globalThis.__kitHost = {
   webClose: () => asked.push("close"),
   webTake: (offer, source, onSaid) => {
     asked.push(`take ${offer}`);
+    if (offer === 10) {
+      throw new Error("no surface");
+    }
     if (offer === 9) {
       return 0;
     }
@@ -47,7 +50,8 @@ const hear = (...events) => {
 
 const state = (changes, life = "live") => ({ is: "state", life, state: { url: "a:1", title: "One", isLoading: false, canGoBack: false, canGoForward: false, ...changes } });
 
-const breath = () => new Promise((resolve) => queueMicrotask(resolve));
+// Past the end of this turn.
+const breath = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 test("a page is opened in its profile, the default one without it", () => {
   openWebPage({ address: "a:1" });
@@ -220,4 +224,46 @@ test("what a page opened is offered also when the page was closed meanwhile", ()
   page.close();
   hear(offered(7));
   assert.equal(asked.at(-1), "refuse 7");
+});
+
+test("a page taken by another view later in the same turn is not hidden", async () => {
+  const page = openWebPage({ address: "a:1" });
+  const first = page.claim("first");
+  first();
+  await Promise.resolve();
+  await Promise.resolve();
+  page.claim("second");
+  await breath();
+  assert.deepEqual(asked.slice(2), ["show"]);
+});
+
+test("an offer that cannot be taken is refused", () => {
+  openWebPage({ address: "a:1", onNewPage: (offer) => offer.accept() });
+  assert.throws(() => hear(offered(10)), /no surface/);
+  assert.deepEqual(asked.slice(2), ["refuse 10"]);
+});
+
+test("what the page says of an address does not clear one that was asked for after it", () => {
+  const page = openWebPage({ address: "a:1" });
+  hear(state({}));
+  page.go("a:2");
+  page.go("a:3");
+  hear({ is: "error", url: "a:2", message: "no" });
+  assert.equal(page.state.pending?.address, "a:3");
+  assert.equal(page.state.error, undefined);
+  hear(state({ url: "a:2", isLoading: true }));
+  assert.equal(page.state.address, "a:2", "that is what is there");
+  assert.equal(page.state.pending?.address, "a:3");
+  hear(state({ url: "a:3", isLoading: true }));
+  assert.equal(page.state.pending, undefined);
+});
+
+test("an address that was replaced on its way does not stay pending when the later one comes to nothing", () => {
+  const page = openWebPage({ address: "a:1" });
+  hear(state({}));
+  page.go("a:2");
+  page.go("a:3");
+  hear(state({ url: "a:2", isLoading: true }));
+  hear(state({ url: "a:2", isLoading: false }));
+  assert.equal(page.state.pending, undefined);
 });

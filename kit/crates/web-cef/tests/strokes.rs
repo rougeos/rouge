@@ -333,6 +333,30 @@ fn strokes_over_real_pages() {
             failed.push(line);
         }
     }
+    if is_run("busy") {
+        // Its own thread is busy for some seconds, so nothing in it answers.
+        let mut page = Page::open(&engine, format!("http://127.0.0.1:{port}/carousel"), true);
+        page.put(0);
+        page.view.script("const t=performance.now();while(performance.now()-t<6000);");
+        page.rest(200);
+        let waits: Vec<Duration> = (0..3).map(|_| page.stroke(40.0, 1.0).1).collect();
+        let once = waits[0] < kit_web::engine::STROKE * 2 && waits[1..].iter().all(|w| *w < kit_web::engine::STROKE / 4);
+        let line = format!("busy: {waits:?}");
+        println!("{} {line}", if once { "PASS" } else { "FAIL" });
+        if !once {
+            failed.push(line);
+        }
+        page.rest(7000);
+        page.put(0);
+        // The first may be what finds that the page answers again.
+        page.stroke(40.0, 1.0);
+        let (is_free, ..) = page.stroke(40.0, 1.0);
+        let line = format!("busy, free again: free {is_free}");
+        println!("{} {line}", if is_free { "PASS" } else { "FAIL" });
+        if !is_free {
+            failed.push(line);
+        }
+    }
     if is_run("liar") {
         // It changes what it can of its own world: the answers are still those of its carousel.
         let mut page = Page::open(&engine, format!("http://127.0.0.1:{port}/liar"), true);
