@@ -226,7 +226,7 @@ const Compare: FC = () => (
         <Bottom role="none" style={{ w: DOCK_WIDTH, h: surfaceHeight("regular") }}>
           <DockBar size="regular" isHiding={false} areFoldersOpen={false} testID="dock" onHide={noop} />
         </Bottom>
-        <Card role="group" style={{ abs: [246, 220] }}>
+        <Card role="group" style={{ abs: [262, 260] }}>
           <CardTitle>{NAME} couldn’t open</CardTitle>
           <Actions role="none">
             <Button size="small" onPress={noop}>Details</Button>
