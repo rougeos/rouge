@@ -114,12 +114,9 @@ config:
   # with the Unicode data its tables are made of) and Zig's (its standard
   # library and compiler runtime).
   - install -Dm644 LICENSE "%{install-root}%{licensedir}/LICENSE"
-  - |
-    set -eu
-    for u in .deps/uucode-*; do
-      install -Dm644 "$u/LICENSE.md" "%{install-root}%{licensedir}/uucode/LICENSE.md"
-    done
-    install -Dm644 -t "%{install-root}%{licensedir}/uucode" .uucode-licenses/*
+  - install -Dm644 .deps/uucode-0.2.0-ZZjBPm6FVgBcY-79AHV8ckQj86z0JwOyVyj89VeZrEiv/LICENSE.md "%{install-root}%{licensedir}/uucode/LICENSE.md"
+  - install -Dm644 .uucode-licenses/LICENSE_unicode "%{install-root}%{licensedir}/uucode/LICENSE_unicode"
+  - install -Dm644 .uucode-licenses/LICENSE_Bjoern_Hoehrmann "%{install-root}%{licensedir}/uucode/LICENSE_Bjoern_Hoehrmann"
   - install -Dm644 "%{libdir}/rouge-zig/LICENSE" "%{install-root}%{licensedir}/zig/LICENSE"
 
 public:
