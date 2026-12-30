@@ -147,6 +147,11 @@ def stamp(top, depinfo, module):
     set_ = sorted(k for k in os.environ if k.startswith(SETTINGS) and os.environ[k])
     if set_:
         sys.exit(f"addon-inputs: no stamp: {', '.join(set_)} is set, which the stamp does not see")
+    # Of libghostty-vt the stamp holds only the script that pins it (FILES). Our workflow builds with
+    # that script; a build elsewhere may have linked any library, so no other checkout may take it.
+    if "terminal-engine" in features().split(",") and os.environ.get("GITHUB_ACTIONS") != "true":
+        sys.exit("addon-inputs: no stamp: a module with terminal-engine built here may hold another libghostty-vt than "
+                 "tests/ci/terminal-engine.sh builds")
     top = os.path.realpath(top)
     read = set()
     for p in depinfo_paths(depinfo):

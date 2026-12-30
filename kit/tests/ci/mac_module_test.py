@@ -205,6 +205,13 @@ class Stamp(Case):
         self.assertIn("kit/crates/new/src/lib.rs", p.stderr)
         self.assertFalse(os.path.exists(module + ".inputs"))
 
+    def test_stamp_refuses_an_engine_linked_here(self):
+        module, p = self.module(os.path.join(self.dir, "vt"), KIT_ADDON_FEATURES="terminal-engine")
+        self.assertIn("another libghostty-vt", p.stderr)
+        self.assertFalse(os.path.exists(module + ".inputs"))
+        module, p = self.module(os.path.join(self.dir, "vt-run"), KIT_ADDON_FEATURES="terminal-engine", GITHUB_ACTIONS="true", GITHUB_RUN_ID="5")
+        self.assertTrue(os.path.exists(module + ".inputs"), p.stderr)
+
     def test_first_built_here(self):
         a, _ = self.module(os.path.join(self.dir, "a"), GITHUB_ACTIONS="true", GITHUB_RUN_ID="5")
         b, _ = self.module(os.path.join(self.dir, "b"))
