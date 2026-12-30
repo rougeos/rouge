@@ -35,8 +35,8 @@ pub fn arms(block: &str) -> Vec<String> {
     block.lines().filter_map(|l| l.strip_prefix("            \"")).filter(|l| l.contains("\" =>")).filter_map(|l| l.split('"').next()).map(str::to_string).collect()
 }
 
-/// The names a declaration puts on the wire: its fields, and an enum's variants in lower case,
-/// unless it is untagged. A flattened field has no name there; what it holds has its own block.
+/// The names a declaration puts on the wire: its fields, and an enum's variants in lower case or as
+/// they are renamed, unless it is untagged. A flattened field has no name there; what it holds has its own block.
 pub fn declared(block: &str) -> Vec<String> {
     let Some(head) = block.lines().find(|l| !l.starts_with('#')) else { return vec![] };
     let mut names = Vec::new();
@@ -46,14 +46,16 @@ pub fn declared(block: &str) -> Vec<String> {
     let inner = " ".repeat(head.len() - head.trim_start().len() + 4);
     let is_enum = head.contains("enum ") && !block.starts_with("#[serde(untagged)]");
     let mut is_flat = false;
+    let mut renamed = None;
     for line in block.lines().skip_while(|l| *l != head).skip(1) {
         let t = line.trim();
         if t.starts_with('#') {
             is_flat = t.contains("flatten");
+            renamed = t.strip_prefix("#[serde(rename = \"").and_then(|l| l.split('"').next()).map(str::to_string);
             continue;
         }
         if is_enum && line.strip_prefix(&inner).is_some_and(|l| l.starts_with(|c: char| c.is_ascii_uppercase())) {
-            names.push(t.chars().take_while(|c| c.is_ascii_alphanumeric()).collect::<String>().to_lowercase());
+            names.push(renamed.take().unwrap_or_else(|| t.chars().take_while(|c| c.is_ascii_alphanumeric()).collect::<String>().to_lowercase()));
         }
         // `name:`, and not the `::` of a path.
         let mut rest = t.replace("::", ".");
