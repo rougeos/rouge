@@ -1,0 +1,385 @@
+// Tabs: a window's open documents or sessions, side by side, each one closable (T2814; the owner,
+// 2026-12-30: "We should have a standard tabs control, animated on new tab."). Not a segmented
+// control, which picks one of a few fixed choices: tabs come and go while the person works.
+//
+// The app owns the list, the selection and what each tab holds. The control draws the tabs and says
+// when one is picked, closed or asked for. It reads what changed from the list itself:
+// - tabs added: each grows from no width while the others make room, and the raised look slides
+//   to the one that is selected;
+// - tabs removed: the reverse;
+// - none of the old tabs left (another session), or tabs added and removed at once, or a new
+//   order: drawn as it is, with no motion.
+// A change that comes while another plays turns it from where it is drawn. With Reduce Motion
+// nothing moves.
+//
+// Tabs share the control's width equally, down to a least width; then they scroll, and the
+// selected one is kept in view. One tab stop for the list; the arrows pick the neighbor, and
+// Delete closes. The close button shows while the pointer is on the tab.
+import { useEffect, useLayoutEffect, useRef, useState, type FC } from "react";
+import { plus, x, type Icon as IconData } from "@rouge-kit/icons";
+import { t, type Text } from "@rouge-kit/intl";
+import { native, useIsMotionReduced, type HostNode } from "@rouge-kit/react";
+import { tiwi } from "@rouge-kit/style";
+import { Icon } from "./icon.tsx";
+import { IconButton } from "./iconButton.tsx";
+import { useOnMaterial } from "./material-context.ts";
+import { Pressable } from "./pressable.tsx";
+import { useControlSize, useMetrics, type ControlSize } from "./scale.ts";
+
+//
+// Types.
+//
+
+export interface TabItem {
+  readonly id: string;
+  /** What the tab is called: cut with an ellipsis where it is too long. */
+  readonly title: Text;
+  readonly icon?: IconData;
+}
+
+// A tab as drawn. A closed one is drawn until it has shrunk to nothing.
+interface Shown {
+  readonly tab: TabItem;
+  readonly isGone: boolean;
+}
+
+interface Drawn {
+  /** The ids the app gave. */
+  readonly ids: readonly string[];
+  readonly shown: readonly Shown[];
+  /** Added, and still at no width: they grow once that has been drawn. */
+  readonly entering: readonly string[];
+  /** The raised look stays here while tabs are entering. */
+  readonly selected: string | undefined;
+  /** Another one for another list: its tabs are new elements, so nothing travels to them. */
+  readonly list: number;
+}
+
+//
+// Constants.
+//
+
+// Longer than the standard's Resize takes to come to rest (0.3 s spring, docs/motion.md).
+const CLOSED_AFTER_MS = 500;
+
+//
+// Props.
+//
+
+export interface TabsProps {
+  /** The tab list's accessible name. */
+  readonly label: Text;
+  readonly tabs: readonly TabItem[];
+  readonly selected: string;
+  /** The control scale (scale.ts). */
+  readonly size?: ControlSize;
+  /** A lone tab is not drawn; the New button stays. */
+  readonly isHiddenWhenAlone?: boolean;
+  readonly testID?: string;
+  readonly onSelect: (id: string) => void;
+  /** Without it no tab can be closed. `next` is the tab to select if the closed one was the
+   *  selected one: the one after it, or else the one before. */
+  readonly onClose?: (id: string, next: string | undefined) => void;
+  /** Without it there is no New button. */
+  readonly onNew?: () => void;
+}
+
+//
+// Style.
+//
+
+const Strip = tiwi.view`
+  flex
+  flex-row
+  flex-1
+  items-center
+  gap-1
+  min-w-0
+`;
+
+const Scroller = tiwi.scroll`
+  flex-1
+  min-w-0
+`;
+
+const Content = tiwi.view`
+  relative
+  flex
+  flex-row
+  items-stretch
+  min-w-full
+  shrink-0
+`;
+
+const UnderRow = tiwi.view`
+  absolute
+  inset-0
+  flex
+  flex-row
+  items-stretch
+`;
+
+// A tab's place, the same in the row of tabs and in the row under them.
+const Place = tiwi.view`
+  relative
+  group
+  flex
+  flex-row
+  overflow-hidden
+
+  ${{
+    width: {
+      full: `
+        flex-1
+        min-w-[112px]
+      `,
+      none: `
+        shrink-0
+        min-w-0
+        w-0
+      `,
+    },
+    motion: {
+      moving: `motion-resize`,
+      still: ``,
+    },
+  }}
+`;
+
+const Raised = tiwi.view`
+  absolute
+  inset-y-0
+  start-px
+  end-px
+  corner-continuous
+  bg-surface-1
+  shadow-xs
+  dark:bg-fill-4
+  inactive:bg-fill-2
+  inactive:shadow-none
+
+  ${{
+    material: `
+      bg-material-control
+      dark:bg-material-control
+      shadow-material-control
+      inactive:bg-material-control
+    `,
+  }}
+`;
+
+const Separator = tiwi.view`
+  absolute
+  start-0
+  top-1.5
+  bottom-1.5
+  w-px
+  bg-line-2
+`;
+
+const TabFrame = tiwi(Pressable)`
+  flex
+  flex-row
+  flex-1
+  min-w-0
+  items-center
+  justify-center
+  gap-1.5
+  px-6
+  corner-continuous
+  text-secondary
+  inactive:text-secondary
+  focus-visible:ring-2
+  ring-focus-ring
+  ring-inset
+
+  ${{
+    selected: `text-primary`,
+    material: `text-secondary-material`,
+    press: `active:bg-fill-3`,
+  }}
+`;
+
+const Title = tiwi.text`
+  min-w-0
+  shrink
+  text-xs
+  truncate
+`;
+
+const CloseSpot = tiwi.view`
+  absolute
+  start-1
+  top-0
+  bottom-0
+  flex
+  flex-row
+  items-center
+`;
+
+const CloseButton = tiwi(Pressable)`
+  flex
+  flex-row
+  size-4
+  items-center
+  justify-center
+  rounded-sm
+  corner-continuous
+  text-secondary
+  active:bg-fill-4
+`;
+
+//
+// Component.
+//
+
+/** A window's tabs, with a button for a new one. */
+export const Tabs: FC<TabsProps> = props => {
+  const { label, tabs, selected, size, isHiddenWhenAlone, testID, onSelect, onClose, onNew } = props;
+  const isMotionReduced = useIsMotionReduced();
+  const isOnMaterial = useOnMaterial();
+  const controlSize = useControlSize(size);
+  const metrics = useMetrics(controlSize);
+  const strip = useRef<HostNode>(null);
+  const nodes = useRef(new Map<string, HostNode>());
+  const [drawn, setDrawn] = useState<Drawn>(() => ({
+    ids: tabs.map(tab => tab.id), shown: tabs.map(tab => ({ tab, isGone: false })), entering: [], selected, list: 0,
+  }));
+
+  const ids = tabs.map(tab => tab.id);
+  const isSameList = ids.length === drawn.ids.length && ids.every((id, i) => id === drawn.ids[i]);
+  if (!isSameList) {
+    const added = ids.filter(id => !drawn.ids.includes(id));
+    const removed = drawn.ids.filter(id => !ids.includes(id));
+    const kept = drawn.ids.filter(id => ids.includes(id));
+    const isReordered = ids.filter(id => drawn.ids.includes(id)).some((id, i) => id !== kept[i]);
+    const isAnother = kept.length === 0 || (added.length > 0 && removed.length > 0) || isReordered;
+    const given = new Map(tabs.map(tab => [tab.id, tab]));
+    let shown: Shown[];
+    if (isAnother || isMotionReduced) {
+      shown = tabs.map(tab => ({ tab, isGone: false }));
+    } else {
+      // What was drawn keeps its place, closed ones too; each new one goes after the one before it.
+      shown = drawn.shown.map(item => {
+        const tab = given.get(item.tab.id);
+        return tab ? { tab, isGone: false } : { tab: item.tab, isGone: true };
+      });
+      tabs.forEach((tab, i) => {
+        if (!shown.some(item => item.tab.id === tab.id)) {
+          const after = i === 0 ? -1 : shown.findIndex(item => item.tab.id === tabs[i - 1].id);
+          shown.splice(after + 1, 0, { tab, isGone: false });
+        }
+      });
+    }
+    const entering = isAnother || isMotionReduced
+      ? []
+      : [...drawn.entering.filter(id => ids.includes(id)), ...added];
+    setDrawn({ ids, shown, entering, selected: entering.length ? drawn.selected : selected, list: drawn.list + (isAnother ? 1 : 0) });
+  } else if (drawn.entering.length === 0 && drawn.selected !== selected) {
+    setDrawn({ ...drawn, selected });
+  }
+
+  // A new tab grows once its place at no width has been drawn.
+  useLayoutEffect(() => {
+    if (drawn.entering.length === 0 || !strip.current) {
+      return;
+    }
+    native.afterDrawn(strip.current, () => setDrawn(last => ({ ...last, entering: [] })));
+  }, [drawn.entering]);
+
+  useEffect(() => {
+    if (!drawn.shown.some(item => item.isGone)) {
+      return;
+    }
+    const timer = setTimeout(() => setDrawn(last => ({ ...last, shown: last.shown.filter(item => !item.isGone) })), CLOSED_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [drawn.shown]);
+
+  // The selected tab is kept in view, once it has its width.
+  useLayoutEffect(() => {
+    const node = nodes.current.get(selected);
+    if (node && drawn.entering.length === 0) {
+      native.reveal(node);
+    }
+  }, [selected, drawn.entering, drawn.list]);
+
+  const current = new Map(tabs.map(tab => [tab.id, tab]));
+  const items = drawn.shown.map(item => ({ tab: current.get(item.tab.id) ?? item.tab, isGone: item.isGone || !current.has(item.tab.id) }));
+  const isAlone = !!isHiddenWhenAlone && tabs.length === 1 && items.length === 1;
+  const look = drawn.entering.length ? drawn.selected : selected;
+  const motion = isMotionReduced ? "still" : "moving";
+
+  const close = (id: string) => {
+    const at = ids.indexOf(id);
+    onClose?.(id, ids[at + 1] ?? ids[at - 1]);
+  };
+
+  return (
+    <Strip role="none" ref={strip} testID={testID}>
+      <Scroller role="none" horizontal scrollBar={false} style={{ h: metrics.height }}>
+        <Content key={drawn.list} role="none" style={{ h: metrics.height }}>
+          {isAlone ? undefined : (
+            <UnderRow aria-hidden>
+              {items.map((item, i) => {
+                const id = item.tab.id;
+                const isNone = item.isGone || drawn.entering.includes(id);
+                const isLook = id === look && !item.isGone;
+                const hasSeparator = i > 0 && !isLook && items[i - 1].tab.id !== look && !isNone;
+                // The raised look is one element, so that it slides from tab to tab.
+                return (
+                  <Place key={isLook ? "raised" : id} $width={isNone ? "none" : "full"} $motion={motion}>
+                    {isLook ? <Raised $material={isOnMaterial} style={{ radius: metrics.radius }} testID={testID && `${testID}-raised`} /> : undefined}
+                    {hasSeparator ? <Separator /> : undefined}
+                  </Place>
+                );
+              })}
+            </UnderRow>
+          )}
+          <Content role="tablist" aria-label={label} focusGroup focusFollows>
+            {isAlone ? undefined : items.map(item => {
+              const { id, title, icon } = item.tab;
+              const isSelected = id === selected && !item.isGone;
+              const isNone = item.isGone || drawn.entering.includes(id);
+              return (
+                <Place key={id} $width={isNone ? "none" : "full"} $motion={motion} aria-hidden={item.isGone}
+                  testID={testID && `${testID}-${id}-place`}>
+                  <TabFrame
+                    ref={(node: HostNode | null) => {
+                      if (node) {
+                        nodes.current.set(id, node);
+                      }
+                    }}
+                    label={title} role="tab" isSelected={isSelected} isFocusable={!item.isGone} hasPressHold={false}
+                    keys={onClose ? ["Delete", "Backspace"] : undefined}
+                    $selected={id === look} $material={isOnMaterial && id !== look} $press={id !== look}
+                    style={{ radius: metrics.radius }} testID={testID && `${testID}-${id}`}
+                    onPress={item.isGone ? undefined : () => onSelect(id)}
+                    onKeyDown={() => {
+                      const at = ids.indexOf(id);
+                      const next = nodes.current.get(ids[at + 1] ?? ids[at - 1]);
+                      close(id);
+                      if (next) {
+                        native.focus(next);
+                      }
+                    }}>
+                    {icon ? <Icon icon={icon} size={14} /> : undefined}
+                    <Title testID={testID && `${testID}-${id}-title`}>{title}</Title>
+                  </TabFrame>
+                  {onClose && !item.isGone ? (
+                    <CloseSpot role="none" reveal="hover">
+                      <CloseButton label={t`Close Tab`} description={title} isFocusable={false} testID={testID && `${testID}-${id}-close`}
+                        onPress={() => close(id)}>
+                        <Icon icon={x} size={12} />
+                      </CloseButton>
+                    </CloseSpot>
+                  ) : undefined}
+                </Place>
+              );
+            })}
+          </Content>
+        </Content>
+      </Scroller>
+      {onNew ? <IconButton label={t`New Tab`} icon={plus} size={controlSize} isBare testID={testID && `${testID}-new`} onPress={onNew} /> : undefined}
+    </Strip>
+  );
+};
