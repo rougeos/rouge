@@ -640,8 +640,8 @@ def main():
 
         send(ours, row([1, 7], 1))
         label_once(bar, "menu-bar-desktop-2", "Desktop 2")
-        x, _, w, _ = find(bar.tree(), "menu-bar-desktops")["bounds"]
-        place = (int(x), int(w))
+        left, _, width, _ = find(bar.tree(), "menu-bar-desktops")["bounds"]
+        place = (int(left), int(width))
         send(ours, row([1], 1))
         label_once(bar, "menu-bar-desktops", None)
         time.sleep(1)
@@ -656,7 +656,8 @@ def main():
         check("menubar.desktops-fade", between(coming) and between(going) and coming[-1] > 215 and going[-1] < 40,
               {"the most light, coming": coming, "going": going})
         send(ours, row([1], 1))
-        time.sleep(0.3)
+        # (The row is there while it fades out.)
+        label_once(bar, "menu-bar-desktops", None)
         alone = find(bar.tree(), "menu-bar-desktops")
         send(ours, row([1, 7, 9], 7))
         third = label_once(bar, "menu-bar-desktop-3", "Desktop 3")
