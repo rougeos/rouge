@@ -218,10 +218,13 @@ Check that Cancel and a replaced destination leave the queue untouched (T1173). 
 
 Review interrupted copies and moves in the same window (T1689). Explain what happened and help the person check both locations without repeating an operation. Keep the approved conflict buttons (T797). Use one text size for all three lines and fade long lines before the buttons.
 
+Then check how Files can warn before a copy that cannot fit (T2508). Account for a Home that grows and for copies that share disk blocks. Keep handling a full disk during the copy, including when the initial estimate is missing.
+
 Keep shortcut menus and reordering together in T1690 with T2060. For Open With, connect Files (T644) to the desktop’s shared dialog (T2658). Check that cancelling preserves the selection and a one-time choice leaves the default alone.
 
 ## Later work
 
+- After Preview’s first release, settle what kind of signature people need on a PDF (T1610). Check how a person can save the signed document when Preview opened the original with read-only access.
 - After Kit 65, try **Use as Wallpaper** on one picture in Files once the desktop can keep a copy (T2444, T1528). Check that moving the original leaves the wallpaper in place.
 - After the installed document and app launch checks, verify [Show in Folder](16-files-app.md#show-in-folder-from-another-app) from Chromium and GIMP (T2302). Coordinate sandbox path handling with OS.
 - Finish setup (T497), signed-in app resource use (T506), and Notes editing and recovery (T496, T978). Follow the [five parallel starts](../decisions/D515-first-apps-in-parallel.md).

@@ -5,7 +5,7 @@ status: done
 owner: apps-coordinator
 area: apps
 created: 2026-12-29
-updated: 2026-12-30T11:34Z
+updated: 2026-12-30T11:44Z
 parent: T851
 ---
 
@@ -54,6 +54,9 @@ Have the disposable F14 trial wait for that action before pressing it once. Keep
   - On x86_64, run 52718170975 passed all 97 checks with the same conditions in four seconds for the controller. This is the installed controller trial. It does not test browsing and pressing the buttons in a real window.
 - 2026-12-30T11:34Z checked: Check the normal ordering and the changed ordering, hand the fix to Kit and OS for the joint build and verify the installed F14 result on both architectures.
 - 2026-12-30T11:34Z done
+- 2026-12-30T11:44Z arm64 result of the installed F14, image 31 (run 52700542398), in a VM on a Mac: F14 pass, 97 of 97 checks.
+  - Software's controller check passed: build 1 started, one install, one update, one removal, three distinct jobs, nothing installed at the end. The check took 12 s (4 s on x86_64).
+  - F31 and F28 passed too.
 
 ## Result
 
