@@ -46,7 +46,7 @@ Requests to the base:
 1. At sign-in and first setup, let the sound server and the voice start **when the compositor asks**, and stop again. With the reader off, nothing of sound runs, as today.
 2. For the stick, give the same voice without a user manager: system units as `rouge-setup`, a socket at a fixed path, started on demand, and on the stick's list of what may run.
 3. There, play only: no microphone, camera or Bluetooth.
-4. An audible volume when nobody is signed in.
+4. An audible volume when nobody is signed in. On the stick the volume keys (a later piece) would run `wpctl` with `XDG_RUNTIME_DIR=/run/rouge-voice`, while a connection to the voice is held.
 5. Keep the voice's socket out of every app's sandbox, with a check.
 6. Ship reader and voice in product images; they are in test images only (`os/files/product-absent`).
 7. Keep what the units already do: no network, no log of what is spoken, no core file.
