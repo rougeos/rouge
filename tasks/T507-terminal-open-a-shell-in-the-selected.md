@@ -5,7 +5,9 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T22:33Z
+updated: 2026-12-30T22:34Z
+blocked: Waiting for feedback on the one-line menu and pane spacing in iteration 3. Adopt Kit’s animated tabs in T2814 and black terminal in T2815 when available. Installed shell checks need T2811.
+waiting: the owner
 parent: T118
 preview: canvas kit/t507-terminal: Apps/Terminal/First shell; Apps/Terminal/Restored session; Apps/Terminal/Switch sessions
 priority: high
@@ -34,6 +36,9 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
   - The text in the dropdown button is too tall.
   - The actual content of the window should be black content panels, like Files. When splitting, a new black panel appears (with the window material in between.
 - 2026-12-30T22:32Z agent, state: I’ll ask Kit for a shared tab control that animates when a tab opens. I’ll shorten the environment button and give each terminal pane a black background with the window material showing between panes.
+- 2026-12-30T22:34Z agent, iteration 3: How do the shorter dropdown and the space between panes look?
+  - In Restored session, Web · Website fits on one line. The right column shows a split below as well as the side-by-side split. The window material shows between all three panels.
+  - Kit has agents working on the animated tabs and the black terminal background. This version still uses the temporary tabs and dark charcoal in both appearances.
 
 ## Done when
 
@@ -186,3 +191,6 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
   - The actual content of the window should be black content panels, like Files. When splitting, a new black panel appears (with the window material in between.”
 - 2026-12-30T22:32Z I filed Kit T2814 for the standard control with animated tab insertion. Terminal will adopt it when ready. The current tabs stay in the sample while I check the shorter trigger and split panels.
 - 2026-12-30T22:33Z Kit assigned the shared tabs in T2814. TerminalView paints its own background over the black panel. I filed T2815 for that color and kept the standard terminal renderer in this design.
+- 2026-12-30T22:34Z On kit/t507-terminal at 929af9076a, the host and session now share one line. The restored sample has a tall pane and two stacked panes. Measured the window material between panes at 8 pt horizontally and vertically at both 1× and 2×. Types passed. I checked light and dark appearances.
+  - The renderer still draws charcoal over black. Kit has assigned T2815 for black and T2814 for the animated tabs.
+- 2026-12-30T22:34Z blocked: Waiting for feedback on the one-line menu and pane spacing in iteration 3. Adopt Kit’s animated tabs in T2814 and black terminal in T2815 when available. Installed shell checks need T2811.
