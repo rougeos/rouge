@@ -101,7 +101,7 @@ export const OpenWithDialog: FC<OpenWithDialogProps> = props => {
 
   return (
     <Dialog
-      title={isOnlyApp ? t`Open App?` : t`Open With`}
+      title={t`Open With`}
       description={description}
       confirmLabel={isKeptByOpen ? t`Open` : t`Open Once`}
       alternate={isKeptByOpen ? undefined : { label: t`Always Open`, isDisabled: !canBeAlways, onPress: () => canBeAlways && onOpen(chosen, true) }}

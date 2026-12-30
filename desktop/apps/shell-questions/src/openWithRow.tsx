@@ -1,8 +1,7 @@
 // A row of the Open With dialog's list (openWithList.tsx): a heading, or an app to choose. A file's app
-// and a link's are one row: the picture, the name, and a word at its end. For a file's that is whether
-// it is the default. For a link's it is where the app is from, or its id where another in the list has
-// the same name; an app that cannot be chosen is faded and says that in the word's place. It is a row
-// of a template list: it uses no hook, and what it draws is in the record's fields.
+// and a link's are one row: the picture and the name. At its end, a file's default says that it is;
+// apps shown under the same name say their ids there instead. An app that cannot be chosen is faded.
+// It is a row of a template list: it uses no hook, and what it draws is in the record's fields.
 import type { FC } from "react";
 import { AppIconPicture, Row } from "@rouge-kit/components";
 import { when, type DecodedImage, type Fields } from "@rouge-kit/react";
@@ -21,8 +20,7 @@ export interface OpenWithRec {
   readonly title: string;
   /** The title is the id: it keeps both its ends, and is not written twice. */
   readonly isTitleId: boolean;
-  /** At the row's end: that the app is the default, where a link's app is from, its id or that it
-   *  cannot be chosen, or what a heading's apps lack. */
+  /** At the row's end: that the app is the default, its id, or what a heading's apps lack. */
   readonly note: string;
   /** The note is an id: it keeps both its ends. */
   readonly isNoteId: boolean;
@@ -140,13 +138,11 @@ const Name = tiwi.text`
   }}
 `;
 
-// Never more than half the row, so that it pushes no name out; an id, which is longer, three fifths.
+// An id is never more than three fifths of the row, so that it pushes no name out.
 const Note = tiwi.text`
   shrink-0
-  max-w-[50%]
   text-sm
   text-secondary
-  truncate
 
   ${{
     middle: `

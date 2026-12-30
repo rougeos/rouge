@@ -652,14 +652,6 @@
       "state": "draft",
       "translation": "“Apri sempre” usa d’ora in poi l’app scelta per questo tipo di link, senza chiedere."
     },
-    "ncBPECJO": {
-      "source": "Open App?",
-      "where": [
-        "src/openWithDialog.tsx:104"
-      ],
-      "state": "draft",
-      "translation": "Aprire l’app?"
-    },
     "j9TOKbjA": {
       "source": "Open With",
       "where": [
@@ -725,18 +717,10 @@
       "state": "draft",
       "translation": "In uso ora"
     },
-    "pgiS74BV": {
-      "source": "Can’t open",
-      "where": [
-        "src/openWithList.tsx:116"
-      ],
-      "state": "draft",
-      "translation": "Non apribile"
-    },
     "EdYkfkUc": {
       "source": "From {$source}",
       "where": [
-        "src/openWithList.tsx:121",
+        "src/openWithList.tsx:122",
         "src/questionCard.tsx:219"
       ],
       "state": "draft",
@@ -745,7 +729,7 @@
     "QIif0z7M": {
       "source": "Its ID is {$appId}.",
       "where": [
-        "src/openWithList.tsx:122",
+        "src/openWithList.tsx:123",
         "src/questionCard.tsx:196",
         "src/questionCard.tsx:197",
         "src/questionNotice.tsx:106"
@@ -756,7 +740,7 @@
     "fRykXTwz": {
       "source": "Can’t be opened from a link.",
       "where": [
-        "src/openWithList.tsx:123"
+        "src/openWithList.tsx:124"
       ],
       "state": "draft",
       "translation": "Non può essere aperta da un link."
@@ -764,7 +748,8 @@
     "nyQWMb8o": {
       "source": "Suggested",
       "where": [
-        "src/openWithList.tsx:139"
+        "src/openWithList.tsx:138",
+        "src/openWithList.tsx:141"
       ],
       "state": "draft",
       "translation": "Suggerite"
@@ -772,7 +757,7 @@
     "E4m8eDd7": {
       "source": "Other Apps",
       "where": [
-        "src/openWithList.tsx:140"
+        "src/openWithList.tsx:142"
       ],
       "state": "draft",
       "translation": "Altre app"
@@ -780,7 +765,7 @@
     "LQ_fP_5l": {
       "source": "File type not listed",
       "where": [
-        "src/openWithList.tsx:140"
+        "src/openWithList.tsx:142"
       ],
       "state": "draft",
       "translation": "Tipo di file non indicato"
@@ -788,7 +773,7 @@
     "VDvaN2bU": {
       "source": "Apps",
       "where": [
-        "src/openWithList.tsx:194"
+        "src/openWithList.tsx:196"
       ],
       "state": "draft",
       "translation": "App"

@@ -96,11 +96,11 @@ export const OpenWithList: FC<OpenWithListProps> = props => {
   const { pictures } = useAppIcons(ids, icons, ICON);
 
   const rows = useMemo(() => {
-    // The names that more than one app of a link is shown under, whatever their case or the width of
-    // their letters: those rows say their ids. Unseen characters and extra spaces are gone already
+    // The names that more than one app is shown under, whatever their case or the width of their
+    // letters: those rows say their ids. Unseen characters and extra spaces are gone already
     // (`asker`). Letters of other alphabets that look alike are told as different.
     const alike = (name: string) => name.normalize("NFKC").toLowerCase();
-    const names = asked.kind === "link" ? asked.apps.map(app => alike(asker(app.name, app.id).name)) : [];
+    const names = apps.map(app => alike(asker(app.name, app.id).name));
     const appRow = (app: OpenWithApp): OpenWithRec => {
       const said = asker(app.name, app.id);
       const picture = pictures.get(app.id);
@@ -110,20 +110,21 @@ export const OpenWithList: FC<OpenWithListProps> = props => {
         : asked.defaultFrom === "person" ? t.string`Your default` : t.string`Used now`;
       const link = isLink ? app as OpenWithLinkApp : undefined;
       const source = link ? plain(link.source) : "";
-      const appId = link ? plain(app.id) : "";
+      const appId = plain(app.id);
+      const isTitleId = said.isId || app.name === app.id;
+      const isNoteId = !isTitleId && names.indexOf(alike(said.name)) !== names.lastIndexOf(alike(said.name));
       const isRefused = link !== undefined && !link.canOpen;
-      const isNoteId = link !== undefined && !isRefused && !said.isId && names.indexOf(alike(said.name)) !== names.lastIndexOf(alike(said.name));
-      const note = !link ? mark : isRefused ? t.string`Can’t open` : isNoteId ? appId : source;
-      // All of it is heard, also what a row does not write.
+      const title = isTitleId ? appId : said.name;
+      // Where a link's app is from and its id are heard, and not written.
       const spoken = [
-        said.name,
+        title,
         mark,
         link ? t.string`From ${source}` : "",
-        link && !said.isId ? t.string`Its ID is ${appId}.` : "",
+        !isTitleId && (link || isNoteId) ? t.string`Its ID is ${appId}.` : "",
         isRefused ? t.string`Can’t be opened from a link.` : "",
       ].filter(word => word !== "").join(", ");
       return {
-        key: app.id, isApp: true, isHeading: false, title: said.name, isTitleId: said.isId, note, isNoteId,
+        key: app.id, isApp: true, isHeading: false, title, isTitleId, note: isNoteId ? appId : mark, isNoteId,
         spoken,
         isChosen: app.id === chosen, isDisabled: isRefused,
         hasPlate: picture === undefined,
@@ -132,14 +133,15 @@ export const OpenWithList: FC<OpenWithListProps> = props => {
         whole: shape === "other" ? picture : undefined,
       };
     };
+    // All of a link's apps declare its kind: they are the suggested ones.
     if (asked.kind === "link") {
-      return asked.apps.map(appRow);
+      return [heading("h:suggested", t.string`Suggested`, ""), ...asked.apps.map(appRow)];
     }
     return [
       ...(asked.suggested.length > 0 ? [heading("h:suggested", t.string`Suggested`, ""), ...asked.suggested.map(appRow)] : []),
       ...(asked.others.length > 0 ? [heading("h:others", t.string`Other Apps`, t.string`File type not listed`), ...asked.others.map(appRow)] : []),
     ];
-  }, [asked, chosen, pictures, isLink]);
+  }, [asked, apps, chosen, pictures, isLink]);
 
   useLayoutEffect(() => {
     if (list.current && chosen !== undefined) {

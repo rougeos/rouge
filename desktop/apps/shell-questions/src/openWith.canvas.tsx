@@ -47,10 +47,9 @@ const SAME_NAME = linkApp("io.example.StudioClient", "Photo Studio", "example.io
 const link = (apps: readonly OpenWithLinkApp[], scheme = "photostudio"): OpenWithLink => ({ kind: "link", browser: "Browser", scheme, apps });
 
 const LONG_NAME = "The Extraordinarily Long Name of an Example Application for All";
-const LONG_SOURCE = "A Very Long Source Name That Goes On for Sixty Four Characters.";
 const LONG_ID = `org.example.${"averylongpartofanid.".repeat(12)}App`.slice(0, 255);
 const LONG_KIND = `org.example.${"averylongkind.".repeat(18)}`.slice(0, 255);
-const LONG = link([linkApp(LONG_ID, LONG_NAME, LONG_SOURCE, "Videos"), linkApp(`${LONG_ID}.Beta`, undefined, LONG_SOURCE, undefined, false)], LONG_KIND);
+const LONG = link([linkApp(LONG_ID, LONG_NAME, "Flathub", "Videos"), linkApp(`${LONG_ID}.Beta`, undefined, "Flathub", undefined, false)], LONG_KIND);
 const TWELVE = link((["Messages", "Mail", "Notes", "Music", "Files", "Calendar", "Photos", "Videos", "Browser", "Messages", "Mail", "Notes"] as const)
   .map((icon, i) => linkApp(`org.example.App${i + 1}`, `Example ${i + 1}`, "Flathub", icon)));
 
@@ -217,7 +216,7 @@ export const TwoOrThreeButtons = entry("Open With: a link, two or three buttons"
 
 export const LongNames = entry("Open With: long names, twelve apps", () => (
   <Desks role="none">
-    <Desk caption="The longest name, source, id and kind of link" asked={LONG} />
+    <Desk caption="The longest name, id and kind of link" asked={LONG} />
     <Desk caption="Twelve apps: the list scrolls" asked={TWELVE} />
   </Desks>
 ), SETTINGS);
