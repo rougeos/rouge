@@ -1,4 +1,4 @@
-// The pages of a PDF in Quick Look (src/useQuickLookPages.ts): which page is read when, what is kept
+// The reading of a PDF's pages (src/useDocumentPages.ts), at Quick Look's size: which page is read when, what is kept
 // in memory, and that every page and the file are let go. A reader of the test's own stands in for
 // the system's picture helper and answers when the test says so. The files are real ones, since the
 // code looks whether they change.
@@ -20,7 +20,14 @@ mkdirSync(join(pkg, "node_modules"), { recursive: true });
 const dir = mkdtempSync(join(pkg, "node_modules", ".test-"));
 process.on("exit", () => rmSync(dir, { recursive: true, force: true }));
 await build({
-  entryPoints: [join(pkg, "src/useQuickLookPages.ts")],
+  stdin: {
+    contents: `
+      export { readDocumentPages, PAGES_LIMIT } from "./src/useDocumentPages.ts";
+      export { usePagesReadBy } from "./src/useQuickLookPages.ts";
+      export { LARGEST_PAGE } from "./src/quickLookSize.ts";`,
+    resolveDir: pkg,
+    loader: "ts",
+  },
   outfile: join(dir, "pages.mjs"),
   bundle: true,
   platform: "node",
@@ -33,7 +40,7 @@ await build({
   plugins: [styleCompilerEsbuild()],
   logLevel: "error",
 });
-const { readPages, usePagesReadBy, PAGES_LIMIT } = await import(pathToFileURL(join(dir, "pages.mjs")).href);
+const { readDocumentPages, usePagesReadBy, PAGES_LIMIT, LARGEST_PAGE } = await import(pathToFileURL(join(dir, "pages.mjs")).href);
 
 const LETTER = { width: 612, height: 792, unit: "points" };
 /** Long enough for the file to be looked at and the next page to be asked for: the code waits for
@@ -51,7 +58,7 @@ let written = 0;
 function document({ count = 12, scale = 2, shapes = {}, isMissing = false } = {}) {
   const path = join(dir, `file-${++written}.pdf`);
   writeFileSync(path, "content");
-  const d = { path, asked: [], held: new Set(), opened: 0, open: 0, states: [], most: 0, running: 0, together: 0, count };
+  const d = { path, zoom: 1, asked: [], held: new Set(), opened: 0, open: 0, states: [], most: 0, running: 0, together: 0, count };
   const bytes = () => [...d.held].reduce((sum, image) => sum + image.width * image.height * 4, 0);
   d.item = {
     id: `item-${written}`, name: "Report.pdf", kind: "application/pdf", thumbnail: undefined,
@@ -87,7 +94,7 @@ function document({ count = 12, scale = 2, shapes = {}, isMissing = false } = {}
     request.signal.addEventListener("abort", () => answer({ kind: "canceled" }), { once: true });
   });
   d.start = async () => {
-    d.reading = readPages(d.item, d.read, () => scale, state => {
+    d.reading = readDocumentPages(d.item, d.read, () => scale, state => {
       for (const page of state.pages.values()) {
         assert.ok(page.kind !== "picture" || d.held.has(page.pixels), "nothing is told with a page that has gone");
       }
@@ -95,14 +102,14 @@ function document({ count = 12, scale = 2, shapes = {}, isMissing = false } = {}
         assert.ok(d.held.has(pixels), "nor with a thumbnail that has gone");
       }
       d.states.push(state);
-    });
+    }, LARGEST_PAGE, () => d.zoom);
     await settle();
   };
   /** Answers each page asked for, until none is; the numbers, in order. */
   d.readAll = async () => {
     const from = d.asked.length - 1;
     let n = from;
-    for (; n < d.asked.length; n++) await d.asked[n].gives();
+    for (; n < d.asked.length; n++) if (!d.asked[n]?.isAnswered) await d.asked[n]?.gives();
     return d.asked.slice(from).map(ask => ask.page);
   };
   /** Answers what is asked for until `isThere`, however long the machine takes to ask: for a test of
@@ -403,4 +410,68 @@ test("thumbnails far from those in view are let go, in a long document", async (
   assert.ok(d.now().thumbnails.size <= 50, String(d.now().thumbnails.size));
   assert.ok(d.most <= PAGES_LIMIT * 1.2);
   await d.end();
+});
+
+test("zoomed, the pages in view are read again at the new sharpness, each keeping its picture until the new one is there", async () => {
+  const d = document({ scale: 2 });
+  await d.start();
+  await d.look(2);
+  await d.readAll();
+  const before = d.now().pages.get(2).pixels;
+  const asked = d.asked.length;
+  d.zoom = 1.25;
+  await d.look(2);
+  assert.equal(d.asked.length, asked + 1);
+  assert.equal(d.asked.at(-1).page, 2);
+  assert.ok(d.asked.at(-1).size.width > before.width, "asked sharper");
+  assert.equal(d.now().pages.get(2).pixels, before, "the old picture stands");
+  assert.ok(d.held.has(before));
+  await d.asked.at(-1).gives();
+  assert.notEqual(d.now().pages.get(2).pixels, before);
+  assert.ok(!d.held.has(before), "and is let go");
+  await d.readAll();
+  assert.ok(d.now().pages.get(1).pixels.width > before.width, "those near it after it");
+  assert.ok(d.most <= PAGES_LIMIT, `${d.most}`);
+  d.reading.end();
+  await settle();
+  assert.equal(d.held.size, 0);
+});
+
+test("far zoomed, a page takes a third of the limit at most, the limit holds, and no page is asked twice", async () => {
+  const d = document({ scale: 2 });
+  await d.start();
+  await d.look(3, 4);
+  await d.readAll();
+  for (const zoom of [8, 4, 1]) {
+    d.zoom = zoom;
+    await d.look(3, 4);
+    await d.readAll();
+    for (const page of [3, 4]) {
+      const { width, height } = d.now().pages.get(page).pixels;
+      assert.ok(width * height * 4 * 3 <= PAGES_LIMIT, `${zoom}: page ${page}, ${width} x ${height}`);
+    }
+    assert.ok(d.most <= PAGES_LIMIT, `${zoom}: ${d.most}`);
+  }
+  const asked = d.asked.length;
+  await d.look(3, 4);
+  assert.equal(d.asked.length, asked);
+  d.reading.end();
+});
+
+test("a read for a zoom that is no longer wanted is given up, and one that fails leaves the old picture", async () => {
+  const d = document({ scale: 2 });
+  await d.start();
+  await d.readAll();
+  const before = d.now().pages.get(1).pixels;
+  d.zoom = 1.3;
+  await d.look(1);
+  const first = d.asked.at(-1);
+  d.zoom = 1.1;
+  await d.look(1);
+  assert.ok(first.signal.aborted);
+  await d.asked.at(-1).gives({ kind: "tooLarge" });
+  assert.equal(d.now().pages.get(1).pixels, before);
+  await d.readAll();
+  assert.equal(d.now().pages.get(1).kind, "picture");
+  d.reading.end();
 });

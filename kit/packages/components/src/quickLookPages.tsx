@@ -10,7 +10,7 @@ import { tiwi } from "@rouge-kit/style";
 import { useEffect, useLayoutEffect, useRef, useState, type FC, type RefObject } from "react";
 import { Column } from "./column.tsx";
 import { keptPlace, PAGE_GAP, pageAt, pagesInView, type PagesInView } from "./pageLayout.ts";
-import type { QuickLookPageFailure, QuickLookPagesController } from "./useQuickLookPages.ts";
+import type { DocumentPageFailure, DocumentPagesController } from "./useDocumentPages.ts";
 
 //
 // Constants.
@@ -30,7 +30,7 @@ const SLOW_MS = 500;
 
 interface QuickLookPagesProps {
   readonly name: string;
-  readonly pages: QuickLookPagesController;
+  readonly pages: DocumentPagesController;
   /** Of every page, where each starts, and how much of the column is seen at once
    *  (`QuickLookPagesSizes`). */
   readonly width: number;
@@ -160,5 +160,5 @@ export const QuickLookPages: FC<QuickLookPagesProps> = props => {
   );
 };
 
-const pageReason = (failure: QuickLookPageFailure) =>
+const pageReason = (failure: DocumentPageFailure) =>
   failure === "corrupt" ? t`This page is damaged.` : failure === "tooLarge" ? t`This page is too large to preview.` : t`This page can’t be shown.`;

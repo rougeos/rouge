@@ -18,7 +18,8 @@ import { drawSamplePage, readLockedSample, readSamplePage } from "./quickLookSam
 import { LARGEST_PICTURE, type QuickLookLook } from "./quickLookSize.ts";
 import { Row } from "./row.tsx";
 import { SegmentedControl } from "./segmentedControl.tsx";
-import { usePagesReadBy, useQuickLookPages, type QuickLookPage, type QuickLookPagesController } from "./useQuickLookPages.ts";
+import { usePagesReadBy, useQuickLookPages } from "./useQuickLookPages.ts";
+import type { DocumentPage, DocumentPagesController } from "./useDocumentPages.ts";
 import { useQuickLookPicture, type QuickLookPictureController } from "./useQuickLookPicture.ts";
 import { WindowControl } from "./windowControl.tsx";
 import { WindowTitle } from "./windowTitle.tsx";
@@ -139,12 +140,12 @@ const KEYMAP = defineShortcuts([ShowQuickLook, CloseQuickLook, PreviousPage, Nex
 /** In place of the reading of a PDF. */
 const PAGES = fake(useQuickLookPages, (item, inView, thumbnailsInView) => usePagesReadBy(item, inView, thumbnailsInView, item.name === LOCKED ? readLockedSample : readSamplePage));
 /** A PDF with its first pages there from the first frame, for a still. */
-let drawn: QuickLookPagesController | undefined;
+let drawn: DocumentPagesController | undefined;
 const drawnPages = () => drawn ??= {
   count: 12,
   shape: { width: 600, height: 800 },
   shapes: new Map([[4, { width: 800, height: 600 }]]),
-  pages: new Map([1, 2].flatMap((page): [number, QuickLookPage][] => {
+  pages: new Map([1, 2].flatMap((page): [number, DocumentPage][] => {
     const made = drawSamplePage(page, 1040, 1387);
     return made.kind === "decoded" ? [[page, { kind: "picture", pixels: made.image, size: { width: 600, height: 800 } }]] : [];
   })),
@@ -154,7 +155,7 @@ const drawnPages = () => drawn ??= {
   })),
   failure: undefined,
 };
-const LOCKED_PAGES: QuickLookPagesController = { count: undefined, shape: undefined, shapes: new Map(), pages: new Map(), thumbnails: new Map(), failure: "locked" };
+const LOCKED_PAGES: DocumentPagesController = { count: undefined, shape: undefined, shapes: new Map(), pages: new Map(), thumbnails: new Map(), failure: "locked" };
 const DRAWN_PAGES = fake(useQuickLookPages, item => item.name === LOCKED ? LOCKED_PAGES : drawnPages());
 const WAITING: QuickLookPictureController = { picture: undefined, failure: undefined };
 

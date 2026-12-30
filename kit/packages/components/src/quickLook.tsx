@@ -20,12 +20,12 @@ import { OnMaterial } from "./material-context.ts";
 import { useInPreview } from "./preview.tsx";
 import { QuickLookContent } from "./quickLookContent.tsx";
 import { FIRST_VIEW } from "./quickLookPages.tsx";
-import type { PagesInView } from "./pageLayout.ts";
+import { type PagesInView, type PageRange } from "./pageLayout.ts";
 import { QuickLookPagesReading } from "./quickLookPagesReading.tsx";
 import { QuickLookReading } from "./quickLookReading.tsx";
 import { quickLookPagesSizes, quickLookSizes, type QuickLookLook } from "./quickLookSize.ts";
 import { Row } from "./row.tsx";
-import type { QuickLookPageFailure, QuickLookPageRange, QuickLookPagesController } from "./useQuickLookPages.ts";
+import type { DocumentPageFailure, DocumentPagesController } from "./useDocumentPages.ts";
 import type { QuickLookPictureController } from "./useQuickLookPicture.ts";
 import { WindowControl } from "./windowControl.tsx";
 
@@ -55,9 +55,9 @@ export interface QuickLookItem {
 /** What the panel draws: an item, and what its file turned out to hold. */
 export interface QuickLookShown {
   readonly item: QuickLookItem;
-  readonly result: Omit<QuickLookPictureController, "failure"> & { readonly failure: QuickLookPageFailure | undefined };
+  readonly result: Omit<QuickLookPictureController, "failure"> & { readonly failure: DocumentPageFailure | undefined };
   /** A PDF's, in place of a picture. */
-  readonly pages?: QuickLookPagesController;
+  readonly pages?: DocumentPagesController;
 }
 
 //
@@ -238,7 +238,7 @@ export const QuickLook: FC<QuickLookProps> = props => {
   const [last, setLast] = useState<QuickLookShown | undefined>(item.thumbnail && { item, result: { picture: undefined, failure: undefined } });
   const [slowId, setSlowId] = useState<string>();
   // Of the PDF with this id; any other is at its start, also one come back to.
-  const [viewOf, setViewOf] = useState<{ readonly id: string; readonly inView: PagesInView; readonly thumbnailsInView: QuickLookPageRange | undefined }>();
+  const [viewOf, setViewOf] = useState<{ readonly id: string; readonly inView: PagesInView; readonly thumbnailsInView: PageRange | undefined }>();
   const roomRef = useRef<HostNode>(null);
   const acrossRef = useRef<HostNode>(null);
   const inPlace = useViewSize(roomRef);

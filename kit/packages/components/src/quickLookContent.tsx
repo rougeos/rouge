@@ -8,14 +8,13 @@ import { tiwi } from "@rouge-kit/style";
 import { useRef, useState, type FC } from "react";
 import { Column } from "./column.tsx";
 import { Icon } from "./icon.tsx";
-import type { PagesInView } from "./pageLayout.ts";
+import { type PagesInView, type PageRange } from "./pageLayout.ts";
 import { Pressable } from "./pressable.tsx";
 import type { QuickLookShown } from "./quickLook.tsx";
 import { QuickLookPages } from "./quickLookPages.tsx";
 import { BAR_HEIGHT, type QuickLookLook, type Size } from "./quickLookSize.ts";
 import { PageThumbnails } from "./pageThumbnails.tsx";
 import { Row } from "./row.tsx";
-import type { QuickLookPageRange } from "./useQuickLookPages.ts";
 import { WindowControl } from "./windowControl.tsx";
 import { WindowTitle } from "./windowTitle.tsx";
 
@@ -37,7 +36,7 @@ interface QuickLookContentProps {
   readonly isSlow: boolean;
   readonly testID: string | undefined;
   readonly onLook: (inView: PagesInView) => void;
-  readonly onThumbnailsLook: (inView: QuickLookPageRange) => void;
+  readonly onThumbnailsLook: (inView: PageRange) => void;
   readonly onThumbnailsChange: (areShown: boolean) => void;
   readonly onClose: () => void;
 }

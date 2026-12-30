@@ -3,7 +3,9 @@
 // screen, each keyed by its item's id. Unmounted, the file is closed and every page let go.
 import { useLayoutEffect, type FC } from "react";
 import type { QuickLookItem } from "./quickLook.tsx";
-import { useQuickLookPages, type QuickLookPageRange, type QuickLookPagesController } from "./useQuickLookPages.ts";
+import { useQuickLookPages } from "./useQuickLookPages.ts";
+import type { DocumentPagesController } from "./useDocumentPages.ts";
+import type { PageRange } from "./pageLayout.ts";
 
 //
 // Props.
@@ -11,11 +13,11 @@ import { useQuickLookPages, type QuickLookPageRange, type QuickLookPagesControll
 
 interface QuickLookPagesReadingProps {
   readonly item: QuickLookItem;
-  readonly inView: QuickLookPageRange;
+  readonly inView: PageRange;
   /** Of the thumbnails, while they show. */
-  readonly thumbnailsInView: QuickLookPageRange | undefined;
+  readonly thumbnailsInView: PageRange | undefined;
   /** The first page is there, or why there is none; then each time the pages change. */
-  readonly onRead: (pages: QuickLookPagesController) => void;
+  readonly onRead: (pages: DocumentPagesController) => void;
 }
 
 //
