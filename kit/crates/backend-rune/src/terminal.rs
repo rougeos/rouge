@@ -478,7 +478,6 @@ pub fn element(id: NodeId, node_key: &str, source: &str, is_dark: bool) -> El {
 fn input(outer: El, terminal: &Arc<Terminal>, place: &Arc<Mutex<Place>>, source: &str, m: Metrics, size: Size) -> El {
     let t = terminal.clone();
     let outer = outer.on_key_any(move |k: &rune::KeyEvent, tx: &mut Tx| {
-        eprintln!("DEBUG key {:?}", k.key);
         let is_taken = on_key(&t, k, tx.key_repeat(), tx);
         if is_taken {
             tx.live_only();
@@ -766,7 +765,8 @@ mod tests {
                     w.terminal.write(echo);
                     while w.terminal.screen_text() == before {
                         assert!(began.elapsed() < Duration::from_secs(10), "no echo on the screen");
-                        std::thread::yield_now();
+                        // Asked without a rest, the check holds the lock that the echo is read under.
+                        std::thread::sleep(Duration::from_micros(50));
                     }
                     w.draw();
                     [sent, began.elapsed()]
