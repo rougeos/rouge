@@ -32,6 +32,7 @@ import subprocess
 import sys
 import threading
 import time
+import types
 
 RUN = "/run/g27"
 APP = "org.rouge.Test.Reauth"
@@ -285,9 +286,9 @@ class Asking:
 
 
 def real_desktop(p, a, agent, uid, asks, journal, need):
-    """The image's own desktop, with no stand-in: it does not know an app's question yet (T2641). First as the
-    image ships, where no desktop is asked anything; then with ROUGE_BETWEEN_PEOPLE=on. Whether the image's
-    compositor is asked questions at all depends on the commit that rouge/compositor.bst pins."""
+    """The image's own desktop, with no stand-in: it does not know an app's question yet (T2641), and has the
+    administrator's prompt (T2380). First as the image ships, where no desktop is asked anything; then with
+    ROUGE_BETWEEN_PEOPLE=on. An image whose compositor has no such prompt fails here."""
     g, sh, out, check, wait, front, where = p.g, p.sh, p.out, p.check, p.wait, p.front, p.where
     keys = load("system_menu", "system-menu-guest.py")
     leave = (f"[Service]\nType=oneshot\nRestart=no\nExecStart=\nExecStart=/usr/bin/python3 {RUN}/reauth-guest.py admin-asks {uid}\n")
@@ -342,35 +343,49 @@ def real_desktop(p, a, agent, uid, asks, journal, need):
     g.undo("rouge-leave.service", "g49")
 
     signed_in(True)
+    desk = keys.Desk(types.SimpleNamespace(runtime=f"/run/user/{uid}"))
     since = app_asks("with the image's compositor")
     theirs = said("-t rouge-compositor", since)
-    # A compositor that has the administrator's prompt declines what it does not know; an older one says
-    # `people` version 1, and the service puts it nothing.
-    is_asked = "the account service: ask" in theirs
-    check("reauth: with the image's compositor: nothing is drawn for the app's question",
-          "the question for an administrator" not in theirs
-          and (not is_asked or "org.rouge.Test.Reauth: NotShown" in said("-u rouge-accounts", since)),
-          f"asked {is_asked} | {theirs[-500:]}")
-    since = int(time.time())
-    admin_asks_now()
-    wait(lambda: reply(since) or ": Restart" in said("-t rouge-compositor", since), 20)
-    shown = not reply(since)
-    if shown:
-        # Its picture, and the moment before keys count.
-        time.sleep(4)
+    p.fact("reauth: this image's desktop", f"{desk.ask('lock_state').get('between')} | it has an administrator's prompt: "
+           f"{'question' in desk.ask('lock_state')} | {theirs[-300:]}")
+    check("reauth: with the image's compositor: it declines the app's question, and nothing is drawn",
+          "the account service: ask" in theirs and "the question for an administrator" not in theirs
+          and "org.rouge.Test.Reauth: NotShown" in said("-u rouge-accounts", since), theirs[-500:])
+
+    def question():
+        return desk.ask("lock_state").get("question") or {}
+
+    def administrators_question(label, does):
+        """An administrator's question on this desktop. It has to be shown; `does` then answers or ends it."""
+        time.sleep(6)  # (The pause after a question that ended.)
+        since = int(time.time())
+        admin_asks_now()
+        is_shown = wait(lambda: question().get("counts") or reply(since), 30) and bool(question().get("counts"))
+        check(f"reauth: an administrator's question is shown on the image's desktop ({label})", is_shown,
+              f"{question()} | {reply(since)} | {said('-t rouge-compositor', since)[-500:]}")
+        if is_shown:
+            does()
+            wait(lambda: reply(since), 30)
+        g.undo("rouge-leave.service", "g49")
+        p.fact(f"reauth: an administrator's question, {label}", reply(since))
+        return reply(since) if is_shown else "not shown"
+
+    def press(*codes):
         typed = keys.Input()
-        for c in p.PASSWORD:
-            typed.press(keys.LETTERS[c])
-        typed.press(keys.ENTER)
-        wait(lambda: reply(since), 30)
+        for code in codes:
+            typed.press(code)
         typed.close()
-    p.fact("reauth: with the image's compositor: an administrator's question right after", f"put {shown}: {reply(since)}")
-    never = '{"error":"com.rougeos.Question.NotAsked","parameters":{"reason":"screen"}}'
-    check("reauth: an administrator's question right after works as this image's compositor has it: put and answered "
-          "with the typed password, or, by one that has no such prompt, never put",
-          reply(since) == ('{"parameters":{}}' if shown else never) and (shown or not is_asked),
-          f"put {shown} | {reply(since)} | {said('-t rouge-compositor', since)[-500:]}")
-    g.undo("rouge-leave.service", "g49")
+
+    def is_refused(said_back):
+        return said_back.startswith('{"error":"com.rougeos.Question.') and "NotAsked" not in said_back
+
+    told = administrators_question("the right password", lambda: press(*[keys.LETTERS[c] for c in p.PASSWORD], keys.ENTER))
+    check("reauth: the right password, typed at the prompt, lets the caller through", told == '{"parameters":{}}', told)
+    told = administrators_question("cancelled with Escape", lambda: press(1))
+    check("reauth: a cancel does not let the caller through", is_refused(told), told)
+    told = administrators_question("the screen locked", lambda: desk.ask("lock"))
+    check("reauth: a lock ends the question and does not let the caller through",
+          is_refused(told) and desk.lock()[0] == "locked", f"{told} | {desk.lock()}")
 
 
 def run():
