@@ -2996,13 +2996,9 @@ pub(crate) mod tests {
     // The request itself, not only the rule: who is not root hears so before
     // anything of what was asked is read.
     #[test]
+    #[ignore = "needs root (accounts-root.yml)"]
     fn room_says_who_may_before_it_reads_what_is_asked() {
-        // SAFETY: no arguments.
-        let me = unsafe { libc::geteuid() };
-        let (ours, _theirs) = match me {
-            0 => crate::util::as_user(1000, || UnixStream::pair().unwrap()),
-            _ => UnixStream::pair().unwrap(),
-        };
+        let (ours, _theirs) = crate::util::as_user(1000, || UnixStream::pair().unwrap());
         let said = op_room(&ours, &json!({"bytes": "all of it"})).map(|_| ()).unwrap_err().to_string();
         assert!(said.contains("NotAllowed"), "{said}");
     }
