@@ -1089,8 +1089,8 @@ These 58 are built, the same on x86_64 and aarch64:
 | --- | --- | --- |
 | `async-broadcast` | 0.7.2 | MIT OR Apache-2.0 |
 | `async-recursion` | 1.2.0 | MIT OR Apache-2.0 |
-| `async-trait` | 0.1.92 | MIT OR Apache-2.0 |
-| `bitflags` | 2.13.2 | MIT OR Apache-2.0 |
+| `async-trait` | 0.1.95 | MIT OR Apache-2.0 |
+| `bitflags` | 2.13.3 | MIT OR Apache-2.0 |
 | `bytes` | 1.12.2 | MIT |
 | `endi` | 1.1.1 | MIT |
 | `enumflags2` | 0.7.12 | MIT OR Apache-2.0 |
@@ -1115,7 +1115,7 @@ These 58 are built, the same on x86_64 and aarch64:
 | `parking` | 2.2.1 | Apache-2.0 OR MIT |
 | `pin-project-lite` | 0.2.19 | Apache-2.0 OR MIT |
 | `proc-macro-crate` | 3.5.0 | MIT OR Apache-2.0 |
-| `proc-macro2` | 1.0.107 | MIT OR Apache-2.0 |
+| `proc-macro2` | 1.0.113 | MIT OR Apache-2.0 |
 | `quote` | 1.0.47 | MIT OR Apache-2.0 |
 | `rustix` | 1.1.7 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT |
 | `serde` | 1.0.230 | MIT OR Apache-2.0 |
@@ -1126,8 +1126,8 @@ These 58 are built, the same on x86_64 and aarch64:
 | `signal-hook-registry` | 1.4.9 | MIT OR Apache-2.0 |
 | `socket2` | 0.6.7 | MIT OR Apache-2.0 |
 | `syn` | 2.0.119 | MIT OR Apache-2.0 |
-| `syn` | 3.0.10 | MIT OR Apache-2.0 |
-| `tokio` | 1.55.0 | MIT |
+| `syn` | 3.0.12 | MIT OR Apache-2.0 |
+| `tokio` | 1.55.1 | MIT |
 | `toml_datetime` | 1.1.3+spec-1.1.0 | MIT OR Apache-2.0 |
 | `toml_edit` | 0.25.22+spec-1.1.0 | MIT OR Apache-2.0 |
 | `toml_parser` | 1.1.7+spec-1.1.0 | MIT OR Apache-2.0 |
@@ -1135,16 +1135,16 @@ These 58 are built, the same on x86_64 and aarch64:
 | `tracing-attributes` | 0.1.32 | MIT |
 | `tracing-core` | 0.1.37 | MIT |
 | `unicode-ident` | 1.0.27 | (MIT OR Apache-2.0) AND Unicode-3.0 |
-| `uuid` | 1.29.3 | Apache-2.0 OR MIT |
+| `uuid` | 1.30.0 | Apache-2.0 OR MIT |
 | `winnow` | 1.0.5 | MIT |
-| `zbus` | 5.19.0 | MIT |
-| `zbus_macros` | 5.19.0 | MIT |
+| `zbus` | 5.19.2 | MIT |
+| `zbus_macros` | 5.19.2 | MIT |
 | `zbus_names` | 4.3.5 | MIT |
 | `zcheapstr` | 1.4.0 | MIT |
 | `zmij` | 1.0.23 | MIT |
-| `zvariant` | 5.15.1 | MIT |
+| `zvariant` | 5.15.2 | MIT |
 | `zvariant_derive` | 5.15.1 | MIT |
-| `zvariant_utils` | 4.2.0 | MIT |
+| `zvariant_utils` | 4.2.1 | MIT |
 
 These 23 are in the lock but never built for Linux: they serve other systems (Windows,
 WebAssembly, UEFI) or features and tests that are off. Cargo writes every one a dependency could
@@ -1158,7 +1158,7 @@ ask for, whatever the target.
 | `futures-task` | 0.3.34 | MIT OR Apache-2.0 |
 | `futures-util` | 0.3.34 | MIT OR Apache-2.0 |
 | `getrandom` | 0.4.4 | MIT OR Apache-2.0 |
-| `js-sys` | 0.3.107 | MIT OR Apache-2.0 |
+| `js-sys` | 0.3.108 | MIT OR Apache-2.0 |
 | `memoffset` | 0.9.1 | MIT |
 | `once_cell` | 1.21.4 | MIT OR Apache-2.0 |
 | `r-efi` | 7.2.0 | MIT OR Apache-2.0 OR LGPL-2.1-or-later |
@@ -1167,10 +1167,10 @@ ask for, whatever the target.
 | `tempfile` | 3.27.0 | MIT OR Apache-2.0 |
 | `uds_windows` | 1.2.1 | MIT |
 | `wasi` | 0.11.1+wasi-snapshot-preview1 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT |
-| `wasm-bindgen` | 0.2.130 | MIT OR Apache-2.0 |
-| `wasm-bindgen-macro` | 0.2.130 | MIT OR Apache-2.0 |
-| `wasm-bindgen-macro-support` | 0.2.130 | MIT OR Apache-2.0 |
-| `wasm-bindgen-shared` | 0.2.130 | MIT OR Apache-2.0 |
+| `wasm-bindgen` | 0.2.131 | MIT OR Apache-2.0 |
+| `wasm-bindgen-macro` | 0.2.131 | MIT OR Apache-2.0 |
+| `wasm-bindgen-macro-support` | 0.2.131 | MIT OR Apache-2.0 |
+| `wasm-bindgen-shared` | 0.2.131 | MIT OR Apache-2.0 |
 | `windows-link` | 0.2.1 | MIT OR Apache-2.0 |
 | `windows-link` | 0.101.0 | MIT OR Apache-2.0 |
 | `windows-sys` | 0.61.2 | MIT OR Apache-2.0 |
