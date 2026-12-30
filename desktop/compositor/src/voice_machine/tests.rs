@@ -37,7 +37,7 @@ impl Walk {
     }
 
     fn reply(&mut self, code: u16) -> Vec<Act> {
-        self.step(Input::Reply { code })
+        self.step(Input::Reply { code, unsent: 0 })
     }
 
     /// Connected and named, the replies given up to, and not including, the one to `last`.
@@ -144,7 +144,7 @@ fn sent_again_only_where_it_was_certainly_not_taken() {
     for code in [213, 201, 230] {
         walk.reply(code);
     }
-    assert_eq!(walk.step(Input::Broken(ErrorKind::UnexpectedEof)), [Act::Drop, Act::Failed(ErrorKind::UnexpectedEof)]);
+    assert_eq!(walk.step(Input::Broken(ErrorKind::UnexpectedEof)), [line("CANCEL self"), Act::Drop, Act::Failed(ErrorKind::UnexpectedEof)]);
     // A new one is not tried twice either.
     let mut walk = Walk::new(false);
     walk.up_to("one", true, 201);
@@ -346,4 +346,18 @@ fn a_text_without_an_answer_is_cancelled_before_the_connection_goes() {
     let mut walk = Walk::new(false);
     walk.up_to("one", true, 230);
     assert_eq!(walk.at(1000), [Act::Drop, Act::Failed(ErrorKind::TimedOut)]);
+}
+
+/// An answer to a request that has not wholly left is none: the connection goes, as at a wrong code.
+#[test]
+fn a_request_that_has_not_left_has_no_answer() {
+    let mut walk = Walk::new(false);
+    walk.up_to("one", true, 225);
+    let failed = Act::Failed(ErrorKind::InvalidData);
+    assert_eq!(walk.step(Input::Reply { code: 225, unsent: 1 }), [line("CANCEL self"), Act::Drop, failed]);
+    // With a later request still waiting, the earlier one is answered.
+    let mut walk = Walk::new(false);
+    walk.up_to("one", true, 225);
+    walk.order(None, true, false);
+    assert_eq!(walk.step(Input::Reply { code: 225, unsent: 1 }), []);
 }

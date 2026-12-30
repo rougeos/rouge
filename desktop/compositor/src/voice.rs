@@ -15,8 +15,8 @@
 //!   voice's. A newer order sends `CANCEL`, and so does giving up a text that has left; a voice that keeps
 //!   talking after it cannot be stopped from here.
 //! - **The other end is not trusted:** at the lock any program of the person's may have put it there. No more
-//!   than `REPLY_MOST` bytes of a reply are read, each request takes its one code, and nothing that is said
-//!   there is kept or written to the log.
+//!   than `REPLY_MOST` bytes of a reply are read, each request takes its one code and only once it has wholly
+//!   left, and nothing that is said there is kept or written to the log.
 //! - **No words in the log**: one line, with no words, when it first fails.
 //!
 //! **Units**, ordered by a second thread on one connection. In a person's session (the lock) the voice's socket
@@ -437,7 +437,7 @@ impl Speaker {
             match reply(&self.read) {
                 Ok(Some((code, length))) => {
                     self.read.drain(..length);
-                    self.run(Input::Reply { code });
+                    self.run(Input::Reply { code, unsent: self.unsent.len() });
                 }
                 Ok(None) if self.read.len() < REPLY_MOST => return,
                 _ => return self.run(Input::Broken(ErrorKind::InvalidData)),
@@ -568,6 +568,15 @@ mod tests {
         desk.answer("230");
         desk.speaker.turn(true);
         assert!(desk.has_heard("old\r\n.\r\n"));
+    }
+
+    /// Two answers at once, the second to a text that is only queued: the connection ends.
+    #[test]
+    fn an_answer_to_a_text_that_has_not_left_ends_the_connection() {
+        let mut desk = Desk::at_speak("early", Duration::ZERO);
+        (&desk.voice).write_all(b"230 OK\r\n225 OK\r\n").unwrap();
+        desk.speaker.turn(true);
+        assert!(desk.speaker.stream.is_none() && !desk.has_heard("old"));
     }
 
     /// A connection that is dropped, a sentence given up with it among what it takes, lets no text go.

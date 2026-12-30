@@ -102,7 +102,8 @@ pub enum Input {
     Connected,
     NotConnected(ErrorKind),
     /// A whole reply.
-    Reply { code: u16 },
+    /// `unsent`: how many of what was to be sent has not wholly left.
+    Reply { code: u16, unsent: usize },
     /// The connection is gone, or what came is no reply.
     Broken(ErrorKind),
     /// Time has passed.
@@ -236,7 +237,7 @@ impl Machine {
                     }
                 }
             }
-            Input::Reply { code } => self.reply(code, &mut acts),
+            Input::Reply { code, unsent } => self.reply(code, unsent, &mut acts),
             Input::Broken(kind) => self.fail(kind, &mut acts),
             Input::Tick => {}
         }
@@ -292,7 +293,7 @@ impl Machine {
         self.until = order.at + if has_to_start { COLD } else { LIMIT };
     }
 
-    fn reply(&mut self, code: u16, acts: &mut Vec<Act>) {
+    fn reply(&mut self, code: u16, unsent: usize, acts: &mut Vec<Act>) {
         let Conn::Up(link) = &mut self.conn else { return };
         // An event: no answer to anything. Where nothing is asked, nothing has to be said at all.
         if (700..800).contains(&code) {
@@ -302,7 +303,9 @@ impl Machine {
             return;
         }
         // (A refused request is still due as it fails: something was asked, so it is said.)
-        let Some(&due) = link.due.front().filter(|due| due.code() == code) else { return self.fail(ErrorKind::InvalidData, acts) };
+        // (The requests that have not left are the last of those due: where they are all of them, this answers one.)
+        let answered = link.due.front().filter(|due| due.code() == code && link.due.len() > unsent);
+        let Some(&due) = answered else { return self.fail(ErrorKind::InvalidData, acts) };
         link.due.pop_front();
         self.is_cold = false;
         if due == Due::Text && self.job.as_ref().is_some_and(|job| job.step == Step::Queued) {

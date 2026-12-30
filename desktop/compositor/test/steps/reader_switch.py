@@ -412,7 +412,10 @@ def farewells(hc, say, chord, voice, manager, orders, logged):
     # A stop that finds no unit ends that failure: the next one has its line.
     since = since_of()
     chord(F5, META)
-    say(waits([STOP], since, 14), f"off: the target that is not there is stopped once: {orders(since)}")
+    is_stopped = hc.wait_for(lambda: orders(since)[-1:] == [STOP], 14)
+    time.sleep(3)
+    say(is_stopped and orders(since).count(STOP) == 1 and orders(since)[-1] == STOP,
+        f"off: the target that is not there is stopped once: {orders(since)}")
     chord(F5, META)
     is_told = hc.wait_for(lambda: count("the voice's unit is not ordered") - units == 2, 6)
     now = count("the voice's unit is not ordered") - units
