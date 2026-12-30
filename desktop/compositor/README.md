@@ -2096,9 +2096,8 @@ shares no build with the renderer.
   service manager on the session's bus.
   - **Which app.** One in a Flatpak sandbox whose entry has the category `Game`, with its window in front, full
     screen and in sight: not behind the lock, nor with another session in front. The id is the sandbox's, and
-    the unit is the one that the window's program connected from. For an app of X11, whose connection comes from
-    its server's unit (`rouge-x11@….service`), it is the app's own with the same name. A launcher counts for
-    what it starts. No app can ask for the mode.
+    the unit is that of the window's copy (below, "Which copy of an app a window is of"), which for an app of
+    X11 is its own and not its X server's. A launcher counts for what it starts. No app can ask for the mode.
   - **It is on when the service manager says that the unit is active**, not when it was asked for. A start that
     failed is not tried again until the window has left the front or full screen and come back.
   - **It ends** 2 s after the game is no longer in front and full screen, so that a glance at something else does
@@ -3036,6 +3035,14 @@ What a client can and cannot do today:
     meanwhile.
   - What it asked for and has not read that is a descriptor of ours (a keymap, a format table)
     counts with what its process or app holds (`src/clients.rs`, `relieve`).
+- **Which copy of an app a window is of** (`src/awake.rs`, `copy_unit`): the unit that its program
+  connected from, and that unit's start as it was then. An app of X11 has its windows from its X server,
+  which runs in a unit of its own (`rouge-x11@K.service`,
+  [os/docs/x11-apps.md](../../os/docs/x11-apps.md)): for a connection from that unit that also came through
+  Flatpak's security context of the same start, the copy is the app's scope, `app-flatpak-K.scope`.
+  A window's title, class or X11 properties count for nothing. Task Manager's order to quit
+  (`rouge_quit_v1`, `src/quit_orders.rs`, T1151), game mode and the paused apps all go by it. Whether such
+  a window answers is its X server's word, not its app's.
 - Paused apps (`src/paused.rs`, T1485; step `paused`): when memory runs out the base's guard
   (`os/memory-guard`) freezes the person's apps, and they read nothing until they go on. The guard
   tells the compositor which units those are.
@@ -3043,7 +3050,8 @@ What a client can and cannot do today:
     disconnected however long it stands. It has neither the pointer nor the keyboard; a window's
     size, a word to close and its scale wait, and each goes once, as it is by then, as the app goes
     on. In the check, after some 600 acts of the person's, that is 11 events. It is not called hung.
-  - Its last picture stays, and its windows are moved, put away and laid out as any.
+  - Its last picture stays, and its windows are moved, put away and laid out as any. An X11 app whose
+    scope is paused stands the same, though its X server runs on.
   - It is told of a release where a button was down, and of what the library sends every client
     by itself: that a screen changed, came or went, or that a window is on another screen. Some
     430 screens that come and go would fill its store.

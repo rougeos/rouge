@@ -188,7 +188,7 @@ def copies(hc, renderer, target, work):
     guard = paused.Guard(os.path.join(rt, "memory"))
     comp, ctl, cenv, log = hc.start(renderer, target, rt, f"wayland-copies-{renderer}", {
         "ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_MEMORY_LOOK_MS": "150", "ROUGE_COMPOSITOR_TEST_MEMORY": guard.path}, ("--shell-folders", folder))
-    probes, desk = [], None
+    probes, boxes, desk = [], [], None
     say = lambda ok, what: hc.check(ok, f"{renderer}: {what} (T1151)")
     closes = lambda *of: [int(p("pings").split()[3]) for p in of]
     start_of = lambda n: f"{n:032x}"
@@ -297,6 +297,54 @@ def copies(hc, renderer, target, work):
 
         answering(hc, renderer, say, copy, program, manager, order, press_on, desk, guard)
 
+        # Two copies of one app of X11: the windows of each come from its X server, in a unit of its own,
+        # through the app's security context (os/docs/x11-apps.md). The first has a window of Wayland too.
+        app = "org.example.X-Film"
+        k = lambda n: "org.example.X\\x2dFilm-%d" % n
+        scope = lambda n: f"app-flatpak-{k(n)}.scope"
+
+        def boxed(n, group, start, width, engine="org.flatpak"):
+            """A window of the app's start `n`, from the unit `group`; no engine: a program in no sandbox."""
+            unit(group, start)
+            env = cenv
+            if engine:
+                boxes.append(hc.Sandbox(rt, f"box-{len(boxes)}", os.path.join(rt, f"wayland-copies-{renderer}"), engine=engine, app=app, instance=str(n)))
+                env = dict(cenv, WAYLAND_DISPLAY=boxes[-1].path)
+            p = hc.Probe(target, env)
+            probes.append(p)
+            p(f"toplevel {width} 120 3355aa")
+            time.sleep(0.3)
+            return p
+
+        # (The scopes' starts are 30 and 31; the servers have starts of their own.)
+        unit(scope(1), 30)
+        unit(scope(2), 31)
+        x_one = boxed(1, f"rouge-x11@{k(1)}.service", 40, 201)
+        w_one = boxed(1, scope(1), 30, 202)
+        x_two = boxed(2, f"rouge-x11-nocard@{k(2)}.service", 41, 203)
+        # Neither of these is the first copy's server.
+        bare = boxed(1, f"rouge-x11@{k(1)}.service", 40, 204, engine=None)
+        other_box = boxed(1, f"rouge-x11@{k(1)}.service", 40, 205, engine="org.example.Sandbox")
+        every = (x_one, w_one, x_two, bare, other_box)
+        press_on(500)
+        said = order(manager, 30)
+        say(said == "asked0" and closes(*every) == [1, 1, 0, 0, 0], f"an X11 app's copy is asked by its scope's start, its windows of both kinds and no others: {said!r}, {closes(*every)} (T2798)")
+        press_on(500)
+        said = order(manager, 31)
+        say(said == "asked0" and closes(*every) == [1, 1, 1, 0, 0], f"the other copy's order asks its window alone: {said!r}, {closes(*every)} (T2798)")
+
+        # Its app paused as memory runs out, its X server not: its window stands all the same.
+        paused_at = lambda width: next(w["paused"] for w in hc.ask(ctl, {"cmd": "windows"})["windows"] if w["width"] == width)
+        guard.tell((31, scope(2), app, 100 << 20))
+        time.sleep(1)
+        shown = [paused_at(w) for w in (201, 203, 204)]
+        say(shown == [False, True, False], f"an X11 window is paused with its app's scope: {shown} (T2798)")
+        guard.tell()
+        time.sleep(1)
+        for p in every:
+            p.close()
+        time.sleep(0.5)
+
         # A dialog that stands as the order comes: it is brought forward and the window not asked.
         two("d open dlg 120 80 cc2222 over=main")
         press_on(500)
@@ -379,7 +427,7 @@ def copies(hc, renderer, target, work):
         said = order(manager, 2)
         say(said == "refused" and closes(two) == [4], f"behind the lock an order is refused: {said!r}, {closes(two)}")
     finally:
-        for p in probes:
+        for p in (*probes, *boxes):
             p.close()
         if desk:
             desk.close()

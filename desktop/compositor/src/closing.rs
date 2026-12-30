@@ -256,9 +256,9 @@ impl Comp {
         let mut copies: Vec<(u32, Window)> = Vec::new();
         for w in self.windows().filter(|w| w.alive()) {
             let data = client_id(w).and_then(|c| handle.get_client_data(c).ok());
-            let Some((group, came)) = data.as_ref().and_then(|d| d.downcast_ref::<ClientState>()?.unit_start.as_ref()) else { continue };
+            let Some((unit, came)) = data.as_ref().and_then(|d| d.downcast_ref::<ClientState>()).and_then(|c| c.copy_unit.as_ref().zip(c.start.as_ref())) else { continue };
             // By its unit's start, read again now: never by its app, which a later copy shares.
-            if crate::awake::start_of(group, &self.awake.places).as_ref() != Some(came) {
+            if crate::awake::start_of(unit, &self.awake.places).as_ref() != Some(came) {
                 continue;
             }
             copies.extend(starts.iter().find(|(_, start)| start == came).map(|(copy, _)| (*copy, w.clone())));

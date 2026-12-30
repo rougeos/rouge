@@ -304,8 +304,13 @@ impl Paused {
         !self.told.units.is_empty()
     }
 
+    fn lists(&self, unit: &str) -> bool {
+        self.told.units.iter().any(|u| u.name == unit)
+    }
+
     fn has(&self, client: &ClientState) -> bool {
-        client.unit.as_deref().is_some_and(|unit| self.told.units.iter().any(|u| u.name == unit))
+        // Its own unit, or its copy's: an app of X11 stands as well while its server runs on.
+        [&client.unit, &client.copy_unit].into_iter().flatten().any(|unit| self.lists(unit))
     }
 
     /// The question's surface, while the question is seen: nothing else is pressed then.
@@ -679,8 +684,10 @@ impl Comp {
         let mut windows: HashMap<String, u64> = HashMap::new();
         for w in self.windows().filter(|w| crate::dialogs::parent_of(w).is_none()) {
             let client = w.toplevel().and_then(|t| t.wl_surface().client());
-            if let Some(unit) = client.and_then(|c| c.get_data::<ClientState>()?.unit.clone()) {
-                *windows.entry(unit).or_default() += 1;
+            let Some(data) = client.as_ref().and_then(|c| c.get_data::<ClientState>()) else { continue };
+            // Counted once: an X11 app's with its app where that is paused, else with its server.
+            if let Some(unit) = data.copy_unit.as_ref().filter(|u| self.paused.lists(u)).or(data.unit.as_ref()) {
+                *windows.entry(unit.clone()).or_default() += 1;
             }
         }
         let unit = |u: &Unit| {
