@@ -51,14 +51,16 @@ pub(crate) fn at_least(slot: Slot, size: (f32, f32)) -> (f32, f32) {
 /// Before `first_content::applied` for the same batch: a window not shown yet takes its first size
 /// there, and is not asked for one here.
 ///
-/// `is_sized_too`: the app gives the window another size in the same batch (app_size.rs). On macOS a
+/// `defers_minimum`: the app gives the window another size in the same batch (app_size.rs).
+/// An animated resize crosses the new minimum on its way there. Setting the limit before then
+/// would make the first step jump to the minimum. On macOS even without motion a
 /// window under a new minimum grows from its left edge as soon as it is told, and the size that
 /// follows would keep that middle: the minimum is then told once the window has that size ([`seen`]),
 /// which is not under it. The renderer applies a size at its next frame, and limits before it.
 ///
 /// True when the platform was told of another minimum: a frame is then to be drawn. On Wayland the
 /// renderer takes the last one to be out of date, and the window would not come to rest without it.
-pub(crate) fn give(slot: Slot, size: Option<(f32, f32)>, drawn: Option<(f32, f32)>, is_sized_too: bool, tx: &mut Tx) -> bool {
+pub(crate) fn give(slot: Slot, size: Option<(f32, f32)>, drawn: Option<(f32, f32)>, defers_minimum: bool, tx: &mut Tx) -> bool {
     let before = current(slot);
     match size {
         Some(size) => state().given.insert(slot, size),
@@ -69,7 +71,9 @@ pub(crate) fn give(slot: Slot, size: Option<(f32, f32)>, drawn: Option<(f32, f32
         return false;
     }
     let drawn = drawn.filter(|_| crate::first_content::is_shown(slot));
-    if cfg!(target_os = "macos") && is_sized_too && drawn.is_some_and(|drawn| at_least(slot, drawn) != drawn) {
+    if defers_minimum && let Some(drawn) = drawn.filter(|&size| at_least(slot, size) != size) {
+        // Let a side whose minimum went down shrink in the meantime.
+        tx.set_window_size_limits(Some((min.0.min(drawn.0), min.1.min(drawn.1))), None);
         state().waits.insert(slot, min);
         return true;
     }

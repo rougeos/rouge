@@ -616,10 +616,10 @@ pub(crate) fn heed(h: &mut Host, tx: &mut Tx) -> bool {
     let size = |size: &(f32, f32)| size.0 > 0.0 && size.1 > 0.0;
     let app_size = said.size.filter(size).map(|(width, height)| Given::Size(width, height)).or(said.size_content.filter(|width| *width > 0.0).map(Given::Content));
     crate::app_size::told(slot, said.tells_late_size);
-    let is_sized_too = crate::app_size::is_about_to_give(slot, app_size);
-    let mut is_drawn_again = crate::min_size::give(slot, said.min_size.filter(size), h.env.get().map(|e| (e.width, e.height)), is_sized_too, tx);
+    let defers_minimum = (cfg!(target_os = "macos") || said.should_animate_resize) && crate::app_size::is_about_to_give(slot, app_size);
+    let mut is_drawn_again = crate::min_size::give(slot, said.min_size.filter(size), h.env.get().map(|e| (e.width, e.height)), defers_minimum, tx);
     // After the minimum, which may have changed with it.
-    is_drawn_again |= crate::app_size::give(slot, app_size, tx);
+    is_drawn_again |= crate::app_size::give(slot, app_size, said.should_animate_resize, tx);
     // Its first present waits for content (first_content.rs, T590).
     let says = crate::first_content::Says {
         loading: said.loading,
