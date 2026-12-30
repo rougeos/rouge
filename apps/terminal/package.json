@@ -1,0 +1,46 @@
+{
+  "name": "@rouge-apps/terminal",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "license": "GPL-3.0-only",
+  "description": "Open a shell in a development environment",
+  "kit": {
+    "id": "com.rougeos.Terminal",
+    "name": "Terminal",
+    "summary": "Open a shell in a development environment",
+    "description": "Start a shell or return to a running session in a development environment.",
+    "icon": "icon.svg",
+    "hasWindow": true,
+    "size": [
+      800,
+      520
+    ],
+    "titleBar": "hidden",
+    "minSize": [
+      480,
+      280
+    ],
+    "usesEnvironmentSessions": true
+  },
+  "scripts": {
+    "dev": "kit-react dev",
+    "build": "kit-react build",
+    "test": "node --test test/*.test.mjs",
+    "start": "kit-react start --bundle dist/app.mjs"
+  },
+  "dependencies": {
+    "@rouge-kit/canvas": "workspace:*",
+    "@rouge-kit/commands": "workspace:*",
+    "@rouge-kit/components": "workspace:*",
+    "@rouge-kit/icons": "workspace:*",
+    "@rouge-kit/intl": "workspace:*",
+    "@rouge-kit/react": "workspace:*",
+    "@rouge-kit/style": "workspace:*",
+    "@rouge-kit/system": "workspace:*"
+  },
+  "devDependencies": {
+    "@rouge-kit/cli": "workspace:*",
+    "react": "19.3.1"
+  }
+}
