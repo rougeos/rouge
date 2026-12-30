@@ -18,7 +18,7 @@ import select
 import time
 import types
 
-SECONDS = (25, 0)
+SECONDS = (23, 0)
 
 # (A second or two more than the compositor's own limit on the line.)
 HELD = (1.9, 3.5)
@@ -183,7 +183,8 @@ def step(hc, renderer, target, work):
     # is there all the same. The base system reads that hint, and would stay awake in a bag.
     rt, bus, note, env, woke = scene("film")
     with open(env["ROUGE_IDLE_AFTER_FILE"], "w") as f:
-        f.write("1\n")
+        # (Long, as a computer's is: a short one would say it soon after the screens go dark, whatever the wake did.)
+        f.write("600\n")
     with note, hc.lock_with(renderer, target, rt, "wayland-dark-film", "right", env) as c:
         m = Machine(c, bus, woke)
         idle = lambda: hc.ask(c.ctl, {"cmd": "test_idle"})
@@ -191,7 +192,7 @@ def step(hc, renderer, target, work):
         c.menu("keep-awake on")
         assert hc.wait_for(lambda: idle()["awake"], 5), idle()
         m.move()
-        time.sleep(2.5)
+        time.sleep(0.5)
         held = m.hints(0)[-1:] == [False]
         m.sleeps()
         m.slept()
