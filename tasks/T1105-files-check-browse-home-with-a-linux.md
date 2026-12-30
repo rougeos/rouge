@@ -2,10 +2,11 @@
 id: T1105
 title: Files — Check Browse Home with a Linux assistive client
 status: in-progress
-owner: apps-t1105-focus
+owner: apps-t1105-hosted
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T15:07Z
+updated: 2026-12-30T15:17Z
+blocked: Waiting for the hosted keyboard and reader trial 52778827846. The installed image needs a separate walk.
 parent: T118
 ---
 
@@ -154,3 +155,16 @@ Use an isolated Linux desktop, a private session bus and generated Home. Leave t
 - 2026-12-30T15:05Z started: Check the smallest Files change that sends keyboard focus to the newly opened folder after Ctrl+O from Back. Compare with opening from the table. Keep Back and normal sidebar navigation unchanged.
 - 2026-12-30T15:07Z The one-row and five-row recordings agree with AT-SPI. Back kept focus on each reopen, and the sixth Tab reached Marker or Alpha.
   - List and Large Icons use startup autofocus, which leaves Back focused. Columns already requests focus for an accepted visit. Kit can move focus in the same update as Open.
+- 2026-12-30T15:09Z Added a component test that enters two nested folders, presses toolbar Back and invokes Open while the listing’s command scope is still current. Before the fix, both List and Large Icons opened the child without sending Kit a focus request.
+- 2026-12-30T15:10Z Open now requests focus in List and Large Icons only when navigation accepts the command. A direct item action still follows its original path, and Columns keeps its own focus handling.
+  - The two new component checks and Files type check pass locally. The installed reader still needs a repeat on Linux.
+- 2026-12-30T15:11Z Files type checking, the structure rules for the four changed sources and the diff check passed. Of 90 local checks for navigation, editing and the three views, 87 passed and three Linux byte-name checks were skipped.
+  - The patch applies cleanly to main at 962fbd1edc and desktop 81 at 9ee16c6053. Sent to Apps for review. The component tests record the focus request. Actual Linux focus and speech need another installed walk.
+- 2026-12-30T15:12Z assigned: apps-coordinator
+- 2026-12-30T15:13Z I reviewed the focus change and repeated the Files type check and 90 navigation and view checks. Both regressions passed. Three Linux-only byte-name checks skipped, with 87 passes. Signed and pushed 58b5e71b2e on kit/t1105-focus for a focused Linux reader check.
+  - The hosted reader may differ from the installed version. Check the keyboard target on the public accessibility bus as well as the spoken count, then repeat on the installed system. Group the change with the Files integration for landing.
+- 2026-12-30T15:13Z started: Compare Ctrl+O from Back and the table with the actual Files branch and a Linux reader. Test one and five rows. Record where focus lands separately from the count the reader announces.
+- 2026-12-30T15:14Z Confirmed 58b5e71b2e on the pushed branch. The hosted environment can use the earlier private Wayland session with generated folders and Orca text output. I will compare each shortcut with its public focus and selection.
+- 2026-12-30T15:17Z Linux arm64 job 52778827846 started at 15:17 UTC on 58b5e71b2e. The tool found matching modules from 52751277648. Review by 15:30 UTC.
+  - The check sends End, then uses Down to reach Echo since End only scrolls. It also checks the five Files test files, Large Icons and whether Search keeps focus through a folder refresh.
+- 2026-12-30T15:17Z blocked: Waiting for the hosted keyboard and reader trial 52778827846. The installed image needs a separate walk.

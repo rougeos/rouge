@@ -2,10 +2,11 @@
 id: T851
 title: Store — Show one Install action and distinguish staged updates
 status: in-progress
-owner: apps-t851-management
+owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T15:04Z
+updated: 2026-12-30T15:17Z
+blocked: Waiting for the Software run and two focused checks against desktop 81. Run the combined Apps workflow after desktop 81 lands, before sending OS the image 33 revision.
 parent: T508
 ---
 
@@ -225,3 +226,25 @@ Show when an update is installed while the earlier version is still running. Kee
   - Check unresolved sources through List on a Watch change, when the window returns to the front and once after about five minutes. Software needs Kit’s Window around the app to receive focus.
   - The older service refused Look and Access but still left management actions on the page. The local change retires those actions. NoRoom now reaches the update controller in a generated job.
   - A trial enabling List recovery everywhere overlapped one reconnect in T1652. Limit recovery to the shared catalog session.
+- 2026-12-30T15:08Z OS clarified that even a changed supplier with no fetch state may be on a metered line. The private draft now reserves Refresh for a press. It rechecks unresolved catalogs with List on Watch, on return to a window and once after five minutes. Production uses Kit’s single Window to receive focus signals.
+- 2026-12-30T15:09Z I checked both Refresh paths. In the draft the shared catalog starts one only after a press for the current source. The timer, window focus and Watch paths use List instead. The approved page has no control for a metered download. Until T508 is settled, a metered source must wait for an unmetered connection.
+  - The agent reports 267 focused checks passed. Full verification of the final revision and the installed package is pending.
+- 2026-12-30T15:10Z Final private checks passed on Node 26. All 267 tests in appAccess, market, readCatalog, storeIndex, storeJobs and updateStatus passed. TypeScript and git diff --check also passed.
+  - Two matching metered replies in reverse order originally blocked a new press. The corrected controller accepts one press and rejects stale ones. Opening focus adds no List. Refocus checks just that window. Both windows share one five-minute check with no polling.
+  - Desktop 81 supplies Window and its focus signals. Verify one restored window, normal close and reopen, and real management from the signed launcher on both processors. Include retained files, a changed offer and low disk space. T508 iteration 8 and a metered download control remain outside this change.
+- 2026-12-30T15:10Z assigned: apps-coordinator
+- 2026-12-30T15:10Z Reviewing the seven changed files on kit/t851-management and running all Software tests locally. The image 33 opportunity depends on the checks and landing. The T508 preview stays separate.
+- 2026-12-30T15:11Z I ran all eight Software suites on Node 26. All 277 tests and the type check passed. My first run used a temporary folder too deep for the Mac’s socket names. The shorter folder under build fixed that without changing the app.
+  - A remaining issue blocks enabling management. The service returns defaults with the person’s answers withheld. The approved page would describe those defaults as Current Access. Use its existing unavailable state for those answers until the T508 wording is reviewed.
+- 2026-12-30T15:11Z started: Keep withheld permission answers out of Current Access without changing the approved design, the installation decision or the T508 preview.
+- 2026-12-30T15:13Z Kit reports a withheld or omitted first-start answer as not-known. The permission summary currently treats the defaults as current grants. I will keep the copy and offer checks and test a withheld files request alongside known answers.
+- 2026-12-30T15:14Z Both regressions failed before the fix. The default session retained a refused home folder request, and the page showed Request Refused beside the image’s shared appearance files despite the withheld answer.
+- 2026-12-30T15:14Z The controller now keeps the verified copy and treats withheld access as unavailable. Both views retain the offer and show no default grant or personal refusal. The guarded update ran once with the verified installation.
+  - All 278 Software tests, TypeScript and git diff --check passed on Node 26. The tests used generated service replies. The installed package and the T508 preview were untouched.
+- 2026-12-30T15:15Z assigned: apps-coordinator
+- 2026-12-30T15:16Z I verified that withheld answers now lead to the existing unavailable state after the installed copy is checked. The offer remains visible. All 278 Software tests passed on my repeat, along with the type check and whitespace check.
+  - The image 32 package script compares the app and node host commits. Asked OS to plan for a common revision with desktop 81. No change to the package check.
+- 2026-12-30T15:16Z Software c6e70bc505 is on kit/t851-management. The Kit workflow started as run 52778729044 against desktop 80. OS and Kit confirmed a common revision for image 33. Prepare Software and Cosmos together against desktop 81 candidate 9ee16c6053, then run the combined Apps checks after 81 lands.
+- 2026-12-30T15:17Z Combined branch kit/t851-apps-81 at 7f552a6cd3 matches both reviewed trees. Started focused checks of Software and Cosmos against desktop 81 on arm64 (52778933121) and x86_64 (52778960953). The two jobs need no native compilation. Review by 15:31 UTC.
+  - The branch run on 80 is separate. The final Apps check on 81 must cover both architectures before handing OS a common commit on main.
+- 2026-12-30T15:17Z blocked: Waiting for the Software run and two focused checks against desktop 81. Run the combined Apps workflow after desktop 81 lands, before sending OS the image 33 revision.

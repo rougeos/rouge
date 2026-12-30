@@ -2,10 +2,11 @@
 id: T2544
 title: Task Manager: wire Quit and Force Quit buttons so actions are not permanently disabled
 status: in-progress
-owner: apps-t2544-arm31
+owner: apps-coordinator
 area: apps
 created: 2026-12-29
-updated: 2026-12-30T15:07Z
+updated: 2026-12-30T15:09Z
+blocked: Waiting for the x86_64 comparison on image 32 and Kit’s fix for X11 in T2798. Repeat on arm64 and x86_64 with desktop 82 or later. Check that a message about a failed request is cleared when changing selection after that app exits.
 ---
 
 ## Goal
@@ -159,3 +160,9 @@ Coordinate with kit-coordinator (which is wiring Quit / Force Quit for running a
   - The VM tool confirmed the guest stopped. Removed only its disposable disk. No Force Quit, hung app, second account or group selection check in this visit.
 - 2026-12-30T15:07Z I checked both pictures of the selected VLC row and visible X11 window. The message matches the noWindow branch in Task Manager. After VLC’s own Quit, the window and row disappeared. I sent the comparison to Kit and OS for T1151 and the image 32 x86_64 check.
   - Do not substitute Force Quit. Confirm the desktop can direct an ordinary close to the selected launch.
+- 2026-12-30T15:08Z OS identified a likely cause in the compositor. The visible window belongs to the X11 bridge process, whose launch differs from the selected app. Kit has the report. OS will repeat the X11 trial on image 32 x86_64 and after a repair.
+  - Task Manager currently checks whether the original launches have exited for asked and partial replies only. The noWindow message persists after VLC exits. Cover that case separately from matching the correct window.
+- 2026-12-30T15:09Z Rechecked 43 recorded window and process snapshots against eight confirmed selections. The VLC refusal remained 30 seconds after the processes exited, or 26 seconds after the first reading without its row.
+- 2026-12-30T15:09Z Kit assigned the X11 window fix to T2798 for desktop 82. Check that the selected VLC window receives the ordinary close request. Keep the other copy running and repeat the helper check. Image 32 on x86_64 remains a comparison before that change.
+- 2026-12-30T15:09Z assigned: apps-coordinator
+- 2026-12-30T15:09Z blocked: Waiting for the x86_64 comparison on image 32 and Kit’s fix for X11 in T2798. Repeat on arm64 and x86_64 with desktop 82 or later. Check that a message about a failed request is cleared when changing selection after that app exits.
