@@ -1,0 +1,81 @@
+// What a terminal's handle promises an app: every write settles, and nothing is answered to a call
+// that a reset or the view's going has taken back.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { makeTerminalSession } from "../src/terminal-session.ts";
+
+/** The native module, taking nothing by itself. */
+function standIn() {
+  const calls = [];
+  let tell;
+  let next = 0;
+  const host = {
+    terminalOpen: (_source, onNews) => ((tell = onNews), calls.push("open"), 1),
+    terminalWrite: () => ++next,
+    terminalReset: () => calls.push("reset"),
+    terminalGoLive: () => calls.push("live"),
+    terminalSetSize: () => {},
+    terminalAnswered: (_id, ticket, took) => calls.push(`answered ${ticket} ${took}`),
+    terminalClose: () => calls.push("close"),
+  };
+  return { host: () => host, calls, tell: news => tell(news) };
+}
+
+const listeners = over => () => ({ onInput: async () => "written", onResize: async () => "written", onInputRefused() {}, onTitleChange() {}, onBell() {}, onCopy() {}, ...over });
+const isSettled = promise => Promise.race([promise.then(() => true), new Promise(resolve => setTimeout(() => resolve(false), 20))]);
+const bytes = new Uint8Array([1]);
+
+test("a write waits until it is told taken", async () => {
+  const native = standIn();
+  const session = makeTerminalSession(native.host, "t");
+  session.attach(listeners());
+  const written = session.handle.write(bytes);
+  assert.equal(await isSettled(written), false);
+  native.tell({ is: "taken", ticket: 1 });
+  assert.equal(await isSettled(written), true);
+});
+
+test("a reset settles every pending write", async () => {
+  const native = standIn();
+  const session = makeTerminalSession(native.host, "t");
+  session.attach(listeners());
+  const written = [session.handle.write(bytes), session.handle.write(bytes)];
+  session.handle.reset();
+  assert.equal(await isSettled(Promise.all(written)), true);
+});
+
+test("the view going settles every pending write, and a later one does nothing", async () => {
+  const native = standIn();
+  const session = makeTerminalSession(native.host, "t");
+  const detach = session.attach(listeners());
+  const written = session.handle.write(bytes);
+  detach();
+  assert.equal(await isSettled(written), true);
+  const before = native.calls.length;
+  assert.equal(await isSettled(session.handle.write(bytes)), true);
+  session.handle.reset();
+  session.handle.goLive();
+  assert.deepEqual(native.calls.slice(before), []);
+});
+
+test("the answer of a call that is out when the view goes is ignored", async () => {
+  const native = standIn();
+  const session = makeTerminalSession(native.host, "t");
+  let answer;
+  const detach = session.attach(listeners({ onInput: () => new Promise(resolve => (answer = resolve)) }));
+  native.tell({ is: "input", ticket: 7, bytes });
+  detach();
+  answer("over");
+  await new Promise(resolve => setTimeout(resolve, 10));
+  assert.deepEqual(native.calls, ["open", "close"]);
+});
+
+test("a call is answered with what the app said, and a failed one is over", async () => {
+  const native = standIn();
+  const session = makeTerminalSession(native.host, "t");
+  session.attach(listeners({ onInput: async () => "full", onResize: async () => Promise.reject(new Error("gone")) }));
+  native.tell({ is: "input", ticket: 3, bytes });
+  native.tell({ is: "resize", ticket: 4, columns: 80, rows: 24 });
+  await new Promise(resolve => setTimeout(resolve, 10));
+  assert.deepEqual(native.calls.slice(1).sort(), ["answered 3 full", "answered 4 over"]);
+});
