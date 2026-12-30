@@ -271,7 +271,8 @@ struct Press {
 enum Say {
     Drawn(u64),
     /// What is there to hear (spoken.rs).
-    Say(Sentence),
+    #[serde(rename = "say")]
+    Heard(Sentence),
     Submit(Now),
     /// None: somebody else, who is picked at the sign-in screen.
     Choose(Option<String>),
@@ -770,7 +771,7 @@ impl Comp {
                     Some(l) if n <= l.n => l.said = l.said.max(n),
                     _ => self.lock_program.fault = Some("has drawn what it was not told"),
                 },
-                Say::Say(sentence) => match &self.lock_program.line {
+                Say::Heard(sentence) => match &self.lock_program.line {
                     Some(l) if sentence.of <= l.n => self.spoken_takes(sentence),
                     _ => self.lock_program.fault = Some("speaks of what it was not told"),
                 },
@@ -1372,7 +1373,7 @@ mod tests {
         assert_eq!(heard(r#"{"join":"a1B2"}"#), Some(vec![Say::Join(Saved::try_from("a1B2".to_owned()).unwrap())]));
         assert_eq!(heard(r#"{"layout":1}"#), Some(vec![Say::Layout(1)]));
         let sentence = Sentence { of: 7, lang: "de".into(), text: "Hallo".into() };
-        assert_eq!(heard(r#"{"say":{"of":7,"lang":"de","text":"Hallo"}}"#), Some(vec![Say::Say(sentence)]));
+        assert_eq!(heard(r#"{"say":{"of":7,"lang":"de","text":"Hallo"}}"#), Some(vec![Say::Heard(sentence)]));
         let long = |letters: usize| format!(r#"{{"say":{{"of":7,"lang":"de","text":"{}"}}}}"#, "a".repeat(letters));
         assert!(heard(&long(4000)).is_some() && heard(&long(HEARD_MAX)).is_none());
         for bad in [r#"{"say":"Hallo"}"#, r#"{"say":{"of":7,"text":"Hallo"}}"#, r#"{"say":{"of":7,"lang":"de","text":"Hallo","now":true}}"#, r#"{"say":{"of":-1,"lang":"de","text":"Hallo"}}"#] {

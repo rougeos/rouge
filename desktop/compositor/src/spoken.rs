@@ -9,7 +9,8 @@
 //! - **Typing is heard as a mark** and nothing of it: at the sign-in screen one for each character and another
 //!   for one taken back; at a person's lock one as the field fills and one as it empties, whatever is between,
 //!   as a program of theirs could record the sound and count. Return is no mark.
-//! - **A program that does not draw** (none, hung, ended, put aside): the name that the cover shows is said.
+//! - **A program that does not draw** (none, hung, ended, put aside): the name that the cover shows is said,
+//!   after "Screen reader on" where the reader has just come on: the two in one, or the name would cut it off.
 //! - Nothing of it is in any log.
 
 use std::time::{Duration, Instant};
@@ -44,6 +45,8 @@ pub struct Spoken {
     clock: Option<RegistrationToken>,
     /// The name that was said in place of the program.
     cover: Option<String>,
+    /// Whether the reader was on at the last turn.
+    was_on: bool,
 }
 
 impl Comp {
@@ -106,9 +109,16 @@ impl Comp {
         self.voice_say(mark, &lang);
     }
 
+    /// The reader is on from the start (reader_kept.rs): it has not just come on.
+    pub fn spoken_starts_on(&mut self) {
+        self.spoken.was_on = true;
+    }
+
     /// At the end of each turn of the loop: the cover's name, where the program does not draw.
     pub fn spoken_turn(&mut self) {
-        let is_spoken = self.reader_switch.is_on() && self.voice_speaks_here() && self.lock.is_shut() && !self.lock.rests() && !self.unused.rests();
+        let is_on = self.reader_switch.is_on();
+        let came_on = !std::mem::replace(&mut self.spoken.was_on, is_on) && is_on;
+        let is_spoken = is_on && self.voice_speaks_here() && self.lock.is_shut() && !self.lock.rests() && !self.unused.rests();
         if !is_spoken || self.lock_program.draws() {
             self.spoken.cover = None;
             return;
@@ -122,7 +132,9 @@ impl Comp {
         if self.spoken.cover.as_deref() != Some(name) {
             let name = name.to_owned();
             let lang = self.voice.lang().to_owned();
-            self.voice_say(&name, &lang);
+            // (With the words of voice.rs, `voice_reader_moved`, which this one replaces.)
+            let said = if came_on { format!("Screen reader on. {name}") } else { name.clone() };
+            self.voice_say(&said, &lang);
             self.spoken.cover = Some(name);
         }
     }

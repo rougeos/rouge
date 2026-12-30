@@ -189,6 +189,10 @@ impl Comp {
 
     /// One line of the service's. Err: it is none of these, or not its turn for it.
     fn check_said(&mut self, line: &[u8]) -> Result<(), &'static str> {
+        // (The screen reader's word, asked before whatever else waits: reader_kept.rs.)
+        if self.reader_kept_answers(line) {
+            return Ok(());
+        }
         let answer = match serde_json::from_slice(line).map_err(|_| ELSE)? {
             Said::Word(word) => return self.between_word(word),
             Said::Question(word) => return self.asking_word(word),

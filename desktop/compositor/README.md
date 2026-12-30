@@ -656,10 +656,12 @@ shares no build with the renderer.
   `screen_speaks`): the drawing program sends the sentences that it draws (`say` on its line), and the compositor
   has the newest said, only at those screens and with the reader on. Typing is heard as marks: at sign-in one for
   each character and another for one taken back; at a person's lock one as the field fills and one as it empties.
-  Under a program that does not draw, the name on the cover is said.
-- **Sign-in remembers the reader** (`src/reader_kept.rs`): the sign-in screen reads the file that
-  `ROUGE_READER_KEPT` names (the word `on`; anything else is off), and each press of the two keys is told to the
-  account service, which has no method for it yet (T2712).
+  Under a program that does not draw, the name on the cover is said, after "Screen reader on" where the reader
+  has just come on.
+- **Sign-in remembers the reader** (`src/reader_kept.rs`, whose top has the rules): the sign-in screen reads
+  `/run/rouge-computer/screen-reader` (on only where it holds `on` and a line end), and each press of the two keys
+  is said to the account service (T2712): at sign-in and first setup on a connection of its own, in a person's
+  session on the lock's, between that one's answers. The base has to have the word too.
 - **The lock** (T1360; `src/lock.rs`, `docs/proposals/lock-and-sign-in.md`). Whether the screen is locked is a
   state of the compositor and of nobody else: open, locking (1.2 s), locked, opening (1 s).
   - **It holds from the order on**, not from the end of the move. No client gets a key, the pointer or a
@@ -3400,7 +3402,6 @@ Only in a build with `test-hooks`:
 | --- | --- |
 | `ROUGE_COMPOSITOR_LOG` | The log's filter (below) |
 | `ROUGE_REDUCED_MOTION` | `1`: less motion |
-| `ROUGE_READER_KEPT` | The file that says the screen reader was on. Read by the sign-in screen alone, before its first picture |
 | `ROUGE_VOICE_SOCKET` | The voice's socket on the installer's stick, which has no person's service manager. Read in the setup's session alone |
 | `ROUGE_COMPOSITOR_RENDERER` | `gles` or `pixman`, in place of the renderer's own choice |
 | `ROUGE_COMPOSITOR_SCANOUT` | An app's picture on the screen's own plane (off by default) |

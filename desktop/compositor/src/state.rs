@@ -270,6 +270,8 @@ pub struct Comp {
     pub voice: crate::voice::Voice,
     /// What the screens that speak for themselves are saying (spoken.rs).
     pub spoken: crate::spoken::Spoken,
+    /// The screen reader's word to the computer (reader_kept.rs).
+    pub reader_kept: crate::reader_kept::Kept,
     /// The volume keys where nobody is signed in (volume.rs).
     pub volume: crate::volume::Volume,
     /// How each app is, for the shell's piece that shows it (apps.rs).
@@ -693,6 +695,7 @@ impl Comp {
             reader_switch: crate::reader_switch::Switch::default(),
             voice: crate::voice::Voice::default(),
             spoken: Default::default(),
+            reader_kept: Default::default(),
             volume: Default::default(),
             apps: Default::default(),
             space,
@@ -2442,7 +2445,7 @@ impl Comp {
         if switches_reader {
             self.reader_switch_toggle();
             // (The keys alone: reader_kept.rs.)
-            crate::reader_kept::tell(self.reader_switch.is_on());
+            self.reader_kept_tells(self.reader_switch.is_on());
         }
         // (Before its window is pinged for the press: one ping serves both.)
         if pressed && kept.is_none() && modifier == Some(false) && field.is_some() {

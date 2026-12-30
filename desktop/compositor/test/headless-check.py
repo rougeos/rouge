@@ -26923,6 +26923,8 @@ class Accounts:
         self.ready, self.turn = threading.Event(), threading.Lock()
         self.ready.set()
         self.came, self.asked, self.answered, self.conns, self.approved = 0, [], [], [], []
+        # The screen reader's word, as it was said (`{"op":"reader"}`), and what is answered to it.
+        self.readers, self.reader_says = [], b'{"answer":"done"}\n'
         self.start()
 
     def start(self):
@@ -27003,6 +27005,11 @@ class Accounts:
         refused = b'{"answer":"unavailable","reason":"request"}\n'
         try:
             asks = json.loads(line)
+            if asks["op"] == "reader" and type(asks.get("on")) is bool:
+                self.readers.append(asks["on"])
+                s.sendall(self.reader_says)
+                # (On the sign-in screen's socket it is a connection's one request.)
+                return self.people is None
             if self.people is not None and asks["op"] == "list":
                 return self.lists(s)
             if self.knows and asks["op"] in self.WORDS:

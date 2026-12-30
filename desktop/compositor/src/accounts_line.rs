@@ -148,6 +148,16 @@ impl AccountsLine {
         matches!(&self.at, At::Open(open) if !open.heard.is_empty() || open.has_more())
     }
 
+    /// Whether there is anybody to ask here at all.
+    pub fn has_service(&self) -> bool {
+        self.service.is_some()
+    }
+
+    /// The number of the last connection, made or not.
+    pub fn number(&self) -> u64 {
+        self.number
+    }
+
     /// Whether the last connection was lost, with no other yet that is answered.
     pub fn is_lost(&self) -> bool {
         self.is_lost

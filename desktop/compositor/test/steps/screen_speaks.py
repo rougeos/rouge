@@ -1,7 +1,7 @@
 """What the locked screen and the sign-in screen have said of themselves (T2709, spoken.rs): the drawing program's
 sentences, the marks of typing, the name on the cover where no program draws, and that the reader was on, kept for
 the sign-in screen (reader_kept.rs). The check is the program that draws the screen, the voice (the voice step's
-stand-in) and the service that keeps the word.
+stand-in) and the account service that keeps the word.
 
 The list of secrets (rows of kit/docs/proposals/speech-before-sign-in.md, section 4) is checked over all that the
 voice was told and all of the compositor's log: a marker typed or shown is in neither, no letter of one by itself,
@@ -10,13 +10,12 @@ nor the number of its characters.
 Each of these is a fault that was put back and seen here: at the lock a mark for each character; a mark at Return; a
 typed letter said; the number of characters said; a sentence on the open desktop; a sentence of an older screen, or
 of another person's, said; no time between two sentences; what is said written to the log; the cover's name not said
-under a program that hangs; a session that starts, the kept file or our own shell telling the service."""
+under a program that hangs; a session that starts, the kept file or our own shell telling the service; its answer not taken."""
 
 import importlib.util
 import json
 import os
 import socket
-import threading
 import time
 
 SECONDS = (60, 0)  # pixman and gles
@@ -32,33 +31,7 @@ def step(hc, renderer, target, work):
     say = lambda ok, what: hc.check(bool(ok), f"{renderer}: the screens speak: {what} (T2709)")
     person(hc, renderer, target, work, say)
     sign_in(hc, renderer, target, work, say)
-
-
-class Keeper:
-    """What the compositor tells the service that keeps the reader's word: `words`, one a connection."""
-
-    def __init__(self, path):
-        self.words, self.path = [], path
-        self.listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        self.listener.bind(path)
-        self.listener.listen(8)
-        threading.Thread(target=self.accepts, daemon=True).start()
-
-    def accepts(self):
-        while True:
-            try:
-                conn, _ = self.listener.accept()
-            except OSError:
-                return
-            with conn:
-                got = b""
-                while chunk := conn.recv(64):
-                    got += chunk
-                self.words.append(got.decode())
-
-    def close(self):
-        self.listener.shutdown(socket.SHUT_RDWR)
-        self.listener.close()
+    setup(hc, renderer, target, work, say)
 
 
 class Screen:
@@ -136,9 +109,9 @@ def person(hc, renderer, target, work, say):
     desktop = os.path.join(rt, "desktop")
     for folder in (rt, desktop):
         os.mkdir(folder, 0o700)
-    voice, keeper = voice_at(hc, rt), Keeper(os.path.join(rt, "keeper"))
+    voice = voice_at(hc, rt)
     env = {"ROUGE_SHORTCUT_KEY_FOLDER": desktop, "DBUS_SESSION_BUS_ADDRESS": f"unix:path={rt}/no-bus", "ROUGE_COMPOSITOR_LOG": "trace",
-           "ROUGE_COMPOSITOR_TEST_READER_KEEPER": keeper.path, "ROUGE_COMPOSITOR_TEST_TYPED_MS": "2500"}
+           "ROUGE_COMPOSITOR_TEST_TYPED_MS": "2500"}
     # (A kept choice from before, so that the session starts with the reader on.)
     with open(os.path.join(desktop, "screen-reader.json"), "w") as f:
         f.write('{"isOn": true}\n')
@@ -155,7 +128,7 @@ def person(hc, renderer, target, work, say):
             q.service()
             q.program()
             s.d = q.d
-            d = s.d
+            d, words = s.d, c.accounts.readers
 
             # A session that starts says nothing to the service, and neither does the kept file or our shell.
             on = s.until(lambda t: t.get("reader") is True)
@@ -165,10 +138,12 @@ def person(hc, renderer, target, work, say):
                 f.write('{"isOn": true}\n')
             again = s.until(lambda t: t.get("reader") is True)
             time.sleep(0.3)
-            say(on and off and again and keeper.words == [], f"a session that starts, its kept choice and our shell tell the service nothing: {on}, {off}, {again}, {keeper.words}")
-            pressed = s.reader(False) and s.reader(True)
-            hc.wait_for(lambda: len(keeper.words) == 2)
-            say(pressed and keeper.words == ["off\n", "on\n"], f"each press of the keys does, the last last: {keeper.words}")
+            say(on and off and again and words == [], f"a session that starts, its kept choice and our shell tell the service nothing: {on}, {off}, {again}, {words}")
+            off = s.reader(False)
+            hc.wait_for(lambda: len(words) == 1)
+            on = s.reader(True)
+            hc.wait_for(lambda: len(words) == 2)
+            say(off and on and words == [False, True], f"each press of the keys does, the last last: {words}")
 
             # Rows 3 to 7 and 9 to 11: the open desktop, where the screen reader reads.
             c.win(f"title {APP}")
@@ -216,6 +191,31 @@ def person(hc, renderer, target, work, say):
             since = s.mark()
             s.types(PASSWORD)
             say(s.marked(since, ["tick", "tock"], 4), f"what is typed goes after its time, which is a mark: {s.marks(since)}")
+
+            # The word on the lock's line: not while a password is checked, and its "no" is not the password's.
+            c.accounts.takes = 1.5
+            before = len(words)
+            s.types(PASSWORD)
+            s.key(hc.ENTER)
+            checking = s.until(lambda t: t["check"] == "checking")
+            pressed = s.reader(False) and s.reader(True)
+            is_held = len(words) == before
+            wrong = s.until(lambda t: t["check"] == "wrong")
+            hc.wait_for(lambda: len(words) == before + 1)
+            time.sleep(0.3)
+            say(checking and pressed and is_held and wrong and words[before:] == [True],
+                f"a press while a password is checked is said once, after the answer, the last alone: {checking}, {is_held}, {wrong}, {words[before:]}")
+            c.accounts.takes, c.accounts.reader_says = 0.0, b'{"answer":"unavailable","reason":"screen"}\n'
+            lost = logged().count("cannot be checked now")
+            pressed = s.reader(False) and s.reader(True)
+            hc.wait_for(lambda: len(words) == before + 3)
+            time.sleep(0.3)
+            s.types(PASSWORD)
+            s.key(hc.ENTER)
+            wrong = s.until(lambda t: t["check"] == "wrong" and t.get("typed", 0) == 0)
+            say(pressed and wrong and logged().count("cannot be checked now") == lost and "is not kept" in logged(),
+                f"an answer of no to the word is a line in the log, and the password is checked as before: {pressed}, {wrong}")
+            c.accounts.reader_says = b'{"answer":"done"}\n'
             since = s.mark()
             s.types(PASSWORD[:5])
             s.reader(False)
@@ -263,7 +263,8 @@ def person(hc, renderer, target, work, say):
             since = s.mark()
             # (From here on it is not answered for a while: what a program that hangs is.)
             s.types("zzz")
-            say(s.marked(since, ["tick"]), f"a program that does not answer changes nothing of the marks: {s.marks(since)}")
+            is_marked = s.marked(since, ["tick"])
+            say(is_marked, f"a program that does not answer changes nothing of the marks: {s.texts(since)}, {d.told()}, {hc.lock_state(c.ctl)}")
             s.key(hc.ESCAPE)
 
             # What ends the program: a line too long, and a word of a state that it was not told.
@@ -278,8 +279,8 @@ def person(hc, renderer, target, work, say):
                 d.up()
 
             # The service gone: the keys work, with one line a press.
-            keeper.close()
-            os.unlink(keeper.path)
+            c.accounts.stop()
+            time.sleep(0.3)
             before = logged().count("is not kept")
             say(s.reader(False) and s.reader(True) and logged().count("is not kept") == before + 2, f"with no service the keys work, with one line each: {logged().count('is not kept') - before}")
     finally:
@@ -292,16 +293,16 @@ def sign_in(hc, renderer, target, work, say):
     os.makedirs(folder, 0o700)
     with open(os.path.join(folder, "draws.shell"), "w") as f:
         f.write(f"command = {os.path.abspath(os.path.join(target, 'examples', 'probe-client'))} --connect {draws}\nlock = yes\n")
-    voice, keeper = voice_at(hc, rt), Keeper(os.path.join(rt, "keeper"))
+    voice = voice_at(hc, rt)
     listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     listener.bind(draws)
     listener.listen(4)
     ann, tom = "annwyl", "tomasz"
     a = hc.Accounts(os.path.join(rt, "accounts"), "right", [{"user": u, "name": u.title(), "state": "inactive", "unsaved": False} for u in (ann, tom)])
-    a.last = ann
+    a.last, words = ann, a.readers
     kept = os.path.join(rt, "kept")
     env = {"XDG_SESSION_CLASS": "greeter", "ROUGE_COMPOSITOR_TEST_CHECK": os.path.join(rt, "accounts"), "ROUGE_COMPOSITOR_LOG": "trace",
-           "DBUS_SESSION_BUS_ADDRESS": f"unix:path={rt}/no-bus", "ROUGE_COMPOSITOR_TEST_READER_KEEPER": keeper.path, "ROUGE_READER_KEPT": kept}
+           "DBUS_SESSION_BUS_ADDRESS": f"unix:path={rt}/no-bus", "ROUGE_COMPOSITOR_TEST_READER_KEPT": kept}
     runs = []
 
     def start(name, shell=folder):
@@ -318,7 +319,7 @@ def sign_in(hc, renderer, target, work, say):
 
     try:
         # Never on, and every word that is not "on": silent.
-        for n, text in enumerate((None, "off\n", "yes\n", "link")):
+        for n, text in enumerate((None, "off\n", "yes\n", "on", "link")):
             if text == "link":
                 os.unlink(kept)
                 with open(kept + ".on", "w") as f:
@@ -329,16 +330,16 @@ def sign_in(hc, renderer, target, work, say):
                     f.write(text)
             s, comp, log = start(f"wayland-silent-{n}")
             is_unsaid = s.unsaid("Password for Annwyl")
-            say(is_unsaid and "reader" not in s.d.told() and voice.conns == [] and keeper.words == [], f"with {text!r} kept the sign-in screen is silent: {s.texts()}")
-            if n < 3:
+            say(is_unsaid and "reader" not in s.d.told() and voice.conns == [] and words == [], f"with {text!r} kept the sign-in screen is silent: {s.texts()}")
+            if n < 4:
                 hc.stop(comp, log)
                 s.d.p.close()
 
         # Turned on by the keys.
         since = s.mark()
         on = s.reader(True)
-        hc.wait_for(lambda: keeper.words)
-        say(on and s.heard("Screen reader on") and keeper.words == ["on\n"], f"Command-F5 there tells the service: {keeper.words}")
+        hc.wait_for(lambda: words)
+        say(on and s.heard("Screen reader on") and words == [True], f"Command-F5 there tells the service: {words}")
         say(s.said("Password for Annwyl"), "and the program's sentence is said")
         since = s.mark()
         for _ in range(10):
@@ -387,15 +388,15 @@ def sign_in(hc, renderer, target, work, say):
         os.unlink(kept)
         with open(kept, "w") as f:
             f.write("on\n")
-        del keeper.words[:]
+        del words[:]
         since = s.mark()
         s, comp, log = start("wayland-kept")
         first = next((l for l in s.d.lines() if "n" in l), {})
         is_said = s.said("Password for Annwyl")
-        say(first.get("reader") is True and is_said and keeper.words == [], f"kept on, the reader is on from the first state and speaks without a key: {first.get('reader')}, {is_said}, {keeper.words}")
+        say(first.get("reader") is True and is_said and words == [], f"kept on, the reader is on from the first state and speaks without a key: {first.get('reader')}, {is_said}, {words}")
         off = s.reader(False)
-        hc.wait_for(lambda: keeper.words)
-        say(off and keeper.words == ["off\n"], f"and the keys turn it off and say so: {keeper.words}")
+        hc.wait_for(lambda: words)
+        say(off and words == [False], f"and the keys turn it off and say so: {words}")
         hc.stop(comp, log)
         s.d.p.close()
 
@@ -408,6 +409,28 @@ def sign_in(hc, renderer, target, work, say):
             if comp.poll() is None:
                 hc.stop(comp, log)
         a.stop()
-        keeper.close()
         listener.close()
+        voice.close()
+
+
+def setup(hc, renderer, target, work, say):
+    """First setup says it too, on a connection of its own."""
+    rt = os.path.join(work, renderer + "-screen-speaks-setup")
+    os.mkdir(rt, 0o700)
+    voice = voice_at(hc, rt)
+    a = hc.Accounts(os.path.join(rt, "accounts"), "right", [])
+    env = {"XDG_SESSION_CLASS": "greeter", "ROUGE_COMPOSITOR_LOG": "trace", "DBUS_SESSION_BUS_ADDRESS": f"unix:path={rt}/no-bus",
+           "ROUGE_COMPOSITOR_TEST_READER_KEEPER": a.path}
+    comp = None
+    try:
+        comp, ctl, _, log = hc.lock_start(renderer, target, rt, "wayland-setup", None, env, ("--no-shell-folders",), how="open")
+        hc.press(ctl, F5, held=(META,))
+        hc.wait_for(lambda: a.readers == [True])
+        hc.press(ctl, F5, held=(META,))
+        hc.wait_for(lambda: len(a.readers) == 2)
+        say(a.readers == [True, False], f"in first setup each press is said: {a.readers}")
+    finally:
+        if comp is not None:
+            hc.stop(comp, log)
+        a.stop()
         voice.close()

@@ -356,7 +356,7 @@ def voice_dies(hc, say, chord, ctl, voice, manager, orders, logged):
     connection is made before there is something to say."""
     since, n = len(manager.orders), len(voice.texts())
     chord(F5, META)
-    is_on = hc.wait_for(lambda: voice.texts()[n:] == ["Screen reader on"] and orders(since) == [START], 5)
+    is_on = hc.wait_for(lambda: voice.texts()[n:] == ["Screen reader on. annwyl"] and orders(since) == [START], 5)
     say(is_on, f"sign-in: on, before the voice dies: {orders(since)}, {voice.texts()[n:]}")
     since, conns = len(manager.orders), len(voice.conns)
     lines = logged().count("the voice does not say it")
