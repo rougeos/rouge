@@ -103,22 +103,23 @@ def t_disk_swap():
 
         def press():
             return run("sysctl -qw vm.swappiness=200; systemd-run -q --scope -p MemorySwapMax=infinity "
-                       "python3 -I /var/tmp/m2-press.py /var/tmp/m2-mark; sysctl -qw vm.swappiness=100")
+                       "python3 -I /var/lib/m2/press.py /var/lib/m2/mark; sysctl -qw vm.swappiness=100")
 
         def search():
-            return run(f"sync; python3 -I /var/tmp/m2-search.py {part} /var/tmp/m2-mark")
+            return run(f"sync; python3 -I /var/lib/m2/search.py {part} /var/lib/m2/mark")
 
         def figure(text, name):
             found = re.findall(rf"{name}=(\d+)", text)
             return int(found[-1]) if found else -1
 
         v.login(300)
+        run("mkdir -p /var/lib/m2")  # /var/tmp does not outlive a start here
         for name, body in (("press", PRESS), ("search", SEARCH)):
             local = os.path.join(A.work, f"m2-{name}.py")
             with open(local, "w") as f:
                 f.write(body)
-            push_file(v, local, f"/var/tmp/m2-{name}.py")
-        run("head -c 48 /dev/urandom | base64 -w0 | head -c 64 > /var/tmp/m2-mark")
+            push_file(v, local, f"/var/lib/m2/{name}.py")
+        run("head -c 48 /dev/urandom | base64 -w0 | head -c 64 > /var/lib/m2/mark")
         out = run("r=$(readlink -f $(findmnt -nvo SOURCE /sysroot)); disk=/dev/$(lsblk -ndo PKNAME $r); "
                   f"sfdisk --relocate gpt-bak-std $disk >/dev/null 2>&1; echo ',,{TYPE}' | sfdisk -q --append --no-reread --force $disk; "
                   "partx -u $disk; udevadm settle; echo DISK=$disk; "
@@ -160,10 +161,10 @@ def t_disk_swap():
         # does for the processes that run.
         run(f"NEWPASSWORD={PASSWORD} rouge-accounts create {USER} --size 1G; PASSWORD={PASSWORD} rouge-accounts signin {USER}; "
             f"rouge-session start {USER}", timeout=600)
-        units = ("rouge-accounts.service rouge-accounts-ending@x.service rouge-secrets.service rouge-greeter.service "
+        units = ("rouge-accounts.service rouge-accounts-ending@x.service rouge-greeter.service "
                  "rouge-setup-first.service rouge-setup-screen.service rouge-machine-area.service "
                  "polkit-agent-helper@x.service user-849.slice user-855.slice")
-        u = run(f"for u in {units.replace('rouge-secrets.service ', '')}; do echo \"$u $(systemctl show -P MemorySwapMax $u)\"; done")
+        u = run(f"for u in {units}; do echo \"$u $(systemctl show -P MemorySwapMax $u)\"; done")
         listed = re.findall(r"^(\S+@?\S*\.(?:service|slice)) (\S+)$", u, re.M)
         # The kernel's figure: a 0 somewhere on the way from the group up.
         g = run("shut() { g=/sys/fs/cgroup$(cut -d: -f3 /proc/$1/cgroup); while [ $g != /sys/fs/cgroup ]; do "
@@ -171,10 +172,10 @@ def t_disk_swap():
                 "echo account=$(shut $(systemctl show -P MainPID rouge-accounts.service)); "
                 f"c=$(pgrep -u {USER} -f rouge-compositor | head -1); echo session=$([ -n \"$c\" ] && shut $c || echo none); "
                 "for p in $(pgrep -u rouge-greeter); do echo greeter=$(shut $p); done; "
-                f"s=$(systemctl --user -M {USER}@.host show -P MemorySwapMax org.freedesktop.impl.portal.desktop.rouge-secrets.service rouge-secrets.service | tr '\\n' ,); echo secrets=$s")
+                f"s=$(systemctl --user -M {USER}@.host show -P MemorySwapMax rouge-secrets.service); echo secrets=$s")
         step("no swap for what holds passwords",
              len(listed) == 9 and all(x == "0" for _, x in listed) and "account=yes" in g and "session=yes" in g
-             and "greeter=no" not in g and re.search(r"secrets=(0,)+", g), u + g)
+             and "greeter=no" not in g and "secrets=0" in g, u + g)
 
         p = press()
         f = search()
