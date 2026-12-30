@@ -998,7 +998,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@rouge-kit/icons@workspace:kit/packages/icons"
   dependencies:
-    lucide-static: "npm:1.92.0"
+    lucide-static: "npm:1.96.0"
   languageName: unknown
   linkType: soft
 
@@ -2244,10 +2244,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"lucide-static@npm:1.92.0":
-  version: 1.92.0
-  resolution: "lucide-static@npm:1.92.0"
-  checksum: 10c0/605d2be0c2fc96fd10b0539eff0a1c530f54c313f58e45ea652567fb0651cc92b26a9611a3e9eca00152f9740af32b8d6358627e14c3e54114e51f6cecff70dc
+"lucide-static@npm:1.96.0":
+  version: 1.96.0
+  resolution: "lucide-static@npm:1.96.0"
+  checksum: 10c0/dba3e071c7f8d6f8b8f9c3b49c7db3209480163b303b0f09b087ef50bd9b245f02bf454d4e012091849f4cbd0302a6c955cbcfc483921c82538279636a321ef9
   languageName: node
   linkType: hard
 
