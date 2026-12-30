@@ -1188,8 +1188,22 @@ test("Linux main saves native proof but only a supplied key can restore it", { s
   });
 });
 
+function isolateSelectionReads(t) {
+  // macOS can deliver fixture creation events after selection. Keep the
+  // controlled identity reads independent of them. Linux keeps its watches.
+  if (process.platform === "darwin") {
+    t.mock.method(native, "watch", () => { throw new Error("watch unavailable"); });
+    syncBuiltinESMExports();
+    t.after(() => {
+      t.mock.restoreAll();
+      syncBuiltinESMExports();
+    });
+  }
+}
+
 for (const end of ["unsupported", "navigate", "quit"]) {
-  test(`a pending selection stays unproven after ${end}`, { timeout: 5000 }, async () => {
+  test(`a pending selection stays unproven after ${end}`, { timeout: 5000 }, async t => {
+    isolateSelectionReads(t);
     const home = await mkdtemp(join(dir, "pending-"));
     await mkdir(join(home, "user", "Work"), { recursive: true });
     await writeFile(join(home, "user", "note"), "generated");
@@ -1328,16 +1342,7 @@ if (process.env.FILES_PROOF_TIMING === "1") {
 }
 
 async function windowlessSession(t, identify, serve) {
-  // macOS can deliver fixture creation events after selection. Keep the
-  // controlled identity reads independent of them. Linux keeps its watches.
-  if (identify && process.platform === "darwin") {
-    t.mock.method(native, "watch", () => { throw new Error("watch unavailable"); });
-    syncBuiltinESMExports();
-    t.after(() => {
-      t.mock.restoreAll();
-      syncBuiltinESMExports();
-    });
-  }
+  if (identify) isolateSelectionReads(t);
   const home = await mkdtemp(join(dir, "dialog-"));
   const user = join(home, "user");
   await mkdir(join(user, "Work"), { recursive: true });
