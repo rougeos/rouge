@@ -36,7 +36,7 @@ pub const ALT_SCROLL: i32 = 6;
 unsafe extern "C" {
     pub fn kvt_new(columns: u16, rows: u16, history_lines: usize) -> *mut Kvt;
     pub fn kvt_free(g: *mut Kvt);
-    pub fn kvt_feed(g: *mut Kvt, bytes: *const u8, len: usize);
+    pub fn kvt_feed(g: *mut Kvt, bytes: *const u8, len: usize, is_live: i32);
     pub fn kvt_resize(g: *mut Kvt, columns: u16, rows: u16);
     pub fn kvt_history_limit(g: *mut Kvt, lines: usize);
     pub fn kvt_clear_history(g: *mut Kvt);

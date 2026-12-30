@@ -150,7 +150,7 @@ impl Engine for Vt {
         // SAFETY: a live handle, and a slice with its own length. Each text is copied before the
         // next call that could move it.
         let (replies, copy, title, has_bell) = unsafe {
-            ffi::kvt_feed(raw, bytes.as_ptr(), bytes.len());
+            ffi::kvt_feed(raw, bytes.as_ptr(), bytes.len(), i32::from(source == Source::Live));
             let at = ffi::kvt_replies(raw, &mut len);
             let replies = copied(at, len);
             let at = ffi::kvt_copy(raw, &mut len);

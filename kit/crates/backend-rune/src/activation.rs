@@ -59,6 +59,7 @@ pub(crate) fn keyboard(h: &mut Host, focused: bool, tx: &mut Tx) {
         None => !focused,
     };
     crate::signals::focus(h);
+    crate::terminal::window_changed();
     #[cfg(feature = "overlay-surfaces")]
     crate::popups::parent_focus(h, focused);
     look(h, inactive, tx);

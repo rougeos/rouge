@@ -104,6 +104,8 @@ struct Queue {
     epoch: u64,
     is_replaying: bool,
     is_closed: bool,
+    /// This terminal has the keyboard, in the window that has it ([`Terminal::focus`]).
+    has_keyboard: bool,
 
     input: VecDeque<Vec<u8>>,
     input_bytes: usize,
@@ -342,7 +344,8 @@ impl Inner {
         {
             queue.replies += effects.replies.len();
         }
-        if let Some(copy) = effects.copy.filter(|c| c.len() <= COPY) {
+        // From any other terminal, or a window behind, a program's copy is dropped.
+        if let Some(copy) = effects.copy.filter(|c| queue.has_keyboard && c.len() <= COPY) {
             news.push(News::Copy(copy));
         }
         if effects.has_bell {
@@ -366,6 +369,7 @@ impl Terminal {
             next: 0,
             epoch: 0,
             is_replaying: true,
+            has_keyboard: false,
             is_closed: false,
             input: VecDeque::new(),
             input_bytes: 0,
@@ -583,8 +587,10 @@ impl Terminal {
         self.input(&bytes);
     }
 
-    /// The keyboard came or went.
+    /// The keyboard came or went: this terminal's, which it has only in the window that has it.
+    /// Only while it has it does what a program copies reach the clipboard.
     pub fn focus(&self, has_keyboard: bool) {
+        lock(&self.inner.queue).has_keyboard = has_keyboard;
         let bytes = self.inner.engine().focus(has_keyboard);
         self.input(&bytes);
     }

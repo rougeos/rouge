@@ -323,6 +323,7 @@ fn the_control_itself_answers_nothing_of_a_replay() {
 fn live_output_answers_copies_and_rings() {
     let (t, heard) = terminal(20, 3);
     t.go_live();
+    t.focus(true);
     t.write(ASKING.to_vec());
     let mut news: Vec<News> = (0..4).map(|_| heard.recv_timeout(WAIT).unwrap()).collect();
     news.sort_by_key(|n| format!("{n:?}"));
@@ -341,8 +342,28 @@ fn live_output_answers_copies_and_rings() {
 }
 
 #[test]
+fn a_copy_is_taken_only_from_the_terminal_that_has_the_keyboard() {
+    let (t, heard) = terminal(20, 3);
+    t.go_live();
+    // Never given it, then had it and lost it.
+    for has_had in [false, true] {
+        if has_had {
+            t.focus(true);
+            t.focus(false);
+        }
+        t.write(b"y away\nb\n".to_vec());
+        assert_eq!(heard.recv_timeout(WAIT).unwrap(), News::Bell, "had it: {has_had}");
+        std::thread::sleep(Duration::from_millis(300));
+    }
+    t.focus(true);
+    t.write(b"y here\n".to_vec());
+    assert_eq!(heard.recv_timeout(WAIT).unwrap(), News::Copy("here".into()));
+}
+
+#[test]
 fn what_was_written_before_go_live_is_replay_however_late_it_is_parsed() {
     let (t, heard) = terminal(80, 24);
+    t.focus(true);
     // Long enough that go_live comes while it is still being parsed.
     let mut old = flood(3 * HELD);
     old.extend_from_slice(b"\nq\ny old\nb\n");
@@ -556,6 +577,7 @@ fn news_carries_the_reset_it_was_made_after() {
         }),
     ));
     t.go_live();
+    t.focus(true);
     *shared.lock().unwrap() = Some(t.clone());
     t.write(ASKING.to_vec());
     let news: Vec<(u64, Option<u64>, News)> = (0..4).map(|_| heard.recv_timeout(WAIT).unwrap()).collect();

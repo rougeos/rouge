@@ -24,7 +24,7 @@ typedef struct {
 
 Kvt *kvt_new(uint16_t columns, uint16_t rows, size_t history_lines);
 void kvt_free(Kvt *);
-void kvt_feed(Kvt *, const uint8_t *bytes, size_t len);
+void kvt_feed(Kvt *, const uint8_t *bytes, size_t len, int is_live);
 void kvt_resize(Kvt *, uint16_t columns, uint16_t rows);
 void kvt_history_limit(Kvt *, size_t lines);
 void kvt_clear_history(Kvt *);

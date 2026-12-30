@@ -90,17 +90,154 @@ fn questions_are_answered_live_and_never_from_history() {
     assert_eq!(feed(&mut e, "x"), Effects::default());
 }
 
+const ST: &str = "\x1b\\";
+/// "hello", as a program sends it.
+const HELLO: &str = "aGVsbG8=";
+
+/// What `bytes` did, fed in the pieces that `at` cuts them into: the copies, and the answers.
+fn fed(e: &mut Box<dyn Engine>, pieces: &[&[u8]]) -> (Vec<String>, Vec<u8>) {
+    let (mut copies, mut replies) = (Vec::new(), Vec::new());
+    for piece in pieces {
+        let effects = e.feed(piece, Source::Live);
+        copies.extend(effects.copy);
+        replies.extend(effects.replies);
+    }
+    (copies, replies)
+}
+
 #[test]
-fn a_program_sets_the_clipboard_and_never_reads_it() {
+fn a_program_copies_to_the_clipboard() {
+    for end in ["\x07", ST] {
+        // The clipboard by its letter, or by none, as tmux says it.
+        for to in ["c", ""] {
+            let copy = format!("a\x1b]52;{to};{HELLO}{end}b");
+            for at in 0..=copy.len() {
+                let mut e = engine(20, 3);
+                let (copies, replies) = fed(&mut e, &[&copy.as_bytes()[..at], &copy.as_bytes()[at..]]);
+                assert_eq!((copies, replies), (vec!["hello".to_string()], Vec::new()), "{copy:?} cut at {at}");
+                assert_eq!(rows(&mut e)[0].line(), "ab");
+            }
+            let one_at_a_time: Vec<&[u8]> = copy.as_bytes().chunks(1).collect();
+            assert_eq!(fed(&mut engine(20, 3), &one_at_a_time).0, ["hello"], "{copy:?} byte by byte");
+        }
+    }
+    // Text with more than one line, and of other letters; the padding may be left off.
     let mut e = engine(20, 3);
-    let effects = feed(&mut e, "\x1b]52;c;aGVsbG8=\x07\x07\x1b]2;two\x07");
-    assert_eq!(effects.copy.as_deref(), Some("hello"));
-    assert!(effects.has_bell);
-    assert_eq!(effects.title.as_deref(), Some("two"));
-    let asked = feed(&mut e, "\x1b]52;c;?\x07");
-    assert_eq!(asked.copy, None);
-    let answer = String::from_utf8(asked.replies).unwrap();
-    assert!(!answer.contains("aGVsbG8"), "{answer:?}");
+    assert_eq!(feed(&mut e, "\x1b]52;c;w6kKdHdv\x07").copy.as_deref(), Some("é\ntwo"));
+    assert_eq!(feed(&mut e, "\x1b]52;c;aGVsbG8\x07").copy.as_deref(), Some("hello"));
+}
+
+#[test]
+fn what_is_no_whole_copy_to_the_clipboard_is_dropped_whole() {
+    let hostile = [
+        // Other selections, and more than one.
+        format!("\x1b]52;p;{HELLO}\x07"),
+        format!("\x1b]52;s;{HELLO}\x07"),
+        format!("\x1b]52;q;{HELLO}\x07"),
+        format!("\x1b]52;0;{HELLO}\x07"),
+        format!("\x1b]52;cp;{HELLO}\x07"),
+        format!("\x1b]52;pc;{HELLO}{ST}"),
+        format!("\x1b]52;C;{HELLO}\x07"),
+        format!("\x1b]052;c;{HELLO}\x07"),
+        // Not base64, and not text.
+        "\x1b]52;c;aGVs!bG8=\x07".to_string(),
+        "\x1b]52;c;aGVsbG8=aGVsbG8=\x07".to_string(),
+        "\x1b]52;c;aGVsb\x07".to_string(),
+        "\x1b]52;c;/w==\x07".to_string(),
+        "\x1b]52;c;aMM=\x07".to_string(),
+        // Nothing: a program does not empty the clipboard.
+        "\x1b]52;c;\x07".to_string(),
+        // Cut off: cancelled, run into another sequence, or never ended.
+        format!("\x1b]52;c;{HELLO}\x18"),
+        format!("\x1b]52;c;{HELLO}\x1a"),
+        format!("\x1b]52;c;{HELLO}\x1b[m"),
+        format!("\x1b]52;c;{HELLO}\x1b]0;t\x07"),
+        format!("\x1b]52;c;{HELLO}"),
+        // Another protocol's copy.
+        format!("\x1b]1337;Copy=:{HELLO}\x07"),
+        format!("\x1b]5522;type=write{ST}\x1b]5522;type=wdata:mime=dGV4dC9wbGFpbg==;{HELLO}{ST}\x1b]5522;type=wdata{ST}"),
+    ];
+    for bytes in &hostile {
+        for at in 0..=bytes.len() {
+            let mut e = engine(20, 3);
+            let (copies, _) = fed(&mut e, &[&bytes.as_bytes()[..at], &bytes.as_bytes()[at..]]);
+            assert!(copies.is_empty(), "{bytes:?} cut at {at}: {copies:?}");
+            // And the next copy is whole.
+            let next = feed(&mut e, &format!("\x18\x1b]52;c;{HELLO}\x07"));
+            assert_eq!(next.copy.as_deref(), Some("hello"), "after {bytes:?}");
+        }
+    }
+    // Clearing the history cuts an open sequence off.
+    let mut e = engine(20, 3);
+    assert_eq!(feed(&mut e, &format!("\x1b]52;c;{HELLO}")).copy, None);
+    e.clear_history();
+    assert_eq!(feed(&mut e, "\x07").copy, None);
+}
+
+#[test]
+fn a_copy_has_a_limit() {
+    let copy = |bytes: usize| format!("\x1b]52;c;{}\x07", "YWFh".repeat(bytes.div_ceil(3)));
+    let mut e = engine(20, 3);
+    // A mebibyte of text is the most: 349525 threes and one more byte.
+    let most = format!("\x1b]52;c;{}YQ==\x07", "YWFh".repeat((1 << 20) / 3));
+    assert_eq!(feed(&mut e, &most).copy.map(|c| c.len()), Some(1 << 20));
+    assert_eq!(feed(&mut e, &copy((1 << 20) + 1)).copy, None);
+    // Past what the library holds of an open sequence, in pieces.
+    let endless = "YWFh".repeat(1 << 20);
+    assert_eq!(feed(&mut e, "\x1b]52;c;").copy, None);
+    for _ in 0..3 {
+        assert_eq!(feed(&mut e, &endless), Effects::default());
+    }
+    assert_eq!(feed(&mut e, "\x07"), Effects::default());
+    assert_eq!(feed(&mut e, &copy(3)).copy.as_deref(), Some("aaa"));
+}
+
+#[test]
+fn a_read_is_answered_at_once_and_empty() {
+    for end in ["\x07", ST] {
+        for (asked, answered) in [("c", "c"), ("", "c"), ("p", "p"), ("s", "s"), ("q", "c")] {
+            let question = format!("\x1b]52;{asked};?{end}");
+            for at in 0..=question.len() {
+                let mut e = engine(20, 3);
+                // Something was copied just before: nothing of it comes back.
+                feed(&mut e, &format!("\x1b]52;c;{HELLO}\x07"));
+                let (copies, replies) = fed(&mut e, &[&question.as_bytes()[..at], &question.as_bytes()[at..]]);
+                assert!(copies.is_empty());
+                assert_eq!(String::from_utf8(replies).unwrap(), format!("\x1b]52;{answered};{end}"), "{question:?} cut at {at}");
+            }
+        }
+    }
+    // A flood of them: whole answers, and no more than are held of one feed.
+    let mut e = engine(20, 3);
+    let replies = feed(&mut e, &"\x1b]52;c;?\x07".repeat(100_000)).replies;
+    assert!(replies.len() <= 64 * 1024 && !replies.is_empty(), "{}", replies.len());
+    assert!(replies.chunks(8).all(|r| r == b"\x1b]52;c;\x07"));
+}
+
+#[test]
+fn a_program_is_told_that_it_can_copy() {
+    let mut e = engine(20, 3);
+    assert_eq!(feed(&mut e, "\x1b[c").replies, b"\x1b[?62;22;52c");
+    // XTGETTCAP of "Ms": the string for a copy, as terminfo writes it, which is how the library answers.
+    let hex = |s: &str| s.bytes().map(|b| format!("{b:02X}")).collect::<String>();
+    let answer = format!("\x1bP1+r{}={}{ST}", hex("Ms"), hex(r"\E]52;%p1%s;%p2%s\007"));
+    assert_eq!(String::from_utf8(feed(&mut e, &format!("\x1bP+q{}{ST}", hex("Ms"))).replies).unwrap(), answer);
+}
+
+#[test]
+fn history_copies_nothing_and_is_asked_nothing() {
+    let all = format!("\x1b]52;c;{HELLO}\x07\x1b]52;;{HELLO}{ST}\x1b]52;c;?\x07\x1b[c\x1bP+q4D73{ST}");
+    let mut e = engine(20, 3);
+    assert_eq!(e.feed(all.as_bytes(), Source::Replay), Effects::default());
+    assert_eq!(feed(&mut e, "x"), Effects::default());
+    // A copy that history began is none, wherever it ends.
+    let copy = format!("\x1b]52;c;{HELLO}{ST}");
+    for at in 3..copy.len() {
+        let mut e = engine(20, 3);
+        assert_eq!(e.feed(&copy.as_bytes()[..at], Source::Replay), Effects::default());
+        assert_eq!(e.feed(&copy.as_bytes()[at..], Source::Live).copy, None, "live from {at}");
+        assert_eq!(feed(&mut e, &copy).copy.as_deref(), Some("hello"));
+    }
 }
 
 #[test]

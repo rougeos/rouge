@@ -10,6 +10,9 @@
 
 // The most that is kept of one feed's answers, of a program's copy, of a title, and of history.
 #define REPLIES_MOST (64 * 1024)
+// A program's copy: about twenty thousand lines of source, which the desktop holds in memory for as
+// long as it is the clipboard. While its sequence is still open the library holds 8 MiB at most, and
+// drops a longer one whole (osc.zig, MAX_ALLOCATING_BUF).
 #define COPY_MOST (1024 * 1024)
 #define TITLE_MOST 1024
 #define HISTORY_BYTES_MOST (128 * 1024 * 1024)
@@ -28,8 +31,13 @@ struct Kvt {
   GhosttyKeyEvent key;
   GhosttyMouseEncoder mouse;
   GhosttyMouseEvent mouse_event;
-  Buf replies, copy, title;
+  Buf replies, copy, staged, title;
   bool has_copy, has_title, has_bell;
+  // The OSC sequence that is open: its first bytes, whether all of it came from live output, the
+  // copy it made, and whether that waits for the second byte of its terminator.
+  bool is_in_osc, is_osc_live, is_staged, is_awaiting_st;
+  char head[5];
+  uint8_t head_len;
   bool is_all_damaged, walks_all;
   uint16_t at_row;
   // Where a selection began, kept across output; the other end of its first unit.
@@ -75,18 +83,23 @@ static void on_clip_write(GhosttyTerminal t, void *u, const GhosttyClipboardWrit
   Kvt *g = u;
   GhosttyClipboardWriteReply r = GHOSTTY_INIT_SIZED(GhosttyClipboardWriteReply);
   r.result = GHOSTTY_CLIPBOARD_WRITE_RESULT_UNSUPPORTED;
-  for (size_t i = 0; i < w->contents_len; i++) {
+  // OSC 52 to the clipboard alone, named `c` or not at all (tmux). The library hands over every
+  // other selection letter as the clipboard too, and other protocols' copies, so the sequence's own
+  // first bytes decide.
+  bool is_ours = g->is_in_osc && ((g->head_len >= 4 && memcmp(g->head, "52;;", 4) == 0) ||
+                                  (g->head_len >= 5 && memcmp(g->head, "52;c;", 5) == 0));
+  for (size_t i = 0; is_ours && i < w->contents_len; i++) {
     GhosttyString mime = w->contents[i].mime, data = w->contents[i].data;
     if (mime.len < 10 || memcmp(mime.ptr, "text/plain", 10) != 0) continue;
-    g->copy.len = 0;
-    g->has_copy = keep(&g->copy, data.ptr, data.len, COPY_MOST);
-    r.result = g->has_copy ? GHOSTTY_CLIPBOARD_WRITE_RESULT_SUCCESS : GHOSTTY_CLIPBOARD_WRITE_RESULT_DENIED;
+    g->staged.len = 0;
+    g->is_staged = data.len > 0 && keep(&g->staged, data.ptr, data.len, COPY_MOST);
+    r.result = g->is_staged ? GHOSTTY_CLIPBOARD_WRITE_RESULT_SUCCESS : GHOSTTY_CLIPBOARD_WRITE_RESULT_DENIED;
     break;
   }
   w->reply(w, &r);
 }
 
-// Never the real clipboard: refused, which the program hears as an empty one (D435).
+// Never the real clipboard: refused, which the library answers at once as an empty one (D435).
 static void on_clip_read(GhosttyTerminal t, void *u, const GhosttyClipboardRead *c) {
   (void)t;
   (void)u;
@@ -101,7 +114,8 @@ static bool on_attributes(GhosttyTerminal t, void *u, GhosttyDeviceAttributes *a
   memset(a, 0, sizeof *a);
   a->primary.conformance_level = GHOSTTY_DA_CONFORMANCE_VT220;
   a->primary.features[0] = GHOSTTY_DA_FEATURE_ANSI_COLOR;
-  a->primary.num_features = 1;
+  a->primary.features[1] = GHOSTTY_DA_FEATURE_CLIPBOARD;
+  a->primary.num_features = 2;
   a->secondary.device_type = GHOSTTY_DA_DEVICE_TYPE_VT220;
   return true;
 }
@@ -162,12 +176,62 @@ void kvt_free(Kvt *g) {
   ghostty_terminal_free(g->t);
   free(g->replies.at);
   free(g->copy.at);
+  free(g->staged.at);
   free(g->title.at);
   free(g);
 }
 
-void kvt_feed(Kvt *g, const uint8_t *bytes, size_t len) {
-  if (len) ghostty_terminal_vt_write(g->t, bytes, len);
+// The copy that an OSC sequence made counts once the sequence ended as it should, all of it live.
+static void publish(Kvt *g) {
+  if (g->is_staged && g->is_osc_live) {
+    Buf was = g->copy;
+    g->copy = g->staged;
+    g->staged = was;
+    g->has_copy = true;
+  }
+  g->is_staged = false;
+}
+
+// The open sequence's first bytes, read ahead of the library up to where it may end. Inside one the
+// library keeps every byte from 0x20 on and passes over the other controls.
+static void read_head(Kvt *g, const uint8_t *d, size_t n) {
+  for (size_t i = 0; i < n && g->head_len < sizeof g->head; i++) {
+    if (d[i] == 0x07 || d[i] == 0x1b || d[i] == 0x18 || d[i] == 0x1a) return;
+    if (d[i] >= 0x20) g->head[g->head_len++] = (char)d[i];
+  }
+}
+
+// Fed from one edge of an OSC sequence to the next, by the library's own parser, so that where a
+// copy began and how it ended is never a second parser's guess.
+void kvt_feed(Kvt *g, const uint8_t *bytes, size_t len, int is_live) {
+  if (g->is_in_osc && !is_live) g->is_osc_live = false;
+  while (len) {
+    if (g->is_awaiting_st) {
+      // ESC ended the sequence: with `\` it was ST; with anything else it was cut off.
+      if (bytes[0] == '\\' && is_live) publish(g);
+      g->is_staged = false;
+      g->is_awaiting_st = false;
+    }
+    if (g->is_in_osc) read_head(g, bytes, len);
+    GhosttyTerminalWriteStop stop = GHOSTTY_INIT_SIZED(GhosttyTerminalWriteStop);
+    ghostty_terminal_vt_write_until(g->t, bytes, len,
+                                    g->is_in_osc ? GHOSTTY_TERMINAL_BOUNDARY_OSC_END : GHOSTTY_TERMINAL_BOUNDARY_OSC_START,
+                                    &stop);
+    bytes += stop.consumed;
+    len -= stop.consumed;
+    if (stop.reached & GHOSTTY_TERMINAL_BOUNDARY_OSC_END) {
+      if (stop.end == GHOSTTY_TERMINAL_STRING_END_BEL) publish(g);
+      else if (stop.end == GHOSTTY_TERMINAL_STRING_END_ST_ESC) g->is_awaiting_st = true;
+      else g->is_staged = false;
+      g->is_in_osc = false;
+    }
+    if (stop.reached & GHOSTTY_TERMINAL_BOUNDARY_OSC_START) {
+      g->is_in_osc = true;
+      g->is_osc_live = is_live;
+      g->head_len = 0;
+    }
+    if (!stop.consumed) break;
+  }
 }
 
 // The cell's size in pixels is only what mouse reports in pixels would say.
@@ -191,6 +255,8 @@ void kvt_clear_history(Kvt *g) {
   kvt_select_clear(g);
   ghostty_terminal_vt_write(g->t, erase, sizeof erase - 1);
   g->replies.len = replies;
+  // It cut off whatever sequence was open: nothing of that one is a copy.
+  g->is_in_osc = g->is_staged = g->is_awaiting_st = false;
   g->is_all_damaged = true;
 }
 

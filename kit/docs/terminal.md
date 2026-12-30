@@ -44,8 +44,28 @@ const terminal = useTerminal()
 - **Size.** Always by name, `{ columns, rows }`: `onResize` gives it and `setSize` takes it, as
   `terminal.setSize({ columns: 80, rows: 24 })`. Columns and rows follow the view's size, never below 2 by 1; only the latest is told.
   `setSize` from the session holds until the view's size changes again.
-- **Clipboard.** A program's copy goes to the clipboard from the control, live only, up to 1 MiB. No call
-  reads the clipboard for a program (D435).
+- **Clipboard** (D435; the engine's answers: "Copy from a program", below). A program may copy. It never
+  reads what was copied, and what it copies presses no key and is pasted by nobody but the person.
+
+## Copy from a program
+
+A program copies with OSC 52: `ESC ] 52 ; c ; base64` ended by BEL or ST. The selection is `c`, or left
+empty as tmux leaves it.
+
+- **Taken** only from live output, and only while this terminal has the keyboard in the window that has it.
+  Otherwise it is dropped; nothing is kept for later.
+- **Dropped whole**, so that nothing is half copied: another selection letter or more than one, base64 that
+  is not clean (missing padding passes), bytes that are not UTF-8, an empty copy (a program cannot empty the
+  clipboard), more than the limit, and a sequence that was cancelled or cut off by another. Copies of other
+  protocols (OSC 1337, OSC 5522) are dropped too.
+- **The limit is 1 MiB of text:** about twenty thousand lines of source, and the desktop holds a clipboard in
+  memory for as long as it is one. While a sequence is still open the library holds 8 MiB at most, and drops
+  a longer one.
+- **A read** (`?`) is answered at once with the empty form, `ESC ] 52 ; x ;` and the same ending, whatever is
+  on the clipboard: an editor that hears nothing stands and waits. At most 64 KiB of answers are kept of one
+  piece of output, and as much waiting for the program.
+- **What says it can:** DA1 lists 52 (`ESC [ ? 62 ; 22 ; 52 c`), and XTGETTCAP answers `Ms`.
+- In the history that is said again, nothing is copied and nothing answered.
 
 ## The engine's side
 

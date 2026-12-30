@@ -49,6 +49,8 @@ struct Place {
     /// The element's own size, in points; zero until it is laid out.
     size: [f32; 2],
     has_keyboard: bool,
+    /// What the terminal was last told: that, and the window having the keyboard.
+    told: bool,
     /// What a typing method is composing, drawn at the cursor.
     composing: String,
     /// The part of a row that a trackpad has moved and not yet scrolled.
@@ -59,7 +61,7 @@ struct Place {
 
 impl Default for Place {
     fn default() -> Self {
-        Place { scale: 1.0, size: [0.0; 2], has_keyboard: false, composing: String::new(), scrolled: 0.0, held: None }
+        Place { scale: 1.0, size: [0.0; 2], has_keyboard: false, told: false, composing: String::new(), scrolled: 0.0, held: None }
     }
 }
 
@@ -77,7 +79,17 @@ thread_local! {
 
 /// Elements that are gone take what was drawn for them (host.rs).
 pub(crate) fn forget_deleted(gone: &[NodeId]) {
-    DRAWN.with_borrow_mut(|all| all.retain(|id, _| !gone.contains(id)));
+    DRAWN.with_borrow_mut(|all| {
+        all.retain(|id, drawn| {
+            let is_gone = gone.contains(id);
+            if is_gone && drawn.place.lock().unwrap().told {
+                if let Some(terminal) = drawn.terminal.upgrade() {
+                    terminal.focus(false);
+                }
+            }
+            !is_gone
+        })
+    });
 }
 
 /// Gives the terminals opened from now on the built engine. Without the feature `terminal-engine`
@@ -414,8 +426,14 @@ fn row(row: &Row, cursor: Option<CursorState>, m: Metrics, is_dark: bool, has_ke
     Rc::new(built)
 }
 
-/// The element of node `id`, showing the terminal that `source` names.
-pub fn element(id: NodeId, node_key: &str, source: &str, is_dark: bool) -> El {
+/// A window got the keyboard or lost it: its terminals are drawn again, and told.
+pub(crate) fn window_changed() {
+    REVISION.fetch_add(1, Ordering::Relaxed);
+}
+
+/// The element of node `id`, showing the terminal that `source` names, in a window that has the
+/// keyboard or not.
+pub fn element(id: NodeId, node_key: &str, source: &str, is_dark: bool, in_front: bool) -> El {
     let outer = el().fill(color(palette::background(is_dark))).clip_x().clip_y().focusable(true).autofocus().cursor(rune::Cursor::Text);
     let terminal = kit_core::terminal::get(source);
     DRAWN.with_borrow_mut(|all| {
@@ -424,9 +442,6 @@ pub fn element(id: NodeId, node_key: &str, source: &str, is_dark: bool) -> El {
         let (kept, name) = (drawn.place.clone(), source.to_owned());
         let mut outer = outer.on_focus_change_any(move |on: bool, _tx: &mut Tx| {
             kept.lock().unwrap().has_keyboard = on;
-            if let Some(terminal) = kit_core::terminal::get(&name) {
-                terminal.focus(on);
-            }
             rebuild(&name);
         });
         let (kept, name) = (drawn.place.clone(), source.to_owned());
@@ -444,6 +459,11 @@ pub fn element(id: NodeId, node_key: &str, source: &str, is_dark: bool) -> El {
             drawn.screen = Screen::default();
             let name = source.to_owned();
             terminal.set_wake(Arc::new(move || rebuild(&name)));
+        }
+        let has_the_keyboard = place.has_keyboard && in_front;
+        if has_the_keyboard != place.told {
+            drawn.place.lock().unwrap().told = has_the_keyboard;
+            terminal.focus(has_the_keyboard);
         }
         let m = metrics(place.scale);
         if place.size != [0.0; 2] {
@@ -766,6 +786,40 @@ mod tests {
     /// Not a check: prints what a key costs from the press, through the program's echo, to the next
     /// frame's drawing list, on a full screen of colored text. The drawing by the graphics card is
     /// not in it.
+    #[test]
+    fn a_program_copies_only_while_its_window_has_the_keyboard() {
+        rune::credentials::scoped_headless(|| {
+            let mut w = Window::open("copies");
+            // What is heard until the program's bell, which is rung after its copy.
+            let copied = |w: &mut Window| {
+                w.terminal.write(b"\x1b]52;c;aGVsbG8=\x07\x07".to_vec());
+                let mut copies = Vec::new();
+                loop {
+                    match w.heard.recv_timeout(Duration::from_secs(10)).unwrap() {
+                        News::Copy(text) => copies.push(text),
+                        News::Bell => break,
+                        News::Call { ticket, call } => {
+                            assert!(!matches!(call, Call::Input(_)), "a copy sent {call:?}");
+                            w.terminal.answered(ticket, Took::Written);
+                        }
+                        _ => {}
+                    }
+                }
+                w.draw();
+                // The bell rings once in a quarter of a second.
+                std::thread::sleep(Duration::from_millis(300));
+                copies
+            };
+            assert_eq!(copied(&mut w), ["hello"]);
+            w.rt.window_focus(false);
+            w.draw();
+            assert_eq!(copied(&mut w), Vec::<String>::new());
+            w.rt.window_focus(true);
+            w.draw();
+            assert_eq!(copied(&mut w), ["hello"]);
+        });
+    }
+
     #[test]
     fn figures_for_a_key_to_its_frame() {
         rune::credentials::scoped_headless(|| {
