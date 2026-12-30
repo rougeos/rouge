@@ -614,6 +614,13 @@ def run(user):
 
     at_the_seat(user)
 
+    # The service fetches by itself a catalogue that is missing, and these
+    # checks are about who asked for what. So the connection is said to cost,
+    # which has it fetch nothing unasked, until the jobs, which need the rounds.
+    # The network's service would write over the word.
+    held = fg.sh("systemctl stop rouge-network.socket rouge-network.service && mkdir -p /run/rouge/network && "
+                 "echo '{\"version\":1,\"metered\":true}' > /run/rouge/network/state.json && chmod -R a+rX /run/rouge/network")
+
     # Its socket is the person's alone, and starts it.
     modes = fg.sh(f"stat -c '%U %a %F' {s.folder} {' '.join(s.sockets)}")
     note("the sockets are the person's alone", modes[1].splitlines() == [f"{user} 700 directory"] + [f"{user} 600 socket"] * 5, modes)
@@ -626,7 +633,8 @@ def run(user):
          (before, first, os.listdir(MACHINE)))
     sources = {x["name"]: x for x in first[0].get("sources", [])}
     note("List names the image's sources, Flatport before Flathub", list(sources) == ["flatport", "flathub"]
-         and all(x.get("state") == "on" and x.get("catalogue_missing") == "never-fetched" for x in sources.values()) and first[0].get("shared_disk") == 0, first)
+         and all(x.get("state") == "on" and x.get("catalogue_missing") == "never-fetched" and x.get("catalogue_fetch") == "metered" for x in sources.values())
+         and held[0] == 0 and first[0].get("shared_disk") == 0, (held, first))
 
     # What it sees of the person's: Flatpak's folder, which it may write, and
     # the one that names the open apps.
@@ -768,6 +776,7 @@ def run(user):
          and len(looks) == 6 and all((a[0].get("parameters") or {}).get("name_missing") == "not-listed" for a in looks)
          and s.show("MainPID") == main and s.show("OOMPolicy") == "continue", (hostile, main, s.show("MainPID"), s.show("Result")))
 
+    fg.sh("rm /run/rouge/network/state.json; systemctl start rouge-network.socket rouge-network.service")
     jobs.changes(s, note, evidence, SOURCE, REPO, WORK, PORT)
 
     # The steps before removed every app of the account and left folders. With

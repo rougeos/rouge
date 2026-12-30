@@ -1,12 +1,11 @@
 ---
 id: T2559
 title: Settings — Let each app ask the computer to confirm your identity
-status: in-progress
+status: done
 owner: apps-coordinator
 area: apps
 created: 2026-12-29
-updated: 2026-12-30T07:57Z
-blocked: Waiting for the test PC to check first launch, changing the switch, reopening and updating on x86_64. The arm64 trial passed. T2530 covers the separate password prompt.
+updated: 2026-12-30T14:28Z
 parent: T2530
 ---
 
@@ -20,7 +19,7 @@ Use the current Settings layout while T372 is in review. Kit supplies the permis
 
 - [x] Show only eligible installed apps. Distinguish an unanswered request from a refusal and from an unavailable service.
 - [x] Save through Kit with the current revision and show only confirmed results. Check app replacement, refusal and an uncertain reply.
-- [ ] Verify both Linux architectures and the installed first-launch and change flow with OS and Kit.
+- [x] Verify both Linux architectures and the installed first-launch and change flow with OS and Kit.
 
 ## Log
 
@@ -79,3 +78,14 @@ Use the current Settings layout while T372 is in review. Kit supplies the permis
 - 2026-12-30T01:36Z blocked: Waiting for the test PC to check first launch, changing the switch, reopening and updating on x86_64. The arm64 trial passed. T2530 covers the separate password prompt.
 - 2026-12-30T01:42Z OS has both x86_64 artifacts. The test PC must first complete its signed update from image 24 to 29 after main run 52635222414 passes. OS plans a combined desktop visit after the ordinary update to image 30.
 - 2026-12-30T07:57Z OS will check saved identity and microphone choices first on the image 31 visit, then Files. Image 30 reached the PC. The x86_64 Settings trial is pending.
+- 2026-12-30T14:26Z Seen on the test PC with image 31 (desktop 77): this part of the visit list passes. What is left open went to the apps coordinator.
+- 2026-12-30T14:28Z unblocked: OS completed the x86_64 check on image 31 with desktop 77. I checked the first-launch, Settings and recovery pictures against the arm64 trial and confirmed that 6368c8c8af is on main.
+- 2026-12-30T14:28Z The first launch showed the reason with the switch on. The test app opened after approval. Turning the switch off in Settings persisted through reopening and updating to another build. After the apps service restarted, Settings showed the same off state and microphone on without another write.
+- 2026-12-30T14:28Z checked: Verify both Linux architectures and the installed first-launch and change flow with OS and Kit.
+- 2026-12-30T14:28Z done
+
+## Result
+
+A person can see and change which installed apps may ask the computer to confirm their identity. The permission follows the installation through an update. Reinstalling the same build asks again.
+
+Verified the permission flow on arm64 image 30 and the x86_64 test PC on image 31. The password prompt itself belongs to T2530.

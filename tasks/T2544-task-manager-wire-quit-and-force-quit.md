@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-29
-updated: 2026-12-30T03:38Z
-blocked: Waiting for image 31 to check Save and reopen, then an installed desktop 78 for group Quit and the remaining selection. Both need arm64 and x86_64. A visible X11 case needs T919.
+updated: 2026-12-30T14:42Z
+blocked: Waiting for the shared arm64 disk in T1105 and the x86_64 check with OS. Try Save, reopen, helpers and a visible X11 window. The group selection fix requires an image with desktop 78 or later.
 ---
 
 ## Goal
@@ -133,3 +133,7 @@ Coordinate with kit-coordinator (which is wiring Quit / Force Quit for running a
 - 2026-12-30T00:35Z blocked: Waiting for image 31 to check Save and reopen, then an installed desktop 78 for group Quit and the remaining selection. Both need arm64 and x86_64. A visible X11 case needs T919.
 - 2026-12-30T03:32Z On main with the desktop's 78th build (4a6fe5f21b), 2026-12-30: green in every job on both processors (kit run 52663864143, desktop run 52662798587).
 - 2026-12-30T03:38Z Checked the whole Task Manager folder on main and desktop 78 at 4a6fe5f21b against the reviewed work at 80e415679d. They match. Image 31 still carries desktop 77. The installed group Quit check needs a later image.
+- 2026-12-30T14:41Z T919 landed with desktop 77 on image 31. OS saw an X11 app draw on the PC. That establishes the window opens. Quit still needs a separate check.
+  - Requested the x86_64 side of the agreed visit from OS. Use the same arm64 image as T1105 in a fresh guest once the shared disk is ready.
+- 2026-12-30T14:41Z blocked: Waiting for the shared arm64 disk in T1105 and the x86_64 check with OS. Try Save, reopen, helpers and a visible X11 window. The group selection fix requires an image with desktop 78 or later.
+- 2026-12-30T14:42Z OS confirmed the x86_64 check for image 32 with desktop 79. Use an edited, previously saved document so that Cancel and Save can be checked independently of the Save As dialog. Confirm that the added line survives reopening.

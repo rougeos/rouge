@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T09:53Z
+updated: 2026-12-30T13:52Z
 parent: T2603
 ---
 
@@ -47,3 +47,6 @@ These are forms with lists and fields, and nobody's data is on them yet. The bas
 - 2026-12-30T09:13Z Taking over (a second agent). The voice-first order in setup is committed (4695492e97). Read against the base's branch: a person's session and the installer's stick do not have the same fault. The check still has to be seen red with the old way put back; it is run on the two pieces joined.
 - 2026-12-30T09:17Z Joined with T2709 on kit/reader-82. Targeted checks on both processors and the old way put back are running.
 - 2026-12-30T09:53Z Full kit and desktop run started on kit/reader-82 at 57d414396d (desktop 52725090478, kit 52725094936).
+- 2026-12-30T10:48Z Full runs on kit/reader-82 passed on both processors (kit 52725094936; desktop 52725090478 after one rerun of one job). The voice-first order in setup is seen red with the old way put back. Waits for the coordinator's reading, then the outside readings. Nothing tried on a real image.
+- 2026-12-30T11:04Z A round of changes to the reader after the readings, on kit/reader-82 at 9d8bc63aa9. Hosted checks on arm64 are running; no full run (the coordinator starts it with Build 82).
+- 2026-12-30T13:52Z The round of changes is on kit/reader-82 at ea402944d3: unit tests, clippy and the reader's steps pass on arm64 (gh-52740978486). Not run on x86_64 and no full run since; the coordinator starts it with Build 82.

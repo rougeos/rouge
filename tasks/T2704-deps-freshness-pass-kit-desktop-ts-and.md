@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T09:47Z
+updated: 2026-12-30T10:38Z
 ---
 
 ## Goal
@@ -34,3 +34,6 @@ Owner request (2026-12-29): do a dependency freshness pass across Kit/Desktop TS
 - 2026-12-30T06:52Z The Rust half is on main with the 79th build (1aee2b5fa9).
 - 2026-12-30T09:35Z TypeScript half started on kit/t2704-ts-deps from origin/main.
 - 2026-12-30T09:47Z TypeScript half pushed on kit/t2704-ts-deps at f2e3cab8bf: vite 8.4.5, magic-string 1.5.3, @types/react 19.3.4, Lucide 1.96.0, TypeScript 7.1.2, oxc-parser 0.164.0; no install warning, types and unit tests pass, bundle sizes unchanged. Full kit and desktop runs started; commit sent to the apps coordinator.
+- 2026-12-30T10:37Z TypeScript half ready at f2e3cab8bf (kit/t2704-ts-deps). Full runs read job by job: kit 52724303549 (arm64, x86_64, macOS, macOS 27) and desktop 52724308654 (arm64, x86_64), no FAIL line. Apps tested the same commit: five suites passed.
+- 2026-12-30T10:38Z TypeScript half read by the coordinator at f2e3cab8bf: right. Both full runs are green on both processors (52724303549, 52724308654), read job by job. It goes in Build 82, together with the base's pins of oxc-parser and magic-string, so that the image builds with what the checks tested.
+  - Left as it is: the evaluation folder with Electron, which is outside the workspace and in no image.

@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T09:54Z
+updated: 2026-12-30T11:13Z
 ---
 
 ## Goal
@@ -30,3 +30,9 @@ Our cursors are also on the image as an ordinary cursor theme. The compositor ca
 - 2026-12-30T09:10Z Takes over. The two green-looking jobs at the head hold a failed check: a press on the sign-in password field gives it a blinking caret. Repairing that.
 - 2026-12-30T09:11Z Head e24192d986: a press on the password field now stops at the text cursor's area. Checking sign-in, the locked screen and a screen with no painter on a hosted job.
 - 2026-12-30T09:54Z At e24192d986: sign-in check 40 pass, red without the new repair; locked screen check 43 pass; pictures at scales 1, 1.5 and 2 in build/t2741/. There is no first setup program on the image yet; its way of running (no painter) is covered by the compositor step.
+- 2026-12-30T10:31Z Done on kit/t2741-cursors at e24192d986. Not landed, not seen on the M1.
+- 2026-12-30T10:31Z Read by the coordinator at e24192d986, with its pictures at three scales: right, and in Build 81.
+  - Where nothing paints our cursors, the compositor takes them from the theme on the image.
+  - The text cursor is over the password field, at sign-in and on the locked screen. Its button keeps the arrow.
+  - Left: the laptop itself, and first setup once its program is on the image.
+- 2026-12-30T11:13Z The full desktop run of Build 81 was red in the cursor check on both processors: the check ended every painter on the machine, also those of the steps beside it, and then counted three. It now ends its own alone (44c54048c3). The cursors themselves were right.

@@ -20,9 +20,13 @@ pub enum Who {
 }
 
 impl Who {
-    /// Software gets what only reads the machine.
+    /// Software gets what it needs to show, install, update and remove apps
+    /// (D410), and nothing else: not `Read`, `About` or `Links`, which it does
+    /// not use, and not the setting for updates, which one taken over could
+    /// turn off.
     pub fn may(self, call: &Call) -> bool {
-        self == Who::Person || matches!(call, Call::List | Call::Watch { .. } | Call::Text(_) | Call::Art { .. })
+        self == Who::Person
+            || matches!(call, Call::List | Call::Watch { .. } | Call::Text(_) | Call::Art { .. } | Call::Look { .. } | Call::Access { .. } | Call::Refresh { .. } | Call::Change(_) | Call::Cancel { .. })
     }
 }
 

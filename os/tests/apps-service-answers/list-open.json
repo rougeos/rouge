@@ -79,7 +79,7 @@
           "ours": false,
           "state": "on",
           "branch_missing": "not-given",
-          "catalogue_missing": "never-fetched",
+          "catalogue_missing": "never-fetched","catalogue_fetch": "failed",
           "mark": "0123456789abcdef0123456789abcdef"
         },
         {
@@ -88,7 +88,7 @@
           "ours": false,
           "state": "on",
           "branch_missing": "not-given",
-          "catalogue_missing": "never-fetched",
+          "catalogue_missing": "never-fetched","catalogue_fetch": "failed",
           "mark": "0123456789abcdef0123456789abcdef"
         },
         {

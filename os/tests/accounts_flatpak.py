@@ -32,7 +32,7 @@ KEPT_CHECKS = 16  # as the next
 APPS_SOFTWARE = os.path.join(HERE, "apps-software-guest.py")
 APPS_CHECKS = 97  # so that one that is not reached fails
 MEDIA_GRANT = os.path.join(HERE, "media-grant-guest.py")
-SOFTWARE_CHECKS = 12
+SOFTWARE_CHECKS = 21
 
 
 def judge_would_get(lo):
@@ -804,12 +804,17 @@ def part_fp():
     network (QEMU's restrict=on): no test downloads anything."""
     b = Box("FP")
     b.netdev = ",restrict=on"
+    # Room for F31, which is u2's: Software installs nothing into a folder with
+    # less than 2 GiB free beside the download (T516), so u2's holds more than
+    # that, and the disk has it to give.
+    sh("qemu-img", "resize", "-q", b.disk, "24G")
     b.boot()
     b.push(FG, "/run/ag/fg.py")
     b.push(FG_REPO, "/run/ag/flatpak-repo.sh")
     for name in ("bus-limits-guest.py", "bus-app-limits-guest.py"):
         b.push(os.path.join(os.path.dirname(FG), name), f"/run/ag/{name}")
-    b.ag("setup", "u1", "u2", "u3")
+    b.ag("grow")
+    b.ag("setup", "u1", "u2:8G", "u3")
     for u in ("u1", "u2", "u3"):
         b.ag("prep", u, "in")
     pw = b.state["users"]["u1"]["pw"]
@@ -1535,9 +1540,11 @@ def part_fp():
            len(languages) == 4 and all(languages.values()),
            f"{languages}\n" + "\n".join(e for e in s["evidence"].split("\n--- ") if "F28: " in e.split("\n")[0]))
     software = {k: s["checks"].pop(k) for k in list(s["checks"]) if k.startswith("F31: ")}
-    record("F31", "Software in its sandbox reads the catalogue's text and pictures from the App Store's service, and nothing else",
+    record("F31", "Software in its sandbox shows, installs, updates and removes apps through the App Store's service, and nothing else is taken for it",
            "a stand-in with Software's id, installed where the image's own apps are, has the one socket of the service by the image's "
-           "own grant; it lists and watches and no other call is taken; Text gives the catalogue's file byte for byte and Art its "
+           "own grant; it lists and watches, looks, installs the build that Look showed, updates and removes, and reads nothing of the person's "
+           "answers, sets nothing and cancels no job of another's; a catalogue that is missing comes by itself when it reads; an app with "
+           "its id from another source, a build of someone's own under its name and the same from another account are refused; Text gives the catalogue's file byte for byte and Art its "
            "pictures, and those of an app of the image from its build, saying which is not there; a third Watch and a ninth call are "
            "Busy while the person is still answered; a catalogue replaced while it is read, or fetched anew, ends with changed; another "
            "app of the image does not get the socket, and given it by root is refused (os/docs/apps-service.md, T516)",

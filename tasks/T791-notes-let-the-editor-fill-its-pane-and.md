@@ -2,10 +2,10 @@
 id: T791
 title: Notes â€” Let the editor fill its pane and return to the saved caret
 status: in-progress
-owner: t317-spell
+owner: Kit agent (editor landing)
 area: kit
 created: 2026-12-23
-updated: 2026-12-27T03:10Z
+updated: 2026-12-30T11:26Z
 waiting: the owner
 parent: T496
 preview: canvas kit/t791-editor: Components/Document/Document editor; Components/Document/Lists; Components/Document/Empty; Components/Document/Long title
@@ -276,3 +276,6 @@ The Notes sample in T496 uses TextArea with a fixed maximum line count. At 860 Ã
 - 2026-12-27T03:10Z Apps agree with the string's syntax and with plainDocument and readDocument, for their trial in Notes.
   - They convert only the old plain strings, keep the editor's output as it is, and guard a title with a line break on their side.
   - Waiting: the owner's answer to iteration 3.
+- 2026-12-30T11:23Z assigned: Kit agent (editor landing)
+- 2026-12-30T11:23Z The owner approved the design in Notes and said to ship it (T496, 2026-12-30). The editor is now brought up to Build 81's code for Build 82: the renderer's two lines joined in one revision, then what was left (the Tab checks, the README, the change note) and a full run on both processors.
+- 2026-12-30T11:26Z The editor is joined to Build 81's code on kit/t791-land (89da6dfd1), on one new renderer revision 7070a906d (tag pin-2026-12-30b): the newest pin, T2749's commit included, and the editor's four commits, which went on without a conflict. Next: core tests, lints and module on hosted runners.

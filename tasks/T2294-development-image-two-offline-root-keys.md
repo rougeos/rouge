@@ -5,7 +5,7 @@ status: in-progress
 owner: dev-keys
 area: os
 created: 2026-12-28
-updated: 2026-12-30T05:35Z
+updated: 2026-12-30T07:16Z
 blocked: Waits for image 29 on main and a green run of it; then the test PC moves to the new keys.
 parent: T1546
 priority: high
@@ -128,3 +128,4 @@ Until you delete the file, any program on your Mac can read it, agents included.
   - The update tests' signed images now use the same policy form; their run in Actions is still to come.
 - 2026-12-30T04:31Z The updater now says every refusal by the new signing rules in its one plain sentence, and the update tests use rules of the same form as the images. In image 31.
 - 2026-12-30T05:35Z The Mac's image is built and signed with the new keys (run 52677125616). The laptop moves to it as soon as it is awake; the Mac's coordinator does that.
+- 2026-12-30T07:16Z The M1 laptop has moved to the new keys too: its old rules refused the new image as they should, the new ones took it, and after the restart no service failed. Both computers are through. Left: the updater's plain words for a refusal, in image 31.

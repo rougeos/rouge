@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T09:54Z
+updated: 2026-12-30T11:24Z
 priority: high
 ---
 
@@ -96,3 +96,9 @@ Lean: 1
 - 2026-12-30T09:54Z Terminal engine, branch kit/t2721-ghostty (16eaae716c, not landed): libghostty-vt 1.1.0 is behind the control's trait, with keys, pointer, wheel, paste, selection, links.
   - In a hosted arm64 job the library built from the release archives with Zig 0.17.1; 11 of 14 engine cases passed, 3 to fix (graphemes, Control-[, one wrong expectation).
   - 50 MB of output through the control: 0.10 s plain, 0.21 s colored. 10,000 lines back: about 17 MiB.
+- 2026-12-30T10:09Z Two parts are left before the owner can open a preview with the new engine: an entry that names the features its module needs, and the workflow for the Mac's module taking them. They are the engine agent's next step, after the engine's remaining red cases.
+- 2026-12-30T10:21Z Terminal engine, branch kit/t2721-ghostty (f8c32da452, not landed): on kit-coordinator's request, a canvas entry's app can now name the module's features for Open Preview, and kit-mac-module takes a features input (the list is in the module's name and stamp).
+  - The macOS module checks pass locally (90 run, 9 skipped). The workflow itself and Open Preview with a feature are not run yet.
+  - Waiting on a hosted macOS build for the first off-screen look (T507) and a hosted arm64 run of the engine and view checks.
+- 2026-12-30T11:24Z The library's preparing in the workflow is repaired on kit/t2721-ghostty (268b2cffe5): my own step to mark the library's stack failed there; it is gone, and the module's link refuses an executable stack instead (checked in a hosted arm64 job: GNU_STACK RW).
+  - Still red: 3 of 4 view checks. After output is drawn, the check's keys and pointer reach nothing; keys sent with a frame after each do. A run is going to see whether it is the check or the control.

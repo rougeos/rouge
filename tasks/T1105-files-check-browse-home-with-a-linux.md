@@ -2,11 +2,10 @@
 id: T1105
 title: Files — Check Browse Home with a Linux assistive client
 status: in-progress
-owner: apps-coordinator
+owner: apps-t1105-image31
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T01:47Z
-blocked: Waiting for image 31 with desktop 76 or newer. Check returning to a multiple selection, the first arrow and Ctrl+O while Back keeps focus. The six original count checks passed on image 30.
+updated: 2026-12-30T14:42Z
 parent: T118
 ---
 
@@ -125,3 +124,11 @@ Use an isolated Linux desktop, a private session bus and generated Home. Leave t
 - 2026-12-30T01:43Z checked: Check the spoken or braille output with an actual reader if available. If the environment lacks one, identify the remaining verification and keep it open. Distinguish a fixture, the public bus, the screen reader and the installed image.
 - 2026-12-30T01:46Z blocked: The original six spoken counts and selection trial passed. On image 31 with desktop 76 or newer, verify T2644 including returning to a multi-selection, the first arrow and opening a folder while the Back button retains focus.
 - 2026-12-30T01:47Z blocked: Waiting for image 31 with desktop 76 or newer. Check returning to a multiple selection, the first arrow and Ctrl+O while Back keeps focus. The six original count checks passed on image 30.
+- 2026-12-30T14:29Z The image 31 PC visit covered keyboard navigation without a screen reader. No speech result from that visit. The six folder counts on arm64 image 30 still stand.
+- 2026-12-30T14:29Z blocked: Repeat with the installed reader on desktop 76 or later. Check returning to a multiple selection, the first arrow and Ctrl+O with focus on Back.
+- 2026-12-30T14:38Z started: Image 31 with desktop 77 is on main. Use a fresh arm64 TEST guest for the remaining Files checks with the installed reader and generated folders.
+- 2026-12-30T14:38Z unblocked: The full image run passed. Check the Back button, the first arrow and returning to a multiple selection with the installed reader.
+- 2026-12-30T14:39Z The arm64 TEST disk for run 52733309392 was absent from the shared cache. Started the download for a fresh headless guest with its own disk and audio capture.
+- 2026-12-30T14:40Z The desktop 77 pin 904a450a45 includes T2644. Its first-arrow change applies when the reader is already on the first row. The keyboard return change applies to both the table and Large Icons.
+  - Use Shift+Tab then Tab before the first Down and again after extending the selection. Check Ctrl+O from Back against the same shortcut from the table, with one and five rows.
+- 2026-12-30T14:42Z After three minutes about 1.5 GiB of the TEST image has arrived. The walk is ready to compare the installed reader’s output with Files, AT-SPI and recordings from the virtual output monitor.
