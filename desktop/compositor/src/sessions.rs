@@ -214,7 +214,7 @@ fn owner_of(client: &Client) -> Option<Owner> {
     (id.is_some() || data.app.is_none()).then_some(Owner(id))
 }
 
-fn rect_of(r: Rectangle<i32, Logical>) -> places::Rect {
+pub fn rect_of(r: Rectangle<i32, Logical>) -> places::Rect {
     [r.loc.x, r.loc.y, r.size.w, r.size.h]
 }
 

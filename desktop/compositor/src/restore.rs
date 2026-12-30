@@ -15,6 +15,8 @@
 //! - **Not before the session is in front** once, with its input devices open
 //!   (udev.rs): after a sign-in it starts behind the sign-in screen. That is also when
 //!   it is seen whether Shift is held, which sets aside all of it, at a sign-in alone.
+//! - **It comes back where it stood,** which after a step aside (uncovered.rs) is not its place: the
+//!   entry has where it stood, and the place stays as it is (sessions.rs).
 //! - **A window comes back if a person has seen it:** once in the session, `LEAST`
 //!   points each way of it on a screen, in a picture that the display was given, and
 //!   not covered by a window that says it is opaque, nor under the lock or at the sign-in screen. One that
@@ -83,7 +85,7 @@ use smithay::{
         },
         wayland_server::{Client, Resource},
     },
-    utils::{Logical, Rectangle, Size},
+    utils::{Logical, Point, Rectangle, Size},
     wayland::compositor::{TraversalAction, with_surface_tree_downward},
 };
 
@@ -93,10 +95,12 @@ use crate::{
     disk::{self, Disk, End, State, Wanted},
     entries::{Entries, Entry, Name, Verdict, Went},
     guard::Started,
+    mode::{Mode, mode_of},
+    places::Place,
     record::{self, Kept, Opened, Record},
     screens::ScreenId,
     sessions,
-    state::{ClientState, Comp},
+    state::{ClientState, Comp, WinData},
     waiting::{self, HeldQuestion, Question},
 };
 
@@ -754,7 +758,35 @@ impl Comp {
         if name.is_none() && client.as_ref().is_some_and(has_named) {
             return None;
         }
-        Some(Entry { app, name, place: self.place_now(w)?, desktop: self.desktop_position(w), had_keyboard, aside: None, is_taken: false })
+        Some(Entry { app, name, place: self.place_stood(w)?, desktop: self.desktop_position(w), had_keyboard, aside: None, is_taken: false })
+    }
+
+    /// The place that an entry has: that of the window, but where it stands, which is elsewhere after a step
+    /// aside (uncovered.rs). Only in the room that the place is of: in another, where it stands says nothing.
+    fn place_stood(&self, w: &Window) -> Option<Place> {
+        let mut place = self.place_now(w)?;
+        let at = self.space.element_location(w)?;
+        if let Some(rect) = &mut place.rect
+            && mode_of(w) == Mode::Normal
+            && place.room == sessions::rect_of(self.usable_rect(self.window_screen(w)))
+        {
+            (rect[0], rect[1]) = (at.x, at.y);
+        }
+        Some(place)
+    }
+
+    /// Where a window that comes back by itself stands: where it did, if that was in the room of now, else `at`.
+    /// Its own place stays what it was, and it counts as one that stepped aside from that (uncovered.rs).
+    pub fn restore_stands(&self, w: &Window, entry: &Entry, at: Point<i32, Logical>) -> Point<i32, Logical> {
+        let Some([x, y, ..]) = entry.place.rect else { return at };
+        let room = sessions::rect_of(self.usable_rect(self.window_screen(w)));
+        if at == (x, y).into() || entry.place.room != room {
+            return at;
+        }
+        if let Some(data) = w.user_data().get::<std::cell::RefCell<WinData>>() {
+            data.borrow_mut().is_aside = true;
+        }
+        (x, y).into()
     }
 
     /// The window that has the keyboard, or gets it back: from the desktop's own
