@@ -1958,6 +1958,8 @@ mod tests {
         for (event, to) in [(Event::Order, Stage::Locking), (Event::Sleep, Stage::Locked), (Event::Away, Stage::Locked), (Event::MoveOver, Stage::Open)] {
             let (is, arriving, mut l) = front(told(), true);
             assert_eq!((is, arriving), (Stage::Opening, true));
+            // Its move starts with the whole of the lock there: the picture the sign-in screen showed last.
+            assert_eq!(l.strength(l.since), 1.0);
             assert_eq!(l.on(event, Instant::now(), SEC, false).1, to, "{event:?}");
             assert!(!l.is_arriving(), "{event:?}");
         }
