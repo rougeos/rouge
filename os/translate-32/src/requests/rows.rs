@@ -375,7 +375,7 @@ pub const ROWS: &[Row] = &[
     row(377, "copy_file_range", By(files::copy)),
     row(378, "preadv2", By(pieces::read_at_with)),
     row(379, "pwritev2", By(pieces::write_at_with)),
-    row(380, "pkey_mprotect", Same(n::PKEY_MPROTECT)),
+    row(380, "pkey_mprotect", By(memory::protect_with_key)),
     row(381, "pkey_alloc", Same(n::PKEY_ALLOC)),
     row(382, "pkey_free", Same(n::PKEY_FREE)),
     row(383, "statx", By(files::extended_stat)),

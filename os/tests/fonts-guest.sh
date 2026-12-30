@@ -21,6 +21,8 @@
 #   drawn   a font that Pango's own program drew three words in system-ui
 #           with, Latin, Thai and Korean: its name, the sha256 of its file
 #   drawn   picture, the picture's bytes, what the program said
+#   semibold  how many sans families have a SemiBold file (T374), how many of
+#           them fc-match answers with that file at 600, and the ones not
 #   emoji   the file and fontversion fc-match gives for emoji, the file's sha256
 set -u
 fresh() { t=$(mktemp -d /run/f1.XXXXXX); export HOME=$t XDG_CACHE_HOME=$t/cache XDG_CONFIG_HOME=$t/config XDG_DATA_HOME=$t/data; }
@@ -57,6 +59,18 @@ printf 'drawn\tpicture\t%s\t%s\n' "$(stat -c %s "$t.png")" "$(tabs < "$t.err")"
 sed -n '/"output"/,$ s/.*"\(description\|checksum\)" : "\([^"]*\)".*/\2/p' "$t.json" | paste - - | sed 's/^/drawn\t/'
 rm -rf "$t" "$t".*
 (cd /usr/share/fonts/rouge && sha256sum *.ttf) | awk '{ print "file\t" $2 "\t" $1 }'
+
+# fontconfig's 180 is CSS 600. Without the file of that weight it gives Bold.
+fresh
+have=0; given=0; not=
+for f in /usr/share/fonts/noto/Noto*-SemiBold.ttf; do
+  [ -f "$f" ] || continue
+  have=$((have + 1))
+  family=$(fc-scan -f '%{family[0]}' "$f")
+  if [ "$(fc-match -f '%{file}' "$family:weight=180")" = "$f" ]; then given=$((given + 1)); else not="$not ${f##*/}"; fi
+done
+printf 'semibold\t%s\t%s\t%s\n' "$have" "$given" "$not"
+rm -rf "$t"
 
 fresh
 e=$(fc-match -f '%{file}' emoji)

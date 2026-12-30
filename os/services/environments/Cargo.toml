@@ -18,6 +18,12 @@ path = "src/main.rs"
 name = "rouge-env"
 path = "src/env/main.rs"
 
+# One terminal session, held inside an environment. Built static (the
+# element), as any image must be able to run it.
+[[bin]]
+name = "rouge-session"
+path = "src/session/main.rs"
+
 [dependencies]
 libc = "0.2"
 rouge-peer = { path = "../../peer" }

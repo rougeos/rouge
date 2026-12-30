@@ -861,6 +861,30 @@ fn a_word_alone_waits_for_the_screen() {
     assert_eq!(w.saved()[0]["answers"], json!([{"word": "microphone", "yes": false}]));
 }
 
+/// Whose turn it is, of several that wait.
+#[test]
+fn the_app_asked_about_longest_ago_is_next() {
+    let program = |app: &str| Program { app: Some(app.into()), name: "x".into(), word: "microphone".into() };
+    let start = Instant::now();
+    let waiting: Vec<_> = (0..).zip(["a.b.A", "a.b.B", "a.b.C"]).map(|(n, app)| (program(app), start + n * MS)).collect();
+    let mut tried = BTreeMap::new();
+    let mut asked = Vec::new();
+    for round in 1..=4 {
+        let now = start + round * 100 * MS;
+        let next = first_due(&waiting, &tried, now).unwrap();
+        tried.insert(next.clone(), Tried { at: now, again: now });
+        asked.push(next.app.unwrap());
+    }
+    assert_eq!(asked, ["a.b.A", "a.b.B", "a.b.C", "a.b.A"]);
+    // One that is put off is passed over, and alone it says when it may be.
+    let put_off = Tried { at: start, again: start + 900 * MS };
+    let tried = BTreeMap::from([(program("a.b.A"), put_off)]);
+    let now = start + 500 * MS;
+    assert_eq!(first_due(&waiting[..2], &tried, now), Ok(program("a.b.B")));
+    assert_eq!(first_due(&waiting[..1], &tried, now), Err(Some(start + 900 * MS)));
+    assert_eq!(first_due(&[], &tried, now), Err(None));
+}
+
 /// One that nobody saw makes room for the next app that waits.
 #[test]
 fn several_apps_wait_for_a_word() {
@@ -870,16 +894,16 @@ fn several_apps_wait_for_a_word() {
     let dialog = w.call("Watch", json!({}), true);
     World::question(&dialog);
     let mut rule = Rule::new(&w);
-    let mut asked = Vec::new();
-    // They always begin together, in this order; the one asked about goes.
+    // All begin and the one asked about goes, over and over. Which one it is
+    // depends on the machine here: they are told of one after the other.
     for round in 0..4 {
         (1..).zip(apps).for_each(|(n, app)| rule.of(app, 10 * round + n, "waiting"));
-        asked.push(World::question(&dialog)["id"].as_str().unwrap().to_string());
+        let q = World::question(&dialog);
+        assert!(apps.contains(&q["id"].as_str().unwrap()));
         // The next one of the others would come at once.
         (1..4).for_each(|n| rule.ends(10 * round + n));
         while World::question(&dialog) != Value::Null {}
     }
-    assert_eq!(asked, ["a.b.A", "a.b.B", "a.b.C", "a.b.A"]);
 }
 
 /// The rule begins anew: a question on the screen does not go for that.

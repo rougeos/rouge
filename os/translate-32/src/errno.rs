@@ -4,6 +4,7 @@
 pub struct Errno(pub i32);
 
 pub const EPERM: Errno = Errno(1);
+pub const EACCES: Errno = Errno(13);
 pub const ENOENT: Errno = Errno(2);
 pub const ESRCH: Errno = Errno(3);
 pub const EINTR: Errno = Errno(4);

@@ -86,6 +86,8 @@ type App (
   # This install of this branch, told from any other: made at the install, kept
   # through updates, another one after a reinstall. Also another one when the
   # account was restored or copied to another disk. For Update and Remove.
+  # It is in the app's record; it changes once when the record of an app that
+  # was installed before there were records is made.
   installation: ?string,
   # not-recorded: there is none for a copy that comes with the system
   installation_missing: ?string,
@@ -102,8 +104,36 @@ type App (
   # app declares (the web engine, say) than the one installed.
   restart: ?bool,
   # not-known
-  restart_missing: ?string
+  restart_missing: ?string,
+  # Whether the app's folder, ~/apps/<id>, has data: yes, no, not-known.
+  # Never taken for no when it is not-known.
+  has_data: string
 )
+
+# An app that was removed and whose data is kept. Its record is in its folder,
+# ~/apps/<id>/app.toml.
+type Kept (
+  id: string,
+  # As the app's own files said.
+  name: ?string,
+  # not-given
+  name_missing: ?string,
+  # The file of the picture it had, in its folder.
+  icon: ?string,
+  # not-given
+  icon_missing: ?string,
+  # When it was removed.
+  removed: int,
+  # Every branch it had, as App and Other gave them.
+  branches: []KeptBranch,
+  # A build of it is still open, from before the removal. As in App, false
+  # says so only when open_mark is there.
+  running: bool,
+  # yes, no, not-known
+  has_data: string
+)
+
+type KeptBranch (branch: string, source: string, installation: string)
 
 # A change to an app.
 type Job (
@@ -306,6 +336,14 @@ type Picture (
 # Reads the machine only.
 method List() -> (
   apps: []App,
+  # Removed, with their data kept. None of them is in `apps`.
+  kept: []Kept,
+  # How many more are kept than `kept` has. Read answers about each.
+  kept_left_out: int,
+  # Whether the index of the kept apps could be read. If not, `kept` is not
+  # the whole of them, or empty.
+  # known, not-known
+  kept_apps: string,
   # Whether the system's own apps could be read. If not, those that only it
   # has are not in `apps`.
   # known, not-known
@@ -334,6 +372,24 @@ method List() -> (
   sources_mark: ?string,
   # not-known
   sources_mark_missing: ?string
+)
+
+# One app, read now: `app` when it is installed, `kept` when it was removed
+# and its data is kept. UnknownApp when it is neither, and both the system's
+# apps and the kept ones could be read; else Failed.
+method Read(id: string) -> (
+  app: ?App,
+  kept: ?Kept,
+  # As in List.
+  # known, not-known
+  image_apps: string,
+  # As in List.
+  # known, not-known
+  kept_apps: string,
+  # As in List. Without it, `running` false may be a list that was not read.
+  open_mark: ?string,
+  # not-known
+  open_mark_missing: ?string
 )
 
 # Asks the source.
@@ -410,6 +466,41 @@ method Access(id: string) -> (
   asks: ?[]string,
   # not-readable
   asks_missing: ?string
+)
+
+# An installed app that declares a kind of link.
+type Claimant (
+  id: string,
+  # As the app's own files say: at most 200 characters.
+  name: ?string,
+  # not-given
+  name_missing: ?string,
+  source: string,
+  place: Place,
+  # As in App.
+  installation: ?string,
+  # not-recorded
+  installation_missing: ?string,
+  # Its desktop entries that declare the kind, by name without `.desktop`: the
+  # names that the portal's front end starts it by, each only when a search by
+  # it ends at this app's own file. The one named as the app is first, the
+  # others are in order. At most 64, each the name of a file, of letters,
+  # digits, `.`, `_` and `-`. `id` and `source` are at most
+  # 255 characters.
+  entries: []string
+)
+
+# Which installed apps declare a kind of link of an app's own (D473), by the
+# MimeType=x-scheme-handler/SCHEME of the desktop entries of their installed
+# builds. `scheme` is in small letters, without the colon. It names who declares
+# and judges nothing else. Reads the machine only.
+method Links(scheme: string) -> (
+  scheme: string,
+  # system: the kind is the system's own, and no app is named for it.
+  kind: (app, system),
+  # Each app once, the account's copy before the system's, by id. At most 50:
+  # those after them are not named. Empty: none.
+  apps: []Claimant
 )
 
 # Who an installed app is from: what the question at its first start says of it.

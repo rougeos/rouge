@@ -4,14 +4,16 @@
 
 The names and types are in the interface file, [`os/services/apps/com.rougeos.Apps.varlink`](../services/apps/com.rougeos.Apps.varlink), and the service's tests hold its code to it. This page explains them.
 
-Four calls change nothing for an app:
+These calls change nothing for an app:
 
 | Call | What it answers | Uses the network |
 | --- | --- | --- |
 | `List()` | the apps installed, and the sources | no |
+| `Read(id)` | one of them, or one removed with its data kept | no |
 | `Look(id, source)` | one app of a source, as it would be installed now | yes |
 | `Access(id)` | what an installed app gets here now, and what it asks for and is refused | no |
 | `About(id)` | who an installed app is from: what the question at its first start says of it | no |
+| `Links(scheme)` | which installed apps declare a kind of link of their own | no |
 | `Refresh(source)` | fetches the source's catalogue, and says how far it is | yes |
 
 The others change one, or are about those that do. They are in [Installing, updating, removing](#installing-updating-removing) and [Updates by themselves](#updates-by-themselves):
@@ -147,7 +149,21 @@ For an app with `in_image: true`, `update` is true only when the source has some
 
 **`version`, `commit` and `date` are the installed build's**, the one that the next start uses. An app that was open during an update goes on with the build it was started with, and that one is in `open`. To see whether two builds are the same, compare `commit`, never `version`.
 
-**`installation`** is made at the install, stays through updates, and is another one after a reinstall. An app that was installed from a terminal has one too. Give it back to `Update` and `Remove` as it is, and do not keep it: it is made of the number and the birth time of the app's folder, so it changes without a reinstall when an account is restored or copied to another disk. The answer is then `Changed`: read `List` again.
+**`installation`** is made at the install, stays through updates, and is another one after a reinstall. An app that was installed from a terminal has one too. Give it back to `Update` and `Remove` as it is, and do not keep it: it can change without a reinstall when an account is restored or copied to another disk, and changes once when the record of an app that was there before records is made. The answer is then `Changed`: read `List` again. It is in the app's record, `~/apps/<id>/app.toml`.
+
+**`kept`** beside `apps` has the apps that were removed and whose data is kept: `id`, `name`, `icon` (the path of the file kept in the app's folder), `removed`, `has_data`, `running` (a build of it is still open; `false` counts only with `open_mark`), and `branches`, each with its `branch`, `source` and `installation` as they were. An app that is installed again is in `apps` and not here. An app that was uninstalled without the service (the `flatpak` command) comes into the list at the service's next start. At most 200 are given; `kept_left_out` says how many more there are, and `Read` answers about each.
+
+**`has_data`**, of an installed and of a kept app, is about its folder `~/apps/<id>` alone:
+
+- `yes`: something is in it besides the record, the kept picture, `cache`, `tmp`, folders with no file beneath them, and the empty folders `apps`, `config` and `user` in the app's home. An empty folder of its own in that home counts.
+- `no`: nothing of that, or there is no folder.
+- `not-known`: it could not be read, the folder is a link, the walk came to its end (2,000 entries an app, 32 folders deep, 2 seconds for one answer), or `rouge-apps-place` was busy putting an app in place. Never take it for `no`.
+
+No link is followed. The service does not see `~/apps`; it asks `rouge-apps-place`, which reads names and kinds only.
+
+**`Read(id)`** reads one app now: `app`, as in `List`, when it is installed, or `kept` when it was removed and its data is kept. `UnknownApp` when it is neither, also once a kept app's folder is deleted. It says how whole its reading was with `List`'s own words: `image_apps`, `kept_apps`, and `open_mark` (or `open_mark_missing`: `running` false then says nothing). With `image_apps` or `kept_apps` `not-known`, an app in neither gives `Failed`, not `UnknownApp`.
+
+**`kept_apps`**, of `List` and `Read`, is `not-known` when the index of the records could not be read or is not one: `kept` is then empty, and an `installation` may differ from the record's. A new account, which has none yet, is `known`. A wrong index is made again from the records at the service's next start; one that could not be read is left as it is, and no record is written meanwhile.
 
 Only Flatpak apps are listed. Files, Settings and the other parts of the desktop are not.
 
@@ -457,6 +473,65 @@ microphone[fr]=Pour participer aux appels
 - **A line** is at most 120 characters. Control characters, those that turn the direction of writing and those that are not seen are taken out first. A line that is still too long, or has nothing left, is passed over and never cut; the next one that would serve is taken.
 - **It says nothing of what the app asks for:** a word that is not here may still be asked about. `asks` in `Access` has those.
 - **Nobody has checked it.** Never show it as the system's words.
+
+## Links(scheme)
+
+An app can have a kind of link of its own, such as `example://` ([D473](../../decisions/D473-a-browser-may-lead-back-into-an-app.md)). `Links` says which installed apps declare one. It reads only the machine.
+
+```
+→ {"method": "com.rougeos.Apps.Links", "parameters": {"scheme": "example"}}
+```
+
+`scheme` is in small letters, without the colon: a letter, then letters, digits, `+`, `-` or `.`, 2 to 255 in all. Anything else is `BadRequest`.
+
+| Field | What it is |
+| --- | --- |
+| `scheme` | as asked |
+| `kind` | `app`, or `system`: the kind is the system's own, and `apps` is empty whatever an app declares |
+| `apps` | each installed app that declares it, once; the account's copy before the system's. By `id`, at most 50: a 51st is not named |
+
+Of each app:
+
+| Field | What it is |
+| --- | --- |
+| `id`, `name`, `source`, `place` | as in `List`; `name_missing` is `not-given` |
+| `installation` | as in `List`: this install, so that a kept choice does not pass to another one; `installation_missing` is `not-recorded`, always so for a copy that comes with the system |
+| `entries` | the app's desktop entries that declare the kind, without `.desktop`: the one named as the app first, the others in order |
+
+An app declares a kind with `MimeType=x-scheme-handler/SCHEME` in an application's desktop entry, not `Hidden`, that its installed build exports and that is named for the app. What an app says while it runs counts for nothing.
+
+**An entry is named only when a search by its name ends at this app's own file.** The portal's front end starts an entry by its name alone, and two apps whose ids begin alike (`org.example.Chat`, `org.example.Chat.Wallet`) can export one name: the one installed or updated last has it, and the account's exports come before the system's. So an app whose entry another would be started for is not named for it, and an app with no entry left is not in the answer. The search is GLib's, through the applications folders of the session's `XDG_DATA_DIRS`. The person's own `applications` folder, which GLib searches before them, is not looked at: it is no installed app's, and no sandboxed app can write there (integrity F16).
+
+No app can make the answer too long for the others: of one app at most 1024 names are looked at and 64 entries read, each the name of a file (letters, digits, `.`, `_` and `-`, at most 247 of them with `.desktop` taken off); `name` is at most 200 characters, `id` and `source` at most 255; and with 50 apps at their largest the answer is under the 1 MiB that every answer keeps to. Where an installed app or an entry cannot be read, but for one that is not there, the whole call is `Failed`: an app that declares the kind is never left out silently.
+
+The system's own kinds are the web's (`http`, `https`); mail, telephone and the other common kinds, which are not decided (D473); files, a page's own content and parts of the system (`file`, `javascript`, `data`, `blob`, `about` and the like); `rouge`, and every name that starts with `rouge-`, `rouge+`, `rouge.` or `com.rougeos.`. The whole list is in [`links.rs`](../services/apps/src/links.rs), and the portal's front end refuses the same ones.
+
+Three answers, as the service writes them:
+
+```jsonl
+{"request":{"method":"com.rougeos.Apps.Links","parameters":{"scheme":"example"}},"answer":{"parameters":{"scheme":"example","kind":"app","apps":[{"id":"org.example.Chat","name":"Chat","source":"flathub","place":"account","installation":"1f-2","entries":["org.example.Chat"]}]}}}
+{"request":{"method":"com.rougeos.Apps.Links","parameters":{"scheme":"example"}},"answer":{"parameters":{"scheme":"example","kind":"app","apps":[{"id":"org.example.Chat","name":"Chat","source":"flathub","place":"account","installation":"1f-2","entries":["org.example.Chat"]},{"id":"org.example.Other","name":"Other","source":"flathub","place":"image","installation_missing":"not-recorded","entries":["org.example.Other.links"]}]}}}
+{"request":{"method":"com.rougeos.Apps.Links","parameters":{"scheme":"mailto"}},"answer":{"parameters":{"scheme":"mailto","kind":"system","apps":[]}}}
+```
+
+### For the desktop's half
+
+The portal's front end (our patch, `os/patches/xdg-desktop-portal`) takes a link of a sandboxed app that is a web link or of an app's own kind, and asks the desktop's backend each time, before anything starts. Every other kind, a file and a folder are `NotAllowed` at once. A link that is found wrong once the request exists (an address that is none) ends it with response `2`.
+
+- **The call:** `org.freedesktop.impl.portal.AppChooser.ChooseApplication(handle, app_id, parent_window, choices, options)`. `app_id` is who asks. `options.content_type` is `x-scheme-handler/SCHEME`, `options.uri` the link. `choices` are desktop entries without `.desktop`.
+- **The answer:** `(0, {choice, activation_token})` starts `choice` with the link. `(1, {})` ends the request and nothing opens. That is what the desktop answers for an app's own kind until T2596 is built.
+- **`0` to the asker means handed to the start**, not that the app runs.
+
+For a link of an app's own kind the desktop does this, in this order, and hands over nothing on `kind: system` (not an app's link at all), on any error and on no answer. A web link never goes to `Links`.
+
+1. **The content type** is `x-scheme-handler/` and the scheme of `options.uri`.
+2. **The asker is a browser** (D473): the system's own, or an app the person chose for web links. The image has no browser of its own today (nothing in it declares `http` or `https`), so there is no `app_id` to know one by, and only a chosen app counts. An empty `app_id` is a program in no sandbox, which can start any app by itself.
+3. **The person pressed just now** (D473).
+4. **Ask `Links`**, anew for each request. Only an entry in the `entries` of an app that it names may get the link: the one named as the app, else the first. `choices` says nothing about that: it is what GLib finds, the person's own files included, and an entry of `Links` that is missing from a crowded `choices` is answered all the same, since the front end starts any entry it can find. Ignore `options.last_choice` and `UpdateChoices` too.
+5. **The choice:** with two apps or more, hand over nothing before the person has chosen one. A choice is kept by kind, with the app's `id`, `source` and `installation`; for a copy that comes with the system, with `place` `image` in place of an installation. It is the same for every browser, and an app that comes later does not change it (D473). Use it only where `Links` names an app with all of these; else ask, "Open Example?". The answers service keeps the choice (`SaveLink`, `ReadLink`, `ForgetLink` and `ListLinks` of [com.rougeos.Answers.varlink](../services/answers/com.rougeos.Answers.varlink)).
+6. **Right before the answer, ask `Links` again**, since the question can stand for long, and hand over only if it still names the entry, with the same `id`, `source` and `installation`.
+
+`SchemeSupported` of the portal says yes for `http` and `https` alone, and for them when something is there to open the web.
 
 ## Permissions
 

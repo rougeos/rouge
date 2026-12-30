@@ -42,6 +42,7 @@ Zig's compiler is written in Zig, so its build has to begin with something. Zig'
 - We trust Zig's makers to have compiled the file from their own source. A third party has checked that for version 0.13, by making the same file again; no such check is known for the version we would use.
 - The exception is for this file alone. Another compiled file in a source is asked about again.
 - It is looked at again when freedesktop-sdk has Zig, or when somebody publishes a checked way to make the file for the version that we use.
+- Since 2026-12-29 the sessions are kept by a small program of our own in Rust, which did better than zmx in the same trial (T2354). What still wants Zig is libghostty, if the Terminal takes it.
 - Zig can be built in two ways, and which one is taken is still open. Without a second LLVM it takes about ten minutes and needs small patches of ours at each version of Zig. With an LLVM of our own it takes just under two hours and needs none. Both were tried on x86_64 on 2026-12-28; zmx from either kept a shell over a closed window.
 
 ## Links

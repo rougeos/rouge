@@ -1917,8 +1917,9 @@ NOT_OURS = ("This update could not be shown to come from us, so it was not insta
 # case by.
 REFUSALS = (
     ("sig-unsigned", "not signed", ("A signature was required, but no signature exists",)),
-    ("sig-other", "signed with a key the image does not accept",
-     ("cryptographic signature verification failed", "None of the signatures were accepted")),
+    ("sig-other", "signed with a key whose certificate another root issued",
+     ("veryfing leaf certificate failed",)),
+    ("sig-bare", "signed with a key and no certificate", ("missing dev.sigstore.cosign/certificate annotation",)),
     ("sig-newer", "the signed version relabelled as newer, its signature put beside it", ("Signature for digest ",)),
     ("sig-elsewhere", "signed with an accepted key as another repository's", ('Signature for identity "',)),
     ("sig-bad", "a signature that cannot be read", ("base64 decoding: illegal base64 data",)),
@@ -1926,8 +1927,8 @@ REFUSALS = (
 
 
 def t_signature(good, two="sig-two"):
-    """TS1 to TS4: the images accept two keys (task T1546), for their own
-    repository. Every tag of REFUSALS has the files of GOOD (which is signed
+    """TS1 to TS4: the images accept the keys of two roots (tasks T1546 and
+    T2294), for their own repository. Every tag of REFUSALS has the files of GOOD (which is signed
     with key one and differs from what runs) under another manifest, so only
     the signature keeps it from being staged. TWO is signed with key two, and
     sig-index is an index of two architectures over it."""
@@ -5094,6 +5095,24 @@ def stick_guest(tid):
     return credential("rouge.test", script.replace(b'ID = "I9"', f'ID = "{tid}"'.encode(), 1))
 
 
+def stick_voice(V):
+    """I9's rows on sound and voice (task T2650): the stick on a computer with 1 GiB of memory, the least that is
+    installed onto, with a sound card and an empty disk. os/tests/stick-voice-guest.py runs on it."""
+    with open(os.path.join(HERE, "stick-voice-guest.py"), "rb") as f:
+        guest = credential("rouge.test", f.read())
+    disk = os.path.join(A.work, "is-v.raw")
+    with open(disk, "wb") as f:
+        f.truncate(24 << 30)
+    m = Machine("I9-voice", overlay("I9-voice", A.stick), memory=1024, extra_args=[
+        "-drive", f"file={disk},format=raw,if=none,id=v,discard=unmap", "-device", "nvme,serial=i9-v,drive=v",
+        "-vga", "none", "-device", "virtio-vga,xres=1280,yres=800", "-audiodev", "none,id=i9",
+        "-device", "intel-hda,id=i9", "-device", "hda-duplex,bus=i9.0,audiodev=i9", *guest])
+    try:
+        stick_says(V, "I9", m, 5400)
+    finally:
+        m.stop()
+
+
 def without_kernel(text):
     """What was written on the console, without the kernel's lines: it writes
     there too, and a line of its can stand in the middle of another's."""
@@ -5287,7 +5306,19 @@ def t_stick():
                          "no word of windows once its disk was erased",
                          "the plan says the swap", "the installed disk starts", "swap made, empty and off",
                          "switched off", "closed: a mount fails",
-                         "closed: no list"]})
+                         "closed: no list",
+                         *(f"voice: {k}" for k in (
+                             "the screen is up",
+                             "before the ask nothing of sound runs", "the same user is refused every unit and verb",
+                             "another user cannot reach the voice or the sound", "the first line starts it",
+                             "a line is heard from a card", "outputs only at 60 percent",
+                             "the volume tool reads the level from the screen's environment", "only what may run",
+                             "the folders are root's and the sockets the screen's alone", "one limit holds all four together",
+                             *(f"when the {p} program dies the voice ends and comes back" for p in ("wireplumber", "pulse", "pipewire")),
+                             "when the compositor dies nothing of sound stays", "from nothing with cold caches",
+                             "nothing is left once nobody speaks",
+                             "installed with no voice on 1 gib", "installed while the voice speaks on 1 gib",
+                             "switched off with the voice gone"))]})
     sets = ("m1", "m2", "l1", "l2", "l3", "b1", "b2")
     disks = {n: os.path.join(A.work, f"is-{n}.raw") for n in ("t", "c", *sets)}
     for n, path in disks.items():
@@ -5359,6 +5390,7 @@ def t_stick():
             stick_says(V, "I9", m, 3300, look)
         finally:
             m.stop()
+        stick_voice(V)
 
         # What it installed, started alone with Secure Boot on.
         m = Machine("I9-installed", disks["t"])
@@ -5413,7 +5445,9 @@ def t_stick():
            "disk came after the plan, and a paused one is told to the end; a watcher joins again, a second start is Busy, a killed "
            "service leaves an unfinished disk that a new plan installs; that disk starts with Secure Boot on as an "
            "ordinary system; with a mount that fails, and with the list of what may run empty, the stick says it cannot "
-           "start and switches off",
+           "start and switches off. On a computer with 1 GiB: nothing of sound runs until a line is asked of the "
+           "voice's socket, which starts it; the line is in the recording of the output; the screens' user may start "
+           "and stop no unit; with the screen killed nothing of sound stays; and it is installed while lines are said",
            "pass" if V.passed("I9") else "fail", "\n".join(V.ev["I9"]))
 
 

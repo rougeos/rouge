@@ -25,6 +25,7 @@ NOT_YET = ("web/",)
 # Manifests of packages that hold others' code, or that others' programs load.
 OTHERS = {
     "os/graphics-test/anvil/Cargo.toml": "MIT",
+    "os/services/media/protocol/Cargo.toml": PERMISSIVE,
     "os/video-translator/Cargo.toml": PERMISSIVE,
     "os/video-translator/fuzz/Cargo.toml": PERMISSIVE,
     "desktop/compositor/crates/wayland-backend/Cargo.toml": "MIT",

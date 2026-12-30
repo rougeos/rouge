@@ -149,24 +149,19 @@ The app uses the same call (T1016). Flatpak's portal starts the framework extens
 fresh sandbox for each open file, without access to the app's other files or the network. On the
 stock Freedesktop Platform 26.08, this call decoded JPEG, PNG and AVIF on x86_64 and arm64 (T1017).
 
-**PDF in Preview (T2646).** The helper currently returns `unsupported` for a PDF in a Flatpak.
-The extension omits the `page` decoder. In the image, this decoder runs Poppler's
-`pdfinfo` for page details and `pdftoppm` for pixels. These GPL programs run as separate processes
-and use `libpoppler`. The stock Platform lacks those programs.
+**PDF in Preview (T2646, T2647).** The extension also carries the `page` decoder and the two programs
+of Poppler that it runs: `pdfinfo` for page details and `pdftoppm` for pixels. These GPL programs run
+as separate processes and use `libpoppler`. They lie in a folder of their own, with their own notice
+and license texts, as the lead coordinator approved on December 29
+([D477](../../../decisions/D477-gpl3-with-permissive-kit-and-cla.md)). With an extension from before
+that, a PDF is `unsupported`.
 
-On December 29 the lead coordinator approved including Poppler 26.11.0 in a separate folder
-with its own notice and license texts (T2647, [D477](../../../decisions/D477-gpl3-with-permissive-kit-and-cla.md)).
-The estimated cost per shared extension includes the decoder, both programs, the library and the
-license texts. The x86_64 estimate uses the arm64 decoder size.
+What this adds to the shared extension, measured on Poppler 26.11.0:
 
 | Architecture | Installed | Download |
 | --- | ---: | ---: |
-| arm64 | 5.69 MB | 2.15 MB |
-| x86_64 | 6.07 MB | 2.39 MB |
-
-OS checked the other library names against both Platforms. The
-[packaged helper](../../../os/docs/picture-helper.md#our-own-apps-in-a-flatpak) still needs to
-find the two programs in the extension and read both pages of a test PDF with the same file access.
+| arm64 | 5.71 MB | 2.18 MB |
+| x86_64 | 6.13 MB | 2.38 MB |
 
 - **Where.** `/app/lib/kit/libexec/rouge/picture-helper`, with its decoders beside it as on the image.
 - **How.** The platform's own `flatpak-spawn --sandbox --no-network --directory=/` makes the

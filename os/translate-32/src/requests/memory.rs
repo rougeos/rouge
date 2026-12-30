@@ -33,3 +33,7 @@ pub fn remap(_: &'static Thread, [old, old_length, new_length, flags, new, _]: A
 pub fn protect(_: &'static Thread, [address, length, protection, ..]: Args) -> Answer {
     SPACE.take().protect(address, length, protection)
 }
+
+pub fn protect_with_key(_: &'static Thread, [address, length, protection, key, ..]: Args) -> Answer {
+    SPACE.take().protect_with_key(address, length, protection, key)
+}

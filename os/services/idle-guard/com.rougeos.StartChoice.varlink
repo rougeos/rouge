@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
 # Which system starts by itself and how long the start-up list stays (D463).
 # Socket: /run/rouge-start-choice/socket, one call a connection.
 #

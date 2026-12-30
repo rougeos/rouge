@@ -32,8 +32,8 @@ LOUD = 500  # of 32767
 checks, seen = {}, {}
 
 
-def own(*cmd):
-    p = subprocess.run(AS + list(cmd), stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30)
+def own(*cmd, timeout=30):
+    p = subprocess.run(AS + list(cmd), stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=timeout)
     return p.returncode, (p.stdout + p.stderr).strip()
 
 
@@ -143,6 +143,48 @@ def spoken(client, sink, language):
             "to_first_sound": first}
 
 
+# What a program sees of the voice: the socket's file, by its path and below the host's folder, a
+# connection to it, and the person's service manager over the session bus, which could start a program outside.
+LOOK = f"""s={SOCKET}
+for p in "$s" "/run/host$s"; do [ -e "$p" ] && echo "seen $p"; done
+echo "connect $(gdbus call --address "unix:path=$s" --dest a.b --object-path / --method a.b.c 2>&1 | head -1)"
+echo "bus $(gdbus call --session --dest org.freedesktop.systemd1 --object-path /org/freedesktop/systemd1 \
+  --method org.freedesktop.systemd1.Manager.ListUnits 2>&1 | head -c 300)"
+[ -e /.flatpak-info ] && while read -r line; do case "$line" in filesystems=*) echo "given $line";; esac; done < /.flatpak-info
+echo done"""
+
+
+CEILING = "/usr/share/rouge/flatpak/ceiling"
+
+
+def sandboxed():
+    """An app that asks for the voice's folder, the whole host and the session bus, against the same look outside."""
+    unit = ("systemd-run", "--user", "--wait", "--pipe", "--quiet", "--collect", "--")
+    rc, out = own(*unit, "flatpak", "install", "--user", "-y", "--noninteractive", "rouge-test", "org.rouge.Test.Voice",
+                  timeout=600)
+    seen["voice app installed"] = {"rc": rc, "said": out[-500:]}
+    outside = own(*unit, "bash", "-c", LOOK)[1]
+    # An app that declares the host has its first start wait for the person's answer about their files
+    # (rouge-permissions), and nobody is here to give it: the ceiling without its questions, for this look.
+    with open(CEILING) as f, open("/run/g3/g47-ceiling", "w") as g:
+        g.writelines(line for line in f if not line.startswith("ask "))
+    os.chmod("/run/g3/g47-ceiling", 0o644)
+    subprocess.run(["mount", "--bind", "/run/g3/g47-ceiling", CEILING], check=True)
+    try:
+        inside = own(*unit, "flatpak", "run", "--command=bash", "org.rouge.Test.Voice", "-c", LOOK, timeout=120)[1]
+    finally:
+        subprocess.run(["umount", CEILING], check=True)
+    seen["look outside"], seen["look in the app"] = outside[-600:], inside[-900:]
+    checks["outside a sandbox the look finds the voice's socket"] = (
+        f"seen {SOCKET}" in outside.splitlines() and "No such file" not in outside)
+    said = inside.splitlines()
+    checks["an app that asks for the voice's folder and the whole host finds no socket of it"] = (
+        "done" in said and not any(line.startswith(("seen ", "given ")) and "speech-dispatcher" in line for line in said)
+        and any(line.startswith("connect ") and "No such file" in line for line in said))
+    checks["and its session bus does not reach the person's service manager"] = any(
+        line.startswith("bus Error") for line in said)
+
+
 def main():
     t0 = time.time()
     seen["at_start"] = {u: active(u) for u in UNITS}
@@ -194,6 +236,7 @@ def main():
     seen["server"]["modules"] = loaded
     checks["its modules are the image's eSpeak NG alone"] = bool(loaded) and set(loaded) == {
         "/usr/libexec/speech-dispatcher-modules/sd_espeak-ng"}
+    sandboxed()
     client.s.close()
     own("systemctl", "--user", "stop", *UNITS)
     rc, out = own("spd-say", "--wait", "no")

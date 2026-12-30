@@ -37,6 +37,10 @@ NM_PATH = "/org/freedesktop/NetworkManager"
 KEPT = "/var/lib/rouge/area/shared/networkmanager"
 NETWORK, WORD = "rouge-test-word", "wrong horse battery staple"
 ADMIN, ADMIN_WORD = "g16admin", "tall giraffe paper lantern"
+# Where "is it really you?" is switched on, the bus lets root alone register an agent of polkit's
+# (os/accounts/own/rouge-reauth-bus.conf). pkttyagent here runs as the one who asks: those two, for
+# this test, may register one for their own program.
+AGENTS_MAY = "/etc/dbus-1/system.d/g16-polkit-agent.conf"
 SUPPLICANT = ["busctl", "get-property", "fi.w1.wpa_supplicant1", "/fi/w1/wpa_supplicant1", "fi.w1.wpa_supplicant1", "Interfaces"]
 # In a command, the number of its own process.
 SELF = "{self}"
@@ -175,6 +179,20 @@ def wait_for(what, limit_s=20):
     return ""
 
 
+def agents_may(*names):
+    calls = "".join(f'<allow send_destination="org.freedesktop.PolicyKit1" send_interface="org.freedesktop.PolicyKit1.Authority" send_member="{m}"/>'
+                    for m in ("RegisterAuthenticationAgent", "UnregisterAuthenticationAgent"))
+    os.makedirs(os.path.dirname(AGENTS_MAY), exist_ok=True)
+    with open(AGENTS_MAY, "w") as f:
+        f.write("<busconfig>" + "".join(f'<policy user="{n}">{calls}</policy>' for n in names) + "</busconfig>\n")
+    os.chmod(AGENTS_MAY, 0o644)
+    reload_bus()
+
+
+def reload_bus():
+    run("busctl", "call", "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "ReloadConfig")
+
+
 def radio_ready():
     for line in run("nmcli", "-t", "-f", "TYPE,STATE,DBUS-PATH", "device")["out"].splitlines():
         kind, state, path = (line.split(":", 2) + ["", ""])[:3]
@@ -210,6 +228,7 @@ def main():
     run("chpasswd", input=f"{ADMIN}:{ADMIN_WORD}\n")
     admin = ["setpriv", f"--reuid={ADMIN}", "--regid=" + run("id", "-g", ADMIN)["out"], "--init-groups", "--",
              "env", "-i", "PATH=/usr/bin:/bin"]
+    agents_may(r["name"], ADMIN)
     r["person"] = asked_by(person, connection, radio, "not their word")
     r["administrator"] = asked_by(admin, connection, radio, ADMIN_WORD)
 
@@ -231,6 +250,8 @@ def main():
         r["root"][key] = run(*command)
     r["deleted"] = not os.path.exists(f"{KEPT}/{NETWORK}.nmconnection")
     run("modprobe", "-r", "mac80211_hwsim")
+    os.unlink(AGENTS_MAY)
+    reload_bus()
     run("userdel", ADMIN)
     print(json.dumps(r))
 

@@ -51,6 +51,10 @@ depends:
 # The App Store's service (task T807, os/docs/apps-service.md): TEST/dev
 # image only until both outside readings are done (os/files/product-absent).
 - services/apps/apps.bst
+# The system's decoder of H.264, H.265 and AAC (task T2628, D479), with its
+# FFmpeg and the bound on its streams: TEST/dev image only until both outside
+# readings are done (os/files/product-absent).
+- services/media/media.bst
 # Hardware-agnostic speaker protection service (T316, T324 stage C1a):
 # TEST/dev image only until reviewed and binary size is weighed
 # (os/files/product-absent).
