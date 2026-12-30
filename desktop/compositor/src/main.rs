@@ -158,6 +158,7 @@ mod waiting;
 mod waiting_key;
 mod voice;
 mod voice_machine;
+mod volume;
 mod wallpaper;
 mod way;
 mod word_list;

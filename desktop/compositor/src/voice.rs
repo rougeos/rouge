@@ -30,6 +30,7 @@
 
 use std::{
     collections::VecDeque,
+    ffi::OsString,
     io::{self, ErrorKind, Read, Write},
     os::{
         fd::{AsRawFd, FromRawFd, OwnedFd},
@@ -102,9 +103,25 @@ pub struct Voice {
     post: Option<Arc<Post>>,
     /// The voice's socket on the installer's stick (`STICK`).
     stick: Option<PathBuf>,
+    /// The language of the last sentence of a screen's.
+    lang: Option<String>,
 }
 
 impl Voice {
+    /// The language of the screen, for what has no words of its own: English until a sentence came with one.
+    pub fn lang(&self) -> &str {
+        self.lang.as_deref().unwrap_or("en")
+    }
+
+    /// Where the sound's tool finds its server: on the stick the voice's own runtime folder, two above
+    /// its socket (`STICK`), and this session's everywhere else.
+    pub fn runtime_folder(&self) -> Option<OsString> {
+        match &self.stick {
+            Some(socket) => socket.parent()?.parent().map(|folder| folder.into()),
+            None => std::env::var_os("XDG_RUNTIME_DIR"),
+        }
+    }
+
     /// The setup's session, and no other: the stick's socket, if its unit names one.
     pub fn is_setup(&mut self) {
         self.stick = std::env::var_os(STICK).filter(|path| !path.is_empty()).map(PathBuf::from);
@@ -123,7 +140,7 @@ impl Voice {
 impl Comp {
     /// Whether this screen speaks for itself now: locked (the sign-in screen is), or nobody's (setup). Not
     /// behind another session.
-    fn voice_speaks_here(&self) -> bool {
+    pub fn voice_speaks_here(&self) -> bool {
         let switch = &self.reader_switch;
         switch.is_enabled() && !self.is_behind() && (self.lock.is_shut() || switch.is_nobodys())
     }
@@ -139,6 +156,7 @@ impl Comp {
     pub fn voice_say(&mut self, text: &str, lang: &str) -> bool {
         let is_said = self.reader_switch.is_on() && self.voice_speaks_here();
         if is_said && let Some(said) = said(text, lang) {
+            self.voice.lang = Some(said.lang.clone());
             self.voice_order(Some(said), false, false);
         }
         is_said
