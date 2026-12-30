@@ -152,7 +152,8 @@
         "src/diskQuestion.tsx:60",
         "src/linkQuestion.tsx:39",
         "src/memoryQuestion.tsx:34",
-        "src/questions.tsx:55"
+        "src/questions.tsx:56",
+        "src/startFailQuestion.tsx:39"
       ],
       "state": "draft",
       "translation": "请用 Tab 键移到该项，然后按空格键。"
@@ -240,7 +241,8 @@
     "qJb6G2Jg": {
       "source": "Try Again",
       "where": [
-        "src/diskQuestionDialog.tsx:84"
+        "src/diskQuestionDialog.tsx:84",
+        "src/startFailCard.tsx:116"
       ],
       "state": "draft",
       "translation": "重试"
@@ -462,7 +464,8 @@
       "source": "Control-Command-N goes to it.",
       "where": [
         "src/linkQuestion.tsx:39",
-        "src/questions.tsx:55"
+        "src/questions.tsx:56",
+        "src/startFailQuestion.tsx:39"
       ],
       "state": "draft",
       "translation": "按 Control-Command-N 可前往。"
@@ -471,7 +474,7 @@
       "source": "A question is waiting. Control-Command-N goes to it.",
       "where": [
         "src/linkQuestion.tsx:43",
-        "src/questions.tsx:61"
+        "src/questions.tsx:63"
       ],
       "state": "draft",
       "translation": "有一个问题等待回答。按 Control-Command-N 可前往。"
@@ -841,6 +844,38 @@
       ],
       "state": "draft",
       "translation": "仅在信任此应用时打开。"
+    },
+    "5UO1afTO": {
+      "source": "This App Couldn’t Open",
+      "where": [
+        "src/startFailCard.tsx:100"
+      ],
+      "state": "draft",
+      "translation": "无法打开此应用"
+    },
+    "vrTcvFnk": {
+      "source": "“{$appName}” closed before showing a window.",
+      "where": [
+        "src/startFailCard.tsx:101"
+      ],
+      "state": "draft",
+      "translation": "“{$appName}”在显示窗口之前已关闭。"
+    },
+    "zga9sToA": {
+      "source": "OK",
+      "where": [
+        "src/startFailCard.tsx:115"
+      ],
+      "state": "draft",
+      "translation": "好"
+    },
+    "d4oavSUz": {
+      "source": "An app couldn’t open. Control-Command-N goes to the message.",
+      "where": [
+        "src/startFailQuestion.tsx:44"
+      ],
+      "state": "draft",
+      "translation": "有应用无法打开。按 Control-Command-N 前往该消息。"
     }
   }
 }

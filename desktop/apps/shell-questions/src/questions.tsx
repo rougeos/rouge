@@ -12,6 +12,7 @@ import { DiskQuestion } from "./diskQuestion.tsx";
 import { LinkQuestion } from "./linkQuestion.tsx";
 import { QuestionCard } from "./questionCard.tsx";
 import { QuestionNotice } from "./questionNotice.tsx";
+import { StartFailQuestion } from "./startFailQuestion.tsx";
 import { useQuestion } from "./useQuestion.ts";
 import { whenHanded } from "./whenHanded.ts";
 
@@ -54,7 +55,8 @@ export const Questions: FC = () => {
   // asked for, and a notice, have the keyboard once the key has led to them.
   const refusal = { withKeyboard: t`Go to it with Tab, then press Space.`, without: t`Control-Command-N goes to it.` };
 
-  // One question at a time: a disk's waits until this one is answered, and a link's until both are.
+  // One question at a time: a disk's waits until this one is answered, a link's until both are, and
+  // an app that did not open is said when none of them stands.
   return view ? (
     <ShellSurface name="question" level="aboveAll" keyboard={view.isAsked ? "whileShown" : "onPress"} pointer="regions" testID="question-surface">
       {/* One that has the keyboard is read as it takes it. No word of the app's is in this. */}
@@ -74,6 +76,7 @@ export const Questions: FC = () => {
     <>
       <DiskQuestion />
       <LinkQuestion />
+      <StartFailQuestion />
     </>
   );
 };

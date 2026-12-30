@@ -5,10 +5,12 @@ import { watchFailedStarts } from "@rouge-kit/shell-launcher/starts";
 import { apps, current, forceQuit, ownAppStartsKeeper, watch } from "@rouge-kit/system";
 import { appStatesJoiner, type AppState, type AppStates } from "./joinAppStates.ts";
 
+export type { AppStates };
+
 const joiner = appStatesJoiner();
 const listeners = new Set<(states: AppStates) => void>();
 let told: ToldApps | undefined;
-let joined: AppStates = { states: [], focused: undefined };
+let joined: AppStates = { states: [], focused: undefined, failed: [], quits: [] };
 let timer: ReturnType<typeof setTimeout> | undefined;
 let isWatching = false;
 
@@ -22,8 +24,11 @@ function runsNow() {
 
 function joinAgain(): void {
   clearTimeout(timer);
-  // With nothing told by the compositor nothing is known, whatever has started.
-  const { againInMs, ...states } = told === undefined ? { states: [], focused: undefined, againInMs: undefined } : joiner.join(told, runsNow(), now());
+  // With nothing told by the compositor nothing is known, whatever has started; the notices then say
+  // every fault, as there is nobody to say which had no window.
+  const { againInMs, ...states } = told === undefined
+    ? { states: [], focused: undefined, failed: [], quits: runsNow()?.ends ?? [], againInMs: undefined }
+    : joiner.join(told, runsNow(), now());
   timer = againInMs === undefined ? undefined : setTimeout(joinAgain, againInMs);
   joined = states;
   listeners.forEach((listener) => listener(states));
@@ -72,7 +77,7 @@ export function askAppState(app?: AppState): void {
 }
 
 /** Takes away the mark of an app that ended. */
-export function dismissAppState({ appId }: AppState): void {
+export function dismissAppState({ appId }: Pick<AppState, "appId">): void {
   if (appId !== undefined) {
     joiner.dismiss(appId);
     joinAgain();

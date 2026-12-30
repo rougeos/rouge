@@ -48,6 +48,8 @@ export interface LinkView {
 }
 
 export interface LinkFlow {
+  /** A dialog stands, seen or not: what waits behind the other questions waits for it too. */
+  readonly isTaken: () => boolean;
   readonly view: () => LinkView | undefined;
   readonly subscribe: (listener: () => void) => () => void;
   readonly drawn: (drawing: number) => void;
@@ -402,6 +404,7 @@ export function linkFlow(around: LinkSurroundings): LinkFlow {
   service.watchRequests(take);
 
   return {
+    isTaken: () => item !== undefined,
     view: () => view,
     subscribe: (listener) => {
       listeners.add(listener);
