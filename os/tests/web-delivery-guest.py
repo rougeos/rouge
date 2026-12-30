@@ -137,7 +137,9 @@ def framework_checks(u):
     """The framework's own checks (kit/crates/web/tests/walls.rs, all three),
     run in the TEST app's sandbox on the installed extension."""
     launcher = "/app/lib/web-engine/kit-web-engine"
-    said = u(f"flatpak run --user --command=sed {APP} -n s/^d=//p {launcher}")[1]
+    # By the shell's own words: the tests' stand-in for the Platform has few programs.
+    read = f'while read -r l; do case $l in d=*) echo "${{l#d=}}" ;; esac; done < {launcher}'
+    said = u(f"flatpak run --user --command=sh {APP} -c {shlex.quote(read)}")[1]
     found = re.search(r"^/app/lib/web-engine/[0-9a-f]{32}$", said, re.M)
     note("the engine's folder, as the launcher names it", said)
     at = found.group(0) if found else "/nowhere"
