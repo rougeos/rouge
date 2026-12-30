@@ -372,12 +372,14 @@ def nobody(hc, renderer, target, work, say):
             # The first answer of a voice that was just started is slow: the first sentence is said all the same.
             voice.slow = 2
             hc.press(ctl, F5, held=(META,))
-            say(hc.wait_for(lambda: voice.texts() == ["Screen reader on"], 4), f"{name}: Command-F5 says so, to a voice that takes two seconds to answer: {voice.texts()}")
+            # (In the setup the reader itself says that it is on.)
+            on = "Screen reader on" if is_sign_in else "Starting the screen reader"
+            say(hc.wait_for(lambda: voice.texts() == [on], 4), f"{name}: Command-F5 says so, to a voice that takes two seconds to answer: {voice.texts()}")
             voice.slow = 0
             if is_sign_in:
                 types(SECRET[5:])
             hc.press(ctl, F5, held=(META,))
-            say(hc.wait_for(lambda: voice.texts() == ["Screen reader on", "Screen reader off"]), f"{name}: and off: {voice.texts()}")
+            say(hc.wait_for(lambda: voice.texts() == [on, "Screen reader off"]), f"{name}: and off: {voice.texts()}")
             if is_sign_in:
                 hc.press(ctl, hc.ENTER)
                 # (The password was in the field: it is what the service is sent.)
@@ -499,7 +501,8 @@ def volume_nobodys(hc, renderer, target, work, say):
 
             def reads(is_on):
                 hc.press(ctl, F5, held=(META,))
-                word = "Screen reader on" if is_on else "Screen reader off"
+                on = "Screen reader on" if how == "locked" else "Starting the screen reader"
+                word = on if is_on else "Screen reader off"
                 return bool(hc.wait_for(lambda: voice.texts()[-1:] == [word], 5, 0.02))
 
             def says(code, figure):

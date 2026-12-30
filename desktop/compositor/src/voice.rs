@@ -178,6 +178,8 @@ impl Comp {
         let lang = self.voice_own_language();
         let words = reader_words::of(&lang);
         let text = match () {
+            // (Not "on": there it takes many seconds, and the reader says so itself.)
+            _ if self.reader_switch.is_on() && self.reader_switch.is_setup() => Some(words.starting),
             _ if self.reader_switch.is_on() => Some(words.on),
             _ if self.reader_switch.is_given_up() && self.reader_switch.is_setup() => {
                 self.reader_switch.takes_failed().then_some(words.failed)

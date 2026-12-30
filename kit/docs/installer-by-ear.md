@@ -3,7 +3,8 @@
 What the screen reader says on each page of the installer (T2710): Orca 50.3 on our compositor as on the stick,
 heard on arm64 and x86_64. The words are what Orca hands to speech; nobody has listened to them.
 
-Command-F5 (or Cmd-Alt-S) turns the reader on. Orca also says the name of the keys it is given ("tab",
+Command-F5 (or Cmd-Alt-S) turns the reader on. The computer itself says "Starting the screen reader" at once;
+the reader says "Screen reader on." when it is there. Orca also says the name of the keys it is given ("tab",
 "return", "space", "escape"), and the window's name ("Install Rouge") as a page comes.
 
 | Page | On arrival | With Tab, in order | Besides |
@@ -21,6 +22,19 @@ Command-F5 (or Cmd-Alt-S) turns the reader on. Orca also says the name of the ke
 
 Not walked: "Looking at this computer" (shown for a moment), the box "Erase it, although other disks can lose
 data" (the stand-in has no such disk), and the first setup of a computer (no program yet, T497).
+
+## To try on a real image
+
+Not possible before image 33 (T2711). On the stick and in the first setup of a new computer:
+
+- The keys: "Starting the screen reader", then the reader's own words. On a slow machine, 9 to 20 s apart in
+  setup.
+- Off and on again at once, and off, on and off: the reader ends on the last one.
+- The reader gets the keys (its own commands work, and it says typed letters), and no other program can take
+  them. On the stick this needs the system manager to answer for `rouge-screen-reader.service`, with every
+  file of the unit under /usr.
+- The volume keys while it speaks.
+- A password in the real setup, typed: never a letter. The image's voice says each dot as "circle".
 
 ## What a new page must do
 

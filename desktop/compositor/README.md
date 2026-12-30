@@ -631,8 +631,8 @@ shares no build with the renderer.
 - **The screen reader's keys** (T2603, T2710; `src/reader.rs`, whose top has the rules): in a person's
   session, the first setup of a computer and on the installer's stick the compositor serves `org.freedesktop.a11y.KeyboardMonitor` under the name
   `org.freedesktop.a11y.Manager` (the one bus name it owns), for the unit `rouge-screen-reader.service` alone:
-  its main process, and on the stick, whose session no user manager serves, a process in the system unit of
-  that name. Not there:
+  its main process. On the stick, whose session no user manager serves, that is the system manager's unit of
+  the name: asked at the system bus, its files under /usr, and in `/rouge.slice/rouge-reader.slice/`. Not there:
   `PointerLocator`, and key repeat for a grabbed key.
 - **Turning the screen reader on and off** (T2603, D478; `src/reader_switch.rs`, whose top has the
   rules and what the unit has to hold; step `reader_switch`): **Command-F5** or **Command-Option-S**,
@@ -648,11 +648,13 @@ shares no build with the renderer.
   the setup the unit at that session's own user manager (one left from before is stopped first), on the stick
   by a connection to the socket that `ROUGE_READER_SOCKET` names, which starts it. The compositor closing
   the connection ends it; the connection closing by itself means it ended, and it is connected again under
-  the same rule of five. A reader that is not there 30 s after it was asked for gets one spoken sentence.
+  the same rule of five, a second apart: the base's socket holds one connection, and closes a new one at once
+  while the one before is ending. A reader that is not there 30 s after it was asked for gets one spoken sentence.
 - **What the compositor has said aloud** (T2603; `src/voice.rs`, whose top has the rules; step `voice`):
   at the locked screen, the sign-in screen and in setup, with the reader on, it speaks to the voice's
   socket itself (`$XDG_RUNTIME_DIR/speech-dispatcher/speechd.sock`). "Screen reader on" and "off", and in the
-  setups that it did not start, in the session's language (`src/reader_words.rs`); the screens' sentences follow.
+  setups "Starting the screen reader" in the place of "on" (the reader says that itself, up to 20 s later) and
+  that it did not start, in the session's language (`src/reader_words.rs`); the screens' sentences follow.
   In the setups it says nothing else: the reader speaks for itself, and the volume's figure has speech's lowest
   priority there once the reader is up, so that it is dropped rather than cut the reader off. A voice that is missing or wrong costs silence alone. Where nobody is signed
   in, `rouge-voice.target` runs while the reader is on and ten seconds after, and is ordered again where the

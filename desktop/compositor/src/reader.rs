@@ -5,8 +5,8 @@
 //! - **Who may call** is settled in one place, [`is_the_reader`]: the process behind the caller's
 //!   connection, by the pidfd the bus gives for it, is the main process of the unit
 //!   `rouge-screen-reader.service` and stands in it, and that unit's files are the image's. On the
-//!   installer's stick, which has no service manager of a person's, it is a process in the system's
-//!   unit of that name: only root can put a process there or write such a unit. No bus name says so. Everyone else gets one error, whatever the reason, and learns nothing of whether
+//!   installer's stick, which has no service manager of a person's, it is the system manager's unit of
+//!   that name, in its own slice: only root can put a process there or write such a unit. No bus name says so. Everyone else gets one error, whatever the reason, and learns nothing of whether
 //!   a reader is on. A registration ends as the caller goes, as the unit's main process changes,
 //!   as the events for the reader are full or the bus takes none, and with this service: its grabs
 //!   and watches end at once, and a held key of its own stays only so that its release is swallowed.
@@ -494,18 +494,17 @@ async fn leaving(bus: &Connection, name: &str) -> zbus::Result<MessageStream> {
 
 async fn serve(tell: Sender<Told>, mut keys: mpsc::Receiver<Key>, mut ends: mpsc::UnboundedReceiver<(String, u64)>, is_stick: bool) -> zbus::Result<()> {
     let bus = Connection::session().await?;
+    // Whose unit the reader is: the person's manager, or on the stick, which has none, the system's.
+    let units = if is_stick { Connection::system().await? } else { bus.clone() };
     // The unit's main process: the manager says when it changes, once it is asked to.
     let manager = Some("org.freedesktop.systemd1.Manager");
-    // (The stick has no such manager: there nothing of it is asked or told.)
-    if !is_stick {
-        within(bus.call_method(Some(SYSTEMD), "/org/freedesktop/systemd1", manager, "Subscribe", &()))
-            .await
-            .ok_or_else(|| zbus::Error::Failure("the service manager does not say what changes".into()))?;
-    }
+    within(units.call_method(Some(SYSTEMD), "/org/freedesktop/systemd1", manager, "Subscribe", &()))
+        .await
+        .ok_or_else(|| zbus::Error::Failure("the service manager does not say what changes".into()))?;
     let rule = MatchRule::builder().msg_type(Type::Signal).sender(SYSTEMD)?.interface("org.freedesktop.DBus.Properties")?.member("PropertiesChanged")?;
-    let mut changes = MessageStream::for_match_rule(rule.path(UNIT_PATH)?.arg(0, SERVICE)?.build(), &bus, Some(4096)).await?;
+    let mut changes = MessageStream::for_match_rule(rule.path(UNIT_PATH)?.arg(0, SERVICE)?.build(), &units, Some(4096)).await?;
     let rule = MatchRule::builder().msg_type(Type::Signal).sender(BUS)?.interface(BUS)?.member("NameOwnerChanged")?;
-    let mut managers = MessageStream::for_match_rule(rule.arg(0, SYSTEMD)?.build(), &bus, Some(8)).await?;
+    let mut managers = MessageStream::for_match_rule(rule.arg(0, SYSTEMD)?.build(), &units, Some(8)).await?;
     // The calls, before the name is taken and so before anyone calls; and last, as the bus's
     // socket is not read while this short queue is full. The loop below only takes from it.
     let rule = MatchRule::builder().msg_type(Type::MethodCall).build();
@@ -543,11 +542,11 @@ async fn serve(tell: Sender<Told>, mut keys: mpsc::Receiver<Key>, mut ends: mpsc
         {
             // (No sender: no name to check, and it is refused.)
             let name = call.header().sender().map(ToString::to_string).unwrap_or_default();
-            let (bus, caller) = (bus.clone(), name.clone());
+            let (bus, units, caller) = (bus.clone(), units.clone(), name.clone());
             let check = Box::pin(async move {
                 // Watched before it is checked: one that leaves from here on is heard of.
                 let left = within(leaving(&bus, &caller)).await.map(Box::new);
-                let main = if left.is_some() { is_the_reader(&bus, &caller, is_stick).await } else { None };
+                let main = if left.is_some() { is_the_reader(&bus, &units, &caller, is_stick).await } else { None };
                 (left, main)
             });
             checking = Some(Checking { call, name, change, check, mains: HashSet::new() });
@@ -603,8 +602,8 @@ async fn serve(tell: Sender<Told>, mut keys: mpsc::Receiver<Key>, mut ends: mpsc
                 if let Some(checking) = &mut checking {
                     checking.mains.insert(0);
                 }
-                let bus = bus.clone();
-                tokio::spawn(async move { within(bus.call_method(Some(SYSTEMD), "/org/freedesktop/systemd1", manager, "Subscribe", &())).await });
+                let units = units.clone();
+                tokio::spawn(async move { within(units.call_method(Some(SYSTEMD), "/org/freedesktop/systemd1", manager, "Subscribe", &())).await });
             }
             Heard::Gone(name) => {
                 watched.remove(&name);
@@ -650,20 +649,18 @@ async fn within<T, E>(what: impl Future<Output = Result<T, E>>) -> Option<T> {
     tokio::time::timeout(LIMIT, what).await.ok()?.ok()
 }
 
-/// Whether the connection `name` is the screen reader's: then its unit's main process, on the stick
-/// the process itself. This is the one place that says so.
-async fn is_the_reader(bus: &Connection, name: &str, is_stick: bool) -> Option<u32> {
+/// Whether the connection `name` is the screen reader's: then its unit's main process. `units` is the bus of
+/// the service manager whose unit it is. This is the one place that says so.
+async fn is_the_reader(bus: &Connection, units: &Connection, name: &str, is_stick: bool) -> Option<u32> {
     let answer = within(bus.call_method(Some(BUS), "/org/freedesktop/DBus", Some(BUS), "GetConnectionCredentials", &name)).await?;
     let credentials = answer.body().deserialize::<HashMap<String, OwnedValue>>().ok()?;
     // No pidfd, no answer: a process's number may name another by the time it is read.
     let Value::Fd(process) = &**credentials.get("ProcessFD")? else { return None };
-    if is_stick {
-        return (is_stand_in(process.as_fd()) || is_in_the_systems_unit(process.as_fd())).then(|| pid_of(process.as_fd())).flatten();
-    }
-    if !is_in_the_unit(process.as_fd()) {
+    let is_in = if is_stick { is_stand_in(process.as_fd()) || is_in_the_systems_unit(process.as_fd()) } else { is_in_the_unit(process.as_fd()) };
+    if !is_in {
         return None;
     }
-    let main = the_images_unit(bus).await?;
+    let main = the_images_unit(units).await?;
     // Read after `main` was: a process that the pidfd still gives a number has had it all along.
     (main != 0 && pid_of(process.as_fd()) == Some(main)).then_some(main)
 }
@@ -676,13 +673,9 @@ fn is_in_the_systems_unit(process: BorrowedFd<'_>) -> bool {
     is_the_systems(&groups) && pid_of(process) == Some(pid)
 }
 
-/// What `/proc/PID/cgroup` says of such a process: one line, in the system's slice (or one of its own
-/// there), ending in the unit.
+/// What `/proc/PID/cgroup` says of such a process: this one line, the unit in its own slice.
 fn is_the_systems(groups: &str) -> bool {
-    let Some(path) = groups.strip_prefix("0::").and_then(|line| line.strip_suffix('\n')) else { return false };
-    let Some(below) = path.strip_prefix("/system.slice/") else { return false };
-    let mut parts = below.rsplit('/');
-    parts.next() == Some(UNIT) && parts.all(|part| part.ends_with(".slice"))
+    groups.strip_prefix("0::/rouge.slice/rouge-reader.slice/").and_then(|line| line.strip_suffix('\n')) == Some(UNIT)
 }
 
 fn is_in_the_unit(process: BorrowedFd<'_>) -> bool {
@@ -800,15 +793,15 @@ mod tests {
 
     #[test]
     fn the_systems_unit_and_no_other_group() {
-        assert!(is_the_systems("0::/system.slice/rouge-screen-reader.service\n"));
-        assert!(is_the_systems("0::/system.slice/system-rouge.slice/rouge-screen-reader.service\n"));
+        assert!(is_the_systems("0::/rouge.slice/rouge-reader.slice/rouge-screen-reader.service\n"));
         for other in [
-            "0::/system.slice/rouge-setup-screen.service\n",
-            "0::/system.slice/other.service/rouge-screen-reader.service\n",
-            "0::/system.slice/rouge-screen-reader.service/below\n",
-            "0::/user.slice/user-855.slice/user@855.service/app.slice/rouge-screen-reader.service\n",
-            "0::/user.slice/system.slice/rouge-screen-reader.service\n",
-            "0::/system.slice/rouge-screen-reader.service\n1:name=x:/\n",
+            "0::/system.slice/rouge-screen-reader.service\n",
+            "0::/rouge.slice/rouge-screen-reader.service\n",
+            "0::/rouge.slice/rouge-reader.slice/rouge-reader@0.service\n",
+            "0::/rouge.slice/rouge-reader.slice/other.service/rouge-screen-reader.service\n",
+            "0::/rouge.slice/rouge-reader.slice/rouge-screen-reader.service/below\n",
+            "0::/user.slice/user-855.slice/user@855.service/rouge.slice/rouge-reader.slice/rouge-screen-reader.service\n",
+            "0::/rouge.slice/rouge-reader.slice/rouge-screen-reader.service\n1:name=x:/\n",
             "0::/rouge-screen-reader.service\n",
             "",
         ] {
