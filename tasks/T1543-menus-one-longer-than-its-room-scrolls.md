@@ -5,8 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-25
-updated: 2026-12-30T04:37Z
-waiting: the owner
+updated: 2026-12-30T07:01Z
 parent: T535
 preview: canvas kit/t1543-arrow-blur: Menu: long; Select: long
 priority: high
@@ -78,6 +77,8 @@ Lean: 1
 - 2026-12-30T04:36Z agent, iteration 3: The rows now go on under the arrows, blurred more toward the menu's end, and the arrow and blur come in as you scroll the first item's height. Close the preview if it is open, then press Open Preview again (Menu: long, Select: long); it may build for several minutes first.
   - your turn: is the blur strong enough, or should the arrow stand out more?
   - the canvas around it is older than main's
+- 2026-12-30T06:49Z owner: Perfect, you've nailed it. Can I see a quick side by side with a scrollfade insteaed of the progressive blur to compare?
+- 2026-12-30T07:01Z agent, state: Putting the two side by side; I post here when it is ready
 
 ## Done when
 
@@ -284,3 +285,7 @@ Lean: 1
 - 2026-12-30T04:25Z Iteration 3 built: kit/t1543-arrow-blur bd9e3cc8c. The renderer's scroll-fade blur, sigma 8 at the menu's end, over one row of scroll; reduced transparency, increased contrast or no blur: the hard cut as before, faded the same way. No renderer change. A row's press goes to the row until its arrow is half there. Seen off-screen at scales 1, 1.5 and 2 in light and dark.
 - 2026-12-30T04:25Z preview: canvas kit/t1543-arrow-blur: Menu: long; Select: long
 - 2026-12-30T04:37Z Iteration 3 posted on kit/t1543-arrow-blur d459eedca; the merge onto kit/joint-79 is not made. Handoff note in build/handoff-kit/T1543.md.
+- 2026-12-30T07:01Z started
+- 2026-12-30T07:01Z The owner, 2026-12-30T06:49Z, settles the progressive blur, and the arrow and blur coming in over a row of scroll:
+  - "Perfect, you've nailed it. Can I see a quick side by side with a scrollfade insteaed of the progressive blur to compare?"
+  - Now: a throwaway comparison entry on the branch.

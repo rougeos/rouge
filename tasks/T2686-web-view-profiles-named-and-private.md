@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T04:53Z
+updated: 2026-12-30T06:22Z
 parent: T503
 ---
 
@@ -38,3 +38,5 @@ Today every page of an app shares one.
 - 2026-12-30T04:16Z handed off: head 11ea627695, run 52672123847 arm64 green, x86_64 still running
 - 2026-12-30T04:53Z The four pieces of the web view (T2342, T2685, T2686, T2692) are being joined into one branch, kit/engine-line, on top of the 79th build. They are checked and landed together.
 - 2026-12-30T04:53Z Run 52672123847 read job by job: 40 jobs on arm64, x86_64 and macOS, no failure.
+- 2026-12-30T06:22Z Joined with the other three web view pieces on kit/engine-line (a797838ef0). The real-engine checks of all four passed on hosted arm64 and x86_64. The branch is not landed.
+  - One strokes check failed on x86_64 in the branch's own run; a fix to the check (4fb0ef731b) is being rerun.

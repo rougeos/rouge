@@ -1,11 +1,11 @@
 ---
 id: T2717
 title: Workflow: build and test the App Store's catalog reader when it changes
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T05:04Z
+updated: 2026-12-30T06:52Z
 ---
 
 ## Goal
@@ -32,3 +32,5 @@ A run of 2026-12-30 (52672794603) was green in all four Apps jobs while this nat
   - To land in the 79th build as one commit, once run 52676858160 is read whole.
 - 2026-12-30T04:29Z checked: A change in that folder runs its locked release build and its test file on both processors, and a push that does not touch it starts nothing more
 - 2026-12-30T05:04Z Run 52676858160 read job by job: 43 jobs, no failure, the reader's two included. Joined the 79th build as one commit. On main the two jobs run with every kit run; on a branch only when the reader or what builds it changes.
+- 2026-12-30T06:52Z On main with the 79th build (1aee2b5fa9).
+- 2026-12-30T06:52Z done

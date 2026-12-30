@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T05:13Z
+updated: 2026-12-30T06:52Z
 blocked: Waiting for T2725: the base has to tell the desktop that an app waits for another device.
 ---
 
@@ -37,3 +37,4 @@ With UDP, which many games use, the service cannot tell that an app waits. There
 - 2026-12-30T05:09Z The word 'reached' has joined the 79th build. The question waits for T2725 (the base notices an app that waits). The switch in Settings goes ahead alone (T498).
 - 2026-12-30T05:09Z blocked: Waiting for T2725: the base has to tell the desktop that an app waits for another device.
 - 2026-12-30T05:13Z Looked at the switch on a game's page in Settings, drawn by Apps (T498), in light and dark. Its words change before the owner sees it: a yes holds on every network that the computer joins, not only at home.
+- 2026-12-30T06:52Z The first step is on main with the 79th build (1aee2b5fa9): Settings can read and save the answer. Left: the question, and the owner's look at both.

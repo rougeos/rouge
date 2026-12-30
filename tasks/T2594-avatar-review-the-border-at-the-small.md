@@ -1,11 +1,11 @@
 ---
 id: T2594
 title: Avatar — Review the border at the small size used in setup
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-30T05:57Z
+updated: 2026-12-30T06:52Z
 parent: T497
 preview: canvas kit/t2594-photos: Sizes, on a screen; Sizes, on a wallpaper
 priority: high
@@ -43,8 +43,8 @@ Owner, 2026-12-29, in T497
 
 ## Done when
 
-- [ ] Compare the standard Avatar border at 56 pt and at sign-in sizes on light and dark surfaces. Report what makes the border look small with pictures.
-- [ ] Show the owner any proposed change in the shared control and send the result to Apps. Keep the setup preview moving independently.
+- [x] Compare the standard Avatar border at 56 pt and at sign-in sizes on light and dark surfaces. Report what makes the border look small with pictures.
+- [x] Show the owner any proposed change in the shared control and send the result to Apps. Keep the setup preview moving independently.
 
 ## Log
 
@@ -79,3 +79,6 @@ Owner, 2026-12-29, in T497
 - 2026-12-30T05:51Z Workflow on 0f0d762475 passed: kit run 52682941726 (arm64, x86_64 and macOS, no FAIL lines; some checks not judged, none about the avatar) and desktop run 52682941675 (arm64).
   - Ready for the coordinator to land in the 79th. Apps still to be told.
 - 2026-12-30T05:57Z Joined to the 79th build (d120de9764). The coordinator looked at the pictures: right in light and on a wallpaper, at each size. No account stores a picture yet, so people see initials.
+- 2026-12-30T06:52Z checked: Compare the standard Avatar border at 56 pt and at sign-in sizes on light and dark surfaces. Report what makes the border look small with pictures.
+- 2026-12-30T06:52Z checked: Show the owner any proposed change in the shared control and send the result to Apps. Keep the setup preview moving independently.
+- 2026-12-30T06:52Z done
