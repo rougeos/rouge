@@ -1335,7 +1335,7 @@ A launch is one of five things, and the app gets each as it comes with `onLaunch
 type Launch =
   | { readonly kind: "activate"; readonly isByPress: boolean }     // show the app
   | { readonly kind: "restore"; readonly windows: readonly string[] } // bring back these windows
-  | { readonly kind: "open"; readonly paths: readonly (string | Buffer)[] }  // show these files or folders
+  | { readonly kind: "open"; readonly paths: readonly (string | Buffer)[]; readonly isInNewWindow?: boolean }  // show these files or folders
   | { readonly kind: "link"; readonly uri: string }                // follow this link (Settings only)
   | { readonly kind: "action"; readonly name: string; readonly input?: string };
 ```

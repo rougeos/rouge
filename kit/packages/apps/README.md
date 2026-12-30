@@ -72,7 +72,8 @@ export const useOpenItem = controller(function useOpenItem(): OpenItemController
 ## Several files
 
 - **An app gets its files together, in the order you passed them:** an app of ours as one launch,
-  `{ kind: "open", paths }`. How many windows it opens for them is its own choice.
+  `{ kind: "open", paths }`. How many windows it opens for them is its own choice. With `isInNewWindow: true`
+  among the options it is asked for a new one, and leaves those it has open as they are (`Launch.isInNewWindow`).
 - **Each file is judged by itself.** One that is missing, has no app or needs a choice has that answer,
   and the others open. To ask once for all the files of a kind, collect those that answered `needsChoice`
   and call `openFilesWith`.
