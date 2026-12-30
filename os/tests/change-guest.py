@@ -437,7 +437,7 @@ def change():
         b.mode("draws nothing")
         slept, since = sleeps_done(), time.monotonic()
         n, m, _, number = asks(a, b)
-        sh("loginctl suspend")
+        fact("change: the sleep was asked", sh("systemctl suspend 2>&1; echo rc=$?; sleep 3; journalctl -b -u systemd-logind -u systemd-suspend -o cat --no-pager | tail -8")[1])
         woke = wait(lambda: sleeps_done() > slept, 90)
         back = a.hears(n, answer="back", change=number, reason="sleep")
         gave = journal_at("-u rouge-accounts", "a change was given up: sleep", since)
