@@ -45,8 +45,9 @@ const Dots = tiwi.text`
   text-primary-solid
 `;
 
-// The text cursor over the field (T2741). On top of the input: the surfaces this field is on let the
-// pointer through but at what takes it, and a press on the input itself would give it a caret.
+// The text cursor over the field (T2741). On top of the input, as the surfaces this field is on let the
+// pointer through but at what takes it. A press stops here (`isFloatingPanel`): on the input it would
+// give it a caret.
 const Beam = tiwi.view`
   absolute
   cursor-text
@@ -83,7 +84,7 @@ export const SecretField: FC<SecretFieldProps> = props => {
       {typed > 0 ? (
         <Dots role="none" style={{ size: text, lh: line, abs: [pad, (height - line) / 2 + lower, pad, null] }}>{"•".repeat(typed)}</Dots>
       ) : undefined}
-      {isClosed ? undefined : <Beam role="none" takesPointer style={{ abs: [0, 0, end, 0] }} />}
+      {isClosed ? undefined : <Beam role="none" takesPointer isFloatingPanel style={{ abs: [0, 0, end, 0] }} />}
     </Layout>
   );
 };
