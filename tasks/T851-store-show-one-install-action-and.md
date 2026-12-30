@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t851-management
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T14:58Z
+updated: 2026-12-30T15:02Z
 parent: T508
 ---
 
@@ -213,3 +213,9 @@ Show when an update is installed while the earlier version is still running. Kee
   - The service owns catalog downloads. A missing catalog with no fetch state calls for another List. The existing management mode can send Refresh in that case.
 - 2026-12-30T14:58Z OS confirmed image 32 tests the service through a stand-in. Image 33 can take a separate Software revision from main if compatible with desktop 81. Otherwise the next opportunity is image 34.
   - The installed checks now separate the preloaded catalog, first download and actual package changes. Cover a changed offer, an app known only by name and less than 2 GiB free beyond the download on both processors.
+- 2026-12-30T14:59Z Both new controller checks failed on main. Opening the normal session selected browse mode. A generated source with no catalog or fetch state received Refresh instead of a local List.
+- 2026-12-30T15:00Z With management enabled in the private worktree, both regressions pass. The normal app session called List, Watch, Access and one Update, with no Refresh for a metered catalog.
+  - The missing catalog triggered one extra List and stopped. All 245 checks in the five controller suites passed on Node 26 with generated data.
+- 2026-12-30T15:01Z I reviewed the private controller change. A missing catalog now gets one more List. The service instructions still call for Refresh when a stored catalog belongs to a previous address. I asked OS whether that case can arrive without a network state on a metered connection.
+- 2026-12-30T15:02Z OS confirmed that a source can change in the five minutes after a successful download. During that interval a metered connection can have no fetch state. An automatic Refresh delivered after the interval could authorize a paid download.
+  - Reserve Refresh for a press. Hide catalogs with missing or mismatched source identity. Check List again on Watch and focus and once after about five minutes if still unresolved. OS will correct the instructions for image 33.
