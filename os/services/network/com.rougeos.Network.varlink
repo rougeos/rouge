@@ -153,7 +153,14 @@ type Joined (
   # 1 to 3
   bars: int,
   # as in Saved; absent: it is not saved
-  network: ?string
+  network: ?string,
+  # The addresses of this Wi-Fi port in use now: IPv4 first, then IPv6, as plain
+  # text without the prefix length, 8 at the most. Never a cable's or a VPN's, and
+  # none that works on the link alone (169.254/16, fe80::/10). It can be empty for
+  # a moment, as after a lease that ran out: show none then. It changes while
+  # joined, and a change is said at most once a second.
+  # They say where the computer is: never write them to a log.
+  addresses: []string
 )
 
 type Joining (

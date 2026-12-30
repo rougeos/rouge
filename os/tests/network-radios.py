@@ -12,6 +12,12 @@ machine (T898). Run as root:
         encrypted). It gives the address 10.77.N.2, unless told not to. One
         that is full lets nobody in, whatever the password. One that is hidden
         answers only to who calls its name. One that runs already is replaced.
+    network-radios.py lease N LAST SECONDS
+        From now on base station N gives 10.77.N.LAST, for so long.
+    network-radios.py router N PREFIX VALID PREFERRED
+        Base station N says once, as a router does (RFC 4861), that the network
+        has the IPv6 addresses of PREFIX (a /64) for VALID seconds, PREFERRED of
+        them for new use. 0 and 0 take it away.
     network-radios.py stop N
     network-radios.py heard N
         The addresses of the radios that are joined to base station N.
@@ -203,9 +209,32 @@ def heard(n):
     return [w for w in say(n, "all_sta").split() if len(w) == 17 and w.count(":") == 5]
 
 
+def lease(n):
+    """The last part of the address that base station N gives, and for how long."""
+    try:
+        with open(f"{RUN}/{n}.lease") as f:
+            return [int(w) for w in f.read().split()]
+    except FileNotFoundError:
+        return [2, 3600]
+
+
+def router(n, prefix, valid, preferred):
+    """One router advertisement with one prefix, sent in the air."""
+    card = radio(n)[0]
+    with socket.socket(socket.AF_INET6, socket.SOCK_RAW, socket.IPPROTO_ICMPV6) as s:
+        index = socket.if_nametoindex(card)
+        s.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_MULTICAST_HOPS, 255)
+        s.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_MULTICAST_IF, index)
+        # No router's lifetime: addresses and no way out.
+        message = struct.pack("!BBHBBHII", 134, 0, 0, 64, 0, 0, 0, 0)
+        message += struct.pack("!BBBBIII16s", 3, 4, 64, 0xC0, valid, preferred, 0, socket.inet_pton(socket.AF_INET6, prefix))
+        s.sendto(message, ("ff02::1", 0, 0, index))
+
+
 def addresses(card, n):
-    """A DHCP server for one computer (RFC 2131): 10.77.N.2, for an hour."""
-    ours, theirs = bytes([10, 77, n, 1]), bytes([10, 77, n, 2])
+    """A DHCP server for one computer (RFC 2131): 10.77.N.2, for an hour, unless
+    `lease` says otherwise."""
+    ours = bytes([10, 77, n, 1])
     offer, ack, nak = 2, 5, 6
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
@@ -223,6 +252,8 @@ def addresses(card, n):
             options[m[at]] = m[at + 2:at + 2 + m[at + 1]]
             at += 2 + m[at + 1]
         kind = options.get(53, b"\0")[0]
+        last, seconds = lease(n)
+        theirs = bytes([10, 77, n, last])
         if kind == 1:
             answer = offer
         elif kind == 3 and options.get(54, ours) == ours:
@@ -233,8 +264,10 @@ def addresses(card, n):
         reply = (b"\x02\x01\x06\0" + m[4:8] + b"\0\0" + m[10:12] + b"\0" * 4 + (b"\0" * 4 if answer == nak else theirs)
                  + b"\0" * 8 + m[28:44] + b"\0" * 192 + m[236:240] + bytes([53, 1, answer, 54, 4]) + ours)
         if answer != nak:
-            reply += (b"\x33\x04" + struct.pack("!I", 3600) + b"\x01\x04\xff\xff\xff\0" + b"\x03\x04" + ours)
-        s.sendto(reply + b"\xff", ("255.255.255.255", 68))
+            reply += (b"\x33\x04" + struct.pack("!I", seconds) + b"\x01\x04\xff\xff\xff\0" + b"\x03\x04" + ours)
+        # A renewal is from the address it has, and is answered there.
+        renews = answer == ack and m[12:16] != b"\0" * 4
+        s.sendto(reply + b"\xff", (socket.inet_ntoa(m[12:16]) if renews else "255.255.255.255", 68))
         print({offer: "offered", ack: "given", nak: "refused"}[answer], ".".join(map(str, theirs)), flush=True)
 
 
@@ -245,6 +278,13 @@ def main(args):
         # A password is none of the three words.
         words = [a for a in args[4:] if a in ("no-addresses", "full", "hidden")]
         station(int(args[1]), args[2], args[3], *(a for a in args[4:] if a not in words), words=words)
+    elif args[:1] == ["lease"] and len(args) == 4:
+        with open(f"{RUN}/{int(args[1])}.lease", "w") as f:
+            f.write(f"{int(args[2])} {int(args[3])}")
+    elif args[:1] == ["router"] and len(args) == 5:
+        must([*IN_AIR, sys.executable, "-I", os.path.abspath(__file__), "say-router", *args[1:]])
+    elif args[:1] == ["say-router"] and len(args) == 5:
+        router(int(args[1]), args[2], int(args[3]), int(args[4]))
     elif args[:1] == ["stop"] and len(args) == 2:
         stop(int(args[1]))
     elif args[:1] == ["heard"] and len(args) == 2:

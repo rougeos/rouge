@@ -5,7 +5,7 @@ integrity.py's NW4 (T898).
     network-service-guest.py PART...
         As root, with network-radios.py beside this file. PART is one of
         prepare (first), file, ends, who, secrets, restarts, names, looks,
-        flood, room, costs (last), closed and after-closed (without the
+        flood, room, addresses, costs (last), closed and after-closed (without the
         machine area), setup and after-setup (a computer with no account, and
         its next start), no-radio (before prepare), helper and slept (the Wi-Fi
         helper), rules, choices and after-rules (whose the networks and the
@@ -470,6 +470,101 @@ def ends(check):
     station(1, HOME, "wpa2", RIGHT)
     # Until it is seen as what it is now: the list still has it with WPA3 alone.
     until(lambda: f"{HOME}:WPA2" in sh("nmcli", "-t", "-f", "SSID,SECURITY", "device", "wifi", "list", "--rescan", "yes")[1].splitlines(), 40, 1)
+
+
+def port_addresses(card):
+    """What the kernel says of one port: each address that reaches further than
+    the link, with its flags."""
+    links = json.loads(must("ip", "-j", "address", "show", "dev", card))
+    return {a["local"]: sorted(k for k in ("tentative", "deprecated", "dadfailed") if a.get(k))
+            for link in links for a in link.get("addr_info", []) if a["scope"] == "global"}
+
+
+def addresses(check):
+    """The joined network's addresses in the file (T2764): the port's own, and
+    as they come and go. A cable is joined all along."""
+    card = radios("up", 2).splitlines()[-1]
+    wired = next(os.path.basename(os.path.dirname(p)) for p in glob.glob("/sys/class/net/*/device")
+                 if not os.path.basename(os.path.dirname(p)).startswith("wl"))
+    cables = set(port_addresses(wired))
+    heard = []
+
+    def said():
+        now = wifi().get("joined", {}).get("addresses")
+        if now != (heard[-1][1] if heard else None):
+            heard.append([time.monotonic(), now])
+        return now
+
+    def becomes(test, seconds=60):
+        return until(lambda: said() is not None and test(said()), seconds)
+
+    def v6(prefix, all_of):
+        return [a for a in all_of if a.startswith(prefix)]
+
+    home = at_home()
+    forget([home])
+    until(lambda: not on(), 10)
+    radios("lease", 1, 2, 30)
+    station(1, HOME, "wpa2", RIGHT)
+    got = join("ann", HOME, RIGHT)
+    check("right after the reply it says the port's address", end(got) == "done"
+          and got["file"]["wifi"]["joined"].get("addresses") == ["10.77.1.2"], got["said"])
+    check("the cable is joined, and none of its addresses is there", state()["cable"] == "joined" and bool(cables)
+          and said() == ["10.77.1.2"] and not cables & set(said()), [sorted(cables), said()])
+
+    def given():
+        return must("journalctl", "-b", "-u", "rouge-test-addresses-1", "-o", "cat", "--no-pager").count("given 10.77.1.2")
+    before, written = given(), os.stat(FILE).st_ino
+    renewed = until(lambda: given() > before, 40)
+    time.sleep(3)
+    check("a renewal with the same address says nothing", renewed and os.stat(FILE).st_ino == written, [given() - before, said()])
+
+    radios("lease", 1, 7, 30)
+    check("a renewal with another address is said, and the old one goes", becomes(lambda a: a == ["10.77.1.7"]), heard)
+    check("it is the port's", "10.77.1.7" in port_addresses(card), port_addresses(card))
+    radios("lease", 1, 7, 3600)
+
+    radios("router", 1, "2001:db8:77::", 600, 600)
+    came = becomes(lambda a: v6("2001:db8:77:", a), 30)
+    now = said() or []
+    check("an IPv6 address that comes later is said, after the IPv4 one", came and now[0] == "10.77.1.7"
+          and set(v6("2001:db8:77:", now)) <= set(port_addresses(card)), [now, port_addresses(card)])
+    check("none that works on the link alone", came and not [a for a in now if a.startswith(("fe80:", "169.254.", "127.")) or a == "::1"], now)
+
+    # What NetworkManager does with one that is deprecated, or not checked yet:
+    # seen, and not judged.
+    radios("router", 1, "2001:db8:77::", 600, 0)
+    time.sleep(4)
+    SEEN.append(f"deprecated: the kernel {port_addresses(card)}; the file {said()}")
+    with open(f"/proc/sys/net/ipv6/conf/{card}/dad_transmits") as f:
+        checks_first = f.read().strip()
+    with open(f"/proc/sys/net/ipv6/conf/{card}/dad_transmits", "w") as f:
+        f.write("8")
+    radios("router", 1, "2001:db8:78::", 600, 600)
+    for _ in range(12):
+        SEEN.append(f"checking: the kernel {port_addresses(card)}; the file {said()}")
+        time.sleep(1)
+    with open(f"/proc/sys/net/ipv6/conf/{card}/dad_transmits", "w") as f:
+        f.write(checks_first)
+
+    radios("router", 1, "2001:db8:77::", 0, 0)
+    radios("router", 1, "2001:db8:78::", 0, 0)
+    check("one that goes is gone from the file", becomes(lambda a: a == ["10.77.1.7"], 30), [said(), port_addresses(card)])
+
+    left = ask("ann", "Leave")
+    check("after a disconnect there is no address", end(left) == "done" and "joined" not in wifi(left["file"])
+          and "10.77.1." not in json.dumps(left["file"]), left["file"])
+    station(2, WORK, "wpa2", RIGHT)
+    got = join("ann", WORK, RIGHT)
+    check("on another network only that one's address", end(got) == "done"
+          and got["file"]["wifi"]["joined"].get("addresses") == ["10.77.2.2"], got["file"])
+    log = must("journalctl", "-b", "-u", "rouge-network.service", "-o", "cat", "--no-pager")
+    check("the service's log has no address", not [a for a in ("10.77.1.", "10.77.2.", "2001:db8:7") if a in log])
+    ask("ann", "Leave")
+    no_station(2)
+    radios("lease", 1, 2, 3600)
+    station(1, HOME, "wpa2", RIGHT)
+    forget(saved())
 
 
 def every_call(saved_one):
@@ -1522,7 +1617,7 @@ def after_rules(check):
 
 
 PARTS = {"prepare": prepare, "file": the_file, "ends": ends, "who": who, "secrets": secrets, "restarts": restarts, "names": names,
-         "looks": looks, "flood": flood, "room": room, "costs": costs, "closed": closed, "after-closed": after_closed,
+         "looks": looks, "flood": flood, "room": room, "addresses": addresses, "costs": costs, "closed": closed, "after-closed": after_closed,
          "setup": setup, "after-setup": after_setup, "no-radio": no_radio, "helper": helper, "slept": slept,
          "rules": rules, "choices": choices, "after-rules": after_rules}
 

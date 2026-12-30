@@ -6,6 +6,7 @@
 //! It is written from NetworkManager's published interface, not its source.
 
 use std::collections::{HashMap, HashSet};
+use std::net::IpAddr;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -33,6 +34,10 @@ const POINTS: &str = "/org/freedesktop/NetworkManager/AccessPoint";
 /// The slash: everything below it.
 const ACTIVES: &str = "/org/freedesktop/NetworkManager/ActiveConnection/";
 const ACTIVE: &str = "org.freedesktop.NetworkManager.Connection.Active";
+const IP4: &str = "org.freedesktop.NetworkManager.IP4Config";
+const IP6: &str = "org.freedesktop.NetworkManager.IP6Config";
+/// The most addresses that are said of a port.
+const ADDRESSES_MAX: usize = 8;
 const SETTINGS: &str = "org.freedesktop.NetworkManager.Settings";
 const PROFILE: &str = "org.freedesktop.NetworkManager.Settings.Connection";
 
@@ -102,6 +107,8 @@ pub struct Radio {
     pub joins: Vec<Joined>,
     /// Of the base station it is joined to.
     pub point: Option<String>,
+    /// Of this port now, as the interface says them: see `addresses`.
+    pub addresses: Vec<String>,
 }
 
 /// What the radio is on, or tries to be on.
@@ -363,6 +370,31 @@ fn written<'a>(settings: Settings) -> Written<'a> {
     all
 }
 
+/// The addresses in one port's settings of each kind, IPv4's first: as plain
+/// text, without those that work on the link alone or in the computer alone.
+/// NetworkManager says neither which one is deprecated nor which one is still
+/// being checked.
+fn addresses<'a>(configs: impl Iterator<Item = &'a Properties>) -> Vec<String> {
+    let reaches = |address: &IpAddr| match address {
+        IpAddr::V4(a) => !(a.is_link_local() || a.is_loopback() || a.is_unspecified() || a.is_multicast()),
+        IpAddr::V6(a) => !(a.is_unicast_link_local() || a.is_loopback() || a.is_unspecified() || a.is_multicast()),
+    };
+    let mut all: Vec<String> = Vec::new();
+    for config in configs {
+        let entries = config.get("AddressData").and_then(|v| v.try_clone().ok()).and_then(|v| Vec::<Properties>::try_from(v).ok());
+        for entry in entries.unwrap_or_default() {
+            // Written again from the number: nothing else can be in it.
+            let Some(address) = text(&entry, "address").and_then(|a| a.parse::<IpAddr>().ok()).filter(reaches) else { continue };
+            let address = address.to_string();
+            if !all.contains(&address) {
+                all.push(address);
+            }
+        }
+    }
+    all.truncate(ADDRESSES_MAX);
+    all
+}
+
 /// Whether the interface can say this name.
 fn is_name(name: &[u8]) -> bool {
     (1..=32).contains(&name.len())
@@ -538,6 +570,10 @@ impl Manager {
             format!("interface='{PROPERTIES}',member='PropertiesChanged',arg0='{NAME}'"),
             format!("interface='{PROPERTIES}',member='PropertiesChanged',arg0='{WIRED}'"),
             format!("interface='{PROPERTIES}',member='PropertiesChanged',arg0='{WIRELESS}'"),
+            // A port's addresses, and which object has them.
+            format!("interface='{PROPERTIES}',member='PropertiesChanged',arg0='{DEVICE}'"),
+            format!("interface='{PROPERTIES}',member='PropertiesChanged',arg0='{IP4}'"),
+            format!("interface='{PROPERTIES}',member='PropertiesChanged',arg0='{IP6}'"),
         ] {
             me.listen(&format!("{from},{rule}"), true).await?;
         }
@@ -692,6 +728,9 @@ impl Manager {
                     joined: joins.iter().find(|j| Some(&j.path) == now.as_ref()).cloned(),
                     joins,
                     point: self::path(r, "ActiveAccessPoint"),
+                    addresses: addresses([("Ip4Config", IP4), ("Ip6Config", IP6)].into_iter().filter_map(|(name, interface)| {
+                        objects.get(&self::path(d, name)?)?.get(interface)
+                    })),
                 }
             })
             .collect();
