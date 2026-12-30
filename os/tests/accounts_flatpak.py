@@ -196,6 +196,13 @@ def judge_links(ln):
         and "outside-file" not in said("swapped"),
         "another_app": refused("other") and no_folder("other_folder"),
         "signal": "got-term" in said("signalled") and rc("signalled") == 3,
+        "large_call": rc("large") != 0 and "the command is too long" in said("large")
+        and bool(ln.get("heard")) and ln.get("heard") == ln.get("heard_after"),
+        "other_goes_on": "ended=" in str(ln.get("first_ended", "")) and "ended=0" not in str(ln.get("first_ended", ""))
+        and "/user/f33-second" in str(ln.get("second_up", "")) and "went-on" in str(ln.get("second_end", ""))
+        and "ended=0" in str(ln.get("second_end", "")),
+        "unlinked_while_starting": ln.get("starting") == "activating" and "ended=" in str(ln.get("start_end", ""))
+        and "ran-anyway" not in str(ln.get("start_end", "")),
         "rename": here("after_rename"),
         "restart": here("after_restart"),
         "taken_away": "up" in str(ln.get("running", "")) and "ended=" in str(ln.get("ended", ""))
@@ -1273,7 +1280,10 @@ def part_fp():
            "environment's container, in the folder it was in, with its variable and exit code, a signal of the app's "
            "reaches it, and the app has the folder; it can neither see nor write its own link; a folder swapped "
            "for a link between Flatpak's look and its mount is still the folder that was looked at; another app that asks is refused and has no folder; after a rename "
-           "and after a restart of the service and the engine it still runs there; unlinked while a command runs, the "
+           "and after a restart of the service and the engine it still runs there; a call longer than a command may be, "
+           "from an app with no link, is refused and the service goes on; with two environments linked and one taken "
+           "away, the command in the other goes on; unlinked while its environment starts, a command does not run; "
+           "unlinked while a command runs, the "
            "command ends, nothing of it runs on, and the next is refused; with dev mode off, refused and no folder "
            "(T2356; our Flatpak's patch 0021)",
            bool(ln) and all(f33.values()), ", ".join(f"{k} {v}" for k, v in f33.items()) + "\n" + json.dumps(ln, indent=1)[:8000])

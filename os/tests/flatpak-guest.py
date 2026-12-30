@@ -983,16 +983,41 @@ def links(user, pw):
     def host(words, app=F32_TALK):
         return inside(app, f"flatpak-spawn --host {words}")
 
+    logs = {}
+
+    def start(name, words):
+        """A host command of the app's that goes on; how it ends is logged."""
+        logs[name] = f"{runtime}/fg-{name}.log"
+        script = f"flatpak-spawn --host {words}; echo ended=$?"
+        run = f"exec flatpak run --command=bash {F32_TALK} -c {shlex.quote(script)} > {logs[name]} 2>&1"
+        as_user(user, f"systemd-run --user --collect --unit=fg-{name} sh -c {shlex.quote(run)}")
+
+    def logged(name, mark, seconds):
+        text = ""
+        for _ in range(seconds * 2):
+            if os.path.exists(logs[name]):
+                with open(logs[name]) as f:
+                    text = f.read()
+            if mark in text:
+                break
+            time.sleep(0.5)
+        return text
+
+    def make_environment(name, folder):
+        as_user(user, f"mkdir -p {folder} && echo f33-file > {folder}/file")
+        made = as_user(user, f"{F33_ENV} create --name {name} --image {F33_IMAGE} --folder {folder} 2>&1")[1]
+        load = as_user(user, f"url=$({F33_ENV} socket {made}) && podman --url $url import {WORK}/f33.tar {F33_IMAGE} 2>&1",
+                       timeout=300)
+        return made, load
+
     res["admin"] = fe("admin", user, "on")
     res["dev_on"] = set_dev(True)
     res["install"] = [as_user(user, f"flatpak install --user -y --noninteractive rouge-test {a} 2>&1", timeout=600)
                       for a in (F32_TALK, F33_OTHER)]
-    as_user(user, f"mkdir -p {work} && echo f33-file > {work}/file")
     res["image"] = f33_image(f"{WORK}/f33.tar")
-    env = as_user(user, f"{F33_ENV} create --name one --image {F33_IMAGE} --folder {work} 2>&1")[1]
+    env, res["load"] = make_environment("one", work)
     res["env"] = env
-    res["load"] = as_user(user, f"url=$({F33_ENV} socket {env}) && podman --url $url import {WORK}/f33.tar {F33_IMAGE} 2>&1",
-                          timeout=300)
+    other_env = ""
     try:
         # Not linked: refused, nothing of the folder, and the desktop is told.
         res["unlinked"] = host("cat /etc/f33-environment")
@@ -1027,6 +1052,16 @@ def links(user, pw):
         as_user(user, f"if [ -L {work} ]; then rm {work} && mv {work}.held {work}; fi")
         res["other"] = host("cat /etc/f33-environment", F33_OTHER)
         res["other_folder"] = inside(F33_OTHER, f"cat {work}/file")
+
+        # A call larger than a command may be, from an app with no link: said
+        # so, and the service that hears every app goes on.
+        def heard():
+            return as_user(user, "systemctl --user show rouge-environments.service -p MainPID -p NRestarts")[1]
+
+        res["heard"] = heard()
+        res["large"] = inside(F33_OTHER, 'a=$(printf %01000d 0); set --; i=0; while [ $i -lt 1500 ]; do '
+                                         'set -- "$@" $a; i=$((i+1)); done; flatpak-spawn --host echo "$@"')
+        res["heard_after"] = heard()
         # A signal that the app sends reaches what runs in the environment.
         res["signalled"] = inside(F32_TALK, "flatpak-spawn --host sh -c 'trap \"echo got-term; exit 3\" TERM; "
                                             "while :; do sleep 0.2; done' & p=$!; sleep 8; kill -TERM $p; wait $p")
@@ -1037,29 +1072,50 @@ def links(user, pw):
         res["stopped"] = as_user(user, f"{F33_ENV} stop {env} 2>&1")
         res["after_restart"] = host("cat /etc/f33-environment")
 
+        # Two environments linked and one taken away: what runs in the other
+        # goes on. Which one a command runs in, its folder says.
+        second = f"{home}/user/f33-second"
+        other_env, res["load_second"] = make_environment("second", second)
+        res["link_second"] = ours("Link", app=F32_TALK, environment=other_env)
+        start("f38-first", "sh -c 'pwd; sleep 600'")
+        res["first_up"] = logged("f38-first", "/user/f33", 60)
+        ours("Unlink", app=F32_TALK, environment=env)
+        res["first_ended"] = logged("f38-first", "ended=", 30)
+        start("f38-second", "sh -c 'pwd; while [ ! -e go ]; do sleep 0.5; done; echo went-on'")
+        res["second_up"] = logged("f38-second", "/user/f33-second", 60)
+        ours("Link", app=F32_TALK, environment=env)
+        ours("Unlink", app=F32_TALK, environment=env)
+        time.sleep(3)
+        as_user(user, f"touch {second}/go")
+        res["second_end"] = logged("f38-second", "ended=", 30)
+        ours("Unlink", app=F32_TALK)
+        ours("Link", app=F32_TALK, environment=env)
+
+        # Unlinked while the environment starts, which is made slow for it.
+        engine = f"rouge-environments-engine@{env}.service"
+        slow = f"{runtime}/systemd/user/{engine}.d"
+        as_user(user, f"{F33_ENV} stop {env} && mkdir -p {slow} && printf '[Service]\\nExecStartPre=/usr/bin/sleep 8\\n' "
+                      f"> {slow}/slow.conf && systemctl --user daemon-reload")
+        start("f38-start", "echo ran-anyway")
+        for _ in range(120):
+            res["starting"] = as_user(user, f"systemctl --user is-active {engine}")[1]
+            if res["starting"] == "activating":
+                break
+            time.sleep(0.25)
+        res["unlink_starting"] = ours("Unlink", app=F32_TALK)
+        res["start_end"] = logged("f38-start", "ended=", 60)
+        as_user(user, f"rm -r {slow} && systemctl --user daemon-reload")
+        ours("Link", app=F32_TALK, environment=env)
+
         # Taken away while a command runs.
-        log = f"{runtime}/fg-f33.log"
-        wait = "flatpak-spawn --host sh -c 'echo up; sleep 600; echo slept'; echo ended=$?"
-        as_user(user, f"systemd-run --user --collect --unit=fg-f33 sh -c "
-                      f"{shlex.quote(f'exec flatpak run --command=bash {F32_TALK} -c {shlex.quote(wait)} > {log} 2>&1')}")
-
-        def logged(mark, seconds):
-            text = ""
-            for _ in range(seconds * 2):
-                if os.path.exists(log):
-                    with open(log) as f:
-                        text = f.read()
-                if mark in text:
-                    break
-                time.sleep(0.5)
-            return text
-
-        res["running"] = logged("up", 60)
+        start("f33", "sh -c 'echo up; sleep 600; echo slept'")
+        res["running"] = logged("f33", "up", 60)
         res["unlink"] = ours("Unlink", app=F32_TALK)
-        res["ended"] = logged("ended=", 30)
+        res["ended"] = logged("f33", "ended=", 30)
         res["left"] = as_user(user, f"{F33_ENV} run {env} sh -c "
                                     "'for p in /proc/[0-9]*; do tr \"\\0\" \" \" < $p/cmdline; echo; done' 2>&1")[1]
-        as_user(user, "systemctl --user stop fg-f33.service 2>&1")
+        as_user(user, "systemctl --user stop fg-f33.service fg-f38-first.service fg-f38-second.service "
+                      "fg-f38-start.service 2>&1")
         res["unlinked_again"] = host("cat /etc/f33-environment")
         res["unlinked_again_folder"] = inside(F32_TALK, f"cat {work}/file")
 
@@ -1071,7 +1127,8 @@ def links(user, pw):
     finally:
         set_dev(False)
         fe("admin", user, "off")
-        as_user(user, f"{F33_ENV} remove {env} 2>&1")
+        for made in filter(None, (env, other_env)):
+            as_user(user, f"{F33_ENV} remove {made} 2>&1")
         res["uninstall"] = [as_user(user, f"flatpak uninstall --user -y --noninteractive --delete-data {a} 2>&1",
                                     timeout=600) for a in (F32_TALK, F33_OTHER)]
     return res
