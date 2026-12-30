@@ -2,7 +2,7 @@
 // While the lock screen follows the desktop they only show; with a picture of its own, one of the two
 // is chosen, and the collections under them set that one. The lock screen's is sharp or blurred.
 import { useRef, type FC } from "react";
-import type { HostNode } from "@rouge-kit/react";
+import { useIsMotionReduced, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { Column, Pressable, Row } from "@rouge-kit/components";
 import { DesktopPicture } from "./desktopPicture.tsx";
@@ -85,6 +85,18 @@ const Layer = tiwi.view`
   absolute
 `;
 
+// The blurred picture, over the sharp one: it comes and goes on the library's motion for a change in
+// place, and a switch turned back half way turns it round from where it is.
+const Blurred = tiwi.view`
+  absolute
+  opacity-0
+
+  ${{
+    shown: "opacity-100",
+    moves: "motion-state",
+  }}
+`;
+
 const Clock = tiwi.view`
   absolute
   flex
@@ -117,8 +129,9 @@ export const WallpaperPreviews: FC<WallpaperPreviewsProps> = props => {
   const width = useRowWidth(room) + 2 * RING;
   const w = Math.floor((width - GAP) / 2) - 2 * RING;
   const h = Math.round(w * 0.6);
+  const isMotionReduced = useIsMotionReduced();
   // Blurred, the picture is drawn past the screen on every side, so that its edges do not darken.
-  const blur = isLockBlurred ? w * 0.03 : 0;
+  const blur = w * 0.03;
   const over = 3 * blur;
   const disc = w * 0.075;
 
@@ -126,9 +139,12 @@ export const WallpaperPreviews: FC<WallpaperPreviewsProps> = props => {
     { id: "desktop", name: strings.desktop, picture: <DesktopPicture wallpaper={desktop} w={w} h={h} unit={w / 260} isDark={isDark} accent={accent} hasSecondWindow /> },
     { id: "lock", name: strings.lockScreen, picture: (
       <>
-        <Layer role="none" style={{ abs: [-over, -over], w: w + 2 * over, h: h + 2 * over, ...(blur > 0 ? { blur } : {}) }}>
-          <WallpaperArt id={lock} w={w + 2 * over} h={h + 2 * over} />
+        <Layer role="none" style={{ abs: [0, 0], w, h }}>
+          <WallpaperArt id={lock} w={w} h={h} />
         </Layer>
+        <Blurred role="none" $shown={isLockBlurred} $moves={!isMotionReduced} style={{ abs: [-over, -over], w: w + 2 * over, h: h + 2 * over, blur }} testID={`${testID}-blurred`}>
+          <WallpaperArt id={lock} w={w + 2 * over} h={h + 2 * over} />
+        </Blurred>
         <Clock role="none" style={{ abs: [0, h * 0.13], w }}>
           <Day role="none" style={{ size: w * 0.034, lh: w * 0.045 }}>Monday, December 28</Day>
           <Time role="none" style={{ size: w * 0.13, lh: w * 0.15 }}>10:24</Time>
