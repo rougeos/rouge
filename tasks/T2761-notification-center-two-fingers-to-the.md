@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T09:08Z
+updated: 2026-12-30T15:33Z
 ---
 
 ## Goal
@@ -25,3 +25,4 @@ Today it closes only with the pointer over the column, or from the touchpad's ri
 - 2026-12-30T07:27Z started
 - 2026-12-30T07:28Z Change on kit/t2761-close-anywhere (b87a1bf48b): with the column in, two fingers right close it, whatever the pointer and where they began. Hosted jobs running on both processors.
 - 2026-12-30T09:08Z Read by the coordinator at b87a1bf48b: right, green on arm64 and x86_64, and red with the old rule put back. Goes into Build 81.
+- 2026-12-30T15:33Z What is built of this is on main with the desktop's 81st build (c0b80c9d85) and reaches a computer with image 33. Open until its last points are seen there.

@@ -5,7 +5,7 @@ status: in-progress
 owner: Kit agent (short bounce)
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T13:52Z
+updated: 2026-12-30T15:33Z
 parent: T496
 ---
 
@@ -31,3 +31,8 @@ Open a one-line note with DocumentEditor, drag vertically and release. The edito
   - List part alone, for kit/joint-81: commit f0de9b5632 (local in the shared repository, patch in the worktree's build folder), on kit/joint-81 at 61bede27ca. A last run on that head is going (52763862188).
   - Both halves, for the Notes preview: kit/t2778-short-bounce at 979c6ec5f9 (run 52744138291).
   - Mac module for that branch: run 52739581701, built at d22b8e15a7; no Rust changed since.
+- 2026-12-30T13:57Z The List part is joined to Build 81 (f0de9b5632). The editor's part follows in desktop 82, with the editor.
+- 2026-12-30T14:03Z List part is green on kit/joint-81 at 61bede27ca (run 52763862188): typecheck, 303 component tests, empty and short lists stretch. Ready to take: commit f0de9b5632.
+  - In these hosted runs the whole scroll-bar suite stops at scroll-bar.horizontal and a snapshot error, with and without this change. The bounce checks were run on their own, so in the whole suite they are never reached there.
+- 2026-12-30T15:30Z Editor half on kit/t791-land at cebc2bee0d: scrolling and document checks started on hosted runners, arm64 52781226229 and x86_64 52781245570.
+- 2026-12-30T15:33Z What is built of this is on main with the desktop's 81st build (c0b80c9d85) and reaches a computer with image 33. Open until its last points are seen there.

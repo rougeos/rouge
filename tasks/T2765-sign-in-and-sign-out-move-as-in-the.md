@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T11:04Z
+updated: 2026-12-30T15:33Z
 ---
 
 ## Goal
@@ -41,3 +41,4 @@ The moves for locking, waking and unlocking were built in T2220. The one from th
   - The desktop arrives from the sign-in screen's last picture by the same move as an unlock. Coming to the front waits for it 0.3 s at the most; with no picture it opens as today.
   - To be seen on the laptop: whether the first sign-in after a start is in time for it. The compositor's log says how long it waited.
   - Left: signing out.
+- 2026-12-30T15:33Z What is built of this is on main with the desktop's 81st build (c0b80c9d85) and reaches a computer with image 33. Open until its last points are seen there.

@@ -1,11 +1,11 @@
 ---
 id: T2694
 title: Captures: a window or a password field says that it is hidden
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T06:48Z
+updated: 2026-12-30T15:33Z
 parent: T1139
 ---
 
@@ -38,3 +38,8 @@ This is step 1 of kit/docs/proposals/hidden-from-captures.md, as the owner chose
 - 2026-12-30T06:12Z Accepted by the coordinator; one last check of the mark is being written, then it goes into a build of the desktop. Not before the 80th.
 - 2026-12-30T06:15Z Doing the last check of the mark.
 - 2026-12-30T06:48Z The last check of the mark is in and green: head a40cfffc50, desktop run 52694766264 (the portal job passed on a second attempt: one check of apps' links failed the first time, on sources that had passed it in run 52693008174).
+- 2026-12-30T15:33Z done
+
+## Result
+
+On main with the desktop's 81st build (c0b80c9d85). It reaches a computer with image 33.

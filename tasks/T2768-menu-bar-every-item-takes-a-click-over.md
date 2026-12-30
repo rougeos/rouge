@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T11:46Z
+updated: 2026-12-30T15:33Z
 ---
 
 ## Goal
@@ -27,3 +27,4 @@ The owner, 2026-12-29, using the M1 laptop: "make it so that all menu bar items 
 - 2026-12-30T11:45Z checked: Each item of the menu bar (the system menu, the app's menus, status icons of ours and of apps, Control Center, the clock, the desktops' dots) takes a press anywhere from the screen's top edge to the bar's lower edge
 - 2026-12-30T11:45Z checked: The pressed shape, the glyphs and the place where menus open are as before
 - 2026-12-30T11:46Z Joined to Build 81 (kit/joint-81). Its own check presses the top and the lowest row of pixels: red without the change, green with it. The 8 points at the screen's left and right ends still take no press.
+- 2026-12-30T15:33Z What is built of this is on main with the desktop's 81st build (c0b80c9d85) and reaches a computer with image 33. Open until its last points are seen there.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t622-window-edge
 area: kit
 created: 2026-12-27
-updated: 2026-12-30T10:31Z
+updated: 2026-12-30T15:33Z
 waiting: the owner
 parent: T780
 preview: canvas kit/t1941-minimize: Dock: minimizing (try)
@@ -107,3 +107,4 @@ It has to hold 120 pictures a second on the desktop, so each idea says what it c
 - 2026-12-30T09:54Z Head checked: the compositor's way step passes in both renderers (93 checks) and fails 10 with the change taken out; the real dock check passes and fails without it. Frame strips before and after, both ways, light and dark, are in build/t1941/. Running the rest of the dock's check now.
 - 2026-12-30T10:31Z Done on kit/t1941-icon at 3360759179: the whole dock check passes (86), the new check among them. Strips: build/t1941/compare-*.png (before on top), full frames in before/ and after/. Not landed, not seen on the M1.
 - 2026-12-30T10:31Z Read by the coordinator at 3360759179, with its pictures: right, and in Build 81. The icon fades in as the window comes near its place in the dock, and is over the window from there; before, it stood in the dock from the first moment. Written into kit/docs/motion.md. Left: the owner's look on the laptop.
+- 2026-12-30T15:33Z What is built of this is on main with the desktop's 81st build (c0b80c9d85) and reaches a computer with image 33. Open until its last points are seen there.

@@ -2,10 +2,10 @@
 id: T2781
 title: LiveDb — Can a small edit still save when the disk fills?
 status: in-progress
-owner: Kit agent (space for small writes)
+owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T11:48Z
+updated: 2026-12-30T15:41Z
 parent: T496
 ---
 
@@ -22,7 +22,7 @@ T1632 and T2063 measured small writes to a separate database outside history (D5
 ## Done when
 
 - [x] Compare the existing window reserve with about 1 MB extra per local database for ordinary backed-up app data. State what space a small edit needs after a snapshot, what happens when more data must fit and what storage or backup costs it adds.
-- [ ] Use a small Notes edit and a database with history on a full volume to check the result, or point to a trial that already answers it. Report the limits and the simplest shared approach to Apps before changing any storage policy.
+- [x] Use a small Notes edit and a database with history on a full volume to check the result, or point to a trial that already answers it. Report the limits and the simplest shared approach to Apps before changing any storage policy.
 
 ## Log
 
@@ -41,3 +41,10 @@ T1632 and T2063 measured small writes to a separate database outside history (D5
   - It saved 300 of 300 edits on a full disk, also right after a snapshot; today it is none.
   - It is no promise: where another program goes on filling the disk, about 4 edits got through.
   - Before it joins: a retry also where another process of the app gave the room up, the full-disk trial of the windows' database with this change in, and the decision record.
+- 2026-12-30T13:57Z The coordinator has read the decision record D486: accepted as written, it lands with the change in desktop 82.
+- 2026-12-30T14:01Z The four points are done on kit/t2781-reserve (head 870c8bf9d).
+  - openState full-disk trial with the change in, run 52743807340 (arm64), unit job: 34 cases, 0 failed, the same counts as on main. One longest-write time read 66 ms; a second run of the job read 9 ms (main: 6 to 11).
+  - The record is a draft for the coordinator: decisions/D486-room-for-a-small-write.md.
+- 2026-12-30T14:01Z checked: Use a small Notes edit and a database with history on a full volume to check the result, or point to a trial that already answers it. Report the limits and the simplest shared approach to Apps before changing any storage policy.
+- 2026-12-30T15:41Z assigned: kit-coordinator
+- 2026-12-30T15:41Z Finished and accepted; joined into the branch of the desktop's 82nd build (771f99a111). Nobody works on it now: it waits for that build's full run.

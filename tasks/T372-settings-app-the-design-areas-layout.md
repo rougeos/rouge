@@ -5,7 +5,7 @@ status: in-progress
 owner: Kit design agent (Settings, round 12)
 area: kit
 created: 2026-12-22
-updated: 2026-12-30T11:55Z
+updated: 2026-12-30T14:25Z
 waiting: the owner
 preview: canvas kit/t372-settings-design: Settings: one subject an area; Settings: Account; Settings: Network; Settings: Keyboard and Language & Time; Settings: Screen; Settings: Screen, gone into one of several; Settings: Appearance; Settings: Wallpaper; Settings: Battery; Settings: Agents, a third tab or none (compare); Settings: Agents; Settings: Maintenance; Settings: search; Settings: at its smallest
 priority: high
@@ -208,6 +208,7 @@ Lean: 1
   - Keyboard: three tabs, Keyboard, Trackpad and Mouse. Typing is a section of Keyboard, "Help While Typing".
   - Battery: its bar is the storage bar.
   - Your turn: is the 1 px right, and which for Agents? A: no third tab. B: Usage, what each account used and a limit. C: While Away, when it tells you. I would take A.
+- 2026-12-30T14:25Z agent: The Wallpaper page has real photos now: 35, sorted by color. To choose from them, see the task "Wallpapers: curate real photos" (T2788).
 
 ## Done when
 

@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-25
-updated: 2026-12-30T11:53Z
+updated: 2026-12-30T14:11Z
 waiting: the owner
 parent: T535
 preview: canvas kit/t1543-arrow-blur: Menu: long, two ways
@@ -344,3 +344,11 @@ Lean: 1
   - Iteration 7 (d588f66622): the renderer masks the rows in the arrow's room, no blur; beside it one with a soft edge. Looked at off screen, light and dark, at rest and in mid-list. The fading itself was not watched moving.
 - 2026-12-30T11:53Z Held-scroll bug: cause found. The menu asks a resting pointer's scroll as soon as a finger scroll brings an arrow under a pointer that has not moved, and it runs under fingers that hold still.
   - Repair on kit/t1543-held-scroll 0013cb45bc (a proposed renderer patch, fling-after-lift, not pushed to the fork). Hosted runs for the check without and with it are going.
+- 2026-12-30T14:10Z Held-scroll repair done on kit/t1543-held-scroll c9151da630.
+  - The check is red without it (run 52763877008, 8 fails) and green with it (run 52763906283, all 24 held results pass).
+  - The whole long-menus suite has the same 41 other failures with and without the repair (run 52763891754): the branch's older checks, not yet updated.
+- 2026-12-30T14:11Z The list that scrolled by itself: repaired on kit/t1543-held-scroll at c9151da630.
+  - Cause: when a finger scroll brought the arrow under a pointer that had not moved, the menu began its own scroll at once, under fingers that held still. It now waits for the fingers to lift.
+  - The check for it is red without the repair and green with it (22 of 22), on hosted Linux with the look of iteration 7. Not tried on a real trackpad, nor on macOS.
+  - 41 older checks of long menus are red with and without the repair. They are gone through after the owner's choice of look, and before this lands.
+  - It needs a change in the renderer, so this task goes into desktop 82, not 81.

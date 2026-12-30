@@ -1,11 +1,11 @@
 ---
 id: T2797
 title: IconGrid — Announce the number of available items when focus returns
-status: queued
+status: in-progress
 owner: Kit reader agent
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T15:00Z
+updated: 2026-12-30T15:01Z
 parent: T1105
 ---
 
@@ -23,3 +23,4 @@ Files uses the shared IconGrid in apps/files/src/filesIcons.tsx. AT-SPI gives th
 ## Log
 
 - 2026-12-30T15:00Z assigned: Kit reader agent
+- 2026-12-30T15:01Z started
