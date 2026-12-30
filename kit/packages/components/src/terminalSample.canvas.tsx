@@ -115,14 +115,14 @@ const TerminalPanels: FC = () => (
       <Windows key={appearance} appearance={appearance}>
         <WindowFrame title="One panel" layout="unified" width={480} height={440}>
           <WindowContent isAlone>
-            <Session columns={58} rows={23} testID={`one-${appearance}`} />
+            <Session columns={56} rows={21} testID={`one-${appearance}`} />
           </WindowContent>
         </WindowFrame>
         <WindowFrame title="Split" layout="unified" width={640} height={440}>
           <SplitView
             panes={[
-              { id: "first", label: "First", minWidth: 160, content: <Session columns={38} rows={23} testID={`first-${appearance}`} /> },
-              { id: "second", label: "Second", width: 308, minWidth: 160, content: <Session columns={38} rows={23} testID={`second-${appearance}`} /> },
+              { id: "first", label: "First", minWidth: 160, content: <Session columns={36} rows={21} testID={`first-${appearance}`} /> },
+              { id: "second", label: "Second", width: 308, minWidth: 160, content: <Session columns={36} rows={21} testID={`second-${appearance}`} /> },
             ]}
             onResize={() => {}}
             onCollapsedChange={() => {}}
