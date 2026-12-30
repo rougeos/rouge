@@ -5,10 +5,11 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T23:46Z
+updated: 2026-12-30T00:54Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T2423
+priority: high
 ---
 
 ## Goal
@@ -125,3 +126,10 @@ Lean: 1
 - 2026-12-29T23:00Z The voice's thread is read by the coordinator; two points go back to the agent. Then both outside harnesses read it once more, and it joins the 77th.
 - 2026-12-29T23:40Z Goes into the 78th build: the 77th is closed, and the third outside reading of the voice is under way.
 - 2026-12-29T23:46Z Third outside reading: both are back and agree. A sentence of an older order cannot leave, and the unsafe code is sound. Eight small points are taken, on limits, on the end of a connection and on three weak tests; the rest is judged and left. No fourth reading. For the 78th.
+- 2026-12-30T00:29Z The eight points of the third reading are read by the coordinator at d274bd2d90, and right. It joins the 78th when its runs on both processors are green.
+- 2026-12-30T00:29Z Voice thread, the coordinator's points and the outside readings' taken points done on kit/t2603-speaks (d274bd2d90).
+  - No text leaves as a connection is dropped or for an older order; the socket unit is ordered once a sentence; nothing is ordered on the installer's stick and each new connection there has five seconds; a text without an answer is cancelled first; an answer to a request that has not left ends the connection.
+  - The new checks were each seen red with the fault put in. Hosted checks of that head on both processors: running.
+- 2026-12-30T00:44Z Voice: kit/t2603-speaks at d274bd2d90 is green on both processors (hosted: unit tests, clippy both ways, 28 compositor steps, plain check). Ready for the coordinator's reading of the last diff.
+- 2026-12-30T00:45Z Joined into kit/joint-78. One check counted the typed letters as the last key was sent, and saw 11 of 12 on a busy machine; it waits for the last one now. The password sent was right each time.
+- 2026-12-30T00:54Z priority: high

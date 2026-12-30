@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T23:32Z
+updated: 2026-12-30T00:52Z
 parent: T2530
 ---
 
@@ -40,3 +40,5 @@ The base's half asks the desktop over the lock's connection, version 2, as the q
 - 2026-12-29T23:28Z Third round: a fresh review of the second round gave another list. One outside harness declined to read this time, and is not pressed; the other still reads. The repairs are begun; it joins the 77th only with them.
 - 2026-12-29T23:29Z Agreed with the base: the optional app_name is the catalogue's name, filled by them later together with the word for the catalogue; until then each app is drawn as one whose name is only its own word. Their time limit for an administrator's question starts anew after an app's answer, so nothing has to change there.
 - 2026-12-29T23:32Z It goes into the 78th build, so that it holds nothing else up.
+- 2026-12-30T00:13Z Third round: repairs written and built on arm64; new checks for them in it_is_you, word_list, lockScreen and the question part are being run. TypeScript unit tests, tsc and component structure pass on the Mac. Nothing pushed yet.
+- 2026-12-30T00:52Z Third round pushed (b157076ab1): the question beside an app, and the name it shows, with their checks. arm64 locally: the question step 80 pass, word list 30, the question part 20. Running now: desktop checks on both processors, hosted jobs gh-52649554872 and gh-52649564616.

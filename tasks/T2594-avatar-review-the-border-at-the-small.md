@@ -5,10 +5,11 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T11:31Z
+updated: 2026-12-30T00:54Z
 waiting: the owner
 parent: T497
 preview: canvas kit/t2594-avatar-border: The border, today and three ways
+priority: high
 ---
 
 ## Goal
@@ -46,3 +47,4 @@ Owner, 2026-12-29, in T497
   - No kept Mac module matches today's main, so the first Open Preview would compile. My pictures used an older module.
 - 2026-12-29T11:31Z The coordinator looked at the pictures, in light and dark and enlarged at the three screen scales. At 56 points A is the same as today at 100% and 150%; C is the only one that shows at all three without a hard line. The choice is the owner's.
 - 2026-12-29T11:31Z assigned: kit-coordinator
+- 2026-12-30T00:54Z priority: high

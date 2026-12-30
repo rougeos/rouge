@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-29
-updated: 2026-12-29T23:24Z
-blocked: Waiting for OS to confirm image 29 on the test PC. Check the first permission question, changing its answer in Settings, reopening the app and updating it. The password prompt remains separate in T2530.
+updated: 2026-12-30T00:36Z
+blocked: Waiting for OS to confirm image 29 or 30 on the test PC. Check the first permission question, change its answer in Settings, reopen the app and update it. T2530 covers the password prompt.
 parent: T2530
 ---
 
@@ -65,3 +65,5 @@ Use the current Settings layout while T372 is in review. Kit supplies the permis
   - The installed Settings trial can proceed independently. Verify that changing the permission preserves the choice across launch and update. A saved yes does not establish anyone’s identity.
 - 2026-12-29T18:30Z blocked: Waiting for image 28 on the test PC to check the first-launch permission, changing it in Settings, reopening and updating the app. T2530 tracks the separate password prompt.
 - 2026-12-29T23:24Z blocked: Waiting for OS to confirm image 29 on the test PC. Check the first permission question, changing its answer in Settings, reopening the app and updating it. The password prompt remains separate in T2530.
+- 2026-12-30T00:36Z OS confirmed that image 29 or 30 can be used on the test PC. Compared the complete Settings source at both pinned revisions. They match. The delayed arm64 build is independent of this hardware check.
+- 2026-12-30T00:36Z blocked: Waiting for OS to confirm image 29 or 30 on the test PC. Check the first permission question, change its answer in Settings, reopen the app and update it. T2530 covers the password prompt.
