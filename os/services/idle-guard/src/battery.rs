@@ -39,6 +39,8 @@ pub struct Charge {
     pub minutes: Option<u64>,
     /// A charger is online and the battery drains all the same.
     pub charger: bool,
+    /// A battery says Discharging: without that, none is empty.
+    pub drains: bool,
 }
 
 impl Charge {
@@ -52,8 +54,9 @@ impl Charge {
 /// goes, and its percent.
 struct Cell {
     percent: f64,
-    /// Says Discharging, and by how much.
-    drains: bool,
+    /// Says Discharging; and at a rate that is not 0.
+    discharging: bool,
+    draws: bool,
     energy: Option<(f64, f64, Option<f64>)>,
     charge: Option<(f64, f64, Option<f64>)>,
 }
@@ -75,9 +78,9 @@ fn cell(dir: &Path) -> Option<Cell> {
     // The higher of the two: a battery that lies low must not turn off a
     // computer that has charge.
     let percent = said.into_iter().chain(counted).reduce(f64::max)?;
-    let drains = text(dir, "status") == "Discharging"
-        && ["power_now", "current_now"].iter().any(|f| number(dir, f).is_some_and(|r| r != 0.0));
-    Some(Cell { percent, drains, energy, charge })
+    let discharging = text(dir, "status") == "Discharging";
+    let draws = discharging && ["power_now", "current_now"].iter().any(|f| number(dir, f).is_some_and(|r| r != 0.0));
+    Some(Cell { percent, discharging, draws, energy, charge })
 }
 
 fn text(dir: &Path, file: &str) -> String {
@@ -89,7 +92,9 @@ fn batteries(supplies: &Path) -> Option<Vec<std::path::PathBuf>> {
     let mut all = Vec::new();
     for entry in fs::read_dir(supplies).ok()? {
         let dir = entry.ok()?.path();
-        if text(&dir, "scope") != "Device" && text(&dir, "type") == "Battery" && text(&dir, "present") != "0" {
+        // One that does not say what it is: nothing is known.
+        let kind = fs::read_to_string(dir.join("type")).ok()?;
+        if text(&dir, "scope") != "Device" && kind.trim() == "Battery" && text(&dir, "present") != "0" {
             all.push(dir);
         }
     }
@@ -114,7 +119,7 @@ pub fn charge(supplies: &Path, charger: bool) -> Option<Charge> {
         }
         cells.push(cell(&dir)?);
     }
-    if cells.is_empty() || charger && !cells.iter().any(|c| c.drains) {
+    if cells.is_empty() || charger && !cells.iter().any(|c| c.draws) {
         return None;
     }
     // Weighted by what each holds, where all say it in one unit.
@@ -127,12 +132,36 @@ pub fn charge(supplies: &Path, charger: bool) -> Option<Charge> {
         percent += c.percent * f;
         full += f;
         rate += r.unwrap_or(0.0);
-        unknown |= c.drains && r.is_none();
+        unknown |= c.discharging && r.is_none();
     }
     // What is over OFF, at this drain.
     let left = (percent - OFF * full).max(0.0) / 100.0;
     let minutes = (!unknown && rate > 0.0).then(|| (left / rate * 60.0).round() as u64);
-    Some(Charge { percent: percent / full, minutes, charger })
+    Some(Charge { percent: percent / full, minutes, charger, drains: cells.iter().any(|c| c.discharging) })
+}
+
+/// Whether what was read still says to turn off at `at`: asked at the last
+/// moment before it is done.
+pub fn still_empty(charge: Option<Charge>, at: f64) -> bool {
+    charge.is_some_and(|c| c.drains && c.percent <= at)
+}
+
+#[derive(Debug, PartialEq, Clone, Copy)]
+pub enum Clock {
+    /// Set for this charge.
+    Set(f64),
+    Keep,
+    Stop,
+}
+
+/// The alarm stands wherever there is a charge to judge, and stays where the
+/// battery cannot be read just now; it goes when plugged in or with no battery.
+pub fn clock(on_battery: Option<bool>, charge: Option<Charge>) -> Clock {
+    match charge {
+        Some(c) => Clock::Set(c.percent),
+        None if on_battery == Some(false) => Clock::Stop,
+        None => Clock::Keep,
+    }
 }
 
 /// Seconds from now until the clock wakes a sleeping computer: half the time
@@ -159,19 +188,20 @@ struct Woke {
     closed: bool,
 }
 
-#[derive(Debug, PartialEq, Eq, Clone, Copy)]
+#[derive(Debug, PartialEq, Clone, Copy)]
 pub enum Step {
     /// Look again in so many microseconds, at the latest.
     Stay(u64),
     Sleep,
-    PowerOff,
+    /// And the percent at which it was judged empty.
+    PowerOff(f64),
 }
 
 #[derive(Debug)]
 pub struct Rule {
     pub drain: f64,
-    /// Since when, and whether with a charger.
-    empty_since: Option<(u64, bool)>,
+    /// Since when, whether with a charger, and whether with nobody there.
+    empty_since: Option<(u64, bool, bool)>,
     woke: Option<Woke>,
     /// The percent at which `low` turned true.
     low_at: Option<f64>,
@@ -184,7 +214,13 @@ impl Default for Rule {
 }
 
 impl Rule {
-    pub fn woke(&mut self, now: u64, ours: bool, closed: bool) {
+    /// A wake. `slept` is the percent and the boot clock as the sleep began,
+    /// `percent` and `boot` now; each None with a charger or no reading.
+    pub fn woke(&mut self, now: u64, ours: bool, closed: bool, slept: Option<(f64, u64)>, percent: Option<f64>, boot: u64) {
+        if let Some(((before, from), after)) = slept.zip(percent) {
+            self.drain = drain(before, after, boot.saturating_sub(from) / 1_000_000).unwrap_or(self.drain);
+        }
+        self.empty_since = None;
         self.woke = Some(Woke { at: now, ours, closed });
     }
 
@@ -205,48 +241,75 @@ impl Rule {
         self.low_at = None;
     }
 
-    /// Plugged in, no battery, or one that cannot be read.
+    /// Plugged in or without a battery.
     pub fn forget(&mut self) {
         self.empty_since = None;
         self.woke = None;
     }
 
-    /// `closed`: the lid. `idle`: the desktop says nobody is there, which it
-    /// also says at a wake by hand until something is touched, so it counts
-    /// only at a wake by our own alarm.
-    pub fn step(&mut self, charge: Charge, now: u64, closed: bool, idle: bool) -> Step {
+    /// A battery that cannot be read just now. The moment to try again where a
+    /// wake is still to be judged.
+    pub fn unread(&mut self) -> Option<u64> {
+        self.empty_since = None;
+        self.woke.map(|_| SETTLE)
+    }
+
+    /// A sleep begins. What an earlier one showed of the drain holds only where
+    /// this one is that one going on (asleep again after our alarm).
+    pub fn new_sleep(&mut self, again: bool) {
+        if !again {
+            self.drain = FIRST_DRAIN;
+        }
+    }
+
+    /// Whether a wake is still to be judged.
+    pub fn after_wake(&self) -> bool {
+        self.woke.is_some()
+    }
+
+    /// `seen`, read after a wake: whether the lid is closed, and whether a
+    /// graphical session says that something was touched. None where it could
+    /// not be read.
+    pub fn step(&mut self, charge: Charge, now: u64, seen: Option<(bool, bool)>) -> Step {
         // A charger ends what a wake began.
         if charge.charger {
             self.woke = None;
         }
-        let mut opened = false;
-        if let Some(woke) = &mut self.woke {
-            opened = woke.closed && !closed;
-            woke.closed |= closed;
+        // Somebody seen once, by a touch or by opening the lid, ends it.
+        if let (Some(woke), Some((closed, touched))) = (&mut self.woke, seen) {
+            if touched || woke.closed && !closed {
+                self.woke = None;
+            } else {
+                woke.closed |= closed;
+            }
         }
-        let nobody = !opened && (closed || idle && self.woke.is_some_and(|w| w.ours));
-        let dark = self.woke.is_some() && nobody;
-        if charge.percent <= if dark { ASLEEP_OFF } else { OFF } {
-            // A charger that came or went starts the reading again.
+        // Nobody: untouched since our own alarm, or since a wake with the lid closed.
+        let dark = self.woke.zip(seen).is_some_and(|(w, (closed, _))| closed || w.ours);
+        let at = if dark { ASLEEP_OFF } else { OFF };
+        if charge.drains && charge.percent <= at {
+            // A charger that came or went, or somebody, starts the reading again.
             let since = match self.empty_since {
-                Some((since, charger)) if charger == charge.charger => since,
+                Some((since, charger, was)) if charger == charge.charger && was == dark => since,
                 _ => now,
             };
-            self.empty_since = Some((since, charge.charger));
+            self.empty_since = Some((since, charge.charger, dark));
             let confirm = if charge.charger { CONFIRM_CHARGER } else { CONFIRM };
             return match now.saturating_sub(since) {
-                t if t >= confirm => Step::PowerOff,
+                t if t >= confirm => Step::PowerOff(at),
                 t => Step::Stay(confirm - t),
             };
         }
         self.empty_since = None;
         if let Some(woke) = self.woke {
+            if seen.is_none() {
+                return Step::Stay(SETTLE);
+            }
             let t = now.saturating_sub(woke.at);
             if t < SETTLE {
                 return Step::Stay(SETTLE - t);
             }
             // Said until the sleep begins, or somebody is there.
-            if woke.ours && nobody {
+            if woke.ours && dark {
                 return Step::Sleep;
             }
             self.woke = None;

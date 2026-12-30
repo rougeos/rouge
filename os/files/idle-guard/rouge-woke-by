@@ -34,7 +34,8 @@ after)
     number "$d/slept-at" || exit 0
     from=$v
     number /proc/uptime || exit 0
-    [ "$due" -gt "$from" ] && [ "$v" -ge $((due - 5)) ] || exit 0
+    # From a second before the alarm to half a minute after it.
+    [ "$due" -gt "$from" ] && [ "$v" -ge $((due - 1)) ] && [ "$v" -le $((due + 30)) ] || exit 0
     umask 022
     echo '{"woke_by":"clock"}' >"$file.new" && mv -f "$file.new" "$file"
     ;;

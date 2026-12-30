@@ -15,6 +15,8 @@ pub struct Session {
     pub kind: String,
     pub state: String,
     pub remote: bool,
+    /// Its own IdleHint.
+    pub idle: bool,
 }
 
 /// The classes that are nobody: a person's service manager, a cron job.
@@ -29,10 +31,28 @@ const SOMEBODY: [&str; 5] = ["user", "user-early", "user-early-light", "user-lig
 pub fn somebody_else(sessions: &[Session]) -> bool {
     sessions.iter().any(|s| {
         let known = SOMEBODY.contains(&s.class.as_str()) && ["online", "active"].contains(&s.state.as_str());
-        let graphical = ["wayland", "x11", "mir"].contains(&s.kind.as_str());
+        let graphical = GRAPHICAL.contains(&s.kind.as_str());
         !(s.state == "closing" || NOBODY.contains(&s.class.as_str())) && (!known || s.remote || !graphical)
     })
 }
+
+/// Something was touched at a graphical session: its own word, which an
+/// inhibitor of idle does not change.
+pub fn touched(sessions: &[Session]) -> bool {
+    sessions.iter().any(|s| !s.idle && s.state != "closing" && SOMEBODY.contains(&s.class.as_str()) && GRAPHICAL.contains(&s.kind.as_str()))
+}
+
+/// Whether the system's own (root's) full block on `what` is in logind's list
+/// of inhibitors, and whose.
+pub fn system_holds<'a>(held: &'a [Inhibitor], what: &str) -> Option<&'a str> {
+    held.iter().find(|(w, _, _, mode, uid, _)| holds(w, what) && mode == "block" && *uid == 0).map(|i| i.1.as_str())
+}
+
+/// What, who, why, mode, user, process.
+pub type Inhibitor = (String, String, String, String, u32, u32);
+
+/// The session types that have a desktop.
+const GRAPHICAL: [&str; 3] = ["wayland", "x11", "mir"];
 
 /// Unless somebody has a graphical session and nobody has another kind, the
 /// computer stays awake.

@@ -2,7 +2,7 @@
 use super::*;
 
 fn session(class: &str, kind: &str, state: &str, remote: bool) -> Session {
-    Session { class: class.into(), kind: kind.into(), state: state.into(), remote }
+    Session { class: class.into(), kind: kind.into(), state: state.into(), remote, idle: true }
 }
 
 fn graphical() -> Session {
@@ -98,6 +98,22 @@ fn the_times() {
         let (times, fault) = Times::read(&d.0, &image);
         assert!(times == NEVER && fault.is_some(), "{bad:?} is never");
     }
+}
+
+#[test]
+fn who_touched_and_what_holds() {
+    let mut s = graphical();
+    assert!(!touched(&[s]));
+    s = graphical();
+    s.idle = false;
+    assert!(touched(&[s]));
+    let mut tty = session("user", "tty", "active", false);
+    tty.idle = false;
+    assert!(!touched(&[tty]), "not graphical");
+    let line = |what: &str, who: &str, mode: &str, uid| (what.into(), who.into(), String::new(), mode.into(), uid, 1);
+    let held: Vec<Inhibitor> = vec![line("sleep", "app", "block", 1000), line("sleep", "weak", "block-weak", 0), line("shutdown", "flash", "block", 0)];
+    assert_eq!(system_holds(&held, "sleep"), None, "a person's, and a weak one");
+    assert_eq!(system_holds(&held, "shutdown"), Some("flash"));
 }
 
 #[test]

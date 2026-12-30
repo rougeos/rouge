@@ -67,6 +67,8 @@ const SUPPLIES: &str = "/sys/class/power_supply";
 
 /// Signals are gathered for this long from the first: a sign-in is several.
 const GATHER: Duration = Duration::from_millis(250);
+/// What logind does not answer in this time, as a sleep begins, is left.
+const BEFORE_SLEEP: Duration = Duration::from_secs(1);
 /// How long an ordered sleep may take to begin.
 const BEGINS: Duration = Duration::from_secs(60);
 
@@ -116,7 +118,7 @@ async fn sessions(bus: &Connection) -> Result<Vec<Session>> {
     let mut sessions = Vec::new();
     for (.., path) in listed {
         let mut all = Properties::of(bus, path.as_str(), SESSION).await?;
-        sessions.push(Session { class: all.take("Class")?, kind: all.take("Type")?, state: all.take("State")?, remote: all.take("Remote")? });
+        sessions.push(Session { class: all.take("Class")?, kind: all.take("Type")?, state: all.take("State")?, remote: all.take("Remote")?, idle: all.take("IdleHint")? });
     }
     Ok(sessions)
 }
@@ -209,12 +211,17 @@ impl Alarm {
 struct Battery {
     rule: battery::Rule,
     alarm: Alarm,
-    /// The charge and the boot clock at the last look, and as the sleep under
-    /// way began. Not read at the word of the sleep: it may be heard late.
-    last: Option<(f64, u64)>,
+    /// The charge and the boot clock as the sleep under way began.
     before: Option<(f64, u64)>,
-    /// The lid as the sleep under way began.
-    closed: Option<bool>,
+    /// The lid then.
+    closed: bool,
+    /// logind's delay of a sleep, held while awake: the lid is read and the
+    /// alarm set before the computer goes down.
+    delay: Option<zbus::zvariant::OwnedFd>,
+    /// The word of a sleep has come and is not acted on yet.
+    begins: bool,
+    /// The sleep under way, or ordered, is ours after our own alarm.
+    again: bool,
     /// Said once that a system's inhibitor is waited for.
     waits: bool,
 }
@@ -254,6 +261,23 @@ struct Guard {
 }
 
 impl Guard {
+    /// What the batteries say now, and the alarm set by it.
+    fn read_battery(&mut self) -> (Option<bool>, Option<battery::Charge>) {
+        let supplies = Path::new(SUPPLIES);
+        // What cannot be read is nothing to go by.
+        let on_battery = rule::on_battery(supplies).ok();
+        let charge = on_battery.and_then(|b| battery::charge(supplies, !b));
+        match battery::clock(on_battery, charge) {
+            battery::Clock::Set(percent) => {
+                let after = battery::alarm_after(percent, self.battery.rule.drain);
+                self.battery.alarm.set(boottime() + after * 1_000_000);
+            }
+            battery::Clock::Keep => {}
+            battery::Clock::Stop => self.battery.alarm.stop(),
+        }
+        (on_battery, charge)
+    }
+
     /// The empty battery (battery.rs): tells the watchers, sets the clock's
     /// alarm, and turns off or sleeps again where that is due. The moment to
     /// look again. On its own: nothing that cannot be read elsewhere stops it.
@@ -261,62 +285,52 @@ impl Guard {
         // From the word that it goes to sleep to the wake, nothing: the alarm
         // that was set is the one the wake is held against.
         if self.preparing.is_some() {
-            if self.battery.closed.is_none() {
-                self.battery.closed = manager(&self.bus, "LidClosed").await.ok();
-            }
             return None;
         }
-        let supplies = Path::new(SUPPLIES);
-        // What cannot be read is nothing to go by.
-        let on_battery = rule::on_battery(supplies).ok();
-        let charge = on_battery.and_then(|b| battery::charge(supplies, !b));
+        let (on_battery, charge) = self.read_battery();
         let low = charge.is_some_and(|c| self.battery.rule.low(c));
         if charge.is_none() && on_battery == Some(false) {
             self.battery.rule.charging();
         }
-        let on_battery = on_battery == Some(true);
-        self.shared.charged(on_battery, charge, low);
-        self.battery.last = charge.filter(|c| !c.charger).map(|c| (c.percent, boottime()));
-        match charge {
-            Some(c) if !c.charger => {
-                let after = battery::alarm_after(c.percent, self.battery.rule.drain);
-                self.battery.alarm.set(boottime() + after * 1_000_000);
-            }
-            _ => self.battery.alarm.stop(),
-        }
+        self.shared.charged(on_battery == Some(true), charge, low);
         let Some(charge) = charge else {
-            self.battery.rule.forget();
             self.battery.waits = false;
+            let present = battery::present(Path::new(SUPPLIES));
+            let again = if on_battery == Some(false) {
+                self.battery.rule.forget();
+                None
+            } else {
+                self.battery.rule.unread()
+            };
             // A battery may start to drain, or be read again, with no word of
             // it. A computer without one is not looked at again.
-            return battery::present(supplies).then(|| monotonic() + 300_000_000);
+            return again.map(|w| monotonic() + w).or_else(|| present.then(|| monotonic() + 300_000_000));
         };
-        // What cannot be asked is somebody there.
-        let closed: bool = manager(&self.bus, "LidClosed").await.unwrap_or(false);
-        let idle: bool = manager(&self.bus, "IdleHint").await.unwrap_or(false);
-        match self.battery.rule.step(charge, monotonic(), closed, idle) {
+        let seen = if self.battery.rule.after_wake() { self.seen().await.ok() } else { None };
+        match self.battery.rule.step(charge, monotonic(), seen) {
             battery::Step::Stay(wait) => {
                 // The next wait for a system's inhibitor is said again.
                 self.battery.waits = false;
                 Some(monotonic() + wait)
             }
             battery::Step::Sleep => {
-                self.battery.waits = false;
                 // Asked again until a sleep begins: an order under way, or one
                 // that came to nothing, waits its turn.
                 if monotonic() < self.held_until {
                     return Some(self.held_until);
                 }
-                rouge_peer::log!("rouge-idle-guard: battery at {:.0} %: asleep again", charge.percent);
-                let _ = publish(Path::new(WHY), "nobody");
-                match call(&self.bus, PATH, MANAGER, "SuspendWithFlags", &CHECK_INHIBITORS).await {
-                    Ok(_) => (self.ours, self.ordered, self.held_until) = (true, true, monotonic() + BEGINS.as_micros() as u64),
-                    Err(e) => self.came_to_nothing(&e.to_string()),
+                match self.sleep_again(charge).await {
+                    Ok(true) => Some(self.held_until),
+                    Ok(false) => Some(monotonic() + 10_000_000),
+                    Err(e) => {
+                        self.battery.again = false;
+                        self.came_to_nothing(&e.to_string());
+                        Some(self.held_until)
+                    }
                 }
-                Some(self.held_until)
             }
-            battery::Step::PowerOff => {
-                if let Err(e) = self.power_off(charge).await {
+            battery::Step::PowerOff(at) => {
+                if let Err(e) = self.power_off(at).await {
                     rouge_peer::log!("rouge-idle-guard: not turned off: {e}");
                 }
                 Some(monotonic() + 10_000_000)
@@ -324,20 +338,79 @@ impl Guard {
         }
     }
 
+    /// Whether the lid is closed, and whether something was touched.
+    async fn seen(&self) -> Result<(bool, bool)> {
+        Ok((manager(&self.bus, "LidClosed").await?, rule::touched(&sessions(&self.bus).await?)))
+    }
+
+    /// False, and said once, where the system's own block on `what` holds.
+    async fn system_allows(&mut self, what: &str) -> Result<bool> {
+        let held: Vec<rule::Inhibitor> = call(&self.bus, PATH, MANAGER, "ListInhibitors", &()).await?.body().deserialize()?;
+        let Some(who) = rule::system_holds(&held, what) else {
+            return Ok(true);
+        };
+        if !std::mem::replace(&mut self.battery.waits, true) {
+            rouge_peer::log!("rouge-idle-guard: the battery is low; no {what} while {who} holds it");
+        }
+        Ok(false)
+    }
+
+    /// Back to the sleep that our alarm ended. The person had put the computer
+    /// to sleep over whatever holds it now, but for the system's own.
+    async fn sleep_again(&mut self, charge: battery::Charge) -> Result<bool> {
+        if !self.system_allows("sleep").await? {
+            return Ok(false);
+        }
+        self.battery.waits = false;
+        rouge_peer::log!("rouge-idle-guard: battery at {:.0} %: asleep again", charge.percent);
+        let _ = publish(Path::new(WHY), "nobody");
+        self.battery.again = true;
+        call(&self.bus, PATH, MANAGER, "SuspendWithFlags", &SKIP_INHIBITORS).await?;
+        (self.ours, self.ordered, self.held_until) = (true, true, monotonic() + BEGINS.as_micros() as u64);
+        Ok(true)
+    }
+
     /// As if the person had asked, but no program's line holds it: only a
     /// full block of the system's own on shutdown (firmware being written).
-    async fn power_off(&mut self, charge: battery::Charge) -> Result<()> {
-        type Listed = (String, String, String, String, u32, u32);
-        let held: Vec<Listed> = call(&self.bus, PATH, MANAGER, "ListInhibitors", &()).await?.body().deserialize()?;
-        if let Some((_, who, ..)) = held.iter().find(|(what, _, _, mode, uid, _)| rule::holds(what, "shutdown") && mode == "block" && *uid == 0) {
-            if !std::mem::replace(&mut self.battery.waits, true) {
-                rouge_peer::log!("rouge-idle-guard: the battery is empty; not turned off while {who} holds it");
-            }
+    async fn power_off(&mut self, at: f64) -> Result<()> {
+        if !self.system_allows("shutdown").await? {
             return Ok(());
         }
-        rouge_peer::log!("rouge-idle-guard: battery at {:.0} %: turning off", charge.percent);
+        // Read once more: a charger may have come.
+        let supplies = Path::new(SUPPLIES);
+        let charge = rule::on_battery(supplies).ok().and_then(|b| battery::charge(supplies, !b));
+        if !battery::still_empty(charge, at) {
+            return Ok(());
+        }
+        rouge_peer::log!("rouge-idle-guard: battery at {:.0} %: turning off", charge.map_or(0.0, |c| c.percent));
         call(&self.bus, PATH, MANAGER, "PowerOffWithFlags", &SKIP_INHIBITORS).await?;
         Ok(())
+    }
+
+    /// Asks logind to wait for us before a sleep, where it does not yet.
+    async fn delay_sleeps(&mut self) {
+        if self.battery.delay.is_some() || self.preparing.is_some() || !battery::present(Path::new(SUPPLIES)) {
+            return;
+        }
+        let args = ("sleep", "rouge-idle-guard", "The battery's alarm is set", "delay");
+        let reply = call(&self.bus, PATH, MANAGER, "Inhibit", &args).await;
+        self.battery.delay = reply.and_then(|r| Ok(r.body().deserialize()?)).ok();
+    }
+
+    /// A sleep begins: the lid and the charge as they are now, the alarm by
+    /// them, and logind is let go on.
+    async fn before_sleep(&mut self) {
+        if !std::mem::take(&mut self.battery.begins) {
+            return;
+        }
+        let delayed = self.battery.delay.take();
+        let lid = tokio::time::timeout(BEFORE_SLEEP, manager::<bool>(&self.bus, "LidClosed")).await;
+        self.battery.closed = matches!(lid, Ok(Ok(true)));
+        self.battery.rule.new_sleep(self.battery.again);
+        let (_, charge) = self.read_battery();
+        // Heard with nothing to delay it, the word may be an old one.
+        self.battery.before = delayed.as_ref().and(charge).filter(|c| !c.charger).map(|c| (c.percent, boottime()));
+        drop(delayed);
     }
 
     /// Reads everything and writes the desktop's file. The moment a sleep is
@@ -412,9 +485,12 @@ impl Guard {
     async fn order(&mut self, why: &str, signals: &mut Signals) -> Result<()> {
         let end = Instant::now() + GATHER;
         let mut again = false;
-        while let Ok(Some(signal)) = tokio::time::timeout_at(end.min(Instant::now() + Duration::from_millis(20)), signals.next()).await {
+        while !self.battery.begins
+            && let Some(signal) = gather(signals, end.min(Instant::now() + Duration::from_millis(20)), end).await
+        {
             again |= self.hear(&signal?);
         }
+        self.before_sleep().await;
         if again {
             return Ok(());
         }
@@ -441,6 +517,7 @@ impl Guard {
         if self.ordered && monotonic() >= self.held_until {
             self.ordered = false;
             self.ours = false;
+            self.battery.again = false;
             let _ = std::fs::remove_file(WHY);
             self.came_to_nothing("the sleep did not begin");
         }
@@ -482,7 +559,7 @@ impl Guard {
                 match signal.body().deserialize::<bool>() {
                     Ok(true) => {
                         self.preparing = Some(monotonic());
-                        self.battery.before = self.battery.last;
+                        self.battery.begins = true;
                         if !std::mem::take(&mut self.ordered) {
                             // Somebody else's sleep: no word of ours in it.
                             self.ours = false;
@@ -499,6 +576,7 @@ impl Guard {
                 if signal.body().deserialize::<(String, String, String)>().is_ok_and(|(.., new)| !new.is_empty()) {
                     self.quiet = None;
                     self.preparing = None;
+                    self.battery.delay = None;
                 }
                 true
             }
@@ -528,15 +606,16 @@ impl Guard {
         let count = successes();
         // As the record tells it: the count of sleeps that succeeded stands.
         let failed = count.is_some() && count == self.successes;
-        let closed = self.battery.closed.take().unwrap_or(false);
+        let before = self.battery.before.take();
+        self.battery.again = false;
         // A sleep that failed is no wake: what an earlier one began goes on.
-        if let Some((percent, slept)) = self.battery.before.take().filter(|_| !failed) {
-            if let Some(after) = battery::charge(Path::new(SUPPLIES), false) {
-                let seconds = boottime().saturating_sub(slept) / 1_000_000;
-                self.battery.rule.drain = battery::drain(percent, after.percent, seconds).unwrap_or(self.battery.rule.drain);
-            }
-            // Written before logind said that the computer is awake.
-            self.battery.rule.woke(now, Path::new(WOKE_BY).exists(), closed);
+        if !failed {
+            let supplies = Path::new(SUPPLIES);
+            // With a charger, now or then, no drain is learned.
+            let after = rule::on_battery(supplies).ok().filter(|b| *b).and_then(|_| battery::charge(supplies, false));
+            // The word is written before logind says that the computer is awake.
+            let ours = Path::new(WOKE_BY).exists();
+            self.battery.rule.woke(now, ours, self.battery.closed, before, after.map(|c| c.percent), boottime());
         }
         self.successes = count;
         self.quiet = None;
@@ -555,6 +634,15 @@ impl Guard {
 }
 
 type Signals = std::pin::Pin<Box<dyn Stream<Item = zbus::Result<Message>> + Send>>;
+
+/// The next signal that comes by `wait`, and none from `end` on, also where
+/// they never stop.
+async fn gather<S: Stream + Unpin>(signals: &mut S, wait: Instant, end: Instant) -> Option<S::Item> {
+    if Instant::now() >= end {
+        return None;
+    }
+    tokio::time::timeout_at(wait, signals.next()).await.ok().flatten()
+}
 
 /// What is heard, on a connection of its own that is only listened on.
 async fn listen(bus: &Connection) -> Result<Signals> {
@@ -626,10 +714,11 @@ async fn run(listeners: Vec<UnixListener>) -> Result<()> {
         tries: 0,
         retry_at: 0,
         misreads: 0,
-        battery: Battery { rule: battery::Rule::default(), alarm: Alarm::default(), last: None, before: None, closed: None, waits: false },
+        battery: Battery { rule: battery::Rule::default(), alarm: Alarm::default(), before: None, closed: false, delay: None, begins: false, again: false, waits: false },
     };
     let mut told = false;
     loop {
+        guard.delay_sleeps().await;
         // The battery first: a wake's alarm is judged before another is set.
         let empty = guard.battery().await;
         let next = guard.turn(&mut signals).await?;
@@ -650,9 +739,12 @@ async fn run(listeners: Vec<UnixListener>) -> Result<()> {
             first = signals.next() => {
                 guard.hear(&first.ok_or("the bus says nothing more")??);
                 let end = Instant::now() + GATHER;
-                while let Ok(Some(more)) = tokio::time::timeout_at(end, signals.next()).await {
+                while !guard.battery.begins
+                    && let Some(more) = gather(&mut signals, end, end).await
+                {
                     guard.hear(&more?);
                 }
+                guard.before_sleep().await;
             }
         }
     }
@@ -679,6 +771,20 @@ fn main() -> ExitCode {
         Err(e) => {
             rouge_peer::log!("rouge-idle-guard: {e}");
             ExitCode::FAILURE
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn gathering_ends_by_the_clock() {
+        let mut never_stops = futures_lite::stream::repeat(());
+        let end = Instant::now() + Duration::from_millis(20);
+        while gather(&mut never_stops, end, end).await.is_some() {
+            assert!(Instant::now() < end + Duration::from_secs(1), "it does not end");
         }
     }
 }

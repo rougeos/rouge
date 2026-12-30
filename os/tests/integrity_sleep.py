@@ -716,7 +716,9 @@ def t_empty_battery():
     checks = ["charge_said", "alarm_set", "low_said", "system_line_holds", "two_batteries",
               "two_batteries_both_low", "weak_charger_seen",
               "charger_stops", "lid", "clock_slept",
-              "woke_by_said", "woke_by_before_signal", "sleeps_again", "by_hand_no_word", "sleeps_once", "slept",
+              "woke_by_said", "woke_by_before_signal", "sleeps_again", "by_hand_no_word", "sleeps_once",
+              "clock_slept_again", "opened_stays_awake", "early_slept", "early_wake_is_no_clock", "no_alarm_at_a_charger",
+              "slept_unplugged", "alarm_set_before_sleep", "slept",
               "charger_in_sleep_stops", "slept_again", "too_low_to_sleep", "lid_open", "awake_at_4_stays",
               "persons_line_held"]
     crit = ("With a made-up battery in the kernel's shape: the guard says the charge, holds an alarm that would wake a "

@@ -73,9 +73,13 @@ def asleep():
         f.write("woke-by\n" if os.path.exists(WOKE_BY) else "none\n")
     with open(f"{DIR}/during") as f:
         during = json.load(f)
-    # The clock ends this sleep: the alarm's time, as the guard says it, is now.
-    if during.pop("clock", False):
-        write("/run/rouge/sleep/alarm", f"{int(uptime()) + 2}\n")
+    with open(f"{DIR}/alarms", "a") as f:
+        f.write(f"{len(alarms())}\n")
+    # The clock ends this sleep: the alarm's time, as the guard says it, is
+    # now; or some seconds off, and the wake is somebody's.
+    early = during.pop("early", False)
+    if during.pop("clock", False) or early:
+        write("/run/rouge/sleep/alarm", f"{int(uptime()) + (10 if early else 2)}\n")
         write(f"{DIR}/during", json.dumps(during))
     time.sleep(3)
     with open(SUCCESS) as f:
@@ -175,6 +179,7 @@ def steps():
     # The kernel's count of sleeps that succeeded, for the stand-in to raise.
     write(f"{DIR}/success", "0\n")
     write(f"{DIR}/seen", "")
+    write(f"{DIR}/alarms", "")
     must("mount", "--bind", f"{DIR}/success", SUCCESS)
     supply("AC", type="Mains", online=0)
     battery(50)
@@ -229,7 +234,7 @@ def steps():
     supply("AC", online=1)
     look()
     got = charge()
-    check("weak_charger_seen", got.get("on_battery") is False and got.get("percent") == 2 and alarms() == [], got)
+    check("weak_charger_seen", got.get("on_battery") is False and got.get("percent") == 2 and len(alarms()) == 1, (got, alarms()))
     supply("BAT0", status="Charging")
     look()
     got = charge()
@@ -257,6 +262,30 @@ def steps():
           open(f"{DIR}/seen").read())
     time.sleep(12)
     check("sleeps_once", os.path.getsize(f"{DIR}/slept") == n + 2)
+    # The clock again, and the lid opened before the 10 s are over: it stays.
+    n = os.path.getsize(f"{DIR}/slept")
+    check("clock_slept_again", sleep_by_hand({"clock": True}))
+    until(lambda: os.path.exists(WOKE_BY), 10)
+    lid_is(False)
+    time.sleep(25)
+    check("opened_stays_awake", os.path.getsize(f"{DIR}/slept") == n + 1, log()[-300:])
+    lid_is(True)
+    check("early_slept", sleep_by_hand({"early": True}))
+    time.sleep(3)
+    check("early_wake_is_no_clock", not os.path.exists(WOKE_BY))
+    # A charger that goes just before a sleep, with no word of it: the alarm is
+    # there as the computer goes down.
+    supply("AC", online=1)
+    supply("BAT0", status="Charging")
+    look()
+    check("no_alarm_at_a_charger", alarms() == [], alarms())
+    supply("AC", online=0)
+    supply("BAT0", status="Discharging")
+    check("slept_unplugged", sleep_by_hand({}))
+    with open(f"{DIR}/alarms") as f:
+        last = f.read().split()[-1]
+    check("alarm_set_before_sleep", last == "1", last)
+    time.sleep(3)
     # A charger comes while it sleeps, at an empty battery.
     refused = lambda: log().count("not turned off")
     before = refused()
