@@ -34163,9 +34163,9 @@ def window_align(renderer, target, work):
 
         # The same dock at the left side, its surface 100 wide and the output
         # high; seen from x 30 to 92 and from y 150 to 350.
-        r = [sh("layer-anchor dock tbl"), sh(f"layer-draw dock 100 {SIZE[1]} 00aa00"), sh("layer-input dock 30 150 62 200")]
+        r = [sh(f"layer-draw dock 100 {SIZE[1]} 00aa00"), sh("layer-anchor dock tbl"), sh("layer-input dock 30 150 62 200")]
         wait_for(lambda: U.__setitem__(slice(None), (ask(ctl, {"cmd": "scale"}).get("outputs") or [{}])[0].get("usable") or []) or U[:1] == [80], 5)
-        check(U[:1] == [80], f"{name}: the dock at the left side: {r}, usable {U}")
+        check("(probe gone)" not in r and U[:1] == [80], f"{name}: the dock at the left side: {r}, usable {U}")
         for what, y, line in (("beside the side dock's end", 420, 0), ("against the side dock", 200, 92 + GAP)):
             check(place(A, 200, y), f"{name}: A placed {what}: {fr(A)}")
             seq = drag(what, A, [(-1, 0)] * (200 - line + HOLD + 10))
