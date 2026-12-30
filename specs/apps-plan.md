@@ -18,6 +18,8 @@ The [lead coordinator](../agents/coordinators.md#lead-coordinator) has the owner
 
 ## Order of work
 
+**Temporary Kit work for the Air (December 30).** The lead coordinator assigned Apps three pieces for Kit to review and land. Make the full height of a dock item respond to a click wherever its tooltip appears (T2790). Animate the Files transfer window as rows come and go (T2779, T797). Check the first picture Cosmos shows in both appearances and keep the app background until the page paints (T2774, T503).
+
 1. **Open Terminal in a development environment (T507, T2349).** The trial client reattached to the same shell and recovered 120 lines in a test sandbox on x86_64 (T826, T2354, T2722). Desktop 80 includes Kit’s two-way stream (T2723). If a reconnect reply goes missing, the client checks the session list before retrying once with the same session.
 
    The first window draws the session picker and sample output with Ghostty’s text engine (D483). Kit’s arm64 tests still miss key and pointer events (T2721). Check those events and the preview module before opening the design round. Check the packaged engine on 16 KiB pages and on x86_64 (T2734).
