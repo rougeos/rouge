@@ -27,7 +27,12 @@ folder whose package.json declares `kit.runsWithoutWindow`, or one that does not
   last close within REST_ROOM_KB of the REST_FROM-th, each read after a collection at rest (T541:
   the framework collects the worker's heap at the last close; react's release.ts). Its cycles
   reopen at once, which holds each of their closes' collection.
-- **quit**: asked to quit with its window open, then with none: `closing` with `quit`, status 0.
+- **quit**: its own `quit()` with its window open, then with none: `closing` with `quit`, status 0.
+- **quit-command** (T2754): the Quit command of an app that runs without a window closes its windows as
+  the person does, and ends nothing: the process stays, told of the window's close and of no `closing`,
+  with no window and then again. `.key`: Command-Q does the same, though the app's shortcut table has no
+  Quit (the framework gives the key by the declaration). `.stays`: a window that may not close stays. `.work`: with work under
+  way the app is told of the close, not asked to quit, and what it then shows stays.
 - **ended**: SIGTERM with no window: `closing` with `ended`, status 0.
 - **gone** (T809): the app's thread ends by an error nothing catches. With no window the process
   ends with status 1, so that its unit starts it again; under an open window it stays, the window
@@ -56,8 +61,7 @@ folder whose package.json declares `kit.runsWithoutWindow`, or one that does not
   one's wait is counted from the answer, not from the first press.
 - **work** (T858): the app has work under way (`setUnfinishedWork`).
   - `quit`: its Quit asks it (`onQuitRequest`, once a Quit) and it goes on, then its own `quit()`
-    ends it, with `closing` `quit` and 0; with no work left, Quit ends it at once. `quit.windowless`:
-    the same with no window open.
+    ends it, with `closing` `quit` and 0; with no work left, Quit ends it at once.
   - `close.plain`: the close of the one window of an app that ends with it asks too, and the window
     stays; `close.command`: its Close Window command closes as the person does.
   - `ended`: SIGTERM does not ask: `closing` `ended`, 0.
@@ -69,8 +73,7 @@ folder whose package.json declares `kit.runsWithoutWindow`, or one that does not
 - **start** (T1055): the app's first work, announced after a quit was accepted and before the app is
   told, an order the check forces (KIT_TEST_HOLD_CLOSING): the answer is no, the app starts nothing (no
   file is made), and a second try after its line was cleared is told no as well. It then ends as always.
-  - Accepted by the Quit command (`quit`; `windowless`: with no window, after its close, which is no
-    quit), by the close of the one window of an app that ends with it (`close`), by the app's own
+  - Accepted by the Quit command (`quit`), by the close of the one window of an app that ends with it (`close`), by the app's own
     `quit()` (`own-quit`) and by SIGTERM (`ended`).
   - Before that, in each: the first announcement is told yes, holds a Quit, and once that is canceled
     and the work over, the next is told yes again.
@@ -148,6 +151,7 @@ from checks import check, failures  # noqa: E402
 from login_stand_in import Login  # noqa: E402
 from kitapp import App, CLI, NODE, PAINTER_ENV, find, line_call, window_rect  # noqa: E402
 from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
+from driving import chord  # noqa: E402
 from shape import OBJECT, outlived, requests, told_first  # noqa: E402
 from threads import of_threads  # noqa: E402
 
@@ -705,6 +709,53 @@ def ends_on_sway(work):
         s.stop()
 
 
+def quit_command_on_sway(work):
+    """T2754: `quit-command`, above."""
+    s = Started(work, "sway-quit-command", KEPT)
+    try:
+        s.cmd("askquit")
+        gone = bool(wait_for(lambda: window_rect(s.pid) is None, 5, 0.02))
+        # Again, with none open. (A process that ended instead is found by the line below, not by a
+        # command that nothing hears.)
+        time.sleep(0.5)
+        if s.alive():
+            s.cmd("askquit")
+            time.sleep(0.5)
+        seen = {"gone": gone, "alive": s.alive(), "told": count(s, "window-closed"), "closing": s.closings()}
+        check("lifetime.sway.quit-command.closes", seen == {"gone": True, "alive": True, "told": 1, "closing": []}, seen)
+    finally:
+        s.stop()
+    # By the key itself, in an app whose shortcut table names no Quit.
+    s = Started(work, "sway-quit-key", KEPT, env={"LIFETIME_KEYS": "1"})
+    try:
+        time.sleep(0.3)
+        chord("ctrl", "q")
+        gone = bool(wait_for(lambda: window_rect(s.pid) is None, 5, 0.02))
+        time.sleep(0.5)
+        seen = {"gone": gone, "alive": s.alive(), "told": count(s, "window-closed"), "closing": s.closings()}
+        check("lifetime.sway.quit-command.key", seen == {"gone": True, "alive": True, "told": 1, "closing": []}, seen)
+    finally:
+        s.stop()
+    s = Started(work, "sway-quit-command-stays", KEPT, env={"LIFETIME_STAYS": "1"})
+    try:
+        s.cmd("askquit")
+        time.sleep(0.8)
+        seen = {"window": window_rect(s.pid) is not None, "alive": s.alive(), "told": count(s, "window-closed"), "closing": s.closings()}
+        check("lifetime.sway.quit-command.stays", seen == {"window": True, "alive": True, "told": 0, "closing": []}, seen)
+    finally:
+        s.stop()
+    s = working(work, "quit-command", KEPT, {"LIFETIME_HANDOFF": "1"})
+    try:
+        s.cmd("askquit")
+        wait_for(lambda: count(s, "window-closed") >= 1, 5, 0.02)
+        time.sleep(KEPT_WAIT_S)
+        seen = {"window": window_rect(s.pid) is not None, "alive": s.alive(), "asked": count(s, "quit-request"),
+                "transfer": find(s.a.tree(), "transfer") is not None, "closing": s.closings()}
+        check("lifetime.sway.quit-command.work", seen == {"window": True, "alive": True, "asked": 0, "transfer": True, "closing": []}, seen)
+    finally:
+        s.stop()
+
+
 def gone_on_sway(work):
     s = Started(work, "sway-gone-windowless", KEPT)
     try:
@@ -813,29 +864,25 @@ def working(work, name, kit, env=None):
 
 
 def work_on_sway(work):
-    for name, kit, has_window in (("quit", PLAIN, True), ("quit.windowless", KEPT, False)):
-        s = Started(work, "sway-work-" + name.replace(".", "-"), kit)
-        try:
-            if not has_window:
-                sway_close(s.pid)
-                wait_for(lambda: window_rect(s.pid) is None, 5, 0.02)
-            s.cmd("work")
-            asked = []
-            for n in (1, 2):
-                if not s.alive():
-                    break
-                s.cmd("askquit")
-                wait_for(lambda: count(s, "quit-request") >= n, 5, 0.02)
-                time.sleep(0.3)
-                asked.append([count(s, "quit-request"), s.alive(), (window_rect(s.pid) is not None) == has_window])
-            told = s.closings()
-            if s.alive():
-                s.cmd("quit")
-            code = s.ended()
-            check(f"lifetime.sway.work.{name}", asked == [[1, True, True], [2, True, True]] and told == [] and code == 0 and s.closings() == ["quit"],
-                  {"asked": asked, "closing_before": told, "status": code, "closing": s.closings()})
-        finally:
-            s.stop()
+    s = Started(work, "sway-work-quit", PLAIN)
+    try:
+        s.cmd("work")
+        asked = []
+        for n in (1, 2):
+            if not s.alive():
+                break
+            s.cmd("askquit")
+            wait_for(lambda: count(s, "quit-request") >= n, 5, 0.02)
+            time.sleep(0.3)
+            asked.append([count(s, "quit-request"), s.alive(), window_rect(s.pid) is not None])
+        told = s.closings()
+        if s.alive():
+            s.cmd("quit")
+        code = s.ended()
+        check("lifetime.sway.work.quit", asked == [[1, True, True], [2, True, True]] and told == [] and code == 0 and s.closings() == ["quit"],
+              {"asked": asked, "closing_before": told, "status": code, "closing": s.closings()})
+    finally:
+        s.stop()
     s = working(work, "over", PLAIN)
     try:
         s.cmd("done")
@@ -913,7 +960,6 @@ def starts_on_sway(work):
     """T1055: `start`, above."""
     for name, kit, end, reason in (
         ("quit", PLAIN, lambda s: s.cmd("askquit"), "quit"),
-        ("windowless", KEPT, lambda s: s.cmd("askquit"), "quit"),
         ("close", PLAIN, lambda s: sway_close(s.pid), "closed"),
         ("own-quit", PLAIN, lambda s: s.cmd("quit"), "quit"),
         ("ended", PLAIN, lambda s: os.kill(s.pid, signal.SIGTERM), "ended"),
@@ -931,9 +977,6 @@ def starts_on_sway(work):
             return [may, is_made]
 
         try:
-            if kit is KEPT:
-                sway_close(s.pid)
-                wait_for(lambda: window_rect(s.pid) is None, 5, 0.02)
             before = [start()]
             s.cmd("work")
             s.cmd("askquit")
@@ -1649,6 +1692,7 @@ def main():
     try:
         kept_cold = kept_on_sway(work)
         ends_on_sway(work)
+        quit_command_on_sway(work)
         gone_on_sway(work)
         stays_on_sway(work)
         work_on_sway(work)

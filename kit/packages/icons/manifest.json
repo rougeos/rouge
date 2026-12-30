@@ -13049,7 +13049,10 @@
    "outline": {
     "from": "lucide"
    },
-   "filled": null
+   "filled": {
+    "from": "twin",
+    "file": "design/icons/lucide-filled/svg/volume-zero.svg"
+   }
   },
   "volume-1": {
    "outline": {
