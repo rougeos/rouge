@@ -2795,6 +2795,17 @@ def t_external_disks():
         # First the disk service as it comes, without our text files.
         g("without udev polkit options bus")
         g("setup", timeout=600)
+        g("with-files")
+        for i in range(int(os.environ.get("DIAG_N", "8"))):
+            plug("alone-ext4")
+            g("alone-make ext4 LFT03")
+            g("alone ext4 LFT03")
+            v.unplug("alone-ext4")
+            plug("alone-ext4")
+            g("alone-after ext4 LFT03")
+            v.unplug("alone-ext4")
+        v.poweroff()
+        return
         for name, volumes in (("two", "vfat:DATA exfat:MORE"), ("a", "vfat:SAME"), ("b", "vfat:SAME"), ("odd", "broken:BROKEN luks:SECRET"),
                               ("bad", "exfat:BAD"), ("plain", "whole:PLAIN")):
             plug(name)

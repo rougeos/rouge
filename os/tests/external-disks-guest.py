@@ -957,13 +957,16 @@ def alone(kind, serial):
     t = time.monotonic()
     word(f"alone-{kind}", a)
 
-    seen = []
+    seen, last = [], []
 
     def diag(what):
         st = read(f"/sys/block/{d}/{d}1/stat").split()
-        line = f"{time.monotonic() - t:7.2f} {what} rest={rests(a)} read={st[2]} written={st[6]} flush={st[15]} inflight={st[8]}"
-        if not seen or line.split(" ", 1)[1:] != seen[-1].split(" ", 1)[1:]:
-            seen.append(line)
+        v = (rests(a), st[2], st[6], st[8], bool(mount_of(f"{d}1")))
+        if not last or last[0] != v:
+            last[:] = [v]
+            seen.append(f"{time.monotonic() - t:7.2f} {what} rest={v[0]} read={v[1]} written={v[2]} inflight={v[3]} mounted={v[4]}")
+    since = sh("date +%H:%M:%S")[1]
+    mon = subprocess.Popen(["busctl", "monitor", "--system", "org.freedesktop.UDisks2"], stdout=open("/run/g29/mon.txt", "w"), stderr=subprocess.STDOUT)
     diag("after-word")
 
     def is_safe():
@@ -977,8 +980,18 @@ def alone(kind, serial):
         return whether(of(ANN, "disks", a)) == "safe"
     wait(is_safe, 30)
     diag("end")
+    mon.kill()
     for line in seen[:200]:
-        say(f"DIAG-{kind}", line, "")
+        print("DIAG", line)
+    if float(f"{time.monotonic() - t:.1f}") >= 14:
+        with open("/run/g29/mon.txt", errors="replace") as f:
+            text = f.read()
+        import re
+        for m in re.split(r"\n(?=\S)", text):
+            if "Unmount" in m or "Type=error" in m or "Member=Mount" in m or "OpenDevice" in m:
+                print("DIAG mon", " / ".join(x.strip() for x in m.split("\n"))[:600])
+        for line in sh(f"journalctl -b -u rouge-disks -u udisks2 --since {since} --no-pager -o short-monotonic")[1].splitlines()[-40:]:
+            print("DIAG j", line[:220])
     say(f"alone-{kind}-safe", "the disk, with nothing done",
         f"{whether(of(ANN, 'disks', a))}, {'mounted' if mount_of(f'{d}1') else 'not mounted'}")
     say(f"alone-{kind}-after", "seconds from the file's end to that", f"{time.monotonic() - t:.1f}")

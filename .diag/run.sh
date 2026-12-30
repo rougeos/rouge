@@ -18,6 +18,6 @@ sudo chown "$(id -u)" out/*.raw
 code=0
 sudo env PATH="$PATH" python3 os/tests/integrity.py --disk out/test.raw --dump out/seal-test/rootfs.dump.zst --uki-cmdline out/seal-test/uki-cmdline.txt \
   --keys "$keys" --tools /var/tmp/seal-tools --kernel rouge --out out/results --only "$only" >out/integrity.log 2>&1 || code=$?
-grep -E "DIAG|alone-|^== |BS12|BS13 carol|not as wanted" out/integrity.log | cut -c1-1500 | head -600
+grep -E "DIAG|alone-|^== |BS12|BS13 carol|not as wanted" out/integrity.log | cut -c1-1500 | head -3000
 sudo cp out/integrity.log "$OS_JOB_FILES/" && sudo chown "$(id -u)" "$OS_JOB_FILES/integrity.log"
 exit $code
