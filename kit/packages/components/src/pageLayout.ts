@@ -64,7 +64,7 @@ export interface PageLayoutOptions {
 // Constants.
 //
 
-/** Between two pages of a PDF in Quick Look, and between two thumbnails. */
+/** Between two pages of a PDF, and between two thumbnails. */
 export const PAGE_GAP = 8;
 
 /** The width of a strip of thumbnails (`PageThumbnails`), and the largest one is drawn: also what to
