@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t2544-arm31
 area: apps
 created: 2026-12-29
-updated: 2026-12-30T15:00Z
+updated: 2026-12-30T15:07Z
 ---
 
 ## Goal
@@ -141,3 +141,21 @@ Coordinate with kit-coordinator (which is wiring Quit / Force Quit for running a
 - 2026-12-30T14:54Z Verified the cached 32 GiB arm64 image from run 52733309392 at 302c7af90c. The tool made a fresh clone in 1 second. Preparing the selected-copy checks while T1105 uses the shared VM memory.
 - 2026-12-30T14:55Z blocked: The clean arm64 disk and a check of the selected row, label and live unit IDs are ready. Waiting for T1105 to release its VM memory before starting.
 - 2026-12-30T15:00Z unblocked: T1105 released its guest after about four minutes of waiting. Starting the arm64 trial with the installed desktop and normal memory guard.
+- 2026-12-30T15:00Z A second trial uses 1.5 GiB. The VM tool allowed 2 GiB. The fresh TEST guest reached SSH in 25.5 seconds and reports desktop 904a450a45.
+  - The installed memory guard started in its usual watch-only mode for systems below 3 GiB. Started the signed-in test account’s desktop and generated a disposable text file.
+- 2026-12-30T15:02Z Task Manager from the launcher enabled both buttons for Settings. Quit removed the Settings window and row.
+  - Installed Text Editor 51.0, Calculator 51.1 and VLC 3.0.24 in the guest. Opening the saved file with gio reached the permission prompt, then the editor reported that it could not open the display. Trying the launcher.
+- 2026-12-30T15:04Z After launching Text Editor, opening the same file succeeded. Two ordinary Quit presses on the same confirmed launch brought up Save Changes twice.
+  - Cancel kept the same editor processes and my added line. I typed another line. The disk still held the original line until Save.
+  - Save ended all five editor processes and removed the row. A fresh editor process reopened the file with all three lines visible. They match the file on disk.
+- 2026-12-30T15:05Z I compared the arm64 snapshots and document copies. The five editor processes remained after Cancel, all five left after Save and a new launch opened the saved text. Both copies taken before Save match and contain one line. The saved and reopened copies match at 47 bytes and three lines.
+  - Keep the failed first launch through gio separate from Task Manager. Opening the app from the launcher worked.
+- 2026-12-30T15:05Z Calculator appeared as two processes with two child rows. Both displayed the same start minute. I checked the selected child against the second scope’s InvocationID before Quit.
+  - Only the selected copy’s five processes and window closed. The first copy kept its window and all five process IDs.
+- 2026-12-30T15:06Z Tried ordinary Quit on Calculator with a child and a separate sandbox helper. The Calculator window and app process closed. Both helpers stayed alive.
+  - Task Manager kept a single row at 14.5 MB and warned that some Calculator processes may still be running. No forced action ran.
+- 2026-12-30T15:07Z Visible X11 failed. Two Quit presses on the same selected VLC launch left the window, five VLC processes and two X11 processes. Task Manager said “Couldn’t ask ‘VLC media player’ to quit.”
+  - Ctrl+Q in VLC closed all seven. Task Manager removed the row but still showed the refusal 30 seconds later. The Calculator helpers and row disappeared after the helpers timed out.
+  - The VM tool confirmed the guest stopped. Removed only its disposable disk. No Force Quit, hung app, second account or group selection check in this visit.
+- 2026-12-30T15:07Z I checked both pictures of the selected VLC row and visible X11 window. The message matches the noWindow branch in Task Manager. After VLC’s own Quit, the window and row disappeared. I sent the comparison to Kit and OS for T1151 and the image 32 x86_64 check.
+  - Do not substitute Force Quit. Confirm the desktop can direct an ordinary close to the selected launch.

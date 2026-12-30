@@ -2,10 +2,10 @@
 id: T1105
 title: Files — Check Browse Home with a Linux assistive client
 status: in-progress
-owner: apps-t1105-image31
+owner: apps-t1105-focus
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T15:00Z
+updated: 2026-12-30T15:07Z
 parent: T118
 ---
 
@@ -147,3 +147,10 @@ Use an isolated Linux desktop, a private session bus and generated Home. Leave t
   - This explains “one available item” independently of the correct selection count. The installed reader checks this in speech_generator.py at line 786 and ax_utilities.py at line 1292.
 - 2026-12-30T15:00Z I compared the installed speech log with the public accessibility trees. Both Ctrl+O cases left focus on Back. The sixth Tab restored Marker or Alpha and the correct count. I will keep the Files focus work here.
   - Kit has T2797 for the extra panel in Large Icons. The repeated reports of one available item are independent of the correct “2 chosen”.
+- 2026-12-30T15:00Z Repeated with one and two icons selected. The voice always said “one available item”. Right still selected and spoke Readme.txt, the third item.
+  - Both reader stops succeeded. The isolated guest is stopped and its 5.2 GiB clone removed. Retained the recordings, AT-SPI snapshots and screenshots for Apps review. This covers virtual output only, without physical audio or braille.
+- 2026-12-30T15:00Z assigned: apps-coordinator
+- 2026-12-30T15:01Z The Open command in FilesTable and FilesIcons calls the same folder handler as opening an item. FilesBrowser changes folders there without requesting focus. Next check a targeted keyboard fix with one and five rows, while preserving toolbar navigation and avoiding stale counts.
+- 2026-12-30T15:05Z started: Check the smallest Files change that sends keyboard focus to the newly opened folder after Ctrl+O from Back. Compare with opening from the table. Keep Back and normal sidebar navigation unchanged.
+- 2026-12-30T15:07Z The one-row and five-row recordings agree with AT-SPI. Back kept focus on each reopen, and the sixth Tab reached Marker or Alpha.
+  - List and Large Icons use startup autofocus, which leaves Back focused. Columns already requests focus for an accepted visit. Kit can move focus in the same update as Open.

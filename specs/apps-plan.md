@@ -30,7 +30,7 @@ The [lead coordinator](../agents/coordinators.md#lead-coordinator) has the owner
 
    **Link an editor in Settings (T2726, T2356, T2357).** The first Settings preview uses sample links. Desktop 80 includes Kit’s link interface and automatic question. Match installed editors to the links and saved refusals. Include editors with no previous answer. Check where each editor’s commands run. A link lets the app read and change the whole environment, including what the person types in its terminals (D457). Check that unlinking stops the editor’s commands in that environment and leaves its other links intact. Explain that the editor keeps access to the folders until it closes.
 
-   OS plans to ship the link service in image 33. The service passed 19 image checks (T2356). Connect the Settings controller to the installed app list and link service while the page is in review. If the live page is in that image, check it during the VS Code and Zed visit (T2358). Otherwise repeat those steps on the first image with both. Check that launching from the editor’s icon uses the first linked environment once Kit adds that behavior (T2357).
+   OS accepted the link service for image 33 (T2356). The Settings controller passed five checks with sample installations. Connect it to the page after review. If the live page is in that image, check it during the VS Code and Zed visit (T2358). Otherwise repeat those steps on the first image with both. Check that launching from the editor’s icon uses the first linked environment once Kit adds that behavior (T2357).
 
 2. **Run Cosmos as an installed Flatpak (T503, T2731).** Cosmos opened from the launcher without file grants on arm64 with 4 KiB pages and on x86_64. The test server received one request for the first article, none for the second while offline and one for that same address when back online. Both titles matched.
 
@@ -120,7 +120,7 @@ Use Kit’s folder and file drawings in all three views (T1126, T1907, T2386). C
 
 Before Files updates its window database, let Kit keep the previous version (D282, T2554). If there is no room for the copy, ask the person to free space and reopen Files. Check that the saved windows survive and a newer database is still refused separately.
 
-**[Task Manager](17-first-party-apps.md#task-manager) (T506, T2544).** On image 28, Force Quit ended the selected copy with its helper and left the other account alone. Quit failed. With the replacement compositor on an arm64 VM (T853, T2648), Quit closed the selected Calculator copy and Text Editor offered to save. Cancel kept the text and Discard closed the editor. Repeat on image 31 with desktop 77. Choose Save and reopen the document. Check helpers, both processors and a visible X11 window after T919.
+**[Task Manager](17-first-party-apps.md#task-manager) (T506, T2544).** On image 28, Force Quit ended the selected copy with its helper and left the other account alone. On arm64 image 31, Quit closed just the selected Calculator copy. Task Manager warned when helpers stayed. Text Editor kept edits after Cancel and reopened the saved text. Quit twice failed to reach a visible VLC window on X11. Check the association between the window and the selected launch with Kit and OS (T1151, T919). Repeat on x86_64 with image 32 and on arm64 after the repair.
 
 **When an app stays open (T2544, T2656).** On desktop 77 candidate `7e3426ed22`, Quit closed one copy. After three seconds Task Manager identified the stopped copy as unresponsive. When the group shrank, the selection cleared. The warning suggested Force Quit while the button was dimmed.
 
@@ -194,7 +194,7 @@ Each Files window kept its own sidebar width through sign-out on desktop 64 (T87
 
 On image 23 at 680 × 360, Files showed the empty folder and the full permission error with both recovery buttons in light and dark appearances. Clear Search restored all six Home items in both. In light appearance, Retry opened the folder when access returned and Go Up selected the folder just left (T866, T951). Cover List (T871), Large Icons and Columns (T2440).
 
-Connect Copy To and Move To for regular files in Home to the approved transfer window and sidebar (T797, T856). Use the local folder chooser inside Files. Check that Cancel and a replaced destination leave the queue untouched (T1173). Keep moves between volumes disabled. Check stopping a copy, skipped conflicts, completed warnings and row motion. Verify desktop window resizing with T2779. After a short pause, clear only successful rows and close the window when empty (D566). Revisit interrupted transfers there (T1689).
+Connect Copy To and Move To for regular files in Home to the approved transfer window and sidebar (T797, T856). Use the local folder chooser inside Files. Check that Cancel and a replaced destination leave the queue untouched (T1173). Keep moves between volumes disabled. Check stopping a copy, skipped conflicts, completed warnings and row motion. Verify desktop window resizing with T2779. After a short pause, clear only successful rows and close the window when empty (D566). Review interrupted copies and moves in the same window (T1689). Keep both locations under Details and never repeat an operation with an unknown result.
 
 Keep shortcut menus and reordering together in T1690 with T2060. Open With stays in T644.
 

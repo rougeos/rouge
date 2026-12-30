@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t851-management
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T15:02Z
+updated: 2026-12-30T15:04Z
 parent: T508
 ---
 
@@ -219,3 +219,9 @@ Show when an update is installed while the earlier version is still running. Kee
 - 2026-12-30T15:01Z I reviewed the private controller change. A missing catalog now gets one more List. The service instructions still call for Refresh when a stored catalog belongs to a previous address. I asked OS whether that case can arrive without a network state on a metered connection.
 - 2026-12-30T15:02Z OS confirmed that a source can change in the five minutes after a successful download. During that interval a metered connection can have no fetch state. An automatic Refresh delivered after the interval could authorize a paid download.
   - Reserve Refresh for a press. Hide catalogs with missing or mismatched source identity. Check List again on Watch and focus and once after about five minutes if still unresolved. OS will correct the instructions for image 33.
+- 2026-12-30T15:03Z I compared main with desktop 81 candidate 9ee16c6053. Software and the apps service client match. The window focus signal is available on both. Software currently renders its frame without the Window that supplies that signal.
+  - Use one Window in the production entry to detect returning to Software. Keep the declared size, title and normal close. Check a single initial launch, return after switching apps, and closing and reopening on the installed system.
+- 2026-12-30T15:04Z OS clarified that even a mismatched catalog can lack a fetch state on a metered connection. A source may change shortly after a successful fetch. Only a person’s press can ask for Refresh.
+  - Check unresolved sources through List on a Watch change, when the window returns to the front and once after about five minutes. Software needs Kit’s Window around the app to receive focus.
+  - The older service refused Look and Access but still left management actions on the page. The local change retires those actions. NoRoom now reaches the update controller in a generated job.
+  - A trial enabling List recovery everywhere overlapped one reconnect in T1652. Limit recovery to the shared catalog session.
