@@ -6,7 +6,8 @@
 
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;
-use std::path::PathBuf;
+use std::os::unix::net::UnixStream;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -138,18 +139,46 @@ fn engine() -> Engine {
     Engine::new(program, Box::new(|| None))
 }
 
-/// Where Chromium has a way: a development run on a system with namespaces, or a package with its helper.
+/// Where Chromium has a way: a development run on a system with namespaces, or a package with its helper. The
+/// run has a session bus at a path.
+///
+/// What each look at a page's process holds, and what it does not:
+///
+/// - `Seccomp` and `NoNewPrivs`: a filter is on what it asks of the kernel, and it can gain no rights. Not what
+///   the filter lets through.
+/// - `NSpid`: it is in a space of processes under ours. Not which others it sees.
+/// - The network's list: our own server is not in it. Not that it has no socket from before.
+/// - A file of the person's: the app reads it, and nothing mounted in the page's tree of files holds it, under
+///   any name. Not other files, a copy of it, or one that the page holds open already.
+/// - The session bus: the app reaches it, and nothing mounted in the page's tree is it, or a socket from the
+///   folder that it is from, as the bus that Flatpak makes for another sandbox of the app's is. Not a bus kept
+///   elsewhere, or a connection that the page has already.
+///
+/// The kernel's list of a process's mounts is read for both, since a page's tree itself is closed to the app.
 #[test]
 #[ignore = "needs a real engine: KIT_WEB_ENGINE"]
 fn a_pages_process_is_shut_in() {
     let engine = engine();
     let address = serve("127.0.0.1");
     let port: u16 = address.trim_end_matches('/').rsplit(':').next().unwrap().parse().unwrap();
+    // Both are there for the app, so that a page that does not find them has not looked at nothing.
+    let folder = std::env::var_os("XDG_DATA_HOME").or_else(|| std::env::var_os("HOME")).expect("HOME");
+    let persons = PathBuf::from(folder).join(format!("kit-walls-{}", std::process::id()));
+    std::fs::write(&persons, "the person's").unwrap();
+    assert_eq!(std::fs::read_to_string(&persons).unwrap(), "the person's");
+    let bus = session_bus();
+    UnixStream::connect(&bus).unwrap_or_else(|e| panic!("the app does not reach the session bus at {bus:?}: {e}"));
+    let (persons_held, bus_held) = (held_at(&persons), held_at(&bus));
+    let bus_folder = bus_held.1.parent().expect("the folder that the bus is in").to_path_buf();
     let mut page = open(&engine, &address);
     page.until(|p| p.title == "done" && p.pictures).unwrap();
     let pages = page_processes();
     assert!(!pages.is_empty(), "no process that draws a page was found");
     for pid in pages {
+        let theirs = mounts(&pid.to_string());
+        let has_a_bus = holds(&theirs, &bus_held) || theirs.iter().any(|m| m.device == bus_held.0 && m.part.starts_with(&bus_folder));
+        let found = (holds(&theirs, &persons_held), has_a_bus);
+        assert_eq!(found, (false, false), "{pid}: has in its tree (a file of the person's, the session bus)");
         assert_eq!(status(pid, "Seccomp"), ["2"], "{pid}: no filter");
         assert_eq!(status(pid, "NoNewPrivs"), ["1"], "{pid}: may gain rights");
         assert!(status(pid, "NSpid").len() > 1, "{pid}: in our own space of processes");
@@ -157,6 +186,47 @@ fn a_pages_process_is_shut_in() {
     }
     assert!(sees_listener("self", port), "our own server is not listed, so the check says nothing");
     engine.quit();
+    std::fs::remove_file(persons).ok();
+}
+
+/// Where the session bus of this run is.
+fn session_bus() -> PathBuf {
+    let address = std::env::var("DBUS_SESSION_BUS_ADDRESS").unwrap_or_default();
+    let path = address.strip_prefix("unix:path=").and_then(|a| a.split([',', ';']).next());
+    path.expect("DBUS_SESSION_BUS_ADDRESS: a session bus at a path").into()
+}
+
+/// A part of a filesystem, mounted in a tree of files.
+struct Mount {
+    device: String,
+    /// Where in its filesystem that part is.
+    part: PathBuf,
+    at: PathBuf,
+}
+
+/// What is mounted in the tree of files that `who` has. A list that cannot be read fails the check.
+fn mounts(who: &str) -> Vec<Mount> {
+    let list = std::fs::read_to_string(format!("/proc/{who}/mountinfo")).unwrap_or_else(|e| panic!("{who}: its mounts cannot be read: {e}"));
+    list.lines()
+        .map(|line| {
+            let mut fields = line.split(' ').skip(2).map(String::from);
+            let mut next = || fields.next().expect("a line of mountinfo");
+            Mount { device: next(), part: next().into(), at: next().into() }
+        })
+        .collect()
+}
+
+/// Which file of which filesystem the app has at `path`.
+fn held_at(path: &Path) -> (String, PathBuf) {
+    let path = path.canonicalize().unwrap();
+    // The longest place holds it, and of two at one place the later.
+    let mount = mounts("self").into_iter().filter(|m| path.starts_with(&m.at)).max_by_key(|m| m.at.as_os_str().len()).expect("a mount that holds it");
+    (mount.device, mount.part.join(path.strip_prefix(&mount.at).unwrap()))
+}
+
+/// Whether one of `mounts` holds that file.
+fn holds(mounts: &[Mount], (device, file): &(String, PathBuf)) -> bool {
+    mounts.iter().any(|m| m.device == *device && file.starts_with(&m.part))
 }
 
 /// Whether the server at `port` is among the sockets of the network that `who` is in. A list that cannot be
