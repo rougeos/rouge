@@ -24,6 +24,7 @@ mod keys;
 mod mac;
 mod page;
 mod profile;
+mod stroke;
 mod view;
 
 use std::cell::RefCell;
@@ -197,6 +198,8 @@ fn take(message: ToEngine) {
         ToEngine::PictureDone { page, picture } => _ = on(page).map(|v| v.done(picture)),
         ToEngine::Show { page, on: is_shown } => _ = on(page).map(|v| v.show(is_shown)),
         ToEngine::Adopt { page, size } => _ = on(page).map(|v| v.adopt(size)),
+        ToEngine::Watch { page } => _ = on(page).map(|v| v.watch()),
+        ToEngine::Stroke { page, stroke, input } => _ = on(page).map(|v| v.stroke(stroke, input)),
         // It asks no questions yet.
         ToEngine::Hello { .. } | ToEngine::Answer { .. } | ToEngine::Heard { .. } | ToEngine::Unknown => {}
     }

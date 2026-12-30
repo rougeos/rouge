@@ -41,6 +41,9 @@ export interface AddressViewProps {
   readonly profile?: WebProfile;
   /** The page's own background shows through where it is transparent. */
   readonly isTransparent?: boolean;
+  /** Whether a sideways stroke of two fingers that nothing in the page can use goes on to what is around the
+   *  view, as a stroke beside the page does: for a swipe back and forward (docs/web-view.md). */
+  readonly hasFreeStrokes?: boolean;
   /** Navigation, history and scripts: `navigate`, `back`, `forward`, `reload`, `stop`, `eval`. */
   readonly ref?: Ref<WebViewHandle>;
   readonly onStateChange?: (state: WebViewState) => void;
@@ -69,7 +72,7 @@ const Frame = tiwi.view`
 //
 
 export const AddressView: FC<AddressViewProps> = props => {
-  const { src, profile, isTransparent, ref, onStateChange, onFirstFrame, onLoadError, label, className, style, testID } = props;
+  const { src, profile, isTransparent, hasFreeStrokes, ref, onStateChange, onFirstFrame, onLoadError, label, className, style, testID } = props;
   const handlers = useRef({ onStateChange, onFirstFrame, onLoadError });
   handlers.current = { onStateChange, onFirstFrame, onLoadError };
   const [page, setPage] = useState<OwnWebPage | undefined>(undefined);
@@ -127,7 +130,7 @@ export const AddressView: FC<AddressViewProps> = props => {
   }), [page]);
 
   return page ? (
-    <PageView page={page} label={label} className={className} style={style} testID={testID} />
+    <PageView page={page} hasFreeStrokes={hasFreeStrokes} label={label} className={className} style={style} testID={testID} />
   ) : (
     <Frame className={className} style={style} />
   );

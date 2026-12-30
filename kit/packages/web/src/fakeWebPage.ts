@@ -52,6 +52,7 @@ export function fakeWebPage(made: Partial<WebState> = {}): WebPage {
     },
     viewer: () => viewers.at(-1),
     go: (address) => become({ pending: { address, isFromPerson: true }, error: undefined }),
+    setFreeStrokes: nothing,
     back: nothing,
     forward: nothing,
     reload: nothing,

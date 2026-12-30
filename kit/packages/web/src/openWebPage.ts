@@ -82,6 +82,8 @@ export interface OwnWebPage extends WebPage {
   /** `viewer` wants to show the page. The newest one does; when it lets go, the one before it does again. */
   claim(viewer: object): () => void;
   viewer(): object | undefined;
+  /** Whether the sideways strokes that the page has no use for are for what is around its view. */
+  setFreeStrokes(isWanted: boolean): void;
   /** Runs a script in the page: the `src` form of `WebView` only. */
   eval(script: string): void;
 }
@@ -103,6 +105,7 @@ interface WebHost {
   webTake(offer: number, source: string, onSaid: () => void): number;
   webRefuse(offer: number): void;
   webEval(id: number, script: string): void;
+  webFreeStrokes(id: number, isWanted: boolean): void;
   webClose(id: number): void;
 }
 
@@ -285,6 +288,11 @@ function pageOf(host: WebHost, options: WebPageOptions, open: (source: string, o
       };
     },
     viewer: () => viewers.at(-1),
+    setFreeStrokes(isWanted) {
+      if (!isClosed) {
+        host.webFreeStrokes(id, isWanted);
+      }
+    },
     go(to) {
       if (!isClosed) {
         become({ pending: { address: to, isFromPerson: true }, error: undefined });

@@ -150,6 +150,11 @@ pub enum ToEngine {
     StillThere { mark: u64 },
     /// The program is to end by itself.
     End,
+    /// From now on, say whether the page has a use for the strokes that it is asked about.
+    Watch { page: u32 },
+    /// The first movement of a sideways stroke: given to the page as an [`Input`], and answered with
+    /// [`ToApp::Stroke`] once it is known whether anything there can use the stroke, or not at all.
+    Stroke { page: u32, stroke: u32, input: Input },
     #[serde(other, skip_serializing)]
     Unknown,
 }
@@ -251,6 +256,9 @@ pub enum ToApp {
     Visit { page: u32, address: String },
     /// A download has a life of its own: it goes on when its page closes.
     Download { page: u32, download: u64, address: String, name: String },
+    /// The answer to [`ToEngine::Stroke`]. `free`: nothing in the page can use the stroke, and it does not handle
+    /// the wheel itself. One that is late, or that nobody waits for, is left alone.
+    Stroke { page: u32, stroke: u32, free: bool },
     /// The last word of a page, once, whoever closed it.
     Closed { page: u32 },
     #[serde(other, skip_serializing)]
@@ -266,6 +274,7 @@ impl ToApp {
             ToApp::Copied { page, .. } => Some(*page),
             ToApp::Visit { page, .. } | ToApp::Download { page, .. } | ToApp::Closed { page } => Some(*page),
             ToApp::Offered { opener, .. } => Some(*opener),
+            ToApp::Stroke { page, .. } => Some(*page),
             ToApp::Picture(p) => Some(p.page),
             ToApp::Hello { .. } | ToApp::Here { .. } | ToApp::Unknown => None,
         }
@@ -488,7 +497,8 @@ impl Message for ToEngine {
             ToEngine::NewPage { address, size: s, .. } => text(address, ADDRESS).and(size(s)),
             ToEngine::Adopt { size: s, .. } | ToEngine::Resize { size: s, .. } => size(s),
             ToEngine::Go { address: t, .. } | ToEngine::Script { script: t, .. } => text(t, ADDRESS),
-            ToEngine::Input { input: i, .. } => input(i),
+            ToEngine::Input { input: i, .. } | ToEngine::Stroke { input: i, .. } => input(i),
+            ToEngine::Watch { .. } => Ok(()),
             ToEngine::Close { .. } | ToEngine::Do { .. } | ToEngine::Edit { .. } | ToEngine::PictureDone { .. } | ToEngine::Show { .. } => Ok(()),
             ToEngine::Answer { .. } | ToEngine::Heard { .. } | ToEngine::StillThere { .. } | ToEngine::End | ToEngine::Unknown => Ok(()),
         }
@@ -545,7 +555,7 @@ impl Message for ToApp {
             ToApp::Download { address, name, .. } => text(address, ADDRESS).and(file_name(name)),
             ToApp::Copied { text: t, .. } => text(t, TYPED),
             ToApp::Question { asks: Asks::Unknown, .. } | ToApp::Here { .. } | ToApp::Cursor { .. } => Ok(()),
-            ToApp::FocusLeaves { .. } | ToApp::Closed { .. } | ToApp::Unknown => Ok(()),
+            ToApp::FocusLeaves { .. } | ToApp::Stroke { .. } | ToApp::Closed { .. } | ToApp::Unknown => Ok(()),
         }
     }
 

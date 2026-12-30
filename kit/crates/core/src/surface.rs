@@ -404,6 +404,17 @@ pub trait SurfaceClient: Send + Sync {
     /// its next frame arrives the backend keeps the last one in place (it does not stretch).
     fn resized(&self, size: SurfaceSize);
     fn input(&self, input: Input);
+    /// Whether the producer is to be asked which sideways strokes it has no use for ([`Self::is_free_stroke`]).
+    fn takes_free_strokes(&self) -> bool {
+        false
+    }
+    /// The first movement of a sideways stroke of the fingers over the element. The producer is given it, as by
+    /// [`Self::input`], and says whether it has no use for the stroke, which is then for what is around the
+    /// element. Unlike the rest it may wait for that, a moment; with no answer by then the stroke is the producer's.
+    fn is_free_stroke(&self, movement: Input) -> bool {
+        self.input(movement);
+        false
+    }
     /// Whether a key pressed on the element is for the producer. If not, it does in the app what a key
     /// does that no element uses: Tab moves on.
     fn takes_keys(&self) -> bool {

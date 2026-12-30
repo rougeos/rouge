@@ -1350,6 +1350,7 @@ dependencies = [
  "kit-web",
  "libc",
  "objc2",
+ "serde_json",
 ]
 
 [[package]]
