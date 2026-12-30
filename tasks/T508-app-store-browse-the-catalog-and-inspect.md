@@ -5,10 +5,11 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T07:29Z
-blocked: Waiting for Kit’s desktop 80 group and the G7 launch in T2397. Keep browse mode until OS T516 and T2397 are verified. Load Anyway still needs a per-source design.
+updated: 2026-12-30T08:10Z
+blocked: Waiting for feedback on the five sample screens in iteration 8. Software remains in browse mode until OS verifies the launcher in T2397 and the management grant in T516.
+waiting: the owner
 parent: T118
-preview: canvas kit/t508-software-design: Apps/Software/App catalog; Apps/Software/Education; Apps/Software/Narrow app catalog; Apps/Software/Large app catalog; Apps/Software/Featured app; Apps/Software/Library; Apps/Software/Updates; Apps/Software/Automatic update
+preview: canvas kit/t508-catalog-states: Apps/Software/Metered connection; Apps/Software/Saved catalog offline; Apps/Software/Source unavailable; Apps/Software/Default access; Apps/Software/Disk full; Apps/Software/App catalog; Apps/Software/Education; Apps/Software/Narrow app catalog; Apps/Software/Large app catalog; Apps/Software/Featured app; Apps/Software/Library; Apps/Software/Updates; Apps/Software/Automatic update
 ---
 
 ## Goal
@@ -78,6 +79,9 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
   - How do the card edges and icon corners look now?
 - 2026-12-28T10:17Z owner: This is looking good for a v1. Time to start implementation.
 - 2026-12-28T12:07Z agent, state: I’ll use iteration 7 for v1 and start connecting it to the real catalog, permissions and update state. I’ll keep the approved preview available.
+- 2026-12-30T08:08Z agent, iteration 8: Should Software offer a separate Load Anyway button for each catalog on a connection that may cost money?
+  - In Metered connection, try loading just Flatport. Flathub stays paused. Saved catalog offline and Source unavailable show what you can still browse.
+  - Default access shows what the app gets before you answer any questions. Disk full shows a failed update. These five examples use sample data and make no network requests. The earlier catalog previews follow them.
 
 ## Done when
 
@@ -496,3 +500,12 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
   - OS confirmed that the 2 GiB reserve applies throughout a download. A job another program joins can stop accepting Cancel. Retrying an offline fetch within five minutes can give the same error even after reconnecting.
 - 2026-12-30T07:23Z blocked: Waiting for Kit’s desktop 80 group and the G7 launch in T2397. Keep browse mode until OS T516 and T2397 are verified. Load Anyway still needs a per-source design.
 - 2026-12-30T07:29Z The two files in the guard change match the desktop 80 candidate aa5fcae6d4. Kit reports 271 Software tests passed on that branch. Runs 52702763563 and 52702768170 cover the group.
+- 2026-12-30T08:00Z unblocked: Kit T2729 has landed. Prepare a design preview of metered, offline and failed catalog downloads and default permissions. T516 and T2397 remain prerequisites for enabling management.
+- 2026-12-30T08:00Z In the disabled management view, ProductAccess labels a report Current Access and a missing grant Request Refused. Software receives the defaults before a person answers. Preview the corrected text and the explicit per-source Load Anyway action together on kit/t508-catalog-states. Keep the package in browse mode.
+- 2026-12-30T08:03Z The focused type check passed for the four sample screens. The Mac reported memory pressure level 2 before the first off-screen draw. Waiting for normal pressure to inspect both themes. The signed package is unchanged.
+- 2026-12-30T08:08Z preview: canvas kit/t508-catalog-states: Apps/Software/Metered connection; Apps/Software/Saved catalog offline; Apps/Software/Source unavailable; Apps/Software/Default access; Apps/Software/Disk full; Apps/Software/App catalog; Apps/Software/Education; Apps/Software/Narrow app catalog; Apps/Software/Large app catalog; Apps/Software/Featured app; Apps/Software/Library; Apps/Software/Updates; Apps/Software/Automatic update
+- 2026-12-30T08:08Z Iteration 8 is local on kit/t508-catalog-states at 4ee237f74b. The first off-screen draw used 183 MiB with a bounded JavaScript heap. The focused type check passed, all 20 entries drew in light and dark, and the five new entries also drew at 2×. No package or grant changed.
+  - A second reader reviewed the five screens in both themes. I removed the contradictory Installed message after an update failure and emphasized the permissions excluded by default. The two Load Anyway buttons name their own source to a screen reader.
+  - The preview uses sample data. After approval check the changed permission labels, a late List, a Watch change, two windows and the actual service. The package still waits for T516 and T2397.
+- 2026-12-30T08:08Z blocked: Waiting for feedback on the five sample screens in iteration 8. Software remains in browse mode until OS verifies the launcher in T2397 and the management grant in T516.
+- 2026-12-30T08:10Z The arm64 image build for the joint Software and Cosmos trial passed at 08:00 UTC. The launcher check in T2397 is still pending. The desktop 80 Kit run stopped in a web test before it ran the Apps jobs. T503 records the test correction sent to Kit.

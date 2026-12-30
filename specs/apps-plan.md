@@ -53,6 +53,8 @@ The [lead coordinator](../agents/coordinators.md#lead-coordinator) has the owner
 
    **First catalog download (T508, T516, T2729).** The service starts fetching when Software asks for the list. Keep a matching saved catalog visible while offline or after a failed attempt. On a metered connection, wait for a person to choose Load Anyway. Opening a second window or receiving a change notice must never make that choice.
 
+   In the same preview, show the permissions an installed app gets by default. Software cannot see the person’s answers. Direct people to Settings for their choices. Check that a missing answer never appears as a refusal.
+
    **After removal (OS T770, Kit T1331).** Desktop 76 supplies [app change notices and a fresh reading](../kit/docs/changes/2026-12-29-T1331.md). An unknown running state cannot establish that an app closed. OS accepted app records for image 31. During installation or after scanning 2,000 entries, the service may be unable to tell whether an app has data. Keep the warning whenever data may exist. On removal, keep the data and check that Files moves the app from Installed to Uninstalled. Verify the document separately from the saved app record.
 
    Reinstall the same build through Software with a removal question open in Files. Discard the question but let an authorized recovery copy finish from its original open file (T1155). Check an unreadable list and finding the 201st removed app (T2655).

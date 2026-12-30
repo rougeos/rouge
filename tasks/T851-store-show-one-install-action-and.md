@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T06:04Z
+updated: 2026-12-30T08:08Z
 blocked: OS has restarted T516 for installation, updates and removal in image 32. Waiting for that grant and the signed Software package in T2397. T807 covered the original reads and has finished.
 parent: T508
 ---
@@ -205,3 +205,5 @@ Show when an update is installed while the earlier version is still running. Kee
 - 2026-12-30T05:39Z OS gave the image 32 install contract in T516. Use the selected source and the exact build returned by Look for Install. Follow the job via Watch, and read again if the offered build changed.
   - Software can cancel its own jobs. It cannot read or change the automatic update setting. Keep withheld permission answers separate from a refusal.
 - 2026-12-30T06:04Z The current Install controller already passes a reviewed build to Install and follows jobs. Keep the packaged app in browse mode until T516 and T2397 are verified. T508 records the automatic Refresh that must be addressed before enabling management on metered networks.
+- 2026-12-30T08:04Z Checked the management controller against Kit T2729. It requires Look to say yes, passes the offered build and source, and checks Watch. A changed offer needs a fresh Look and a new press. The current notice still gives the same message for a full disk and an unavailable service. Include the space warning in the T508 design preview before the grant is enabled.
+- 2026-12-30T08:08Z T508 iteration 8 includes the compact Disk full example. A failed update now explains that it needs more space without saying Installed underneath. The design branch distinguishes Busy, Changed and a cancellation that Software cannot make. Actual job checks await the service grant.

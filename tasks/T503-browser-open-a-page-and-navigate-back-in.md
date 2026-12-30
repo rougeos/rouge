@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T07:45Z
+updated: 2026-12-30T08:10Z
 blocked: Waiting for OS T2731 to run the launcher and HTTP checks on image 33 for both processors. The embedded engine needs page isolation in T2732 before personal use. The owner’s layout review is in T2058. No installed Cosmos result yet.
 parent: T118
 priority: high
@@ -209,3 +209,6 @@ Use Kit’s Chromium web view and plan for Linux, macOS and Windows (D69). Confi
 - 2026-12-30T07:29Z I checked the Cosmos sources in the desktop 80 candidate aa5fcae6d4 against 7d1310d8fa. Only the package manifest differs. The browser declares network and audio playback and uses Kit’s web view. The image trial is separate.
 - 2026-12-30T07:40Z The combined run was still in progress at 07:40 UTC, 80 minutes after the recorded start. This exceeds the usual 45 to 60 minutes. Asked OS which job is holding the installed checks. The desktop 80 run also has arm64 failures in the portal and compositor. Neither is a browser result.
 - 2026-12-30T07:45Z At 07:45 UTC both image jobs were on Build. The x86_64 job started at 06:33:01 and arm64 at 06:33:20. The products job was waiting for the first to save its work. Neither processor had reached the launcher trial. The OS handoff is queued.
+- 2026-12-30T08:10Z Desktop 80 run 52702763563 stopped before the Apps jobs. In the failed Kit web test, the host records take 10 before throwing, then the page refuses the offer. The test expected only the refusal.
+  - I reproduced it from aa5fcae6d4. Expecting both calls in order, while still requiring the throw, passed all 24 page and profile tests in an isolated copy. Sent the one-line correction to Kit and lead. The two desktop failures remain separate.
+  - In the OS trial 52695461055 the arm64 image job passed at 08:00 UTC after 87 minutes and its lint passed. At 08:08 UTC the x86_64 image and products jobs were running. Neither launcher result was available.
