@@ -212,6 +212,7 @@ download's name is counted in its own bytes, as a folder does.
 | An address | 32 KiB | one that is longer is told as whose it is: `https://a.example/`, `blob:https://a.example/`, or `data:` | `an_address_is_told_whole_or_as_whose_it_is` |
 | A title, a name, a reason | 1 KiB | cut, between two letters | `a_page_at_its_limits_takes_no_other_along` |
 | Who asks | 1 KiB | the question is refused: a part of an origin is somebody else's | `what_does_not_fit_is_made_to_or_left_out` |
+| Downloads pending or in progress across all profiles | 65 | the 33rd is refused | `downloads_have_room_across_pages_until_canceled_or_finished` |
 | A download's name | one that is no name in a folder: with `/` or a control character, empty, `.`, `..`, or more than 255 bytes; and one with a character that cannot be seen or turns the direction of writing, as those make an ending look like another | `/` and control characters become `_`, what cannot be seen is left out, and of a long name the ending stays when it is 63 bytes or less | the same two |
 | Questions of a page without an answer | 17 | the ninth is refused unasked | `a_page_at_its_limits_takes_no_other_along` |
 | Pages on offer that a page opened | 17 | the ninth is not opened | the same |
@@ -269,7 +270,7 @@ download's name is counted in its own bytes, as a folder does.
 ### Its start and its end
 
 - **One engine an app**, whatever number of windows it has. The first page starts it. It ends 10 s after
-  the last page of all windows closed; asked to end, it has 3 s, and then it is killed with all that it
+  the last page closes and the last download ends. Asked to end, it has 3 s, and then it is killed with all that it
   started.
 - **The app never waits for the engine**, at quit neither, but once a sideways stroke and for at most 100 ms, over
   a view that asked for free strokes ([A sideways stroke](#a-sideways-stroke)). Its drawing thread takes one lock that other
@@ -290,8 +291,14 @@ download's name is counted in its own bytes, as a folder does.
 - **When it does not answer for 5 s its pages say so**; a start may take 30 s, until the engine says that it has
   started (`an_engine_that_starts_slowly_has_the_time_to`). The question goes along with input, a command or a
   load, so an app that is left alone has no timer. What a person does over the page meanwhile is not done
-  later. The page and its window close at once all the same. Reload is the way out: it ends that engine,
-  with every page in it, and opens this page in a new one.
+  later. The page and its window close at once all the same. Reload ends that engine with every page in it,
+  and opens this page in a new one.
+  - A running engine that answers again before the person reloads can carry on. If the same question
+    goes unanswered for **30 s in all**, the app ends the engine. Its pages stop, even those still loading.
+    Reload opens the last document, or the first address if the page had no document yet.
+  - The engine's main thread answers the question independently of the site. A slow page can take as long as
+    it needs. The Linux check `a_slow_visit_and_an_engine_that_stops_answering` in `crates/web/tests/profiles.rs`
+    holds a local response past that limit, then holds the engine instead.
 - **It gets nothing else of the app's**: its end of the line (on Linux as standard input), a process group of its own,
   the variables listed in `PASSED_ON` (`engine.rs`), and no other descriptor. Its own errors go nowhere,
   as they may hold addresses; `KIT_WEB_ENGINE_ERRORS=1` lets them through for a trial. On macOS nobody who looks
@@ -400,7 +407,38 @@ engine's files, which are its own. Nothing here guards a page from the app that 
 somebody else's account belongs in the person's browser. Another app's pages are out of its reach, as each
 app has an engine and a folder of its own.
 
-What today's engine does not do yet, so nobody builds on it: neither visits, downloads nor questions are told.
+Today's engine does not report visits or ask permission questions yet.
+
+## What shuts a page in
+
+On Linux, Chromium shuts each page's process in twice: a place of its own, and a filter on what it may ask of
+the kernel. The engine runs with both on (`crates/web-cef/src/walls.rs`).
+
+| Where it runs | What a page's process gets |
+| --- | --- |
+| Outside a package, on a system that lets a program make namespaces | Chromium's own, both |
+| Outside a package, on a system that does not, or as root | No page. Its `error` says why and names the switch that asks for open pages |
+| Outside a package, with `--no-sandbox` in `KIT_WEB_FLAGS` | Nothing, as asked. The app's output says that pages are not shut in |
+| In a package, with a helper beside the engine where Chromium looks for its own (`chrome-sandbox`) | Whatever the helper gives |
+| In a package without one | No page. Its `error` says why, and the page counts as stopped |
+| In a package with a helper, where Flatpak gives no smaller sandbox that holds this program | No page, and why |
+| In a package whose engine was updated while the app was open | No page, and why: the app is to be restarted |
+
+Every switch that takes a wall away or makes one weaker counts as `--no-sandbox` does, however it is written
+(`WEAKENING` in `walls.rs`). A package takes none of them: it reads no `KIT_WEB_FLAGS`, and an engine that
+was started with one shows no page.
+
+Flatpak lets nothing inside it make a namespace, so in a package the first wall needs a helper that asks
+Flatpak's portal for a smaller sandbox. Chromium asks only whether a helper is there, and where the helper then gets
+nothing a page stays empty with nothing said. So the engine first asks Flatpak itself (`flatpak-spawn --sandbox`,
+10 s at most) for a sandbox that holds its own program, from a portal that is new enough for the helper. Flatpak
+starts one with the newest files of an extension, not with those the app was started with, which is why an engine
+that finds `.updated` beside itself or above it shows nothing. **We ship no helper yet** (T2732), so a packaged
+app shows no page; the changes that the helper needs are in `os/patches/zypak/`. On macOS nothing is shut in yet.
+
+An engine that never says its first word leaves each page with an `error` that says that it did not start.
+
+The checks are `crates/web/tests/walls.rs`, run by hand or in a job.
 
 ## A sideways stroke
 
@@ -495,6 +533,8 @@ and `isAnswering`.
   is hidden, moved to another view or taken from an offer. `address` stays the last document's meanwhile (a
   first address that failed: `about:blank`, or the one that the page was opened at), so an address bar shows
   `pending?.address ?? error?.address ?? address`.
+  - A page that was never opened, because it may not be or the engine did not start, has it too, with nothing on
+    screen.
   - It ends when another document is there. A newer failure takes its place.
   - `back`, `forward`, `reload` and `stop` leave it until then. It is undefined while a `go` is on its way, and
     there again if that comes to nothing and the engine's page is still shown.
@@ -512,11 +552,39 @@ and `isAnswering`.
   turn does not hide it.
 - **`close()` is for good.** A page that closed itself is the same: `life` is `closed`, `onClosed` is called
   once, and nothing that is asked of it is done. Its views are empty.
-- **What a page opens** comes to `onNewPage` as an offer: `address`, `isFromPress` (the engine's word),
-  `accept(handlers)` and `decline()`. It is answered inside the handler: a handler that returns without an
-  answer, and no handler, refuse the new page. A second answer throws. Until it is taken the page is held: it
-  loads, keeps its opener (`window.opener`), is not drawn, and opens no page itself. Offered are `http`,
-  `https` and `about:blank`. One that closed itself meanwhile is accepted closed.
+- **What a page opens** comes to `onNewPage` as an offer with `address`, the opener's `profile`,
+  `isFromPress` (the engine's word), `accept(handlers)` and `decline()`. Without an answer inside the
+  handler, the offer is refused. A second answer throws. Offered are `http`, `https` and `about:blank`.
+- **Until accepted**, a page loads without drawing and keeps its opener (`window.opener`). It can start a
+  download and open another tab. That tab must itself be accepted before it can open any more. After the
+  handler returns, the page reports its downloads and offers in order. A page that closed itself meanwhile
+  already has `page.state.life === "closed"` at acceptance. Leave that tab hidden. Its `onClosed` comes once,
+  after the held events. Declining the page declines its held events too.
+
+### Downloads
+
+Give `onDownload` to `openWebPage`, `useWebPage` or `offer.accept`. Inside that handler, call `download.save(path)`
+once to accept, or `download.cancel()` to decline. Returning without an answer or omitting the handler declines.
+A later `cancel()` stops a transfer until the file starts to be published. Closing the source page does
+not cancel the download.
+
+- `download.profile` is the profile of the page that started the download, even if the app switched profiles.
+  `address` and the suggested `name` come from the engine. Treat them as display data and never make a path
+  from them.
+- The app supplies an absolute path in a folder it can already write. The engine gets a fresh file in a
+  private folder alongside it. On success the framework links the completed file into place, so an existing
+  name is never replaced. A file system without hard links cannot take the file this way.
+- `await download.result` gives `"saved"`, `"canceled"` or `"failed"`. A destination already in use, an
+  interrupted transfer or an engine that stops during it means `"failed"`.
+- The app's greeting advertises `downloads`. An older engine offers none, and a newer one refuses downloads
+  and early nested offers when the app lacks that capability.
+
+With the native module built for web and `KIT_WEB_ENGINE` set to the pinned engine,
+`node packages/web/test/download.mjs` in `kit/` runs a loopback server and checks both event orders.
+One response finishes before the app accepts the page. For the others the server withholds the end
+of the file until the source tab has closed, and checks for a disconnect on cancellation or refusal.
+
+### A view with an address
 
 `<WebView src>` is the older form: a view with a page of its own.
 
@@ -678,10 +746,10 @@ machine. A check that takes a picture waits for the picture: the demo writes "fi
   mode did not ask us to take focus back in our tests.
 - **Accessibility.** The page's accessibility tree is not delivered to ours.
 - **Profiles** cannot be listed or removed, and nothing of one can be cleared.
-- **Drag and drop, context menus, file choosers, dialogs (`alert`), permissions, downloads.**
+- **Drag and drop, context menus, file choosers, dialogs (`alert`), permissions, download progress.**
 - **Of the design's page object** (section 8, first version): the lists of the visits back and forward and
   `back(steps)`; `icon`, `progress`, `origin`, `security`; a `pending` address for what the page itself starts;
-  `refused`, `stays`, `endsAt`; `onVisit`, `onDownload`; questions; `offer.profile`; a still picture for
+  `refused`, `stays`, `endsAt`; `onVisit`; questions; a still picture for
   `fakeWebPage`; the Rust form. `src`'s `eval` is still there.
 - **Input methods.** Text that is written already is not taken back to be composed again (T2303). A script in a page
   sees the composition and the input, and no key press for them, where a browser tells it of one.

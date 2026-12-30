@@ -498,6 +498,103 @@ fn an_offer_goes_with_its_page() {
     assert!(surface.said().is_empty(), "whoever has that surface keeps it");
 }
 
+/// A closes after B starts a download, opens C and closes itself, all before A's handler returns.
+/// Taking B later delivers its events once. Refusing it releases everything the app cannot hear.
+#[test]
+fn a_download_and_child_wait_for_their_closed_page() {
+    for (first, take) in [(true, true), (false, true), (true, false)] {
+        let mut both = Both::new();
+        let profile = Profile::parse("personal").unwrap();
+        let a = both.app.open(Arc::new(Nothing), ViewOptions { profile: profile.clone(), ..ViewOptions::default() }, Arc::new(|| {}));
+        both.engine_reads();
+        assert!(both.offers(1, "a:b".into()));
+        let request = ToApp::Download { page: 2, download: 1, address: "a:file".into(), name: "name".into() };
+        if first {
+            assert!(both.engine.say(request.clone(), vec![]));
+        }
+        assert!(both.offers(2, "a:c".into()));
+        if !first {
+            assert!(both.engine.say(request, vec![]));
+        }
+        both.closes(2);
+        both.app_reads().unwrap();
+        let id = a.hear().into_iter().find_map(|e| if let Event::Offered { offer, .. } = e { Some(offer) } else { None }).unwrap();
+        a.close();
+        if !take {
+            both.app.refuse(id);
+            both.engine_reads();
+            assert!(both.done.contains(&ToEngine::Cancel { download: 1 }));
+            assert!(both.on_offer.is_empty());
+            assert!(both.app.0.lock().run.as_ref().unwrap().idle.is_some());
+            continue;
+        }
+        let b = both.app.take(id, Arc::new(Nothing), Arc::new(|| {})).unwrap();
+        assert!(b.state().unwrap().standing == Standing::Closed);
+        let events = b.hear();
+        assert_eq!(events.len(), 3);
+        let Event::Download { download, .. } = events[usize::from(!first)] else { panic!("missing download") };
+        let Event::Offered { offer, .. } = events[usize::from(first)] else { panic!("missing child") };
+        assert!(matches!(events[2], Event::Closed));
+        assert!(b.hear().is_empty());
+        b.close();
+        b.close();
+        let c = both.app.take(offer, Arc::new(Nothing), Arc::new(|| {})).unwrap();
+        assert!(c.state().unwrap().standing == Standing::Live);
+        assert_eq!(both.app.0.lock().views[&c.id].options.profile, profile);
+        c.close();
+        let (tx, rx) = mpsc::channel();
+        let path = "/chosen".to_owned();
+        both.app.save(download, path.clone(), move |saved| tx.send(saved).unwrap());
+        both.engine_reads();
+        assert!(both.done.contains(&ToEngine::Save { download: 1, path }));
+        assert!(both.app.0.lock().run.as_ref().unwrap().idle.is_none());
+        if !first {
+            // Answer the save and any earlier heartbeat, then let the engine fall silent.
+            both.app_reads().unwrap();
+            both.engine_reads();
+            both.app_reads().unwrap();
+            assert!(both.app.0.lock().run.as_ref().unwrap().asked.is_none());
+            both.app.cancel(download);
+            assert!(both.app.0.lock().run.as_ref().unwrap().asked.is_some(), "cancel asks for life even without a page");
+            both.engine_reads();
+            assert!(both.done.contains(&ToEngine::Cancel { download: 1 }));
+        }
+        let result = ToApp::Downloaded { download: 1, saved: first };
+        assert!(both.engine.say(result.clone(), vec![]));
+        both.app_reads().unwrap();
+        assert_eq!(rx.try_recv().unwrap(), first);
+        assert!(both.app.0.lock().run.as_ref().unwrap().idle.is_some());
+        assert!(both.engine.say(result, vec![]));
+        assert!(both.app_reads().is_err(), "a second result");
+        assert!(rx.try_recv().is_err());
+    }
+}
+
+#[test]
+fn a_stopped_engine_fails_its_download_and_a_new_one_ignores_a_late_cancel() {
+    let mut both = Both::new();
+    let mut last = None;
+    for _ in 0..2 {
+        let a = both.open();
+        both.engine_reads();
+        assert!(both.engine.say(ToApp::Download { page: 1, download: 1, address: "a:file".into(), name: "name".into() }, vec![]));
+        both.app_reads().unwrap();
+        let id = a.hear().into_iter().find_map(|e| if let Event::Download { download, .. } = e { Some(download) } else { None }).unwrap();
+        let (tx, rx) = mpsc::channel();
+        both.app.save(id, "/chosen".into(), move |saved| tx.send(saved).unwrap());
+        if let Some(previous) = last {
+            assert_ne!(id, previous);
+            both.app.cancel(previous);
+            both.engine_reads();
+            assert!(!both.done.contains(&ToEngine::Cancel { download: 1 }));
+        }
+        both.stops();
+        assert!(!rx.try_recv().unwrap());
+        last = Some(id);
+        both.starts();
+    }
+}
+
 /// What the app takes for a page's address: an address bar shows it.
 #[test]
 fn an_address_never_outlives_its_page() {
@@ -808,6 +905,29 @@ fn an_engine_and_its_pages_fall_silent_in_one_go() {
     }
     drop(go);
     looks.join().unwrap();
+}
+
+/// The next engine uses the same page and question numbers. Nothing still on its way from the old one counts.
+#[test]
+fn an_old_answer_cannot_wake_a_new_engine() {
+    let mut both = Both::new();
+    let view = both.open();
+    let shared = both.app.0.clone();
+    let old = shared.lock().runs;
+    let page = page_of(&both, &view).unwrap();
+    both.stops();
+    both.starts();
+    view.reload();
+    assert_eq!(page_of(&both, &view), Some(page));
+    drop(shared.fall_silent(shared.lock()));
+    for late in [ToApp::Here { mark: 1 }, ToApp::Closed { page }] {
+        shared.take(old, late, vec![], &mut Room::default()).unwrap();
+    }
+    assert!(view.state().unwrap().standing == Standing::Silent);
+    both.engine_reads();
+    both.app_reads().unwrap();
+    assert!(view.state().unwrap().standing == Standing::Live);
+    assert!(shared.lock().run.as_ref().unwrap().asked.is_none());
 }
 
 /// An app whose engine's program is not there. It counts the starts that got as far as asking for a folder.
@@ -1451,5 +1571,13 @@ fn a_stroke_that_is_waited_for_is_let_go_with_its_page() {
         }
         assert!(!asked.join().unwrap());
         assert!(from.elapsed() < Duration::from_secs(5), "{ends}: it waited on");
+    }
+}
+
+/// What steers a loader, a shell or the helper that shuts pages in never goes to the engine's program.
+#[test]
+fn nothing_that_steers_a_helper_goes_along() {
+    for name in PASSED_ON {
+        assert!(!name.starts_with("ZYPAK_") && !name.starts_with("CHROME_") && !["LD_PRELOAD", "LD_AUDIT", "IFS"].contains(&name), "{name}");
     }
 }

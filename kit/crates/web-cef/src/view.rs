@@ -85,6 +85,7 @@ struct Offer {
     opener: u32,
     address: String,
     from_press: bool,
+    is_nested: bool,
     failed: Mutex<Option<(String, String)>>,
 }
 
@@ -92,6 +93,10 @@ impl CefView {
     pub fn new(surface: Sent, size: SurfaceSize, events: Events, options: ViewOptions) -> CefView {
         let profile = options.profile.clone();
         CefView { surface, events, size: Mutex::new(within(size)), buttons: Mutex::new(0), focus: Mutex::default(), copying: Mutex::default(), cutting: Mutex::default(), failing: Mutex::default(), offer: None, options: Mutex::new(options), profile, is_waiting: AtomicBool::new(true), has_focus: AtomicBool::new(false), is_hidden: AtomicBool::new(false), is_watched: AtomicBool::new(false) }
+    }
+
+    pub fn address(&self) -> String {
+        self.options.lock().unwrap().url.clone()
     }
 
     pub fn profile(&self) -> &Profile {
@@ -267,6 +272,7 @@ wrap_client! {
         fn focus_handler(&self) -> Option<FocusHandler> { Some(self.focus.clone()) }
         fn life_span_handler(&self) -> Option<LifeSpanHandler> { Some(self.life.clone()) }
         fn request_handler(&self) -> Option<RequestHandler> { Some(self.request.clone()) }
+        fn download_handler(&self) -> Option<DownloadHandler> { Some(crate::download::Handler::new(self.view.page())) }
         fn frame_handler(&self) -> Option<FrameHandler> { Some(KitFrames::new(self.view.clone())) }
         fn on_process_message_received(&self, browser: Option<&mut Browser>, frame: Option<&mut Frame>, _source: ProcessId, message: Option<&mut ProcessMessage>) -> ::std::os::raw::c_int {
             let (Some(browser), Some(frame), Some(message)) = (browser, frame, message) else { return 0 };
@@ -452,8 +458,23 @@ wrap_life_span_handler! {
                 self.view.close();
             }
         }
+        fn do_close(&self, browser: Option<&mut Browser>) -> ::std::os::raw::c_int {
+            // In a windowless browser destroying this object also stops the download callbacks.
+            // Let the app release the page now. The last transfer releases the browser.
+            let page = self.view.page();
+            if let Some(browser) = browser && crate::download::keep_for_save(page, browser) {
+                self.view.surface.is_held.store(true, Ordering::Relaxed);
+                if let Some(host) = browser.host() {
+                    host.was_hidden(1);
+                }
+                crate::closed(page);
+                return 1;
+            }
+            0
+        }
         fn on_before_close(&self, _browser: Option<&mut Browser>) {
             // Here already for a view that we closed; still there for a page that closed itself.
+            crate::download::closed(self.view.page());
             BROWSERS.with(|b| b.borrow_mut().remove(&self.view.surface.page));
             paint::closed(self.view.page());
             stroke::closed(self.view.surface.page);
@@ -480,11 +501,15 @@ wrap_life_span_handler! {
             _extra: Option<&mut Option<DictionaryValue>>,
             _no_js: Option<&mut ::std::os::raw::c_int>,
         ) -> ::std::os::raw::c_int {
-            // Offered to the app, for a site or an empty page that its opener writes. A page that nobody has
-            // taken opens none, as nothing but its state may be said of it.
+            // One nested level may open before adoption. Its offer and any download wait together
+            // at the app, so that accepting a tab after it closed still delivers both, in order.
             let address = text(target_url);
             let is_site = written(&address) <= ADDRESS && (address == "about:blank" || ["http://", "https://"].iter().any(|scheme| address.starts_with(scheme)));
-            let (true, false, Some(info), Some(client), Some(settings)) = (is_site, self.view.is_offered(), window_info, client, settings) else { return 1 };
+            let (true, Some(info), Some(client), Some(settings)) = (is_site, window_info, client, settings) else { return 1 };
+            if self.view.is_offered() && (!crate::SERVED.get().is_some_and(|s| s.takes_downloads())
+                || self.view.offer.as_ref().is_some_and(|o| o.is_nested)) {
+                return 1;
+            }
             let opener = self.view.surface.page;
             if !crate::may_open(opener) {
                 return 1;
@@ -495,7 +520,7 @@ wrap_life_span_handler! {
             settings.javascript_access_clipboard = NO_CLIPBOARD;
             settings.javascript_dom_paste = NO_CLIPBOARD;
             let size = *self.view.size.lock().unwrap();
-            let popup = offered_view(size, opener, self.view.profile.clone(), address, user_gesture == 1);
+            let popup = offered_view(size, opener, self.view.profile.clone(), address, user_gesture == 1, self.view.is_offered());
             if !crate::is_coming(popup.page(), opener, popup_id, &self.view.profile) {
                 return 1;
             }
@@ -552,8 +577,8 @@ fn cursor(t: CursorType) -> ks::Cursor {
 
 impl CefView {
     /// A page that `opener` opened, which nobody has taken yet.
-    pub fn offered(mut self, opener: u32, address: String, from_press: bool) -> CefView {
-        self.offer = Some(Offer { is_open: AtomicBool::new(true), opener, address, from_press, failed: Mutex::default() });
+    pub fn offered(mut self, opener: u32, address: String, from_press: bool, is_nested: bool) -> CefView {
+        self.offer = Some(Offer { is_open: AtomicBool::new(true), opener, address, from_press, is_nested, failed: Mutex::default() });
         self.surface.is_held.store(true, Ordering::Relaxed);
         // Chromium makes its browser: none of ours is waited for, and a close goes to it.
         self.is_waiting.store(false, Ordering::Relaxed);

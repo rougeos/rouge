@@ -1,6 +1,8 @@
 // A web page's object over a native module that only writes down what it is asked (docs/web-view.md).
 import { beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { fakeWebPage } from "../src/fakeWebPage.ts";
 import { openWebPage } from "../src/openWebPage.ts";
 
@@ -328,4 +330,131 @@ test("letting a claim go a second time takes nobody else's", () => {
   first();
   first();
   assert.equal(page.viewer(), "second");
+});
+
+const download = { is: "download", download: 11, url: "a:file", name: "notes.txt" };
+globalThis.__kitHost.webCancel = (id) => asked.push(`cancel ${id}`);
+
+test("a download without an answer is refused once, also when the handler throws", async () => {
+  let declined;
+  for (const onDownload of [undefined, (it) => { declined = it; }, (it) => { it.cancel(); it.cancel(); }]) {
+    openWebPage({ address: "a:1", onDownload });
+    hear(download);
+    assert.equal(asked.at(-1), "cancel 11");
+  }
+  assert.equal(await declined.result, "canceled");
+  assert.throws(() => declined.save("too late"), /once/);
+  openWebPage({ address: "a:1", onDownload: () => { throw new Error("declined"); } });
+  assert.throws(() => hear(download), /declined/);
+  assert.equal(asked.filter((s) => s === "cancel 11").length, 4);
+});
+
+test("a web download needs an absolute path supplied by the app", async () => {
+  let invalid;
+  openWebPage({ address: "a:1", onDownload: (it) => {
+    invalid = it;
+    it.save(it.name);
+  } });
+  hear(download);
+  assert.equal(await invalid.result, "failed");
+  assert.deepEqual(asked.slice(2), ["cancel 11"]);
+  assert.throws(() => invalid.save("another"), /once/);
+});
+
+for (const first of [true, false]) {
+  test(`an already closed page gives its ${first ? "download" : "child"} first and closes once`, async () => {
+    const profile = { id: "personal" };
+    const order = [];
+    let child, source, saved;
+    globalThis.__kitHost.webHasClosed = (id) => id === 2;
+    try {
+      openWebPage({
+        address: "a:1",
+        profile,
+        onNewPage(offer) {
+          assert.equal(offer.profile, profile);
+          source = offer.accept({
+            onNewPage(it) {
+              assert.equal(it.profile, profile);
+              order.push("child");
+              child = it.accept();
+            },
+            onDownload(it) {
+              assert.equal(it.profile, profile);
+              assert.equal(it.address, "a:file");
+              assert.equal(it.name, "notes.txt");
+              order.push("download");
+              saved = it.result;
+              it.cancel();
+            },
+            onClosed() { order.push("closed"); },
+          });
+          assert.equal(source.state.life, "closed");
+          source.reload();
+          source.go("a:never");
+          assert.equal(source.state.pending, undefined);
+          source.close();
+          order.push("returned");
+        },
+      });
+      hear(offered(7));
+      globalThis.__kitHost.webHasClosed = () => false;
+      said.push(...(first ? [download, offered(8)] : [offered(8), download]), state({}, "closed"));
+      taken();
+      source.close();
+      assert.equal(await saved, "canceled");
+      assert.equal(child.state.life, "live");
+      assert.deepEqual(order, first ? ["returned", "download", "child", "closed"] : ["returned", "child", "download", "closed"]);
+      assert.equal(asked.filter((s) => s === "close").length, 1);
+    } finally {
+      delete globalThis.__kitHost.webHasClosed;
+    }
+  });
+}
+
+test("a save publishes complete bytes once and does not replace an existing name", async () => {
+  const build = new URL("../../../../build/", import.meta.url);
+  await mkdir(build, { recursive: true });
+  const folder = await mkdtemp(new URL("web-save-", build));
+  const path = join(folder, "chosen");
+  const transfers = [];
+  globalThis.__kitHost.webSave = (id, to, finish) => {
+    transfers.push({ id, to, finish });
+  };
+  try {
+    let it;
+    const page = openWebPage({ address: "a:1", onDownload: (request) => {
+      it = request;
+      it.save(path);
+    } });
+    for (const [id, status] of [[11, "saved"], [12, "failed"], [13, "canceled"]]) {
+      hear({ ...download, download: id });
+      assert.throws(() => it.save(path), /once/);
+      const deadline = Date.now() + 5000;
+      while (!transfers.length) {
+        assert.ok(Date.now() < deadline, "the engine was asked to save");
+        await breath();
+      }
+      const writing = transfers.shift();
+      assert.equal(writing.id, id);
+      assert.notEqual(writing.to, path);
+      await writeFile(writing.to, String(id));
+      if (id === 11) {
+        await assert.rejects(readFile(path), { code: "ENOENT" });
+      }
+      if (id === 13) {
+        page.close();
+        it.cancel();
+        it.cancel();
+      }
+      writing.finish(true);
+      assert.equal(await it.result, status);
+      assert.equal(await readFile(path, "utf8"), "11");
+      assert.deepEqual(await readdir(folder), ["chosen"]);
+    }
+    assert.equal(asked.filter((s) => s === "cancel 13").length, 1);
+  } finally {
+    delete globalThis.__kitHost.webSave;
+    await rm(folder, { recursive: true, force: true });
+  }
 });
