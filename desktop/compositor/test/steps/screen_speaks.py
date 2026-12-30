@@ -134,6 +134,16 @@ def person(hc, renderer, target, work, say):
             on = s.until(lambda t: t.get("reader") is True)
             c.menu("feed-write " + b'{"reader":"off"}\n'.hex())
             off = s.until(lambda t: "reader" not in t)
+
+            def is_kept_off():
+                try:
+                    with open(os.path.join(desktop, "screen-reader.json")) as f:
+                        return json.load(f).get("isOn") is False
+                except (OSError, ValueError):
+                    return False
+
+            # (The compositor's own write of "off" comes after the state: ours is not to be overtaken by it.)
+            off = bool(hc.wait_for(is_kept_off)) and off
             with open(os.path.join(desktop, "screen-reader.json"), "w") as f:
                 f.write('{"isOn": true}\n')
             again = s.until(lambda t: t.get("reader") is True)
