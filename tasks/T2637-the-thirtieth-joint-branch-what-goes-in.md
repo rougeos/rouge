@@ -5,7 +5,7 @@ status: queued
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T19:42Z
+updated: 2026-12-30T02:23Z
 ---
 
 ## Goal
@@ -25,3 +25,5 @@ It comes after the twenty-ninth (T2622). Its pieces so far:
 
 - 2026-12-29T18:56Z The service of T2334 is in. Left for this image: the desktop's 75th version, and image 29 on main.
 - 2026-12-29T19:42Z Coordinator: the desktop's 75th build is in the branch, with the newest main. Sources check, both processors' builds resolved, services and licenses: all pass. It waits for image 29 on main, then its full run starts.
+- 2026-12-30T02:23Z Image 30's run (52635974972) is red. Two faults of the system: the web engine did not compile with the newer desktop (repaired with a commit of the framework's), and an app could have had the name by which the compositor answers screen readers (now reserved).
+  - One fault of a test (F14, T2688). Five more rows are being read: external disks, Bluetooth twice, answers, microphone and the artwork of a song.

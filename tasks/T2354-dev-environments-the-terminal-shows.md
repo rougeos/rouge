@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T23:27Z
+updated: 2026-12-30T01:39Z
 parent: T826
 ---
 
@@ -17,9 +17,9 @@ It waits for the environments, and for the answer whether we build zmx, which ne
 
 ## Done when
 
-- [ ] Start, detach, attach again from a second window, and end a session
-- [ ] What comes back matches what was on the screen, history included
-- [ ] A window hears the size in force, where the repeated text ends, and that a session ended
+- [x] Start, detach, attach again from a second window, and end a session
+- [x] What comes back matches what was on the screen, history included
+- [x] A window hears the size in force, where the repeated text ends, and that a session ended
 
 ## Log
 
@@ -49,3 +49,13 @@ It waits for the environments, and for the answer whether we build zmx, which ne
   - Not shown yet: our Terminal attached to such a session.
 - 2026-12-29T23:20Z Second round of review points: repaired in the holder, the service and the engine's life, with 17 new cargo rows red before and green after on arm64; image rows EE36 to EE38 written, x86_64 run next.
 - 2026-12-29T23:27Z Review points repaired at 37b08b4a1a: 86 cargo tests and clippy green on arm64, the tmux trial again differs in no cell; x86_64 image run started (run 52636718436).
+- 2026-12-30T00:39Z Image rows on x86_64: EE1 to EE37 passed (run 52636718436); EE38 had a fault of its own, was rewritten (a83d4efe41) and passes alone (run 52642571767). Ready for the coordinator to read.
+- 2026-12-30T00:40Z checked: Start, detach, attach again from a second window, and end a session
+- 2026-12-30T00:40Z checked: What comes back matches what was on the screen, history included
+- 2026-12-30T00:40Z checked: A window hears the size in force, where the repeated text ends, and that a session ended
+- 2026-12-30T00:40Z The third piece is read and accepted, and is in image 31. A program in a development environment keeps running when its window closes, and comes back with its history.
+  - Our own holder keeps the sessions, not zmx: in the same trial against tmux it differed in no cell.
+  - On an image, x86_64: all rows pass. On arm64 the units' tests and the stop's row pass.
+  - Stopping an environment now gives a shell's programs time to save.
+  - Left: a real Terminal has not attached yet.
+- 2026-12-30T01:39Z Finished and merged into the branch of image 31. Nobody works on it now; it waits for that image's full run.

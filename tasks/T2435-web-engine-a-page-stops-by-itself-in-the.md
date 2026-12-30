@@ -5,7 +5,7 @@ status: in-progress
 owner: t-page-stops
 area: os
 created: 2026-12-28
-updated: 2026-12-29T00:18Z
+updated: 2026-12-30T02:21Z
 blocked: The repair is in the desktop's sixty-seventh version. The check runs forty times on the first image that holds it, the twenty-third joint branch's.
 ---
 
@@ -49,3 +49,6 @@ No app of the image has a web view yet, so nobody meets this today.
 - 2026-12-28T22:43Z Waits for the desktop's sixty-seventh version, which takes the change in: a page is drawn without shared textures where the computer draws in software.
   - Then the page test runs 40 times on an image that has it. Nobody works on this until then.
 - 2026-12-29T00:18Z blocked: The repair is in the desktop's sixty-seventh version. The check runs forty times on the first image that holds it, the twenty-third joint branch's.
+- 2026-12-30T02:17Z started
+- 2026-12-30T02:21Z On base/page-stops-check: a page is drawn without shared textures where the computer draws in software; 3 hosted runs of 20 starts each on main's image of run 52635222414 (desktop 73rd): 52661893087, 52661903684, 52661914558.
+- 2026-12-30T02:21Z Found on the way: at the 75th pin (base/joint-30, run 52635974972) the web engine does not compile (web-cef view.rs lacks the frame's new field form); Kit's to repair.
