@@ -57,6 +57,7 @@ jobs:
         cat > "$RUNNER_TEMP/has-tag.sh" <<'END'
         has_tag() {
           local token code
+          : "${1:?has_tag: no tag}"
           token=$(curl -fsS --retry 3 'https://ghcr.io/token?scope=repository:rougeos/rouge-kit-box:pull' | python3 -I -c 'import json, sys; print(json.load(sys.stdin)["token"])') || exit 1
           code=$(curl -sS --retry 3 -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $token" \
             -H 'Accept: application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json, application/vnd.docker.distribution.manifest.list.v2+json' \
@@ -69,10 +70,11 @@ jobs:
         }
         END
         . "$RUNNER_TEMP/has-tag.sh"
-        if has_tag "$TAG"; then
-          echo "$TAG is there: nothing to do" | tee -a "$GITHUB_STEP_SUMMARY"
+        # $tag, not $TAG: what goes to GITHUB_ENV is there in later steps only.
+        if has_tag "$tag"; then
+          echo "$tag is there: nothing to do" | tee -a "$GITHUB_STEP_SUMMARY"
         else
-          echo "$TAG is missing"
+          echo "$tag is missing"
           echo "missing=true" >> "$GITHUB_OUTPUT"
         fi
     # Built here rather than taken from the run of `base`: that run's image
