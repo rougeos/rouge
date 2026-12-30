@@ -30,7 +30,7 @@ mod view;
 use record::{Person, Record, Res, check_id, dev_mode_of, new_id};
 use std::io::{IsTerminal, Write};
 use std::os::unix::process::CommandExt;
-use std::path::PathBuf;
+use std::path::{Component, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 use std::time::{Duration, Instant};
 
@@ -377,6 +377,12 @@ fn checked_folders(person: &Person, mut folders: Vec<PathBuf>) -> Res<Vec<PathBu
         return Err("an environment needs a --folder".into());
     }
     // Where the way to the person's folder has a link in it, theirs is resolved.
+    // One way to write each: a link's reader takes no other.
+    for folder in &mut folders {
+        if folder.components().all(|c| matches!(c, Component::RootDir | Component::Normal(_))) {
+            *folder = folder.components().collect();
+        }
+    }
     if let Some(home) = std::env::var_os("HOME") {
         for folder in &mut folders {
             if let Ok(rest) = folder.strip_prefix(&home) {
@@ -671,6 +677,10 @@ mod tests {
         let home = top.canonicalize().unwrap();
         let person = Person { uid: 0, home: home.clone(), runtime: home.clone() };
         assert!(checked_folders(&person, vec![home.join("user/work")]).is_ok());
+        // A slash at its end, which the link's reader would take for another.
+        let ended = PathBuf::from(format!("{}/user/work/", home.display()));
+        let taken = checked_folders(&person, vec![ended]).unwrap();
+        assert_eq!(taken[0].as_os_str(), home.join("user/work").as_os_str());
         let said = checked_folders(&person, vec![home.join("user/wo\nrk")]).unwrap_err();
         assert!(said.contains("control character"), "{said}");
         std::fs::remove_dir_all(top).unwrap();

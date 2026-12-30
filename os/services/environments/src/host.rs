@@ -20,6 +20,7 @@ use tokio::net::unix::{OwnedReadHalf, OwnedWriteHalf};
 use tokio::sync::mpsc;
 use zbus::export::ordered_stream::OrderedStreamExt;
 use zbus::message::Header;
+use zbus::object_server::ResponseDispatchNotifier;
 use zbus::zvariant;
 
 /// The words and the variables of a command, read no further than a command
@@ -27,6 +28,60 @@ use zbus::zvariant;
 /// more memory here than in the message, more than the service is given.
 struct Words(Vec<Vec<u8>>);
 struct Variables(HashMap<String, String>);
+/// The folder a command starts in: a path, so as long as one may be.
+struct Folder(Vec<u8>);
+const PATH_LENGTH: usize = 4096;
+
+impl zvariant::Type for Folder {
+    const SIGNATURE: &'static zvariant::Signature = <Vec<u8> as zvariant::Type>::SIGNATURE;
+}
+
+impl<'de> Deserialize<'de> for Folder {
+    fn deserialize<D: Deserializer<'de>>(from: D) -> Result<Folder, D::Error> {
+        struct Read;
+        impl<'de> de::Visitor<'de> for Read {
+            type Value = Folder;
+            fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+                f.write_str("a folder")
+            }
+            fn visit_seq<S: de::SeqAccess<'de>>(self, mut seq: S) -> Result<Folder, S::Error> {
+                let mut path = Vec::new();
+                while let Some(byte) = seq.next_element::<u8>()? {
+                    if path.len() > PATH_LENGTH {
+                        return Err(too_long());
+                    }
+                    path.push(byte);
+                }
+                Ok(Folder(path))
+            }
+        }
+        from.deserialize_seq(Read)
+    }
+}
+
+/// A call as `serve` reads it, written no further than it may be long: what
+/// JSON writes can be several times what it was read from.
+struct Bounded(Vec<u8>);
+
+impl std::io::Write for Bounded {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        if self.0.len() + bytes.len() > command::MOST {
+            return Err(std::io::ErrorKind::FileTooLarge.into());
+        }
+        self.0.extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+fn written(call: &Call) -> Option<Vec<u8>> {
+    let mut into = Bounded(Vec::new());
+    serde_json::to_writer(&mut into, call).ok()?;
+    Some(into.0)
+}
 
 fn too_long<E: de::Error>() -> E {
     E::custom("the command is too long")
@@ -143,14 +198,23 @@ pub struct Development {
     socket: PathBuf,
     running: Commands,
     calls: Calls,
+    /// And by the caller's process.
+    apps: Calls,
     /// The last number that a caller was given: never one of two commands.
     last: Mutex<u32>,
 }
 
 impl Development {
     pub fn new(socket: PathBuf) -> Development {
-        Development { socket, running: Commands::default(), calls: Calls::default(), last: Mutex::new(0) }
+        Development { socket, running: Commands::default(), calls: Calls::default(), apps: Calls::default(), last: Mutex::new(0) }
     }
+}
+
+/// The number of the process that `pidfd` names, as text.
+fn pid_of(pidfd: &OwnedFd) -> Option<String> {
+    let info = std::fs::read_to_string(format!("/proc/self/fdinfo/{}", pidfd.as_raw_fd())).ok()?;
+    let pid = info.lines().find_map(|l| l.strip_prefix("Pid:"))?.trim();
+    pid.parse::<u32>().ok().filter(|&p| p > 0).map(|_| pid.to_owned())
 }
 
 /// The bus's descriptor of the process of `sender`.
@@ -174,7 +238,7 @@ fn word(mut bytes: Vec<u8>) -> Option<String> {
     if bytes.last() == Some(&0) {
         bytes.pop();
     }
-    String::from_utf8(bytes).ok()
+    String::from_utf8(bytes).ok().filter(|w| !w.contains('\0'))
 }
 
 /// The command's own descriptors, the standard three, with their numbers.
@@ -287,12 +351,12 @@ impl Development {
         &self,
         #[zbus(header)] header: Header<'_>,
         #[zbus(connection)] bus: &zbus::Connection,
-        cwd_path: Vec<u8>,
+        cwd_path: Folder,
         argv: Words,
         fds: HashMap<u32, zvariant::OwnedFd>,
         envs: Variables,
         flags: u32,
-    ) -> zbus::fdo::Result<u32> {
+    ) -> zbus::fdo::Result<ResponseDispatchNotifier<u32>> {
         use zbus::fdo::Error;
         let denied = || Error::AccessDenied(DENIED.into());
         // SAFETY: no conditions.
@@ -309,18 +373,23 @@ impl Development {
         // `rouge-env` and Podman take words that are text.
         let text = || Error::InvalidArgs("a command is text".into());
         let argv = argv.0.into_iter().map(word).collect::<Option<Vec<_>>>().ok_or_else(text)?;
-        let cwd = word(cwd_path).ok_or_else(text)?;
+        let cwd = word(cwd_path.0).ok_or_else(text)?;
         let fds = descriptors(fds)
             .ok_or_else(|| Error::NotSupported("only the standard descriptors are passed on".into()))?;
         let call = Call { argv, cwd, env: envs.0, fds: fds.iter().map(|(n, _)| *n).collect() };
-        let mut call = serde_json::to_vec(&call).map_err(|e| Error::Failed(e.to_string()))?;
-        if call.len() > command::MOST {
-            return Err(Error::LimitsExceeded("the command is too long".into()));
-        }
+        let mut call = written(&call).ok_or_else(|| Error::LimitsExceeded("the command is too long".into()))?;
         call.push(0);
 
+        // One app has several names at the bus, all of one process: its proxy.
+        let caller = tokio::time::timeout(ANSWER, process_of(bus, &sender))
+            .await
+            .ok()
+            .flatten()
+            .ok_or_else(denied)?;
+        let _of_app = Answering::of(&self.apps, &pid_of(&caller).ok_or_else(denied)?)
+            .ok_or_else(|| Error::LimitsExceeded("too many calls at once".into()))?;
+
         let taken = async {
-            let caller = process_of(bus, &sender).await.ok_or_else(denied)?;
             let fds = std::iter::once(caller).chain(fds.into_iter().map(|(_, fd)| fd)).collect();
             passed(&self.socket, call, fds).await
         };
@@ -337,8 +406,15 @@ impl Development {
         let (signals, told) = mpsc::channel(8);
         self.running.lock().unwrap().insert(number, Running { sender: sender.clone(), signals });
         let watched = flags & WATCH_BUS != 0;
-        tokio::spawn(wait(bus.clone(), self.running.clone(), number, sender, from, to, told, watched));
-        Ok(number)
+        // The end is told after the number, which is what the caller knows the
+        // command by: one that ends at once would otherwise be missed.
+        let (reply, sent) = ResponseDispatchNotifier::new(number);
+        let waited = wait(bus.clone(), self.running.clone(), number, sender, from, to, told, watched);
+        tokio::spawn(async move {
+            sent.await;
+            waited.await;
+        });
+        Ok(reply)
     }
 
     async fn host_command_signal(
@@ -378,6 +454,31 @@ mod tests {
         assert_eq!(read(vec![b"true".to_vec()]).unwrap(), 1);
         // Empty words count too: each costs far more than in the message.
         assert!(read(vec![Vec::new(); command::MOST + 1]).is_err());
+    }
+
+    #[test]
+    fn a_folder_and_a_written_call_are_no_longer_than_they_may_be() {
+        let context = zvariant::serialized::Context::new_dbus(zvariant::LE, 0);
+        let read = |length: usize| {
+            let sent = zvariant::to_bytes(context, &vec![b'a'; length]).unwrap();
+            sent.deserialize::<Folder>().is_ok()
+        };
+        assert!(read(100));
+        assert!(!read(PATH_LENGTH + 2));
+        // Six bytes of JSON for one of these.
+        let word = "\u{1}".repeat(command::MOST / 2);
+        let call = Call { argv: vec![word], cwd: String::new(), env: HashMap::new(), fds: Vec::new() };
+        assert!(written(&call).is_none());
+    }
+
+    #[test]
+    fn a_process_is_known_by_its_descriptor() {
+        // SAFETY: no conditions; a new descriptor of ours.
+        let fd = unsafe { libc::syscall(libc::SYS_pidfd_open, std::process::id(), 0) };
+        assert!(fd >= 0);
+        // SAFETY: as above.
+        let fd = unsafe { <OwnedFd as std::os::fd::FromRawFd>::from_raw_fd(fd as i32) };
+        assert_eq!(pid_of(&fd), Some(std::process::id().to_string()));
     }
 
     #[test]

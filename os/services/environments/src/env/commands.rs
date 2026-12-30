@@ -11,13 +11,13 @@ use crate::record::{Person, dev_mode_of};
 use crate::sessions;
 use serde_json::{Value, json};
 use std::collections::HashMap;
-use std::io::{ErrorKind, Read, Write};
+use std::io::{Error, ErrorKind, Read, Write};
 use std::os::fd::{AsFd, AsRawFd, FromRawFd, OwnedFd};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::{Component, Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -38,7 +38,16 @@ const NOT_RUN: i32 = 126 << 8;
 const ENDS: [i32; 4] = [libc::SIGHUP, libc::SIGINT, libc::SIGKILL, libc::SIGTERM];
 
 static RUNNING: Mutex<Option<HashMap<String, usize>>> = Mutex::new(None);
-static BEGUN: AtomicU64 = AtomicU64::new(0);
+/// What no program can tell ahead: the end of a command's mark.
+fn token() -> std::io::Result<String> {
+    let mut bytes = [0u8; 16];
+    // SAFETY: as many as there is room for.
+    let got = unsafe { libc::getrandom(bytes.as_mut_ptr().cast(), bytes.len(), 0) };
+    if got != bytes.len() as isize {
+        return Err(std::io::Error::last_os_error());
+    }
+    Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
+}
 
 fn running() -> MutexGuard<'static, Option<HashMap<String, usize>>> {
     // Counts: whole whatever panicked.
@@ -213,7 +222,12 @@ impl Line {
             ];
             let time = left.map_or(-1, |l| l.as_millis().max(1) as libc::c_int);
             // SAFETY: as many as are named.
-            unsafe { libc::poll(polled.as_mut_ptr(), 2, time) };
+            if unsafe { libc::poll(polled.as_mut_ptr(), 2, time) } < 0 {
+                if Error::last_os_error().kind() == ErrorKind::Interrupted {
+                    continue;
+                }
+                return Event::Closed;
+            }
             if polled[0].revents != 0 {
                 return Event::Exited;
             }
@@ -278,6 +292,8 @@ impl Drop for Program {
     }
 }
 
+const LINE: usize = 64 << 10;
+
 /// A file in memory with the app's variables, a line each, for `podman exec`:
 /// so they are in no argument, and none is Podman's own by its name. The mark
 /// is ours to set, and a value of several lines is not passed on.
@@ -294,7 +310,8 @@ fn variables_file(variables: &HashMap<String, String>) -> std::io::Result<std::f
             continue;
         }
         let is_name = !name.is_empty() && !name.starts_with('#') && !name.contains(|c: char| c == '=' || c.is_whitespace() || c.is_control());
-        if !is_name || value.contains(['\n', '\r', '\0']) {
+        // Podman reads the file a line at a time, of 64 KiB at most.
+        if !is_name || value.contains(['\n', '\r', '\0']) || name.len() + value.len() + 2 > LINE {
             rouge_peer::log!("rouge-env: a variable is not passed on: {}", rouge_peer::one_line(name));
             continue;
         }
@@ -341,6 +358,9 @@ fn take(person: &Person, message: &[u8], mut fds: Vec<OwnedFd>) -> Result<Taken,
     Ok(Taken { caller, environment, call, stdio, is_terminal, _place: place })
 }
 
+/// Long, as an image may have to be fetched and unpacked.
+const STARTING: Duration = Duration::from_secs(15 * 60);
+
 /// Has `rouge-env ready` start the environment, and gives its folders. An end
 /// that the service says ends it, and is the command's status.
 fn ready(line: &mut Line, environment: &str) -> Result<Vec<PathBuf>, i32> {
@@ -350,15 +370,7 @@ fn ready(line: &mut Line, environment: &str) -> Result<Vec<PathBuf>, i32> {
     };
     let mut command = Command::new(std::env::current_exe().map_err(failed)?);
     command.args(["ready", environment]).stdin(Stdio::null()).stdout(Stdio::piped());
-    let mut program = Program::start(&mut command).map_err(failed)?;
-    loop {
-        match line.wait(&program.exited, None) {
-            Event::Exited => break,
-            Event::Signal(signal, _) if ENDS.contains(&signal) => return Err(signal),
-            Event::Closed => return Err(libc::SIGKILL),
-            Event::Signal(..) | Event::Time => {}
-        }
-    }
+    let mut program = finished(line, &mut command, STARTING).map_err(|status| status.unwrap_or(NOT_RUN))?;
     // A few folders: less than a pipe holds.
     let mut said = String::new();
     let out = program.child.stdout.take().ok_or(NOT_RUN)?;
@@ -398,25 +410,58 @@ fn until_begun(line: &mut Line, exited: &OwnedFd, mut is_seen: impl FnMut() -> b
     Begun::Seen
 }
 
+/// Runs `command` to its end, in a process group of its own, so that what it
+/// started goes with it where it is ended: by the service, or past `limit`.
+/// The error is the command's status, where there is one to give.
+fn finished(line: &mut Line, command: &mut Command, limit: Duration) -> Result<Program, Option<i32>> {
+    command.process_group(0);
+    let program = Program::start(command).map_err(|e| {
+        rouge_peer::log!("rouge-env: {e}");
+        None
+    })?;
+    let end = Instant::now() + limit;
+    let status = loop {
+        match line.wait(&program.exited, Some(end)) {
+            Event::Exited => return Ok(program),
+            Event::Signal(signal, _) if ENDS.contains(&signal) => break Some(signal),
+            Event::Closed => break Some(libc::SIGKILL),
+            Event::Time => break None,
+            Event::Signal(..) => {
+                if Instant::now() >= end {
+                    break None;
+                }
+            }
+        }
+    };
+    // SAFETY: the group of a child of ours that has not been waited for.
+    unsafe { libc::kill(-(program.child.id() as libc::pid_t), libc::SIGKILL) };
+    Err(status)
+}
+
 /// Runs a call that was taken and gives its wait status.
 fn run(person: &Person, line: &mut Line, taken: Taken) -> Result<i32, i32> {
     let Taken { caller, environment, call, stdio, is_terminal, .. } = &mut { taken };
+    // An Unlink that has answered is not followed by the environment starting.
+    if !is_linked(person, caller, environment) {
+        return Err(NOT_RUN);
+    }
     let folders = ready(line, environment)?;
     let group = link::group_of(&link::engine(environment)).ok_or(NOT_RUN)?;
     let failed = |e: std::io::Error| {
         rouge_peer::log!("rouge-env: a command of {}: {e}", caller.app);
         NOT_RUN
     };
-    let mark = format!("{}:{environment}:{}-{}", caller.app, std::process::id(), BEGUN.fetch_add(1, Ordering::Relaxed));
+    let mark = format!("{}:{environment}:{}", caller.app, token().map_err(failed)?);
 
+    // Starting took a while: all of it is looked at again. This first, as it
+    // starts a program.
+    let is_current = link::install_of(&caller.app).as_ref() == Some(&caller.install);
     // From here to the moment that the engine has the command, no link is
     // changed: an Unlink that answers has seen it, or it does not begin.
     let lock = link::lock(person, false).map_err(|e| {
         rouge_peer::log!("rouge-env: {e}");
         NOT_RUN
     })?;
-    // Starting took a while: all of it is looked at again.
-    let is_current = link::install_of(&caller.app).as_ref() == Some(&caller.install);
     if !may_link(person) || !is_current || !is_linked(person, caller, environment) {
         return Err(NOT_RUN);
     }
@@ -434,9 +479,10 @@ fn run(person: &Person, line: &mut Line, taken: Taken) -> Result<i32, i32> {
     command.arg("--env").arg(format!("{}={mark}", link::MARK));
     // The command is a child of the holder's, which shows the mark whatever the
     // program keeps of its variables and whichever user it runs as.
-    command.args([crate::MAIN, sessions::PROGRAM, "--run"]).args(&call.argv).env(link::MARK, &mark);
+    command.args(["--", crate::MAIN, sessions::PROGRAM, "--run"]).args(&call.argv).env(link::MARK, &mark);
     let [stdin, stdout, stderr] = std::mem::replace(stdio, [Stdio::null(), Stdio::null(), Stdio::null()]);
     command.stdin(stdin).stdout(stdout).stderr(stderr);
+    let is_terminal = *is_terminal;
     // SAFETY: only calls that may be made between a fork and an exec.
     unsafe {
         command.pre_exec(move || {
@@ -444,7 +490,7 @@ fn run(person: &Person, line: &mut Line, taken: Taken) -> Result<i32, i32> {
             libc::fcntl(held, libc::F_SETFD, 0);
             // A terminal becomes the command's own, so that it hears of a new
             // size. One that is another's already stays so.
-            if libc::isatty(0) == 1 {
+            if is_terminal {
                 libc::setsid();
                 libc::ioctl(0, libc::TIOCSCTTY, 0);
             }
@@ -464,7 +510,7 @@ fn run(person: &Person, line: &mut Line, taken: Taken) -> Result<i32, i32> {
         link::kill(&groups, std::slice::from_ref(&mark));
     };
     let mut has_exited = false;
-    let is_seen = || link::signal(&group, is_mine, 0, Reach::All) > 0;
+    let is_seen = || link::signal(&group, is_mine, 0, Reach::Leader) > 0;
     match until_begun(line, &program.exited, is_seen, TAKING) {
         Begun::Seen => {}
         Begun::Exited => has_exited = true,
@@ -583,6 +629,31 @@ mod tests {
             let _ = done.send(begun);
         });
         assert_eq!(heard.recv_timeout(Duration::from_secs(10)), Ok(Begun::Late));
+    }
+
+    #[test]
+    fn a_variable_that_podman_could_not_read_is_left_out() {
+        let variables = HashMap::from([("LONG".to_owned(), "x".repeat(LINE)), ("SHORT".to_owned(), "y".to_owned())]);
+        let mut file = variables_file(&variables).unwrap();
+        std::io::Seek::rewind(&mut file).unwrap();
+        let mut written = String::new();
+        file.read_to_string(&mut written).unwrap();
+        assert_eq!(written, "SHORT=y\n");
+    }
+
+    #[test]
+    fn what_is_ended_while_it_starts_takes_what_it_started_along() {
+        let (conn, _service) = UnixStream::pair().unwrap();
+        let mut line = Line { conn, said: Vec::new() };
+        let file = std::env::temp_dir().join(format!("rouge-env-started-{}", std::process::id()));
+        let mut command = Command::new("/usr/bin/sh");
+        command.arg("-c").arg(format!("sleep 60 & echo $! > {}; wait", file.display()));
+        assert_eq!(finished(&mut line, &mut command, Duration::from_millis(500)).err(), Some(None));
+        let child = std::fs::read_to_string(&file).unwrap().trim().to_owned();
+        std::thread::sleep(Duration::from_millis(200));
+        let runs = std::fs::read_to_string(format!("/proc/{child}/cmdline")).is_ok_and(|c| !c.is_empty());
+        std::fs::remove_file(file).unwrap();
+        assert!(!runs);
     }
 
     #[test]

@@ -365,22 +365,29 @@ fn answer_link(person: &Person, app: &str, environment: Option<&str>) -> Value {
     if !rouge_peer::valid_app_id(app) {
         return bad();
     }
-    if dev_mode_of(person.uid) != Some(true) {
-        return refused("not_in_dev_mode");
-    }
-    if environment.is_some_and(|id| person.load(id).is_err()) {
-        return refused("no_environment");
-    }
+    // Asked outside the lock, as it starts a program.
     let Some(install) = link::install_of(app) else {
         return refused("not_installed");
     };
-    let _lock = match link::lock(person, true) {
+    let lock = match link::lock(person, true) {
         Ok(lock) => lock,
         Err(e) => {
             rouge_peer::log!("rouge-env: {e}");
             return refused("failed");
         }
     };
+    // With the lock: dev mode may have been turned off, and the environment
+    // removed, while it was waited for.
+    if dev_mode_of(person.uid) != Some(true) {
+        return refused("not_in_dev_mode");
+    }
+    if environment.is_some_and(|id| person.load(id).is_err()) {
+        return refused("no_environment");
+    }
+    // What an earlier install of the app has running goes with its link.
+    let before = link::load(person, app)
+        .filter(|l| l.install != install && !l.environments.is_empty())
+        .map(|l| link::running(&l.environments, app));
     let mut found = current(person, app, &install);
     match environment {
         Some(id) => {
@@ -398,6 +405,10 @@ fn answer_link(person: &Person, app: &str, environment: Option<&str>) -> Value {
         return refused("failed");
     }
     link::close_request(person, app, false);
+    drop(lock);
+    if let Some(before) = before {
+        before.end();
+    }
     ok(json!({}))
 }
 
@@ -429,8 +440,9 @@ fn unlink(person: &Person, app: &str, environment: Option<&str>) -> Value {
         rouge_peer::log!("rouge-env: the link of {app}: {e}");
         return refused("failed");
     }
+    let ended = link::running(&gone, app);
     drop(lock);
-    link::end_commands(&gone, app);
+    ended.end();
     ok(json!({}))
 }
 

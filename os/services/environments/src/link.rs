@@ -7,7 +7,7 @@
 use crate::record::{Person, Res, check_id};
 use std::collections::HashSet;
 use std::fs::File;
-use std::io::Write;
+use std::io::{Read, Write};
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
@@ -125,8 +125,11 @@ fn write_new(path: &Path, text: &[u8]) -> std::io::Result<()> {
     let new = path.with_file_name(format!(".{name}.{}.{number}", std::process::id()));
     let _ = std::fs::remove_file(&new);
     let mut file = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&new)?;
-    file.write_all(text)?;
-    std::fs::rename(&new, path)
+    let written = file.write_all(text).and_then(|()| std::fs::rename(&new, path));
+    if written.is_err() {
+        let _ = std::fs::remove_file(&new);
+    }
+    written
 }
 
 /// Held around every change of a link (`is_change`), and by the start of a
@@ -140,10 +143,13 @@ pub fn lock(person: &Person, is_change: bool) -> Res<[File; 2]> {
         let mut options = std::fs::OpenOptions::new();
         let file = options.append(true).create(true).mode(0o600).open(folder.join(name)).map_err(failed)?;
         // SAFETY: a descriptor that is open.
-        match unsafe { libc::flock(file.as_raw_fd(), how) } {
-            0 => Ok(file),
-            _ => Err(failed(std::io::Error::last_os_error())),
+        while unsafe { libc::flock(file.as_raw_fd(), how) } != 0 {
+            let e = std::io::Error::last_os_error();
+            if e.kind() != std::io::ErrorKind::Interrupted {
+                return Err(failed(e));
+            }
         }
+        Ok(file)
     };
     let gate = held("links.gate", libc::LOCK_EX)?;
     let links = held("links.lock", if is_change { libc::LOCK_EX } else { libc::LOCK_SH })?;
@@ -268,7 +274,8 @@ pub fn requests(person: &Person) -> Vec<(String, String)> {
         .into_iter()
         .flatten()
         .filter_map(|e| e.ok()?.file_name().into_string().ok())
-        .filter(|app| rouge_peer::valid_app_id(app))
+        // A dismissal that a request crossed wins.
+        .filter(|app| rouge_peer::valid_app_id(app) && !dismissed_of(person, app).exists())
         .filter_map(|app| {
             let instance = std::fs::read_to_string(request_of(person, &app)).ok()?;
             Some((app, instance))
@@ -331,6 +338,16 @@ fn processes(group: &Path) -> Vec<i32> {
     found
 }
 
+/// More than a command's variables can be, with the holder's.
+const ENVIRON: u64 = 4 << 20;
+
+fn environ_of(pid: i32) -> Vec<u8> {
+    let mut read = Vec::new();
+    let opened = std::fs::File::open(format!("/proc/{pid}/environ"));
+    let _ = opened.and_then(|f| f.take(ENVIRON).read_to_end(&mut read));
+    read
+}
+
 /// The value of the mark in a `/proc/PID/environ`.
 fn mark_in(environ: &[u8]) -> Option<&[u8]> {
     environ.split(|&b| b == 0).find_map(|v| v.strip_prefix(MARK.as_bytes())?.strip_prefix(b"="))
@@ -369,7 +386,7 @@ pub fn signal(group: &Path, is: impl Fn(&[u8]) -> bool, signal: i32, to: Reach) 
         .collect();
     let mut found: HashSet<i32> = all
         .iter()
-        .filter(|p| mark_in(&std::fs::read(format!("/proc/{}/environ", p.0)).unwrap_or_default()).is_some_and(&is))
+        .filter(|p| mark_in(&environ_of(p.0)).is_some_and(&is))
         .map(|p| p.0)
         .collect();
     loop {
@@ -414,11 +431,15 @@ pub fn signal(group: &Path, is: impl Fn(&[u8]) -> bool, signal: i32, to: Reach) 
     count
 }
 
-/// Kills what carries a mark that begins with one of `prefixes`, until a pass
-/// over `groups` finds none.
+/// Kills what carries a mark that begins with one of `prefixes`, and what that
+/// started, until a pass over `groups` finds none. All are stopped first, so
+/// that none starts another, or loses the parent it is found by.
 pub fn kill(groups: &[PathBuf], prefixes: &[String]) {
     let is = |mark: &[u8]| prefixes.iter().any(|p| mark.starts_with(p.as_bytes()));
     for _ in 0..PASSES {
+        for group in groups {
+            signal(group, is, libc::SIGSTOP, Reach::All);
+        }
         if groups.iter().map(|g| signal(g, is, libc::SIGKILL, Reach::All)).sum::<usize>() == 0 {
             return;
         }
@@ -427,13 +448,38 @@ pub fn kill(groups: &[PathBuf], prefixes: &[String]) {
     rouge_peer::log!("rouge-env: processes of a command that do not end");
 }
 
-/// Ends the commands that `app` has running in these environments. The
-/// clients first, so that none starts one after this has looked.
-pub fn end_commands(environments: &[String], app: &str) {
-    let prefixes: Vec<String> = environments.iter().map(|e| format!("{app}:{e}:")).collect();
+/// The commands that `app` has in these environments: where they are looked
+/// for, and their marks. Asked while the links are held for a change, when no
+/// command is between its start and its mark: what starts later is not ended.
+pub struct Running {
+    groups: Vec<PathBuf>,
+    marks: Vec<String>,
+}
+
+pub fn running(environments: &[String], app: &str) -> Running {
     let units = std::iter::once(SERVICE.to_owned()).chain(environments.iter().map(|e| engine(e)));
     let groups: Vec<PathBuf> = units.filter_map(|u| group_of(&u)).collect();
-    kill(&groups, &prefixes);
+    let prefixes: Vec<String> = environments.iter().map(|e| format!("{app}:{e}:")).collect();
+    let marks = marks(&groups, &prefixes);
+    Running { groups, marks }
+}
+
+fn marks(groups: &[PathBuf], prefixes: &[String]) -> Vec<String> {
+    let found: HashSet<String> = groups
+        .iter()
+        .flat_map(|g| processes(g))
+        .filter_map(|pid| String::from_utf8(mark_in(&environ_of(pid))?.to_vec()).ok())
+        .filter(|mark| prefixes.iter().any(|p| mark.starts_with(p.as_str())))
+        .collect();
+    found.into_iter().collect()
+}
+
+impl Running {
+    /// Ends them. The clients first, so that none starts one after this has
+    /// looked.
+    pub fn end(self) {
+        kill(&self.groups, &self.marks);
+    }
 }
 
 #[cfg(test)]
@@ -489,6 +535,21 @@ mod tests {
         }
         std::fs::remove_dir_all(group).unwrap();
         assert!(left.is_empty(), "{} run on", left.len());
+    }
+
+    #[test]
+    fn a_dismissal_that_a_request_crossed_wins_and_no_file_is_left_of_a_failed_write() {
+        let (top, person) = person_at("crossed");
+        let folder = runtime(&person).join("requests.d");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(request_of(&person, "a.b"), "1").unwrap();
+        std::fs::write(dismissed_of(&person, "a.b"), "").unwrap();
+        assert!(requests(&person).is_empty());
+        std::fs::create_dir(folder.join("taken")).unwrap();
+        assert!(write_new(&folder.join("taken"), b"x").is_err());
+        let left = std::fs::read_dir(&folder).unwrap().filter(|e| e.as_ref().unwrap().file_name().to_string_lossy().starts_with('.'));
+        assert_eq!(left.count(), 0);
+        std::fs::remove_dir_all(top).unwrap();
     }
 
     #[test]
