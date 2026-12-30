@@ -13,7 +13,8 @@
 // (what the windows' database does, in data/), pages-nocow (the same, the folder not copied on
 // write), room-1 and room-4 (a file of 1 or 4 MiB in reserved/, removed when a write says full),
 // room-1-long (the same with SQLite's own log length), room-1-data (the file in data/), room-1-late
-// (the log's own length, made short when the room is removed).
+// (the log's own length, made short when the room is removed), kit and kit-transaction (LiveDb's own
+// spare room, with the app told where its folders are).
 // One line of JSON a case, then tables. Nothing is judged: it measures.
 import { execFileSync, spawn } from "node:child_process";
 import { closeSync, existsSync, fsyncSync, mkdirSync, mkdtempSync, openSync, readdirSync, rmSync, statfsSync, writeFileSync, writeSync } from "node:fs";
@@ -37,6 +38,8 @@ const WAYS = {
   "room-1-long": { room: 1 },
   "room-1-data": { room: 1, log: 64, roomIn: "data" },
   "room-1-late": { room: 1, late: 64 },
+  kit: { isKit: true },
+  "kit-transaction": { isKit: true, isTransaction: true },
 };
 
 /** Words, so that the text compresses about as a person's does. */
@@ -104,7 +107,8 @@ async function app(bundle) {
     edit({ count }) {
       const said = { ok: 0, first: null, released: 0, errors: {}, ms: 0 };
       const began = performance.now();
-      const write = () => db.run("UPDATE notes SET body = ?, revision = ? WHERE id = 1", [atStart ? `Sentence ${revision + 1}. ${note}` : `${note} Sentence ${revision + 1}.`, revision + 1], ["notes"]);
+      const update = () => db.run("UPDATE notes SET body = ?, revision = ? WHERE id = 1", [atStart ? `Sentence ${revision + 1}. ${note}` : `${note} Sentence ${revision + 1}.`, revision + 1], ["notes"]);
+      const write = way.isTransaction ? () => db.transaction(update) : update;
       for (let i = 1; i <= count; i++) {
         try {
           try {
@@ -222,8 +226,12 @@ function keepFilling(volume) {
   return new Promise((resolve) => child.stdout.once("data", () => resolve(stop)));
 }
 
-function start(bundle) {
-  const child = spawn(process.execPath, [fileURLToPath(import.meta.url), "--app", bundle], { stdio: ["pipe", "pipe", "pipe"] });
+function start(bundle, volume, name) {
+  // Only the ways that are LiveDb's own are told of the app's folders: it keeps its room where it is.
+  const env = { ...process.env };
+  delete env.ROUGE_RESERVED_DIR;
+  if (WAYS[name].isKit) Object.assign(env, { KIT_APP_ID: ID, XDG_DATA_HOME: volume.data, ROUGE_RESERVED_DIR: volume.reserved });
+  const child = spawn(process.execPath, [fileURLToPath(import.meta.url), "--app", bundle], { stdio: ["pipe", "pipe", "pipe"], env });
   let errors = "";
   child.stderr.on("data", (data) => (errors += data));
   child.stdin.on("error", () => {});
@@ -266,7 +274,7 @@ async function one(work, bundle, name, size, kase) {
   const { isSnapshot, every, isFilled, isNewStart } = CASES[kase];
   const volume = makeVolume(work, WAYS[name]);
   const args = { name, size, data: volume.data, reserved: volume.reserved, isAtStart };
-  let running = start(bundle);
+  let running = start(bundle, volume, name);
   let stop;
   try {
     const opened = await running.ask("open", args);
@@ -279,7 +287,7 @@ async function one(work, bundle, name, size, kase) {
     let again;
     if (isNewStart) {
       await running.end();
-      running = start(bundle);
+      running = start(bundle, volume, name);
       again = await running.ask("open", args);
     }
     let said;
@@ -312,7 +320,7 @@ async function one(work, bundle, name, size, kase) {
     await running.end();
     run("sync", "-f", volume.at);
     for (const f of readdirSync(join(volume.at, "user"))) rmSync(join(volume.at, "user", f));
-    running = start(bundle);
+    running = start(bundle, volume, name);
     const after = await running.ask("open", args);
     const found = after.isNew === false ? await running.ask("check") : after;
     const result = { way: name, size, case: kase, opened: opened.isNew, before: before.ok, again, said, check, afterKill: found };
@@ -330,7 +338,7 @@ async function costs(work, bundle, size) {
   for (const name of ["plain", "short-log", "room-1", "room-1-data"]) {
     const volume = makeVolume(work, WAYS[name]);
     const args = { name, size, data: volume.data, reserved: volume.reserved };
-    const running = start(bundle);
+    const running = start(bundle, volume, name);
     try {
       const empty = volume.used();
       await running.ask("open", args);
@@ -357,7 +365,7 @@ async function times(work, bundle) {
     const volume = makeVolume(work, WAYS[name]);
     const args = { name, size: 2000, data: volume.data, reserved: volume.reserved };
     const open = async () => {
-      const running = start(bundle);
+      const running = start(bundle, volume, name);
       const { ms } = await running.ask("open", args);
       await running.ask("close");
       await running.end();
