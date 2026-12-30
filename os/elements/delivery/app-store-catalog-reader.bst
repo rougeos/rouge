@@ -1,8 +1,9 @@
 # Software's catalog reader (apps/app-store/catalog-reader; tasks T2068 and
 # T2070, D552): the one compiled program the app's package carries, its
 # helper (kit T2067). Built from source without network, natively on each
-# architecture, for the stock Freedesktop Platform. In no image: the app's
-# element hands the two parts to `kit-react package`.
+# architecture, for the stock Freedesktop Platform. In an image only inside
+# Software's package: the app's element (delivery/app-store.bst) hands the two
+# parts to `kit-react package`.
 #
 #   /catalog-reader   the program, for --helper
 #   /licenses/        our LICENSE, and each compiled crate's license files

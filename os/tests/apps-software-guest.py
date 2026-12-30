@@ -2,8 +2,9 @@
 F14's run: apps-service-guest.py calls sandboxed() with its source served and
 its catalogue fetched. Pushed to the guest as software.py.
 
-No image carries Software yet, so a stand-in with its id is put where the
-image's own apps are installed, as F17 does (flatpak-guest.py, kept()). Its
+Software itself (delivery/app-store.bst, opened in G7) is out of the way here,
+with the image's other apps: a stand-in with its id is put where they are
+installed, as F17 does (flatpak-guest.py, kept()). Its
 platform gets the machine's Python, to talk to the socket with. What it may
 have comes from the image alone: the file that names it, the list of kept ids,
 and the grant and the override that the start of the computer put in place.
