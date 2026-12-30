@@ -129,6 +129,23 @@ while True:
 '''
 
 
+# A line that completes a word by itself and selects what it added.
+COMPLETE = {"gtk3-complete": '''import gi
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gtk
+say = lambda t: print("text", t.encode().hex(), flush=True)
+w = Gtk.Window(); e = Gtk.Entry(); c = Gtk.EntryCompletion(); m = Gtk.ListStore(str); m.append(["cafeteria"])
+c.set_model(m); c.set_text_column(0); c.set_inline_completion(True); c.set_popup_completion(False); e.set_completion(c)
+e.connect("changed", lambda e: say(e.get_text())); w.add(e); w.show_all(); w.connect("destroy", Gtk.main_quit); Gtk.main()
+''', "qt6-complete": '''import sys
+from PyQt6.QtWidgets import QApplication, QLineEdit, QCompleter
+a = QApplication(sys.argv); e = QLineEdit(); c = QCompleter(["cafeteria"]); c.setCompletionMode(QCompleter.CompletionMode.InlineCompletion); e.setCompleter(c)
+e.textChanged.connect(lambda t: print("text", t.encode().hex(), flush=True)); e.resize(400, 40); e.show(); sys.exit(a.exec())
+'''}
+# Editors whose commands are letters.
+EDITORS = ("gvim", "kate", "gnome-text-editor")
+
+
 class Web(toolkits.PageHandler):
     def do_POST(self):
         self.server.app.hears(self.path[1:], json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
@@ -154,6 +171,21 @@ class App:
             open(src, "w").write({"qt6": QT, "sdl": SDL}.get(APP, GTK))
             if APP == "sdl": env["SDL_VIDEODRIVER"] = "wayland"
             argv = [sys.executable, src, "4.0" if APP == "gtk4" else "3.0"]
+        elif APP in COMPLETE:
+            open(src, "w").write(COMPLETE[APP]); argv = [sys.executable, src]
+        elif APP in EDITORS:
+            pipe = False
+            self.file = os.path.join(self.dir, "words.txt"); open(self.file, "w").write("one\ntwo\nthree\n")
+            bin_ = os.path.join(ROOT, "usr/bin", APP)
+            conf = os.path.join(self.dir, "config"); os.makedirs(os.path.join(conf, "glib-2.0/settings"))
+            env.update(XDG_CONFIG_HOME=conf, XDG_DATA_HOME=os.path.join(self.dir, "data"), GSETTINGS_BACKEND="keyfile")
+            open(os.path.join(conf, "katerc"), "w").write("[KTextEditor View]\nInput Mode=1\n\n[General]\nShow welcome view for new window=false\n")
+            open(os.path.join(conf, "glib-2.0/settings/keyfile"), "w").write("[org/gnome/TextEditor]\nkeybindings='vim'\nrestore-session=false\n")
+            if APP == "gvim":
+                env["VIMRUNTIME"] = next(os.path.join(ROOT, "usr/share/vim", d) for d in os.listdir(os.path.join(ROOT, "usr/share/vim")) if d.startswith("vim9"))
+                argv = [bin_, "-f", "-u", "NONE", "-N", self.file]
+            else:
+                argv = [bin_, "--standalone", self.file] if APP == "gnome-text-editor" else [bin_, "-n", self.file]
         elif APP == "ours":
             cwd = os.path.join(T, "kit/apps/template")
             argv = ["node", os.path.join(T, "kit/packages/cli/node/cli.mjs"), "start", "--bundle", "dist/trial.mjs"]
@@ -397,6 +429,37 @@ def part_cost(app, mode):
     say(mode, "cost: memory after it, KB (PSS)", app=app.pss(app.procs()), compositor=app.pss(comp))
 
 
+def part_vim(app, mode):
+    """x, j, x in the editor's command mode, then :w. Commands give "ne", "wo", "three"."""
+    def field():
+        f = app.field()
+        return f and {k: f[k] for k in ("secret", "sensitive", "caret")}
+    app.key(1); time.sleep(0.5)
+    say(mode, "vim: in command mode, a field that takes text", field=field(), inputs=app.ask(cmd="test_text")["inputs"])
+    for c in "xjx": app.key(K[c]); time.sleep(0.3)
+    app.chord(SHIFT, 39); time.sleep(0.3); app.type("w", 0.3); app.key(RETURN); time.sleep(2)
+    say(mode, "vim: after x j x :w", file=open(app.file, errors="replace").read(), want="ne wo three")
+    app.type("i", 0.3); time.sleep(0.5)
+    say(mode, "vim: in insert mode, a field", field=field())
+    app.key(1); time.sleep(0.5)
+    say(mode, "vim: back in command mode, a field", field=field())
+    log = open(app.log, errors="replace").read()
+    say(mode, "vim: content types said", seen=sorted(set(re.findall(r"zwp_text_input_v3[#@]\d+\.set_content_type\((.*)\)", log))))
+
+
+def part_complete(app, mode):
+    app.settle()
+    for how in ("delete", "backspace", "backspace later", "preedit"):
+        def end():
+            app.type("caf", 0.1); time.sleep(0.3)
+            if how == "preedit": app.put(unfinished="e")
+            else: app.key(K["e"])
+            time.sleep(0.35); replace(app, how)
+        got = [app.attempt(end, quiet=0.5) for _ in range(5)]
+        say(mode, f"completion: replace by {how}, then what the line holds", got=tally(got))
+    say(mode, "completion: typing alone", got=app.attempt(lambda: app.type("cafe", 0.1)))
+
+
 def part_told(app, mode):
     log = open(app.log, errors="replace").read()
     requests = re.findall(r"-> (?:\{[^}]*\} *)?zwp_text_input_v3[#@]\d+\.(\w+)\((.*)\)", log)
@@ -509,6 +572,11 @@ for mode in MODES:
             app.type("ab"); app.key(K["e"], "press"); time.sleep(1.2); app.key(K["e"], "release"); app.settle(quiet=0.8)
             say(mode, "a game: typed", text=app.get(), keydowns=len(app.keydowns), field=app.field(), inputs=app.ask(cmd="test_text")["inputs"])
             part_told(app, mode); continue
+        if APP in EDITORS:
+            part_vim(app, mode); continue
+        if APP in COMPLETE:
+            if mode != "none": part_complete(app, mode)
+            continue
         probe = app.attempt(lambda: app.type("ok"))
         say(mode, "starts", typed=probe, inputs=app.ask(cmd="test_text")["inputs"], field=bool(app.field()))
         if probe != "ok": say(mode, "types nothing as it should; its lines", tail=app.tail())

@@ -21,7 +21,7 @@ cd "$T" || exit 9
 more=
 for app in $apps; do case $app in
   xfce4-terminal|konsole|foot|alacritty|kitty) more="$more $app" ;; kgx) more="$more gnome-console" ;;
-  sdl) more="$more sdl2-compat" ;; office) more="$more libreoffice-writer libreoffice-gtk3 libreoffice-pyuno" ;;
+  sdl) more="$more sdl2-compat" ;; gvim) more="$more vim-X11" ;; kate) more="$more kate" ;; gnome-text-editor) more="$more gnome-text-editor" ;; gtk3-complete|qt6-complete) ;; office) more="$more libreoffice-writer libreoffice-gtk3 libreoffice-pyuno" ;;
 esac; done
 TOOLKITS_EXTRA="$more" sh desktop/compositor/test/toolkits/fetch.sh build/toolkits >/dev/null || exit 9
 E=build/toolkits/electron; extra=()
