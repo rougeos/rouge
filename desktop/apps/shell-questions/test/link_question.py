@@ -198,19 +198,25 @@ def the_dialog():
         time.sleep(1.5)
         check("link.a-change-with-nothing-asking-shows-nothing", q.surface() is None and service.asked > 0 and not service.calls, {"asked": service.asked, "calls": service.calls})
         service.ask(EDITOR)
-        came = q.comes()
-        q.press("link-confirm")
-        time.sleep(0.8)
-        check("link.a-press-at-once-does-nothing", came and not service.calls and q.surface() is not None, {"came": came, "calls": service.calls})
+        came = q.settled()
         sentence = SENTENCE.format(app="Editor", environment="work")
         card = q.d.node("link-card") or {"bounds": [0, 0, 0, 0]}
         x, y, w, h = card["bounds"]
         check("link.in-the-middle-with-the-words", q.says(sentence) and 0 < w < WIDTH and abs(x + w / 2 - WIDTH / 2) <= 1 and abs(y + h / 2 - HEIGHT / 2) <= 1,
               {"card": q.card()})
+        # Before any press: one gives the card the keyboard, as it does any surface's.
         had = q.focused()
         q.d.key(ESC)
         time.sleep(0.5)
-        check("link.takes-no-keyboard", had == mine and q.focused() == mine and not service.calls and q.surface() is not None, {"was": mine, "focused": q.focused(), "calls": service.calls})
+        check("link.takes-no-keyboard", came and had == mine and q.focused() == mine and not service.calls and q.surface() is not None, {"was": mine, "focused": q.focused(), "calls": service.calls})
+
+        service.ask()
+        q.goes()
+        service.ask(EDITOR)
+        came = q.comes()
+        q.press("link-confirm")
+        time.sleep(0.8)
+        check("link.a-press-at-once-does-nothing", came and not service.calls and q.surface() is not None, {"came": came, "calls": service.calls})
         q.press("link-refuse")
         gone = q.goes()
         check("link.dont-link-is-a-no", gone and service.calls == [("Answer", {"app": EDITOR})], {"gone": gone, "calls": service.calls})
