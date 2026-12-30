@@ -22,7 +22,7 @@ setup() {
 # package, and the checks of our own tools, need nothing built (T1394): in the workflow they are a job
 # that starts with the run, `unit-first`. A package whose tests come to need the module is red there
 # ("kit_node_host.node not found"), and goes into this list.
-needs_module=(apps/files apps/notes apps/preview kit/packages/apps kit/packages/components kit/packages/fs kit/packages/system)
+needs_module=(apps/files apps/notes apps/preview kit/packages/apps kit/packages/fs kit/packages/system)
 unit_first() {
   stage typecheck "../tools/yarn run typecheck" || failed=1
   # No translation file of the library or an app is broken (kit-react intl; docs/making-an-app.md).
@@ -124,6 +124,9 @@ unit)
     # Each in its own folder, the next one also after a failure.
     stage npm-test "r=\$(cd .. && pwd); bad=0; for f in ${needs_module[*]}; do (cd \$r/\$f && \$r/tools/yarn run test) || bad=1; done; exit \$bad" || failed=1
   fi
+  # The library's tests that need the built module, apart from its others, which need nothing built
+  # (packages/components/test/every-test-runs.test.mjs holds that each test file is in one of the two).
+  stage native-tests "cd packages/components && ../../../tools/yarn run test:native" || failed=1
   ;;
 unit-rust)
   setup
