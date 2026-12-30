@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T22:38Z
-blocked: The combined run passed. Wait for desktop 82, then land the Apps group and check transfers on a clean installation.
+updated: 2026-12-30T22:49Z
+blocked: Waiting for the combined check at 219fab65c9 and the desktop 82 landing. Then verify transfers in a clean installation.
 parent: T117
 preview: canvas kit/t797-conflict: Apps/Files/Same name in two folders
 priority: high
@@ -470,3 +470,5 @@ In iteration 7 the owner chose one window for all transfers (D550). Show the sam
 - 2026-12-30T22:30Z blocked: Waiting for run 52853406710 and the desktop 82 landing. After the Apps group lands, check the transfer window on a clean installation.
 - 2026-12-30T22:38Z I read run 52853406710 at 70974afd5f. Apps unit and screen checks passed on both architectures. Units took 7m32s on x86_64 and 7m19s on arm64. Screens took 6m11s and 4m51s respectively. The Apps run reused the built Kit files from main. Kit will signal when desktop 82 lands.
 - 2026-12-30T22:38Z blocked: The combined run passed. Wait for desktop 82, then land the Apps group and check transfers on a clean installation.
+- 2026-12-30T22:49Z The combined Apps branch advanced to 219fab65c9 after run 52853406710 passed. Only Preview’s first-page sizing and related checks changed. I verified that the complete tree matches a13da7d885 from the two Linux trials. The new run has a deadline of 23:08 UTC. Desktop 82 lands first.
+- 2026-12-30T22:49Z blocked: Waiting for the combined check at 219fab65c9 and the desktop 82 landing. Then verify transfers in a clean installation.

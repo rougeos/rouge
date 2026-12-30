@@ -5,9 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T22:42Z
+updated: 2026-12-30T22:49Z
 blocked: Waiting for review of the two-line menu in iteration 4. Kit is preparing standard panel colors in T2815 and animated tabs in T2814. Installed checks need T2811.
-waiting: the owner
 parent: T118
 preview: canvas kit/t507-terminal: Apps/Terminal/First shell; Apps/Terminal/Restored session; Apps/Terminal/Switch sessions
 priority: high
@@ -45,6 +44,8 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
 - 2026-12-30T22:42Z agent, iteration 4: The dropdown uses Files’ two-line title. The old button was shorter than the two lines, so I gave the text room above and below. Try Switch sessions with the menu open.
   - The terminal and text now follow the window theme. Dark mode still shows charcoal until Kit’s panel color change arrives.
   - Does the title feel right at this size?
+- 2026-12-30T22:49Z owner: No, the dropdown button needs to match the tab height. Try with smaller text for the title, and less gap.
+  - The terminal background is still not the right color. Please check your work before asking for feedback.
 
 ## Done when
 
@@ -211,3 +212,5 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
 - 2026-12-30T22:42Z The earlier button was 28 pt high. The heading started 1 pt above it. The new dropdown uses Files’ ToolbarTitle and takes its height from both lines with 4 pt above and below, 38 pt total. I checked First shell, Restored session and Switch sessions at 1× and 2× in both appearances, with a passing type check on kit/t507-terminal at 3686d2321e.
   - The forced dark appearance is gone. Kit is preparing the final dark background in T2815. The light terminal is white and dark is still charcoal here.
 - 2026-12-30T22:42Z blocked: Waiting for review of the two-line menu in iteration 4. Kit is preparing standard panel colors in T2815 and animated tabs in T2814. Installed checks need T2811.
+- 2026-12-30T22:47Z Kit confirmed the new background needs no app setting. Its macOS module is tied to a branch. I will keep iteration 4 available while preparing a separate integration preview with T2814 and T2815. Only scripted terminal output is in scope.
+- 2026-12-30T22:48Z The integration draft replaces the local tab strip with Kit Tabs at a9cbbecc9c and uses T2815 at 061b80ceed. It passed the Terminal type check against desktop 82. I kept the draft separate from iteration 4. A drawing needs the branch’s own module with the terminal engine. Waiting for Kit to confirm the native revision.

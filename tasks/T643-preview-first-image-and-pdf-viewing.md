@@ -5,7 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T22:42Z
+updated: 2026-12-30T22:49Z
+blocked: Waiting for the combined check at 219fab65c9 and desktop 82 for the opening size. Kit T2816 supplies scrolling, thumbnails and the shared reader. Verify the installed app with real files once packaged.
 parent: T103
 preview: canvas kit/t643-zoom81: Apps/Preview/Read a PDF; Apps/Preview/Read a landscape PDF; Apps/Preview/Read a PDF with thumbnails; Apps/Preview/View a large image in Fit; Apps/Preview/View an image; Apps/Preview/View a small image
 priority: high
@@ -290,3 +291,15 @@ Keep the viewing path useful whatever the editing decision in T103. Reuse the im
   - “Yes, that's good, ship it.”
 - 2026-12-30T22:42Z started: Connect the approved layout to the reader. Check how to keep a limited number of full pages and thumbnails and cancel old reads while Kit prepares T2816.
 - 2026-12-30T22:42Z Kit confirmed T2816 will share the reader from Peek, including the memory budget, ordering, cancellation and sharper reads after zoom. I am keeping the Apps work to our existing document source, the opening size, the controls and the checks. The first step on kit/t643-pages is the window sizing on the verified zoom branch.
+- 2026-12-30T22:43Z The zoom controller uses the window size to estimate pixel needs before a picture arrives. A capped PDF window would give it the wrong page dimensions. Keep the original dimensions for the first read, and let later pages supply their own.
+- 2026-12-30T22:44Z I removed the extra inset from the reader’s zoom surface. The window keeps the normal content panel, as for an image. We will test the first-page size here and use Kit’s page navigation when it is available.
+- 2026-12-30T22:45Z Preview now offers a proportional first-page size up to 728 pt, with no extra margin. A 600 × 840 pt page requests 520 × 728 pt. A wide page requests 728 × 520 pt.
+  - The controller tests cover early sizing, a result without early dimensions, a 2× read, page changes and stale replies. The Preview type check and 34 tests passed locally. Two native file-opening tests were skipped. The installed window and Kit T2816 navigation remain to be checked.
+- 2026-12-30T22:46Z Reviewed a13da7d885 on kit/t643-pages. I reran the 36 local checks and the type check. There were 34 passes and two native checks skipped. Portrait and landscape renders passed in both appearances at both scales. Next, check the opening size, zoom and a manual resize between page turns with the real Linux window and generated pages.
+- 2026-12-30T22:47Z blocked: Reading the two hosted window trials gh-52855931130 and gh-52855939024 by 22:59 UTC. T2816 supplies scrolling, thumbnails and the shared reader. The installed checks still need Preview’s package and real file grants.
+- 2026-12-30T22:49Z unblocked: Both hosted runs passed on a13da7d885.
+- 2026-12-30T22:49Z In gh-52855931130 and gh-52855939024, the generated wide page filled 728 × 455 pt. I inspected the drawings. The 744 × 507 pt window kept a manual change to 704 × 477 through the tall page and back. Each processor passed 35 tests and skipped the case for a missing decoder. Pinch drift stayed below 0.007 px.
+  - The trial used the real reader window with a substitute decoder. It still has the old arrows and fits the tall sheet within the resized window. Scrolling and the thumbnail sidebar await T2816. The package, installed window and grants remain to be checked.
+- 2026-12-30T22:49Z started: Group the approved opening size with zoom and Files for the desktop 82 landing.
+- 2026-12-30T22:49Z The combined Apps branch advanced to 219fab65c9 after run 52853406710 passed. Only Preview’s first-page sizing and related checks changed. I verified that the complete tree matches a13da7d885 from the two Linux trials. The new run has a deadline of 23:08 UTC. Desktop 82 lands first.
+- 2026-12-30T22:49Z blocked: Waiting for the combined check at 219fab65c9 and desktop 82 for the opening size. Kit T2816 supplies scrolling, thumbnails and the shared reader. Verify the installed app with real files once packaged.
