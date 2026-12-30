@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T22:08Z
-blocked: Waiting for feedback on the conflict and copy comparison in iteration 16. Then verify live copy and move conflicts on both architectures. Installed sign-out remains in T856.
+updated: 2026-12-30T22:14Z
+blocked: Waiting for review of iteration 17 against the regular copy window. Then check live copy and move conflicts on both processors, including keyboard focus and screen reader descriptions. Installed sign-out stays in T856.
 waiting: the owner
 parent: T117
 preview: canvas kit/t797-conflict: Apps/Files/Same name in two folders
@@ -116,6 +116,13 @@ In iteration 7 the owner chose one window for all transfers (D550). Show the sam
 - 2026-12-30T22:08Z agent, iteration 16: The regular copy window now sits directly below the two conflicts. Both are the same width.
   - Compare the name, progress bar and speed below with the file name, source and choices above. Both examples are still images of the layout. No files change.
   - your turn: Does the conflict layout work alongside the regular copy window?
+- 2026-12-30T22:11Z owner: I think we could keep the first line the same, and then on the second line replace the bar with "X/z.txt already exists".
+  - Third line can say Keep both as X, but no need for X bytes vs Y bytes.
+- 2026-12-30T22:11Z agent, state: I’ll keep the normal Copying or Moving line, put “Target/Same.txt already exists” where the bar was and leave just the suggested name on the third line. I’ll keep the regular copy below for comparison.
+- 2026-12-30T22:14Z agent, iteration 17: The first line keeps the regular copy or move title. North and South show which original each row refers to.
+  - “Target/Same.txt already exists” replaces the bar. The last line just says “Keep both as Same 2.txt”.
+  - The regular copy window is still below for comparison. No files change in this preview.
+  - your turn: Does this layout make it clear which file you’re keeping?
 
 ## Done when
 
@@ -434,3 +441,11 @@ In iteration 7 the owner chose one window for all transfers (D550). Show the sam
 - 2026-12-30T22:08Z On kit/t797-conflict at 18fd5a0171, Same name in two folders shows the regular 428 × 108 pt copy window 24 pt below the conflicts. Both use the Files transfer row. I checked both appearances at 1× and 2×. Both windows start at the same edge. The titles and progress bar start 64 pt inside the frame. The stop button and bar are centered on the same line.
   - Files types passed. The examples use fixed sample data. The change is confined to the preview.
 - 2026-12-30T22:08Z blocked: Waiting for feedback on the conflict and copy comparison in iteration 16. Then verify live copy and move conflicts on both architectures. Installed sign-out remains in T856.
+- 2026-12-30T22:11Z unblocked: The owner, 2026-12-30 at 22:11 UTC, on iteration 16: “I think we could keep the first line the same, and then on the second line replace the bar with \"X/z.txt already exists\". Third line can say Keep both as X, but no need for X bytes vs Y bytes.”
+- 2026-12-30T22:11Z started: Keep the regular transfer title in the first line. Put the conflict next to the actions and remove the size comparison. Check the new order and the space for the full message in the focused preview.
+- 2026-12-30T22:14Z The owner on iteration 16, 2026-12-30
+  - “I think we could keep the first line the same, and then on the second line replace the bar with "X/z.txt already exists".
+  - Third line can say Keep both as X, but no need for X bytes vs Y bytes.”
+- 2026-12-30T22:14Z On kit/t797-conflict at 26f0719be5, the first line uses the regular transfer title and includes the source folder. The second line names the existing file beside Skip and Keep Both. The third line shows the proposed name without sizes.
+  - Files types passed. I checked the comparison in light and dark at 1× and 2×. The German and Korean drafts cut off the sample path beside the buttons. Shortening those drafts let the full path fit in both languages.
+- 2026-12-30T22:14Z blocked: Waiting for review of iteration 17 against the regular copy window. Then check live copy and move conflicts on both processors, including keyboard focus and screen reader descriptions. Installed sign-out stays in T856.
