@@ -30,6 +30,12 @@ fn to_engine() -> Vec<(ToEngine, &'static str)> {
         (ToEngine::Answer { question: 3, answer: Answer::Refuse }, r#"{"is":"answer","question":3,"answer":"refuse"}"#),
         (ToEngine::Heard { page: 1, count: 2 }, r#"{"is":"heard","page":1,"count":2}"#),
         (ToEngine::StillThere { mark: 4 }, r#"{"is":"still-there","mark":4}"#),
+        (ToEngine::Edit { page: 1, edit: Editing::Copy { ticket: 5 } }, r#"{"is":"edit","page":1,"edit":{"do":"copy","ticket":5}}"#),
+        (ToEngine::Edit { page: 1, edit: Editing::Cut { ticket: 6 } }, r#"{"is":"edit","page":1,"edit":{"do":"cut","ticket":6}}"#),
+        (ToEngine::Edit { page: 1, edit: Editing::Delete { ticket: 6 } }, r#"{"is":"edit","page":1,"edit":{"do":"delete","ticket":6}}"#),
+        (ToEngine::Edit { page: 1, edit: Editing::SelectAll }, r#"{"is":"edit","page":1,"edit":{"do":"select-all"}}"#),
+        (ToEngine::Edit { page: 1, edit: Editing::Undo }, r#"{"is":"edit","page":1,"edit":{"do":"undo"}}"#),
+        (ToEngine::Edit { page: 1, edit: Editing::Redo }, r#"{"is":"edit","page":1,"edit":{"do":"redo"}}"#),
         (ToEngine::End, r#"{"is":"end"}"#),
         input(Input::PointerMove { x: 1.5, y: -2.0, mods }, format!(r#"{{"pointer-move":{{"x":1.5,"y":-2.0,{MODS}}}}}"#)),
         input(Input::PointerLeave, r#""pointer-leave""#.into()),
@@ -100,6 +106,8 @@ fn to_app() -> Vec<(ToApp, &'static str)> {
         (ToApp::Visit { page: 1, address: address() }, r#"{"is":"visit","page":1,"address":"https://a.example/"}"#),
         (ToApp::Download { page: 1, download: 1, address: address(), name: "n".into() }, r#"{"is":"download","page":1,"download":1,"address":"https://a.example/","name":"n"}"#),
         (ToApp::Closed { page: 1 }, r#"{"is":"closed","page":1}"#),
+        (ToApp::Copied { page: 1, ticket: 5, text: "a".into(), more: false, too_long: false }, r#"{"is":"copied","page":1,"ticket":5,"text":"a"}"#),
+        (ToApp::Copied { page: 1, ticket: 5, text: "".into(), more: true, too_long: true }, r#"{"is":"copied","page":1,"ticket":5,"text":"","more":true,"too_long":true}"#),
     ]
 }
 
@@ -158,6 +166,7 @@ fn every_limit_holds() {
         ("top", ask(1, String::new(), long(WORDS))),
         ("offer", ToApp::Offered { page: 2, opener: 1, address: long(ADDRESS), from_press: true }),
         ("visit", ToApp::Visit { page: 1, address: long(ADDRESS) }),
+        ("copied", ToApp::Copied { page: 1, ticket: 1, text: long(TYPED), more: false, too_long: false }),
         ("an address of quotes", state("\"".repeat(ADDRESS / 2 + 1), String::new())),
         ("download's name", download(&long(NAME))),
         ("a name that turns around", download("a\u{202e}gpj.exe")),

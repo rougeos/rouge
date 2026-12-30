@@ -94,6 +94,8 @@ scrolls itself. Tab is the page's while it has focus; when the page gives focus 
 (`focus_next`), focus moves to our next or previous element, unless it is somewhere else by then. The page's
 cursor is shown over the element.
 
+**Copy, cut and paste** are the app's, not the engine's ([below](#copy-cut-and-paste)).
+
 **Input methods** (accents, Japanese, Chinese, a panel of emoji). The engine tells the app where text goes in the
 page, or that it goes nowhere, and whether the field is a password's. While it goes somewhere and the view has the
 keyboard, the page gets what an input method makes: the text that is being composed, with its parts and the one that
@@ -121,6 +123,30 @@ with it (`present(layer, frame, lent)`). It is dropped when nothing reads the pi
 a newer frame took its place and the graphics card is done with it, or at once for a frame that is
 copied or cannot be shown. Without one the pixels are the producer's again when the call returns,
 as with the Embedded Framework today, and what the renderer reads later may have changed.
+
+### Copy, cut and paste
+
+The app, and not the engine, writes to the clipboard and reads from it. Plain text only: formatted text
+and pictures are left out.
+
+- **The press is known to the app itself.** The surface element takes the person's Copy, Cut and Paste (the
+  renderer's own idea of those keys, `KeyEvent::edit_command`, so Control or Command as the person chose),
+  and the same from an Edit menu (`SurfaceClient::edit` and `paste`). The page gets no key press for them.
+  Select All, Undo and Redo go to the page as keys, or as commands from a menu.
+- **Copy and cut** ask the engine what the page has selected (`edit`, with a ticket) and take one answer
+  (`copied`, in parts): for that ticket, from that page, within 2 s. A newer press replaces the older one.
+  An answer that nobody asked for, a second one, a late one, or one from another page is left. A cut takes
+  the text from the page only once the clipboard has it (`delete`), so a failed cut loses nothing.
+- **A password's field gives nothing**: the engine's side reads nothing from one, and the app takes nothing
+  while the caret it was told of is a password's.
+- **Paste** reads the clipboard at the press, and gives the page the text as typed text (`commit`). So a
+  page's `paste` event does not fire, and a page that draws its own editor with no field gets nothing.
+- **At most 1,000,000 bytes**, as the line writes them (a quote and a line break count twice). Of more,
+  nothing is copied, cut or pasted, and the app's journal says so: never a part.
+- **What this leaves out**: a page's own `copy` and `cut` handlers do not run, so a page that puts
+  something else than its selection on the clipboard does not. A page that gives these keys a meaning of
+  its own (a terminal's Control+C) does not get them. **A page's own "Copy" button** (a script's
+  `writeText` at a press) reaches nothing on the desktop on Linux.
 
 ## The engine in a program of its own
 
@@ -192,6 +218,7 @@ download's name is counted in its own bytes, as a folder does.
 | Messages that wait for an engine that does not read | 4,097 or 8 MiB | | `the_message_after_the_most_that_wait_ends_the_line` |
 | Messages that wait for an app that does not read | (its engine ends the line) 32,769 or 64 MiB | that is room for the newest state of 512 pages and as much again; how a page is now (state, cursor, caret, list) waits once a page, whatever is said between | `an_engine_has_room_for_how_all_its_pages_are` |
 | What a person does while a page holds the engine's thread | (its engine ends the line) 4,097 messages, whatever their length | what is more than 2,048 messages ahead is lost, but for what lets go of a key or button | `a_page_at_its_limits_takes_no_other_along` |
+| A copy or a cut | an answer of more than 1,000,000 bytes in all, or a part of more than 16 KiB; an answer that was not asked for is left | it sends none of a longer one, and says so | `more_than_the_most_goes_neither_way`, `a_page_gives_one_answer_to_one_press` |
 | A picture | 16,384 pixels a side, 48 Mi pixels in all, or 64 more a side than its view | it has the size that the app gave. Both sides ask one rule for it (`within` in `line/picture.rs`): at least a pixel to the point, and fewer only for a view that would need more than that | `what_no_engine_may_do_ends_it_and_not_the_app`, `a_size_is_one_that_a_picture_can_have` |
 | The page's own list | 4,096 pixels a side | a larger one is not shown | `a_page_lends_no_more_than_is_taken` |
 | Pictures of one layer that the app holds | a fourth | none is made until one is back; then the page as it is now | `a_picture_is_the_apps_until_it_gives_it_back` |
@@ -365,9 +392,8 @@ sent more than the limits above.
 **A `data:` page follows no link to a place in itself**: with the real engine on Linux the press reaches the
 page and nothing moves. The same page from a server goes there. An app that shows such links serves the page.
 
-**On Linux, Control+C in a page does not reach the desktop's clipboard.** A drag selects the text, and after
-Control+C the clipboard holds nothing. `packages/web/test/web_page.py` shows it; it needs the real engine, so
-it is no part of the workflow.
+`packages/web/test/web_page.py` checks a real page: selecting by a drag, copy, cut and paste, what may not
+reach the clipboard, and a link in the page. It needs the real engine, so it is no part of the workflow.
 
 The part `web-view` checks all of this with real input (`packages/web/test/web_view.py`).
 

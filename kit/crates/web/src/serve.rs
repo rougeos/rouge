@@ -17,7 +17,7 @@ use kit_core::surface::Layer;
 
 use crate::engine::{GRACE, POPUP};
 use crate::folder::Folder;
-use crate::line::message::{ADDRESS, Message, NAME, ToApp, ToEngine, WORDS, breaks, fitting, is_unseen, lets_go, written};
+use crate::line::message::{ADDRESS, CLIPPED, Message, NAME, TYPED, ToApp, ToEngine, WORDS, breaks, fitting, is_unseen, lets_go, written};
 use crate::line::{End, Handle, LENT, Line, NUMBER, PAGES, Picture, Pixels, WAITING, WAITING_BYTES, Way};
 use crate::program::at_most;
 
@@ -128,6 +128,24 @@ impl Served {
     pub fn say(&self, message: ToApp, files: Vec<Handle>) -> bool {
         let Some(message) = fit(message) else { return false };
         lock(&self.pages).say(message, files, &self.line)
+    }
+
+    /// The answer to a copy or a cut ([`ToEngine::Edit`]): what the page had selected, in parts. Of more than the
+    /// app takes it is told so, and none of it.
+    pub fn copied(&self, page: u32, ticket: u64, text: &str) {
+        let say = |text: &str, more, too_long| self.say(ToApp::Copied { page, ticket, text: text.into(), more, too_long }, vec![]);
+        if written(text) > CLIPPED {
+            say("", false, true);
+            return;
+        }
+        let mut rest = text;
+        loop {
+            let (part, after) = rest.split_at(fitting(rest, TYPED).len());
+            rest = after;
+            if !say(part, !rest.is_empty(), false) || rest.is_empty() {
+                return;
+            }
+        }
     }
 
     fn read(&self, wake: &impl Fn()) {

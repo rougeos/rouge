@@ -1,7 +1,8 @@
 // Web views over the stand-in engine (test/web_view.py): one that is always there, one that is opened
 // and closed beside it, a field and a count of the app's own, and what the first view told the app.
 import { useState, type FC } from "react";
-import { Button, Column, Row, TextInput } from "@rouge-kit/components";
+import { CommandWindow, defineShortcuts, role, STANDARD_COMMANDS, STANDARD_SHORTCUTS, useCommandRegistry, type MenuBarMenu } from "@rouge-kit/commands";
+import { Button, Column, CommandMenuBar, Row, TextInput } from "@rouge-kit/components";
 import { quit, render } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { WebView, type WebViewState } from "../../src/index.ts";
@@ -11,6 +12,8 @@ import { WebView, type WebViewState } from "../../src/index.ts";
 //
 
 const START: WebViewState = { url: "", title: "", isLoading: true, canGoBack: false, canGoForward: false };
+const KEYMAP = defineShortcuts(STANDARD_COMMANDS, STANDARD_SHORTCUTS);
+const MENUS: readonly MenuBarMenu[] = [{ title: "Edit", items: [role("cut"), role("copy"), role("paste"), role("selectAll")] }];
 
 //
 // Props.
@@ -55,6 +58,16 @@ const Out: FC<OutProps> = props => {
   return <Readout testID={`out-${id}`} role="status" aria-label={`out-${id}=${value}`}>{`${id}=${value}`}</Readout>;
 };
 
+/** An Edit menu in the window, for the check of the clipboard. */
+const Menu: FC = () => {
+  const registry = useCommandRegistry(KEYMAP, MENUS);
+  return (
+    <CommandWindow registry={registry}>
+      <CommandMenuBar registry={registry} testID="bar" title={menu => <Button>{menu.title}</Button>} />
+    </CommandWindow>
+  );
+};
+
 const App: FC = () => {
   const [src, setSrc] = useState(process.env.WEB_START ?? "stand-in:");
   const [state, setState] = useState(START);
@@ -65,10 +78,12 @@ const App: FC = () => {
 
   return (
     <Page>
+      {process.env.WEB_MENU ? <Menu /> : undefined}
       <Line>
         <Button testID="count" onPress={() => setCount((n) => n + 1)}>Count</Button>
         <Button testID="other" onPress={() => setHasOther((has) => !has)}>Other</Button>
         <Button testID="flood" onPress={() => setSrc("stand-in:flips")}>Flood</Button>
+        <Button testID="unasked" onPress={() => setSrc("stand-in:copies-unasked")}>Unasked</Button>
         <Button testID="variable" onPress={() => { process.env.KIT_WEB_DATA = "/nothing/here"; }}>Variable</Button>
         <Button testID="quit" onPress={() => quit()}>Quit</Button>
       </Line>

@@ -265,6 +265,11 @@ impl RuneSurface {
     }
 
     fn focused(&self, on: bool) {
+        // A surface that takes edits is, as a text field, where Edit > Copy goes (field_edits.rs).
+        self.update(|h: &mut Host, tx: &mut Tx| {
+            h.focus_moved(tx);
+            true
+        });
         let takes_text = {
             let mut st = self.state.lock().unwrap();
             st.has_keyboard = on;
@@ -479,6 +484,26 @@ impl SurfaceHold for Hold {
         self.has(|s| s.main.clear());
     }
 
+    fn copy(&self, text: String, then: Box<dyn FnOnce(bool) + Send>) {
+        if self.has(|_| ()).is_none() {
+            return;
+        }
+        let (surface, number) = (self.surface.clone(), self.number);
+        self.surface.update(move |_h: &mut Host, tx: &mut Tx| {
+            // By now the surface may show another page.
+            if *surface.holder.lock().unwrap() == number {
+                tx.copy_then(text, |_: &mut Host, result, _| {
+                    // (Nothing of what was to be copied is said.)
+                    if let Err(e) = &result {
+                        eprintln!("kit: what was copied in a web page was not put on the clipboard: {e}");
+                    }
+                    then(result.is_ok());
+                });
+            }
+            false
+        });
+    }
+
     fn stop(&self) {
         let holder = self.surface.holder.lock().unwrap();
         if *holder == self.number {
@@ -506,6 +531,27 @@ enum Ready {
 }
 
 impl RuneSurface {
+    /// The person asked for this, by a key or from a menu.
+    pub(crate) fn edit(&self, edit: ks::Edit) {
+        if let Some(client) = self.client() {
+            client.edit(edit);
+        }
+    }
+
+    /// The person pressed Paste, or chose it. The clipboard is read now and for no other reason, off this thread,
+    /// and goes to whoever had the surface at the press.
+    pub(crate) fn paste(self: &Arc<Self>, tx: &mut Tx) {
+        let (s, number) = (self.clone(), *self.holder.lock().unwrap());
+        tx.read_clipboard(move |_h: &mut Host, content, _tx| {
+            if !content.has_plain() || *s.holder.lock().unwrap() != number {
+                return;
+            }
+            if let Some(client) = s.client() {
+                client.paste(content.text());
+            }
+        });
+    }
+
     fn show(&self, layer: Layer, ready: Ready, alpha: Alpha, form: Form, arrived: std::time::Instant) -> Result<(), String> {
         let target = if layer == Layer::Main { &self.main } else { &self.popup };
         target.set_premultiplied(alpha == Alpha::Premultiplied);
@@ -1054,6 +1100,34 @@ fn key(k: &rune::KeyEvent) -> Option<(ks::Key, Option<String>)> {
     })
 }
 
+/// The Copy, Cut or Paste that a key is, as the renderer's own fields take it. `None`: any other.
+enum Chord {
+    Edit(ks::Edit),
+    Paste,
+}
+
+fn chord(k: &rune::KeyEvent) -> Option<Chord> {
+    // Where Command is the logo key of this system, a page's own engine knows nothing of it.
+    let is_logo_command = rune::mac_keys() && !cfg!(target_os = "macos");
+    match k.edit_command() {
+        Some('c') => Some(Chord::Edit(ks::Edit::Copy)),
+        Some('x') => Some(Chord::Edit(ks::Edit::Cut)),
+        Some('v') => Some(Chord::Paste),
+        Some('a') if is_logo_command => Some(Chord::Edit(ks::Edit::SelectAll)),
+        Some('z') if is_logo_command => Some(Chord::Edit(if k.mods.shift { ks::Edit::Redo } else { ks::Edit::Undo })),
+        // A page would cut by itself, to a clipboard that nobody else reads, and the text would be gone.
+        None if !rune::mac_keys() && k.key == rune::Key::Delete && k.mods == rune::Mods::SHIFT => Some(Chord::Edit(ks::Edit::Cut)),
+        _ => None,
+    }
+}
+
+/// The surface of the node `id`, when whoever draws on it takes the person's edits.
+pub(crate) fn takes_edits(tree: &kit_core::tree::Tree, id: kit_core::NodeId) -> Option<Arc<RuneSurface>> {
+    let node = tree.nodes.get(&id).filter(|n| n.kind == Kind::Surface)?;
+    let s = get(node.props.source.as_deref().unwrap_or(""));
+    s.client().is_some_and(|c| c.takes_edits()).then_some(s)
+}
+
 /// The surface of the element that has the window's keyboard.
 fn with_keyboard(h: &Host, tx: &Tx) -> Option<Arc<RuneSurface>> {
     let tree = h.tree();
@@ -1182,6 +1256,17 @@ pub fn element(id: NodeId, node_key: &str, source: &str, [top, right, bottom, le
         let Some((key, text)) = key(k) else { return false };
         if s6.client().is_some_and(|c| !c.takes_keys()) {
             return false;
+        }
+        // Copy, Cut and Paste are done by the app, not by the page: its engine gets no such key.
+        if let Some(chord) = chord(k).filter(|_| s6.client().is_some_and(|c| c.takes_edits())) {
+            match chord {
+                Chord::Paste => s6.paste(tx),
+                // A key that is held down is one press.
+                Chord::Edit(edit) if !tx.key_repeat() => s6.edit(edit),
+                Chord::Edit(_) => {}
+            }
+            tx.live_only();
+            return true;
         }
         // Tab and Shift-Tab go to the page too; it hands focus back when it runs out of stops.
         s6.send(Input::Key { key, down: true, repeat: tx.key_repeat(), mods: mods(k.mods), native: 0, text });
