@@ -5,7 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T23:48Z
+updated: 2026-12-30T23:53Z
+blocked: Waiting for Kit T2822 to provide the text size and inactive content changes in the Mac preview module. Check the combined preview at both scales. The shared tabs are still under review in T2814.
 parent: T118
 preview: canvas kit/t507-panels: Apps/Terminal/First shell; Apps/Terminal/Restored session; Apps/Terminal/Switch sessions
 priority: high
@@ -56,6 +57,7 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
   - Default text size in terminal is too big.
   - Yellow ring on focused terminal is too big. Let's make the content in non-focused terminal slightly less opaque.
 - 2026-12-30T23:44Z agent, state: I’ll leave the dropdown alone, reduce the text size and make the focus ring thinner. I’ll dim only the contents of the other panes slightly and check both appearances.
+- 2026-12-30T23:53Z agent, state: The thinner focus ring measures 1 pt at both scales. The terminal currently fixes the text at 13 pt. Kit is adding a way to make it smaller and dim the inactive text and cursor while keeping the panel color. I’ll post the three changes together.
 
 ## Done when
 
@@ -259,3 +261,8 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
 - 2026-12-30T23:47Z Kit accepted T2819 at 1102251348. The terminal belongs to the mounted pane controller. Keep it mounted when switching tabs and reset it before another session takes over the input stream.
   - T2822 will let the preview try smaller text and dim inactive content while keeping the panel color. Kit is measuring the fitted cells at three scales. The default remains 13 pt pending review.
 - 2026-12-30T23:48Z Kit is providing textSize and isDimmed in T2822 with the new T2819 listeners. After waiting for memory pressure to ease, the 1 pt ring drew at both scales with the current module. The owner’s preview remains on iteration 6 while I prepare the combined draft.
+- 2026-12-30T23:51Z OS accepted the linked terminal engine in T2811 for image 34. Typed text reached a test shell and changed its screen. The check failed without the engine. The engine tests passed with 16 KiB pages. Still to check on arm64 are the packaged terminal and the app’s own session, input and reattachment.
+- 2026-12-30T23:52Z In the ring-only comparison, the yellow edge changed from 2 to 1 px at 1× and from 4 to 2 px at 2×. First shell and the toolbar were identical.
+  - The 28 pt tabs and button, both 8 pt gaps, white and #040404 stayed in place.
+  - The draft passed a focused type check with T2819 and the first textSize change at 9c19d8a86f. The 13 pt baseline cells were 8 × 18 px at 1× and 16 × 35 px at 2×. Smaller text and dimming still need the T2822 module.
+- 2026-12-30T23:53Z blocked: Waiting for Kit T2822 to provide the text size and inactive content changes in the Mac preview module. Check the combined preview at both scales. The shared tabs are still under review in T2814.

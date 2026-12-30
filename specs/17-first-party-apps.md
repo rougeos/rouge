@@ -398,7 +398,7 @@ If `first_start` is true and `asks` contains permissions, explain the first laun
 
 **Devices on the Same Network ([D454](../decisions/D454-each-persons-apps-share-a-network-of-their-own.md), T498, T2719).** On the app’s page, explain in one sentence that any device on the same network can connect to the app, even on public Wi-Fi. Show the switch on for `reached: yes` and off for `no` or `unanswered`. A person can turn it on here even if the app never triggered a question. An unavailable answer leaves the choice unavailable.
 
-This switch covers incoming connections. Whether to give people separate control over an app finding and connecting to nearby devices is open (T2820).
+This switch covers incoming TCP connections on ports 1024 and above. It leaves UDP and discovery by name unchanged. Apps with internet access can find and connect to devices on the same network even when this switch is off. A separate permission for finding and contacting devices is under review (T2820).
 
 Keep Open at Sign-In separate from permissions. Omit Keep Running in the Background from app pages. An app that stays open needs a window or a status icon (T498, T372).
 

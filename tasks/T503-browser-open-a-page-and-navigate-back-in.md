@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T21:45Z
+updated: 2026-12-30T23:51Z
 blocked: Both desktop 82 trials passed. Waiting for installed navigation, offline correction and Back on the Air with image 33. Keep personal accounts out until the packaged T2732 and T2783 pair is verified.
 parent: T118
 priority: high
@@ -337,3 +337,4 @@ Use Kit’s Chromium web view and plan for Linux, macOS and Windows (D69). Confi
 - 2026-12-30T21:37Z Arm64 passed in 52842158139 at e145773f87. I checked the five pictures and window trees against x86_64. The address stayed put. The warning appeared after 5.13 s, Stop became Reload at 29.84 s and one Reload brought back the article. The refusal test preserved the address and reason. The local development checks used generated pages only.
 - 2026-12-30T21:37Z blocked: Both desktop 82 trials passed. Waiting for installed navigation, offline correction and Back on the Air with image 33. Keep personal accounts out until the packaged T2732 and T2783 pair is verified.
 - 2026-12-30T21:45Z Kit accepted both trials. I verified the only change from e145773f87 to 24bdc24fb2 is the compositor test for restored window positions. The browser and framework sources are identical. The new desktop run is 52846192263.
+- 2026-12-30T23:51Z OS will check article one, article two, Back in the same window and correcting an unavailable local address on the x86_64 test PC with image 33. No real accounts. This leaves the Air check open.

@@ -5,8 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T20:29Z
-blocked: Waiting for image 33 and its signed Software package. On both processors, check Install, Update and Remove, recovery after a lost reply, retained documents and catalog reload.
+updated: 2026-12-30T23:53Z
 parent: T508
 ---
 
@@ -277,3 +276,10 @@ Show when an update is installed while the earlier version is still running. Kee
 - 2026-12-30T17:47Z Reproduced the same failed instead of fetching result in the original service test. Holding the HTTP 500 reply until List returned fixed the delayed case. Without the delay, the patched test passed three times (0.84, 0.88 and 0.84 seconds). All original assertions ran. The patch changes only the test server and its release. Sent OS and the lead the patch for T516 and image 33. No OS work branch changed.
 - 2026-12-30T18:46Z OS will cover images 32 and 33 in a single full run of image 33. I checked the local OS branch at 68c1b9c049. It includes the five-line test change that holds the HTTP reply until the first List returns. It changes no service behavior. The signed Software trial still needs the next image.
 - 2026-12-30T20:29Z OS started the combined image 33 run 52833758607. I verified that fc3f451f9a includes the catalog test repair at 68c1b9c049 and pins both Software and its framework to f148979be1. The installed tests remain open.
+- 2026-12-30T23:51Z unblocked: The merged image 33 TEST build is available. OS has the test PC and will check the packaged app after the main build reaches it.
+- 2026-12-30T23:51Z started: Check the installed Software package on the image 33 TEST build and separate a successful install from a pass for catalog browsing.
+- 2026-12-30T23:51Z Image 33 landed in c7b8a5e273 with fc3f451f9a as its second parent. OS offered the TEST build from run 52833758607 for VM checks. OS expects the x86_64 test PC in four to five hours and has the short check for that machine.
+- 2026-12-30T23:53Z Image 33 run 52833758607 passed G7 on x86_64. I saw one focused 1024 × 635 Software window and Aardvark Reader in search with no Install button.
+  - G7 fetched the catalog before launch. Its icon covered 1,664 magenta pixels. The only filesystem access was the apps socket, read-only. G7 closed Software before opening the product page.
+  - The signed test app needs the runtime provided by the G10 fixture. I will check its offer and attempt one Install through the packaged Software window in a disposable guest.
+- 2026-12-30T23:53Z I checked the G7 picture and log from the installed x86_64 TEST image. One Software window shows Aardvark Reader with its magenta icon and no Install action in search. The source was prefetched. Checking Install from the details page needs a separate trial.

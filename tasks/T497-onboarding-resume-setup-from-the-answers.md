@@ -5,7 +5,9 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T23:48Z
+updated: 2026-12-30T23:52Z
+blocked: Waiting for review of the shorter location explanation in iteration 10. Kit is showing alternatives for the shared two-line row in T2823.
+waiting: the owner
 parent: T118
 preview: canvas kit/t497-round5: Apps/Onboarding/Privacy; Apps/Onboarding/Your first account; Apps/Onboarding/Personal setup; Apps/Onboarding/Welcome to Rouge; Apps/Onboarding/Wi-Fi; Apps/Onboarding/Choose a time zone
 priority: high
@@ -108,6 +110,9 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
 - 2026-12-30T23:44Z owner: Location services explanation is too long. It should be on by default.
   - These two line setting rows are still not great, we need to tweak their design. Is the 2nd line already a smaller size?
 - 2026-12-30T23:48Z agent, state: Yes. The label is 13 pt and the second line is 12 pt. Both use 16 pt line spacing, so the difference is small. I’ll work with Kit on the shared row. I’ll shorten the location explanation and start that switch on. Usage data and error reports will stay off.
+- 2026-12-30T23:52Z agent, iteration 10: Location services now starts on. One sentence explains how Rouge estimates your location. Turn it off to enter a city or town. Usage data and error reports start off. The preview sends nothing.
+  - Kit is comparing designs for the two-line rows in T2823. This preview keeps the current row so you can judge the shorter wording separately.
+  - Is the location explanation short enough now?
 
 ## Done when
 
@@ -392,3 +397,12 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
   - These two line setting rows are still not great, we need to tweak their design. Is the 2nd line already a smaller size?”
 - 2026-12-30T23:48Z At normal size the SectionRow label is 13 pt and the detail is 12 pt. Each line is 16 pt high. Kit has the shared design request in T2823.
   - The location switch starts on in setup. Usage data and error reports stay off. Location requests still require setup confirmation and permission for the requesting app. The preview sends nothing.
+- 2026-12-30T23:49Z The setup preview already shows City or town when location is off. That field and both reporting switches have separate local state.
+  - I’ll also change “leave everything off” in the Privacy introduction because one switch now starts on.
+- 2026-12-30T23:50Z The first draft passed the setup type check and drew at both scales once memory pressure eased. I revised the location line to say why Rouge’s servers receive the IP address and nearby Wi-Fi IDs. Checking that wording in the preview.
+- 2026-12-30T23:51Z The Privacy preview now starts with only Location services on. Its explanation fits two lines at both scales in light and dark.
+  - The setup type check passed. Both accessibility trees show usage and error reporting off and Continue enabled.
+  - A separate larger-text sample with location off showed the optional City or town field. The preview neither sends nor saves answers.
+- 2026-12-30T23:52Z I reviewed the Privacy preview at 5b2340f084, including the accessibility tree and the larger-text example with manual entry. Kit is preparing alternatives for the two-line row in T2823. The current preview keeps the existing shared row.
+  - OS confirmed that setup can change the static computer name. The real app should suggest the system name and check that an edit is accepted and kept. The preview still uses the sample account suggestion.
+- 2026-12-30T23:52Z blocked: Waiting for review of the shorter location explanation in iteration 10. Kit is showing alternatives for the shared two-line row in T2823.
