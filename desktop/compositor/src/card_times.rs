@@ -425,15 +425,6 @@ impl CardTimes {
             }
             gl.BeginQueryEXT(ffi::TIME_ELAPSED_EXT, id);
         }
-        // TEMPORARY fault (T2795): this step is left out of the count.
-        if std::env::var("MEASURE_DROP").is_ok_and(|d| d == format!("{step:?}").to_lowercase()) {
-            // SAFETY: as above.
-            unsafe { gl.EndQueryEXT(ffi::TIME_ELAPSED_EXT) };
-            if let Some(f) = &mut s.now {
-                f.queries.push((step, id));
-            }
-            return;
-        }
         if let Some(f) = &mut s.now {
             f.queries.push((step, id));
             s.open = Some(step);

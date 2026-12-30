@@ -209,10 +209,7 @@ impl Pace {
         } else {
             (self.early, self.margin) = (EARLY_FIRST, MARGIN);
         }
-        // TEMPORARY fault (T2795): too late, and passes go on waiting.
-        if std::env::var_os("MEASURE_NO_EARLY").is_none() {
-            self.early_until = Some(at + self.early);
-        }
+        self.early_until = Some(at + self.early);
         true
     }
 
