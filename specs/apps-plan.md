@@ -18,7 +18,7 @@ The [lead coordinator](../agents/coordinators.md#lead-coordinator) has the owner
 
 ## Order of work
 
-**Awaiting Kit review and landing (December 30).** Apps verified three branches on both Linux architectures and handed them to Kit. Dock items respond to clicks across their full height (T2790). The Files transfer window can animate changes in height (T2779). The web view keeps the app background until the page paints (T2774). After Kit lands the changes, enable the animation in Files (T797) and repeat the Cosmos check in both appearances on the installed system (T503).
+**In the desktop 81 candidate (December 30).** Apps verified three changes on both Linux architectures. Dock items respond to clicks across their full height (T2790). The Files transfer window can animate changes in height (T2779). The web view keeps the app background until the page paints (T2774). After Kit lands the changes, enable the animation in Files (T797) and repeat the Cosmos check in both appearances on the installed system (T503).
 
 1. **Open Terminal in a development environment (T507, T2349).** The trial client reattached to the same shell and recovered 120 lines in a test sandbox on x86_64 (T826, T2354, T2722). Desktop 80 includes Kit’s two-way stream (T2723). If a reconnect reply goes missing, the client checks the session list before retrying once with the same session.
 
@@ -34,7 +34,7 @@ The [lead coordinator](../agents/coordinators.md#lead-coordinator) has the owner
 
 2. **Run Cosmos as an installed Flatpak (T503, T2731).** Cosmos opened from the launcher without file grants on arm64 with 4 KiB pages and on x86_64. The test server received one request for the first article, none for the second while offline and one for that same address when back online. Both titles matched.
 
-   Desktop 80 includes Cosmos. Repeat with image 33 on the Air. The failed address stayed available for correction in both Linux trials. Recheck it after desktop 82 lands (T2777). Review the offline error page with the owner (T2058).
+   Desktop 80 includes Cosmos. Repeat with image 33 on the Air. The failed address stayed available for correction in both Linux trials. After desktop 81 lands with T2774 and T2777, compare the merged web code with the tested versions, apply the Cosmos change and recheck correction and Back. Review the offline error page with the owner (T2058).
 
    The prebuilt engine is limited to test and development images (D570). Keep personal accounts out of the trial until Kit has verified page isolation in the embedded engine (T2732). Check the shared engine and sandbox on arm64 with 16 KiB pages (T1662, T1674), then check that an update preserves the profile (T2378).
 
@@ -82,7 +82,7 @@ After approval, check [local playback](../kit/docs/video.md) from a read-only do
 
 On the test PC, leave App Permissions open during the service restart (T2618). Verify that the current installation’s microphone and identity choices return. If a check before saving was interrupted, verify that only a fresh press can save (T498).
 
-Revise the first setup preview (T497). Check Kit’s right-aligned text input (T2787) in a settings row, with no border or fill, and give the Personal setup headings more room above their controls. Use the lock screen’s Accessibility menu, show the Wi-Fi password step and let people find a time zone by a nearby city such as San Francisco. Center the recovery check and the appearance choices. Show the selected wallpaper, visible accent colors and Light and Dark previews. Kit reviews the shared avatar border (T2594) and compares lock screen controls (T2595) separately.
+Review iteration 8 of first setup with the owner (T497). Both name fields now use Kit’s right-aligned input (T2787) without a border or fill. The Personal setup headings have 8 points of space below them. Use the lock screen’s Accessibility menu, show the Wi-Fi password step and let people find a time zone by a nearby city such as San Francisco. Center the recovery check and the appearance choices. Show the selected wallpaper, visible accent colors and Light and Dark previews. Kit reviews the shared avatar border (T2594) and compares lock screen controls (T2595) separately.
 
 Integrate the approved Notes window (T496, T978) with the shared document editor (T791), toolbar and sidebar (T1593). Keep the approved scrollbar (T2336, T2738) and check short documents and empty lists with T2778. Preserve [library identity](17-first-party-apps.md#notes), document formatting and the original text on a rejected edit (T1477, T2241). Keep the compact save warning until Kit supplies a shared in-app banner (T2784).
 

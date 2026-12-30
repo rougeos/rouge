@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T13:40Z
+updated: 2026-12-30T13:55Z
 blocked: Waiting for desktop 81 to land before merging translations and checking the native Files window. The installed run must verify both commands on Linux, closing the last browser, Quit and T2779 resize behavior.
 parent: T117
 preview: canvas kit/t797-rows: Apps/Files/Copy and move; Apps/Files/Copy and move — sidebar; Apps/Files/Copy and move — last browser closed; Apps/Files/Copy and move — folder
@@ -354,3 +354,4 @@ In iteration 7 the owner chose one window for all transfers (D550). Show the sam
 - 2026-12-30T12:50Z The native transfer window trial started on both processors with Kit 173a7d9831. It uses the window and queue from 6573c9eb49, opts into resizing and lets the second row finish after a controlled copy. The ordinary three-second delay removes that row. This checks motion independently of the installed file service.
 - 2026-12-30T12:54Z The Files transfer window passed its five desktop motion checks per processor with the T2779 branch. With two controlled producers the second row entered and retired after three seconds. The same window stayed focused and its top edge did not move. Reduced motion went directly to each height. The installed Copy To and Move To commands remain separate.
 - 2026-12-30T13:40Z Kit 52756788690 passed on fad0ac7724. Both processors kept the user’s dragged size through release. The Files trial still covers this code. The opt-in stays separate until Kit lands the resize option and desktop 81 releases the Files paths. Installed Copy To and Move To remain to check.
+- 2026-12-30T13:55Z Desktop 81 candidate 2584f44128 has the same React window files as the two Files trials. The interface has 344 fields across 14 kinds, including capture and resize. The extra field since the earlier merge trial is the menu opener. Kit is fixing a blank first frame in Files in T2786. Leave the Files window unchanged until desktop 81 lands.

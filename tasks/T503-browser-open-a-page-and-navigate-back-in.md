@@ -5,8 +5,8 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T13:40Z
-blocked: Waiting for the desktop 82 group with T2777 and e3db9e0f52. The installed image 33 check on the Air and T2732 before personal accounts remain separate.
+updated: 2026-12-30T13:55Z
+blocked: Waiting for desktop 81 with T2777 and T2774 before applying e3db9e0f52. The installed Air check needs image 33. Wait for T2732 before personal accounts.
 parent: T118
 priority: high
 ---
@@ -273,3 +273,6 @@ Use Kit’s Chromium web view and plan for Linux, macOS and Windows (D69). Confi
 - 2026-12-30T13:03Z Checked the full 1,040 by 580 pixel interior of each captured page. The original 22 pictures include the white flash in dark mode. Across the 45 pictures after the change, every sample was either the app’s background or the requested page color. The saved window trees confirm the failed and corrected addresses on both processors.
 - 2026-12-30T13:24Z I checked the macOS Kit test window in gh-52756639266. The view received teal before the first-frame notification. The dark window still displayed its background at frame 113 and showed teal at 115. The light window changed directly at 47. Cosmos at e3db9e0f52 does not use this notification to decide when to show its page. The installed Air check is still open.
 - 2026-12-30T13:40Z Kit 52753690082 passed on ae99123bdf. Both processors passed 65 web checks each, and the failed-visit change in T2777 combined cleanly with this branch. Sent the first-picture branch to Kit for review. The hosted checks do not replace the clean installation on the Air.
+- 2026-12-30T13:53Z Kit now plans to include T2777 at 44f6048bc1 and T2774 at ae99123bdf in desktop 81. Compare the actual merged web files with the trials and apply Cosmos e3db9e0f52 on main after 81. The installed Air check still needs image 33.
+- 2026-12-30T13:53Z blocked: Waiting for desktop 81 with T2777 and T2774 before applying e3db9e0f52. The installed Air check needs image 33. Wait for T2732 before personal accounts.
+- 2026-12-30T13:55Z Desktop 81 candidate 2584f44128 includes T2774 and T2777. I compared the two web crates, the native web binding and the web package with the combined source used in the Linux checks. They match. A trial merge of e3db9e0f52 changes only the two Cosmos files and gives the tested app tree. Recheck after desktop 81 lands.
