@@ -67,7 +67,7 @@ say "a 16 KiB kernel"
 # No root in the container: the emulator's packages are downloaded and unpacked in the work folder.
 q=$work/qemu
 mkdir -p "$q/rpms" "$q/root"
-dnf download -q --resolve --setopt=cachedir="$q/cache" --destdir "$q/rpms" qemu-system-aarch64-core >/dev/null
+dnf download -q --resolve --setopt=cachedir="$q/cache" --destdir "$q/rpms" qemu-system-aarch64-core cpio >/dev/null
 for r in "$q"/rpms/*.rpm; do rpm2archive - <"$r" | tar -xzf - -C "$q/root"; done
 qemu() { LD_LIBRARY_PATH=$q/root/usr/lib64:$q/root/usr/lib64/pulseaudio "$q/root/usr/bin/qemu-system-aarch64" -L "$q/root/usr/share/qemu" "$@"; }
 qemu --version | head -1
@@ -82,7 +82,7 @@ vmlinuz=$(find "$work/kernel" -name 'vmlinuz-*' | head -1)
 echo "kernel $(basename "$vmlinuz")"
 cp "$bin" "$work/root/init"
 ldd "$bin" | grep -o '/[^ ]*' | while read -r l; do mkdir -p "$work/root$(dirname "$l")"; cp -L "$l" "$work/root$l"; done
-(cd "$work/root" && find . | cpio -o -H newc --quiet | gzip -1) > "$work/initrd.gz"
+(cd "$work/root" && find . | "$q/root/usr/bin/cpio" -o -H newc --quiet | gzip -1) > "$work/initrd.gz"
 export -f qemu; export q
 timeout 900 bash -c 'qemu "$@"' _ -M virt -cpu max -m 2048 -smp 2 -nographic -nic none -no-reboot -kernel "$vmlinuz" \
   -initrd "$work/initrd.gz" -append "console=ttyAMA0 quiet panic=-1" </dev/null | tee "$work/vm.log" | grep -a 'PAGESIZE\|CHECK\|WRONG\|MEMORY\|STRESS\|VM-DONE\|panic\|Kernel\|rror' || true
