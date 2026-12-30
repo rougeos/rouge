@@ -137,6 +137,14 @@ class MacHand:
         self.window.post("type", text)
 
 
+def middle(a, id):
+    """The middle of the element, where the hand points."""
+    if not IS_MAC:
+        return centre(a, id)
+    x, y, w, h = find(a.tree(), id)["bounds"]
+    return x + w / 2, y + h / 2
+
+
 class Page(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         body = HTML.encode()
@@ -172,7 +180,7 @@ def main(work):
         check("web.page.loads", "ready" in said(a)[2], out(a, "title"))
         time.sleep(1.0)
         hand = MacHand(a, work) if IS_MAC else LinuxHand()
-        x, y = centre(a, "page")
+        x, y = middle(a, "page")
         _, _, w, h = find(a.tree(), "page")["bounds"]
         left, top = x - w / 2, y - h / 2
         at = lambda px, py: hand.move(left + px, top + py)
@@ -184,7 +192,7 @@ def main(work):
             time.sleep(0.6)
 
         def in_field(words):
-            hand.move(*centre(a, "field"))
+            hand.move(*middle(a, "field"))
             hand.click()
             time.sleep(0.3)
             hand.command("a")

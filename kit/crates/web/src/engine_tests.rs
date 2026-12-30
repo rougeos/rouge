@@ -667,6 +667,15 @@ fn a_cut_removes_what_the_clipboard_took_and_nothing_else() {
     assert_eq!(c.person(Edit::Redo), [Editing::Redo]);
 }
 
+/// Looks until it is so: a long text comes as the other end's thread can send it.
+fn until(mut is_so: impl FnMut() -> bool) {
+    let by = Instant::now() + Duration::from_secs(1);
+    while !is_so() {
+        assert!(Instant::now() < by, "it did not come");
+        std::thread::sleep(Duration::from_millis(1));
+    }
+}
+
 /// What is too long is not copied, not cut and not pasted: never a part of it.
 #[test]
 fn more_than_the_most_goes_neither_way() {
@@ -675,8 +684,19 @@ fn more_than_the_most_goes_neither_way() {
     for (length, is_taken) in [(CLIPPED, true), (CLIPPED + 1, false)] {
         let ticket = c.copy();
         c.both.engine.copied(page, ticket, &"a".repeat(length));
-        c.both.app_reads().unwrap();
-        let copied = c.copied();
+        let mut copied = Vec::new();
+        if is_taken {
+            until(|| {
+                c.both.app_reads().unwrap();
+                copied = c.copied();
+                !copied.is_empty()
+            });
+        } else {
+            // Its one message, which says that it is too long.
+            std::thread::sleep(Duration::from_millis(100));
+            c.both.app_reads().unwrap();
+            copied = c.copied();
+        }
         assert_eq!(copied.first().map(|s| s.len() - "1 copy ".len()), is_taken.then_some(length));
     }
     let client = c.view.place().client.clone();
@@ -687,7 +707,12 @@ fn more_than_the_most_goes_neither_way() {
     // A line break is two bytes on the line, so these fill its parts the worst.
     let most = "\n".repeat(CLIPPED / 2);
     client.paste(&most);
-    assert!(pasted(&mut c) == most);
+    let mut got = String::new();
+    until(|| {
+        got += &pasted(&mut c);
+        got.len() >= most.len()
+    });
+    assert!(got == most);
     client.paste(&(most + "a"));
     assert!(pasted(&mut c).is_empty());
     // An engine that sends more parts than that is no engine of ours.
@@ -696,7 +721,12 @@ fn more_than_the_most_goes_neither_way() {
     for _ in 0..=CLIPPED / TYPED {
         assert!(c.both.engine.say(ToApp::Copied { page, ticket, text: part.clone(), more: true, too_long: false }, vec![]));
     }
-    assert_eq!(c.both.app_reads(), Err(End::Broken("more than can be copied")));
+    let mut end = Ok(());
+    until(|| {
+        end = c.both.app_reads();
+        end.is_err()
+    });
+    assert_eq!(end, Err(End::Broken("more than can be copied")));
     assert!(c.copied().is_empty());
 }
 
