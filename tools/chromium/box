@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Runs a command in the pinned build machine WITH NO NETWORK, on WORK/src.
+# A build that wants to fetch something fails here: that is the check.
+#
+#     tools/chromium/box WORK make          builds the machine (needs network)
+#     tools/chromium/box WORK COMMAND...    runs COMMAND in it, in /work/src
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+work=$(mkdir -p "$1" && cd "$1" && pwd); shift
+pin() { python3 -I -c 'import sys,tomllib; v=tomllib.load(open(sys.argv[1],"rb"))["host"][sys.argv[2]]; print(" ".join(v) if isinstance(v,list) else v)' "$here/pins.toml" "$1"; }
+name=chromium-build-host
+
+if [ "${1:-}" = make ]; then
+  snapshot=$(pin snapshot)
+  docker rm -f "$name-make" >/dev/null 2>&1 || true
+  # apt checks Debian's signatures; a snapshot's release is old by design.
+  docker run --name "$name-make" "$(pin image)" sh -euc '
+    rm -f /etc/apt/sources.list.d/*
+    for s in "debian trixie" "debian trixie-updates" "debian-security trixie-security"; do
+      set -- $s; echo "deb http://snapshot.debian.org/archive/$1/'"$snapshot"' $2 main"
+    done > /etc/apt/sources.list
+    for try in 1 2 3; do apt-get -o Acquire::Check-Valid-Until=false -o Acquire::Retries=5 update && break; sleep 20; done
+    DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=5 install -y --no-install-recommends '"$(pin packages)"'
+    dpkg-query -W -f "\${Package} \${Version}\n" > /host-packages.txt'
+  docker commit "$name-make" "$name" >/dev/null
+  docker rm "$name-make" >/dev/null
+  exit 0
+fi
+exec docker run --rm --network none --user "$(id -u):$(id -g)" -e HOME=/tmp -e TARGETS -e GN_LABEL \
+  -v "$work:/work" -v "$here:/scripts:ro" -w /work/src "$name" "$@"

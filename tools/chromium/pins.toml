@@ -1,0 +1,76 @@
+# Every input of the Chromium build. A version moves by editing this file only
+# (and reading README.md, "Moving to a new version").
+
+[chromium]
+# Linux Stable as Chromium's dashboard gave it on 2026-12-29:
+# https://chromiumdash.appspot.com/fetch_releases?channel=Stable&platform=Linux
+version = "159.0.8154.112"
+released = "2026-12-17"
+commit = "320e043c27115e490236803d38a3bac84239eff5"
+
+# The files a build downloads. There are two: the release's full archive holds
+# the sources, every third-party source and the tools listed under [inside].
+[[download]]
+name = "chromium-159.0.8154.112.tar.xz"
+url = "https://commondatastorage.googleapis.com/chromium-browser-official/chromium-159.0.8154.112.tar.xz"
+# As the .hashes file beside it says, and as a hosted runner computed it.
+sha256 = "10e4991b2c524301fa4979ac2cb9af9fc60a5e4da99050bd092e8336e35ad992"
+size = 4785215712
+unpack_to = "."
+strip = 1
+
+# The one input the archive lacks (the x86_64 one is in it). From DEPS.
+[[download]]
+name = "debian_bullseye_arm64-sysroot.tar.xz"
+url = "https://commondatastorage.googleapis.com/chrome-linux-sysroot/278c36fe3a785d7f89fbe3f46956899a3bd49fe665f68dc667d6f626a951fcd6"
+sha256 = "278c36fe3a785d7f89fbe3f46956899a3bd49fe665f68dc667d6f626a951fcd6"
+size = 18015920
+unpack_to = "build/linux/debian_bullseye_arm64-sysroot"
+strip = 0
+
+# What the archive brings, as its DEPS names it, checked again after unpacking.
+# `file` with `sha256`: a file whose hash was taken from its own source.
+# `file` with `holds`: a version marker.
+[[inside]]
+what = "PGO profile (one for both Linux targets)"
+file = "chrome/build/pgo_profiles/chrome-linux-8154-1797443776-e37e7b4a006b9ca81ee8d0fbd3ab144f66754746-9198c7ac1c942f15c86cdf7a60f9068ced03e7db.profdata"
+sha256 = "be4b9f46d57a06c4bde1c003d4a7456bf1085c26c0fa97333ca9b00c9db82c51"
+
+[[inside]]
+what = "V8 builtins profile 15.9.128.73 (x64; arm64 uses it too)"
+file = "v8/tools/builtins-pgo/profiles/x64.profile"
+sha256 = "8fd8c8c0d8793b6957bbcbc2b054bc71ce335546c1e7e17e7ecc1c250b009678"
+
+[[inside]]
+what = "V8 builtins profile, the second variant"
+file = "v8/tools/builtins-pgo/profiles/x64-rl.profile"
+sha256 = "a6711cfc41953c0d99e0dd9303133ad1977b82676eb0ebf0c6685e497d9b0d5b"
+
+[[inside]]
+what = "gn (CIPD gn/gn/linux-amd64, package sha256 23ae36c0e4f1181f9bb9368b35b3e90a637f6d115d0ee0242a314ad8c5c80f54)"
+file = "buildtools/linux64/.versions/gn.cipd_version"
+holds = "gn/gn/linux-amd64"
+
+[[inside]]
+what = "clang llvmorg-24-init-17044-gc3223914-1 (archive sha256 4312432fd57f94766b62264161ec4afabeaca066fc812cf038efa88c154ef4da)"
+file = "third_party/llvm-build/Release+Asserts/cr_build_revision"
+holds = "llvmorg-24-init-17044-gc3223914-1"
+
+[[inside]]
+what = "Rust 96a18bf5-4 with bindgen (archive sha256 93a64626620085b45dd8da96dea87cd8699ac78188bd2968eb0164a917d86820)"
+file = "third_party/rust-toolchain/VERSION"
+holds = "96a18bf5ffa2b24f9cf3d1c731a9eb121c1acad9-4"
+
+# Also in the archive, pinned by its hash alone:
+#   node v24.12.0 (DEPS object sha256 bdea62a6857735d62165ec97242d79a693564c72d551890c4d009d2355abf14c)
+#   ninja 1.12.1.chromium.4 (CIPD sha256 3f1f1cc0f69a1bcfdf67fb6c2bc7419b1dd812bb8d0e79afa9bfa8a3553b5082)
+#   siso (not used), gperf, esbuild, tsc, the x86_64 sysroot (sha256
+#   f851add76bdae472fb6c94b4f920bc4a132d85ac607951391297f636af7e934e)
+# depot_tools is not used: nothing here runs gclient, autoninja or a hook.
+
+# The machine the build runs in: an image by its digest, and Debian's packages
+# as snapshot.debian.org had them at one moment.
+[host]
+image = "debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979"
+snapshot = "20261221T000000Z"
+packages = ["bison", "ca-certificates", "file", "flex", "libatomic1", "lsb-release", "perl", "pkgconf", "python3", "xz-utils", "zstd"]

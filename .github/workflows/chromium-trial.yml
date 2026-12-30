@@ -1,0 +1,120 @@
+# TEMPORARY (T2736): tries tools/chromium on free runners from this branch,
+# before chromium.yml is on main. Removed before the branch lands.
+name: chromium-trial
+
+on:
+  push:
+    branches: [kit/t2736-chromium-build]
+    paths: [.github/workflows/chromium-trial.yml]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  WORK: ${{ github.workspace }}/build/chromium
+
+jobs:
+  guards:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - name: Self-tests
+      run: python3 -I -B tools/chromium/test.py
+    - name: The workflow file, with actionlint
+      run: |
+        curl -sSfL -o /tmp/al.tgz https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz
+        echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  /tmp/al.tgz" | sha256sum -c
+        mkdir /tmp/al && tar -C /tmp/al -xzf /tmp/al.tgz actionlint
+        /tmp/al/actionlint -config-file /dev/null .github/workflows/chromium.yml
+    - name: Each guard, seen refusing
+      run: |
+        ok() { env GITHUB_REPOSITORY=rougeos/rouge GITHUB_EVENT_NAME=workflow_dispatch GITHUB_REF_TYPE=branch GITHUB_REF=refs/heads/kit/x STAGE=build LABEL=big MINUTES=330 GITHUB_OUTPUT=/dev/null "$@"; }
+        printf 'max_dollars_per_job = 30.0\n[runners.big]\ndollars_per_minute = 0.082\n[runners.dear]\ndollars_per_minute = 0.162\n' > /tmp/runners.toml
+        no() { local what=$1; shift; echo "-- $what"; if ok "$@" python3 -I tools/chromium/guard.py /tmp/runners.toml; then echo "NOT REFUSED: $what"; exit 1; fi; }
+        no "empty label" LABEL=
+        no "the repository's own list, which is empty" LABEL=big RUNNERS=none GITHUB_REPOSITORY=rougeos/rouge STAGE=build LABEL=not-listed
+        no "a fork" GITHUB_REPOSITORY=someone/rouge
+        no "main" GITHUB_REF=refs/heads/main
+        no "cost over the cap" LABEL=dear
+        no "not by hand" GITHUB_EVENT_NAME=push
+        echo "-- this repository's own list"
+        if ok python3 -I tools/chromium/guard.py; then echo "NOT REFUSED"; exit 1; fi
+        echo "-- and what may start"
+        ok python3 -I tools/chromium/guard.py /tmp/runners.toml
+        ok STAGE=check LABEL= python3 -I tools/chromium/guard.py
+
+  x64:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - name: Room on the disk
+      run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache && df -h /
+    - name: Machine, fetch, unpack, configure both targets, every input checked
+      timeout-minutes: 45
+      run: |
+        m() { python3 -I tools/chromium/measure.py "$WORK" "$@"; }
+        m machine -- tools/chromium/box "$WORK" make
+        m fetch -- python3 -I tools/chromium/fetch.py "$WORK"
+        m unpack -- python3 -I tools/chromium/unpack.py "$WORK" --remove-downloads
+        du -sh "$WORK/src"
+        for t in x64 arm64; do m "configure $t" -- tools/chromium/box "$WORK" /scripts/configure.sh "$t"; done
+        df -h /
+    - name: No network inside the machine
+      run: |
+        if tools/chromium/box "$WORK" python3 -I -c 'import socket; socket.create_connection(("1.1.1.1", 443), 5)'; then echo "it has a network"; exit 1; fi
+    - name: d8 twice from nothing, packaged, compared
+      timeout-minutes: 220
+      run: |
+        m() { python3 -I tools/chromium/measure.py "$WORK" "$@"; }
+        export TARGETS=d8 GN_LABEL=//v8:d8
+        for n in 1 2; do
+          [ $n = 1 ] || { rm -rf "$WORK/src/out/x64"; m "configure again" -- tools/chromium/box "$WORK" /scripts/configure.sh x64; }
+          m "build d8 $n" -- tools/chromium/box "$WORK" /scripts/build.sh x64
+          m "package $n" -- tools/chromium/box "$WORK" python3 -I /scripts/package.py x64
+          cp -a "$WORK/result/x64" "$WORK/result/x64-$n"
+        done
+        cat "$WORK/result/x64/manifest.txt"
+        python3 -I tools/chromium/compare.py "$WORK/result/x64-1/files" "$WORK/result/x64-2/files" || echo "DIFFER (a result, not a failure of the trial)"
+    - name: The two one-line changes compile
+      timeout-minutes: 50
+      run: |
+        python3 -I tools/chromium/change.py "$WORK" source
+        python3 -I tools/chromium/change.py "$WORK" header
+        python3 -I tools/chromium/measure.py "$WORK" "compile the changed file" -- tools/chromium/box "$WORK" third_party/ninja/ninja -C out/x64 '../../content/browser/renderer_host/render_process_host_impl.cc^'
+    - name: The table
+      if: always()
+      run: python3 -I tools/chromium/table.py "$WORK" 0.082 x64 | tee -a "$GITHUB_STEP_SUMMARY"
+
+  arm64:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 200
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - name: Room on the disk
+      run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache && df -h /
+    - name: d8 for arm64, cross-compiled
+      run: |
+        m() { python3 -I tools/chromium/measure.py "$WORK" "$@"; }
+        m machine -- tools/chromium/box "$WORK" make
+        m fetch -- python3 -I tools/chromium/fetch.py "$WORK"
+        m unpack -- python3 -I tools/chromium/unpack.py "$WORK" --remove-downloads
+        m "configure arm64" -- tools/chromium/box "$WORK" /scripts/configure.sh arm64
+        export TARGETS=d8 GN_LABEL=//v8:d8
+        m "build d8 arm64" -- tools/chromium/box "$WORK" /scripts/build.sh arm64
+        m package -- tools/chromium/box "$WORK" python3 -I /scripts/package.py arm64
+        file "$WORK/result/arm64/files/d8"
+    - name: The table
+      if: always()
+      run: python3 -I tools/chromium/table.py "$WORK" 0.082 arm64 | tee -a "$GITHUB_STEP_SUMMARY"
