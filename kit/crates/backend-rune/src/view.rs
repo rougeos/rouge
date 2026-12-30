@@ -1332,71 +1332,160 @@ mod scroll_tests {
     use super::Host;
     use rune::{App, AppSpec, Env, GesturePhase, Runtime, TouchPhase, WheelEvent};
 
-    /// Move a finger up 100 points, hold and release. Read where the content is drawn, even
-    /// when the scroll area itself is left out of the accessibility tree (T2792).
-    fn drag(is_touch: bool, is_short: bool, is_presentational: bool) -> (f32, f32) {
-        let mut scroll = serde_json::json!({"id":"area", "tw":{"w":200, "h":300, "bounce_y":is_short}});
-        if is_presentational {
-            scroll["role"] = "none".into();
+    /// Where the accessibility tree puts the top of an element: its box, moved by its own
+    /// transform and by that of every node above it.
+    fn told(rt: &Runtime<Host>, id: &str) -> f32 {
+        let tree = rt.accessibility_tree();
+        let (mut at, mut rect) = tree.nodes.iter().find(|(_, n)| n.author_id() == Some(id)).map(|(at, n)| (*at, n.bounds().unwrap())).unwrap();
+        loop {
+            let node = &tree.nodes.iter().find(|(i, _)| *i == at).unwrap().1;
+            if let Some(t) = node.transform() {
+                rect = t.transform_rect_bbox(rect);
+            }
+            match tree.nodes.iter().find(|(_, n)| n.children().contains(&at)) {
+                Some((parent, _)) => at = *parent,
+                None => return rect.y0 as f32,
+            }
         }
-        let height = if is_short { 100 } else { 900 };
-        let batch = serde_json::json!({"ops":[
-            ["c",1,"scroll",scroll], ["c",2,"view",{"id":"content", "role":"status", "tw":{"h":height, "shrink":0}}],
-            ["a",1,2,0], ["a",0,1,0]
-        ]});
+    }
+
+    /// Where an element is drawn, and a note in `wrong` when the tree puts it elsewhere.
+    fn drawn(rt: &Runtime<Host>, id: &str, when: &str, wrong: &mut Vec<String>) -> f32 {
+        let y = rt.presented(id).unwrap().0[1];
+        let said = told(rt, id);
+        if (said - y).abs() > 0.5 {
+            wrong.push(format!("{when}: `{id}` drawn at {y}, told at {said}"));
+        }
+        y
+    }
+
+    fn open(batch: serde_json::Value) -> Runtime<Host> {
         let size = (200.0, 300.0);
         let spec = AppSpec::<Host>::new("scroll", size, Host::default, super::view);
         let mut rt = App::new(spec).presence_opt_in(true).headless_runtime(size, Env::new(false, 1.0));
         rt.update(move |h, _| h.program.apply(kit_core::protocol::decode_batch(&batch.to_string()).unwrap().ops));
         rt.set_trackpad_momentum(true);
         rt.frame(0.0);
+        rt
+    }
+
+    /// Move a finger up from `y`, hold and release, and call `look` after every frame.
+    fn swipe(rt: &mut Runtime<Host>, is_touch: bool, y: f32, by: f32, mut look: impl FnMut(&Runtime<Host>, &str)) {
+        rt.pointer_move(100.0, y);
+        for i in 0..=5 {
+            if is_touch {
+                let phase = if i == 0 { TouchPhase::Started } else { TouchPhase::Moved };
+                rt.touch(1, phase, 100.0, y - i as f32 * by / 5.0, i as f64 * 0.016);
+            } else {
+                let (phase, dy) = if i == 0 { (GesturePhase::Began, 0.0) } else { (GesturePhase::Moved, -by / 5.0) };
+                rt.wheel_event(WheelEvent::new(0.0, dy).at(100.0, y).phase(phase).precise(true));
+            }
+            rt.frame(0.016);
+            look(rt, "moving");
+        }
+        // Lift at rest, so only a stretched area moves after the lift.
+        for _ in 0..19 {
+            rt.frame(0.016);
+        }
+        look(rt, "held");
+        if is_touch {
+            rt.touch(1, TouchPhase::Ended, 100.0, y - by, 0.4);
+        } else {
+            rt.wheel_event(WheelEvent::new(0.0, 0.0).at(100.0, y).phase(GesturePhase::Ended).precise(true));
+        }
+        for i in 0..100 {
+            rt.frame(0.016);
+            look(rt, if i < 99 { "returning" } else { "released" });
+        }
+    }
+
+    fn area(id: &str, h: u32, is_bouncing: bool, is_presentational: bool) -> serde_json::Value {
+        let mut scroll = serde_json::json!({"id":id, "tw":{"w":200, "h":h, "shrink":0, "bounce_y":is_bouncing}});
+        if is_presentational {
+            scroll["role"] = "none".into();
+        }
+        scroll
+    }
+
+    fn block(id: &str, h: u32) -> serde_json::Value {
+        serde_json::json!({"id":id, "role":"status", "tw":{"h":h, "shrink":0}})
+    }
+
+    /// Move a finger up 100 points, hold and release. Read where the content is drawn, even
+    /// when the scroll area itself is left out of the accessibility tree (T2792), and where the
+    /// tree puts it (T2801).
+    fn drag(is_touch: bool, is_short: bool, is_presentational: bool, wrong: &mut Vec<String>) -> (f32, f32) {
+        let height = if is_short { 100 } else { 900 };
+        let mut rt = open(serde_json::json!({"ops":[
+            ["c",1,"scroll",area("area", 300, is_short, is_presentational)], ["c",2,"view",block("content", height)],
+            ["a",1,2,0], ["a",0,1,0]
+        ]}));
         let tree = rt.accessibility_tree();
         let includes = |id| tree.nodes.iter().any(|(_, n)| n.author_id() == Some(id));
         assert_eq!(includes("area"), !is_presentational);
         assert!(includes("content"));
 
-        let y = |rt: &Runtime<Host>| rt.presented("content").unwrap().0[1];
-        let start = y(&rt);
-        rt.pointer_move(100.0, 200.0);
-        for i in 0..=5 {
-            if is_touch {
-                let phase = if i == 0 { TouchPhase::Started } else { TouchPhase::Moved };
-                rt.touch(1, phase, 100.0, 200.0 - i as f32 * 20.0, i as f64 * 0.016);
-            } else {
-                let (phase, dy) = if i == 0 { (GesturePhase::Began, 0.0) } else { (GesturePhase::Moved, -20.0) };
-                rt.wheel_event(WheelEvent::new(0.0, dy).at(100.0, 200.0).phase(phase).precise(true));
+        let case = format!("touch={is_touch}, short={is_short}, none={is_presentational}");
+        let start = drawn(&rt, "content", &case, wrong);
+        let (mut moved, mut released) = (0.0, 0.0);
+        swipe(&mut rt, is_touch, 200.0, 100.0, |rt, when| {
+            let at = start - drawn(rt, "content", &format!("{case}, {when}"), wrong);
+            match when {
+                "moving" => moved = at,
+                "released" => released = at,
+                _ => {}
             }
-            rt.frame(0.016);
-        }
-        let moved = start - y(&rt);
-        // Lift at rest, so only the short area moves after the lift.
-        for _ in 0..19 {
-            rt.frame(0.016);
-        }
-        if is_touch {
-            rt.touch(1, TouchPhase::Ended, 100.0, 100.0, 0.4);
-        } else {
-            rt.wheel_event(WheelEvent::new(0.0, 0.0).at(100.0, 200.0).phase(GesturePhase::Ended).precise(true));
-        }
-        for _ in 0..100 {
-            rt.frame(0.016);
-        }
-        (moved, start - y(&rt))
+        });
+        (moved, released)
     }
 
     #[test]
     fn scroll_with_role_none() {
         rune::credentials::scoped_headless(|| {
+            let mut wrong = Vec::new();
             for is_touch in [false, true] {
                 for is_short in [false, true] {
-                    let plain = drag(is_touch, is_short, false);
-                    let none = drag(is_touch, is_short, true);
+                    let plain = drag(is_touch, is_short, false, &mut wrong);
+                    let none = drag(is_touch, is_short, true, &mut wrong);
                     let (held, released) = plain;
                     assert!(held > 0.0, "touch={is_touch}, short={is_short}, held={held}");
                     assert_eq!(released, if is_short { 0.0 } else { held }, "touch={is_touch}, short={is_short}");
                     assert_eq!(none, plain, "touch={is_touch}, short={is_short}");
                 }
             }
+            assert!(wrong.is_empty(), "{} places told wrong:\n{}", wrong.len(), wrong.join("\n"));
+        });
+    }
+
+    /// An area in an area, each scrolled by its own swipe: the tree counts each offset once,
+    /// whichever of the two is presentational (T2801).
+    #[test]
+    fn nested_scrolls_tell_each_offset_once() {
+        rune::credentials::scoped_headless(|| {
+            let mut wrong = Vec::new();
+            for is_touch in [false, true] {
+                for outer in [false, true] {
+                    for inner in [false, true] {
+                        let mut rt = open(serde_json::json!({"ops":[
+                            ["c",1,"scroll",area("outer", 300, false, outer)], ["c",2,"scroll",area("inner", 150, false, inner)],
+                            ["c",3,"view",block("content", 400)], ["c",4,"view",block("after", 600)],
+                            ["a",2,3,0], ["a",1,2,0], ["a",1,4,0], ["a",0,1,0]
+                        ]}));
+                        let case = format!("touch={is_touch}, outer none={outer}, inner none={inner}");
+                        // The inner area under the first swipe, the outer alone under the second.
+                        for (y, by) in [(100.0, 40.0), (250.0, 60.0)] {
+                            swipe(&mut rt, is_touch, y, by, |rt, when| {
+                                for id in ["content", "after"] {
+                                    drawn(rt, id, &format!("{case}, {when}"), &mut wrong);
+                                }
+                            });
+                        }
+                        let at = |id| rt.presented(id).unwrap().0[1];
+                        assert_eq!((at("content"), at("after")), (-100.0, 90.0), "{case}");
+                    }
+                }
+            }
+            assert!(wrong.is_empty(), "{} places told wrong:\n{}", wrong.len(), wrong.join("\n"));
         });
     }
 }
