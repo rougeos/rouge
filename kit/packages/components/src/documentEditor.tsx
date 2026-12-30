@@ -84,7 +84,7 @@ const Page = tiwi.input`
   text-sm
   text-primary-solid
   outline-none
-  placeholder:text-placeholder
+  placeholder:text-secondary
   selection:bg-selection
 `;
 
