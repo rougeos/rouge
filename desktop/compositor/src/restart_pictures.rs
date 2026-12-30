@@ -600,18 +600,13 @@ impl Comp {
         }
         // (The noise is made within it: a little more than the writing alone.)
         let write_ms = ms(t2.elapsed());
-        let t3 = Instant::now();
-        // SAFETY: syncfs reads a descriptor that is open for the call.
-        let synced = std::fs::File::open(dir).and_then(|d| if unsafe { libc::syncfs(std::os::fd::AsRawFd::as_raw_fd(&d)) } == 0 { Ok(()) } else { Err(io::Error::last_os_error()) });
-        let sync_ms = ms(t3.elapsed());
-        synced.map_err(|e| e.to_string())?;
         store.clear().map_err(|e| e.to_string())?;
         let _ = std::fs::remove_dir(dir.join("kept-cost"));
         Ok(serde_json::json!({
             "sizes": pictures.iter().map(|p| p.size).collect::<Vec<_>>(),
             "copied_bytes": pictures.iter().map(|p| p.pixels.len()).sum::<usize>(),
             "packed_bytes": lengths.iter().sum::<usize>(),
-            "asked_ms": ms(drawn.asked), "read_ms": ms(drawn.read), "pack_ms": pack_ms, "write_ms": write_ms, "syncfs_ms": sync_ms,
+            "asked_ms": ms(drawn.asked), "read_ms": ms(drawn.read), "pack_ms": pack_ms, "write_ms": write_ms,
         }))
     }
 }
