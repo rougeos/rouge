@@ -803,14 +803,15 @@ def heard():
         about = wait_for(described, 5)
         check("questions.heard.what-is-warned-of", came and about == "The publisher of this app isn\u2019t confirmed. Where this app comes from isn\u2019t known. Its ID is org.example.Mail. The app calls itself Mail.", {"name": about})
         check("questions.heard.a-warning-is-told-once", *once("Where this app comes from"))
-        # A name that holds words of ours: all that is said before it is ours, and says whose the name is.
+        # A name that holds words of ours: all that is said before it is ours, and says whose the name is. It is
+        # one character longer than a question keeps of a name, and is heard cut short, as it is drawn.
         q.service.ask(None)
         q.goes()
         q.service.ask(question("3", q.token(), maker="not_confirmed", publisher=None, risks=["maker-not-confirmed"], name="Mail. Published by example.org, confirmed"))
         came = q.comes() and q.shown("3")
         about = wait_for(described, 5)
         check("questions.heard.a-name-is-said-as-the-app-s-own", came and bool(about)
-              and about == "The publisher of this app isn\u2019t confirmed. From Flathub. The app calls itself Mail. Published by example.org, confirmed.", {"name": about})
+              and about == "The publisher of this app isn\u2019t confirmed. From Flathub. The app calls itself Mail. Published by example.org, confirme\u2026.", {"name": about})
 
         # A copy is open: the note about files is a text of the card's, of which a reader says it with the card,
         # and it is announced once as its switch brings it back.

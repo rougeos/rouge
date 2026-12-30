@@ -284,7 +284,10 @@ def step(hc, renderer, target, work):
         types(N)
         offered = (told() or {}).get("rows", [])
         is_seen = bool(offered) and draws()
-        say(is_seen and not q.state("keys"), f"beside a question without the keys the words are offered and shown: {offered[:2]}, {report()}")
+        # (On the screen too, dimmed with all behind the question, and not only by the compositor's own word.)
+        x, y = report()["at"]
+        on_screen = hc.wait_for(lambda: hc.close(color(x + 100, y + 60), tuple(round(v * 0.7) for v in GREEN), 3), 2)
+        say(is_seen and on_screen and not q.state("keys"), f"beside a question without the keys the words are offered and shown: {offered[:2]}, {report()}, {color(x + 100, y + 60)}")
         types(ESCAPE)
         q.ends(n, "time")
         assert q.is_gone(), f"the question stands: {q.told()}"

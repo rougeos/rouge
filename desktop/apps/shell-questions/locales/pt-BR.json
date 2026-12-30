@@ -69,7 +69,7 @@
       "source": "“{$reason}”",
       "where": [
         "src/askedList.tsx:58",
-        "src/questionNotice.tsx:113"
+        "src/questionNotice.tsx:114"
       ],
       "state": "draft",
       "translation": "“{$reason}”"
@@ -106,18 +106,10 @@
       "state": "draft",
       "translation": "Ejetar mesmo assim"
     },
-    "SdiDA-Pw": {
-      "source": "A program that calls itself “{$name}”",
-      "where": [
-        "src/diskHolderRow.tsx:41"
-      ],
-      "state": "draft",
-      "translation": "Um programa que se chama “{$name}”"
-    },
     "nep_L9nZ": {
       "source": "A development environment",
       "where": [
-        "src/diskHolderRow.tsx:43"
+        "src/diskHolderRow.tsx:44"
       ],
       "state": "draft",
       "translation": "Um ambiente de desenvolvimento"
@@ -125,7 +117,7 @@
     "9ry9oYcG": {
       "source": "Show {$name}",
       "where": [
-        "src/diskHolderRow.tsx:54"
+        "src/diskHolderRow.tsx:55"
       ],
       "state": "draft",
       "translation": "Mostrar {$name}"
@@ -133,10 +125,26 @@
     "8vETh9N9": {
       "source": "Show",
       "where": [
-        "src/diskHolderRow.tsx:54"
+        "src/diskHolderRow.tsx:55"
       ],
       "state": "draft",
       "translation": "Mostrar"
+    },
+    "Pep4gq7J": {
+      "source": "A program with no name",
+      "where": [
+        "src/diskHolders.ts:64"
+      ],
+      "state": "draft",
+      "translation": "Um programa sem nome"
+    },
+    "SdiDA-Pw": {
+      "source": "A program that calls itself “{$name}”",
+      "where": [
+        "src/diskHolders.ts:64"
+      ],
+      "state": "draft",
+      "translation": "Um programa que se chama “{$name}”"
     },
     "4M97H7Gj": {
       "source": "Go to it with Tab, then press Space.",
@@ -274,7 +282,7 @@
       "where": [
         "src/diskQuestionDialog.tsx:96",
         "src/linkCard.tsx:184",
-        "src/questionCard.tsx:233"
+        "src/questionCard.tsx:234"
       ],
       "state": "draft",
       "translation": "Agora não"
@@ -371,8 +379,8 @@
       "source": "Not saved. Try again.",
       "where": [
         "src/linkCard.tsx:151",
-        "src/questionCard.tsx:182",
-        "src/questionNotice.tsx:98"
+        "src/questionCard.tsx:183",
+        "src/questionNotice.tsx:99"
       ],
       "state": "draft",
       "translation": "Não foi salvo. Tente de novo."
@@ -429,7 +437,7 @@
       "source": "Done",
       "where": [
         "src/linkCard.tsx:187",
-        "src/questionCard.tsx:237"
+        "src/questionCard.tsx:238"
       ],
       "state": "draft",
       "translation": "Concluído"
@@ -628,7 +636,7 @@
     "rXGUnqLF": {
       "source": "Packaged by {$source}.",
       "where": [
-        "src/questionCard.tsx:192"
+        "src/questionCard.tsx:193"
       ],
       "state": "draft",
       "translation": "Empacotado por {$source}."
@@ -636,7 +644,7 @@
     "OrOk7wt_": {
       "source": "From {$source}.",
       "where": [
-        "src/questionCard.tsx:192"
+        "src/questionCard.tsx:193"
       ],
       "state": "draft",
       "translation": "De {$source}."
@@ -644,7 +652,7 @@
     "CR_YbTWR": {
       "source": "Published by {$publisher}, confirmed.",
       "where": [
-        "src/questionCard.tsx:193"
+        "src/questionCard.tsx:194"
       ],
       "state": "draft",
       "translation": "Publicado por {$publisher}, confirmado."
@@ -652,7 +660,7 @@
     "wVp7Rkbx": {
       "source": "Asks for no permissions.",
       "where": [
-        "src/questionCard.tsx:194"
+        "src/questionCard.tsx:195"
       ],
       "state": "draft",
       "translation": "Não pede nenhuma permissão."
@@ -660,7 +668,9 @@
     "QIif0z7M": {
       "source": "Its ID is {$appId}.",
       "where": [
-        "src/questionCard.tsx:195"
+        "src/questionCard.tsx:196",
+        "src/questionCard.tsx:197",
+        "src/questionNotice.tsx:106"
       ],
       "state": "draft",
       "translation": "O ID dele é {$appId}."
@@ -668,8 +678,8 @@
     "6jcTK3Fa": {
       "source": "The app calls itself {$name}.",
       "where": [
-        "src/questionCard.tsx:196",
-        "src/questionNotice.tsx:105"
+        "src/questionCard.tsx:197",
+        "src/questionNotice.tsx:106"
       ],
       "state": "draft",
       "translation": "O app se apresenta como {$name}."
@@ -677,7 +687,7 @@
     "vPGvwLVU": {
       "source": "This App Asks for More",
       "where": [
-        "src/questionCard.tsx:198"
+        "src/questionCard.tsx:199"
       ],
       "state": "draft",
       "translation": "Este app pede mais"
@@ -685,7 +695,7 @@
     "hNuXh_ME": {
       "source": "Open New App",
       "where": [
-        "src/questionCard.tsx:198"
+        "src/questionCard.tsx:199"
       ],
       "state": "draft",
       "translation": "Abrir novo app"
@@ -693,7 +703,7 @@
     "vkQaoOdi": {
       "source": "This app can use your files the next time you open it.",
       "where": [
-        "src/questionCard.tsx:202"
+        "src/questionCard.tsx:203"
       ],
       "state": "draft",
       "translation": "Este app poderá usar seus arquivos na próxima vez que você o abrir."
@@ -701,7 +711,7 @@
     "HjrY_s-5": {
       "source": "Packaged by {$source}",
       "where": [
-        "src/questionCard.tsx:218"
+        "src/questionCard.tsx:219"
       ],
       "state": "draft",
       "translation": "Empacotado por {$source}"
@@ -709,7 +719,7 @@
     "EdYkfkUc": {
       "source": "From {$source}",
       "where": [
-        "src/questionCard.tsx:218"
+        "src/questionCard.tsx:219"
       ],
       "state": "draft",
       "translation": "De {$source}"
@@ -717,7 +727,7 @@
     "n5SCNUEL": {
       "source": "Published by {$publisher}, confirmed",
       "where": [
-        "src/questionCard.tsx:219"
+        "src/questionCard.tsx:220"
       ],
       "state": "draft",
       "translation": "Publicado por {$publisher}, confirmado"
@@ -725,7 +735,7 @@
     "HXzdwiyU": {
       "source": "{$name} can use your files the next time you open it.",
       "where": [
-        "src/questionCard.tsx:227"
+        "src/questionCard.tsx:228"
       ],
       "state": "draft",
       "translation": "{$name} poderá usar seus arquivos na próxima vez que você abrir."
@@ -733,7 +743,7 @@
     "P2p6E97G": {
       "source": "Asks for no permissions",
       "where": [
-        "src/questionCard.tsx:229"
+        "src/questionCard.tsx:230"
       ],
       "state": "draft",
       "translation": "Não pede nenhuma permissão"
@@ -741,7 +751,7 @@
     "DoPI_oIz": {
       "source": "Don’t Open",
       "where": [
-        "src/questionCard.tsx:233"
+        "src/questionCard.tsx:234"
       ],
       "state": "draft",
       "translation": "Não abrir"
@@ -749,7 +759,7 @@
     "1TNIigcr": {
       "source": "Open",
       "where": [
-        "src/questionCard.tsx:237"
+        "src/questionCard.tsx:238"
       ],
       "state": "draft",
       "translation": "Abrir"
@@ -757,7 +767,7 @@
     "8Cmm9mQB": {
       "source": "{$name} wants to record sound with the microphone",
       "where": [
-        "src/questionNotice.tsx:97"
+        "src/questionNotice.tsx:98"
       ],
       "state": "draft",
       "translation": "{$name} quer gravar som com o microfone"
@@ -765,7 +775,7 @@
     "IkoRH5if": {
       "source": "An app wants to record sound with the microphone.",
       "where": [
-        "src/questionNotice.tsx:104"
+        "src/questionNotice.tsx:105"
       ],
       "state": "draft",
       "translation": "Um app quer gravar som com o microfone."
@@ -773,7 +783,7 @@
     "lF04j7GP": {
       "source": "The app’s own words, its name and its reason: {$name}. {$why}",
       "where": [
-        "src/questionNotice.tsx:105"
+        "src/questionNotice.tsx:106"
       ],
       "state": "draft",
       "translation": "Nas palavras do app, seu nome e seu motivo: {$name}. {$why}"
@@ -781,7 +791,7 @@
     "gvAbNgDS": {
       "source": "Allow the Microphone?",
       "where": [
-        "src/questionNotice.tsx:109"
+        "src/questionNotice.tsx:110"
       ],
       "state": "draft",
       "translation": "Permitir o microfone?"
@@ -789,7 +799,7 @@
     "OaGi8B66": {
       "source": "Don’t Allow",
       "where": [
-        "src/questionNotice.tsx:117"
+        "src/questionNotice.tsx:118"
       ],
       "state": "draft",
       "translation": "Não permitir"
@@ -797,7 +807,7 @@
     "h7peZQWL": {
       "source": "Allow",
       "where": [
-        "src/questionNotice.tsx:118"
+        "src/questionNotice.tsx:119"
       ],
       "state": "draft",
       "translation": "Permitir"
