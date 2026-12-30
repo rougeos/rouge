@@ -194,7 +194,9 @@ not fit scrolls (T1543). One that fits takes no scroll, and nothing about it cha
 - The wheel and two fingers scroll it. It does not bounce at an end, and nothing is passed on to
   what lies under it.
 - An end with more shows a chevron in a strip of its own, a row high (the row's height, so that a
-  strip is as easy to rest on as an item). No row is drawn there. The list scrolls on while the
+  strip is as easy to rest on as an item). The rows there are masked out, so the menu's own ground
+  is under the chevron; the mask is that size in every frame, and it and the chevron come in by
+  their opacity over a row's height of scrolling. The list scrolls on while the
   pointer rests on the strip, at 400 pt a second (`SCROLL_SPEED`: about seventeen rows, quick
   enough to cross a long list and slow enough to stop on a name). A press or a release there
   chooses nothing.

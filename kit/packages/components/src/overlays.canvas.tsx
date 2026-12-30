@@ -12,7 +12,6 @@ import { IconButton } from "./iconButton.tsx";
 import { usePressable } from "./usePressable.ts";
 import { ContextMenu } from "./contextMenu.tsx";
 import { Menu } from "./menu.tsx";
-import { MenuEndContext } from "./menuList.tsx";
 import type { MenuEntry } from "./menu-entry.ts";
 import { MenuBar } from "./menuBar.tsx";
 import { Select } from "./select.tsx";
@@ -581,40 +580,27 @@ export const MenuBarOpen = entry("Menu bar", () => (
   </Stage>
 ), { group: "Components/Menu", size: [640, 580], keywords: ["dropdown"] });
 
+// Names long enough to pass under an arrow.
+const LONG_NAMES = ["Avenir Next Condensed", "American Typewriter", "Baskerville Old Face", "Big Caslon Display", "Bodoni Seventy-Two", "Century Schoolbook", "Franklin Gothic Medium", "Garamond Premier Pro", "Helvetica Neue Condensed", "Hoefler Text Ornaments", "Iowan Old Style Titling", "Letter Gothic Standard", "Lucida Sans Typewriter", "News Gothic Extended", "Palatino Linotype", "Rockwell Nova Condensed", "Source Serif Display", "Times New Roman", "Trebuchet Humanist", "Zapf Humanist Narrow"]
+  .flatMap((name) => ["Regular", "Italic", "Semibold", "Bold Italic"].map((cut) => ({ value: `${name} ${cut}`, label: `${name} ${cut}` })));
+
 // Both are as tall as the snapshot's window, the room a menu is held to there, so that a picture
 // shows both ends of the list.
 export const MenuLong = entry("Menu: long", () => (
   <Stage>
     <Top6>
       <LongRoom>
-        <Line4>
-          <Menu label="Arrange" entries={MANY} onAction={() => {}} defaultSubmenu="fonts" testID="long"
-            trigger={<Button>Arrange</Button>} />
-        </Line4>
+        <Menu label="Typeface" entries={LONG_NAMES} onAction={() => {}} isInitiallyOpen testID="long"
+          trigger={<Button>Typeface</Button>} />
       </LongRoom>
-      <Labeled><Note>A menu longer than the room it has scrolls. An end with more shows a mark in a strip one row high; the menu scrolls there while the pointer rests on it, and the mark goes at the end. Two fingers or a wheel scroll it too, and the arrow keys, Home, End and typing bring their item into view. To try: rest at the bottom mark, then at the top one; open Font and do the same in the submenu; press Arrange again and drag into the menu with the button held.</Note></Labeled>
-    </Top6>
-  </Stage>
-), { group: "Components/Menu", size: [1060, 1096], keywords: ["dropdown", "scroll"] });
-
-// Two ways for a long menu's ends, side by side (T1543; a comparison, not to be landed). Names long enough to
-// pass under the arrow.
-const LONG_NAMES = ["Avenir Next Condensed", "American Typewriter", "Baskerville Old Face", "Big Caslon Display", "Bodoni Seventy-Two", "Century Schoolbook", "Franklin Gothic Medium", "Garamond Premier Pro", "Helvetica Neue Condensed", "Hoefler Text Ornaments", "Iowan Old Style Titling", "Letter Gothic Standard", "Lucida Sans Typewriter", "News Gothic Extended", "Palatino Linotype", "Rockwell Nova Condensed", "Source Serif Display", "Times New Roman", "Trebuchet Humanist", "Zapf Humanist Narrow"]
-  .flatMap((name) => ["Regular", "Italic", "Semibold", "Bold Italic"].map((cut) => ({ value: `${name} ${cut}`, label: `${name} ${cut}` })));
-
-export const MenuLongEnds = entry("Menu: long, two ways", () => (
-  <Stage>
-    <Top6>
       <LongRoom>
-        <Menu label="Mask" entries={LONG_NAMES} onAction={() => {}} isInitiallyOpen testID="ends-mask"
-          trigger={<Button>Mask</Button>} />
+        <Labeled>
+          <Text $weight="medium">Font</Text>
+          <OpenRoom />
+          <Select label="Font" options={MANY_FONTS} defaultValue="f60" width={140} isInitiallyOpen testID="long-beside" />
+        </Labeled>
       </LongRoom>
-      <MenuEndContext.Provider value="fade">
-        <LongRoom>
-          <Menu label="Mask with a soft edge" entries={LONG_NAMES} onAction={() => {}} isInitiallyOpen testID="ends-fade"
-            trigger={<Button>Mask with a soft edge</Button>} />
-        </LongRoom>
-      </MenuEndContext.Provider>
+      <Labeled><Note>A menu and a select's list longer than their room scroll. At an end with more, the rows in the arrow's room are masked out and the menu's own ground is under the arrow; the two come in together over a row of scroll, and go at the end. Scroll with two fingers or a wheel, rest the pointer on an arrow, or use the arrow keys.</Note></Labeled>
     </Top6>
   </Stage>
 ), { group: "Components/Menu", size: [1060, 1096], keywords: ["dropdown", "scroll"] });

@@ -202,12 +202,9 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             };
             let mut s = reports_scroll(s.min_h(0.0), id, p);
             if let Some(strip) = p.end_strips {
-                // A menu's list: nothing bounces or goes on to what is under it. At an end with more the
-                // rows in the strip's room are masked out, so that the menu's own material is what
-                // is under the arrow: they go by the offset of the frame drawn, not at all at the
-                // end, fully once the list is a row from it.
-                let ends = rune::ScrollFade::strength(strip).full_at(strip).stops(&[(0.999, 0.0)]);
-                s = s.overscroll_behavior(rune::OverscrollBehavior::None).scroll_fade(ends).scroll_margin(strip);
+                // A menu's list: nothing bounces or goes on to what is under it, and a row brought
+                // into view stands clear of the arrows' room (`mask_ends`).
+                s = s.overscroll_behavior(rune::OverscrollBehavior::None).scroll_margin(strip);
                 // At rest both ends stand on a whole row.
                 let snap = rune::ScrollSnapType::Mandatory(rune::ScrollSnapAxis::Y);
                 s = s.scroll_snap_type(snap).scroll_padding_sides([strip, 0.0, strip, 0.0]);
@@ -856,15 +853,38 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     if let Some((outer, _)) = boxed {
         e = reports_scroll(multiline_box(e, &n.key, &outer, forced_ring, &plan, p.matched.is_some(), dark), id, p)
     }
+    if n.kind == Kind::Scroll
+        && let Some(strip) = p.end_strips
+    {
+        e = mask_ends(e, id, strip)
+    }
     e
 }
 
+
+/// A menu's list with its ends masked: at an end with more, the rows in the arrow's room, `strip`
+/// points from the list's edge, are erased, so that the menu's own material is what is under the
+/// arrow. Each mask is that room's size in every frame and comes in by its opacity alone, as the
+/// arrow does (`reports_scroll`). Not the renderer's scroll fade: a hard-edged one has no partial
+/// strength, it hid more than a row and a half until the list was a row from the end.
+fn mask_ends(list: El, id: NodeId, strip: f32) -> El {
+    let [above, below] = shared().erasers(id);
+    let eraser = |opacity: &Live<f32>| {
+        let e = el().absolute().left(0.0).right(0.0).h(strip).fill(rune::Color::srgba_u8(0, 0, 0, 255));
+        e.blend_mode(rune::BlendMode::DstOut).live_opacity(opacity).inert()
+    };
+    // The list and its masks are drawn together and then over the menu, or the masks would erase
+    // the menu's ground with the rows. A layer's own opacity is what asks for that here; one that
+    // rounds to whole is drawn without it.
+    let group = col().relative().min_h(0.0).layer_opacity(0.999).child(list);
+    group.child(eraser(&above).top(0.0)).child(eraser(&below).bottom(0.0))
+}
 
 /// A scrolling element whose offset the app follows: told as it scrolls (`onScroll`), published as
 /// a shared value (`scroll_value`), and kept for the `scroll` request.
 fn reports_scroll(e: El, id: NodeId, p: &kit_core::props::Props) -> El {
     let report = p.listens(listen::SCROLL);
-    let has_strips = p.end_strips.is_some();
+    let strip = p.end_strips;
     if p.scroll_value.is_none() && !report {
         return e;
     }
@@ -877,10 +897,13 @@ fn reports_scroll(e: El, id: NodeId, p: &kit_core::props::Props) -> El {
         // A menu's list says nothing until it moves. A press is held while the app has an event to
         // answer, so one sent as a menu opens lets a press beside the menu arrive after the menu
         // has closed, on what was under it.
-        let is_moved = !has_strips || (sh.strips.contains_key(&id) && was != Some(pos.offset));
+        let is_moved = strip.is_none() || (sh.strips.contains_key(&id) && was != Some(pos.offset));
         if let Some(name) = &name {
             sh.set_value(name, pos.offset[1], true);
-            if has_strips {
+            if let Some(strip) = strip {
+                let [above, below] = sh.erasers(id);
+                above.snap((pos.offset[1] / strip).clamp(0.0, 1.0));
+                below.snap(((pos.max[1] - pos.offset[1]) / strip).clamp(0.0, 1.0));
                 sh.strips.insert(id, name.clone());
                 sh.set_value(&format!("{name}.above"), pos.offset[1], true);
                 sh.set_value(&format!("{name}.below"), pos.max[1] - pos.offset[1], true);
@@ -944,7 +967,6 @@ fn content(h: &Host, mut parent: El, env: Env) -> El {
 pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     // Before the time of the view is counted: the app may answer here (docs/threads.md).
     crate::display_scale::seen(h, cx.env().scale);
-    h.are_menu_ends_solid.set(!cx.blur_allowed() || cx.system_reduced_transparency() || cx.system_increased_contrast());
     let t0 = Instant::now();
     h.built.set(0);
     let (width, height) = cx.window_size();

@@ -296,9 +296,6 @@ pub struct Host {
     pub(crate) built: Cell<u64>,
     /// The window is not the active one, for `inactive:` (activation.rs).
     pub window_inactive: bool,
-    /// A long menu's ends are cut to the surface and not blurred: the system asks for less
-    /// transparency or more contrast, or the renderer draws no blur (view.rs).
-    pub are_menu_ends_solid: std::cell::Cell<bool>,
     /// The display server's own word on whether the window is the active one, once it has given
     /// it (Wayland windows); None where it never does, and the look follows the keyboard.
     pub window_activated: Option<bool>,
@@ -538,6 +535,7 @@ impl Host {
                     sh.values.remove(&value);
                 }
             }
+            sh.erasers.remove(id);
             sh.at_end.remove(id);
             sh.ranges.remove(id);
             sh.rects.remove(id);
