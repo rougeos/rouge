@@ -5,8 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-30T04:18Z
-waiting: the owner
+updated: 2026-12-30T04:36Z
 parent: T497
 preview: canvas kit/t2594-photos: The border on photos; Photos in setup and on sign-in; The border, today and three ways
 priority: high
@@ -39,6 +38,8 @@ Owner, 2026-12-29, in T497
 - 2026-12-30T04:06Z owner: Can we do D but with the brightness of A?
 - 2026-12-30T04:18Z agent, iteration 4: E is D with A's brightness: today's white in dark and on sign-in, the same faint dark line as D in light (A, B and C are gone)
   - your turn: is E it?
+- 2026-12-30T04:26Z owner: Go for E. Ship it.
+- 2026-12-30T04:36Z agent: E it is. It goes into the real avatar next, for setup, sign-in and the lock screen, with photos as well as initials.
 
 ## Done when
 
@@ -67,3 +68,6 @@ Owner, 2026-12-29, in T497
   - Five columns fit the preview's window: 32 and 24 are stacked in the photo grid, and the setup screens wrap three and two.
 - 2026-12-30T04:17Z Owner, 2026-12-30T04:06Z, in the thread: "Can we do D but with the brightness of A?"
 - 2026-12-30T04:18Z Iteration 4 on kit/t2594-photos (b5bb23b930): Today, D and E in all three entries, E last; A, B and C removed.
+- 2026-12-30T04:36Z The owner, 2026-12-30T04:26Z, in the thread: "Go for E. Ship it."
+  - The design is right. What is left is the build: the values into the shared avatar, a photo as its picture with initials while it loads or fails, checks, the workflow run and the landing.
+  - It is among the first pieces of the next Kit session, for the 79th build.

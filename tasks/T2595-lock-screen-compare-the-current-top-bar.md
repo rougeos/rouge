@@ -5,8 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-30T04:13Z
-waiting: the owner
+updated: 2026-12-30T04:35Z
 parent: T497
 preview: canvas kit/t2595-lock-controls: Lock controls: several people; Lock controls: four ways side by side; Lock controls A: today; Lock controls B: setup's soft controls; Lock controls C: dark smoke; Lock controls D: softer shape; Lock controls: states, dark background; Lock controls: states, bright picture; Lock controls: states, busy picture
 priority: high
@@ -33,6 +32,8 @@ Owner, 2026-12-29, in T497
 - 2026-12-30T04:13Z agent, iteration 2: With one person the icon is gone; with several, their pictures are the way to somebody else, so there is no icon there either.
   - Open 'Lock controls: several people' (look and number of people are knobs, a press on a picture picks that person); the other tabs have the same number knob, and every bar is now as tall as the pictures, as you settled then.
   - your turn: which look, with one person and with several (I'd still take C for both: the pictures stand the same in all four, and C reads over any background).
+- 2026-12-30T04:25Z owner: Let's keep what we have today.
+- 2026-12-30T04:35Z agent: Today's look stays. The one change is what you asked for before: with one person on the computer, the users icon goes away. The real lock screen gets that in T2316.
 
 ## Done when
 
@@ -59,3 +60,6 @@ Owner, 2026-12-29, in T497
   - All four bars are 32 pt tall now (B, C, D were 36), as T310 settled for a bar beside pictures.
   - The lock program itself is unchanged in what it shows: the button with one person is T2316's to mend, as logged there.
   - Drawn off screen at scales 1 and 2, light and dark, types clean; no native build needed for Open Preview. A press on a picture was not tried in a window.
+- 2026-12-30T04:35Z The owner, 2026-12-30T04:25Z, in the thread: "Let's keep what we have today."
+  - So look A, today's controls, stays; B, C and D are dropped.
+  - What the owner said at 03:51Z still holds: with one person on the computer there is no users icon. That is built on the real locked screen in T2316.

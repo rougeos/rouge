@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T03:58Z
+updated: 2026-12-30T04:28Z
 ---
 
 ## Goal
@@ -33,3 +33,4 @@ Migrate the root TypeScript/JavaScript workspace (kit/, desktop/, apps/, tools/,
 - 2026-12-30T03:33Z setup-vp for both workspaces: v1.23.3, commit 4cbb64a53e7dfdd97c7d96a8ba859a70b38ed060 (read by branding from the dereferenced tag).
 - 2026-12-30T03:46Z Owner (2026-12-29): keep Yarn 4.19.0's default npmMinimalAgeGate ('1d' / 24h) — do NOT set npmMinimalAgeGate: 0.
 - 2026-12-30T03:58Z Yarn part pushed on kit/t2696-yarn (281cfa9a91), with kit/joint-79 and main (web's Yarn move) merged in. Versions: the same 126 name@version as package-lock.json (fsevents now by tarball address, so that Yarn adds no node-gyp); installed files equal to npm's but for esbuild's bin shim and Yarn's built-in macOS patch of fsevents. yarn-install.sh seen red on a planted peer warning. setup-vp's commit, the same as web's: 4cbb64a53e7dfdd97c7d96a8ba859a70b38ed060 (v1.23.3).
+- 2026-12-30T04:28Z Handoff (session rotated): head e85cb6250f pushed. Kit run 52675204766 arm64 green but behaviour-6 (shell-dock dock.py force-quit), its failed jobs rerun; desktop run 52679029154 going after the cursor theme was re-rendered (same bytes). Vite+ not started. Note for the next agent in build/handoff-kit/T2696.md.

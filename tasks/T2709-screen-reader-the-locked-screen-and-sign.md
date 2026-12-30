@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T03:46Z
+updated: 2026-12-30T04:23Z
 parent: T2603
 ---
 
@@ -30,3 +30,4 @@ Sign-in also remembers that the reader was on, so that it speaks by itself after
 - 2026-12-30T03:38Z Agreed with the base: the bit that sign-in remembers is kept by the account service, one yes or no of the computer's with nobody's name. The last press of the keys counts, wherever it was made, told at that moment.
   - It is read from a file under /run that is there before the first picture; no file means off. Told by a method that takes on or off. Path and method come from the base (T2712).
 - 2026-12-30T03:46Z Built on kit/t2709-screen-speaks: say on the lock's line, typing marks, the cover's name under a hung program, the reader kept for sign-in (read from a file named by the environment; told by a stand-in until the account service has its method). Hosted checks next.
+- 2026-12-30T04:23Z Handing over to a fresh agent: head abe55a74f4, hosted gh-52675658727 still running (unit, clippy, the new step and the lock and voice steps). The secret checks are written and not yet seen red; workflows and outside review still to do.

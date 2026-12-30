@@ -5,7 +5,7 @@ status: queued
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T04:25Z
+updated: 2026-12-30T04:36Z
 parent: T507
 ---
 
@@ -29,3 +29,6 @@ Use the Attach method in os/services/environments/com.rougeos.Environments.varli
   - Here: the upgraded call and a two-way byte stream, nothing of what the bytes mean.
   - Apps (T507): the frames of a session, taken apart and put together.
   - T2721: the grid, input and output, and a replay in which it draws only.
+- 2026-12-30T04:36Z The base has given the in-app path and the declaration (T2722, for image 32).
+  - The socket: rouge-environments/sessions.sock in the runtime folder, the same inside and outside the sandbox; the package declares that one file, read-only.
+  - Only the image's own Terminal is answered. For development: a client outside a sandbox on image 31 or later.

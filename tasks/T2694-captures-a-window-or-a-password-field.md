@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T04:07Z
+updated: 2026-12-30T04:28Z
 parent: T1139
 ---
 
@@ -17,9 +17,9 @@ This is step 1 of kit/docs/proposals/hidden-from-captures.md, as the owner chose
 
 ## Done when
 
-- [ ] The compositor keeps the mark for a window or a part of one, from its next frame, menus and dialogs included
+- [x] The compositor keeps the mark for a window or a part of one, from its next frame, menus and dialogs included
 - [ ] An app of ours sets it with a prop from its first frame, and a password field sets it for itself
-- [ ] One function of the compositor's answers what a capture shows of a window, so that no later capture can forget the mark; checks seen red
+- [x] One function of the compositor's answers what a capture shows of a window, so that no later capture can forget the mark; checks seen red
 
 ## Log
 
@@ -28,3 +28,6 @@ This is step 1 of kit/docs/proposals/hidden-from-captures.md, as the owner chose
 - 2026-12-30T03:20Z Both halves written and pushed to kit/t2694-hidden-mark, with a compositor step (desktop/compositor/test/steps/captures.py) and a framework part (captures). Compiling: the framework on a hosted runner; the compositor waits for the Mac's build lock (another job has held it for 43 minutes).
 - 2026-12-30T03:36Z The compositor builds and its unit tests and clippy pass (desktop run 52671609024); the framework clippy-clean. Took the queued Mac build out of the lock as asked; compiles go to hosted runners. Now a kit run on 56a5cf4e15.
 - 2026-12-30T04:07Z Kit run 52675537414 and desktop run 52675537351 on 207fd4cbfc running. Meanwhile the framework part is run with two faults put in (mark not told before the first frame; fields not clipped) to see it red.
+- 2026-12-30T04:28Z checked: The compositor keeps the mark for a window or a part of one, from its next frame, menus and dialogs included
+- 2026-12-30T04:28Z checked: One function of the compositor's answers what a capture shows of a window, so that no later capture can forget the mark; checks seen red
+- 2026-12-30T04:28Z Handover to a fresh agent: head a5b5abe51c on kit/t2694-hidden-mark. Compositor green (desktop run 52675537351), step and unit test seen red with faults. The framework's part is not finished; what is left is in the note, build/handoff-kit/T2694.md.
