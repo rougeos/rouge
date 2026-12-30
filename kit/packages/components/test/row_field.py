@@ -44,12 +44,13 @@ def is_caret(p):
     return r > 180 and g > 110 and b < 140 and r - b > 90
 
 
-def caret(a, id, name):
-    """The caret's column, from the field's left edge, in any picture of a second of its blink; None."""
+def caret(a, id, name, edge=-2):
+    """The caret's column, from the field's left edge, in any picture of a second of its blink; None.
+    A field with a box draws its focus ring in the caret's colour: `edge` keeps off it."""
     x0, y0, x1, y1 = box(a, id)
     for _ in range(10):
         rows = picture(a, name)
-        for x in range(x0 - 2, x1 + 3):
+        for x in range(x0 + edge, x1 - edge + 1):
             if sum(is_caret(rows[y][x]) for y in range(y0, y1)) >= 8:
                 return x - x0
         time.sleep(0.1)
@@ -145,10 +146,10 @@ def main():
         w = width["plain"]
         press(a, "plain", w // 3)
         key("Home")
-        at = caret(a, "plain", "plain-home")
+        at = caret(a, "plain", "plain-home", edge=4)
         check("row-field.start-aligned.caret-at-home", at is not None and at <= 14, {"caret": at, "width": w})
         key("End")
-        at = caret(a, "plain", "plain-end")
+        at = caret(a, "plain", "plain-end", edge=4)
         check("row-field.start-aligned.caret-at-end", at is not None and at >= w - 14, {"caret": at, "width": w})
     finally:
         a.stop()

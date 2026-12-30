@@ -193,7 +193,6 @@ const RowField = tiwi.input`
   bg-transparent
   text-primary-solid
   text-end
-  truncate-fade-6
 
   placeholder:text-secondary
   selection:bg-selection
