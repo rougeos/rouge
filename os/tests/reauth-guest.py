@@ -297,8 +297,9 @@ def real_desktop(p, a, agent, uid, asks, journal, need):
 
     def signed_in(switched_on):
         sh(f"rouge-accounts signout {p.A}")
-        g.undo("rouge-session@.service", "g49")
         if not switched_on:
+            # (The first of the two: the stand-in goes for good.)
+            g.undo("rouge-session@.service", "g49")
             g.undo("rouge-accounts.service", "g49")
         else:
             g.drop_in("rouge-accounts.service", "g49", "[Service]\nEnvironment=ROUGE_BETWEEN_PEOPLE=on\n")
@@ -325,7 +326,8 @@ def real_desktop(p, a, agent, uid, asks, journal, need):
         sh("systemctl restart --no-block rouge-leave.service")
 
     def reply(since):
-        return said("-u rouge-leave", since).rpartition("admin-asks: ")[2].split("\n")[0]
+        lines = said("-u rouge-leave", since).split("\n")
+        return next((x.removeprefix("admin-asks: ") for x in lines if x.startswith("admin-asks: ")), "")
 
     signed_in(False)
     since = app_asks("as the image ships")
