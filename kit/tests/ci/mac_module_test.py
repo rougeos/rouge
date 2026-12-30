@@ -172,6 +172,10 @@ class Stamp(Case):
         module, _ = self.module(os.path.join(self.dir, "m"), KIT_ADDON_FEATURES="test-hooks b")
         self.assertFalse(self.matches(module))
         self.assertTrue(self.matches(module, KIT_ADDON_FEATURES="b,test-hooks"))
+        # And the other way: a module built without them is not taken by who asks for some.
+        plain, _ = self.module(os.path.join(self.dir, "plain"))
+        self.assertTrue(self.matches(plain))
+        self.assertFalse(self.matches(plain, KIT_ADDON_FEATURES="terminal-engine"))
 
     def test_stamp_module_replaced(self):
         module, _ = self.module(os.path.join(self.dir, "m"))

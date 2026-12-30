@@ -49,9 +49,9 @@ import sys
 # that appears is a difference).
 FILES = ["kit/Cargo.lock", "kit/Cargo.toml", "kit/rust-toolchain.toml", "kit/crates/node-host/build-addon.sh",
          "kit/.cargo/config.toml", "kit/.cargo/config", ".cargo/config.toml", ".cargo/config",
-         "kit/design/theme.css"]
+         "kit/design/theme.css", "kit/tests/ci/terminal-engine.sh"]
 # The workspace's crates the module is made of, and what in them is never part of it.
-CRATES = ["autocorrect", "backend-rune", "core", "node-host"]
+CRATES = ["autocorrect", "backend-rune", "core", "node-host", "terminal-engine"]
 NOT_BUILT = ("tests/", "examples/", "benches/", "docs/")
 # In each crate: its features and dependencies, and a build script that may come to exist.
 IN_CRATE = ["Cargo.toml", "build.rs"]
