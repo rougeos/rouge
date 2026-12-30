@@ -11,7 +11,7 @@ from PIL import Image, ImageDraw  # noqa: E402
 
 OUT = os.environ.get("KIT_JOB_FILES") or os.path.join(KIT, "tests", "results", "tabs")
 os.makedirs(OUT, exist_ok=True)
-IDS = ["s1", "s2", "o1"] + [f"several-new-{i}" for i in range(1, 17)] + [f"one-new-{i}" for i in range(5, 14)] + [f"m{i}" for i in range(1, 13)] + [f"many-new-{i}" for i in range(8, 26)]
+IDS = ["s1", "s2", "o1"] + [f"several-new-{i}" for i in range(1, 17)] + [f"one-new-{i}" for i in range(5, 14)] + [f"m{i}" for i in range(1, 13)] + [f"many-new-{i}" for i in range(1, 41)]
 WATCH = ",".join([f"tabs-{i}-{p}" for i in IDS for p in ("place", "title", "separator")]
                  + ["tabs-raised", "tabs-new", "tabs-sessions", "tabs-split-right", "tabs-scroller"])
 
