@@ -3,7 +3,7 @@
 // answers it; where nothing can be done now, it says so. One that wants an administrator's password is the
 // locked screen's program's to draw (T2380, desktop/apps/lock).
 import type { FC } from "react";
-import { Column, Dialog } from "@rouge-kit/components";
+import { Checkbox, Column, Dialog } from "@rouge-kit/components";
 import { plural, select, t } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
 import { UnfinishedApp } from "./unfinishedApp.tsx";
@@ -23,7 +23,7 @@ const Apps = tiwi(Column)`
 //
 
 export const SessionQuestionDialog: FC = () => {
-  const { question, confirm, cancel, endAnyway } = useSessionEnd();
+  const { question, reopening, confirm, cancel, endAnyway } = useSessionEnd();
   const { personName } = useSystemMenu();
   if (!question) {
     return undefined;
@@ -84,6 +84,11 @@ export const SessionQuestionDialog: FC = () => {
             <UnfinishedApp key={work.id} work={work} />
           ))}
         </Apps>
+        {reopening ? (
+          <Checkbox isChecked={reopening.isTicked} testID="session-question-reopen" onChange={reopening.onChange}>
+            {t`Open Them Again When You Sign In`}
+          </Checkbox>
+        ) : undefined}
       </Dialog>
     );
   }
