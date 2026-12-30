@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T15:26Z
-blocked: Software passed the desktop 80 workflow. Waiting for desktop 81 on main and its native builds on both processors, then run Software and Cosmos together.
+updated: 2026-12-30T15:54Z
+blocked: Waiting for full run 52785374414 on f148979be1 and the signed package on image 33. Check Install, Update and Remove, a lost reply, retained documents and catalog reload on both processors. Check the run by 16:27 UTC.
 parent: T508
 ---
 
@@ -253,3 +253,14 @@ Show when an update is installed while the earlier version is still running. Kee
 - 2026-12-30T15:24Z Run 52778729044 took the short path. The screen checks passed on arm64 in 4 min 11 s and x86_64 in 6 min 20 s. At 8 min 21 s both unit jobs were still running. Allow more than the earlier 6 min 25 s estimate for the image handoff.
 - 2026-12-30T15:26Z blocked: Software passed the desktop 80 workflow. Waiting for desktop 81 on main and its native builds on both processors, then run Software and Cosmos together.
 - 2026-12-30T15:26Z I read all four jobs of 52778729044 on c6e70bc505. Both screen jobs passed. The unit jobs passed in 8 min 9 s on arm64 and 8 min 24 s on x86_64. This covers Software on desktop 80. Allow about nine minutes for the combined Apps run once native builds are ready.
+- 2026-12-30T15:33Z unblocked: Desktop 81 landed on main at c0b80c9d85. Confirmed the tested tree matches except for board files and the Apps plan. Prepare the combined branch and check run 52781693482 for both native builds.
+- 2026-12-30T15:33Z Signed the joint Apps change 5e2d34eae8 directly on c0b80c9d85. Its two app trees match the tested 7f552a6cd3 exactly. All 12 changed files are under Software and Cosmos. No Kit, desktop or lock changes.
+- 2026-12-30T15:33Z blocked: Waiting for run 52781693482 to upload both architectures’ modules and compositors. Check by 15:49 UTC, then run the joint Apps workflow.
+- 2026-12-30T15:40Z At 15:39 UTC, six minutes after desktop 81 landed, both compositor builds and the arm64 native module were available. The x86_64 module was still missing. The short Apps run needs all four.
+- 2026-12-30T15:43Z unblocked: I verified all four native artifacts in main run 52781693482. Starting the joint Software and Cosmos workflow with the reviewed 12-file change.
+- 2026-12-30T15:44Z All four artifacts were present 10 minutes after desktop 81 landed. I verified that the only intervening main commit changed tasks and pushed 5e2d34eae8 on kit/t851-ship-81 at 15:43 UTC. Check by 16:02 UTC.
+- 2026-12-30T15:44Z blocked: Waiting for both Apps jobs on each architecture on kit/t851-ship-81. Only then give OS the main commit for the common image pin.
+- 2026-12-30T15:45Z Confirmed run 52783687375 took the short path on 5e2d34eae8. The plan completed in 13 s and all four Apps jobs started.
+- 2026-12-30T15:53Z unblocked: I read run 52783687375 on 5e2d34eae8. Both unit suites and both screen suites passed on desktop 81. Only tasks changed on main in the meantime. Landing the joint change now.
+- 2026-12-30T15:53Z Signed and pushed f148979be1 to main for image 33. I verified the tree against the tested branch including the shared framework. Only task files differ. OS, Kit and lead have the common revision. The short run took under nine minutes, with arm64 unit last at 8 min 8 s.
+- 2026-12-30T15:54Z blocked: Waiting for full run 52785374414 on f148979be1 and the signed package on image 33. Check Install, Update and Remove, a lost reply, retained documents and catalog reload on both processors. Check the run by 16:27 UTC.

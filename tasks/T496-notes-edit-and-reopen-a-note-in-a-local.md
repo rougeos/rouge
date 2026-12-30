@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T14:24Z
-blocked: Scrolling and the approved layout passed. Waiting for Kit’s T791 editor in desktop 82 and the integrated package checks in T978. The clean installation remains open.
+updated: 2026-12-30T15:44Z
+blocked: Both Linux bundle trials passed. Kit has f35d9f033f for desktop 82. Verify opening and reopening from the installed launcher on a clean image after integration.
 parent: T118
 preview: canvas kit/t2738-notes: Apps/Notes/Local library; Apps/Notes/Empty library; Apps/Notes/Empty library at minimum size; Apps/Notes/Local library at minimum size; Apps/Notes/Long note; Apps/Notes/Long note at minimum size; Apps/Notes/Unsaved changes at minimum size
 priority: high
@@ -276,3 +276,20 @@ Start with durable notes in one local library. Preserve library identity so a se
 - 2026-12-30T14:22Z blocked: All 32 macOS pictures match. Waiting for the Linux swipe result in 52768223959 before handing the scroll change to T978 for desktop 82.
 - 2026-12-30T14:24Z The corrected arm64 trial 52768223959 passed. In the actual Notes canvas, swipes in both directions moved a short document 62.9 points, a sidebar row 63.0 points and the empty list message 63.0 to 63.1 points. All six returned exactly to rest. The document text was unchanged. This used the virtual pointer on Linux.
 - 2026-12-30T14:24Z blocked: Scrolling and the approved layout passed. Waiting for Kit’s T791 editor in desktop 82 and the integrated package checks in T978. The clean installation remains open.
+- 2026-12-30T15:30Z unblocked: Kit supplied the joined Notes editor with scrolling at cebc2bee0d. Prepare the real Linux window check with an isolated library, separate from the installed launcher check.
+- 2026-12-30T15:30Z The editor’s public options now match the approved Notes view. Its placeholder keeps Kit’s secondary text color. Plan the rejected edit check with a second writer on a disposable SQLite library. Check the draft survives an ordinary Close and Quit until Retry saves it.
+- 2026-12-30T15:30Z assigned: apps-t496-window
+- 2026-12-30T15:30Z started: Preparing the isolated Notes check for a real Linux window, a rejected draft, ordinary Close and Quit, Retry and reopen on both processors. The check will run after handoff.
+- 2026-12-30T15:32Z The Notes keymap routes Control-W and Control-Q through Kit’s Close Window and Quit commands. I found the native quit-asked trace for held requests. The trial will require a separate event for each press, the same visible draft and unchanged saved text.
+- 2026-12-30T15:33Z Notes opens SQLite with the unix-excl file driver. A separate Python process cannot acquire its write lock. The test will use a second SQLite connection in a test-only Node worker in the same process, as the controller tests do. The app bundle stays untouched.
+- 2026-12-30T15:35Z The Linux command is ready for both processors. It runs Notes package tests with the native SQLite extension, launches the app bundle on a private seat, and checks that each held Close and Quit keeps the draft visible and the saved row unchanged. Retry must advance that row once. A fresh process must reopen the same note.
+  - Bash, both Node modules and the Python driver passed syntax checks. No hosted run, installed launch or live recovery verdict yet.
+- 2026-12-30T15:35Z assigned: apps-coordinator
+- 2026-12-30T15:35Z I reviewed the Linux window driver and the staged Notes code. Run the actual bundle with generated text in an isolated library, then require an uninstrumented relaunch to show the text that Retry saved.
+- 2026-12-30T15:36Z The hosted tool stopped before dispatch. The generated folder name looked like a personal path. Renamed the disposable test folder to fixture in both parts of the driver.
+- 2026-12-30T15:36Z Started 52782384825 on arm64 and 52782407762 on x86_64 at f35d9f033f. These runs compile the matching editor and its native module before the window checks. Review by 15:53 UTC.
+- 2026-12-30T15:36Z blocked: Waiting for the two Linux window trials. A clean installation and launcher check will follow integration with desktop 82.
+- 2026-12-30T15:42Z Reviewed arm64 run 52782384825. All 34 tests passed and the real window kept the rejected text and Retry button after Control-W and Control-Q. The native log records both requests. The saved row stayed at revision 6 until Retry saved revision 7 once. A new process opened the same note, with no warning, then Quit exited cleanly.
+  - I checked all six window trees, the Close, Quit and reopened pictures and both native logs. The second connection held a lock only in the first process. No installed launcher test here.
+- 2026-12-30T15:44Z I verified x86_64 run 52782407762. All 34 checks passed. All six window trees, both native logs, the warning and reopened pictures and the two database reads agree with arm64. The first process held the draft on both requests and Retry changed the revision just once. The second process reopened that note and exited normally.
+- 2026-12-30T15:44Z blocked: Both Linux bundle trials passed. Kit has f35d9f033f for desktop 82. Verify opening and reopening from the installed launcher on a clean image after integration.

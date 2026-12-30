@@ -5,8 +5,8 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T15:20Z
-blocked: Waiting for the joint Software and Cosmos checks and desktop 81 on main. Confirm navigation and first paint on the installed image separately.
+updated: 2026-12-30T15:54Z
+blocked: Waiting for full run 52785374414 and the installed image 33 trial on the Air. Check first paint, offline address correction and Back. Keep personal accounts out until T2732 and T2783 are verified together.
 parent: T118
 priority: high
 ---
@@ -287,3 +287,11 @@ Use Kit’s Chromium web view and plan for Linux, macOS and Windows (D69). Confi
 - 2026-12-30T15:17Z I checked the desktop 81 candidate against the earlier Linux page trials. The web sources are identical. A combined branch at 7f552a6cd3 reproduces the Cosmos tree from e3db9e0f52 and Software from c6e70bc505. The only changes above 9ee16c6053 are under the two apps.
 - 2026-12-30T15:17Z blocked: Waiting for the joint Software and Cosmos checks and desktop 81 on main. Confirm navigation and first paint on the installed image separately.
 - 2026-12-30T15:20Z Both builds of Cosmos on 7f552a6cd3 passed TypeScript and produced a 315 KiB bundle with no build warnings. I checked runs 52778933121 and 52778960953. The installed page check remains open.
+- 2026-12-30T15:33Z unblocked: Desktop 81 landed. The web engine, Node host web interface and web package match the two earlier page trials. Apply the reviewed Cosmos change together with Software.
+- 2026-12-30T15:33Z blocked: Cosmos and Software are together at 5e2d34eae8 on c0b80c9d85. Waiting for desktop 81’s native artifacts for the joint Apps workflow. Confirm first paint on the installed image separately.
+- 2026-12-30T15:43Z unblocked: The native builds for desktop 81 are available for arm64 and x86_64. Start both Apps workflow checks.
+- 2026-12-30T15:44Z blocked: Waiting for the combined Apps workflow on 5e2d34eae8. The installed Air trial remains separate.
+- 2026-12-30T15:45Z Run 52783687375 is checking both apps on both processors using desktop 81’s native artifacts.
+- 2026-12-30T15:53Z unblocked: I read run 52783687375 on 5e2d34eae8. Both unit suites and both screen suites passed on desktop 81. Only tasks changed on main in the meantime. Landing the joint change now.
+- 2026-12-30T15:53Z Cosmos landed alongside Software at f148979be1. The WebView and engine sources match the tested T2774 and T2777 revisions. Sent OS the common commit. A failed address stays available for correction.
+- 2026-12-30T15:54Z blocked: Waiting for full run 52785374414 and the installed image 33 trial on the Air. Check first paint, offline address correction and Back. Keep personal accounts out until T2732 and T2783 are verified together.

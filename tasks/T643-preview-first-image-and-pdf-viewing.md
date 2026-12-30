@@ -2,13 +2,14 @@
 id: T643
 title: Preview — First image and PDF viewing window
 status: in-progress
-owner: Preview window agent
+owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T07:29Z
-blocked: Keep iteration 9 until Kit resolves the blank image after menu use in T2749. Then check the T1118 gestures and the same image before inviting another owner trial.
+updated: 2026-12-30T15:57Z
+blocked: Waiting for feedback on zooming in and out over the lighthouse in iteration 10. The clean installation still needs a real image, PDF and unreadable file on both architectures.
+waiting: the owner
 parent: T103
-preview: canvas kit/t643-pan: Apps/Preview/View a large image in Fit; Apps/Preview/View an image; Apps/Preview/View a small image; Apps/Preview/Read a PDF
+preview: canvas kit/t643-zoom81: Apps/Preview/View a large image in Fit; Apps/Preview/View an image; Apps/Preview/View a small image; Apps/Preview/Read a PDF
 priority: high
 ---
 
@@ -81,6 +82,9 @@ Keep the viewing path useful whatever the editing decision in T103. Reuse the im
   - On zoom-in the recorded frame followed the point reported by the gesture. We still need to check the actual pointer and the pixels you saw. Kit is doing that with your recording before I ask you to try another version.
 - 2026-12-30T03:40Z agent, state: We reproduced the jump on the test Mac. About 50 milliseconds after the fingers lift, the picture shifts sideways by 64 points and stays there. The window still reports the correct position, which explains why our checks missed it. We’re tracing what draws the picture in the wrong place. You don’t need to repeat the trial.
 - 2026-12-30T04:00Z agent, state: We found two causes. During the pinch we pulled the picture toward the center or stopped it at an edge too early. After you lifted your fingers we sometimes drew it at the wrong width, so the next pinch also started in the wrong place. We’ll check both fixes together before asking you to try again.
+- 2026-12-30T15:57Z agent, iteration 10: Does the same detail stay under your pointer when you pinch in and out?
+  - Close the old preview and press Open Preview. In the large picture, put the pointer on the lighthouse, zoom in past 100%, then pinch back out quickly and lift your fingers.
+  - On the test Mac the picture stayed within one pixel of where we expected it during the pinch. The sideways jump after release was gone too. We used simulated gestures, so I’d like to check how it feels on your trackpad.
 
 ## Done when
 
@@ -232,3 +236,19 @@ Keep the viewing path useful whatever the editing decision in T103. Reuse the im
 - 2026-12-30T04:47Z blocked: Waiting for Kit T1118 to verify the final motion and provide the combined preview. Check the same image and gestures before inviting another owner trial.
 - 2026-12-30T07:29Z Kit measured the new zoom at 9051bece7e. A separate issue on main blanks the picture after closing a menu and moving the pointer over it. Kit reproduced that three times out of three with a real pointer in T2749.
 - 2026-12-30T07:29Z blocked: Keep iteration 9 until Kit resolves the blank image after menu use in T2749. Then check the T1118 gestures and the same image before inviting another owner trial.
+- 2026-12-30T15:47Z assigned: apps-coordinator
+- 2026-12-30T15:47Z unblocked: Desktop 81 landed with T2749 and the fourth T1118 gesture change. Repeat the original large-image case on the test Mac before replacing iteration 9.
+- 2026-12-30T15:47Z The four motion entry files on c0b80c9d85 match efbef34e1c exactly. The shared zoom code matches Kit’s fourth trial except for a redundant numeric cast. Main’s renderer from 52781694171 passed input matching. Test the same scene and check painted pixels after release and after a menu and idle interval.
+- 2026-12-30T15:48Z Created kit/t643-zoom81 at c0b80c9d85. The source of the four Preview scenes matches iteration 9 and the canvas matches main. The macOS module matches the checkout. Type checking and all four light and dark renders passed. Still need the actual pointer and painted frames.
+- 2026-12-30T15:48Z assigned: apps-t643-motion
+- 2026-12-30T15:50Z started: Checking the original Headland scene on desktop 81 in the macOS test VM. I’ll compare the displayed pixels to the pointer through a pinch and after release, then check idle redraw after a menu.
+- 2026-12-30T15:52Z The macOS test machine rendered the original Headland scene with the verified desktop 81 module. A trial pinch reached 108% and I read the sun and lighthouse in the displayed window. Measuring the first frames after lift.
+- 2026-12-30T15:55Z Six posted pinches on the macOS test machine, using the original Headland image and desktop 81. I measured the sun in 347 captures of the displayed window.
+  - During the pinch the sun stayed within 0.56 px per axis of the position predicted from the pointer in 76 samples. The zoom moved continuously through 100%.
+  - At 91.19% and 71.89%, the captures 53 and 49 ms after lift showed no sideways jump. At each scale the sun moved less than 0.6 px per axis from the first capture at that scale to rest.
+  - Fit took over 78 ms after release. The picture returned to its original size and position.
+  - After closing View, three pointer moves each following 2.6 s of idle left all 904 × 565 image pixels unchanged. Physical trackpad feel and unsampled frames remain unverified.
+- 2026-12-30T15:57Z assigned: apps-coordinator
+- 2026-12-30T15:57Z I checked the original Fit scene in light and dark, pictures from 49 and 53 ms after release, the final position and the return to Fit. The title updates when zoom settles. The picture stayed aligned during the interval when it previously jumped. The gesture input was generated on the test Mac.
+- 2026-12-30T15:57Z preview: canvas kit/t643-zoom81: Apps/Preview/View a large image in Fit; Apps/Preview/View an image; Apps/Preview/View a small image; Apps/Preview/Read a PDF
+- 2026-12-30T15:57Z blocked: Waiting for feedback on zooming in and out over the lighthouse in iteration 10. The clean installation still needs a real image, PDF and unreadable file on both architectures.

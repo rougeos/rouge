@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T11:57Z
-blocked: Waiting for desktop 81 before refreshing the shared Files catalogs and checking the native module. The installed dialog trial still needs T1701 and T935.
+updated: 2026-12-30T15:54Z
+blocked: A real Open or Save needs an installed test image with T1701, T935 and the Files listener enabled together. On both architectures check cold and warm requests, Quick Look failures, independent callers, cancellation, mixed access and Save with File Type and Replace.
 parent: T651
 preview: canvas kit/t659-save-layout: Save with File Type; Save with Name Above; Save in Downloads; Simple Save with File Type; Save Dialog Unavailable; File Not Delivered; Open a Mixed Selection; Open an Editable File; Simple Save; Attach a Picture; Save with Quick Look; Save in Nested Folders; Save a Long Name; Save in a Byte Folder; Save in a Literal Folder; Save in Mixed Scripts; Save a Picture
 priority: high
@@ -145,6 +145,7 @@ A person should be able to attach a picture in another app, try several pictures
   - OS confirmed we can let each file keep its own permissions. With the box checked, you could save over Dawn even if Last light opens read-only. Uncheck it to protect both. That’s what I’ll show with the samples. The installed dialog still needs changes in OS and Kit.
 - 2026-12-30T11:22Z owner: Ok. We've spent too much time on this. Ship it.
 - 2026-12-30T11:23Z agent, state: I’ll close the design round here. The preview now marks only Last light as Read Only. I’ll carry the approved layouts into Files and check that the installed dialog delivers both files with the right permissions.
+- 2026-12-30T15:33Z agent: On main now. You get the open and save dialogs with image 33.
 
 ## Done when
 
@@ -625,3 +626,16 @@ A person should be able to attach a picture in another app, try several pictures
 - 2026-12-30T11:57Z Joined Open, Save and the local transfer picker at signed 6573c9eb49 on kit/t659-t797-files. The Files tree in 1bbf95e972 matches the one in Kit’s 61bede27ca. The reserved desktop 81 paths are unchanged. The desktop listener is off.
   - Types and component structure passed. Across 15 focused suites 433 passed and 86 skipped on the Mac. A new case canceled the transfer picker while an external Open used the same ID. The external request kept its access setting. The rerun passed 62 request cases with six skips.
 - 2026-12-30T11:57Z blocked: Waiting for desktop 81 before refreshing the shared Files catalogs and checking the native module. The installed dialog trial still needs T1701 and T935.
+- 2026-12-30T15:33Z What is built of this is on main with the desktop's 81st build (c0b80c9d85) and reaches a computer with image 33. Open until its last points are seen there.
+- 2026-12-30T15:37Z unblocked: Files paths are available after desktop 81. Combine the reviewed dialogs with transfers, the resize option and folder focus. The installed dialog request checks still need T1701 and T935.
+- 2026-12-30T15:37Z All four commits and the T2779 consumer patch applied cleanly to c0b80c9d85. I verified the desktop 81 startup and eject files against main. Update the two Files languages and repeat dialog and transfer checks together.
+- 2026-12-30T15:40Z The integrated Mac run passed 469 checks across 17 test files, 77 skipped. The type check and structural and text checks passed for all 29 changed sources. Confirmed that a local transfer picker and a simultaneous external Open sharing an ID keep their respective access choices.
+- 2026-12-30T15:40Z blocked: Waiting for integrated translation checks and the Files Linux run in T797. Installed portal verification still depends on T1701 and T935.
+- 2026-12-30T15:45Z unblocked: Both catalogs passed. The combined Files bundle is available on kit/t797-81 at b82ccd1fc3 for a targeted Linux trial of Open and Save. Confirm which live caller cases are available before T1701 and T935.
+- 2026-12-30T15:45Z assigned: apps-t659-window
+- 2026-12-30T15:46Z started: Checking how a real caller reaches Files on b82ccd1fc3, and which Linux cases need the installed desktop and portal.
+- 2026-12-30T15:48Z On b82ccd1fc3, Files starts without serveFileRequests and the desktop's rouge.portal omits FileChooser. A real caller cannot open this bundle's chooser on hosted Linux. The local transfer picker uses a separate path.
+  - The mixed selection rule is already in the desktop service. The installed check needs T1701 and T935, including the on-screen failure notice and coordinated activation of Files and the portal. No simulated trial or hosted job.
+- 2026-12-30T15:48Z blocked: A real Open or Save needs an installed test image with T1701, T935 and the Files listener enabled together. On both architectures check cold and warm requests, Quick Look failures, independent callers, cancellation, mixed access and Save with File Type and Replace.
+- 2026-12-30T15:48Z assigned: apps-coordinator
+- 2026-12-30T15:54Z Corrected the Files README on the integration branch at 681363a158. Verified the request adapter already advertises access and returns the person’s Open choice. Only the local picker accepts folders. Asked OS and Kit to coordinate the installed trial before enabling the listener.

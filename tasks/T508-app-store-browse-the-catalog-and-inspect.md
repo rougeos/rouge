@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T14:55Z
-blocked: Waiting for feedback on the five sample screens in iteration 8. Software remains in browse mode until OS verifies the launcher in T2397 and the management grant in T516.
+updated: 2026-12-30T15:54Z
+blocked: Waiting for feedback on the five sample screens in iteration 8. Image 32 has the catalog browser. The first installed trial of Install, Update and Remove needs the signed package from f148979be1 in image 33 (T851).
 waiting: the owner
 parent: T118
 preview: canvas kit/t508-catalog-states: Apps/Software/Metered connection; Apps/Software/Saved catalog offline; Apps/Software/Source unavailable; Apps/Software/Default access; Apps/Software/Disk full; Apps/Software/App catalog; Apps/Software/Education; Apps/Software/Narrow app catalog; Apps/Software/Large app catalog; Apps/Software/Featured app; Apps/Software/Library; Apps/Software/Updates; Apps/Software/Automatic update
@@ -523,3 +523,4 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
   - I changed only the test source name. On the same arm64 image, Software then showed Aardvark Reader and its icon in 11 seconds with 1,664 magenta pixels. The window also said some other sources were unavailable. OS took the test repair. This checks browsing. Installation still needs T516.
 - 2026-12-30T14:55Z Image 32 candidate f209f9c0d5 pins Software to 801ca31cba. Its production session is browse only. The T516 service grant does not make Install, Update or Remove appear in this version.
   - The metered refresh guard landed later in desktop 80. Keep the launcher and catalog checks separate from the real management checks under T851. Iteration 8 stays open for feedback.
+- 2026-12-30T15:54Z blocked: Waiting for feedback on the five sample screens in iteration 8. Image 32 has the catalog browser. The first installed trial of Install, Update and Remove needs the signed package from f148979be1 in image 33 (T851).

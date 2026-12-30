@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T14:43Z
-blocked: Waiting for desktop 81 to land before merging translations and checking the native Files window. The installed run must verify both commands on Linux, closing the last browser, Quit and T2779 resize behavior.
+updated: 2026-12-30T15:56Z
+blocked: Waiting for the arm64 diagnostic, due by 16:11 UTC. Compare the file identity and the window state before any repeat on x86_64.
 parent: T117
 preview: canvas kit/t797-rows: Apps/Files/Copy and move; Apps/Files/Copy and move — sidebar; Apps/Files/Copy and move — last browser closed; Apps/Files/Copy and move — folder
 priority: high
@@ -358,3 +358,37 @@ In iteration 7 the owner chose one window for all transfers (D550). Show the sam
 - 2026-12-30T14:23Z The latest desktop 81 candidate 23b208f79b includes the Files startup change 57b9f4bc75 and its sidebar check. I tried combining that tree with 6573c9eb49 without changing the worktree. Both Files startup files stayed identical to Kit’s candidate and the transfer-window patch still applies. Waiting for the full run and landing.
 - 2026-12-30T14:43Z The review in T1689 found that two live conflicts with the same name and destination can hide which source would move. I traced Keep Both to the move operation. It changes the source location.
   - Keep the approved progress layout. Check that the person can identify Copy or Move and its source before accepting a new name. Check Close separately from dismissing a warning.
+- 2026-12-30T15:37Z unblocked: Desktop 81 landed with T2779, the eject UI and startup fixes. Integrate the approved transfers, dialog work and keyboard focus fix in a separate worktree. Preserve main’s desktop files for the image 33 pin.
+- 2026-12-30T15:37Z The combined Files worktree has 38 staged source and test files. No changes to the startup window, eject code, eject test or main Files entry. The desktop 81 German and Korean catalogs need the combined strings.
+- 2026-12-30T15:37Z assigned: apps-t797-catalogs
+- 2026-12-30T15:38Z started: Checking the German and Korean catalogs against the combined dialog and transfer changes on desktop 81. Preserve the new eject messages.
+- 2026-12-30T15:39Z Offline immutable install passed with Node 26.15.1. Main provided the packages and the earlier Files dialog worktree provided the cache for the identical lockfile.
+- 2026-12-30T15:39Z Kit found 59 new messages per language and kept 149. Checking the wording in the destination picker, access choice and transfer progress, including the warning before quitting.
+- 2026-12-30T15:40Z The integrated transfer window test passed with the new resize option. It checks that animation applies only to progress and that closing the last browser keeps the transfer result. The 17-file Mac run had 469 passes and 77 skips. Real window behavior on Linux remains open.
+- 2026-12-30T15:40Z I checked the combined conflict row. Once it has a suggested name, the bottom line changes from the original location to that name. Two same-name files going to the same destination can look alike. Keep the T1689 review open for the copy and move distinction before enabling the ambiguous case.
+- 2026-12-30T15:42Z The first German quit choices measured about 457 points with the default type and spacing in a 428-point window. Shorter wording brings the estimate to 404 points. This checks font advances and spacing, not a rendered window.
+- 2026-12-30T15:42Z Added 59 German and 59 Korean drafts for transfers, the destination picker and file access. Kept all 149 previous translations per language, including eject. Kit checked 208 messages per language with zero broken, missing or stale entries.
+  - A second extraction was byte-identical. The new placeholders and plural forms passed, and the staged source and test changes stayed untouched.
+- 2026-12-30T15:42Z assigned: apps-coordinator
+- 2026-12-30T15:43Z The Apps plan calls for formal Korean at the next Files catalog edit. This combined catalog has 18 candidates for review, versus 16 in the earlier count. Check each against T2519 and update the earlier drafts in this pass, retaining the meaning and placeholders.
+- 2026-12-30T15:43Z assigned: apps-t797-catalogs
+- 2026-12-30T15:43Z started: Reviewing the existing Korean prompts against Kit’s formal forms of address for T2519. The older count in the Apps plan was 16.
+- 2026-12-30T15:43Z All 16 prompts from desktop 69 remain. T2554 added two more at a14969a808 for opening a saved library when space runs out or a newer app saved it. All 18 are drafts.
+- 2026-12-30T15:44Z Updated only the form of address in 18 Korean prompts. All 208 Korean messages remain drafts. Kit’s formal Korean check found no mismatches across 209 Files variants, and all seven shared checks passed.
+  - Both catalogs passed with zero broken, missing or stale messages. Repeat extraction left both files byte-identical. The diff check passed.
+- 2026-12-30T15:44Z assigned: apps-coordinator
+- 2026-12-30T15:45Z Signed and pushed b82ccd1fc3 on kit/t797-81 for focused Linux checks. I verified the 18 corrected Korean forms and repeated the catalog check. Both languages have 208 draft entries and no missing, broken or stale strings. The Files bundle is 723 KiB with no build warnings.
+  - The combined branch is for testing. Check a real copy and move through the window and inspect ambiguous conflicts before considering a landing.
+- 2026-12-30T15:45Z assigned: apps-t797-window
+- 2026-12-30T15:47Z Preparing a bounded check for the shipped Linux Files bundle at b82ccd1fc3. The fixture will live in a disposable home and use only generated files.
+- 2026-12-30T15:48Z The browser publishes Copy To and Move To as numbered menu commands. Kit can send those exact presses under sway. Ctrl+Q closes windows in Files under T2754, so the trial will distinguish it from a session Quit request.
+- 2026-12-30T15:51Z Prepared build/t797-window/check for the coordinator to append after the Files build and Kit test seat startup. Shell syntax and the embedded Python both parsed. No launch or remote run here.
+  - It reads the published menu numbers, records the chooser, both progress windows, cleared results, equal-name conflicts, keyboard and last-browser behavior, then checks the saved answers and files after restart. It reports a missed Stop or speed sample separately.
+  - Ctrl+Q closes windows for Files under T2754. Its menu has no explicit Quit item. The test process receives SIGTERM without a question, leaving installed sign-out and the explicit Quit choices for separate verification.
+- 2026-12-30T15:52Z assigned: apps-coordinator
+- 2026-12-30T15:52Z I reviewed the Linux window driver. It opens Files with a disposable Home, runs the published Copy To and Move To commands, and records the windows and resulting bytes. It checks whether someone can tell the two Same.txt conflicts apart before choosing Keep Both. Ctrl+Q and installed sign-out need separate verdicts.
+- 2026-12-30T15:52Z Started the arm64 and x86_64 Linux checks at b82ccd1fc3 in gh-52785259160 and gh-52785259203. Each runs the 17 focused suites and builds Files before opening the window. Read both results by 16:08 UTC.
+- 2026-12-30T15:52Z blocked: Waiting for the Linux checks of Copy To, Move To, Stop, Keep Both and closing the last browser. Check the pictures and saved results on both processors.
+- 2026-12-30T15:56Z unblocked: Both processors passed all 546 tests. In each window Cancel left no request. Copy To showed Target selected and Choose Folder enabled, then no progress appeared in six seconds. Neither database had a transfer. Check the live window before waiting for idle and measure whether the file system supplies identities.
+- 2026-12-30T15:56Z Started gh-52785957244 on arm64 with the same app sources and the README correction. Capture the window a quarter second after Choose Folder, before the idle wait, and ask the same native module to identify Home, Copy.txt and Target.
+- 2026-12-30T15:56Z blocked: Waiting for the arm64 diagnostic, due by 16:11 UTC. Compare the file identity and the window state before any repeat on x86_64.

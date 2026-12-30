@@ -2,11 +2,11 @@
 id: T1153
 title: Files — Show the current copy speeds and window controls in the transfer design
 status: in-progress
-owner: Files session agent
+owner: apps-coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-30T14:40Z
-blocked: Waiting for the native T856 and T797 checks with T2779. Verify keyboard, Close, Stop and Keep Both on both Linux architectures before landing.
+updated: 2026-12-30T15:47Z
+blocked: Waiting for the T797 Linux window trial on both processors, including keyboard, Close, Stop and Keep Both. Check that people can tell conflicting files apart before acting.
 parent: T797
 ---
 
@@ -41,3 +41,6 @@ Keep every transfer simulated. Preserve the choices under review, including the 
 - 2026-12-30T14:40Z The owner approved T797. I checked the joint Files branch at 6573c9eb49. It uses one window with a sidebar summary and includes the Keep Both and last-browser cases.
   - The window test uses a recording host. D550 supersedes the earlier controls for splitting transfers into separate windows.
 - 2026-12-30T14:40Z blocked: Waiting for the native T856 and T797 checks with T2779. Verify keyboard, Close, Stop and Keep Both on both Linux architectures before landing.
+- 2026-12-30T15:47Z assigned: apps-coordinator
+- 2026-12-30T15:47Z T2779 landed in desktop 81. The transfer window on b82ccd1fc3 requests animated resizing and the browser does not. The combined window test passed. Added keyboard, Stop, Close and Keep Both to the native T797 check.
+- 2026-12-30T15:47Z blocked: Waiting for the T797 Linux window trial on both processors, including keyboard, Close, Stop and Keep Both. Check that people can tell conflicting files apart before acting.
