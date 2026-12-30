@@ -5,8 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T09:36Z
-blocked: The installed window still needs Kit T2721 for input and selection and OS T2734 for the packaged engine, including 16 KiB pages. Check a real shell, reconnect after closing the window and both shortcut modes with T2349.
+updated: 2026-12-30T10:09Z
 parent: T118
 priority: high
 ---
@@ -100,3 +99,10 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
   - 6,791 tests passed and 261 were skipped. Both failures are the same path test in tinyio at test.zig line 649. The test expected NameTooLong and read 8. Sent OS the full result. The arm64 build was still running at 09:29 UTC.
 - 2026-12-30T09:32Z The successful arm64 job 52717084673 was a separate LLVM experiment. Its script printed the failure status of a trial build and never ran the engine tests. I flagged this for OS. The matching arm64 job 52716803687 was still running at 09:31 UTC. Wait for its own results before comparing processors.
 - 2026-12-30T09:36Z The matching arm64 run 52716803687 has finished. I read the full build artifact. The same path test failed in the same two targets as on x86_64, with 6,791 passed and 261 skipped on each processor. The arm64 build took 2,045 s. I sent OS and Kit the comparison. Neither run reached the installed engine check.
+- 2026-12-30T09:37Z OS started a repeat on both processors. At d3f505b4d3 only the small-buffer assertion in the path test is conditional on linking libc. The other assertions still run. The arm64 job 52722102813 is in progress. OS will notify Apps when the library is available for the engine check.
+- 2026-12-30T09:59Z unblocked: Kit’s control now has input, pointer selection and menu actions on kit/t2721-ghostty. Checking the latest app connection and preparing the first window for design review while OS builds the library.
+- 2026-12-30T10:01Z Joined the local client with Kit’s control at 51b9cae9b8 in a7eb7d5433. Kit confirmed the current key, selection, link and menu interfaces. The hosted macOS module with Ghostty is building in 52726408162. Preparing the chooser and terminal view for the owner’s design round.
+- 2026-12-30T10:04Z The first window on the branch uses Kit’s session grant and the existing Terminal icon. Strict typing passed for the session picker, shell view and two canvas examples. Each start needs a press. The picker uses a refreshed list after an uncertain start. There is no host terminal.
+  - Open Preview needs a change to Kit’s native module selection. Today the same source can build a stand-in or a working engine. Kit is separating their stamps. Until then, check the engine only in an isolated offscreen render.
+- 2026-12-30T10:08Z At d3f505b4d3 the x86_64 build log for 52722109412 shows all 51 steps of the engine tests completed. 6,793 passed and 261 were skipped. Installation then failed copying license files from a missing uucode directory. Sent OS the failure. The arm64 job was still running at 10:07 UTC.
+- 2026-12-30T10:09Z Kit’s service stream and Terminal package declaration landed at 4f73ead19c in desktop 80. The window trial follows the key table in Kit’s current proposal with Shift on Control-W and Control-Q for window commands. These keys are still open to review. The picker and shell views passed strict typing again.

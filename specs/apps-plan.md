@@ -116,6 +116,8 @@ Before Files updates its window database, let Kit keep the previous version (D28
 
 Desktop 78 landed on main at `4a6fe5f21b` with the selection fix from `80e415679d`. Image 31 still carries desktop 77. In the arm64 trial the remaining copy stayed selected. Force Quit was available immediately and Cancel kept the process alive. Repeat on both installed architectures. A new selection takes precedence. Never select a replacement or carry a Force Quit confirmation across a change of targets ([D541](../decisions/D541-task-manager-quit-scope.md)).
 
+**Quit in Task Manager after desktop 81 (T506, T2754).** Files closes its windows and stays ready in the background. Explain why its memory use remains visible, and say when it has no windows to close. Use the app’s declaration for the selected installation. Keep the warning for an app that stops responding and keep Force Quit available.
+
 The desktop can miss a hang that begins after Quit if nobody interacts with the app. Task Manager relies on the desktop’s reports. In the next design review, check how to distinguish two copies started in the same minute.
 
 The two accounts saw separate lists. CPU sorting moved rows under the pointer during the trial. The fix on main (`12143bf955`) orders equal displayed readings by name and holds row positions for 500 ms after pointer movement. Both Linux trials showed new readings during the hold and selected the intended row. Repeat on the installed system. Verify search, sorting and reopening.
