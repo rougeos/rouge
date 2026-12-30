@@ -51,6 +51,7 @@ use zbus::Connection;
 
 use crate::{
     reader_words,
+    test_hooks::{self, Hook},
     state::Comp,
     voice_machine::{Act, Input, LIMIT, Machine, Order, Place, REPLY_MOST, Said, reply},
 };
@@ -363,6 +364,10 @@ async fn orders_units(mut wanted: watch::Receiver<Wanted>, is_failing: &AtomicBo
             Ok(Err(_)) => return,
             Err(_) => {
                 let member = if target { "StartUnit" } else { "StopUnit" };
+                // (The checks hold this thread back: the reader's own order of the target must do without it.)
+                if let Some(late) = test_hooks::parsed(Hook::VoiceUnitDelayMs) {
+                    tokio::time::sleep(Duration::from_millis(late)).await;
+                }
                 ordered = Some(tokio::time::Instant::now());
                 match order(&mut bus, member, TARGET).await {
                     Ok(()) => {

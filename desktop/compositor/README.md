@@ -645,7 +645,10 @@ shares no build with the renderer.
   again. **At the sign-in screen** the keys change the wish alone: off at the start, in memory only, no
   reader; while it is on the lock's line says so (`"reader": true`). **In the first setup of a computer
   and on the installer's stick** (T2710) the reader itself runs, off at the start and kept in memory: in
-  the setup the unit at that session's own user manager (one left from before is stopped first), on the stick
+  the setup the unit at that session's own user manager (one left from before is stopped first; before each
+  start the same thread orders `rouge-voice.target` on the same connection, without waiting for its job, since
+  a voice's socket asked for before the target is skipped; a refused target is ordered again and the reader
+  restarted after it), on the stick
   by a connection to the socket that `ROUGE_READER_SOCKET` names, which starts it. The compositor closing
   the connection ends it; the connection closing by itself means it ended, and it is connected again under
   the same rule of five, a second apart: the base's socket holds one connection, and closes a new one at once

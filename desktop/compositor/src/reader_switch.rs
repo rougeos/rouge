@@ -25,6 +25,12 @@
 //!   - **At the sign-in screen** the reader never starts: the keys change the wish alone.
 //!   - **In the setup of a new computer** the unit is started and stopped as in a person's session, at
 //!     the setup's own service manager. One that runs from before our start is stopped as we start.
+//!     Nothing of sound runs there unasked: before every start of the reader this thread orders
+//!     `rouge-voice.target`, on the same connection, and waits for no job. The voice's socket is ordered
+//!     after that target's first unit and reads its condition as its own job runs; asked for the other way
+//!     round it is skipped, and the reader has no voice. An order of the target that fails does not hold
+//!     the reader back: it is given again, and the reader is restarted once it is taken. voice.rs orders
+//!     the target too, for its own sentences and to stop it, ten seconds after the reader's stop.
 //!   - **On the installer's stick** there is no such manager. A connection to the socket that
 //!     `ROUGE_READER_SOCKET` names is the reader: connected, it and the accessibility bus run; closed
 //!     by us, they end; closed by the other end, the reader died and is connected to again, with the
@@ -102,6 +108,11 @@ const STARTS: usize = 5;
 const WITHIN: Duration = Duration::from_secs(60);
 /// The pause before the next start.
 const PAUSE: Duration = Duration::from_secs(1);
+/// The voice's target, where nobody is signed in (voice.rs).
+const TARGET: &str = "rouge-voice.target";
+/// The pause before a failed order of the target is given again: the manager takes no more than five
+/// starts of it in ten seconds.
+const TARGET_PAUSE: Duration = Duration::from_millis(2500);
 /// When a unit that is down with an order pending is looked at again.
 const AGAIN: Duration = Duration::from_millis(500);
 /// The shortest time between two reads of the file, and the wait when nothing can be watched.
@@ -123,9 +134,11 @@ type Wish = (bool, u64);
 /// What starts and stops the reader.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub enum Reach {
-    /// The unit at the service manager of this session: a person's, and the setup of a new computer.
+    /// The unit at the service manager of this session, a person's.
     #[default]
     Unit,
+    /// The unit at the service manager of the setup of a new computer, with the voice's target before it.
+    Setup,
     /// The socket of the installer's stick.
     Socket(PathBuf),
     /// Nothing: the sign-in screen.
@@ -185,7 +198,7 @@ impl Switch {
     /// The keys from now on, in a session that is nobody's, with what starts the reader there.
     pub fn keeps_keys_for_nobody(&mut self, reach: Reach) {
         // (A unit that runs from before our start is told to stop by the first look, `moves`.)
-        self.runs = reach == Reach::Unit;
+        self.runs = reach == Reach::Setup;
         (self.is_enabled, self.is_nobodys, self.reach) = (true, true, reach);
     }
 
@@ -311,7 +324,7 @@ impl Comp {
 pub fn start_for_nobody(state: &mut Comp, is_setup: bool, is_stick: bool) {
     let reach = match (is_setup, is_stick) {
         (false, _) => Reach::Wish,
-        (true, false) => Reach::Unit,
+        (true, false) => Reach::Setup,
         // (A stick whose unit names no socket has no reader, and says so as one that does not come.)
         (true, true) => std::env::var_os(STICK).filter(|path| !path.is_empty()).map_or(Reach::Wish, |path| Reach::Socket(path.into())),
     };
@@ -452,6 +465,11 @@ struct Known {
     is_started: bool,
     not_before: Option<Instant>,
     why: String,
+    /// The setup of a new computer: the voice's target is ordered before the reader.
+    is_setup: bool,
+    /// How often that order has failed since the last wish, and when it is given again.
+    target_failed: usize,
+    target_due: Option<Instant>,
 }
 
 impl Known {
@@ -464,6 +482,7 @@ impl Known {
             (self.is_ours, self.is_started) = (false, false);
         }
         self.must_stop = !wish.0;
+        (self.target_failed, self.target_due) = (0, None);
         self.wish = wish;
     }
 
@@ -501,7 +520,7 @@ fn serve(handle: &LoopHandle<'static, Comp>, reach: Reach) -> Result<UnboundedSe
     let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|e| e.to_string())?;
     let (wish, mut wishes) = unbounded_channel();
     let serves = move || {
-        let mut known = Known::default();
+        let mut known = Known { is_setup: reach == Reach::Setup, ..Known::default() };
         runtime.block_on(async {
             if let Reach::Socket(path) = &reach {
                 return holds(path, &tell, &mut wishes, &mut known).await;
@@ -624,7 +643,7 @@ async fn follow(tell: &Sender<(u64, String)>, wishes: &mut UnboundedReceiver<Wis
         }
         if known.must_stop {
             if !known.is_stopped
-                && let Err(why) = order(&bus, "StopUnit").await?
+                && let Err(why) = order(&bus, "StopUnit", UNIT).await?
                 && why != NO_SUCH_UNIT
             {
                 return Err(zbus::Error::Failure(why));
@@ -639,12 +658,27 @@ async fn follow(tell: &Sender<(u64, String)>, wishes: &mut UnboundedReceiver<Wis
                 continue;
             }
             known.is_stopped = false;
-            match order(&bus, if known.is_ours { "StartUnit" } else { "RestartUnit" }).await? {
+            // First, on this connection (the module's top).
+            if known.is_setup {
+                order_target(&bus, known).await;
+            }
+            match order(&bus, if known.is_ours { "StartUnit" } else { "RestartUnit" }, UNIT).await? {
                 Ok(()) => {
                     (known.is_started, known.is_ours, known.not_before) = (true, true, None);
                     look = Some(Instant::now());
                 }
                 Err(why) => known.is_down(why),
+            }
+            continue;
+        }
+        // A reader that was started without its voice's target: it again, and then the reader anew.
+        let target_at = known.target_due.filter(|_| known.wish.0 && known.is_started);
+        if target_at.is_some_and(|at| at <= Instant::now()) {
+            if order_target(&bus, known).await {
+                match order(&bus, "RestartUnit", UNIT).await? {
+                    Ok(()) => look = Some(Instant::now()),
+                    Err(why) => known.is_down(why),
+                }
             }
             continue;
         }
@@ -660,7 +694,7 @@ async fn follow(tell: &Sender<(u64, String)>, wishes: &mut UnboundedReceiver<Wis
             continue;
         }
         let start_at = known.not_before.filter(|_| known.wish.0 && !known.is_started);
-        let due = look.into_iter().chain(start_at).min();
+        let due = look.into_iter().chain(start_at).chain(target_at).min();
         let mut sleep = std::pin::pin!(due.map(tokio::time::sleep_until));
         let next = poll_fn(|cx| {
             if let Poll::Ready(wish) = wishes.poll_recv(cx) {
@@ -687,9 +721,25 @@ async fn follow(tell: &Sender<(u64, String)>, wishes: &mut UnboundedReceiver<Wis
     }
 }
 
+/// Orders the voice's target, and keeps when it is to be ordered again. Its job is not waited for; its
+/// answer says whether the manager took the order.
+async fn order_target(bus: &Connection, known: &mut Known) -> bool {
+    // (No answer is a failure too: a connection that is gone, the reader's own order finds.)
+    let Err(why) = order(bus, "StartUnit", TARGET).await.unwrap_or_else(|e| Err(e.to_string())) else {
+        (known.target_failed, known.target_due) = (0, None);
+        return true;
+    };
+    if known.target_failed == 0 {
+        tracing::warn!("the voice's target is not ordered before the reader: {why}");
+    }
+    known.target_failed += 1;
+    known.target_due = (known.target_failed < STARTS).then(|| Instant::now() + TARGET_PAUSE);
+    false
+}
+
 /// The inner error: the manager says no, and the name of why.
-async fn order(bus: &Connection, member: &str) -> zbus::Result<Result<(), String>> {
-    match in_time(bus.call_method(Some(SYSTEMD), PATH, Some(MANAGER), member, &(UNIT, "replace"))).await? {
+async fn order(bus: &Connection, member: &str, unit: &str) -> zbus::Result<Result<(), String>> {
+    match in_time(bus.call_method(Some(SYSTEMD), PATH, Some(MANAGER), member, &(unit, "replace"))).await? {
         Ok(_) => Ok(Ok(())),
         Err(zbus::Error::MethodError(why, ..)) => Ok(Err(why.to_string())),
         Err(e) => Err(e),
@@ -771,7 +821,7 @@ mod tests {
     #[test]
     fn in_setup_it_runs_as_wished_and_one_from_before_is_stopped() {
         let mut switch = Switch::default();
-        switch.keeps_keys_for_nobody(Reach::Unit);
+        switch.keeps_keys_for_nobody(Reach::Setup);
         assert_eq!(switch.moves(false), Some((false, 1)), "a reader from before stays");
         switch.says(true);
         assert_eq!(switch.moves(false), Some((true, 2)));

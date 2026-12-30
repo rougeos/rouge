@@ -93,6 +93,7 @@ hooks! {
     TakenMs = "ROUGE_COMPOSITOR_TEST_TAKEN_MS",
     ToolkitMs = "ROUGE_COMPOSITOR_TEST_TOOLKIT_MS",
     TypedMs = "ROUGE_COMPOSITOR_TEST_TYPED_MS",
+    VoiceUnitDelayMs = "ROUGE_COMPOSITOR_TEST_VOICE_UNIT_DELAY_MS",
     VolumeTool = "ROUGE_COMPOSITOR_TEST_WPCTL",
     WallpaperPartMs = "ROUGE_COMPOSITOR_TEST_WALLPAPER_PART_MS",
     // How long a second of unused.rs's times is.

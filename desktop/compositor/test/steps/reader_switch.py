@@ -47,6 +47,8 @@ def bus_with(hc):
     class ManagerBus(hc.LoginBus):
         def __init__(self, path):
             self.orders, self.conns, self.pids, self.replies, self.events, self.ours = [], [], {}, {}, [], None
+            # The connection that gave each order.
+            self.froms = []
             # What a start does: "active", "fails" (it starts and ends at once) or "missing" (there is no unit).
             self.does, self.state = "active", "inactive"
             # The order, of those two, that is not answered until `release`.
@@ -57,6 +59,11 @@ def bus_with(hc):
             # first answer (None: it gets none).
             self.spares, self.delay = None, 0
             super().__init__(path)
+
+        def voices(self, since=0):
+            """Orders but the reader's own thread's: that one's connection is the one that orders the reader."""
+            theirs = {c for c, (_, unit, _) in zip(self.froms, self.orders) if unit == UNIT}
+            return [(member, unit) for c, (member, unit, _) in zip(self.froms[since:], self.orders[since:]) if c not in theirs]
 
         def of(self, since=0):
             """What was ordered of the reader's unit."""
@@ -129,10 +136,12 @@ def bus_with(hc):
                 elif member == "Get" and words[1:] == ["Job"]:
                     reply("v", pad(b"\x04(uo)\0", 8) + string(struct.pack("<I", 0), "/"))
                 elif member in STARTS + ("StopUnit",) and self.refuses == member and words[0] != self.spares:
+                    self.froms.append(conn)
                     self.orders.append((member, words[0], words[1]))
                     self.refuses = None
                     self.message(3, [*back, (4, "s", "org.freedesktop.DBus.Error.NoReply")], conn=conn)
                 elif member in STARTS + ("StopUnit",):
+                    self.froms.append(conn)
                     self.orders.append((member, words[0], words[1]))
                     def done(reply=reply, member=member, back=back):
                         if self.does == "missing" and words[0] != self.spares and (member in STARTS or words[0] == TARGET):
@@ -510,8 +519,8 @@ def nobody(hc, renderer, target, work, say):
         args = ("--no-shell-folders",) if is_setup else ("--shell-folders", shell)
         comp, ctl, cenv, log = hc.lock_start(renderer, target, rt, f"wayland-reader-{name}", None, env, args, how="open" if is_setup else "locked")
         drawer = window = None
-        # (The voice's: the reader's unit is in the setup's orders too.)
-        orders = lambda since=0: [(member, unit) for member, unit, _ in manager.orders[since:] if unit != UNIT]
+        # (The voice's thread's: the reader's has its own orders in the setup, the target's among them.)
+        orders = manager.voices
         # On the stick nothing is ordered of anybody.
         want = lambda *asked: [] if is_stick else list(asked)
         logged = lambda: open(os.path.join(rt, f"wayland-reader-{name}.log"), errors="replace").read()
@@ -724,10 +733,80 @@ def farewells(hc, say, chord, voice, manager, orders, logged):
     say(is_told, f"and the next order that fails has a line again: {now}")
 
 
+def target_first(hc, renderer, target, work, say):
+    """In the setup of a new computer the voice's target is ordered before the reader, on the reader's own
+    connection, whatever the voice's thread does: that one is held back here."""
+    rt = os.path.join(work, f"{renderer}-reader-target-first")
+    home = os.path.join(rt, "home")
+    for d in (rt, home, os.path.join(rt, "speech-dispatcher")):
+        os.mkdir(d, 0o700)
+    bus = bus_with(hc)(os.path.join(rt, "bus"))
+    voice = hc.Voice(os.path.join(rt, "speech-dispatcher", "speechd.sock"))
+    env = {"XDG_SESSION_CLASS": "greeter", "HOME": home, "ROUGE_SETUP": "computer", "DBUS_SESSION_BUS_ADDRESS": f"unix:path={rt}/bus",
+           "DBUS_SYSTEM_BUS_ADDRESS": f"unix:path={rt}/no-bus", "ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_LOG": "trace",
+           "ROUGE_COMPOSITOR_TEST_READER_LATE_MS": "600000", "ROUGE_COMPOSITOR_TEST_VOICE_UNIT_DELAY_MS": "700"}
+    comp, ctl, cenv, log = hc.lock_start(renderer, target, rt, "wayland-reader-target-first", None, env, ("--no-shell-folders",), how="open")
+    logged = lambda: open(os.path.join(rt, "wayland-reader-target-first.log"), errors="replace").read()
+    try:
+        first, then = ("StartUnit", TARGET), ("RestartUnit", UNIT)
+        # (A reader that was ours is started, and any other restarted.)
+        is_start = lambda order: order[1] == UNIT and order[0] in STARTS
+        chord = lambda: hc.press(ctl, F5, held=(META,))
+        arrived = lambda since: [(member, unit) for member, unit, _ in bus.orders[since:]]
+
+        def readers(since):
+            """The reader's thread's, in the order that they arrived."""
+            theirs = {c for c, (_, unit, _) in zip(bus.froms, bus.orders) if unit == UNIT}
+            return [(member, unit) for c, (member, unit, _) in zip(bus.froms[since:], bus.orders[since:]) if c in theirs]
+
+        def is_led(said):
+            """Every start of the reader has the target's just before it."""
+            starts = [n for n, order in enumerate(said) if is_start(order)]
+            return bool(starts) and all(n > 0 and said[n - 1] == first for n in starts)
+
+        def keys(presses):
+            since = len(bus.orders)
+            for _ in range(presses):
+                chord()
+                time.sleep(0.05)
+            time.sleep(2)
+            return since
+
+        hc.wait_for(lambda: bus.orders)
+        since = keys(1)
+        say(arrived(since)[:1] == [first] and is_start(arrived(since)[1]) and bus.froms[since] is bus.froms[since + 1],
+            f"setup: the target's start arrives first, the reader's next on the same connection: {arrived(since)}")
+        since = keys(1)
+        hc.wait_for(lambda: ("StopUnit", TARGET) in arrived(since), 12)
+        said = arrived(since)
+        say(("StopUnit", UNIT) in said and ("StopUnit", TARGET) in said and said.index(("StopUnit", UNIT)) < said.index(("StopUnit", TARGET)),
+            f"setup: off, the reader is stopped before the target: {said}")
+        keys(1)
+        since = keys(2)
+        say(is_led(readers(since)) and is_start(readers(since)[-1]), f"setup: off and on at once: {readers(since)}")
+        keys(1)
+        since = keys(3)
+        say(is_led(readers(since)) and is_start(readers(since)[-1]), f"setup: on, off and on at once: {readers(since)}")
+        keys(1)
+        time.sleep(11)
+        # The first order of the target, the reader's own, is refused.
+        bus.spares, bus.refuses = UNIT, "StartUnit"
+        since = keys(1)
+        hc.wait_for(lambda: len(readers(since)) >= 4, 6)
+        time.sleep(1)
+        said = readers(since)
+        say(len(said) == 4 and said[0] == said[2] == first and is_start(said[1]) and said[3] == then and "the voice's target is not ordered before the reader" in logged(),
+            f"setup: a target that is refused: the reader starts, and anew once the target is taken: {readers(since)}")
+    finally:
+        voice.close()
+        hc.stop(comp, log)
+
+
 def step(hc, renderer, target, work):
     if renderer == "gles":  # nothing of it is drawn
         return
     setups(hc, renderer, target, work, lambda ok, what: hc.check(bool(ok), f"{renderer}: {what} (T2710)"))
+    target_first(hc, renderer, target, work, lambda ok, what: hc.check(bool(ok), f"{renderer}: {what} (T2710)"))
     late_managers(hc, renderer, target, work, lambda ok, what: hc.check(bool(ok), f"{renderer}: {what} (T2710)"))
     nobody(hc, renderer, target, work, lambda ok, what: hc.check(bool(ok), f"{renderer}: {what} (T2603)"))
     rt = os.path.join(work, renderer + "-reader-switch")
