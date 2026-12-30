@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T10:55Z
-blocked: Waiting for the owner to compare the field and button margins with Show Sizes in iteration 15. The installed chooser and restoring the selection after Retry still need Kit T935.
+updated: 2026-12-30T11:05Z
+blocked: Waiting for the owner to review the 20-point padding in the full Save dialog in iteration 16. Installed chooser and selection recovery still need T935.
 waiting: the owner
 parent: T651
 preview: canvas kit/t659-save-layout: Save with File Type; Save with Name Above; Save in Downloads; Simple Save with File Type; Save Dialog Unavailable; File Not Delivered; Open a Mixed Selection; Open an Editable File; Simple Save; Attach a Picture; Save with Quick Look; Save in Nested Folders; Save a Long Name; Save in a Byte Folder; Save in a Literal Folder; Save in Mixed Scripts; Save a Picture
@@ -114,6 +114,14 @@ A person should be able to attach a picture in another app, try several pictures
 - 2026-12-30T10:54Z owner: Ok. I'll wait for new preview then.
 - 2026-12-30T10:55Z agent, iteration 15: Turn on Show Sizes above Simple Save or Simple Save with File Type. Gold marks the gaps in points. The top ruler measures the fields, the bottom one measures the buttons and the right one shows the rows.
   - The fields start 20 pt in. The buttons sit 16 pt from the edges and 16 pt below Where. Should I use the standard 20 pt around the buttons so both sides line up?
+- 2026-12-30T11:00Z owner: Ok. Then I think we keep 12 between the form controls, but we increase to 16 between title and form, and to 20 between form and buttons. We also increase to 20 padding for buttons.
+- 2026-12-30T11:00Z agent, state: I’ll keep 12 pt between fields, leave 16 pt below the title, and give the button row 20 pt above, below and on both sides. Show Sizes will stay available.
+- 2026-12-30T11:01Z owner: Actually let's try with 20 between title and form too.
+- 2026-12-30T11:02Z agent, state: I’ll use 20 pt below the title too, keeping 12 pt between the fields.
+- 2026-12-30T11:03Z owner: Yes ok. That's good for the simple save dialog. And for the full, let's try 20 padding as well around the form.
+- 2026-12-30T11:03Z agent, state: I’ll keep the compact version and put 20 pt around the form in the full dialog too, with 12 pt between fields.
+- 2026-12-30T11:05Z agent, iteration 16: In Save with File Type and Save with Name Above, the centered form now has 20 pt of padding. The two fields still have 12 pt between them. Does the spacing look right in both versions?
+  - Simple Save keeps the spacing you approved. Show Sizes is still available there.
 
 ## Done when
 
@@ -524,3 +532,14 @@ A person should be able to attach a picture in another app, try several pictures
   - Type checking passed. All 18 examples drew offscreen in both themes at 1× and 2×. I switched the rulers on and off in each compact sample. All control bounds stayed fixed.
   - Turning them off restored the same pictures. The other 64 pictures matched iteration 14 byte for byte. Preview only.
 - 2026-12-30T10:55Z blocked: Waiting for the owner to compare the field and button margins with Show Sizes in iteration 15. The installed chooser and restoring the selection after Retry still need Kit T935.
+- 2026-12-30T11:00Z unblocked: The owner specified the compact Save spacing after reviewing the rulers.
+- 2026-12-30T11:00Z The owner, December 30, 2026 UTC
+  - “Ok. Then I think we keep 12 between the form controls, but we increase to 16 between title and form, and to 20 between form and buttons. We also increase to 20 padding for buttons.”
+- 2026-12-30T11:02Z The owner, December 30, 2026 UTC
+  - “Actually let's try with 20 between title and form too.”
+- 2026-12-30T11:03Z The owner, December 30, 2026 UTC
+  - “Yes ok. That's good for the simple save dialog. And for the full, let's try 20 padding as well around the form.”
+- 2026-12-30T11:05Z Signed ae54dfbbc0 on kit/t659-save-layout. Compact Save measures 20 pt below the title and around the buttons. Show Sizes gives 440 × 183 pt or 440 × 223 pt with File Type.
+  - The full form has 20 pt of padding around the centered group. The cards are 68 and 108 pt tall. At both widths the fields measure 324 × 28 pt, with 12 pt between rows.
+  - Focused types passed. All 18 entries drew offscreen in both themes at 1× and 2×, including a separate 680 × 360 trial. Switching the rulers off restored identical pictures.
+- 2026-12-30T11:05Z blocked: Waiting for the owner to review the 20-point padding in the full Save dialog in iteration 16. Installed chooser and selection recovery still need T935.

@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T10:57Z
-blocked: Waiting for feedback on the empty sidebar in iteration 7 and Kit T2778 for bounce in short notes and empty lists. The installed check still needs the shared editor.
+updated: 2026-12-30T11:03Z
+blocked: Waiting for review of the warning below the editor in iteration 8 and the new Mac module for short-note bounce in T2778.
 waiting: the owner
 parent: T118
 preview: canvas kit/t2738-notes: Apps/Notes/Local library; Apps/Notes/Empty library; Apps/Notes/Empty library at minimum size; Apps/Notes/Local library at minimum size; Apps/Notes/Long note; Apps/Notes/Long note at minimum size; Apps/Notes/Unsaved changes at minimum size
@@ -59,6 +59,12 @@ Start with durable notes in one local library. Preserve library identity so a se
 - 2026-12-30T10:55Z agent, iteration 7: Reopen Open Preview and choose Empty library. The sidebar says “No notes” and the pencil at the top right starts your first note. Does the empty sidebar look right at both sizes?
   - Local library now asks the short list to bounce. Short notes and an empty list still need Kit’s update.
   - The database already keeps edits and selections separate for each library. I checked that both survive closing unexpectedly and that upgrading keeps both libraries. The interface still shows one.
+  - the canvas around it is older than main's
+- 2026-12-30T10:58Z owner: Empty state is good. Short note still doesn't bounce scroll. Unsaved changes warning... I still think we don't know that, but if you really MUST let's try under the black content with the same width.
+- 2026-12-30T10:59Z agent, state: I’ll move the warning below the editor and match its width. It only appears when a save fails or another edit conflicts with yours. Kit is working on bounce for short notes and empty lists.
+- 2026-12-30T11:03Z agent, iteration 8: In Unsaved changes at minimum size, the warning now sits below the editor and matches its width. Does that placement work for you?
+  - This example simulates a failed save. The words you just typed are still in memory, and closing Notes could lose them. Retry gives you another chance to save. You won’t see this warning during a normal save.
+  - Short-note bounce still needs Kit’s update.
   - the canvas around it is older than main's
 
 ## Done when
@@ -207,3 +213,15 @@ Start with durable notes in one local library. Preserve library identity so a se
   - I inspected the empty sidebar at both window sizes. The preview’s existing 720 × 400 canvas minimum is unchanged since iteration 6, so I kept its matching canvas and module.
 - 2026-12-30T10:55Z blocked: Waiting for feedback on the empty sidebar in iteration 7 and Kit T2778 for bounce in short notes and empty lists. The installed check still needs the shared editor.
 - 2026-12-30T10:57Z Kit is adding shouldBounce to DocumentEditor and extending the same option on List to its empty state. The shared editor change needs a new Mac module. Waiting for the checked revision in T2778.
+- 2026-12-30T10:59Z unblocked: The owner approved the empty state and asked to try the warning below the editor.
+- 2026-12-30T10:59Z The owner, December 30, 2026 UTC
+  - “Empty state is good. Short note still doesn't bounce scroll. Unsaved changes warning... I still think we don't know that, but if you really MUST let's try under the black content with the same width.”
+- 2026-12-30T11:00Z The warning currently takes space inside the note. I’ll keep the editor mounted and put the notice after its card, with the card’s own spacing at the window edges whether the list is open or hidden.
+- 2026-12-30T11:01Z The warning is now a sibling of the editor’s card. The shared check paused under memory pressure. I prepared temporary examples of conflicting saves and of both warnings with the sidebar hidden.
+- 2026-12-30T11:02Z Signed 63576a58f7 on kit/t2738-notes. The Notes and focused canvas type checks passed. The 12 views without warnings at 1× matched iteration 7 exactly.
+  - At 600 × 390 the editor viewport and warning are both 412 points wide with 8 points between them. At 860 × 550 they are 637 points wide. Retry fits on one line.
+  - Waiting for memory pressure to clear again to draw at 2× and check the temporary conflict examples.
+- 2026-12-30T11:03Z blocked: Waiting for review of the warning below the editor in iteration 8 and the new Mac module for short-note bounce in T2778.
+- 2026-12-30T11:03Z The 2× drawings passed. All 24 views without a notice matched iteration 7 byte for byte across both scales and themes.
+  - Twelve extra offscreen pictures covered a conflicting edit and both warnings with the list hidden. The 8-point gap held throughout. The narrow conflict message wraps to two lines beside Save a Copy.
+  - The save logic and actions are unchanged. I did not use live input. Short note bounce still needs T2778.

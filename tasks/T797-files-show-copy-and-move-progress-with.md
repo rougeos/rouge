@@ -5,7 +5,9 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T10:57Z
+updated: 2026-12-30T11:03Z
+blocked: Waiting for review of the animated 13-point transfer preview in iteration 14. Kit T2779 covers the installed window.
+waiting: the owner
 parent: T117
 preview: canvas kit/t797-rows: Apps/Files/Copy and move; Apps/Files/Copy and move — sidebar; Apps/Files/Copy and move — last browser closed; Apps/Files/Copy and move — folder
 priority: high
@@ -100,6 +102,10 @@ In iteration 7 the owner chose one window for all transfers (D550). Show the sam
 - 2026-12-30T10:56Z agent, state: I’ll check how Kit animates list changes and try the same motion for transfers and the window height.
 - 2026-12-30T10:56Z owner: Also, just checking: we use 13pt font size everywhere for this?
 - 2026-12-30T10:57Z agent: There are two sizes. The file or folder name in the window and sidebar, and the Stopped message, use 14 pt. The size, speed, percentage, group title and Show in Files button use 13 pt. I’ll leave them as they are for the motion example.
+- 2026-12-30T10:59Z owner: It should all be 13pt.
+- 2026-12-30T10:59Z agent, state: I’ll make all the transfer text 13 pt, including the names and status in the window and sidebar.
+- 2026-12-30T11:02Z agent, iteration 14: All transfer text is now 13 pt. Open “Copy and move — last browser closed” and watch for 16 seconds. The PDF joins after four seconds, then the window shrinks as transfers finish. Switch away and back to replay.
+  - Does the window feel in step with the rows? This is the preview. Kit is working on the same motion for desktop windows.
 
 ## Done when
 
@@ -300,3 +306,12 @@ In iteration 7 the owner chose one window for all transfers (D550). Show the sam
   - “That's great! Can we use standard list enter/exit animations for when we add/remove transfers? With the window animating it's growth/shrink too.”
 - 2026-12-30T10:57Z I checked the preview’s text sizes against Kit. The name and Stopped use the 14-point default. Transfer details, speed, the percentage and window title use 13 points.
 - 2026-12-30T10:57Z Kit T2779 tracks changes of height for an open desktop window. Checking the drawn example separately with the same resize motion on its parent.
+- 2026-12-30T10:58Z The preview uses a small stack of keyed transfer rows. Kit provides standard entrance and exit effects there, and layout changes can follow the draggable frame’s resize motion. A native Window still changes size immediately.
+- 2026-12-30T10:59Z The owner, December 30, 2026 UTC
+  - “It should all be 13pt.”
+- 2026-12-30T10:59Z The drawn transfer window resized from three rows to two over intermediate frames, from 253 to 182 points, while the row faded out. Native window sizing remains separate.
+- 2026-12-30T11:00Z The 13-point setting gives the title and details matching 16-point line heights. The initial motion sample showed an archive changing places as the speed meter advanced, so the PDF now joins last, keeping the existing rows in order.
+- 2026-12-30T11:02Z On the timed offscreen example, the window grew from 182 to 254 points at 4 seconds, then shrank to 182 at 11 seconds and to 108 at 16. The incoming PDF and outgoing rows faded on intermediate frames. All transfer text is 13 points, with the title and speed 21 points above and below the bar.
+- 2026-12-30T11:02Z Signed local preview e757f39fdd on kit/t797-rows. The Files type check and all four light and dark entries passed at 1×. Both scales passed before the timing adjustment, with a final 2× redraw waiting for memory pressure to clear.
+- 2026-12-30T11:02Z blocked: Waiting for review of the animated 13-point transfer preview in iteration 14. Kit T2779 covers the installed window.
+- 2026-12-30T11:03Z Memory pressure cleared. All four entries at e757f39fdd also drew successfully in both themes at 2×. The measured spacing and button alignment matched 1×.

@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T10:28Z
+updated: 2026-12-30T11:04Z
 blocked: Waiting for Kit T2721 to verify the preview module selection and correct the control’s input failures. Then check the two entries again and post the design round. The installed shell and 16 KiB check still need T2734.
 parent: T118
 priority: high
@@ -119,3 +119,5 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
 - 2026-12-30T10:28Z The two views in local commit 7d0cb9260d passed strict TypeScript and drew in light and dark at 1× and 2×. I saw the running Documentation session under Web, the stopped Rust environment and the shell with sample output. The first render caught two translation placeholders with the same name. I fixed the names and removed the extra dark border around the shell.
   - The real engine drew the sample. The preview runs no commands, and the module’s own keyboard checks have failures. Kit is tracing the missing events.
 - 2026-12-30T10:28Z blocked: Waiting for Kit T2721 to verify the preview module selection and correct the control’s input failures. Then check the two entries again and post the design round. The installed shell and 16 KiB check still need T2734.
+- 2026-12-30T11:01Z Ran Kit’s feature selector at b151b09d3f against the actual Terminal preview at 7d0cb9260d. Both display titles, both full canvas paths and the Running export requested terminal-engine. The Files transfer preview requested the default. I also read Kit’s checks for rejecting mismatched modules in both directions. Still waiting for the real module workflow and input checks.
+- 2026-12-30T11:04Z Kit’s next arm64 check, 52734880094 at b151b09d3f, stopped while preparing the Ghostty library. The native module did not build, so this gives no new input result. The earlier preview stays offscreen.
