@@ -3,7 +3,8 @@
 // a client for our services, whose pages are in os/docs, and never a general binding to the bus.
 //
 // The messages are Varlink's: one JSON object and a zero byte each way, one call a connection.
-// A call with `more` is answered several times, each answer but the last marked `continues`.
+// A call with `more` is answered several times, each answer but the last marked `continues`. A call
+// with `upgrade` is answered once, and the connection is then a stream of bytes (serviceStream.ts).
 //
 // What a result says first is whether the service may have acted. `notSent`: nothing happened.
 // `unknown`: the call went out and its end was not seen, so whoever asked decides what to do; it
@@ -135,8 +136,8 @@ export async function callServiceHolding<P extends object, R>(
   method: ServiceMethod<P, R>, parameters: P, options: CallOptions = {},
 ): Promise<{ readonly result: ServiceResult<R>; readonly held?: HeldCall }> {
   let held: HeldCall | undefined;
-  const result = await exchange(method, parameters, options.signal, undefined, (socket) => {
-    held = holdOn(socket, method.service.interface, options.signal);
+  const result = await exchange(method, parameters, options.signal, undefined, {
+    keep: (socket) => { held = holdOn(socket, method.service.interface, options.signal); },
   });
   return { result, held };
 }
@@ -247,24 +248,34 @@ export function isAnswer(v: unknown): v is { readonly error?: string; readonly p
 /** What a service answers to a name it does not know. Ours say `MethodNotFound` for both. */
 const NOT_KNOWN_THERE: readonly string[] = ["org.varlink.service.InterfaceNotFound", "org.varlink.service.MethodNotFound"];
 
-async function ask<P extends object, R>(
+/** What becomes of the connection of a call that is done. */
+export interface Kept {
+  /** Takes it over, at once, with the bytes that came after the answer in the same read. */
+  readonly keep: (socket: Socket, rest: Buffer) => void;
+  /** The call asks for the connection to be a stream after its answer. */
+  readonly isUpgraded?: boolean;
+}
+
+/** One call, and once more by the service's former name if it does not know the new one. */
+export async function ask<P extends object, R>(
   method: ServiceMethod<P, R>, parameters: P, signal: AbortSignal | undefined, onProgress: ((value: R) => void) | undefined,
+  kept?: Kept,
 ): Promise<ServiceResult<R>> {
-  const result = await exchange(method, parameters, signal, onProgress);
+  const result = await exchange(method, parameters, signal, onProgress, kept);
   const { formerInterface, ...service } = method.service;
   if (!formerInterface || result.kind !== "failed" || !NOT_KNOWN_THERE.includes(result.error)) return result;
-  return exchange({ ...method, service: { ...service, interface: formerInterface } }, parameters, signal, onProgress);
+  return exchange({ ...method, service: { ...service, interface: formerInterface } }, parameters, signal, onProgress, kept);
 }
 
 function exchange<P extends object, R>(
   method: ServiceMethod<P, R>, parameters: P, signal: AbortSignal | undefined, onProgress: ((value: R) => void) | undefined,
-  keep?: (socket: Socket) => void,
+  kept?: Kept,
 ): Promise<ServiceResult<R>> {
   const { service, read, passwords, maxBytes = MAX_ANSWER_BYTES } = method;
   const timeoutMs = passwords ? undefined : method.timeoutMs ?? (onProgress ? SILENCE_MS : CALL_MS);
   const path = socketPath(service.socket);
   const name = `${service.interface}.${method.method}`;
-  const call = Buffer.from(passwords ? "" : JSON.stringify({ method: name, parameters, ...(onProgress && { more: true }) }) + "\0");
+  const call = Buffer.from(passwords ? "" : JSON.stringify({ method: name, parameters, ...(onProgress && { more: true }), ...(kept?.isUpgraded && { upgrade: true }) }) + "\0");
   if (call.length - 1 > MAX_CALL_BYTES) return Promise.resolve({ kind: "notSent", reason: "tooLong" });
   if (signal?.aborted) return Promise.resolve({ kind: "notSent", reason: "stopped" });
   if (path === undefined) return Promise.resolve({ kind: "notSent", reason: "noService" });
@@ -300,8 +311,8 @@ function exchange<P extends object, R>(
       dropKey?.();
     };
     const finish = (result: ServiceResult<R>) => {
-      const isKept = !isOver && keep !== undefined && result.kind === "done" && socket !== undefined;
-      if (isKept) keep(socket!);
+      const isKept = !isOver && kept !== undefined && result.kind === "done" && socket !== undefined;
+      if (isKept) kept.keep(socket!, after);
       if (result.kind === "done" && !isOver) dropKey = undefined;
       end(() => {
         resolve(result);
@@ -343,6 +354,8 @@ function exchange<P extends object, R>(
       }
     };
 
+    // What the last read holds after the answer: a stream's first bytes.
+    let after: Buffer = Buffer.alloc(0);
     // The pieces of an answer that has not ended yet, joined once it has.
     let pieces: Buffer[] = [];
     let length = 0;
@@ -359,6 +372,7 @@ function exchange<P extends object, R>(
         pieces = [];
         length = 0;
         rest = rest.subarray(zero + 1);
+        after = rest;
         take(message);
         if (rest.length === 0) return;
       }

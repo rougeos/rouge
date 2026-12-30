@@ -81,7 +81,7 @@ which any tool can set on an element.
 
 Run from `kit/`. The workflow runs all but the last group (`kit/docs/ci.md`).
 
-- **Unit tests** (`npm test -w @rouge-kit/components`): `test/shortcut.test.mjs` (shortcut
+- **Unit tests** (`tools/yarn workspace @rouge-kit/components run test`): `test/shortcut.test.mjs` (shortcut
   notation), `test/selection.test.mjs` (the selection against sequences measured on AppKit),
   `test/spelling.test.mjs` (American spelling in every exported name), `test/style-rules.test.mjs`
   (static rules over the components' and apps' styles), `test/syntax.test.mjs` (the code view's

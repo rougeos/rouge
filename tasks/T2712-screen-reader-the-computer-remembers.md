@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-30
-updated: 2026-12-30T03:38Z
+updated: 2026-12-30T07:01Z
 parent: T2603
 ---
 
@@ -23,3 +23,10 @@ Sign-in remembers that the screen reader was on, so that it speaks by itself aft
 
 - 2026-12-30T03:37Z started
 - 2026-12-30T03:38Z Started the base half on a branch of its own.
+- 2026-12-30T04:31Z Base half built on a branch, not pushed: the three callers say it, it is kept and found again. Unit tests pass; the new image phases ran in a VM with the new programs put into an existing image, not yet in a built one.
+- 2026-12-30T04:31Z assigned: os-coordinator
+- 2026-12-30T04:31Z The base's half is built: the computer keeps one word, on or off, and the sign-in screen can read it before anyone signs in. It survived a power cut in a virtual machine. Left: the reading by the coordinator, the desktop's half (T2709), a full run.
+- 2026-12-30T04:36Z The change is read and accepted. It goes into a branch after image 31; its test on a built image runs there for the first time.
+- 2026-12-30T06:59Z A session's compositor now says it on a socket of its own. Branch pushed. Unit tests pass, and the sign-in phase passed in a VM with the new programs put into an existing image; not yet in a built one.
+- 2026-12-30T07:00Z The desktop of a signed-in person now says the word on a socket of its own, apart from the one that checks passwords. Built and tested in a virtual machine; it waits for image 33. The desktop's half is T2709.
+- 2026-12-30T07:01Z Two outside readers have the change.

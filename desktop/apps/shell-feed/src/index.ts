@@ -43,7 +43,8 @@
 //   also says `"restore":{"start":["org.example.Mail"],"offer":[],…}`: the apps to start now, in that
 //   order, and those that did not come back by themselves and are offered to the person. Each of the
 //   first stays there until the program says `{"restore":"started","id":"…"}` or `"failed"`; the offer
-//   until it says `{"restore":"open"}` or `"dismiss"`, 7 days at most.
+//   until it says `{"restore":"open"}` or `"dismiss"`, 7 days at most. It says the person's setting as
+//   `{"restore":"setting","on":true}`, and their answer for one end as `{"restore":"end","on":false}`.
 //
 // - For the piece that has the column (`area`, T1731), the state line also says
 //   `"area":{"end":392,"backs":2}`: how far the desktop's end edge is in, and how many asks are over.
@@ -462,6 +463,9 @@ const wordsListeners = new Set<(state: WordsState | undefined) => void>();
 let words: WordsState | undefined;
 const offerListeners = new Set<(offer: readonly string[]) => void>();
 let appsOffered: readonly string[] = [];
+const reopenListeners = new Set<(isOn: boolean) => void>();
+/** The setting as the compositor has it; undefined while it has said nothing of apps that come back. */
+let reopening: boolean | undefined;
 let area: DesktopArea | undefined;
 const desktopListeners = new Set<(row: DesktopRow | undefined) => void>();
 let desktops: DesktopRow | undefined;
@@ -576,6 +580,15 @@ function publishAppsToStart(start: readonly string[]): void {
   }
   appsToStart = start;
   restoreListeners.forEach((listener) => listener(start));
+}
+
+function publishReopening(value: unknown): void {
+  const on = value !== null && typeof value === "object" ? (value as Record<string, unknown>).on : undefined;
+  if (typeof on !== "boolean" || on === reopening) {
+    return;
+  }
+  reopening = on;
+  reopenListeners.forEach((listener) => listener(on));
 }
 
 function publishQuestion(next: QuestionFeed | undefined): void {
@@ -1017,6 +1030,7 @@ function openFeed(): void {
     if ("restore" in message) {
       publishAppsToStart(restoreListOf(message.restore, "start"));
       publishAppsOffered(restoreListOf(message.restore, "offer"));
+      publishReopening(message.restore);
     }
     if ("area" in message) {
       publishArea(areaOf(message.area));
@@ -1227,7 +1241,7 @@ const HEARD_MAX = 512;
 const QUIT_MOST = 64;
 
 /** What gives an order to quit: none takes back another's. */
-export type QuitSender = "disk" | "dock" | "bar";
+export type QuitSender = "disk" | "dock" | "bar" | "link";
 
 /** Has the compositor ask every window of these apps to close, at a press of the person's on this
  *  program; with none, takes back every order of `by`. It takes the place of one of `by` for the same apps, and
@@ -1412,6 +1426,38 @@ export function sayOfApp(word: "started" | "failed", id: string): void {
   } catch (e) {
     log(`[shell-feed] the compositor could not be told of an app of the last session: ${(e as Error).message}`);
   }
+}
+
+function sayOfReopening(word: "setting" | "end", isOn: boolean): void {
+  const fd = shellFeed();
+  // A compositor that has said nothing of apps that come back takes no word of them, and stops
+  // hearing a program that says one (its piece file has no `restores`).
+  if (fd === undefined || reopening === undefined) {
+    return;
+  }
+  try {
+    writeSync(fd, `${JSON.stringify({ restore: word, on: isOn })}\n`);
+  } catch (e) {
+    log(`[shell-feed] the compositor could not be told whether apps are opened again: ${(e as Error).message}`);
+  }
+}
+
+/** The person's setting as the compositor has it, at each change, and only of a compositor that
+ *  brings apps back; returns the way to stop. */
+export function watchReopening(listener: (isOn: boolean) => void): { readonly now: boolean | undefined; readonly stop: () => void } {
+  openFeed();
+  reopenListeners.add(listener);
+  return { now: reopening, stop: () => reopenListeners.delete(listener) };
+}
+
+/** Says the person's setting, whether the apps that were open are opened again (T1806). */
+export function sayReopenSetting(isOn: boolean): void {
+  sayOfReopening("setting", isOn);
+}
+
+/** Says the answer for the end that is coming, and no other: the box in the question before it. */
+export function sayReopenAfterEnd(isOn: boolean): void {
+  sayOfReopening("end", isOn);
 }
 
 /** The choice of an app now (undefined: none is made), and each change of it; returns the way to

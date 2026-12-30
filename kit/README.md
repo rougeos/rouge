@@ -66,7 +66,7 @@ Dependencies point down. A part may depend only on parts below it.
 | `packages/inspect` | `@rouge-kit/inspect`: for tools and checks, the client of an app's inspect socket ([docs/backend.md](docs/backend.md)) and PNG pictures read, written and compared (`/png`, `/image`). The canvas's control API is built on it. | internal (tools and checks) |
 | `packages/canvas` | `@rouge-kit/canvas`: what entry files import (`entry`, `Variants`, fake data, knobs) and the `kit-canvas` command (the canvas with hot reload, snapshots, and the agents' control interface, [docs/canvas-control.md](docs/canvas-control.md)). | developers (entries) |
 | `apps/canvas` | The canvas app (spec 13, section 8.1), its own entries, its checks, and `dev/`: opening it in the Linux VM (`dev/open`) or natively on the Mac (`dev/open-mac`). | |
-| `apps/prototypes` | Prototypes of whole screens on fake data, reviewed in the canvas: Files, Messages, the desktop, materials. Files and Messages also start as windows of their own, for an image without the canvas: each folder has a `package.json` with its declaration and a `main.tsx` (`npm run build`, then `kit-react start --app apps/prototypes/files` with the `start` script's options; T304). | |
+| `apps/prototypes` | Prototypes of whole screens on fake data, reviewed in the canvas: Files, Messages, the desktop, materials. Files and Messages also start as windows of their own, for an image without the canvas: each folder has a `package.json` with its declaration and a `main.tsx` (in the folder, what its `build` script says, `../../../../node_modules/.bin/kit-react build …` since the folder is no workspace of its own, then `kit-react start --app apps/prototypes/files` with the `start` script's options; T304). | |
 | `apps/template` | The template app that `kit-react create` copies: one window, one controller, canvas entries over a fixture and over fakes, a behaviour check ([docs/making-an-app.md](docs/making-an-app.md), T244). | |
 | `desktop/apps/shell` | The desktop's one program (T809, D236): its parts side by side, started by the compositor. `desktop/apps/shell-menubar` is its first part, the menu bar. | |
 | `desktop/apps/shell-painter` | A process with nothing on screen that paints the pieces of every window's frame for the compositor ([docs/painter.md](docs/painter.md)). | |
@@ -83,7 +83,7 @@ Dependencies point down. A part may depend only on parts below it.
 | `fonts` | Inter and Fira Code, committed in `fonts/files/` with their licences ([fonts/README.md](fonts/README.md)); the launcher uses them. | |
 
 The Cargo workspace (`Cargo.toml`) holds the crates above plus `tests/tools/vinput` and
-`tests/tools/web-probe`; the npm workspace (`package.json`) holds the packages and the apps but
+`tests/tools/web-probe`; the Yarn workspace (`package.json`) holds the packages and the apps but
 `apps/template`, which is copied and not run in place. `system` is a Cargo workspace of its own.
 
 ## Process model
@@ -107,8 +107,7 @@ for comparison.
   sessions and vinput are Linux only; the checks that also run on macOS, in the workflow's macOS
   job, talk to the app through the inspect interface and post their input through the system. When a window is fully covered, macOS stops its display link and nothing
   is drawn: an automated check there keeps the window visible, or asks for a `snapshot`, which
-  forces a frame. The Mac scripts keep npm's native-module headers inside the project
-  (`npm_config_devdir`, `apps/canvas/dev/mac-env.sh`).
+  forces a frame.
 
 ## Set-up
 
@@ -130,12 +129,40 @@ When the checkout lives on another machine and the build machine sees it as a sh
 `apps/`) into the machine's own folder, where build output, `node_modules` and hot-reload edits
 stay.
 
+## Yarn
+
+The JavaScript workspace is installed with Yarn 4 (D567), which the repository carries in
+`.yarn/releases/`: nothing is installed on the machine, and corepack is not used. `tools/yarn` at
+the root runs it, from any folder; `yarn` on this page stands for that (a Yarn already on `PATH`
+hands over to the vendored one too). Its cache is the checkout's `build/yarn/`.
+
+- `tools/yarn install` after a pull; `tools/yarn add <name>` in a package's folder writes the exact
+  version. No `package.json` holds a range (`tests/tools/lock-check.mjs`, in `yarn test`).
+- A script sees the commands of its own package's dependencies only: a package whose script runs
+  `tsc` or `kit-react` names `typescript` or `@rouge-kit/cli` itself.
+- The checks install with `tests/ci/yarn-install.sh`, which fails on any warning. A missing or
+  unmet peer dependency is added where it is asked for, or given in `.yarnrc.yml`'s
+  `packageExtensions`; never hidden with `logFilters`.
+- No package's install script runs (`.yarnrc.yml` says which would, and why none needs to).
+- Yarn takes no release younger than a day (`npmMinimalAgeGate`, left at its default), so that a
+  poisoned release is found out before it reaches us. An error saying so is not turned off and no
+  package is exempted: wait a day, or take the version before.
+- **A new worktree** may take another's packages: `cp -cR` both `node_modules` and `build/yarn`,
+  then `tools/yarn install --immutable`, which checks them against the lock and downloads nothing.
+
+**Vite+** (`vp`, D567) is a dependency of the root, and `.node-version` there names the Node of a
+dev machine, as in `web/`. Where Vite+ manages the machine's Node, `node` in the checkout is that
+version (it downloads it once). Elsewhere nothing here needs Vite+ on the machine: `tools/yarn`
+uses whatever `node` is on `PATH`. Scripts and checks are run as before; `vp check` and `vp test`
+are not set up yet (T2702, T2703). The suites in CI and the image use the Node we ship
+(`tests/ci/setup-fedora.sh`), which may be a patch release behind `.node-version`.
+
 ## Build
 
 ```sh
 crates/node-host/build-addon.sh        # the native module: target/addon/kit_node_host.node
 cargo build --release -p vinput        # the virtual pointer, for the checks
-npm ci                                 # the JavaScript workspace, at the repository's root
+../tools/yarn install                  # the JavaScript workspace, at the repository's root
 ```
 
 The renderer comes from our fork with the patches we carry (`patches/rune/README.md`).
@@ -146,9 +173,9 @@ Inside a Wayland session (a headless one: `eval "$(tests/lib/session.sh start 1)
 
 ```sh
 cd apps/demo
-npm run build && npm start             # the production bundle, dist/app.mjs
-npm run dev                            # dev mode: Vite and React Fast Refresh
-npx kit-canvas                         # the canvas over kit/ (from kit/)
+yarn build && yarn start               # the production bundle, dist/app.mjs
+yarn dev                               # dev mode: Vite and React Fast Refresh
+yarn kit-canvas                        # the canvas over kit/ (from kit/)
 ```
 
 `DEMO_TAB` opens a tab of the demo (`basics`, `tasks`, `big`, `template`, `text`, `motion`,
@@ -164,9 +191,9 @@ anywhere the set-up above is in place, from `kit/`:
 
 | What | Command | In the workflow |
 | --- | --- | --- |
-| Type check | `npm run typecheck` | unit |
+| Type check | `yarn run typecheck` | unit |
 | Unit tests of the crates (no window) | `cargo test -p kit-core -p kit-style-resolve -p kit-macros -p kit-autocorrect -p kit-intl` | unit |
-| Unit tests of every package and app, and the lock file's check | `npm test` | unit |
+| Unit tests of every package and app, and the lock file's check | `yarn test` | unit |
 | The two style resolvers agree (a class list, the design tokens, components); `wide`: every class Tailwind lists, as a report | `tests/style-conformance/run.sh` | unit |
 | Behaviour on drawn frames, with real input: the components, the prototypes, the lists, the caret, blur | `packages/components/test/behaviour.sh` (`--list`, `--only PART,...`) | behaviour-1 to -4 (each part's shard in its file, `packages/components/test/parts/`) |
 | The Tasks app; the app's thread behind a live window | `tools/tasks/test/behaviour.sh`; `apps/canvas/test/worker.sh` | behaviour shards |
@@ -198,7 +225,7 @@ So that the layout does not drift, a new piece goes here:
   entries in `<Name>.canvas.tsx` beside it. Code that only an entry or a check uses does not go in
   `src/`.
 - **An app** in `apps/<name>`; scripts that only it uses in `apps/<name>/dev`.
-- **A unit test** in the package's or app's `test/*.test.mjs`, or the crate's `tests/`; `npm test`
+- **A unit test** in the package's or app's `test/*.test.mjs`, or the crate's `tests/`; `yarn test`
   and `cargo test` find them.
 - **A behaviour or picture check** of one package or app in its `test/`, as a named part of that
   folder's runner, placed in a shard; its printed names start with the part's name. A part of
@@ -234,7 +261,7 @@ kit's prose from now on.
 - Crate names `kit-core`, `kit-backend-rune`, `kit-node-host`, `kit-macros`,
   `kit-style-resolve`, `kit-web`, `kit-web-cef` (and their `kit_*` paths in Rust code); the native
   module's file name `kit_node_host.node`.
-- The npm scope `@rouge-kit/` in the package names, the imports, `tsconfig.json`
+- The package scope `@rouge-kit/` in the package names, the imports, `tsconfig.json`
   (`jsxImportSource`) and the bundlers' JSX source; the commands `kit-react`, `kit-canvas`,
   `kit-style-lsp`.
 - Every `KIT_*` environment variable ([docs/environment.md](docs/environment.md)); the default

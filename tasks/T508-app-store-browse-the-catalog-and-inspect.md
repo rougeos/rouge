@@ -5,10 +5,11 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T04:29Z
-blocked: Needs OS to package Software from apps/app-store in the image (T2397, T515). Check the installed catalog on arm64 and x86_64 with T2069. Installation and removal need T516 in T851.
+updated: 2026-12-30T10:08Z
+blocked: Waiting for feedback on the five sample screens in iteration 8. Software remains in browse mode until OS verifies the launcher in T2397 and the management grant in T516.
+waiting: the owner
 parent: T118
-preview: canvas kit/t508-software-design: Apps/Software/App catalog; Apps/Software/Education; Apps/Software/Narrow app catalog; Apps/Software/Large app catalog; Apps/Software/Featured app; Apps/Software/Library; Apps/Software/Updates; Apps/Software/Automatic update
+preview: canvas kit/t508-catalog-states: Apps/Software/Metered connection; Apps/Software/Saved catalog offline; Apps/Software/Source unavailable; Apps/Software/Default access; Apps/Software/Disk full; Apps/Software/App catalog; Apps/Software/Education; Apps/Software/Narrow app catalog; Apps/Software/Large app catalog; Apps/Software/Featured app; Apps/Software/Library; Apps/Software/Updates; Apps/Software/Automatic update
 ---
 
 ## Goal
@@ -78,6 +79,9 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
   - How do the card edges and icon corners look now?
 - 2026-12-28T10:17Z owner: This is looking good for a v1. Time to start implementation.
 - 2026-12-28T12:07Z agent, state: I’ll use iteration 7 for v1 and start connecting it to the real catalog, permissions and update state. I’ll keep the approved preview available.
+- 2026-12-30T08:08Z agent, iteration 8: Should Software offer a separate Load Anyway button for each catalog on a connection that may cost money?
+  - In Metered connection, try loading just Flatport. Flathub stays paused. Saved catalog offline and Source unavailable show what you can still browse.
+  - Default access shows what the app gets before you answer any questions. Disk full shows a failed update. These five examples use sample data and make no network requests. The earlier catalog previews follow them.
 
 ## Done when
 
@@ -476,3 +480,39 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
 - 2026-12-29T20:47Z Checked the T1331 change to running status. Software uses matching, current marks from List and Watch before giving restart advice. No production Apps caller treats an unknown running status as false. The package continues to use its four permitted calls.
 - 2026-12-30T04:29Z T515 waits for a first app and T2397 waits for T515. Sent OS the existing Software source, package declaration and helper reference to break that wait. The read grant is on main at c679471ad. OS has resumed the separate write grant in T516 for image 32.
 - 2026-12-30T04:29Z blocked: Needs OS to package Software from apps/app-store in the image (T2397, T515). Check the installed catalog on arm64 and x86_64 with T2069. Installation and removal need T516 in T851.
+- 2026-12-30T04:32Z OS confirmed that Software is now the first real app for T515. T2397 is packaging it for image 32 and checking launch in G7. OS needs no further Apps input at present. The separate installation grant is still in T516.
+- 2026-12-30T04:46Z OS packaged Software at 2dd7487d81 on base/software-app. Its first arm64 image run 52681183929 is in progress. The package uses desktop 77. Its app source matches the one on main.
+  - G7 fetches a test catalog before opening Software. It checks the mapped app ID, the Aardvark Reader icon, sandbox access and cleanup. This cannot establish that a new account receives a catalog on its own. Update the installed check in the app README after the run.
+  - The packaged app only reads. It already rereads List when Watch reports a different sources mark. OS plans to fetch missing or day-old catalogs in T516. Check first use without the test source and distinguish loading, offline and failed reads when the service reports them.
+- 2026-12-30T04:46Z blocked: Waiting for OS to report the G7 launcher result from T2397 and provide the catalog fetch states in T516. The first signed catalog import still needs both architectures.
+- 2026-12-30T05:39Z OS supplied the image 32 catalog states at 302b262c42. Kit T2729 will expose fetching, offline, failed and metered. The system fetches on List and tells Watch when to read again.
+  - Keep an older catalog visible when offline or after failure. First use on a metered connection needs an explicit choice before fetching. Access can withhold a person’s answers.
+- 2026-12-30T05:39Z blocked: Waiting for the G7 Software launcher result from T2397 and the four catalog states in Kit T2729. The first installed import needs both architectures.
+- 2026-12-30T06:04Z Reviewing the image 32 handoff against Kit b7c3830df, I found that useStoreRefresh starts Refresh when the catalog is missing in management mode. Refresh can authorize a metered download. The current packaged app uses browse mode, which still makes no such call.
+  - Before enabling management, let List start the fetch. When catalogueFetch is metered, wait for Load Anyway. Check that rereading List, Watch updates and a second window cannot authorize a download. An older catalog should stay visible during an outage.
+- 2026-12-30T06:04Z blocked: Kit’s catalog types are available at b7c3830df. The installed check still needs OS T2397’s G7 launcher result and signed catalog imports on both architectures. The management path needs an explicit choice before a metered download.
+- 2026-12-30T06:38Z OS moved the installed Software check in T2397 into the same two-processor image run as Cosmos, 52695461055. Check the launcher result there. A launch alone leaves the signed catalog and management checks open.
+- 2026-12-30T07:09Z unblocked: The image 32 catalog states are on main at 801ca31cba. Prevent automatic Refresh from authorizing metered downloads before enabling management. The installed check still needs T2397.
+- 2026-12-30T07:13Z I checked Kit’s catalog states at 801ca31cba. On main both new tests observed an unexpected Refresh. On kit/t508-metered at 8e1540552f Software leaves a source with a fetch state to the service. Opening a second window, a late List or a Watch notice no longer authorizes a metered download. Both windows can still share one explicit request.
+  - The Software type check and 271 tests passed locally. Only the controller and two tests changed. The package stays in browse mode. The management UI still needs the per-source Load Anyway choice, and first installation needs T516.
+- 2026-12-30T07:14Z blocked: Waiting for branch run 52701094620 on the catalog refresh guard. The installed launcher check is in 52695461055. Keep browse mode until OS T516 and T2397 are verified. Load Anyway still needs a per-source design.
+- 2026-12-30T07:23Z I read run 52701094620 at 8e1540552f. Apps screens and unit jobs passed on both processors. Kit has the change to group with Cosmos for desktop 80.
+  - OS confirmed that the 2 GiB reserve applies throughout a download. A job another program joins can stop accepting Cancel. Retrying an offline fetch within five minutes can give the same error even after reconnecting.
+- 2026-12-30T07:23Z blocked: Waiting for Kit’s desktop 80 group and the G7 launch in T2397. Keep browse mode until OS T516 and T2397 are verified. Load Anyway still needs a per-source design.
+- 2026-12-30T07:29Z The two files in the guard change match the desktop 80 candidate aa5fcae6d4. Kit reports 271 Software tests passed on that branch. Runs 52702763563 and 52702768170 cover the group.
+- 2026-12-30T08:00Z unblocked: Kit T2729 has landed. Prepare a design preview of metered, offline and failed catalog downloads and default permissions. T516 and T2397 remain prerequisites for enabling management.
+- 2026-12-30T08:00Z In the disabled management view, ProductAccess labels a report Current Access and a missing grant Request Refused. Software receives the defaults before a person answers. Preview the corrected text and the explicit per-source Load Anyway action together on kit/t508-catalog-states. Keep the package in browse mode.
+- 2026-12-30T08:03Z The focused type check passed for the four sample screens. The Mac reported memory pressure level 2 before the first off-screen draw. Waiting for normal pressure to inspect both themes. The signed package is unchanged.
+- 2026-12-30T08:08Z preview: canvas kit/t508-catalog-states: Apps/Software/Metered connection; Apps/Software/Saved catalog offline; Apps/Software/Source unavailable; Apps/Software/Default access; Apps/Software/Disk full; Apps/Software/App catalog; Apps/Software/Education; Apps/Software/Narrow app catalog; Apps/Software/Large app catalog; Apps/Software/Featured app; Apps/Software/Library; Apps/Software/Updates; Apps/Software/Automatic update
+- 2026-12-30T08:08Z Iteration 8 is local on kit/t508-catalog-states at 4ee237f74b. The first off-screen draw used 183 MiB with a bounded JavaScript heap. The focused type check passed, all 20 entries drew in light and dark, and the five new entries also drew at 2×. No package or grant changed.
+  - A second reader reviewed the five screens in both themes. I removed the contradictory Installed message after an update failure and emphasized the permissions excluded by default. The two Load Anyway buttons name their own source to a screen reader.
+  - The preview uses sample data. After approval check the changed permission labels, a late List, a Watch change, two windows and the actual service. The package still waits for T516 and T2397.
+- 2026-12-30T08:08Z blocked: Waiting for feedback on the five sample screens in iteration 8. Software remains in browse mode until OS verifies the launcher in T2397 and the management grant in T516.
+- 2026-12-30T08:10Z The arm64 image build for the joint Software and Cosmos trial passed at 08:00 UTC. The launcher check in T2397 is still pending. The desktop 80 Kit run stopped in a web test before it ran the Apps jobs. T503 records the test correction sent to Kit.
+- 2026-12-30T08:40Z The arm64 test image of run 52695461055 booted with 4 KiB pages. I started its G7 launcher and catalog check from 2017876251 as part of the joint trial with T503. No management actions are enabled.
+- 2026-12-30T08:54Z I read G7-software.png and the guest console. Software opened but showed Catalog Unavailable. The setup in software-guest.py failed at flatpak build-export, then Refresh returned UnknownSource. Unlike apps-software-guest.py, the sample tree lacks its export directory. Checking the same helper with and without that directory in the disposable VM.
+- 2026-12-30T09:03Z The repeat reported that the original directory was not finalized. Creating the export directory fixed the sample. Refresh returned done and changed. I read Discover on the running arm64 image. It showed Aardvark Reader, A test source, the magenta icon and a notice about the remaining unavailable sources. Management and the metered preview are separate.
+- 2026-12-30T09:13Z The focused arm64 repeat passed the launcher, catalog, sandbox and cleanup checks. The test icon contributed 1,664 magenta pixels. I checked the window again. The only shared file entry was the read-only apps service socket. Sent OS the setup repair for T2397. No install or update was attempted.
+- 2026-12-30T09:31Z OS took the catalog export fix into 3661e3d20b for T2397. The second image trial is 52719733925. This is a browse and launch check. Installation and removal depend on T516.
+- 2026-12-30T10:08Z On main with the 80th build of the desktop (2ccd649152). The full runs were green on both processors.
+- 2026-12-30T10:08Z Software’s catalog downloads landed in desktop 80 at fdc45653d7. I confirmed the Apps, Kit and desktop trees and Yarn files on main at 2ccd649152 match c1ffffbc48. The launcher check in the arm64 trial uses a test source. The real catalog still needs T516.

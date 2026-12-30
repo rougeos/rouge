@@ -5,7 +5,7 @@ status: in-progress
 owner: t622-window-edge
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T10:21Z
+updated: 2026-12-30T09:54Z
 waiting: the owner
 parent: T780
 preview: canvas kit/t1941-minimize: Dock: minimizing (try)
@@ -98,3 +98,10 @@ It has to hold 120 pictures a second on the desktop, so each idea says what it c
   - Filmed slowed down and looked at: left, middle and right window, light, full size, called back on its way, all three at once. Found and fixed that way: the film in a window started its way at the wrong size.
   - Not seen: the page in a window at normal speed. Not measured: anything on the desktop.
   - Open: the check of one-off motions names two files of this round (the moving window's springs, the dock picture's delay). It did so in round 1 too. They go on its list with the numbers in kit/docs/motion.md once the design is settled.
+- 2026-12-30T07:12Z The owner, 2026-12-29, using the M1 laptop (image 28): "The minimize animation should make the icon fade in only at the end, when the window is already pretty small."
+- 2026-12-30T07:16Z Begun on kit/t1941-icon: the icon on a minimized window's small picture is to fade in only at the end. First step: frame strips of the real compositor and dock as they are now.
+- 2026-12-30T07:21Z The owner, 2026-12-29, of the M1 laptop: "Volume up/down/mute + Brightness up/down all work well. Animation is good."
+- 2026-12-30T07:21Z The line on volume and brightness above stands here by mistake; it is about those keys and not about minimizing.
+- 2026-12-30T09:10Z Takes over (the earlier agent was cut off). Found: the change is committed on kit/t1941-icon, but the hosted runs ran the branch before it: the head was never checked. The strips so far show the old behaviour one way only; the way back was not caught. Adding a check in the real dock, then checking the head.
+- 2026-12-30T09:11Z Head f84bd5c6b8 (the check in the real dock added). Checking it with and without the change on a hosted job, with frame strips both ways.
+- 2026-12-30T09:54Z Head checked: the compositor's way step passes in both renderers (93 checks) and fails 10 with the change taken out; the real dock check passes and fails without it. Frame strips before and after, both ways, light and dark, are in build/t1941/. Running the rest of the dock's check now.

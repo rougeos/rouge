@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-28
-updated: 2026-12-30T04:21Z
+updated: 2026-12-30T09:59Z
 blocked: Requires the Terminal shell and text selection in T507. Check both shortcut configurations with a running foreground program. The behavior after copying a selection and forwarding a literal Control-V remain open.
 priority: high
 ---
@@ -32,3 +32,8 @@ Worth settling on the way: whether a copy takes the selection away, so that the 
 - 2026-12-28T10:13Z blocked: Requires the Terminal shell and text selection in T507. Check both shortcut configurations with a running foreground program. The behavior after copying a selection and forwarding a literal Control-V remain open.
 - 2026-12-30T04:21Z priority: high
 - 2026-12-30T04:21Z Kit owns selection and keyboard handling in T2721. Check both shortcut settings with the first installed shell in T507. This is part of the M1 Air trial requested by the lead coordinator.
+- 2026-12-30T05:39Z T507 now marks replay and suppresses input until live output. Asked Kit for the T2721 control interface, including selection and keyboard handling. The service trial has no window, so it cannot prove either shortcut setting.
+- 2026-12-30T05:44Z Reviewed the T2721 proposal at 2549886bed. The selection and paste rules in T1796 apply in both settings. Four choices remain open in Kit, including what happens after a copy, alternate Command shortcuts, Control-W and Control-Q and a literal Control-V. No keys were tested in a window.
+- 2026-12-30T07:00Z Kit c9d95738a7 supplies output and replay. Typed text, selection and the shortcut table are still pending in T2721. The T507 check for stale clipboard events across a reset does not exercise a keyboard.
+- 2026-12-30T08:11Z T2721’s reset and named dimensions passed on both architectures at 935ad07676. I checked the run against T507. The installed keyboard and selection cases remain open in both shortcut settings.
+- 2026-12-30T09:59Z Read the shortcut table and key tests in Kit’s 51b9cae9b8. Both settings send Control-C without a selection to the program, copy if selected and paste on Control-V. The proposal clears the selection after a copy and reserves Control-V for paste. These last two choices are still open. The real keyboard check needs the packaged control.

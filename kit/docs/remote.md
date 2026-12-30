@@ -28,7 +28,7 @@ Push the branch first (`[skip ci]`); it must hold `.github/workflows/kit-job.yml
 once if it does not.
 
 ```sh
-id=$(kit/tests/tools/remote start --hosted kit/t061-menu-keys -- 'npm ci && npm test')
+id=$(kit/tests/tools/remote start --hosted kit/t061-menu-keys -- 'cd .. && tools/yarn install --immutable && tools/yarn test')
 kit/tests/tools/remote wait "$id"      # the output once it has ended; exits with the command's status
 kit/tests/tools/remote status "$id"    # queued, running, passed, failed, stopped, unknown
 kit/tests/tools/remote log "$id"       # the output again, from the copy in build/hosted-jobs/
@@ -122,7 +122,7 @@ kit/tests/tools/remote run kit/t061-menu-keys -- crates/node-host/build-addon.sh
 kit/tests/tools/remote run kit/t061-menu-keys -- 'eval "$(tests/lib/session.sh start 2)"; bash packages/components/test/behaviour.sh --only menus24'
 kit/tests/tools/remote suite kit/t061-menu-keys behaviour   # the workflow's job, after its build job
 
-id=$(kit/tests/tools/remote start kit/t061-menu-keys -- 'npm ci && npm test')
+id=$(kit/tests/tools/remote start kit/t061-menu-keys -- 'cd .. && tools/yarn install --immutable && tools/yarn test')
 kit/tests/tools/remote status "$id"    # queued, running, passed, failed, lost, unknown
 kit/tests/tools/remote wait "$id"      # prints the output as it comes, exits with the run's status
 kit/tests/tools/remote log "$id"       # the whole output so far
@@ -238,7 +238,7 @@ again in under a minute. The compositor's own `target` there is bounded the same
 
 On the machine, under the checkout's gitignored `build/` and nowhere else:
 
-- `build/kit-remote/`: cargo's home (the downloaded crates and the renderer's git checkout), npm's
+- `build/kit-remote/`: cargo's home (the downloaded crates and the renderer's git checkout), Yarn's
   cache, the locks, the runs (`runs/<id>/`: log, exit status, times) and the scripts the command
   sends with every call (it installs nothing on the machine).
 - `build/worktrees/kit-remote-<n>`: one worktree per slot, each with its own `kit/target`.
@@ -310,7 +310,7 @@ On the machine, under the checkout's gitignored `build/` and nowhere else:
     refused as before, and the next one with nobody up cleans.
   - Starts come one at a time, so that no run begins under a cleaning. One that has waited 5 minutes
     for the others is refused.
-  - A target folder within its bound, npm's cache and the image are never removed for room. When that is
+  - A target folder within its bound, Yarn's cache and the image are never removed for room. When that is
     all there is, the start is refused and says what each slot's target and cargo's home hold.
   - The check of it, `tests/ci/remote_disk_test.py`, runs the script on a copy of the folders, with
     stand-ins for docker and the free disk.
@@ -328,9 +328,9 @@ On the machine, under the checkout's gitignored `build/` and nowhere else:
   slots are locked since, which a prune respects, and a slot that has lost its record is given it
   back over its files by the next run. To build another branch's code in a job, merge it into
   your branch first.
-- A slot is a worktree that keeps its ignored files between runs. A run of a commit with the npm
+- A slot is a worktree that keeps its ignored files between runs. A run of a commit with the Yarn
   workspace at the repository's root (T244) first removes a `kit/node_modules` left by a run of an
-  older commit, which npm would take for the workspace; `npm ci` (from `kit/` or the root) then
+  older commit, which would be found before the root's packages; `tools/yarn install` (from `kit/` or the root) then
   installs at the root.
 - arm64 only: x86_64 is checked by the workflow.
 - The command reads output through the remote tool's terminal: a run's output is plain text,

@@ -102,7 +102,7 @@ if (read.kind === "pixels" && !signal.aborted) {
 
 ## Tests
 
-`npm test` starts a program of the tests' own in the helper's place (`test/standIn.mjs`), on Linux
+`yarn test` starts a program of the tests' own in the helper's place (`test/standIn.mjs`), on Linux
 and macOS.
 
 The real helper is only on the base's image, so it is checked there, by a script the image's tests

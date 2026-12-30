@@ -5,7 +5,7 @@ status: in-progress
 owner: t1806-apps-again
 area: kit
 created: 2026-12-26
-updated: 2026-12-30T04:16Z
+updated: 2026-12-30T06:52Z
 parent: T426
 preview: canvas kit/t1806-offer: Desktop: the apps you had open
 ---
@@ -110,3 +110,6 @@ Lean: 1
 - 2026-12-30T04:04Z Box and setting, hosted checks on kit/t1806-setting: apps-again all pass (gh-52674116966); each new step seen red with its fault (answer unsaid, inverted, setting ignored, setting never told). Found and fixed on the way: a word of the setting said to a compositor that asked for nothing of it stopped it hearing the desktop (typing-item red); now gated, typing-item 8 of 8 clean (gh-52674097447). Full run 52674088673 running.
 - 2026-12-30T04:16Z checked: The setting that turns it off, and the box Open These Apps Again in the question before a restart or a sign-out, both reach the compositor
 - 2026-12-30T04:16Z Result for kit-coordinator: the box and the setting are on kit/t1806-setting at 65c09abcf3, run 52674088673 passed (arm64; x86_64 not run). Not merged. Done-when 4 on an image is still to do, and whether the box and the setting are good as drawn was never answered.
+- 2026-12-30T04:54Z Joined the 79th build at 65c09abcf3.
+- 2026-12-30T06:34Z Nobody is at work on it: the box and the setting are in the 79th build, which is in its last checks. After it lands, what is left is the trial on an image, and the owner's look at the box and the setting.
+- 2026-12-30T06:52Z On main with the 79th build (1aee2b5fa9). Left: the trial on an image, and the owner's look at the box, the switch and the offer after a fault.

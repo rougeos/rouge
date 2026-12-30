@@ -1,11 +1,11 @@
 ---
 id: T2689
 title: Kit's checks: the web engine's own program is compiled
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T02:47Z
+updated: 2026-12-30T06:52Z
 ---
 
 ## Goal
@@ -39,3 +39,5 @@ A run that touches what the program is made of should say so before it lands, wi
 - 2026-12-30T02:47Z Read by the coordinator at 5efde79d04: accepted, it goes into the 79th build.
   - It costs 50 to 60 s beside the other jobs, with no download of the engine and no cache.
   - The built program as an artifact stays a later step, once T2691's script for its key is on main.
+- 2026-12-30T06:52Z On main with the 79th build (1aee2b5fa9).
+- 2026-12-30T06:52Z done

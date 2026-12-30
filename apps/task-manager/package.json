@@ -12,9 +12,15 @@
     "description": "Find your running apps, sort them by CPU or memory use and expand an app to see its individual launches.",
     "icon": "icon.svg",
     "hasWindow": true,
-    "size": [640, 460],
+    "size": [
+      640,
+      460
+    ],
     "titleBar": "hidden",
-    "minSize": [480, 280]
+    "minSize": [
+      480,
+      280
+    ]
   },
   "scripts": {
     "dev": "kit-react dev",
@@ -23,18 +29,19 @@
     "start": "kit-react start --bundle dist/app.mjs"
   },
   "dependencies": {
-    "@rouge-kit/canvas": "*",
-    "@rouge-kit/commands": "*",
-    "@rouge-kit/components": "*",
-    "@rouge-kit/icons": "*",
-    "@rouge-kit/intl": "*",
-    "@rouge-kit/live-query": "*",
-    "@rouge-kit/react": "*",
-    "@rouge-kit/style": "*",
-    "@rouge-kit/system": "*"
+    "@rouge-kit/canvas": "workspace:*",
+    "@rouge-kit/commands": "workspace:*",
+    "@rouge-kit/components": "workspace:*",
+    "@rouge-kit/icons": "workspace:*",
+    "@rouge-kit/intl": "workspace:*",
+    "@rouge-kit/live-query": "workspace:*",
+    "@rouge-kit/react": "workspace:*",
+    "@rouge-kit/style": "workspace:*",
+    "@rouge-kit/system": "workspace:*"
   },
   "devDependencies": {
-    "@rouge-kit/cli": "*",
+    "@rouge-kit/cli": "workspace:*",
+    "react": "19.3.1",
     "react-test-renderer": "19.3.1"
   }
 }

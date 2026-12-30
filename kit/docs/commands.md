@@ -272,6 +272,8 @@ are the field's, from a menu as from their keys (T1094). An app registers nothin
   Copy with something selected, Select All with some text, Paste always, whatever the clipboard holds.
   A secure field gives no Copy and no Cut, and keeps no step to undo. When the field cannot, the item
   is disabled: the app's own handler does not run in its place.
+- **A web page** with the focus is such a field too (docs/web-view.md, "Copy, cut and paste"): all six
+  are enabled, as what it has selected is not known to the app.
 - **The focus.** A menu has it while it is open, and the field the menu opened over keeps its edits.
   The field has the focus again when the menu closes, with its caret and its selection, unless the
   command moved the focus. A press on what opens a menu, or in a submenu, does not take the focus.
