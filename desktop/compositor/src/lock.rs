@@ -1037,12 +1037,12 @@ impl Comp {
             self.reader_switch_settle();
         }
         // What the locked screen says stops as it opens, at a sleep and behind another session (voice.rs).
-        if was_shut != self.lock.is_shut() || matches!(event, Event::Sleep | Event::Away) {
+        if was_shut != self.lock.is_shut() || is_taken_back || matches!(event, Event::Sleep | Event::Away) {
             self.spoken_hushes();
         }
         if was_shut && !self.lock.is_shut() {
             self.voice_close();
-        } else if matches!(event, Event::Sleep | Event::Away) {
+        } else if is_taken_back || matches!(event, Event::Sleep | Event::Away) {
             self.voice_cancel();
         }
         if was_shut != self.lock.is_shut() || event == Event::Away {

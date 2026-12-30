@@ -6,49 +6,54 @@
 //!   for it.
 //! - **Told** at each press of the two keys, at that moment: the last press counts. Nothing else tells it, so
 //!   that no app can: not a session that starts, not the person's kept choice, not the switch of our own
-//!   shell. It is one line, `{"op":"reader","on":true}`, answered by one line, and never said again.
-//!   - **Where nobody is signed in** (sign-in, first setup) on a connection of its own, on a thread of its
-//!     own.
-//!   - **In a person's session** on the lock's connection, and only where nothing else is asked there: the
-//!     service answers in the order that it was asked, and its "no" reads as one to a password would.
-//! - Nothing waits for an answer; a failure is one line in the log.
+//!   shell. A press is never said again. It goes **on a connection to a socket of its own purpose or the
+//!   sign-in's, never on the one that checks passwords**, from a thread of its own, so that a press is said
+//!   wherever the screen has gone since. Of presses that wait for one before them the last alone is said.
+//!   - **One way to say it**: `{"op":"reader","on":true,"number":3}` after the service's `ready`, the numbers
+//!     rising, so that it can leave out one that is not above the last it took. A connection is kept where
+//!     the answer has the word's number; a service that answers without one takes one word a connection
+//!     (sign-in, first setup). Before a new connection the old one is closed. In a person's session the
+//!     socket is `SESSION`.
+//! - One press has `LIMIT` in all, from the connecting to the answer. Nothing waits for it; a failure is one
+//!   line in the log.
 
 use std::{
-    io::{self, BufRead, BufReader, Read, Write},
-    os::unix::{fs::OpenOptionsExt, net::UnixStream},
+    io::{self, Read, Write},
+    os::{
+        fd::AsRawFd,
+        unix::{fs::OpenOptionsExt, net::UnixStream},
+    },
     path::{Path, PathBuf},
     sync::mpsc,
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use crate::{
-    check,
     state::Comp,
     test_hooks::{self, Hook},
+    voice,
 };
 
 /// What the base says the kept word in (os/docs/computer-answers.md).
 const FILE: &str = "/run/rouge-computer/screen-reader";
 const ON: &[u8] = b"on\n";
+/// Where a person's session says it.
+pub const SESSION: &str = "/run/rouge/accounts-reader";
 /// Where first setup says it (os/accounts/src/first.rs).
 pub const SETUP: &str = "/run/rouge/first-account";
-/// How long the thread waits for each of the two lines.
+/// How long one exchange may take, from the connecting to the answer.
 const LIMIT: Duration = Duration::from_secs(10);
 
 #[derive(Default)]
 pub struct Kept {
-    /// Where nobody is signed in: the service's socket, and the way to the thread that says it there.
+    /// The service's socket, and the way to the thread that says it there.
     socket: Option<PathBuf>,
     thread: Option<mpsc::Sender<bool>>,
-    /// In a person's session: the word that waits for the lock's connection.
-    waits: Option<bool>,
-    /// The number of the connection that words were said on, and how many have no answer yet.
-    owed: (u64, u32),
 }
 
 impl Kept {
-    /// Where nobody is signed in. None: there is nobody to say it to.
+    /// None: there is nobody to say it to.
     pub fn says_to(&mut self, socket: Option<PathBuf>) {
         self.socket = socket;
     }
@@ -73,56 +78,124 @@ fn says_on(path: &Path) -> bool {
     read().is_ok_and(|text| text == ON)
 }
 
-fn line(is_on: bool) -> String {
-    format!("{{\"op\":\"reader\",\"on\":{is_on}}}\n")
-}
-
 fn not_kept(is_on: bool, why: &str) {
     tracing::warn!("that the screen reader is {} is not kept: {why}", if is_on { "on" } else { "off" });
 }
 
-/// A line of the service's, of which these fields count here.
+/// A line of the service's, of which these fields count here: it says what it is as `answer` or as `say`.
 #[derive(serde::Deserialize)]
 struct Reply {
+    #[serde(alias = "say")]
     answer: String,
-    reason: Option<String>,
-    question: Option<u64>,
-    change: Option<u64>,
+    number: Option<u64>,
 }
 
-/// One word on a connection of its own: the service says `ready`, takes the line and answers it.
-fn says(socket: &Path, is_on: bool) -> Result<(), &'static str> {
-    let stream = UnixStream::connect(socket).map_err(|_| "no service")?;
-    stream.set_read_timeout(Some(LIMIT)).and_then(|()| stream.set_write_timeout(Some(LIMIT))).map_err(|_| "no limit to its time")?;
-    let mut heard = BufReader::new((&stream).take(512));
-    let mut reply = || {
-        let mut said = String::new();
-        heard.read_line(&mut said).ok().and_then(|_| serde_json::from_str::<Reply>(&said).ok()).map(|r| r.answer).ok_or("no answer")
-    };
-    if reply()? != "ready" {
-        return Err("no answer");
+/// The most that is read of the lines of one press.
+const REPLIES_MOST: usize = 512;
+
+/// A connection that is up: the service has said `ready`.
+struct Line {
+    stream: UnixStream,
+    heard: Vec<u8>,
+}
+
+impl Line {
+    fn up(socket: &Path, until: Instant) -> Result<Self, &'static str> {
+        // (This connecting never waits: a service that takes no more callers is one that is not there.)
+        let stream = voice::connect(socket).map_err(|_| "no service")?;
+        stream.set_nonblocking(false).map_err(|_| "no limit to its time")?;
+        let mut line = Self { stream, heard: Vec::new() };
+        if line.reply(until).is_none_or(|r| r.answer != "ready") {
+            return Err("no answer");
+        }
+        Ok(line)
     }
-    (&stream).write_all(line(is_on).as_bytes()).map_err(|_| "it was not taken")?;
-    if reply()? == "done" { Ok(()) } else { Err("the service says no") }
+
+    /// The next line of the service's, within what is left of the press's time.
+    fn reply(&mut self, until: Instant) -> Option<Reply> {
+        loop {
+            if let Some(end) = self.heard.iter().position(|b| *b == b'\n') {
+                let line: Vec<u8> = self.heard.drain(..=end).collect();
+                return serde_json::from_slice(&line).ok();
+            }
+            let left = until.saturating_duration_since(Instant::now());
+            if left.is_zero() || self.heard.len() >= REPLIES_MOST {
+                return None;
+            }
+            self.stream.set_read_timeout(Some(left)).ok()?;
+            let mut chunk = [0; 128];
+            match self.stream.read(&mut chunk) {
+                Ok(n) if n > 0 => self.heard.extend_from_slice(&chunk[..n]),
+                _ => return None,
+            }
+        }
+    }
+
+    /// Whether it is as it was left: not closed, and nothing said unasked.
+    fn is_quiet(&self) -> bool {
+        let mut byte = 0u8;
+        // SAFETY: a byte of ours, looked at and left there.
+        let n = unsafe { libc::recv(self.stream.as_raw_fd(), (&raw mut byte).cast(), 1, libc::MSG_PEEK | libc::MSG_DONTWAIT) };
+        self.heard.is_empty() && n < 0 && io::Error::last_os_error().kind() == io::ErrorKind::WouldBlock
+    }
+
+    /// One word and its answer. The second: the connection takes another.
+    fn says(&mut self, is_on: bool, number: u64, until: Instant) -> Result<bool, &'static str> {
+        let left = until.saturating_duration_since(Instant::now()).max(Duration::from_millis(1));
+        self.stream.set_write_timeout(Some(left)).map_err(|_| "no limit to its time")?;
+        let line = format!("{{\"op\":\"reader\",\"on\":{is_on},\"number\":{number}}}\n");
+        self.stream.write_all(line.as_bytes()).map_err(|_| "it was not taken")?;
+        let reply = self.reply(until).filter(|r| r.number.is_none_or(|n| n == number)).ok_or("no answer")?;
+        if reply.answer != "done" {
+            tracing::warn!("the service says `{}` to the screen reader's word", reply.answer.escape_debug());
+        }
+        Ok(reply.number.is_some())
+    }
+}
+
+/// The thread's side.
+struct Says {
+    socket: PathBuf,
+    /// The connection that is kept, and the number of the last word.
+    line: Option<Line>,
+    number: u64,
+}
+
+impl Says {
+    fn new(socket: PathBuf) -> Self {
+        Self { socket, line: None, number: 0 }
+    }
+
+    /// Within `limit`. After a failure the next press has a new connection.
+    fn says(&mut self, is_on: bool, limit: Duration) -> Result<(), &'static str> {
+        let until = Instant::now() + limit;
+        // (One that is not as it was left is closed before there is another.)
+        let mut line = match self.line.take().filter(Line::is_quiet) {
+            Some(line) => line,
+            None => Line::up(&self.socket, until)?,
+        };
+        self.number += 1;
+        if line.says(is_on, self.number, until)? {
+            self.line = Some(line);
+        }
+        Ok(())
+    }
 }
 
 impl Comp {
     /// The keys have turned it on or off.
     pub fn reader_kept_tells(&mut self, is_on: bool) {
-        if !self.reader_switch.is_nobodys() {
-            self.reader_kept.waits = Some(is_on);
-            return self.reader_kept_turn();
-        }
         let Some(socket) = self.reader_kept.socket.clone() else { return not_kept(is_on, "no service") };
         if self.reader_kept.thread.is_none() {
             let (sender, words) = mpsc::channel::<bool>();
+            let mut says = Says::new(socket);
             let serves = move || {
                 while let Ok(mut is_on) = words.recv() {
                     // (Of several that wait, the last counts.)
                     while let Ok(newer) = words.try_recv() {
                         is_on = newer;
                     }
-                    if let Err(why) = says(&socket, is_on) {
+                    if let Err(why) = says.says(is_on, LIMIT) {
                         not_kept(is_on, why);
                     }
                 }
@@ -132,55 +205,6 @@ impl Comp {
         if self.reader_kept.thread.as_ref().is_none_or(|thread| thread.send(is_on).is_err()) {
             not_kept(is_on, "no thread");
         }
-    }
-
-    /// In a person's session, at the end of each turn of the loop too: the word that waits is said, once, as
-    /// soon as nothing else is asked on the lock's connection. It is let go where that connection is lost,
-    /// or another session is in front: a press made elsewhere since then would be undone.
-    pub fn reader_kept_turn(&mut self) {
-        let Some(is_on) = self.reader_kept.waits else { return };
-        let line_of = self.check.line();
-        if !self.lock.is_in_front() || line_of.is_lost() || !line_of.has_service() {
-            self.reader_kept.waits = None;
-            return not_kept(is_on, "no service, or not in front");
-        }
-        if !line_of.is_ready() || line_of.runs().is_some() || self.between.changes() {
-            return;
-        }
-        self.reader_kept.waits = None;
-        let number = line_of.number();
-        match line_of.say(&line(is_on)) {
-            Ok(()) => {
-                if self.reader_kept.owed.0 != number {
-                    self.reader_kept.owed = (number, 0);
-                }
-                self.reader_kept.owed.1 += 1;
-            }
-            Err(why) => {
-                not_kept(is_on, why);
-                (check::HOLDER.lost)(self, &why);
-            }
-        }
-    }
-
-    /// Whether this line on the lock's connection is the answer to a word of ours.
-    pub fn reader_kept_answers(&mut self, said: &[u8]) -> bool {
-        let (number, left) = self.reader_kept.owed;
-        if left == 0 || number != self.check.line().number() {
-            return false;
-        }
-        let Ok(reply) = serde_json::from_slice::<Reply>(said) else { return false };
-        if reply.question.is_some() || reply.change.is_some() {
-            return false;
-        }
-        match (reply.answer.as_str(), reply.reason.as_deref()) {
-            ("done", _) => {}
-            // (`request`: a service that does not know the word, which then closes.)
-            ("unavailable", Some("screen" | "error" | "request")) => tracing::warn!("that the screen reader was turned on or off is not kept"),
-            _ => return false,
-        }
-        self.reader_kept.owed.1 -= 1;
-        true
     }
 }
 
@@ -208,6 +232,38 @@ mod tests {
         // SAFETY: a name of ours.
         assert_eq!(unsafe { libc::mkfifo(name.as_ptr(), 0o600) }, 0);
         assert!(!says_on(&pipe), "a pipe, which is not waited for");
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+    #[test]
+    fn an_exchange_has_one_limit_and_connecting_never_waits() {
+        use std::os::unix::net::UnixListener;
+        let folder = std::env::temp_dir().join(format!("rouge-reader-says-{}", std::process::id()));
+        std::fs::create_dir(&folder).unwrap();
+        let took = |path: &Path| {
+            let (path, (tell, told)) = (path.to_owned(), mpsc::channel());
+            thread::spawn(move || tell.send(Says::new(path).says(true, Duration::from_millis(500))));
+            told.recv_timeout(Duration::from_secs(5)).expect("it does not end")
+        };
+        // One that says `ready` and then a byte at a time: each is in time, the whole is not.
+        let path = folder.join("drips");
+        let listener = UnixListener::bind(&path).unwrap();
+        thread::spawn(move || {
+            let (mut to, _) = listener.accept().unwrap();
+            to.write_all(b"{\"answer\":\"ready\"}\n").unwrap();
+            for byte in b"{\"answer\":\"done\"}\n" {
+                thread::sleep(Duration::from_millis(200));
+                if to.write_all(&[*byte]).is_err() {
+                    return;
+                }
+            }
+        });
+        assert_eq!(took(&path), Err("no answer"));
+        // One that takes nobody, with no room left to wait in.
+        let path = folder.join("full");
+        let _listener = UnixListener::bind(&path).unwrap();
+        let waiting: Vec<_> = std::iter::from_fn(|| voice::connect(&path).ok()).take(5000).collect();
+        assert!(waiting.len() < 5000);
+        assert_eq!(took(&path), Err("no service"));
         std::fs::remove_dir_all(&folder).unwrap();
     }
 }

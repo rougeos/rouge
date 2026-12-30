@@ -36,36 +36,51 @@ const Place = tiwi.view`
 export const Heard: FC<HeardProps> = props => {
   const { state, children } = props;
   const place = useRef<HostNode>(null);
-  const [told, setTold] = useState<readonly string[]>([]);
-  const tell = useCallback((sentence: string) => setTold(were => [...were, sentence]), []);
-  // As the reader comes on, all that is on the screen is said again, after that it is on.
-  const isOn = state?.isReaderOn === true;
-  const [again, setAgain] = useState(0);
-  const wasOn = useRef(isOn);
+  // What the parts have told and nobody has passed on yet, each with the number of the state it was drawn from.
+  const queue = useRef<{ readonly of: number; readonly sentence: string }[]>([]);
+  const [count, setCount] = useState(0);
+  const tell = useCallback((of: number, sentence: string) => {
+    queue.current.push({ of, sentence });
+    setCount(n => n + 1);
+  }, []);
+  // As the reader comes on, all that is on the screen is said again, after that it is on. The parts hear of it
+  // in the same drawing.
+  const turn = state?.readerTurn;
+  const [again, setAgain] = useState(turn);
+  if (turn !== undefined && turn !== again) {
+    setAgain(turn);
+  }
+  const wasTurn = useRef(turn);
   const isComing = useRef(false);
   useEffect(() => {
-    if (isOn && !wasOn.current) {
+    if (turn === undefined) {
+      isComing.current = false;
+    } else if (turn !== wasTurn.current) {
       // (At rest nothing is there to say, and it is all said as somebody comes to the screen.)
       isComing.current = !state!.isResting;
-      setAgain(n => n + 1);
     }
-    wasOn.current = isOn;
-  }, [isOn]);
-  const telling = useMemo(() => ({ tell, again }), [tell, again]);
+    wasTurn.current = turn;
+  }, [turn]);
+  const number = state?.number ?? 0;
+  const telling = useMemo(() => ({ tell, number, again }), [tell, number, again]);
 
   // What the parts of one drawing tell is said in one go: a reader may break off the first of two for the next.
   useEffect(() => {
+    // (Of one that was told twice, the later.)
+    const all = queue.current.splice(0);
+    const told = all.filter((one, i) => !all.slice(i + 1).some(later => later.sentence === one.sentence));
     if (told.length === 0) {
       return;
     }
-    native.say(place.current!, told.join("\n"));
-    if (state && isOn) {
-      const first = isComing.current ? [t.string`Screen reader on`] : [];
-      isComing.current = false;
-      sayAloud(state.number, languageTag(currentLanguage()), asSpoken([...first, ...told]));
+    native.say(place.current!, told.map(one => one.sentence).join("\n"));
+    if (turn !== undefined) {
+      for (const of of new Set(told.map(one => one.of))) {
+        const first = isComing.current ? [t.string`Screen reader on`] : [];
+        isComing.current = false;
+        sayAloud(of, languageTag(currentLanguage()), asSpoken([...first, ...told.filter(one => one.of === of).map(one => one.sentence)]));
+      }
     }
-    setTold([]);
-  }, [told]);
+  }, [count]);
 
   return (
     <Telling.Provider value={telling}>

@@ -256,7 +256,7 @@ def nobody(hc, renderer, target, work, say):
 
             def is_on(want):
                 def now():
-                    line = True if drawer is None else drawer.answers().get("reader", False) is want
+                    line = True if drawer is None else ("reader" in drawer.answers()) is want
                     return hc.ask(ctl, {"cmd": "lock_state"})["reader"] is want and line
                 return bool(hc.wait_for(now, 5, 0.02))
 
@@ -474,6 +474,8 @@ def step(hc, renderer, target, work):
            "ROUGE_COMPOSITOR_TEST_READER_PID": os.path.join(rt, "reader.pid"), "ROUGE_SHORTCUT_KEY_FOLDER": desktop,
            "ROUGE_COMPOSITOR_TEST_CHECK": os.path.join(rt, "accounts")}
     hc.Accounts(env["ROUGE_COMPOSITOR_TEST_CHECK"], "right")
+    keeper = hc.ReaderService(os.path.join(rt, "reader.sock"))
+    env["ROUGE_COMPOSITOR_TEST_READER_KEEPER"] = keeper.path
     # A person's environment does not choose whom the lock speaks to.
     named = hc.Voice(os.path.join(rt, "named.sock"))
     env["ROUGE_VOICE_SOCKET"] = named.path
@@ -684,6 +686,7 @@ def step(hc, renderer, target, work):
         gave_up = lambda: open(log).read().count("the screen reader is off:")
         for n, does in enumerate(("fails", "missing"), 1):
             bus.does, since = does, len(bus.orders)
+            told = len(keeper.lines)
             f5()
             off = hc.wait_for(lambda: bar.reader() is False and started(since) == 5, timeout=20)
             time.sleep(1.5)
@@ -691,10 +694,13 @@ def step(hc, renderer, target, work):
             say(off and starts == 5 and gave_up() == n and on_disk() is True,
                 f"a unit that {does}: 5 starts, then off with one line in the log, the choice kept: {starts}, {gave_up()}, {on_disk()}")
             say(typed() == [f"{A}+", f"{A}-"], f"and the desktop goes on ({does})")
+            # (It is the computer's word, and the person pressed for it on: the reader ending is no press.)
+            say(keeper.words()[told:] == [True], f"a reader that ends by itself ({does}) is not told as turned off: {keeper.words()[told:]} (T2709)")
         bus.does, since = "active", len(bus.orders)
         f5()
         say(ordered(since, "RestartUnit") and reads(True), f"asked again it is started again: {bus.of(since)}")
     finally:
+        keeper.stop()
         bus.release()
         for app in apps:
             app.close()

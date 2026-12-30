@@ -9,7 +9,7 @@ import { build } from "esbuild";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { createElement as h, useLayoutEffect } from "react";
+import { createElement as h, useEffect, useLayoutEffect, useState } from "react";
 import { act, create } from "react-test-renderer";
 import { styleCompilerEsbuild } from "../../../../kit/packages/style/src/plugins.mjs";
 
@@ -44,6 +44,7 @@ await build({
       export { AskedQuestion } from "./src/askedQuestion.tsx";
       export { useAskingName } from "./src/useAskingName.ts";
       export { Heard } from "./src/heard.tsx";
+      export { useHeard } from "./src/useHeard.ts";
       export { useSlowCheck } from "./src/useSlowCheck.ts";
       export { useWait } from "./src/useWait.ts";
       export { useBattery } from "./src/useBattery.ts";
@@ -64,7 +65,7 @@ await build({
 });
 const m = await import(pathToFileURL(join(dir, "lock.mjs")).href);
 
-const LOCKED = { number: 1, stage: "locked", isResting: false, hasMoves: false, screens: ["eDP-1"], typed: 0, typings: 0, isCapsLockOn: false, layout: "German", layouts: undefined, check: "ready", until: undefined, passwordSet: undefined, leave: undefined, join: undefined, signIn: undefined, between: undefined, isReaderOn: false };
+const LOCKED = { number: 1, stage: "locked", isResting: false, hasMoves: false, screens: ["eDP-1"], typed: 0, typings: 0, isCapsLockOn: false, layout: "German", layouts: undefined, check: "ready", until: undefined, passwordSet: undefined, leave: undefined, join: undefined, signIn: undefined, between: undefined, readerTurn: undefined };
 const row = (name, savedId, more) => ({ key: name, name: { text: name, bytes: name }, security: "password", bars: 2, savedId, hasWrongPassword: false, isJoined: false, isGone: false, ...more });
 
 /** What is done as a picture is drawn, once: no later work of the program's has run by then. */
@@ -856,35 +857,85 @@ test("with the screen reader on the compositor is given what is drawn, and with 
   s.now({ number: 2, check: "wrong" });
   assert.deepEqual([m.aloud, s.heard()], [[], "Incorrect password. Try again."]);
   // It comes on: that it is on, and all that is there.
-  s.now({ number: 3, check: "wrong", isReaderOn: true });
+  s.now({ number: 3, check: "wrong", readerTurn: 1 });
   assert.deepEqual(m.aloud, [{ of: 3, lang: "en", text: "Screen reader on. Password for Ada. Incorrect password. Try again." }]);
   // What is typed is said by nobody here: no sentence is given again for it, however much is typed.
   for (const [i, typed] of [1, 2, 3, 13, 12, 1, 0, 1].entries()) {
-    s.now({ number: 4 + i, isReaderOn: true, typed, typings: i + 1 });
+    s.now({ number: 4 + i, readerTurn: 1, typed, typings: i + 1 });
   }
   assert.equal(m.aloud.length, 1);
-  s.now({ number: 20, isReaderOn: true, check: "checking" });
-  s.now({ number: 21, isReaderOn: true, isCapsLockOn: true });
+  s.now({ number: 20, readerTurn: 1, check: "checking" });
+  s.now({ number: 21, readerTurn: 1, isCapsLockOn: true });
   assert.deepEqual(m.aloud.slice(1).map(a => [a.of, a.text]), [[20, "Checking…"], [21, "Caps Lock is on."]]);
   // A new picture after the screen rested says it all again.
   m.aloud.length = 0;
-  s.now({ number: 22, isReaderOn: true, isResting: true });
+  s.now({ number: 22, readerTurn: 1, isResting: true });
   assert.deepEqual(m.aloud, []);
-  s.now({ number: 23, isReaderOn: true });
+  s.now({ number: 23, readerTurn: 1 });
   assert.deepEqual(m.aloud, [{ of: 23, lang: "en", text: "Password for Ada." }]);
+});
+
+test("a sentence carries the number of the state that it was drawn from, also where a later one is there as it is passed on (T2709)", t => {
+  // Told as the state is the first one, and the second is there before it is passed on.
+  const Says = ({ isThere }) => {
+    m.useHeard(isThere ? "One" : undefined);
+    return null;
+  };
+  const Moves = () => {
+    const [step, setStep] = useState(0);
+    useEffect(() => {
+      if (step < 2) {
+        setStep(step + 1);
+      }
+    }, [step]);
+    return h(m.Heard, { state: { ...LOCKED, number: step < 2 ? 1 : 2, readerTurn: 1 } }, h(Says, { isThere: step > 0 }));
+  };
+  m.aloud.length = 0;
+  view(t, () => h(Moves), {});
+  assert.deepEqual(m.aloud.map(a => [a.of, a.text]), [[1, "One."]]);
+});
+
+test("the reader comes on as a sentence changes, or again with no drawing in between: all on the screen is said (T2709)", t => {
+  const s = screen(t);
+  s.now({ number: 2 });
+  m.aloud.length = 0;
+  s.now({ number: 3, check: "wrong", readerTurn: 1 });
+  const all = "Screen reader on. Password for Ada. Incorrect password. Try again.";
+  assert.deepEqual(m.aloud.map(a => a.text), [all]);
+  m.aloud.length = 0;
+  s.now({ number: 4, check: "wrong", readerTurn: 2 });
+  assert.deepEqual(m.aloud.map(a => a.text), [all]);
+});
+
+test("a wait that is covered and comes back is not said again, and as the reader comes on it is said as it is then (T2709)", t => {
+  let left = 30;
+  const fakes = [m.fake(m.usePerson, () => ({ person: { name: "Ada", color: "#3b82c4" } })), m.fake(m.useBattery, () => ({ battery: { level: 82, state: "discharging" } })),
+    m.fake(m.useNetwork, () => ({ connection: { kind: "cable" } })), m.fake(m.useWait, until => ({ left: until === undefined ? undefined : left, isUnknown: false }))];
+  const s = view(t, next => h(m.Fakes, { fakes }, h(Drawn, {}, h(m.LockScreen, { w: 1440, h: 900, state: { ...LOCKED, ...next }, isMain: true, onSubmit() {}, onChoose() {} }))), { readerTurn: 1 });
+  const said = () => m.aloud.map(a => a.text).join(" ").match(/Try again in \d+ seconds/g);
+  m.aloud.length = 0;
+  s.now({ number: 2, readerTurn: 1, check: "wrong", until: 100 });
+  left = 25;
+  s.now({ number: 3, readerTurn: 1, check: "checking", until: 100 });
+  s.now({ number: 4, readerTurn: 1, check: "wrong", until: 100 });
+  assert.deepEqual(said(), ["Try again in 30 seconds"]);
+  m.aloud.length = 0;
+  left = 21;
+  s.now({ number: 5, readerTurn: 2, check: "wrong", until: 100 });
+  assert.deepEqual(said(), ["Try again in 21 seconds"]);
 });
 
 test("a wait's length is said once, not at each step of its count (T2709)", t => {
   let left = 30;
   const fakes = [m.fake(m.usePerson, () => ({ person: { name: "Ada", color: "#3b82c4" } })), m.fake(m.useBattery, () => ({ battery: { level: 82, state: "discharging" } })),
     m.fake(m.useNetwork, () => ({ connection: { kind: "cable" } })), m.fake(m.useWait, until => ({ left: until === undefined ? undefined : left, isUnknown: false }))];
-  const s = view(t, next => h(m.Fakes, { fakes }, h(Drawn, {}, h(m.LockScreen, { w: 1440, h: 900, state: { ...LOCKED, ...next }, isMain: true, onSubmit() {}, onChoose() {} }))), { isReaderOn: true });
+  const s = view(t, next => h(m.Fakes, { fakes }, h(Drawn, {}, h(m.LockScreen, { w: 1440, h: 900, state: { ...LOCKED, ...next }, isMain: true, onSubmit() {}, onChoose() {} }))), { readerTurn: 1 });
   m.aloud.length = 0;
-  s.now({ number: 2, isReaderOn: true, check: "wrong", until: 100 });
+  s.now({ number: 2, readerTurn: 1, check: "wrong", until: 100 });
   const said = () => m.aloud.map(a => a.text).join(" ").match(/Too many attempts[^.]*\.[^.]*\./g);
   assert.deepEqual(said(), ["Too many attempts. Try again in 30 seconds."]);
   for (left = 29; left > 20; left -= 1) {
-    s.now({ number: 40 - left, isReaderOn: true, check: "wrong", until: 100 });
+    s.now({ number: 40 - left, readerTurn: 1, check: "wrong", until: 100 });
   }
   assert.deepEqual(said(), ["Too many attempts. Try again in 30 seconds."]);
   assert.match(String(s.host("lock-message")["aria-label"]), /21 seconds/);

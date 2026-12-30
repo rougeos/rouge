@@ -701,13 +701,13 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
         false => Some(check::SOCKET.into()),
         true => test_hooks::var_os(Hook::Check).filter(|_| state.test_input).map(PathBuf::from),
     };
-    // Where a press of the screen reader's keys is said for keeping, where nobody is signed in (reader_kept.rs).
-    if is_greeter {
-        state.reader_kept.says_to(service.clone());
-    } else if is_setup {
-        let setup = if args.headless { test_hooks::var_os(Hook::ReaderKeeper).map(PathBuf::from) } else { Some(reader_kept::SETUP.into()) };
-        state.reader_kept.says_to(setup);
-    }
+    // Where a press of the screen reader's keys is said for keeping (reader_kept.rs). The hook is the check's.
+    let keeper = match () {
+        () if is_greeter => service.clone(),
+        () if args.headless => test_hooks::var_os(Hook::ReaderKeeper).map(PathBuf::from),
+        () => Some(if is_setup { reader_kept::SETUP } else { reader_kept::SESSION }.into()),
+    };
+    state.reader_kept.says_to(keeper);
     match service {
         Some(socket) if state.lock.is_greeter => state.greet_start(socket),
         Some(socket) => state.check_start(socket),
@@ -795,7 +795,6 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
         } else if reader_kept::was_on() {
             // (Before the first picture, and nothing waits for it.)
             state.reader_switch.remembers();
-            state.spoken_starts_on();
             state.voice_reader_remembered();
         }
     } else if let Err(e) = reader_switch::start(&mut state, test_hooks::var_os(Hook::ShortcutKeyFolder)) {
@@ -891,7 +890,6 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
                 state.drag_recheck();
                 state.lock_program_turn();
                 state.spoken_turn();
-                state.reader_kept_turn();
                 state.sleep_turn();
                 state.early_turn();
                 state.between_turn();

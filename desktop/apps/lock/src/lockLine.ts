@@ -223,8 +223,9 @@ export interface LockState {
   readonly between: Between | undefined;
   /** Over the open desktop. */
   readonly question: AskedQuestion | undefined;
-  /** The screen reader is on: what this screen has to be heard is said (heard.tsx). */
-  readonly isReaderOn: boolean;
+  /** While the screen reader is on: how often it has come on. What this screen has to be heard is then said,
+   *  and all of it again as the number changes (heard.tsx). Undefined: it is off. */
+  readonly readerTurn: number | undefined;
 }
 
 //
@@ -232,7 +233,8 @@ export interface LockState {
 //
 
 const VERSION = 1;
-/** Of a sentence to be said: the compositor takes no longer line. */
+/** The bytes of a sentence to be said that the voice takes. With no control character in it, its line is
+ *  within what the compositor takes of one, whatever it holds. */
 const SAID_MOST = 1000;
 /** The compositor tells of no more characters. */
 const TYPED_MOST = 13;
@@ -404,7 +406,7 @@ function stateOf(line: Record<string, unknown>): LockState | undefined {
     && "field" in line === (between !== undefined) && "question" in line === (question !== undefined)
     // The sign-in screen says who there is in each state, and nobody else in any: once told, it is that for good.
     && (signIn !== undefined || !(state?.signIn || SIGN_IN.some(word => word in line)));
-  return isWhole ? { number: n, stage: isStage, isResting: rests, hasMoves: moves, screens, typed, typings, isCapsLockOn: caps, layout, layouts: layoutsOf(layouts), check: isCheck, until: until ?? undefined, passwordSet: passwordSetOf(line), leave: leaveOf(leave, signIn), join: JOINS.find(j => j === join), signIn, between, question, isReaderOn: reader === true } : undefined;
+  return isWhole ? { number: n, stage: isStage, isResting: rests, hasMoves: moves, screens, typed, typings, isCapsLockOn: caps, layout, layouts: layoutsOf(layouts), check: isCheck, until: until ?? undefined, passwordSet: passwordSetOf(line), leave: leaveOf(leave, signIn), join: JOINS.find(j => j === join), signIn, between, question, readerTurn: typeof reader === "number" ? reader : undefined } : undefined;
 }
 
 /** What a line says; undefined where it is no object. */
@@ -499,7 +501,22 @@ export const sayDrawn = (number: number): void => say({ drawn: number });
 
 /** What is there to hear of the state `of`, in the language `lang`: the compositor has it said, while the screen
  *  reader is on, at the lock and at the sign-in screen (spoken.rs). */
-export const sayAloud = (of: number, lang: string, text: string): void => say({ say: { of, lang, text: text.slice(0, SAID_MOST).replace(/\p{Surrogate}/gu, "") } });
+export const sayAloud = (of: number, lang: string, text: string): void => say({ say: { of, lang, text: cutToBytes(text.replace(/\p{Cc}/gu, " ").replace(/\p{Surrogate}/gu, ""), SAID_MOST) } });
+
+/** The longest start of `text` in whole characters that UTF-8 writes in `most` bytes. */
+function cutToBytes(text: string, most: number): string {
+  let bytes = 0;
+  let end = 0;
+  for (const c of text) {
+    const at = c.codePointAt(0)!;
+    bytes += at < 0x80 ? 1 : at < 0x800 ? 2 : at < 0x10000 ? 3 : 4;
+    if (bytes > most) {
+      break;
+    }
+    end += c.length;
+  }
+  return text.slice(0, end);
+}
 
 /** Return, by the pointer, at the lock or at a question for an administrator: it counts once for a press on this program that the compositor saw. */
 export const askForCheck = (): void => say({ submit: "now" });

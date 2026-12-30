@@ -96,7 +96,7 @@ class Screen:
     def reader(self, is_on):
         """By Command-F5, until the drawing program is told."""
         self.key(F5, held=(META,))
-        return self.until(lambda t: t.get("reader", False) is is_on)
+        return self.until(lambda t: ("reader" in t) is is_on)
 
 
 def voice_at(hc, rt):
@@ -110,7 +110,8 @@ def person(hc, renderer, target, work, say):
     for folder in (rt, desktop):
         os.mkdir(folder, 0o700)
     voice = voice_at(hc, rt)
-    env = {"ROUGE_SHORTCUT_KEY_FOLDER": desktop, "DBUS_SESSION_BUS_ADDRESS": f"unix:path={rt}/no-bus", "ROUGE_COMPOSITOR_LOG": "trace",
+    keeper = hc.ReaderService(os.path.join(rt, "reader.sock"))
+    env = {"ROUGE_COMPOSITOR_TEST_READER_KEEPER": keeper.path, "ROUGE_SHORTCUT_KEY_FOLDER": desktop, "DBUS_SESSION_BUS_ADDRESS": f"unix:path={rt}/no-bus", "ROUGE_COMPOSITOR_LOG": "trace",
            "ROUGE_COMPOSITOR_TEST_TYPED_MS": "2500"}
     # (A kept choice from before, so that the session starts with the reader on.)
     with open(os.path.join(desktop, "screen-reader.json"), "w") as f:
@@ -128,10 +129,11 @@ def person(hc, renderer, target, work, say):
             q.service()
             q.program()
             s.d = q.d
-            d, words = s.d, c.accounts.readers
+            d = s.d
+            words = keeper.words
 
             # A session that starts says nothing to the service, and neither does the kept file or our shell.
-            on = s.until(lambda t: t.get("reader") is True)
+            on = s.until(lambda t: "reader" in t)
             c.menu("feed-write " + b'{"reader":"off"}\n'.hex())
             off = s.until(lambda t: "reader" not in t)
 
@@ -146,14 +148,16 @@ def person(hc, renderer, target, work, say):
             off = bool(hc.wait_for(is_kept_off)) and off
             with open(os.path.join(desktop, "screen-reader.json"), "w") as f:
                 f.write('{"isOn": true}\n')
-            again = s.until(lambda t: t.get("reader") is True)
+            again = s.until(lambda t: "reader" in t)
             time.sleep(0.3)
-            say(on and off and again and words == [], f"a session that starts, its kept choice and our shell tell the service nothing: {on}, {off}, {again}, {words}")
+            say(on and off and again and keeper.conns == 0, f"a session that starts, its kept choice and our shell tell the service nothing: {on}, {off}, {again}, {words()}")
             off = s.reader(False)
-            hc.wait_for(lambda: len(words) == 1)
+            hc.wait_for(lambda: len(keeper.lines) == 1)
             on = s.reader(True)
-            hc.wait_for(lambda: len(words) == 2)
-            say(off and on and words == [False, True], f"each press of the keys does, the last last: {words}")
+            hc.wait_for(lambda: len(keeper.lines) == 2)
+            numbers = [line["number"] for line in keeper.lines]
+            say(off and on and words() == [False, True] and keeper.conns == 1 and numbers[0] < numbers[1],
+                f"each press of the keys does, on one connection with rising numbers: {keeper.lines}, {keeper.conns}")
 
             # Rows 3 to 7 and 9 to 11: the open desktop, where the screen reader reads.
             c.win(f"title {APP}")
@@ -202,30 +206,58 @@ def person(hc, renderer, target, work, say):
             s.types(PASSWORD)
             say(s.marked(since, ["tick", "tock"], 4), f"what is typed goes after its time, which is a mark: {s.marks(since)}")
 
-            # The word on the lock's line: not while a password is checked, and its "no" is not the password's.
+            # The word has a connection of its own: a password is checked as before, whatever becomes of it.
+            def checked():
+                """A wrong password, typed and answered soon."""
+                s.types(PASSWORD)
+                s.until(lambda t: t.get("typed", 0) > 0)
+                began = time.monotonic()
+                s.key(hc.ENTER)
+                is_wrong = s.until(lambda t: t["check"] == "wrong" and t.get("typed", 0) == 0)
+                return is_wrong and time.monotonic() - began < 4
+
             c.accounts.takes = 1.5
-            before = len(words)
+            before = len(keeper.lines)
             s.types(PASSWORD)
             s.key(hc.ENTER)
             checking = s.until(lambda t: t["check"] == "checking")
             pressed = s.reader(False) and s.reader(True)
-            is_held = len(words) == before
+            is_said = bool(hc.wait_for(lambda: words()[-1:] == [True] and len(words()) > before, 1))
+            is_checking = s.until(lambda t: t["check"] == "checking", 0)
             wrong = s.until(lambda t: t["check"] == "wrong")
-            hc.wait_for(lambda: len(words) == before + 1)
-            time.sleep(0.3)
-            say(checking and pressed and is_held and wrong and words[before:] == [True],
-                f"a press while a password is checked is said once, after the answer, the last alone: {checking}, {is_held}, {wrong}, {words[before:]}")
-            c.accounts.takes, c.accounts.reader_says = 0.0, b'{"answer":"unavailable","reason":"screen"}\n'
+            say(checking and pressed and is_said and is_checking and wrong,
+                f"a press while a password is checked is said at once, and the check goes on: {checking}, {is_said}, {is_checking}, {wrong}")
+            c.accounts.takes, keeper.says = 0.0, "unavailable"
             lost = logged().count("cannot be checked now")
-            pressed = s.reader(False) and s.reader(True)
-            hc.wait_for(lambda: len(words) == before + 3)
             time.sleep(0.3)
-            s.types(PASSWORD)
-            s.key(hc.ENTER)
-            wrong = s.until(lambda t: t["check"] == "wrong" and t.get("typed", 0) == 0)
-            say(pressed and wrong and logged().count("cannot be checked now") == lost and "is not kept" in logged(),
-                f"an answer of no to the word is a line in the log, and the password is checked as before: {pressed}, {wrong}")
-            c.accounts.reader_says = b'{"answer":"done"}\n'
+            pressed = s.reader(False) and s.reader(True)
+            is_done = checked()
+            say(pressed and is_done and logged().count("cannot be checked now") == lost and "says `unavailable`" in logged(),
+                f"an answer of no to the word is a line in the log, and the password is checked as before: {pressed}, {is_done}")
+            keeper.says = None
+            pressed = s.reader(False) and s.reader(True)
+            is_done = checked()
+            say(pressed and is_done, f"with a service that does not answer the word, a password is checked as soon as ever: {pressed}, {is_done}")
+
+            # A press counts wherever the screen has gone since. (A new connection after the one that was given up.)
+            keeper.says = "done"
+            keeper.holds.clear()
+            time.sleep(11)
+            before = len(keeper.lines)
+            off = s.reader(False)
+            hc.wait_for(lambda: len(keeper.lines) == before + 1)
+            on = s.reader(True)
+            hc.told_to(c.ctl, {"cmd": "test_lock", "event": "away"})
+            time.sleep(0.3)
+            keeper.holds.set()
+            hc.wait_for(lambda: len(keeper.lines) == before + 2)
+            hc.told_to(c.ctl, {"cmd": "test_lock", "event": "front"})
+            say(off and on and words()[before:] == [False, True], f"a press just before another session is in front is said all the same: {words()[before:]}")
+            others = set(c.accounts.ops) - {"check", "people", "change", "drawn", "will_open", "locked", "setting_up", "shown", "no", "asked", "approve", "confirm", "decline"}
+            say("check" in c.accounts.ops and not others and c.accounts.readers == [],
+                f"on the connection that checks passwords only its words and the changes' are written: {sorted(set(c.accounts.ops))}")
+            s.key(hc.ESCAPE)
+            s.until(lambda t: t.get("field") is True)
             since = s.mark()
             s.types(PASSWORD[:5])
             s.reader(False)
@@ -257,16 +289,30 @@ def person(hc, renderer, target, work, say):
             time.sleep(0.3)
             since = s.mark()
             s.says(*(f"burst {i}." for i in range(40)))
-            is_heard = s.heard("burst 39.", since=since)
-            say(is_heard and [t for t in s.texts(since) if t.startswith("burst")] == ["burst 39."], f"of many at once the newest is said: {s.texts(since)[:4]}")
+            every = " ".join(f"burst {i}." for i in range(40))
+            is_heard = s.heard(every, since=since)
+            say(is_heard, f"what is said at once is said as one, none left out: {s.texts(since)[:4]}")
+            since = s.mark()
+            time.sleep(0.15)
+            s.says("First.")
+            time.sleep(0.02)
+            s.says("Second.")
+            s.says("Third.")
+            is_heard = s.heard("Second. Third.", since=since)
+            say(is_heard and "First." in s.texts(since), f"nor of those that come within a tenth of a second: {s.texts(since)}")
+            since = s.mark()
+            time.sleep(0.15)
+            s.says(*(f"long {i:03} " + "x" * 90 + "." for i in range(30)))
+            is_heard = bool(hc.wait_for(lambda: any("long 029" in t for t in s.texts(since)), 3, 0.02))
+            say(is_heard and all(len(t.encode()) <= 1000 for t in s.texts(since)), f"of more than the voice takes the oldest go: {[t[:8] for t in s.texts(since)]}")
             since, n = s.mark(), s.now()
             began = time.monotonic()
             for i in range(60):
                 s.says(f"flood {i}.", of=n)
                 time.sleep(0.01)
-            is_heard = s.heard("flood 59.", since=since)
+            is_heard = bool(hc.wait_for(lambda: any(t.endswith("flood 59.") for t in s.texts(since)), 3, 0.02))
             most = (time.monotonic() - began) / 0.1 + 2
-            floods = [t for t in s.texts(since) if t.startswith("flood")]
+            floods = [t for t in s.texts(since) if "flood" in t]
             say(is_heard and len(floods) <= most, f"one after the other they are passed on a tenth of a second apart, and the last is said: {len(floods)} of 60, {most:.0f} at most")
             is_cut = s.said("長" * 1000)
             say(not is_cut and any(t.startswith("長") and len(t.encode()) <= 1000 for t in s.texts()), "the longest that the program sends is cut and said")
@@ -283,22 +329,28 @@ def person(hc, renderer, target, work, say):
             s.marked(since, ["tick", "tock"])
 
             # What ends the program: a line too long, and a word of a state that it was not told.
-            for what, line in (("too long", {"say": {"of": 1, "lang": "de", "text": "a" * 5000}}), ("of a state to come", None)):
-                line = line or {"say": {"of": s.now() + 100, "lang": "de", "text": "to come"}}
+            for what in ("too long", "of a state to come", "of a state to come after a good one"):
+                lines = [{"say": {"of": 1, "lang": "de", "text": "a" * 5000}}] if what == "too long" else [{"say": {"of": s.now() + 100, "lang": "de", "text": "to come"}}]
+                if what.endswith("good one"):
+                    lines = [{"say": {"of": s.now(), "lang": "de", "text": "of one that is at fault"}}, {"drawn": s.now() + 100}]
+                time.sleep(0.15)
                 since = s.mark()
-                d.says(line)
+                d.says(*lines)
                 gone = bool(hc.wait_for(lambda: d.p("pid") == "(probe gone)", 5, 0.05))
+                time.sleep(0.3)
                 say(gone and s.texts(since) == [], f"a line {what} ends the program, and nothing is said of it: {gone}, {s.texts(since)}")
                 d = s.d = born()
                 s.until(lambda t: t.get("stage") == "locked")
                 d.up()
 
             # The service gone: the keys work, with one line a press.
-            c.accounts.stop()
+            keeper.stop()
             time.sleep(0.3)
             before = logged().count("is not kept")
             say(s.reader(False) and s.reader(True) and logged().count("is not kept") == before + 2, f"with no service the keys work, with one line each: {logged().count('is not kept') - before}")
+        say(keeper.words()[-1:] == [True], f"a session that ends tells the service nothing: {keeper.words()[-3:]}")
     finally:
+        keeper.stop()
         voice.close()
 
 
@@ -316,13 +368,13 @@ def sign_in(hc, renderer, target, work, say):
     a = hc.Accounts(os.path.join(rt, "accounts"), "right", [{"user": u, "name": u.title(), "state": "inactive", "unsaved": False} for u in (ann, tom)])
     a.last, words = ann, a.readers
     kept = os.path.join(rt, "kept")
-    env = {"XDG_SESSION_CLASS": "greeter", "ROUGE_COMPOSITOR_TEST_CHECK": os.path.join(rt, "accounts"), "ROUGE_COMPOSITOR_LOG": "trace",
+    of_all = {"XDG_SESSION_CLASS": "greeter", "ROUGE_COMPOSITOR_TEST_CHECK": os.path.join(rt, "accounts"), "ROUGE_COMPOSITOR_LOG": "trace",
            "DBUS_SESSION_BUS_ADDRESS": f"unix:path={rt}/no-bus", "ROUGE_COMPOSITOR_TEST_READER_KEPT": kept}
     runs = []
 
-    def start(name, shell=folder):
+    def start(name, shell=folder, env={}):
         args = ("--shell-folders", shell) if shell else ("--no-shell-folders",)
-        comp, ctl, _, log = hc.lock_start(renderer, target, rt, name, None, env, args)
+        comp, ctl, _, log = hc.lock_start(renderer, target, rt, name, None, {**of_all, **env}, args)
         logged = lambda: open(os.path.join(rt, name + ".log"), errors="replace").read()
         runs.append((comp, log, logged))
         s = Screen(hc, ctl, voice, logged)
@@ -383,10 +435,25 @@ def sign_in(hc, renderer, target, work, say):
         found = hc.never_said(voice, s.logged(), [PASSWORD])
         say(sent and s.marks(since) == [] and found == [], f"row 2: Return is no mark, and of the password nothing is told the voice or the log: {sent}, {s.marks(since)}, {found}")
 
+        # The reader comes on under a program that draws, and that hangs with what it is then told.
+        off = s.reader(False)
+        time.sleep(0.3)
+        since = s.mark()
+        s.key(F5, held=(META,))
+        is_both = s.heard(f"Screen reader on. {ann}", 4, since)
+        say(off and is_both, f"it comes on and the program hangs: that it is on and the name are both heard: {s.texts(since)}")
+        say(s.unsaid("Too late"), "and what the late program then says is not said")
+        s.until(lambda t: t.get("reader") is not None)
+        time.sleep(0.3)
+
         # Another person.
+        s.said("Password for Annwyl")
+        cancels = voice.asked("CANCEL self")
         old = s.now()
         s.key(RIGHT)
         chosen = s.until(lambda t: t.get("chosen") == tom)
+        is_cut = bool(hc.wait_for(lambda: voice.asked("CANCEL self") > cancels, 2, 0.02))
+        say(is_cut, "another is chosen: what is being said of the one before is stopped")
         is_dropped = s.unsaid("Password for Annwyl again", of=old)
         say(chosen and is_dropped and s.said("Password for Tomasz"), f"another is chosen: what was said of the one before is not said: {is_dropped}")
 
@@ -407,13 +474,30 @@ def sign_in(hc, renderer, target, work, say):
         since = s.mark()
         s, comp, log = start("wayland-kept")
         first = next((l for l in s.d.lines() if "n" in l), {})
+        since_drawn = s.mark()
+        s.d.says({"say": {"of": first.get("n", 0), "lang": "de", "text": "Before its picture"}})
+        time.sleep(0.3)
+        is_waiting = "Before its picture" not in s.texts(since_drawn)
+        s.d.answers()
+        say(is_waiting and s.heard("Before its picture", since=since_drawn), f"what a program says before its picture is here waits for it: {is_waiting}")
         is_said = s.said("Password for Annwyl")
-        say(first.get("reader") is True and is_said and words == [], f"kept on, the reader is on from the first state and speaks without a key: {first.get('reader')}, {is_said}, {words}")
+        say("reader" in first and is_said and words == [], f"kept on, the reader is on from the first state and speaks without a key: {first.get('reader')}, {is_said}, {words}")
         off = s.reader(False)
         hc.wait_for(lambda: words)
         say(off and words == [False], f"and the keys turn it off and say so: {words}")
         hc.stop(comp, log)
         s.d.p.close()
+
+        # A screen that goes dark: nothing is said on it.
+        since = s.mark()
+        s, comp, log = start("wayland-dark", env={"ROUGE_COMPOSITOR_TEST_SCREEN_SECOND_MS": "60"})
+        s.now()
+        is_dark = s.until(lambda t: t.get("rests") is True, 15)
+        time.sleep(0.5)
+        say(is_dark and s.unsaid("Said in the dark"), f"on a screen that is dark nothing is said: {is_dark}, {s.texts(since)}")
+        hc.stop(comp, log)
+        s.d.p.close()
+        del words[:]
 
         # No program at all.
         since = s.mark()

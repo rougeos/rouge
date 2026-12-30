@@ -26925,6 +26925,8 @@ class Accounts:
         self.came, self.asked, self.answered, self.conns, self.approved = 0, [], [], [], []
         # The screen reader's word, as it was said (`{"op":"reader"}`), and what is answered to it.
         self.readers, self.reader_says = [], b'{"answer":"done"}\n'
+        # Every request's word that was said here.
+        self.ops = []
         self.start()
 
     def start(self):
@@ -27005,6 +27007,7 @@ class Accounts:
         refused = b'{"answer":"unavailable","reason":"request"}\n'
         try:
             asks = json.loads(line)
+            self.ops.append(asks["op"])
             if asks["op"] == "reader" and type(asks.get("on")) is bool:
                 self.readers.append(asks["on"])
                 s.sendall(self.reader_says)
@@ -27107,6 +27110,55 @@ class Accounts:
 # The keys of a password, by their place on a US keyboard.
 KEYS = dict(zip("qwertyuiopasdfghjklzxcvbnm;'", (*range(16, 26), *range(30, 39), *range(44, 51), 39, 40)))
 BACKSPACE, ENTER, ESCAPE, CONTROL, SHIFT, SUPER, CAPS = 14, 28, 1, 29, 42, 125, 58
+
+
+class ReaderService:
+    """The stand-in for the service of a person's session that keeps whether the screen reader was on
+    (reader_kept.rs): `ready`, then each line answered with its number. `says`: the answer's word, or None for
+    none. `holds`: cleared, an answer waits."""
+
+    def __init__(self, path):
+        self.path, self.lines, self.conns, self.says, self.open = path, [], 0, "done", []
+        self.holds = threading.Event()
+        self.holds.set()
+        self.listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.listener.bind(path)
+        self.listener.listen(8)
+        threading.Thread(target=self.accepts, daemon=True).start()
+
+    def words(self):
+        return [line["on"] for line in self.lines]
+
+    def accepts(self):
+        while True:
+            try:
+                conn, _ = self.listener.accept()
+            except OSError:
+                return
+            self.conns += 1
+            self.open.append(conn)
+            threading.Thread(target=self.serve, args=(conn,), daemon=True).start()
+
+    def serve(self, conn):
+        with contextlib.suppress(OSError, ValueError):
+            conn.sendall(b'{"say":"ready"}\n')
+            for line in conn.makefile("rb"):
+                asked = json.loads(line)
+                assert asked["op"] == "reader", asked
+                self.lines.append(asked)
+                self.holds.wait()
+                if self.says is not None:
+                    conn.sendall(json.dumps({"say": self.says, "number": asked["number"]}).encode() + b"\n")
+        conn.close()
+
+    def stop(self):
+        self.holds.set()
+        for s in [self.listener, *self.open]:
+            with contextlib.suppress(OSError):
+                s.shutdown(socket.SHUT_RDWR)
+            s.close()
+        with contextlib.suppress(OSError):
+            os.unlink(self.path)
 
 
 class Voice:

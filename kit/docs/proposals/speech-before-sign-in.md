@@ -69,7 +69,22 @@ The sentences are the ones drawn, from the same translations (`desktop/apps/lock
 | The reader turned on | All that is on the screen now, so the drawing program must be told the reader came on |
 | The reader turned off | "Screen reader off", once |
 
-A new sentence cuts off the old one. Control alone stops speech. Unlock, sleep and reader-off cancel at once.
+What is drawn at once, or within a tenth of a second, is said as one, as much as the voice takes at once (1,000 bytes: of
+more, the oldest goes, and the end of a longer single text is cut). A later sentence cuts off the old one. Control
+alone stops speech. Unlock, a right password taken back, sleep, the screen going dark, another person chosen and
+reader-off cancel at once.
+
+**What this does, though one might expect otherwise:**
+
+- Several characters cleared at once (Escape, the idle time) are one mark.
+- "Caps Lock is on" is said each time it comes on, also amid a password: a person who cannot see needs it.
+- The mark for what goes by the idle time is heard while the screen is lit.
+- The clock and the battery are not read out by themselves.
+- A wait's length is said again when the screen wakes, and when the reader comes on, as it is then.
+- That the reader was on is kept in one file in `/run`, which is in memory. It is read before the first picture: a few
+  bytes, never a pipe or a device that would be waited for. The last part of its path is never followed as a link; only
+  root can write the folders above it.
+- It is the computer's one word. Only a press of the two keys tells it; of presses that wait to be sent the last alone is.
 
 **Language and voice.** The language is that of the text drawn: the person's at the lock; at sign-in the computer's (`rouge-greeter.service` reads it), or US English before it has one. Setup sends the language just chosen. The voice is eSpeak NG at its normal speed.
 

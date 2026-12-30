@@ -55,7 +55,7 @@ use crate::{
 };
 
 /// The longest sentence that is said.
-const SAID_MOST: usize = 1000;
+pub const SAID_MOST: usize = 1000;
 const UNIT: &str = "speech-dispatcher.socket";
 const TARGET: &str = "rouge-voice.target";
 /// Where the voice's socket is on the installer's stick. Read in the setup's session only: in a person's it
@@ -170,7 +170,7 @@ impl Comp {
     /// The reader was turned on or off. (English until the sentences of the screens come with their language.)
     pub fn voice_reader_moved(&mut self) {
         // (What the drawing program says is of the screen from here on, which it is told to draw.)
-        self.spoken_hushes();
+        self.spoken_reader_moved();
         let text = if self.reader_switch.is_on() { "Screen reader on" } else { "Screen reader off" };
         let said = if self.voice_speaks_here() { said(text, "en") } else { None };
         self.voice_order(said, false, true);

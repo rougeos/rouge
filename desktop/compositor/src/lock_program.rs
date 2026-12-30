@@ -14,7 +14,7 @@
 //!   is ever in it, only how many there are, and no more than the field shows (`lock::DOTS_MAX`).
 //!   At the sign-in screen the state has four fields more (greet.rs, `Who`): the `people`, who is
 //!   `chosen`, the `step` of a sign-in that runs, and `why` the last one came to nothing.
-//!   While the screen reader is on the state has `reader`: true (reader_switch.rs).
+//!   While the screen reader is on the state has `reader`: how often it has come on (spoken.rs).
 //! - **With the screen reader on** it sends what is there to hear, `{"say":{"of":N,"lang":"de","text":"…"}}`,
 //!   of the state N that it draws (spoken.rs): a line of `HEARD_MAX` bytes at most, any other of its words
 //!   too. The compositor has it said at the lock and the sign-in screen alone, and writes it nowhere.
@@ -180,8 +180,8 @@ struct Told {
     join: Option<&'static str>,
     /// How many keys it was sent: a state to draw for each, so that one that hangs with them is seen to be late.
     keys: u64,
-    /// Whether the screen reader is on.
-    reader: bool,
+    /// While the screen reader is on: how often it has come on.
+    reader: Option<u32>,
     /// At the sign-in screen.
     who: Option<Who>,
     /// The question for an administrator, as `Comp::asking_told` says it.
@@ -222,8 +222,8 @@ impl Told {
         if let Some(join) = self.join {
             line["join"] = json!(join);
         }
-        if self.reader {
-            line["reader"] = true.into();
+        if let Some(turn) = self.reader {
+            line["reader"] = turn.into();
         }
         if let Some(who) = &self.who {
             who.add_to(&mut line);
@@ -467,10 +467,15 @@ impl LockProgram {
         self.line.is_none() || self.late.is_some() || self.is_aside || self.is_put_away
     }
 
-    /// Whether what it has said of the state `of` may still be said: it is of whoever is chosen now, and its
-    /// picture is one that is seen.
+    /// Whether what it has said of the state `of` may still be said: it is of whoever is chosen now, and it is
+    /// not late, faulted or aside.
     pub fn may_speak(&self, of: u64) -> bool {
-        !self.is_aside && !self.is_put_away && self.line.as_ref().is_some_and(|l| of >= l.whose)
+        self.fault.is_none() && !self.is_mute() && self.line.as_ref().is_some_and(|l| of >= l.whose)
+    }
+
+    /// Whether a picture of whoever is chosen is here.
+    pub fn has_shown(&self) -> bool {
+        self.line.as_ref().is_some_and(|l| l.drawn > 0 && l.drawn >= l.whose)
     }
 
     /// The number of the next state that it is told.
@@ -1025,7 +1030,7 @@ impl Comp {
         let screens = std::iter::once(main).chain(others).map(|s| self.screens[s].output.name()).collect();
         let moves = !self.reduced_motion && !self.backend.is_pixman();
         let keys = self.lock_program.keys;
-        let reader = self.reader_switch.is_on();
+        let reader = self.spoken_reader_turn();
         if stage == Stage::Open {
             // (Its picture is there as the next lock begins, which has the account's own.)
             let layout = self.layouts.own().name.clone();
@@ -1388,7 +1393,7 @@ mod tests {
 
     #[test]
     fn a_state_says_how_many_and_never_what() {
-        let told = Told { stage: Stage::Locked, rests: false, moves: true, screens: vec!["eDP-1".into(), "DP-2".into()], typed: 4, is_caps: true, layout: "German".into(), layouts: None, check: "wrong", until: Some(90), password_set: None, way: None, leave: None, join: None, keys: 7, reader: false, who: None, question: None };
+        let told = Told { stage: Stage::Locked, rests: false, moves: true, screens: vec!["eDP-1".into(), "DP-2".into()], typed: 4, is_caps: true, layout: "German".into(), layouts: None, check: "wrong", until: Some(90), password_set: None, way: None, leave: None, join: None, keys: 7, reader: None, who: None, question: None };
         let is = json!({"n": 3, "stage": "locked", "rests": false, "moves": true, "screens": ["eDP-1", "DP-2"], "typed": 4, "caps": true, "layout": "German", "check": "wrong", "until": 90, "keys": 7});
         assert_eq!(told.line(3), is);
         // How the password that counts was set goes on as the service said it.
@@ -1567,7 +1572,7 @@ mod tests {
         let (mut p, _theirs) = program();
         let l = p.line.as_mut().unwrap();
         assert!(!l.is_at_rest(), "told nothing");
-        let of = |rests| Told { stage: Stage::Locked, rests, moves: true, screens: Vec::new(), typed: 0, is_caps: false, layout: String::new(), layouts: None, check: "ready", until: None, password_set: None, way: None, leave: None, join: None, keys: 0, reader: false, who: None, question: None };
+        let of = |rests| Told { stage: Stage::Locked, rests, moves: true, screens: Vec::new(), typed: 0, is_caps: false, layout: String::new(), layouts: None, check: "ready", until: None, password_set: None, way: None, leave: None, join: None, keys: 0, reader: None, who: None, question: None };
         (l.told, l.n, l.rest, l.drawn) = (Some(of(true)), 7, 6, 5);
         assert!(!l.is_at_rest(), "it has drawn what was before it");
         l.drawn = 6;
