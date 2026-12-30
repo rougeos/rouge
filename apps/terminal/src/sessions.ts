@@ -1,5 +1,6 @@
 // Terminal's client for com.rougeos.Environments.varlink (T507). Creating a shell is a
 // separate, one-shot action. Only the returned pair is needed to open or restore a window.
+import type { TerminalHandle, TerminalSize, TerminalViewProps } from "@rouge-kit/components";
 import {
   callService,
   openServiceStream,
@@ -14,11 +15,6 @@ const service = {
   interface: "com.rougeos.Environments",
   socket: { perPerson: "rouge-environments/sessions.sock" },
 };
-
-interface Size {
-  readonly rows: number;
-  readonly columns: number;
-}
 
 export interface Session {
   readonly environment: string;
@@ -98,7 +94,7 @@ export function listEnvironments(signal?: AbortSignal) {
   return callService(list, {}, { signal });
 }
 
-const create: ServiceMethod<Size & { readonly environment: string; readonly name?: string }, string> = {
+const create: ServiceMethod<TerminalSize & { readonly environment: string; readonly name?: string }, string> = {
   service,
   method: "NewSession",
   // Starting an environment and its holder may outlast a normal call.
@@ -115,7 +111,7 @@ type Creation = ServiceResult<Session> | {
 
 /** A lost answer or NotKnown can leave a detached shell. Show the list for a person to
  * choose from. Never guess which one was created, even if there's only one. */
-export async function newSession(environment: string, size: Size, signal: AbortSignal, name?: string): Promise<Creation> {
+export async function newSession(environment: string, size: TerminalSize, signal: AbortSignal, name?: string): Promise<Creation> {
   const { rows, columns } = size;
   const result = await callService(create, { environment, rows, columns, name }, { signal });
   if (result.kind === "done") return { kind: "done", value: { environment, session: result.value } };
@@ -125,7 +121,7 @@ export async function newSession(environment: string, size: Size, signal: AbortS
   return result;
 }
 
-const attach: ServiceMethod<Session & Size, undefined> = {
+const attach: ServiceMethod<Session & TerminalSize, undefined> = {
   service,
   method: "Attach",
   read: () => undefined,
@@ -142,7 +138,7 @@ export interface Attachment {
 
 export interface SessionWindow {
   readonly signal: AbortSignal;
-  readonly size: () => Size;
+  readonly size: () => TerminalSize;
   /** Reset the control for each new replay. Writes stay disabled until replayed. */
   readonly onAttach: (attachment: Attachment) => void;
   /** Return the control’s write promise to hold back even the next frame in this read. */
@@ -258,4 +254,69 @@ export async function attachSession(
     if (attempt || !selected.sessions.some(entry => entry.id === session)) return end;
   }
   return { kind: "detached" };
+}
+
+export interface TerminalConnection extends Pick<TerminalViewProps, "onInput" | "onResize"> {
+  readonly finished: ReturnType<typeof attachSession>;
+  readonly detach: () => Promise<void>;
+}
+
+/** One handle and its listeners belong to one pair. On a broken stream, replay
+ * into the same handle. On a change of pair, detach and mount a fresh view. */
+export function connectTerminal(
+  pair: Session, terminal: TerminalHandle, initialSize: TerminalSize, signal: AbortSignal, onRefresh: SessionWindow["onRefresh"],
+): TerminalConnection {
+  const stop = new AbortController();
+  let size = initialSize;
+  let current: Attachment | undefined;
+  let live: Attachment | undefined;
+
+  const finished = attachSession(pair, {
+    signal: AbortSignal.any([signal, stop.signal]),
+    size: () => size,
+    onRefresh,
+    onAttach(attachment) {
+      current = attachment;
+      terminal.reset();
+    },
+    onEvent(event) {
+      switch (event.kind) {
+        case "size":
+          return terminal.setSize({ columns: event.columns, rows: event.rows });
+        case "output":
+          return terminal.write(event.bytes);
+        case "replayed":
+          live = current;
+          return terminal.goLive();
+        case "disconnected":
+          live = current = undefined;
+      }
+    },
+  }).finally(() => {
+    live = current = undefined;
+  });
+
+  return {
+    finished,
+    onInput: async bytes => live ? live.input(bytes) : "over",
+    onResize: async next => {
+      if (!live) {
+        return "over";
+      }
+      // The window's last size goes to the next Attach. A size from the
+      // session can belong to another window looking at the same shell.
+      size = next;
+      return live.resize(next.rows, next.columns);
+    },
+    async detach() {
+      live = undefined;
+      if (current) {
+        await current.detach();
+      } else {
+        // Still opening, or reconciling a loss. Do not attach after closing.
+        stop.abort();
+      }
+      await finished;
+    },
+  };
 }

@@ -6,7 +6,7 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { attachSession, listEnvironments, newSession } from "../src/sessions.ts";
+import { attachSession, connectTerminal, listEnvironments, newSession } from "../src/sessions.ts";
 
 const api = "com.rougeos.Environments.";
 const pair = { environment: "aabbccddeeff", session: "112233445566" };
@@ -198,6 +198,104 @@ test("detach from onAttach sends a frame without waiting for history", async t =
 });
 
 const history = [1, 1, 0, 0, 0, 65];
+
+test("the view waits for history, keeps grid dimensions in both directions and detaches without ending the shell", async t => {
+  const received = [];
+  const closed = Promise.withResolvers();
+  await service(t, socket => {
+    socket.on("data", bytes => received.push(bytes));
+    socket.on("end", closed.resolve);
+    socket.write(open(grid, history, ready, [1, 1, 0, 0, 0, 66]));
+  });
+  const started = Promise.withResolvers();
+  const rendered = Promise.withResolvers();
+  const live = Promise.withResolvers();
+  const events = [];
+  const terminal = {
+    reset() { events.push("reset"); },
+    setSize({ columns, rows }) { events.push([columns, rows]); },
+    async write(bytes) {
+      events.push([...bytes]);
+      if (bytes[0] === 65) {
+        started.resolve();
+        await rendered.promise;
+      } else {
+        live.resolve();
+      }
+    },
+    goLive() { events.push("live"); },
+  };
+  const view = connectTerminal(pair, terminal, size, window().signal, assert.fail);
+  await started.promise;
+  assert.deepEqual(events, ["reset", [80, 24], [65]]);
+  assert.equal(await view.onInput(Uint8Array.of(99)), "over");
+  assert.equal(await view.onResize({ columns: 100, rows: 30 }), "over");
+  rendered.resolve();
+  await live.promise;
+  assert.deepEqual(events, ["reset", [80, 24], [65], "live", [66]]);
+  const sent = view.onInput(Uint8Array.of(3, 0));
+  assert.equal(await view.onResize({ columns: 96, rows: 33 }), "full");
+  assert.equal(await sent, "written");
+  assert.equal(await view.onResize({ columns: 96, rows: 33 }), "written");
+  await view.detach();
+  assert.deepEqual(await view.finished, { kind: "detached" });
+  assert.equal(await view.onInput(Uint8Array.of(99)), "over");
+  await closed.promise;
+  assert.deepEqual([...Buffer.concat(received)], [0, 2, 0, 0, 0, 3, 0, 2, 4, 0, 0, 0, 33, 0, 96, 0, 3, 0, 0, 0, 0]);
+});
+
+test("recovery resets the view at its own last size and drops input during the gap", async t => {
+  const first = Promise.withResolvers();
+  const calls = await service(t, (socket, n) => {
+    if (n === 1) {
+      first.resolve(socket);
+      socket.on("data", () => {});
+      socket.write(open(grid, ready));
+    } else if (n === 2) {
+      socket.end(reply({ environments: [environment] }));
+    } else {
+      socket.end(open(grid, history, ready, exit));
+    }
+  });
+  const events = [];
+  const live = Promise.withResolvers();
+  const terminal = {
+    reset() { events.push("reset"); },
+    setSize({ columns, rows }) { events.push([columns, rows]); },
+    async write(bytes) { events.push([...bytes]); },
+    goLive() { events.push("live"); live.resolve(); },
+  };
+  let stale;
+  const view = connectTerminal(pair, terminal, size, window().signal, environments => {
+    events.push(environments[0].id);
+    stale = view.onInput(Uint8Array.of(99));
+  });
+  await live.promise;
+  assert.equal(await view.onResize({ columns: 117, rows: 29 }), "written");
+  (await first.promise).end(Buffer.from([5, 4, 0, 0, 0, 42, 0, 90, 0]));
+  assert.deepEqual(await view.finished, { kind: "ended", waitStatus: 768 });
+  assert.equal(await stale, "over");
+  assert.equal(await view.onResize({ columns: 95, rows: 33 }), "over");
+  assert.deepEqual(calls[2].parameters, { ...pair, rows: 29, columns: 117 });
+  assert.deepEqual(events, ["reset", [80, 24], "live", [90, 42], pair.environment, "reset", [80, 24], [65], "live"]);
+});
+
+test("detaching while the service lists sessions cancels recovery", async t => {
+  const listing = Promise.withResolvers();
+  const calls = await service(t, (socket, n) => {
+    if (n === 1) {
+      socket.end(open(grid, ready));
+    } else {
+      listing.resolve();
+    }
+  });
+  const terminal = { reset() {}, setSize() {}, goLive() {}, write: assert.fail };
+  const view = connectTerminal(pair, terminal, size, window().signal, assert.fail);
+  await listing.promise;
+  await view.detach();
+  assert.deepEqual(await view.finished, { kind: "detached" });
+  assert.deepEqual(calls.map(c => c.method), [api + "Attach", api + "List"]);
+});
 
 test("another read cannot enable input or deliver live output while history is pending", async t => {
   const server = Promise.withResolvers();
