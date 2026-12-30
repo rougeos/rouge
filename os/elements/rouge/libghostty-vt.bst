@@ -29,6 +29,17 @@ sources:
   url: ghostty:libghostty-vt/1.1.0/libghostty-vt-1.1.0-deps.tar.gz
   ref: a4165a3ad16193a0740eb77d1b1379d43cfd90f42d42a89bf74ce21794eb5ac8
   directory: .deps
+# The two licence texts that uucode's LICENSE.md points to (Unicode's, for the
+# data in its tables, and Bjoern Hoehrmann's, for its UTF-8 decoder): the
+# release's archive of dependencies leaves them out.
+- kind: remote
+  url: github:jacobsandlund/uucode/raw/54d650cf37948552f0c3d8168903e5e8a16901b8/licenses/LICENSE_unicode
+  ref: 1eda5a3b026870c737b22e8bcd4954338612c790db688242e003f41a4fa95175
+  directory: .uucode-licenses
+- kind: remote
+  url: github:jacobsandlund/uucode/raw/54d650cf37948552f0c3d8168903e5e8a16901b8/licenses/LICENSE_Bjoern_Hoehrmann
+  ref: de219cece932aad5a817bf763393d8d149d378a15d2ad5320e3331eac07626dd
+  directory: .uucode-licenses
 - kind: local
   path: patches/ghostty
   directory: .rouge-patches
@@ -75,11 +86,22 @@ config:
       clang -std=$std -Wall -Wextra -Wpedantic -Werror -Iinclude -c vt_h_test.c -o vt_h_$std.o
     done
     clang++ -x c++ -std=c++17 -Wall -Wextra -Wpedantic -Werror -Iinclude -c vt_h_test.c -o vt_h_cpp.o
+  # compiler_rt.o comes out of Zig's own linker without the note that says
+  # its code needs no executable stack (the other object, straight from
+  # clang, has it). Without it a GNU link gives the whole program that links
+  # the archive an executable stack. Added here, and held by the link below.
+  - |
+    set -eu
+    a="$PWD/.out%{libdir}/libghostty-vt.a"
+    mkdir .rt && cd .rt
+    ar x "$a" compiler_rt.o
+    objcopy --add-section .note.GNU-stack=/dev/null --set-section-flags .note.GNU-stack=contents,readonly compiler_rt.o
+    ar rD "$a" compiler_rt.o
   # The archive links with the system's compiler into a shared library with
   # nothing left undefined and no relocation in its code: what the
   # framework's module does with it.
   - >-
-    clang -shared -Wl,-z,defs -Wl,-z,text -o link-check.so
+    clang -shared -Wl,-z,defs -Wl,-z,text -Wl,--fatal-warnings -o link-check.so
     -Wl,--whole-archive ".out%{libdir}/libghostty-vt.a" -Wl,--no-whole-archive -lm
 
   install-commands:
@@ -96,8 +118,8 @@ config:
     set -eu
     for u in .deps/uucode-*; do
       install -Dm644 "$u/LICENSE.md" "%{install-root}%{licensedir}/uucode/LICENSE.md"
-      cp "$u"/licenses/* "%{install-root}%{licensedir}/uucode/"
     done
+    install -Dm644 -t "%{install-root}%{licensedir}/uucode" .uucode-licenses/*
   - install -Dm644 "%{libdir}/rouge-zig/LICENSE" "%{install-root}%{licensedir}/zig/LICENSE"
 
 public:
