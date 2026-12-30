@@ -18,8 +18,19 @@ pub struct Answers {
 
 impl Default for Answers {
     fn default() -> Self {
-        Self { socket: PathBuf::from(SOCKET) }
+        Self { socket: socket() }
     }
+}
+
+#[cfg(not(feature = "any-caller"))]
+fn socket() -> PathBuf {
+    PathBuf::from(SOCKET)
+}
+
+/// The checks' build has a stand-in's place where one is named.
+#[cfg(feature = "any-caller")]
+fn socket() -> PathBuf {
+    std::env::var_os("ROUGE_PORTAL_TEST_ANSWERS").map_or_else(|| PathBuf::from(SOCKET), PathBuf::from)
 }
 
 #[derive(Deserialize)]

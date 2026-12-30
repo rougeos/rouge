@@ -91,7 +91,9 @@ pub struct Reply {
 pub trait Card {
     /// The person's yes; None for no, for a question that was closed, for a locked screen and where
     /// nobody can be asked. When the future is dropped the question is over, and the card takes it down.
-    fn ask(&self, question: Question) -> impl Future<Output = Option<Reply>> + Send;
+    /// `press` is the token of the person's press in the browser: a secret, by which the card shows
+    /// that the person asked.
+    fn ask(&self, question: Question, press: String) -> impl Future<Output = Option<Reply>> + Send;
     /// Whether the screen is unlocked now.
     fn is_unlocked(&self) -> impl Future<Output = bool> + Send;
 }
@@ -158,7 +160,7 @@ where
         None => {
             let named: Vec<Named> = apps.iter().map(named).collect();
             let question = Question { browser: browser.to_owned(), scheme: scheme.to_owned(), apps: named };
-            let reply = timeout(QUESTION_WITHIN, card.ask(question)).await.ok().flatten().ok_or("the person did not choose an app")?;
+            let reply = timeout(QUESTION_WITHIN, card.ask(question, token.clone())).await.ok().flatten().ok_or("the person did not choose an app")?;
             let app = apps.get(reply.index).filter(|app| entry(app).is_some()).ok_or("the answer names no app that can be opened")?;
             let choice = Kept { id: app.id.clone(), source: app.source.clone(), installation: app.installation.clone() };
             // The question may have stood for long: a yes is kept only for what is still there.
@@ -305,7 +307,8 @@ mod tests {
     }
 
     impl Card for World {
-        async fn ask(&self, question: Question) -> Option<Reply> {
+        async fn ask(&self, question: Question, press: String) -> Option<Reply> {
+            assert_eq!(press, "press-token", "the browser's press goes with the question");
             self.questions.lock().expect("a lock").push(question.clone());
             self.free.lock().expect("a lock").push(self.places.0.available_permits());
             if self.is_card_silent {
