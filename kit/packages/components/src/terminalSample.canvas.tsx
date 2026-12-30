@@ -1,8 +1,11 @@
 // TerminalView over the scripted stand-in: letters, the styles a program can ask for, the theme's
 // colors, wide letters, combining marks and lines that wrap. The script is the stand-in's own
 // (kit_core::terminal::stand_in), not escape codes: no terminal engine runs here.
+//
+// "Terminal panels" is a terminal on a window's content panels (T2815), one and a split pair, in a
+// light and a dark window.
 import { entry } from "@rouge-kit/canvas";
-import { Preview } from "@rouge-kit/components";
+import { Column, Preview, Row, SplitView, WindowContent, WindowFrame } from "@rouge-kit/components";
 import { tiwi } from "@rouge-kit/style";
 import { useEffect, type FC } from "react";
 import { TerminalView } from "./terminalView.tsx";
@@ -36,9 +39,32 @@ const SCRIPT = [
   "s fg=2", "p $ ", "s", "",
 ].join("\n");
 
+const APPEARANCES = ["light", "dark"] as const;
+
+//
+// Props.
+//
+
+interface SessionProps {
+  /** What the view holds, said before the text, so that it wraps where the view ends. */
+  readonly columns: number;
+  readonly rows: number;
+  readonly testID: string;
+}
+
 //
 // Style.
 //
+
+const Appearances = tiwi(Column)`
+  gap-8
+`;
+
+const Windows = tiwi(Row)`
+  gap-8
+  p-6
+  bg-surface-2
+`;
 
 const Screen = tiwi.view`
   w-[480px]
@@ -52,32 +78,60 @@ const Screen = tiwi.view`
 // Component.
 //
 
-export const TerminalSample: FC = () => {
+const Session: FC<SessionProps> = props => {
+  const { columns, rows, testID } = props;
   const terminal = useTerminal();
 
   useEffect(() => {
-    // What the box holds, said before the text, so that it wraps where the view ends.
-    terminal.setSize({ columns: 58, rows: 22 });
+    terminal.setSize({ columns, rows });
     void terminal.write(new TextEncoder().encode(SCRIPT));
     terminal.goLive();
-  }, [terminal]);
+  }, [terminal, columns, rows]);
 
   return (
-    <Screen>
-      <TerminalView
-        terminal={terminal}
-        label="Terminal"
-        testID="terminal"
-        onInput={async () => "written"}
-        onResize={async () => "written"}
-        onInputRefused={() => {}}
-        onTitleChange={() => {}}
-        onBell={() => {}}
-        onOpenLink={() => {}}
-      />
-    </Screen>
+    <TerminalView
+      terminal={terminal}
+      label="Terminal"
+      testID={testID}
+      onInput={async () => "written"}
+      onResize={async () => "written"}
+      onInputRefused={() => {}}
+      onTitleChange={() => {}}
+      onBell={() => {}}
+      onOpenLink={() => {}}
+    />
   );
 };
+
+export const TerminalSample: FC = () => (
+  <Screen>
+    <Session columns={58} rows={22} testID="terminal" />
+  </Screen>
+);
+
+const TerminalPanels: FC = () => (
+  <Appearances>
+    {APPEARANCES.map(appearance => (
+      <Windows key={appearance} appearance={appearance}>
+        <WindowFrame title="One panel" layout="unified" width={480} height={440}>
+          <WindowContent isAlone>
+            <Session columns={56} rows={21} testID={`one-${appearance}`} />
+          </WindowContent>
+        </WindowFrame>
+        <WindowFrame title="Split" layout="unified" width={640} height={440}>
+          <SplitView
+            panes={[
+              { id: "first", label: "First", minWidth: 160, content: <Session columns={36} rows={21} testID={`first-${appearance}`} /> },
+              { id: "second", label: "Second", width: 308, minWidth: 160, content: <Session columns={36} rows={21} testID={`second-${appearance}`} /> },
+            ]}
+            onResize={() => {}}
+            onCollapsedChange={() => {}}
+          />
+        </WindowFrame>
+      </Windows>
+    ))}
+  </Appearances>
+);
 
 //
 // Entries.
@@ -86,5 +140,11 @@ export const TerminalSample: FC = () => {
 export const Terminal = entry("Terminal", () => (
   <Preview>
     <TerminalSample />
+  </Preview>
+), { group: "Components/Terminal", size: "content" });
+
+export const TerminalOnPanels = entry("Terminal panels", () => (
+  <Preview>
+    <TerminalPanels />
   </Preview>
 ), { group: "Components/Terminal", size: "content" });

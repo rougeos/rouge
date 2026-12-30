@@ -21,6 +21,25 @@ const terminal = useTerminal()
 />
 ```
 
+## On a content panel
+
+The terminal's ground is the content panel's own color, `--color-window-content`: white in a light window,
+black in a dark one, so a terminal and its panel are one surface (T2815). Its text, cursor, selection and
+program colors follow the appearance too. It takes no prop for this. Put it in a `WindowContent`, or in a
+pane of a `SplitView`, which draws one:
+
+```tsx
+<WindowContent><TerminalView … /></WindowContent>
+
+// Split: two panels with the window's material between.
+<SplitView panes={[
+  { id: "first", label: t`First`, minWidth: 240, content: <TerminalView … /> },
+  { id: "second", label: t`Second`, width: sizes.second, minWidth: 240, content: <TerminalView … /> },
+]} … />
+```
+
+The panel keeps its corners and its edge.
+
 ## The contract
 
 - **`write` resolves when more can be taken.** Await it before reading the stream again. The control
@@ -110,7 +129,7 @@ the cells and not with rows times rows.
 | The handle | `packages/components/src/terminal-session.ts` |
 
 Checks: `crates/core/tests/terminal.rs` and `packages/components/test/terminal-session.test.mjs`. The
-canvas entry is "Terminal".
+canvas entries are "Terminal" and "Terminal panels".
 
 ## Keys
 

@@ -192,3 +192,28 @@ fn trace(step: &str) {
 fn painter_threads() -> usize {
     std::thread::available_parallelism().map(|n| (n.get() / 2).clamp(1, 4)).unwrap_or(1)
 }
+
+#[cfg(test)]
+mod tests {
+    use kit_core::picture::Appearance;
+
+    use super::*;
+
+    /// The pixel in the middle and the one in the corner of a terminal in a rounded panel, on a
+    /// magenta window behind it. No terminal is open under its name, so it is its ground alone.
+    fn ground(window: Appearance) -> [[u8; 3]; 2] {
+        let ops = r##"{"ops":[["c",1,"view",{"tw":{"w":40,"h":40,"fill":"#ff00ff"}}],["c",2,"view",{"tw":{"w":40,"h":40,"radius":10,"clip":true}}],["c",3,"terminal",{"source":"none","tw":{"w":40,"h":40}}],["a",2,3,0],["a",1,2,0],["a",0,1,0]]}"##;
+        let (send, got) = channel();
+        let spec = Spec { width: 40.0, height: 40.0, scale: 1.0, appearance: window, accent: None };
+        render(spec, kit_core::protocol::decode_batch(ops).unwrap(), Box::new(move |r| send.send(r).unwrap()));
+        let picture = got.recv().unwrap().unwrap();
+        [20 * 40 + 20, 0].map(|at| picture.pixels[at * 4..][..3].try_into().unwrap())
+    }
+
+    #[test]
+    fn a_terminals_ground_is_the_content_panels_color() {
+        let magenta = [255, 0, 255];
+        assert_eq!(ground(Appearance::Light), [[255; 3], magenta]);
+        assert_eq!(ground(Appearance::Dark), [[4; 3], magenta]);
+    }
+}
