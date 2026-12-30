@@ -573,7 +573,9 @@ def reader():
         drop_in(unit, "g20-reader", f"[Service]\nExecStart=\nExecStart=/usr/bin/python3 {me} {role}\n")
     sh("systemctl restart rouge-greeter")
     wait(greeter_front, 20)
-    done, refused = '{"answer":"done"}', '{"answer":"unavailable","reason":"screen"}'
+    done = '{"answer":"done"}'
+    # A person's compositor says it on a socket of its own, with a number.
+    taken = '{"answer":"done","number":7}'
 
     check("on a computer on which it was never on, there is no word", kept() is None, kept())
     got = greeter_says(True)
@@ -584,24 +586,26 @@ def reader():
     a = try_password(PASSWORD)
     here = a == {"answer": "done"} and wait(lambda: front() == "tty8" and not active("rouge-greeter"), 10)
     said_ = session_says(True)
-    check("the person in front says that it is on", here and said_ == done and wait(lambda: kept() == "on\n", 10),
+    check("the person in front says that it is on", here and said_ == f"{taken} first" and wait(lambda: kept() == "on\n", 10),
           f"{a} {said_} {kept()!r} {state()}")
     sh("chvt 9")
     wait(lambda: front() == "tty9", 10)
     said_ = session_says(False)
-    time.sleep(2)
-    check("a session that is not at the screen is refused", said_ == refused and kept() == "on\n", f"{said_} {kept()!r}")
+    check("a word from a session that has just left the front counts, and its new connection takes the old one's place",
+          said_ == f"{taken} old closed" and wait(lambda: kept() is None, 10), f"{said_} {kept()!r}")
     sh("chvt 8")
     wait(lambda: front() == "tty8", 10)
+    said_ = session_says(True)
+    check("and the next one too", said_ == f"{taken} old closed" and wait(lambda: kept() == "on\n", 10), f"{said_} {kept()!r}")
 
     uid, gid = out(f"id -u {USER}"), out(f"id -g {USER}")
     lock = out("getent group rouge-lock | cut -d: -f3")
     ask = f"python3 {me} ask-reader"
     person = f"setpriv --reuid={uid} --regid={gid}"
     for who, cmd, socket_, want in (
-            ("root", ask, "accounts-check", "closed"),
-            ("a program of the person's that is not their compositor", f"{person} --clear-groups {ask}", "accounts-check", "PermissionError"),
-            ("one that holds the compositor's group", f"{person} --groups={lock} {ask}", "accounts-check", "closed"),
+            ("root", ask, "accounts-reader", "closed"),
+            ("a program of the person's that is not their compositor", f"{person} --clear-groups {ask}", "accounts-reader", "PermissionError"),
+            ("one that holds the compositor's group", f"{person} --groups={lock} {ask}", "accounts-reader", "closed"),
             ("a person's program as the sign-in screen", f"{person} --clear-groups {ask}", "greet", "PermissionError"),
             ("a person's program as the setup", f"{person} --clear-groups {ask}", "first-account", "PermissionError")):
         got = sh(f"{cmd} {socket_} 2>&1")[1]
@@ -631,7 +635,7 @@ def reader_back():
 
 
 def ask_reader():
-    """"off" said on the socket named: closed, its answer, or cannot connect."""
+    """"off" said on the socket named: closed, its first line, or cannot connect."""
     s = socket.socket(socket.AF_UNIX)
     s.settimeout(5)
     try:
@@ -640,7 +644,7 @@ def ask_reader():
         print("PermissionError")
         return
     try:
-        s.sendall(b'{"op":"reader","on":false}\n')
+        s.sendall(b'{"op":"reader","on":false,"number":1}\n')
         print(s.recv(100).decode().strip() or "closed")
     except (ConnectionResetError, BrokenPipeError):
         print("closed")
@@ -832,21 +836,34 @@ def stand_greeter():
             return
 
 
+# The connection of the word before, kept open.
+held = []
+
+
 def stand_reader():
-    """What RUN/reader-say names, said as the lock's connection is used."""
+    """What RUN/reader-say names, said on a connection of its own, and what became of the one before."""
     with open(f"{RUN}/reader-say") as f:
         on = f.read()
     os.unlink(f"{RUN}/reader-say")
-    with socket.socket(socket.AF_UNIX) as s:
-        s.settimeout(10)
-        s.connect("/run/rouge/accounts-check")
-        if told_ready(s):
-            s.sendall(f'{{"op":"reader","on":{on}}}\n'.encode())
-            said_ = s.recv(100).decode().strip()
-        else:
-            said_ = "not told ready"
+    s = socket.socket(socket.AF_UNIX)
+    s.settimeout(10)
+    s.connect("/run/rouge/accounts-reader")
+    lines_ = s.makefile()
+    said_ = lines_.readline().strip()
+    before = "first"
+    if held:
+        held[0].settimeout(5)
+        try:
+            before = "old closed" if held[0].recv(100) == b"" else "old open"
+        except OSError as e:
+            before = f"old: {e}"
+        held.pop().close()
+    if said_ == '{"say":"ready"}':
+        s.sendall(f'{{"op":"reader","on":{on},"number":7}}\n'.encode())
+        said_ = lines_.readline().strip()
+    held.append(s)
     with open(f"{RUN}/reader-said.new", "w") as f:
-        f.write(said_)
+        f.write(f"{said_} {before}")
     os.replace(f"{RUN}/reader-said.new", f"{RUN}/reader-said")
 
 

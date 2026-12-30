@@ -71,8 +71,9 @@ def t_greeter():
             "With the keyboard, the image's own sign-in screen on its plain cover, service and session: the chosen person's name stands "
             "over the field; a wrong password is told; the right one brings that person's desktop, in a session that starts "
             "locked and is opened by the sign-in; Right chooses the next person, who signs in too. The screen reader's word "
-            "(T2712) is taken from the sign-in screen and from the person at the screen, refused to a session that is not there "
-            "and to any other program, and found by the sign-in screen after a power cut.")
+            "(T2712) is taken from the sign-in screen and from a person's compositor, on a socket of its own whose new "
+            "connection takes the old one's place, refused to any other program, and found by the sign-in screen after a "
+            "power cut.")
     qsock = os.path.join(tempfile.mkdtemp(prefix="g20-"), "qmp.sock")
     guest = os.path.join(os.path.dirname(os.path.abspath(__file__)), "greeter-guest.py")
     qmp = ["-qmp", f"unix:{qsock},server=on,wait=off"]

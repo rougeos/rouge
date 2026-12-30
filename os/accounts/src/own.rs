@@ -19,6 +19,7 @@ use crate::mounts;
 use crate::area_key;
 use crate::pair::{self, Pair};
 use crate::procs;
+use crate::reader;
 use crate::reauth;
 use crate::question;
 use crate::signin;
@@ -1584,6 +1585,13 @@ pub(crate) fn screen_stands(name: &str) -> bool {
     mounts::is_mounted(&folder::home_of(name)) && folder::is_closing(name) == Ok(false)
 }
 
+/// Whether the screen reader's word of this account's session is to be taken:
+/// signed in, not on its way out, and no change of the account under way. No
+/// lock of the account is waited for.
+fn reader_stands(uid: u32, name: &str) -> bool {
+    !space::leaving(name) && screen_stands(name) && reader::is_unchanging(&svc().area, uid, name)
+}
+
 /// The count that this account's last sign-in was given.
 pub(crate) fn screen_signins(name: &str) -> Option<u64> {
     svc().area.read_note(name).signin
@@ -2819,6 +2827,9 @@ pub fn run() {
     }, |name| password_set(&svc().area, name)) {
         // Sign-in and the rest go on without it.
         rouge_peer::log!("password check: {e}");
+    }
+    if let Err(e) = reader::start(account, reader_stands) {
+        rouge_peer::log!("screen reader: {e}");
     }
     if let Err(e) = ask::start() {
         rouge_peer::log!("accounts-ask: {e}");

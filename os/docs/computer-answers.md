@@ -91,15 +91,25 @@ The three services wait for it at a start, so they never read a file it has not 
 
 One yes or no of the computer's own (T2712), so that the sign-in screen speaks by itself after a restart. Only the last word counts, whoever said it. No name or time is kept with it, and nothing is said when a session starts or ends.
 
-**To say it,** one line on the connection the caller has already: `{"op":"reader","on":true}` or `false`.
+**To say it,** at the moment of the press.
 
-| Who | Socket |
-| --- | --- |
-| The sign-in screen's compositor | `/run/rouge/greet` |
-| First setup | `/run/rouge/first-account` |
-| The compositor of the person at the screen | `/run/rouge/accounts-check`, its lock connection |
+| Who | Socket | Line |
+| --- | --- | --- |
+| The sign-in screen's compositor | `/run/rouge/greet`, a connection of its own | `{"op":"reader","on":B}` |
+| First setup | `/run/rouge/first-account`, a connection of its own | `{"op":"reader","on":B}` |
+| The compositor of a person's session | `/run/rouge/accounts-reader`, one connection that stays | `{"op":"reader","on":B,"number":N}` |
 
-The answer is one line: `{"answer":"done"}`, or `{"answer":"unavailable","reason":R}` where `R` is `screen` (a session that is not in front) or `error` (it could not be kept). No app and no other program can say it: none of them is let onto these sockets.
+On the first two the answer is `{"answer":"done"}`, or `{"answer":"unavailable","reason":R}`.
+
+**A session's socket** admits what the password check's admits: the leader of a session of our sign-in. It is its own so that no word stands in front of a password or behind one. It says `{"say":"ready"}` first, then answers each word with its number (`os/accounts/reader-examples.jsonl`):
+
+- `{"answer":"done","number":N}`.
+- `{"answer":"old","number":N}`: N is not above the last one on this connection; nothing changed. Numbers begin anywhere.
+- `{"answer":"unavailable","reason":R,"number":N}`: `session` (it is ending), `account` (signing out, being changed or removed) or `error` (not kept).
+
+Any other line is answered `request` and ends the connection. A session has one connection: a new one takes the old one's place. The whole lines that are there on the old one are taken without an answer, it is closed, and only then the new one says `ready`.
+
+Which session is in front is not asked. The word is sent at a press and at nothing else, and only the person in front can press, so one that arrives late from a session that has just left the front is still the last press. The word is the computer's, not a person's: the last one taken counts. No app and no other program can say it: none of them is let onto these sockets.
 
 **Kept** by the account service in `screen-reader` in the folder above: there for yes, written whole, synced and renamed; removed for no. The same word again writes nothing.
 

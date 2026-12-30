@@ -7,9 +7,6 @@
 //! rouge-lock's, which has no member; the unit of a person's session
 //! (rouge-session@.service) holds it.
 //!
-//! `{"op":"reader","on":B}` says that the screen reader was turned on or off
-//! (reader.rs), of the session in front alone.
-//!
 //! The compositor's words of a change between people also come here
 //! (between.rs), and those of the question for an administrator's password
 //! (question.rs).
@@ -30,7 +27,6 @@
 use crate::between::{Out, Sessions, Who, Word, WRITE};
 use crate::form;
 use crate::question;
-use crate::reader;
 use crate::tries::{self, Refused, Said};
 use serde_json::{json, Value};
 use std::io::{self, Read, Write};
@@ -255,8 +251,6 @@ enum Request {
     Approve((u64, u64), usize),
     /// A word about the question of this number.
     Question(u64, question::Word),
-    /// The screen reader was turned on or off.
-    Reader(bool),
 }
 
 impl Request {
@@ -265,7 +259,6 @@ impl Request {
         let length = || v["length"].as_u64().filter(|l| (1..=form::MAX as u64).contains(l)).map(|l| l as usize);
         match v["op"].as_str()? {
             "check" => length().map(Request::Check),
-            "reader" => v["on"].as_bool().map(Request::Reader),
             "approve" => Some(Request::Approve((v["question"].as_u64()?, v["by"].as_u64()?), length()?)),
             "people" => v["version"].as_u64().filter(|n| *n >= 1 && v["shown"].is_boolean()).map(Request::People),
             "change" => (v["user"].is_null() || v["user"].is_string()).then(|| Request::Change(v["user"].as_str().map(String::from))),
@@ -398,14 +391,6 @@ fn requests(s: &mut UnixStream, leader: RawFd, block: &mut Block, arrive: Durati
         // A line may have come from a process that was handed the connection.
         if ended(leader) {
             return;
-        }
-        // Before `first`: `people` may still follow it.
-        if let Request::Reader(on) = request {
-            let front = session::in_front("seat0").map(|(id, _)| id);
-            if !out.say(&reader::said_in(front.as_deref(), session, on).to_string()) {
-                return;
-            }
-            continue;
         }
         let first = std::mem::replace(&mut is_first, false);
         let (length, asked) = match request {
@@ -865,26 +850,6 @@ mod tests {
 
     fn request(pw: &[u8]) -> Vec<u8> {
         [format!("{{\"op\":\"check\",\"length\":{}}}\n", pw.len()).as_bytes(), pw].concat()
-    }
-
-    /// Task T2712: the screen reader's word has its line of answer, is taken only
-    /// from the session in front (`served` is in none that is), and `people` may
-    /// still be said after it.
-    #[test]
-    fn the_screen_readers_word_is_answered_and_the_connection_goes_on() {
-        let ((mut near, _sessions), seen, t) = served_with_words();
-        let mut r = BufReader::new(near.try_clone().unwrap());
-        for on in [true, false] {
-            near.write_all(format!("{{\"op\":\"reader\",\"on\":{on}}}\n").as_bytes()).unwrap();
-            let mut l = String::new();
-            r.read_line(&mut l).unwrap();
-            assert_eq!(l, "{\"answer\":\"unavailable\",\"reason\":\"screen\"}\n");
-        }
-        near.write_all(b"{\"op\":\"people\",\"version\":1,\"shown\":true}\n").unwrap();
-        near.write_all(&request(b"right")).unwrap();
-        assert_eq!(seen.recv_timeout(Duration::from_secs(5)).unwrap(), b"right");
-        near.shutdown(std::net::Shutdown::Both).unwrap();
-        t.join().unwrap();
     }
 
     // `served` reads the line from a caller that has sent nothing.
