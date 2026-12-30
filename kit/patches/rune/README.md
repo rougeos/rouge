@@ -3783,12 +3783,15 @@ checked by `basis_auto_tests` in `crates/backend-rune/src/paint.rs`.
   whole-pixel delta of an offset from above moves a scaled element's drawn left and right edges. Before, those
   edges were taken anew from its box without the scale; the top and the bottom had it.
 - **Why**: after a pinch the zoom view's picture was painted up to 200 points beside where the renderer said
-  that it was, and in a pinch out from there it left the view.
+  that it was, and in a pinch out from there it left the view. Seen on macOS, in a window, and not under Linux.
+  That this place in the renderer is the cause is read from its source; the patch has never been seen to
+  repair it.
 - **It takes three things at once**: a scroller, something unscaled in it whose offset is no whole number of
   pixels, and something scaled below that.
 - **Without it**: the zoom view puts the whole offset on the scaled element itself (`zoom_view.rs`), which is
   right with and without the patch.
-- **Tests**: one in the renderer, not run. `a_scaled_box_in_an_offset_one_keeps_its_width` in
-  `crates/backend-rune/src/renderer_faults.rs`, ignored until the pin has the patch.
+- **Tests**: none shows the fault. The patch carries one for the renderer, never run. A headless one of ours
+  (a scroll area, a moved box, a scaled one in it, painted by the CPU) was right without the patch on macOS
+  and on Linux, so it was not kept. Before the patch goes to the pin, a test has to be red without it.
 - **Upstream**: not reported.
 - **Status**: proposed, against `f110fd92`; not in the pin.
