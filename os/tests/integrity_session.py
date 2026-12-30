@@ -3285,9 +3285,9 @@ def t_reauth():
             "administrator's question ends the app's, which the desktop hears first, but waits for a yes that is on its "
             "way; a person's program registers no agent; polkit starting again takes a standing question back and the "
             "next one works; a call taken back at once leaves none; many calls at once, and a second person's behind, "
-            "do not stop the person's in front; signed out and in again, the agent stands for the new session; with the image's own desktop, which does not know the question, the app hears a plain no at once and nothing is drawn, and an administrator's question is shown there, lets the caller through on the right password, and not on a cancel or a lock; the agent ends with the session; the "
-            "password is in no line of the journal. PLAYED BY THE TEST: the desktop, so nothing here shows what the "
-            "prompt looks like, and the dialog that asks for the permission")
+            "do not stop the person's in front; signed out and in again, the agent stands for the new session; with the image's own desktop as the image ships, the app hears a plain no at once and no desktop is asked; with the switch on, that desktop shows the app's question, says that the name is only what the app calls itself and answers nothing by itself; after a press on it the right password gives the app yes and Escape a plain no; an administrator's question is shown there, lets the caller through on the right password, and not on a cancel or a lock; the agent ends with the session; the "
+            "password is in no line of the journal. PLAYED BY THE TEST: the desktop, up to the part with the image's own, "
+            "and the dialog that asks for the permission")
     here = os.path.dirname(os.path.abspath(__file__))
     args = ["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800", *smbios_cred("rouge.test.greeter", "1")]
     for unit in ("rouge-screen.service", "rouge-screen@.service", "rouge-screen-late.service",
@@ -3431,7 +3431,7 @@ def t_system_menu():
             "is told of each in turn; Settings opens with the keyboard; Lock Screen locks and the password opens it; with work "
             "under way Sign Out asks, and Cancel leaves the session, its windows and the work; with none it signs out with no "
             "question and the person's folder is closed. Escape gives the keyboard back. The mark says that it opens something and "
-            "whether it is open, and the question tells that Cancel has the focus. Then by the keys: Restart, and the computer "
+            "whether it is open, and the question tells which control has the focus, where Tab reaches Cancel. Then by the keys: Restart, and the computer "
             "starts again; Sleep, and after it the screen is locked and the password opens it; Shut Down, and the computer is off. "
             "For the desktop's 65th build and later")
     here = os.path.dirname(os.path.abspath(__file__))

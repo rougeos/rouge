@@ -36,6 +36,8 @@ import types
 
 RUN = "/run/g27"
 APP = "org.rouge.Test.Reauth"
+# What the app's desktop entry says it is called, which is its own word.
+APP_NAME = "Reauth Trial Bank"
 ACTION = "com.rougeos.reauthenticate"
 OTHERS_ACTION = "dev.ardia.linux.reauthenticate"
 # The computer's administrator, who is not signed in.
@@ -286,9 +288,10 @@ class Asking:
 
 
 def real_desktop(p, a, agent, uid, asks, journal, need):
-    """The image's own desktop, with no stand-in: it does not know an app's question yet (T2641), and has the
-    administrator's prompt (T2380). First as the image ships, where no desktop is asked anything; then with
-    ROUGE_BETWEEN_PEOPLE=on. An image whose compositor has no such prompt fails here."""
+    """The image's own desktop, with no stand-in. First as the image ships, where no desktop is asked anything;
+    then with ROUGE_BETWEEN_PEOPLE=on, where it draws an app's question (T2641) and an administrator's (T2380).
+    An image whose compositor has no such prompt fails here. The words are read as a screen reader finds them,
+    in the program that draws the locked screen."""
     g, sh, out, check, wait, front, where = p.g, p.sh, p.out, p.check, p.wait, p.front, p.where
     keys = load("system_menu", "system-menu-guest.py")
     leave = (f"[Service]\nType=oneshot\nRestart=no\nExecStart=\nExecStart=/usr/bin/python3 {RUN}/reauth-guest.py admin-asks {uid}\n")
@@ -315,7 +318,7 @@ def real_desktop(p, a, agent, uid, asks, journal, need):
              p.sign_in(p.A) and wait(lambda: g.active(agent), 20) and wait(lambda: p.session(p.A).get("Active") == "yes", 10), where())
         time.sleep(10)
 
-    def app_asks(label):
+    def app_asks_and_is_refused(label):
         since = int(time.time())
         began = time.monotonic()
         it, _ = asks("", ACTION)
@@ -334,7 +337,7 @@ def real_desktop(p, a, agent, uid, asks, journal, need):
         return next((x.removeprefix("admin-asks: ") for x in lines if x.startswith("admin-asks: ")), "")
 
     signed_in(False)
-    since = app_asks("as the image ships")
+    since = app_asks_and_is_refused("as the image ships")
     check("reauth: as the image ships: nothing of it reaches the desktop",
           "the account service: ask" not in said("-t rouge-compositor", since), said("-t rouge-compositor", since)[-600:])
     admin_asks_now()
@@ -342,15 +345,9 @@ def real_desktop(p, a, agent, uid, asks, journal, need):
     p.fact("reauth: as the image ships: an administrator's question right after is answered", reply(since))
     g.undo("rouge-leave.service", "g49")
 
+    put_away = keys.prepare()  # (A screen reader reads, said before the programs start.)
     signed_in(True)
     desk = keys.Desk(types.SimpleNamespace(runtime=f"/run/user/{uid}"))
-    since = app_asks("with the image's compositor")
-    theirs = said("-t rouge-compositor", since)
-    p.fact("reauth: this image's desktop", f"{desk.ask('lock_state').get('between')} | it has an administrator's prompt: "
-           f"{'question' in desk.ask('lock_state')} | {theirs[-300:]}")
-    check("reauth: with the image's compositor: it declines the app's question, and nothing is drawn",
-          "the account service: ask" in theirs and "the question for an administrator" not in theirs
-          and "org.rouge.Test.Reauth: NotShown" in said("-u rouge-accounts", since), theirs[-500:])
 
     def question():
         return desk.ask("lock_state").get("question") or {}
@@ -393,6 +390,76 @@ def real_desktop(p, a, agent, uid, asks, journal, need):
     def is_refused(said_back):
         return said_back.startswith('{"error":"com.rougeos.Question.') and "NotAsked" not in said_back
 
+    class Screen(keys.Reader):
+        """The program that draws the question, as a screen reader meets it."""
+
+        def shell(self):
+            apps = self.person.call(self.address, "org.a11y.atspi.Registry", "/org/a11y/atspi/accessible/root",
+                                    keys.ACCESSIBLE, "GetChildren")
+            for dest, path in (apps or [[]])[0]:
+                pid = self.person.call(self.address, "org.freedesktop.DBus", "/org/freedesktop/DBus",
+                                       "org.freedesktop.DBus", "GetConnectionUnixProcessID", "s", dest)
+                if pid and "/apps/lock/" in out(f"tr '\\0' ' ' < /proc/{pid[0]}/cmdline"):
+                    return dest, path
+            return None
+
+        def words(self):
+            return [n for s in self.children(self.root) for n in map(self.name, self.walk(s)) if n]
+
+    def apps_question(label):
+        """An app's question on this desktop: the app. It has no window, so the question has the keys only after
+        a press on its card."""
+        time.sleep(6)  # (A person's app may ask again 5 s after its question ended without a yes.)
+        since = int(time.time())
+        it, _ = asks("", ACTION)
+        is_shown = wait(lambda: question().get("counts") or it.answers(), 30) and bool(question().get("counts"))
+        need(f"reauth: {label}: the app's question is shown on the image's desktop", is_shown,
+             f"{question()} | {it.answers()} | {said('-t rouge-compositor', since)[-500:]}")
+        return it
+
+    def press_card(label):
+        hands = keys.Input()
+        hands.to(0.5, 0.5)
+        hands.click()
+        hands.close()
+        check(f"reauth: {label}: a press on the question gives it the keys",
+              wait(lambda: question().get("keys") is True, 5), question())
+
+    it = apps_question("with the image's compositor")
+    screen = Screen(keys.Person(p.A, p.PASSWORD))
+    wanted = ["Is It Really You?", "An app wants to check that it is you.", "It never sees your password.",
+              "Only the app says so.", APP]
+    words = []
+
+    def is_said():
+        words[:] = screen.words()
+        return all(any(w in n for n in words) for w in wanted)
+
+    wait(is_said, 15)
+    p.fact("reauth: the app's question, what a screen reader finds", words)
+    picture("app")
+    check("reauth: the question says that an app asks and that the app never sees the password, and gives its id",
+          is_said(), words)
+    check("reauth: the name is said to be what the app calls itself, not the catalogue's",
+          any("The app calls itself" in n and APP_NAME in n and "Only the app says so." in n for n in words)
+          and not any(APP_NAME in n and "wants to check" in n for n in words), words)
+    screen.close()
+    check("reauth: an app with no window in front: the question does not take the keys by itself",
+          question().get("keys") is False, question())
+    time.sleep(20)
+    check("reauth: nothing answers the app's question by itself",
+          it.waits() and not it.answers() and question().get("stands") is True, f"{it.answers()} | {question()}")
+    press_card("the right password")
+    press(*[keys.LETTERS[c] for c in p.PASSWORD], keys.ENTER)
+    check("reauth: the right password, typed at the app's question, gives the app a yes", it.yes(),
+          f"{it.ended()} | {question()} | {journal()}")
+
+    it = apps_question("cancelled with Escape")
+    press_card("cancelled with Escape")
+    press(1)
+    check("reauth: Escape at the app's question gives the app a plain no", it.no() and not it.yes(),
+          f"{it.ended()} | {question()} | {journal()}")
+
     told = administrators_question("the right password", lambda: press(*[keys.LETTERS[c] for c in p.PASSWORD], keys.ENTER))
     check("reauth: the right password, typed at the prompt, lets the caller through", told == '{"parameters":{}}', told)
     told = administrators_question("cancelled with Escape", lambda: press(1))
@@ -404,6 +471,7 @@ def real_desktop(p, a, agent, uid, asks, journal, need):
           is_refused(told) and is_locked, f"{told} | {desk.lock()}")
     time.sleep(2)
     picture("after-the-lock")
+    put_away()
 
 
 def run():
@@ -469,6 +537,9 @@ def run():
                 "command=ask\n\n[System Bus Policy]\norg.freedesktop.PolicyKit1=talk\n")
     with open(f"{app}/files/bin/ask.py", "w") as f:
         f.write(APP_PY)
+    os.makedirs(f"{app}/export/share/applications", exist_ok=True)
+    with open(f"{app}/export/share/applications/{APP}.desktop", "w") as f:
+        f.write(f"[Desktop Entry]\nType=Application\nName={APP_NAME}\nExec=ask\n")
     with open(f"{app}/files/bin/ask", "w") as f:
         f.write('#!/usr/bin/bash\nexec /usr/bin/python3 /app/bin/ask.py "$@"\n')
     os.chmod(f"{app}/files/bin/ask", 0o755)
