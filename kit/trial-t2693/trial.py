@@ -113,9 +113,11 @@ def config(path, **values):
     provider = smgr.createInstanceWithContext("com.sun.star.configuration.ConfigurationProvider", ctx)
     node = PropertyValue(); node.Name = "nodepath"; node.Value = path
     access = provider.createInstanceWithArguments("com.sun.star.configuration.ConfigurationUpdateAccess", (node,))
-    for k, v in values.items(): access.setPropertyValue(k, v)
+    for k, v in values.items():
+        try: access.setPropertyValue(k, v)
+        except Exception as e: sys.stderr.write("trial: setting not made: %s %s\n" % (k, type(e).__name__))
     access.commitChanges()
-config("/org.openoffice.Office.Writer/AutoFunction/Format/Option", UseReplacementTable=False, CorrectTwoCapitalsAtStart=False, CapitalAtStartSentence=False, ChangeUnderlineWeight=False, SetInetAttribute=False, ChangeOrdinalNumber=False, ChangeDash=False, AddNonBreakingSpace=False)
+config("/org.openoffice.Office.Writer/AutoFunction/Format/Option", UseReplacementTable=False, TwoCapitalsAtStart=False, CapitalAtStartSentence=False, ChangeUnderlineWeight=False, SetInetAttribute=False, ChangeOrdinalNumber=False, ChangeDash=False, AddNonBreakingSpace=False)
 config("/org.openoffice.Office.Writer/AutoFunction/Format/ByInput", Enable=False)
 config("/org.openoffice.Office.Common/AutoCorrect", ReplaceSingleQuote=False, ReplaceDoubleQuote=False)
 desktop = smgr.createInstanceWithContext("com.sun.star.frame.Desktop", ctx)
