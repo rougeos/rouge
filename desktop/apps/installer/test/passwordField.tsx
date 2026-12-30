@@ -6,10 +6,22 @@ import { render, usePassword, Window } from "@rouge-kit/react";
 import { Button, Column, PasswordInput, TextInput, WindowFrame } from "@rouge-kit/components";
 import { tiwi } from "@rouge-kit/style";
 
+//
+// Props.
+//
+
+//
+// Style.
+//
+
 const Page = tiwi(Column)`
   gap-3
   p-6
 `;
+
+//
+// Component.
+//
 
 const Fields: FC = () => {
   const password = usePassword();
