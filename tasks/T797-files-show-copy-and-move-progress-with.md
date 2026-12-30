@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T11:26Z
+updated: 2026-12-30T11:43Z
 parent: T117
 preview: canvas kit/t797-rows: Apps/Files/Copy and move; Apps/Files/Copy and move — sidebar; Apps/Files/Copy and move — last browser closed; Apps/Files/Copy and move — folder
 priority: high
@@ -109,7 +109,7 @@ In iteration 7 the owner chose one window for all transfers (D550). Show the sam
 
 ## Done when
 
-- [ ] Show a copy and a move in one window. Collapse and restore the group, add a transfer while collapsed and keep the same row height on completion.
+- [x] Show a copy and a move in one window. Collapse and restore the group, add a transfer while collapsed and keep the same row height on completion.
   - Keep counts and measured speeds consistent. Disable Close while the group has no browser to return to.
 - [x] Show preparing, a stalled transfer, completion and a conflict. Avoid invented speed for a same-volume rename. Bring design choices to the owner in this task.
 - [ ] Connect the accepted design to real work and verify both architectures and the installed app. Track the transfer lifetime decision separately.
@@ -320,3 +320,18 @@ In iteration 7 the owner chose one window for all transfers (D550). Show the sam
   - “Ok yes that's good. Ship it. Great job.”
 - 2026-12-30T11:26Z Integration starts on kit/t797-ship from joint-81. Match the approved e757f39fdd window, sidebar and list motion using the real transfer queue. Keep the desktop resize work separate in T2779.
 - 2026-12-30T11:26Z started: Integrating iteration 14 with the existing Files queue and window controls on kit/t797-ship. The approved preview stays on kit/t797-rows.
+- 2026-12-30T11:27Z The session owns the real queue, but the browser does not yet start a transfer from a selection. This change covers admitted jobs and leaves the destination picker and portal service untouched.
+  - The active producer handles regular files only. Stop and warnings can use real outcomes. A stopped folder needs future engine support.
+- 2026-12-30T11:29Z Restored the T1481 Skip change in 7649a88163. The current store claims only the exact submitted request. Updated the reopening fixture accordingly.
+  - All 72 queue and shared-reader checks passed, including stale choices, Quit, ordinary Stop and a late successful copy.
+- 2026-12-30T11:33Z The Files session now shares one transfer window across browsers on the work branch. Close moves its rows to an open sidebar. Losing the last sidebar restores the window and requests its return from the dock.
+  - The Files type check passed. Testing controls, saved outcomes and the three-second pause against a simulated window host next.
+- 2026-12-30T11:36Z The integrated host check passed with Kit’s real reconciler and a controlled producer. One browser and one transfer window shared Stop and progress through collapse, another job and restoration.
+  - At 2,999 ms the confirmed move remained. At 3,000 ms only it disappeared. A stop, a changed destination and an unanswered conflict survived the next clear. Saved successes and the destination fixture stayed intact.
+  - The launch fixture expected an empty render after the last browser. It now checks for no browser frames, allowing the session reader to stay mounted. 105 checks passed with ten platform skips.
+- 2026-12-30T11:42Z checked: Show a copy and a move in one window. Collapse and restore the group, add a transfer while collapsed and keep the same row height on completion.
+- 2026-12-30T11:42Z Signed the session window and sidebar in 41307684de on kit/t797-ship. German and Korean drafts are separate in d95e17d91c. No push or CI.
+  - The host test now covers a completed copy clearing from the collapsed sidebar too. Files types, component structure and both catalogs passed. Transfer checks passed 146 with 37 skips, external disks 25. The chooser timed out under load and passed unchanged on a separate run.
+  - The browser still needs a local destination picker and Copy To and Move To commands. Linux checks on both architectures, installed restoration from Minimize and native size changes remain open. T2779 covers native motion.
+- 2026-12-30T11:43Z Reviewed 41307684de. The session keeps one transfer reader after the last browser closes. Confirmed successes have separate deadlines, so a new job does not extend another job’s three seconds. The German and Korean drafts are separate at d95e17d91c for integration after desktop 81.
+  - Next connect Copy To and Move To for regular files in Home using the existing local folder request and selection checks. Keep the system dialog listener off. Verify cancellation and replacement of the source or destination before admission.

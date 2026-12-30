@@ -190,7 +190,7 @@ Each Files window kept its own sidebar width through sign-out on desktop 64 (T87
 
 On image 23 at 680 × 360, Files showed the empty folder and the full permission error with both recovery buttons in light and dark appearances. Clear Search restored all six Home items in both. In light appearance, Retry opened the folder when access returned and Go Up selected the folder just left (T866, T951). Cover List (T871), Large Icons and Columns (T2440).
 
-Integrate the approved transfer window and sidebar with the live queue in T797 and T856. Check stopping a copy, skipped conflicts, completed warnings and row motion. Verify desktop window resizing with T2779. After a short pause, clear only successful rows and close the window when empty (D566). Revisit interrupted transfers there (T1689).
+Connect Copy To and Move To for regular files in Home to the approved transfer window and sidebar (T797, T856). Use the local folder chooser inside Files. Check that Cancel and a replaced destination leave the queue untouched (T1173). Keep moves between volumes disabled. Check stopping a copy, skipped conflicts, completed warnings and row motion. Verify desktop window resizing with T2779. After a short pause, clear only successful rows and close the window when empty (D566). Revisit interrupted transfers there (T1689).
 
 Keep shortcut menus and reordering together in T1690 with T2060. Open With stays in T644.
 
