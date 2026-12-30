@@ -103,9 +103,10 @@ And what a trial of your own does not say by itself:
 
 ## What the jobs run
 
-On `main`, thirty-nine jobs per run: on each architecture the build, fifteen test jobs (unit, unit-rust,
+On `main`, forty-one jobs per run: on each architecture the build, fifteen test jobs (unit, unit-rust,
 pictures, conformance in two, ten behaviour shards) and our compositor's build (below, "Our
-compositor"), on arm64 the behaviour check, the debug check and unit-first, and one macOS job (below). On a `kit/` branch, twenty-one:
+compositor"), on arm64 the behaviour check, the debug check and unit-first, one macOS job and the two `web
+engine` jobs (below). On a `kit/` branch, twenty-one:
 the arm64 ones, the compositor's build and a few seconds of `plan`, plus the macOS job and the
 x86_64 ones when the branch needs them or asks for them (below, "What runs where"). And, only in a run whose set-up has no prepared image yet, a
 `box image` job per architecture (below). All but the behaviour check and the macOS job run in a
@@ -116,6 +117,7 @@ started from the prepared image when there is one.
 
 | Job | What it runs |
 | --- | --- |
+| web engine, arm64 and x86_64 | only when the program changed (below). `tests/ci/engine-check.sh`: clippy, warnings as errors, on the web engine's own program (`kit/crates/web-cef`), on the hosted runner itself, with no engine, container or cache; then that the plan's list holds every file that was compiled. MEASURED |
 | build | frees disk and adds a 24 GB swap file (`tests/ci/host-prepare.sh`); restores the renderer build of an earlier run; `crates/node-host/build-addon.sh` with the checks' hooks (`KIT_ADDON_FEATURES='test-hooks kit-node-host/web'`, the hooks never in the image's build), `vinput` and the stand-in web engine, `kit-web-stand-in` (for the `web-view` part, T2054), `cargo build --release -p kit-backend-rune --example scroll_trace` with the optimizer off for that crate; the backend crate's own tests (stage `backend-tests`, both below); the system helper, beside all of these (stage `system-helper`, below: `cargo build --release --locked` in its own workspace, `desktop/system`, with network, put beside the native module as `target/addon/kit-system`, where the package's lookup finds it; for the `menubar` part, T555), with the helper's three stand-ins installed beside it (`kit-system-fake-helper`, `-units`, `-power`, for the `notices` part, T1781; the same cargo build makes them, and the image installs none), 32 s on arm64 and 29 s on x86_64 from an empty cargo home (hosted run 51231011661, 2026-12-23); hands the seven files to the other jobs |
 | unit | what needs no cargo: `npm ci`, `npm run typecheck`, `npm test`, `kit-react intl check --all` (no translation file of the library or an app is broken; under a second), the Python tests of the checks' own tools (`tests/ci/*_test.py`; `run_folder_test.py`: importing the checks' library makes no folder on the machine; T1171), then the image's own package resolver on a clean copy of the commit's tree (`tests/ci/image-resolver.sh`: `os/files/kit-launcher/node-modules.mjs` run with a stand-in for the build tools made from `package-lock.json`; 0.2 to 0.4 s, Node only, no network). The fast check in `npm test` (`tests/tools/lock-check.mjs`) and the image resolver both require a `package.json` in every visible folder under `apps/` (T257, T2114) |
 | unit-first (arm64 only) | the part of `unit` that needs nothing built, from the start of the run and beside the build (T1394): the types, the translations, the Python tests, the package resolver, and the tests of every package but those named in `needs_module` in `tests/ci/suite.sh` (`tests/ci/packages.py`, two minutes a package at most). `unit (arm64)` then runs the named ones alone; on x86_64 and on the short path `unit` runs all of it. A package whose tests come to need the native module is red here with "kit_node_host.node not found": add it to `needs_module` |
@@ -368,13 +370,31 @@ workflow's own token, not the agents' shared budget). Its lists:
   After it, in the same job, **clippy** (T1089): every crate of the workspace with its tests and
   tools, a warning as an error, 22 s more on the dependencies just checked (hosted job
   51460858366). A finding is repaired, or gets an `allow` with its reason beside it. Two things it
-  does not see: `kit-web-cef`, which would download the web engine and compile a TLS library
-  (330 s), and the code that only macOS compiles.
+  does not see: `kit-web-cef`, which the `web engine` jobs compile and lint (below), and the code
+  that only macOS compiles, which no clippy reads but for that program's (the macOS job's last step).
   Last, **clippy on the system helper's workspace** (`desktop/system`, T1374), the same rule. Its
   dependencies are not shared with the build before it, so it downloads and checks them each time:
   17 s with nothing fetched, 2 s when only our own crates are checked again (hosted job
   51654109384). Each finding is a line that begins `FAIL clippy desktop/system/`, so that `ci status`
   shows it.
+
+- **web engine** (T2689; the jobs `web engine (arm64)` and `(x86_64)`, which need no other job and
+  no job needs them): anything under `crates/web-cef/`, `crates/web/` or `crates/core/`
+  (Markdown aside), `design/theme.css` (compiled into the core), `Cargo.toml`, `Cargo.lock`,
+  `rust-toolchain.toml`, `.cargo/`, `tests/ci/engine-check.sh` and `.github/workflows/kit.yml`. On
+  `main` always; `[engine]` in a commit message asks for them. A red one fails the run, on either
+  architecture. The list is `engine()` in the plan job, and the check reads rustc's dep-info: a
+  file of the repository that was compiled and is not in the list fails the job, so a new
+  dependency or `include_str!` cannot leave the list behind unnoticed. The macOS job ends with the
+  same script, for what only macOS compiles of the program (`mac.rs`), whenever that job runs.
+
+  The program is checked and never linked, so it needs no engine. The build script of
+  `cef-dll-sys` downloads it, builds its C++ wrapper with CMake and needs a TLS library to
+  download with (the 330 s once measured). The script overrides that crate's `links` key
+  (`cef_dll_wrapper`), so Cargo neither runs the build script nor compiles its dependencies; the
+  crate's bindings are in its own sources. It sets `OUT_DIR`, the one thing they read of it. If a
+  new version of the crate renames the key, the job fails and says so. What only linking would
+  show is left to the image's build.
 
 If the comparison cannot be read, or lists 300 files or more, all of them run. The run's summary page
 says which reason applied to each.

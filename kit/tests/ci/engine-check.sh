@@ -22,9 +22,8 @@ log=$CARGO_TARGET_DIR.log
 mkdir -p "$CARGO_TARGET_DIR"
 start=$(date +%s)
 cargo clippy --locked -p kit-web-cef --no-deps --all-targets \
-  --config "target.$host.cef_dll_wrapper.rustc-env.OUT_DIR='/no-engine'" -- -D warnings >"$log" 2>&1
-code=$?
-cat "$log"
+  --config "target.$host.cef_dll_wrapper.rustc-env.OUT_DIR='/no-engine'" -- -D warnings 2>&1 | tee "$log"
+code=${PIPESTATUS[0]}
 if [ "$code" != 0 ]; then
   # One FAIL line an error, which `kit/tests/tools/ci status` shows; its first lines if none says where.
   fails=$(awk '/^error/ { e = $0 } e && /^ *--> / { print "FAIL engine.check kit/" $2 ": " e; e = "" }' "$log")
