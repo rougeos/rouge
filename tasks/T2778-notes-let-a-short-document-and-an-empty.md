@@ -2,10 +2,10 @@
 id: T2778
 title: Notes — Let a short document and an empty sidebar stretch and spring back
 status: in-progress
-owner: Kit agent (short bounce)
+owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T15:33Z
+updated: 2026-12-30T18:52Z
 parent: T496
 ---
 
@@ -17,7 +17,7 @@ Open a one-line note with DocumentEditor, drag vertically and release. The edito
 
 ## Done when
 
-- [ ] With bounce requested, a short note, a short list and an empty list stretch on a drag and return on release. Check focus, text selection and the scrollbar on a long note.
+- [x] With bounce requested, a short note, a short list and an empty list stretch on a drag and return on release. Check focus, text selection and the scrollbar on a long note.
 - [ ] Tell Apps which public options and which checked Mac module the T496 preview can use. Keep current defaults elsewhere.
 
 ## Log
@@ -36,3 +36,7 @@ Open a one-line note with DocumentEditor, drag vertically and release. The edito
   - In these hosted runs the whole scroll-bar suite stops at scroll-bar.horizontal and a snapshot error, with and without this change. The bounce checks were run on their own, so in the whole suite they are never reached there.
 - 2026-12-30T15:30Z Editor half on kit/t791-land at cebc2bee0d: scrolling and document checks started on hosted runners, arm64 52781226229 and x86_64 52781245570.
 - 2026-12-30T15:33Z What is built of this is on main with the desktop's 81st build (c0b80c9d85) and reaches a computer with image 33. Open until its last points are seen there.
+- 2026-12-30T15:44Z kit/t791-land at cebc2bee0d: all six bounce checks and the document parts (lists, tab) pass on arm64 (52781226229) and x86_64 (52781245570). Each run ends red only on the whole scroll-bar suite: scroll-bar.horizontal and a snapshot error, as on the other bases.
+- 2026-12-30T15:44Z checked: With bounce requested, a short note, a short list and an empty list stretch on a drag and return on release. Check focus, text selection and the scrollbar on a long note.
+- 2026-12-30T15:44Z The editor's half passes on both processors (52781226229, 52781245570) and is joined into the branch of desktop 82; Apps has the head.
+- 2026-12-30T18:52Z assigned: kit-coordinator

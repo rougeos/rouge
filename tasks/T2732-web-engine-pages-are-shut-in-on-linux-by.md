@@ -5,7 +5,7 @@ status: in-progress
 owner: Kit agent (page protection, round 2)
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T14:47Z
+updated: 2026-12-30T20:23Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T1662
@@ -76,3 +76,6 @@ We carry two small changes to zypak, the free helper that shuts web pages in ins
 - 2026-12-30T14:46Z The latest round of hosted trials passed on both processors. Work is on the branch, ready for the coordinator's review; what the base system needs is written down for its coordinator. Meant for Build 82.
 - 2026-12-30T14:47Z The second round is read by the coordinator: accepted for desktop 82 (bec7e738e9), checks green on both processors in a real package. It needs the base's part (T2783) first or in the same image. Not checked: the full workflow, macOS, our own image.
 - 2026-12-30T14:47Z asked: We carry two small changes to zypak, the free helper that shuts web pages in inside a package. They are in our public repository. Shall we also offer them to its author? (1: Yes, offer both; 2: Not now)
+- 2026-12-30T18:54Z Joined with the current main; the check of a page's process was extended and passes on both processors. The full framework run and two packaged trials are running. Meant for Build 82.
+- 2026-12-30T19:22Z The full framework run found one missing line in the list of notices; added, and the run started again with both processors. The packaged trials passed. Meant for Build 82.
+- 2026-12-30T20:23Z The full framework run had two failures in parts this work does not touch; those jobs are running again, and x86_64 follows them. Meant for Build 82.

@@ -5,7 +5,7 @@ status: in-progress
 owner: Kit design agent (failed start)
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T14:53Z
+updated: 2026-12-30T19:12Z
 waiting: the owner
 parent: T780
 preview: canvas kit/t2794-start-fails: App that ends at its start: compare
@@ -49,3 +49,4 @@ A person then does not know whether to wait, to press again, or that something i
   - The app ran six seconds; the permission question had held its start for six more. The time counts from the sandbox's start, not from the unit's.
   - An app ended by force looks nearly the same (status 137, also exit-code). So three things decide together: the exit status, whether the person or the system asked for the end, and whether a window was ever shown.
   - Three scopes of the app were started, and the end of one only is in the journal. Whether the others stay listed, and hide the end, is looked at on the next visit.
+- 2026-12-30T19:12Z From the base system's visit to the test computer, image 31: an app that ends at its start, even with status 0 after 25 ms, does get a red mark on its icon in the Dock, which stays until the next press. No words come with it.

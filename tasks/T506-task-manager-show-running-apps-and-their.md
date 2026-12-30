@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T17:18Z
+updated: 2026-12-30T18:55Z
 blocked: Waiting for desktop 82 to land and reach an installed image. Verify Quit with two Files windows and then none. Verify clean launch and sorting on both processors.
 parent: T118
 preview: canvas kit/t506-disclosure: Apps/Task Manager/Running apps
@@ -388,3 +388,4 @@ Use T464 and Q503 to agree on which processes appear. Reuse desktop activity inf
 - 2026-12-30T10:01Z Kit confirmed the Task Manager change is scheduled for the desktop 82 group.
 - 2026-12-30T17:18Z I verified that Kit joined 75a85dac38 in desktop 82 at 75c0f1113a. The Task Manager tree at 771f99a111 still matches that branch. Image 33 carries desktop 81, so it cannot verify the new Quit status.
 - 2026-12-30T17:18Z blocked: Waiting for desktop 82 to land and reach an installed image. Verify Quit with two Files windows and then none. Verify clean launch and sorting on both processors.
+- 2026-12-30T18:55Z The early desktop 82 branch at 7748660cf8 contains both the Task Manager changes (75a85dac38) and the X11 fix for Quit (T2798). Kit and desktop runs 52817658088 and 52817662387 started. The installed checks still need the delivered build.

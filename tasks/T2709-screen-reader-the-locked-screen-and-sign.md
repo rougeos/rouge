@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T13:56Z
+updated: 2026-12-30T19:20Z
 parent: T2603
 ---
 
@@ -53,3 +53,4 @@ Sign-in also remembers that the reader was on, so that it speaks by itself after
 - 2026-12-30T13:52Z Same head for this task: ea402944d3 on kit/reader-82, hosted arm64 checks pass.
 - 2026-12-30T13:55Z The round of ten repairs is in, kit/reader-82 at ea402944d3. Hosted arm64: 800 unit tests, clippy and six steps green; with each old behaviour put back, its own check goes red (one of the ten has no such check). Next: the coordinator reads the round, then it joins desktop 82.
 - 2026-12-30T13:56Z The coordinator has read the round of repairs: accepted for desktop 82.
+- 2026-12-30T19:20Z Joined into the branch of the desktop's 82nd build (41f3ef31ac).

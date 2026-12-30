@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-27T05:30Z
+updated: 2026-12-30T22:40Z
 blocked: Waiting for feedback on the wording and result icons in iteration 6. T1953 tracks the separate scrolling example.
 waiting: the owner
 parent: T572
@@ -172,3 +172,6 @@ Keep the current selection and folder on cancellation, failure or a missing app.
 - 2026-12-27T04:49Z Reviewed local design ecb4ae0ab with the current canvas from 81a04aeba. Scoped types and all seven drawings passed in light and dark. The three actions fit at 680 × 360. Each outcome has its own icon just after its title. Suggested and Other Apps still use sample declarations. No file was actually opened.
 - 2026-12-27T04:50Z blocked: Waiting for feedback on the wording and result icons in iteration 6. T1953 tracks the separate scrolling example.
 - 2026-12-27T05:30Z The current iteration on kit/t644-file-types already includes the keyboard padding change from T1628. Kit T1953 covers the padding after a click.
+- 2026-12-30T22:37Z Kit is drawing one desktop Open With dialog in T2658, based on this example. Files will call it and keep the folder and selection. The wording and outcome icons in iteration 6 still need feedback.
+  - Asked Kit to preserve the exact file name, distinguish a saved default from a fallback, report opening and saving separately, and distinguish an uncertain delivery. See Opening documents in the Files spec.
+- 2026-12-30T22:40Z I reviewed Kit’s proposed call. The desktop handles the case with no app and offers Find Apps in Store with just the file type. Files presents the separate outcomes for opening and saving, without repeating an explanation already shown. Asked for the app name, file type, and a way to tell when the desktop already handled the outcome. The call is still a proposal.

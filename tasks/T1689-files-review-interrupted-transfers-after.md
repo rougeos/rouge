@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-26
-updated: 2026-12-30T15:07Z
-blocked: Waiting for the owner’s review of the interrupted copies and moves in the shared transfer window, iteration 2.
+updated: 2026-12-30T23:12Z
+blocked: Waiting for feedback on iteration 3. Verify real recovery, dismissal and a late result after approval.
 waiting: the owner
 parent: T881
 preview: canvas kit/t1689-preview: Apps/Files/Transfer review; Apps/Files/Transfer review — saved locations; Apps/Files/Transfer review — keep both
@@ -29,6 +29,16 @@ Design this separately from T797. Show what is known and where to look without r
   - Compare the two files named Coast survey.pdf. One was being copied from North and the other moved from South. Open Details to see both paths. Dismiss hides just that notice.
   - The examples use sample files. The progress bar stays still.
   - your turn: Can you tell which file needs checking and where to look for it?
+- 2026-12-30T22:58Z owner: - What is this "Details" button next to Skip/Keep both? I didn't approve this in the other task?
+  - Also: do you confirm that the middle line is the same font size? Every line should be the same font size here.
+  - "Result unknown" is not an acceptable state. We can do better.
+  - Same for "Request saved". What the hell does that mean? These states are not acceptable UX in the first place.
+- 2026-12-30T22:59Z owner: Also, third line shouldn't extend under the buttons. We have a standard overflow fade that we should use. (The buttons are a different column).
+- 2026-12-30T23:06Z agent, state: I added Details to show both paths after an interruption. It shouldn’t have appeared beside Skip and Keep Both. I’ll check all three text sizes, keep every line inside the text column and use the standard fade. I’ll also check what Files can establish after a restart and what action it can offer.
+- 2026-12-30T23:12Z agent, iteration 3: All three lines were 13 pt. The middle one looked smaller because it was lighter. I matched its weight and color to the approved conflict row.
+  - Skip and Keep Both are the only conflict buttons. In the long example, the last line fades before the buttons.
+  - The two Coast survey transfers now tell you which name or folders to check. Locations shows both full paths. The last copy hadn’t started when Files last checked. These are sample files.
+  - your turn: Does this give you enough information to decide what to do after reopening Files?
 
 ## Done when
 
@@ -101,3 +111,22 @@ Design this separately from T797. Show what is known and where to look without r
   - Local design commit d5657e7537 uses the approved 428 pt frame and 13 pt text. The copy progress is fixed. No live transfer, input check, persistent dismissal or installed restart was exercised.
 - 2026-12-30T15:07Z preview: canvas kit/t1689-preview: Apps/Files/Transfer review; Apps/Files/Transfer review — saved locations; Apps/Files/Transfer review — keep both
 - 2026-12-30T15:07Z blocked: Waiting for the owner’s review of the interrupted copies and moves in the shared transfer window, iteration 2.
+- 2026-12-30T23:06Z unblocked: The owner replied to the design. Reviewing the preview and the behavior it represents.
+- 2026-12-30T23:06Z started: Compare the design with the approved controls and verify the requested changes.
+- 2026-12-30T23:06Z The owner, 2026-12-30, on iteration 2
+  - “What is this "Details" button next to Skip/Keep both? I didn't approve this in the other task?
+  - Also: do you confirm that the middle line is the same font size? Every line should be the same font size here.
+  - "Result unknown" is not an acceptable state. We can do better.
+  - Same for "Request saved". What the hell does that mean? These states are not acceptable UX in the first place.”
+  - “Also, third line shouldn't extend under the buttons. We have a standard overflow fade that we should use. (The buttons are a different column).”
+- 2026-12-30T23:08Z In iteration 2 all three lines used text-xs (13 pt). The title was medium weight. The middle line was regular and lighter than the approved T797 conflict text.
+  - I compared the 428 pt window with T797 iteration 17. The extra Details button and the wrapping third line came from this draft. I will restore the approved conflict wording and controls and keep all lines clear of the buttons.
+- 2026-12-30T23:10Z Reviewed all three drafts in both themes at 1× and 2×. A long filename faded before the buttons but also hid “already exists” when the first two lines faded at the end.
+  - I will keep the approved middle truncation for the first two lines. The third line uses the standard end fade and all three share one column.
+- 2026-12-30T23:11Z Files types passed. I reviewed the three entries in light and dark at 1× and 2×. The text ends 8 pt before the buttons in both the 210.2 pt conflict column and the 192.6 pt notice column.
+  - The conflict offers only Skip and Keep Both. A long proposal fades on the third line. The first two lines keep the destination and “already exists” visible in the long example.
+  - The copy names Coast survey 2.pdf. The move asks the person to check both folders. Field notes.txt says it hadn’t started at last check. Locations reveals both exact paths on a notice.
+  - This is the private design only. The combined branch still needs the column change and revised notices after review. No input, live transfer, restart, translations or Linux checks.
+- 2026-12-30T23:12Z I checked the three revised examples on kit/t1689-preview at 4cf63a3da7 against T797 and the saved records in T1682. The middle line already used 13 pt. Its weight and color now match the approved conflict row.
+  - A missing answer can mean a transfer finished before Files saved its result. A matching filename or byte count cannot prove which copy arrived. The sample shows where to check and never repeats the transfer.
+- 2026-12-30T23:12Z blocked: Waiting for feedback on iteration 3. Verify real recovery, dismissal and a late result after approval.

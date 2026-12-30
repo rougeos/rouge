@@ -364,7 +364,7 @@ Before keeping a thumbnail (T524), Files also checks that the directory entry st
 
 [Files can change a default](../decisions/D506-choosing-default-apps.md) for a file type. Opening a document once with another app leaves the saved choice alone. Make changing the default a separate, explicit action. Files and Settings must agree on the current choice.
 
-T644 covers the Files interaction using Kit T625. The first read-only window opens folders only.
+The desktop owns the Open With dialog shared by Files and links from a web page (T2658). Files asks for a choice through Kit (T644, T625), keeps the folder and selection on cancellation or failure, and reports the outcome of opening separately from saving a default. The first read-only window opens folders only.
 
 A downloaded AppImage or executable cannot be launched from Files ([D413](../decisions/D413-nothing-runs-outside-the-sandbox-but-our-own.md)). Explain the restriction when someone tries to start one. Never offer Run Anyway. Opening a document in an installed app is a separate action. The base system tracks enforcement in T276.
 
@@ -418,6 +418,10 @@ Keep the speed visible in the summary. Preserve the source, destination, progres
 **Decided in [D566](../decisions/D566-files-finished-transfers.md) (T797).** On success, show Finished briefly at the same row height, then remove the row. Close the transfer window or clear the sidebar summary when the last row goes away. Leave the files and saved results intact. Keep stopped copies, conflicts, warnings, failures and uncertain outcomes visible.
 
 **Approved in T797 on December 30, 2026.** Show Finished for three seconds. Use 13 pt text throughout the window and sidebar, a plain chevron in the sidebar summary and a round Stop button. For a single transfer, show the name below the window controls, directly above the bar.
+
+When a name is taken, keep the copy or move title and include the source folder so two originals with the same name are distinguishable. Put the existing destination path and “already exists” in place of the progress bar, beside Skip and Keep Both. Show the proposed name alone on the third line. Each button describes its action and the full paths.
+
+If two rows offer the same name in the same folder, choosing Keep Both on one should update the other suggestion. The second transfer still needs a choice. An earlier choice cannot authorize a newly suggested name. Another writer can still take that name, so check again when creating the destination.
 
 T798 measures the rate from completed bytes over elapsed time. Count each transfer once. Distinguish measuring, stalled and finished. A full byte count can precede finalization. While the destination is finishing, show indeterminate progress and omit the rate and time remaining. Other active copies still contribute to the combined rate. Keep the total unknown while Files is still discovering items. Kit T804 covers the progress bar.
 

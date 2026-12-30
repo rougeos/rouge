@@ -5,9 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T14:29Z
-blocked: Waiting for the review of Devices on the Same Network on the Checkers page. The image 31 permission checks passed. Sound remains for a hardware visit.
-waiting: the owner
+updated: 2026-12-30T23:17Z
 parent: T118
 preview: canvas kit/t498-reached: Settings: Devices on your network
 ---
@@ -20,6 +18,17 @@ Kit is designing the layout in T372. Start with one real setting or status, such
 
 - 2026-12-30T05:15Z agent, iteration 1: Does the switch make it clear who can connect to Checkers when you turn it on?
   - In Open Preview, look below Notifications on the Checkers page. Try “Devices on the Same Network”. It starts off. This sample changes no real permissions.
+- 2026-12-30T23:02Z owner: The text is too specific to a game. Keep it to the first sentence. Also, I don't think we want a "keep running in background" toggle. Apps are not allowed to run in background in Rouge without either a window or a status icon.
+- 2026-12-30T23:06Z agent, state: I’ll keep just the first sentence for Devices on the Same Network and remove the background switch. I’ll check the other app pages for that switch too.
+- 2026-12-30T23:09Z agent, iteration 2: The network warning now ends after “even on public Wi-Fi.” I removed Keep Running in the Background from every app page in this preview. Open at Sign-In stays.
+  - The Checkers example uses sample permissions.
+  - your turn: Does the shorter warning explain who can connect?
+- 2026-12-30T23:13Z owner: Yes that works.
+  - But just so that I understand: is this only for the app listening on the local network? Do we have a different permission for the app accessing devices on the local network? (Like macOS has). Sounds like we should account for both no?
+- 2026-12-30T23:13Z agent, state: Yes, this switch covers connections coming in to the app. I’m checking what the system allows in the other direction and will follow up here.
+- 2026-12-30T23:14Z agent: Yes. This switch lets another device start a connection to the app, like a phone joining a game you’re hosting.
+  - There’s no separate switch today for the other direction. An app with network access can look for a TV or connect to a printer even when this switch is off.
+  - I’d separate them. You could let a video player find your TV without letting other devices connect to the player. I’ll take that to the OS coordinator so we can check what the system can enforce before offering another switch.
 
 ## Done when
 
@@ -426,3 +435,23 @@ Kit is designing the layout in T372. Start with one real setting or status, such
 - 2026-12-30T14:26Z Seen on the test PC with image 31 (desktop 77): this part of the visit list passes. What is left open went to the apps coordinator.
 - 2026-12-30T14:29Z Reviewed the desktop 77 pictures from the image 31 test PC. Settings showed the saved microphone refusal and let the person turn it on. When OS restarted the apps service, the page reported that permissions were unavailable. Both switches returned within 12 seconds. The microphone was on and identity confirmation was off. OS found revision 6 both before and after the restart.
 - 2026-12-30T14:29Z blocked: Waiting for the review of Devices on the Same Network on the Checkers page. The image 31 permission checks passed. Sound remains for a hardware visit.
+- 2026-12-30T23:06Z unblocked: The owner replied to the design. Reviewing the preview and the behavior it represents.
+- 2026-12-30T23:06Z started: Compare the design with the approved controls and verify the requested changes.
+- 2026-12-30T23:06Z The owner, 2026-12-30, on the Checkers page
+  - “The text is too specific to a game. Keep it to the first sentence. Also, I don't think we want a "keep running in background" toggle. Apps are not allowed to run in background in Rouge without either a window or a status icon.”
+- 2026-12-30T23:07Z All the app pages in this preview share one switch. The same switch is present in Kit’s T372 design branch. I found no such switch in Settings on main.
+  - The Defaults and Privacy summaries identify apps already running in the background. Neither summary grants permission.
+- 2026-12-30T23:08Z The preview now uses the first sentence for every app, including the warning about public Wi-Fi. Open at Sign-In is the only option under Starting.
+  - The focused type check passed. I inspected Checkers in light and dark at 1× and 2×. The text fits on one line and the network switch starts off.
+  - This is still a preview with sample permissions. No real permission changed.
+- 2026-12-30T23:09Z I reviewed the shared app page at 17131abcdd in both appearances. The warning ends after “even on public Wi-Fi.” Open at Sign-In is the only switch in Starting. Kit confirmed the same removal for T372. Lists showing which apps are running remain available.
+- 2026-12-30T23:09Z blocked: Waiting for feedback on the network warning in iteration 2. The sound checks still need a hardware visit.
+- 2026-12-30T23:13Z unblocked: The owner approved the warning and asked what protects connections that the app starts.
+- 2026-12-30T23:13Z The owner, 2026-12-30, on iteration 2
+  - “Yes that works.
+  - But just so that I understand: is this only for the app listening on the local network? Do we have a different permission for the app accessing devices on the local network? (Like macOS has). Sounds like we should account for both no?”
+  - The approved entry is Settings: Devices on your network at 17131abcdd on kit/t498-reached. One sentence, off when unanswered, with no background switch.
+- 2026-12-30T23:14Z The current switch controls incoming connections (D454, T2719). There is no separate saved answer for an app finding and contacting a printer or TV. Sent the owner’s question about that direction to OS in T2820.
+  - Kit agreed to remove the background switch from T372 as well. Review the approved network control against the live Settings permissions reader next.
+- 2026-12-30T23:17Z The live page groups saved microphone and identity choices. It does not have a page for one app yet. The list of answers omits an app until its first choice.
+  - Read the selected app directly when needed. Distinguish an unanswered permission from an unavailable service, save against the current revision and confirm a change after an interrupted reply. Keep the existing list free of extra requests.

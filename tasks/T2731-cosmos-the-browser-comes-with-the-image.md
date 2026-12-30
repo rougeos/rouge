@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-30
-updated: 2026-12-30T15:26Z
+updated: 2026-12-30T15:59Z
 parent: T2728
 ---
 
@@ -47,3 +47,4 @@ What is there already: Software's recipe (T2397), the web engine as a package of
   - Two things a person would notice are with the apps' team: after a page fails to load the address field is empty, and the error page is the engine's own.
 - 2026-12-30T15:22Z Preparing the next desktop pin move as a local commit, on the desktop's candidate; the last step is a swap to the final commit.
 - 2026-12-30T15:26Z The pin move to the desktop's 81st candidate is a local commit; the two changed crate pins fetch. Not pushed or built; the swap to the final commit remains.
+- 2026-12-30T15:59Z In image 33, whose full run goes since 16:01Z (52786450312).

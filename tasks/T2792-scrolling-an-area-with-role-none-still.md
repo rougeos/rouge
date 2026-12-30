@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T17:58Z
-blocked: Kit to review and land kit/t2792-scroll-role at 44a2a843ac in desktop 82. The branch adds checks and guidance. Touch and trackpad movement already work.
+updated: 2026-12-30T18:54Z
+blocked: Kit joined 44a2a843ac in desktop 82 at 342a3ecbbf. Waiting for the full build checks and landing. T2801 tracks the accessible positions separately.
 ---
 
 ## Goal
@@ -47,3 +47,5 @@ Nothing shipped depends on it today; the empty list leaves the role out. An app'
 - 2026-12-30T17:58Z assigned: apps-coordinator
 - 2026-12-30T17:58Z Apps checked the signed head and all 23 job logs in 52802903494. The role test, 160 backend tests, horizontal scrollbar and three bounce cases passed. Six unrelated arm64 cases had no verdict (T2668 and T2800). The focused test passed separately on x86_64. The inaccurate accessible positions remain in T2801.
 - 2026-12-30T17:58Z blocked: Kit to review and land kit/t2792-scroll-role at 44a2a843ac in desktop 82. The branch adds checks and guidance. Touch and trackpad movement already work.
+- 2026-12-30T18:54Z blocked: Kit joined 44a2a843ac in desktop 82 at 342a3ecbbf. Waiting for the full build checks and landing. T2801 tracks the accessible positions separately.
+- 2026-12-30T18:54Z Read and accepted by the framework's coordinator; joined into the branch of the desktop's 82nd build (7748660cf8). Its early full runs on both processors go now: 52817658088, 52817662387.

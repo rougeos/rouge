@@ -5,11 +5,11 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T14:41Z
-blocked: Awaiting the owner’s feedback on iteration 8, including both name fields and the spacing in Personal setup. Kit is following the shared row input in T2787.
+updated: 2026-12-30T23:00Z
+blocked: Waiting for feedback on iteration 9. Check the privacy step and editable computer name. Real setup still needs the OS handoff and reporting policy.
 waiting: the owner
 parent: T118
-preview: canvas kit/t497-round5: Apps/Onboarding/Your first account; Apps/Onboarding/Personal setup; Apps/Onboarding/Welcome to Rouge; Apps/Onboarding/Wi-Fi; Apps/Onboarding/Choose a time zone
+preview: canvas kit/t497-round5: Apps/Onboarding/Privacy; Apps/Onboarding/Your first account; Apps/Onboarding/Personal setup; Apps/Onboarding/Welcome to Rouge; Apps/Onboarding/Wi-Fi; Apps/Onboarding/Choose a time zone
 priority: high
 ---
 
@@ -98,6 +98,15 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
 - 2026-12-30T13:54Z agent, iteration 8: Full name and Account name now sit directly in their rows, with no border or fill. I doubled the space below Wallpaper and Accent Color.
   - In Your first account, Jamie Park and jamie are placeholders. Type a made-up name, then edit the suggested account name. Both fields start empty. The password dots are samples.
   - Your turn: Do the right-aligned fields and the spacing in Personal setup feel right now?
+- 2026-12-30T22:28Z owner: The inputs work. The placeholders shouldn't be an actual name.
+  - Also, since we're doing this anyway, might as well make the computer name editable.
+  - And yes personal setup spacing is better.
+  - Also, we need a step to ask the user if they opt-in to telemetry/error reporting.
+- 2026-12-30T22:28Z owner: And location services. Let's make it the same page.
+- 2026-12-30T22:55Z agent, state: I’ll replace the example names with prompts, make Computer name editable and keep the Personal setup spacing. I’ll add one page for location, usage data and error reports, with each choice off until you turn it on. The preview won’t send anything.
+- 2026-12-30T23:00Z agent, iteration 9: Privacy now comes just after the time zone. You can continue with everything off, enter a city, or turn on location services. Usage data and error reports have separate switches. This preview sends nothing.
+  - On Your first account, try a made-up name. Edit Computer name, then change Account name. Your choice stays in place. The password dots are still samples.
+  - Does this placement work, and would you keep usage data and error reports separate?
 
 ## Done when
 
@@ -361,3 +370,17 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
 - 2026-12-30T13:54Z blocked: Awaiting the owner’s feedback on iteration 8, including both name fields and the spacing in Personal setup. Kit is following the shared row input in T2787.
 - 2026-12-30T14:41Z Kit accepted the row version of PasswordInput at 85baf2f36e for desktop 82. It needs the editor’s renderer revision and macOS module 52769605904.
   - Keep iteration 8 unchanged until feedback arrives. Use the shared field for sample passwords in the next pass.
+- 2026-12-30T22:55Z unblocked: The owner approved the fields and spacing, requested new placeholders and an editable computer name, and asked for a privacy step.
+- 2026-12-30T22:55Z started: Check the setup sequence, use prompts in the rows and prepare a single page for the privacy choices.
+- 2026-12-30T22:55Z The owner, 2026-12-30, on iteration 8
+  - “The inputs work. The placeholders shouldn't be an actual name.
+  - Also, since we're doing this anyway, might as well make the computer name editable.
+  - And yes personal setup spacing is better.
+  - Also, we need a step to ask the user if they opt-in to telemetry/error reporting.”
+  - “And location services. Let's make it the same page.”
+- 2026-12-30T22:57Z The lead coordinator confirmed that the choices start off. The design asks before creating the first account so the last step still shows appearance. Where to place the page and whether to ask about usage and errors separately are still under review. Q129 still covers what any report contains and where it goes.
+- 2026-12-30T23:00Z In the local preview at 73f21486b0, the three name fields start empty and use prompts. The computer name follows the account suggestion until edited. Privacy comes after the time zone. Location services, usage data and error reports each start off. You can enter a place with location services off.
+  - Types passed. All six entries rendered at 1× and 2× in light and dark. The accessibility trees show three unchecked switches and an enabled Continue. I also checked samples with larger text, an edited computer name and a mix of switch positions. Nothing is sent or saved.
+  - The sample password dots are unchanged. Moving them to the new password input needs the matching desktop 82 editor and renderer.
+- 2026-12-30T23:00Z preview: canvas kit/t497-round5: Apps/Onboarding/Privacy; Apps/Onboarding/Your first account; Apps/Onboarding/Personal setup; Apps/Onboarding/Welcome to Rouge; Apps/Onboarding/Wi-Fi; Apps/Onboarding/Choose a time zone
+- 2026-12-30T23:00Z blocked: Waiting for feedback on iteration 9. Check the privacy step and editable computer name. Real setup still needs the OS handoff and reporting policy.

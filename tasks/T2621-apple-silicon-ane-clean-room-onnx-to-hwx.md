@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-29
-updated: 2026-12-30T03:18Z
+updated: 2026-12-30T19:42Z
 parent: T605
 ---
 
@@ -47,3 +47,6 @@ Keep strict clean-room separation between specification/analysis (Team A) and im
 - 2026-12-30T01:43Z Signed and pushed rouge-apple-7.4.0-rev10 (15052e09a8be) to rougeos/linux-apple after os-coordinator (#19024) and independent D195 review passed. Pushed mac/kernel-rev10-ane (06851f4905) pinning kernel + kernel-licenses to rev10, enabling M1 ane.ko (blacklisted from auto-load) + INET_DIAG=m, omitting H14+ ane_t6021.ko, and adding the built-image guard in base.yml; standalone Apple variant-only CI run 52656798276 is running.
 - 2026-12-30T03:17Z Apple variant-only CI run 52656798276 on mac/kernel-rev10-ane (06851f4905) passed 100% green (93.6 min: lint sources + variant apple aarch64 incl. kernel-check, variant-check, initramfs-check, built-image ANE blacklist/omission guard, and seal-image). Handed to os-coordinator for D186 merge onto main.
 - 2026-12-30T03:18Z os-coordinator (#19086) read and accepted mac/kernel-rev10-ane (06851f4905) into image 31 (joint-31); keeping mac/kernel-rev10-ane caches until joint-31 lands on main.
+- 2026-12-30T19:42Z Verified kernel rev10 (1.20261230.10080) live on the M1 laptop:
+  - ane.ko stays blacklisted on default boot while apple-isp (/dev/video0) loads independently; manual modprobe ane initializes /dev/accel/accel0 cleanly with DART containment armed and zero extra taint.
+  - Aligned local clean-room Rust compiler and ane-bench UAPI/TD emission (21/21 release tests pass, added --model and --stop-on-first-fail for safe single-job hardware bring-up); queued next live M1 Level 0 execution once the laptop is free for a quick reboot.

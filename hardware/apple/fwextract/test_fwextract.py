@@ -11,6 +11,7 @@ import json
 import os
 from pathlib import Path
 import random
+import shlex
 import signal
 import stat
 import struct
@@ -7160,6 +7161,195 @@ class TestRecoveryOfflineFirmwareExtraction(unittest.TestCase):
             ):
                 rc_bad, _, _ = self._run_cli(bad_argv)
                 self.assertEqual(rc_bad, EXIT_USAGE, f"argv={bad_argv!r}")
+
+
+class TestSystemdFwextractOrdering(unittest.TestCase):
+    """Ensure every non-dry-run fwextract systemd unit is mutually ordered (T2805)."""
+
+    @staticmethod
+    def _parse_unit(text: str) -> dict[str, dict[str, list[str]]]:
+        sections: dict[str, dict[str, list[str]]] = {}
+        current_section: str | None = None
+        pending = ""
+        for raw_line in text.splitlines():
+            stripped = raw_line.strip()
+            if not stripped or stripped.startswith(("#", ";")):
+                continue
+            if pending:
+                line = pending + " " + stripped
+                pending = ""
+            else:
+                line = stripped
+            if line.endswith("\\"):
+                pending = line[:-1].rstrip()
+                continue
+            if line.startswith("[") and line.endswith("]"):
+                current_section = line[1:-1].strip()
+                sections.setdefault(current_section, {})
+                continue
+            if current_section is None or "=" not in line:
+                continue
+            key, value = line.split("=", 1)
+            key = key.strip()
+            value = value.strip()
+            entries = sections[current_section].setdefault(key, [])
+            if value == "":
+                entries.clear()
+            else:
+                entries.append(value)
+        return sections
+
+    @staticmethod
+    def _is_non_dry_run_fwextract_exec(cmd: str) -> bool:
+        tokens = shlex.split(cmd)
+        if not tokens:
+            return False
+        exe = tokens[0].lstrip("-@+!:")
+        args = tokens[1:]
+        exe_name = Path(exe).name
+        is_fwextract = exe_name in ("fwextract", "rouge-apple-fwextract.py")
+        if not is_fwextract and exe_name.startswith("python"):
+            for arg in args:
+                if arg.startswith("-"):
+                    continue
+                if Path(arg).name in ("fwextract", "rouge-apple-fwextract.py"):
+                    is_fwextract = True
+                break
+        if not is_fwextract:
+            return False
+        return "--dry-run" not in args
+
+    @classmethod
+    def _verify_total_order(
+        cls,
+        unit_texts: dict[str, str],
+    ) -> tuple[list[str], dict[str, dict[str, list[str]]]]:
+        parsed: dict[str, dict[str, dict[str, list[str]]]] = {
+            name: cls._parse_unit(text) for name, text in unit_texts.items()
+        }
+        fw_units: list[str] = []
+        edges: dict[str, set[str]] = {name: set() for name in parsed}
+
+        for name, sections in sorted(parsed.items()):
+            unit_sec = sections.get("Unit", {})
+            for after_line in unit_sec.get("After", []):
+                for dep in after_line.split():
+                    edges.setdefault(dep, set()).add(name)
+            for before_line in unit_sec.get("Before", []):
+                for target in before_line.split():
+                    edges.setdefault(name, set()).add(target)
+
+            service_sec = sections.get("Service", {})
+            if any(
+                cls._is_non_dry_run_fwextract_exec(cmd)
+                for cmd in service_sec.get("ExecStart", [])
+            ):
+                fw_units.append(name)
+
+        reachable: dict[str, set[str]] = {}
+        for start in edges:
+            seen: set[str] = set()
+            stack = list(edges.get(start, ()))
+            while stack:
+                node = stack.pop()
+                if node in seen:
+                    continue
+                seen.add(node)
+                stack.extend(edges.get(node, ()))
+            reachable[start] = seen
+
+        cycles = [node for node, reach in sorted(reachable.items()) if node in reach]
+        if cycles:
+            raise AssertionError(f"ordering cycle involving systemd units: {cycles}")
+
+        unordered: list[tuple[str, str]] = []
+        for idx, left in enumerate(fw_units):
+            for right in fw_units[idx + 1 :]:
+                left_before_right = right in reachable.get(left, set())
+                right_before_left = left in reachable.get(right, set())
+                if left_before_right == right_before_left:
+                    unordered.append((left, right))
+        if unordered:
+            raise AssertionError(
+                "non-dry-run fwextract units lack a mutual After=/Before= ordering: "
+                + ", ".join(f"{a} <-> {b}" for a, b in unordered)
+            )
+
+        ordered = sorted(
+            fw_units,
+            key=lambda u: sum(1 for other in fw_units if other != u and u in reachable.get(other, set())),
+        )
+        return ordered, {name: sections.get("Unit", {}) for name, sections in parsed.items()}
+
+    def test_all_non_dry_run_fwextract_units_are_totally_ordered(self) -> None:
+        unit_dir = Path(__file__).resolve().parents[3] / "os" / "files" / "variants" / "apple" / "systemd"
+        if not unit_dir.is_dir():
+            self.skipTest("systemd unit directory not present in isolated scratch copy")
+
+        unit_texts = {
+            path.name: path.read_text(encoding="utf-8")
+            for path in sorted(unit_dir.glob("*.service"))
+        }
+        ordered, unit_sections = self._verify_total_order(unit_texts)
+        expected = (
+            "rouge-apple-fwextract.service",
+            "rouge-apple-fwextract-isp.service",
+            "rouge-apple-fwextract-als.service",
+        )
+        self.assertTrue(set(expected).issubset(ordered), ordered)
+        self.assertLess(ordered.index(expected[0]), ordered.index(expected[1]))
+        self.assertLess(ordered.index(expected[1]), ordered.index(expected[2]))
+
+        # ALS staging must be order-only relative to ISP extraction (never Requires=/Wants=).
+        als_unit = unit_sections["rouge-apple-fwextract-als.service"]
+        als_requires = {tok for line in als_unit.get("Requires", []) for tok in line.split()}
+        als_wants = {tok for line in als_unit.get("Wants", []) for tok in line.split()}
+        self.assertNotIn("rouge-apple-fwextract-isp.service", als_requires)
+        self.assertNotIn("rouge-apple-fwextract-isp.service", als_wants)
+
+    def test_ordering_checker_rejects_unordered_and_cyclic_units(self) -> None:
+        base = "[Unit]\nAfter=local-fs.target\n[Service]\nExecStart=/usr/libexec/rouge/variants/apple/fwextract\n"
+        peer = (
+            "[Unit]\nAfter=a.service\n[Service]\n"
+            "ExecStart=/usr/libexec/rouge/variants/apple/fwextract --only isp\n"
+        )
+        unordered_als = (
+            "[Unit]\nAfter=a.service\n[Service]\n"
+            "ExecStart=/usr/libexec/rouge/variants/apple/fwextract --stage-als-cal\n"
+        )
+        dry_run = (
+            "[Unit]\nAfter=local-fs.target\n[Service]\n"
+            "ExecStart=/usr/libexec/rouge/variants/apple/fwextract --dry-run\n"
+        )
+
+        with self.assertRaisesRegex(AssertionError, "lack a mutual After=/Before= ordering"):
+            self._verify_total_order({"a.service": base, "b.service": peer, "c.service": unordered_als})
+
+        # --dry-run units do not take the staging lock and are exempt.
+        ordered, _ = self._verify_total_order({"a.service": base, "b.service": peer, "dry.service": dry_run})
+        self.assertEqual(ordered, ["a.service", "b.service"])
+
+        # Transitive Before= ordering satisfies the total-order invariant.
+        ordered_before = (
+            "[Unit]\nBefore=c.service\nAfter=a.service\n[Service]\n"
+            "ExecStart=/usr/libexec/rouge/variants/apple/fwextract --only isp\n"
+        )
+        ordered, _ = self._verify_total_order(
+            {"a.service": base, "b.service": ordered_before, "c.service": unordered_als}
+        )
+        self.assertEqual(ordered, ["a.service", "b.service", "c.service"])
+
+        # Cycles must fail closed.
+        cyc_a = (
+            "[Unit]\nAfter=b.service\n[Service]\n"
+            "ExecStart=/usr/libexec/rouge/variants/apple/fwextract\n"
+        )
+        cyc_b = (
+            "[Unit]\nAfter=a.service\n[Service]\n"
+            "ExecStart=/usr/libexec/rouge/variants/apple/fwextract --only isp\n"
+        )
+        with self.assertRaisesRegex(AssertionError, "ordering cycle"):
+            self._verify_total_order({"a.service": cyc_a, "b.service": cyc_b})
 
 
 if __name__ == "__main__":

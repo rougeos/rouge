@@ -5,11 +5,9 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T15:57Z
-blocked: Waiting for feedback on zooming in and out over the lighthouse in iteration 10. The clean installation still needs a real image, PDF and unreadable file on both architectures.
-waiting: the owner
+updated: 2026-12-30T23:17Z
 parent: T103
-preview: canvas kit/t643-zoom81: Apps/Preview/View a large image in Fit; Apps/Preview/View an image; Apps/Preview/View a small image; Apps/Preview/Read a PDF
+preview: canvas kit/t643-zoom81: Apps/Preview/Read a PDF; Apps/Preview/Read a landscape PDF; Apps/Preview/Read a PDF with thumbnails; Apps/Preview/View a large image in Fit; Apps/Preview/View an image; Apps/Preview/View a small image
 priority: high
 ---
 
@@ -85,6 +83,21 @@ Keep the viewing path useful whatever the editing decision in T103. Reuse the im
 - 2026-12-30T15:57Z agent, iteration 10: Does the same detail stay under your pointer when you pinch in and out?
   - Close the old preview and press Open Preview. In the large picture, put the pointer on the lighthouse, zoom in past 100%, then pinch back out quickly and lift your fingers.
   - On the test Mac the picture stayed within one pixel of where we expected it during the pinch. The sideways jump after release was gone too. We used simulated gestures, so I’d like to check how it feels on your trackpad.
+- 2026-12-30T22:17Z owner: Yes, that works. Ship it!
+- 2026-12-30T22:17Z owner: Like for our Peek feature, we should start the window at the PDF page size.
+- 2026-12-30T22:18Z agent, state: Thank you. I’ll keep the approved zoom behavior and match Preview’s starting window to the PDF page, as Peek does. I’ll check how it fits on a smaller display too.
+- 2026-12-30T22:22Z agent, iteration 11: Does the opening size feel right for both tall and wide pages?
+  - Reopen the preview and compare Read a PDF with Read a landscape PDF. The first page sets the shape of each window. I used the same portrait page width as Peek and kept Preview’s margins.
+  - Try Next Page in the landscape example. The second page is tall and should fit inside the same window. These are sample pages.
+- 2026-12-30T22:35Z owner: Why is there a padding between the window and the document? It could just fill the space, like images.
+  - And yes, these pages look good.
+  - Also, we should allow scrolling instead of next/previous buttons (but still allow shortcuts), and offer an optional sidebar to view page thumbails (re-use the same code from Peep feature).
+- 2026-12-30T22:36Z agent, state: I’d kept Preview’s old 20-point margin when sizing the window. I’ll remove it, keep the page shortcuts, and show scrolling with an optional thumbnail sidebar using Peek’s page strip.
+- 2026-12-30T22:40Z agent, iteration 12: The first page now fills the content area. Scroll down to the next page, or use Page Down and Page Up. The arrows are gone.
+  - Try the sidebar button next to the title, then choose a thumbnail. “Read a PDF with thumbnails” opens with the sidebar already visible. It uses Peek’s thumbnail strip and three sample pages.
+  - Does the spacing feel right as you scroll from a wide page to a tall one?
+- 2026-12-30T22:41Z owner: Yes, that's good, ship it.
+- 2026-12-30T22:42Z agent, state: Approved. I’ll carry this layout into the document reader and check scrolling, shortcuts, zoom, and the sidebar with real files.
 
 ## Done when
 
@@ -252,3 +265,49 @@ Keep the viewing path useful whatever the editing decision in T103. Reuse the im
 - 2026-12-30T15:57Z I checked the original Fit scene in light and dark, pictures from 49 and 53 ms after release, the final position and the return to Fit. The title updates when zoom settles. The picture stayed aligned during the interval when it previously jumped. The gesture input was generated on the test Mac.
 - 2026-12-30T15:57Z preview: canvas kit/t643-zoom81: Apps/Preview/View a large image in Fit; Apps/Preview/View an image; Apps/Preview/View a small image; Apps/Preview/Read a PDF
 - 2026-12-30T15:57Z blocked: Waiting for feedback on zooming in and out over the lighthouse in iteration 10. The clean installation still needs a real image, PDF and unreadable file on both architectures.
+- 2026-12-30T22:18Z unblocked: The owner approved zoom and requested a page-sized PDF window.
+- 2026-12-30T22:18Z started: Check which zoom fixes are already on main and prepare the PDF window at the size of its first page.
+- 2026-12-30T22:18Z The owner, 2026-12-30, on iteration 10
+  - “Yes, that works. Ship it!”
+  - “Like for our Peek feature, we should start the window at the PDF page size.”
+- 2026-12-30T22:22Z On kit/t643-zoom81 at 6615c03882, the portrait sample opens at 576 × 820 pt and the landscape one at 784 × 612 pt. The trial uses a 728 pt long edge to give the portrait page the same 520 pt width as Peek, plus Preview’s 20 pt margins. Type checking passed. I inspected both orientations in both appearances and rendered them at 1× and 2×.
+  - The real viewer sends a first-page size hint. A late decode can miss the window’s initial size deadline. A clean install, work area limits and live page turns remain to be checked. T1120 covers bringing the approved zoom control to the document reader.
+- 2026-12-30T22:22Z preview: canvas kit/t643-zoom81: Apps/Preview/Read a PDF; Apps/Preview/Read a landscape PDF; Apps/Preview/View a large image in Fit; Apps/Preview/View an image; Apps/Preview/View a small image
+- 2026-12-30T22:23Z blocked: Waiting for review of the portrait and landscape opening sizes in iteration 11. T1120 continues with the approved zoom behavior. Installed image, PDF and unreadable-file checks remain.
+- 2026-12-30T22:36Z unblocked: The owner likes the page sizes and requested changes to how pages fill the window and how to move between them.
+- 2026-12-30T22:36Z The owner, 2026-12-30, on iteration 11
+  - “Why is there a padding between the window and the document? It could just fill the space, like images.
+  - And yes, these pages look good.
+  - Also, we should allow scrolling instead of next/previous buttons (but still allow shortcuts), and offer an optional sidebar to view page thumbails (re-use the same code from Peep feature).”
+- 2026-12-30T22:36Z started: Reuse the page strip from Peek, show pages edge to edge and replace the toolbar arrows with scrolling.
+- 2026-12-30T22:37Z T2816 asks Kit to expose the thumbnail control from T102 to both viewers and let a zoomed document move to a page without reopening. For the design I will use the T102 code with the generated pages and existing zoom positions.
+- 2026-12-30T22:40Z I checked three examples on kit/t643-zoom81 at 51f1cc81e4. The 20 pt margin is gone. The page itself stays the same size in a 536 × 780 pt portrait window or a 744 × 572 pt landscape window. Type checks and renders passed at 1× and 2× in light and dark.
+  - The design uses Peek’s thumbnail strip and page geometry from T102 at a66738525d, adapted for the generated artwork. The title and selection follow the page when scrolling stops. A shortcut or thumbnail opens a new view at the chosen page and current zoom. Kit T2816 will support moving the same view while keeping its place. Live input and installed files remain to be checked.
+- 2026-12-30T22:40Z preview: canvas kit/t643-zoom81: Apps/Preview/Read a PDF; Apps/Preview/Read a landscape PDF; Apps/Preview/Read a PDF with thumbnails; Apps/Preview/View a large image in Fit; Apps/Preview/View an image; Apps/Preview/View a small image
+- 2026-12-30T22:40Z blocked: Waiting for feedback on iteration 12. Kit T2816 covers shared page navigation and thumbnails. A clean install still needs a real image, a PDF and an unreadable file on both architectures.
+- 2026-12-30T22:42Z unblocked: The owner approved iteration 12.
+- 2026-12-30T22:42Z The owner, 2026-12-30, on iteration 12
+  - “Yes, that's good, ship it.”
+- 2026-12-30T22:42Z started: Connect the approved layout to the reader. Check how to keep a limited number of full pages and thumbnails and cancel old reads while Kit prepares T2816.
+- 2026-12-30T22:42Z Kit confirmed T2816 will share the reader from Peek, including the memory budget, ordering, cancellation and sharper reads after zoom. I am keeping the Apps work to our existing document source, the opening size, the controls and the checks. The first step on kit/t643-pages is the window sizing on the verified zoom branch.
+- 2026-12-30T22:43Z The zoom controller uses the window size to estimate pixel needs before a picture arrives. A capped PDF window would give it the wrong page dimensions. Keep the original dimensions for the first read, and let later pages supply their own.
+- 2026-12-30T22:44Z I removed the extra inset from the reader’s zoom surface. The window keeps the normal content panel, as for an image. We will test the first-page size here and use Kit’s page navigation when it is available.
+- 2026-12-30T22:45Z Preview now offers a proportional first-page size up to 728 pt, with no extra margin. A 600 × 840 pt page requests 520 × 728 pt. A wide page requests 728 × 520 pt.
+  - The controller tests cover early sizing, a result without early dimensions, a 2× read, page changes and stale replies. The Preview type check and 34 tests passed locally. Two native file-opening tests were skipped. The installed window and Kit T2816 navigation remain to be checked.
+- 2026-12-30T22:46Z Reviewed a13da7d885 on kit/t643-pages. I reran the 36 local checks and the type check. There were 34 passes and two native checks skipped. Portrait and landscape renders passed in both appearances at both scales. Next, check the opening size, zoom and a manual resize between page turns with the real Linux window and generated pages.
+- 2026-12-30T22:47Z blocked: Reading the two hosted window trials gh-52855931130 and gh-52855939024 by 22:59 UTC. T2816 supplies scrolling, thumbnails and the shared reader. The installed checks still need Preview’s package and real file grants.
+- 2026-12-30T22:49Z unblocked: Both hosted runs passed on a13da7d885.
+- 2026-12-30T22:49Z In gh-52855931130 and gh-52855939024, the generated wide page filled 728 × 455 pt. I inspected the drawings. The 744 × 507 pt window kept a manual change to 704 × 477 through the tall page and back. Each processor passed 35 tests and skipped the case for a missing decoder. Pinch drift stayed below 0.007 px.
+  - The trial used the real reader window with a substitute decoder. It still has the old arrows and fits the tall sheet within the resized window. Scrolling and the thumbnail sidebar await T2816. The package, installed window and grants remain to be checked.
+- 2026-12-30T22:49Z started: Group the approved opening size with zoom and Files for the desktop 82 landing.
+- 2026-12-30T22:49Z The combined Apps branch advanced to 219fab65c9 after run 52853406710 passed. Only Preview’s first-page sizing and related checks changed. I verified that the complete tree matches a13da7d885 from the two Linux trials. The new run has a deadline of 23:08 UTC. Desktop 82 lands first.
+- 2026-12-30T22:49Z blocked: Waiting for the combined check at 219fab65c9 and desktop 82 for the opening size. Kit T2816 supplies scrolling, thumbnails and the shared reader. Verify the installed app with real files once packaged.
+- 2026-12-30T22:59Z I read run 52856335493 on 219fab65c9. Both Apps unit jobs and both screen jobs passed on x86_64 and arm64. The longest was the x86_64 unit job at 8 minutes 55 seconds. This run covers the combined Files and Preview changes. Desktop 82 lands first.
+- 2026-12-30T22:59Z blocked: Waiting for desktop 82 to land the first-page sizing. Continuous scrolling, sidebar and thumbnails need the shared reader in Kit T2816. Check real files on the installed system.
+- 2026-12-30T23:10Z unblocked: Kit now has the shared thumbnail control, page layout and reader on its T2816 branch. Work can start locally while the earlier first-page sizing awaits desktop 82.
+- 2026-12-30T23:10Z started: Connect the approved Preview layout and keyboard navigation to the shared page reader. Keep this separate from the tested opening-size change and from the Quick Look design round.
+- 2026-12-30T23:12Z A file can change in place between page reads. Kit agreed to compare Preview’s selected file facts at open and after each page or thumbnail read. A changed document must stop drawing.
+  - Preview also learns whether a document is a picture or PDF during the first read. I asked Kit how to avoid reading page one twice without making two places responsible for releasing its picture.
+- 2026-12-30T23:12Z The Kit reader can place mixed-size pages in a single zoom view and keep a small set of pages and thumbnails decoded. Preview still needs its first read to identify the format and size the window.
+  - Kit is adding an option to pin all later reads to the same file version. I will check page selection, zoom and cancellation against the shared controls in a private copy.
+- 2026-12-30T23:17Z Preview is connected to Kit’s shared reader at 3669634981 in a private copy. It keeps the opening picture until the reader answers, passes the original file facts and moves one fit-width view with the page keys and thumbnail strip. The first type check passed. Checking the handoff and page movement next.
