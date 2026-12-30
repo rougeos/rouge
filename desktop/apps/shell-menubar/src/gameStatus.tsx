@@ -36,6 +36,7 @@ export const GameStatus: FC<GameStatusProps> = props => {
       align="end"
       isInitiallyOpen={isMenuInitiallyOpen}
       testID="menu-bar-game"
+      anchor="menu-bar-game-shape"
       trigger={<StatusItem label={label} icon={gamepad2} isFaint={!game.isOn} testID="menu-bar-game-item" />}
       onAction={toggle}
     />

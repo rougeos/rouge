@@ -133,7 +133,7 @@ impl Element {
 
     /// Goes from `from`, as drawn, to where the view is, on the spring.
     fn go(&mut self, from: (f32, [f32; 2])) {
-        self.go_on(kit_core::theme::ZOOM_SPRING.0 as f32, from);
+        self.go_on(kit_core::theme::ZOOM_SPRING.0, from);
     }
 
     fn go_on(&mut self, spring: f32, from: (f32, [f32; 2])) {
