@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T16:00Z
+updated: 2026-12-30T20:29Z
 blocked: Waiting for feedback on the session picker and shell in iteration 1. The installed app still needs the packaged engine and session grant.
 waiting: the owner
 parent: T118
@@ -155,3 +155,5 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
   - Asked Kit in T2721 to verify the exact reply, advertise copying to editors and accept the empty selector used by tmux. Check the installed app with a real session, including reattachment. The preview still has no live shell.
 - 2026-12-30T15:27Z Kit accepted the engine work for desktop 82. I added the focused and background copies, history replay, Neovim and tmux to the installed trial. I verified the two generated copy sequences byte for byte, including tmux’s empty selector. No live Terminal session has been checked yet.
 - 2026-12-30T16:00Z OS included the terminal engine element in the image 33 build at 231cdf883a. Verify which parts are in the installed package before testing a real shell.
+- 2026-12-30T20:29Z Correcting the image 33 expectation. At a8f197308b the OS has the library recipe from T2734. Its native module omits terminal-engine, so the control cannot send typed keys. Requested the installed engine in OS task T2811, with the first suitable desktop pin that includes T2721.
+  - Desktop 82 at 68e616cf9f has the same TerminalView and TerminalHandle interfaces as the preview. Links and menu actions still need app wiring. The multiline paste question (T2809) and recovery after a crash (T2810) remain open. T2354 already keeps the shell running separately.
