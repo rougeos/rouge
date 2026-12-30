@@ -17,6 +17,7 @@ order that fails not given again, or given without end; a unit that is not there
 sign-in, or in a person's session; the voice's socket waiting for its unit's order."""
 
 import contextlib
+import fcntl
 import json
 import os
 import socket
@@ -649,9 +650,12 @@ def step(hc, renderer, target, work):
         # (The helper writes under the folder's lock, after the compositor's own write here.)
         hc.wait_for(lambda: on_disk() is False)
         since = len(bus.orders)
+        folder = os.open(os.path.dirname(kept), os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+        fcntl.flock(folder, fcntl.LOCK_EX)  # Without it, this write can be taken for the compositor's own.
         with open(kept + ".new", "w") as f:
             f.write('{"isOn": true}\n')
         os.rename(kept + ".new", kept)
+        os.close(folder)
         say(ordered(since, "RestartUnit") and reads(True), f"a write of the settings' helper turns it on: {bus.of(since)}")
 
         since = len(bus.orders)
