@@ -5,8 +5,7 @@ status: queued
 owner: os-coordinator
 area: os
 created: 2026-12-30
-updated: 2026-12-30T03:39Z
-waiting: the owner
+updated: 2026-12-30T03:47Z
 parent: T086
 priority: high
 ---
@@ -54,6 +53,7 @@ Lean: 1
   - **How it would work.** Linux refuses hibernation because somebody could change the saved memory on the disk, and the computer would then run it. Ours would lock the saved memory with a key that only our own signed start can get from the computer's security chip. Changed or copied memory would not open, and the computer would start normally instead.
   - **What it costs.** We would still change Linux itself, in a sensitive place, and look after that change at each new version. It should be much smaller than the other two, but I have no figure yet. Nobody outside would have checked it either, so both outside reviewers would read it.
   - **What happens now.** A small trial in a virtual machine: does it work, how large is the change, and can it be fooled. Then you get the question again, with real figures.
+- 2026-12-30T03:47Z owner: Ok. Sounds good. Go! And so we would reserve twice the RAM space? Once for swap, and once for hibernation?
 
 ## Done when
 
