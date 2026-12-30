@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Guest side of F38, several files opened at once with different rights (T2782). Runs as root inside the booted
+"""Guest side of F39, several files opened at once with different rights (T2782). Runs as root inside the booted
 TEST image, with the person's manager up, from flatpak-guest.py, after the tests' repository is added:
 
     mixed-open-guest.py USER org.rouge.Test.Ask.None

@@ -1355,10 +1355,10 @@ def part_fp():
            "mark of another boot), while cache and data are kept",
            all(f12.values()), ", ".join(f"{k} {v}" for k, v in f12.items()) + "\n" + json.dumps(fo, indent=1)[:9000])
 
-    # F38: several files opened at once, with different rights (T2782).
+    # F39: several files opened at once, with different rights (T2782).
     mo = r.get("mixed_open", {})
     checks = mo.get("checks") or {}
-    record("F38", "Of several files opened at once, the app is given every one and may save those the person can",
+    record("F39", "Of several files opened at once, the app is given every one and may save those the person can",
            "a sandboxed app with no files of its own asks the image's portal front end to open; a stand-in in the "
            "desktop's place answers with several files and writable yes: two the person can save, one without a write "
            "bit, one of root's and one on a file system mounted read-only. The app is given every one through the "

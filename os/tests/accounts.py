@@ -15,7 +15,7 @@ machine area's key comes from it).
         [--mode short|full] [--parts JSON]   (the table of the parts, for accounts.yml)
 
 Parts: O (the ordinary path), FP (Flatpak: F1 to F3, F5 to F13, F15, F17 to F20, F22 to F30, F32, F33, F34, os/tests/flatpak-guest.py;
-F35 and F36, os/tests/x11-flatpak-guest.py; F37, os/tests/media-grant-guest.py; F38,
+F35 and F36, os/tests/x11-flatpak-guest.py; F37, os/tests/media-grant-guest.py; F39,
 os/tests/mixed-open-guest.py;
 F14 and F31, os/tests/apps-service-guest.py), T32 (the translator for 32-bit programs in an app's sandbox: TS1, os/tests/translate-32-sandbox-guest.py), SV (the
 service skeleton rouge-example: SV1 to SV18, os/tests/service-guest.py), AN (rouge-answers, what each person said an
@@ -2097,7 +2097,7 @@ TABLE = [
     # A 32-bit program in an app's sandbox (T2408; a start, one account, five runs).
     Part("T32", part_t32, "O", "O", ids=("TS1",)),
     # The Flatpak tests (640 s).
-    Part("FP", part_fp, "short-1", "O", ids=numbered("F", 20, (4,)) + ("F22", "F23", "F24", "F25", "F26", "F27", "F28", "F29", "F30", "F31", "F32", "F33", "F34", "F35", "F36", "F37", "F38", "SPC7")),
+    Part("FP", part_fp, "short-1", "O", ids=numbered("F", 20, (4,)) + ("F22", "F23", "F24", "F25", "F26", "F27", "F28", "F29", "F30", "F31", "F32", "F33", "F34", "F35", "F36", "F37", "F39", "SPC7")),
     # Part P's power cuts (790 s).
     stressed("P-power", functools.partial(part_p, "power"), "short-2"),
     # Part P's kills (310 s), Part A (190 s), and the question at an app's first

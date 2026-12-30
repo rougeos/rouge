@@ -2451,7 +2451,7 @@ def portal(user):
     return res
 
 
-# --- F38: several files opened at once, with different rights (T2782) ----------
+# --- F39: several files opened at once, with different rights (T2782) ----------
 
 def mixed_open(user):
     rc, out = sh(f"python3 -I {HERE}/mixed-open-guest.py {user} org.rouge.Test.Ask.None", timeout=600)
