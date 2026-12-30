@@ -2,10 +2,10 @@
 id: T1118
 title: Kit — Shared animated zoom and two-finger pan for Preview
 status: in-progress
-owner: t1118-zoom
+owner: kit-coordinator
 area: kit
 created: 2026-12-23
-updated: 2026-12-30T15:33Z
+updated: 2026-12-30T18:52Z
 parent: T643
 preview: canvas kit/t1118-zoom-view: Zoom view: a large picture; Zoom view: a page; Zoom view: a small picture
 ---
@@ -362,3 +362,5 @@ Give apps a shared Kit primitive using T1025 and T134. Keep zoom about the gestu
   - Found there too, also with main's module: after some posted pointer moves a zoom view's picture is not painted until the next pinch. Not seen with moves within one posting process; not tried with a real pointer.
 - 2026-12-30T07:18Z Round 4 accepted at 9051bece7e: read by the coordinator, its frames looked at. A side whose content fits has no scroll bar any more. It goes to Apps for the owner's look at Preview (T643) once it is known whether a real pointer can bring the blank picture (T2749), which main shows too.
 - 2026-12-30T15:33Z What is built of this is on main with the desktop's 81st build (c0b80c9d85) and reaches a computer with image 33. Open until its last points are seen there.
+- 2026-12-30T18:52Z assigned: kit-coordinator
+- 2026-12-30T18:52Z On main with the 81st build. Apps measured it in the macOS machine (T643): the point stays under the fingers within 0.6 points. Waits for the owner's fingers on a real trackpad.

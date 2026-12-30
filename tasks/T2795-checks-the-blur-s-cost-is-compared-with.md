@@ -5,7 +5,7 @@ status: queued
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T14:45Z
+updated: 2026-12-30T18:52Z
 ---
 
 ## Goal
@@ -18,3 +18,7 @@ Seven readings that passed, on both processors, stand between 0.61 and 0.86; the
 
 - [ ] The bound stands on the spread of at least ten runs on each processor, or the check compares something steadier
 - [ ] It is still red when a step of the blur is left out of the count
+
+## Log
+
+- 2026-12-30T18:52Z A second check of the same kind was red once on main's run of the 81st build, arm64, and green at the repeat with the same sources: a pass suddenly 6 ms long is too late once (T1390): 0 too late, 42 that had waited. Take both in this task.
