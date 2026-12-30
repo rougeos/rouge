@@ -535,21 +535,24 @@ def addresses(check):
     # seen, and not judged.
     radios("router", 1, "2001:db8:77::", 600, 0)
     time.sleep(4)
-    SEEN.append(f"deprecated: the kernel {port_addresses(card)}; the file {said()}")
+    print(f"seen deprecated: the kernel {port_addresses(card)}; the file {said()}", flush=True)
     with open(f"/proc/sys/net/ipv6/conf/{card}/dad_transmits") as f:
         checks_first = f.read().strip()
     with open(f"/proc/sys/net/ipv6/conf/{card}/dad_transmits", "w") as f:
         f.write("8")
     radios("router", 1, "2001:db8:78::", 600, 600)
     for _ in range(12):
-        SEEN.append(f"checking: the kernel {port_addresses(card)}; the file {said()}")
+        print(f"seen checking: the kernel {port_addresses(card)}; the file {said()}", flush=True)
         time.sleep(1)
     with open(f"/proc/sys/net/ipv6/conf/{card}/dad_transmits", "w") as f:
         f.write(checks_first)
 
-    radios("router", 1, "2001:db8:77::", 0, 0)
-    radios("router", 1, "2001:db8:78::", 0, 0)
-    check("one that goes is gone from the file", becomes(lambda a: a == ["10.77.1.7"], 30), [said(), port_addresses(card)])
+    # One that runs out. A router that takes one back at once is not believed
+    # (RFC 4862, 5.5.3), so it is given for a short time from the start.
+    radios("router", 1, "2001:db8:79::", 25, 25)
+    came = becomes(lambda a: v6("2001:db8:79:", a), 20)
+    check("one that runs out is gone from the file", came and becomes(lambda a: not v6("2001:db8:79:", a) and "10.77.1.7" in a, 60),
+          [came, said(), port_addresses(card)])
 
     left = ask("ann", "Leave")
     check("after a disconnect there is no address", end(left) == "done" and "joined" not in wifi(left["file"])
