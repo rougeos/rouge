@@ -153,7 +153,7 @@
         "src/linkQuestion.tsx:39",
         "src/memoryQuestion.tsx:34",
         "src/questions.tsx:56",
-        "src/webLinkQuestion.tsx:39"
+        "src/webLinkQuestion.tsx:41"
       ],
       "state": "draft",
       "translation": "Vá até o item com Tab e pressione Espaço."
@@ -336,42 +336,6 @@
       "state": "draft",
       "translation": "Cancelar"
     },
-    "pwzqg6Kh": {
-      "source": "From {$appSource}",
-      "where": [
-        "src/linkAppNames.tsx:83"
-      ],
-      "state": "draft",
-      "translation": "De {$appSource}"
-    },
-    "fRykXTwz": {
-      "source": "Can’t be opened from a link.",
-      "where": [
-        "src/linkAppNames.tsx:85",
-        "src/linkApps.ts:26"
-      ],
-      "state": "draft",
-      "translation": "Não pode ser aberto por um link."
-    },
-    "xBwFlcE_": {
-      "source": "From {$appSource}.",
-      "where": [
-        "src/linkApps.ts:23"
-      ],
-      "state": "draft",
-      "translation": "De {$appSource}."
-    },
-    "QIif0z7M": {
-      "source": "Its ID is {$appId}.",
-      "where": [
-        "src/linkApps.ts:25",
-        "src/questionCard.tsx:196",
-        "src/questionCard.tsx:197",
-        "src/questionNotice.tsx:106"
-      ],
-      "state": "draft",
-      "translation": "O ID dele é {$appId}."
-    },
     "jyIicIAj": {
       "source": "Linked",
       "where": [
@@ -500,7 +464,7 @@
       "where": [
         "src/linkQuestion.tsx:39",
         "src/questions.tsx:56",
-        "src/webLinkQuestion.tsx:39"
+        "src/webLinkQuestion.tsx:41"
       ],
       "state": "draft",
       "translation": "Control-Command-N leva até lá."
@@ -510,67 +474,10 @@
       "where": [
         "src/linkQuestion.tsx:43",
         "src/questions.tsx:63",
-        "src/webLinkQuestion.tsx:43"
+        "src/webLinkQuestion.tsx:45"
       ],
       "state": "draft",
       "translation": "Há uma pergunta à espera. Control-Command-N leva até lá."
-    },
-    "PMbpHcHi": {
-      "source": "Open {$appName}?",
-      "where": [
-        "src/linkQuestionDialog.tsx:99"
-      ],
-      "state": "draft",
-      "translation": "Abrir {$appName}?"
-    },
-    "IM92aomA": {
-      "source": "Open Which App?",
-      "where": [
-        "src/linkQuestionDialog.tsx:99"
-      ],
-      "state": "draft",
-      "translation": "Abrir qual app?"
-    },
-    "qujej06a": {
-      "source": "{$asker} wants to open this app. If you open it, “{$linkKind}” links will open it from now on without asking.",
-      "where": [
-        "src/linkQuestionDialog.tsx:101"
-      ],
-      "state": "draft",
-      "translation": "{$asker} quer abrir este app. Se você abrir, os links “{$linkKind}” passarão a abri-lo sem perguntar."
-    },
-    "5R6mjhcg": {
-      "source": "{$asker} wants to open an app. The one you choose will open “{$linkKind}” links from now on.",
-      "where": [
-        "src/linkQuestionDialog.tsx:102"
-      ],
-      "state": "draft",
-      "translation": "{$asker} quer abrir um app. O que você escolher abrirá os links “{$linkKind}” de agora em diante."
-    },
-    "OVx30Y8f": {
-      "source": "Asked by {$asker}. If you open it, it’s remembered for “{$linkKind}” links.",
-      "where": [
-        "src/linkQuestionDialog.tsx:103"
-      ],
-      "state": "draft",
-      "translation": "Pedido por {$asker}. Se você abrir, a escolha será lembrada para links “{$linkKind}”."
-    },
-    "1TNIigcr": {
-      "source": "Open",
-      "where": [
-        "src/linkQuestionDialog.tsx:109",
-        "src/questionCard.tsx:238"
-      ],
-      "state": "draft",
-      "translation": "Abrir"
-    },
-    "VDvaN2bU": {
-      "source": "Apps",
-      "where": [
-        "src/linkQuestionDialog.tsx:118"
-      ],
-      "state": "draft",
-      "translation": "Apps"
     },
     "rgmciOxW": {
       "source": "Everything is paused, and nothing is lost. Only the other people who are signed in can quit what takes up the memory.",
@@ -651,6 +558,228 @@
       ],
       "state": "draft",
       "translation": "Não funcionou. Tente novamente."
+    },
+    "l0O2F_U9": {
+      "source": "Your default app is unavailable. Choose another app for “{$fileName}”.",
+      "where": [
+        "src/openWithDialog.tsx:86"
+      ],
+      "state": "draft",
+      "translation": "Seu app padrão não está disponível. Escolha outro app para “{$fileName}”."
+    },
+    "5M9VlQmu": {
+      "source": "Choose an app for “{$fileName}”.",
+      "where": [
+        "src/openWithDialog.tsx:86"
+      ],
+      "state": "draft",
+      "translation": "Escolha um app para “{$fileName}”."
+    },
+    "Ggnv1xR6": {
+      "source": "Your default app for “{$fileName}” is unavailable. No other app lists this file type.",
+      "where": [
+        "src/openWithDialog.tsx:87"
+      ],
+      "state": "draft",
+      "translation": "Seu app padrão para “{$fileName}” não está disponível. Nenhum outro app indica este tipo de arquivo."
+    },
+    "8mYrNLb8": {
+      "source": "No installed app lists this file type. One may still open “{$fileName}”.",
+      "where": [
+        "src/openWithDialog.tsx:88"
+      ],
+      "state": "draft",
+      "translation": "Nenhum app instalado indica este tipo de arquivo. Ainda assim, algum pode abrir “{$fileName}”."
+    },
+    "-VZmmw7K": {
+      "source": "Can’t read your default app settings, so Always Open is off.",
+      "where": [
+        "src/openWithDialog.tsx:89"
+      ],
+      "state": "draft",
+      "translation": "Não é possível ler seus ajustes de apps padrão, então “Abrir sempre” está desativado."
+    },
+    "skdJl5hw": {
+      "source": "This is already your default app for this file type.",
+      "where": [
+        "src/openWithDialog.tsx:91"
+      ],
+      "state": "draft",
+      "translation": "Este já é seu app padrão para este tipo de arquivo."
+    },
+    "ygSwffEj": {
+      "source": "This app may not open this file type.",
+      "where": [
+        "src/openWithDialog.tsx:92"
+      ],
+      "state": "draft",
+      "translation": "Este app talvez não abra este tipo de arquivo."
+    },
+    "jPQACEUg": {
+      "source": "Always Open sets the default app for this file type.",
+      "where": [
+        "src/openWithDialog.tsx:93"
+      ],
+      "state": "draft",
+      "translation": "“Abrir sempre” define o app padrão para este tipo de arquivo."
+    },
+    "N-YfO6ol": {
+      "source": "{$browser} wants to open this app.",
+      "where": [
+        "src/openWithDialog.tsx:96"
+      ],
+      "state": "draft",
+      "translation": "{$browser} quer abrir este app."
+    },
+    "z9CiH_in": {
+      "source": "{$browser} wants to open an app. Choose which one.",
+      "where": [
+        "src/openWithDialog.tsx:96"
+      ],
+      "state": "draft",
+      "translation": "{$browser} quer abrir um app. Escolha qual."
+    },
+    "wvVhkwOq": {
+      "source": "From now on, this type of link opens in the chosen app without asking.",
+      "where": [
+        "src/openWithDialog.tsx:98"
+      ],
+      "state": "draft",
+      "translation": "A partir de agora, este tipo de link abrirá no app escolhido sem perguntar."
+    },
+    "6-d-oOyz": {
+      "source": "Always Open uses the chosen app for this type of link from now on, without asking.",
+      "where": [
+        "src/openWithDialog.tsx:99"
+      ],
+      "state": "draft",
+      "translation": "“Abrir sempre” passa a usar o app escolhido para este tipo de link, sem perguntar."
+    },
+    "j9TOKbjA": {
+      "source": "Open With",
+      "where": [
+        "src/openWithDialog.tsx:104"
+      ],
+      "state": "draft",
+      "translation": "Abrir com"
+    },
+    "1TNIigcr": {
+      "source": "Open",
+      "where": [
+        "src/openWithDialog.tsx:106",
+        "src/questionCard.tsx:238"
+      ],
+      "state": "draft",
+      "translation": "Abrir"
+    },
+    "woZnDjJ7": {
+      "source": "Open Once",
+      "where": [
+        "src/openWithDialog.tsx:106"
+      ],
+      "state": "draft",
+      "translation": "Abrir uma vez"
+    },
+    "8cZ2tZgX": {
+      "source": "Always Open",
+      "where": [
+        "src/openWithDialog.tsx:107"
+      ],
+      "state": "draft",
+      "translation": "Abrir sempre"
+    },
+    "t58FcjlD": {
+      "source": "File type",
+      "where": [
+        "src/openWithDialog.tsx:119"
+      ],
+      "state": "draft",
+      "translation": "Tipo de arquivo"
+    },
+    "Yu2q-Kpp": {
+      "source": "Link type",
+      "where": [
+        "src/openWithDialog.tsx:119"
+      ],
+      "state": "draft",
+      "translation": "Tipo de link"
+    },
+    "38_UVd9-": {
+      "source": "Your default",
+      "where": [
+        "src/openWithList.tsx:110"
+      ],
+      "state": "draft",
+      "translation": "Seu padrão"
+    },
+    "aTKNGUGa": {
+      "source": "Used now",
+      "where": [
+        "src/openWithList.tsx:110"
+      ],
+      "state": "draft",
+      "translation": "Em uso agora"
+    },
+    "EdYkfkUc": {
+      "source": "From {$source}",
+      "where": [
+        "src/openWithList.tsx:122",
+        "src/questionCard.tsx:219"
+      ],
+      "state": "draft",
+      "translation": "De {$source}"
+    },
+    "QIif0z7M": {
+      "source": "Its ID is {$appId}.",
+      "where": [
+        "src/openWithList.tsx:123",
+        "src/questionCard.tsx:196",
+        "src/questionCard.tsx:197",
+        "src/questionNotice.tsx:106"
+      ],
+      "state": "draft",
+      "translation": "O ID dele é {$appId}."
+    },
+    "fRykXTwz": {
+      "source": "Can’t be opened from a link.",
+      "where": [
+        "src/openWithList.tsx:124"
+      ],
+      "state": "draft",
+      "translation": "Não pode ser aberto por um link."
+    },
+    "nyQWMb8o": {
+      "source": "Suggested",
+      "where": [
+        "src/openWithList.tsx:138",
+        "src/openWithList.tsx:141"
+      ],
+      "state": "draft",
+      "translation": "Sugeridos"
+    },
+    "E4m8eDd7": {
+      "source": "Other Apps",
+      "where": [
+        "src/openWithList.tsx:142"
+      ],
+      "state": "draft",
+      "translation": "Outros apps"
+    },
+    "LQ_fP_5l": {
+      "source": "File type not listed",
+      "where": [
+        "src/openWithList.tsx:142"
+      ],
+      "state": "draft",
+      "translation": "Tipo de arquivo não indicado"
+    },
+    "VDvaN2bU": {
+      "source": "Apps",
+      "where": [
+        "src/openWithList.tsx:196"
+      ],
+      "state": "draft",
+      "translation": "Apps"
     },
     "0TPEBZqF": {
       "source": {
@@ -801,14 +930,6 @@
       ],
       "state": "draft",
       "translation": "Empacotado por {$source}"
-    },
-    "EdYkfkUc": {
-      "source": "From {$source}",
-      "where": [
-        "src/questionCard.tsx:219"
-      ],
-      "state": "draft",
-      "translation": "De {$source}"
     },
     "n5SCNUEL": {
       "source": "Published by {$publisher}, confirmed",

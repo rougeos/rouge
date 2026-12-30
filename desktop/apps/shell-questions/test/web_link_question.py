@@ -6,8 +6,8 @@ portal's socket (the portal's own part is desktop/portal/test/links.py):
 - the person's press in the browser brings the dialog with the keyboard; without one it takes none, and
   the key to what waits goes to it;
 - a press or a Return made before it was up, or right as it came, answers nothing;
-- with one app Return never answers, with several it does only once one is chosen; an app that cannot be
-  opened cannot be chosen;
+- Return never answers, with one app or several; of several none is chosen beforehand, and an app that
+  cannot be opened cannot be chosen;
 - the yes carries the app's id and a token of the answering press; Cancel and Escape say no;
 - the portal is told of a lock and of each asking, a lock ends the question, and one that the portal takes
   back goes;
@@ -228,13 +228,13 @@ def answers():
         q.d.key(ENTER, "press")
         came = q.ask([app(CHAT, "Chat")], q.token())
         q.d.key(ENTER, "release")
-        q.click("link-question-confirm")
+        q.click("open-with-confirm")
         q.d.key(ENTER)
         time.sleep(1.2)
         q.d.key(ENTER)
         time.sleep(0.5)
         check("web-link.one-app-takes-no-return-and-no-early-press", came and not q.portal.ends() and q.surface() is not None, {"came": came, "calls": q.portal.calls, "focused": q.focused()})
-        q.click("link-question-confirm")
+        q.click("open-with-confirm")
         ends = q.ended()
         said = ends and ends[0][1]
         check("web-link.a-yes-names-the-app-and-carries-a-token", len(ends) == 1 and ends[0][0] == "Answer" and said["app"] == CHAT and said["number"] == "weblink-t-2" and len(said.get("token", "")) > 8 and said["token"] != "no-press" and q.goes(),
@@ -242,26 +242,29 @@ def answers():
 
         came = q.ask([app(CHAT, "Chat")], q.token())
         time.sleep(1)
-        q.click("link-question-cancel")
+        q.click("open-with-cancel")
         check("web-link.cancel-is-no", came and [m for m, _ in q.ended()] == ["Close"] and q.goes(), q.portal.calls)
 
         # Several: nothing chosen, so no Return and no Open; an app that cannot open is not chosen.
         came = q.ask([app(CHAT, "Chat"), app(POST, "Post"), app("org.example.Refused", "Refused", can_open=False)], q.token())
         time.sleep(1.2)
         q.d.key(ENTER)
-        q.click("link-question-confirm")
-        q.click("link-app-org.example.Refused")
+        q.click("open-with-confirm")
+        q.click("open-with-org.example.Refused")
         time.sleep(0.5)
         q.d.key(ENTER)
-        q.click("link-question-confirm")
+        q.click("open-with-confirm")
         time.sleep(0.8)
         check("web-link.several-take-nothing-before-a-choice", came and not q.portal.ends(), {"came": came, "calls": q.portal.calls})
-        q.click(f"link-app-{POST}")
+        q.click(f"open-with-{POST}")
         time.sleep(0.5)
         check("web-link.choosing-is-not-answering", not q.portal.ends(), q.portal.calls)
         q.d.key(ENTER)
+        time.sleep(0.8)
+        check("web-link.return-answers-no-link", not q.portal.ends() and q.surface() is not None, q.portal.calls)
+        q.click("open-with-confirm")
         ends = q.ended()
-        check("web-link.return-answers-the-chosen-one", [(m, p.get("app")) for m, p in ends] == [("Answer", POST)] and q.goes(), [(m, p.get("app")) for m, p in ends])
+        check("web-link.open-answers-the-chosen-one", [(m, p.get("app")) for m, p in ends] == [("Answer", POST)] and q.goes(), [(m, p.get("app")) for m, p in ends])
 
         # The request ended.
         came = q.ask([app(CHAT, "Chat")], q.token())
@@ -290,7 +293,7 @@ def answers():
         long = app(("org.example." + "averylongpartofanid." * 12 + "App")[:255], "The Extraordinarily Long Name of an Example Application for All"[:64], "A Very Long Source Name That Goes On for Sixty Four Characters.")
         came = q.ask([long], q.token(), scheme=kind)
         time.sleep(1)
-        boxes = {id: (q.d.node(id) or {}).get("bounds") for id in ("link-question", "link-question-confirm", "link-question-cancel")}
+        boxes = {id: (q.d.node(id) or {}).get("bounds") for id in ("open-with", "open-with-confirm", "open-with-cancel")}
         inside = all(b and b[0] >= 0 and b[1] >= 0 and b[0] + b[2] <= WIDTH and b[1] + b[3] <= HEIGHT and b[2] > 0 and b[3] > 0 for b in boxes.values())
         check("web-link.long-words-push-nothing-off", came and inside, boxes)
         q.portal.ask(None)
@@ -299,12 +302,12 @@ def answers():
         # The store is full: the dialog is shorter by what it would have promised.
         came = q.ask([app(CHAT, "Chat")], q.token())
         time.sleep(1)
-        promising = q.height("link-question")
+        promising = q.height("open-with")
         q.portal.ask(None)
         q.goes()
         came = q.ask([app(CHAT, "Chat")], q.token(), is_kept=False) and came
         time.sleep(1)
-        silent = q.height("link-question")
+        silent = q.height("open-with")
         check("web-link.a-full-store-promises-nothing", came and 0 < silent < promising, {"came": came, "promising": promising, "silent": silent})
         q.portal.ask(None)
         q.goes()
@@ -312,15 +315,15 @@ def answers():
         # What is installed is unknown for a moment: the dialog stays the one it was, with its choice.
         came = q.ask([app(CHAT, "Chat"), app(POST, "Post")], q.token())
         time.sleep(1.2)
-        q.click(f"link-app-{POST}")
-        chosen = bool(wait_for(lambda: "disabled" not in q.states("link-question-confirm"), 4, 0.05))
+        q.click(f"open-with-{POST}")
+        chosen = bool(wait_for(lambda: "selected" in q.states(f"open-with-{POST}"), 4, 0.05))
         ended = q.helpers()
         for pid in ended:
             os.kill(pid, signal.SIGKILL)
         # (It is started again after a second.)
         time.sleep(3)
-        states = q.states("link-question-confirm")
-        check("web-link.unknown-names-keep-the-dialog", came and chosen and bool(ended) and q.surface() is not None and bool(q.d.node("link-question-confirm")) and "disabled" not in states and not q.portal.ends(),
+        states = q.states(f"open-with-{POST}")
+        check("web-link.unknown-names-keep-the-dialog", came and chosen and bool(ended) and q.surface() is not None and bool(q.d.node("open-with-confirm")) and "selected" in states and not q.portal.ends(),
               {"came": came, "chosen": chosen, "helpers": len(ended), "states": states})
         q.portal.ask(None)
         q.goes()
@@ -334,7 +337,7 @@ def answers():
         both = q.d.node("link-card") is not None
         q.portal.ask(None)
         after = bool(wait_for(lambda: q.d.node("link-card"), 8, 0.05))
-        check("web-link.one-question-at-a-time", came and read and not both and after and q.d.node("link-question") is None,
+        check("web-link.one-question-at-a-time", came and read and not both and after and q.d.node("open-with") is None,
               {"came": came, "read": read, "both": both, "after": after})
     finally:
         q.stop("web-link-question")
@@ -352,9 +355,8 @@ def heard():
         reader = Client(q.d.pid())
         came = q.ask([app(CHAT, "Chat"), app(POST, None, "beta")], q.token())
         time.sleep(1.5)
-        # The dialog's name is the longest a reader is told of; in it, what was asked, not the card's own
-        # words.
-        name = max((n["name"] for n in reader.walk()), key=len, default="")
+        # All that a reader is told of: in it, what was asked and each app, not the card's own words.
+        name = " ".join(n["name"] for n in reader.walk())
         for mark in ("\u2068", "\u2069", "\\u2068", "\\u2069"):
             name = name.replace(mark, "")
         wanted = ["Browser", "example", "Chat", "flathub", CHAT, POST, "beta"]

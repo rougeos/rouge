@@ -103,9 +103,6 @@ export interface DialogProps {
    *  only once it has been in sight for half a second. A press or a key that was down before then does
    *  nothing. What is between the title and the buttons is not held back. */
   readonly isUnasked?: boolean;
-  /** Said by a screen reader after the title, a line each: for what it would leave out of the dialog
-   *  otherwise, as it says of one only its name and the longer texts in it. Not drawn. */
-  readonly spokenLines?: readonly string[];
   /** It is alone in a shell surface not much larger than itself: what is behind is not dimmed here,
    *  and there is room for its shadow on every side. */
   readonly hasOwnSurface?: boolean;
@@ -276,7 +273,7 @@ const Pair = tiwi.view`
  *  container, and is not modal. */
 export const Dialog: FC<DialogProps> = props => {
   const {
-    title, description, confirmLabel = t`OK`, cancelLabel = t`Cancel`, isConfirmDisabled, isDestructive, isWide, shouldFocusButtons, hasNoDefaultButton, isUnasked, spokenLines, hasOwnSurface, alternate, testID,
+    title, description, confirmLabel = t`OK`, cancelLabel = t`Cancel`, isConfirmDisabled, isDestructive, isWide, shouldFocusButtons, hasNoDefaultButton, isUnasked, hasOwnSurface, alternate, testID,
     children, onConfirm, onCancel,
   } = props;
   const isPreview = useInPreview();
@@ -341,7 +338,7 @@ export const Dialog: FC<DialogProps> = props => {
   };
   return (
     <Scrim $ground={hasOwnSurface ? "surface" : "window"} overlay={isPreview ? undefined : { modal: true, outside: false }} onDismiss={onCancel ? counted(onCancel) : isConfirmDisabled ? undefined : counted(onConfirm)} testID={testID && `${testID}-scrim`}>
-      <Panel $width={isWide ? "wide" : "regular"} role="dialog" aria-label={spokenLines ? [String(title), ...spokenLines].join("\n") : title} testID={testID}>
+      <Panel $width={isWide ? "wide" : "regular"} role="dialog" aria-label={title} testID={testID}>
         {/* Opaque: a dialog put up from a control on the material is not on it (material-context.ts). */}
         <OnMaterial.Provider value={false}>
           <ControlSizeContext.Provider value={DIALOG_SIZE}>

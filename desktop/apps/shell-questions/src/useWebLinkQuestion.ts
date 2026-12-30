@@ -1,13 +1,13 @@
 // The controller of the question whether a web page's link may open an app (kit/docs/app-structure.md):
 // one flow for the process (webLinkFlow.ts), over the portal, the compositor's feed and the two questions
 // that it waits for. An app's icon and the browser's name are what is installed.
-import { useRef, useSyncExternalStore } from "react";
+import { useMemo, useRef, useSyncExternalStore } from "react";
 import { controller, launchEnvironment, log } from "@rouge-kit/react";
 import type { InputBegan } from "@rouge-kit/react/platform";
 import { sayOfQuestion, watchLocked, watchQuestionFeed } from "@rouge-kit/shell-feed";
 import { apps, useSystemValue } from "@rouge-kit/system";
 import { webLinkQuestions } from "@rouge-kit/system/web-link-questions";
-import type { LinkApp } from "./linkApps.ts";
+import type { OpenWithLink } from "./openWith.ts";
 import { asker } from "./plainText.ts";
 import { diskQuestionStands, watchDiskQuestion } from "./useDiskQuestion.ts";
 import { questionStands, watchQuestion } from "./useQuestion.ts";
@@ -19,11 +19,8 @@ import { webLinkFlow, type WebLinkFlow } from "./webLinkFlow.ts";
 
 export interface WebLinkDialog {
   readonly number: string;
-  readonly browser: string;
-  readonly kind: string;
-  readonly apps: readonly LinkApp[];
-  /** A yes will be remembered. */
-  readonly isKept: boolean;
+  /** What the dialog shows (openWithDialog.tsx). */
+  readonly asked: OpenWithLink;
   readonly isAsked: boolean;
   readonly isSaid: boolean;
 }
@@ -88,16 +85,20 @@ export const useWebLinkQuestion = controller(function useWebLinkQuestion(): WebL
   const icons = last.current?.icons;
 
   // (Until the apps are read, the browser would be named by its id.)
-  const question = view && (last.current || installed.kind !== "unknown")
-    ? {
-        number: view.asked.number,
-        browser: asker(names?.get(view.asked.browser), view.asked.browser).name,
-        kind: view.asked.scheme,
-        apps: view.asked.apps.map(({ id, name, source, canOpen }) => ({ id, name, source, canOpen, icon: icons?.get(id) })),
-        isKept: view.asked.isKept,
-        isAsked: view.isAsked,
-        isSaid: view.isSaid,
-      }
+  const isRead = !!last.current || installed.kind !== "unknown";
+  const told = view?.asked;
+  const asked = useMemo<OpenWithLink | undefined>(
+    () => told && {
+      kind: "link",
+      browser: asker(names?.get(told.browser), told.browser).name,
+      scheme: told.scheme,
+      apps: told.apps.map(({ id, name, source, canOpen }) => ({ id, name, source, canOpen, icon: icons?.get(id) })),
+      isKept: told.isKept,
+    },
+    [told, names, icons],
+  );
+  const question = view && asked && isRead
+    ? { number: view.asked.number, asked, isAsked: view.isAsked, isSaid: view.isSaid }
     : undefined;
 
   return { question, drawing: question && view?.drawing, drawn, open, cancel };
