@@ -267,7 +267,8 @@ test("a service that dies with all read: what it sent comes, then the end", asyn
 test("a service that dies with the app's bytes unread: the stream is lost", { skip: process.platform !== "linux" && "only Linux says so" }, async (t) => {
   const { method, child } = await childService(t, `s.pause(); s.write(${JSON.stringify(REPLY)});`);
   const stream = await opened(method);
-  assert.equal(await stream.write(Buffer.from("typed")), "written");
+  // More than Node reads ahead of a service that has stopped reading: some stays in the socket.
+  assert.equal(await stream.write(Buffer.alloc(192 * KIB)), "written");
   const next = stream.read();
   child.kill("SIGKILL");
   assert.deepEqual(await next, { kind: "lost" });
