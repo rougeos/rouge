@@ -742,6 +742,9 @@ ends is all of it). Details:
   they have none, on the area their empty state stands in, and
   Sidebar the same prop, on by default: a sidebar stretches under a drag whether or not its rows
   fit.
+- A multi-line field scrolls inside itself, and `bounce-always-y` on it does the same there:
+  `<DocumentEditor shouldBounce>` (off by default). A drag of the pointer over the text still
+  selects it: only a trackpad or a touch scroll stretches.
 - Which views stretch when their content fits, kind by kind, is in one table under "Both ways"
   ("One behavior, one way or both").
 - AppKit: an `NSScrollView` whose content fits stretches under a two-finger drag by default.
@@ -757,7 +760,10 @@ ways, shows no bar and comes back to rest; the second never moves. `bounce.alway
 the same on "Bounce when it fits: lists": a five-row List with `shouldBounce` and a five-row template
 list with `bounce-always-y`, each beside the same list without it. `bounce.always.empty` does it on
 "Bounce when it fits: empty": a List and a Table with no rows and `shouldBounce`, each beside the
-same without it, the stretch read from where the empty text is drawn (the three run in about 30 s).
+same without it, the stretch read from where the empty text is drawn. `bounce.always.editor` does it on
+"Bounce when it fits: editor", a `DocumentEditor` of one line with `shouldBounce` beside one
+without, and then `.selects` (a drag of the pointer over that line selects it, moves nothing, and
+what is typed replaces it) and `.long-bar` (100 lines with `shouldBounce` keep their bar).
 
 ## Both ways
 

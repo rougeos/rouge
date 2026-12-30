@@ -4,9 +4,9 @@
 // KIT_SCROLL_RECORD=FILE, the window records every scroll event and every drawn offset of both
 // lists, for tests/bench/scroll_analyze.py; kit/apps/canvas/dev/open-appkit-ref opens a native
 // AppKit list the size of the long one beside it (kit/apps/canvas/README.md, "Glide and stretch").
-import { memo, useEffect, type FC, type ReactNode } from "react";
+import { memo, useEffect, useState, type FC, type ReactNode } from "react";
 import { entry, knob, setKnobs, useKnobs } from "@rouge-kit/canvas";
-import { List as KitList, RadioGroup, Table, TextArea, TextInput } from "@rouge-kit/components";
+import { DocumentEditor, List as KitList, RadioGroup, Table, TextArea, TextInput } from "@rouge-kit/components";
 import { request, TemplateList } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 
@@ -66,6 +66,12 @@ interface RowProps {
 interface PaneProps {
   readonly title: string;
   readonly children: ReactNode;
+}
+
+interface NoteProps {
+  readonly text: string;
+  readonly shouldBounce: boolean;
+  readonly testID: string;
 }
 
 interface ShortTemplateProps {
@@ -481,6 +487,13 @@ const Pane: FC<PaneProps> = props => {
   );
 };
 
+const Note: FC<NoteProps> = props => {
+  const { text, shouldBounce, testID } = props;
+  const [value, setValue] = useState(text);
+
+  return <DocumentEditor label="Note" value={value} shouldBounce={shouldBounce} testID={testID} onChange={setValue} />;
+};
+
 const ShortTemplate: FC<ShortTemplateProps> = props => {
   const { testID, shouldBounce } = props;
   return (
@@ -728,7 +741,26 @@ export const BounceEmpty = entry("Bounce when it fits: empty", () => (
   </Strip>
 ), { group: "Lab/Scrolling" });
 
-export const Glide = entry("Glide and stretch", () => {
+// The document editor: with `shouldBounce` a text of one line stretches under a drag and springs
+// back, without it it stays. A long one scrolls as ever, with its bar, either way.
+export const BounceEditor = entry("Bounce when it fits: editor", () => (
+  <Strip>
+    <Pane title="One line, bounce">
+      <ListBox testID="de-on"><Note text="One line" shouldBounce testID="de-on-editor" /></ListBox>
+    </Pane>
+    <Pane title="One line">
+      <ListBox testID="de-off"><Note text="One line" shouldBounce={false} testID="de-off-editor" /></ListBox>
+    </Pane>
+    <Pane title="100 lines, bounce">
+      <ListBox testID="de-many"><Note text={LINES} shouldBounce testID="de-many-editor" /></ListBox>
+    </Pane>
+    <Pane title="100 rows">
+      <Tall testID="de-long">{LONG.map((i) => <Row key={i} i={i} />)}</Tall>
+    </Pane>
+  </Strip>
+), { group: "Lab/Scrolling" });
+
+, () => {
   const k = useKnobs({ launch: knob<Launch>("native", ["native", "chosen"]) });
   useEffect(() => { request({ op: "launch", launch: k.launch }); }, [k.launch]);
   // Back to the defaults when the entry goes away: the settings are the window's.
