@@ -357,7 +357,9 @@ export const Tabs: FC<TabsProps> = props => {
       ? []
       : [...drawn.entering.filter(id => ids.includes(id)), ...added];
     const isWaiting = entering.length > 0 || shown.some(item => item.isGone && !item.isShrinking);
-    setDrawn({ ids, shown, entering, selected: isWaiting ? drawn.selected : selected, list: drawn.list + (isAnother ? 1 : 0) });
+    // Room made for a tab still closing stays: taken away here, the row would jump.
+    const held = isAnother || isMotionReduced ? undefined : drawn.room;
+    setDrawn({ ids, shown, entering, room: held, selected: isWaiting ? drawn.selected : selected, list: drawn.list + (isAnother ? 1 : 0) });
   }
   // A move begins once the frame before it has been drawn: a new tab's place at no width, a closed
   // tab still whole.
@@ -387,7 +389,7 @@ export const Tabs: FC<TabsProps> = props => {
         return;
       }
       const after = Math.max(view, drawn.ids.length * LEAST_WIDTH);
-      const before = Math.max(view, drawn.shown.filter(item => !drawn.entering.includes(item.tab.id)).length * LEAST_WIDTH);
+      const before = Math.max(view, drawn.shown.filter(item => !item.isShrinking && !drawn.entering.includes(item.tab.id)).length * LEAST_WIDTH);
       const grow = () => setDrawn(last => ({
         ...last,
         isLanding: false,
@@ -402,6 +404,13 @@ export const Tabs: FC<TabsProps> = props => {
         setDrawn(last => ({ ...last, isLanding: true, scroll: after - view, room: { before: ahead, width: before + ahead } }));
         void notifyOnNextCommit().then(grow);
         setTimeout(grow, DRAWN_WITHIN_MS);
+        return;
+      }
+      // A tab added while one closes in a scrolled row: the row is where it will end already, and the
+      // room goes back as the new tab grows.
+      if (added > 0 && drawn.room) {
+        const { width } = drawn.room;
+        setDrawn(last => ({ ...last, room: { before: 0, width }, entering: last.entering.filter(id => !drawn.entering.includes(id)) }));
         return;
       }
       if (added > 0) {
