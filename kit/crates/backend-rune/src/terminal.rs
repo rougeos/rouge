@@ -82,10 +82,11 @@ pub(crate) fn forget_deleted(gone: &[NodeId]) {
     DRAWN.with_borrow_mut(|all| {
         all.retain(|id, drawn| {
             let is_gone = gone.contains(id);
-            if is_gone && drawn.place.lock().unwrap().told {
-                if let Some(terminal) = drawn.terminal.upgrade() {
-                    terminal.focus(false);
-                }
+            if is_gone
+                && drawn.place.lock().unwrap().told
+                && let Some(terminal) = drawn.terminal.upgrade()
+            {
+                terminal.focus(false);
             }
             !is_gone
         })
