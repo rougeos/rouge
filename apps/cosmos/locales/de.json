@@ -4,15 +4,48 @@
     "fZDV3v9N": {
       "source": "Cosmos",
       "where": [
-        "src/browser.tsx:56"
+        "src/browser.tsx:107"
       ],
       "state": "draft",
       "translation": "Cosmos"
     },
+    "7MuXkor3": {
+      "source": "Personal",
+      "where": [
+        "src/browser.tsx:127"
+      ],
+      "state": "draft",
+      "translation": "Privat"
+    },
+    "qvQog4fL": {
+      "source": "Studio",
+      "where": [
+        "src/browser.tsx:128"
+      ],
+      "state": "draft",
+      "translation": "Studio"
+    },
+    "2BTSK9x5": {
+      "source": "Switch Profile",
+      "where": [
+        "src/browser.tsx:133",
+        "src/browser.tsx:208"
+      ],
+      "state": "draft",
+      "translation": "Profil wechseln"
+    },
+    "zYV3xdmQ": {
+      "source": "Switch Profile, {$label}",
+      "where": [
+        "src/browser.tsx:136"
+      ],
+      "state": "draft",
+      "translation": "Profil wechseln, {$label}"
+    },
     "UxKoFfFM": {
       "source": "Navigation",
       "where": [
-        "src/browser.tsx:80"
+        "src/browser.tsx:166"
       ],
       "state": "draft",
       "translation": "Navigation"
@@ -20,7 +53,7 @@
     "iH8pglOJ": {
       "source": "Back",
       "where": [
-        "src/browser.tsx:81"
+        "src/browser.tsx:167"
       ],
       "state": "draft",
       "translation": "Zurück"
@@ -28,7 +61,7 @@
     "rxWGWXIN": {
       "source": "Forward",
       "where": [
-        "src/browser.tsx:82"
+        "src/browser.tsx:168"
       ],
       "state": "draft",
       "translation": "Vorwärts"
@@ -36,7 +69,7 @@
     "ygCKqBxk": {
       "source": "Stop",
       "where": [
-        "src/browser.tsx:85"
+        "src/browser.tsx:171"
       ],
       "state": "draft",
       "translation": "Stopp"
@@ -44,7 +77,7 @@
     "HpK_8ddU": {
       "source": "Reload",
       "where": [
-        "src/browser.tsx:85"
+        "src/browser.tsx:171"
       ],
       "state": "draft",
       "translation": "Neu laden"
@@ -52,7 +85,7 @@
     "Du6bPwWp": {
       "source": "Address",
       "where": [
-        "src/browser.tsx:92"
+        "src/browser.tsx:179"
       ],
       "state": "draft",
       "translation": "Adresse"
@@ -60,7 +93,7 @@
     "gaGxUHpN": {
       "source": "Enter a web address",
       "where": [
-        "src/browser.tsx:94"
+        "src/browser.tsx:181"
       ],
       "state": "draft",
       "translation": "Webadresse eingeben"
@@ -68,10 +101,66 @@
     "Aj2bxBA5": {
       "source": "Enter an HTTP or HTTPS address without a username or password.",
       "where": [
-        "src/browser.tsx:96"
+        "src/browser.tsx:183"
       ],
       "state": "draft",
       "translation": "Gib eine HTTP- oder HTTPS-Adresse ohne Benutzernamen und Passwort ein."
+    },
+    "P-6RCE6e": {
+      "source": "Tab Position",
+      "where": [
+        "src/browser.tsx:194"
+      ],
+      "state": "draft",
+      "translation": "Tabposition"
+    },
+    "UlKSMd9a": {
+      "source": "Left",
+      "where": [
+        "src/browser.tsx:195"
+      ],
+      "state": "draft",
+      "translation": "Links"
+    },
+    "WWy8TNu3": {
+      "source": "Top",
+      "where": [
+        "src/browser.tsx:195"
+      ],
+      "state": "draft",
+      "translation": "Oben"
+    },
+    "UNRsu1fd": {
+      "source": "Profiles and Tabs",
+      "where": [
+        "src/browser.tsx:205"
+      ],
+      "state": "draft",
+      "translation": "Profile und Tabs"
+    },
+    "A4pksAxF": {
+      "source": "Previous Profile",
+      "where": [
+        "src/browser.tsx:213"
+      ],
+      "state": "draft",
+      "translation": "Vorheriges Profil"
+    },
+    "i-Y0eGTo": {
+      "source": "Next Profile",
+      "where": [
+        "src/browser.tsx:220"
+      ],
+      "state": "draft",
+      "translation": "Nächstes Profil"
+    },
+    "38Or-71w": {
+      "source": "Tabs",
+      "where": [
+        "src/browser.tsx:229"
+      ],
+      "state": "draft",
+      "translation": "Tabs"
     }
   }
 }

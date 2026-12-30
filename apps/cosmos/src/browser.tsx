@@ -1,12 +1,12 @@
-// The single live Cosmos page (T503). The layout choices remain in the T2058 preview.
+// Live engine trial (T503) using the tab positions and profiles from the T2058 preview.
 import { useState, type FC } from "react";
-import { Column, IconButton, JoinedButtons, TextInput, Toolbar, WindowContent, WindowFrame } from "@rouge-kit/components";
-import { chevronLeft, chevronRight, globe, rotateCw, x } from "@rouge-kit/icons";
+import { Button, Column, Icon, IconButton, JoinedButtons, Menu, Row, SegmentedControl, TextInput, Toolbar, WindowContent, WindowFrame } from "@rouge-kit/components";
+import { briefcase, chevronLeft, chevronRight, globe, house, panelLeft, panelTop, rotateCw, x } from "@rouge-kit/icons";
 import { t } from "@rouge-kit/intl";
 import { Window } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { WebView } from "@rouge-kit/web";
-import { useBrowser } from "./useBrowser.ts";
+import { useBrowser, type Profile } from "./useBrowser.ts";
 
 //
 // Constants.
@@ -32,10 +32,58 @@ const Address = tiwi(Column)`
   flex-1
 `;
 
+const Layout = tiwi(Row)`
+  w-full
+  h-full
+  min-h-0
+`;
+
+const Side = tiwi(Column)`
+  shrink-0
+  w-[224px]
+  px-3
+  pt-4
+  pb-3
+`;
+
+const Footer = tiwi(Row)`
+  items-center
+  gap-1
+  text-primary
+`;
+
+const Space = tiwi.view`
+  flex-1
+`;
+
+const Content = tiwi(Column)`
+  min-h-0
+  flex-1
+`;
+
+const Bar = tiwi(Row)`
+  shrink-0
+  h-11
+  px-2
+  items-center
+`;
+
+const Tab = tiwi(Row)`
+  items-center
+  gap-2
+  px-2
+  h-8
+  w-[190px]
+  rounded-lg
+  corner-continuous
+  bg-surface-1
+  dark:bg-fill-3
+  shadow-xs
+`;
+
 const PageTitle = tiwi.text`
-  w-44
-  text-xs
-  font-semibold
+  flex-1
+  text-sm
   text-primary
   truncate-fade
   inactive:text-secondary-material
@@ -47,7 +95,10 @@ const PageTitle = tiwi.text`
 
 export const Browser: FC<BrowserProps> = props => {
   const { defaultAddress, testID } = props;
-  const { page, state, isInitiallyBlank, visit, back, forward, reload, stop } = useBrowser(defaultAddress);
+  const [position, setPosition] = useState<"left" | "top">("top");
+  const [selected, setSelected] = useState<Profile>("personal");
+  const isTop = position === "top";
+  const { page, state, isInitiallyBlank, visit, back, forward, reload, stop } = useBrowser(defaultAddress, selected);
   const { address, pending, title, isLoading, canGoBack, canGoForward } = state;
   const [draft, setDraft] = useState<string>();
   const [isInvalid, setInvalid] = useState(false);
@@ -68,6 +119,41 @@ export const Browser: FC<BrowserProps> = props => {
     }
   };
 
+  const selectProfile = (next: Profile) => {
+    edit(undefined);
+    setSelected(next);
+  };
+  const profiles = [
+    { value: "personal", label: t.string`Personal`, icon: house },
+    { value: "studio", label: t.string`Studio`, icon: briefcase },
+  ] as const;
+  const current = selected === "personal" ? profiles[0] : profiles[1];
+  const switcher = (
+    <Menu
+      label={t`Switch Profile`}
+      testID={`${testID}-profile-${selected}`}
+      trigger={
+        <Button icon={current.icon} label={t`Switch Profile, ${current.label}`}>
+          {current.label}
+        </Button>
+      }
+      entries={profiles.map(item => ({
+        value: item.value, label: item.label, icon: item.icon, isChecked: item === current,
+      }))}
+      onAction={value => {
+        if (value === "personal" || value === "studio") {
+          selectProfile(value);
+        }
+      }}
+    />
+  );
+  const tab = (
+    <Tab role="tab" aria-selected testID={`${testID}-tab`}>
+      <Icon icon={globe} />
+      <PageTitle role="heading" testID={`${testID}-title`}>{pageTitle}</PageTitle>
+    </Tab>
+  );
+
   return (
     <Window title={pageTitle} isLoading={isLoading} onClose={onClose}>
       <WindowFrame
@@ -87,6 +173,7 @@ export const Browser: FC<BrowserProps> = props => {
               testID={isLoading ? `${testID}-stop` : `${testID}-reload`}
               onPress={isLoading ? stop : reload}
             />
+            {isTop && switcher}
             <Address role="none" onFocusWithin={hasFocus => { if (!hasFocus) { edit(undefined); } }}>
               <TextInput
                 label={t`Address`}
@@ -103,13 +190,49 @@ export const Browser: FC<BrowserProps> = props => {
                 onCancel={() => edit(undefined)}
               />
             </Address>
-            <PageTitle role="heading" testID={`${testID}-title`}>{pageTitle}</PageTitle>
+            <SegmentedControl
+              label={t`Tab Position`}
+              options={[{ value: "left", icon: panelLeft, label: t`Left` }, { value: "top", icon: panelTop, label: t`Top` }]}
+              value={position}
+              testID={`${testID}-position`}
+              onChange={setPosition}
+            />
           </Toolbar>
         }
       >
-        <WindowContent isAlone>
-          <WebView page={page} testID={`${testID}-page`} />
-        </WindowContent>
+        <Layout role="none">
+          {!isTop && (
+            <Side role="navigation" aria-label={t`Profiles and Tabs`} testID="left-tabs">
+              {tab}
+              <Space role="none" />
+              <Footer role="group" aria-label={t`Switch Profile`}>
+                {switcher}
+                <Space role="none" />
+                <IconButton
+                  icon={chevronLeft}
+                  label={t`Previous Profile`}
+                  isDisabled={selected === "personal"}
+                  testID={`${testID}-previous-profile`}
+                  onPress={() => selectProfile("personal")}
+                />
+                <IconButton
+                  icon={chevronRight}
+                  label={t`Next Profile`}
+                  isDisabled={selected === "studio"}
+                  testID={`${testID}-next-profile`}
+                  onPress={() => selectProfile("studio")}
+                />
+              </Footer>
+            </Side>
+          )}
+          <Content role="none">
+            {isTop && <Bar role="tablist" aria-label={t`Tabs`} testID="top-tabs">{tab}</Bar>}
+            <WindowContent isAlone={isTop}>
+              {/* Reattach a fresh viewer to the existing page on each change of layout or profile. */}
+              <WebView key={`${position}-${selected}`} page={page} testID={`${testID}-page`} />
+            </WindowContent>
+          </Content>
+        </Layout>
       </WindowFrame>
     </Window>
   );
