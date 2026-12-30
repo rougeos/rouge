@@ -11,10 +11,12 @@ import { Button, ContextMenu, Menu, MenuBar, Select, type MenuEntry } from "../.
 // Constants.
 //
 
+// Far down the list: it makes the menu wide, so that no row's text is under an arrow.
+const WIDE = "Widest of them all, so no text is under an arrow";
 const SUB = Array.from({ length: 40 }, (_, i) => ({ value: `u${i + 1}`, label: `Sub ${i + 1}` }));
 const ITEMS: MenuEntry[] = Array.from({ length: 60 }, (_, i) => ({
   value: `v${i + 1}`,
-  label: i === 49 ? "Zebra" : `Item ${i + 1}`,
+  label: i === 49 ? "Zebra" : i === 44 ? WIDE : `Item ${i + 1}`,
   ...(i === 2 ? { submenu: SUB } : {}),
 }));
 const OPTIONS = Array.from({ length: 60 }, (_, i) => ({ value: `v${i + 1}`, label: `Item ${i + 1}` }));

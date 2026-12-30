@@ -341,6 +341,129 @@ def strips(r, path):
     r.shut("long-menu")
 
 
+def masked(r, img):
+    """What an end's mask does in the picture `img` of the list at `r.rect`, a dict for "top" and
+    "bottom": the mask's height in points from the scroll area's end, and the share of the rows'
+    ink it takes there (0 to 1). The rows repeat every `ROW` and all start with "Item ", so each
+    line of pixels near an end is compared with the line four rows further in."""
+    x, y, w, h = r.rect
+    columns = range(int(x) + 14, int(x) + 40)
+
+    def ink(j):
+        ground = img.getpixel((int(x) + 9, j))
+        return sum(abs(c - g) for i in columns for c, g in zip(img.getpixel((i, j)), ground))
+
+    out = {}
+    for end, first, step in (("top", int(y + PAD), 1), ("bottom", int(y + h - PAD) - 1, -1)):
+        kept = {}
+        for line in range(0, 2 * ROW):
+            ref = ink(first + step * (line + 4 * ROW))
+            if ref > 600:
+                kept[line] = ink(first + step * line) / ref
+        gone = [line for line, k in kept.items() if k < 0.93]
+        height = max(gone) + 1 if gone else 0
+        inside = [1 - k for line, k in kept.items() if line < ROW]
+        out[end] = (height, sum(inside) / len(inside) if inside else 0.0, max(inside) - min(inside) if inside else 0.0)
+    return out
+
+
+def arrow(r, img, end):
+    """How far the arrow at `end` stands from the ground beside it, in the picture `img`."""
+    x, y, w, h = r.rect
+    top = int(y + PAD if end == "top" else y + h - PAD - ROW)
+    ground = img.getpixel((int(x + w - 12), top + ROW // 2))
+    return max(sum(abs(c - g) for c, g in zip(img.getpixel((int(x + w / 2) + i, top + j)), ground))
+               for i in range(-8, 9) for j in range(2, ROW - 2))
+
+
+def mask(r, path):
+    """The mask under an arrow, frame by frame: one row high from the first frame it shows to the
+    last, coming in with the arrow in opacity alone over a row of scroll, none at an end."""
+    def aside():
+        # In the menu's margin: scrolls go to the menu, and no row is highlighted.
+        r.move(r.rect[0] + 2, r.middle()[1])
+
+    def row(name, n, m, a=None):
+        arrows = "" if a is None else f" arrow {a:.2f}"
+        print(f"MEASURE long.{path}.mask-{name} {n:>3}: height {m[0]:>2} opacity {m[1]:.2f} spread {m[2]:.2f}{arrows}", flush=True)
+
+    r.open("long", "long-menu")
+    aside()
+    for end, dy in (("top", 1.0), ("bottom", -1.0)):
+        if end == "bottom":
+            r.wheel(r.rect[0] + 2, r.middle()[1], 200)
+            aside()
+        frames = []
+        for n in range(0, ROW + 7):
+            if n:
+                r.send({"cmd": "test_axis", "source": "finger", "dy": dy})
+                time.sleep(0.05)
+                o.settle(r.a)
+            img = r.picture(f"mask-{end}-{n:02}")
+            frames.append((n, masked(r, img)[end], arrow(r, img, end)))
+        r.send({"cmd": "test_axis", "source": "finger", "stop_y": True})
+        time.sleep(0.5)
+        full = frames[-1][2]
+        for n, m, a in frames:
+            row(end, n, m, a / full if full else 0)
+        tall = [(n, m[0]) for n, m, _ in frames if m[0] > ROW]
+        check(f"long.{path}.mask-{end}-height", not tall and frames[0][1][0] == 0 and frames[-1][1][0] == ROW,
+              f"frames with a mask taller than {ROW} points (scroll, height): {tall}")
+        uneven = [(n, round(m[2], 2)) for n, m, _ in frames if m[2] > 0.12]
+        off = [(n, round(m[1], 2), round(a / full, 2)) for n, m, a in frames if full and abs(m[1] - a / full) > 0.2]
+        between = [n for n, m, _ in frames if 0.15 < m[1] < 0.85]
+        check(f"long.{path}.mask-{end}-fades", not uneven and not off and len(between) >= 8 and frames[-1][1][1] > 0.93,
+              f"uneven frames {uneven[:6]}; mask unlike the arrow (scroll, mask, arrow) {off[:6]}; frames part of the way: {len(between)}")
+    r.shut("long-menu")
+
+    # Every picture that can be taken while the list moves by itself: each way of scrolling.
+    def moving(name, start, count=14):
+        r.open("long", "long-menu")
+        start()
+        frames = [masked(r, r.picture(f"mask-{name}-{n:02}")) for n in range(count)]
+        for end in ("top", "bottom"):
+            for n, m in enumerate(frames):
+                row(f"{name}-{end}", n, m[end])
+        tall = [(n, end, m[end][0]) for n, m in enumerate(frames) for end in ("top", "bottom") if m[end][0] > ROW]
+        check(f"long.{path}.mask-{name}", not tall, f"pictures with a mask taller than {ROW} points (picture, end, height): {tall}")
+        r.shut("long-menu")
+
+    def by_wheel():
+        x, y = r.rect[0] + 2, r.middle()[1]
+        r.move(x, y)
+        r.send({"cmd": "test_scroll", "source": "wheel", "dy": 15.0, "v120_y": 120.0})
+
+    def by_rest():
+        r.wheel(r.rect[0] + 2, r.middle()[1], 3)
+        x, y = r.strip("top")
+        r.move(x, y - 2)
+        r.move(x, y)
+
+    def by_keys():
+        r.key(DOWN, 12)
+
+    moving("wheel", by_wheel)
+    moving("rest", by_rest)
+    moving("keys", by_keys)
+
+    # The first pictures of an opening, taken as fast as they come: the menu, and a select, whose
+    # list opens with its chosen row in the middle and so with both arrows.
+    for name, id, node in (("long", "long", "long-menu"), ("select", "pick", "pick-list")):
+        r.open(id, node)
+        r.shut(node)
+        o.click(r.ctl, *r.trigger(id))
+        frames = [masked(r, r.picture(f"mask-opening-{name}-{n}")) for n in range(6)]
+        for end in ("top", "bottom"):
+            for n, m in enumerate(frames):
+                row(f"opening-{name}-{end}", n, m[end])
+        tall = [(n, end, m[end][0]) for n, m in enumerate(frames) for end in ("top", "bottom") if m[end][0] > ROW]
+        ends = ("bottom",) if name == "long" else ("top", "bottom")
+        last = frames[-1]
+        check(f"long.{path}.mask-opening-{name}", not tall and all(last[e][0] == ROW and last[e][1] > 0.93 for e in ends),
+              f"taller than {ROW} points (picture, end, height) {tall}; the last one {last}")
+        r.shut(node)
+
+
 def submenu(r, path):
     r.open("long", "long-menu")
     node = "long-menu-v3-menu"
@@ -607,6 +730,7 @@ def main():
         run(work, surfaces, "400x300", (keys, wheel, strips, ends, submenu, select))
         run(work, surfaces, "400x300", (others,))
         run(work, surfaces, "400x300", (nested,))
+        run(work, surfaces, "400x300", (mask,))
         # A window keeps what it found of an assistive client at its start.
         o.assistive(True)
         try:
