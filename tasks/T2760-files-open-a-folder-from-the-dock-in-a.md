@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-30
-updated: 2026-12-30T07:38Z
+updated: 2026-12-30T08:21Z
 blocked: Waiting for the Kit build 81 group with T2754. Verify the dock command on Linux and the Air, including a second window with the first window’s selection intact.
 parent: T1709
 ---
@@ -40,3 +40,4 @@ Follow Open Folder from the dock to Files. A person working in an existing windo
 - 2026-12-30T07:38Z I checked the window reservation and the four regressions against Kit’s published launch interface at e03cf878d3. The Files change uses the new field directly. It is 9e22721e09 on kit/t2760-dock-folder, ready to join Kit’s build 81 group.
   - Files type checking and 184 tests passed with Kit’s branch, including the transfer request cases. The Mac skipped 20 platform cases. Linux and the installed dock still need checks.
 - 2026-12-30T07:38Z blocked: Waiting for the Kit build 81 group with T2754. Verify the dock command on Linux and the Air, including a second window with the first window’s selection intact.
+- 2026-12-30T08:21Z Kit has been asked to include a7f6a3ffd7 (T2769) after 9e22721e09 in desktop 81. The dock request keeps the front window’s size even if that window closes while Files reads the folder.
