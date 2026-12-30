@@ -643,7 +643,7 @@ jobs:
         # rests on the entry's name.
         if [ "${KERNEL}" = rouge ]; then
           was=$(sudo -E $BST show --deps none --format '%{state}' kernel/linux.bst kernel/relink-kit.bst | tail -n 2 | paste -sd, -) || was=unknown
-          origin=$(os/tools/from-branch origin own-cache-kernel "${was}")
+          origin=$(os/tools/from-branch origin own-cache-kernel "${was}" "${GITHUB_REF}")
           echo "KERNEL_WAS=${was}" >> "$GITHUB_ENV"
           echo "KERNEL_ORIGIN=${origin}" >> "$GITHUB_ENV"
           echo "kernel_before_build=${was} kernel_origin=${origin}" | tee -a out/cache-${{ matrix.arch }}.txt

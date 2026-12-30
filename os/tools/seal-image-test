@@ -93,7 +93,7 @@ kernel() { # kernel refused|goes-on WHAT [VAR=VALUE]
   echo "BAD $2: expected $1, got:"; echo "${out}"; failed=$((failed + 1))
 }
 kernel refused "a release key, a kernel with no mark"
-for said in taken unknown ""; do
+for said in taken branch unknown ""; do
   echo "${said}" > "${mark}"; kernel refused "a release key, a kernel marked '${said}'"
 done
 echo compiled > "${mark}"

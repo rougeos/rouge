@@ -56,11 +56,11 @@
 # Self-test: os/tools/seal-image-test.
 #
 # With other keys than test keys (a certificate, db.crt or module.crt, whose
-# name does not say TEST and DO NOT TRUST), only a kernel compiled by the
-# build's own run or by main before it is signed: TOOLS_DIR's
-# usr/src/rouge-kernel-origin must say `compiled` (task T2679; written by
-# base.yml). A kernel taken from a branch's run, one of unknown origin and one
-# said to be another's stop the sealing.
+# name does not say TEST and DO NOT TRUST), only a kernel compiled by a run of
+# main is signed: TOOLS_DIR's usr/src/rouge-kernel-origin must say `compiled`
+# (task T2679; written by base.yml). A kernel that a branch's run compiled,
+# taken or not, one of unknown origin and one said to be another's stop the
+# sealing.
 #
 # A boot loader that is not our build (rouge/start-up-loader.bst) stops the
 # sealing too. Only a test that seals an image of main from before we built
@@ -154,7 +154,7 @@ test_key() { openssl x509 -in "$1" -noout -subject 2>/dev/null | grep ' TEST .*D
 if ! test_key "${keys}/db.crt" || { [ -e "${keys}/module.crt" ] && ! test_key "${keys}/module.crt"; }; then
   origin=$(cat "${tools}/usr/src/rouge-kernel-origin" 2>/dev/null) || origin=""
   if [ "${origin}" != compiled ] || [ -n "${SEAL_KERNEL_NOT_OURS:-}" ]; then
-    echo "seal-image: these are not test keys, and the kernel is not marked as compiled by this build (origin: ${origin:-none}${SEAL_KERNEL_NOT_OURS:+, said to be another kernel}): not signed" >&2
+    echo "seal-image: these are not test keys, and the kernel is not marked as compiled by a run of main (origin: ${origin:-none}${SEAL_KERNEL_NOT_OURS:+, said to be another kernel}): not signed" >&2
     exit 1
   fi
 fi
