@@ -21,7 +21,8 @@
 //! last word taken counts, whoever's it is.
 //!
 //! A session has one connection. A new one takes the old one's place: the whole
-//! lines that are there on the old one are taken (not answered), it is closed,
+//! lines that are there on the old one, up to 16 KiB, are taken (not answered;
+//! so are those of a caller that has closed), it is closed,
 //! and only then the new one is told `ready`. One thread serves all of it and
 //! waits for no caller, so words are taken in one order.
 //!
@@ -36,7 +37,7 @@ use crate::store::{self, Area};
 use rouge_peer::session::Real;
 use serde_json::{json, Value};
 use std::io::{self, ErrorKind, Read, Write};
-use std::os::fd::{AsRawFd, OwnedFd};
+use std::os::fd::{AsRawFd, OwnedFd, RawFd};
 use std::os::unix::fs::DirBuilderExt;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
@@ -58,9 +59,27 @@ const TURN: usize = 512;
 /// compositor's presses leave unread.
 const LEFT: usize = 16 << 10;
 
-/// Keep the word, and the answer to whoever said it.
-pub fn said(on: bool) -> Value {
-    answer(keep(Path::new(FILE), on))
+/// Where the word of the sign-in screen's and the setup's sockets is kept.
+#[cfg(not(test))]
+pub(crate) fn file() -> &'static Path {
+    Path::new(FILE)
+}
+
+/// Never the machine's own file under test.
+#[cfg(test)]
+pub(crate) fn file() -> &'static Path {
+    static OWN: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    OWN.get_or_init(|| {
+        let own = store::temp_dir("reader-said").join("computer/screen-reader");
+        assert_ne!(own, Path::new(FILE));
+        own
+    })
+}
+
+/// Keep the word of the caller whose leader is `leader` (a pidfd), and the line
+/// that answers it; None, and nothing is written, where the leader has ended.
+pub fn said(leader: RawFd, on: bool) -> Option<Value> {
+    (!check::ended(leader)).then(|| answer(keep(file(), on)))
 }
 
 /// Whether the account `name` of the user `uid` is as its session was opened:
@@ -174,6 +193,7 @@ impl Reader<'_> {
     fn hear(&mut self, at: usize) {
         let conn = &mut self.conns[at];
         let mut goes_on = conn.read(TURN);
+        let mut is_unheard = false;
         while let Some(word) = conn.word() {
             // A line may have come from a process that was handed the connection.
             let Some((number, on)) = word.filter(|_| !check::ended(conn.leader.as_raw_fd())) else {
@@ -189,10 +209,16 @@ impl Reader<'_> {
                 answer(keep(&self.file, on))
             };
             said["number"] = number.into();
-            // A caller that has gone: what it had said is still taken.
-            goes_on &= conn.say(said);
+            if !conn.say(said) {
+                is_unheard = true;
+                break;
+            }
         }
-        if !goes_on || conn.line.len() >= LINE_MAX {
+        // A caller that has gone: what it had said is still taken.
+        if is_unheard {
+            let old = self.conns.remove(at);
+            self.give_way(old);
+        } else if !goes_on || conn.line.len() >= LINE_MAX {
             self.conns.remove(at);
         }
     }
@@ -269,16 +295,23 @@ pub fn start(account: impl Fn(u32) -> Option<String> + Send + 'static, stands: f
     Ok(())
 }
 
+/// Whether a line about a fault is due: one a minute at most, whatever the
+/// fault's words, so that no caller can fill the log.
+fn is_due(said: &mut Option<Instant>, now: Instant) -> bool {
+    let is_due = said.is_none_or(|at| now.saturating_duration_since(at) >= Duration::from_secs(60));
+    if is_due {
+        *said = Some(now);
+    }
+    is_due
+}
+
 fn answer(kept: Res<()>) -> Value {
-    static FAULT: Mutex<String> = Mutex::new(String::new());
+    static SAID: Mutex<Option<Instant>> = Mutex::new(None);
     let Err(e) = kept else {
         return json!({"answer": "done"});
     };
-    // Once for each new fault: a caller cannot fill the log with one.
-    let mut last = FAULT.lock().unwrap_or_else(|e| e.into_inner());
-    if e != *last {
+    if is_due(&mut SAID.lock().unwrap_or_else(|e| e.into_inner()), Instant::now()) {
         rouge_peer::log!("the screen reader's word is not kept: {e}");
-        *last = e;
     }
     json!({"answer": "unavailable", "reason": "error"})
 }
@@ -302,6 +335,32 @@ fn keep(path: &Path, on: bool) -> Res<()> {
         Err(e) => return Err(format!("mkdir {}: {e}", folder.display())),
     }
     store::write_atomic(path, ON, 0o600)
+}
+
+/// A socket's `serve` whose leader ends between `ready` and the word "off": no
+/// answer, and the test's file, which every other test leaves on, stays.
+#[cfg(test)]
+pub(crate) fn word_after_the_leader_has_ended(serve: impl FnOnce(UnixStream, OwnedFd) + Send + 'static) {
+    use std::io::{BufRead, BufReader};
+    let mut ends = std::process::Command::new("sleep").arg("60").spawn().unwrap();
+    // SAFETY: a system call with two integers; a new descriptor.
+    let leader = unsafe { <OwnedFd as std::os::fd::FromRawFd>::from_raw_fd(libc::syscall(libc::SYS_pidfd_open, ends.id(), 0) as i32) };
+    keep(file(), true).unwrap();
+    let (mut near, far) = UnixStream::pair().unwrap();
+    near.set_read_timeout(Some(Duration::from_secs(20))).unwrap();
+    let served = std::thread::spawn(move || serve(far, leader));
+    let mut r = BufReader::new(near.try_clone().unwrap());
+    let mut said = String::new();
+    r.read_line(&mut said).unwrap();
+    assert!(said.contains("ready"), "{said}");
+    ends.kill().unwrap();
+    ends.wait().unwrap();
+    near.write_all(b"{\"op\":\"reader\",\"on\":false}\n").unwrap();
+    said.clear();
+    r.read_line(&mut said).unwrap();
+    served.join().unwrap();
+    assert_eq!(said, "", "no answer");
+    assert!(file().exists(), "nothing is written");
 }
 
 #[cfg(test)]
@@ -444,6 +503,33 @@ mod tests {
             assert_eq!(line(&mut r), json!({"answer": "done", "number": 1}));
             assert!(!file.exists(), "the new one's stands at the end");
         }
+    }
+
+    #[test]
+    fn what_a_caller_that_has_closed_had_said_is_taken_beyond_one_turn() {
+        let file = area("reader-closed");
+        let not_now = |_: &Conn| None;
+        let mut reader = Reader { conns: Vec::new(), not_now: &not_now, file: file.clone() };
+        let (conn, mut near, r) = connection("3");
+        reader.take(conn);
+        let words: String = (1..15).map(|n| word(true, n)).chain([word(false, 15)]).collect();
+        assert!(words.len() > TURN);
+        near.write_all(words.as_bytes()).unwrap();
+        drop((near, r));
+        reader.hear(0);
+        assert!(reader.conns.is_empty());
+        assert!(!file.exists(), "the last word counts");
+    }
+
+    #[test]
+    fn a_fault_is_logged_once_a_minute_whatever_its_words() {
+        let (mut said, start) = (None, Instant::now());
+        let at = |s| start + Duration::from_secs(s);
+        assert!(is_due(&mut said, at(0)));
+        assert!(!is_due(&mut said, at(1)));
+        assert!(!is_due(&mut said, at(59)));
+        assert!(is_due(&mut said, at(60)));
+        assert!(!is_due(&mut said, at(61)));
     }
 
     #[test]

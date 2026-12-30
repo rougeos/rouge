@@ -736,7 +736,9 @@ fn serve(mut s: UnixStream, leader: OwnedFd, session: &str, sessions: &Arc<Sessi
         Some("list") => list(&mut s, &leader, sessions),
         Some("people") if sessions.makes_changes() => check::words(&mut s, leader.as_raw_fd(), ARRIVE, sessions, session, &req),
         Some("reader") if req["on"].is_boolean() => {
-            send(&mut s, &reader::said(req["on"] == true));
+            if let Some(answer) = reader::said(leader.as_raw_fd(), req["on"] == true) {
+                send(&mut s, &answer);
+            }
         }
         Some("signin") => {
             let user = req["user"].as_str().unwrap_or_default();
@@ -1461,11 +1463,12 @@ mod tests {
         t.join().unwrap();
     }
 
-    /// Task T2712. "off": nothing of this machine is written by it.
+    /// Task T2712. Written to the test's own file (reader.rs), never the
+    /// machine's.
     #[test]
     fn the_screen_readers_word_is_taken_on_the_sign_in_screens_socket() {
         use std::io::Read;
-        for (request, answer) in [("{\"op\":\"reader\",\"on\":false}", "{\"answer\":\"done\"}"),
+        for (request, answer) in [("{\"op\":\"reader\",\"on\":true}", "{\"answer\":\"done\"}"),
                                   ("{\"op\":\"reader\",\"on\":1}", "{\"answer\":\"unavailable\",\"reason\":\"request\"}")] {
             let (mut near, far) = UnixStream::pair().unwrap();
             near.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
@@ -1479,6 +1482,12 @@ mod tests {
             assert_eq!(said, format!("{{\"answer\":\"ready\"}}\n{answer}\n"), "{request}");
             t.join().unwrap();
         }
+        assert!(reader::file().exists());
+    }
+
+    #[test]
+    fn a_word_after_the_sign_in_screens_leader_has_ended_is_not_taken() {
+        reader::word_after_the_leader_has_ended(|far, leader| serve(far, leader, "7", &Arc::default()));
     }
 
     #[test]

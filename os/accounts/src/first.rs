@@ -254,7 +254,9 @@ fn serve(mut s: UnixStream, leader: OwnedFd, busy: &Mutex<()>) {
         return create(&mut s, leader.as_raw_fd(), &req, busy);
     }
     if req["op"] == "reader" && req["on"].is_boolean() {
-        send(&mut s, &reader::said(req["on"] == true));
+        if let Some(answer) = reader::said(leader.as_raw_fd(), req["on"] == true) {
+            send(&mut s, &answer);
+        }
         return;
     }
     let answer = if req == json!({"op": "state"}) {
@@ -444,7 +446,8 @@ pub(crate) mod tests {
         });
     }
 
-    /// Task T2712. "off": nothing of this machine is written by it.
+    /// Task T2712. Written to the test's own file (reader.rs), never the
+    /// machine's.
     #[test]
     fn the_screen_readers_word_is_taken_on_the_setups_socket() {
         use std::io::Read;
@@ -453,11 +456,17 @@ pub(crate) mod tests {
         // This process stands for the setup.
         // SAFETY: a system call with two integers; a new descriptor.
         let leader = unsafe { <OwnedFd as std::os::fd::FromRawFd>::from_raw_fd(libc::syscall(libc::SYS_pidfd_open, std::process::id(), 0) as i32) };
-        near.write_all(b"{\"op\":\"reader\",\"on\":false}\n").unwrap();
+        near.write_all(b"{\"op\":\"reader\",\"on\":true}\n").unwrap();
         serve(far, leader, &Mutex::new(()));
         let mut said = String::new();
         near.read_to_string(&mut said).unwrap();
         assert_eq!(said, "{\"answer\":\"ready\"}\n{\"answer\":\"done\"}\n");
+        assert!(reader::file().exists());
+    }
+
+    #[test]
+    fn a_word_after_the_setup_has_ended_is_not_taken() {
+        reader::word_after_the_leader_has_ended(|far, leader| serve(far, leader, &Mutex::new(())));
     }
 
     /// first-account.jsonl, every line this socket can say, which the setup
