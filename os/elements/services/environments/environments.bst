@@ -15,7 +15,7 @@ sources:
   directory: peer
 - kind: cargo-vendor
   manifest: services/environments/Cargo.toml
-  ref: "3e573498626039b047837f459d5c97a6882da39f8f004bc00dbb2bbbd898d4da"
+  ref: "5c7963170a24b34fb079d194ee47852435e227911c0519b5bd1fade94ba27ff1"
 - kind: local
   path: files/license-texts/collect
   directory: license-texts
@@ -68,7 +68,12 @@ config:
   - install -Dm755 -t "%{install-root}%{libexecdir}/%{name}" services/environments/target/release/rouge-environments services/environments/target/release/rouge-env static/release/rouge-session
   # Nothing is linked into a target: the bus starts the service, and the
   # service wants the certificate socket and its server.
-  - install -Dm644 -t "%{install-root}%{userunitdir}" services/environments/units/rouge-environments.service services/environments/units/rouge-environments-certs.socket services/environments/units/rouge-environments-certs.service services/environments/units/rouge-environments-sessions.socket services/environments/units/rouge-environments-sessions.service "services/environments/units/rouge-environments-engine@.service" "services/environments/units/rouge-environments-engine@.socket"
+  - install -Dm644 -t "%{install-root}%{userunitdir}" services/environments/units/rouge-environments.service services/environments/units/rouge-environments-certs.socket services/environments/units/rouge-environments-certs.service services/environments/units/rouge-environments-sessions.socket services/environments/units/rouge-environments-sessions.service services/environments/units/rouge-environments-commands.socket "services/environments/units/rouge-environments-engine@.service" "services/environments/units/rouge-environments-engine@.socket"
+  # The sessions' socket is there from the sign-in on: Flatpak gives the
+  # Terminal only a socket that is there when it starts (T2722). Nothing runs
+  # until somebody connects.
+  - install -d "%{install-root}%{userunitdir}/default.target.wants"
+  - ln -s ../rouge-environments-sessions.socket "%{install-root}%{userunitdir}/default.target.wants/rouge-environments-sessions.socket"
   - install -Dm644 -t "%{install-root}%{datadir}/dbus-1/services" services/environments/units/org.freedesktop.Flatpak.service
   # The licence of every crate in Cargo.lock: ours and each vendored one,
   # as services/portal/portal.bst does (writes INDEX and copies every licence

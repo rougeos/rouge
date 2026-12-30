@@ -2,8 +2,8 @@
 //! updates and removes them (os/docs/apps-service.md). A user unit, started by
 //! its socket.
 //!
-//! It serves the person's own unsandboxed programs and, for what only reads,
-//! Software in its sandbox (callers.rs); nobody else.
+//! It serves the person's own unsandboxed programs and Software in its
+//! sandbox (callers.rs); nobody else.
 //! Varlink, one call per connection. The accept path is rouge_peer::serve:
 //! the caller is checked and takes a slot before anything of it is read. This
 //! process reads the call and sends the answer; what is between them is done
@@ -47,12 +47,13 @@ mod worker;
 
 use apps::Apps;
 use callers::{Callers, Who};
+use failure::is_offline;
 use catalogue::Times;
 use flatpak::Half;
 use halves::Halves;
 use jobs::Jobs;
 use open::Marks;
-use refresh::Refreshes;
+use refresh::{Fetches, Refreshes, OLD};
 use rouge_peer::{has_left, read_message, write_message, Caller, Slots};
 use std::os::unix::fs::MetadataExt;
 use std::os::unix::net::UnixStream;
@@ -70,10 +71,18 @@ const CONNECTIONS: usize = 16;
 /// A caller of `Refresh` or `Watch` with `more` hears something at least every ten
 /// seconds: this, the second below and the write are less.
 const REPEAT: Duration = Duration::from_secs(7);
+/// How often the service looks by itself whether a catalogue is old.
+const FETCH_LOOK: Duration = Duration::from_secs(600);
 
 struct Service {
     worker: Arc<Worker>,
     refreshes: Arc<Refreshes>,
+    /// How the last fetch of each source went.
+    fetches: Arc<Fetches>,
+    /// Whether the service fetches catalogues by itself: the tests that are
+    /// not about that turn it off.
+    is_fetching: bool,
+    is_offline: fn() -> bool,
     jobs: Arc<Jobs>,
     callers: Callers,
     /// How many there are of `Watch`, which stays for as long as its caller.
@@ -101,13 +110,19 @@ impl Service {
     /// One checked caller holding a slot, on its own thread.
     fn handle(&self, mut s: UnixStream, c: Caller) {
         static REFUSED: AtomicU64 = AtomicU64::new(0);
-        match self.callers.who(c.kind()).filter(|_| c.uid() == self.uid) {
+        match self.who(&s, &c) {
             Some(who) => self.admit(&mut s, who),
             None => {
                 sparingly(&REFUSED, &format!("uid {} ({}) refused", c.uid(), c.class()));
                 let _ = write_message(&mut s, &wire::error(wire::INTERFACE, Reason::NotAllowed), WRITE_TIME);
             }
         }
+    }
+
+    /// Who of those that may call this is: a caller of the person whose
+    /// service this is, and of no other account.
+    fn who(&self, s: &UnixStream, c: &Caller) -> Option<Who> {
+        (c.uid() == self.uid).then(|| self.callers.who(c.kind(), &|| rouge_peer::mounts_of(s))).flatten()
     }
 
     /// One that may call. Its place is taken before anything of it is read: one
@@ -136,20 +151,22 @@ impl Service {
             Ok(call) if !who.may(&call) => Err(Reason::NotAllowed),
             Ok(Call::Text(of)) => return self.text(s, name, who, &of),
             Ok(Call::Art { size, of }) => return self.art(s, name, who, size, &of),
-            Ok(Call::Refresh { source, more }) => return self.refresh(s, name, source, more),
+            Ok(Call::Refresh { source, more }) => return self.refresh(s, name, who, source, more),
+            Ok(Call::List) => {
+                self.fetch_old();
+                self.asked(&Call::List)
+            }
             Ok(Call::Watch { more }) => return self.watch(s, name, who, more),
-            Ok(Call::Change(ask)) => self.jobs.ask(ask, By::Person).and_then(|job| wire::answer(&Started { job }, false)),
-            Ok(Call::Cancel { job }) => self.jobs.cancel(&job).and_then(|()| wire::answer(&Empty {}, false)),
+            Ok(Call::Change(ask)) => self.jobs.ask_of(ask, By::Person, who == Who::Software).and_then(|job| wire::answer(&Started { job }, false)),
+            // Software is not told what the person allowed their other apps.
+            Ok(Call::Access { id, .. }) if who == Who::Software => self.asked(&Call::Access { id, is_bare: true }),
+            Ok(Call::Cancel { job }) => self.jobs.cancel(&job, who == Who::Software).and_then(|()| wire::answer(&Empty {}, false)),
             Ok(Call::Settings) => wire::answer(&self.jobs.setting(), false),
             Ok(Call::SetUpdates { on }) => {
                 let updates = if on { Updates::On } else { Updates::Off };
                 self.jobs.set_updates(updates, &|| !has_left(s)).and_then(|setting| wire::answer(&setting, false))
             }
-            Ok(call) => match self.worker.answer(&call, &|_| {}) {
-                Said::Answer(answer) => Ok(answer.into_bytes()),
-                Said::Failed(reason) => Err(reason),
-                _ => Err(Reason::Failed),
-            },
+            Ok(call) => self.asked(&call),
             Err(BadCall::Malformed) => {
                 sparingly(&BAD, "not a call");
                 Err(Reason::BadRequest)
@@ -164,6 +181,15 @@ impl Service {
             }
         };
         let _ = write_message(s, &result.unwrap_or_else(|reason| wire::error(name, reason)), WRITE_TIME);
+    }
+
+    /// A call that a process of its own answers.
+    fn asked(&self, call: &Call) -> Result<Vec<u8>, Reason> {
+        match self.worker.answer(call, &|_| {}) {
+            Said::Answer(answer) => Ok(answer.into_bytes()),
+            Said::Failed(reason) => Err(reason),
+            _ => Err(Reason::Failed),
+        }
     }
 
     /// The whole list of jobs and the marks of the open apps and of the
@@ -199,23 +225,92 @@ impl Service {
         self.watches.fetch_sub(1, Ordering::SeqCst);
     }
 
-    /// Starts or joins the refresh of a source, and follows it to its end or
-    /// until the caller leaves. The refresh goes on without them.
-    fn refresh(&self, s: &mut UnixStream, name: &str, source: String, more: bool) {
-        // Known at once, whatever is being refreshed now.
-        let is_known = sources::of_image(&self.worker.apps.folders).iter().any(|k| k.name == source);
-        let started = if is_known { Ok(()) } else { Err(Reason::UnknownSource) }.and_then(|()| {
-            let (worker, asked) = (self.worker.clone(), source.clone());
-            let work = move |on_percent: &dyn Fn(u32)| match worker.answer(&Call::Refresh { source: asked, more }, on_percent) {
+    /// The source's refresh: the one that runs, or a new one.
+    fn start(&self, source: &str) -> Result<Arc<refresh::Job>, Reason> {
+        let (worker, fetches, asked) = (self.worker.clone(), self.fetches.clone(), source.to_string());
+        let (jobs, is_offline) = (self.jobs.clone(), self.is_offline);
+        let work = move |on_percent: &dyn Fn(u32)| {
+            // One of the service's own may have waited for its turn, and the
+            // network be another one by now.
+            if !fetches.is_asked(&asked) {
+                if let Some(word) = jobs.is_metered().then_some("metered").or_else(|| is_offline().then_some("offline")) {
+                    fetches.say(&asked, Some(word));
+                    return Err(Reason::Offline);
+                }
+            }
+            let end = match worker.answer(&Call::Refresh { source: asked.clone(), more: false }, on_percent) {
                 Said::Done(changed) => Ok(changed),
                 Said::Failed(reason) => Err(reason),
                 _ => Err(Reason::Failed),
             };
-            self.refreshes.join(&source, work).map_err(|e| {
-                rouge_peer::log!("rouge-apps: Refresh {source}: {e}");
-                Reason::Failed
-            })
-        });
+            fetches.ended(&asked, &end);
+            end
+        };
+        let told = || self.fetches.say(source, Some("fetching"));
+        self.refreshes.join_telling(source, told, work).map_err(|e| {
+            rouge_peer::log!("rouge-apps: Refresh {source}: {e}");
+            self.fetches.ended(source, &Err(Reason::Failed));
+            Reason::Failed
+        })
+    }
+
+    /// Fetches in the background each catalogue that is missing or older than a
+    /// day, of the sources that are on: nobody has to ask for it. Not offline,
+    /// not over a connection that costs, and not right after it failed. `List`
+    /// says which of these holds.
+    fn fetch_old(&self) {
+        if !self.is_fetching {
+            return;
+        }
+        let apps = &self.worker.apps;
+        let known = sources::of_image(&apps.folders);
+        let look = changed::look(&apps.account, &apps.state, &known);
+        for (known, seen) in known.iter().zip(look.sources) {
+            let name = &known.name;
+            if !seen.is_on {
+                self.fetches.say(name, None);
+                continue;
+            }
+            // What is said of one that is under way stays.
+            if self.refreshes.is_under_way(name) {
+                continue;
+            }
+            let word = match refresh::age(&apps.account, name, changed::is_its(&seen)) {
+                Some(age) if age < OLD => None,
+                _ => match self.fetches.lately(name) {
+                    Some(Some(Reason::Offline)) => Some("offline"),
+                    Some(Some(_)) => Some("failed"),
+                    // It worked, and still tells no age: not again for now.
+                    Some(None) => None,
+                    None if self.jobs.is_metered() => Some("metered"),
+                    None if (self.is_offline)() => Some("offline"),
+                    None => {
+                        // A failure is in the journal.
+                        let _ = self.start(name);
+                        continue;
+                    }
+                },
+            };
+            self.fetches.say(name, word);
+        }
+    }
+
+    /// Starts or joins the refresh of a source, and follows it to its end or
+    /// until the caller leaves. The refresh goes on without them.
+    fn refresh(&self, s: &mut UnixStream, name: &str, who: Who, source: String, more: bool) {
+        // Known at once, whatever is being refreshed now.
+        let is_known = sources::of_image(&self.worker.apps.folders).iter().any(|k| k.name == source);
+        // On Software's word a source is asked once in a while at most.
+        if let (Who::Software, Some(last)) = (who, self.fetches.lately(&source)) {
+            let done = last.map_or_else(|| wire::answer(&Step::Done { changed: false }, false), Err);
+            return drop(write_message(s, &done.unwrap_or_else(|reason| wire::error(name, reason)), WRITE_TIME));
+        }
+        let started = if is_known {
+            self.fetches.ask(&source);
+            self.start(&source)
+        } else {
+            Err(Reason::UnknownSource)
+        };
         let job = match started {
             Ok(job) => job,
             Err(reason) => return drop(write_message(s, &wire::error(name, reason), WRITE_TIME)),
@@ -283,10 +378,24 @@ fn main() {
     let worker = Arc::new(worker);
     // A first half may download some gigabytes over a slow line.
     let halves = Halves { pull: sockets.join("pull"), place: sockets.join("place"), limits: Limits { silence: s(300), total: s(12 * 3600) }, place_time: s(3700) };
+    let own = state.clone();
     let jobs = Arc::new(Jobs::new(worker.clone(), halves, sockets.join("bus"), state));
     jobs.begin(uid).unwrap_or_else(|e| die("its threads", e));
     let callers = Callers::of_image();
-    let service = Service { worker, refreshes: Arc::default(), jobs, callers, watches: AtomicUsize::new(0), marks: Marks::of_session(), sources, uid, repeat: REPEAT, times: catalogue::TIMES };
+    let fetches = Arc::new(Fetches::new(own));
+    let service = Service { worker, refreshes: Arc::default(), fetches, is_fetching: true, is_offline, jobs, callers, watches: AtomicUsize::new(0), marks: Marks::of_session(), sources, uid, repeat: REPEAT, times: catalogue::TIMES };
+    // The same once a day with nobody reading, where the updates are on.
+    let service = Arc::new(service);
+    let daily = service.clone();
+    std::thread::Builder::new()
+        .name("catalogues".into())
+        .spawn(move || loop {
+            std::thread::sleep(FETCH_LOOK);
+            if daily.jobs.setting().0 == Ok(Updates::On) {
+                daily.fetch_old();
+            }
+        })
+        .unwrap_or_else(|e| die("its threads", e));
     let e = rouge_peer::serve(&listener, &Slots::new(CONNECTIONS, CONNECTIONS), wire::error(wire::INTERFACE, Reason::NotAllowed), move |s, c| service.handle(s, c));
     die("accepting; stopping", e)
 }

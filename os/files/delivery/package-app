@@ -1,0 +1,32 @@
+#!/bin/bash
+# Makes an app of the repository into the folder that `flatpak build-export` takes, inside a
+# BuildStream element's sandbox (os/elements/delivery/app-store.bst; os/docs/app-delivery.md):
+#
+#   bash os-delivery/package-app APPFOLDER APPID ARCH [kit-react package's own options]
+#
+# Run at the root of the repository's checkout, with the element's `kitdir` and `kitbuild` in
+# KITDIR and KITBUILD, the framework's extension in /delivery/framework, os/files/kit-launcher in
+# os-launcher and os/tools/app-catalogue in os-catalogue. The package is in ./flatpak.
+set -euo pipefail
+
+[ $# -ge 3 ] || { echo "package-app APPFOLDER APPID ARCH [OPTION...]"; exit 1; }
+app=$1 id=$2 arch=$3
+shift 3
+
+# An app's bundle talks to the native module through its protocol: one commit for both.
+h=$(cat .git/HEAD)
+case "$h" in "ref: "*) h=$(cat ".git/${h#ref: }") ;; esac
+m=$(cat "$KITDIR/source-commit")
+[ "$h" = "$m" ] || { echo "the element is at commit $h, kit/node-host.bst at $m: move the refs to the same commit"; exit 1; }
+
+node os-launcher/node-modules.mjs . "$KITBUILD/node_modules"
+(
+  cd "$app"
+  node ../../kit/packages/cli/node/cli.mjs package --framework /delivery/framework/framework.json \
+    --arch "$arch" --out ../../flatpak "$@"
+)
+said=$(cat flatpak/metadata)
+case "$said" in *$'\n'"name=$id"$'\n'*) ;; *) echo "$app is not $id:"; echo "$said"; exit 1 ;; esac
+# The catalogue's icons, as a source publishes them (os/tools/app-catalogue).
+python3 -I os-catalogue/app-catalogue icons flatpak "$id"
+cat flatpak/metadata

@@ -12,10 +12,12 @@ that somebody uses: it makes an account, puts the two programs under
 it away at the end. It refuses to start where any of these is there already.
 
 The environment's image is made here from the machine's own programs, so no
-network outside is needed. EE1 to EE38; one line each, exit 1 when one failed.
+network outside is needed. EE39 (the installed
+Terminal) needs Rouge's image, with its Flatpak; elsewhere it says it is skipped. EE1 to EE41; one line each, exit 1 when one failed.
 """
 import fcntl
 import glob
+import importlib.util
 import json
 import os
 import pwd
@@ -44,7 +46,7 @@ ACCOUNT = f"/run/rouge/accounts-list/{UID}.json"
 NETCONF = "/usr/share/rouge/person-net/containers.conf"
 UNITS = f"{HOME}/.config/systemd/user"
 TMP = "/run/t2353-test"
-BINS = ["sh", "id", "cat", "ls", "sleep", "find", "touch", "readlink", "stat", "chmod", "ip", "socat", "sudo", "stty", "seq", "ln"]
+BINS = ["sh", "id", "cat", "ls", "sleep", "find", "touch", "readlink", "stat", "chmod", "ip", "socat", "sudo", "stty", "seq", "ln", "env"]
 IMAGE = "localhost/env-test"
 FAILED = []
 
@@ -141,7 +143,7 @@ def setup(built):
     for d in (f"{HOME}/.config", f"{HOME}/.config/systemd", UNITS):
         folder(d)
     units = f"{ROOT}/services/environments/units"
-    for unit in glob.glob(f"{units}/rouge-environments-engine@.*") + glob.glob(f"{units}/rouge-environments-sessions.*"):
+    for unit in glob.glob(f"{units}/rouge-environments-engine@.*") + glob.glob(f"{units}/rouge-environments-sessions.*") + glob.glob(f"{units}/rouge-environments-commands.socket"):
         write(f"{UNITS}/{os.path.basename(unit)}", open(unit).read())
     ctl("daemon-reload")
     os.makedirs(TMP, mode=0o755, exist_ok=True)
@@ -1201,14 +1203,241 @@ while True:
 INPUT, OUTPUT, SIZE, DETACH, ENDED, IN_FORCE, REPLAYED = range(7)
 
 
+# The image's Terminal (T2722), with stand-ins: an app with its id where the
+# image's own apps are, on a platform made of this machine's Python.
+SHARE = "/usr/share/rouge/flatpak"
+GRANTS = "/var/lib/rouge/flatpak/grants"
+TERMINAL, BESIDE, ELSEWHERE = "com.rougeos.Terminal", "com.rougeos.Beside", "org.example.Terminal"
+PLATFORM = "org.rouge.Test.Term"
+SOCKET = "xdg-run/rouge-environments/sessions.sock:ro"
+INSTALLATION = "ee-terminal"
+CONF = f"/etc/flatpak/installations.d/{INSTALLATION}.conf"
+OTHER_USER, OTHER_UID = "t2722oth", 52354
+
+
+def give_python():
+    """F31's way to give a stand-in's platform the machine's Python."""
+    sys.modules.setdefault("fg", type(sys)("fg"))  # its guest's own helpers, not used here
+    spec = importlib.util.spec_from_file_location("software", f"{ROOT}/tests/apps-software-guest.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.give_python
+
+
+def export_stand_ins(repo):
+    """The platform, and an app under each of the three ids, all alike: each asks
+    for the socket, and has the bridge."""
+    arch = sh("flatpak --default-arch")[1]
+    of = f"{PLATFORM}/{arch}/1"
+    platform = f"{TMP}/platform"
+    give_python()(f"{platform}/files")
+    for d in ("bin", "sbin"):
+        os.makedirs(f"{platform}/files/{d}", exist_ok=True)
+        shutil.copy(os.path.realpath(shutil.which("ldconfig", path="/usr/sbin:/usr/bin")), f"{platform}/files/{d}/ldconfig")
+    with open(f"{platform}/metadata", "w") as f:
+        f.write(f"[Runtime]\nname={PLATFORM}\nruntime={of}\nsdk={of}\n")
+    made = [sh(["flatpak", "build-export", "--runtime", "--files=files", repo, platform, "1"], timeout=600)]
+    for app in (TERMINAL, BESIDE, ELSEWHERE):
+        tree = f"{TMP}/{app}"
+        os.makedirs(f"{tree}/files/bin")
+        os.makedirs(f"{tree}/export")
+        with open(f"{tree}/metadata", "w") as f:
+            f.write(f"[Application]\nname={app}\nruntime={of}\nsdk={of}\ncommand=python3\n\n[Context]\nfilesystems={SOCKET};\n")
+        with open(f"{tree}/files/bin/bridge.py", "w") as f:
+            f.write(BRIDGE)
+        made.append(sh(["flatpak", "build-export", repo, tree, "stable"], timeout=300))
+    made.append(sh(f"flatpak build-update-repo {repo} && chmod -R a+rX {repo}"))
+    return made
+
+
+def in_app(app, *args, extra=()):
+    return ["flatpak", "run", *extra, "--command=python3", app, "-I", *args]
+
+
+def terminal(app=TERMINAL, extra=()):
+    """What opens the socket from inside `app`, by the path outside has too."""
+    return in_app(app, "/app/bin/bridge.py", ASKED, extra=extra)
+
+
+def first_word(command):
+    """What is heard on a connection on which nothing is sent."""
+    caller = Caller(command=command)
+    said = caller.reply(60)
+    caller.close()
+    return said
+
+
+def ee39():
+    """The Terminal in its sandbox lists, opens, attaches, resizes, detaches and
+    attaches again; no other app, copy or account does anything."""
+    if not os.path.isdir(SHARE):
+        print("SKIP EE39: not a Rouge image", flush=True)
+        return
+    read = lambda path: open(path).read() if os.path.exists(path) else ""
+    words = lambda path: [l for l in read(path).splitlines()[1:] if l and not l.startswith("#")]
+    check("EE39 the image names the Terminal, and the start of the computer put its grant and its override in place", {
+        "named": words(f"{SHARE}/terminal") == [TERMINAL],
+        "the grant is the one socket": words(f"{GRANTS}/{TERMINAL}") == [f"filesystem {SOCKET}"],
+        "the override gives it that and takes the person's folder": sorted(read(f"/var/lib/flatpak/overrides/{TERMINAL}")
+            .partition("filesystems=")[2].strip().split(";")) == sorted(["", "!host", "!host:reset", SOCKET])})
+
+    env = sessions_environment("terminal")
+    share, repo = f"{TMP}/share", f"{TMP}/repo"
+    core = f"{SHARE}/core"
+    # The image's own apps stay out of it: its folder is the stand-ins' until the end.
+    sh(f"mkdir -p {share}/core && cd {SHARE} && find . -mindepth 1 -maxdepth 1 ! -name core -exec cp -a {{}} {share}/ ';' && chmod 755 {share} {share}/core")
+    os.makedirs(os.path.dirname(CONF), exist_ok=True)
+    mounts, grants = [], []
+
+    def mount(source, target):
+        rc, out = sh(["mount", "--bind", source, target])
+        if rc:
+            raise RuntimeError(f"mount {target}: {out}")
+        mounts.append(target)
+
+    try:
+        made = export_stand_ins(repo)
+        with open(CONF, "w") as f:
+            f.write(f"[Installation \"{INSTALLATION}\"]\nPath={core}\n")
+        with open(f"{TMP}/no-conf", "w"):
+            pass
+        os.chmod(f"{TMP}/no-conf", 0o644)
+        if os.path.exists("/etc/flatpak/installations.d/rouge.conf"):
+            mount(f"{TMP}/no-conf", "/etc/flatpak/installations.d/rouge.conf")
+        mount(share, SHARE)
+        into = f"--installation={INSTALLATION}"
+        put = sh(f"flatpak remote-add {into} --no-gpg-verify ee file://{repo} && "
+                 f"flatpak install {into} -y --noninteractive ee {TERMINAL} {BESIDE}", timeout=900)
+
+        def works():
+            inside = in_app(TERMINAL, "-c", "import json, os; f = os.environ['XDG_RUNTIME_DIR'] + '/rouge-environments'; "
+                            f"print(json.dumps([f + '/sessions.sock', sorted(os.listdir(f)), os.path.exists('{WORK}/MARK-work')]))")
+            seen = as_user(["systemd-run", "--user", "--quiet", "--collect", "--wait", "--pipe", *inside])
+            as_terminal = terminal()
+            checks = {"its runtime folder has the socket alone, and nothing of the person's folder is there":
+                      json.dumps([ASKED, ["sessions.sock"], False]) in seen[1].splitlines()}
+            every = answered("List", as_terminal)["environments"]
+            checks["it lists the environments"] = [e["id"] for e in every if e["id"] == env] == [env]
+            session = answered("NewSession", as_terminal, environment=env, rows=24, columns=80, name="shell")["session"]
+            checks["it opens a session, and lists it"] = [r["id"] for r in answered("Sessions", as_terminal, environment=env)["sessions"]] == [session]
+            one = attach(env, session, command=as_terminal)
+            checks["it attaches"] = one.has(REPLAYED)
+            one.type("echo mar''ked; stty size\r")
+            checks["it types and reads"] = one.sees("marked\r\n") and one.sees("24 80\r\n")
+            one.frame(SIZE, size_of(40, 120))
+            checks["it resizes"] = one.has(IN_FORCE, size_of(40, 120))
+            one.type("stty size\r")
+            checks["and the shell has the new size"] = one.sees("40 120\r\n")
+            one.frame(DETACH)
+            checks["it detaches"] = one.until(lambda c: c.over, 30) and not any(k == ENDED for k, _ in one.frames)
+            one.close()
+            two = attach(env, session, 40, 120, command=as_terminal)
+            checks["it attaches again and sees the replay and its end"] = (
+                two.has(REPLAYED) and two.frames[0] == (IN_FORCE, size_of(40, 120)) and b"marked\r\n" in two.output())
+            two.type("exit\r")
+            checks["it sees the end"] = two.has(ENDED)
+            two.close()
+            check("EE39 the Terminal, in its sandbox, reaches its sessions", checks,
+                  {"made": made, "put": put, "seen": seen, "every": every, "journal": journal(env)})
+
+        guard("EE39 the Terminal, in its sandbox", works)
+
+        session = session_of(env)
+
+        def others_are_refused():
+            # Every one below is let as far as the socket, so that it is the service
+            # that refuses.
+            def grant(app):
+                os.makedirs(GRANTS, exist_ok=True)
+                write(f"{GRANTS}/{app}", f"rouge-flatpak-grant 1\nfilesystem {SOCKET}\n", uid=0)
+                grants.append(f"{GRANTS}/{app}")
+            refused = lambda said: refusal(said) == "not_allowed"
+            checks, evidence = {}, {}
+            grant(BESIDE)
+            evidence["beside"] = first_word(terminal(BESIDE, [f"--filesystem={SOCKET}"]))
+            checks["another app of the image, given the socket, is refused before any call"] = refused(evidence["beside"])
+
+            def has(app):
+                return as_user(["systemd-run", "--user", "--quiet", "--collect", "--wait", "--pipe", "flatpak", "info", "--user", app])[0] == 0
+            mine = as_user(["systemd-run", "--user", "--quiet", "--collect", "--wait", "--pipe", "sh", "-c",
+                            f"flatpak remote-add --user --no-gpg-verify ee file://{repo} && flatpak install --user -y --noninteractive ee {ELSEWHERE}; "
+                            f"flatpak install --user -y --noninteractive ee {TERMINAL}; echo answered $?"], timeout=900)
+            evidence["copy"] = mine
+            checks["a copy with the Terminal's id from another source is not installed"] = (
+                "part of the system" in mine[1] and "answered 0" not in mine[1] and not has(TERMINAL))
+            grant(ELSEWHERE)
+            evidence["developer"] = first_word(terminal(ELSEWHERE, [f"--filesystem={SOCKET}"]))
+            checks["a developer's build under an id of its own is refused before any call"] = (
+                has(ELSEWHERE) and refused(evidence["developer"]))
+            check("EE39 no other sandboxed app, copy or developer's build reaches the sessions", checks,
+                  {**evidence, "journal": journal(env)})
+
+        guard("EE39 no other app", others_are_refused)
+
+        def accounts_are_refused():
+            # Another account's Terminal. Its own runtime folder has its own socket;
+            # root puts this person's in its place, and lets everyone connect.
+            rc, out = sh(["useradd", "--uid", str(OTHER_UID), "--create-home", OTHER_USER])
+            if rc:
+                raise RuntimeError(f"useradd: {out}")
+            sh(["systemctl", "start", f"user@{OTHER_UID}.service"])
+            theirs = f"/run/user/{OTHER_UID}/rouge-environments"
+            gid = pwd.getpwnam(OTHER_USER).pw_gid
+            os.makedirs(theirs, exist_ok=True)
+            os.chown(theirs, OTHER_UID, gid)
+            if not os.path.lexists(f"{theirs}/sessions.sock"):
+                write(f"{theirs}/sessions.sock", "", uid=OTHER_UID)
+            os.chmod(ASKED, 0o666)
+            mount(ASKED, f"{theirs}/sessions.sock")
+            other = ["setpriv", f"--reuid={OTHER_UID}", f"--regid={gid}", "--init-groups", "--", "env", "-i", "PATH=/usr/bin:/usr/sbin",
+                     f"HOME=/home/{OTHER_USER}", f"XDG_RUNTIME_DIR=/run/user/{OTHER_UID}",
+                     f"DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/{OTHER_UID}/bus",
+                     "systemd-run", "--user", "--quiet", "--collect", "--pipe",
+                     *in_app(TERMINAL, "/app/bin/bridge.py", f"/run/user/{OTHER_UID}/rouge-environments/sessions.sock")]
+            # Nothing is sent, and the input stays open: the bridge ends with it.
+            process = subprocess.Popen(other, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+            heard, end = b"", time.monotonic() + 60
+            while b"\0" not in heard and time.monotonic() < end:
+                if select.select([process.stdout], [], [], 1)[0]:
+                    piece = os.read(process.stdout.fileno(), 65536)
+                    if not piece:
+                        break
+                    heard += piece
+            process.kill()
+            process.wait()
+            said = heard.split(b"\0")[0]
+            check("EE39 another account's Terminal is refused before any call, though it reaches the socket", {
+                "refused": bool(said) and refusal(json.loads(said)) == "not_allowed",
+                "the session is as it was": [s["id"] for s in listed(env)].count(session) == 1},
+                {"heard": heard[-600:].decode(errors="replace"), "journal": journal(env)})
+            ask("EndSession", environment=env, session=session)
+        guard("EE39 another account", accounts_are_refused)
+    finally:
+        os.chmod(ASKED, 0o600)
+        for target in reversed(mounts):
+            sh(["umount", "-l", target])
+        for path in [CONF, *grants]:
+            if os.path.lexists(path):
+                os.unlink(path)
+        try:
+            pwd.getpwnam(OTHER_USER)
+            sh(["systemctl", "stop", f"user@{OTHER_UID}.service"])
+            sh(["userdel", "--remove", OTHER_USER])
+        except KeyError:
+            pass
+        env_cmd("remove", env)
+
+
 class Caller:
     """One connection to the sessions' socket."""
 
-    def __init__(self, unit=None):
+    def __init__(self, unit=None, command=None):
+        """`command` is who connects, where it is not a program of the person's
+        outside a sandbox: it has to carry bytes as the bridge does."""
         write(f"{TMP}/bridge.py", BRIDGE, uid=0)
         run = ["systemd-run", "--user", "--quiet", "--collect"]
         run += ["--scope", f"--unit={unit}"] if unit else ["--pipe"]
-        self.process = subprocess.Popen(prefix() + run + [sys.executable, "-I", f"{TMP}/bridge.py", ASKED],
+        self.process = subprocess.Popen(prefix() + run + (command or [sys.executable, "-I", f"{TMP}/bridge.py", ASKED]),
                                         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         self.bytes, self.frames, self.over = b"", [], False
 
@@ -1267,16 +1496,16 @@ class Caller:
         self.process.wait()
 
 
-def ask(method, **parameters):
-    caller = Caller()
+def ask(method, command=None, **parameters):
+    caller = Caller(command=command)
     caller.send(json.dumps({"method": f"com.rougeos.Environments.{method}", "parameters": parameters}).encode() + b"\0")
     said = caller.reply()
     caller.close()
     return said
 
 
-def answered(method, **parameters):
-    said = ask(method, **parameters)
+def answered(method, command=None, **parameters):
+    said = ask(method, command, **parameters)
     if "error" in said:
         raise RuntimeError(f"{method}: {said}")
     return said["parameters"]
@@ -1286,8 +1515,8 @@ def refusal(said):
     return said.get("parameters", {}).get("reason") or said.get("error")
 
 
-def attach(env, session, rows=24, columns=80):
-    caller = Caller()
+def attach(env, session, rows=24, columns=80, command=None):
+    caller = Caller(command=command)
     caller.send(json.dumps({"method": "com.rougeos.Environments.Attach", "upgrade": True, "parameters":
                             {"environment": env, "session": session, "rows": rows, "columns": columns}}).encode() + b"\0")
     said = caller.reply()
@@ -1654,6 +1883,359 @@ def ee38():
     env_cmd("remove", env)
 
 
+# What the service that answers host commands does with a call: passes it to
+# `rouge-env serve` with a descriptor of the caller's process and the command's
+# own. Says "taken" on its error output, sends the signal asked for a moment
+# later, and ends with the command's status, or 125 and the reason.
+FRONT = """
+import json, os, signal, socket, sys, time
+pid, cwd, variables, early = int(sys.argv[1]), sys.argv[2], json.loads(sys.argv[3]), int(sys.argv[4])
+conn = socket.socket(socket.AF_UNIX)
+conn.connect(os.environ["XDG_RUNTIME_DIR"] + "/rouge-environments/commands.sock")
+delay = float(variables.pop("DELAY"))
+call = json.dumps({"argv": sys.argv[5:], "cwd": cwd, "env": variables, "fds": [0, 1, 2]}).encode() + b"\\0"
+socket.send_fds(conn, [call], [os.pidfd_open(pid), 0, 1, 2])
+said = b""
+def heard():
+    global said
+    while b"\\0" not in said:
+        more = conn.recv(4096)
+        if not more:
+            sys.exit(126)
+        said += more
+    one, said = said.split(b"\\0", 1)
+    return json.loads(one)
+first = heard()
+if "error" in first:
+    print("refused:", first["error"], flush=True)
+    sys.exit(125)
+print("taken", file=sys.stderr, flush=True)
+if early:
+    time.sleep(delay)
+    conn.sendall(json.dumps({"signal": early, "group": False}).encode() + b"\\0")
+status = heard()["exit"]
+sys.exit(os.waitstatus_to_exitcode(status) % 256)
+"""
+
+
+def installed(*apps):
+    """These apps installed for the person, of a runtime with a shell, and
+    which install each is (as our Flatpak says it: patch 0014)."""
+    arch = os.uname().machine
+    rt = f"{TMP}/rt"
+    path = shutil.which("true", path="/usr/bin")
+    os.makedirs(f"{rt}/usr/bin")
+    shutil.copy(path, f"{rt}/usr/bin/true")
+    with open(f"{rt}/metadata", "w") as f:
+        f.write(f"[Runtime]\nname=a.b.Platform\nruntime=a.b.Platform/{arch}/1\n")
+    steps = [["flatpak", "build-export", "--runtime", "--files=usr", f"{TMP}/repo", rt, "1"]]
+    for app in apps:
+        d = f"{TMP}/{app}"
+        os.makedirs(f"{d}/files")
+        os.makedirs(f"{d}/export")
+        with open(f"{d}/metadata", "w") as f:
+            f.write(f"[Application]\nname={app}\nruntime=a.b.Platform/{arch}/1\nsdk=a.b.Platform/{arch}/1\n"
+                    "command=true\n")
+        steps.append(["flatpak", "build-export", f"{TMP}/repo", d, "stable"])
+    sh(["chmod", "-R", "a+rwX", TMP])
+    steps.append(["flatpak", "remote-add", "--user", "--no-gpg-verify", "ee40", f"{TMP}/repo"])
+    steps.append(["flatpak", "install", "--user", "-y", "--noninteractive", "--no-deps", "ee40",
+                  f"runtime/a.b.Platform/{arch}/1", *[f"app/{a}/{arch}/stable" for a in apps]])
+    for step in steps:
+        rc, out = as_user(step)
+        if rc:
+            raise RuntimeError(f"{step}: {out}")
+    found = {}
+    for app in apps:
+        location = as_user(["flatpak", "info", "--show-location", app])[1]
+        folder_of_app = location[:location.index(f"/app/{app}/") + len(f"/app/{app}")]
+        ino, born = sh(["stat", "-c", "%i %.9W", folder_of_app])[1].split()
+        found[app] = f"{int(ino):x}-{int(born.replace('.', '')):x}"
+    return found
+
+
+def stand_in(app, number, install, more=""):
+    """A process that the computer takes for `app`: a scope of the app's name
+    and a mount over /.flatpak-info, as Flatpak makes them."""
+    word = f"rouge-app-install={install}\n" if install else ""
+    write(f"{TMP}/info-{number}", f"[Application]\nname={app}\n[Instance]\ninstance-id={number}\n{word}{more}", uid=0)
+    seconds = 6000 + number
+    box = ["bwrap", "--die-with-parent", "--tmpfs", "/", "--ro-bind", "/usr", "/usr", "--proc", "/proc",
+           "--symlink", "usr/bin", "/bin", "--symlink", "usr/lib", "/lib", "--symlink", "usr/lib64", "/lib64",
+           "--ro-bind", f"{TMP}/info-{number}", "/.flatpak-info", "sleep", str(seconds)]
+    scope = subprocess.Popen(prefix() + ["systemd-run", "--user", "--quiet", "--collect", "--scope",
+                                         f"--unit=app-flatpak-{app}-{number}", *box], stdin=subprocess.DEVNULL)
+    for _ in range(200):
+        for pid in sh(["pgrep", "-u", str(UID), "-f", f"^sleep {seconds}$"])[1].split():
+            return scope, int(pid)
+        time.sleep(0.05)
+    raise RuntimeError(f"no stand-in for {app}")
+
+
+def ee40():
+    """A linked app's command (T2356), from the service that answers host
+    commands on; that service and the app stood in for, the link written by
+    hand, taken away through the socket."""
+    env, second = create("linked", WORK), create("second", WORK)
+    for each in (env, second):
+        engine_socket(each)
+    sh(["usermod", "-aG", "wheel", USER])
+    ctl("start", "rouge-environments-sessions.socket", "rouge-environments-commands.socket")
+    write(f"{TMP}/front.py", FRONT, uid=0)
+    app = "a.b.Editor"
+    installs = installed(app, "a.b.Other")
+    mine = installs[app]
+    folder(f"{HOME}/apps/{app}")
+    link = f"{HOME}/apps/{app}/rouge-link"
+    stands = {
+        "editor": stand_in(app, 1, mine),
+        "other": stand_in("a.b.Other", 2, installs["a.b.Other"]),
+        "no install": stand_in(app, 3, ""),
+        "smaller": stand_in(app, 4, mine, "sandbox=true\n"),
+        "earlier install": stand_in(app, 5, "1-1"),
+    }
+
+    def host(*command, cwd=WORK, popen=False, caller="editor", early=0, delay=0.2):
+        variables = {"GIVEN": "a b", "ROUGE_HOST_COMMAND": "x", "DELAY": str(delay)}
+        args = prefix() + ["systemd-run", "--user", "--quiet", "--collect", "--pipe", "--wait", sys.executable, "-I",
+                           f"{TMP}/front.py", str(stands[caller][1]), cwd, json.dumps(variables), str(early),
+                           *command]
+        if popen:
+            running = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                       stderr=subprocess.PIPE, text=True)
+            running.taken = running.stderr.readline().strip()
+            return running
+        rc, out = sh(args)
+        return rc, "\n".join(line for line in out.splitlines() if line != "taken")
+
+    def ended(running, seconds=40):
+        try:
+            return running.wait(timeout=seconds)
+        except subprocess.TimeoutExpired:
+            running.kill()
+            return None
+
+    def inside(where=None):
+        return podman(where or env, "exec", "main", "sh", "-c",
+                      "find /proc -maxdepth 2 -name cmdline -exec cat {} + 2>/dev/null")[1]
+
+    def linked(*ids):
+        ids = "".join(f"{i};" for i in ids or (env,))
+        write(link, f"[link]\ninstall={mine}\nenvironments={ids}\nfolders={WORK};\nrefused=false\n")
+
+    def watched():
+        try:
+            with open(f"{RUNTIME}/rouge-environments/requests") as f:
+                return f.read()
+        except FileNotFoundError:
+            return ""
+
+    refused = (125, "refused: denied")
+    unlinked = host("cat", "/etc/passwd")
+    asked = os.path.exists(f"{RUNTIME}/rouge-environments/requests.d/{app}")
+    linked()
+    ran = host("sh", "-c", 'pwd; echo "$GIVEN"; case "$ROUGE_HOST_COMMAND" in a.b.Editor:*) echo marked;; esac; exit 7')
+    elsewhere = host("sh", "-c", "pwd", cwd=PRIVATE)
+    others = {caller: host("cat", "/etc/passwd", caller=caller) for caller in stands if caller != "editor"}
+    dev_mode(False)
+    off = host("sh", "-c", "echo no")
+    dev_mode(True)
+    before = watched()
+    renamed = env_cmd("rename", env, "renamed")
+    at_rename = watched()
+    stopped = env_cmd("stop", env)
+    again = host("sh", "-c", "echo back")
+    folders = env_cmd("folders", env, "--folder", WORK, "--folder", SECOND)
+    followed = open(link).read()
+
+    # While the environment starts: a stop signal is not taken, an end is.
+    env_cmd("stop", env)
+    held = host("sh", "-c", "echo went-on", popen=True, early=signal.SIGSTOP)
+    held_code, held_out = ended(held), held.stdout.read().strip()
+    env_cmd("stop", env)
+    cut = host("sh", "-c", f"touch {WORK}/ran-cut", popen=True, early=signal.SIGTERM)
+    cut_code = ended(cut)
+    env_cmd("stop", env)
+    late = host("sh", "-c", f"touch {WORK}/ran-late", popen=True)
+    answered("Unlink", app=app)
+    late_code = ended(late)
+
+    # Two linked, one command in each; one unlinked.
+    linked()
+    one = host("sh", "-c", "echo up; sh -c 'env -i sleep 301; true'", popen=True)
+    one_up = one.stdout.readline().strip()
+    linked(second, env)
+    two = host("sh", "-c", "echo up; sleep 303", popen=True)
+    two_up = two.stdout.readline().strip()
+    before_unlink = watched()
+    answered("Unlink", app=app, environment=env)
+    told = before != at_rename and before_unlink != watched()
+    one_code = ended(one)
+    left = inside()
+    two_runs = two.poll() is None and "sleep\x00303" in inside(second)
+    answered("Unlink", app=app)
+    two_code = ended(two)
+    after = host("sh", "-c", "echo no")
+
+    # Longer than the time a command has to begin, by a first program that keeps
+    # no variable and by one of another user of the container.
+    linked()
+    own = {"no variables": ("env", "-i", "/bin/sh", "-c"), "another user": ("sudo", "-u", "dev", "/bin/sh", "-c")}
+    loop = "trap 'exit 7' TERM; while :; do sleep 0.2; done"
+    ends = {k: host(*w, "sleep 35; exit 5", popen=True) for k, w in own.items()}
+    told_to = {k: host(*w, loop, popen=True, early=signal.SIGTERM, delay=33) for k, w in own.items()}
+    long = {k: ended(r, 60) for k, r in ends.items()}
+    signalled = {k: ended(r, 20) for k, r in told_to.items()}
+    taken = {k: host(*w, f"echo up; exec sleep {n}", popen=True) for n, (k, w) in zip((304, 305), own.items())}
+    taken_up = [r.stdout.readline().strip() for r in taken.values()]
+    time.sleep(1)
+    began = time.monotonic()
+    answered("Unlink", app=app)
+    unlink_took = time.monotonic() - began
+    taken_codes = {k: ended(r) for k, r in taken.items()}
+    taken_left = inside()
+    # The app installed anew and linked again: what the earlier install started ends.
+    linked()
+    earlier = host("sh", "-c", "echo up; exec sleep 306", popen=True)
+    earlier_up = earlier.stdout.readline().strip()
+    write(link, open(link).read().replace(f"install={mine}", "install=1-1"))
+    answered("Link", app=app, environment=second)
+    earlier_code = ended(earlier)
+
+    # A parent that starts one after another with no variable, as it is unlinked.
+    linked()
+    many = "echo up; i=0; while [ $i -lt 3000 ]; do sleep 307 & i=$((i+1)); done; wait"
+    forking = host("env", "-i", "/bin/sh", "-c", many, popen=True)
+    forking_up = forking.stdout.readline().strip()
+    time.sleep(0.3)
+    answered("Unlink", app=app)
+    forking_code = ended(forking)
+    time.sleep(1)
+    forking_left = inside().count("sleep\x00307")
+
+    linked()
+    env_cmd("remove", env)
+    removed = open(link).read()
+    for scope, pid in stands.values():
+        os.kill(pid, signal.SIGKILL)
+        scope.wait(timeout=10)
+    sh(["gpasswd", "-d", USER, "wheel"])
+    check("EE40 a linked app's commands run in its environment", {
+        "unlinked": unlinked == refused and asked,
+        "runs in the folder, with the variable and the mark": ran == (7, f"{WORK}\na b\nmarked"),
+        "another working folder is the first": elsewhere == (0, WORK),
+        "another app is refused": others["other"] == refused,
+        "a sandbox with no install is refused": others["no install"] == refused,
+        "a smaller sandbox is refused": others["smaller"] == refused,
+        "a copy of an earlier install is refused": others["earlier install"] == refused,
+        "dev mode off": off == refused,
+        "after a rename and a stop": renamed[0] == 0 and stopped[0] == 0 and again == (0, "back"),
+        "the link follows the folders": folders[0] == 0 and f"folders={WORK};{SECOND};" in followed,
+        "a stop signal while it starts is not taken": held_code == 0 and held_out == "went-on",
+        "an end while it starts ends it": cut.taken == "taken" and cut_code == 256 - signal.SIGTERM
+        and not os.path.exists(f"{WORK}/ran-cut"),
+        "unlinked while it starts, it does not run": late.taken == "taken" and late_code not in (0, None)
+        and not os.path.exists(f"{WORK}/ran-late"),
+        "taken away, the command ends": one_up == "up" and one_code not in (0, None),
+        "nothing of it runs on, a child with no mark included": "sleep\x00301" not in left,
+        "the other environment's command goes on": two_up == "up" and two_runs,
+        "and ends when that one is taken too": two_code not in (0, None),
+        "the next is refused": after == refused,
+        "linked anew after a new install, the earlier one's command ends": earlier_up == "up"
+        and earlier_code not in (0, None),
+        "one that forks without a pause leaves nothing": forking_up == "up" and forking_code not in (0, None)
+        and forking_left == 0,
+        "a long command ends by itself, whatever it shows": long == {k: 5 for k in own},
+        "a signal reaches it": signalled == {k: 7 for k in own},
+        "and unlink ends it at once": taken_up == ["up", "up"] and unlink_took < 10
+        and all(c not in (0, None) for c in taken_codes.values())
+        and "sleep\x00304" not in taken_left and "sleep\x00305" not in taken_left,
+        "the watched file tells of a rename and an unlink": told,
+        "a removed environment leaves the link": "environments=\n" in removed and "folders=\n" in removed,
+    }, {"unlinked": unlinked, "ran": ran, "elsewhere": elsewhere, "others": others, "off": off, "again": again,
+        "followed": followed, "held": [held_code, held_out], "cut": cut_code, "late": late_code, "one": one_code,
+        "forking": [forking_code, forking_left], "long": long, "signalled": signalled, "taken": [taken_up, unlink_took, taken_codes], "left": left, "two": [two_up, two_runs, two_code], "after": after, "removed": removed,
+        "journal": journal(env)})
+
+
+# What an environment is asked about itself: its variables, every socket file it
+# has, the kernel's list of sockets, and whether the desktop's can be opened. It
+# makes a socket of its own first, so that a search that finds nothing fails.
+DISPLAY_PROBE = """
+socat UNIX-LISTEN:/tmp/own.sock,unlink-early /dev/null >/dev/null 2>&1 &
+own=$!
+for i in $(seq 100); do [ -S /tmp/own.sock ] && break; sleep 0.1; done
+echo @vars; export -p
+echo @sockets; find / '(' -path /proc -o -path /sys ')' -prune -o -type s -print 2>/dev/null
+# One that is mounted by itself is a plain file to find, which reads the folder.
+while read -r _ _ _ _ at _; do [ -S "$at" ] && echo "$at"; done < /proc/self/mountinfo
+echo @kernel; cat /proc/net/unix
+echo @open; for s in "$@"; do socat -u OPEN:/dev/null "$s" >/dev/null 2>&1 && echo "$s"; done
+echo @end
+kill $own
+"""
+DISPLAY_VARS = ("WAYLAND_DISPLAY", "WAYLAND_SOCKET", "DISPLAY", "XAUTHORITY", "DBUS_SESSION_BUS_ADDRESS")
+
+
+def ee41():
+    """No socket of the desktop's in an environment, by a command or a session
+    (T1031, D435): no environment has a way to ask for windows."""
+    env = sessions_environment("no-display")
+    made_x11 = not os.path.isdir("/tmp/.X11-unix")
+    if made_x11:
+        os.mkdir("/tmp/.X11-unix")
+        os.chmod("/tmp/.X11-unix", 0o1777)
+    # What a desktop listens on, so that there is something to find.
+    paths = [f"{RUNTIME}/wayland-0", "/tmp/.X11-unix/X93", f"{RUNTIME}/bus"]
+    stand_ins, abstract = [], "t1031-abstract"
+    made = [p for p in paths if not os.path.exists(p)]
+    for path in (*made, "\0" + abstract):
+        s = socket.socket(socket.AF_UNIX)
+        s.bind(path)
+        s.listen(16)
+        if path[0] != "\0":
+            os.chown(path, UID, -1)
+        stand_ins.append(s)
+    opened = [f"UNIX-CONNECT:{p}" for p in paths] + [f"ABSTRACT-CONNECT:{abstract}"]
+    said = {}
+    try:
+        ctl("set-environment", "WAYLAND_DISPLAY=wayland-0", "DISPLAY=:93", "XAUTHORITY=/nowhere")
+        # The computer, asked the same: it has each of them.
+        outside = [o for o in opened if as_user(["socat", "-u", "OPEN:/dev/null", o])[0] == 0]
+        write(f"{WORK}/probe.sh", DISPLAY_PROBE)
+        caller = ["env", "WAYLAND_DISPLAY=wayland-0", "DISPLAY=:93", ENV_PROG]
+        said["a command"] = as_user([*caller, "run", env, "--", "sh", f"{WORK}/probe.sh", *opened])[1]
+        window = attach(env, session_of(env))
+        window.type(f"sh {WORK}/probe.sh {' '.join(opened)} > {WORK}/probe.out; echo do''ne\r")
+        window.sees("done\r\n", 60)
+        said["a session"] = open(f"{WORK}/probe.out").read()
+        window.close()
+    finally:
+        ctl("unset-environment", "WAYLAND_DISPLAY", "DISPLAY", "XAUTHORITY")
+        for s in stand_ins:
+            s.close()
+        for path in (*made, f"{WORK}/probe.sh", f"{WORK}/probe.out"):
+            if os.path.lexists(path):
+                os.unlink(path)
+        if made_x11:
+            os.rmdir("/tmp/.X11-unix")
+        env_cmd("remove", env)
+    checks = {"on the computer each is there to open": outside == opened}
+    for how, text in said.items():
+        parts = dict(re.findall(r"^@(\w+)\n(.*?)(?=^@)", text, re.M | re.S))
+        looked = {"vars", "sockets", "kernel", "open"} <= set(parts)
+        names = re.findall(r"^(?:export |declare -x )(\w+)", parts.get("vars", ""), re.M)
+        found = parts.get("sockets", "").split()
+        others = [f for f in found if f != "/tmp/own.sock" and not re.fullmatch(r"/run/rouge-sessions/[0-9a-f]{12}", f)]
+        checks[f"{how}: it looked, and saw its own socket"] = looked and "PATH" in names and "/tmp/own.sock" in found
+        checks[f"{how}: no variable names a display or a bus"] = looked and not set(names) & set(DISPLAY_VARS)
+        checks[f"{how}: no socket file but its own and the sessions'"] = looked and others == []
+        checks[f"{how}: the computer's abstract socket is not listed"] = looked and abstract not in parts["kernel"]
+        checks[f"{how}: none of the desktop's can be opened"] = looked and parts["open"] == ""
+    check("EE41 an environment has no socket of the desktop's and no name of one", checks,
+          {"outside": outside, "said": said})
+
+
 def cleanup():
     try:
         pwd.getpwnam(USER)
@@ -1726,6 +2308,9 @@ def main():
         guard("EE36", ee36)
         guard("EE37", ee37)
         guard("EE38", ee38)
+        guard("EE39", ee39)
+        guard("EE40", ee40)
+        guard("EE41", ee41)
         guard("EE34", ee34)
         guard("EE28", ee28)
     finally:

@@ -46,7 +46,8 @@ fn every_example() {
     let home = || seen("Home", Security::Password, 3, Some("7f3a90c2"));
     let cafe = || seen("Cafe", Security::Open, 2, None);
     let work = || seen("Work", Security::Password, 1, Some("c41d07be"));
-    let joined = |s: Seen| Some(Joined { name: s.name, security: s.security, bars: s.bars, network: s.network });
+    let addresses = || ["192.0.2.23", "2001:db8::23"].map(String::from).to_vec();
+    let joined = |s: Seen| Some(Joined { name: s.name, security: s.security, bars: s.bars, network: s.network, addresses: addresses() });
     let joining = |s: Seen, asked| Some(Joining { name: s.name, security: s.security, network: s.network, asked });
     let wifi = |on, joined, joining| Some(Wifi { on, held_off_by: None, joined, joining });
     let state = |internet, cable, wifi| {
@@ -55,7 +56,7 @@ fn every_example() {
     let on = |internet, joined| state(internet, Cable::Unplugged, wifi(true, joined, None));
     let checked = |internet, network| State { internet_checked: Some(5025), ..on(internet, joined(network)) };
     let phone = seen("Ann's phone", Security::Password, 3, Some("02be55a1"));
-    let odd = Joined { name: Name::new(b"Caf\xe9"), security: Security::Open, bars: 1, network: Some("90ab12cd".into()) };
+    let odd = Joined { name: Name::new(b"Caf\xe9"), security: Security::Open, bars: 1, network: Some("90ab12cd".into()), addresses: addresses() };
     let held = Some(Wifi { on: false, held_off_by: Some(HeldBy::Switch), joined: None, joining: None });
     use Internet::{NoInternet, Offline, Online, SignIn, Unknown};
     let states = [
@@ -70,7 +71,7 @@ fn every_example() {
         ("wifi-joining-by-itself", state(Offline, Cable::Unplugged, wifi(true, None, joining(home(), false)))),
         ("wifi-joined", on(Unknown, joined(home()))),
         ("wifi-joined-not-saved", on(Unknown, joined(cafe()))),
-        ("wifi-joined-joining-another", state(Unknown, Cable::Unplugged, wifi(true, joined(home()), joining(work(), true)))),
+        ("wifi-joined-joining-another", state(Unknown, Cable::Unplugged, wifi(true, joined(home()).map(|j| Joined { addresses: Vec::new(), ..j }), joining(work(), true)))),
         ("wifi-and-cable-joined", state(Unknown, Cable::Joined, wifi(true, joined(home()), None))),
         ("metered", State { metered: Some(true), ..on(Unknown, joined(phone)) }),
         ("not-metered", State { metered: Some(false), ..on(Unknown, joined(home())) }),

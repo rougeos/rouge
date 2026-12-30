@@ -26,6 +26,7 @@ What each patch changes, and why, is written at its head. In short:
   0018  an app that may ask whether it is you, after the person's yes, and can do no more with polkit
   0019  an app's /tmp is its own folder for temporary files
   0020  an app that may use X11 gets an X server of its own at each start, and never another's
+  0021  an app linked to a dev environment is given its folders, and may ask for host commands there
 
 They are applied when the image is built (os/elements/rouge/flatpak.bst), so the source of the
 Flatpak in the image is that version of Flatpak with these files.

@@ -74,6 +74,9 @@ CHECKS = [
     # not compared (T264).
     check("every element is in os/tools/own-elements",
           ["os/tools/own-elements", "self-test"], ["os/tools/own-elements", "check"]),
+    # What a crate takes in from outside its folder is in its element (T2597).
+    check("self-test of os/tools/include-check", PY + ["os/tools/include-check", "self-test"]),
+    check("every element stages what its crates take in", PY + ["os/tools/include-check"]),
     # Every license or notice file and every lock file has its line in
     # settings-notices.toml (Kit's T1595; kit/docs/notices.md).
     check("every license notice is on the list that Settings shows", PY + ["kit/tests/ci/notices.py", "--files"]),
@@ -118,7 +121,7 @@ CHECKS = [
     # And of the updates test (T2583).
     check("every part of the updates test has a row in its table", ["python3", "-B", "os/tests/updates.py", "check"]),
     # What main may take from a branch's run instead of compiling it (T1491).
-    check("self-test of os/tools/kit-module", PY + ["os/tools/kit-module", "self-test"]),
+    check("self-test of os/tools/from-branch", PY + ["os/tools/from-branch", "self-test"]),
     # Which cache entries are deleted (T2107).
     check("self-test of os/tools/gh-cache", PY + ["os/tools/gh-cache", "self-test"]),
     # What is saved under an exact name, and that name (T2107).

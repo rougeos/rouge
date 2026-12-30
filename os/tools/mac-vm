@@ -14,11 +14,20 @@ screen (task T209; docs in os/docs/mac-vm.md).
     os/tools/mac-vm status
     os/tools/mac-vm test ID [--memory MB]       an integrity.py test (G1 for G1 and G2; G7 for G7
                                                 to G10; G27; G44; G45) on a copy of the disk
+    os/tools/mac-vm test F14 [--memory MB]      the accounts test's part FP (F14 and the other
+                                                Flatpak rows), on a disk that was never started
     os/tools/mac-vm test-graphics               the same as `test G1`
     os/tools/mac-vm test-delivery RUN_ID [--downloads DIR] [--memory MB] [--stock-platform]
+                  [--web RUN_ID] [--artifact NAME] [--apps RUN_ID]
                                                 DL1 to DL5, our packaged apps: the TEST image and
                                                 the app repository of one base run, in a machine
-                                                made for the test and removed after it
+                                                made for the test and removed after it. With --web,
+                                                DL6 to DL8 instead (the web engine), with the
+                                                web-repo-aarch64 of that run beside them.
+                                                --artifact takes another image of RUN_ID (a
+                                                variant's, image-pages16k-aarch64), and --apps the
+                                                app repository of another run, for an image whose
+                                                run has none
     os/tools/mac-vm self-test                   the counting and the waiting, with no machine
 
 Each machine's files are in the gitignored build/mac-vm/ of the main checkout
@@ -782,7 +791,8 @@ MAC_TESTS = {"G1": "G1 and G2: the test clients and anvil on the screen",
              "NC1": "NC1 and NC5 to NC10: a cable under systemd-networkd with the image's files",
              "NC2": "NC2: the same with a switch and an address server that are slow",
              "NC4": "NC4, NC10b and NC11: odd and damaged answers, and networkd killed under load",
-             "NC12": "NC12: the service's half on a cable whose router is away for 3 minutes"}
+             "NC12": "NC12: the service's half on a cable whose router is away for 3 minutes",
+             "F14": "F14 and the other rows of the accounts test's part FP (F1 to F37 but F4), on a disk never started"}
 
 
 def cmd_test(args):
@@ -793,6 +803,8 @@ def cmd_test(args):
         die("test ID [--memory MB], ID one of: " + ", ".join(f"{k} ({v})" for k, v in MAC_TESTS.items()))
     if running():
         die("stop the VM first (the test boots its own copy)")
+    if args[0] == "F14":
+        sys.exit(0 if run_accounts(memory_of(args)) else 1)
     if not os.path.isdir(TPM):
         die(f"no TPM state in {TPM}: start the VM once after `make` (its first start makes the machine area)")
     sys.exit(0 if run_test(args[0], memory_of(args)) else 1)
@@ -869,6 +881,79 @@ def run_test(tid, memory, **disks):
     return bool(integrity.RESULTS) and all(r["result"] in ("pass", "recorded") for r in integrity.RESULTS)
 
 
+# The accounts test's machine has the network cut off from the outside
+# (restrict=on). On a runner it still gets a default route from QEMU's address
+# server, which F14 tells "no network" from "a source is down" by; QEMU 11.2
+# here gives none, so one that leads nowhere is set in the network's profile.
+ROUTE = r"""nm-online -q -t 60
+if [ -n "$(ip -4 route show default)" ]; then echo "default route as it came: $(ip -4 route show default)"; else
+  dev=$(ip -4 -o addr show scope global | awk '{print $2; exit}')
+  con=$(nmcli -g GENERAL.CONNECTION device show "$dev")
+  nmcli connection modify "$con" ipv4.routes "0.0.0.0/0 10.0.2.2" && nmcli device reapply "$dev" >/dev/null && sleep 2
+  echo "no default route came; set: $(ip -4 route show default)"
+fi
+[ -n "$(ip -4 route show default)" ]"""
+
+
+def run_accounts(memory):
+    """accounts.py's part FP, as the accounts workflow's job short-1 runs it on
+    x86_64, here on aarch64 under HVF; results in MAC_VM_DIR/test-f14/. Its
+    machine differs in three ways: no Secure Boot (this firmware has none), a
+    graphics device named (virt has none of its own, unlike x86_64's) and the
+    default route above."""
+    if not os.path.exists(DISK):
+        die("no disk: run `mac-vm make RUN_ID` first")
+    if os.path.isdir(TPM):
+        die("this disk was started: the test wants one that never was; run `mac-vm make RUN_ID` again")
+    sys.path.insert(0, os.path.join(CHECKOUT, "os", "tests"))
+    sys.path.insert(0, HERE)
+    import tempfile
+    import accounts
+    import accounts_lib
+    place = take_room(f"test F14 of {os.path.relpath(D, ROOT)}", memory)
+    if running():
+        die("the VM was started while the test waited; stop it first")
+    out = os.path.join(D, "test-f14")
+    work = os.path.join(out, "work")
+    shutil.rmtree(out, ignore_errors=True)
+    os.makedirs(work)
+    tempfile.tempdir = work
+    firmware()
+    blank = os.path.join(work, "vars-blank.fd")
+    with open(blank, "wb") as f:
+        f.truncate(64 << 20)
+    make_box, prepare = accounts_lib.Box.__init__, accounts_lib.Box.prepare
+
+    def box_with_screen(box, *args, **kw):
+        make_box(box, *args, **kw)
+        box.extra_args = ["-device", "virtio-gpu-pci"]
+
+    def prepare_with_route(box):
+        prepare(box)
+        log(box.run(ROUTE, timeout=120, check=True)[1].strip())
+
+    accounts_lib.Box.__init__, accounts_lib.Box.prepare = box_with_screen, prepare_with_route
+    argv, sys.argv = sys.argv, ["accounts.py", "--disk", DISK, "--out", out, "--work", work, "--parts", "FP",
+                                "--arch", "aarch64", "--accel", "hvf", "--code", CODE, "--vars-template", blank,
+                                "--memory", str(memory)]
+    t0 = time.time()
+    try:
+        accounts.main()
+        passed = True
+    except SystemExit as e:
+        passed = not e.code
+    finally:
+        sys.argv = argv
+        give_back(place)
+        shutil.rmtree(work, ignore_errors=True)
+    rows = accounts_lib.RESULTS
+    f14 = next((r["result"] for r in rows if r["id"] == "F14"), "not reached")
+    bad = [r["id"] for r in rows if r["result"] not in ("pass", "recorded", "unjudged")]
+    print(f"F14: {f14}; part FP's rows that did not pass: {', '.join(bad) or 'none'}; {time.time() - t0:.0f} s; "
+          f"results: {out}/results.md")
+    return passed
+
+
 def cmd_test_graphics(args):
     """`test G1`, under its earlier name."""
     cmd_test(["G1"] + list(args))
@@ -881,7 +966,9 @@ REPO = "rougeos/rouge"
 GUEST_SCRIPTS = ("os/tools/app-publish", "os/tools/app-catalogue", "os/tests/app-delivery-guest.py", "os/tests/app-data-apart.py",
                  # The checks of --stock-platform, and the framework's call for pictures, which every run uses.
                  "os/tests/stock-platform.py", "kit/packages/pictures/src/helper.ts")
-DELIVERY_SCRIPTS = GUEST_SCRIPTS + ("os/tests/integrity.py", "os/tests/integrity_lib.py", "os/tests/integrity_memory.py", 
+# With --web, beside them.
+WEB_SCRIPT = "os/tests/web-delivery-guest.py"
+DELIVERY_SCRIPTS = GUEST_SCRIPTS + (WEB_SCRIPT, "os/tests/integrity.py", "os/tests/integrity_lib.py", "os/tests/integrity_memory.py", 
                                    "os/tools/vmtest.py", "os/tools/mac-vm")
 
 
@@ -889,8 +976,12 @@ def cmd_test_delivery(args):
     """integrity.py's DL1 to DL5 on arm64, which has no such job in CI: the
     image and the app repository of one base run."""
     if not args or not args[0].isdigit():
-        die("test-delivery RUN_ID [--downloads DIR] [--memory MB] [--stock-platform]")
+        die("test-delivery RUN_ID [--downloads DIR] [--memory MB] [--stock-platform] [--web RUN_ID] "
+            "[--artifact NAME] [--apps RUN_ID]")
     run = args[0]
+    image_name = args[args.index("--artifact") + 1] if "--artifact" in args else "image-aarch64"
+    apps_run = args[args.index("--apps") + 1] if "--apps" in args else run
+    web = args[args.index("--web") + 1] if "--web" in args else None
     downloads = os.path.abspath(args[args.index("--downloads") + 1]) if "--downloads" in args else os.path.join(D, "downloads")
     os.makedirs(D, exist_ok=True)
     lock = open(os.path.join(D, "lock"), "w")
@@ -899,8 +990,17 @@ def cmd_test_delivery(args):
     except BlockingIOError:
         die("another test-delivery is running")
     commit = gh_json(f"runs/{run}")["head_sha"]
-    found = [artifact_of(run, commit, name) for name in ("image-aarch64", "app-repo-aarch64")]
-    said = commits(run, commit)
+    apps_commit = commit if apps_run == run else gh_json(f"runs/{apps_run}")["head_sha"]
+    found = [artifact_of(run, commit, image_name), artifact_of(apps_run, apps_commit, "app-repo-aarch64")]
+    said = commits(run, commit, apps_run)
+    if image_name != "image-aarch64":
+        said += f"\nthe image is the artifact {image_name}"
+    if apps_run != run:
+        said += f"\napp repository, of another run: commit {apps_commit} (run {apps_run})"
+    if web:
+        web_commit = gh_json(f"runs/{web}")["head_sha"]
+        found.append(artifact_of(web, web_commit, "web-repo-aarch64"))
+        said += f"\nweb engine's repository: commit {web_commit} (run {web})"
     log("\n" + said)
     app_disk, given = os.path.join(D, "apprepo.raw"), os.path.join(D, "image")
     made = (DISK, DISK + ".new", app_disk, CODE)
@@ -922,9 +1022,11 @@ def cmd_test_delivery(args):
         # when the downloads are to be kept.
         machine_disk(found[0], "32G", downloads)
         apps = fetch(found[1], downloads)
-        in_linux("linux-app-disk", apps, app_disk)
-        ok = run_test("DL1", memory_of(args), app_repo_disk=app_disk, stock_platform="--stock-platform" in args)
-        with open(os.path.join(D, "test-dl1", "commits.txt"), "w") as f:
+        webs = [fetch(found[2], downloads)] if web else []
+        in_linux("linux-app-disk", apps, app_disk, *webs)
+        tid = "DL6" if web else "DL1"
+        ok = run_test(tid, memory_of(args), app_repo_disk=app_disk, stock_platform="--stock-platform" in args)
+        with open(os.path.join(D, "test-" + tid.lower(), "commits.txt"), "w") as f:
             f.write(said + "\n")
         log("\n" + said)
     finally:
@@ -951,11 +1053,14 @@ def artifact_of(run, commit, name):
     return {"run": run, "commit": commit, "name": name, "id": a["id"], "digest": a["digest"]}
 
 
-def commits(run, commit):
+def commits(run, commit, apps_run):
     """Which commit the image and the tests are of, and where they differ."""
     def git(*cmd):
         return subprocess.run(["git", "-C", CHECKOUT, *cmd], capture_output=True, text=True)
-    lines = [f"image and app repository: commit {commit} (both of run {run})",
+    what = f"image and app repository: commit {commit} (both of run {run})"
+    if apps_run != run:
+        what = f"image: commit {commit} (run {run})"
+    lines = [what,
              f"tests: commit {git('rev-parse', 'HEAD').stdout.strip()} (this checkout)"]
     changed = git("diff", "--name-only", "HEAD", "--", *DELIVERY_SCRIPTS).stdout.split()
     if changed:
@@ -1017,7 +1122,7 @@ def fetch(a, downloads):
     return d
 
 
-def linux_app_disk(dl, out):
+def linux_app_disk(dl, out, web=None):
     """Inside the OrbStack machine, as root: the app repository, the publishing
     script and the guest's side of the tests on a disk of their own, with room
     for what the tests write; the same as integrity.yml's for x86_64."""
@@ -1028,7 +1133,12 @@ def linux_app_disk(dl, out):
         subprocess.run(["sh", "-c", f"zstd -q -d -c '{dl}/app-repo-aarch64.tar.zst' | tar -C '{work}/files' -xf -"], check=True)
         for f in GUEST_SCRIPTS:
             shutil.copy(os.path.join(CHECKOUT, f), work + "/files/")
-        subprocess.run(["mkfs.ext4", "-q", "-L", "apprepo", "-d", work + "/files", work + "/apprepo.raw", "4G"], check=True)
+        size = "4G"
+        if web:
+            subprocess.run(["sh", "-c", f"zstd -q -d -c '{web}/web-repo-aarch64.tar.zst' | tar -C '{work}/files' -xf -"], check=True)
+            shutil.copy(os.path.join(CHECKOUT, WEB_SCRIPT), work + "/files/")
+            size = "8G"
+        subprocess.run(["mkfs.ext4", "-q", "-L", "apprepo", "-d", work + "/files", work + "/apprepo.raw", size], check=True)
         # Not cp --sparse: over OrbStack's share it left 2 KB of the file and
         # answered 0.
         subprocess.run(["dd", "bs=4M", "conv=sparse", "status=none", f"if={work}/apprepo.raw", f"of={out}"], check=True)

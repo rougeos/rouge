@@ -1,0 +1,8 @@
+rouge-terminal 1
+# The id of the Terminal, this image's app for the sessions of the development
+# environments (T2722). `rouge-env serve` answers an app with this id from
+# inside its sandbox (os/services/environments/README.md, "Sessions"), and no
+# other app. It has to be one of reserved-ids: only then is an app with it the
+# image's. What it gets for that is terminal-grant.
+
+com.rougeos.Terminal

@@ -1,4 +1,4 @@
-# The framework's extension and the TEST app in one Flatpak repository, as
+# The framework's extension, the TEST app and Software in one Flatpak repository, as
 # built: not signed (signing is never part of a build), with no list of
 # contents (`summary`) and no history (task T245; os/docs/app-delivery.md).
 # os/tools/app-publish signs what it holds into a published repository. In
@@ -35,6 +35,9 @@ build-depends:
 - filename: delivery/test-app.bst
   config:
     location: /delivery/apps/sample
+- filename: delivery/app-store.bst
+  config:
+    location: /delivery/apps/store
 - filename: delivery/files-trial.bst
   config:
     location: /delivery/tests/files-trial
