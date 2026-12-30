@@ -20,8 +20,9 @@ const [shown, setShown] = useState<ZoomViewState>();
 ```
 
 - **The content is laid out once**, at `contentSize`, whatever the zoom. It fills that size.
-- **`zoom`** is `"fit"` (all of it in view) or a scale, 1 being 100%. Another value is a command.
-  Giving back what `onSettled` told moves nothing, so the state above is safe to keep.
+- **`zoom`** is `"fit"` (all of it in view), `"fit-width"` (all of its width, for a column read
+  downward) or a scale, 1 being 100%. Another value is a command. Giving back what `onSettled` told
+  moves nothing, so the state above is safe to keep.
 - **`minZoom` and `maxZoom`** limit pinches and commands. Fit can be reached outside them.
 - **`insets`** keeps room around the content at every zoom. **`startsAt="top"`** opens a page at its
   top. **`initialPlace`** opens where an earlier view was: it takes what `onSettled` told.
@@ -29,6 +30,31 @@ const [shown, setShown] = useState<ZoomViewState>();
   the view is going, which is what the next step of a Zoom In key counts from while it repeats.
 - **`onSettled`** comes once when all of it is at rest: the zoom, the scale, the part in view and the
   point in the middle. That is the moment to draw sharper pixels.
+
+## A column of pages
+
+```tsx
+const view = useRef<ZoomViewHandle<"fit-width">>(null);
+const [shown, setShown] = useState<ZoomViewState<"fit-width">>();
+
+<ZoomView ref={view} contentSize={{ width, height }} parts={tops} zoom={shown?.zoom ?? "fit-width"}
+  minZoom={0.25} maxZoom={4} onSettled={setShown} onMoved={visible => mark(visible.y)}>
+  {pages}
+</ZoomView>
+view.current?.moveTo({ y: tops[page - 1]! });
+```
+
+- **`"fit-width"`** opens at the top. When the view gets another width or height (a sidebar opens),
+  the width fits again and the point at the top of the view stays at the top.
+- **`moveTo({ x, y })`** brings a point of the content to the top of the view at the zoom there is,
+  held within the edges, on the standard Resize; `{ isAnimated: false }`, and Reduce Motion, go there
+  at once. Without `x` it stays where it is sideways. With `insets` the point comes to where the
+  content's start rests.
+- **`onMoved`** tells the part in view while it moves, at most once a frame: what `onSettled` calls
+  `visible`. Not given, nothing is sent.
+- **`parts`** is where each part of the content begins, and where one after the last would. When
+  `contentSize` or `parts` changes, what is at the top of the view stays at the same place in its
+  part: a page above that gets its height late moves nothing, also during a glide or a pinch.
 
 A view's first frame has the content where it opens. A picture is in that frame when it is given as
 [decoded pixels](images.md#decoded-pixels); a file or its bytes are decoded meanwhile, and come after it.
@@ -79,6 +105,9 @@ changes of size under our compositor, and reads from `KIT_SCROLL_RECORD` where e
 content. No frame may have it out of the view, off center where it fits, or further from the frame
 before than the fingers, the glide and the zoom explain, and a view's first frame has it where it opens.
 The file's head says each rule.
+
+`packages/components/test/zoom_pages.py` (part `zoom-pages`) moves a column of pages of mixed
+shapes about at `"fit-width"`: moves, a sidebar, a page that gets its height late.
 
 It reads rectangles, which the renderer reports. `packages/components/test/zoom_pixels.py` (part
 `zoom-pixels`) reads the picture from the screen, at scales 1, 1.5 and 2: it is painted where the view
