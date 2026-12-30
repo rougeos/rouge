@@ -212,6 +212,7 @@ export const Notes: FC<NotesProps> = props => {
                     label={t`Note`}
                     value={note.body}
                     placeholder={t`Title`}
+                    shouldBounce
                     testID={`${testID}-editor`}
                     ref={editor}
                     onChange={changeBody}
