@@ -1160,7 +1160,6 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     if !crate::shell::active() {
         crate::resized::seen(h.slot, cx, (width, height));
         crate::app_size::seen(h.slot, cx);
-        crate::min_size::seen(h.slot, (width, height));
     }
     let mut env = Env {
         dark: h.program.dark_override.get().unwrap_or_else(|| cx.system_dark()),
@@ -1261,7 +1260,8 @@ pub(crate) fn picture_view(h: &Host, cx: &mut Cx<Host>) -> El {
 pub fn poll(h: &mut Host, now: f64, tx: &mut Tx) -> bool {
     let changed = crate::app_size::poll(h, now, tx);
     #[cfg(feature = "overlay-surfaces")]
-    let changed = crate::popups::poll(h, tx) || changed;
+    return crate::popups::poll(h, tx) || changed;
+    #[cfg(not(feature = "overlay-surfaces"))]
     changed
 }
 

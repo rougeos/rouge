@@ -89,17 +89,23 @@ pub(crate) fn give(slot: Slot, size: Option<(f32, f32)>, drawn: Option<(f32, f32
     true
 }
 
-/// The view of the window `slot` runs, at `size`.
-pub(crate) fn seen(slot: Slot, size: (f32, f32)) {
+/// The view of the window `slot` runs, at `size`. If the person took hold of an edge or the
+/// app withdrew its size, there is no longer a resize to wait for. Enforce the minimum now.
+pub(crate) fn seen(slot: Slot, size: (f32, f32), canceled: bool) {
     let due = {
         let mut s = state();
-        let is_due = s.waits.get(&slot).is_some_and(|min| size.0 >= min.0 - 0.5 && size.1 >= min.1 - 0.5);
+        let is_due = canceled || s.waits.get(&slot).is_some_and(|min| size.0 >= min.0 - 0.5 && size.1 >= min.1 - 0.5);
         is_due.then(|| s.waits.remove(&slot)).flatten()
     };
     if let Some(min) = due
         && let Some(app) = crate::windows::of_slot(slot)
     {
-        app.update(move |_, tx| tx.set_window_size_limits(Some(min), None));
+        app.update(move |_, tx| {
+            tx.set_window_size_limits(Some(min), None);
+            if canceled && (size.0 < min.0 || size.1 < min.1) {
+                tx.resize_window_instant((size.0.max(min.0), size.1.max(min.1)));
+            }
+        });
     }
 }
 

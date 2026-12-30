@@ -566,11 +566,11 @@ test("an element in no <Window> is said once there are two", async () => {
 test("a start's own --size is of the window that opens alone, for as long as it is there", async () => {
   const kit = await load({ env: { KIT_RUNS_WITHOUT_WINDOW: "1", KIT_SIZE_ASKED: "1" } });
   const size = { width: 640, height: 480 };
-  const window = (id, title) => h(kit.Window, { key: id, id, title, initialContentSize: size, onClose() {} });
+  const window = (id, title) => h(kit.Window, { key: id, id, title, initialContentSize: size, size, shouldAnimateResize: true, onClose() {} });
   await show(kit, window("a"));
   await show(kit, [window("a", "A"), window("b", "B")]);
   assert.deepEqual(top.map((n) => props.get(n).window), [
     { id: "a", title: "A", restorable: false },
-    { id: "b", title: "B", content_size: size, tells_late_size: true },
+    { id: "b", title: "B", size: [640, 480], should_animate_resize: true, content_size: size, tells_late_size: true },
   ], "the desktop has no say in the size of that one either, and it has in the other's");
 });

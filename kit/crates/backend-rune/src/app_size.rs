@@ -70,6 +70,7 @@ struct State {
     asked: Option<(f32, f32)>,
     /// The window's size, as its view last saw.
     window: (f32, f32),
+    pixels_per_point: f32,
     /// Views still to be built before a height that follows the content is asked for a value just
     /// given: what was laid out before it is another content's.
     due: u8,
@@ -120,7 +121,7 @@ pub(crate) fn resolve(slot: Slot, given: Given, window: f32) -> Option<(f32, f32
 pub(crate) fn is_about_to_give(slot: Slot, size: Option<Given>) -> bool {
     let all = states();
     let s = all.get(&slot);
-    size.is_some() && s.and_then(|s| s.given) != size && !s.is_some_and(|s| s.is_filling) && crate::first_content::is_shown(slot)
+    size.is_some() && s.and_then(|s| s.given) != size && !s.is_some_and(|s| s.is_filling || s.is_held) && crate::first_content::is_shown(slot)
 }
 
 /// The app gives the window this size, or none any more. After `min_size::give` for the same batch:
@@ -166,7 +167,10 @@ fn ask(slot: Slot, given: Given, to: (f32, f32), tx: &mut Tx) {
     if matches!(given, Given::Content(_)) {
         s.asked = Some(to);
     }
-    if s.should_animate && !s.is_reduced && !s.is_held && (s.resize.is_some() || s.window != to) {
+    if s.is_held {
+        return;
+    }
+    if s.should_animate && !s.is_reduced && (s.resize.is_some() || s.window != to) {
         let resize = s.resize.get_or_insert(Resize { at: s.window, speed: (0.0, 0.0), to, clock: None });
         resize.to = to;
         tx.wake_after(Duration::ZERO);
@@ -189,9 +193,16 @@ pub(crate) fn poll(h: &Host, now: f64, tx: &mut Tx) -> bool {
     let scale = h.program.motion_scale.get().unwrap_or(1.0);
     #[cfg(not(feature = "test-hooks"))]
     let scale = 1.0;
+    let was = resize.at;
     let size = if s.should_animate && !s.is_reduced && resize.step(now, scale) {
         s.resize = Some(resize);
         tx.wake_after(Duration::ZERO);
+        // A resize itself can wake the host before the next display frame. Avoid requesting
+        // another buffer if neither edge has moved a pixel. Always give the exact final size.
+        let pixels = |(w, h): (f32, f32)| ((w * s.pixels_per_point).round(), (h * s.pixels_per_point).round());
+        if pixels(resize.at) == pixels(was) {
+            return false;
+        }
         resize.at
     } else {
         resize.to
@@ -244,7 +255,7 @@ pub(crate) fn said_no_fit(slot: Slot) {
 /// The view of the window `slot` runs.
 pub(crate) fn seen(slot: Slot, cx: &Cx<Host>) {
     let is_filling = cx.is_maximized() || cx.is_full_screen() || cx.tiled_edges().is_some_and(|e| e.any());
-    let due = {
+    let (due, canceled) = {
         let mut all = states();
         let s = all.entry(slot).or_default();
         s.is_filling = is_filling;
@@ -255,8 +266,11 @@ pub(crate) fn seen(slot: Slot, cx: &Cx<Host>) {
             s.waits = is_filling;
         }
         s.window = cx.window_size();
-        (!is_filling && std::mem::take(&mut s.waits)).then_some(()).and(s.given).map(|given| (given, s.room, s.window))
+        s.pixels_per_point = cx.env().scale;
+        let due = (!is_filling && std::mem::take(&mut s.waits)).then_some(()).and(s.given).map(|given| (given, s.room, s.window));
+        (due, s.is_held || s.given.is_none())
     };
+    crate::min_size::seen(slot, cx.window_size(), canceled);
     let content = {
         let mut all = states();
         let s = all.entry(slot).or_default();
@@ -279,5 +293,33 @@ pub(crate) fn seen(slot: Slot, cx: &Cx<Host>) {
         && let Some(app) = crate::windows::of_slot(slot)
     {
         app.update(move |_, tx| ask(slot, given, to, tx));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Resize;
+
+    #[test]
+    fn a_row_that_leaves_while_arriving_turns_from_its_current_speed() {
+        let mut size = Resize { at: (428.0, 108.0), speed: (0.0, 0.0), to: (428.0, 182.0), clock: None };
+        assert!(size.step(100.0, 1.0));
+        assert_eq!(size.at, (428.0, 108.0));
+        let mut slow = size;
+        assert!(size.step(100.060, 1.0));
+        assert!(slow.step(100.200, 0.3));
+        let height = size.at.1;
+        assert!((slow.at.1 - height).abs() < 0.01);
+        assert!((130.0..140.0).contains(&height));
+
+        size.to = (428.0, 108.0);
+        // The bottom edge is still moving down at first. It turns before reaching the old target.
+        assert!(size.step(100.076, 1.0));
+        assert!(size.at.1 > height && size.at.1 < 182.0);
+        assert!(size.step(100.210, 1.0));
+        assert!(size.at.1 < height && size.at.1 > 108.0);
+        assert!(!size.step(101.0, 1.0));
+        assert!((size.at.1 - 108.0).abs() < 0.01);
+        assert_eq!(size.at.0, 428.0);
     }
 }

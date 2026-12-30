@@ -114,8 +114,8 @@ const App: FC = () => {
 
   const isFit = form === "fit" || form === "more" || form === "nofit";
   const size: WindowSize | ContentHeightSize = given ?? { compact: COMPACT, error: WITH_ERROR, browse, fit: BY_CONTENT, more: BY_CONTENT, nofit: BY_CONTENT }[form];
-  const minSize = showsRows ? { width: 428, height: form === "compact" ? 108 : 110 }
-    : form === "browse" ? { width: 600, height: 360 } : { width: 440, height: 120 };
+  const minSize = form === "browse" ? { width: 600, height: 360 }
+    : showsRows ? { width: 428, height: form === "compact" ? 108 : 110 } : { width: 440, height: 120 };
   const show = (next: Form) => {
     setForm(next);
     setGiven(undefined);

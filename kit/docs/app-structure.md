@@ -894,7 +894,10 @@ changes form while it is open, such as a save dialog that opens out to browse (T
   screen nothing happens; the last value counts once it floats again.
 - **The top edge and the horizontal middle stay.** On Wayland this is the desktop's to do: ours does it for a
   window with a `parent`, and leaves the top left of any other where it is.
-- There is no animation.
+- **To animate a change of size**, add `shouldAnimateResize`. The window follows the standard resize
+  spring, turning from its current size and speed when the app changes the size again. The first size,
+  sizes under Reduce Motion and changes without this prop take effect at once. If the person takes
+  hold of an edge, the motion stops and their resize wins, within the window's new minimum.
 
 #### A height that the content decides
 

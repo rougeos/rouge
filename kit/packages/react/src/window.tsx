@@ -136,7 +136,8 @@ export interface WindowProps {
    *  such as a translated line that wraps: the window has a `<WindowFit>`, and takes its height
    *  again whenever that changes. The height is only known once the content is laid out, so for a
    *  moment the new content shows in the window as it was (two frames on Linux, one on macOS). With
-   *  a number there is no such moment on Linux; macOS shows one frame of it for any new size. */
+   *  a number and no animation there is no such moment on Linux; macOS shows one frame of it
+   *  for any new size. */
   readonly size?: WindowSize | ContentHeightSize;
   /** Whether changes of `size` while the window is open follow the standard resize motion.
    *  Default false. The first size and changes under reduced motion always take effect at once. */
