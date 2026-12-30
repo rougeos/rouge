@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-30
-updated: 2026-12-30T05:57Z
+updated: 2026-12-30T06:54Z
 parent: T2670
 ---
 
@@ -41,3 +41,7 @@ This is the trial that answers it: a design and a small prototype, in a virtual 
 - 2026-12-30T05:55Z One outside reading is in, the other reader declined the task. The reading holds the idea to be sound and has points on the trial's order of steps and its error paths. They are being repaired and tried again before the owner is asked.
 - 2026-12-30T05:55Z To be exact about the entry before: the reader found the encryption itself solid and gave a repair for each point. That the idea as a whole holds is the coordinator's own view, until the repairs have been tried.
 - 2026-12-30T05:57Z An outside reading is in; judging its points and repairing the design and the prototype.
+- 2026-12-30T06:42Z Outside reading judged; the prototype's faults repaired, each with a test seen failing first where it was one. Kept locally.
+  - We can still do it ourselves. The saved memory can be protected; the rest of the disk while the computer sleeps cannot, yet.
+- 2026-12-30T06:43Z Second round ended: the points of the reading are repaired and each has a test. The answer stays: we can do it ourselves. The owner has the question again on T2670. Nothing goes on until the answer.
+- 2026-12-30T06:54Z One more short trial: keeping the saved memory in a file on the main partition, made just before hibernating.

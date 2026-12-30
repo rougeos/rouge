@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-30
-updated: 2026-12-30T06:10Z
+updated: 2026-12-30T06:35Z
 parent: T2728
 ---
 
@@ -28,3 +28,7 @@ What is there already: Software's recipe (T2397), the web engine as a package of
 - 2026-12-30T05:57Z Comes with image 33: the desktop's 80th build holds the engine, the network permission and the browser's package together. The protection of pages is T2732, and until it is in, the browser is for test images and local pages only.
 - 2026-12-30T06:05Z Branch: Cosmos and the engine in the TEST image's installation, rights list and image row written. Not built yet. Engine on x86_64: 388 MB on disk, 165 MB compressed.
 - 2026-12-30T06:10Z Decided by the lead coordinator (D570): the development image may carry the ready-made engine until our own is built, a product image never does. An image with the browser goes to its first trial.
+- 2026-12-30T06:20Z Pushed base/cosmos-app for a trial run of the image test, x86_64 and arm64. Nothing is built from it yet. arm64 engine package is built.
+- 2026-12-30T06:20Z Engine on arm64: 397 MB on disk, 166 MB compressed. The trial run's result is waited for.
+- 2026-12-30T06:34Z A page cannot get the microphone in Cosmos today: the engine refuses the page's request, so no question appears. Sound stays.
+- 2026-12-30T06:35Z The image's check judges right in a rehearsal with six made-up faults: each turns the right lines red. On an image it has not been seen red yet. The trial run on both processors is going. A page cannot use the microphone yet; that is a task for the web view.

@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-30T04:45Z
+updated: 2026-12-30T06:33Z
 blocked: Waits for T515 (the image's own app installation) and T516 (the apps service and its grant).
 parent: T508
 ---
@@ -55,3 +55,4 @@ Software asks the service for everything. It opens no source's folder by itself.
 - 2026-12-30T04:44Z Seen while building: nothing asks a source for its catalogue yet, so a person's Software shows none. It needs the service or Software to fetch it; G7 fetches a source of its own.
 - 2026-12-30T04:45Z assigned: os-coordinator
 - 2026-12-30T04:45Z Software is packaged into the test image on a branch, with only its window, the graphics card and the apps service. Its first run on an image goes now; nothing is shown yet. Found: nobody fetches the list of apps for it. The apps service will do so by itself (T516).
+- 2026-12-30T06:33Z Software's first image run is part of the browser's trial now, on both processors: its own run would have stopped at a test of another service.
