@@ -136,9 +136,10 @@ export function storeRefreshes(jobs: StoreJobsSource, follow: typeof followServi
           origin = { mark: mark.value, since: order, hasAttempted: false };
           origins.set(name, origin);
         }
-        // A List taken during the attempt cannot rearm it. Even if this
-        // name changed away and back, the same call is still in flight.
-        if (pending) origin.hasAttempted = true;
+        // A List taken during an attempt cannot rearm it. A fetch state
+        // also means List owns the attempt, including when it is waiting
+        // for consent. Refresh would allow a metered download (T2729).
+        if (pending || source.catalogueFetch !== undefined) origin.hasAttempted = true;
         else if (!needsSupplier(source)) origin.hasAttempted = false;
         else if (!origin.hasAttempted) start(name, origin);
       }
