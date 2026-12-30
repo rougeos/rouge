@@ -1,9 +1,8 @@
 import { useContext, useLayoutEffect, useMemo, useRef, type FC } from "react";
 import type { SidebarAction, SidebarSection } from "@rouge-kit/components";
-import { download, fileText, hardDrive, house, lock, monitor } from "@rouge-kit/icons";
+import { download, eject, fileText, hardDrive, house, lock, monitor } from "@rouge-kit/icons";
 import { t } from "@rouge-kit/intl";
 import type { Disks } from "@rouge-kit/system/disks";
-import { EjectIconContext } from "./ejectIcon.ts";
 import { FilesBrowser } from "./filesBrowser.tsx";
 import { useExternalDisks, type ExternalDisk, type VolumeLocation } from "./useExternalDisks.ts";
 import { FolderCacheContext, useFolder } from "./useFolder.ts";
@@ -53,7 +52,6 @@ export interface FilesProps {
 
 export const Files: FC<FilesProps> = props => {
   const { isAppWindow, initialColumn, size, disks, initialVolume, testID, onNewWindow, onVisit, onSearch } = props;
-  const eject = useContext(EjectIconContext);
   const sidebar = useSidebar();
   const sidebarFocus = useRef(false);
   const home = useContext(FolderCacheContext);
@@ -108,7 +106,7 @@ export const Files: FC<FilesProps> = props => {
       });
     }
     return { sections, targets, actions };
-  }, [snapshot, locations, eject]);
+  }, [snapshot, locations]);
 
   const selected = active && `disk-${active.volume}`;
   const drive = selected ? targets.get(selected) : undefined;

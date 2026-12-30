@@ -1,10 +1,9 @@
-import { useContext, type FC } from "react";
+import type { FC } from "react";
 import { Back, Forward, ShowQuickLook, useCommand, useCommandHandler } from "@rouge-kit/commands";
 import { Button, CommandIconButton, IconButton, JoinedButtons, SearchField, SegmentedControl, Toolbar, ToolbarSpace, ToolbarTitle } from "@rouge-kit/components";
-import { chevronLeft, chevronRight, columns3, eye, folderPlus, layoutGrid, layoutList, minimize2, panelLeft } from "@rouge-kit/icons";
+import { chevronLeft, chevronRight, columns3, eject, eye, folderPlus, layoutGrid, layoutList, minimize2, panelLeft } from "@rouge-kit/icons";
 import { t, Tr, type Text } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
-import { EjectIconContext } from "./ejectIcon.ts";
 import { EnclosingFolder, NewFolder, NewWindow } from "./commands.ts";
 import type { FilesView } from "./windowState.ts";
 
@@ -57,7 +56,6 @@ export const FilesToolbar: FC<FilesToolbarProps> = props => {
     title, subtitle, search, canGoBack, canGoForward, hasParent, diskAction, actions, canQuickLook, isQuickLookOpen, testID,
     onQuickLook, onSimplify, onStep, onParent, onSearch,
   } = props;
-  const eject = useContext(EjectIconContext);
   useCommandHandler(ShowQuickLook, () => onQuickLook?.(), { isEnabled: !!canQuickLook, isChecked: isQuickLookOpen });
   useCommandHandler(Back, () => onStep(-1), { isEnabled: canGoBack });
   useCommandHandler(Forward, () => onStep(1), { isEnabled: canGoForward });
