@@ -30,7 +30,7 @@ The [lead coordinator](../agents/coordinators.md#lead-coordinator) has the owner
 
 2. **Run Cosmos as an installed Flatpak (T503, T2731).** Cosmos opened from the launcher without file grants on arm64 with 4 KiB pages and on x86_64. The test server received one request for the first article, none for the second while offline and one for that same address when back online. Both titles matched.
 
-   Desktop 80 includes Cosmos. Repeat with image 33 on the Air. Keep a failed first address available for correction. Review the offline error page with the owner (T2058).
+   Desktop 80 includes Cosmos. Repeat with image 33 on the Air. Keep a failed first address available for correction while the error page is visible (T2777). Review the offline error page with the owner (T2058).
 
    The prebuilt engine is limited to test and development images (D570). Keep personal accounts out of the trial until Kit has verified page isolation in the embedded engine (T2732). Check the shared engine and sandbox on arm64 with 16 KiB pages (T1662, T1674), then check that an update preserves the profile (T2378).
 
@@ -78,7 +78,7 @@ On the test PC, leave App Permissions open during the service restart (T2618). V
 
 Revise the first setup preview (T497). Use the lock screen’s Accessibility menu, show the Wi-Fi password step and let people find a time zone by a nearby city such as San Francisco. Center the recovery check and the appearance choices. Show the selected wallpaper, visible accent colors and Light and Dark previews. Kit reviews the shared avatar border (T2594) and compares lock screen controls (T2595) separately.
 
-While installed checks wait, keep the approved Notes toolbar with Search and New Note above the shared sidebar and single editor (T496, T791, T1593). The first paragraph supplies the title. Check the editor’s standard scrollbar while scrolling a long note at both window sizes, with the list visible and hidden. It should clear the rounded corners of the content panel (T2336, T2738). Use temporary notes for this design round. Keep conversion of existing libraries separate (T2241).
+While installed checks wait, keep the approved Notes toolbar with Search and New Note above the shared sidebar and single editor (T496, T791, T1593). The first paragraph supplies the title. Keep the approved scrollbar (T2336, T2738). Check that short notes and the sidebar bounce even when all the content fits. Show the empty sidebar. Keep [library identity](17-first-party-apps.md#notes) in the database while the interface shows one library. Use temporary notes for this design round. Keep conversion of existing libraries separate (T2241).
 
 Settings opens on the test PC from the launcher, dock and system menu (T2387). On a clean install, change a live setting and compare Power and Sound with the desktop controls (T498). Check that missing hardware and an unavailable service look different. Ship working pages while the visual review in T372 continues.
 

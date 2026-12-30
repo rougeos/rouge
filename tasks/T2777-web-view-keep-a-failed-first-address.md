@@ -1,0 +1,29 @@
+---
+id: T2777
+title: Web view — Keep a failed first address available on the error page
+status: in-progress
+owner: t2777-failed-visit
+area: kit
+created: 2026-12-30
+updated: 2026-12-30T10:52Z
+parent: T503
+---
+
+## Goal
+
+Cosmos opens on about:blank. Type an HTTP address on a local port without a listener. The engine shows its connection error and the address field empties. A person needs to see the attempted address to correct it.
+
+In desktop 80 run 52733539766, WebState.pending held the address, then WebState.error.address held it through the end of loading. Another loading cycle left about:blank with neither value. The title was the local host and Back was available. Switching profiles and returning also left the field empty. Correcting the address, following a link and going Back worked.
+
+Give an app a reliable way to identify the failing visit while the error page is showing. Keep the address of a real document distinct from a failed request. Coordinate the interface with T503.
+
+## Done when
+
+- [ ] On the real Linux engine, a refused first visit remains identifiable after the engine finishes drawing its error page and after switching away and back.
+- [ ] Check a corrected address, a later failure with an existing document, Stop, Back and a superseded load. A stale failure cannot replace a later document’s address.
+
+## Log
+
+- 2026-12-30T10:51Z Taken by the coordinator: an agent begins now, for Build 82.
+- 2026-12-30T10:52Z assigned: kit-coordinator
+- 2026-12-30T10:52Z started: Agent in branch kit/t2777-failed-visit.

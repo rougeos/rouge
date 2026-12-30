@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T10:50Z
+updated: 2026-12-30T10:52Z
 parent: T118
 priority: high
 ---
@@ -243,3 +243,7 @@ Use Kit’s Chromium web view and plan for Linux, macOS and Windows (D69). Confi
 - 2026-12-30T10:40Z The full desktop group finished after 1,035 seconds. All Cosmos checks passed with 568,005 green pixels on page one. The only failure in G7 was Software’s test icon, now in T508. All 19 other groups passed. OS also confirmed the three request counts and empty file grants on x86_64.
 - 2026-12-30T10:44Z Kit clears the pending address when loading fails. The address field then shows only the last document, which is blank on a first visit. I am checking the actual state and field after a refused first visit on desktop 80, followed by a profile change, a corrected address and Back.
 - 2026-12-30T10:50Z Arm64 hosted run 52733539766 is checking a failed address on the desktop 80 build. It reuses the module from 52717412672 and serves only local articles. The baseline TypeScript check passed.
+- 2026-12-30T10:51Z On desktop 80, run 52733539766 reproduced the empty field after a refused first connection. The attempted address moved from pending to the page error. Another loading cycle cleared that error while the displayed address was still about:blank. Returning to Personal from Studio also showed an empty field. A corrected address loaded, followed a link and went Back.
+  - Kit T2777 covers the missing failed address. Cosmos needs that value to fill a blank field while keeping any newer edits and an existing document’s address intact.
+- 2026-12-30T10:51Z blocked: Waiting for Kit T2777 to keep the failed visit available and OS T2731 for the installed desktop 80 check. The Air still needs the 16 KiB test. Keep personal accounts out until T2732.
+- 2026-12-30T10:52Z unblocked: Kit agreed on the meaning of WebState.error for T2777. Use a validated failed address for the error page while preserving active edits.

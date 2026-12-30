@@ -5,7 +5,9 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T10:49Z
+updated: 2026-12-30T10:52Z
+blocked: Waiting for the owner’s review of the larger icons and bar placement in iteration 13.
+waiting: the owner
 parent: T117
 preview: canvas kit/t797-rows: Apps/Files/Copy and move; Apps/Files/Copy and move — sidebar; Apps/Files/Copy and move — last browser closed; Apps/Files/Copy and move — folder
 priority: high
@@ -94,6 +96,8 @@ In iteration 7 the owner chose one window for all transfers (D550). Show the sam
   - Please reopen Open Preview for this version. The name sits just above the bar. “Copy and move — folder” shows the Files folder and file icons together. The grouped layout and round stop buttons stay as before. Click anywhere in the sidebar summary with the plain chevron to bring the window back.
 - 2026-12-30T10:47Z owner: Ok, that's much better. Let's try with bigger icons (and the progress bar not totally centered).
 - 2026-12-30T10:49Z agent, state: I’ll try larger file and folder icons and let the bar shift a little to the right. I’ll keep the stop button and the extra space below the window controls.
+- 2026-12-30T10:52Z agent, iteration 13: I doubled the file and folder icons from 20 to 40 pt. The progress bar moved 8 pt to the right. The round stop button and the space below the window controls stayed put.
+  - Compare the single transfer with “Copy and move — folder.” Do the larger icons feel right alongside the progress bar?
 
 ## Done when
 
@@ -284,3 +288,8 @@ In iteration 7 the owner chose one window for all transfers (D550). Show the sam
 - 2026-12-30T10:49Z unblocked: The owner asked to try larger icons and allow the bar to shift off center.
 - 2026-12-30T10:49Z The owner, December 30, 2026 UTC
   - “Ok, that's much better. Let's try with bigger icons (and the progress bar not totally centered).”
+- 2026-12-30T10:50Z The 20-point Files icons in iteration 12 draw a tile about 16 points across. Trying 40-point icons beside the full row so the bar can move right without adding height.
+- 2026-12-30T10:51Z Reviewed all four previews offscreen in light and dark at 1× and 2×. The Files type check and twelve additional preview states passed.
+  - The 40-point icon boxes put the bar 64 points from the left and 48 from the right. The title and speed still sit 21 points above and below the bar. The round stop button and window heights stayed in place, and all four sidebar images matched iteration 12 exactly.
+- 2026-12-30T10:51Z The preview is on kit/t797-rows at local signed commit 6e594840c5. Only the transfer row changed. No workflow ran.
+- 2026-12-30T10:52Z blocked: Waiting for the owner’s review of the larger icons and bar placement in iteration 13.
