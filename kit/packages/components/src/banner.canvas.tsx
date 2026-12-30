@@ -202,7 +202,7 @@ const Stills = tiwi(Column)`
 
 const Pane = tiwi(Column)`
   w-[412px]
-  h-[168px]
+  h-[150px]
   overflow-hidden
   bg-window-content
   ring-[0.5px]
@@ -256,7 +256,7 @@ const SampleWindow: FC<SampleWindowProps> = props => {
       title="Notes"
       layout="unified"
       width={600}
-      height={400}
+      height={360}
       toolbar={
         <Toolbar label="Notes">
           <IconButton label="Hide note list" icon={panelLeft} />

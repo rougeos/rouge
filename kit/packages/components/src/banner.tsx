@@ -85,6 +85,7 @@ const Card = tiwi(Row)`
 
 const Content = tiwi(Row)`
   min-w-0
+  shrink
   items-center
   gap-2
   ps-3
@@ -143,7 +144,7 @@ export const Banner: FC<BannerProps> = props => {
               </Sign>
               <Message>{message}</Message>
               <OnMaterial.Provider value>
-                <Button testID={testID && `${testID}-action`} onPress={onAction}>{actionLabel}</Button>
+                <Button variant="light" testID={testID && `${testID}-action`} onPress={onAction}>{actionLabel}</Button>
               </OnMaterial.Provider>
             </Content>
           </Card>
