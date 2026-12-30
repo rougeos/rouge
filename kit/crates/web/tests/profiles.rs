@@ -138,6 +138,8 @@ struct Page {
     news: Receiver<()>,
     title: String,
     pictures: bool,
+    /// The page that this one opened, on offer to the app.
+    offered: Option<u64>,
 }
 
 impl Page {
@@ -152,6 +154,7 @@ impl Page {
                     }
                     Event::FirstPicture { .. } => self.pictures = true,
                     Event::LoadFailed { reason, .. } => panic!("{what}: {reason}"),
+                    Event::Offered { offer, .. } => self.offered = Some(offer),
                     _ => {}
                 }
             }
@@ -196,7 +199,17 @@ impl App {
         let screen = Arc::new(Screen { client: Mutex::default(), news: news.clone() });
         let options = ViewOptions { url: format!("{}{path}", self.server), profile: Profile::parse(profile).unwrap(), ..ViewOptions::default() };
         let view = self.engine.open(screen.clone(), options, Arc::new(move || _ = news.send(())));
-        Page { view, screen, news: told, title: String::new(), pictures: false }
+        Page { view, screen, news: told, title: String::new(), pictures: false, offered: None }
+    }
+
+    /// The page that was offered, taken.
+    fn take(&self, offer: u64) -> Page {
+        let (news, told) = channel();
+        let screen = Arc::new(Screen { client: Mutex::default(), news: news.clone() });
+        let view = self.engine.take(offer, screen.clone(), Arc::new(move || _ = news.send(()))).expect("still on offer");
+        // What it did before it was taken may not be said again.
+        let title = view.state().map(|s| s.title).unwrap_or_default();
+        Page { view, screen, news: told, title, pictures: false, offered: None }
     }
 
     /// What a page of this profile finds there.
@@ -366,7 +379,8 @@ fn a_page_opened_by_another_sees_its_openers() {
         page.until("the link, drawn", |p| p.title == "link" && p.pictures);
         std::thread::sleep(Duration::from_millis(500));
         page.click();
-        assert_eq!(page.found()[0], value, "{profile}");
+        page.until("the page that the link opens, on offer", |p| p.offered.is_some());
+        assert_eq!(app.take(page.offered.unwrap()).found()[0], value, "{profile}");
     }
     app.quit();
     std::fs::remove_dir_all(folder).ok();
