@@ -5,7 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T22:24Z
+updated: 2026-12-30T22:30Z
+blocked: Waiting for run 52853406710 and the desktop 82 landing. After the Apps group lands, check the transfer window on a clean installation.
 parent: T117
 preview: canvas kit/t797-conflict: Apps/Files/Same name in two folders
 priority: high
@@ -125,6 +126,8 @@ In iteration 7 the owner chose one window for all transfers (D550). Show the sam
 - 2026-12-30T22:16Z agent, state: I’ll check how the live queue handles the second suggestion when the first transfer takes Same 2.txt. This preview uses fixed examples.
 - 2026-12-30T22:17Z agent: No. In the live app the second row still offers Same 2.txt after the first takes it. You have to click Keep Both again to find out it’s taken. Files protects the first copy and then offers Same 3.txt.
   - I’ll fix the stale suggestion and check that the second row updates before you click it. It will still wait for you to choose Keep Both or Skip.
+- 2026-12-30T22:28Z agent: It now updates automatically. I checked live transfers on both processors. As soon as North took Same 2.txt, South offered Same 3.txt. It kept that suggestion when the first row disappeared. South stayed where it was, waiting for your choice.
+  - This is in the tested Files branch. The static preview still shows the starting state.
 
 ## Done when
 
@@ -460,3 +463,8 @@ In iteration 7 the owner chose one window for all transfers (D550). Show the sam
 - 2026-12-30T22:23Z The window check now sees Same 3.txt while North is still copying. A stale press cannot accept or skip South. A further collision on Same 3.txt offers Same 4.txt. Files types passed. Four focused suites passed 105 checks with one Linux-only skip.
 - 2026-12-30T22:24Z On kit/t797-conflict at eff6f969eb, 472 checks passed across 17 suites on macOS with 77 skips. Types, component structure and message extraction passed. A rolled back choice leaves both suggestions alone. The tests also cover another folder, a later arrival, byte names, and accepting the move before the copy.
 - 2026-12-30T22:24Z Started the live Files comparison at eff6f969eb on arm64 in gh-52852556837 and x86_64 in gh-52852556627. Both use native modules from Kit run 52785374414. Check by 22:39 UTC.
+- 2026-12-30T22:28Z I read the two live sessions on eff6f969eb. Both gh-52852556837 on arm64 and gh-52852556627 on x86_64 passed 549 checks with no skips. Preparation took 63 and 62 seconds, the checks and Files trial 67 and 81 seconds.
+  - Tab reached Skip and Keep Both. Both buttons described full paths. When North took Same 2.txt, South offered Same 3.txt before the first row disappeared and kept that choice afterward. South stayed pending without another attempt. The original and existing target remained intact.
+  - Stop canceled only its own copy. Row and window rates matched in the same frame. Closing the browser kept the transfer window open and reopening did not replay the unresolved move. The installed desktop and an actual screen reader are still outstanding.
+- 2026-12-30T22:30Z I verified the entire Files tree in kit/apps-transfer-zoom at 70974afd5f matches the two live runs. The desktop file provider stays disabled. Run 52853406710 checks Files and Preview together on both processors. Read it by 22:47 UTC. Coordinate landing with desktop 82.
+- 2026-12-30T22:30Z blocked: Waiting for run 52853406710 and the desktop 82 landing. After the Apps group lands, check the transfer window on a clean installation.

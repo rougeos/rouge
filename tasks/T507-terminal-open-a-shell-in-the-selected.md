@@ -5,9 +5,11 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T22:25Z
+updated: 2026-12-30T22:28Z
+blocked: Waiting for feedback on the environment menu, tabs and split panes in iteration 2. The installed trial still needs the packaged engine in T2811 and a session grant.
+waiting: the owner
 parent: T118
-preview: canvas kit/t507-terminal: Apps/Terminal/Choose a session; Apps/Terminal/Running shell
+preview: canvas kit/t507-terminal: Apps/Terminal/First shell; Apps/Terminal/Restored session; Apps/Terminal/Switch sessions
 priority: high
 ---
 
@@ -24,6 +26,10 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
   - Is it clear which environment you’re in and how to return to a running session or start a new one?
 - 2026-12-30T22:20Z owner: I'm not loving this. I think we should copy the Rex UI: have a dropdown to choose the host (in our case, we already have a "host" for each env). When opening a new terminal, we just either start a new terminal in the first session, or we restore where you were last time. Each host allows for multiple sessions (shown under the host un the dropdown) and each session can have multiple tabs (one by default), and each tab can have any number of panels.
 - 2026-12-30T22:21Z agent, state: I’ll open directly in a terminal and put the environments and their sessions in a dropdown. I’ll show tabs inside a session, split panes inside a tab, and how you return to where you left off.
+- 2026-12-30T22:27Z agent, iteration 2: Does switching between environments, sessions and tabs feel right here?
+  - Reopen the preview. First shell goes straight to a terminal. Press Web at the top left to switch sessions or create one under Rust.
+  - Restored session starts with two tabs and a split pane. Try adding a tab, splitting it, closing the window and choosing Reopen Terminal.
+  - The samples remember changes while open. They show scripted output and do not run commands.
 
 ## Done when
 
@@ -162,3 +168,7 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
 - 2026-12-30T22:21Z The owner, 2026-12-30, on iteration 1
   - “I'm not loving this. I think we should copy the Rex UI: have a dropdown to choose the host (in our case, we already have a "host" for each env). When opening a new terminal, we just either start a new terminal in the first session, or we restore where you were last time. Each host allows for multiple sessions (shown under the host un the dropdown) and each session can have multiple tabs (one by default), and each tab can have any number of panels.”
 - 2026-12-30T22:25Z The two proposed examples open a first shell and restore a previously used session. The menu groups sessions by environment. The preview uses sample output and makes no connections.
+- 2026-12-30T22:27Z On kit/t507-terminal at 549f2ca213, First shell opens the first session. Restored session shows the active tab with two panes. Switch sessions shows the dropdown with Web and Rust and the sessions beneath each.
+  - The first menu render timed out. Using Kit’s Preview keeps the menu inside the sample. All three examples rendered at 1× and 2× in light and dark. Types passed. No live shell runs and reopening only remembers changes within the sample.
+- 2026-12-30T22:27Z preview: canvas kit/t507-terminal: Apps/Terminal/First shell; Apps/Terminal/Restored session; Apps/Terminal/Switch sessions
+- 2026-12-30T22:28Z blocked: Waiting for feedback on the environment menu, tabs and split panes in iteration 2. The installed trial still needs the packaged engine in T2811 and a session grant.

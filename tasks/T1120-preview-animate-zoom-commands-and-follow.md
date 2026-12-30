@@ -5,7 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T22:24Z
+updated: 2026-12-30T22:31Z
+blocked: Waiting for the two Linux motion trials and run 52853406710. T643 keeps the page sizing trial separate.
 parent: T643
 ---
 
@@ -122,3 +123,7 @@ Keep this design round on T643. The first window and launch checks can continue 
   - The Kit fix 0ff453ad14 is on main. The Preview app matches the approved desktop 81 branch at c0b80c9d85. I’m checking which Linux checks remain.
 - 2026-12-30T22:20Z The renderer fix is on main. The approved lighthouse uses ZoomView in motion/preview.tsx. Preview’s document window in preview.tsx still uses a scroll view. Integrate the approved motion there before claiming an app result.
 - 2026-12-30T22:24Z The document viewer now uses the approved zoom control locally on kit/t1120-zoom81. The first 26 reader checks passed with two native skips. Next verify one detail read after zoom settles and no read while panning.
+- 2026-12-30T22:31Z I verified d7c751856c with the full Preview type, component and message checks. The unit run passed 30 tests with two native skips. They cover changing direction, keyboard zoom, retry, page turns, obsolete reads and refining once after a zoom settles.
+  - The Preview tree is identical in 70974afd5f on kit/apps-transfer-zoom. Started gh-52853442342 on arm64 and gh-52853442713 on x86_64. The document window uses generated pages with a substitute reader. The packaged decoder is separate.
+  - Check both trials by 22:45 UTC and run 52853406710 by 22:47 UTC.
+- 2026-12-30T22:31Z blocked: Waiting for the two Linux motion trials and run 52853406710. T643 keeps the page sizing trial separate.

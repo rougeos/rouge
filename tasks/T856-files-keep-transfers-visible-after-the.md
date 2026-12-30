@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T16:12Z
-blocked: Both Linux trials kept the group open after the last browser closed. Waiting for the T797 conflict correction and an installed session. Verify explicit Quit and sign-out independently from Ctrl+Q.
+updated: 2026-12-30T22:29Z
+blocked: Waiting for an installed session with the Files transfer window. Exercise explicit Quit and sign-out while a transfer commits and a move awaits a decision.
 parent: T797
 ---
 
@@ -165,3 +165,5 @@ Use the existing queue. Keep the production lifecycle and the generated T797 des
 - 2026-12-30T16:06Z The x86_64 comparison is in gh-52787810558. Check the last browser, both close shortcuts, the stopped row and the bytes after relaunch.
 - 2026-12-30T16:09Z The x86_64 run matched arm64. Closing the last browser restored the group, both shortcuts kept unresolved rows visible, and relaunch showed the stopped move with the original intact. The saved copy and move results remained after their successful rows disappeared. Explicit Quit and installed sign-out remain open.
 - 2026-12-30T16:12Z blocked: Both Linux trials kept the group open after the last browser closed. Waiting for the T797 conflict correction and an installed session. Verify explicit Quit and sign-out independently from Ctrl+Q.
+- 2026-12-30T22:29Z At eff6f969eb both live trials retained unresolved work after closing the browser and using Ctrl+W or Ctrl+Q. Reopening after termination did not replay a pending move. The keyboard shortcut currently means Close. The test does not claim explicit Quit or session sign-out.
+- 2026-12-30T22:29Z blocked: Waiting for an installed session with the Files transfer window. Exercise explicit Quit and sign-out while a transfer commits and a move awaits a decision.
