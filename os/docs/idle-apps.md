@@ -24,7 +24,9 @@ The work runs in a service of the system (`idle-apps.service`), not in the SSH s
 
 ## What it changes, and the undo
 
-Huge pages are reserved until about 7.8 GiB is left; zswap, the two sysctls, the swap areas and a swap file (`idle-apps-swap/` on the `@machine` subvolume, without copy-on-write; 16 GiB, or less to leave 4 GiB of the disk free, 4 at the least) are set for each set-up; the memory guard is restarted so that it only watches; each app gets a test profile of its own (`idle-apps-test` in its data folder), made anew for each set-up. The state found is written to `/run/idle-apps/state.json` before the first change, and the undo runs as the service's `ExecStopPost=`, so also after an error, a kill or the run's time limit. Nothing is written that the next start reads: after a power cut only the swap file and the test profiles can be left, and `undo` removes the file (the next run the profiles).
+Huge pages are reserved until about 7.8 GiB is left; zswap, the two sysctls, the swap areas and a swap file (`idle-apps-swap/` on the `@machine` subvolume, without copy-on-write) are set for each set-up; the memory guard is restarted so that it only watches; each app gets a test profile of its own (`idle-apps-test` in its data folder), made anew for each set-up. The swap file is 16 GiB, or 12, 8, 6 or 4 where the disk has less. The account service gives a signed-in person's folder all free room but a reserve, so the run asks it for the room as an update does (`room`): the folder shrinks by that much (its files are moved, not touched) and grows back as soon as the run's process ends, however it ends.
+
+The state found is written to `/run/idle-apps/state.json` before the first change, and the undo runs as the service's `ExecStopPost=`, so also after an error, a kill or the run's time limit. Nothing is written that the next start reads: after a power cut only the swap file and the test profiles can be left, and `undo` removes the file (the next run the profiles).
 
 ## The load
 
