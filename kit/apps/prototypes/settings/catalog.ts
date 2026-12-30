@@ -362,7 +362,7 @@ export const THINGS: readonly Thing[] = [
       ] },
       { title: "Where", items: [
         { id: "backup.disks", title: "Backup Disks", control: link("Backup Drive, Cloud Storage"), also: ["add backup disk", "s3", "backup destination"] },
-        { id: "backup.auto", title: "Back Up Automatically", control: on() },
+        { id: "backup.often", title: "Back Up", control: select("Every Hour", ["Every Hour", "Every Day", "Every Week", "Manually"]), also: ["automatic backup", "how often", "frequency", "schedule", "manual backup"] },
         { id: "backup.leaveOut", title: "Leave Out", control: link("2 folders"), also: ["exclude"] },
       ] },
       { title: "On This Computer", footnote: "File history keeps a copy every 15 minutes for 14 days, on this computer's own disk: it is not a backup.", items: [

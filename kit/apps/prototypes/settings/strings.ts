@@ -75,6 +75,7 @@ export const strings = {
   backUpNow: "Back Up Now",
   backedUp: (when: string) => `Backed up ${when}`,
   nextBackup: (when: string) => `Next ${when}`,
+  lastFinished: (when: string) => `Last backup ${when}.`,
   backingUp: (pct: number) => `Backing up, ${pct}%`,
   backupFailed: "The last backup did not finish",
   backupNone: "Not set up",

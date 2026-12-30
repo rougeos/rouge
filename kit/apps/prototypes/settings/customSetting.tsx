@@ -174,10 +174,13 @@ export const CustomSetting: FC<CustomSettingProps> = props => {
       );
     case "backup.status": {
       const { state, progress, last, reason, destination, next } = system.backup;
+      // Backups made by hand have no next one.
+      const coming = next[String(get("backup.often", "Every Hour"))];
+      const then = coming != null ? ` ${strings.nextBackup(coming)}.` : "";
       return (
         <StatusPanel icon={backupGlyph} hue="green" isMarked={isMarked} testID={testID}
           headline={state === "running" ? strings.backingUp(Math.round((progress ?? 0) * 100)) : state === "failed" ? strings.backupFailed : state === "none" ? strings.backupNone : strings.backedUp(last)}
-          detail={state === "none" ? undefined : state === "failed" ? reason : `${strings.backupTo(destination)} ${strings.nextBackup(next)}.`}
+          detail={state === "none" ? undefined : state === "failed" ? `${reason} ${strings.lastFinished(last)}${then}` : `${strings.backupTo(destination)}${then}`}
           meter={state === "running" ? progress : undefined}
           isWarning={state === "failed"}
           action={state === "none" ? strings.setUpBackup : state === "running" ? undefined : strings.backUpNow} />

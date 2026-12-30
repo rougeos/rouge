@@ -322,6 +322,20 @@ export const Storage = screen("Storage", "storage", "Your files and where they a
 export const Battery = screen("Battery", "battery", "How it stands now, the power mode, its level over the last 24 hours or 10 days with the time the screen was on, what the last sleep used, and the apps that used it at the end. Health and sleep each have a tab.");
 export const Accessibility = screen("Accessibility", "accessibility", "By what a person needs: seeing, hearing, moving.");
 
+export const Backup = entry("Settings: Backup", () => (
+  <Page>
+    <Apart>
+      <Labelled><Caption>Every hour: the page says the last and the next</Caption>
+        <Settings structure="rooms" initialPlace={{ area: "storage", thing: "backup" }} width={W} height={H} testID="settings-backup" />
+      </Labelled>
+      <Labelled><Caption>Manually: there is no next one</Caption>
+        <Settings structure="rooms" initialPlace={{ area: "storage", thing: "backup" }} initialValues={{ "backup.often": "Manually" }} width={W} height={H} testID="settings-backup-manual" />
+      </Labelled>
+    </Apart>
+    <Note $width="apart">{`How often is chosen under Where: every hour, every day, every week or manually. ${FAKE}`}</Note>
+  </Page>
+), { group: GROUP, size: [1904, 840], padding: 24, background: "sunken" });
+
 // The Screen page, which follows what is connected (owner, 2026-12-29: "a mix of A and C").
 const THREE: readonly Fake[] = [fake(useConnectedScreens, () => THREE_SCREENS)];
 export const Screen = entry("Settings: Screen", () => (

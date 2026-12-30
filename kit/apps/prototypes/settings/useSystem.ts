@@ -68,7 +68,8 @@ export interface Person {
 export interface BackupState {
   readonly state: "ok" | "running" | "failed" | "none";
   readonly last: string;
-  readonly next: string;
+  /** When the next one comes, by how often they are made; none when they are made by hand. */
+  readonly next: Readonly<Record<string, string>>;
   readonly destination: string;
   readonly progress?: number;
   readonly reason?: string;
@@ -202,7 +203,7 @@ export const COMPUTER: SystemController = {
     { id: "photos", name: "Photo Editor", size: "1.2 GB", batteryShare: 6 },
     { id: "chat", name: "Team Chat", size: "340 MB", opensAtSignIn: true, batteryShare: 12 },
   ],
-  backup: { state: "ok", last: "20 minutes ago", next: "in 40 minutes", destination: "Backup Drive" },
+  backup: { state: "ok", last: "20 minutes ago", next: { "Every Hour": "in 40 minutes", "Every Day": "tomorrow at 9:00 AM", "Every Week": "on Monday at 9:00 AM" }, destination: "Backup Drive" },
   update: { state: "current", version: "1.4", checked: "today at 9:12 AM", previous: "1.3", previousDate: "December 2" },
   appUpdates: "ready",
   batteryLastFull: "this morning at 8:30 AM",
