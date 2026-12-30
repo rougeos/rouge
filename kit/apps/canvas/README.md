@@ -21,7 +21,7 @@ kit/apps/canvas/dev/stop                    # stops the canvas, and the VM if `o
 
 1. starts the VM if it is not running, and puts the UTM window back to its last size (or fills the main display);
 2. copies the workspace (the repository's `package.json` and lock, `kit/` and `apps/`) and the folders you name onto the guest's own disk, under `~/rouge` (the shared folder is about 100 times slower);
-3. builds what is stale there (`npm ci` when the lock file changed, the fonts, the native module);
+3. builds what is stale there (`yarn install` when the lock file changed, the fonts, the native module);
 4. starts sway on the VM's display with the canvas full screen, natural scrolling, and the display following the UTM window (below);
 5. keeps copying every file you save on the Mac into the guest (`dev/sync-watch.mjs`, one SSH connection), so the canvas reloads it.
 
@@ -250,7 +250,7 @@ Timing (measured 2026-12-15, when the canvas had 18 entries of its own): 8 s in 
 
 Tests:
 
-- `npm run test:canvas` runs the unit tests: entry discovery and the fake data helpers.
+- `tools/yarn run test:canvas` runs the unit tests: entry discovery and the fake data helpers.
 - `tests/conformance/run.sh --only canvas` runs the snapshot over these entries (none may fail), and over a fixture that throws (it must fail).
 - `apps/canvas/test/worker.sh` (Linux, the build machine): the canvas keeps answering through a hot update of the stage and switches between entries with fixture databases, and a built app whose worker ends or is stuck says so in its log and is drawn busy (docs/threads.md, "Busy state"). `restart.sh` and `switches.sh` beside it check the kept state and the switch recorder.
 - `apps/canvas/test/display-scale.mjs` (in the picture suite, `packages/components/test/snapshots.sh`): in a snapshot at scale 2 of the "Lab/Display scale" entries, every picture is drawn on whole device pixels at half its pixel size in points, and its region equals the picture byte for byte, light and dark (T289). The pictures are made by `tests/tools/display-scale-pictures.mjs` from the entries' hidden fixtures.
@@ -277,7 +277,7 @@ kit/apps/canvas/dev/snapshot-mac [options]     # kit-canvas snapshot, headless, 
   - `--painter gpu|cpu|auto`: Metal by default.
   - `--scale auto`: the display's own scale. The renderer has no scale override for a live window on macOS, so other values are refused; snapshots take `--scale N`.
   - `--background`: opens without taking focus.
-- **Where things go:** everything it downloads or builds goes under the main checkout's `build/` (`dev/mac-env.sh`). That covers the Rust toolchain, Cargo's home, the target directory, npm's cache, temporary files and the renderer's pipeline cache. Builds use 4 jobs.
+- **Where things go:** everything it downloads or builds goes under the main checkout's `build/` (`dev/mac-env.sh`). That covers the Rust toolchain, Cargo's home, the target directory, Yarn's cache, temporary files and the renderer's pipeline cache. Builds use 4 jobs.
 - **Timing:** the first build takes about 8 minutes, and a later `open-mac` about 2 s.
 - **Log:** `build/kit-mac/canvas.log`.
 - **Inspect socket:** `build/kit-mac/run/inspect.sock`.

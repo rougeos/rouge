@@ -19,10 +19,10 @@
     "test": "node --test test/"
   },
   "dependencies": {
-    "@rouge-kit/cli": "*",
-    "@rouge-kit/inspect": "*",
-    "@rouge-kit/live-query": "*",
-    "@rouge-kit/react": "*",
-    "@rouge-kit/style": "*"
+    "@rouge-kit/cli": "workspace:*",
+    "@rouge-kit/inspect": "workspace:*",
+    "@rouge-kit/live-query": "workspace:*",
+    "@rouge-kit/react": "workspace:*",
+    "@rouge-kit/style": "workspace:*"
   }
 }

@@ -9,7 +9,7 @@ with its next piece of work, and reads the result when it is ready. The workflow
 
 1. Work on a branch named `kit/<task id>-<slug>` (for example `kit/t061-menu-keys`), in your own
    worktree, and push it to `origin`. Only pushes that change something under `kit/` other than
-   its prose, the repository's `package.json` or `package-lock.json`, an app under `apps/` other
+   its prose, the repository's `package.json` or `yarn.lock` (or `.yarnrc.yml`, `.yarn/`, `tools/yarn`), an app under `apps/` other
    than its prose, the portal service (`desktop/portal`, its prose aside), `tools/task` or its tests, or
    the workflow start a run: a push that changes only
    Markdown under `kit/` (docs, READMEs, `AGENTS.md`) or the canvas README's pictures starts none,
@@ -77,7 +77,7 @@ checks that a change can break without looking near to it. Each line is a red th
 | what a package exports | `node kit/packages/cli/interface/interface.mjs write`, and a look at what it changed |
 | a text | `kit-react intl check` in the package: an entry in all seven catalogs |
 | a new lock file or license text | `python3 kit/tests/ci/notices.py --files` |
-| a new package of the workspace | its line in `package-lock.json` and in `include` of `kit/tsconfig.json` |
+| a new package of the workspace | its entry in `yarn.lock` and in `include` of `kit/tsconfig.json` |
 | Rust | clippy in `kit` and in `desktop/system`: two workspaces, two calls |
 
 And what a trial of your own does not say by itself:
@@ -119,9 +119,9 @@ started from the prepared image when there is one.
 | --- | --- |
 | web engine, arm64 and x86_64 | only when the program changed (below). `tests/ci/engine-check.sh`: clippy, warnings as errors, on the web engine's own program (`kit/crates/web-cef`), on the hosted runner itself, with no engine, container or cache; then that the plan's list holds every file that was compiled. A job takes 50 s on arm64 and 60 s on x86_64: checkout 4 to 8 s, the toolchain 6 to 8 s, the script 37 to 39 s, of which about 27 s fetch the renderer's repository and the crates that Cargo needs to read the lock and 8 to 10 s compile. The macOS step takes 16 s. No Actions cache (run 52662602170) |
 | build | frees disk and adds a 24 GB swap file (`tests/ci/host-prepare.sh`); restores the renderer build of an earlier run; `crates/node-host/build-addon.sh` with the checks' hooks (`KIT_ADDON_FEATURES='test-hooks kit-node-host/web'`, the hooks never in the image's build), `vinput` and the stand-in web engine, `kit-web-stand-in` (for the `web-view` part, T2054), `cargo build --release -p kit-backend-rune --example scroll_trace` with the optimizer off for that crate; the backend crate's own tests (stage `backend-tests`, both below); the system helper, beside all of these (stage `system-helper`, below: `cargo build --release --locked` in its own workspace, `desktop/system`, with network, put beside the native module as `target/addon/kit-system`, where the package's lookup finds it; for the `menubar` part, T555), with the helper's three stand-ins installed beside it (`kit-system-fake-helper`, `-units`, `-power`, for the `notices` part, T1781; the same cargo build makes them, and the image installs none), 32 s on arm64 and 29 s on x86_64 from an empty cargo home (hosted run 51231011661, 2026-12-23); hands the seven files to the other jobs |
-| unit | what needs no cargo: `npm ci`, `npm run typecheck`, `npm test`, `kit-react intl check --all` (no translation file of the library or an app is broken; under a second), the Python tests of the checks' own tools (`tests/ci/*_test.py`; `run_folder_test.py`: importing the checks' library makes no folder on the machine; T1171), then the image's own package resolver on a clean copy of the commit's tree (`tests/ci/image-resolver.sh`: `os/files/kit-launcher/node-modules.mjs` run with a stand-in for the build tools made from `package-lock.json`; 0.2 to 0.4 s, Node only, no network). The fast check in `npm test` (`tests/tools/lock-check.mjs`) and the image resolver both require a `package.json` in every visible folder under `apps/` (T257, T2114) |
+| unit | what needs no cargo: `tests/ci/yarn-install.sh` (the install, red on any warning), `yarn run typecheck`, `yarn test`, `kit-react intl check --all` (no translation file of the library or an app is broken; under a second), the Python tests of the checks' own tools (`tests/ci/*_test.py`; `run_folder_test.py`: importing the checks' library makes no folder on the machine; T1171), then the image's own package resolver on a clean copy of the commit's tree (`tests/ci/image-resolver.sh`: `os/files/kit-launcher/node-modules.mjs` run with a stand-in for the build tools made from `yarn.lock`; 0.2 to 0.4 s, Node only, no network). The fast check in `yarn test` (`tests/tools/lock-check.mjs`) and the image resolver both require a `package.json` in every visible folder under `apps/` (T257, T2114) |
 | unit-first (arm64 only) | the part of `unit` that needs nothing built, from the start of the run and beside the build (T1394): the types, the translations, the Python tests, the package resolver, and the tests of every package but those named in `needs_module` in `tests/ci/suite.sh` (`tests/ci/packages.py`, two minutes a package at most). `unit (arm64)` then runs the named ones alone; on x86_64 and on the short path `unit` runs all of it. A package whose tests come to need the native module is red here with "kit_node_host.node not found": add it to `needs_module` |
-| unit-rust | what needs cargo (the unit tests are two jobs side by side; T2140): `npm ci`, `cargo test -p kit-core -p kit-style-resolve -p kit-macros -p kit-autocorrect -p kit-intl -p kit-web` (offline, below), `cargo test -p kit-video --features test-hooks` (the video player against generated clips, with the container's GStreamer; about 20 s of playing; the behaviour part `video` plays into a PulseAudio of its own), the autocorrect lists' hashes (`sha256sum -c`), `tests/style-conformance/run.sh` (the two style resolvers give the same style for a class list and for components: two lines), `tools/task_test.py` (the task tool the Tasks app runs, one line per test, through `tests/ci/unittest-lines.py`), Cargo.lock unchanged and the three Cargo workspaces apart (`tests/ci/locks.py`: kit's, the compositor's and the system helper's share no path dependency, and zbus and Tokio are not in kit's), the system helper's crates against their list of record (`desktop/system/tests/licences.py`, from the lock alone, 26 ms with locks.py), the list of notices against the repository and every lock file that ships (`tests/ci/notices.py`, [notices.md](notices.md); about 30 s, most of it fetching crates), the system helper's own check (`desktop/system/tests/run.sh`, with network: its build, its unit tests, the power family against a stand-in power service on a private bus, an app's side with 10 s at rest, opened once every process has been still for 3 s, the sound family against stand-ins of its tools with 10 s at rest, the player family against stand-in players on a private session bus with 10 s at rest, the licences as cargo reads them; 84 lines, 2 m 01 s in the workflow's arm64 unit job (one job then) and 2 m 02 s in its x86_64 one, from an empty cargo home with the helper's build (36 s and 34 s; run 51225879831), and 76 s on the remote build machine with a warm cargo home; T570, T587). Then the two steps on the runner below |
+| unit-rust | what needs cargo (the unit tests are two jobs side by side; T2140): `yarn install`, `cargo test -p kit-core -p kit-style-resolve -p kit-macros -p kit-autocorrect -p kit-intl -p kit-web` (offline, below), `cargo test -p kit-video --features test-hooks` (the video player against generated clips, with the container's GStreamer; about 20 s of playing; the behaviour part `video` plays into a PulseAudio of its own), the autocorrect lists' hashes (`sha256sum -c`), `tests/style-conformance/run.sh` (the two style resolvers give the same style for a class list and for components: two lines), `tools/task_test.py` (the task tool the Tasks app runs, one line per test, through `tests/ci/unittest-lines.py`), Cargo.lock unchanged and the three Cargo workspaces apart (`tests/ci/locks.py`: kit's, the compositor's and the system helper's share no path dependency, and zbus and Tokio are not in kit's), the system helper's crates against their list of record (`desktop/system/tests/licences.py`, from the lock alone, 26 ms with locks.py), the list of notices against the repository and every lock file that ships (`tests/ci/notices.py`, [notices.md](notices.md); about 30 s, most of it fetching crates), the system helper's own check (`desktop/system/tests/run.sh`, with network: its build, its unit tests, the power family against a stand-in power service on a private bus, an app's side with 10 s at rest, opened once every process has been still for 3 s, the sound family against stand-ins of its tools with 10 s at rest, the player family against stand-in players on a private session bus with 10 s at rest, the licences as cargo reads them; 84 lines, 2 m 01 s in the workflow's arm64 unit job (one job then) and 2 m 02 s in its x86_64 one, from an empty cargo home with the helper's build (36 s and 34 s; run 51225879831), and 76 s on the remote build machine with a warm cargo home; T570, T587). Then the two steps on the runner below |
 | behaviour-1 to -10 | the behaviour checks in ten shards (below): the parts of `packages/components/test/behaviour.sh` (the components, the prototypes' behaviour, the settled checks, the lists, the caret's height, blur), `tools/tasks/test/behaviour.sh`, `apps/canvas/test/worker.sh` (the app's thread does not stop behind a live window) |
 | behaviour (arm64 only) | no container, about 10 s once the shards end: every part ran in exactly one shard and every shard passed (`tests/ci/shards.py check`); the shards' counts summed in one line, and every FAIL line |
 | pictures | in one session at scale 2, `packages/components/test/snapshots.sh` (every step runs, and it fails at its end, so one red line hides no other: T2415); then `apps/canvas/test/restart.sh`, `apps/canvas/test/switches.sh` and `packages/components/test/cap-centring.mjs` (labels centered by their cap height, in a headless canvas of its own); the snapshot folders are uploaded as `kit-pictures-<arch>` |
@@ -334,7 +334,7 @@ workflow's own token, not the agents' shared budget). Its lists:
 
 - **x86_64** (what differs between architectures): `tests/ci/box-base`, `setup-fedora.sh`,
   `box.sh`, `host-prepare.sh` and `renderer.sh`; `rust-toolchain.toml`, `Cargo.toml`,
-  `Cargo.lock` and `.cargo/`; the repository's `package.json` and `package-lock.json` (at its
+  `Cargo.lock` and `.cargo/`; the repository's `package.json` and `yarn.lock` (at its
   root since T244);
   `crates/node-host/build-addon.sh` and every crate's `build.rs`; `.github/workflows/kit.yml`.
 - **macOS** (what the native module for macOS is compiled from): every `.rs` file and every
@@ -487,7 +487,7 @@ judged by the jobs that read `apps/`, and nothing is built:
 
 | Job, on arm64 and on x86_64 at once | What reads `apps/` there |
 | --- | --- |
-| `apps unit` | the whole `unit` suite: the apps' own tests (`npm test`), their types against the framework (`npm run typecheck`, `tsc -p kit`, whose list holds `../apps/*/src`), their translations, the structure rules |
+| `apps unit` | the whole `unit` suite: the apps' own tests (`yarn test`), their types against the framework (`yarn run typecheck`, `tsc -p kit`, whose list holds `../apps/*/src`), their translations, the structure rules |
 | `apps apps-screens` | the behaviour parts `files-home`, `settings` and `app-menus` (Files' commands in the desktop's bar; about half a minute), and the conformance group `clean-install` (a fresh copy of the repository, installed, every canvas entry under `kit/` and `apps/` drawn) |
 
 `kit/tests/ci/apps-readers` is the list of what reads `apps/`, and `tests/ci/plan_test.py` is red when
@@ -671,7 +671,7 @@ A second check runs the menus of T535 there: `os.mac`
 with the module above: its menus in the window (`KIT_SYSTEM_MENUS=0`), then in child panels of
 their own (`KIT_OVERLAY_SURFACES=1` as well), then the system's own, as an app shows them with
 neither set (T624), input posted through the system (`tools/tasks/test/macpointer.swift`,
-compiled by the check with the runner's Xcode). The step runs the workspace's `npm ci`, installs
+compiled by the check with the runner's Xcode). The step runs the workspace's `yarn install`, installs
 nothing else, and builds the app's bundle. It presses no point of
 the window's own buttons, which lie over the content's top left. Each group of lines runs in an
 app of its own, and one that is UNJUDGED does not stop the others; the press on the desktop comes
@@ -679,7 +679,7 @@ last, since macOS may answer it by moving every window aside. Pictures of the th
 own app's windows only, go into the job's logs (`overlay-mac/*.png`); `os.system.look` judges from
 two of them that the system's menu is dark in a dark app and light in a light one. UNJUDGED (exit 2) is a warning
 with its reason, as for the flick. Its time, with the window's path alone (run 51227565212):
-34 s, of which `npm ci` 5 s and the bundle under 1 s.
+34 s, of which `yarn install` 5 s and the bundle under 1 s.
 
 A third, `os.mac.display-scale` (T762; `packages/components/test/display_scale_mac.py`), reads the
 scale a component is given (`useDisplayScale`) in an open window, then switches the runner's
@@ -1139,8 +1139,6 @@ Both need a `gh` token with the `read:packages` and `delete:packages` scopes
 - Fonts: the same Fedora font packages as the build machine plus Inter and Fira Code from `kit/fonts/files`.
 - The session's `stop` prints "Permission denied" for the container's own processes, which run
   as another user; it is harmless.
-- `npm ci` warns that esbuild's install script is not allowed; the suites pass without it, as
-  they do locally.
 - Counts on `main` at the time of writing (arm64 and x86_64 alike; run 50185720021, and the
   same in the shards of run 50192056839): components behaviour 468 PASS (225, 111 and 132 in the
   three shards), Tasks behaviour 90 PASS, worker 11 PASS, conformance 188 PASS and 1 KNOWN, canvas restart and switches 8

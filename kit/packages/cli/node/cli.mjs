@@ -107,8 +107,8 @@ switch (cmd) {
     try {
       const dir = createApp({ folder, id: opt("--id"), name: opt("--name") });
       // A folder of apps/ is a package of the root's workspace: in the lock once installed.
-      const install = dirname(dir) === APPS ? "npm install at the repository's root (adds it to the lock); then in" : "In";
-      process.stdout.write(`Created ${opt("--name")} (${opt("--id")}) in ${folder}. ${install} that folder: npm run build, then npm start; npm run dev for hot reload (kit/docs/making-an-app.md).\n`);
+      const install = dirname(dir) === APPS ? "tools/yarn install at the repository's root (adds it to the lock); then in" : "In";
+      process.stdout.write(`Created ${opt("--name")} (${opt("--id")}) in ${folder}. ${install} that folder: kit-react build, then kit-react start --bundle dist/app.mjs; kit-react dev for hot reload (kit/docs/making-an-app.md).\n`);
     } catch (e) {
       process.stderr.write(`kit-react create: ${e.message}\n`);
       process.exit(1);

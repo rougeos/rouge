@@ -20,10 +20,13 @@
     "./installer": "./src/installer.ts"
   },
   "dependencies": {
-    "@rouge-kit/fs": "*",
-    "@rouge-kit/intl": "*"
+    "@rouge-kit/fs": "workspace:*",
+    "@rouge-kit/intl": "workspace:*"
   },
   "scripts": {
     "test": "tsc -p tsconfig.json && node --test test/*.test.mjs"
+  },
+  "devDependencies": {
+    "typescript": "7.0.2"
   }
 }

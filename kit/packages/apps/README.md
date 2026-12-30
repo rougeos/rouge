@@ -412,7 +412,7 @@ For a file. Only `delivered` handed the file over, and `noAnswer` may have. No s
 
 ## Checks
 
-`npm test` in this folder. The rules and hostile entries are checked in Rust
+`yarn test` in this folder. The rules and hostile entries are checked in Rust
 (`crates/core/src/apps.rs`, `crates/core/tests/entries_hostile.rs`). `test/openFile.test.mjs` opens
 files and starts apps in real processes, on Linux, with the native module built with the checks' hooks. What a
 filter lets through is checked in `crates/core/src/filters.rs`, and the call in `test/matchFilters.test.mjs`. The

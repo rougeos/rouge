@@ -799,5 +799,5 @@ They block, as `std::fs` does: call them away from the interface thread. The Rus
     mount that really does not, which `tests/ci/fs-volumes.sh` makes.
 - `cargo run -p kit-core --example identify -- FOLDER [NAME ...]`: what a volume answers, to compare
   before and after it is mounted again.
-- `npm test -w @rouge-kit/fs`: the same through the native module. Without a module they are
+- `tools/yarn workspace @rouge-kit/fs run test`: the same through the native module. Without a module they are
   skipped, and say so; where `CI` is set they fail instead.
