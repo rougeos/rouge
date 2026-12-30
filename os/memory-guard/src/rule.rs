@@ -56,6 +56,18 @@ const DEAF: Duration = Duration::from_secs(2);
 /// Meanwhile the looks are no further apart than this: what would have been
 /// heard is looked for.
 const DEAF_LOOK: Duration = Duration::from_millis(100);
+/// Before the pause, the desktops that take part ask their apps to end, and
+/// have this long for it, all people together.
+pub const ASK_WITHIN: Duration = Duration::from_secs(1);
+/// And only while room stays: under `ASK_ROOM` nothing is waited for, and a
+/// fall of `ASK_FALL` since the word ends the wait.
+pub const ASK_ROOM: u64 = PAUSE_ROOM / 4;
+pub const ASK_FALL: u64 = 128 * MIB;
+/// How often it is looked at meanwhile.
+pub const ASK_LOOK: Duration = Duration::from_millis(20);
+/// A stretch of shortage is over once memory has not been short this long, so
+/// that room about the limit does not ask again at each reading.
+pub const OVER_AFTER: Duration = Duration::from_secs(1);
 /// The next look after one that failed: soon where memory was short lately.
 const AFTER_FAILURE: Duration = Duration::from_secs(10);
 const AFTER_FAILURE_SHORT: Duration = Duration::from_secs(1);

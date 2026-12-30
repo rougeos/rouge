@@ -42,6 +42,16 @@ The list in `/run/rouge-memory/frozen` is the table, written before anything is 
 
 The guard speaks to no person's bus. (It loads libsystemd to ask logind about sessions.)
 
+## The desktops' apps go first
+
+A desktop may take part: it says so in its `Watch` call. When the guard would pause and nothing is paused, every watching desktop that takes part, also one whose person is not in front, is told once that memory is short, and the pause waits while they ask their apps to end. The guard does not end an app itself, because only the app knows whether it has work under way.
+
+- **The wait ends at whichever is first:** `Asked` from each desktop that was told, or its connection gone; 1 s after the word, one moment for all people together; room falling 128 MiB below what it was at the word, or under 256 MiB (with less than that at the start nothing is waited for).
+- **Then the rule is looked at anew:** still short, the pause follows on that turn; no longer short, nothing is paused.
+- **Once a stretch of shortage.** `short` is set once and set to false when the stretch is over: a pause has ended, or memory has not been short for 1 s. Until then nothing is waited for again, so room that stays about the limit asks nobody twice.
+- A person's order, a sign-out and a stop do what they always do, also during the wait.
+- With no desktop that takes part nothing is waited for.
+
 ## Pushing memory out
 
 Pausing alone frees nothing. So the paused units' memory is pushed into zram (`memory.reclaim`) until 1 GiB is available: those of people who are not in front first, the largest first. 10 s for a unit, at nice 10, waiting while the services of the desktop in front are stalled. It stops before anything is thawed. A unit that gives nothing back, by its own figures against what zram took, is left. While memory is short and units are paused, it is tried again. The state says `enough: false` only while memory is still short (under 1 GiB available) and pushing out cannot help just now: no swap is left to spare, or a walk over these very units, less than 30 s ago, got nothing back from any.
@@ -81,7 +91,9 @@ The guard goes on only by an order, a sign-out, a desktop that is gone, or its o
 
 Varlink, interface `com.rougeos.MemoryGuard`, on two sockets. `/run/rouge/memory` is open to every local process and answered only to the leader of a session that our sign-in opened, which hands the connection to the compositor; a session holds two connections: one to watch, one for orders. `/run/rouge/memory-accounts` is root's own (0600), answered only to the account service, and takes `Release` alone.
 
-- `Watch` with `more`: `{"paused": bool, "enough": bool, "units": [{"id", "app", "name", "kind", "bytes", "yours"}]}` (`enough` false: pausing cannot free enough just now, only ending helps), at once and at each change; one who has not read the last word is told the newest once they have. `kind` is `app`, `container`, `service` or `scope`. The caller's own units are listed; everybody else's are one entry of kind `others` with a size. A watching connection takes no other call.
+- `Watch` with `more`: `{"paused": bool, "enough": bool, "units": [{"id", "app", "name", "kind", "bytes", "yours"}]}` (`enough` false: pausing cannot free enough just now, only ending helps), at once and at each change; one who has not read the last word is told the newest once they have. `kind` is `app`, `container`, `service` or `scope`. The caller's own units are listed; everybody else's are one entry of kind `others` with a size. A watching connection takes no other call but `Asked`.
+  - A desktop that takes part calls it with `"parameters": {"asks": true}`, and has `"short": bool` in each state. A desktop that does not take part gets no such field.
+- `Asked()`, `oneway`, on the watching connection: the desktop has asked its apps, and each said no or is gone. No parameters are read, nothing is answered. More than 4 in a second close the connection; one that comes when nothing was asked does nothing.
 - `End(id)`: ends one of the caller's own listed units (`cgroup.kill`). The answer comes once the kernel took the kill, or `Failed`: the unit goes on. It stays listed until it is gone.
 - `Resume()`: goes on. The limits are then halved for a minute.
 - `Release(uid)`: the account service's, on its own socket: that person is signing out. Their units are thawed and left alone until their slice is gone, or a minute; `Failed`: not all of them could be thawed (it goes on being tried). The account service calls it first in every sign-out and waits 1 s at most; no answer or an error is one line in its journal, and the sign-out goes on. With no socket (no pausing) it says nothing.

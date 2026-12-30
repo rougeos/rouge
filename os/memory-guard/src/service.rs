@@ -138,6 +138,8 @@ pub fn run(pause: bool) -> std::io::Result<()> {
             .unzip();
         p.core.walk = Walk { busy: p.reclaim.busy(), found: p.reclaim.found() };
         p.core.watching = p.server.watchers();
+        p.core.taking_part = p.server.taking_part();
+        p.core.asked = p.server.take_asked();
         let turn = p.core.turn(at, fired, &calls, || read(&sources, &mut unread));
         if turn.stop_reclaim {
             p.reclaim.stop();
@@ -153,7 +155,7 @@ pub fn run(pause: bool) -> std::io::Result<()> {
                 p.server.answer(id, &reply);
             }
         }
-        p.server.publish(p.core.guard.paused(), &p.core.guard.units(), turn.enough);
+        p.server.publish(p.core.guard.paused(), &p.core.guard.units(), turn.enough, p.core.told());
         // Counted from the turn's look, not from after the wait above.
         wait = turn.wait.saturating_sub(sys::now().saturating_sub(at));
     }

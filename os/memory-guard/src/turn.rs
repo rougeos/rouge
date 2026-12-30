@@ -8,7 +8,7 @@ use crate::cgroups::Unit;
 use crate::guard::{self, Guard};
 use crate::journal::{self, Journal};
 use crate::reclaim;
-use crate::rule::{Event, Judge, Over, Reading};
+use crate::rule::{Event, Judge, Over, Reading, ASK_FALL, ASK_LOOK, ASK_ROOM, ASK_WITHIN, OVER_AFTER};
 use crate::server::{self, Call};
 use crate::session::Who;
 use serde_json::{json, Value};
@@ -52,6 +52,32 @@ pub struct Core<K = Host> {
     pub walk: Walk,
     /// So is this: whose desktop watches.
     pub watching: Vec<u32>,
+    /// And these: the watching connections whose desktop takes part in
+    /// asking apps to end, and those of them that have said `Asked`.
+    pub taking_part: Vec<u64>,
+    pub asked: Vec<u64>,
+    stretch: Stretch,
+    /// When memory was last looked at.
+    looked: Duration,
+}
+
+/// One stretch of shortage: the desktops that take part are told once, and
+/// waited for once.
+#[derive(Clone, Default)]
+enum Stretch {
+    #[default]
+    Ready,
+    Waiting {
+        /// One moment for all.
+        until: Duration,
+        floor: u64,
+        /// Who is still asking its apps.
+        pending: Vec<u64>,
+        told: Vec<u64>,
+    },
+    /// Nothing more is asked until memory has not been short for a while, or
+    /// a pause has ended.
+    Done { told: Vec<u64>, calm: Option<Duration> },
 }
 
 /// What a turn leaves for the caller to do, in this order.
@@ -72,7 +98,50 @@ pub struct Turn {
 impl<K: Kernel> Core<K> {
     pub fn new(guard: Guard<K>) -> Self {
         let zero = Duration::ZERO;
-        Core { guard, judge: Judge::default(), journal: Journal::default(), swept: zero, figures: (u64::MAX, None), available: u64::MAX, no_swap: false, pushed: zero, pushing: Vec::new(), calm: zero, walk: Walk::default(), watching: Vec::new() }
+        Core { guard, judge: Judge::default(), journal: Journal::default(), swept: zero, figures: (u64::MAX, None), available: u64::MAX, no_swap: false, pushed: zero, pushing: Vec::new(), calm: zero, walk: Walk::default(), watching: Vec::new(), taking_part: Vec::new(), asked: Vec::new(), stretch: Stretch::Ready, looked: zero }
+    }
+
+    /// Who has been told that memory is short.
+    pub fn told(&self) -> &[u64] {
+        match &self.stretch {
+            Stretch::Ready => &[],
+            Stretch::Waiting { told, .. } | Stretch::Done { told, .. } => told,
+        }
+    }
+
+    /// Whether the pause waits for the desktops' apps to end. Asked at a look
+    /// while nothing is paused.
+    fn waits(&mut self, at: Duration, room: u64, share: Option<f64>) -> bool {
+        let is_short = self.judge.why(at, room, share).is_some();
+        match &mut self.stretch {
+            Stretch::Ready if is_short => {
+                let told = self.taking_part.clone();
+                if told.is_empty() || room < ASK_ROOM {
+                    self.stretch = Stretch::Done { told: Vec::new(), calm: None };
+                    return false;
+                }
+                let floor = ASK_ROOM.max(room.saturating_sub(ASK_FALL));
+                self.stretch = Stretch::Waiting { until: at + ASK_WITHIN, floor, pending: told.clone(), told };
+                return true;
+            }
+            Stretch::Waiting { until, floor, pending, told } => {
+                if !pending.is_empty() && at < *until && room >= *floor {
+                    return true;
+                }
+                let told = std::mem::take(told);
+                self.stretch = Stretch::Done { told, calm: None };
+            }
+            _ => {}
+        }
+        if let Stretch::Done { calm, .. } = &mut self.stretch {
+            // A look that read nothing does not say that memory is not short.
+            if is_short || room == u64::MAX {
+                *calm = None;
+            } else if at.saturating_sub(*calm.get_or_insert(at)) >= OVER_AFTER {
+                self.stretch = Stretch::Ready;
+            }
+        }
+        false
     }
 
     /// Whether the pressure trigger is listened to.
@@ -105,7 +174,7 @@ impl<K: Kernel> Core<K> {
                 }
             };
             let reply = match (who, call) {
-                (Who::Person { uid, .. }, Some(Call::Watch { more })) => {
+                (Who::Person { uid, .. }, Some(Call::Watch { more, .. })) => {
                     // A watcher that stays is told by publish().
                     if !more {
                         watching.push((index, *uid));
@@ -121,6 +190,9 @@ impl<K: Kernel> Core<K> {
                     Err(guard::Refusal::NotYours) => server::error("NotAllowed"),
                     Err(guard::Refusal::Failed) => server::error("Failed"),
                 }),
+                // Comes on a watching connection, where nothing is answered:
+                // the server keeps it.
+                (Who::Person { .. }, Some(Call::Asked)) => Some(server::error("InvalidCall")),
                 (Who::Person { .. }, Some(Call::Resume)) => {
                     // Also with nothing paused: what waits to be ended is
                     // ended at once.
@@ -154,7 +226,20 @@ impl<K: Kernel> Core<K> {
 
         // Nothing is judged in the turn of an order: the figures are from
         // before it.
-        let looked = !ordered && self.judge.due(at, fired);
+        // While apps are asked to end: also what an answer changed, and often
+        // enough for the fall of room and the end of the wait.
+        let is_due_waiting = match &mut self.stretch {
+            Stretch::Waiting { until, pending, .. } => {
+                // Kept at every turn: an answer comes once.
+                pending.retain(|id| self.taking_part.contains(id) && !self.asked.contains(id));
+                at >= *until || pending.is_empty() || at.saturating_sub(self.looked) >= ASK_LOOK
+            }
+            _ => false,
+        };
+        let looked = !ordered && (is_due_waiting || self.judge.due(at, fired));
+        if looked {
+            self.looked = at;
+        }
         if looked {
             let reading = read();
             self.available = reading.map_or(u64::MAX, |r| r.available);
@@ -168,6 +253,8 @@ impl<K: Kernel> Core<K> {
                 self.swept = at;
                 self.guard.sweep(at);
             }
+        } else if looked && !was && self.waits(at, room, share) {
+            // The desktops' apps go first.
         } else if let Some(why) = self.judge.why(at, room, share).filter(|_| looked && !was) {
             // A pause that found nothing leaves the journal's state alone.
             began = self.guard.pause(at);
@@ -182,6 +269,7 @@ impl<K: Kernel> Core<K> {
 
         let paused = self.guard.paused();
         if was && !paused {
+            self.stretch = Stretch::Ready;
             if let Some(line) = self.journal.line(at, Event::Over(over), room, share, true, String::new) {
                 note!("{line}");
             }
@@ -211,6 +299,9 @@ impl<K: Kernel> Core<K> {
             turn.replies[index] = Some(json!({"parameters": server::state(paused, &self.guard.units(), uid, turn.enough)}));
         }
         turn.wait = self.judge.wait(at);
+        if let Stretch::Waiting { until, .. } = &self.stretch {
+            turn.wait = turn.wait.min(ASK_LOOK).min(until.saturating_sub(at));
+        }
         if let Some(due) = self.guard.deadline() {
             turn.wait = turn.wait.min(due.saturating_sub(at));
         }
@@ -223,7 +314,12 @@ impl<K: Kernel> Core<K> {
     #[cfg(test)]
     pub fn fingerprint(&self, at: Duration) -> String {
         let ago = |t: Duration| at.saturating_sub(t).min(BELIEVED).as_millis();
-        format!("{}|{}|{:?} {} {} {} {} {} {:?}", self.guard.fingerprint(at), self.judge.fingerprint(at), self.figures, self.available, self.no_swap, ago(self.swept), ago(self.pushed), ago(self.calm), self.pushing)
+        let stretch = match &self.stretch {
+            Stretch::Ready => "ready".to_string(),
+            Stretch::Waiting { until, floor, pending, told } => format!("waiting {} {floor} {pending:?} {told:?} {}", until.saturating_sub(at).as_millis(), ago(self.looked)),
+            Stretch::Done { told, calm } => format!("done {told:?} {:?}", calm.map(ago)),
+        };
+        format!("{stretch}|{}|{}|{:?} {} {} {} {} {} {:?}", self.guard.fingerprint(at), self.judge.fingerprint(at), self.figures, self.available, self.no_swap, ago(self.swept), ago(self.pushed), ago(self.calm), self.pushing)
     }
 }
 

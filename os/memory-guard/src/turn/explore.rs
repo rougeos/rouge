@@ -202,6 +202,10 @@ enum Ev {
     NoManager(usize),
     /// Their desktop goes, or is back.
     Desktop(usize),
+    /// Their desktop takes part in asking apps, or does not; and says that
+    /// it has asked.
+    Takes(usize),
+    Asked(usize),
     /// The service dies at the next step, after this many writes.
     Die(usize),
 }
@@ -229,6 +233,11 @@ struct World {
     /// Whether the group had others than at the start, at its last freeze.
     frozen_as: [bool; 2],
     away: [bool; 2],
+    takes: [bool; 2],
+    /// When the wait that runs began; and whether there was one since memory
+    /// last had room or a pause ended.
+    waits_from: Option<u64>,
+    has_waited: bool,
     /// Since when the guard has had no desktop of theirs; 0: never had one.
     alone: [Option<u64>; 2],
 }
@@ -240,7 +249,7 @@ impl World {
             *g = Group { there: true, populated: true, ..Group::default() };
         }
         let guard = Guard::new(Kern(RefCell::new(fake)));
-        World { core: Core::new(guard), at: 1000, short: false, pushing: None, let_go: [false; 2], released: [0; 2], ended: [false; 2], held: 0, frozen_as: [false; 2], away: [false; 2], alone: [None; 2] }
+        World { core: Core::new(guard), at: 1000, short: false, pushing: None, let_go: [false; 2], released: [0; 2], ended: [false; 2], held: 0, frozen_as: [false; 2], away: [false; 2], takes: [false; 2], waits_from: None, has_waited: false, alone: [None; 2] }
     }
 
     fn copy(&self) -> World {
@@ -272,6 +281,12 @@ impl World {
         for i in 0..2 {
             self.alone[i] = self.away[i].then(|| self.alone[i].unwrap_or(self.at));
         }
+        // A desktop's watching connection is numbered for its person.
+        self.core.taking_part = (0..2).filter(|i| !self.away[*i] && self.takes[*i]).map(|i| i as u64).collect();
+        self.core.asked = match ev {
+            Ev::Asked(i) => vec![i as u64],
+            _ => Vec::new(),
+        };
         let (at, available) = (self.at(), if self.short { 400 } else { 4000 } * MIB);
         let turn = self.core.turn(at, fired, &calls, || Some(Reading { available, swap_total: 8000 * MIB, swap_free: 8000 * MIB, ..Reading::default() }));
         let did = self.fake().did.clone();
@@ -298,6 +313,23 @@ impl World {
         }
         if dead {
             return Ok(());
+        }
+        if was && !self.core.guard.paused() {
+            self.has_waited = false;
+        }
+        match (&self.core.stretch, self.waits_from) {
+            (Stretch::Waiting { .. }, from) => {
+                if did.iter().any(|d| matches!(d, Did::Freeze(_))) {
+                    return Err("frozen while apps are asked to end");
+                }
+                if from.is_none() && std::mem::replace(&mut self.has_waited, true) {
+                    return Err("waited twice in one stretch of shortage");
+                }
+                if self.at >= *self.waits_from.get_or_insert(self.at) + 1000 && !matches!(ev, Ev::GoOn | Ev::End(_) | Ev::Release(_)) {
+                    return Err("waited over a second");
+                }
+            }
+            _ => self.waits_from = None,
         }
         let groups = self.fake().group;
         let no_manager = self.fake().no_manager;
@@ -415,6 +447,9 @@ impl World {
             }
             Ev::Short | Ev::Room => {
                 self.short = ev == Ev::Short;
+                // A new stretch may begin once this one is over, which takes
+                // a second of room: not judged here.
+                self.has_waited &= self.short;
                 self.at += 10;
                 self.turn(true, None, ev)?;
             }
@@ -423,6 +458,11 @@ impl World {
                 self.turn(false, None, ev)?;
             }
             Ev::Desktop(i) => self.away[i] = !self.away[i],
+            Ev::Takes(i) => self.takes[i] = !self.takes[i],
+            Ev::Asked(_) => {
+                self.at += 10;
+                self.turn(false, None, ev)?;
+            }
             Ev::NoManager(i) => {
                 let mut f = self.fake();
                 f.no_manager[i] = !f.no_manager[i];
@@ -467,6 +507,7 @@ impl World {
         let _ = guard.recover(self.at());
         self.core = Core::new(guard);
         (self.pushing, self.held, self.let_go, self.released, self.ended) = (None, 0, [false; 2], [0; 2], [false; 2]);
+        (self.waits_from, self.has_waited) = (None, false);
         // The new one has had nobody's desktop yet.
         self.alone = self.away.map(|a| a.then_some(0));
         Ok(())
@@ -505,6 +546,7 @@ impl World {
         let f = self.fake();
         (f.group, &f.list, f.fuse, f.no_manager, [0, 1].map(|i| f.group[i].others != self.frozen_as[i])).hash(&mut h);
         self.core.fingerprint(self.at()).hash(&mut h);
+        (self.takes, self.waits_from.map(|t| self.at.saturating_sub(t)), self.has_waited).hash(&mut h);
         (self.away, self.alone.map(|t| t.map(|t| if t == 0 { 10_000 } else { self.at.saturating_sub(t).min(10_000) }))).hash(&mut h);
         let left = |t: u64| t.saturating_sub(self.at);
         (self.short, self.pushing.as_ref().map(|p| &p.1), self.let_go, self.ended, left(self.held), self.released.map(left)).hash(&mut h);
@@ -575,6 +617,17 @@ fn every_order_from_the_start() {
 #[test]
 fn every_order_from_a_pause() {
     must_hold(&[Ev::Short], &events(), 4);
+}
+
+/// The desktops' apps go first: two that take part, from the first shortage.
+#[test]
+fn every_order_while_apps_are_asked() {
+    let mut all = events();
+    all.extend([Ev::Takes(0), Ev::Takes(1), Ev::Asked(0), Ev::Asked(1)]);
+    must_hold(&[Ev::Takes(0), Ev::Takes(1), Ev::Short], &all, 3);
+    // Deeper, with what bears on the wait.
+    let few = [Ev::Short, Ev::Room, Ev::Wait(400), Ev::Wait(1100), Ev::GoOn, Ev::Release(0), Ev::Desktop(0), Ev::Takes(0), Ev::Asked(0), Ev::Asked(1), Ev::Die(0)];
+    must_hold(&[Ev::Takes(0), Ev::Takes(1)], &few, 5);
 }
 
 /// Deeper, with one person's unit only.

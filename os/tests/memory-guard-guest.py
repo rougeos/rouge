@@ -69,14 +69,18 @@ def leader(where):
     """Writes each state it is told to where/state, the first one of each
     pause to where/first too, with what was available then, and makes the calls it
     finds in where/order, the answer to where/answer. While where/hold is
-    there it stays away from the socket."""
+    there it stays away from the socket. Where where/takes is there it takes
+    part in asking apps to end: told that memory is short, it stops the unit
+    that where/takes names, and says it has asked; with no name there it never
+    answers. When it was told and when it first saw the pause go to
+    where/times."""
 
     def put(name, text):
         with open(f"{where}/{name}.new", "w") as f:
             f.write(text)
         os.replace(f"{where}/{name}.new", f"{where}/{name}")
 
-    watch, orders, buf, paused = None, None, b"", False
+    watch, orders, buf, paused, short, times = None, None, b"", False, False, {}
     while True:
         try:
             if os.path.exists(f"{where}/hold"):
@@ -89,8 +93,8 @@ def leader(where):
                 continue
             if watch is None:
                 watch, orders = connect(), connect()
-                send(watch, "Watch", more=True)
-                buf = b""
+                send(watch, "Watch", {"asks": True} if os.path.exists(f"{where}/takes") else None, more=True)
+                buf, short, times = b"", False, {}
             if select.select([watch], [], [], 0.2)[0]:
                 got = watch.recv(65536)
                 if not got:
@@ -99,6 +103,19 @@ def leader(where):
                 while b"\0" in buf:
                     message, buf = buf.split(b"\0", 1)
                     told = json.loads(message)["parameters"]
+                    now = time.monotonic()
+                    if told.get("short") and not short:
+                        times = {"short": now}
+                        with open(f"{where}/takes") as f:
+                            unit = f.read()
+                        if unit:
+                            subprocess.run(["systemctl", "--user", "stop", unit], timeout=20)
+                            times["asked"] = time.monotonic()
+                            watch.sendall(json.dumps({"method": NAME + "Asked", "oneway": True}).encode() + b"\0")
+                    short = told.get("short", False)
+                    if told["paused"] and not paused:
+                        times["paused"] = now
+                    put("times", json.dumps(times))
                     if told["paused"] and not paused:
                         put("first", json.dumps(dict(told, available=meminfo("MemAvailable"))))
                     paused = told["paused"]
@@ -356,6 +373,90 @@ class Test:
 
         pid = self.wait(running, 10)
         return run("grep", "-E", "^Cap(Eff|Bnd)", f"/proc/{pid}/status")[1]
+
+    def desktop(self, takes):
+        """The stand-in connects anew: taking part (TAKES is the unit it ends
+        when told, or ""), or not (None)."""
+        where = f"{DIR}/{USER}/takes"
+        self.hold(True)
+        if os.path.exists(where):
+            os.unlink(where)
+        if takes is not None:
+            with open(where, "w") as f:
+                f.write(takes)
+        if os.path.exists(f"{DIR}/{USER}/times"):
+            os.unlink(f"{DIR}/{USER}/times")
+        self.hold(False)
+        self.wait(lambda: self.state().get("paused") is False, 20)
+
+    def fill_to_the_limit(self):
+        """An app that takes most of what there is, then 8 MiB at a time until
+        the guard says that memory is short or pauses. With swap off the room
+        is what is available. The small steps are files in memory."""
+        units = []
+        first = meminfo("MemAvailable") - 1200
+        if first > 0:
+            units.append(self.app(f"Near{len(units)}", LOAD, "fill", str(first), "--rate", "1000", "--seed", "31"))
+        last = 0
+        for _ in range(60):
+            time.sleep(2)
+            now = meminfo("MemAvailable")
+            if abs(last - now) < 4:
+                break
+            last = now
+        for n in range(100):
+            if self.times():
+                break
+            with open(f"/dev/shm/mg1-step{n}", "wb") as f:
+                f.write(os.urandom(8 << 20))
+            time.sleep(0.7)
+        return units
+
+    def times(self):
+        try:
+            with open(f"{DIR}/{USER}/times") as f:
+                return json.load(f)
+        except (OSError, ValueError):
+            return {}
+
+    def apps_asked_first(self):
+        """A desktop that takes part is told before anything is paused."""
+        run("swapoff", "-a", timeout=120)
+
+        def case(name, takes, spare, good):
+            run("systemctl", "restart", "rouge-memory")
+            # What the desktop will end: an app holding SPARE MiB, or nearly nothing.
+            app = self.app("Spare", LOAD, "fill", str(spare), "--rate", "1000", "--seed", "41") if spare else self.app("Spare", "sleep", "900")
+            time.sleep(8 if spare else 1)
+            held = int(self.of(app, "memory.current") or 0) >> 20
+            self.desktop(app if takes == "ends" else takes)
+            since = int(time.time())
+            units = self.fill_to_the_limit()
+            self.wait(lambda: "paused" in self.times() or "asked" in self.times(), 10)
+            time.sleep(5)
+            t = self.times()
+            state = self.state()
+            ended = "populated 1" not in self.of(app, "cgroup.events")
+            self.check(name, good(t, state, ended), f"the app held {held} MiB, ended {ended}; times {t}; paused "
+                       f"{state.get('paused')}, short {state.get('short')}; available {meminfo('MemAvailable')} MiB; {journal(since)[-200:]}")
+            self.stop(app, *units)
+            run("sh", "-c", "rm -f /dev/shm/mg1-step*")
+            self.order("Resume")
+            self.wait(lambda: self.state().get("paused") is False and not self.frozen(), 30)
+            time.sleep(4)
+
+        case("asked-enough", "ends", 300,
+             lambda t, s, ended: "short" in t and "asked" in t and "paused" not in t and ended and s.get("paused") is False)
+        case("asked-not-enough", "ends", 0,
+             lambda t, s, ended: ended and s.get("paused") is True and t.get("paused", 99) - t.get("asked", 0) < 0.5)
+        case("asked-silent", "", 0,
+             lambda t, s, ended: s.get("paused") is True and s.get("short") is True and 0.8 <= t.get("paused", 99) - t.get("short", 0) <= 1.5)
+        case("not-asked", None, 0,
+             lambda t, s, ended: s.get("paused") is True and "short" not in s and "short" not in t)
+        self.desktop(None)
+        run("swapon", "-a", timeout=60)
+        run("systemctl", "start", "dev-zram0.swap")
+        run("systemctl", "restart", "rouge-memory")
 
     def sign_in(self):
         rc, out = run("rouge-accounts", "signin", USER, env=dict(os.environ, PASSWORD=PASSWORD), timeout=120)
@@ -667,6 +768,12 @@ class Test:
 
         self.part("another person's apps are paused, and this person's programs try to end that")
         self.another_persons_pause()
+
+        self.part("apps are asked to end before anything is paused")
+        # What the parts before left running goes, so that the fill is its own.
+        self.stop(fine[0], term)
+        self.wait(lambda: self.state().get("paused") is False, 20)
+        self.apps_asked_first()
 
         self.part("a sign-out while paused")
         hog = self.app("Hog4", LOAD, "fill", "100000", "--rate", "500", "--seed", "13")

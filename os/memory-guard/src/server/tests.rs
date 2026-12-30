@@ -4,7 +4,7 @@ use std::os::unix::net::UnixStream;
 #[test]
 fn calls() {
     let call = |s: &str| parse(s.as_bytes());
-    assert_eq!(call(r#"{"method":"com.rougeos.MemoryGuard.Watch","more":true}"#), Some(Call::Watch { more: true }));
+    assert_eq!(call(r#"{"method":"com.rougeos.MemoryGuard.Watch","more":true}"#), Some(Call::Watch { more: true, asks: false }));
     assert_eq!(call(r#"{"method":"com.rougeos.MemoryGuard.End","parameters":{"id":7}}"#), Some(Call::End(7)));
     assert_eq!(call(r#"{"method":"com.rougeos.MemoryGuard.Resume","parameters":{}}"#), Some(Call::Resume));
     assert_eq!(call(r#"{"method":"com.rougeos.MemoryGuard.Release","parameters":{"uid":1000}}"#), Some(Call::Release(1000)));
@@ -58,10 +58,10 @@ fn a_watcher_is_told_at_each_change_and_a_slow_call_is_dropped() {
     let (mut s, path) = server();
     let mut c = UnixStream::connect(&path).unwrap();
     c.write_all(b"{\"method\":\"com.rougeos.MemoryGuard.Watch\",\"more\":true}\0").unwrap();
-    assert_eq!(s.serve(Duration::ZERO, person), [(0, Some(Call::Watch { more: true }))]);
-    s.publish(false, &[], true);
-    s.publish(false, &[], true);
-    s.publish(true, &[], true);
+    assert_eq!(s.serve(Duration::ZERO, person), [(0, Some(Call::Watch { more: true, asks: false }))]);
+    s.publish(false, &[], true, &[]);
+    s.publish(false, &[], true, &[]);
+    s.publish(true, &[], true, &[]);
     let mut got = [0; 4096];
     let n = c.read(&mut got).unwrap();
     assert_eq!(got[..n].iter().filter(|b| **b == 0).count(), 2);
@@ -191,7 +191,7 @@ fn a_watcher_that_does_not_read_is_left_one_word_and_then_told_the_newest() {
     s.serve(Duration::ZERO, person);
     let units: Vec<Unit> = (1..=512).map(|i| Unit { uid: 1000, id: i, path: format!("app.slice/{i}.scope"), bytes: MIB }).collect();
     for n in 1..=200 {
-        s.publish(true, &units[..n], true);
+        s.publish(true, &units[..n], true, &[]);
     }
     assert_eq!(s.connections.len(), 1, "not closed for what it has not read");
     assert!(s.connections[0].output.len() < 64 * 1024);
@@ -202,9 +202,79 @@ fn a_watcher_that_does_not_read_is_left_one_word_and_then_told_the_newest() {
             got.extend_from_slice(&buf[..n]);
         }
         s.serve(Duration::ZERO, person);
-        s.publish(true, &units[..200], true);
+        s.publish(true, &units[..200], true, &[]);
     }
     let last = got.split(|b| *b == 0).rfind(|m| !m.is_empty()).unwrap();
     let last: Value = serde_json::from_slice(last).unwrap();
     assert_eq!(last["parameters"]["units"].as_array().unwrap().len(), 200);
+}
+
+const TAKES_PART: &[u8] = b"{\"method\":\"com.rougeos.MemoryGuard.Watch\",\"more\":true,\"parameters\":{\"asks\":true}}\0";
+const ASKED_CALL: &[u8] = b"{\"method\":\"com.rougeos.MemoryGuard.Asked\",\"oneway\":true}\0";
+
+fn told(watch: &mut UnixStream) -> Value {
+    let mut got = [0; 4096];
+    let n = watch.read(&mut got).unwrap();
+    serde_json::from_slice(&got[..n - 1]).unwrap()
+}
+
+#[test]
+fn only_a_desktop_that_takes_part_is_told_that_memory_is_short_once() {
+    let (mut s, path) = server();
+    let mut takes = UnixStream::connect(&path).unwrap();
+    let mut plain = UnixStream::connect(&path).unwrap();
+    takes.write_all(TAKES_PART).unwrap();
+    plain.write_all(b"{\"method\":\"com.rougeos.MemoryGuard.Watch\",\"more\":true}\0").unwrap();
+    s.serve(Duration::ZERO, person);
+    let id = s.taking_part();
+    assert_eq!(id.len(), 1);
+    s.publish(false, &[], true, &[]);
+    assert_eq!(told(&mut takes)["parameters"]["short"], false);
+    assert!(told(&mut plain)["parameters"].get("short").is_none());
+    s.publish(false, &[], true, &id);
+    assert_eq!(told(&mut takes)["parameters"]["short"], true);
+    plain.set_nonblocking(true).unwrap();
+    assert!(plain.read(&mut [0; 64]).is_err(), "nothing new for it");
+    takes.set_nonblocking(true).unwrap();
+    s.publish(false, &[], true, &id);
+    assert!(takes.read(&mut [0; 64]).is_err(), "not said again");
+}
+
+#[test]
+fn a_watching_connection_may_say_asked_a_few_times_a_second_and_nothing_else() {
+    let (mut s, path) = server();
+    let mut watch = UnixStream::connect(&path).unwrap();
+    watch.write_all(TAKES_PART).unwrap();
+    s.serve(Duration::ZERO, person);
+    let id = s.taking_part();
+    for second in [1, 3] {
+        for _ in 0..4 {
+            watch.write_all(ASKED_CALL).unwrap();
+            assert!(s.serve(Duration::from_secs(second), person).is_empty(), "nothing to answer");
+        }
+        assert_eq!(s.take_asked(), id);
+        assert!(s.take_asked().is_empty());
+    }
+    watch.write_all(ASKED_CALL).unwrap();
+    s.serve(Duration::from_secs(3), person);
+    assert!(s.taking_part().is_empty(), "too many in a second");
+
+    let (mut s, path) = server();
+    let mut watch = UnixStream::connect(&path).unwrap();
+    watch.write_all(TAKES_PART).unwrap();
+    s.serve(Duration::ZERO, person);
+    watch.write_all(b"{\"method\":\"com.rougeos.MemoryGuard.Resume\"}\0").unwrap();
+    s.serve(Duration::ZERO, person);
+    assert!(s.watchers().is_empty());
+}
+
+#[test]
+fn asked_from_a_desktop_that_does_not_take_part_does_nothing() {
+    let (mut s, path) = server();
+    let mut watch = UnixStream::connect(&path).unwrap();
+    watch.write_all(b"{\"method\":\"com.rougeos.MemoryGuard.Watch\",\"more\":true}\0").unwrap();
+    s.serve(Duration::ZERO, person);
+    watch.write_all(ASKED_CALL).unwrap();
+    s.serve(Duration::ZERO, person);
+    assert!(s.take_asked().is_empty() && s.watchers() == [1000]);
 }

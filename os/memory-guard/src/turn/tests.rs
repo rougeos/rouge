@@ -61,7 +61,7 @@ fn going_on_pauses_again_only_on_a_new_reading_under_half_the_limit() {
     let t = c.turn(ms(1200), true, &me(Call::Resume), || panic!("no look in the turn of an order"));
     assert!(t.stop_reclaim && !c.guard.paused());
     // A trigger or a connection in between judges nothing old.
-    c.turn(ms(1250), false, &me(Call::Watch { more: false }), || panic!("not due"));
+    c.turn(ms(1250), false, &me(Call::Watch { more: false, asks: false }), || panic!("not due"));
     c.turn(ms(1300), false, &[], || low(800));
     assert!(!c.guard.paused(), "halved for a minute");
     c.turn(ms(1500), false, &[], || low(511));
@@ -87,7 +87,7 @@ fn only_the_account_service_releases_and_it_does_nothing_else() {
     assert_eq!(t.replies[0], Some(server::error("NotAllowed")));
     assert!(t.signed_out.is_empty() && !t.stop_reclaim);
     assert_eq!(others(&c), "1");
-    for call in [Call::Resume, Call::End(1), Call::Watch { more: false }] {
+    for call in [Call::Resume, Call::End(1), Call::Watch { more: false, asks: false }] {
         let t = c.turn(ms(1200), false, &[(Who::Accounts, Some(call))], || None);
         assert_eq!(t.replies[0], Some(server::error("NotAllowed")));
     }
@@ -121,7 +121,7 @@ fn memory_is_pushed_out_again_while_short_unless_that_just_gave_nothing() {
     c.walk.busy = false;
     assert!(c.turn(ms(8000), true, &[], || low(400)).reclaim.is_some());
     c.walk.found = Some((vec![units[0].id], ms(9000)));
-    let t = c.turn(ms(20_000), true, &me(Call::Watch { more: false }), || low(400));
+    let t = c.turn(ms(20_000), true, &me(Call::Watch { more: false, asks: false }), || low(400));
     assert_eq!((t.enough, &t.replies[0].as_ref().unwrap()["parameters"]["enough"]), (false, &json!(false)));
     assert!(c.turn(ms(20_100), true, &[], || low(400)).reclaim.is_none());
     // Believed for half a minute only.
@@ -424,4 +424,116 @@ fn a_thaw_that_is_still_tried_stays_in_the_list_and_a_sign_out_hears_of_it() {
     let t = c.turn(ms(7000), false, &[(Who::Accounts, Some(Call::Release(1000)))], || None);
     assert_eq!(t.replies[0], Some(json!({"parameters": {}})));
     assert!(c.guard.units().is_empty());
+}
+
+// The desktops' apps go first.
+
+/// Two apps; the desktops of connections 7 and 8 take part.
+fn asking(name: &str) -> Core {
+    let mut c = core(name, &[A, B]);
+    c.taking_part = vec![7, 8];
+    c
+}
+
+#[test]
+fn a_desktop_that_takes_part_is_told_and_the_pause_waits() {
+    let mut c = asking("ask-told");
+    let t = c.turn(ms(1000), false, &[], || low(1000));
+    assert!(!c.guard.paused() && t.reclaim.is_none() && t.wait <= ASK_LOOK);
+    assert_eq!(c.told(), [7, 8]);
+}
+
+#[test]
+fn with_no_desktop_that_takes_part_nothing_waits() {
+    let mut c = core("ask-none", &[A]);
+    c.turn(ms(1000), false, &[], || low(1000));
+    assert!(c.guard.paused() && c.told().is_empty());
+}
+
+#[test]
+fn the_wait_ends_once_every_desktop_has_asked_or_is_gone() {
+    let mut c = asking("ask-answered");
+    c.turn(ms(1000), false, &[], || low(1000));
+    c.asked = vec![7];
+    c.turn(ms(1001), false, &[], || low(1000));
+    assert!(!c.guard.paused(), "one is still asking");
+    c.asked = vec![8];
+    c.turn(ms(1002), false, &[], || low(1000));
+    assert!(c.guard.paused(), "on that turn");
+    assert_eq!(c.told(), [7, 8], "short stays said");
+
+    let mut c = asking("ask-gone");
+    c.turn(ms(1000), false, &[], || low(1000));
+    c.asked = vec![7];
+    c.taking_part = vec![7];
+    c.turn(ms(1001), false, &[], || low(1000));
+    assert!(c.guard.paused());
+}
+
+#[test]
+fn a_second_after_the_word_the_wait_is_over() {
+    let mut c = asking("ask-time");
+    c.turn(ms(1000), false, &[], || low(1000));
+    let t = c.turn(ms(1990), false, &[], || low(1000));
+    assert!(!c.guard.paused() && t.wait <= ms(10));
+    c.turn(ms(2000), false, &[], || low(1000));
+    assert!(c.guard.paused());
+}
+
+#[test]
+fn room_that_falls_or_is_hardly_there_is_not_waited_over() {
+    let mut c = asking("ask-fall");
+    c.turn(ms(1000), false, &[], || low(1000));
+    c.turn(ms(1020), false, &[], || low(1000 - 129));
+    assert!(c.guard.paused());
+    let mut c = asking("ask-floor");
+    c.turn(ms(1000), false, &[], || low(255));
+    assert!(c.guard.paused() && c.told().is_empty());
+}
+
+#[test]
+fn where_enough_ends_nothing_is_paused_and_short_goes_back() {
+    let mut c = asking("ask-enough");
+    c.turn(ms(1000), false, &[], || low(1000));
+    c.asked = vec![7, 8];
+    c.turn(ms(1100), false, &[], || low(1500));
+    c.asked = Vec::new();
+    assert!(!c.guard.paused());
+    // Over only after a while without shortage: room about the limit does
+    // not ask again.
+    c.turn(ms(1400), false, &[], || low(1000));
+    assert!(c.guard.paused(), "the same stretch: no second wait");
+
+    let mut c = asking("ask-over");
+    c.turn(ms(1000), false, &[], || low(1000));
+    c.asked = vec![7, 8];
+    c.turn(ms(1100), false, &[], || low(1500));
+    c.asked = Vec::new();
+    c.turn(ms(2200), false, &[], || low(1500));
+    assert!(c.told().is_empty());
+    c.turn(ms(2500), false, &[], || low(1000));
+    assert!(!c.guard.paused() && c.told() == [7, 8], "a new stretch");
+}
+
+#[test]
+fn a_pause_that_ended_makes_ready_again() {
+    let mut c = asking("ask-again");
+    c.turn(ms(1000), false, &[], || low(400));
+    c.asked = vec![7, 8];
+    c.turn(ms(1001), false, &[], || low(400));
+    c.asked = Vec::new();
+    assert!(c.guard.paused());
+    c.turn(ms(1100), true, &me(Call::Resume), || None);
+    assert!(!c.guard.paused() && c.told().is_empty());
+    c.turn(ms(1300), false, &[], || low(400));
+    assert!(!c.guard.paused() && c.told() == [7, 8]);
+}
+
+#[test]
+fn a_sign_out_during_the_wait_is_done_at_once() {
+    let mut c = asking("ask-sign-out");
+    c.turn(ms(1000), false, &[], || low(1000));
+    let t = c.turn(ms(1010), false, &[(Who::Accounts, Some(Call::Release(1000)))], || None);
+    assert_eq!(t.signed_out, [1000]);
+    assert_eq!(t.replies[0], Some(serde_json::json!({"parameters": {}})));
 }

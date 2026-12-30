@@ -19,6 +19,14 @@ use std::os::unix::net::{UnixListener, UnixStream};
 use std::time::Duration;
 
 const PREFIX: &str = "com.rougeos.MemoryGuard.";
+/// The words by which a desktop takes part in asking its apps to end before
+/// anything is paused: what it says in `Watch`, what it is told in the state,
+/// and what it calls when it has asked.
+const ASKS: &str = "asks";
+const SHORT: &str = "short";
+const ASKED: &str = "Asked";
+/// How often a watching connection may say `Asked` in a second.
+const ASKED_A_SECOND: u8 = 4;
 /// Connections a session holds at once (one to watch, one for orders), and
 /// in all.
 const PER_SESSION: usize = 2;
@@ -32,17 +40,23 @@ const ARRIVE: Duration = Duration::from_secs(10);
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Call {
-    Watch { more: bool },
+    /// `asks`: the desktop takes part.
+    Watch { more: bool, asks: bool },
     End(u64),
     Resume,
     Release(u32),
+    /// The desktop has asked its apps: each said no or is gone.
+    Asked,
 }
 
 pub fn parse(message: &[u8]) -> Option<Call> {
     let v: Value = serde_json::from_slice(message).ok()?;
     let number = |name: &str| v.get("parameters")?.get(name)?.as_u64();
+    let is_set = |of: Option<&Value>| of.and_then(Value::as_bool).unwrap_or(false);
     match v.get("method")?.as_str()?.strip_prefix(PREFIX)? {
-        "Watch" => Some(Call::Watch { more: v.get("more").and_then(Value::as_bool).unwrap_or(false) }),
+        "Watch" => Some(Call::Watch { more: is_set(v.get("more")), asks: is_set(v.get("parameters").and_then(|p| p.get(ASKS))) }),
+        // No parameters are read.
+        ASKED => Some(Call::Asked),
         "End" => number("id").map(Call::End),
         "Resume" => Some(Call::Resume),
         "Release" => number("uid").and_then(|u| u32::try_from(u).ok()).map(Call::Release),
@@ -87,6 +101,13 @@ pub struct Connection {
     stream: UnixStream,
     pub who: Who,
     watching: bool,
+    /// It watches and takes part.
+    asks: bool,
+    /// Said `Asked` since the loop last took note; and how often within the
+    /// second that began at `asked_from`.
+    has_asked: bool,
+    asked: u8,
+    asked_from: Duration,
     sent: Option<Value>,
     input: Vec<u8>,
     since: Duration,
@@ -223,12 +244,25 @@ impl Server {
             c.flush();
             c.read(at);
             while let Some(message) = c.next(at) {
+                let call = parse(&message);
                 if c.watching {
+                    // The one thing a watching connection may still say.
+                    if call == Some(Call::Asked) {
+                        if at.saturating_sub(c.asked_from) >= Duration::from_secs(1) {
+                            (c.asked, c.asked_from) = (0, at);
+                        }
+                        c.asked = c.asked.saturating_add(1);
+                        c.has_asked = c.asks;
+                        if c.asked <= ASKED_A_SECOND {
+                            continue;
+                        }
+                    }
                     c.dead = true;
                     break;
                 }
-                let call = parse(&message);
-                c.watching = matches!(call, Some(Call::Watch { more: true }));
+                if let Some(Call::Watch { more: true, asks }) = call {
+                    (c.watching, c.asks) = (true, asks);
+                }
                 calls.push((i, call));
             }
             c.dead |= !c.input.is_empty() && at.saturating_sub(c.since) > ARRIVE;
@@ -253,7 +287,7 @@ impl Server {
         if same >= PER_SESSION || open.count() >= MOST || stream.set_nonblocking(true).is_err() {
             return false;
         }
-        self.connections.push(Connection { id: { self.taken += 1; self.taken }, stream, who, watching: false, sent: None, input: Vec::new(), since: Duration::ZERO, output: Vec::new(), dead: false });
+        self.connections.push(Connection { id: { self.taken += 1; self.taken }, stream, who, watching: false, asks: false, has_asked: false, asked: 0, asked_from: Duration::ZERO, sent: None, input: Vec::new(), since: Duration::ZERO, output: Vec::new(), dead: false });
         true
     }
 
@@ -280,15 +314,30 @@ impl Server {
         self.connections.iter().filter_map(of).collect()
     }
 
+    /// The watching connections of desktops that take part.
+    pub fn taking_part(&self) -> Vec<u64> {
+        self.connections.iter().filter(|c| c.asks && !c.dead).map(|c| c.id).collect()
+    }
+
+    /// Those that have said `Asked` since this was last asked.
+    pub fn take_asked(&mut self) -> Vec<u64> {
+        self.connections.iter_mut().filter_map(|c| std::mem::take(&mut c.has_asked).then_some(c.id)).collect()
+    }
+
     /// Tell each watcher what changed for them. One that has not read the
     /// last word yet is told the newest once it has.
-    pub fn publish(&mut self, paused: bool, units: &[Unit], enough: bool) {
+    /// `short`: the connections that were told that memory is short, and are
+    /// until that stretch is over.
+    pub fn publish(&mut self, paused: bool, units: &[Unit], enough: bool, short: &[u64]) {
         for c in self.connections.iter_mut().filter(|c| c.watching) {
             let Who::Person { uid, .. } = c.who else { continue };
             if !c.output.is_empty() {
                 continue;
             }
-            let now = state(paused, units, uid, enough);
+            let mut now = state(paused, units, uid, enough);
+            if c.asks {
+                now[SHORT] = short.contains(&c.id).into();
+            }
             if c.sent.as_ref() != Some(&now) {
                 c.send(&json!({"parameters": now, "continues": true}));
                 c.sent = Some(now);
