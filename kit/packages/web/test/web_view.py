@@ -416,6 +416,15 @@ def pages():
     taken = wait_for(lambda: out(a, "offers") == "2" and find(a.tree(), "in-opened") is not None)
     check("web.page.new.taken", taken and wait_for(lambda: place(a, "opened") == (0, 0, 0)), (out(a, "offers"), place(a, "opened")))
 
+    # A page that a component opens with `useWebPage` is the component's own.
+    a.inspect.act("own")
+    own = wait_for(lambda: out(a, "own") == "stand-in:own" and find(a.tree(), "in-own") is not None)
+    check("web.page.use.opens", own, out(a, "own"))
+    a.inspect.act("own-next")
+    check("web.page.use.follows", wait_for(lambda: out(a, "own") == "stand-in:own,next"), out(a, "own"))
+    a.inspect.act("own")
+    check("web.page.use.closed-with-it", wait_for(lambda: out(a, "own-closings") == "1"), out(a, "own-closings"))
+
     pid = said_by_page(a)[0]
     a.inspect.act("close")
     closed = wait_for(lambda: out(a, "life") == "closed")
