@@ -646,6 +646,9 @@ pub struct Rare {
     /// and what is brought into view stops. One at its end glides to the new end as the room
     /// grows. Zero says that room may come: where it stands is then followed.
     pub end_room: Option<f32>,
+    /// `end_room` is about to shrink to this: the element is still as it was, and one so near its
+    /// end that the smaller room would move it glides there first.
+    pub end_room_next: Option<f32>,
     pub value: Option<String>,
     pub placeholder: Option<String>,
     /// A part of the text the input selects before it first takes the focus ([`InitialSelection`],

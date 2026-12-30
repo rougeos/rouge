@@ -993,6 +993,7 @@ export function toWire(type: string, p: Props, share = false): Props {
   if (p.initialScroll != null) w.scroll_start = wirePlace(p.initialScroll);
   if (p.followEnd) w.follow_end = true;
   if (p.endRoom != null) w.end_room = p.endRoom;
+  if (p.endRoomNext != null) w.end_room_next = p.endRoomNext;
   // Dev mode: where the element was written, and where the component that rendered it was used
   // (jsx-dev-runtime.ts); the core keeps it for review tools. A production build defines
   // NODE_ENV, so this line is not in its bundle.

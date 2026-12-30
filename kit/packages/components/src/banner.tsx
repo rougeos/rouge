@@ -12,7 +12,7 @@
 // can be scrolled clear of it, and its scroll bar ends above it: a `List` by itself, any other
 // scroll area as a `BannerScroll` (`const Writing = tiwi(BannerScroll)`…``). At its end, an area
 // stays there as the banner comes. The app gives no height.
-import { useRef, type FC, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FC, type ReactNode } from "react";
 import { triangleAlert } from "@rouge-kit/icons";
 import type { Text } from "@rouge-kit/intl";
 import { useViewSize, type CompiledStyle, type HostNode } from "@rouge-kit/react";
@@ -23,6 +23,14 @@ import { Column } from "./column.tsx";
 import { Icon } from "./icon.tsx";
 import { OnMaterial } from "./material-context.ts";
 import { Row } from "./row.tsx";
+
+//
+// Constants.
+//
+
+/** How long the room is held, when the banner goes or gets shorter, while what is at its end glides
+ *  to where it will be: a little longer than that glide. Nothing is animated by it. */
+const HELD_MS = 500;
 
 //
 // Props.
@@ -130,11 +138,25 @@ export const Banner: FC<BannerProps> = props => {
   const { message, actionLabel, isTinted, testID, children, onAction } = props;
   const float = useRef<HostNode>(null);
   const size = useViewSize(float);
-  const room = message === undefined ? 0 : size?.height ?? 0;
+  const wanted = message === undefined ? 0 : size?.height ?? 0;
+  // More room is taken at once; less only after the content has glided to its new place, or it
+  // would move there in one frame.
+  const [held, setHeld] = useState(wanted);
+  const room = Math.max(held, wanted);
+  if (room !== held) {
+    setHeld(room);
+  }
+  useEffect(() => {
+    if (wanted >= held) {
+      return;
+    }
+    const timer = setTimeout(() => setHeld(wanted), HELD_MS);
+    return () => clearTimeout(timer);
+  }, [wanted, held]);
 
   return (
     <Layout role="none">
-      <BannerRoom.Provider value={room}>{children}</BannerRoom.Provider>
+      <BannerRoom.Provider value={{ room, next: wanted < room ? wanted : undefined }}>{children}</BannerRoom.Provider>
       {message === undefined ? undefined : (
         <Float ref={float} role="none">
           <Card role="status" aria-label={message} testID={testID}>
@@ -160,7 +182,7 @@ export const BannerScroll: FC<BannerScrollProps> = props => {
   const room = useBannerRoom();
 
   return (
-    <Scroller className={className} style={style} testID={testID} endRoom={room}>
+    <Scroller className={className} style={style} testID={testID} endRoom={room?.room} endRoomNext={room?.next}>
       <BannerRoom.Provider value={undefined}>{children}</BannerRoom.Provider>
     </Scroller>
   );

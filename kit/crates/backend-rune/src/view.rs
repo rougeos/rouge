@@ -1062,12 +1062,11 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
 }
 
 
-/// Keeps whether scrolling element `id` shows its end, for room that comes to lie over it
+/// Keeps where scrolling element `id` stands, for room that comes to lie over its end or goes
 /// (`Effect::EndRoom`).
 fn follows_end(e: El, id: NodeId) -> El {
-    e.on_at_bottom_if(move |_: &mut Host, is_at_end| {
-        shared().at_end.insert(id, is_at_end);
-        false
+    e.on_scroll_offset(move |pos| {
+        shared().end_places.insert(id, [pos.offset[0] as f32, pos.offset[1] as f32, pos.max[1] as f32]);
     })
 }
 

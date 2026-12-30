@@ -1009,7 +1009,8 @@ export const List: FC<ListProps> = props => {
               $fade={isInSidebar}
               $reaching={hasPaneMargin}
               style={isInSidebar ? ends : undefined}
-              endRoom={bannerRoom}
+              endRoom={bannerRoom?.room}
+              endRoomNext={bannerRoom?.next}
               testID={`${testID}-list`}
               onVisibleRange={onEditRange}
               reactRow={editedRow}

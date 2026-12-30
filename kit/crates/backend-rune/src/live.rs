@@ -28,6 +28,9 @@ pub struct Shared {
     pub scrolls: HashMap<NodeId, [f32; 2]>,
     /// Whether each template list is scrolled to its end, as last laid out (absent: not yet).
     pub at_end: HashMap<NodeId, bool>,
+    /// Where an element with room at its end stands: how far it is scrolled each way, and as far
+    /// as it scrolls down (`end_room`).
+    pub end_places: HashMap<NodeId, [f32; 3]>,
     /// The range each virtual list last told its app (`range`), kept across builds of its element
     /// so that a list at rest is not told again at every build (rows.rs, `report_range`; T471).
     pub ranges: HashMap<NodeId, (usize, usize, Option<usize>)>,

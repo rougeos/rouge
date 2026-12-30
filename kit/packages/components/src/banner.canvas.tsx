@@ -227,7 +227,7 @@ const Editor: FC = () => {
 
   return (
     <Page role="none">
-      <Field multiline role="textbox" aria-label="Note" testID="editor" value={text} endRoom={room} onChangeText={setText} />
+      <Field multiline role="textbox" aria-label="Note" testID="editor" value={text} endRoom={room?.room} endRoomNext={room?.next} onChangeText={setText} />
     </Page>
   );
 };

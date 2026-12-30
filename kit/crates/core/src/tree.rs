@@ -120,8 +120,8 @@ pub enum Effect {
     /// The records of a template list that follows its end changed: if it was at its end, the
     /// backend keeps it there in the frame that draws the change.
     Follow(String, NodeId),
-    /// The room at a scrolling element's end grew (`end_room`): if it was at its end, the backend
-    /// takes it to the new one.
+    /// The room at a scrolling element's end grew, or is about to shrink (`end_room`,
+    /// `end_room_next`): the backend keeps one at its end there, with a glide.
     EndRoom(String, NodeId),
     /// A text input was created; its state is in [`Tree::inputs`].
     InputCreated(NodeId),
@@ -551,7 +551,7 @@ impl Tree {
                 if props.assistive_hidden {
                     self.hidden_from_assistive.insert(id);
                 }
-                if props.end_room > was.end_room {
+                if props.end_room > was.end_room || props.end_room_next.is_some() && props.end_room_next != was.end_room_next {
                     self.effects.push((About::Node(id), Effect::EndRoom(n.key.clone(), id)));
                 }
                 n.props = props;

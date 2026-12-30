@@ -482,6 +482,7 @@ export interface InputProps extends BaseProps {
   initialScroll?: ScrollPlace;
   /** A multi-line field's room at its end for what is laid over it there (`ScrollProps.endRoom`). */
   endRoom?: number;
+  endRoomNext?: number;
   /** The caret moved or the selection changed, however it did: typing, a key, a press, undo, a
    *  text the app gave. At most once a frame, after the `onChangeText` of the same edit; never for
    *  a secure field. What it gives, `initialSelection` takes back. */
@@ -566,6 +567,9 @@ export interface ScrollProps extends BaseProps {
    *  end can be scrolled clear of it, the scroll bar ends above it, and one that was at its end
    *  goes to the new end as the room grows. Zero says that room may come. */
   endRoom?: number;
+  /** `endRoom` is about to shrink to this: one that the smaller room would move glides there while
+   *  the room is still as it was. Give the smaller `endRoom` once the glide is over. */
+  endRoomNext?: number;
   /** `false`: no scroll bar. Every scrolling element draws the theme's overlay scroll bar by default. */
   scrollBar?: boolean;
   /** Publish the vertical offset as a shared value for `bind`. */
@@ -607,6 +611,7 @@ export interface TListProps extends BaseProps {
   followEnd?: boolean;
   /** Room at the end for what is laid over it there (`ScrollProps.endRoom`). */
   endRoom?: number;
+  endRoomNext?: number;
   /** `false`: no scroll bar. */
   scrollBar?: boolean;
   onRange?: (first: number, last: number, columns: number) => void;

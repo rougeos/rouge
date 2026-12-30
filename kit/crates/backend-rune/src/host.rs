@@ -586,6 +586,7 @@ impl Host {
         for id in gone {
             sh.scrolls.remove(id);
             sh.at_end.remove(id);
+            sh.end_places.remove(id);
             sh.ranges.remove(id);
             sh.rects.remove(id);
             sh.offsets.remove(id);
@@ -826,11 +827,25 @@ impl Host {
                     tx.scroll_to_bottom_instant(key);
                 }
             }
-            // Something was laid over the end of an area that was at its end: it goes on to the new
-            // end, so that its last lines stay in view (T2784).
+            // What lies over the end of a scrolling element grows: one that was at its end goes on to
+            // the new end, so that its last lines stay in view. It is about to shrink: one that the
+            // smaller room would move in one frame glides there first (T2784).
             Effect::EndRoom(key, id) => {
-                if shared().at_end.get(&id) == Some(&true) {
-                    tx.scroll_to_bottom(self.scroller(key, id));
+                let (next, room) = self.tree().nodes.get(&id).map_or((None, 0.0), |n| (n.props.end_room_next, n.props.end_room.unwrap_or(0.0)));
+                let place = shared().end_places.get(&id).copied();
+                let Some([x, y, max]) = place else { return };
+                match next {
+                    Some(next) => {
+                        let end = (max - (room - next)).max(0.0);
+                        if y > end {
+                            tx.scroll_to(self.scroller(key, id), x, end);
+                        }
+                    }
+                    None => {
+                        if y >= max - 1.0 {
+                            tx.scroll_to_bottom(self.scroller(key, id));
+                        }
+                    }
                 }
             }
             // A place shown at once, in the frame that draws this batch (a list built already
