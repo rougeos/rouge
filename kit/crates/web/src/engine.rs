@@ -1296,13 +1296,11 @@ impl State {
                 return Ok(Some(ForSurface::Copy { surface, text, cut: is_cut.then_some((page, ticket)) }));
             }
             _ => {
-                let slot = slot.map(|v| {
-                    if let ToApp::Caret { is_secret, .. } = message {
-                        v.is_secret = is_secret;
-                    }
-                    v
-                });
-                return Ok(slot.and_then(|v| v.hold.clone()).map(|surface| ForSurface::Say(surface, message)));
+                let Some(slot) = slot else { return Ok(None) };
+                if let ToApp::Caret { is_secret, .. } = message {
+                    slot.is_secret = is_secret;
+                }
+                return Ok(slot.hold.clone().map(|surface| ForSurface::Say(surface, message)));
             }
         };
         let held: usize = self.views.values().map(|v| v.unheard_bytes).sum();
