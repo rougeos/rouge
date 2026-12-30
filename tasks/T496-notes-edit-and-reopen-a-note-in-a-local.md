@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T06:38Z
+updated: 2026-12-30T06:47Z
 blocked: Waiting for the shared editor’s scrollbar and a matching preview build in Kit T2738. The toolbar is approved. Check Long note while scrolling before posting the next iteration.
 parent: T118
 preview: canvas kit/t496-editor-preview: Apps/Notes/Local library; Apps/Notes/Local library at minimum size; Apps/Notes/Long note; Apps/Notes/Unsaved changes at minimum size
@@ -149,3 +149,7 @@ Start with durable notes in one local library. Preserve library identity so a se
 - 2026-12-30T06:36Z blocked: Waiting for the shared editor’s scrollbar and a matching preview build in Kit T2738. The toolbar is approved. Check Long note while scrolling before posting the next iteration.
 - 2026-12-30T06:38Z Kit is preparing kit/t2738-notes from T791 with the shared corner handling and a matching Mac module. A direct merge of T791 with Kit build 79 would need 12 conflicts resolved. The four native files for T2336 apply cleanly to the editor in a dry run.
   - Keep iteration 4 available until the new module is ready. Bring the editor fix into the existing Notes preview so the approved toolbar and sidebar stay intact.
+- 2026-12-30T06:44Z Kit’s preview revision 20281f561b adds the bar to the existing multiline viewport. The trial merge with iteration 4 is clean. I found that the older editor branch can’t build a preview module on a hosted Mac yet. Kit is bringing in the branch build support from T2087 and will send the checked revision.
+  - Iteration 4 remains available on its original branch while that runs. No change to saved notes.
+- 2026-12-30T06:45Z Off-screen on iteration 4, I set the existing editor’s scroll position to the end of Repair café in a temporary copy of the preview. At 600 × 390 the last line was visible, the first paragraph had scrolled away and the right edge showed no scrollbar. I’ll repeat this view with the new Kit build.
+- 2026-12-30T06:47Z Kit published b756bb6826 with hosted preview support. The dry merge with iteration 4 is clean. Native module run 52697467580 and the separate scrollbar checks in 52696396722 are in progress. Waiting for Kit to confirm the matching module before changing the open preview.
