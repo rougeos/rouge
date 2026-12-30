@@ -29,8 +29,9 @@ PAGE = """<!doctype html><meta charset="utf-8"><body style="margin:0;height:3000
 <a id="next" href="/two" style="position:absolute;left:0;top:0;width:100%%;height:60px;display:block">next</a>
 <input id="field" style="position:absolute;left:0;top:70px;width:200px;height:30px">
 <script>
-let drawn = 0, ran = 0;
-const say = () => {{ document.title = [location.pathname, field.value, Math.round(scrollY), document.visibilityState, drawn, ran].join("|"); }};
+let drawn = 0, ran = 0, turned = 0;
+addEventListener("wheel", e => {{ turned += e.deltaY; say(); }}, {{ passive: true }});
+const say = () => {{ document.title = [location.pathname, field.value, Math.round(scrollY), document.visibilityState, drawn, ran, Math.round(turned)].join("|"); }};
 const frame = () => {{ drawn++; requestAnimationFrame(frame); }};
 requestAnimationFrame(frame);
 setInterval(() => {{ ran++; say(); }}, 100);
@@ -55,9 +56,9 @@ class Page(http.server.BaseHTTPRequestHandler):
 
 
 def said(a):
-    """Path, field, scroll, visibility, frames drawn and timer's runs."""
+    """Path, field, scroll, visibility, frames drawn, timer's runs and how far the wheel was turned."""
     parts = (out(a, "title") or "").split("|")
-    return (parts[0], parts[1], int(parts[2]), parts[3], int(parts[4]), int(parts[5])) if len(parts) == 6 else ("", "", 0, "", 0, 0)
+    return (parts[0], parts[1], int(parts[2]), parts[3], *map(int, parts[4:])) if len(parts) == 7 else ("", "", 0, "", 0, 0, 0)
 
 
 def colour(a, id):
@@ -107,7 +108,9 @@ def main():
         press(a, "in-left", 85)
         typed("half")
         at_top(a, "in-left", 200)
-        pointer("scroll", 15)
+        for _ in range(4):
+            pointer("scroll", 15)
+            time.sleep(0.2)
         time.sleep(1.0)
         before = said(a)
         check("web.real.move.before", before[1] == "half" and before[2] > 0, before)
