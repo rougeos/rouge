@@ -28,7 +28,15 @@ WHAT below is `kernel` or `module`.
         Prints one line, kit_module=... or kernel_handed=..., which says
         where it is from or why it is compiled. It never fails: whatever goes
         wrong, it is compiled as before. Needs GH_TOKEN and
-        GITHUB_REPOSITORY, and main's history.
+        GITHUB_REPOSITORY, and main's history. A kernel is taken only when
+        SIGNING_KEYS, in the environment, is `development`; taken, ENTRY/origin
+        says `taken`.
+    os/tools/from-branch origin ENTRY WAS
+        Where the kernel of this build comes from, for ENTRY/origin of the
+        entry saved and for the sealing tools (os/tools/seal-image signs with
+        other than test keys only a kernel that says `compiled`): `compiled`
+        when WAS says that neither element was in the cache, else what the
+        restored ENTRY/origin says, `compiled` or `taken`, else `unknown`.
     os/tools/from-branch self-test
 """
 import glob
@@ -168,6 +176,18 @@ def pack(what, entry, out, key, was, attempt):
     return f"{line}=yes: {os.path.getsize(tar)} bytes"
 
 
+def kernel_origin(entry, was):
+    states = was.split(",")
+    if len(states) == len(KINDS["kernel"]["elements"]) and all(state in NOT_CACHED for state in states):
+        return "compiled"
+    try:
+        with open(os.path.join(entry, "origin")) as f:
+            said = f.read().strip()
+    except OSError:
+        return "unknown"
+    return said if said in ("compiled", "taken") else "unknown"
+
+
 def checked(what, run, arch, key, entry, repo, reviewed, api, fetch, work):
     """Puts what run made of what in entry, or raises No with the condition that failed."""
     r = api(f"repos/{repo}/actions/runs/{run}")
@@ -200,12 +220,17 @@ def checked(what, run, arch, key, entry, repo, reviewed, api, fetch, work):
     if gone := lacking(what, new):
         raise No(f"the file of run {run} holds no {' or '.join(gone)} (condition 3)")
     shutil.rmtree(entry, ignore_errors=True)
+    if what == "kernel":
+        with open(os.path.join(new, "origin"), "w") as f:
+            f.write("taken\n")
     shutil.move(new, entry)
     return f"{KINDS[what]['line']}=taken from run {run}, attempt {attempt}, commit {r['head_sha'][:9]}"
 
 
-def take(what, arch, key, entry, repo, reviewed, api=api, fetch=fetch):
+def take(what, arch, key, entry, repo, reviewed, signing, api=api, fetch=fetch):
     line = KINDS[what]["line"]
+    if what == "kernel" and signing != "development":
+        return f"{line}=compiled here: this run does not say that it signs with the development keys (SIGNING_KEYS is {signing or 'not set'})"
     try:
         found = api(f"repos/{repo}/actions/artifacts?name={what}-{key}&per_page=100")["artifacts"]
         runs = []
@@ -270,7 +295,7 @@ def self_test_of(what):
 
     def case(row, want, taken=False, runs=(1,), event="push", path=WORKFLOW, origin=repo, sha=head, made_key=key,
              spoil=False, job="success", job_name="image (x86_64, kernel rouge)", expired=False, broken=None, only=None,
-             reviewed=None, holder=None, without=()):
+             reviewed=None, holder=None, without=(), signing="development"):
         nonlocal failed
         with tempfile.TemporaryDirectory() as tmp:
             here = os.getcwd()
@@ -311,8 +336,10 @@ def self_test_of(what):
                     if commit != head:
                         raise No("is of a commit that main does not hold (condition 2)")
 
-                got = take(what, arch, key, "entry", repo, reviewed or fake_reviewed, fake_api, fake_fetch)
+                got = take(what, arch, key, "entry", repo, reviewed or fake_reviewed, signing, fake_api, fake_fetch)
                 expect(row, got, want)
+                if taken and what == "kernel":
+                    expect(f"{row}: the entry says so", kernel_origin("entry", "cached,cached"), "taken")
                 if holds("entry") != ("new" if taken else "old"):
                     failed += 1
                     print(f"FAIL {what}: {row}: the entry holds {holds('entry')}")
@@ -339,6 +366,24 @@ def self_test_of(what):
     case("4: our kernel's job only", "condition 4", job_name="image (x86_64, kernel fdsdk)")
     asked = case("a handful at most", "compiled here", runs=range(1, HANDFUL + 5), only=set())
     expect("runs looked at", str(len(asked) - 1), str(HANDFUL))
+
+    if what == "kernel":
+        for said in ("release", "", "Development", "development release"):
+            case(f"signing keys {said!r}: not taken", "does not say that it signs with the development keys", signing=said)
+        with tempfile.TemporaryDirectory() as tmp:
+            expect("compiled here", kernel_origin(tmp, not_cached), "compiled")
+            expect("restored, no mark", kernel_origin(tmp, "cached,cached"), "unknown")
+            expect("one restored, no mark", kernel_origin(tmp, "cached,buildable"), "unknown")
+            expect("an exact entry's state unread", kernel_origin(tmp, "unknown"), "unknown")
+            for said, want in (("taken", "taken"), ("compiled", "compiled"), ("yes", "unknown"), ("", "unknown")):
+                with open(os.path.join(tmp, "origin"), "w") as f:
+                    f.write(said + "\n")
+                expect(f"restored, marked {said!r}", kernel_origin(tmp, "cached,cached"), want)
+            with open(os.path.join(tmp, "origin"), "w") as f:
+                f.write("taken\n")
+            expect("marked taken, compiled all the same", kernel_origin(tmp, not_cached), "compiled")
+    else:
+        case("the module does not ask which keys", "taken from run 1", taken=True, signing="")
 
     for element in elements:
         case(f"3: a file without {element}", f"holds no {element}", without=(element,))
@@ -475,11 +520,14 @@ def main():
     args = sys.argv[1:]
     if args == ["self-test"]:
         return self_test()
+    if len(args) == 3 and args[0] == "origin":
+        print(kernel_origin(*args[1:]))
+        return 0
     if len(args) == 6 and args[0] == "pack" and args[1] in KINDS:
         print(pack(*args[1:], os.environ.get("GITHUB_RUN_ATTEMPT", "1")))
         return 0
     if len(args) == 5 and args[0] == "take" and args[1] in KINDS:
-        print(take(*args[1:], os.environ.get("GITHUB_REPOSITORY", ""), reviewed_in(args[1])))
+        print(take(*args[1:], os.environ.get("GITHUB_REPOSITORY", ""), reviewed_in(args[1]), os.environ.get("SIGNING_KEYS", "")))
         return 0
     print(__doc__, file=sys.stderr)
     return 2

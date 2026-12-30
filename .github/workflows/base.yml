@@ -112,6 +112,11 @@ concurrency:
 env:
   KERNEL: ${{ inputs.kernel || 'rouge' }}
   OWN_CACHE: ${{ github.event_name == 'push' || github.event_name == 'pull_request' || inputs.own-cache }}
+  # Which keys the jobs of this workflow sign with. A kernel that a branch's
+  # run compiled is taken only where this says `development` (task T2679;
+  # os/tools/from-branch). A workflow that signs with other keys never says
+  # it; os/tools/seal-image holds to that by the certificates it is given.
+  SIGNING_KEYS: development
   OWN_CACHE_SAVE: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.own-cache) }}
   # A run on main saves freedesktop-sdk's artifacts again (fdsdk-all) when
   # it pulled at least this many of its elements from the public cache that
@@ -462,6 +467,8 @@ jobs:
       if: env.OWN_CACHE == 'true'
       run: |
         t0=$(date +%s)
+        # Other keys than development: only a kernel marked as compiled.
+        [ "${SIGNING_KEYS:-}" = development ] || [ "$(cat own-cache-kernel/origin 2>/dev/null)" = compiled ] || rm -rf own-cache-kernel
         sudo -E os/tools/own-cache import own-cache-kernel
         sudo -E os/tools/own-cache import own-cache-node
         sudo -E os/tools/own-cache import own-cache-kit
@@ -627,20 +634,19 @@ jobs:
     - name: Build
       id: build
       timeout-minutes: ${{ fromJSON(env.BUILD_MINUTES) }}
-      env:
-        KERNEL_HIT: ${{ steps.kernel-cache.outputs.cache-hit }}
       run: |
         t0=$(date +%s)
         # Whether this run compiles the kernel and its relink kit: only then
-        # does a branch hand them on (os/tools/from-branch).
+        # does a branch hand them on, and only then, or when the restored entry
+        # says so, are they marked as compiled (os/tools/from-branch). Asked
+        # of BuildStream even with the exact entry, so that the mark never
+        # rests on the entry's name.
         if [ "${KERNEL}" = rouge ]; then
-          if [ "${KERNEL_HIT}" = true ]; then
-            was='exact entry'
-          else
-            was=$(sudo -E $BST show --deps none --format '%{state}' kernel/linux.bst kernel/relink-kit.bst | tail -n 2 | paste -sd, -) || was=unknown
-          fi
+          was=$(sudo -E $BST show --deps none --format '%{state}' kernel/linux.bst kernel/relink-kit.bst | tail -n 2 | paste -sd, -) || was=unknown
+          origin=$(os/tools/from-branch origin own-cache-kernel "${was}")
           echo "KERNEL_WAS=${was}" >> "$GITHUB_ENV"
-          echo "kernel_before_build=${was}" | tee -a out/cache-${{ matrix.arch }}.txt
+          echo "KERNEL_ORIGIN=${origin}" >> "$GITHUB_ENV"
+          echo "kernel_before_build=${was} kernel_origin=${origin}" | tee -a out/cache-${{ matrix.arch }}.txt
         fi
         # Two elements at once (T592): on a first build of a branch, with all
         # of our services to compile, 1001 s instead of 1157 on x86_64 and 955
@@ -770,6 +776,8 @@ jobs:
           echo "kernel_key=$k" | tee -a out/cache-${{ matrix.arch }}.txt >> "$GITHUB_OUTPUT"
         fi
         sudo chown -R "$(id -u)" own-cache own-cache-kernel 2>/dev/null || true
+        # The mark travels with the entry: the export made the folder anew.
+        if [ -d own-cache-kernel ]; then echo "${KERNEL_ORIGIN:-unknown}" > own-cache-kernel/origin; fi
         os/tools/ci-has-artifacts SAVE_OWN own-cache
         os/tools/ci-has-artifacts SAVE_KERNEL own-cache-kernel
         { du -sh own-cache own-cache-kernel 2>/dev/null || true; } | tee -a out/cache-${{ matrix.arch }}.txt
@@ -965,6 +973,9 @@ jobs:
           pids+=($!)
         done
         sudo -E $BST artifact checkout --deps run --directory /src/.seal-tools rouge/seal-tools.bst
+        # Where the kernel of this build comes from, for os/tools/seal-image.
+        sudo mkdir -p os/.seal-tools/usr/src
+        echo "${KERNEL_ORIGIN:-unknown}" | sudo tee os/.seal-tools/usr/src/rouge-kernel-origin > /dev/null
         sudo tar -C os/.seal-tools --numeric-owner -cf - . | zstd -T0 -10 -q -o out/seal-tools-$a.tar.zst
         sudo rm -rf os/.seal-tools
         # The framework's Flatpak extension and a TEST app in a repository, not

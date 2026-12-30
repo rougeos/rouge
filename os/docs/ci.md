@@ -297,7 +297,7 @@ A new desktop build moves `kit/node-host.bst` and a kernel change moves `kernel/
 
 **What it does not show.** That the bytes are what the sources compile to. That rests on the branch's run, its runner and what that job had restored from its caches, as main's own compile rests on main's run. The checksum is written by the job that made the file. The line is drawn at what was read and merged: whoever may push a branch here may push main.
 
-The kernel is what gets signed and what Secure Boot measures: main's sealing signs from the relink kit it holds, whether it compiled that kit or took it.
+The kernel is what gets signed and what Secure Boot measures, so taking it has conditions (decided by lead-coordinator, 2026-12-30): the commit, the workflow, the tools and the inputs match exactly, the reproducibility check compiles it again, and a kernel that a branch's run compiled is never signed with release keys. It is taken only where the workflow says `SIGNING_KEYS: development`; its origin travels with the cache entry and the sealing tools, and `os/tools/seal-image` signs with other than test certificates only a kernel marked `compiled` (no mark counts as taken). `cache-ARCH.txt` has `kernel_origin=`.
 
 - `base.yml`, a tool, a plugin or a key input changed after the run that compiled it: main compiles.
 - So a joint branch that changes a tool after its module or kernel was compiled leaves main to compile: the pin and the tools go in first.
