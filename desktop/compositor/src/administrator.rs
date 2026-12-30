@@ -48,7 +48,10 @@ use smithay::{
     desktop::LayerSurface,
     input::keyboard::{Keysym, ModifiersState},
     output::Output,
-    reexports::{calloop::RegistrationToken, wayland_server::Resource},
+    reexports::{
+        calloop::RegistrationToken,
+        wayland_server::{Resource, protocol::wl_surface::WlSurface},
+    },
     utils::IsAlive,
     wayland::compositor::{RegionAttributes, SurfaceAttributes, with_states},
 };
@@ -314,6 +317,11 @@ struct Stand {
     seen: Option<Instant>,
     /// Once it is seen: what of it takes the pointer (`Gone::region`).
     card: Option<Option<RegionAttributes>>,
+    /// The person's last press on it.
+    pressed: Option<Instant>,
+    /// Where a surface of the shell's keeps the keys beside it (`keyboard_stays`): the window that has them
+    /// once that surface goes.
+    beneath: Option<WlSurface>,
     /// What came of the last try, and the reason where the service gave one.
     sign: Option<Sign>,
     why: Option<String>,
@@ -534,7 +542,7 @@ impl Comp {
                 let output = self.screens[screen].output.clone();
                 let until = until(seconds);
                 self.asking.stand =
-                    Some(Stand { output, by: 0, has_input: false, has_keys: false, seen: None, card: None, sign: None, why: None, until, sent: 0, is_answered: false, clock, dim: Id::new() });
+                    Some(Stand { output, by: 0, has_input: false, has_keys: false, seen: None, card: None, pressed: None, beneath: None, sign: None, why: None, until, sent: 0, is_answered: false, clock, dim: Id::new() });
                 return Ok(());
             }
         }
@@ -620,9 +628,19 @@ impl Comp {
         client.is_some_and(|c| crate::clients::app_of(&c).is_some_and(|a| a.engine.as_deref() == Some(ENGINE) && a.id.as_deref() == Some(app)))
     }
 
+    /// A surface of the shell's keeps the keys beside it, with `beneath` under that.
+    pub fn asking_leaves_beneath(&mut self, beneath: Option<WlSurface>) {
+        if let Some(stand) = &mut self.asking.stand {
+            stand.beneath = beneath;
+        }
+    }
+
     /// The person pressed it with the pointer: the keys are its own now, where they were not. Also before it
     /// counts them (`asking_counts`): they leave the app at the press, and are nobody's until it does.
     pub fn asking_takes_keys(&mut self) {
+        if let Some(stand) = &mut self.asking.stand {
+            stand.pressed = Some(Instant::now());
+        }
         if !self.asking.stand.as_ref().is_some_and(|s| s.seen.is_some() && s.has_input && !s.has_keys) {
             return;
         }
@@ -634,6 +652,7 @@ impl Comp {
         let had = self.keyboard_had();
         let Some(stand) = &mut self.asking.stand else { return };
         stand.has_keys = true;
+        self.asking_pointed();
         self.key_repeat_stop();
         self.keyboard_to_nobody();
         self.focus_return = had;
@@ -659,12 +678,22 @@ impl Comp {
         if stand.has_input {
             // (One without the keys leaves a pause that is on as it is.)
             if stand.has_keys {
-                self.asking.quiet = (!stand.is_answered).then(Instant::now);
+                // (After a press on it a moment ago the person is about to type: as long as after a press just
+                // after its end.)
+                let hold = if stand.pressed.is_some_and(|at| at.elapsed() < MOMENT) { HOLD } else { Duration::ZERO };
+                self.asking.quiet = (!stand.is_answered).then(|| Instant::now() + hold);
             }
             if let Some(region) = stand.card.filter(|_| !stand.is_answered) {
                 self.asking.gone = Some(Gone { at: Instant::now(), output: stand.output.clone(), region });
             }
+            // A surface of the shell's that kept the keys keeps them, and the window beneath waits for it to go,
+            // unless another has asked for them since.
+            let focus = self.seat.get_keyboard().unwrap().current_focus();
+            let is_kept = !stand.has_keys && self.focus_return.is_none() && focus.is_some_and(|f| f.alive() && self.layer_takes_keyboard(&f));
             self.give_back_to_all();
+            if is_kept && self.exclusive_layer().is_none() {
+                self.focus_return = stand.beneath;
+            }
             // Not with nobody, nor with a window that is unmapped or gone.
             if !self.keyboard_is_somewhere() {
                 self.held_keys_end();
@@ -715,13 +744,16 @@ impl Comp {
     }
 
     /// A key is pressed where no question has the keys: whether it is nobody's, as one that had them has ended by
-    /// itself, and no `PAUSE` in the keys has come since. A press of the pointer ends that too (`asking_pointed`), as
-    /// do a lock and a question that has the keys. A question that comes without them leaves it as it is, and ends
+    /// itself, and no `PAUSE` in the keys has come since. A press of the pointer that reaches an app or the desktop
+    /// ends that too (`asking_pointed`), as does one that gives a question the keys, a lock, and a question that has
+    /// them. No other press does. A question that comes without them leaves it as it is, and ends
     /// none of it at its own end: what was being typed reaches no app and no question.
     pub fn asking_keeps_key(&mut self) -> bool {
-        let is_kept = !self.keys_are_taken() && self.asking.quiet.is_some_and(|since| since.elapsed() < PAUSE);
-        self.asking.quiet = is_kept.then(Instant::now);
-        is_kept
+        let is_free = !self.keys_are_taken();
+        let since = self.asking.quiet.filter(|since| is_free && since.elapsed() < PAUSE);
+        // (The later of the two: a press that holds longer is not cut short by a key.)
+        self.asking.quiet = since.map(|since| since.max(Instant::now()));
+        since.is_some()
     }
 
     pub fn asking_pointed(&mut self) {

@@ -1644,8 +1644,13 @@ impl Comp {
     /// grab (a nested menu). Neither the pointer nor the keyboard may be
     /// grabbed by anything else: a client can have the focus of a keyboard
     /// that something else holds, and that gives it no menu (T890). While the
-    /// screen is locked nobody has either, so each one is refused (lock.rs).
+    /// screen is locked or a question for a password stands, each one is
+    /// refused, also where the app has the keys beside the question: the
+    /// pointer is the question's.
     fn popup_grab_allowed(&self, surface: &PopupSurface, seat: &WlSeat, serial: Serial) -> Result<(), &'static str> {
+        if self.input_is_taken() {
+            return Err("the screen is locked, or a question stands");
+        }
         let seat = Seat::<Self>::from_resource(seat).ok_or("unknown seat")?;
         let root = find_popup_root_surface(&PopupKind::Xdg(surface.clone())).map_err(|_| "no root")?;
         let mapped = self.windows_in_sight().any(|w| w.toplevel().is_some_and(|t| t.wl_surface() == &root))
@@ -2191,6 +2196,7 @@ impl Comp {
             return None;
         }
         let waiting_goes = if pressed { self.waiting_key_goes(code) } else { None };
+        let is_waiting = pressed && self.is_waiting_key(code);
         let kb = self.seat.get_keyboard().unwrap();
         let focus = kb.current_focus();
         let keyed = focus.as_ref().and_then(|f| f.client()).map(|c| c.id());
@@ -2304,12 +2310,14 @@ impl Comp {
                 KeyFate::Locked
             } else if is_dock && !is_for_dock
                 || is_beside
-                    && (waiting_goes.is_some()
+                    && (is_menu
+                        || is_waiting
                         || crate::desktops::way_of_key(first, held).is_some()
                         || crate::launcher::view_of_key(first, sym, held).is_some()
                         || crate::switcher::act_of(number, first, held, data.shortcut_key, data.switching()).is_some()
                         || crate::shortcut_key::closes(first, held, data.shortcut_key)
-                        || crate::shortcut_key::quits_or_shuts(crate::layout::letter_of(&keysym), held, data.shortcut_key)
+                        || crate::shortcut_key::quits_or_shuts(crate::layout::letter_of(&keysym), held)
+                        || sym == keysyms::KEY_Escape && !(held.ctrl || held.alt || held.logo || held.shift) && focus.as_ref().is_some_and(|f| data.is_banners(f))
                         || crate::minimize::is_key(|| crate::layout::letter_of(&keysym), held)
                         || crate::minimize::hide_key(|| crate::layout::letter_of(&keysym), held).is_some())
             {
@@ -2682,10 +2690,7 @@ impl Comp {
         }
         // A press on a dark screen only lights it (unused.rs).
         let only_lights = is_down && self.unused.only_lights;
-        if is_down {
-            self.asking_pointed();
-        }
-        if is_down && !self.input_is_taken() && self.asking_was_missed() {
+        if is_down && !self.keys_are_taken() && self.asking_was_missed() {
             self.button_is_down(button);
             return self.press_kept(button);
         }
@@ -2721,6 +2726,10 @@ impl Comp {
         if is_down && self.opening_doubles(button) {
             self.button_is_down(button);
             return self.press_kept(button);
+        }
+        // It reaches an app or the desktop: a pause in the keys is over (administrator.rs).
+        if is_down {
+            self.asking_pointed();
         }
         // Up, or down again: it no longer keeps the pointer for a menu. Taken
         // out here, whatever way `button_does` returns.

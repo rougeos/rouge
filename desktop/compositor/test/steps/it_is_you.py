@@ -6,6 +6,7 @@ The check is the account service, and also the program that draws the question: 
 of test/reauthentication-lines.jsonl."""
 import json
 import os
+import socket
 import time
 
 SECONDS = (83, 86)  # pixman and gles on a hosted runner, as the check prints them
@@ -16,6 +17,10 @@ NAME = "com.rougeos.Lock.question"
 GREEN, BLOCK = (32, 192, 64), (300, 80)
 ON_IT = (100, 50)
 CAPS, SHIFT, SUPER_TAB, KEY_M, KEY_H = 58, 42, 15, 50, 35
+SPACE, LEFT, RIGHT, F3, F4, ALT, KEY_N, TAB = 57, 105, 106, 61, 62, 56, 49, 15
+# Where no card is, and nothing else of the desktop's.
+BESIDE = (700, 500)
+PANEL = "org.rouge.Shell.launcher"
 APP = "com.example.Vault"
 # Keys by where they are.
 TYPED = "vexqj"
@@ -30,7 +35,18 @@ def step(hc, renderer, target, work):
     right, secret = "vexqjypzwkbm", "kwzbmpyjqxev"
     # The base's line of an app that unlocks, asked by the app of this check's window.
     unlock = {**asks["ask-unlock"], "app": APP}
-    with hc.lock_draws(renderer, target, rt, "wayland-it-is-you", right) as (c, born):
+    config = os.path.join(rt, "config")
+    os.mkdir(config, 0o700)
+    # A piece with what the desktop's keys open: the launcher, the dock and the banners.
+    path = os.path.join(rt, "desk.sock")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(path)
+    listener.listen(1)
+    probe_client = os.path.abspath(os.path.join(target, "examples", "probe-client"))
+    pieces = {"desk": f"command = {probe_client} --connect {path}\nfeed = yes\nlauncher = {PANEL}\ndock = dock\nbanners = banners\n"}
+    env = {"ROUGE_SHORTCUT_KEY_FOLDER": config}
+    with listener, hc.lock_draws(renderer, target, rt, "wayland-it-is-you", right, env, pieces=pieces) as (c, born):
+        desk = hc.ShellProbe(listener)
         q = Question(hc, c, born, say)
         q.service()
         q.program()
@@ -67,6 +83,15 @@ def step(hc, renderer, target, work):
             missed(hc, c, q, say, unlock, window)
             early(hc, c, q, say, unlock, window)
             elsewhere(hc, c, q, say, unlock, window)
+            menus(hc, c, q, say, unlock, window)
+            second_card(hc, c, q, say, unlock, window)
+            just_before(hc, c, q, say, unlock, window)
+            reaching_nothing(hc, c, q, say, unlock, window)
+            held_across(hc, c, q, say, unlock, window)
+            chords(hc, c, q, say, unlock, window, desk, config)
+            banner(hc, c, q, say, unlock, window, desk)
+            held_in_launcher(hc, c, q, say, unlock, window, desk)
+            goes(hc, c, q, say, unlock, window)
             not_whole(q, say, unlock)
             nobody(hc, c, q, say, unlock, window, [c.win, *probes])
             logged = c.logged()
@@ -75,6 +100,7 @@ def step(hc, renderer, target, work):
             found += [line for line in logged.splitlines() if "question" in line and APP in line]
             say(not found, f"neither a name, an app's id nor what was typed is in the log: {found}")
         finally:
+            desk.close()
             for p in probes:
                 p.close()
             for b in boxes:
@@ -94,7 +120,7 @@ class Window:
         time.sleep(1.1)
         ws = self.q.windows()
         at = next(n for n, w in enumerate(ws) if w["id"] == self.id)
-        w, over = ws[at], ws[at + 1:]
+        w, over = ws[at], [o for o in ws[at + 1:] if o["mapped"]]
         inside = lambda o, x, y: o["x"] <= x < o["x"] + o["width"] and o["y"] <= y < o["y"] + o["height"]
         points = ((w["x"] + dx, w["y"] + dy) for dx in range(5, w["width"], 10) for dy in range(5, w["height"], 10))
         x, y = next((p for p in points if not any(inside(o, *p) for o in over)), (None, None))
@@ -139,6 +165,18 @@ class Question:
         self.d.p(f"layer {NAME} overlay 0 0 20c040 anchor=tlbr screen=0 argb")
         self.d.p(f"layer-unmap {NAME}")
         self.d.p("layer-map %s %d %d 20c040 argb" % (NAME, *BLOCK))
+
+    def surface(self, screen):
+        """The program's surface for a question, on that screen."""
+        self.d.p(f"layer-destroy {NAME}")
+        self.d.p(f"layer {NAME} overlay 0 0 20c040 anchor=tlbr screen={screen} argb")
+        self.d.p(f"layer-unmap {NAME}")
+        self.d.p("layer-map %s %d %d 20c040 argb" % (NAME, *BLOCK))
+
+    def button(self, at, **how):
+        """A press and its release there, whoever gets them."""
+        for state in ("press", "release"):
+            self.hc.told_to(self.c.ctl, {"cmd": "test_button", "x": at[0], "y": at[1], "state": state, **how})
 
     def puts(self, **said):
         self.accounts.speaker.sendall(json.dumps(said, ensure_ascii=False).encode() + b"\n")
@@ -511,6 +549,19 @@ def missed(hc, c, q, say, ask, window):
     time.sleep(1)
     click()
     say(hc.wait_for(lambda: presses() == before + 2, 2), f"a press there later is the window's: {presses() - before}")
+    # A key right after such a press, and the next one 0.85 s later: both within what the press holds.
+    n = q.stands(stranger)
+    keys = big.keys(), front.keys()
+    q.ends(n, "time")
+    assert q.is_gone(), f"it stands: {q.told()}"
+    click()
+    hc.press(c.ctl, hc.KEYS["v"])
+    time.sleep(0.85)
+    hc.press(c.ctl, hc.KEYS["v"])
+    time.sleep(0.2)
+    got = big.keys() - keys[0], front.keys() - keys[1]
+    say(got == (0, 0), f"a key soon after such a press does not shorten what the press holds: {got}")
+    time.sleep(1)
     # (Else they lie over the windows of what follows.)
     for w in (front, big):
         w.probe.close()
@@ -568,6 +619,7 @@ def elsewhere(hc, c, q, say, ask, window):
         say(hc.wait_for(lambda: count() == had + 4, 2), f"and has them after it ({kind}): {count() - had}")
         shell(f"layer-destroy {name}")
         time.sleep(1)
+        say(beneath.has(*codes(hc, "v")), f"as that surface ({kind}) goes, the window beneath has the keys: {q.windows()}")
 
     # A list that the person is choosing from is closed, and the keys meant for it are nobody's.
     first, second = window("111111"), window("222222")
@@ -595,6 +647,263 @@ def elsewhere(hc, c, q, say, ask, window):
     focused = [w["id"] for w in q.windows() if w["focused"]]
     say(len(focused) == 1 and focused != [gone.id], f"with its window unmapped meanwhile another has the keyboard after it: {focused}")
     time.sleep(1)
+
+
+def menus(hc, c, q, say, ask, window):
+    """A menu beside a question without the keys: one that the app asks for, one that is open as it comes, and one
+    of the bar's."""
+    stranger = {**ask, "app": "com.example.Stranger"}
+    app = window("505050")
+    app.focus()
+    menu = lambda: app.probe("popup 80 60 ff0000 grab last")
+    hc.press(c.ctl, hc.KEYS["v"])
+    assert menu() == "ok done 0", "with no question a key's serial opens no menu"
+    app.probe("popup-destroy")
+    n = q.stands(stranger)
+    had = app.keys()
+    hc.press(c.ctl, hc.KEYS["v"])
+    assert hc.wait_for(lambda: app.keys() == had + 1, 2), "the window has not the keys"
+    got = menu()
+    say(got == "ok done 1", f"beside a question a menu gets no grab, though the app has the keys: {got}")
+    app.probe("popup-destroy")
+    q.click()
+    say(q.until(keys=True) and (c.type("vex") or q.until(typed=3)), f"and the card is pressed and takes what is typed: {q.told()}")
+    hc.press(c.ctl, hc.ESCAPE)
+    q.says({"op": "decline", "question": n, "why": "person"})
+    q.ends(n)
+
+    app.focus()
+    hc.press(c.ctl, hc.KEYS["v"])
+    assert menu() == "ok done 0", "no menu opens"
+    n = q.stands(stranger)
+    done = int(app.probe("popup-done").split()[-1])
+    say(done >= 1 and app.has(*codes(hc, "v")), f"a menu that is open as it comes is closed, and the keys go on to its window: {done}")
+    app.probe("popup-destroy")
+    q.ends(n, "time")
+    q.is_gone()
+
+    app.focus()
+    c.click_menu()
+    c.menu("popup-of bar 10 60 40 ff00ff grab last")
+    bar = lambda: int(c.menu("keys").split()[1])
+    n = q.stands(stranger)
+    had = bar(), app.keys()
+    c.type("vex")
+    time.sleep(0.3)
+    got = bar() - had[0], app.keys() - had[1]
+    say(got == (0, 0), f"with a menu of the bar's open as it comes, the keys go neither back to the bar nor to a window: {got}")
+    c.menu("popup-destroy")
+    q.ends(n, "time")
+    q.is_gone()
+    say(app.has(*codes(hc, "v")), "and the window has them after it")
+
+
+def second_card(hc, c, q, say, ask, window):
+    """One card ends by itself and another is in its place at once: a press meant for the first."""
+    stranger = {**ask, "app": "com.example.Stranger"}
+    app = window("707070")
+    app.focus()
+    n = q.stands(stranger)
+    q.ends(n, "time")
+    began = time.monotonic()
+    assert q.is_gone(), f"it stands: {q.told()}"
+    m = next(q.numbers)
+    q.puts(**{**stranger, "question": m})
+    assert hc.wait_for(lambda: q.d.answers() is not None and q.state("seen"), 3, 0.005), "it is not seen"
+    q.button(ON_IT)
+    took = time.monotonic() - began
+    got = q.state("keys")
+    if took < 1:
+        say(not got, f"a press where a card has just ended gives the next one there no keys: {got}, {took:.2f} s after")
+    else:
+        print(f"UNJUDGED the press came {took:.2f} s after the card's end", flush=True)
+    time.sleep(1.2)
+    q.click()
+    say(q.until(keys=True), f"a press on it later does: {q.told()}")
+    hc.press(c.ctl, hc.ESCAPE)
+    q.says({"op": "asked", "question": m}, {"op": "decline", "question": m, "why": "person"})
+    q.ends(m)
+
+
+def just_before(hc, c, q, say, ask, window):
+    """A press on the card a moment before it ends by itself."""
+    mine = window("606060", APP)
+    mine.focus()
+    n = q.stands(ask)
+    had = mine.keys()
+    q.click()
+    q.ends(n, "time")
+    assert q.is_gone(), f"it stands: {q.told()}"
+    time.sleep(0.9)
+    hc.press(c.ctl, hc.KEYS["v"])
+    time.sleep(0.2)
+    say(mine.keys() == had, f"the keys that follow a press on it just before it ended by itself reach no app: {mine.keys() - had}")
+    time.sleep(1)
+    say(mine.has(*codes(hc, "v")), "and after a pause the next one does")
+
+
+def reaching_nothing(hc, c, q, say, ask, window):
+    """Presses that give no question the keys and reach neither an app nor the desktop leave the pause as it is."""
+    stranger = {**ask, "app": "com.example.Stranger"}
+    mine = window("606060", APP)
+    mine.focus()
+    n = q.stands(ask)
+    q.ends(n, "time")
+    had = mine.keys()
+    m = next(q.numbers)
+    q.puts(**{**stranger, "question": m})
+    # (For longer than a press where the card was is kept for it.)
+    types(hc, c, q, 1.3)
+    for at, how in [(BESIDE, {}), (ON_IT, {"button": 0x111})]:
+        q.button(at, **how)
+        types(hc, c, q, 0.3)
+    got = q.state("keys"), mine.keys() - had
+    say(got == (False, 0), f"a press beside the card, or of another button on it, lets none of the keys through: {got}")
+    q.says({"op": "asked", "question": m})
+    q.ends(m, "withdrawn")
+    q.is_gone()
+    time.sleep(1)
+
+
+def held_across(hc, c, q, say, ask, window):
+    """A key is held down as the card is pressed."""
+    stranger = {**ask, "app": "com.example.Stranger"}
+    app = window("909090")
+    app.focus()
+    n = q.stands(stranger)
+    hc.told_to(c.ctl, {"cmd": "test_key", "code": hc.KEYS["v"], "state": "press"})
+    q.click()
+    q.until(keys=True)
+    time.sleep(0.2)
+    typed = q.told().get("typed")
+    hc.press(c.ctl, hc.ESCAPE)
+    q.says({"op": "decline", "question": n, "why": "person"})
+    q.ends(n)
+    q.is_gone()
+    held = app.probe("enter-keys")
+    hc.told_to(c.ctl, {"cmd": "test_key", "code": hc.KEYS["v"], "state": "release"})
+    say(typed == 0 and held == "held" and app.has(*codes(hc, "v")), f"a key held as the card is pressed is not the card's, and is not held for the window after it: {typed}, {held!r}")
+
+
+def chords(hc, c, q, say, ask, window, desk, config):
+    """Beside a question without the keys, no key of the desktop's does anything, and none reaches the app."""
+    stranger = {**ask, "app": "com.example.Stranger"}
+    app = window("a0a0a0")
+    desk("layer dock top 400 50 222222 anchor=b exclusive=50 keyboard=none")
+    desk(f"layer {PANEL} overlay 200 120 cc2222 anchor=t margin=50 keyboard=exclusive")
+
+    def chosen(key):
+        with open(os.path.join(config, "keyboard.json.new"), "w") as f:
+            json.dump({"shortcutKey": key.lower()}, f)
+        os.rename(os.path.join(config, "keyboard.json.new"), os.path.join(config, "keyboard.json"))
+        assert hc.wait_for(lambda: c.logged().rfind(f"the key for shortcuts: {key}") == c.logged().rfind("the key for shortcuts: "), 5), f"{key} is not chosen"
+
+    for key, what, chords, names in [
+        ("Command", "the launcher, the desktops, the dock, what waits, the menu, and quitting by either modifier",
+         [((hc.SUPER,), SPACE), ((hc.CONTROL, hc.SUPER), LEFT), ((hc.CONTROL, hc.SUPER), RIGHT), ((hc.CONTROL,), F3), ((hc.CONTROL, hc.SUPER), KEY_N),
+          ((hc.CONTROL,), hc.ESCAPE), ((hc.CONTROL,), hc.KEYS["q"]), ((hc.CONTROL,), hc.KEYS["w"])],
+         ("space", "left", "right", "f3", "n", "escape", "q", "w")),
+        ("Control", "switching windows and closing one", [((ALT,), F4), ((ALT,), TAB), ((hc.SUPER,), hc.KEYS["q"])], ("f4", "tab", "q")),
+    ]:
+        chosen(key)
+        app.focus()
+        n = q.stands(stranger)
+        before, desks = q.windows(), desk("keys")
+        app.probe("syms")
+        for held, code in chords:
+            hc.press(c.ctl, code, held=held)
+        time.sleep(0.3)
+        syms = [s.split("@")[0].lower() for s in app.probe("syms").split()[1:]]
+        assert any(s.startswith(("control", "alt", "super")) for s in syms), f"the window is told no key: {syms}"
+        is_open = hc.ask(c.ctl, {"cmd": "launcher"})["launcher"]["open"]
+        got = sorted(set(syms) & set(names)), q.windows() == before, desk("keys") == desks, is_open
+        say(got == ([], True, True, False) and app.has(*codes(hc, "v")), f"{what}: nothing is done, no window is sent the key, and another key goes on to the app: {got}")
+        q.ends(n, "time")
+        q.is_gone()
+    chosen("Command")
+    desk(f"layer-destroy {PANEL}")
+    desk("layer-destroy dock")
+    time.sleep(1)
+
+
+def banner(hc, c, q, say, ask, window, desk):
+    """Escape, with the keys in a notification, would give them back."""
+    stranger = {**ask, "app": "com.example.Stranger"}
+    app = window("b0b0b0")
+    app.focus()
+    desk("layer banners overlay 200 60 445566 anchor=t keyboard=ondemand")
+    time.sleep(0.2)
+    q.button((hc.SIZE[0] // 2, 20))
+    count = lambda: int(desk("keys").split()[1])
+    had = count()
+    hc.press(c.ctl, hc.KEYS["v"])
+    assert hc.wait_for(lambda: count() == had + 1, 2), "the banner has not the keys"
+    n = q.stands(stranger)
+    had = count()
+    hc.press(c.ctl, hc.ESCAPE)
+    hc.press(c.ctl, hc.KEYS["v"])
+    time.sleep(0.3)
+    say(count() == had + 1, f"Escape beside a question leaves the keys where they are, and is not sent: {count() - had}")
+    q.ends(n, "time")
+    q.is_gone()
+    desk("layer-destroy banners")
+    time.sleep(1)
+
+
+def held_in_launcher(hc, c, q, say, ask, window, desk):
+    """A key is held in the launcher as a question comes, which closes it."""
+    stranger = {**ask, "app": "com.example.Stranger"}
+    app = window("c0c0c0")
+    app.focus()
+    desk(f"layer {PANEL} overlay 200 120 cc2222 anchor=t margin=50 keyboard=exclusive")
+    hc.press(c.ctl, SPACE, held=(hc.SUPER,))
+    desk(f"layer-draw {PANEL} 200 120 cc2222")
+    last = [l["launcherViews"] for l in map(json.loads, json.loads(desk("feed"))["lines"]) if "launcherViews" in l][-1]
+    desk("feed-write " + (json.dumps({"launcher": "drawn", "n": last}) + "\n").encode().hex())
+    assert hc.wait_for(lambda: hc.ask(c.ctl, {"cmd": "launcher"})["launcher"]["open"], 3), "the launcher does not open"
+    had = int(desk("keys").split()[1])
+    hc.told_to(c.ctl, {"cmd": "test_key", "code": hc.KEYS["v"], "state": "press"})
+    assert hc.wait_for(lambda: int(desk("keys").split()[1]) == had + 1, 2), "the launcher has not the keys"
+    n = q.stands(stranger)
+    q.ends(n, "time")
+    q.is_gone()
+    held = app.probe("enter-keys")
+    hc.told_to(c.ctl, {"cmd": "test_key", "code": hc.KEYS["v"], "state": "release"})
+    say(held == "held" and app.has(*codes(hc, "v")), f"a key held in the launcher, which the question closed, is not held for the window after it: {held!r}")
+    desk(f"layer-destroy {PANEL}")
+    time.sleep(1)
+
+
+def goes(hc, c, q, say, ask, window):
+    """An app's question as its screen is unplugged, and as its connection ends: with the keys and without."""
+    stranger = {**ask, "app": "com.example.Stranger"}
+    for line, has_keys in [(ask, True), (stranger, False)]:
+        for how in ("screen", "connection"):
+            front = window("d0d0d0", APP if has_keys else None)
+            front.focus()
+            second = None
+            if how == "screen":
+                second = hc.ask(c.ctl, {"cmd": "test_screen_add", "width": 800, "height": 600})["output"]
+                q.surface(1)
+                hc.told_to(c.ctl, {"cmd": "test_motion", "x": hc.SIZE[0] + 100, "y": 100})
+            n = q.stands(line)
+            assert q.state("keys") == has_keys, f"it has the keys: {q.state('keys')}"
+            if has_keys:
+                c.type("vex")
+                assert q.until(typed=3), f"what is typed is not in its field: {q.told()}"
+            if how == "screen":
+                hc.told_to(c.ctl, {"cmd": "test_screen_remove", "output": second})
+                ok = q.says({"op": "decline", "question": n, "why": "cannot"}) and q.is_gone()
+                q.surface(0)
+                q.ends(n, "not_shown")
+            else:
+                c.accounts.stop()
+                ok = q.is_gone()
+                q.service()
+                q.seen = len(q.words())
+            time.sleep(1)
+            got = bool(ok), [w["id"] for w in q.windows() if w["focused"]] == [front.id], front.has(*codes(hc, "v"))
+            say(got == (True, True, True), f"one {'with' if has_keys else 'without'} the keys goes with its {how}, and the window has the keys: {got}")
 
 
 def nobody(hc, c, q, say, ask, window, others):

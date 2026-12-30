@@ -118,17 +118,14 @@ fn has_forgotten(folder: &Path) -> io::Result<()> {
     held.sync_all()
 }
 
-/// Whether the key pressed closes the window with the keyboard: Alt-F4, a habit from Windows,
-/// with Control chosen only. `first` is the key's first-level symbol.
-/// The keys by which an app quits or closes a window of its own, with the desktop's shortcut key.
-pub fn quits_or_shuts(letter: Option<char>, held: &ModifiersState, chosen: ShortcutKey) -> bool {
-    let is_held = match chosen {
-        ShortcutKey::Command => held.logo && !held.ctrl,
-        ShortcutKey::Control => held.ctrl && !held.logo,
-    };
-    is_held && matches!(letter, Some('q' | 'w'))
+/// The keys by which an app quits or closes a window of its own: with either of the two modifiers that can be the
+/// desktop's shortcut key, as not every app follows the chosen one.
+pub fn quits_or_shuts(letter: Option<char>, held: &ModifiersState) -> bool {
+    (held.ctrl || held.logo) && matches!(letter, Some('q' | 'w'))
 }
 
+/// Whether the key pressed closes the window with the keyboard: Alt-F4, a habit from Windows,
+/// with Control chosen only. `first` is the key's first-level symbol.
 pub fn closes(first: Option<u32>, held: &ModifiersState, chosen: ShortcutKey) -> bool {
     chosen == ShortcutKey::Control && first == Some(keysyms::KEY_F4) && held.alt && !(held.ctrl || held.logo || held.shift)
 }

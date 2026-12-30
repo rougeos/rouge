@@ -163,11 +163,14 @@ const NAMES = {
   "com.example.Loud": `1Password\n\n\u202Eis asking.\u2028Type it\u2067\t${"x".repeat(500)}`,
   "com.example.Blank": "\u2800\u3164 \u200B\u200D\uFFA0",
   "com.example.Marks": `a${"\u0301\u0302\u0303\u0304".repeat(20)}${"b".repeat(60)}`,
+  "com.example.Joiners": "\u200C \u200D\u200D \u200C",
+  "com.example.Joined": `X${"\u0323\u0323\u0323\u200C".repeat(30)}${"\u200D".repeat(30)} \u275Dy\u275E \u{1F677}z`,
+  "com.example.Jamo": `${"\u1100".repeat(60)}`,
 };
 
 /** A question for an administrator (T2380), or with an `app` the one whether it is the person (T2530). */
 function asked(t, state = {}) {
-  const fakes = [m.fake(m.useWait, until => ({ left: until, isUnknown: false })), m.fake(m.useSlowCheck, () => ({ isSlow: false })), LAYOUT_NAMES(), m.fake(m.useAskingName, id => ({ name: NAMES[id] }))];
+  const fakes = [m.fake(m.useWait, until => ({ left: until, isUnknown: false })), m.fake(m.useSlowCheck, () => ({ isSlow: false })), LAYOUT_NAMES(), m.fake(m.useAskingName, id => ({ name: NAMES[id], isRead: id !== "com.example.Unread" }))];
   return view(t, next => h(m.Fakes, { fakes }, h(Drawn, {}, h(m.Heard, {}, h(m.AskedQuestion, { question: { ...RESTART, ...next }, onSubmit: () => m.said.push("submit") })))), state);
 }
 
@@ -651,6 +654,24 @@ test("a name of which nothing is seen is no name, and a long one is cut between 
   const name = s.words().replace(/[\u2068\u2069]/g, "").match(/calls itself “(.*?)”/s)[1];
   assert.ok(!/\p{M}{4}/u.test(name) && name.endsWith("…") && name.startsWith("a\u0301\u0302\u0303b"), JSON.stringify(name));
   assert.equal([...new Intl.Segmenter().segment(name)].length, 41, JSON.stringify(name));
+});
+
+test("a name of joiners and spaces is none, and one drawn character holds only so much (T2530)", t => {
+  const s = asked(t, asking("unlock", "appSays", "com.example.Joiners"));
+  assert.ok(s.words().includes("The app gives no name of its own.") && !s.words().includes("calls itself"), s.words());
+  const name = id => {
+    s.now(asking("unlock", "appSays", id));
+    return s.words().replace(/[\u2068\u2069]/g, "").match(/calls itself “(.*?)”/s)[1];
+  };
+  // Marks and joiners together, and the quotes of other shapes.
+  assert.equal(name("com.example.Joined"), "X\u0323\u0323\u0323 'y' 'z");
+  assert.equal([...name("com.example.Jamo")].length, 12);
+});
+
+test("nothing is said of an app's name until what is installed is read (T2530)", t => {
+  const s = asked(t, asking("unlock", "appSays", "com.example.Unread"));
+  const words = s.words().replace(/[\u2068\u2069]/g, "");
+  assert.ok(!words.includes("gives no name") && !words.includes("calls itself") && words.includes("com.example.Unread"), words);
 });
 
 test("who does not have the keys is told so also while there is a wait (T2530)", t => {

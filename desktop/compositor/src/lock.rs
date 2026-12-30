@@ -1415,13 +1415,17 @@ impl Comp {
     /// The keyboard beside a question that does not take it: with what it may stay with, else with nobody until
     /// the question ends.
     fn keyboard_stays(&mut self, stays: Stays, had: Option<WlSurface>) {
+        if matches!(stays, Stays::Layer(_)) {
+            self.asking_leaves_beneath(had.clone());
+        }
         let to = match stays {
             Stays::Window => had.clone(),
             Stays::Layer(surface) => Some(surface),
             Stays::Nobody => None,
         };
         let keyboard = self.seat.get_keyboard().unwrap();
-        if keyboard.current_focus() != to {
+        // (What closed just before may have left the keys with nobody already, with one of them held.)
+        if to.is_none() || keyboard.current_focus() != to {
             // What is held is let go where it was pressed: whoever has the keyboard next is told of none of it.
             self.held_keys_end();
             self.typing_breaks_off();

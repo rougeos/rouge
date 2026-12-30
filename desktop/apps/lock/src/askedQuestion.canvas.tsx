@@ -65,7 +65,7 @@ const Asked: FC<AskedProps> = props => {
   const { question, isSlow = false } = props;
 
   return (
-    <Fakes fakes={[fake(useWait, (until: number | undefined) => ({ left: until, isUnknown: false })), fake(useSlowCheck, () => ({ isSlow })), fake(useLayoutNames, (layouts: LockLayouts | undefined) => ({ names: layouts?.names ?? [] })), fake(useAskingName, (id: string | undefined) => ({ name: id === undefined ? undefined : APPS[id] }))]}>
+    <Fakes fakes={[fake(useWait, (until: number | undefined) => ({ left: until, isUnknown: false })), fake(useSlowCheck, () => ({ isSlow })), fake(useLayoutNames, (layouts: LockLayouts | undefined) => ({ names: layouts?.names ?? [] })), fake(useAskingName, (id: string | undefined) => ({ name: id === undefined ? undefined : APPS[id], isRead: true }))]}>
       <Behind role="none">
         <Dimmed role="none">
           <AskedQuestion question={{ ...RESTART, ...question }} onSubmit={noop} />

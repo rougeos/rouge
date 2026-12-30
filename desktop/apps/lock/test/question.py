@@ -11,7 +11,8 @@ what has the input, what counts and what is said to the account service; this on
 - the accessibility bus is told what there is to hear at the lock's field and at each key of the question, and
   a character typed after the first puts nothing on it (T2610);
 - the question whether it is the person (T2530) says who asks, with the app's installed name, and that it needs a
-  press where its app is not in front, which a press beside its card is not.
+  press where its app is not in front, which a press beside its card is not;
+- a name of many marks and joiners draws nothing over the app's id or the line under them.
 
 The account service is a stand-in, with the words of desktop/compositor/test/administrator-lines.jsonl. Our
 compositor's binary as for the locked screen's check (lock.py). Linux:
@@ -29,6 +30,7 @@ from atspi import bus_address  # noqa: E402
 from checks import check, failures  # noqa: E402
 from compositor import COMPOSITOR, ask, start, stop, wait_for  # noqa: E402
 from kitapp import Inspect, InspectError, find, inspect_path  # noqa: E402
+from pixels import png_rows  # noqa: E402
 
 BUNDLE = os.path.join(APP, "dist", "app.mjs")
 CLI = os.path.join(KIT, "packages", "cli", "node", "cli.mjs")
@@ -417,6 +419,51 @@ def run(work, bus):
         no, gone = accounts.says("decline", why="person"), is_gone()
         accounts.ended("declined")
         check("question.cancel-by-the-pointer-is-no", no and gone, {"said": accounts.heard[-1], "gone": gone})
+
+        # A name of many marks and joiners, installed for the same app: what is above and under it stays as it was.
+        def others():
+            """The pixels of the card above the name's line, of the app's id and of the line under the field."""
+            # (The pointer is off them: it is in the picture.)
+            told(cmd="test_motion", x=20, y=20)
+            wait_for(lambda: not told(cmd="frames")["due"], SOON, 0.05)
+            rows = png_rows(told(cmd="picture")["png"])
+            of = lambda name: [round(v) for v in find(inspect.tree(), name)["bounds"]]
+            card, app, line = of("question"), of("question-app"), of("question-message")
+            # (The name's line ends where the id begins, and is one line high.)
+            above = [card[0], card[1], card[2], app[1] - card[1] - 32]
+            return [[bytes(rows[j][x * 4:(x + w) * 4]) for j in range(y, y + h)] for x, y, w, h in (above, app, line)]
+
+        def installed_as(name):
+            with open(os.path.join(work, "data", "applications", "com.example.Vault.desktop"), "w", encoding="utf-8") as f:
+                f.write(f"[Desktop Entry]\nType=Application\nName={name}\nExec=/bin/true\n")
+            time.sleep(3)
+
+        def asks_as(called):
+            accounts.puts(**own, sure="app_says")
+            accounts.says("asked")
+            counts()
+            ok, saw = says(line="Click here to type your password.")
+            named = bool(wait_for(lambda: called in "".join(texts(inspect.call("nodes"), "question")) and is_drawn(), SOON, 0.05))
+            return ok and named, saw
+
+        def cancels():
+            click(*middle("question-cancel"))
+            accounts.says("decline", why="person")
+            is_gone()
+            accounts.ended("declined")
+
+        installed_as("QzTz")
+        ok, saw = asks_as("QzTz")
+        plain = others()
+        cancels()
+        # (Three marks and a joiner, many times over: above the letters, and below them.)
+        installed_as("Qz" + ("\u0301" * 3 + "\u200c") * 14 + "Tz" + ("\u0316" * 3 + "\u200c") * 14)
+        named, saw = asks_as("Qz")
+        piled = others()
+        picture("a-name-of-marks")
+        changed = [sum(a != b for a, b in zip(one, other)) + abs(len(one) - len(other)) for one, other in zip(plain, piled)]
+        check("question.a-name-draws-over-no-other-line", ok and named and changed == [0, 0, 0], {"rows changed above, of the id and of the line": changed, "says": saw.get("drawn")})
+        cancels()
     finally:
         stop(comp, log, log_path, "question.log")
 

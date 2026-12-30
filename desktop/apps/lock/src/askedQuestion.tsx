@@ -35,6 +35,11 @@ const ROOM = "question";
 const NAME_MAX = 40;
 /** How much of each end of a long id is drawn: what tells two apart may be at either. */
 const ID_END = 22;
+/** What one drawn character holds at the most: marks and joiners over or beside its letter, taken together, and
+ *  code points in all. (An emoji of several people is seven or so.) */
+const MARKS_MAX = 3;
+const CLUSTER_MAX = 12;
+const MARK = /[\p{M}\u200C\u200D]/u;
 /** What takes no room and is not seen, but for the two that join letters in some scripts. */
 const UNSEEN = /(?![\u200C\u200D])\p{Default_Ignorable_Code_Point}|\u2800/gu;
 const characters = new Intl.Segmenter(undefined, { granularity: "grapheme" });
@@ -123,16 +128,21 @@ function cannotMessage(why: string | undefined, name: string): Text {
   }
 }
 
+/** One drawn character with no pile of marks, which would be drawn over the lines beside it. */
+function tamed(cluster: string): string {
+  let marks = 0;
+  return [...cluster].filter(one => !MARK.test(one) || ++marks <= MARKS_MAX).slice(0, CLUSTER_MAX).join("");
+}
+
 /** What an app is called, as one short line that cannot close our quotes; undefined where nothing of it is seen. */
 function appNameOf(said: string | undefined): string | undefined {
-  // (No pile of marks over one letter, which would be drawn over the lines beside it.)
-  const text = cleaned(said ?? "").replace(UNSEEN, "").replace(/(\p{M}{3})\p{M}+/gu, "$1").replace(/\s+/g, " ").trim();
-  if (text.replace(/[\u200C\u200D]/g, "") === "") {
+  const text = cleaned(said ?? "").replace(UNSEEN, "").replace(/\s+/g, " ").trim();
+  if (text.replace(/[\u200C\u200D\s]/g, "") === "") {
     return undefined;
   }
-  const seen = [...characters.segment(text)].map(one => one.segment);
-  const kept = seen.length > NAME_MAX ? `${seen.slice(0, NAME_MAX).join("").trimEnd()}…` : text;
-  return isolated(kept.replace(/["“”„‟«»「」『』＂〝〞〟ʺˮ˝″]/g, "'"));
+  const seen = [...characters.segment(text)].map(one => tamed(one.segment));
+  const kept = seen.length > NAME_MAX ? `${seen.slice(0, NAME_MAX).join("").trimEnd()}…` : seen.join("");
+  return isolated(kept.replace(/["“”„‟«»「」『』＂〝〞〟ʺˮ˝″❝❞🙶🙷🙸]/gu, "'"));
 }
 
 /** An app's id as it is drawn: a long one cut in the middle. */
@@ -175,6 +185,11 @@ const Panel = tiwi(Column)`
 
 const Words = tiwi(Column)`
   gap-2.5
+`;
+
+// Round a line that has a name of an app's: nothing of it is drawn past its own height, over another line.
+const Clipped = tiwi(Column)`
+  overflow-hidden
 `;
 
 const Title = tiwi.text`
@@ -270,7 +285,7 @@ export const AskedQuestion: FC<AskedQuestionProps> = props => {
   const { administrators, app, check, chosen, hasKeys, isCapsLockOn, layouts, moreAdministrators, typed, until, what, why } = question;
   // With an app that asks, the password is the person's own, and nobody is to be chosen.
   const isOwn = app !== undefined;
-  const { name: installed } = useAskingName(app?.id);
+  const { name: installed, isRead } = useAskingName(app?.id);
   const catalogued = app?.sure === "catalogue" ? appNameOf(app.name) : undefined;
   const appName = appNameOf(installed);
   const name = calledName(administrators[chosen]!);
@@ -300,7 +315,8 @@ export const AskedQuestion: FC<AskedQuestionProps> = props => {
   const description = isOwn ? askedOf(question, catalogued) : descriptionOf(question);
   const unseen = isOwn ? t`It never sees your password.` : undefined;
   const isClaimed = app !== undefined && app.sure !== "notKnown" && catalogued === undefined;
-  const claimed = !isClaimed ? undefined
+  // Nothing is said of a name until what is installed is read: it may have one.
+  const claimed = !isClaimed || !isRead ? undefined
     : appName === undefined ? t`The app gives no name of its own.`
     : t`The app calls itself “${appName}”. Only the app says so.`;
   const id = isClaimed ? app.id : undefined;
@@ -334,9 +350,15 @@ export const AskedQuestion: FC<AskedQuestionProps> = props => {
       <Panel role="dialog" aria-label={title} testID="question-panel" takesPointer={isOwn}>
         <Words role="none">
           <Title>{title}</Title>
-          <Description testID="question-asks">{description}</Description>
+          <Clipped role="none">
+            <Description testID="question-asks">{description}</Description>
+          </Clipped>
           {unseen ? <Description>{unseen}</Description> : undefined}
-          {claimed ? <Description testID="question-claimed">{claimed}</Description> : undefined}
+          {claimed ? (
+            <Clipped role="none" testID="question-claim">
+              <Description testID="question-claimed">{claimed}</Description>
+            </Clipped>
+          ) : undefined}
           {id !== undefined ? <Id testID="question-app">{shortId(id)}</Id> : undefined}
         </Words>
         {isOwn ? undefined : <Who role="none">
