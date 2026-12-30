@@ -253,6 +253,7 @@ jobs:
       macos: ${{ steps.plan.outputs.macos }}
       autocorrect: ${{ steps.plan.outputs.autocorrect }}
       debug: ${{ steps.plan.outputs.debug }}
+      reader: ${{ steps.plan.outputs.reader }}
       # The short path (T2287): "true", and the runs whose built files its jobs take.
       apps_only: ${{ steps.built.outputs.apps_only }}
       built_arm64: ${{ steps.built.outputs.arm64 }}
@@ -364,6 +365,13 @@ jobs:
           case "$1" in desktop/system/*.rs|desktop/system/*Cargo.toml|desktop/system/Cargo.lock|desktop/system/rust-toolchain.toml|os/who/*.rs|os/who/Cargo.toml|os/bus/*.rs|os/bus/Cargo.toml) return 0 ;; esac
           native "$1"
         }
+        reader() { # Software's catalog reader, and what it is built and run with (T2717)
+          case "$1" in
+            apps/app-store/catalog-reader/*.md) return 1 ;;
+            apps/app-store/catalog-reader/*|kit/rust-toolchain.toml|kit/tests/ci/box-base|kit/tests/ci/setup-fedora.sh) return 0 ;;
+          esac
+          return 1
+        }
         decide() { # decide KIND ASKED: KIND is also the name of its file matcher above
           local why= f
           # Nothing of kit's runs: neither do these (a list may hold a file the paths leave out).
@@ -395,6 +403,7 @@ jobs:
         decide macos "$ASK_MACOS"
         decide autocorrect "$ASK_AUTOCORRECT"
         decide debug false
+        decide reader false
 
     # The short path for a change to our apps (T2287): only the jobs that read apps/
     # (kit/tests/ci/apps-readers), on what a run of main built from the same sources, so nothing is
@@ -526,6 +535,44 @@ jobs:
         name: kit-logs-autocorrect-${{ runner.arch }}
         path: build/ci-logs
         retention-days: 14
+
+  # Software's catalog reader (apps/app-store/catalog-reader; T2717), a native crate that no other job
+  # builds: its locked release build and its test, on both processor types at once, and either one red
+  # makes the run red (on the short path too). On main always; on a branch when the plan says so (the
+  # crate, the toolchain or the container changed against main; or [reader] in the head commit).
+  catalog-reader-arm64:
+    name: catalog reader (arm64)
+    needs: plan
+    if: ${{ !cancelled() && (github.ref == 'refs/heads/main' || needs.plan.outputs.reader == 'true') }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps: &reader-steps
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - name: Start the Fedora 44 container
+      timeout-minutes: 25
+      run: kit/tests/ci/box.sh start --rust
+    - name: Build and test
+      run: kit/tests/ci/suite.sh catalog-reader
+    - name: Summary
+      if: ${{ !cancelled() }}
+      run: python3 kit/tests/ci/summary.py "$KIT_CI_LOGS" "catalog reader ($RUNNER_ARCH)"
+    - name: Upload logs
+      if: ${{ !cancelled() }}
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: kit-logs-catalog-reader-${{ runner.arch }}
+        path: build/ci-logs
+        retention-days: 14
+
+  catalog-reader-x86_64:
+    name: catalog reader (x86_64)
+    needs: plan
+    if: ${{ !cancelled() && (github.ref == 'refs/heads/main' || needs.plan.outputs.reader == 'true') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps: *reader-steps
 
   # The native module checked without the release profile (T480): the renderer's verify code is
   # compiled only with debug assertions, which every other job builds without, and a move of the

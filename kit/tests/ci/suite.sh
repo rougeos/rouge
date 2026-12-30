@@ -2,7 +2,7 @@
 # One CI job's work, as stages (tests/ci/stage.sh), in the container that tests/ci/box.sh started.
 # Every stage runs even when an earlier one failed, except where a later one cannot (no
 # packages installed, nothing built); the exit status is non-zero when any stage failed.
-#   kit/tests/ci/suite.sh build|unit|unit-first|behaviour|behaviour-SHARD|pictures|conformance|conformance-frames|autocorrect|debug-check|apps-screens
+#   kit/tests/ci/suite.sh build|unit|unit-first|behaviour|behaviour-SHARD|pictures|conformance|conformance-frames|autocorrect|catalog-reader|debug-check|apps-screens
 # behaviour runs every behaviour suite; behaviour-SHARD only the parts that declare that shard
 # (tests/ci/shards.py parts SHARD), in one session for the components' parts.
 # The commands are the ones the full check runs on the build machine (kit/docs/ci.md).
@@ -185,6 +185,19 @@ autocorrect)
   # The rule's floors with a real dictionary (crates/autocorrect/tests/floors.sh); needs no npm.
   stage autocorrect-floors "bash crates/autocorrect/tests/floors.sh" || failed=1
   ;;
+catalog-reader)
+  # Software's catalog reader (apps/app-store/catalog-reader; T2717): its locked release build, then its
+  # test, which starts the program just built. The toolchain is kit's (rust-toolchain.toml). Needs no
+  # npm. A test file with no test counts as one that passed, and a skipped test is no failure: both are
+  # red here.
+  stage catalog-reader 'export RUSTUP_TOOLCHAIN=$(rustup show active-toolchain | cut -d" " -f1)
+    cd ../apps/app-store/catalog-reader
+    cargo build --release --locked || { echo "FAIL catalog-reader: it does not build"; exit 1; }
+    out=$(mktemp)
+    node --test --test-reporter=tap test/reader.test.mjs | tee "$out" || { echo "FAIL catalog-reader: its test failed"; exit 1; }
+    grep -qE "^# tests ([2-9]|[1-9][0-9]+)$" "$out" && grep -qx "# skipped 0" "$out" && grep -qx "# todo 0" "$out" \
+      || { echo "FAIL catalog-reader: its test file ran no test, or left one out"; exit 1; }' || failed=1
+  ;;
 debug-check)
   # The native module checked without the release profile (T480): the renderer's verify code and
   # whatever else is compiled only with debug assertions, which every other job builds without.
@@ -212,7 +225,7 @@ conformance|conformance-frames)
   setup
   stage conformance "KIT_SCROLL_TRACE=/src/kit/target/release/examples/scroll_trace bash tests/conformance/run.sh --job $1" || failed=1
   ;;
-*) echo "usage: $0 build|unit|behaviour|behaviour-SHARD|pictures|conformance|conformance-frames|autocorrect|debug-check|apps-screens" >&2; exit 2 ;;
+*) echo "usage: $0 build|unit|behaviour|behaviour-SHARD|pictures|conformance|conformance-frames|autocorrect|catalog-reader|debug-check|apps-screens" >&2; exit 2 ;;
 esac
 }
 suite "${1:-}"
