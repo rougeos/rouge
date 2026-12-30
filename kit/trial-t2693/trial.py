@@ -182,13 +182,13 @@ class App:
                 open(os.path.join(prof, "user.js"), "w").write("".join(f'user_pref("{k}", {toolkits.pref_value(v)});\n' for k, v in toolkits.FIREFOX_PREFS.items()))
                 argv = [os.path.join(LIB, "firefox/firefox"), "--no-remote", "--new-instance", "--profile", prof, url]
             elif APP == "chromium":
-                argv = [os.path.join(LIB, "chromium-browser/chromium-browser"), "--ozone-platform=wayland", "--enable-wayland-ime", "--no-sandbox", "--no-first-run", "--no-default-browser-check",
+                argv = [os.path.join(LIB, "chromium-browser/chromium-browser"), "--ozone-platform=wayland", "--no-sandbox", "--no-first-run", "--no-default-browser-check",
                         "--disable-background-networking", "--disable-component-update", "--password-store=basic", f"--user-data-dir={prof}", f"--app={url}"]
             else:
                 d = os.path.join(self.dir, "app"); os.mkdir(d)
                 open(os.path.join(d, "package.json"), "w").write('{"name":"trial","main":"main.js"}')
                 open(os.path.join(d, "main.js"), "w").write('const {app,BrowserWindow}=require("electron");app.setPath("userData",%s);app.whenReady().then(()=>{new BrowserWindow({width:500,height:500}).loadURL(%s)});' % (json.dumps(prof), json.dumps(url)))
-                argv = [os.path.abspath(A.electron), "--ozone-platform=wayland", "--enable-wayland-ime", "--no-sandbox", "--password-store=basic", d]
+                argv = [os.path.abspath(A.electron), "--ozone-platform=wayland", "--no-sandbox", "--password-store=basic", d]
         self.p = subprocess.Popen(argv, env=env, cwd=cwd, stdout=subprocess.PIPE if pipe else err, stderr=subprocess.STDOUT if APP == "ours" else err, start_new_session=True)
         self.helper = None
         if pipe: threading.Thread(target=self.read, args=(self.p, err if APP == "ours" else None), daemon=True).start()
