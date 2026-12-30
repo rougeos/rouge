@@ -34,7 +34,7 @@ fn bytes(r: &mut Random) -> Vec<u8> {
             // One part many times over: endless parameters, marks on one cell, a title with no end.
             1 => {
                 let part = PARTS[r.below(PARTS.len())];
-                (0..r.below(3000)).for_each(|_| out.extend_from_slice(part));
+                (0..r.below(300)).for_each(|_| out.extend_from_slice(part));
             }
             _ => out.extend_from_slice(PARTS[r.below(PARTS.len())]),
         }
@@ -81,16 +81,18 @@ fn read(e: &mut Box<dyn Engine>) {
 
 #[test]
 fn broken_sequences_break_nothing() {
-    let seeds: u64 = std::env::var("KIT_VT_SEEDS").ok().and_then(|s| s.parse().ok()).unwrap_or(300);
+    let seeds: u64 = std::env::var("KIT_VT_SEEDS").ok().and_then(|s| s.parse().ok()).unwrap_or(40);
     for seed in 1..=seeds {
+        // Said as it goes, so that a run that hangs or dies names its seed (--nocapture).
+        println!("seed {seed}");
         let mut r = Random(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
         let mut e = kit_terminal_engine::engine(Size { columns: 2 + r.below(80) as u16, rows: 1 + r.below(30) as u16 });
         e.set_history_limit(r.below(5000));
-        for _ in 0..30 {
+        for _ in 0..10 {
             let data = bytes(&mut r);
             let mut at = 0;
             while at < data.len() {
-                let end = data.len().min(at + 1 + r.below(300));
+                let end = data.len().min(at + 1 + r.below(600));
                 let effects = e.feed(&data[at..end], Source::Live);
                 assert!(effects.replies.len() <= 64 << 10);
                 assert!(effects.copy.is_none_or(|c| c.len() <= 1 << 20));

@@ -751,6 +751,7 @@ mod tests {
                     let before = w.terminal.screen_text();
                     w.terminal.write(echo);
                     while w.terminal.screen_text() == before {
+                        assert!(began.elapsed() < Duration::from_secs(10), "no echo on the screen");
                         std::thread::yield_now();
                     }
                     w.draw();
