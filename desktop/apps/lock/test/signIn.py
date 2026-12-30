@@ -407,14 +407,14 @@ def run(work):
             time.sleep(0.3)
             picture(name)
         # A press on it gives it no caret, which would blink and wake the computer all night.
-        field_rows = lambda: [bytes(v for i in range(round(x), round(x + w)) for v in pixel(rows, i, j)[:3]) for rows in [picture()] for j in range(round(y), round(y + h))]
+        field_rows = lambda name=None: [bytes(v for i in range(round(x), round(x + w)) for v in pixel(rows, i, j)[:3]) for rows in [picture(name)] for j in range(round(y), round(y + h))]
         pointer_is("text", *over)
-        before = field_rows()
+        before = field_rows("field-before-press")
         click(*over)
         seen = []
         for _ in range(4):
             time.sleep(0.3)
-            seen.append(field_rows() == before)
+            seen.append(field_rows("field-after-press") == before)
         check("sign-in.a-press-on-the-field-changes-nothing", all(seen), {"the same, four looks": seen})
         told(cmd="test_motion", x=round(beside[0]), y=round(beside[1]))
 
