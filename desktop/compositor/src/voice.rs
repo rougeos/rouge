@@ -50,6 +50,7 @@ use tokio::sync::watch;
 use zbus::Connection;
 
 use crate::{
+    reader_words,
     state::Comp,
     voice_machine::{Act, Input, LIMIT, Machine, Order, Place, REPLY_MOST, Said, reply},
 };
@@ -167,11 +168,42 @@ impl Comp {
         is_said
     }
 
-    /// The reader was turned on or off. (English until the sentences of the screens come with their language.)
+    /// The language of what has no sentence of a screen's: that of the last one, or else the computer's.
+    fn voice_own_language(&self) -> String {
+        self.voice.lang.clone().unwrap_or_else(|| reader_words::language(|name| std::env::var(name).ok()).into())
+    }
+
+    /// The reader was turned on or off, or, in a setup, given up.
     pub fn voice_reader_moved(&mut self) {
-        let text = if self.reader_switch.is_on() { "Screen reader on" } else { "Screen reader off" };
-        let said = if self.voice_speaks_here() { said(text, "en") } else { None };
+        let lang = self.voice_own_language();
+        let words = reader_words::of(&lang);
+        let text = match () {
+            _ if self.reader_switch.is_on() => Some(words.on),
+            _ if self.reader_switch.is_given_up() && self.reader_switch.is_setup() => {
+                self.reader_switch.takes_failed().then_some(words.failed)
+            }
+            _ => Some(words.off),
+        };
+        let said = text.filter(|_| self.voice_speaks_here()).and_then(|text| said(text, &lang));
         self.voice_order(said, false, true);
+    }
+
+    /// The setup's reader was asked for and has not come.
+    pub fn voice_reader_failed(&mut self) {
+        let lang = self.voice_own_language();
+        self.voice_say(reader_words::of(&lang).failed, &lang);
+    }
+
+    /// A figure of the volume keys. Where the reader is there, it is said only if nothing else is
+    /// being said: it never cuts the reader off.
+    pub fn voice_figure(&mut self, figure: u32, lang: &str) {
+        let is_low = self.reader.is_up();
+        if self.reader_switch.is_on()
+            && self.voice_speaks_here()
+            && let Some(said) = said(&figure.to_string(), lang)
+        {
+            self.voice_order(Some(Said { is_low, ..said }), false, false);
+        }
     }
 
     /// Control alone: the thread is woken only where this screen speaks.
@@ -193,7 +225,7 @@ impl Comp {
 }
 
 fn said(text: &str, lang: &str) -> Option<Said> {
-    Some(Said { text: clean(text)?, lang: language(lang).into() })
+    Some(Said { text: clean(text)?, lang: language(lang).into(), is_low: false })
 }
 
 /// What may go into a request: one line, of `SAID_MOST` bytes at most, that does not end the text by itself.
@@ -582,7 +614,7 @@ mod tests {
     }
 
     fn order(text: Option<&str>, leaves: bool, at: Instant) -> Order {
-        let said = text.map(|text| Said { text: text.into(), lang: "en".into() });
+        let said = text.map(|text| Said { text: text.into(), lang: "en".into(), is_low: false });
         Order { number: 0, said, leaves, is_on: true, changed: false, was_on: true, at }
     }
 

@@ -4,8 +4,9 @@
 //!
 //! - **Who may call** is settled in one place, [`is_the_reader`]: the process behind the caller's
 //!   connection, by the pidfd the bus gives for it, is the main process of the unit
-//!   `rouge-screen-reader.service` and stands in it, and that unit's files are the image's. No bus
-//!   name says so. Everyone else gets one error, whatever the reason, and learns nothing of whether
+//!   `rouge-screen-reader.service` and stands in it, and that unit's files are the image's. On the
+//!   installer's stick, which has no service manager of a person's, it is a process in the system's
+//!   unit of that name: only root can put a process there or write such a unit. No bus name says so. Everyone else gets one error, whatever the reason, and learns nothing of whether
 //!   a reader is on. A registration ends as the caller goes, as the unit's main process changes,
 //!   as the events for the reader are full or the bus takes none, and with this service: its grabs
 //!   and watches end at once, and a held key of its own stays only so that its release is swallowed.
@@ -14,7 +15,7 @@
 //!   in are watched for leaving. Nothing is waited for there: answers go out from a task of their own.
 //! - **Nobody gets a key** while the screen is locked or a question for an administrator stands
 //!   (`Comp::input_is_taken`); the grabs are in force again after it. At the sign-in screen and in
-//!   setup nothing is served at all (main.rs). A release is told only where its press was, so
+//!   nothing is served at all (main.rs); in the two setups it is, as in a person's session. A release is told only where its press was, so
 //!   that a key typed under the lock and let go after it says nothing.
 //! - **Our own keys stay ours**: a key that the compositor acts on is never grabbed, only told to
 //!   a reader that watches. With Command held, or where the key switches the typing language, the
@@ -157,6 +158,11 @@ pub struct Reader {
 }
 
 impl Reader {
+    /// A reader has asked for something of the keys: it is there.
+    pub fn is_up(&self) -> bool {
+        !self.clients.is_empty()
+    }
+
     /// Nothing to do for any key.
     pub fn is_idle(&self) -> bool {
         self.clients.is_empty() && self.held.is_empty()
@@ -328,8 +334,8 @@ impl Reader {
     }
 }
 
-/// Serve the interface from a thread of its own.
-pub fn start(handle: &LoopHandle<'static, Comp>, reader: &mut Reader) -> Result<(), String> {
+/// Serve the interface from a thread of its own. `is_stick`: on the installer's stick.
+pub fn start(handle: &LoopHandle<'static, Comp>, reader: &mut Reader, is_stick: bool) -> Result<(), String> {
     let (tell, told) = channel();
     let heard = |event, _: &mut (), state: &mut Comp| {
         if let Event::Msg(told) = event {
@@ -345,7 +351,7 @@ pub fn start(handle: &LoopHandle<'static, Comp>, reader: &mut Reader) -> Result<
     let serves = move || {
         // However the service ends, and also by a panic, the registrations end with it.
         let _last = Last(tell.clone());
-        if let Err(e) = runtime.block_on(serve(tell, keys, ends)) {
+        if let Err(e) = runtime.block_on(serve(tell, keys, ends, is_stick)) {
             tracing::warn!("no screen reader gets keys: {e}");
         }
     };
@@ -486,13 +492,16 @@ async fn leaving(bus: &Connection, name: &str) -> zbus::Result<MessageStream> {
     MessageStream::for_match_rule(rule.arg(0, name)?.arg(2, "")?.build(), bus, Some(4)).await
 }
 
-async fn serve(tell: Sender<Told>, mut keys: mpsc::Receiver<Key>, mut ends: mpsc::UnboundedReceiver<(String, u64)>) -> zbus::Result<()> {
+async fn serve(tell: Sender<Told>, mut keys: mpsc::Receiver<Key>, mut ends: mpsc::UnboundedReceiver<(String, u64)>, is_stick: bool) -> zbus::Result<()> {
     let bus = Connection::session().await?;
     // The unit's main process: the manager says when it changes, once it is asked to.
     let manager = Some("org.freedesktop.systemd1.Manager");
-    within(bus.call_method(Some(SYSTEMD), "/org/freedesktop/systemd1", manager, "Subscribe", &()))
-        .await
-        .ok_or_else(|| zbus::Error::Failure("the service manager does not say what changes".into()))?;
+    // (The stick has no such manager: there nothing of it is asked or told.)
+    if !is_stick {
+        within(bus.call_method(Some(SYSTEMD), "/org/freedesktop/systemd1", manager, "Subscribe", &()))
+            .await
+            .ok_or_else(|| zbus::Error::Failure("the service manager does not say what changes".into()))?;
+    }
     let rule = MatchRule::builder().msg_type(Type::Signal).sender(SYSTEMD)?.interface("org.freedesktop.DBus.Properties")?.member("PropertiesChanged")?;
     let mut changes = MessageStream::for_match_rule(rule.path(UNIT_PATH)?.arg(0, SERVICE)?.build(), &bus, Some(4096)).await?;
     let rule = MatchRule::builder().msg_type(Type::Signal).sender(BUS)?.interface(BUS)?.member("NameOwnerChanged")?;
@@ -538,7 +547,7 @@ async fn serve(tell: Sender<Told>, mut keys: mpsc::Receiver<Key>, mut ends: mpsc
             let check = Box::pin(async move {
                 // Watched before it is checked: one that leaves from here on is heard of.
                 let left = within(leaving(&bus, &caller)).await.map(Box::new);
-                let main = if left.is_some() { is_the_reader(&bus, &caller).await } else { None };
+                let main = if left.is_some() { is_the_reader(&bus, &caller, is_stick).await } else { None };
                 (left, main)
             });
             checking = Some(Checking { call, name, change, check, mains: HashSet::new() });
@@ -641,19 +650,39 @@ async fn within<T, E>(what: impl Future<Output = Result<T, E>>) -> Option<T> {
     tokio::time::timeout(LIMIT, what).await.ok()?.ok()
 }
 
-/// Whether the connection `name` is the screen reader's: then its unit's main process. This is
-/// the one place that says so.
-async fn is_the_reader(bus: &Connection, name: &str) -> Option<u32> {
+/// Whether the connection `name` is the screen reader's: then its unit's main process, on the stick
+/// the process itself. This is the one place that says so.
+async fn is_the_reader(bus: &Connection, name: &str, is_stick: bool) -> Option<u32> {
     let answer = within(bus.call_method(Some(BUS), "/org/freedesktop/DBus", Some(BUS), "GetConnectionCredentials", &name)).await?;
     let credentials = answer.body().deserialize::<HashMap<String, OwnedValue>>().ok()?;
     // No pidfd, no answer: a process's number may name another by the time it is read.
     let Value::Fd(process) = &**credentials.get("ProcessFD")? else { return None };
+    if is_stick {
+        return (is_stand_in(process.as_fd()) || is_in_the_systems_unit(process.as_fd())).then(|| pid_of(process.as_fd())).flatten();
+    }
     if !is_in_the_unit(process.as_fd()) {
         return None;
     }
     let main = the_images_unit(bus).await?;
     // Read after `main` was: a process that the pidfd still gives a number has had it all along.
     (main != 0 && pid_of(process.as_fd()) == Some(main)).then_some(main)
+}
+
+/// Whether the process is in the system's unit of the reader's name. A number's control group is read,
+/// and counted only if the pidfd still gives that number after it.
+fn is_in_the_systems_unit(process: BorrowedFd<'_>) -> bool {
+    let Some(pid) = pid_of(process) else { return false };
+    let Ok(groups) = std::fs::read_to_string(format!("/proc/{pid}/cgroup")) else { return false };
+    is_the_systems(&groups) && pid_of(process) == Some(pid)
+}
+
+/// What `/proc/PID/cgroup` says of such a process: one line, in the system's slice (or one of its own
+/// there), ending in the unit.
+fn is_the_systems(groups: &str) -> bool {
+    let Some(path) = groups.strip_prefix("0::").and_then(|line| line.strip_suffix('\n')) else { return false };
+    let Some(below) = path.strip_prefix("/system.slice/") else { return false };
+    let mut parts = below.rsplit('/');
+    parts.next() == Some(UNIT) && parts.all(|part| part.ends_with(".slice"))
 }
 
 fn is_in_the_unit(process: BorrowedFd<'_>) -> bool {
@@ -767,6 +796,24 @@ mod tests {
         r.told_of(Told(":1".into(), Change::Watch(true)));
         r.says(9, false, Keysym::new(A), 0, false);
         assert!(keys.try_recv().is_err(), "a release is told whose press was not");
+    }
+
+    #[test]
+    fn the_systems_unit_and_no_other_group() {
+        assert!(is_the_systems("0::/system.slice/rouge-screen-reader.service\n"));
+        assert!(is_the_systems("0::/system.slice/system-rouge.slice/rouge-screen-reader.service\n"));
+        for other in [
+            "0::/system.slice/rouge-setup-screen.service\n",
+            "0::/system.slice/other.service/rouge-screen-reader.service\n",
+            "0::/system.slice/rouge-screen-reader.service/below\n",
+            "0::/user.slice/user-855.slice/user@855.service/app.slice/rouge-screen-reader.service\n",
+            "0::/user.slice/system.slice/rouge-screen-reader.service\n",
+            "0::/system.slice/rouge-screen-reader.service\n1:name=x:/\n",
+            "0::/rouge-screen-reader.service\n",
+            "",
+        ] {
+            assert!(!is_the_systems(other), "{other:?}");
+        }
     }
 
     #[test]

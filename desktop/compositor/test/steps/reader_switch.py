@@ -53,6 +53,9 @@ def bus_with(hc):
             self.holds, self.held = None, []
             # The order that is refused once, for a reason that passes.
             self.refuses = None
+            # A unit whose orders are neither refused, held nor missing; how long a connection waits for its
+            # first answer (None: it gets none).
+            self.spares, self.delay = None, 0
             super().__init__(path)
 
         def of(self, since=0):
@@ -68,6 +71,10 @@ def bus_with(hc):
                 pass
 
         def talks(self, conn):
+            if self.delay is None:
+                self.conns.append(conn)
+                return
+            time.sleep(self.delay)
             f = conn.makefile("rb")
             f.read(1)
             while (line := f.readline().strip()) != b"BEGIN":
@@ -121,19 +128,21 @@ def bus_with(hc):
                     reply("v", string(b"\x01s\0\0", self.state))
                 elif member == "Get" and words[1:] == ["Job"]:
                     reply("v", pad(b"\x04(uo)\0", 8) + string(struct.pack("<I", 0), "/"))
-                elif member in STARTS + ("StopUnit",) and self.refuses == member:
+                elif member in STARTS + ("StopUnit",) and self.refuses == member and words[0] != self.spares:
                     self.orders.append((member, words[0], words[1]))
                     self.refuses = None
                     self.message(3, [*back, (4, "s", "org.freedesktop.DBus.Error.NoReply")], conn=conn)
                 elif member in STARTS + ("StopUnit",):
                     self.orders.append((member, words[0], words[1]))
                     def done(reply=reply, member=member, back=back):
-                        if self.does == "missing" and (member in STARTS or words[0] == TARGET):
+                        if self.does == "missing" and words[0] != self.spares and (member in STARTS or words[0] == TARGET):
                             self.message(3, [*back, (4, "s", "org.freedesktop.systemd1.NoSuchUnit")], conn=conn)
                             return
                         reply("o", string(b"", "/org/freedesktop/systemd1/job/1"))
-                        self.turns("inactive" if member == "StopUnit" else "failed" if self.does == "fails" else "active")
-                    if self.holds == member:
+                        # (The voice's target is no unit whose state anybody reads.)
+                        if words[0] == UNIT:
+                            self.turns("inactive" if member == "StopUnit" else "failed" if self.does == "fails" else "active")
+                    if self.holds == member and words[0] != self.spares:
                         self.held.append(done)
                     else:
                         done()
@@ -205,6 +214,222 @@ class Bar:
 SECRET = "vexqjypzwkbm"  # typed with the keys pressed: in no log and on no feed
 
 
+FAILED = "The screen reader is not working."
+VOLUME_UP, A_KEY = 115, 30
+VOLUME_TOOL = """#!/bin/sh
+[ "$1" = get-volume ] && echo "Volume: 0.50"
+exit 0
+"""
+
+
+class ReaderSocket:
+    """The stick's stand-in for the reader's socket: each connection, and whether the compositor closed it."""
+
+    def __init__(self, path):
+        self.conns, self.closes = [], False
+        self.listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.listener.bind(path)
+        self.listener.listen(8)
+        threading.Thread(target=self.accepts, daemon=True).start()
+
+    def accepts(self):
+        while True:
+            try:
+                conn, _ = self.listener.accept()
+            except OSError:
+                return
+            one = {"conn": conn, "came": time.monotonic(), "gone": False}
+            self.conns.append(one)
+            if self.closes:
+                conn.close()
+                one["gone"] = True
+            else:
+                threading.Thread(target=self.reads, args=(one,), daemon=True).start()
+
+    def reads(self, one):
+        try:
+            while one["conn"].recv(64):
+                pass
+        except OSError:
+            pass
+        one["gone"] = True
+
+    def open(self):
+        return [c for c in self.conns if not c["gone"]]
+
+
+def setups(hc, renderer, target, work, say):
+    """The setup of a new computer and the installer's stick, where the reader itself runs (T2710)."""
+    for name in ("computer", "stick"):
+        is_stick = name == "stick"
+        rt = os.path.join(work, f"{renderer}-reader-runs-{name}")
+        desktop, home = os.path.join(rt, "desktop"), os.path.join(rt, "home")
+        for d in (rt, desktop, home, os.path.join(rt, "speech-dispatcher")):
+            os.mkdir(d, 0o700)
+        bus, system = bus_with(hc)(os.path.join(rt, "bus")), bus_with(hc)(os.path.join(rt, "system-bus"))
+        voice = hc.Voice(os.path.join(rt, "speech-dispatcher", "speechd.sock"))
+        line = ReaderSocket(os.path.join(rt, "reader.sock"))
+        sleeper = subprocess.Popen(["sleep", "600"])
+        bus.pids = {READER: sleeper.pid}
+        pids, tool = os.path.join(rt, "reader.pid"), os.path.join(rt, "wpctl")
+        with open(pids, "w") as f:
+            f.write(str(sleeper.pid))
+        with open(tool, "w") as f:
+            f.write(VOLUME_TOOL)
+        os.chmod(tool, 0o700)
+        env = {"XDG_SESSION_CLASS": "greeter", "HOME": home, "ROUGE_SETUP": name, "LANG": "C.UTF-8", "LC_ALL": "", "LC_MESSAGES": "",
+               "DBUS_SESSION_BUS_ADDRESS": f"unix:path={rt}/bus", "DBUS_SYSTEM_BUS_ADDRESS": f"unix:path={rt}/system-bus",
+               "ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_SHORTCUT_KEY_FOLDER": desktop, "ROUGE_COMPOSITOR_LOG": "trace",
+               "ROUGE_COMPOSITOR_TEST_READER_PID": pids, "ROUGE_COMPOSITOR_TEST_VOLUME_TOOL": tool,
+               "ROUGE_COMPOSITOR_TEST_READER_LATE_MS": "2500"}
+        if is_stick:
+            env.update(ROUGE_READER_SOCKET=os.path.join(rt, "reader.sock"), ROUGE_VOICE_SOCKET=voice.path)
+        comp, ctl, cenv, log = hc.lock_start(renderer, target, rt, f"wayland-reader-runs-{name}", None, env, how="open")
+        logged = lambda: open(os.path.join(rt, f"wayland-reader-runs-{name}.log"), errors="replace").read()
+        app = None
+        try:
+            app = hc.Probe(target, cenv)
+            app("toplevel 300 200 3355aa")
+            chord = lambda: hc.press(ctl, F5, held=(META,))
+            is_on = lambda: hc.ask(ctl, {"cmd": "lock_state"})["reader"]
+            count = lambda text: voice.texts().count(text)
+            heard = lambda text, n=1, within=5: bool(hc.wait_for(lambda: count(text) >= n, within, 0.02))
+            # What starts and ends the reader, in each place.
+            orders = lambda since=0: [member for member, unit, _ in bus.orders[since:] if unit == UNIT]
+            starts = (lambda: len(line.conns)) if is_stick else (lambda: sum(m in STARTS for m in orders()))
+            runs = (lambda: len(line.open()) == 1) if is_stick else (lambda: orders()[-1:] == ["RestartUnit"] or orders()[-1:] == ["StartUnit"])
+            ended = (lambda: line.open() == []) if is_stick else (lambda: orders()[-1:] == ["StopUnit"])
+
+            def key_of(code=A_KEY):
+                """A key pressed: whether the app got it, and whether the reader was told it."""
+                app("keylog")
+                told = len(bus.events)
+                hc.press(ctl, code)
+                time.sleep(0.2)
+                return f"{code}+" in app("keylog"), len(bus.events) > told
+
+            if is_stick:
+                time.sleep(0.5)
+                say(line.conns == [] and not is_on(), f"{name}: off at the start, and no connection is made: {len(line.conns)}")
+            else:
+                say(hc.wait_for(lambda: orders() == ["StopUnit"]) and not is_on(), f"{name}: a reader from before is stopped at the start: {orders()}")
+            say(hc.wait_for(lambda: bus.ours is not None), f"{name}: the keyboard's interface is served")
+            chord()
+            say(hc.wait_for(runs) and heard("Screen reader on"), f"{name}: the keys start the reader, and the voice says so: {orders()}, {len(line.conns)}, {voice.texts()}")
+            error = bus.call("GrabKeyboard")
+            said = key_of()
+            say(error is None and said == (False, True), f"{name}: the reader that was started gets the keys, and no app: {error}, {said}")
+            time.sleep(3)
+            say(count(FAILED) == 0, f"{name}: a reader that came is not said to fail: {voice.texts()}")
+            # The volume keys beside the reader: said with the lowest priority.
+            hc.press(ctl, VOLUME_UP)
+            is_said = heard("55")
+            say(is_said and voice.asked("SET self PRIORITY notification") == 1, f"{name}: the volume's figure cuts no other off: {is_said}, {voice.texts()}")
+            # A password typed while the reader grabs: nothing of it in our log or our voice.
+            hc.press(ctl, *(hc.KEYS[c] for c in SECRET))
+            time.sleep(0.3)
+            found = hc.never_said(voice, logged(), [SECRET])
+            say(found == [], f"{name}: of what is typed nothing is told the voice or the log: {found}")
+            chord()
+            say(hc.wait_for(ended) and heard("Screen reader off"), f"{name}: the keys end it: {orders()}, {line.open()}")
+            said = key_of()
+            say(said == (True, False) and bus.call("GrabKeyboard") is not None, f"{name}: ended, it has no key and is not let in: {said}")
+
+            # One that does not ask for its keys: one sentence, once.
+            chord()
+            say(heard(FAILED, 1, 6), f"{name}: a reader that does not come is said: {voice.texts()}")
+            time.sleep(3.5)
+            say(count(FAILED) == 1 and is_on(), f"{name}: once, and it is still waited for: {count(FAILED)}, {is_on()}")
+            chord()
+            hc.wait_for(ended)
+
+            # Not the one that was started: no key.
+            with open(pids, "w") as f:
+                f.write("1")
+            chord()
+            hc.wait_for(runs)
+            error = bus.call("GrabKeyboard")
+            said = key_of()
+            say(error is not None and said == (True, False), f"{name}: another process gets no key: {error}, {said}")
+            chord()
+            hc.wait_for(ended)
+            with open(pids, "w") as f:
+                f.write(str(sleeper.pid))
+
+            # One that keeps ending: five starts, one sentence, and off.
+            if is_stick:
+                line.closes = True
+            else:
+                bus.does = "fails"
+            began, offs, failures = starts(), count("Screen reader off"), count(FAILED)
+            chord()
+            is_given_up = bool(hc.wait_for(lambda: not is_on(), 30, 0.1))
+            time.sleep(2)
+            say(is_given_up and starts() - began == 5 and count(FAILED) == failures + 1 and count("Screen reader off") == offs and hc.wait_for(ended),
+                f"{name}: a reader that keeps ending is started five times, said to fail once and is off: {is_given_up}, {starts() - began}, {voice.texts()[-3:]}")
+            if is_stick:
+                line.closes = False
+                say(orders() == [] and system.orders == [], f"stick: no service manager is asked for the reader: {orders()}, {system.orders}")
+                chord()
+                say(hc.wait_for(runs), "stick: and asked again, it is connected to again")
+                line.conns[-1]["conn"].shutdown(socket.SHUT_RDWR)
+                said = hc.wait_for(lambda: len(line.open()) == 1 and line.open()[0] is line.conns[-1] and len(line.conns) > began + 6, 5)
+                say(said, f"stick: one that dies is connected to again: {len(line.conns)}")
+            say(os.listdir(desktop) == [] and os.listdir(home) == [], f"{name}: nothing is written: {os.listdir(desktop)}, {os.listdir(home)}")
+        finally:
+            sleeper.kill()
+            voice.close()
+            line.listener.close()
+            if app:
+                app.close()
+            hc.stop(comp, log)
+
+
+def late_managers(hc, renderer, target, work, say):
+    """A session bus that answers two seconds late, and one that never does, with a service manager's tool that is
+    as slow: nothing of the compositor waits for either."""
+    for name, delay in (("late", 2), ("never", None)):
+        for place in ("computer", "stick"):
+            rt = os.path.join(work, f"{renderer}-reader-{name}-{place}")
+            home, tools = os.path.join(rt, "home"), os.path.join(rt, "bin")
+            for d in (rt, home, tools):
+                os.mkdir(d, 0o700)
+            with open(os.path.join(tools, "systemctl"), "w") as f:
+                f.write(f"#!/bin/sh\nexec sleep {2 if delay else 30}\n")
+            os.chmod(os.path.join(tools, "systemctl"), 0o700)
+            bus = bus_with(hc)(os.path.join(rt, "bus"))
+            bus.delay = delay
+            notify = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+            notify.bind(os.path.join(rt, "notify"))
+            notify.settimeout(10)
+            env = {"XDG_SESSION_CLASS": "greeter", "HOME": home, "ROUGE_SETUP": place, "PATH": f"{tools}:{os.environ['PATH']}",
+                   "NOTIFY_SOCKET": os.path.join(rt, "notify"), "DBUS_SESSION_BUS_ADDRESS": f"unix:path={rt}/bus",
+                   "DBUS_SYSTEM_BUS_ADDRESS": f"unix:path={rt}/no-bus", "ROUGE_COMPOSITOR_TEST_INPUT": "1",
+                   "ROUGE_READER_SOCKET": os.path.join(rt, "no-reader.sock")}
+            began = time.monotonic()
+            comp, ctl, cenv, log = hc.lock_start(renderer, target, rt, f"wayland-reader-{name}-{place}", None, env, how="open")
+            app = None
+            try:
+                word = b""
+                while b"READY=1" not in word:
+                    word = notify.recv(4096)
+                ready = time.monotonic() - began
+                app = hc.Probe(target, cenv)
+                app("toplevel 300 200 3355aa")
+                focused = bool(hc.wait_for(lambda: any(w["focused"] for w in hc.ask(ctl, {"cmd": "windows"})["windows"]), 3))
+                before = time.monotonic()
+                hc.press(ctl, F5, held=(META,))
+                is_on = bool(hc.wait_for(lambda: hc.ask(ctl, {"cmd": "lock_state"})["reader"], 2))
+                keys = time.monotonic() - before
+                say(ready < 1.5 and focused and is_on and keys < 0.5,
+                    f"{place}, a manager that answers {name}: ready in {ready:.2f} s, the window has the keyboard {focused}, the keys count {is_on} in {keys:.2f} s")
+            finally:
+                if app:
+                    app.close()
+                hc.stop(comp, log)
+                notify.close()
+
+
 def nobody(hc, renderer, target, work, say):
     """The sign-in screen, the setup of a new computer and that of the installer's stick: the wish in memory, no
     file, and the voice's units by it."""
@@ -238,10 +463,16 @@ def nobody(hc, renderer, target, work, say):
         # On the stick its unit names the voice's socket. At sign-in the same words are there, and are not read.
         if name != "setup":
             env["ROUGE_VOICE_SOCKET"] = os.path.join(rt, "named.sock")
+        # A stick that names no socket for a reader has none; the setup's reader is this file's `setups`.
+        if is_stick:
+            env["ROUGE_SETUP"] = "stick"
+        env["ROUGE_COMPOSITOR_TEST_READER_LATE_MS"] = "600000"
+        manager.spares = UNIT
         args = ("--no-shell-folders",) if is_setup else ("--shell-folders", shell)
         comp, ctl, cenv, log = hc.lock_start(renderer, target, rt, f"wayland-reader-{name}", None, env, args, how="open" if is_setup else "locked")
         drawer = window = None
-        orders = lambda since=0: [(member, unit) for member, unit, _ in manager.orders[since:]]
+        # (The voice's: the reader's unit is in the setup's orders too.)
+        orders = lambda since=0: [(member, unit) for member, unit, _ in manager.orders[since:] if unit != UNIT]
         # On the stick nothing is ordered of anybody.
         want = lambda *asked: [] if is_stick else list(asked)
         logged = lambda: open(os.path.join(rt, f"wayland-reader-{name}.log"), errors="replace").read()
@@ -303,6 +534,8 @@ def nobody(hc, renderer, target, work, say):
                 say(sent == SECRET.encode(), f"{name}: and the password that is sent is what was typed")
             began = time.monotonic()
             say(orders(rapid) == [], f"{name}: press after press starts and stops nothing: {orders(rapid)}")
+            readers = [member for member, unit, _ in manager.orders if unit == UNIT]
+            say(bool(readers) is (name == "setup"), f"{name}: the reader's unit is asked for in setup alone: {readers[:4]}")
             # Ten seconds after the keys the target is stopped, and the connection goes.
             conn = voice.conns[-1]
             is_over = hc.wait_for(lambda: (conn["gone"] and orders(rapid) == want(STOP)), 12)
@@ -453,6 +686,8 @@ def farewells(hc, say, chord, voice, manager, orders, logged):
 def step(hc, renderer, target, work):
     if renderer == "gles":  # nothing of it is drawn
         return
+    setups(hc, renderer, target, work, lambda ok, what: hc.check(bool(ok), f"{renderer}: {what} (T2710)"))
+    late_managers(hc, renderer, target, work, lambda ok, what: hc.check(bool(ok), f"{renderer}: {what} (T2710)"))
     nobody(hc, renderer, target, work, lambda ok, what: hc.check(bool(ok), f"{renderer}: {what} (T2603)"))
     rt = os.path.join(work, renderer + "-reader-switch")
     shell, desktop = os.path.join(rt, "shell.d"), os.path.join(rt, "desktop")
