@@ -829,7 +829,7 @@ impl Comp {
         let place = Rectangle::new((place.loc.x.saturating_sub(at.x), place.loc.y.saturating_sub(at.y)).into(), place.size);
         // The middle of the popup's window geometry, so without the room of a shadow; kept inside
         // the picture, since the geometry is the client's to name.
-        let geo = crate::shape::sane_rect(PopupKind::Xdg(popup).geometry());
+        let geo = crate::shape::sane_rect(PopupKind::Xdg(popup.clone()).geometry());
         let mid = |g: i32, gs: i32, p: i32, ps: i32| {
             let (p, end) = (f64::from(p), f64::from(p) + f64::from(ps));
             if geo.is_empty() { (p + end) / 2.0 } else { ((f64::from(g) + f64::from(gs) / 2.0) * scale).clamp(p, end) }

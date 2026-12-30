@@ -225,7 +225,7 @@ pub fn is_hidden_whole(w: &Window) -> bool {
     // compositor holds it over (also another app's window, by a handle).
     let by_its_app = successors(Some(surface), parent_surface).take(64);
     let by_the_compositor = once(w.clone()).chain(crate::dialogs::parents(w)).filter_map(|w| Some(w.toplevel()?.wl_surface().clone()));
-    by_its_app.chain(by_the_compositor).any(|s| s.alive() && committed(&s).is_whole)
+    by_its_app.chain(by_the_compositor).any(|s| s.is_alive() && committed(&s).is_whole)
 }
 
 impl Comp {
@@ -242,7 +242,7 @@ impl Comp {
             let at = crate::render::popup_from(w, &popup, offset);
             parts.extend(mark_of_popup(xdg.wl_surface(), at).parts);
         }
-        let (k, geometry) = (crate::app_scale::of_window(w), crate::app_scale::own(w).loc);
+        let (k, geometry) = (crate::app_scale::of_window(w), crate::shape::own(w).loc);
         mark.parts = parts
             .into_iter()
             .map(|r| crate::app_scale::rect_holding(crate::shape::sane_rect(r), corner, k))
@@ -278,6 +278,14 @@ impl Object {
     fn surface(&self) -> Option<WlSurface> {
         self.0.as_ref().and_then(|s| s.upgrade().ok())
     }
+}
+
+fn mark_object(surface: &WlSurface, has: bool) {
+    with_states(surface, |s| {
+        if let Some(h) = s.data_map.get::<HasObject>() {
+            h.0.set(has);
+        }
+    });
 }
 
 /// From the surface's next commit.
@@ -320,7 +328,7 @@ impl Dispatch2<RougeCaptureManagerV1, Comp> for ManagerData {
                     return;
                 }
                 *count += 1;
-                with_states(&surface, |s| s.data_map.get::<HasObject>().inspect(|h| h.0.set(true)));
+                mark_object(&surface, true);
                 init.init(id, Object(Some(surface.downgrade())));
             }
         }
@@ -362,7 +370,7 @@ impl Dispatch2<RougeCaptureV1, Comp> for Object {
             }
         }
         if let Some(surface) = self.surface() {
-            with_states(&surface, |s| s.data_map.get::<HasObject>().inspect(|h| h.0.set(false)));
+            mark_object(&surface, false);
             say(&surface, Hidden::default());
         }
     }
