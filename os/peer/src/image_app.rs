@@ -81,11 +81,13 @@ pub fn mounts_of(sock: &impl AsFd) -> Option<(String, String)> {
 /// filesystem's kind. The kernel's escapes are left as they are: both sides
 /// have them.
 fn lines_of(list: &str) -> impl Iterator<Item = (&str, &str, &str, &str)> {
-    list.lines().filter_map(|line| {
-        let (mount, filesystem) = line.split_once(" - ")?;
-        let mut fields = mount.split(' ').skip(2);
-        Some((fields.next()?, fields.next()?, fields.next()?, filesystem.split(' ').next()?))
-    })
+    list.lines().filter_map(line_of)
+}
+
+fn line_of(line: &str) -> Option<(&str, &str, &str, &str)> {
+    let (mount, filesystem) = line.split_once(" - ")?;
+    let mut fields = mount.split(' ').skip(2);
+    Some((fields.next()?, fields.next()?, fields.next()?, filesystem.split(' ').next()?))
 }
 
 /// Whether `path` is `folder` or in it.
@@ -94,7 +96,9 @@ fn is_within(path: &str, folder: &str) -> bool {
 }
 
 /// Where a path of ours is, as a filesystem and a folder in it: by the mount
-/// that holds it, the deepest, and of those the last.
+/// that holds it, the deepest, and of those the last. A deeper one that a later
+/// mount above it hides is still taken: the lists are not followed as a tree,
+/// and only root mounts over the system's own folders.
 fn located<'a>(ours: &'a str, path: &str) -> Option<(&'a str, String)> {
     let (device, root, at, _) = lines_of(ours).filter(|m| is_within(path, m.2)).max_by_key(|m| m.2.len())?;
     // Nothing within when the path is a mount of its own.
@@ -113,6 +117,10 @@ fn located<'a>(ours: &'a str, path: &str) -> Option<(&'a str, String)> {
 fn runs_the_image(theirs: &str, ours: &str, core: &str, id: &str) -> bool {
     const ZONES: &str = "/usr/share/zoneinfo";
     let drivers = format!("/usr/lib/{}-linux-gnu/GL", std::env::consts::ARCH);
+    // A line that cannot be read may be the one that says no.
+    if theirs.lines().chain(ours.lines()).any(|line| line_of(line).is_none()) {
+        return false;
+    }
     let Some((device, folder)) = located(ours, core) else { return false };
     let zones = located(ours, ZONES);
     let (app, runtimes) = (format!("{folder}/app/{id}/"), format!("{folder}/runtime/"));
@@ -209,6 +217,18 @@ mod tests {
         // The installation is a mount of its own.
         let ours = format!("{OURS}22 21 0:40 /os{CORE} {CORE} ro - overlay o ro\n");
         assert!(runs_the_image(&sandbox(APP, USR), &ours, CORE, "com.rougeos.Store"));
+        // From the top of its filesystem, or from a folder of it.
+        let sandbox_of = |root: &str| {
+            let at = |path: &str| path.replace(CORE, root);
+            format!("50 1 0:50 / / rw - tmpfs t rw\n51 50 0:40 {} /usr ro - erofs d ro\n52 50 0:40 {} /app ro - erofs d ro\n", at(USR), at(APP))
+        };
+        for (root, within) in [("/", ""), ("/os/core", "/os/core")] {
+            let ours = format!("20 1 0:40 {root} {CORE} ro - erofs d ro\n");
+            assert!(runs_the_image(&sandbox_of(within), &ours, CORE, "com.rougeos.Store"), "{root}");
+        }
+        // A line that cannot be read, in either list.
+        assert!(!runs_the_image(&format!("{}x\n", sandbox(APP, USR)), OURS, CORE, "com.rougeos.Store"));
+        assert!(!runs_the_image(&sandbox(APP, USR), &format!("x\n{OURS}"), CORE, "com.rougeos.Store"));
         // As a sandbox of the image has it: the framework and the other
         // extensions, Flatpak's folder for the drivers, the time zones.
         let extension = |point: &str, from: &str| format!("60 52 0:40 /os{CORE}/runtime/{from}/a/b/c/files {point} ro - overlay o ro\n");
