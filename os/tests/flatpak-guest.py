@@ -2707,6 +2707,16 @@ def portal(user):
     return res
 
 
+# --- F39: several files opened at once, with different rights (T2782) ----------
+
+def mixed_open(user):
+    rc, out = sh(f"python3 -I {HERE}/mixed-open-guest.py {user} org.rouge.Test.Ask.None", timeout=600)
+    try:
+        return json.loads(out.splitlines()[-1])
+    except (ValueError, IndexError):
+        return {"checks": {"a result from the guest": False}, "seen": out[-3000:]}
+
+
 # --- F12: each app's folders (T756) -------------------------------------------
 
 # What an app does with its folders, one act per start ($1).
@@ -3731,6 +3741,7 @@ def main():
     # mounts over /usr/share.
     step("scope", lambda: scope(user))
     step("portal", lambda: portal(user))
+    step("mixed_open", lambda: mixed_open(user))
     step("message_size", lambda: message_size(user))
     shutil.copyfile("/run/ag/bus-limits-guest.py", f"{WORK}/bus-limits-guest.py")
     os.chmod(f"{WORK}/bus-limits-guest.py", 0o644)

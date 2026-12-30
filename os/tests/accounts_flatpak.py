@@ -863,7 +863,8 @@ def part_fp():
     b.boot()
     b.push(FG, "/run/ag/fg.py")
     b.push(FG_REPO, "/run/ag/flatpak-repo.sh")
-    for name in ("bus-limits-guest.py", "bus-app-limits-guest.py"):
+    for name in ("bus-limits-guest.py", "bus-app-limits-guest.py", "mixed-open-guest.py", "now-playing-guest.py",
+                 "links-guest.py"):
         b.push(os.path.join(os.path.dirname(FG), name), f"/run/ag/{name}")
     b.ag("grow")
     b.ag("setup", "u1", "u2:8G", "u3")
@@ -1428,6 +1429,19 @@ def part_fp():
            "but not the folder Flatpak mounts over; keeps them through a sign-out and sign-in; and is empty, hidden files included, at the first sign-in after a restart (the "
            "mark of another boot), while cache and data are kept",
            all(f12.values()), ", ".join(f"{k} {v}" for k, v in f12.items()) + "\n" + json.dumps(fo, indent=1)[:9000])
+
+    # F39: several files opened at once, with different rights (T2782).
+    mo = r.get("mixed_open", {})
+    checks = mo.get("checks") or {}
+    record("F39", "Of several files opened at once, the app is given every one and may save those the person can",
+           "a sandboxed app with no files of its own asks the image's portal front end to open; a stand-in in the "
+           "desktop's place answers with several files and writable yes: two the person can save, one without a write "
+           "bit, one of root's and one on a file system mounted read-only. The app is given every one through the "
+           "document portal, saves the first two, and is refused the save of the others, which are unchanged. The same "
+           "for several folders, where no file can be made in the two that cannot be written. With writable no, "
+           "every file is refused the save",
+           len(checks) == 14 and all(checks.values()),
+           ", ".join(f"{k}: {v}" for k, v in checks.items()) + "\n" + json.dumps(mo.get("seen"), indent=1)[:9000])
 
     # F15: the desktop's portal service (T341).
     po = r.get("portal", {})
