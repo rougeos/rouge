@@ -327,25 +327,12 @@ fn open(page: u32, size: SurfaceSize, options: ViewOptions) {
     profile::join(&profile, page);
 }
 
-/// How long a page's process may take to be there.
-#[cfg(target_os = "linux")]
-const PROCESS_WITHIN_MS: i64 = 20_000;
-
 /// Its profile's store takes pages.
 fn start(page: u32, context: &mut RequestContext) {
-    let Some(view) = PAGES.with(|p| p.borrow().get(&page).cloned()) else { return };
-    if !view.open(context) {
+    let view = PAGES.with(|p| p.borrow().get(&page).cloned());
+    if let Some(view) = view.filter(|view| !view.open(context)) {
         say(ToApp::LoadFailed { page, address: view.address(), reason: "the web engine could not make the page".into() });
-        return closed(page);
-    }
-    #[cfg(target_os = "linux")]
-    {
-        let give_up: UiTask = Box::new(move || {
-            if let Some(view) = PAGES.with(|p| p.borrow().get(&page).cloned()) {
-                view.give_up_without_process();
-            }
-        });
-        post_delayed_task(ThreadId::UI, Some(&mut Run::new(Arc::new(Mutex::new(Some(give_up))))), PROCESS_WITHIN_MS);
+        closed(page);
     }
 }
 

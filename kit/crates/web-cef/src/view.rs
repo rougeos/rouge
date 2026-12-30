@@ -74,8 +74,6 @@ pub struct CefView {
     /// Asked for of it, also while there is no browser yet.
     is_hidden: AtomicBool,
     is_watched: AtomicBool,
-    /// Its process has been there, or has ended.
-    has_had_process: AtomicBool,
 }
 
 struct Offer {
@@ -89,18 +87,7 @@ struct Offer {
 impl CefView {
     pub fn new(surface: Sent, size: SurfaceSize, events: Events, options: ViewOptions) -> CefView {
         let profile = options.profile.clone();
-        CefView { surface, events, size: Mutex::new(within(size)), buttons: Mutex::new(0), focus: Mutex::default(), copying: Mutex::default(), cutting: Mutex::default(), offer: None, options: Mutex::new(options), profile, is_waiting: AtomicBool::new(true), has_focus: AtomicBool::new(false), is_hidden: AtomicBool::new(false), is_watched: AtomicBool::new(false), has_had_process: AtomicBool::new(false) }
-    }
-
-    /// Says that the page stopped, when no process for it has come by now. Chromium says nothing of that, as
-    /// after the program that makes them has gone.
-    #[cfg(target_os = "linux")]
-    pub fn give_up_without_process(&self) {
-        if !self.has_had_process.load(Ordering::Relaxed) {
-            (self.events)(Event::Crashed(Ended { cause: Cause::DidNotStart, code: 0 }));
-            let reason = "no process for this page came: restart the app".into();
-            (self.events)(Event::LoadFailed { address: self.address(), reason });
-        }
+        CefView { surface, events, size: Mutex::new(within(size)), buttons: Mutex::new(0), focus: Mutex::default(), copying: Mutex::default(), cutting: Mutex::default(), offer: None, options: Mutex::new(options), profile, is_waiting: AtomicBool::new(true), has_focus: AtomicBool::new(false), is_hidden: AtomicBool::new(false), is_watched: AtomicBool::new(false) }
     }
 
     pub fn address(&self) -> String {
@@ -400,11 +387,7 @@ wrap_focus_handler! {
 wrap_request_handler! {
     struct KitRequest { view: Arc<CefView> }
     impl RequestHandler {
-        fn on_render_view_ready(&self, _browser: Option<&mut Browser>) {
-            self.view.has_had_process.store(true, Ordering::Relaxed);
-        }
         fn on_render_process_terminated(&self, browser: Option<&mut Browser>, status: TerminationStatus, code: ::std::os::raw::c_int, _error: Option<&CefString>) {
-            self.view.has_had_process.store(true, Ordering::Relaxed);
             if let Some(browser) = browser {
                 self.view.update_focus(browser, |f| {
                     f.ends();
