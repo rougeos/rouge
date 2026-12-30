@@ -95,6 +95,10 @@ impl CefView {
         CefView { surface, events, size: Mutex::new(within(size)), buttons: Mutex::new(0), focus: Mutex::default(), copying: Mutex::default(), cutting: Mutex::default(), failing: Mutex::default(), offer: None, options: Mutex::new(options), profile, is_waiting: AtomicBool::new(true), has_focus: AtomicBool::new(false), is_hidden: AtomicBool::new(false), is_watched: AtomicBool::new(false) }
     }
 
+    pub fn address(&self) -> String {
+        self.options.lock().unwrap().url.clone()
+    }
+
     pub fn profile(&self) -> &Profile {
         &self.profile
     }

@@ -228,7 +228,8 @@ pub enum ToApp {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         ended: Option<Ended>,
         /// What the page shows is the engine's own page about the newest [`ToApp::LoadFailed`]: from when
-        /// that one is there until another document is. `address` stays the last document's meanwhile.
+        /// that one is there until another document is. `address` stays the last document's meanwhile. Said too
+        /// of a page that is never opened, which shows nothing: its state holds what was refused.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         shows_error: bool,
     },

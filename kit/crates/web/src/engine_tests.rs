@@ -1573,3 +1573,11 @@ fn a_stroke_that_is_waited_for_is_let_go_with_its_page() {
         assert!(from.elapsed() < Duration::from_secs(5), "{ends}: it waited on");
     }
 }
+
+/// What steers a loader, a shell or the helper that shuts pages in never goes to the engine's program.
+#[test]
+fn nothing_that_steers_a_helper_goes_along() {
+    for name in PASSED_ON {
+        assert!(!name.starts_with("ZYPAK_") && !name.starts_with("CHROME_") && !["LD_PRELOAD", "LD_AUDIT", "IFS"].contains(&name), "{name}");
+    }
+}
