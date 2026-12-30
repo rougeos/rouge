@@ -5,4 +5,4 @@ import { WallpaperGallery } from "./wallpaperGallery.tsx";
 
 export const PhotosToChooseFrom = entry("Wallpapers: photos to choose from", () => (
   <WallpaperGallery photos={listedPhotos()} testID="wallpaper-gallery" />
-), { group: "Prototypes/Wallpapers", size: "free" });
+), { group: "Prototypes/Wallpapers", size: "content", padding: 48 });
