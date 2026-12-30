@@ -1124,7 +1124,8 @@ def terminal(user, step):
     note("what the program read", typed)
     note("its journal", u.direct("journalctl", "--user", "-u", "app-delivery-terminal", "-o", "cat", "--no-pager", "-n", "30")[1])
     u(f"flatpak kill {APP}; rm -f {own}/terminal-check {own}/ready {own}/typed")
-    checks["the app is closed again"] = wait(lambda: APP not in (u.windows() or [APP]), 20)
+    # No window left is an empty list; None is that they could not be read.
+    checks["the app is closed again"] = wait(lambda: (w := u.windows()) is not None and APP not in w, 20)
 
 
 def processes():
