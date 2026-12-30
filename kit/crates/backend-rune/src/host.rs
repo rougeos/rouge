@@ -177,15 +177,13 @@ impl ScrollAsk {
             // A deceleration that would rest half a row on: the list snaps to the row that way,
             // and keeps its speed into it (`snap_on_glide`).
             Self::Land(key, speed, row) => {
-                // With two fingers on the pad that scroll never ran: nothing is left to stop.
-                let stop = rune::ScrollFling::deceleration(speed * speed / row).keep_under_reduced_motion(true).unless_held();
+                let stop = rune::ScrollFling::deceleration(speed * speed / row).keep_under_reduced_motion(true);
                 tx.fling_with(key.clone(), [0.0, -speed], stop)
             }
             // So small a deceleration that the speed stays as asked for as long as any menu is
             // long. The fling's velocity is the content's, so it is the offset's turned round.
             Self::Fling(key, speed) => {
-                // Nothing moves by itself under the fingers: it starts when they lift.
-                let steady = rune::ScrollFling::deceleration(0.01).keep_under_reduced_motion(true).without_snap().after_lift();
+                let steady = rune::ScrollFling::deceleration(0.01).keep_under_reduced_motion(true).without_snap();
                 tx.fling_with(key.clone(), [0.0, -speed], steady)
             }
         }
