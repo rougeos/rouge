@@ -208,9 +208,9 @@ shares no build with the renderer.
     - A lift too slow to glide gets its stop 300 ms after the last movement too, or the toolkit might
       glide by rules of its own.
   - Two fingers from a touchpad's right edge (T2550; `src/edge_swipe.rs`, where the rule is): going
-    in, they open the column beside the desktop (Notification Center); with it in, two going back to
-    the right close it, over the column or from the edge. Such a scroll reaches no app. Every other
-    two-finger movement is a scroll as ever. No setting yet.
+    in, they open the column beside the desktop (Notification Center). With it in, two going to the
+    right close it, wherever the pointer is and wherever on the touchpad they began (T2761). Such a
+    scroll reaches no app. Every other two-finger movement is a scroll as ever. No setting yet.
   - Fingers resting on a touchpad (T449; `src/scroll.rs`, `Holds`): libinput's hold gesture
     (fingers down without moving, which it reports about 40 ms after they land) is forwarded as
     the pointer-gestures protocol's hold (`zwp_pointer_gestures_v1`, version 3, Smithay's), begin

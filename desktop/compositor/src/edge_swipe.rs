@@ -1,6 +1,6 @@
 //! Two fingers that come in from a touchpad's right edge open the column beside
-//! the desktop (edge.rs: Notification Center), and two moved back to the right
-//! close it (T2550).
+//! the desktop (edge.rs: Notification Center, T2550), and two moved to the
+//! right, anywhere, close it (T2761).
 //!
 //! The input library says of two fingers only that they scroll, not where they
 //! are. The kernel is asked that once, at a scroll's first event (devices.rs,
@@ -12,13 +12,14 @@
 //!   go left, mostly sideways. It opens after `GO` of their way, at once. The
 //!   compositor tells the column's piece what the key that goes to what waits
 //!   tells it with nothing waiting (waiting_key.rs): the piece opens the column.
-//! - **Close**: the column is in, they go right, mostly sideways, and the pointer
-//!   is over it or they began at the edge.
+//! - **Close**: the column is in and they go right, mostly sideways, wherever the
+//!   pointer is and wherever on the touchpad they began. Every other way is a
+//!   scroll as ever.
 //! - **Which way** is the fingers' own, whatever the natural scrolling setting.
 //! - **Never**: at the lock or a question for an administrator, with a menu, a
 //!   drag or a held button, with a window over the whole screen or a game in
-//!   front, on a dark screen, or on a touchpad whose range or resolution is not
-//!   known. (At sign-in there is no column.)
+//!   front, or on a dark screen. A touchpad whose range or resolution is not
+//!   known has no edge: it only closes. (At sign-in there is no column.)
 
 use smithay::backend::input::AxisSource;
 
@@ -73,19 +74,17 @@ fn way(amount: [Option<f64>; 2], is_natural: bool) -> [f64; 2] {
 }
 
 /// What a scroll that begins with the way `by` is for. `from_right`: where the
-/// rightmost finger is now; `over`: the column is in, and whether the pointer is
-/// over it.
-fn goal(by: [f64; 2], from_right: Option<f64>, over: Option<bool>) -> Option<Goal> {
-    // (Where they were as they began: back by the way they have gone.)
-    let began = from_right? + by[0];
-    let is_at_edge = began <= EDGE;
+/// rightmost finger is now, if the touchpad says; `is_in`: the column is in.
+fn goal(by: [f64; 2], from_right: Option<f64>, is_in: bool) -> Option<Goal> {
     if by[0].abs() < ACROSS * by[1].abs() || by[0] == 0.0 {
         return None;
     }
-    match over {
-        None => (by[0] < 0.0 && is_at_edge).then_some(Goal::Open),
-        Some(is_over) => (by[0] > 0.0 && (is_over || is_at_edge)).then_some(Goal::Close),
+    if is_in {
+        return (by[0] > 0.0).then_some(Goal::Close);
     }
+    // (Where they were as they began: back by the way they have gone.)
+    let began = from_right? + by[0];
+    (by[0] < 0.0 && began <= EDGE).then_some(Goal::Open)
 }
 
 impl Comp {
@@ -121,9 +120,7 @@ impl Comp {
         if !self.takes_system_key() || self.unused.only_lights || self.game.is_in_front() || !self.edge_can_show() {
             return None;
         }
-        let at = self.seat.get_pointer()?.current_location();
-        let over = self.edge_is_wanted().then(|| self.edge_strip().is_some_and(|strip| strip.contains(at)));
-        goal(by, pad.said.or_else(|| self.backend.finger_from_right(&pad.device)), over)
+        goal(by, pad.said.or_else(|| self.backend.finger_from_right(&pad.device)), self.edge_is_wanted())
     }
 
     fn edge_swiped(&mut self, goal: Goal) {
@@ -150,24 +147,26 @@ mod tests {
 
     #[test]
     fn it_opens_only_from_the_edge_sideways_and_inward() {
-        assert_eq!(goal([-1.0, 0.0], Some(2.0), None), Some(Goal::Open));
-        assert_eq!(goal([-1.0, 0.0], Some(40.0), None), None, "inside");
-        assert_eq!(goal([1.0, 0.0], Some(2.0), None), None, "outward");
-        assert_eq!(goal([-1.0, 0.8], Some(2.0), None), None, "not sideways");
-        assert_eq!(goal([0.0, 1.0], Some(2.0), None), None, "down");
-        assert_eq!(goal([-1.0, 0.0], None, None), None, "a touchpad that is not known");
+        assert_eq!(goal([-1.0, 0.0], Some(2.0), false), Some(Goal::Open));
+        assert_eq!(goal([-1.0, 0.0], Some(40.0), false), None, "inside");
+        assert_eq!(goal([1.0, 0.0], Some(2.0), false), None, "outward");
+        assert_eq!(goal([-1.0, 0.8], Some(2.0), false), None, "not sideways");
+        assert_eq!(goal([0.0, 1.0], Some(2.0), false), None, "down");
+        assert_eq!(goal([-1.0, 0.0], None, false), None, "a touchpad that is not known");
         // Counted back by the way gone: 10 mm in now, and it went 3 mm.
-        assert_eq!(goal([-3.0, 0.0], Some(10.0), None), Some(Goal::Open));
-        assert_eq!(goal([-1.0, 0.0], Some(10.0), None), None);
+        assert_eq!(goal([-3.0, 0.0], Some(10.0), false), Some(Goal::Open));
+        assert_eq!(goal([-1.0, 0.0], Some(10.0), false), None);
     }
 
     #[test]
-    fn it_closes_over_the_column_or_from_the_edge() {
-        assert_eq!(goal([1.0, 0.0], Some(40.0), Some(true)), Some(Goal::Close));
-        assert_eq!(goal([1.0, 0.0], Some(2.0), Some(false)), Some(Goal::Close));
-        assert_eq!(goal([1.0, 0.0], Some(40.0), Some(false)), None);
-        assert_eq!(goal([-1.0, 0.0], Some(2.0), Some(true)), None, "inward");
-        assert_eq!(goal([0.1, 1.0], Some(2.0), Some(true)), None, "the column's own scroll");
+    fn it_closes_from_wherever_the_fingers_began() {
+        assert_eq!(goal([1.0, 0.0], Some(40.0), true), Some(Goal::Close));
+        assert_eq!(goal([1.0, 0.0], Some(2.0), true), Some(Goal::Close));
+        assert_eq!(goal([1.0, 0.0], None, true), Some(Goal::Close), "a touchpad that is not known");
+        assert_eq!(goal([-1.0, 0.0], Some(2.0), true), None, "left");
+        assert_eq!(goal([1.0, 0.8], Some(2.0), true), None, "not sideways");
+        assert_eq!(goal([0.1, 1.0], Some(2.0), true), None, "down");
+        assert_eq!(goal([0.0, -1.0], Some(2.0), true), None, "up");
     }
 
     #[test]
