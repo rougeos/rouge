@@ -535,6 +535,31 @@ test("Quit and Close Window: the platform's own action where the app has no hand
   assert.equal(r.stateOf(CloseWindow, r.root).isEnabled, false);
 });
 
+test("Command-Q in an app that runs without a window: its Quit, though the table names none (T2754)", () => {
+  const ran = [];
+  const quit = { key: "q", cmd: true, shift: false, alt: false, ctrl: false };
+  const actions = { quit: () => ran.push("quit"), close: () => ran.push("close"), isQuitByClose: true };
+  const r = new CommandRegistry({ keymap: defineShortcuts([NewFile], { "file.new": "Mod+N" }), platform: "mac", onError: (e) => assert.fail(e.message) });
+  assert.equal(r.key(quit), false, "no window's actions yet");
+  r.setWindowActions({ ...actions, isQuitByClose: false });
+  assert.equal(r.key(quit), false, "an app that ends with its window keeps to its table");
+  r.setWindowActions(actions);
+  assert.equal(r.key(quit), true);
+  assert.equal(r.key({ ...quit, shift: true }), false);
+  assert.equal(r.key({ ...quit, key: "w" }), false, "no other key is given");
+  // An app that names Quit, with no key on purpose, has none.
+  const silent = new CommandRegistry({ keymap: defineShortcuts([Quit], { "app.quit": "none" }), platform: "mac", onError: (e) => assert.fail(e.message) });
+  silent.setWindowActions(actions);
+  assert.equal(silent.key(quit), false);
+  // And the app's own use of the key goes first.
+  const Queue = command("file.queue", { title: "Queue" });
+  const used = new CommandRegistry({ keymap: defineShortcuts([Queue], { "file.queue": "Mod+Q" }), platform: "mac", onError: (e) => assert.fail(e.message) });
+  used.setWindowActions(actions);
+  used.register(used.root, Queue, () => ran.push("queue"), on);
+  assert.equal(used.key(quit), true);
+  assert.deepEqual(ran, ["quit", "queue"]);
+});
+
 /** The text field with the focus, as the window tells it: what is done in it goes to `ran`. */
 const fieldWith = (ran, ...can) => ({ can, edit: (edit) => ran.push(`field ${edit}`) });
 
@@ -630,3 +655,4 @@ test("a destructive item says so in the drawn menu and in the publication, and n
   assert.deepEqual(r.resolveMenu(tree).map((i) => i.isDestructive), [undefined, true]);
   assert.deepEqual(r.snapshot().menus[0].items.map((i) => i.isDestructive), [undefined, true]);
 });
+

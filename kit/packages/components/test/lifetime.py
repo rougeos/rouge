@@ -30,7 +30,8 @@ folder whose package.json declares `kit.runsWithoutWindow`, or one that does not
 - **quit**: its own `quit()` with its window open, then with none: `closing` with `quit`, status 0.
 - **quit-command** (T2754): the Quit command of an app that runs without a window closes its windows as
   the person does, and ends nothing: the process stays, told of the window's close and of no `closing`,
-  with no window and then again. `.stays`: a window that may not close stays. `.work`: with work under
+  with no window and then again. `.key`: Command-Q does the same, though the app's shortcut table has no
+  Quit (the framework gives the key by the declaration). `.stays`: a window that may not close stays. `.work`: with work under
   way the app is told of the close, not asked to quit, and what it then shows stays.
 - **ended**: SIGTERM with no window: `closing` with `ended`, status 0.
 - **gone** (T809): the app's thread ends by an error nothing catches. With no window the process
@@ -150,6 +151,7 @@ from checks import check, failures  # noqa: E402
 from login_stand_in import Login  # noqa: E402
 from kitapp import App, CLI, NODE, PAINTER_ENV, find, line_call, window_rect  # noqa: E402
 from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
+from driving import chord  # noqa: E402
 from shape import OBJECT, outlived, requests, told_first  # noqa: E402
 from threads import of_threads  # noqa: E402
 
@@ -721,6 +723,17 @@ def quit_command_on_sway(work):
             time.sleep(0.5)
         seen = {"gone": gone, "alive": s.alive(), "told": count(s, "window-closed"), "closing": s.closings()}
         check("lifetime.sway.quit-command.closes", seen == {"gone": True, "alive": True, "told": 1, "closing": []}, seen)
+    finally:
+        s.stop()
+    # By the key itself, in an app whose shortcut table names no Quit.
+    s = Started(work, "sway-quit-key", KEPT, env={"LIFETIME_KEYS": "1"})
+    try:
+        time.sleep(0.3)
+        chord("ctrl", "q")
+        gone = bool(wait_for(lambda: window_rect(s.pid) is None, 5, 0.02))
+        time.sleep(0.5)
+        seen = {"gone": gone, "alive": s.alive(), "told": count(s, "window-closed"), "closing": s.closings()}
+        check("lifetime.sway.quit-command.key", seen == {"gone": True, "alive": True, "told": 1, "closing": []}, seen)
     finally:
         s.stop()
     s = Started(work, "sway-quit-command-stays", KEPT, env={"LIFETIME_STAYS": "1"})
