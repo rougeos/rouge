@@ -8,11 +8,15 @@
 //! laid out at the end of a pinch, and at the start of a command for where that goes; until then,
 //! and while the content is on its way, only the drawing differs.
 //!
-//! The content is drawn at `place + fix - offset`: `offset` is what is scrolled, `place` is set
-//! for each frame, and `fix` takes up each movement of the offset that the person did not make (a new
-//! layout, a scroll asked for here), so that when each lands changes nothing that is drawn. What
-//! the person scrolls is left in, and moves it at once, also while a command is on its way. Which
-//! is which is [`Scrolled`]'s to say.
+//! The content is drawn at `place - offset`: `offset` is what is scrolled, and `place` is set for
+//! each frame and takes up each movement of the offset that the person did not make (a new layout, a
+//! scroll asked for here), so that when each lands changes nothing that is drawn. What the person
+//! scrolls is left in, and moves it at once, also while a command is on its way. Which is which is
+//! [`Scrolled`]'s to say.
+//!
+//! The content's own element takes all of it, never one around it: for scaled content in an element
+//! that is drawn off its place by a part of a pixel, the renderer paints another rectangle than it
+//! reports (kit/patches/rune/proposed/scaled-in-an-offset.patch).
 //!
 //! A way to another scale or place is stepped here, a frame at a time ([`step`]), and not sprung by
 //! the renderer: it springs scale and place each on its own, and the straight line between two
@@ -55,7 +59,6 @@ struct Element {
     view: View,
     scale: Live<f32>,
     place: Live<[f32; 2]>,
-    fix: Live<[f32; 2]>,
     scrolled: Scrolled,
     /// The scrolling element, as last told.
     pos: Option<ScrollPos>,
@@ -96,7 +99,6 @@ impl Element {
             view: View::new(declared),
             scale: Live::new(1.0),
             place: Live::new([0.0; 2]),
-            fix: Live::new([0.0; 2]),
             scrolled: Scrolled::default(),
             pos: None,
             asked: None,
@@ -121,9 +123,9 @@ impl Element {
     /// Draws it. The renderer is told where each frame has it, and springs nothing: scale and
     /// place run apart there, and between two places within the bounds is not always within them.
     fn draw(&mut self) {
-        let ((scale, at), fix, offset) = (self.now(), self.fix.get(), self.scrolled.offset());
+        let ((scale, at), offset) = (self.now(), self.scrolled.offset());
         self.scale.snap(scale);
-        self.place.snap([0, 1].map(|i| at[i] - fix[i] + offset[i]));
+        self.place.snap([0, 1].map(|i| at[i] + offset[i]));
     }
 
     /// Draws the view where it is, at once: under the fingers, or laid out anew.
@@ -224,7 +226,7 @@ pub(crate) fn step() {
         if *is_window {
             // The frame just drawn, before the next one is set.
             trace(json!({"k": "frame", "id": format!("{id:?}"), "content": e.drawn.get(), "view": port.rects.get(id).map(|r| r.get()),
-                "offset": e.scrolled.offset(), "scale": e.view.scale(), "at": e.view.at(), "fix": e.fix.get(), "left": e.left,
+                "offset": e.scrolled.offset(), "scale": e.view.scale(), "at": e.view.at(), "left": e.left,
                 "pinched": e.view.is_pinched(), "source": e.pos.map(|p| format!("{:?}", p.source))}));
             e.step();
         }
@@ -333,13 +335,13 @@ pub(crate) fn content(id: NodeId, n: &Node, is: &Zoomable) -> El {
 
 /// `e`, the scrolling element of `n`, with its content in it.
 pub(crate) fn view(e: El, id: NodeId, content: El) -> El {
-    let (laid, fix) = {
+    let laid = {
         let mut all = elements();
         let Some(v) = all.get_mut(&key(id)) else { return e };
         v.built = v.view.laid();
-        (v.built, v.fix.clone())
+        v.built
     };
-    let sized = el().key("zoom-box").shrink_by(0.0).min_w_frac(1.0).min_h_frac(1.0).motion(Spring::NONE).live_offset(&fix);
+    let sized = el().key("zoom-box").shrink_by(0.0).min_w_frac(1.0).min_h_frac(1.0).motion(Spring::NONE);
     let sized = match laid[0] {
         Some(w) => sized.w(w),
         None => sized.w_full(),
@@ -379,9 +381,9 @@ fn scrolled(k: (bool, NodeId), pos: &ScrollPos) {
         _ => By::Layout,
     };
     let was = e.scrolled.offset();
-    let (rest, fix) = (e.scrolled.told(pos.offset, pos.max, by, &mut e.view), e.fix.get());
+    let (rest, place) = (e.scrolled.told(pos.offset, pos.max, by, &mut e.view), e.place.get());
     if rest != [0.0; 2] {
-        e.fix.snap([0, 1].map(|i| fix[i] + rest[i]));
+        e.place.snap([0, 1].map(|i| place[i] + rest[i]));
     }
     // What holds it within its bounds on its way holds what they pan too, in this frame.
     if e.since.is_some() {
@@ -402,7 +404,7 @@ fn scrolled(k: (bool, NodeId), pos: &ScrollPos) {
     }
 }
 
-/// Scrolls to where the content is drawn, which `fix` made up for until now, unless a glide, a return
+/// Scrolls to where the content is drawn, which `place` made up for until now, unless a glide, a return
 /// or the wheel moves it, which that would end. Fingers that pan it go on from there, and have to:
 /// until then the edges they meet are not the content's. Whether its box has another size than it was
 /// built with.
@@ -543,11 +545,6 @@ fn rested(id: NodeId, tx: &mut Tx) -> bool {
             e.go(from);
             rests(id, WAY);
             return false;
-        }
-        // Before the sum of many commands costs it its fractions.
-        if e.fix.get().iter().any(|fix| fix.abs() > 4096.0) {
-            e.fix.snap([0.0; 2]);
-            e.show();
         }
         let shown = e.view.shown();
         if let Some(shown) = e.telling.rested(shown) {
@@ -712,7 +709,7 @@ pub(crate) fn recorded(rt: &rune::Runtime<Host>) -> Vec<Value> {
         .into_iter()
         .map(|((_, id), e)| {
             json!({"key": e.key, "content": e.drawn.get(), "view": sh.rects.get(id).map(|r| r.get()), "offset": e.scrolled.offset(),
-                "pinched": e.view.is_pinched(), "scale": e.view.scale(), "at": e.view.at(), "fix": e.fix.get(), "source": e.pos.map(|p| format!("{:?}", p.source)), "mended": e.mended, "pinches": e.pinches, "commands": e.commands,
+                "pinched": e.view.is_pinched(), "scale": e.view.scale(), "at": e.view.at(), "source": e.pos.map(|p| format!("{:?}", p.source)), "mended": e.mended, "pinches": e.pinches, "commands": e.commands,
                 "bars": [thumb(&e.key, "scroll-bar"), thumb(&e.key, "scroll-bar-x")]})
         })
         .collect()

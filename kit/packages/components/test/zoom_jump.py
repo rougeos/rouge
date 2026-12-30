@@ -315,7 +315,7 @@ def judge(frames, is_at_rest=True, is_pointed=False):
                 yield {"why": said, "frame": n, "of": len(frames), "axis": "xy"[i], "out": round(out[i], 1), "before": round(was_out[i], 1), "most": round(most, 1),
                        "jumped": round(moved, 1), "explained": round(explained, 1), "fingers": round(fingers, 1), "from": [round(v, 1) for v in was_at], "at": [round(v, 1) for v in at],
                        "size": [round(v) for v in frame["content"][2:]], "view": [round(v) for v in frame["view"][2:]], "offset": [round(v) for v in frame["offset"]],
-                       "fix": [round(v) for v in frame["fix"]], "pinched": frame["pinched"], "source": frame["source"], "t": round(frame["t"], 3)}
+                       "pinched": frame["pinched"], "source": frame["source"], "t": round(frame["t"], 3)}
         was = (frame, out, off, at)
     if is_at_rest and was:
         _, out, off, at = was
