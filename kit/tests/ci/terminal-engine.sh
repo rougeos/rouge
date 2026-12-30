@@ -37,9 +37,11 @@ if [ ! -f "$work/out/lib/libghostty-vt.a" ]; then
   if [ "$(uname -s)" = Linux ]; then
     (cd "$work/out/lib" && for member in $(ar t libghostty-vt.a | grep 'compiler_rt' || true); do
       echo "terminal-engine: no executable stack for $member"
-      ar p libghostty-vt.a "$member" > rt.o
-      objcopy --add-section .note.GNU-stack=/dev/null --set-section-flags .note.GNU-stack=contents,readonly rt.o
-      ar d libghostty-vt.a "$member" && mv rt.o "$(basename "$member")" && ar rs libghostty-vt.a "$(basename "$member")" && rm "$(basename "$member")"
+      ar pP libghostty-vt.a "$member" > compiler_rt_noted.o
+      objcopy --add-section .note.GNU-stack=/dev/null --set-section-flags .note.GNU-stack=contents,readonly compiler_rt_noted.o
+      ar dP libghostty-vt.a "$member"
+      ar rs libghostty-vt.a compiler_rt_noted.o
+      rm compiler_rt_noted.o
     done) >&2
   fi
 fi
