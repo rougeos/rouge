@@ -9,12 +9,16 @@
 //!     rouge-env rename ID NAME
 //!     rouge-env folders ID --folder DIR [--folder DIR...]
 //!
-//! `engine` and `wipe` are its own, run through `rouge-person-net podman`.
+//! `engine` and `wipe` are its own, run through `rouge-person-net podman`;
+//! `host` is the service's, for a linked app's command.
 
 #[path = "../frame.rs"]
 #[allow(dead_code)]
 mod frame;
 mod life;
+#[path = "../link.rs"]
+#[allow(dead_code)]
+mod link;
 mod record;
 mod sessions;
 mod view;
@@ -22,7 +26,7 @@ mod view;
 use record::{Person, Record, Res, check_id, dev_mode_of, new_id};
 use std::io::{IsTerminal, Write};
 use std::os::unix::process::CommandExt;
-use std::path::PathBuf;
+use std::path::{Component, Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 use std::time::{Duration, Instant};
 
@@ -410,6 +414,7 @@ fn set_folders(person: &Person, id: &str, mut words: impl Iterator<Item = String
     dev_mode_is_on(person)?;
     record.folders = checked_folders(person, folders)?;
     person.replace(&record)?;
+    link::follow(person, id)?;
     if state(person, id)? == "running" {
         rouge_peer::log!(
             "rouge-env: the engine runs with the folders it had; the new ones take effect when it next starts (rouge-env stop {id})"
@@ -519,7 +524,74 @@ fn remove(person: &Person, id: &str) -> Res<()> {
     }
     let folder = person.folder_of(id);
     std::fs::remove_dir_all(&folder).map_err(|e| format!("{}: {e}", folder.display()))?;
-    Ok(())
+    // Its links and what they gave go.
+    link::follow(person, id)
+}
+
+/// The folder a command of an app starts in: the one it named, where that is in
+/// a folder of the environment, else the first.
+fn folder_for<'a>(named: Option<&'a Path>, folders: &'a [PathBuf]) -> Option<&'a Path> {
+    let is_plain = |f: &&Path| f.components().all(|c| matches!(c, Component::RootDir | Component::Normal(_)));
+    named
+        .filter(is_plain)
+        .filter(|named| folders.iter().any(|f| named.starts_with(f)))
+        .or_else(|| folders.first().map(PathBuf::as_path))
+}
+
+/// `rouge-env host ID APP N [--cwd DIR] [--env K=V...] -- COMMAND...`: a
+/// linked app's host command, run in the environment's container (spec 43
+/// section 3). The service that answers host commands starts it, with the
+/// app's own descriptors; `N` is that command's number.
+fn host(person: &Person, id: &str, mut words: impl Iterator<Item = String>) -> Res<()> {
+    let (Some(app), Some(number)) = (words.next(), words.next()) else {
+        return Err("usage: rouge-env host ID APP N [--cwd DIR] [--env K=V] -- COMMAND".into());
+    };
+    let (mut cwd, mut variables) = (None, Vec::new());
+    loop {
+        match words.next().as_deref() {
+            Some("--cwd") => cwd = words.next().map(PathBuf::from),
+            Some("--env") => variables.extend(words.next()),
+            Some("--") => break,
+            _ => return Err("host needs a command".into()),
+        }
+    }
+    let command: Vec<String> = words.collect();
+    if command.is_empty() {
+        return Err("host needs a command".into());
+    }
+    let is_linked = || {
+        link::load(person, &app).is_some_and(|l| !l.refused && l.environments.iter().any(|e| e == id))
+    };
+    let unlinked = || Err("this app is not linked to this dev environment".to_owned());
+    if !is_linked() {
+        return unlinked();
+    }
+    let lock = person.lock(id)?;
+    let record = person.load(id)?;
+    start(person, &record)?;
+    let folders = main_container(person, &record)?;
+    drop(lock);
+    // Starting takes a while: the link may be gone.
+    if !is_linked() {
+        return unlinked();
+    }
+    let mut exec = client(person, id);
+    exec.args(["exec", "-i"]);
+    if std::io::stdin().is_terminal() && std::io::stdout().is_terminal() {
+        exec.arg("-t");
+    }
+    if let Some(folder) = folder_for(cwd.as_deref(), &folders) {
+        exec.arg("-w").arg(folder);
+    }
+    // The app's are data for the command: none is set for Podman itself.
+    for variable in variables {
+        let is_ours = variable.split_once('=').is_none_or(|(name, _)| name.is_empty() || name == link::MARK);
+        if !is_ours {
+            exec.arg("--env").arg(variable);
+        }
+    }
+    exec.arg("--env").arg(format!("{}={app}:{number}", link::MARK));
+    Err(format!("podman: {}", exec.arg(MAIN).args(command).exec()))
 }
 
 /// Deletes the store and the runtime folder. No symbolic link in it is followed.
@@ -565,6 +637,7 @@ fn command() -> Res<i32> {
         }
         "remove" => remove(&Person::of(uid())?, &id)?,
         "rename" => rename(&Person::of(uid())?, &id, words)?,
+        "host" => host(&Person::of(uid())?, &id, words)?,
         "folders" => set_folders(&Person::of(uid())?, &id, words)?,
         "socket" => {
             let person = Person::of(uid())?;

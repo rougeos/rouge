@@ -1,0 +1,251 @@
+Subject: Give a linked app the folders of its dev environments
+
+On an account with dev mode on (the own row of the list that the account
+service writes for it under /run/rouge/accounts-list, root's), an app whose
+package asks for org.freedesktop.Flatpak=talk may talk to it: the person's
+rouge-environments answers that name, and runs a command only for an app
+that the person linked to an environment, inside it. A linked app, whose
+link is the file rouge-link in its data directory, is also given the
+folders listed there, after the ceiling: folders at or under ~/user, by
+their real paths, for the install the link names, and never over a no of
+the person's for that folder. A sub-sandbox gets neither. The units and
+files are the system's (os/services/environments/README.md). Against
+Flatpak 1.18.6, after 0020.
+
+diff --git a/common/flatpak-answers-private.h b/common/flatpak-answers-private.h
+index 48bca60..86696e8 100644
+--- a/common/flatpak-answers-private.h
++++ b/common/flatpak-answers-private.h
+@@ -36,6 +36,10 @@ typedef enum {
+ #define FLATPAK_ANSWERS_ERROR (flatpak_answers_error_quark ())
+ GQuark flatpak_answers_error_quark (void);
+ 
++/* Which install of the app this is. */
++char *flatpak_answers_installation_of (FlatpakDeploy *deploy,
++                                       GError       **error);
++
+ gboolean flatpak_answers_before_start (FlatpakCeiling     *ceiling,
+                                        FlatpakDeploy      *deploy,
+                                        const char * const *run_environ,
+diff --git a/common/flatpak-answers.c b/common/flatpak-answers.c
+index 9e2fcfa..cab2b29 100644
+--- a/common/flatpak-answers.c
++++ b/common/flatpak-answers.c
+@@ -448,8 +448,8 @@ app_folder (FlatpakDeploy *deploy)
+  * so its number and its birth tell it from any other, whoever installed it. A
+  * file system without births has "none": the image's own apps, which nobody
+  * takes away. */
+-static char *
+-installation_of (FlatpakDeploy *deploy, GError **error)
++char *
++flatpak_answers_installation_of (FlatpakDeploy *deploy, GError **error)
+ {
+   g_autofree char *folder = app_folder (deploy);
+   struct statx st;
+@@ -469,7 +469,7 @@ static gboolean
+ is_still (FlatpakDeploy *deploy, const char *installation)
+ {
+   g_autoptr(GFile) dir = flatpak_deploy_get_dir (deploy);
+-  g_autofree char *now = installation_of (deploy, NULL);
++  g_autofree char *now = flatpak_answers_installation_of (deploy, NULL);
+ 
+   return g_file_test (flatpak_file_get_path_cached (dir), G_FILE_TEST_IS_DIR) && g_strcmp0 (now, installation) == 0;
+ }
+@@ -621,7 +621,7 @@ flatpak_answers_before_start (FlatpakCeiling *ceiling, FlatpakDeploy *deploy, co
+     return TRUE;
+ 
+   app_id = flatpak_decomposed_dup_id (flatpak_deploy_get_ref (deploy));
+-  installation = installation_of (deploy, &local_error);
++  installation = flatpak_answers_installation_of (deploy, &local_error);
+   if (installation == NULL && !g_error_matches (local_error, G_IO_ERROR, G_IO_ERROR_NOT_FOUND))
+     {
+       g_propagate_error (error, g_steal_pointer (&local_error));
+@@ -702,7 +702,7 @@ flatpak_answers_look (FlatpakCeiling *ceiling, FlatpakDeploy *deploy)
+     return;
+ 
+   app_id = flatpak_decomposed_dup_id (flatpak_deploy_get_ref (deploy));
+-  installation = installation_of (deploy, &error);
++  installation = flatpak_answers_installation_of (deploy, &error);
+   if (installation == NULL || !said_read (&said, app_id, &error))
+     {
+       say_unread (app_id, error);
+diff --git a/common/flatpak-context-private.h b/common/flatpak-context-private.h
+index 4db28c0..b058168 100644
+--- a/common/flatpak-context-private.h
++++ b/common/flatpak-context-private.h
+@@ -237,6 +237,12 @@ void            flatpak_context_apply_ceiling (FlatpakContext *context,
+ 
+ G_DEFINE_AUTOPTR_CLEANUP_FUNC (FlatpakCeiling, flatpak_ceiling_free)
+ 
++/* A link of an app to a dev environment (Rouge). */
++void            flatpak_ceiling_allow_host_commands (FlatpakCeiling *ceiling);
++void            flatpak_context_apply_link          (FlatpakContext *context,
++                                                     const char     *app_id,
++                                                     const char     *install);
++
+ /* The ids kept for what the image itself carries (Rouge). */
+ gboolean        flatpak_id_is_reserved        (const char     *id,
+                                                char          **list_error_out);
+diff --git a/common/flatpak-context.c b/common/flatpak-context.c
+index 23de922..3688987 100644
+--- a/common/flatpak-context.c
++++ b/common/flatpak-context.c
+@@ -43,6 +43,7 @@
+ #include <linux/magic.h>
+ #include <sys/vfs.h>
+ #include <gio/gunixfdlist.h>
++#include <json-glib/json-glib.h>
+ 
+ #include <glib/gi18n-lib.h>
+ 
+@@ -6257,3 +6258,116 @@ flatpak_context_apply_ceiling (FlatpakContext *context, FlatpakCeiling *ceiling)
+   for (int i = 0; context->ceiling_portal_services[i] != NULL; i++)
+     context->ceiling_portal_services[i] = g_strdup (context->ceiling_portal_services[i]);
+ }
++
++/* Dev environments (Rouge). On an account with dev mode on, an app whose
++ * package asks for org.freedesktop.Flatpak may talk to it: the person's
++ * rouge-environments answers that name, and runs a command only for an app
++ * that the person linked to an environment, inside it. A linked app is also
++ * given the environments' folders, which are under the person's own ~/user. */
++
++#define ACCOUNTS_LIST "/run/rouge/accounts-list/%u.json"
++#define LINK_FILE "rouge-link"
++#define LINK_MAX_SIZE (64 * 1024)
++
++/* Whether dev mode is on for who runs this, by the account's own row of the
++ * list that the account service writes: root's, as the ceiling is. */
++static gboolean
++link_dev_mode (void)
++{
++  g_autofree char *path = g_strdup_printf (ACCOUNTS_LIST, (guint) getuid ());
++  g_autofree char *data = NULL;
++  g_autoptr(JsonParser) parser = json_parser_new ();
++  JsonNode *root, *accounts;
++  JsonArray *rows;
++  gsize len = 0;
++
++  if (!ceiling_read_file (AT_FDCWD, path, 0, TRUE, &data, &len, NULL) || data == NULL ||
++      !json_parser_load_from_data (parser, data, len, NULL))
++    return FALSE;
++  root = json_parser_get_root (parser);
++  if (root == NULL || !JSON_NODE_HOLDS_OBJECT (root))
++    return FALSE;
++  accounts = json_object_get_member (json_node_get_object (root), "accounts");
++  if (accounts == NULL || !JSON_NODE_HOLDS_ARRAY (accounts))
++    return FALSE;
++  rows = json_node_get_array (accounts);
++  for (guint i = 0; i < json_array_get_length (rows); i++)
++    {
++      JsonNode *node = json_array_get_element (rows, i);
++      JsonObject *row;
++
++      if (!JSON_NODE_HOLDS_OBJECT (node))
++        continue;
++      row = json_node_get_object (node);
++      if (json_object_get_boolean_member_with_default (row, "own", FALSE))
++        return json_object_get_boolean_member_with_default (row, "dev_mode", FALSE);
++    }
++  return FALSE;
++}
++
++void
++flatpak_ceiling_allow_host_commands (FlatpakCeiling *ceiling)
++{
++  if (ceiling->error == NULL && link_dev_mode ())
++    g_hash_table_insert (ceiling->values[CEILING_TALK],
++                         g_strdup ("org.freedesktop.Flatpak"), GINT_TO_POINTER (1));
++}
++
++/* Whether FOLDER is a folder at or under USER, by the path that it really
++ * has. */
++static gboolean
++link_folder (const char *folder, const char *user)
++{
++  g_autofree char *real = realpath (folder, NULL);
++  gsize l = strlen (user);
++
++  return real != NULL && strcmp (real, folder) == 0 &&
++         strncmp (folder, user, l) == 0 && (folder[l] == '\0' || folder[l] == '/') &&
++         g_file_test (folder, G_FILE_TEST_IS_DIR);
++}
++
++/* The folders of the app's link, after the ceiling: what the person gave this
++ * app by linking it. The file is the person's own, in the app's record, which
++ * no app is shown; any program of theirs could as well answer "yes" to the
++ * question about ~/user, which holds all of these. */
++void
++flatpak_context_apply_link (FlatpakContext *context,
++                            const char     *app_id,
++                            const char     *install)
++{
++  g_autoptr(GFile) data_dir = flatpak_get_data_dir (app_id);
++  g_autofree char *path = g_build_filename (flatpak_file_get_path_cached (data_dir), LINK_FILE, NULL);
++  g_autofree char *home = realpath (g_get_home_dir (), NULL);
++  g_autofree char *user = NULL;
++  g_autofree char *data = g_malloc (LINK_MAX_SIZE);
++  g_autofree char *linked_install = NULL;
++  g_autoptr(GKeyFile) keys = g_key_file_new ();
++  g_auto(GStrv) folders = NULL;
++  glnx_autofd int fd = -1;
++  struct stat st;
++  gssize len;
++
++  if (install == NULL || home == NULL || !link_dev_mode ())
++    return;
++
++  fd = ceiling_openat (AT_FDCWD, path, O_RDONLY, 0);
++  if (fd < 0 || fstat (fd, &st) != 0 || !S_ISREG (st.st_mode) || st.st_uid != getuid ())
++    return;
++  len = TEMP_FAILURE_RETRY (read (fd, data, LINK_MAX_SIZE));
++  if (len <= 0 || len == LINK_MAX_SIZE ||
++      !g_key_file_load_from_data (keys, data, len, G_KEY_FILE_NONE, NULL))
++    return;
++
++  linked_install = g_key_file_get_string (keys, "link", "install", NULL);
++  if (g_strcmp0 (linked_install, install) != 0 ||
++      g_key_file_get_boolean (keys, "link", "refused", NULL))
++    return;
++
++  user = g_build_filename (home, "user", NULL);
++  folders = g_key_file_get_string_list (keys, "link", "folders", NULL, NULL);
++  for (int i = 0; folders != NULL && folders[i] != NULL; i++)
++    /* A no that the person set for this folder stays. */
++    if (!g_hash_table_contains (context->filesystems, folders[i]) && link_folder (folders[i], user))
++      g_hash_table_insert (context->filesystems, g_strdup (folders[i]),
++                           GINT_TO_POINTER (FLATPAK_FILESYSTEM_MODE_READ_WRITE));
++}
+diff --git a/common/flatpak-run.c b/common/flatpak-run.c
+index 3cb16a6..8afd4d9 100644
+--- a/common/flatpak-run.c
++++ b/common/flatpak-run.c
+@@ -3674,6 +3674,7 @@ flatpak_run_app (FlatpakDecomposed   *app_ref,
+   gboolean generate_ld_so_conf = TRUE;
+   gboolean use_ld_so_cache = TRUE;
+   gboolean sandboxed = (flags & FLATPAK_RUN_FLAG_SANDBOX) != 0;
++  gboolean is_linkable = FALSE;
+   gboolean parent_expose_pids = (flags & FLATPAK_RUN_FLAG_PARENT_EXPOSE_PIDS) != 0;
+   gboolean parent_share_pids = (flags & FLATPAK_RUN_FLAG_PARENT_SHARE_PIDS) != 0;
+   FlatpakContextShares shares;
+@@ -3902,9 +3903,21 @@ flatpak_run_app (FlatpakDecomposed   *app_ref,
+       flatpak_context_merge (app_context, extra_context);
+     }
+ 
++  /* A sub-sandbox gets nothing of a link. */
++  is_linkable = app_deploy != NULL && flatpak_decomposed_is_app (app_ref) && !sandboxed;
++  if (is_linkable)
++    flatpak_ceiling_allow_host_commands (ceiling);
++
+   /* Last, after the command line: nothing above may widen past it. */
+   flatpak_context_apply_ceiling (app_context, ceiling);
+ 
++  /* But for what the person gave this app by linking it to a dev environment. */
++  if (is_linkable)
++    {
++      g_autofree char *install = flatpak_answers_installation_of (app_deploy, NULL);
++      flatpak_context_apply_link (app_context, app_id, install);
++    }
++
+   flatpak_context_dump (app_context, "Final context");
+ 
+   shares = flatpak_run_compute_allowed_shares (app_context);
