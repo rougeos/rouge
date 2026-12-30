@@ -20,4 +20,4 @@ config:
   - install -Dm755 rouge-test-memload "%{install-root}%{libexecdir}/rouge/test-memload"
   - install -Dm755 rouge-test-memory "%{install-root}%{libexecdir}/rouge/test-memory"
   # M2's way to switch swap on the disk on for a start (task T086).
-  - install -Dm644 50-rouge-test-disk-swap.conf "%{install-root}%{indep-libdir}/systemd/system/rouge-zram-setup.service.d/50-rouge-test-disk-swap.conf"
+  - install -Dm644 50-rouge-test-disk-swap.conf "%{install-root}%{indep-libdir}/systemd/system/rouge-disk-swap.service.d/50-rouge-test-disk-swap.conf"

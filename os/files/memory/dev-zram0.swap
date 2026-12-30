@@ -5,8 +5,6 @@
 Description=Compressed memory (zram) as swap
 Requires=rouge-zram-setup.service
 After=rouge-zram-setup.service
-# Not where the disk is the swap (task T086, rouge-disk-swap).
-ConditionPathExists=!/run/rouge-disk-swap
 
 [Swap]
 What=/dev/zram0

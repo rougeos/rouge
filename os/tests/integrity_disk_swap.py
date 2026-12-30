@@ -4,6 +4,7 @@ import base64
 import hashlib
 import os
 import re
+import shlex
 import shutil
 
 from integrity_lib import *  # noqa: E402,F401,F403
@@ -30,6 +31,27 @@ except OSError:
     pass  # less than asked: the figure says how much
 os.sync()
 print("pswpout=%d" % (out() - before), flush=True)
+"""
+
+# In the guest, where the machine area keeps them over a start: stands-in for
+# one command of the service each, put first on its PATH by a drop-in.
+# $1 the command, $2 what it does where the words name $3, after or instead.
+HOOK = r"""
+import os, shutil, sys
+name, body = sys.argv[1], sys.argv[2]
+real = shutil.which(name)
+os.makedirs("/var/lib/rouge/machine/m2-hook", exist_ok=True)
+with open("/var/lib/rouge/machine/m2-hook/" + name, "w") as f:
+    f.write("#!/bin/sh\n" + body.replace("REAL", real) + "\n")
+"""
+
+# The drop-in that puts a stand-in in the service's way (the machine area is
+# mounted noexec, so it is copied to /run first).
+DROPIN = """[Unit]
+After=rouge-machine-area.service
+[Service]
+Environment=PATH=/run/m2-bin:/usr/bin:/usr/sbin
+ExecStartPre=/bin/sh -c 'mkdir -p /run/m2-bin && cp /var/lib/rouge/machine/m2-hook/* /run/m2-bin/ && chmod 755 /run/m2-bin/*'
 """
 
 # How many times the pattern stands on the device $1, read past the cache.
@@ -59,7 +81,9 @@ def t_disk_swap():
             "sessions that hold passwords have memory.swap.max 0; a pattern written to memory and put out to swap is "
             "not on the raw partition, before and after a restart (the same pattern put into a plain swap there by "
             "hand is found: the search works); with a file system on the partition, and with the partition gone, the "
-            "computer starts with zram as before and says why in one line")
+            "computer starts with zram as before and says why in one line; the same with a partition that something "
+            "holds open, with a table that is not the one in use, with two partitions of our type, with the service "
+            "killed after the disk is on and with one that hangs (the start not held up), nothing of it left behind")
     ev, ok = [], True
     d = overlay("M2")
     sh("qemu-img", "resize", "-q", d, "+2G")
@@ -86,15 +110,21 @@ def t_disk_swap():
     shutil.copyfile(A.enrolled_vars, variables)
     v, starts = None, 0
 
-    def start(switched):
+    def start(switched, dropin=None):
         """The machine started anew, with its disks and its security chip."""
         nonlocal v, starts
         if v:
             v.poweroff()
             v.stop()
         starts += 1
+        more = list(on if switched else [])
+        for unit in ("rouge-disk-swap.service",) if dropin else ():
+            more += ["-smbios", f"type=11,value=io.systemd.credential.binary:systemd.unit-dropin.{unit}="
+                     + base64.b64encode(dropin.encode()).decode()]
+        # discard=unmap: a discard by the guest is really done.
         v = vmtest.VM(d, os.path.join(A.out, f"serial-M2-{starts}.log"), vars_file=variables, code=code, secure_boot=True,
-                      tpm_dir=os.path.join(A.work, "tpm-M2"), memory=4096, extra_args=extra + (on if switched else []))
+                      tpm_dir=os.path.join(A.work, "tpm-M2"), memory=4096, extra_args=extra + more,
+                      drive_opts=",discard=unmap")
         v.start()
         v.login(600)
         tools()
@@ -106,7 +136,7 @@ def t_disk_swap():
 
         def tools():
             run("mkdir -p /run/m2")
-            for name, body in (("press", PRESS), ("search", SEARCH)):
+            for name, body in (("press", PRESS), ("search", SEARCH), ("hook", HOOK)):
                 local = os.path.join(A.work, f"m2-{name}.py")
                 with open(local, "w") as f:
                     f.write(body)
@@ -116,10 +146,43 @@ def t_disk_swap():
             run("test -s /var/lib/rouge/machine/m2-mark || head -c 48 /dev/urandom | base64 -w0 | head -c 64 "
                 "> /var/lib/rouge/machine/m2-mark")
 
+        def settled():
+            run("for i in $(seq 100); do systemctl list-jobs --no-legend | grep -q rouge-disk-swap || break; sleep 1; done", timeout=200)
+
         def state():
+            settled()
             return run("echo SWAPS; tail -n +2 /proc/swaps; echo ZSWAP=$(cat /sys/module/zswap/parameters/enabled); "
-                       "journalctl -b -o cat -u rouge-zram-setup.service --no-pager | tail -5; "
+                       "journalctl -b -o cat --no-pager | grep -E '^rouge-(zram-setup|disk-swap): ' | tail -6; "
                        "systemctl is-system-running; systemctl --failed --plain --no-legend")
+
+        def left():
+            """What of a run that did not finish is still there."""
+            return run("echo LEFT=$(ls /dev/mapper/rouge-swap /run/rouge-swap-header /run/systemd/system/*/50-rouge-no-swap.conf "
+                       "2>/dev/null)")
+
+        def clean(text):
+            return zram_only(text) and re.search(r"^LEFT=\s*$", text, re.M)
+
+        def hook(name, body):
+            run(f"python3 -I /run/m2/hook.py {name} {shlex.quote(body)}")
+
+        def by_hand(body=None):
+            """The service started by hand, on a machine started with the switch
+            off, with a stand-in in its way."""
+            run("rm -rf /var/lib/rouge/machine/m2-hook /run/m2-bin")
+            if body:
+                hook(*body)
+                local = os.path.join(A.work, "m2-dropin.conf")
+                with open(local, "w") as f:
+                    f.write(DROPIN)
+                run("mkdir -p /run/systemd/system/rouge-disk-swap.service.d")
+                push_file(v, local, "/run/systemd/system/rouge-disk-swap.service.d/60-m2.conf")
+            run("mkdir -p /etc/rouge && touch /etc/rouge/disk-swap && systemctl daemon-reload && "
+                "systemctl start rouge-disk-swap.service", timeout=200)
+
+        def raw():
+            """The partition's first 64 MiB, read past the cache."""
+            return run(f"sync; dd if={part} bs=1M count=64 iflag=direct status=none | sha256sum").split()[-2]
 
         def zram_only(text):
             swaps = text.split("SWAPS\n")[1].split("ZSWAP=")[0].split()
@@ -157,18 +220,19 @@ def t_disk_swap():
         # And nothing is held out of zram that was not before.
         off = run("systemctl show -P MemorySwapMax user-849.slice rouge-greeter.service rouge-machine-area.service")
         step("switch off: zram, the partition as it was", zram_only(s) and before.split()[0] in after
-             and off.split() == ["infinity"] * 3, s + after + off)
+             and off.split() == ["infinity"] * 3 and "rouge-disk-swap:" not in s, s + after + off)
 
         start(True)
         s = state()
         t = run("dmsetup table rouge-swap; echo UNDER=$(ls /sys/block/$(basename $(readlink -f /dev/mapper/rouge-swap))/slaves); "
                 "cryptsetup status rouge-swap")
         swaps = s.split("SWAPS\n")[1].split("ZSWAP=")[0].split()
+        z = run("echo ZRAM0=$(cat /sys/block/zram0/disksize)")
         dm = run("readlink -f /dev/mapper/rouge-swap").split()[-1]
         step("switch on: swap on our partition, encrypted, no zram",
              [w for w in swaps if w.startswith("/dev/")] == [dm] and "ZSWAP=Y" in s and "crypt aes-xts-plain64" in t
              and f"UNDER={os.path.basename(part)}" in t and re.search(r"cipher:\s+aes-xts-plain64", t)
-             and re.search(r"keysize:\s+512", t), s + t)
+             and re.search(r"keysize:\s+512", t) and not re.search(r"rouge-(disk-swap|zram-setup)\.service +loaded +failed", s) and "ZRAM0=0" in z, s + t + z)
 
         # The key is the kernel's: not even root reads it back.
         k = run("cat /sys/kernel/security/lockdown; dmsetup table --showkeys rouge-swap | awk '{print \"key=\" substr($5,1,7)}'; "
@@ -185,6 +249,10 @@ def t_disk_swap():
         u = run(f"for u in {units}; do echo \"$u $(systemctl show -P MemorySwapMax $u)\"; done")
         listed = re.findall(r"^(\S+@?\S*\.(?:service|slice)) (\S+)$", u, re.M)
         # The kernel's figure: a 0 somewhere on the way from the group up.
+        # Every session's scope, as the kernel has it: the serial login's, the
+        # person's.
+        sc = run("for f in /sys/fs/cgroup/user.slice/user-*.slice/session-*.scope/memory.swap.max; do echo \"SCOPE=$(cat $f)\"; done")
+        scopes = re.findall(r"^SCOPE=(\S+)", sc, re.M)
         g = run("shut() { g=/sys/fs/cgroup$(cut -d: -f3 /proc/$1/cgroup); while [ $g != /sys/fs/cgroup ]; do "
                 "[ \"$(cat $g/memory.swap.max 2>/dev/null)\" = 0 ] && { echo yes; return; }; g=${g%/*}; done; echo no; }; "
                 "echo account=$(shut $(systemctl show -P MainPID rouge-accounts.service)); "
@@ -193,7 +261,7 @@ def t_disk_swap():
                 f"s=$(systemctl --user -M {USER}@.host show -P MemorySwapMax rouge-secrets.service); echo secrets=$s")
         step("no swap for what holds passwords",
              len(listed) == 9 and all(x == "0" for _, x in listed) and "account=yes" in g and "session=yes" in g
-             and "greeter=no" not in g and "secrets=0" in g, u + g)
+             and "greeter=no" not in g and "secrets=0" in g and len(scopes) >= 2 and set(scopes) == {"0"}, u + sc + g)
 
         p = press()
         f = search()
@@ -216,6 +284,70 @@ def t_disk_swap():
         f = search()
         step("control: a plain swap there shows the pattern", figure(p, "pswpout") > 16000 and figure(f, "found") > 0, p + f)
         run(f"swapoff {part}")
+
+        # A run killed once the disk is on: zram, and nothing of the run.
+        start(False)
+        by_hand(("swapon", 'REAL "$@"; case "$*" in *rouge-swap*) kill -9 $PPID ;; esac'))
+        s, l = state(), left()
+        m = run("echo MAX=$(systemctl show -P MemorySwapMax user-849.slice)")
+        step("killed after swapon: zram, nothing left", clean(s + l) and "ZSWAP=N" in s and "MAX=infinity" in m, s + l + m)
+
+        # A run that hangs, at a start: the start goes on without it, zram is
+        # the swap, and the time limit ends it with nothing left.
+        hook("swapon", 'case "$*" in *rouge-swap*) exec sleep 1000 ;; esac; exec REAL "$@"')
+        start(True, DROPIN)
+        during = run("echo NOW=$(systemctl is-active multi-user.target),$(systemctl is-active rouge-disk-swap.service); "
+                     "tail -n +2 /proc/swaps")
+        s, l = state(), left()
+        t = run("echo T=$(systemctl show -P ActiveEnterTimestampMonotonic multi-user.target),"
+                "$(systemctl show -P InactiveEnterTimestampMonotonic rouge-disk-swap.service)")
+        times = re.findall(r"T=(\d+),(\d+)", t)
+        step("hangs: the start is not held up, zram, nothing left",
+             "/dev/zram0" in during and times and 0 < int(times[-1][0]) < int(times[-1][1]) and clean(s + l), during + s + l + t)
+        run("rm -rf /var/lib/rouge/machine/m2-hook")
+
+        # Something holds the partition open, with no signature to see: a plain
+        # mapping with data in it.
+        start(False)
+        run(f"head -c 64M /dev/urandom > {part}; sync; head -c 32 /dev/urandom > /run/m2/plain.key; "
+            f"cryptsetup open -q --type plain --cipher aes-xts-plain64 --key-size 256 --key-file /run/m2/plain.key {part} m2-held && "
+            "head -c 32M /dev/urandom > /dev/mapper/m2-held; sync")
+        was = raw()
+        by_hand()
+        s, l, now = state(), left(), raw()
+        step("held open by another mapping: zram, untouched", clean(s + l) and was == now and "is in use" in s,
+             s + l + f"{was} {now}")
+        run("cryptsetup close m2-held")
+
+        # The table on the disk is not the one the kernel works from.
+        start(False)
+        number = re.findall(r"(\d+)$", part)[0]
+        was = raw()
+        t = run(f"echo ', 900M' | sfdisk -q --no-reread --no-tell-kernel --force -N {number} {disk}; sync; "
+                f"echo TABLE=$(partx --show --noheadings --output SECTORS --nr {number} {disk}) "
+                f"KERNEL=$(cat /sys/class/block/{os.path.basename(part)}/size)")
+        by_hand()
+        s, l, now = state(), left(), raw()
+        step("a table that is not the one in use: zram, untouched",
+             re.search(r"TABLE=(\d+) KERNEL=(?!\1\b)\d+", t) and clean(s + l) and was == now and "not the one in use" in s,
+             t + s + l + f"{was} {now}")
+
+        # Two of our type (the table is read by the kernel again at this
+        # start), and the second cannot be asked about by itself.
+        start(False)
+        run(f"echo ',600M,{TYPE}' | sfdisk -q --append --no-reread --force {disk}; partx -u {disk}; udevadm settle")
+        two = run(f"echo PARTS=$(lsblk -lnpo NAME,PARTTYPE {disk} | awk 'tolower($2)==\"{TYPE.lower()}\" {{print $1}}')")
+        parts = re.findall(r"PARTS=(.*)", two)[-1].split()
+        if len(parts) == 2:
+            second = re.findall(r"(\d+)$", parts[1])[0]
+            was = raw()
+            by_hand(("partx", f'case "$*" in *"--nr {second} "*) exit 1 ;; esac; exec REAL "$@"'))
+            s, l, now = state(), left(), raw()
+            step("two partitions of our type: zram, untouched",
+                 clean(s + l) and was == now and "2 swap partitions of ours" in s, two + s + l + f"{was} {now}")
+            run(f"sfdisk -q --delete --no-reread --force {disk} {second}; sync")
+        else:
+            step("two partitions of our type: zram, untouched", False, "no second partition: " + two)
 
         # The partition's first MiB, read past the cache: what is written
         # through the mapping does not show in the partition's own pages.

@@ -1,9 +1,10 @@
 #!/bin/bash
 # Swap on the disk (task T086, D165, D426): the swap partition of our own type
 # on the disk the system started from, encrypted with a key made now and kept
-# nowhere, with zswap in front. Called by rouge-zram-setup, last, only where the
-# switch there is on. Exit 0 and /run/rouge-disk-swap: the disk is the swap.
-# Anything else: one line, and the computer keeps the zram it has.
+# nowhere, with zswap in front. Run by rouge-disk-swap.service, only where its
+# switch is on, after zram is swap. zram is taken away last, once the disk is
+# on; a run that ends anywhere else, or is killed, is undone by the same script
+# (argument "undo", the unit's ExecStopPost) and the computer keeps its zram.
 #
 # The partition is found by its type alone (never by a name or a label, which a
 # person or another system can give to anything), on the system's disk alone,
@@ -12,29 +13,95 @@
 set -u
 TYPE=bc2fdf53-86f8-4c70-8013-660b36e36a98
 NAME=rouge-swap
+# Of the encrypted area made here, so that undo knows it from another's of the
+# same name.
+UUID=7f3c2a9e-5d41-4b8a-9c06-2e1f4a7b9d35
+HEADER=/run/rouge-swap-header
+ZSWAP=/sys/module/zswap/parameters
 # Under this it is not a swap partition of ours (an installation makes 8 GiB or
 # more; small for the tests' disks).
 LEAST=$((512 * 1024 * 1024))
 
-no() { echo "rouge-disk-swap: $*"; exit 1; }
+say() { echo "rouge-disk-swap: $*"; }
+# Not done, for a reason found: not a failed unit. ExecStopPost tidies.
+no() { say "$*"; exit 0; }
 
-root=$(findmnt -nvo SOURCE /sysroot) && root=$(readlink -f "$root") && root=${root##*/} &&
-  [ -e "/sys/class/block/$root/partition" ] || no "the system's disk is not known"
-disk=$(readlink -f "/sys/class/block/$root") && disk=${disk%/*} && disk=${disk##*/}
+mapped() { readlink -f "/dev/mapper/$NAME"; }
+ours() {
+  [ -e "/dev/mapper/$NAME" ] && d=$(mapped) &&
+    [ "$(cat "/sys/class/block/${d##*/}/dm/uuid" 2>/dev/null)" = "CRYPT-LUKS2-${UUID//-/}-$NAME" ]
+}
+swapping() { grep -q "^$1[[:space:]]" /proc/swaps; }
+on_disk() { ours && swapping "$(mapped)"; }
 
-found=()
+undo() {
+  [ "${SERVICE_RESULT:-}" = success ] && on_disk && ! swapping /dev/zram0 && exit 0
+  if ! swapping /dev/zram0; then
+    /usr/libexec/rouge/zram-setup && swapon --priority 100 --discard /dev/zram0 || say "zram could not be brought back"
+  fi
+  # While the disk stays swap, what is kept out of swap stays out.
+  if on_disk; then
+    swapoff "$(mapped)" || { say "the disk stays swap: it cannot be turned off"; exit 1; }
+  fi
+  if ours; then
+    udevadm settle --timeout=10
+    cryptsetup close --deferred "$NAME" || say "$NAME could not be closed"
+  fi
+  rm -f "$HEADER"
+  if compgen -G '/run/systemd/system/*/50-rouge-no-swap.conf' >/dev/null; then
+    rm -f /run/systemd/system/*/50-rouge-no-swap.conf
+    systemctl daemon-reload
+  fi
+  [ "$(cat $ZSWAP/enabled 2>/dev/null)" != Y ] || echo N >$ZSWAP/enabled
+  exit 0
+}
+[ "${1:-}" != undo ] || undo
+
+if [ -e "/dev/mapper/$NAME" ]; then
+  on_disk && no "the disk is swap already"
+  no "there is a mapping called $NAME already; it is left as it is"
+fi
+swapping /dev/zram0 || no "zram is not the swap"
+[ -e /sys/fs/cgroup/system.slice/memory.swap.max ] || no "no group can be kept out of swap here"
+
+# The system's disk, by the numbers of what is mounted at /sysroot. btrfs has
+# numbers of its own there, so its one device is asked of the file system and
+# the kernel.
+numbers=$(findmnt -nvo MAJ:MIN --mountpoint /sysroot) || no "the system's disk is not known"
+numbers=${numbers// /}
+if [ "${numbers%%:*}" = 0 ]; then
+  fsid=$(btrfs filesystem show /sysroot | sed -n 's/.*uuid: //p')
+  members=(/sys/fs/btrfs/"$fsid"/devices/*)
+  [ -n "$fsid" ] && [ "${#members[@]}" = 1 ] && numbers=$(cat "${members[0]}/dev") || no "the system's disk is not known"
+fi
+root=$(readlink -f "/sys/dev/block/$numbers") && [ -e "$root/partition" ] || no "the system's disk is not known"
+disk=${root%/*}
+disk=${disk##*/}
+
+# The table on the disk, read once, has to be the one the kernel works from:
+# what is written to is the kernel's partition.
+table=$(partx --show --raw --noheadings --output NR,START,SECTORS,TYPE "/dev/$disk") ||
+  no "the partition table of $disk cannot be read"
+kernel=$(for p in "/sys/class/block/$disk/$disk"*; do
+  [ ! -e "$p/partition" ] || echo "$(cat "$p/partition") $(cat "$p/start") $(cat "$p/size")"
+done | sort -n)
+[ "$(awk '{ print $1, $2, $3 }' <<<"$table" | sort -n)" = "$kernel" ] ||
+  no "the partition table of $disk is not the one in use"
+found=$(awk -v t="$TYPE" 'tolower($4) == t { print $1, $2, $3 }' <<<"$table")
+count=$(grep -c . <<<"$found")
+[ "$count" = 1 ] || no "$count swap partitions of ours on $disk; one is needed"
+read -r number start size <<<"$found"
+awk -v n="$number" -v s="$start" -v l="$size" '$1 != n && $2 < s + l && $2 + $3 > s { over = 1 } END { exit over }' <<<"$table" ||
+  no "another partition of $disk lies over the swap partition"
+part=
 for p in "/sys/class/block/$disk/$disk"*; do
-  [ -e "$p/partition" ] || continue
-  # From the table itself: blkid says nothing of a partition whose contents it
-  # cannot tell apart, its type included.
-  t=$(partx --show --noheadings --output TYPE --nr "$(cat "$p/partition")" "/dev/$disk" 2>/dev/null)
-  [ "${t,,}" != "$TYPE" ] || found+=("${p##*/}")
+  [ "$(cat "$p/partition" 2>/dev/null)" != "$number" ] || part=${p##*/}
 done
-[ "${#found[@]}" = 1 ] || no "${#found[@]} swap partitions of ours on $disk; one is needed"
-part=${found[0]}
 dev=/dev/$part
 [ "$(cat "/sys/class/block/$part/ro")" = 0 ] || no "$dev is read-only"
-[ "$(($(cat "/sys/class/block/$part/size") * 512))" -ge "$LEAST" ] || no "$dev is too small"
+[ "$((size * 512))" -ge "$LEAST" ] || no "$dev is too small"
+[ "$((size * 512 % 4096))" = 0 ] || no "$dev is not a multiple of 4096 bytes long"
+[ -z "$(ls "/sys/class/block/$part/holders")" ] || no "$dev is in use"
 # What a file system or another system's data says is there is not ours to
 # overwrite. (Blind to our own ciphertext, which has no signature.) blkid ends
 # with 2 for "nothing found" and, for signatures of two file systems that it
@@ -47,57 +114,68 @@ rc=$?
 signs=$(wipefs --no-act --noheadings --output TYPE "$dev") || no "$dev could not be looked at"
 [ -z "$signs" ] || no "$dev is not empty (signatures: ${signs//$'\n'/ })"
 
-[ ! -e "/dev/mapper/$NAME" ] || cryptsetup close "$NAME" || no "$NAME is open and in use"
-# Trimmed first: what the last start left, and which areas were in use.
-blkdiscard -f "$dev" 2>/dev/null
-# The key is made from the kernel's random source, for this start alone.
-# Hibernation will need the running key once, to seal it to the TPM, which takes
-# --disable-keyring on the open below. It is not there: dm-crypt holds the key as
-# a "logon" key that nobody, root included, can read back, until hibernation is
-# decided (T2670).
+# The key is made from the kernel's random source, for this start alone. It and
+# the words that open it pass through the memory of cryptsetup (and the words
+# through this shell's) while nothing can yet be written to a disk; after that
+# dm-crypt holds the key as a "logon" key that nobody, root included, can read
+# back. Hibernation will need it once, to seal it to the TPM, which takes
+# --disable-keyring on the open below: not until hibernation is decided (T2670).
 # LUKS2 with its header in memory, since plain dm-crypt takes no key from the
-# keyring: the header and the words that open it are gone before there is swap.
-header=/run/rouge-swap-header
+# keyring. Nothing is written to the partition before the open below, which
+# takes it for itself alone and is refused where anything else holds it.
 words=$(head -c 32 /dev/random | base64 -w0)
 made() {
   printf %s "$words" | cryptsetup "$@"
 }
-rm -f "$header"
-(umask 077; made luksFormat -q --type luks2 --header "$header" --cipher aes-xts-plain64 --key-size 512 \
+rm -f "$HEADER"
+(umask 077; made luksFormat -q --type luks2 --uuid "$UUID" --header "$HEADER" --cipher aes-xts-plain64 --key-size 512 \
   --sector-size 4096 --pbkdf pbkdf2 --pbkdf-force-iterations 1000 --key-file - "$dev") &&
-  made open --header "$header" --key-file - --allow-discards --perf-no_read_workqueue "$dev" "$NAME"
+  made open --header "$HEADER" --key-file - --allow-discards --perf-no_read_workqueue "$dev" "$NAME"
 opened=$?
-rm -f "$header"
 unset words
+rm -f "$HEADER" && [ ! -e "$HEADER" ] || { say "the header could not be removed"; exit 1; }
 [ "$opened" = 0 ] || no "$dev could not be opened encrypted"
-undo() { cryptsetup close "$NAME"; no "$*"; }
-mkswap -q "/dev/mapper/$NAME" || undo "mkswap failed on $dev"
+mkswap -q "/dev/mapper/$NAME" || no "mkswap failed on $dev"
 
 # What holds a password or a key for a while never goes to swap once the swap is
-# a disk, and is told so before it is: the sign-in screen's and the setup's
-# users (849, 855: files/session/rouge-greeter.conf,
-# services/setup/sysusers.conf), whose programs run in a login session's scope,
-# their units, the machine area and the helper that checks an administrator's
-# password. A person's session: session-up. Not where zram is the swap, which
+# a disk, and is told so before it is: every login session's scope (the desktop,
+# the sign-in screen, setup, a text login), the slices of the sign-in screen's
+# and the setup's users (849, 855: files/session/rouge-greeter.conf,
+# services/setup/sysusers.conf), their units, the machine area and the helper
+# that checks an administrator's password. Not where zram is the swap, which
 # takes from these some 200 MiB for the sign-in screen (measured) and writes
 # nothing to a disk.
-for u in user-849.slice user-855.slice rouge-greeter.service rouge-setup-first.service rouge-setup-screen.service \
-  rouge-machine-area.service polkit-agent-helper@.service; do
-  case $u in *.slice) kind=Slice ;; *) kind=Service ;; esac
+UNITS=(session-.scope user-849.slice user-855.slice rouge-greeter.service rouge-setup-first.service
+  rouge-setup-screen.service rouge-machine-area.service polkit-agent-helper@.service)
+for u in "${UNITS[@]}"; do
+  case $u in *.scope) kind=Scope ;; *.slice) kind=Slice ;; *) kind=Service ;; esac
   mkdir -p "/run/systemd/system/$u.d" &&
     printf '[%s]\nMemorySwapMax=0\n' "$kind" >"/run/systemd/system/$u.d/50-rouge-no-swap.conf" ||
-    undo "$u could not be kept out of swap"
+    no "$u could not be kept out of swap"
 done
-systemctl daemon-reload || undo "what holds passwords could not be kept out of swap"
-swapon --priority 100 --discard "/dev/mapper/$NAME" || undo "swapon failed on $dev"
-: > /run/rouge-disk-swap
+systemctl daemon-reload || no "what holds passwords could not be kept out of swap"
+# And what runs already has it, by the kernel's own figure.
+running=$(systemctl list-units --plain --no-legend --state=active 'session-*.scope' user-849.slice user-855.slice \
+  rouge-greeter.service rouge-setup-first.service rouge-setup-screen.service rouge-machine-area.service \
+  'polkit-agent-helper@*.service') || no "what runs could not be listed"
+while read -r u _; do
+  [ -n "$u" ] || continue
+  g=$(systemctl show -P ControlGroup "$u")
+  [ -n "$g" ] && [ -d "/sys/fs/cgroup$g" ] || continue
+  [ "$(cat "/sys/fs/cgroup$g/memory.swap.max" 2>/dev/null)" = 0 ] || no "$u is not kept out of swap"
+done <<<"$running"
 
 # zswap in front: pages are compressed in memory and written to the disk oldest
 # first; those that do not compress go on to the disk (design of 2026-12-25; the
 # pool's share is chosen to hold about what zram holds, not measured on real
-# disks). A setting refused leaves swap on the disk as it is, and says so.
-z=/sys/module/zswap/parameters
+# disks). Without it there is no swap on the disk: the memory guard's rule and
+# every measurement rest on it.
 for s in compressor=zstd max_pool_percent=40 shrinker_enabled=Y enabled=Y; do
-  echo "${s#*=}" > "$z/${s%%=*}" || echo "rouge-disk-swap: zswap ${s%%=*} not set"
+  echo "${s#*=}" >"$ZSWAP/${s%%=*}" && [ "$(cat "$ZSWAP/${s%%=*}")" = "${s#*=}" ] ||
+    no "zswap ${s%%=*} could not be set"
 done
-echo "rouge-disk-swap: swap on $dev, encrypted, zswap $(cat $z/enabled 2>/dev/null)"
+swapon --priority 100 --discard=once "/dev/mapper/$NAME" || no "swapon failed on $dev"
+swapoff /dev/zram0 || { say "zram could not be turned off"; exit 1; }
+udevadm settle --timeout=10
+echo 1 >/sys/block/zram0/reset || say "zram0 keeps its memory: it cannot be reset"
+say "swap on $dev, encrypted, zswap on"

@@ -6,8 +6,6 @@ DefaultDependencies=no
 Before=dev-zram0.swap swap.target shutdown.target
 Conflicts=shutdown.target
 After=systemd-modules-load.service
-# For the device that rouge-disk-swap opens (task T086).
-After=systemd-udevd.service
 ConditionVirtualization=!container
 
 [Service]

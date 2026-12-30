@@ -1,0 +1,23 @@
+# Swap on the disk (task T086), off unless /etc/rouge/disk-swap is there. After
+# zram is swap, and nothing of the start waits for it (DefaultDependencies=no:
+# the target that wants it is not ordered after it). See
+# /usr/libexec/rouge/disk-swap.
+[Unit]
+Description=Swap on the disk
+DefaultDependencies=no
+Before=shutdown.target
+Conflicts=shutdown.target
+After=dev-zram0.swap systemd-udevd.service
+ConditionPathExists=|/etc/rouge/disk-swap
+ConditionVirtualization=!container
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/rouge/disk-swap
+# However the run ended, a kill and the time limit too: all of it, or zram.
+ExecStopPost=/usr/libexec/rouge/disk-swap undo
+TimeoutStartSec=60
+TimeoutStopSec=60
+# One more group of calls is refused (os/docs/service.md, task T1228).
+SystemCallFilter=~@aio
+SystemCallErrorNumber=EPERM

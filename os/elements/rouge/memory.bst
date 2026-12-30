@@ -41,7 +41,9 @@ config:
   install-commands:
   - install -Dm755 rouge-zram-setup "%{install-root}%{libexecdir}/rouge/zram-setup"
   - install -Dm755 rouge-disk-swap "%{install-root}%{libexecdir}/rouge/disk-swap"
-  - install -Dm644 -t "%{install-root}%{unitdir}" rouge-zram-setup.service dev-zram0.swap
+  - install -Dm644 -t "%{install-root}%{unitdir}" rouge-zram-setup.service dev-zram0.swap rouge-disk-swap.service
+  - install -d "%{install-root}%{unitdir}/sysinit.target.wants"
+  - ln -s ../rouge-disk-swap.service "%{install-root}%{unitdir}/sysinit.target.wants/rouge-disk-swap.service"
   - install -Dm644 50-rouge-memory.conf "%{install-root}%{indep-libdir}/sysctl.d/50-rouge-memory.conf"
   - install -Dm644 session.slice.conf "%{install-root}%{userunitdir}/session.slice.d/50-rouge.conf"
   - install -Dm644 app.slice.conf "%{install-root}%{userunitdir}/app.slice.d/50-rouge.conf"
