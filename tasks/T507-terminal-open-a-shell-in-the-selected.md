@@ -5,9 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T23:35Z
-blocked: Waiting for review of iteration 6 and Kit’s tab design in T2814. Real sessions still need the control changes in T2819 and the terminal engine in T2811.
-waiting: the owner
+updated: 2026-12-30T23:48Z
 parent: T118
 preview: canvas kit/t507-panels: Apps/Terminal/First shell; Apps/Terminal/Restored session; Apps/Terminal/Switch sessions
 priority: high
@@ -53,6 +51,11 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
   - How do the title and pane colors look together now?
 - 2026-12-30T23:35Z agent, iteration 6: Terminal now uses the same tabs as Kit’s preview. In Restored session, the selected tab’s shadow continues below the tab. The dropdown and tabs are still the same height.
   - The session examples still use sample output. How do the title and pane colors look together?
+- 2026-12-30T23:40Z owner: Ok that's much better!
+  - Dropdown is good for now. Might tweak later.
+  - Default text size in terminal is too big.
+  - Yellow ring on focused terminal is too big. Let's make the content in non-focused terminal slightly less opaque.
+- 2026-12-30T23:44Z agent, state: I’ll leave the dropdown alone, reduce the text size and make the focus ring thinner. I’ll dim only the contents of the other panes slightly and check both appearances.
 
 ## Done when
 
@@ -245,3 +248,14 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
   - Comparing all 12 pictures with iteration 5, the selected tab’s shadow now extends below the tab where it was cut off. The session menu and pane pixels stayed the same. These are still scripted examples. No live session, input or tab motion tested.
 - 2026-12-30T23:35Z Reviewed 80fd26e880 on kit/t507-panels. The tab control matches Kit ac59606394 byte for byte. I checked Restored session and Switch sessions. The 28 pt menu, terminal panels and text positions are unchanged. The selected tab now shows its full shadow. No production changes.
 - 2026-12-30T23:35Z blocked: Waiting for review of iteration 6 and Kit’s tab design in T2814. Real sessions still need the control changes in T2819 and the terminal engine in T2811.
+- 2026-12-30T23:44Z unblocked: The owner approved the dropdown for now and asked for smaller text and a lighter focus treatment.
+- 2026-12-30T23:44Z started: Check the shared terminal text size, focus ring and dimming of inactive panes in the preview.
+- 2026-12-30T23:44Z The owner, 2026-12-30, on iteration 6
+  - “Ok that's much better!
+  - Dropdown is good for now. Might tweak later.
+  - Default text size in terminal is too big.
+  - Yellow ring on focused terminal is too big. Let's make the content in non-focused terminal slightly less opaque.”
+- 2026-12-30T23:46Z Kit’s renderer fixes the terminal font at 13 pt before fitting to whole pixels. I flagged the smaller size for Kit and will check the 1 pt focus ring and inactive panes with the current engine.
+- 2026-12-30T23:47Z Kit accepted T2819 at 1102251348. The terminal belongs to the mounted pane controller. Keep it mounted when switching tabs and reset it before another session takes over the input stream.
+  - T2822 will let the preview try smaller text and dim inactive content while keeping the panel color. Kit is measuring the fitted cells at three scales. The default remains 13 pt pending review.
+- 2026-12-30T23:48Z Kit is providing textSize and isDimmed in T2822 with the new T2819 listeners. After waiting for memory pressure to ease, the 1 pt ring drew at both scales with the current module. The owner’s preview remains on iteration 6 while I prepare the combined draft.
