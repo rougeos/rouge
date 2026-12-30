@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T14:16Z
-blocked: Waiting for the Terminal module on kit/t507-terminal in 52766591615 and Kit’s hosted window check in T2721. Inspect the two offscreen entries before opening the design round. Installed input still needs the OS grant and engine package.
+updated: 2026-12-30T14:21Z
+blocked: Kit confirmed that the empty run cannot clear the preview. Waiting for both hosted pictures of Terminal using module 52766145712, plus the separate Terminal branch module. No owner review has been requested.
 parent: T118
 priority: high
 ---
@@ -131,3 +131,5 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
 - 2026-12-30T14:09Z Started 52766591615 for the Terminal preview at 3d7e8968ad. The macOS module stamp must match this branch and include terminal-engine. Kit’s hosted window check is separate.
 - 2026-12-30T14:15Z blocked: Waiting for the Terminal module on kit/t507-terminal in 52766591615 and Kit’s hosted window check in T2721. Inspect the two offscreen entries before opening the design round. Installed input still needs the OS grant and engine package.
 - 2026-12-30T14:16Z Kit module 52766145712 passed on f9dbcf616b. The hosted window and the module for the Terminal app’s own branch are still pending.
+- 2026-12-30T14:21Z The hosted Mac run 52766441383 exited successfully but drew zero entries. It searched apps/canvas and the Terminal sample lives under packages/components. It also built its own module. Asked Kit for a hosted draw from the correct folder with the feature module. Holding Open Preview.
+- 2026-12-30T14:21Z blocked: Kit confirmed that the empty run cannot clear the preview. Waiting for both hosted pictures of Terminal using module 52766145712, plus the separate Terminal branch module. No owner review has been requested.
