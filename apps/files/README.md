@@ -134,9 +134,11 @@ that new window points to Home, so restoring it cannot reopen the drive.
 Volume browsing leaves Home edits, external file requests and the
 Open and Save dialogs unchanged.
 
-Eject in the sidebar or toolbar applies to the entire drive. The desktop
-handles a busy drive. Files shows “Safe to unplug” only while the drive
-is present and Kit confirms the current safe interval for this showing.
+Eject in the sidebar or toolbar applies to the entire drive. A spinner
+stands in the button meanwhile. An ejected drive leaves the sidebar, also
+a card that stays in its reader, until a volume of it is opened again.
+The desktop handles a drive that an app is using. Files says in a dialog
+that a drive could not be ejected or opened.
 
 The Linux `files-home` checks include the three External disks canvas
 scenes and a test service with different files in Home and on the drive.

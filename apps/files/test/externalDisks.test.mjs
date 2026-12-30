@@ -534,3 +534,43 @@ for (const [kind, reply] of [
     assert.equal(window.page.problem, undefined);
   });
 }
+
+test("a drive that stays connected leaves after a good eject, until a volume of it is opened again", async t => {
+  const fake = service();
+  const window = await mount(t, fake.source);
+  const card = (state, extra) => disk("a", [volume("v", state === "open" ? 2 : undefined, state && { state })], { name: { text: "Card" }, ...extra });
+  const other = disk("b", [volume("w")], { name: { text: "Card" }, number: 2 });
+  const record = (end, eject = 4) => [{ attachment: "a", eject, end }];
+  const shown = () => window.page.disks.map(drive => drive.id);
+
+  // Only plugged in, never opened or ejected.
+  await fake.show([card()]);
+  assert.deepEqual(shown(), ["a"]);
+  for (const end of ["failed", "busy"]) {
+    await fake.show([card()], record(end));
+    assert.deepEqual(shown(), ["a"], end);
+  }
+
+  await fake.show([card("open"), other]);
+  await act(() => window.page.open("v"));
+  const folder = opened(t, 2);
+  await fake.opens[0].resolve(folder);
+  assert.equal(window.page.active.volume, "v");
+  await fake.show([card(), other], record("done"));
+  assert.deepEqual(shown(), ["b"]);
+  assert.equal(window.page.active, undefined);
+  assert.equal(folder.released(), 1);
+
+  // Opened again elsewhere, by this person or another, or resting after that.
+  for (const back of [card("opening"), card("open"), card(undefined, { isUsedByAnother: true }),
+    card(undefined, { closing: { eject: 5 } }), disk("a", [volume("v", undefined, { rest: "closed" })])]) {
+    await fake.show([back, other], record("done"));
+    assert.deepEqual(shown(), ["a", "b"]);
+    await fake.show([card(), other], record("done"));
+    assert.deepEqual(shown(), ["b"]);
+  }
+
+  // Put in again, it is another attachment.
+  await fake.show([disk("c", [volume("x")])], record("done"));
+  assert.deepEqual(shown(), ["c"]);
+});
