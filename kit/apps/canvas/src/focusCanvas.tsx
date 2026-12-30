@@ -13,6 +13,7 @@ import { useControl } from "./control.ts";
 import type { EntryFile, Item } from "./entries.ts";
 import { ErrorView } from "./errorView.tsx";
 import { FocusToolbar } from "./focusToolbar.tsx";
+import { KnobRow } from "./knobRow.tsx";
 import { Stage } from "./stage.tsx";
 import { loadSettings, saveSettings, type Settings } from "./state.ts";
 import { ThreadPanel } from "./threadPanel.tsx";
@@ -148,6 +149,7 @@ export const FocusCanvas: FC<FocusCanvasProps> = props => {
           <FocusToolbar items={items} current={current} isDark={settings.dark} scale={settings.scale}
             onSelect={(id) => set({ selected: id, selectedAmong: among })} onDark={(isDark) => set({ dark: isDark })} onScale={stage.onScale} />
           <Line role="none" />
+          <KnobRow />
           {current ? (
             <Stage item={current} settings={shown} version={version} view={stage} />
           ) : (
