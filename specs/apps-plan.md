@@ -22,7 +22,7 @@ The [lead coordinator](../agents/coordinators.md#lead-coordinator) has the owner
 
 1. **Open Terminal in a development environment (T507, T2349).** The trial client reattached to the same shell and recovered 120 lines in a test sandbox on x86_64 (T826, T2354, T2722). Desktop 80 includes Kit’s two-way stream (T2723). If a reconnect reply goes missing, the client checks the session list before retrying once with the same session.
 
-   The first window draws the session picker and sample output with Ghostty’s text engine (D483). Kit’s arm64 tests still miss key and pointer events (T2721). Check those events and the preview module before opening the design round. Check the packaged engine on 16 KiB pages and on x86_64 (T2734).
+   The first window draws the session picker and sample output with Ghostty’s text engine (D483). The four arm64 input checks pass with keyboard focus and a frame between key presses (T2721). Check the macOS module in the hosted window and both Terminal previews before opening the design round. Check the packaged engine on 16 KiB pages and on x86_64 (T2734).
 
    The installed app needs the OS grant planned for image 32 (T2722) and Kit’s package declaration (T2723). Wait for the end of replay before accepting input. In a disposable environment, print 120 numbered lines and check the final line. Resize the window and compare the rows and columns reported by the shell. Scroll back, select a middle line and copy it into a test field. Close the window while a foreground program waits for input. Reattach, finish that program and verify its output and the earlier history. Show a stopped or missing environment without falling back to a host shell (D502). Coordinate new windows with Kit (T742).
 
@@ -30,7 +30,7 @@ The [lead coordinator](../agents/coordinators.md#lead-coordinator) has the owner
 
    **Link an editor in Settings (T2726, T2356, T2357).** The first Settings preview uses sample links. Desktop 80 includes Kit’s link interface and automatic question. Match installed editors to the links and saved refusals. Include editors with no previous answer. Check where each editor’s commands run. A link lets the app read and change the whole environment, including what the person types in its terminals (D457). Check that unlinking stops the editor’s commands in that environment and leaves its other links intact. Explain that the editor keeps access to the folders until it closes.
 
-   OS plans to ship the link service in image 33. If the Settings page uses the live service in that image, check it during the VS Code and Zed visit (T2358). Otherwise repeat those steps on the first image with both. Check that launching from the editor’s icon uses the first linked environment once Kit adds that behavior (T2357).
+   OS plans to ship the link service in image 33. The service passed 19 image checks (T2356). Connect the Settings controller to the installed app list and link service while the page is in review. If the live page is in that image, check it during the VS Code and Zed visit (T2358). Otherwise repeat those steps on the first image with both. Check that launching from the editor’s icon uses the first linked environment once Kit adds that behavior (T2357).
 
 2. **Run Cosmos as an installed Flatpak (T503, T2731).** Cosmos opened from the launcher without file grants on arm64 with 4 KiB pages and on x86_64. The test server received one request for the first article, none for the second while offline and one for that same address when back online. Both titles matched.
 

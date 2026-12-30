@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-30
-updated: 2026-12-30T13:44Z
+updated: 2026-12-30T14:12Z
 blocked: Waiting for the owner’s review of the Environments page in iteration 1. The installed editor check needs T2356 and T2357.
 waiting: the owner
 parent: T498
@@ -63,3 +63,5 @@ Kit owns the automatic offer in T2357. Software’s offer after installation sta
 - 2026-12-30T13:42Z Both shortened F38 editor-link trials exceeded 45 minutes. OS is repeating them in the normal setup order. I checked the revised test at 94dd7d4e96. It verifies command routing across two links and folder reads in test processes. I am separating out what still needs a running editor in T2358. The first Settings preview is unchanged.
 - 2026-12-30T13:43Z Prepared the installed Settings check for the two editors in T2358 and shared it with OS. After removing one link, read a fresh file in the running editor, quit fully, then try a different file in that folder. Verify that the file still exists and that the other project still opens and runs commands. Reopening a cached tab would not establish folder access. No installed editor was tested yet.
 - 2026-12-30T13:44Z OS plans to include the link service in image 33 and will confirm the image before scheduling T2358. If Settings uses the live service there, check both editors in the same visit. Otherwise repeat on the first image with both. Keep the launch from the editor’s own icon separate until Kit adds that part of T2357.
+- 2026-12-30T14:11Z OS reports all 19 image checks passed in 52762158606, including command routing after unlink. The installed Settings app has no link controller yet. Start the independent data work against the desktop 80 interface. Keep iteration 1 and its review unchanged. A running VS Code or Zed is still needed for the folder checks.
+- 2026-12-30T14:12Z Started the separate Settings controller on kit/t2726-data from de5e0a8541. Kit supplies the ordered links and saved refusals. The apps service supplies installations, including apps without an answer.

@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-28
-updated: 2026-12-30T12:09Z
+updated: 2026-12-30T14:06Z
 blocked: Waiting for T507 with working keyboard and selection. Repeat with both shortcut settings and check Command-C and Command-V. Selection clearing and passing a literal Control-V remain open.
 priority: high
 ---
@@ -41,3 +41,4 @@ Worth settling on the way: whether a copy takes the selection away, so that the 
 - 2026-12-30T12:08Z unblocked: Include selection, paste and an interrupt in the installed Terminal check. The first control and its preview are still under review.
 - 2026-12-30T12:09Z The installed check now uses a foreground process that requires the exact selected line. I checked the commands with lines 060 and 061. A different line and trailing space both failed as intended. Record the process ID during copy and paste. With nothing selected, check that Control-C stops a second process and the parent shell survives.
 - 2026-12-30T12:09Z blocked: Waiting for T507 with working keyboard and selection. Repeat with both shortcut settings and check Command-C and Command-V. Selection clearing and passing a literal Control-V remain open.
+- 2026-12-30T14:06Z Kit reports four passing view checks on arm64 in 52764042289. The test window now has keyboard focus and draws between presses. The installed checks with both shortcut settings remain open.

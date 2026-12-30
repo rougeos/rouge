@@ -5,8 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T11:50Z
-blocked: Waiting for Kit’s tested T791 editor revision to bring the application onto the desktop 82 branch with T978. The temporary warning remains until T2784.
+updated: 2026-12-30T14:11Z
 parent: T118
 preview: canvas kit/t2738-notes: Apps/Notes/Local library; Apps/Notes/Empty library; Apps/Notes/Empty library at minimum size; Apps/Notes/Local library at minimum size; Apps/Notes/Long note; Apps/Notes/Long note at minimum size; Apps/Notes/Unsaved changes at minimum size
 priority: high
@@ -264,3 +263,8 @@ Start with durable notes in one local library. Preserve library identity so a se
 - 2026-12-30T11:40Z The local Notes application and the approved examples now share the editor in b0143c6194. The 32 checks included recovery after a failed save, checkbox changes and refusing an old library without converting it. Native Close and Quit and the installed app still need checking.
 - 2026-12-30T11:40Z blocked: Waiting for Kit’s tested T791 editor revision to bring the application onto the desktop 82 branch with T978. The temporary warning remains until T2784.
 - 2026-12-30T11:50Z Kit accepted T2781 for desktop 82. Its trial on a full btrfs volume saved 300 of 300 edits after a snapshot with 1 MiB set aside per app. A competing writer left room for only four. Notes must retain a rejected draft for Retry. The new-note transaction creates its ID before the retried work. Neither Notes transaction changes anything outside the database.
+- 2026-12-30T12:02Z The draft at b0143c6194 already uses the app’s private data folder and the repository license. Preparing the Yarn manifest, lock and database open handling on the current workspace in T978. No change to the temporary warning or owner preview.
+- 2026-12-30T12:10Z The package on kit/t496-package now includes the current workspace dependencies and a version check before opening a library. The 34 local tests passed with Kit’s native SQLite extension, including recovery of an edit and selection after a crash. Newer libraries and their backups stayed byte-for-byte unchanged. Unsupported prototypes retained their contents and schema, although SQLite can change journal bookkeeping.
+- 2026-12-30T14:04Z unblocked: Kit supplied the checked T2778 branch and macOS module. Verify short-note and empty-list scrolling in the approved Notes window. Keep the accepted layout and leave the design round closed.
+- 2026-12-30T14:09Z Applied the approved scrolling behavior at 97717b29cc on the Notes preview branch. The supplied module matches every source file but is restricted to Kit’s branch. Requested a Notes build in 52766663865. No new design round.
+- 2026-12-30T14:11Z Started the Notes window trial on hosted arm64 in 52766862668. It sends vertical swipes in both directions to the editor, the short list and the empty list. Check the distance the content moves and whether it returns to the starting point.

@@ -5,8 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T12:09Z
-blocked: Waiting for Kit T2721 to check input and preview module loading. Installed testing needs T2722, T2734 and a desktop package. Keep the preview closed until Kit confirms.
+updated: 2026-12-30T14:09Z
 parent: T118
 priority: high
 ---
@@ -126,3 +125,6 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
 - 2026-12-30T12:08Z unblocked: Preparing the commands for the installed window check with the tools that the session test environment actually supplies. The module and package checks remain with Kit and OS.
 - 2026-12-30T12:09Z Prepared one installed Terminal check for both processors. The session fixture supplies sh and stty. The commands produced rows 001 through 120 and checked the foreground child’s ID before and after input. The clipboard check distinguishes a prompt empty reply from silence. No window or installed engine was exercised here.
 - 2026-12-30T12:09Z blocked: Waiting for Kit T2721 to check input and preview module loading. Installed testing needs T2722, T2734 and a desktop package. Keep the preview closed until Kit confirms.
+- 2026-12-30T14:06Z unblocked: All four input checks passed on arm64. Kit accepted the module loader at f9dbcf616b. Preparing the application on that revision. Wait for the hosted macOS module check before sharing the design.
+- 2026-12-30T14:07Z Merged Kit f9dbcf616b into the local Terminal preview at 3d7e8968ad. Both entries select the engine, the control entry outside Terminal does not, and the Kit files exactly match the reviewed revision. App type checking and all 33 tests passed. Awaiting the hosted module and its offscreen check.
+- 2026-12-30T14:09Z Started 52766591615 for the Terminal preview at 3d7e8968ad. The macOS module stamp must match this branch and include terminal-engine. Kit’s hosted window check is separate.
