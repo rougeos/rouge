@@ -691,7 +691,7 @@ impl Comp {
                 let frame = if self.screens.is_one() { None } else { self.frame_draws.get(&id).cloned() };
                 windows.push(ShownWindow { screen, id, loc, rest: self.space.rest(w, scale), scale, frame });
             }
-            if crate::app_scale::of_window(w) < 0.0 {
+            if crate::app_scale::of_window(w) != 1.0 {
                 continue;
             }
             let popups: Vec<_> = PopupManager::popups_for_surface(root).collect();
