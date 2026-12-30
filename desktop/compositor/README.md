@@ -2837,6 +2837,23 @@ What a client can and cannot do today:
   - **Shift** (`src/devices.rs`): the kernel is asked which keys are down as the keyboards are opened, which is as the
     session comes to the front. It counts only where the permission of the start ("The lock", `lock::Permit`) says
     that a person has just signed in.
+- **The windows' pictures over a restart** (T426, T2695; `src/restart_pictures.rs`;
+  [the design](../../kit/docs/proposals/restoring-apps.md), "The picture of each window"). Not shown yet. **A build
+  for people takes none:** where they are kept, so that no other program of the person's can read them, is not
+  settled. A build with `test-hooks` keeps them in the folder that `ROUGE_COMPOSITOR_TEST_PICTURES` names.
+  - **Taken** as the login service says that the machine restarts or shuts down, within 1 s of it; never at another
+    end. The word taken back, the box without its tick or the setting off removes them at once.
+  - **Of** the windows that come back whose app came through Flatpak's sandbox, with a launcher file that was read and
+    names neither a web browser (`WebBrowser`, or web links) nor `Security`, and that is not on the list in the file.
+    An app outside a sandbox has none. Never a dialog, a menu or a minimized window.
+  - **Drawn** from the app's own surfaces at half the size by the card; all are asked for before the first is read.
+    Packed as PNG, the size in its head checked before anything is unpacked.
+  - **At the next start** each file is removed as it is read, the folder is emptied, and no app is started before
+    that. In memory one goes before the frame that shows its window, or with its entry.
+  - **What an end would cost** is asked on the control socket of a build with `test-hooks`, on any computer, with the
+    windows to measure open: `{"cmd":"kept_cost"}` (`copies`: each window that many times). It keeps nothing, and
+    writes noise of the packed length into the person's cache folder to time the disk. `asked_ms` is drawing and
+    asking, `read_ms` the wait for the card and the copy.
 - **The session's end is told to the compositor first** (`src/ending.rs`, `src/login.rs`;
   [spec 34](../../specs/34-session.md), section 5). What is open then is written, and that the end was on purpose,
   and whoever told it is answered once both are on the disk: the account service after 0.8 s at the most, the login

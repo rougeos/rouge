@@ -808,7 +808,7 @@ mod tests {
 
     #[test]
     fn memory_is_freed_as_no_entry_waits() {
-        let entry = |picture| Entry { picture, ..crate::entries::longest().swap_remove(0) };
+        let entry = |picture| Entry { picture, aside: None, ..crate::entries::longest().swap_remove(0) };
         let mut p = Pictures::default();
         p.held = [1, 2, 3].into_iter().map(|n| (n, Arc::new(raw(1, 1)))).collect();
         let aside = Entry { aside: Some(1), ..entry(Some(2)) };
