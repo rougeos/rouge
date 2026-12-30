@@ -12,6 +12,14 @@ visits are calls:
 <Button onPress={() => page.current?.navigate(HELP)}>Help</Button>
 ```
 
+Cookies and site data are kept in a profile: `profile(name)` is there again after a restart, and
+`privateProfile()` is in memory only and gone with its last page. Without the prop a page is in
+`profile("default")`. Two profiles share nothing.
+
+```tsx
+<WebView src={HOME} profile={profile("work")} />
+```
+
 The page is drawn by an engine in a program of its own on Linux, so a page that crashes or hangs takes
 nothing of the app with it. The view then shows a notice with a Reload button over the last picture.
 
