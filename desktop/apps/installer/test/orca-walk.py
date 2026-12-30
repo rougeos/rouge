@@ -277,6 +277,29 @@ def failed():
         s.stop()
 
 
+def disks():
+    """The disks' page by Tab, the disk that shares with others and its checkbox, and a disk that goes."""
+    s = Stick("disks")
+    try:
+        s.on()
+        s.tabs(6)
+        s.key(ENTER, wait=4)
+        s.tabs(4)
+        s.key(TAB, held=(SHIFT,))
+        s.key(SPACE, wait=5)
+        s.tabs(4)
+        s.relay.hides = {13}
+        s.step("(a disk goes while the question stands)", lambda: None, 8)
+        said = " ".join(s.reader.said())
+        for words in ("too small", "not as they were"):
+            ok = words in said
+            print(f"{'PASS' if ok else 'FAIL'} disks: said without a key to it: {words!r}", flush=True)
+            if not ok:
+                FAILS.append("disks")
+    finally:
+        s.stop()
+
+
 def refused():
     s = Stick("refused", ending="stick_early")
     try:
@@ -352,7 +375,7 @@ def password(plain):
         s.stop()
 
 
-PLACES = {"way": way, "failed": failed, "refused": refused, "blocked": blocked, "lost": lost,
+PLACES = {"way": way, "disks": disks, "failed": failed, "refused": refused, "blocked": blocked, "lost": lost,
           "password": lambda: password(False), "password-plain": lambda: password(True)}
 
 if __name__ == "__main__":
