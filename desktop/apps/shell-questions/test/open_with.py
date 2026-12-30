@@ -194,6 +194,10 @@ def link_first(d):
     check("open-with.link3.nothing-chosen", d.chosen() == [] and d.has("open-with-confirm", "disabled"), {"chosen": d.chosen(), "focused": d.focused()})
     check("open-with.link3.list-has-no-keyboard", "open-with-apps" not in d.focused(), d.focused())
     d.picture("link3")
+    node = d.nodes()[PREFIX + "Studio"]
+    said = node.get("label") or node.get("name") or ""
+    check("open-with.link3.row-as-a-files", node["bounds"][3] == 36, node["bounds"])
+    check("open-with.link3.heard", all(word in said for word in ("Studio", "Flathub", "org.example.Studio")), said)
     seen, at_list = [], None
     for _ in range(6):
         d.key(TAB)

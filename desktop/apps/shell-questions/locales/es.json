@@ -712,7 +712,7 @@
     "38_UVd9-": {
       "source": "Your default",
       "where": [
-        "src/openWithList.tsx:112"
+        "src/openWithList.tsx:110"
       ],
       "state": "draft",
       "translation": "Tu predeterminada"
@@ -720,32 +720,32 @@
     "aTKNGUGa": {
       "source": "Used now",
       "where": [
-        "src/openWithList.tsx:112"
+        "src/openWithList.tsx:110"
       ],
       "state": "draft",
       "translation": "En uso ahora"
     },
+    "pgiS74BV": {
+      "source": "Can’t open",
+      "where": [
+        "src/openWithList.tsx:116"
+      ],
+      "state": "draft",
+      "translation": "No se abre"
+    },
     "EdYkfkUc": {
       "source": "From {$source}",
       "where": [
-        "src/openWithList.tsx:115",
+        "src/openWithList.tsx:121",
         "src/questionCard.tsx:219"
       ],
       "state": "draft",
       "translation": "De {$source}"
     },
-    "fRykXTwz": {
-      "source": "Can’t be opened from a link.",
-      "where": [
-        "src/openWithList.tsx:117"
-      ],
-      "state": "draft",
-      "translation": "No se puede abrir desde un enlace."
-    },
     "QIif0z7M": {
       "source": "Its ID is {$appId}.",
       "where": [
-        "src/openWithList.tsx:118",
+        "src/openWithList.tsx:122",
         "src/questionCard.tsx:196",
         "src/questionCard.tsx:197",
         "src/questionNotice.tsx:106"
@@ -753,10 +753,18 @@
       "state": "draft",
       "translation": "Su ID es {$appId}."
     },
+    "fRykXTwz": {
+      "source": "Can’t be opened from a link.",
+      "where": [
+        "src/openWithList.tsx:123"
+      ],
+      "state": "draft",
+      "translation": "No se puede abrir desde un enlace."
+    },
     "nyQWMb8o": {
       "source": "Suggested",
       "where": [
-        "src/openWithList.tsx:136"
+        "src/openWithList.tsx:139"
       ],
       "state": "draft",
       "translation": "Sugeridas"
@@ -764,7 +772,7 @@
     "E4m8eDd7": {
       "source": "Other Apps",
       "where": [
-        "src/openWithList.tsx:137"
+        "src/openWithList.tsx:140"
       ],
       "state": "draft",
       "translation": "Otras apps"
@@ -772,7 +780,7 @@
     "LQ_fP_5l": {
       "source": "File type not listed",
       "where": [
-        "src/openWithList.tsx:137"
+        "src/openWithList.tsx:140"
       ],
       "state": "draft",
       "translation": "Tipo de archivo no indicado"
@@ -780,7 +788,7 @@
     "VDvaN2bU": {
       "source": "Apps",
       "where": [
-        "src/openWithList.tsx:191"
+        "src/openWithList.tsx:194"
       ],
       "state": "draft",
       "translation": "Apps"

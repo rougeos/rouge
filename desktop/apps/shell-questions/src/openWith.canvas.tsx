@@ -43,6 +43,7 @@ const STUDIO = linkApp("org.example.PhotoStudio", "Photo Studio", "Flathub", "Ph
 const BETA = linkApp("org.example.PhotoStudio.Beta", "Photo Studio Beta", "example.org Beta", "Videos");
 const NAMELESS = linkApp("org.example.internal.SignInHelper", undefined, "example.org", undefined);
 const COPY = linkApp("io.example.StudioClient", "Photo Studio", "example.io", undefined, false);
+const SAME_NAME = linkApp("io.example.StudioClient", "Photo Studio", "example.io", "Videos");
 const link = (apps: readonly OpenWithLinkApp[], scheme = "photostudio"): OpenWithLink => ({ kind: "link", browser: "Browser", scheme, apps });
 
 const LONG_NAME = "The Extraordinarily Long Name of an Example Application for All";
@@ -166,6 +167,14 @@ const Desk: FC<DeskProps> = props => {
 //
 
 const SETTINGS = { group: "Desktop/Questions", size: "content" } as const;
+
+export const AFileAndALink = entry("Open With: a file and a link", () => (
+  <Desks role="none">
+    <Desk caption="A file’s apps" asked={FILE_WITH_DEFAULT} />
+    <Desk caption="A link’s apps: the same rows" asked={link([STUDIO, BETA, NAMELESS])} />
+    <Desk caption="Two apps of the same name show their ids" asked={link([STUDIO, SAME_NAME, BETA])} />
+  </Desks>
+), SETTINGS);
 
 export const AFile = entry("Open With: a file", () => (
   <Desks role="none">

@@ -8,7 +8,7 @@ import { t } from "@rouge-kit/intl";
 import { native, TemplateList, type HostNode, type KeyDownEvent } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import type { OpenWithApp, OpenWithAsked, OpenWithLinkApp } from "./openWith.ts";
-import { OpenWithRow, type OpenWithRec } from "./openWithRow.tsx";
+import { ICON, OpenWithRow, type OpenWithRec } from "./openWithRow.tsx";
 import { asker, plain } from "./plainText.ts";
 
 //
@@ -17,12 +17,6 @@ import { asker, plain } from "./plainText.ts";
 
 const ROW = 36;
 const HEADING = 28;
-/** A link's app: its name's line, then a line for each thing said under it. */
-const NAME_LINE = 20;
-const FACT_LINE = 16;
-const ROW_PADDING = 8;
-/** About how many characters of "From …" one line holds. */
-const FROM_LINE = 44;
 /** Above the first row and below the last. */
 const EDGE = 4;
 const MOST = 268;
@@ -35,17 +29,17 @@ const heightFor = (rows: readonly OpenWithRec[]) => {
   let top = EDGE;
   let cut = top;
   for (const row of rows) {
-    if (row.isApp && top + row.height / 2 <= MOST) {
-      cut = top + row.height / 2;
+    if (row.isApp && top + ROW / 2 <= MOST) {
+      cut = top + ROW / 2;
     }
-    top += row.height;
+    top += row.isHeading ? HEADING : ROW;
   }
   return top + EDGE <= MOST ? top + EDGE : cut;
 };
 
 const heading = (key: string, title: string, note: string): OpenWithRec => ({
-  key, isApp: false, isHeading: true, title, isTitleId: false, note, from: "", hasFrom: false, appId: "", hasAppId: false,
-  reason: "", hasReason: false, spoken: "", isChosen: false, isDisabled: false, height: HEADING,
+  key, isApp: false, isHeading: true, title, isTitleId: false, note, isNoteId: false,
+  spoken: "", isChosen: false, isDisabled: false,
   hasPlate: false, square: undefined, cut: undefined, whole: undefined,
 });
 
@@ -96,33 +90,42 @@ export const OpenWithList: FC<OpenWithListProps> = props => {
   const list = useRef<HostNode>(null);
   const typed = useRef({ text: "", at: 0 });
   const isLink = asked.kind === "link";
-  const iconSize = isLink ? 32 : 24;
   const apps: readonly OpenWithApp[] = useMemo(() => asked.kind === "link" ? asked.apps : [...asked.suggested, ...asked.others], [asked]);
   const ids = useMemo(() => apps.map(app => app.id), [apps]);
   const icons = useMemo(() => new Map(apps.flatMap(app => app.icon ? [[app.id, app.icon] as const] : [])), [apps]);
-  const { pictures } = useAppIcons(ids, icons, iconSize);
+  const { pictures } = useAppIcons(ids, icons, ICON);
 
   const rows = useMemo(() => {
+    // The names that more than one app of a link is shown under, whatever their case or the width of
+    // their letters: those rows say their ids. Unseen characters and extra spaces are gone already
+    // (`asker`). Letters of other alphabets that look alike are told as different.
+    const alike = (name: string) => name.normalize("NFKC").toLowerCase();
+    const names = asked.kind === "link" ? asked.apps.map(app => alike(asker(app.name, app.id).name)) : [];
     const appRow = (app: OpenWithApp): OpenWithRec => {
       const said = asker(app.name, app.id);
       const picture = pictures.get(app.id);
       const shape = picture && iconShape(picture);
       // What the person chose is told apart from what is merely used at present.
-      const note = asked.kind !== "file" || app.id !== asked.defaultId ? ""
+      const mark = asked.kind !== "file" || app.id !== asked.defaultId ? ""
         : asked.defaultFrom === "person" ? t.string`Your default` : t.string`Used now`;
       const link = isLink ? app as OpenWithLinkApp : undefined;
       const source = link ? plain(link.source) : "";
-      const from = link ? t.string`From ${source}` : "";
-      const appId = link && !said.isId ? plain(app.id) : "";
-      const reason = link && !link.canOpen ? t.string`Can’t be opened from a link.` : "";
-      const spoken = [said.name, note, from, appId === "" ? "" : t.string`Its ID is ${appId}.`, reason].filter(word => word !== "").join(", ");
-      const height = link
-        ? Math.max(ROW, ROW_PADDING + NAME_LINE + FACT_LINE * ((from.length > FROM_LINE ? 2 : 1) + (appId ? 1 : 0) + (reason ? 1 : 0)))
-        : ROW;
+      const appId = link ? plain(app.id) : "";
+      const isRefused = link !== undefined && !link.canOpen;
+      const isNoteId = link !== undefined && !isRefused && !said.isId && names.indexOf(alike(said.name)) !== names.lastIndexOf(alike(said.name));
+      const note = !link ? mark : isRefused ? t.string`Can’t open` : isNoteId ? appId : source;
+      // All of it is heard, also what a row does not write.
+      const spoken = [
+        said.name,
+        mark,
+        link ? t.string`From ${source}` : "",
+        link && !said.isId ? t.string`Its ID is ${appId}.` : "",
+        isRefused ? t.string`Can’t be opened from a link.` : "",
+      ].filter(word => word !== "").join(", ");
       return {
-        key: app.id, isApp: true, isHeading: false, title: said.name, isTitleId: said.isId, note, from, hasFrom: from !== "",
-        appId, hasAppId: appId !== "", reason, hasReason: reason !== "", spoken,
-        isChosen: app.id === chosen, isDisabled: link ? !link.canOpen : false, height,
+        key: app.id, isApp: true, isHeading: false, title: said.name, isTitleId: said.isId, note, isNoteId,
+        spoken,
+        isChosen: app.id === chosen, isDisabled: isRefused,
         hasPlate: picture === undefined,
         square: shape === "square" ? picture : undefined,
         cut: shape === "tile" ? picture : undefined,
@@ -200,11 +203,11 @@ export const OpenWithList: FC<OpenWithListProps> = props => {
         items={rows}
         keyField="key"
         countedField="isApp"
-        rowHeight={isLink ? NAME_LINE + 2 * FACT_LINE + ROW_PADDING : ROW}
+        rowHeight={ROW}
         listRef={list}
         initialScroll={chosen !== undefined ? { visible: chosen } : undefined}
         testID="open-with-rows"
-        row={r => <OpenWithRow r={r} iconSize={iconSize} testID="open-with" onPress={(id, count) => live.current(id, count)} />}
+        row={r => <OpenWithRow r={r} testID="open-with" onPress={(id, count) => live.current(id, count)} />}
       />
     </Frame>
   );

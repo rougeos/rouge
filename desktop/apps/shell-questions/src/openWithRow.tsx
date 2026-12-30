@@ -1,12 +1,19 @@
-// A row of the Open With dialog's list (openWithList.tsx): a heading, or an app to choose with its
-// picture and its name. A file's app may have a word at the row's end. A link's app says under its name
-// where it is from and its id, which are always seen, and why it cannot be chosen, on a line of its own,
-// so that it takes no room from them. It is a row of a template list: it uses no hook, and what it
-// draws is in the record's fields.
+// A row of the Open With dialog's list (openWithList.tsx): a heading, or an app to choose. A file's app
+// and a link's are one row: the picture, the name, and a word at its end. For a file's that is whether
+// it is the default. For a link's it is where the app is from, or its id where another in the list has
+// the same name; an app that cannot be chosen is faded and says that in the word's place. It is a row
+// of a template list: it uses no hook, and what it draws is in the record's fields.
 import type { FC } from "react";
-import { AppIconPicture, Column, Row } from "@rouge-kit/components";
+import { AppIconPicture, Row } from "@rouge-kit/components";
 import { when, type DecodedImage, type Fields } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
+
+//
+// Constants.
+//
+
+/** The side of an app's picture, in points. */
+export const ICON = 24;
 
 //
 // Types.
@@ -21,24 +28,16 @@ export interface OpenWithRec {
   readonly title: string;
   /** The title is the id: it keeps both its ends, and is not written twice. */
   readonly isTitleId: boolean;
-  /** At the end of the name's line: that the app is the default, or what a heading's apps lack. */
+  /** At the row's end: that the app is the default, where a link's app is from, its id or that it
+   *  cannot be chosen, or what a heading's apps lack. */
   readonly note: string;
-  /** "From …", for a link's app; empty for a file's. */
-  readonly from: string;
-  readonly hasFrom: boolean;
-  /** A link's app's id, where the title is its name. */
-  readonly appId: string;
-  readonly hasAppId: boolean;
-  /** Why it cannot be chosen; empty where it can. */
-  readonly reason: string;
-  readonly hasReason: boolean;
+  /** The note is an id: it keeps both its ends. */
+  readonly isNoteId: boolean;
   /** What assistive technology calls the row: a template's row takes no description from its record,
-   *  so it is the title and all that is said under it. */
+   *  so it is the title and all that is said of the app. */
   readonly spoken: string;
   readonly isChosen: boolean;
   readonly isDisabled: boolean;
-  /** About how tall the row is drawn, in points: what the list's height is made of. */
-  readonly height: number;
   /** The app's picture, by how it is drawn (`iconShape`), or the plate. */
   readonly hasPlate: boolean;
   readonly square: DecodedImage | undefined;
@@ -52,8 +51,6 @@ export interface OpenWithRec {
 
 interface OpenWithRowProps {
   readonly r: Fields<OpenWithRec>;
-  /** The side of the pictures, in points: the same for every row of a list. */
-  readonly iconSize: number;
   readonly testID: string;
   readonly onPress: (key: string, count: number | undefined) => void;
 }
@@ -122,15 +119,10 @@ const Picture = tiwi.view`
   }}
 `;
 
-const Lines = tiwi(Column)`
+// Faded with an app that cannot be chosen.
+const Title = tiwi(Row)`
   flex-1
   min-w-0
-`;
-
-// Faded with an app that cannot be chosen: a link's row has no word at the end of this line.
-const NameLine = tiwi(Row)`
-  items-center
-  gap-2
 
   ${{
     disabled: "opacity-disabled",
@@ -148,33 +140,17 @@ const Name = tiwi.text`
   }}
 `;
 
+// Never more than half the row, so that it pushes no name out; an id, which is longer, three fifths.
 const Note = tiwi.text`
   shrink-0
+  max-w-[50%]
   text-sm
   text-secondary
-`;
+  truncate
 
-// Read whole: a long one takes a second line.
-const Source = tiwi.text`
-  text-[12px]
-  leading-[16px]
-  text-secondary
-  whitespace-normal
-`;
-
-// An id keeps both its ends: the middle is what is cut.
-const Id = tiwi.text`
-  text-[12px]
-  leading-[16px]
-  text-secondary
-  truncate-middle
-`;
-
-const Reason = tiwi.text`
-  text-[12px]
-  leading-[16px]
-  text-primary
-  whitespace-normal
+  ${{
+    middle: "truncate-middle max-w-[60%]",
+  }}
 `;
 
 //
@@ -182,7 +158,7 @@ const Reason = tiwi.text`
 //
 
 export const OpenWithRow: FC<OpenWithRowProps> = props => {
-  const { r, iconSize, testID, onPress } = props;
+  const { r, testID, onPress } = props;
 
   return (
     <Item role="none">
@@ -206,20 +182,15 @@ export const OpenWithRow: FC<OpenWithRowProps> = props => {
             onPress={(e?: { readonly count: number }) => onPress(String(r.key), e?.count)}
           >
             <Picture role="none" $disabled={r.isDisabled}>
-              {when(r.hasPlate, <AppIconPicture picture={undefined} size={iconSize} isDimmed={false} />)}
-              {when(r.square, <AppIconPicture picture={{ image: r.square!, shape: "square" }} size={iconSize} isDimmed={false} />)}
-              {when(r.cut, <AppIconPicture picture={{ image: r.cut!, shape: "tile" }} size={iconSize} isDimmed={false} />)}
-              {when(r.whole, <AppIconPicture picture={{ image: r.whole!, shape: "other" }} size={iconSize} isDimmed={false} />)}
+              {when(r.hasPlate, <AppIconPicture picture={undefined} size={ICON} isDimmed={false} />)}
+              {when(r.square, <AppIconPicture picture={{ image: r.square!, shape: "square" }} size={ICON} isDimmed={false} />)}
+              {when(r.cut, <AppIconPicture picture={{ image: r.cut!, shape: "tile" }} size={ICON} isDimmed={false} />)}
+              {when(r.whole, <AppIconPicture picture={{ image: r.whole!, shape: "other" }} size={ICON} isDimmed={false} />)}
             </Picture>
-            <Lines role="none">
-              <NameLine role="none" $disabled={r.isDisabled}>
-                <Name $middle={r.isTitleId}>{r.title}</Name>
-                <Note>{r.note}</Note>
-              </NameLine>
-              {when(r.hasFrom, <Source>{r.from}</Source>)}
-              {when(r.hasAppId, <Id>{r.appId}</Id>)}
-              {when(r.hasReason, <Reason>{r.reason}</Reason>)}
-            </Lines>
+            <Title role="none" $disabled={r.isDisabled}>
+              <Name $middle={r.isTitleId}>{r.title}</Name>
+            </Title>
+            <Note $middle={r.isNoteId}>{r.note}</Note>
           </Line>
         </Outer>
       ))}
