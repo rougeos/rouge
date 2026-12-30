@@ -6,7 +6,9 @@
 
 **Next installed checks.** On the test PC with image 28 or later, check the File menu (T2369), Rename from the item menu (T2536), the focus ring and Return in Favorites (T2560, T776). Check saved microphone and identity choices in Settings (T498, T2559). Image 28 pins Files, Settings and Task Manager to `5d1470103d` (desktop 72). Check ejecting an external disk (T2031), New Window placement (T2589) and recovery after a service restart (T2609).
 
-Image 29 landed at `c88231b504` with desktop 73 and all three apps pinned to `c921faf3da` (T2622). Check App Permissions after a restart and Sound with a screen connected (T498). Use 4 GiB for VM trials through image 30. On a 2 GiB guest the memory guard can pause an app indefinitely (T1542). Desktop 76 landed at `cbe2a7b0b6` for image 31. Repeat Quit in Task Manager there (T2648, T2544).
+Image 29 landed at `c88231b504` with desktop 73 and all three apps pinned to `c921faf3da` (T2622). A timing assumption stopped the arm64 image build (T2672). Image 30 has the same Settings source. Check App Permissions after a service restart on the first available image, then saved answers and Sound on the test PC (T498, T2559). Use 4 GiB for VM trials through image 30. On a 2 GiB guest the memory guard can pause an app indefinitely (T1542).
+
+Desktop 77 landed at `904a450a45`. The image 31 candidate (`9ec3ddf13f`) pins that revision. Check first launch and Quit in Task Manager (T506, T2648, T2544) and the Software update trial (T2661) on both architectures.
 
 The [board](14-task-board.md) holds evidence and outstanding work. The [app list](17-first-party-apps.md) records the product scope.
 
@@ -79,7 +81,7 @@ Use Kit’s folder and file drawings in all three views (T1126, T1907, T2386). C
 
 Before Files updates its window database, let Kit keep the previous version (D282, T2554). If there is no room for the copy, ask the person to free space and reopen Files. Check that the saved windows survive and a newer database is still refused separately.
 
-**[Task Manager](17-first-party-apps.md#task-manager) (T506, T2544).** On image 28, Force Quit ended the selected copy with its helper and left the other account alone. Quit failed. With the replacement compositor on an arm64 VM (T853, T2648), Quit closed the selected Calculator copy and Text Editor offered to save. Cancel kept the text and Discard closed the editor. Repeat on image 31 with desktop 76. Choose Save and reopen the document. Check helpers, both processors and a visible X11 window after T919.
+**[Task Manager](17-first-party-apps.md#task-manager) (T506, T2544).** On image 28, Force Quit ended the selected copy with its helper and left the other account alone. Quit failed. With the replacement compositor on an arm64 VM (T853, T2648), Quit closed the selected Calculator copy and Text Editor offered to save. Cancel kept the text and Discard closed the editor. Repeat on image 31 with desktop 77. Choose Save and reopen the document. Check helpers, both processors and a visible X11 window after T919.
 
 **When an app stays open (T2544, T2656).** On desktop 77 candidate `7e3426ed22`, Quit closed one copy. After three seconds Task Manager identified the stopped copy as unresponsive. When the group shrank, the selection cleared. The warning suggested Force Quit while the button was dimmed.
 
@@ -95,7 +97,7 @@ The latest launch and Quit trials used the arm64 TEST image 28 with the desktop 
 
 The owner approved [Software](17-first-party-apps.md#browsing-software) iteration 7 for v1 (T508). Kit 63 includes Software and its catalog reader (T2377). Image 22 tested first launch with Firefox and Chromium. Software still needs its signed package and a check that it can reach the apps service on both architectures (T2397, T515, T516, T2403). Verify that Software follows the image’s source order, currently Flatport before Flathub. Try cancelling an import and reopening the last complete catalog (T2069). Review the switch to Kit’s app icon control with images supplied by the catalog service (T2330).
 
-**Software update trial (T2661).** After Refresh, the inventory can show a new build up to a second before Software offers Update. The desktop 77 branch now waits for the action. All 28 local replay cases passed. On the first image with that build, check F14 on both architectures for one install, one update and one removal.
+**Software update trial (T2661).** After Refresh, the inventory can show a new build up to a second before Software offers Update. The test on main now waits for the action. The production controller is unchanged. All 28 local replay cases passed. On image 31, check F14 on both architectures for one install, one update and one removal in three distinct jobs.
 
 In Software, describe the question about letting the computer confirm it’s you when the system lists it as pending (T508, T2530, D475). Keep that question separate from granted access. Use the owner’s spelling Flatport in the hardware report (T2372).
 

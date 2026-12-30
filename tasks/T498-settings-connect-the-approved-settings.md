@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-29T23:21Z
-blocked: Waiting for the image 29 TEST build for App Permissions recovery, the test PC for saved permission and hardware checks, and the Settings design review in T372.
+updated: 2026-12-30T00:36Z
+blocked: Waiting for OS to report either arm64 TEST image 29 or 30. The test PC is still needed for saved permissions and sound hardware, and the Settings design review stays in T372.
 parent: T118
 ---
 
@@ -381,3 +381,6 @@ Kit is designing the layout in T372. Start with one real setting or status, such
   - The main run 52635222414 had no arm64 or x86_64 image artifact at 23:20 UTC. On arm64, leave App Permissions open through a service restart and check that an interrupted save requires another press.
   - On suitable hardware compare the sound menu with Settings when speakers and a screen share a card (T2478, T2614). Connecting the screen should leave speakers selected until the person chooses the screen.
 - 2026-12-29T23:21Z blocked: Waiting for the image 29 TEST build for App Permissions recovery, the test PC for saved permission and hardware checks, and the Settings design review in T372.
+- 2026-12-30T00:36Z OS reports that image 29 run 52635222414 stopped on arm64 at 00:26 UTC before producing a TEST image. A timing assumption in a permissions test failed on a busy builder (T2672). OS estimates about 90 minutes after the retry starts.
+  - Image 30 run 52635974972 could finish first. Its branch at 67e55ac12e includes image 29, and its Settings source at cbceefe867 matches c921faf3da. Use the first available arm64 image for App Permissions recovery.
+- 2026-12-30T00:36Z blocked: Waiting for OS to report either arm64 TEST image 29 or 30. The test PC is still needed for saved permissions and sound hardware, and the Settings design review stays in T372.

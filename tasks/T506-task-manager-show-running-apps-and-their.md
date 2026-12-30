@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-29T23:59Z
-blocked: The early desktop 77 trial passed on arm64. Waiting for an installed main image with the T2649 fix on both architectures. Repeat the five launches, selection and sorting without replacing any part of the desktop.
+updated: 2026-12-30T00:35Z
+blocked: Waiting for a clean image 31 installation on both architectures. Repeat the five launches, selection and sorting with the shipped desktop and memory guard.
 parent: T118
 preview: canvas kit/t506-disclosure: Apps/Task Manager/Running apps
 ---
@@ -373,3 +373,7 @@ Use T464 and Q503 to agree on which processes appear. Reuse desktop activity inf
   - These are samples from the live tree, with one sample in the first 100 ms for the collapsed launch and four for the expanded one. Sent the readings to Kit and OS. T210 uses the trial module with test hooks.
 - 2026-12-29T23:59Z blocked: The early desktop 77 trial passed on arm64. Waiting for an installed main image with the T2649 fix on both architectures. Repeat the five launches, selection and sorting without replacing any part of the desktop.
 - 2026-12-29T23:59Z Confirmed no pause in the guest journal. Restored the original desktop and verified the test mounts were gone. Shut down the guest and removed its disposable clone.
+- 2026-12-30T00:35Z unblocked: Kit closed T2649. Compared the landing and the image 31 candidate with the arm64 trial.
+- 2026-12-30T00:35Z Apps, Kit and the desktop at 904a450a45 on main match the tested desktop 77 candidate at 7e3426ed22. Image 31 at 9ec3ddf13f pins Task Manager and the system helper to that landing.
+  - The earlier arm64 trial replaced desktop files on image 28. The installed test still needs both architectures.
+- 2026-12-30T00:35Z blocked: Waiting for a clean image 31 installation on both architectures. Repeat the five launches, selection and sorting with the shipped desktop and memory guard.
