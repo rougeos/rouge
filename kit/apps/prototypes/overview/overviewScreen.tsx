@@ -12,7 +12,7 @@ import { OverviewDock } from "./overviewDock.tsx";
 import { OverviewGroup } from "./overviewGroup.tsx";
 import { OverviewTitle } from "./overviewTitle.tsx";
 import { OverviewWindow } from "./overviewWindow.tsx";
-import type { Overview, PressDoes } from "./useOverview.ts";
+import type { Overview } from "./useOverview.ts";
 
 //
 // Constants.
@@ -27,15 +27,23 @@ const MATERIAL = chromeStyle("material", windowSample(WALLPAPER, [SCREEN_W, SCRE
 
 interface OverviewScreenProps {
   readonly overview: Overview;
-  readonly pressDoes: PressDoes;
+  /** The share of its size the screen is drawn at. */
+  readonly scale: number;
 }
 
 //
 // Style.
 //
 
-const Screen = tiwi.view`
+// The room that the screen takes at its share; the screen is laid out at full size and drawn smaller.
+const Room = tiwi.view`
   relative
+  shrink-0
+  overflow-hidden
+`;
+
+const Screen = tiwi.view`
+  absolute
   overflow-hidden
   bg-black
 `;
@@ -86,7 +94,7 @@ const Outline = tiwi.view`
 //
 
 export const OverviewScreen: FC<OverviewScreenProps> = props => {
-  const { overview, pressDoes } = props;
+  const { overview, scale } = props;
   const { layout, isOpen, world, at, change } = overview;
   const here = world.windows.filter(w => w.desktop === world.desktop);
   const active = world.order.filter(id => here.some(w => w.id === id)).at(-1);
@@ -97,37 +105,40 @@ export const OverviewScreen: FC<OverviewScreenProps> = props => {
   const desktops = Array.from({ length: world.desktops }, (_, i) => i);
 
   return (
-    <Screen role="group" aria-label={t`Screen`} testID="viewport-overview-screen" style={{ w: SCREEN_W, h: SCREEN_H }}>
-      <MenuBar role="group" aria-label={t`Menu Bar`} style={{ abs: [0, 0], w: SCREEN_W, h: BAR_H }}>
-        <MenuTitle style={{ abs: [16, 6] }}>{APPS[front?.app ?? "files"].name}</MenuTitle>
-      </MenuBar>
-      <Area role="none" style={{ abs: [0, BAR_H], w: SCREEN_W, h: AREA_H, radius: 16 }}>
-        <WallpaperField wallpaper={WALLPAPER} w={SCREEN_W} h={AREA_H} />
-      </Area>
-      {isOpen ? (
-        <Sheet role="none" $entering={overview.isOpenedByHand}>
-          <Area role="none" style={{ abs: [0, BAR_H], w: SCREEN_W, h: AREA_H, radius: 16, ...MATERIAL }}>
-            <Backdrop role="none" testID="overview-backdrop" onPress={() => overview.onOpenChange(false)} />
-          </Area>
-          {(layout === "columns" ? at.rows : at.strip).map((rect, i) => (
-            <OverviewDesktop key={desktops[i]} index={i} rect={rect} form={layout === "columns" ? "row" : "picture"} windows={world.windows.filter(w => w.desktop === i)} isCurrent={world.desktop === i} onPress={() => overview.onDesktop(i)} />
-          ))}
-          {at.groups.map(group => <OverviewGroup key={group.app} app={group.app} rect={group.rect} form={layout === "columns" ? "foot" : "plate"} />)}
-          {(change?.outlines ?? []).map((rect, i) => <Outline key={i} role="none" style={{ abs: [rect[0], rect[1]], w: rect[2], h: rect[3] }} />)}
-        </Sheet>
-      ) : null}
-      {drawn.map(w => (
-        <OverviewWindow
-          key={w.id}
-          window={w}
-          picture={isOpen ? at.pictures[w.id] : undefined}
-          isActive={w.id === active}
-          isNew={overview.openedByHand.includes(w.id)}
-          onPress={() => (isOpen && pressDoes === "closes" ? overview.onClose(w.id) : overview.onGoTo(w.id))}
-        />
-      ))}
-      {isOpen ? drawn.map(w => <OverviewTitle key={w.id} window={w} rect={at.titles[w.id]!} hasIcon={layout === "anew"} isNew={overview.hasChanged} />) : null}
-      <OverviewDock material={MATERIAL} onOpenWindow={overview.onOpenWindow} />
-    </Screen>
+    <Room role="none" style={{ w: SCREEN_W * scale, h: SCREEN_H * scale }}>
+      <Screen role="group" aria-label={t`Screen`} testID="viewport-overview-screen" style={{ abs: [0, 0], w: SCREEN_W, h: SCREEN_H, scale, transformOrigin: "top left" }}>
+        <MenuBar role="group" aria-label={t`Menu Bar`} style={{ abs: [0, 0], w: SCREEN_W, h: BAR_H }}>
+          <MenuTitle style={{ abs: [16, 6] }}>{APPS[front?.app ?? "files"].name}</MenuTitle>
+        </MenuBar>
+        <Area role="none" style={{ abs: [0, BAR_H], w: SCREEN_W, h: AREA_H, radius: 16 }}>
+          <WallpaperField wallpaper={WALLPAPER} w={SCREEN_W} h={AREA_H} />
+        </Area>
+        {isOpen ? (
+          <Sheet role="none" $entering={overview.isOpenedByHand}>
+            <Area role="none" style={{ abs: [0, BAR_H], w: SCREEN_W, h: AREA_H, radius: 16, ...MATERIAL }}>
+              <Backdrop role="none" testID="overview-backdrop" onPress={() => overview.onOpenChange(false)} />
+            </Area>
+            {(layout === "columns" ? at.rows : at.strip).map((rect, i) => (
+              <OverviewDesktop key={desktops[i]} index={i} rect={rect} form={layout === "columns" ? "row" : "picture"} windows={world.windows.filter(w => w.desktop === i)} isCurrent={world.desktop === i} onPress={() => overview.onDesktop(i)} />
+            ))}
+            {at.groups.map(group => <OverviewGroup key={group.app} app={group.app} rect={group.rect} form={layout === "columns" ? "foot" : "plate"} />)}
+            {(change?.outlines ?? []).map((rect, i) => <Outline key={i} role="none" style={{ abs: [rect[0], rect[1]], w: rect[2], h: rect[3] }} />)}
+          </Sheet>
+        ) : null}
+        {drawn.map(w => (
+          <OverviewWindow
+            key={w.id}
+            window={w}
+            picture={isOpen ? at.pictures[w.id] : undefined}
+            isActive={w.id === active}
+            isNew={overview.openedByHand.includes(w.id)}
+            onPress={() => overview.onGoTo(w.id)}
+            onClose={() => overview.onClose(w.id)}
+          />
+        ))}
+        {isOpen ? drawn.map(w => <OverviewTitle key={w.id} window={w} rect={at.titles[w.id]!} hasIcon={layout === "anew"} isNew={overview.hasChanged} />) : null}
+        <OverviewDock material={MATERIAL} onOpenWindow={overview.onOpenWindow} />
+      </Screen>
+    </Room>
   );
 };

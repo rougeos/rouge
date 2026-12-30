@@ -19,6 +19,8 @@ interface OverviewWindowProps {
   /** The person opened it just now: it did not come with the prototype. */
   readonly isNew: boolean;
   readonly onPress: () => void;
+  /** Its red light, pressed on the desktop. */
+  readonly onClose: () => void;
 }
 
 //
@@ -46,7 +48,7 @@ const Cover = tiwi.view`
 //
 
 export const OverviewWindow: FC<OverviewWindowProps> = props => {
-  const { window, picture, isActive, isNew, onPress } = props;
+  const { window, picture, isActive, isNew, onPress, onClose } = props;
   const { id, app, title, rect, variant } = window;
   const [isEntering] = useState(isNew);
   const [x, y, w, h] = rect;
@@ -55,7 +57,7 @@ export const OverviewWindow: FC<OverviewWindowProps> = props => {
   return (
     <Travel role="none" style={{ abs: [0, 0], w, h, off: isPicture ? [picture[0], picture[1]] : [x, y], scale: isPicture ? picture[2] / w : 1, transformOrigin: "top left" }}>
       <Opening role="none" $entering={isEntering}>
-        <WindowFrame title={title} width={w} height={h} isActive={isActive || isPicture} testID={`overview-window-${id}`}>
+        <WindowFrame title={title} width={w} height={h} isActive={isActive || isPicture} isMinimizable={false} testID={`overview-window-${id}`} onClose={onClose}>
           <OverviewWindowBody app={app} variant={variant} width={w} />
         </WindowFrame>
       </Opening>

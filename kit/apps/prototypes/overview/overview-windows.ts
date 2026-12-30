@@ -17,10 +17,10 @@ type Line = readonly [app: AppId, title: Text, rect: Rect, desktop?: number];
 //
 
 export const SETS: { value: SetId; label: Text }[] = [
-  { value: "few", label: t`Few` },
-  { value: "many", label: t`Many` },
-  { value: "one", label: t`Several of One App` },
-  { value: "desktops", label: t`Several Desktops` },
+  { value: "few", label: t`4` },
+  { value: "many", label: t`14` },
+  { value: "one", label: t`Mostly One App` },
+  { value: "desktops", label: t`Three Desktops` },
 ];
 
 const FEW: readonly Line[] = [

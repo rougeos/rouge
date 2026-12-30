@@ -3,8 +3,9 @@
 Status: a study with two layouts to try in the canvas, for the owner to choose from (T801,
 2026-12-28). Nothing here is decided, and nothing of it is built in the desktop.
 
-The entries are in the canvas under Prototypes/Overview. "Overview: choose" is live: windows open and
-close in it, and it counts the windows that each change moved.
+The entries are in the canvas under Prototypes/Overview. "Overview: choose" is live: the overview opens
+and closes (a button, or O), windows open and close, and it counts the windows that each change moved.
+"Overview: A and B side by side" shows both over the same 14 windows.
 
 ## What was asked
 
@@ -186,7 +187,8 @@ What it does not do well:
 - Whether an app's place is kept after a restart, and for how long after its last window closed.
 - Whether a person can move an app's plate to another place. It fits the rule (only the person
   reorders), and it is not in the prototype.
-- How a window is closed from the overview. The prototype has a switch for it and proposes nothing.
+- How a window is closed from the overview. The prototype proposes nothing: a window closes by its red
+  button on the desktop.
 - Whether windows in the dock (minimized) show in the overview.
 
 ## Not looked at

@@ -1,15 +1,17 @@
 // An overview of every open window (T801), for the owner to judge two things: that an app's windows are
 // seen as belonging together, and that things stay where they were. Invented windows, in the canvas only.
 //
-// "Choose" is live. Pressing an app in the dock opens one more window of it, pressing a window goes to
-// it (or closes it, by the switch), and the line at the switches' end counts the windows that the last
-// change moved; a dashed outline shows where each of them was. "Laid Out Anew" is what macOS and GNOME
-// do, to compare with. The other entries are the same screen held in one state, for pictures.
+// "Choose" is live. The button or O shows and hides the overview. Pressing an app in the dock opens one
+// more window of it, pressing a window goes to it, a window's red button closes it, and a line counts
+// the windows that the last change moved; a dashed outline shows where each of them was. "Laid Out Anew"
+// is what macOS and GNOME do, to compare with. "A and B side by side" is the two over the same windows,
+// and the other entries are one screen held in one state, at its full size, for pictures.
 //
 // The study, and what is open: kit/design/window-overview.md.
 import { entry } from "@rouge-kit/canvas";
 import { SCREEN_H, SCREEN_W } from "../dock/dock-geometry.ts";
 import { OverviewChoose } from "./overviewChoose.tsx";
+import { OverviewCompare } from "./overviewCompare.tsx";
 import type { LayoutId } from "./overviewLayout.ts";
 import type { OverviewStart } from "./useOverview.ts";
 
@@ -19,13 +21,18 @@ import type { OverviewStart } from "./useOverview.ts";
 
 const SCREEN = { group: "Prototypes/Overview", size: [SCREEN_W + 48, SCREEN_H + 112] as [number, number], padding: 24, keywords: ["mission control", "expose", "window overview"] };
 
+// The two entries for the preview's window: whole in its 1050 points at 100%.
+const TO_JUDGE = { ...SCREEN, size: [984, 708] as [number, number], padding: 12 };
+const BESIDE = { ...SCREEN, size: [984, 344] as [number, number], padding: 8 };
+
 const held = (title: string, layout: LayoutId, rest: Omit<OverviewStart, "layout" | "isOpen">) => entry(title, () => <OverviewChoose start={{ layout, isOpen: true, ...rest }} />, SCREEN);
 
 //
 // Entries.
 //
 
-export const OverviewChooseEntry = entry("Overview: choose", () => <OverviewChoose start={{ layout: "places", set: "few", isOpen: false }} />, SCREEN);
+export const OverviewChooseEntry = entry("Overview: choose", () => <OverviewChoose start={{ layout: "places", set: "many", isOpen: true }} />, TO_JUDGE);
+export const OverviewBeside = entry("Overview: A and B side by side", () => <OverviewCompare />, BESIDE);
 
 export const PlacesFew = held("Overview, A: few windows", "places", { set: "few" });
 export const PlacesMany = held("Overview, A: many windows", "places", { set: "many" });

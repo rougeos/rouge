@@ -2,7 +2,6 @@
 // what the last change did to the windows that were already there.
 import { useState } from "react";
 import { APPS, type AppId } from "../dock/dock-apps.ts";
-import { SCREEN_W } from "../dock/dock-geometry.ts";
 import { compared, placed, type LayoutId, type Placed } from "./overviewLayout.ts";
 import { nextWindow, worldOf, type SetId } from "./overview-windows.ts";
 import { inFront, reopened, withWindow, withoutWindow, type Rect, type World } from "./world.ts";
@@ -10,9 +9,6 @@ import { inFront, reopened, withWindow, withoutWindow, type Rect, type World } f
 //
 // Types.
 //
-
-/** What pressing a window in the overview does here. In the real one it goes to the window. */
-export type PressDoes = "goes" | "closes";
 
 export interface OverviewStart {
   readonly layout: LayoutId;
@@ -59,7 +55,6 @@ export interface Overview extends Shown {
   readonly onOpenWindow: (app: AppId) => void;
   readonly onGoTo: (id: string) => void;
   readonly onClose: (id: string) => void;
-  readonly onMoveFront: () => void;
 }
 
 //
@@ -115,11 +110,5 @@ export function useOverview(start: OverviewStart): Overview {
     }),
     onGoTo: id => act(s => ({ ...s, isOpen: false, change: undefined, world: inFront(s.world, id) })),
     onClose: id => act(s => withWorld(s, withoutWindow(s.world, id))),
-    onMoveFront: () => act(s => {
-      const front = s.world.order.filter(id => s.world.windows.some(w => w.id === id && w.desktop === s.world.desktop)).at(-1);
-      // To the other side of the screen, and back.
-      const across = ([x, y, w, h]: Rect): Rect => [SCREEN_W - x - w, y, w, h];
-      return withWorld(s, { ...s.world, windows: s.world.windows.map(w => (w.id === front ? { ...w, rect: across(w.rect) } : w)) });
-    }),
   };
 }
