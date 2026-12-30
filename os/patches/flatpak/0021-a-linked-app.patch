@@ -7,8 +7,9 @@ rouge-environments answers that name, and runs a command only for an app
 that the person linked to an environment, inside it. A linked app, whose
 link is the file rouge-link in its data directory, is also given the
 folders listed there, after the ceiling: folders at or under ~/user, for
-the install the link names, and never over a no of the person's for that
-folder. Each is opened with openat2, through no link and beneath ~/user,
+the install the link names. A folder is left out, and the log says so, where
+the context says something of it already, says no to a folder above it, or
+says no or read only for one below it, by whatever name. Each is opened with openat2, through no link and beneath ~/user,
 and mounted by that descriptor (--bind-fd), so that nothing can be put in
 its place between the look and the mount. A folder inside another of them
 is left out. A sub-sandbox gets neither. The units and
@@ -96,7 +97,7 @@ index 4db28c0..9c8aa2b 100644
  gboolean        flatpak_id_is_reserved        (const char     *id,
                                                 char          **list_error_out);
 diff --git a/common/flatpak-context.c b/common/flatpak-context.c
-index 23de922..c8d84e0 100644
+index 23de922..402f753 100644
 --- a/common/flatpak-context.c
 +++ b/common/flatpak-context.c
 @@ -43,6 +43,7 @@
@@ -107,7 +108,7 @@ index 23de922..c8d84e0 100644
  
  #include <glib/gi18n-lib.h>
  
-@@ -6257,3 +6258,178 @@ flatpak_context_apply_ceiling (FlatpakContext *context, FlatpakCeiling *ceiling)
+@@ -6257,3 +6258,230 @@ flatpak_context_apply_ceiling (FlatpakContext *context, FlatpakCeiling *ceiling)
    for (int i = 0; context->ceiling_portal_services[i] != NULL; i++)
      context->ceiling_portal_services[i] = g_strdup (context->ceiling_portal_services[i]);
  }
@@ -198,15 +199,60 @@ index 23de922..c8d84e0 100644
 +  return path + l + (path[l] == '/');
 +}
 +
-+/* Whether the person or the app's package said something of FOLDER already. */
-+static gboolean
-+link_is_said (FlatpakContext *context, const char *folder, const char *home)
++/* Where an entry of filesystems leads, by whatever name it was given. NULL
++ * for one that names no folder of its own: "host" and its kin, which in every
++ * context are the system's own reset, and take no more specific grant away. */
++static char *
++link_path_of (const char *entry, const char *home)
 +{
-+  const char *below = link_below (folder, home);
-+  g_autofree char *short_form = g_strconcat ("~/", below, NULL);
++  g_autofree char *path = NULL;
++  g_autofree char *real = NULL;
 +
-+  return g_hash_table_contains (context->filesystems, folder) ||
-+         (below != NULL && g_hash_table_contains (context->filesystems, short_form));
++  if (strcmp (entry, "home") == 0)
++    path = g_strdup (home);
++  else if (g_str_has_prefix (entry, "~/"))
++    path = g_build_filename (home, entry + 2, NULL);
++  else if (g_str_has_prefix (entry, "xdg-"))
++    {
++      const char *rest = NULL;
++      g_autofree char *dir = NULL;
++
++      if (get_xdg_user_dir_from_string (entry, NULL, &rest, &dir) && dir != NULL)
++        path = g_build_filename (dir, rest, NULL);
++    }
++  else if (entry[0] == '/')
++    path = g_strdup (entry);
++
++  if (path == NULL)
++    return NULL;
++  real = realpath (path, NULL);
++  return real != NULL ? g_strdup (real) : g_canonicalize_filename (path, "/");
++}
++
++/* The entry, if any, that keeps FOLDER out: anything said of the folder
++ * itself, a no to a folder above it, and a no or read only for one below it,
++ * which mounting the folder would cover. */
++static const char *
++link_said (FlatpakContext *context, const char *folder, const char *home)
++{
++  GHashTableIter iter;
++  gpointer key, value;
++
++  g_hash_table_iter_init (&iter, context->filesystems);
++  while (g_hash_table_iter_next (&iter, &key, &value))
++    {
++      g_autofree char *path = link_path_of (key, home);
++      FlatpakFilesystemMode mode = GPOINTER_TO_INT (value);
++
++      if (path == NULL)
++        continue;
++      if (strcmp (path, folder) == 0 ||
++          (mode == FLATPAK_FILESYSTEM_MODE_NONE && link_below (folder, path) != NULL) ||
++          ((mode == FLATPAK_FILESYSTEM_MODE_NONE || mode == FLATPAK_FILESYSTEM_MODE_READ_ONLY) &&
++           link_below (path, folder) != NULL))
++        return key;
++    }
++  return NULL;
 +}
 +
 +/* The folders of the app's link, for after the ceiling: what the person gave
@@ -261,9 +307,16 @@ index 23de922..c8d84e0 100644
 +      FlatpakLinkFolder *folder;
 +      int found;
 +
-+      /* A no that the person set for this folder stays. */
-+      if (below == NULL || strcmp (canonical, folders[i]) != 0 || link_is_said (context, folders[i], home))
++      const char *said;
++
++      if (below == NULL || strcmp (canonical, folders[i]) != 0)
 +        continue;
++      said = link_said (context, folders[i], home);
++      if (said != NULL)
++        {
++          g_message ("The linked folder \"%s\" is left out: \"%s\" says otherwise", folders[i], said);
++          continue;
++        }
 +      for (guint n = 0; n < opened->len; n++)
 +        is_inside |= link_below (folders[i], ((FlatpakLinkFolder *) opened->pdata[n])->path) != NULL;
 +      if (is_inside)

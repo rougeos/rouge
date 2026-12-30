@@ -374,6 +374,13 @@ fn answer_link(person: &Person, app: &str, environment: Option<&str>) -> Value {
     let Some(install) = link::install_of(app) else {
         return refused("not_installed");
     };
+    let _lock = match link::lock(person, true) {
+        Ok(lock) => lock,
+        Err(e) => {
+            rouge_peer::log!("rouge-env: {e}");
+            return refused("failed");
+        }
+    };
     let mut found = current(person, app, &install);
     match environment {
         Some(id) => {
@@ -398,6 +405,13 @@ fn unlink(person: &Person, app: &str, environment: Option<&str>) -> Value {
     if !rouge_peer::valid_app_id(app) {
         return bad();
     }
+    let lock = match link::lock(person, true) {
+        Ok(lock) => lock,
+        Err(e) => {
+            rouge_peer::log!("rouge-env: {e}");
+            return refused("failed");
+        }
+    };
     let Some(mut found) = link::load(person, app) else { return ok(json!({})) };
     let gone: Vec<String> = found
         .environments
@@ -415,6 +429,7 @@ fn unlink(person: &Person, app: &str, environment: Option<&str>) -> Value {
         rouge_peer::log!("rouge-env: the link of {app}: {e}");
         return refused("failed");
     }
+    drop(lock);
     link::end_commands(&gone, app);
     ok(json!({}))
 }

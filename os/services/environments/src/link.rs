@@ -6,20 +6,18 @@
 
 use crate::record::{Person, Res, check_id};
 use std::collections::HashSet;
+use std::fs::File;
 use std::io::Write;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
 
-/// How the service that answers host commands hands an app's variables to
-/// `rouge-env host`: in its environment, under names of ours. Never as
-/// arguments, which every account of the computer can read.
-pub const GIVEN: &str = "ROUGE_APP_ENV_";
 /// The file of a link in the app's record.
 const FILE: &str = "rouge-link";
 /// The variable that marks the processes of a linked app's command, as
-/// `APP:ID`.
+/// `APP:ENVIRONMENT:N`.
 pub const MARK: &str = "ROUGE_HOST_COMMAND";
 
 #[derive(Default, Debug, Clone, PartialEq)]
@@ -120,11 +118,41 @@ pub fn save(person: &Person, app: &str, link: &Link) -> Res<()> {
 
 /// Replaces `path` whole.
 fn write_new(path: &Path, text: &[u8]) -> std::io::Result<()> {
-    let new = path.with_extension(format!("new-{}", std::process::id()));
+    static WRITTEN: AtomicU64 = AtomicU64::new(0);
+    // A name of its own, which is no app's id.
+    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or_default();
+    let number = WRITTEN.fetch_add(1, Ordering::Relaxed);
+    let new = path.with_file_name(format!(".{name}.{}.{number}", std::process::id()));
     let _ = std::fs::remove_file(&new);
     let mut file = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&new)?;
     file.write_all(text)?;
     std::fs::rename(&new, path)
+}
+
+/// Held around every change of a link (`is_change`), and by the start of a
+/// command from its last look to the moment that the engine has the command.
+/// One that waits to change is not passed by new starts.
+pub fn lock(person: &Person, is_change: bool) -> Res<[File; 2]> {
+    let folder = runtime(person);
+    let failed = |e: std::io::Error| format!("the links' lock: {e}");
+    std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&folder).map_err(failed)?;
+    let held = |name: &str, how: libc::c_int| -> Res<File> {
+        let mut options = std::fs::OpenOptions::new();
+        let file = options.append(true).create(true).mode(0o600).open(folder.join(name)).map_err(failed)?;
+        // SAFETY: a descriptor that is open.
+        match unsafe { libc::flock(file.as_raw_fd(), how) } {
+            0 => Ok(file),
+            _ => Err(failed(std::io::Error::last_os_error())),
+        }
+    };
+    let gate = held("links.gate", libc::LOCK_EX)?;
+    let links = held("links.lock", if is_change { libc::LOCK_EX } else { libc::LOCK_SH })?;
+    // Who only reads lets the next one through the gate.
+    if is_change {
+        return Ok([gate, links]);
+    }
+    drop(gate);
+    Ok([links.try_clone().map_err(failed)?, links])
 }
 
 /// Every app that has a link or a no, by id.
@@ -153,18 +181,20 @@ pub fn folders_of(person: &Person, environments: &[String]) -> Vec<PathBuf> {
 }
 
 /// Writes anew the folders of every link to `changed`, and takes it out where
-/// it is gone.
+/// it is gone. One that fails does not keep the others as they were.
 pub fn follow(person: &Person, changed: &str) -> Res<()> {
+    let _lock = lock(person, true)?;
+    let mut failed = Ok(());
     for (app, mut link) in all(person) {
         if !link.environments.iter().any(|e| e == changed) {
             continue;
         }
         link.environments.retain(|e| person.load(e).is_ok());
         link.folders = folders_of(person, &link.environments);
-        save(person, &app, &link)?;
+        failed = save(person, &app, &link).and(failed);
     }
     self::changed(person);
-    Ok(())
+    failed
 }
 
 /// Which install of the app is there now, as patch 0014 tells it: the number
@@ -255,6 +285,7 @@ pub fn close_request(person: &Person, app: &str, dismissed: bool) {
     }
     let had = std::fs::remove_file(request_of(person, app)).is_ok();
     if dismissed {
+        let _ = std::fs::DirBuilder::new().recursive(true).mode(0o700).create(runtime(person).join("requests.d"));
         if let Err(e) = std::fs::write(dismissed_of(person, app), "") {
             rouge_peer::log!("rouge-environments: a request of {app}: {e}");
         }
@@ -269,23 +300,27 @@ pub fn close_request(person: &Person, app: &str, dismissed: bool) {
 /// The unit of the service that starts an app's commands: their clients of the
 /// engine run in it.
 pub const SERVICE: &str = "rouge-environments-sessions.service";
+/// The longest that ending commands goes on looking for more.
+const PASSES: u32 = 50;
 
 pub fn engine(environment: &str) -> String {
     format!("rouge-environments-engine@{environment}.service")
 }
 
-/// The processes of a unit of the person's manager and below.
-fn processes(unit: &str) -> Vec<i32> {
+/// The control group of a unit of the person's manager, if it has one.
+pub fn group_of(unit: &str) -> Option<PathBuf> {
     let said = Command::new("/usr/bin/systemctl")
         .args(["--user", "show", "-P", "ControlGroup", unit])
         .stdin(Stdio::null())
         .output();
-    let group = said.ok().and_then(|o| String::from_utf8(o.stdout).ok()).unwrap_or_default();
+    let group = said.ok().and_then(|o| String::from_utf8(o.stdout).ok())?;
     let group = group.trim();
-    if group.is_empty() {
-        return Vec::new();
-    }
-    let mut groups = vec![PathBuf::from(format!("/sys/fs/cgroup{group}"))];
+    (!group.is_empty()).then(|| PathBuf::from(format!("/sys/fs/cgroup{group}")))
+}
+
+/// The processes of a control group and below.
+fn processes(group: &Path) -> Vec<i32> {
+    let mut groups = vec![group.to_owned()];
     let mut found = Vec::new();
     while let Some(group) = groups.pop() {
         let inside = std::fs::read_dir(&group).into_iter().flatten().flatten();
@@ -306,52 +341,72 @@ fn parent_of(pid: i32) -> Option<i32> {
     stat.rsplit_once(')')?.1.split_whitespace().nth(1)?.parse().ok()
 }
 
-/// Sends `signal` to the processes of `unit` whose mark `is` takes;
-/// with `leaders` only to those whose parent has none. Gives how many were
-/// found. A process that cleared its variables is not one (spec 43).
-pub fn signal(unit: &str, is: impl Fn(&[u8]) -> bool, signal: i32, leaders: bool) -> usize {
-    let mut found = Vec::new();
-    for pid in processes(unit) {
-        // The descriptor first: what is read and signalled is one process.
+/// Sends `signal` to the processes of `group` whose mark `is` takes and to
+/// those that these started; with `leaders` only to those whose parent is none
+/// of them. Gives how many were found. One that cleared its variables, or runs
+/// as another user of the container, is found by its parent for as long as
+/// that one runs (spec 43 section 3).
+pub fn signal(group: &Path, is: impl Fn(&[u8]) -> bool, signal: i32, leaders: bool) -> usize {
+    let all: Vec<(i32, Option<i32>)> = processes(group).into_iter().map(|pid| (pid, parent_of(pid))).collect();
+    let mut found: HashSet<i32> = all
+        .iter()
+        .filter(|(pid, _)| mark_in(&std::fs::read(format!("/proc/{pid}/environ")).unwrap_or_default()).is_some_and(&is))
+        .map(|(pid, _)| *pid)
+        .collect();
+    loop {
+        let more: Vec<i32> = all
+            .iter()
+            .filter(|(pid, parent)| !found.contains(pid) && parent.is_some_and(|p| found.contains(&p)))
+            .map(|(pid, _)| *pid)
+            .collect();
+        if more.is_empty() {
+            break;
+        }
+        found.extend(more);
+    }
+    for (pid, parent) in all.iter().filter(|(pid, _)| found.contains(pid)) {
+        if leaders && parent.is_some_and(|p| found.contains(&p)) {
+            continue;
+        }
+        // One descriptor at a time: however many there are.
         // SAFETY: no conditions; a new descriptor of ours.
-        let fd = unsafe { libc::syscall(libc::SYS_pidfd_open, pid, 0) };
+        let fd = unsafe { libc::syscall(libc::SYS_pidfd_open, *pid, 0) };
         if fd < 0 {
             continue;
         }
         // SAFETY: as above.
         let fd = unsafe { OwnedFd::from_raw_fd(fd as i32) };
-        let environ = std::fs::read(format!("/proc/{pid}/environ")).unwrap_or_default();
-        if mark_in(&environ).is_some_and(&is) {
-            found.push((pid, fd));
+        // The number was not given to another in between.
+        if parent_of(*pid) == *parent {
+            // SAFETY: a descriptor that is open and no information.
+            unsafe {
+                libc::syscall(libc::SYS_pidfd_send_signal, fd.as_raw_fd(), signal, std::ptr::null::<u8>(), 0)
+            };
         }
-    }
-    let marked: HashSet<i32> = found.iter().map(|(pid, _)| *pid).collect();
-    for (pid, fd) in &found {
-        if leaders && parent_of(*pid).is_some_and(|p| marked.contains(&p)) {
-            continue;
-        }
-        // SAFETY: a descriptor that is open and no information.
-        unsafe {
-            libc::syscall(libc::SYS_pidfd_send_signal, fd.as_raw_fd(), signal, std::ptr::null::<u8>(), 0)
-        };
     }
     found.len()
 }
 
-/// Ends every command that `app` has running in these environments. The
+/// Kills what carries a mark that begins with one of `prefixes`, until a pass
+/// over `groups` finds none.
+pub fn kill(groups: &[PathBuf], prefixes: &[String]) {
+    let is = |mark: &[u8]| prefixes.iter().any(|p| mark.starts_with(p.as_bytes()));
+    for _ in 0..PASSES {
+        if groups.iter().map(|g| signal(g, is, libc::SIGKILL, false)).sum::<usize>() == 0 {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    rouge_peer::log!("rouge-env: processes of a command that do not end");
+}
+
+/// Ends the commands that `app` has running in these environments. The
 /// clients first, so that none starts one after this has looked.
 pub fn end_commands(environments: &[String], app: &str) {
-    let prefix = format!("{app}:");
-    let units: Vec<String> = std::iter::once(SERVICE.to_owned()).chain(environments.iter().map(|e| engine(e))).collect();
-    let end = || {
-        units.iter().map(|u| signal(u, |m| m.starts_with(prefix.as_bytes()), libc::SIGKILL, false)).sum::<usize>()
-    };
-    // Again after a moment: one that a killed client had asked for may only now
-    // be there.
-    if end() > 0 {
-        std::thread::sleep(std::time::Duration::from_millis(300));
-        end();
-    }
+    let prefixes: Vec<String> = environments.iter().map(|e| format!("{app}:{e}:")).collect();
+    let units = std::iter::once(SERVICE.to_owned()).chain(environments.iter().map(|e| engine(e)));
+    let groups: Vec<PathBuf> = units.filter_map(|u| group_of(&u)).collect();
+    kill(&groups, &prefixes);
 }
 
 #[cfg(test)]
@@ -391,6 +446,78 @@ mod tests {
         // The environment is not there: as after its removal.
         follow(&person, "0123456789ab").unwrap();
         assert_ne!(seen(), linked);
+        std::fs::remove_dir_all(top).unwrap();
+    }
+
+    fn person_at(name: &str) -> (PathBuf, Person) {
+        let top = std::env::temp_dir().join(format!("rouge-link-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&top);
+        std::fs::create_dir_all(&top).unwrap();
+        let person = Person { uid: 0, home: top.clone(), runtime: top.clone() };
+        (top, person)
+    }
+
+    #[test]
+    fn a_change_waits_for_the_starts_and_no_later_start_passes_it() {
+        use std::sync::mpsc::channel;
+        use std::time::Duration;
+        let (top, person) = person_at("lock");
+        let starting = lock(&person, false).unwrap();
+        let (told, heard) = channel();
+        std::thread::scope(|scope| {
+            let (change, later, told_later, person) = (told.clone(), Duration::from_millis(100), told, &person);
+            scope.spawn(move || {
+                let _held = lock(person, true).unwrap();
+                change.send("change").unwrap();
+            });
+            std::thread::sleep(later);
+            scope.spawn(move || {
+                let _held = lock(person, false).unwrap();
+                told_later.send("start").unwrap();
+            });
+            assert!(heard.recv_timeout(Duration::from_millis(300)).is_err());
+            drop(starting);
+            assert_eq!(heard.recv().unwrap(), "change");
+            assert_eq!(heard.recv().unwrap(), "start");
+        });
+        std::fs::remove_dir_all(top).unwrap();
+    }
+
+    #[test]
+    fn files_written_at_once_each_have_a_name_that_is_no_app() {
+        let (top, _) = person_at("names");
+        std::thread::scope(|scope| {
+            for _ in 0..4 {
+                scope.spawn(|| {
+                    for _ in 0..200 {
+                        write_new(&top.join("org.a.b"), b"x").unwrap();
+                        write_new(&top.join("org.a.c"), b"y").unwrap();
+                    }
+                });
+            }
+        });
+        assert_eq!(std::fs::read(top.join("org.a.b")).unwrap(), b"x");
+        assert_eq!(std::fs::read_dir(&top).unwrap().count(), 2);
+        std::fs::remove_dir_all(top).unwrap();
+    }
+
+    #[test]
+    fn a_link_that_cannot_be_written_does_not_keep_the_others_as_they_were() {
+        use std::os::unix::fs::PermissionsExt;
+        let (top, person) = person_at("follow");
+        let link = Link { environments: vec!["0123456789ab".into()], ..Link::default() };
+        for app in ["a.a", "b.b", "c.c"] {
+            save(&person, app, &link).unwrap();
+        }
+        let shut = top.join("apps/b.b");
+        std::fs::set_permissions(&shut, std::fs::Permissions::from_mode(0o500)).unwrap();
+        // Root writes whatever the mode says.
+        if std::fs::write(shut.join("probe"), "").is_err() {
+            assert!(follow(&person, "0123456789ab").is_err());
+            assert!(load(&person, "a.a").unwrap().environments.is_empty());
+            assert!(load(&person, "c.c").unwrap().environments.is_empty());
+        }
+        std::fs::set_permissions(&shut, std::fs::Permissions::from_mode(0o700)).unwrap();
         std::fs::remove_dir_all(top).unwrap();
     }
 

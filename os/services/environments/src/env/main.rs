@@ -29,9 +29,8 @@ mod view;
 
 use record::{Person, Record, Res, check_id, dev_mode_of, new_id};
 use std::io::{IsTerminal, Write};
-use std::os::fd::{AsRawFd, FromRawFd};
 use std::os::unix::process::CommandExt;
-use std::path::{Component, Path, PathBuf};
+use std::path::PathBuf;
 use std::process::{Command, ExitCode, Stdio};
 use std::time::{Duration, Instant};
 
@@ -386,6 +385,13 @@ fn checked_folders(person: &Person, mut folders: Vec<PathBuf>) -> Res<Vec<PathBu
         }
     }
     for folder in &folders {
+        // What a link's file and its reader can hold (patch 0021).
+        if folder.to_str().is_none_or(|f| f.chars().any(char::is_control)) {
+            return Err(format!(
+                "{:?}: a folder's name must be text with no control character",
+                folder.display()
+            ));
+        }
         person.open_folder(folder)?;
     }
     // Named twice, it would be mounted twice, which Podman refuses.
@@ -535,92 +541,16 @@ fn remove(person: &Person, id: &str) -> Res<()> {
     link::follow(person, id)
 }
 
-/// The folder a command of an app starts in: the one it named, where that is in
-/// a folder of the environment, else the first.
-fn folder_for<'a>(named: Option<&'a Path>, folders: &'a [PathBuf]) -> Option<&'a Path> {
-    let is_plain = |f: &&Path| f.components().all(|c| matches!(c, Component::RootDir | Component::Normal(_)));
-    named
-        .filter(is_plain)
-        .filter(|named| folders.iter().any(|f| named.starts_with(f)))
-        .or_else(|| folders.first().map(PathBuf::as_path))
-}
-
-/// The app's variables, as a file in memory that `podman exec --env-file`
-/// reads: none is set for Podman itself, and none is in an argument. Returned
-/// open, to be inherited.
-fn variables_file(variables: impl Iterator<Item = String>) -> Res<std::fs::File> {
-    // SAFETY: a text with a NUL; a new descriptor of ours, kept over the exec.
-    let fd = unsafe { libc::memfd_create(c"app-variables".as_ptr(), 0) };
-    if fd < 0 {
-        return Err(format!("memfd: {}", std::io::Error::last_os_error()));
-    }
-    // SAFETY: as above.
-    let mut file = unsafe { std::fs::File::from_raw_fd(fd) };
-    for variable in variables {
-        let Some((name, _)) = variable.split_once('=') else { continue };
-        // The mark is ours to set.
-        if name == link::MARK {
-            continue;
-        }
-        // One line each: a value of several lines is not passed on.
-        if name.is_empty() || name.starts_with('#') || variable.contains(['\n', '\r']) {
-            rouge_peer::log!("rouge-env: a variable is not passed on: {}", rouge_peer::one_line(name));
-            continue;
-        }
-        writeln!(file, "{variable}").map_err(|e| format!("the variables: {e}"))?;
-    }
-    Ok(file)
-}
-
-/// `rouge-env host ID APP N [--cwd DIR] -- COMMAND...`: a
-/// linked app's host command, run in the environment's container (spec 43
-/// section 3). The service that answers host commands starts it, with the
-/// app's own descriptors; `N` is that command's number.
-fn host(person: &Person, id: &str, mut words: impl Iterator<Item = String>) -> Res<()> {
-    let (Some(app), Some(number)) = (words.next(), words.next()) else {
-        return Err("usage: rouge-env host ID APP N [--cwd DIR] [--env K=V] -- COMMAND".into());
-    };
-    let mut cwd = None;
-    loop {
-        match words.next().as_deref() {
-            Some("--cwd") => cwd = words.next().map(PathBuf::from),
-            Some("--") => break,
-            _ => return Err("host needs a command".into()),
-        }
-    }
-    let command: Vec<String> = words.collect();
-    if command.is_empty() {
-        return Err("host needs a command".into());
-    }
-    let is_linked = || {
-        link::load(person, &app).is_some_and(|l| !l.refused && l.environments.iter().any(|e| e == id))
-    };
-    let unlinked = || Err("this app is not linked to this dev environment".to_owned());
-    if !is_linked() {
-        return unlinked();
-    }
-    let lock = person.lock(id)?;
+/// `rouge-env ready ID`: the environment and its main container running, and
+/// its folders said as JSON. `serve` asks it before it runs a linked app's
+/// command, with no descriptor of the app's.
+fn ready(person: &Person, id: &str) -> Res<()> {
+    let _lock = person.lock(id)?;
     let record = person.load(id)?;
     start(person, &record)?;
     let folders = main_container(person, &record)?;
-    drop(lock);
-    // Starting takes a while: the link may be gone.
-    if !is_linked() {
-        return unlinked();
-    }
-    let mut exec = client(person, id);
-    exec.args(["exec", "-i"]);
-    if std::io::stdin().is_terminal() && std::io::stdout().is_terminal() {
-        exec.arg("-t");
-    }
-    if let Some(folder) = folder_for(cwd.as_deref(), &folders) {
-        exec.arg("-w").arg(folder);
-    }
-    let given = std::env::vars().filter(|(name, _)| name.starts_with(link::GIVEN)).map(|(_, value)| value);
-    let file = variables_file(given)?;
-    exec.arg("--env-file").arg(format!("/proc/self/fd/{}", file.as_raw_fd()));
-    exec.arg("--env").arg(format!("{}={app}:{number}", link::MARK));
-    Err(format!("podman: {}", exec.arg(MAIN).args(command).exec()))
+    say(&serde_json::to_string(&folders).map_err(|e| e.to_string())?);
+    Ok(())
 }
 
 /// Deletes the store and the runtime folder. No symbolic link in it is followed.
@@ -666,7 +596,7 @@ fn command() -> Res<i32> {
         }
         "remove" => remove(&Person::of(uid())?, &id)?,
         "rename" => rename(&Person::of(uid())?, &id, words)?,
-        "host" => host(&Person::of(uid())?, &id, words)?,
+        "ready" => ready(&Person::of(uid())?, &id)?,
         "folders" => set_folders(&Person::of(uid())?, &id, words)?,
         "socket" => {
             let person = Person::of(uid())?;

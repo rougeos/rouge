@@ -81,6 +81,8 @@ T2143's trial showed the shared `localhost` with containers from a Podman starte
 
 **What the dialog says:** "Editor can read and change everything in work, including what you type in its terminals." With "Link" and "Don't Link", and the environment to choose if there are several.
 
+**What unlinking promises.** It ends the commands that the app started, as far as they did not hide on purpose, and from its answer on none of the app's commands is taken or begins. What a program left in the environment stays there, as with anything that ran in it: no system can promise otherwise to someone who has a shell there.
+
 **What a link gives.** For that account and app: host commands (if the package asks), each folder of the environments (opened through no link, beneath `~/user`, and mounted by that descriptor; one inside another is left out), and the engine's socket. The last two apply at the app's next start. The helper listens in the folder Flatpak already shares with that app, `$XDG_RUNTIME_DIR/app/<app id>/rouge-environments/<environment id>.sock`: one socket an environment, removed with the link. If the app is open when a link is made or removed, Settings says so and offers to start it again: a new link's folders and socket count from that start, and a removed link's folders stay open to the app until then, while its socket and its commands stop at once. What stays, and is said on unlink: the linked folders, files already open in them included, until the app closes. Nothing is closed, started again or run again by itself, so no work is lost. `DOCKER_HOST` names the first. An app that can use several sees both; one that cannot uses that one. Grant files must learn names with spaces. The link names the app's installation (the apps service's identifier): removing the app ends its links and remembered refusals, also when its data stays.
 
 **The app's own icon** opens the environment linked first. The link writes that environment into the person's Flatpak override for the app (`ROUGE_ENVIRONMENT`, `DOCKER_HOST`, the folders), so **every start gets it**: the icon, a file that is opened, another app, a terminal. No start waits for a call. The desktop follows the list of linked apps, so it knows the label before the press.
@@ -94,7 +96,7 @@ T2143's trial showed the shared `localhost` with containers from a Podman starte
 
 | The person… | At once | Stays |
 | --- | --- | --- |
-| takes a link away | open socket connections close, host commands are killed, the next is refused | containers the app started. A process that cleared its variables runs on inside the environment, cut off (tried); "Stop" ends it |
+| takes a link away | open socket connections close, host commands are killed, the next is refused | what a program left in the environment, such as containers it started or a process that hid from the app's commands (tried); "Stop" ends it |
 | removes the environment | sessions and containers stop, links and grants go, its store is deleted | the folders |
 | removes the app | links and grants go | the environment |
 | signs out | everything stops | records and links |

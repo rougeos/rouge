@@ -9,13 +9,14 @@
 use crate::command::{self, Call};
 use crate::record::dev_mode_of;
 use std::collections::HashMap;
-use std::io::Write;
 use std::os::fd::{AsFd, AsRawFd, OwnedFd};
-use std::os::unix::net::UnixStream;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use tokio::io::AsyncReadExt;
+use tokio::io::{AsyncReadExt, AsyncWriteExt, Interest};
+use tokio::net::UnixStream;
+use tokio::net::unix::{OwnedReadHalf, OwnedWriteHalf};
+use tokio::sync::mpsc;
 use zbus::export::ordered_stream::OrderedStreamExt;
 use zbus::message::Header;
 use zbus::zvariant;
@@ -23,29 +24,65 @@ use zbus::zvariant;
 pub const PATH: &str = "/org/freedesktop/Flatpak/Development";
 const INTERFACE: &str = "org.freedesktop.Flatpak.Development";
 const DENIED: &str = "this app is not linked to a dev environment";
-/// `FLATPAK_HOST_COMMAND_FLAGS_WATCH_BUS`: ended when the caller leaves the bus.
+/// `FLATPAK_HOST_COMMAND_FLAGS_CLEAR_ENV`, which is how every command starts
+/// here, and `..._WATCH_BUS`: ended when the caller leaves the bus.
+const CLEAR_ENV: u32 = 1;
 const WATCH_BUS: u32 = 2;
-/// How long the answer to a call may take: under the bus's own 25 s.
+/// How long a call may take, all of it: under the bus's own 25 s.
 const ANSWER: Duration = Duration::from_secs(20);
+/// Calls being answered at once: of one caller, and of all. A command that
+/// runs is not one; `rouge-env serve` counts those.
+const OF_ONE: usize = 4;
+const AT_ONCE: usize = 16;
+/// The status of a command whose end nobody can say: killed.
+const LOST: u32 = libc::SIGKILL as u32;
 
-/// A command that runs, by the pid that the caller was given.
+/// A command that runs, by the number that the caller was given.
 struct Running {
     /// The caller's name on the bus: only it may signal the command.
     sender: String,
-    /// The command's connection to `rouge-env serve`.
-    to: Arc<UnixStream>,
+    /// To the one that writes the command's connection.
+    signals: mpsc::Sender<(u32, bool)>,
 }
 
 type Commands = Arc<Mutex<HashMap<u32, Running>>>;
+type Calls = Arc<Mutex<HashMap<String, usize>>>;
+
+/// A call that is being answered, counted while it lives.
+struct Answering(Calls, String);
+
+impl Answering {
+    fn of(calls: &Calls, sender: &str) -> Option<Answering> {
+        let mut held = calls.lock().unwrap();
+        if held.values().sum::<usize>() >= AT_ONCE || held.get(sender).is_some_and(|&n| n >= OF_ONE) {
+            return None;
+        }
+        *held.entry(sender.to_owned()).or_default() += 1;
+        Some(Answering(calls.clone(), sender.to_owned()))
+    }
+}
+
+impl Drop for Answering {
+    fn drop(&mut self) {
+        let mut held = self.0.lock().unwrap();
+        if let Some(n) = held.get_mut(&self.1) {
+            *n -= 1;
+        }
+        held.retain(|_, n| *n > 0);
+    }
+}
 
 pub struct Development {
     socket: PathBuf,
     running: Commands,
+    calls: Calls,
+    /// The last number that a caller was given: never one of two commands.
+    last: Mutex<u32>,
 }
 
 impl Development {
     pub fn new(socket: PathBuf) -> Development {
-        Development { socket, running: Commands::default() }
+        Development { socket, running: Commands::default(), calls: Calls::default(), last: Mutex::new(0) }
     }
 }
 
@@ -79,19 +116,8 @@ fn descriptors(mut fds: HashMap<u32, zvariant::OwnedFd>) -> Option<Vec<(u32, Own
     fds.is_empty().then_some(three)
 }
 
-/// Tells `rouge-env serve` to signal the command. Short, and a socket that has
-/// room for it.
-fn signal(to: &UnixStream, signal: u32, group: bool) {
-    let mut message = format!("{{\"signal\":{signal},\"group\":{group}}}").into_bytes();
-    message.push(0);
-    let mut to = to;
-    if let Err(e) = to.write_all(&message) {
-        rouge_peer::log!("rouge-environments: a signal to a command: {e}");
-    }
-}
-
 /// The next message of `serve`, without its NUL.
-async fn heard(from: &mut tokio::net::UnixStream) -> Option<serde_json::Value> {
+async fn heard<R: AsyncReadExt + Unpin>(from: &mut R) -> Option<serde_json::Value> {
     let mut said = Vec::new();
     let mut byte = [0];
     while said.len() < 4096 {
@@ -102,6 +128,30 @@ async fn heard(from: &mut tokio::net::UnixStream) -> Option<serde_json::Value> {
         said.push(byte[0]);
     }
     None
+}
+
+/// Passes the call to `rouge-env serve` and gives its connection once it has
+/// taken it.
+async fn passed(socket: &Path, call: Vec<u8>, fds: Vec<OwnedFd>) -> zbus::fdo::Result<UnixStream> {
+    use zbus::fdo::Error;
+    let failed = |e: std::io::Error| Error::Failed(format!("the environments' service: {e}"));
+    let mut to = UnixStream::connect(socket).await.map_err(failed)?;
+    let numbers: Vec<_> = fds.iter().map(|fd| fd.as_raw_fd()).collect();
+    let some = to
+        .async_io(Interest::WRITABLE, || command::send_some(to.as_raw_fd(), &call, &numbers))
+        .await
+        .map_err(failed)?;
+    to.write_all(&call[some..]).await.map_err(failed)?;
+    // Its own copies are what the command has.
+    drop(fds);
+    let said = heard(&mut to).await;
+    let said = said.ok_or_else(|| Error::Failed("the environments' service did not answer".into()))?;
+    match said.get("error").and_then(|e| e.as_str()) {
+        Some("denied") => Err(Error::AccessDenied(DENIED.into())),
+        Some("limit") => Err(Error::LimitsExceeded("too many commands at once".into())),
+        Some(_) => Err(Error::Failed("the command was not started".into())),
+        None => Ok(to),
+    }
 }
 
 /// Returns once `sender` has left the bus; never where that cannot be told.
@@ -121,27 +171,43 @@ async fn left(bus: &zbus::Connection, sender: &str) {
     }
 }
 
-/// Waits for the command's end and tells the caller how it ended. Where
-/// `is_watched`, a caller that leaves the bus ends it.
-async fn wait(bus: zbus::Connection, running: Commands, pid: u32, mut from: tokio::net::UnixStream, is_watched: bool) {
-    let Some((sender, to)) = running.lock().unwrap().get(&pid).map(|r| (r.sender.clone(), r.to.clone())) else {
-        return;
-    };
-    let gone = async {
-        if is_watched {
-            left(&bus, &sender).await;
-            signal(&to, libc::SIGKILL as u32, true);
+async fn write_signal(to: &mut OwnedWriteHalf, signal: u32, group: bool) {
+    let mut message = format!("{{\"signal\":{signal},\"group\":{group}}}").into_bytes();
+    message.push(0);
+    // A line that is gone is heard of at the other end of it.
+    let _ = to.write_all(&message).await;
+}
+
+/// The one writer of a command's line. Waits for the command's end and tells
+/// the caller how it ended, once. Where `is_watched`, a caller that leaves the
+/// bus ends it.
+#[allow(clippy::too_many_arguments)]
+async fn wait(
+    bus: zbus::Connection,
+    running: Commands,
+    number: u32,
+    sender: String,
+    mut from: OwnedReadHalf,
+    mut to: OwnedWriteHalf,
+    mut signals: mpsc::Receiver<(u32, bool)>,
+    mut is_watched: bool,
+) {
+    let ended = heard(&mut from);
+    let gone = left(&bus, &sender);
+    tokio::pin!(ended, gone);
+    let said = loop {
+        tokio::select! {
+            said = &mut ended => break said,
+            Some((signal, group)) = signals.recv() => write_signal(&mut to, signal, group).await,
+            () = &mut gone, if is_watched => {
+                is_watched = false;
+                write_signal(&mut to, libc::SIGKILL as u32, true).await;
+            }
         }
-        std::future::pending::<()>().await;
     };
-    let said = tokio::select! {
-        said = heard(&mut from) => said,
-        () = gone => None,
-    };
-    running.lock().unwrap().remove(&pid);
-    let Some(status) = said.and_then(|s| s.get("exit")?.as_i64()) else { return };
-    let ended = (pid, status as u32);
-    let told = bus.emit_signal(Some(sender.as_str()), PATH, INTERFACE, "HostCommandExited", &ended).await;
+    running.lock().unwrap().remove(&number);
+    let status = said.and_then(|s| s.get("exit")?.as_i64()).map_or(LOST, |s| s as u32);
+    let told = bus.emit_signal(Some(sender.as_str()), PATH, INTERFACE, "HostCommandExited", &(number, status)).await;
     if let Err(e) = told {
         rouge_peer::log!("rouge-environments: the end of a command: {e}");
     }
@@ -166,8 +232,12 @@ impl Development {
         if dev_mode_of(unsafe { libc::getuid() }) != Some(true) {
             return Err(denied());
         }
+        if flags & !(CLEAR_ENV | WATCH_BUS) != 0 {
+            return Err(Error::InvalidArgs("a flag that is not known".into()));
+        }
         let sender = header.sender().ok_or_else(denied)?.to_string();
-        let caller = process_of(bus, &sender).await.ok_or_else(denied)?;
+        let _answering = Answering::of(&self.calls, &sender)
+            .ok_or_else(|| Error::LimitsExceeded("too many calls at once".into()))?;
 
         // `rouge-env` and Podman take words that are text.
         let text = || Error::InvalidArgs("a command is text".into());
@@ -176,34 +246,32 @@ impl Development {
         let fds = descriptors(fds)
             .ok_or_else(|| Error::NotSupported("only the standard descriptors are passed on".into()))?;
         let call = Call { argv, cwd, env: envs, fds: fds.iter().map(|(n, _)| *n).collect() };
-        let call = serde_json::to_vec(&call).map_err(|e| Error::Failed(e.to_string()))?;
+        let mut call = serde_json::to_vec(&call).map_err(|e| Error::Failed(e.to_string()))?;
         if call.len() > command::MOST {
             return Err(Error::LimitsExceeded("the command is too long".into()));
         }
+        call.push(0);
 
-        let failed = |e: std::io::Error| Error::Failed(format!("the environments' service: {e}"));
-        let mut to = UnixStream::connect(&self.socket).map_err(failed)?;
-        to.set_write_timeout(Some(ANSWER)).map_err(failed)?;
-        let passed: Vec<_> =
-            std::iter::once(caller.as_raw_fd()).chain(fds.iter().map(|(_, fd)| fd.as_raw_fd())).collect();
-        command::send(&mut to, &call, &passed).map_err(failed)?;
-        // Its own copies are what the command has.
-        drop((fds, caller));
-        to.set_nonblocking(true).map_err(failed)?;
-        let mut from = tokio::net::UnixStream::from_std(to.try_clone().map_err(failed)?).map_err(failed)?;
-        let said = tokio::time::timeout(ANSWER, heard(&mut from)).await.ok().flatten();
-        let said = said.ok_or_else(|| Error::Failed("the environments' service did not answer".into()))?;
-        match said.get("error").and_then(|e| e.as_str()) {
-            Some("denied") => return Err(denied()),
-            Some("limit") => return Err(Error::LimitsExceeded("too many commands at once".into())),
-            Some(_) => return Err(Error::Failed("the command was not started".into())),
-            None => {}
-        }
-        let pid = said.get("pid").and_then(|p| p.as_u64()).and_then(|p| u32::try_from(p).ok());
-        let pid = pid.ok_or_else(|| Error::Failed("the environments' service did not answer".into()))?;
-        self.running.lock().unwrap().insert(pid, Running { sender, to: Arc::new(to) });
-        tokio::spawn(wait(bus.clone(), self.running.clone(), pid, from, flags & WATCH_BUS != 0));
-        Ok(pid)
+        let taken = async {
+            let caller = process_of(bus, &sender).await.ok_or_else(denied)?;
+            let fds = std::iter::once(caller).chain(fds.into_iter().map(|(_, fd)| fd)).collect();
+            passed(&self.socket, call, fds).await
+        };
+        // Given up, the line is closed, and a command on it is ended.
+        let to = tokio::time::timeout(ANSWER, taken)
+            .await
+            .map_err(|_| Error::Failed("the environments' service did not answer".into()))??;
+        let number = {
+            let mut last = self.last.lock().unwrap();
+            *last = last.wrapping_add(1).max(1);
+            *last
+        };
+        let (from, to) = to.into_split();
+        let (signals, told) = mpsc::channel(8);
+        self.running.lock().unwrap().insert(number, Running { sender: sender.clone(), signals });
+        let watched = flags & WATCH_BUS != 0;
+        tokio::spawn(wait(bus.clone(), self.running.clone(), number, sender, from, to, told, watched));
+        Ok(number)
     }
 
     async fn host_command_signal(
@@ -217,8 +285,10 @@ impl Development {
         let sender = header.sender().ok_or_else(unknown)?.to_string();
         let running = self.running.lock().unwrap();
         let found = running.get(&pid).filter(|r| r.sender == sender).ok_or_else(unknown)?;
-        signal(&found.to, signal_number, to_process_group);
-        Ok(())
+        found
+            .signals
+            .try_send((signal_number, to_process_group))
+            .map_err(|_| zbus::fdo::Error::Failed("the signal was not passed on".into()))
     }
 
     #[zbus(property, name = "version")]
@@ -239,5 +309,16 @@ mod tests {
         assert!(descriptors(HashMap::new()).is_some());
         let extra = std::fs::File::open("/dev/null").map(OwnedFd::from).unwrap();
         assert!(descriptors(HashMap::from([(3, zvariant::OwnedFd::from(extra))])).is_none());
+    }
+
+    #[test]
+    fn a_fixed_number_of_calls_of_one_and_of_all() {
+        let calls = Calls::default();
+        let mut held: Vec<Answering> = (0..OF_ONE).map(|_| Answering::of(&calls, ":1.1").unwrap()).collect();
+        assert!(Answering::of(&calls, ":1.1").is_none());
+        held.extend((OF_ONE..AT_ONCE).map(|n| Answering::of(&calls, &format!(":2.{n}")).unwrap()));
+        assert!(Answering::of(&calls, ":3.1").is_none());
+        drop(held);
+        assert!(calls.lock().unwrap().is_empty());
     }
 }

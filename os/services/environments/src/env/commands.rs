@@ -1,59 +1,72 @@
 //! A linked app's host commands (spec 43 section 3; task T2356), in
 //! `rouge-env serve`. The service that answers host commands passes each call
-//! here (command.rs). Here the caller is proved by its pidfd, dev mode and the
-//! link are looked at, and the command is run by `rouge-env host`.
+//! here (command.rs). Here the caller is proved by its pidfd; the environment
+//! is started (`rouge-env ready`) with nothing of the app's; then, holding the
+//! links' lock, the link is looked at a last time and the command is given to
+//! the engine.
 
 use crate::command::{self, Call};
 use crate::link;
 use crate::record::{Person, dev_mode_of};
 use serde_json::{Value, json};
 use std::collections::HashMap;
-use std::io::{ErrorKind, Read};
+use std::io::{ErrorKind, Read, Write};
 use std::os::fd::{AsFd, AsRawFd, FromRawFd, OwnedFd};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::os::unix::process::{CommandExt, ExitStatusExt};
+use std::path::{Component, Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
 
 /// Commands running at once: of one app, and of all.
 const OF_ONE: usize = 32;
 const MOST: usize = 128;
 /// Connections at once: the commands and some that are being refused.
 const CONNECTIONS: usize = MOST + 16;
-/// How long the service has to send a call.
+/// How long the service has to send a call, whole.
 const CALL: Duration = Duration::from_secs(10);
-/// How often it is looked whether the engine has taken a command: at first,
-/// and at the longest, while an environment is still starting.
-const SOON: i32 = 20;
-const LATE: i32 = 500;
+/// How long the engine has to take a command, and how often that is looked.
+const TAKING: Duration = Duration::from_secs(30);
+const SOON: Duration = Duration::from_millis(20);
+const LATE: Duration = Duration::from_millis(500);
+/// The status of a command that was not run after all, as a shell's 126.
+const NOT_RUN: i32 = 126 << 8;
+/// What ends a command before it runs in the environment.
+const ENDS: [i32; 4] = [libc::SIGHUP, libc::SIGINT, libc::SIGKILL, libc::SIGTERM];
 
 static RUNNING: Mutex<Option<HashMap<String, usize>>> = Mutex::new(None);
 static BEGUN: AtomicU64 = AtomicU64::new(0);
+
+fn running() -> MutexGuard<'static, Option<HashMap<String, usize>>> {
+    // Counts: whole whatever panicked.
+    RUNNING.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 /// A place among the running commands, given back when dropped.
 struct Place(String);
 
 impl Place {
     fn of(app: &str) -> Option<Place> {
-        let mut running = RUNNING.lock().unwrap();
-        let running = running.get_or_insert_default();
-        if running.values().sum::<usize>() >= MOST || running.get(app).is_some_and(|&n| n >= OF_ONE) {
+        let mut held = running();
+        let held = held.get_or_insert_default();
+        if held.values().sum::<usize>() >= MOST || held.get(app).is_some_and(|&n| n >= OF_ONE) {
             return None;
         }
-        *running.entry(app.to_owned()).or_default() += 1;
+        *held.entry(app.to_owned()).or_default() += 1;
         Some(Place(app.to_owned()))
     }
 }
 
 impl Drop for Place {
     fn drop(&mut self) {
-        let mut running = RUNNING.lock().unwrap();
-        if let Some(n) = running.get_or_insert_default().get_mut(&self.0) {
+        let mut held = running();
+        let held = held.get_or_insert_default();
+        if let Some(n) = held.get_mut(&self.0) {
             *n -= 1;
         }
-        running.get_or_insert_default().retain(|_, n| *n > 0);
+        held.retain(|_, n| *n > 0);
     }
 }
 
@@ -61,13 +74,23 @@ impl Drop for Place {
 struct Caller {
     app: String,
     instance: String,
-    install: Option<String>,
+    install: String,
 }
 
 /// A key of `[Instance]` in a `.flatpak-info`.
 fn instance_key(info: &str, key: &str) -> Option<String> {
     let mut lines = info.lines().skip_while(|l| *l != "[Instance]").skip(1).take_while(|l| !l.starts_with('['));
     lines.find_map(|l| Some(l.strip_prefix(key)?.strip_prefix('=')?.to_owned()))
+}
+
+/// The sandbox and the install that a `.flatpak-info` names. None without an
+/// install, and for a smaller sandbox inside the app's.
+fn of_info(info: &str) -> Option<(String, String)> {
+    if instance_key(info, "sandbox").is_some_and(|v| v == "true") {
+        return None;
+    }
+    let install = instance_key(info, "rouge-app-install").filter(|i| !i.is_empty())?;
+    Some((instance_key(info, "instance-id").unwrap_or_default(), install))
 }
 
 /// The number of the process that `pidfd` names, while it runs.
@@ -99,28 +122,26 @@ fn identify(person: &Person, pidfd: &OwnedFd) -> Option<Caller> {
     if has_ended(pidfd) {
         return None;
     }
-    Some(Caller {
-        app: app_id.clone(),
-        instance: instance_key(&info, "instance-id").unwrap_or_default(),
-        install: instance_key(&info, "rouge-app-install"),
-    })
+    let (instance, install) = of_info(&info)?;
+    Some(Caller { app: app_id.clone(), instance, install })
 }
 
-/// Where the command of `caller` runs, if the person linked it. Where they did
-/// not and could, the request for the link is kept.
+/// Dev mode, and the person an administrator, now. Both: the account's list
+/// follows a right that was taken a moment later. Asked of this process, which
+/// is the same person outside any sandbox.
+fn may_link(person: &Person) -> bool {
+    dev_mode_of(person.uid) == Some(true)
+        && rouge_peer::process(std::process::id()).is_ok_and(|own| own.is_administrator())
+}
+
+/// The environment where `caller`'s command runs, if the person linked it: the
+/// sandbox's install, the link's and the one installed now are the same. Where
+/// there is no link and could be, the request for one is kept.
 fn environment_of(person: &Person, caller: &Caller) -> Option<String> {
-    // Both: the account's list follows a right that was taken a moment later.
-    // Asked of this process, which is the same person outside any sandbox.
-    if dev_mode_of(person.uid) != Some(true)
-        || !rouge_peer::process(std::process::id()).is_ok_and(|own| own.is_administrator())
-    {
+    if !may_link(person) || link::install_of(&caller.app).as_ref() != Some(&caller.install) {
         return None;
     }
-    let mut found = link::load(person, &caller.app);
-    if found.is_some() {
-        let install = caller.install.clone().or_else(|| link::install_of(&caller.app));
-        found = found.filter(|l| install.as_ref() == Some(&l.install));
-    }
+    let found = link::load(person, &caller.app).filter(|l| l.install == caller.install);
     if let Some(found) = found {
         if found.refused {
             return None;
@@ -133,37 +154,164 @@ fn environment_of(person: &Person, caller: &Caller) -> Option<String> {
     None
 }
 
-fn is_linked(person: &Person, app: &str, environment: &str) -> bool {
-    link::load(person, app).is_some_and(|l| !l.refused && l.environments.iter().any(|e| e == environment))
+fn is_linked(person: &Person, caller: &Caller, environment: &str) -> bool {
+    link::load(person, &caller.app)
+        .is_some_and(|l| !l.refused && l.install == caller.install && l.environments.iter().any(|e| e == environment))
 }
 
-fn start(command: &mut Command) -> std::io::Result<Child> {
-    // SAFETY: only calls that may be made between a fork and an exec.
-    unsafe {
-        command.pre_exec(|| {
-            // A terminal becomes the command's own, so that it hears of a new
-            // size. One that is another's already stays so.
-            if libc::isatty(0) == 1 {
-                libc::setsid();
-                libc::ioctl(0, libc::TIOCSCTTY, 0);
-            }
-            Ok(())
-        });
+/// What happens on a command's line or to the program that is waited for.
+enum Event {
+    Exited,
+    /// A signal, and whether to the whole group.
+    Signal(i32, bool),
+    /// The service has gone, or took no answer.
+    Closed,
+    Time,
+}
+
+/// The connection of one command.
+struct Line {
+    conn: UnixStream,
+    said: Vec<u8>,
+}
+
+impl Line {
+    fn say(&mut self, message: &Value) -> std::io::Result<()> {
+        let mut bytes = message.to_string().into_bytes();
+        bytes.push(0);
+        self.conn.write_all(&bytes)
     }
-    command.spawn()
+
+    /// The next signal that the service sent and was read.
+    fn signal(&mut self) -> Option<Event> {
+        while let Some(end) = self.said.iter().position(|&b| b == 0) {
+            let message: Vec<u8> = self.said.drain(..=end).take(end).collect();
+            let message: Value = serde_json::from_slice(&message).unwrap_or_default();
+            let signal = message.get("signal").and_then(Value::as_u64).and_then(|s| i32::try_from(s).ok());
+            if let Some(signal) = signal.filter(|s| (1..=64).contains(s)) {
+                return Some(Event::Signal(signal, message.get("group").and_then(Value::as_bool) == Some(true)));
+            }
+        }
+        None
+    }
+
+    /// Waits for the program that `exited` is of, or for the service, until
+    /// `end`, which no message puts off.
+    fn wait(&mut self, exited: &OwnedFd, end: Option<Instant>) -> Event {
+        loop {
+            let left = end.map(|end| end.saturating_duration_since(Instant::now()));
+            if left.is_some_and(|l| l.is_zero()) {
+                return Event::Time;
+            }
+            if let Some(event) = self.signal() {
+                return event;
+            }
+            let mut polled = [
+                libc::pollfd { fd: exited.as_raw_fd(), events: libc::POLLIN, revents: 0 },
+                libc::pollfd { fd: self.conn.as_raw_fd(), events: libc::POLLIN, revents: 0 },
+            ];
+            let time = left.map_or(-1, |l| l.as_millis().max(1) as libc::c_int);
+            // SAFETY: as many as are named.
+            unsafe { libc::poll(polled.as_mut_ptr(), 2, time) };
+            if polled[0].revents != 0 {
+                return Event::Exited;
+            }
+            if polled[1].revents != 0 {
+                let mut bytes = [0; 512];
+                match self.conn.read(&mut bytes) {
+                    Ok(n) if n > 0 && self.said.len() < 4096 => self.said.extend_from_slice(&bytes[..n]),
+                    Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::Interrupted) => {}
+                    _ => return Event::Closed,
+                }
+            }
+        }
+    }
 }
 
-/// A command that was started.
-struct Running {
+/// A program of one command, killed and waited for when dropped.
+struct Program {
     child: Child,
-    app: String,
-    environment: String,
-    /// The value of its mark, `APP:N`.
-    mark: String,
+    exited: OwnedFd,
 }
 
-/// Runs the call of an app that is linked, or says why not.
-fn begin(person: &Person, message: &[u8], mut fds: Vec<OwnedFd>) -> Result<(Running, Place), &'static str> {
+impl Program {
+    fn start(command: &mut Command) -> std::io::Result<Program> {
+        let mut child = command.spawn()?;
+        // SAFETY: no conditions; a new descriptor of ours.
+        let fd = unsafe { libc::syscall(libc::SYS_pidfd_open, child.id() as libc::pid_t, 0) };
+        if fd < 0 {
+            let error = std::io::Error::last_os_error();
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(error);
+        }
+        // SAFETY: as above.
+        let exited = unsafe { OwnedFd::from_raw_fd(fd as i32) };
+        Ok(Program { child, exited })
+    }
+
+    fn send(&self, signal: i32) {
+        // SAFETY: a child of ours that has not been waited for.
+        unsafe { libc::kill(self.child.id() as libc::pid_t, signal) };
+    }
+}
+
+impl Drop for Program {
+    fn drop(&mut self) {
+        // Neither does anything where it was waited for already.
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+/// A file in memory with the app's variables, a line each, for `podman exec`:
+/// so they are in no argument, and none is Podman's own by its name. The mark
+/// is ours to set, and a value of several lines is not passed on.
+fn variables_file(variables: &HashMap<String, String>) -> std::io::Result<std::fs::File> {
+    // SAFETY: a text with a NUL; a new descriptor of ours.
+    let fd = unsafe { libc::memfd_create(c"app-variables".as_ptr(), libc::MFD_CLOEXEC) };
+    if fd < 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    // SAFETY: as above.
+    let mut file = unsafe { std::fs::File::from_raw_fd(fd) };
+    for (name, value) in variables {
+        if name == link::MARK {
+            continue;
+        }
+        let is_name = !name.is_empty() && !name.starts_with('#') && !name.contains(|c: char| c == '=' || c.is_whitespace() || c.is_control());
+        if !is_name || value.contains(['\n', '\r', '\0']) {
+            rouge_peer::log!("rouge-env: a variable is not passed on: {}", rouge_peer::one_line(name));
+            continue;
+        }
+        writeln!(file, "{name}={value}")?;
+    }
+    Ok(file)
+}
+
+/// The folder a command of an app starts in: the one it was in where the
+/// environment has it, else the environment's first.
+fn folder_for<'a>(named: Option<&'a Path>, folders: &'a [PathBuf]) -> Option<&'a Path> {
+    let is_plain = |f: &&Path| f.components().all(|c| matches!(c, Component::RootDir | Component::Normal(_)));
+    named
+        .filter(is_plain)
+        .filter(|named| folders.iter().any(|f| named.starts_with(f)))
+        .or_else(|| folders.first().map(PathBuf::as_path))
+}
+
+/// A call that was taken: who, where, what and its descriptors.
+struct Taken {
+    caller: Caller,
+    environment: String,
+    call: Call,
+    /// The standard three.
+    stdio: [Stdio; 3],
+    is_terminal: bool,
+    _place: Place,
+}
+
+/// Takes the call of an app that is linked, or says why not.
+fn take(person: &Person, message: &[u8], mut fds: Vec<OwnedFd>) -> Result<Taken, &'static str> {
     let call: Call = serde_json::from_slice(message).map_err(|_| "failed")?;
     if call.argv.is_empty() || fds.len() != call.fds.len() + 1 || call.fds.iter().any(|&n| n > 2) {
         return Err("failed");
@@ -173,144 +321,185 @@ fn begin(person: &Person, message: &[u8], mut fds: Vec<OwnedFd>) -> Result<(Runn
     let environment = environment_of(person, &caller).ok_or("denied")?;
     let place = Place::of(&caller.app).ok_or("limit")?;
     let mut given: HashMap<u32, OwnedFd> = call.fds.iter().copied().zip(fds).collect();
-    let mut take = |n| given.remove(&n).map_or_else(Stdio::null, Stdio::from);
-    let number = format!("{}-{}", std::process::id(), BEGUN.fetch_add(1, Ordering::Relaxed));
-    let mark = format!("{}:{number}", caller.app);
-    let own = std::env::current_exe().map_err(|_| "failed")?;
-    let mut command = Command::new(own);
-    command.args(["host", &environment, &caller.app, &number, "--cwd", &call.cwd]);
-    let variables = call.env.iter().filter(|(name, value)| {
-        !name.is_empty() && !name.contains(['=', '\0']) && !value.contains('\0')
-    });
-    for (n, (name, value)) in variables.enumerate() {
-        command.env(format!("{}{n}", link::GIVEN), format!("{name}={value}"));
+    // SAFETY: no conditions.
+    let is_terminal = [0, 1].iter().all(|n| given.get(n).is_some_and(|fd| unsafe { libc::isatty(fd.as_raw_fd()) } == 1));
+    let stdio = [0, 1, 2].map(|n| given.remove(&n).map_or_else(Stdio::null, Stdio::from));
+    Ok(Taken { caller, environment, call, stdio, is_terminal, _place: place })
+}
+
+/// Has `rouge-env ready` start the environment, and gives its folders. An end
+/// that the service says ends it, and is the command's status.
+fn ready(line: &mut Line, environment: &str) -> Result<Vec<PathBuf>, i32> {
+    let failed = |e: std::io::Error| {
+        rouge_peer::log!("rouge-env: {environment}: {e}");
+        NOT_RUN
+    };
+    let mut command = Command::new(std::env::current_exe().map_err(failed)?);
+    command.args(["ready", environment]).stdin(Stdio::null()).stdout(Stdio::piped());
+    let mut program = Program::start(&mut command).map_err(failed)?;
+    loop {
+        match line.wait(&program.exited, None) {
+            Event::Exited => break,
+            Event::Signal(signal, _) if ENDS.contains(&signal) => return Err(signal),
+            Event::Closed => return Err(libc::SIGKILL),
+            Event::Signal(..) | Event::Time => {}
+        }
     }
-    // The mark on the client too, so that a link taken away ends it. None of
-    // the app's variables is set by its own name for a program here.
-    command.env(link::MARK, &mark).arg("--").args(&call.argv);
-    command.stdin(take(0)).stdout(take(1)).stderr(take(2));
-    let child = start(&mut command).map_err(|e| {
+    // A few folders: less than a pipe holds.
+    let mut said = String::new();
+    let out = program.child.stdout.take().ok_or(NOT_RUN)?;
+    let status = program.child.wait().map_err(failed)?;
+    out.take(1 << 20).read_to_string(&mut said).map_err(failed)?;
+    serde_json::from_str(&said).ok().filter(|_| status.success()).ok_or(NOT_RUN)
+}
+
+/// Runs a call that was taken and gives its wait status.
+fn run(person: &Person, line: &mut Line, taken: Taken) -> Result<i32, i32> {
+    let Taken { caller, environment, call, stdio, is_terminal, .. } = &mut { taken };
+    let folders = ready(line, environment)?;
+    let group = link::group_of(&link::engine(environment)).ok_or(NOT_RUN)?;
+    let failed = |e: std::io::Error| {
         rouge_peer::log!("rouge-env: a command of {}: {e}", caller.app);
-        "failed"
+        NOT_RUN
+    };
+    let mark = format!("{}:{environment}:{}-{}", caller.app, std::process::id(), BEGUN.fetch_add(1, Ordering::Relaxed));
+
+    // From here to the moment that the engine has the command, no link is
+    // changed: an Unlink that answers has seen it, or it does not begin.
+    let lock = link::lock(person, false).map_err(|e| {
+        rouge_peer::log!("rouge-env: {e}");
+        NOT_RUN
     })?;
-    Ok((Running { child, app: caller.app, environment, mark }, place))
-}
-
-fn send(child: &Child, signal: i32) {
-    // SAFETY: a child of ours that has not been waited for.
-    unsafe { libc::kill(child.id() as libc::pid_t, signal) };
-}
-
-impl Running {
-    fn signal_inside(&self, signal: i32, leaders: bool) -> usize {
-        let unit = link::engine(&self.environment);
-        link::signal(&unit, |m| m == self.mark.as_bytes(), signal, leaders)
+    // Starting took a while: all of it is looked at again.
+    let is_current = link::install_of(&caller.app).as_ref() == Some(&caller.install);
+    if !may_link(person) || !is_current || !is_linked(person, caller, environment) {
+        return Err(NOT_RUN);
     }
-
-    /// Ends the command: the client, and what runs in the environment.
-    fn end(&self) {
-        send(&self.child, libc::SIGKILL);
-        self.signal_inside(libc::SIGKILL, false);
+    let variables = variables_file(&call.env).map_err(failed)?;
+    let held = variables.as_raw_fd();
+    let mut command = crate::client(person, environment);
+    command.args(["exec", "-i"]);
+    if *is_terminal {
+        command.arg("-t");
     }
-
-    /// What the service says about a command that runs.
-    fn told(&self, said: &Value) {
-        let signal = said.get("signal").and_then(Value::as_u64).and_then(|s| i32::try_from(s).ok());
-        let Some(signal) = signal.filter(|s| (1..=64).contains(s)) else { return };
-        let group = said.get("group").and_then(Value::as_bool) == Some(true);
-        // A new size of the terminal is the client's to read and pass on. And
-        // what is not in the environment yet is the client alone.
-        if signal == libc::SIGWINCH || self.signal_inside(signal, !group) == 0 {
-            send(&self.child, signal);
-        }
+    if let Some(folder) = folder_for(Some(Path::new(&call.cwd)), &folders) {
+        command.arg("-w").arg(folder);
     }
+    command.arg("--env-file").arg(format!("/proc/self/fd/{held}"));
+    command.arg("--env").arg(format!("{}={mark}", link::MARK));
+    command.arg(crate::MAIN).args(&call.argv).env(link::MARK, &mark);
+    let [stdin, stdout, stderr] = std::mem::replace(stdio, [Stdio::null(), Stdio::null(), Stdio::null()]);
+    command.stdin(stdin).stdout(stdout).stderr(stderr);
+    // SAFETY: only calls that may be made between a fork and an exec.
+    unsafe {
+        command.pre_exec(move || {
+            // The variables' file is this client's alone.
+            libc::fcntl(held, libc::F_SETFD, 0);
+            // A terminal becomes the command's own, so that it hears of a new
+            // size. One that is another's already stays so.
+            if libc::isatty(0) == 1 {
+                libc::setsid();
+                libc::ioctl(0, libc::TIOCSCTTY, 0);
+            }
+            Ok(())
+        });
+    }
+    let mut program = Program::start(&mut command).map_err(failed)?;
+    // The app's descriptors are the client's now.
+    drop((command, variables));
 
-    /// Waits for the command, passing on what the service says, and gives its
-    /// wait status. A link that was taken away while the engine was taking the
-    /// command ends it here: `Unlink` may have looked before it was there.
-    fn wait(mut self, person: &Person, conn: &mut UnixStream) -> std::io::Result<i32> {
-        // SAFETY: no conditions; a new descriptor of ours.
-        let fd = unsafe { libc::syscall(libc::SYS_pidfd_open, self.child.id() as libc::pid_t, 0) };
-        if fd < 0 {
-            self.end();
-            let status = self.child.wait()?;
-            return Ok(status.into_raw());
-        }
-        // SAFETY: as above.
-        let exited = unsafe { OwnedFd::from_raw_fd(fd as i32) };
-        conn.set_nonblocking(true)?;
-        let (mut said, mut is_heard, mut is_taken, mut pause) = (Vec::new(), true, false, SOON);
-        loop {
-            let mut polled = [
-                libc::pollfd { fd: exited.as_raw_fd(), events: libc::POLLIN, revents: 0 },
-                libc::pollfd { fd: if is_heard { conn.as_raw_fd() } else { -1 }, events: libc::POLLIN, revents: 0 },
-            ];
-            // SAFETY: as many as are named.
-            unsafe { libc::poll(polled.as_mut_ptr(), 2, if is_taken { -1 } else { pause }) };
-            if polled[0].revents != 0 {
+    let is_mine = |m: &[u8]| m == mark.as_bytes();
+    let groups = [group.clone()];
+    let end = |program: &Program| {
+        program.send(libc::SIGKILL);
+        // What the engine was asked for may only now be there.
+        std::thread::sleep(LATE);
+        link::kill(&groups, std::slice::from_ref(&mark));
+    };
+    let (began, mut pause) = (Instant::now(), SOON);
+    let mut has_exited = false;
+    while link::signal(&group, is_mine, 0, false) == 0 {
+        match line.wait(&program.exited, Some(Instant::now() + pause)) {
+            Event::Exited => {
+                has_exited = true;
                 break;
             }
-            if polled[1].revents != 0 {
-                let mut bytes = [0; 512];
-                match conn.read(&mut bytes) {
-                    Ok(n) if n > 0 => said.extend_from_slice(&bytes[..n]),
-                    Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::Interrupted) => {}
-                    // The service ended: the command goes on.
-                    _ => is_heard = false,
-                }
-                while let Some(end) = said.iter().position(|&b| b == 0) {
-                    let message: Vec<u8> = said.drain(..=end).take(end).collect();
-                    if let Ok(message) = serde_json::from_slice(&message) {
-                        self.told(&message);
-                    }
-                }
-                is_heard &= said.len() < 4096;
-            } else if !is_taken {
-                is_taken = self.signal_inside(0, false) > 0;
-                if is_taken && !is_linked(person, &self.app, &self.environment) {
-                    self.end();
-                }
-                pause = (pause * 2).min(LATE);
+            Event::Signal(signal, _) if ENDS.contains(&signal) => {
+                end(&program);
+                return Ok(signal);
             }
+            Event::Signal(..) => continue,
+            Event::Closed => {
+                end(&program);
+                return Ok(libc::SIGKILL);
+            }
+            Event::Time if began.elapsed() > TAKING => {
+                end(&program);
+                return Err(NOT_RUN);
+            }
+            Event::Time => pause = (pause * 2).min(LATE),
         }
-        let status = self.child.wait()?;
-        // One that ended before it was seen may have left something running.
-        if !is_linked(person, &self.app, &self.environment) {
-            self.signal_inside(libc::SIGKILL, false);
-        }
-        conn.set_nonblocking(false)?;
-        Ok(status.into_raw())
     }
+    drop(lock);
+
+    while !has_exited {
+        match line.wait(&program.exited, None) {
+            Event::Exited => has_exited = true,
+            // A new size of the terminal is the client's to read and pass on.
+            // And what is not in the environment is the client alone.
+            Event::Signal(signal, to_group) => {
+                if signal == libc::SIGWINCH || link::signal(&group, is_mine, signal, !to_group) == 0 {
+                    program.send(signal);
+                }
+            }
+            Event::Closed => {
+                end(&program);
+                return Ok(libc::SIGKILL);
+            }
+            Event::Time => {}
+        }
+    }
+    let status = program.child.wait().map_err(failed)?;
+    // One that ended before it was seen may have left something running.
+    if !is_linked(person, caller, environment) {
+        link::kill(&groups, std::slice::from_ref(&mark));
+    }
+    Ok(status.into_raw())
 }
 
-fn say(conn: &mut UnixStream, message: &Value) -> std::io::Result<()> {
-    conn.set_write_timeout(Some(CALL))?;
-    command::send(conn, message.to_string().as_bytes(), &[])
-}
-
-fn connection(person: &Person, mut conn: UnixStream) {
-    if conn.set_read_timeout(Some(CALL)).is_err() {
+fn connection(person: &Person, conn: UnixStream) {
+    let Ok((message, fds)) = command::receive(&conn, CALL) else { return };
+    let mut line = Line { conn, said: Vec::new() };
+    if line.conn.set_read_timeout(Some(CALL)).is_err() || line.conn.set_write_timeout(Some(CALL)).is_err() {
         return;
     }
-    let Ok((message, fds)) = command::receive(&conn) else { return };
-    match begin(person, &message, fds) {
-        Ok((running, _place)) => {
-            // A service that has gone hears nothing; the command runs.
-            let _ = say(&mut conn, &json!({"pid": running.child.id()}));
-            if let Ok(status) = running.wait(person, &mut conn) {
-                let _ = say(&mut conn, &json!({"exit": status}));
+    match take(person, &message, fds) {
+        Ok(taken) => {
+            // A call whose answer is not taken is not run.
+            if line.say(&json!({"ok": true})).is_ok() {
+                let status = run(person, &mut line, taken).unwrap_or_else(|status| status);
+                let _ = line.say(&json!({ "exit": status }));
             }
         }
         Err(why) => {
-            let _ = say(&mut conn, &json!({ "error": why }));
+            let _ = line.say(&json!({ "error": why }));
         }
+    }
+}
+
+/// One of the connections held, given back when dropped.
+struct Held(Arc<AtomicUsize>);
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::Relaxed);
     }
 }
 
 /// Serves the socket of commands: the person's own programs outside a sandbox
 /// alone, as the sessions'.
 pub fn serve(person: Arc<Person>, listener: UnixListener) {
-    let held = Arc::new(AtomicUsize::new(0));
+    let count = Arc::new(AtomicUsize::new(0));
     loop {
         let conn = match listener.accept() {
             Ok((conn, _)) => conn,
@@ -324,17 +513,16 @@ pub fn serve(person: Arc<Person>, listener: UnixListener) {
             Ok(caller) if caller.uid() == person.uid && caller.is_user_unsandboxed() => {}
             _ => continue,
         }
-        if held.fetch_add(1, Ordering::Relaxed) >= CONNECTIONS {
-            held.fetch_sub(1, Ordering::Relaxed);
+        let held = Held(Arc::clone(&count));
+        if count.fetch_add(1, Ordering::Relaxed) >= CONNECTIONS {
             continue;
         }
-        let (person, count) = (Arc::clone(&person), Arc::clone(&held));
+        let person = Arc::clone(&person);
         let made = std::thread::Builder::new().stack_size(512 << 10).spawn(move || {
             connection(&person, conn);
-            count.fetch_sub(1, Ordering::Relaxed);
+            drop(held);
         });
         if let Err(e) = made {
-            held.fetch_sub(1, Ordering::Relaxed);
             rouge_peer::log!("rouge-env: a thread: {e}");
         }
     }
@@ -357,10 +545,12 @@ mod tests {
     }
 
     #[test]
-    fn the_instance_is_read_from_its_own_part() {
-        let info = "[Application]\nname=a.b\ninstance-id=1\n[Instance]\ninstance-id=42\nrouge-app-install=a-b\n[Context]\nx=1\n";
-        assert_eq!(instance_key(info, "instance-id").as_deref(), Some("42"));
-        assert_eq!(instance_key(info, "rouge-app-install").as_deref(), Some("a-b"));
-        assert_eq!(instance_key(info, "x"), None);
+    fn a_sandbox_with_no_install_or_smaller_than_the_app_is_not_taken() {
+        let info = |more: &str| {
+            format!("[Application]\nname=a.b\nrouge-app-install=no\n[Instance]\ninstance-id=42\n{more}[Context]\nsandbox=true\n")
+        };
+        assert_eq!(of_info(&info("rouge-app-install=a-b\n")), Some(("42".into(), "a-b".into())));
+        assert_eq!(of_info(&info("")), None);
+        assert_eq!(of_info(&info("rouge-app-install=a-b\nsandbox=true\n")), None);
     }
 }
