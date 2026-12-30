@@ -8,7 +8,8 @@
 //!   used last first, as the switcher has them (switcher.rs). `program` in place of `id` for what is no
 //!   app (apps.rs). `front` is there for the one with the keyboard alone, and `"minimized":true` for one
 //!   that is in the dock (minimize.rs), with `"picture":[96,64]`, the size in pixels of the small picture
-//!   there is of it (pictures.rs). `"fullscreen":true` is there for one that is, and `"moving":true` for the
+//!   there is of it (pictures.rs), and `"coming":true` while it is still on its way there and far from it
+//!   (to_dock.rs): the dock draws no icon for it then. `"fullscreen":true` is there for one that is, and `"moving":true` for the
 //!   one that is moved from the dock now (dock_move.rs). Dialogs are their window's and not listed. A
 //!   window's number is never used again.
 //! - **A title is private**, and a claim: cleaned as every string of the feed, cut at `TITLE_MAX`, and in
@@ -169,6 +170,9 @@ impl Comp {
             // (A hidden one has its app's icon alone: minimize.rs.)
             if self.is_minimized(&w) && !self.is_hidden(&w) {
                 one["minimized"] = true.into();
+                if self.ways.is_coming(win_id(&w)) {
+                    one["coming"] = true.into();
+                }
                 if let Some((w, h)) = self.window_pictures.size_of(win_id(&w)) {
                     one["picture"] = json!([w, h]);
                 }
@@ -178,6 +182,15 @@ impl Comp {
         let dock = &mut self.dock;
         (dock.told, dock.front, dock.at, dock.is_old) = (Some(told.into()), front, Some(Instant::now()), false);
         dock.made += 1;
+    }
+
+    /// As `dock_changed`, and the line now: the icon of a window that arrives has no time to wait.
+    pub fn dock_changed_at_once(&mut self) {
+        self.dock.at = None;
+        if let Some(due) = self.dock.due.take() {
+            self.handle.remove(due);
+        }
+        self.dock_changed();
     }
 
     /// Something in the list may be another: a line once it is time, however often this is called.

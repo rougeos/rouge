@@ -107,13 +107,13 @@ test("the apps installed, by their ids, whatever the id", () => {
   const iconFolders = ["/usr/share/icons/hicolor/scalable/apps", "/home/u/icons"];
   const { apps: installed, names, icons } = read({ iconFolders, apps: [
     ["org.example.Notes", "Notes", 3, 0, "notes.svg", "a-1"], ["notes-window", "Notes", 0, 0, "notes.svg", "a-1"],
-    ["__proto__", "Odd", 5], ["constructor", "C", 1, 1, "c.png", "b-2"], ["bad", 7, 7], [7, "Bad", 7], null, "x",
+    ["__proto__", "Odd", 5], ["constructor", "C", 9, 1, "c.png", "b-2"], ["bad", 7, 7], [7, "Bad", 7], null, "x",
   ] });
   assert.deepEqual([...names], [["org.example.Notes", "Notes"], ["notes-window", "Notes"], ["__proto__", "Odd"], ["constructor", "C"]]);
   assert.deepEqual([...installed], [
-    ["org.example.Notes", { isSystem: true, isUnlisted: false }],
-    ["__proto__", { isSystem: false, isUnlisted: true }],
-    ["constructor", { isSystem: false, isUnlisted: false }],
+    ["org.example.Notes", { isSystem: true, isUnlisted: false, staysWithoutWindow: false }],
+    ["__proto__", { isSystem: false, isUnlisted: true, staysWithoutWindow: false }],
+    ["constructor", { isSystem: false, isUnlisted: false, staysWithoutWindow: true }],
   ], "a window's other id is no app");
   const notes = { folder: "/usr/share/icons/hicolor/scalable/apps", file: "notes.svg", stamp: "a-1" };
   assert.deepEqual([...icons], [["org.example.Notes", notes], ["notes-window", notes], ["constructor", { folder: "/home/u/icons", file: "c.png", stamp: "b-2" }]]);

@@ -204,8 +204,8 @@ export interface ListProps {
    *  theirs: while it is shown the list claims none. When a button in it has the focus and goes or is
    *  disabled, the list takes the focus, so that the arrows work at once. */
   readonly emptyContent?: ReactNode;
-  /** When its rows fit, a drag still stretches the list and springs it back (`bounce-always-y` on
-   *  its rows). Off by default: a list with nothing to scroll does not move. */
+  /** When its rows fit, or it has none, a drag still stretches the list and springs it back
+   *  (`bounce-always-y` on its rows, or on the empty state's area). Off by default: a list with nothing to scroll does not move. */
   readonly shouldBounce?: boolean;
   /** The list is a window's sidebar (conversations, mailboxes), beside the content: its rows fade
    *  out at its ends, and the room under the last row and the scroll bar's ends are the Sidebar's
@@ -290,12 +290,6 @@ const TitleEdit = tiwi.view`
 const LineTitleEdit = tiwi(TitleEdit)`
   grow
   w-0
-`;
-
-const EmptyLayout = tiwi.view`
-  grow
-  items-center
-  justify-center
 `;
 
 const Empty = tiwi.text`
@@ -990,9 +984,9 @@ export const List: FC<ListProps> = props => {
     >
       <Body ref={s.bodyRef} $width={hasPaneMargin ? "pane" : "box"} measure role="none">
         {hasEmptyContent ? (
-          <EmptyContent holder={s.wrapRef}>{emptyContent}</EmptyContent>
+          <EmptyContent holder={s.wrapRef} shouldBounce={shouldBounce}>{emptyContent}</EmptyContent>
         ) : items.length === 0 ? (
-          <EmptyLayout role="none"><Empty $material={isOnMaterial} testID={`${testID}-empty`}>{emptyText}</Empty></EmptyLayout>
+          <EmptyContent holder={s.wrapRef} shouldBounce={shouldBounce}><Empty $material={isOnMaterial} testID={`${testID}-empty`}>{emptyText}</Empty></EmptyContent>
         ) : (
           <CutNames isEnabled={titleCut === "middle"} testID={testID}>
             <Scroller

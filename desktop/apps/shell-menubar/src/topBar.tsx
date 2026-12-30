@@ -2,7 +2,10 @@
 // apps/prototypes/desktop/desktop.tsx, `TopBar` with the `black` look): 28 pt of black, the
 // system menu's mark, the focused app's name and its menus at the start, how the person types (for one who has
 // several ways), Bluetooth, Wi-Fi, sound, the battery and the clock at the end, in the dark appearance's primary
-// ink (white at 90%). Its first and last ink stand 16 pt from the screen's edges: the band's 8 pt of padding and each end item's own 8. Before the status, a
+// ink (white at 90%). Its first and last ink stand 16 pt from the screen's edges: the band's 8 pt of padding and each end item's own 8.
+// Between two pressed shapes there is bar, 4 pt in the status and 2 pt between the titles (T2745), and
+// each item takes its share of it and the bar's whole height as its press target (barItem.tsx, T2768):
+// targets stand against each other in a row, and the status reaches out of the band's padding by its half. Before the status, a
 // dot for each desktop while there are several (T629).
 //
 // Only what is true is drawn: an app whose menus are not known has its name alone. The clock opens the Control
@@ -19,7 +22,7 @@ import { useDoNotDisturb, useHasNewNotices } from "@rouge-kit/shell-notices";
 import { tiwi } from "@rouge-kit/style";
 import { AppMenus } from "./appMenus.tsx";
 import { AppStatusItems } from "./appStatusItems.tsx";
-import { PLAIN_BAR, type BarShape } from "./barShape.ts";
+import { BarHeightContext, PLAIN_BAR, type BarShape } from "./barShape.ts";
 import { BatteryStatus } from "./batteryStatus.tsx";
 import { BluetoothStatus } from "./bluetoothStatus.tsx";
 import { Clock } from "./clock.tsx";
@@ -65,7 +68,6 @@ interface TopBarProps {
 const Band = tiwi(Row)`
   items-center
   px-2
-  gap-0.5
   bg-black
 `;
 
@@ -85,8 +87,7 @@ const Spacer = tiwi.view`
 const End = tiwi(Row)`
   items-center
   shrink-0
-  gap-3
-  px-2
+  -mx-0.5
   text-white/90
 `;
 
@@ -111,34 +112,36 @@ export const TopBar: FC<TopBarProps> = props => {
 
   return (
     <Band role="group" aria-label={t`Menu bar`} testID="menu-bar" takesPointer style={{ h: shape.height }}>
-      <MenuRow>
-        <Start role="none">
-          <SystemMenu isInitiallyOpen={isSystemMenuOpen} openRequest={systemMenuRequest ?? keyRequest} />
-          <AppMenus initiallyOpen={openAppMenu} />
-        </Start>
-        <Spacer role="none" />
-        <SessionWaitingItem />
-        <DesktopDots />
-        <End role="group" aria-label={t`Status`}>
-          <RecordingStatus />
-          {status}
-          <AppStatusItems />
-          <GameStatus />
-          <TypingStatus />
-          <BluetoothStatus />
-          <WifiStatus />
-          <SoundStatus />
-          <BatteryStatus />
-          <Clock
-            isDoNotDisturb={isDoNotDisturb}
-            hasNewNotices={hasNewNotices}
-            isOpen={isWanted}
-            onPress={isAvailable ? toggle : undefined}
-            onArrive={openFrom}
-            onLeave={leave}
-          />
-        </End>
-      </MenuRow>
+      <BarHeightContext.Provider value={shape.height}>
+        <MenuRow>
+          <Start role="none">
+            <SystemMenu isInitiallyOpen={isSystemMenuOpen} openRequest={systemMenuRequest ?? keyRequest} />
+            <AppMenus initiallyOpen={openAppMenu} />
+          </Start>
+          <Spacer role="none" />
+          <SessionWaitingItem />
+          <DesktopDots />
+          <End role="group" aria-label={t`Status`}>
+            <RecordingStatus />
+            {status}
+            <AppStatusItems />
+            <GameStatus />
+            <TypingStatus />
+            <BluetoothStatus />
+            <WifiStatus />
+            <SoundStatus />
+            <BatteryStatus />
+            <Clock
+              isDoNotDisturb={isDoNotDisturb}
+              hasNewNotices={hasNewNotices}
+              isOpen={isWanted}
+              onPress={isAvailable ? toggle : undefined}
+              onArrive={openFrom}
+              onLeave={leave}
+            />
+          </End>
+        </MenuRow>
+      </BarHeightContext.Provider>
     </Band>
   );
 };

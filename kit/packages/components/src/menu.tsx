@@ -20,9 +20,16 @@ export interface MenuProps {
   /** Along the trigger's bottom edge: its start (default), centre or end. On a Mac the system's
    *  menu always opens at the start. */
   readonly align?: "start" | "center" | "end";
+  /** The least width of the menu, in points: for one whose rows come and go as it is open (networks,
+   *  devices), so that it does not change its width with them. Of this list alone, not of its
+   *  submenus. Never less than a menu's own least (160). */
+  readonly minWidth?: number;
   /** The key (test id) of an element that the menu opens over, in its middle, and not below its trigger:
    *  an icon's place in the dock. */
   readonly over?: string;
+  /** The key (test id) of an element that the menu opens under in the trigger's stead: the shape a trigger
+   *  draws, where the trigger takes presses past it (an item of a bar). Focus still returns to the trigger. */
+  readonly anchor?: string;
   /** False while its entries are on their way, where they are asked for only as it opens: it is drawn once
    *  they are here, whole and at its size. The trigger is drawn open at once. Never for longer than a person
    *  takes for "at once" (100 ms): the app gives up then, and has it drawn without them. */
@@ -74,7 +81,7 @@ const TriggerBox = tiwi.view`
 
 /** A button that opens a menu of actions below it. */
 export const Menu: FC<MenuProps> = props => {
-  const { label, entries, align = "start", over, isReady = true, isInitiallyOpen, defaultSubmenu, isInitiallyOptionHeld, openRequest, keysTo, hasKeys, within, testID, trigger, onAction, onOpenChange, onHighlight } = props;
+  const { label, entries, align = "start", minWidth, over, anchor, isReady = true, isInitiallyOpen, defaultSubmenu, isInitiallyOptionHeld, openRequest, keysTo, hasKeys, within, testID, trigger, onAction, onOpenChange, onHighlight } = props;
   const [isOpen, setIsOpen] = useState(!!isInitiallyOpen || !!defaultSubmenu);
   // The item chosen as the menu opens: the first that can be, when it was no pointer that opened it.
   const [initial, setInitial] = useState<string>();
@@ -124,9 +131,10 @@ export const Menu: FC<MenuProps> = props => {
           description={place}
           entries={entries}
           role="menu"
+          minWidth={minWidth}
           overlay={over
             ? { anchor: over, side: "top", align: "center", gap: 4, modal: !hold.isHeld, fit: true, within }
-            : { anchor: key, side: "bottom", align, gap: 2, modal: !hold.isHeld, fit: true, within }}
+            : { anchor: anchor ?? key, opener: anchor === undefined ? undefined : key, side: "bottom", align, gap: 2, modal: !hold.isHeld, fit: true, within }}
           size={MENU_SIZE}
           initial={initial}
           openSubmenu={defaultSubmenu}

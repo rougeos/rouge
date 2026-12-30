@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-30
-updated: 2026-12-30T11:24Z
+updated: 2026-12-30T15:07Z
 parent: T2732
 ---
 
@@ -19,9 +19,9 @@ With it, the condition goes that nobody signs in to an account in Cosmos.
 
 ## Done when
 
-- [ ] The helper is built from source at its pinned commit for both processors, with its licence texts, and passes the library check
-- [ ] The web engine's extension holds the engine and the helper in a folder of their own for each version, so that an update under an open app never mixes files
-- [ ] The launcher starts the engine through the helper, and a package without it shows no page and says why
+- [x] The helper is built from source at its pinned commit for both processors, with its licence texts, and passes the library check
+- [x] The web engine's extension holds the engine and the helper in a folder of their own for each version, so that an update under an open app never mixes files
+- [x] The launcher starts the engine through the helper, and a package without it shows no page and says why
 - [ ] On the image, a test with an installed app shows that a page is shut in: no files of the person, no network of its own, no other process, and it is red when the helper is missing or runs pages open
 - [ ] Cosmos opens a page on an image with 16 KiB memory pages with all of this in
 
@@ -30,3 +30,14 @@ With it, the condition goes that nobody signs in to an account in Cosmos.
 - 2026-12-30T11:21Z Taken from the desktop's coordinator, with what the image has to bring. The trials use the framework's branch; it goes on main only after the outside readings and with the framework's build.
 - 2026-12-30T11:21Z started
 - 2026-12-30T11:24Z Read the framework's side. Writing the helper's element and the engine's new layout; short trials on hosted runners first.
+- 2026-12-30T11:33Z On base/engine-walls: the helper built from source with room for patches of ours, the engine's new layout and launcher, the tests. Source checks passed here. A trial on hosted x86_64 and arm64 is running (52741244835, 52741248322).
+- 2026-12-30T13:42Z First hosted trial on both processors stopped at the 45-minute limit while building parts of the base that our cache holds and a hosted job does not. Nothing of the helper was run. The trial now builds only what it needs and runs again.
+- 2026-12-30T14:38Z Hosted trial on both processors (runs 52768226148, 52768230582) with the helper unpatched: a page is drawn and shut in, the helper and the folder come out the same twice, an open app keeps its own engine across an update and a new start takes the new one, and both red cases turn the outside look red.
+  - The patches of ours for the helper are now in, at the framework's head; the trial and an image run are running again with them.
+- 2026-12-30T14:51Z Now at the framework's final head (base/engine-walls 546fe7b1be). The image test (DL7) also runs the framework's three checks of shut-in pages on the installed extension, one of them again with the development switch in the app's environment.
+  - Hosted trials 52774246423 (x86_64) and 52774250252 (arm64) and the image run are going.
+- 2026-12-30T15:06Z Hosted trials at 546fe7b1be passed on both processors (52774246423 in 800 s, 52774250252): all lines as expected, with the three checks of shut-in pages, the update under an open app and both red cases. The image run 52774241690 is building.
+- 2026-12-30T15:07Z Waiting on the image run 52774241690 (usual length of a run with the image; a watch ends it at the first failed job or its end).
+- 2026-12-30T15:07Z checked: The helper is built from source at its pinned commit for both processors, with its licence texts, and passes the library check
+- 2026-12-30T15:07Z checked: The web engine's extension holds the engine and the helper in a folder of their own for each version, so that an update under an open app never mixes files
+- 2026-12-30T15:07Z checked: The launcher starts the engine through the helper, and a package without it shows no page and says why

@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { LiveDb, setDb } from "@rouge-kit/live-query";
-import { render } from "@rouge-kit/react";
+import { quit, render, Window } from "@rouge-kit/react";
 import { appFolders } from "@rouge-kit/system";
 import { AppStore } from "./appStore.tsx";
 import { createStoreIndex } from "./useStoreIndex.ts";
@@ -11,4 +11,8 @@ const { cache } = appFolders();
 const db = await LiveDb.open(cache ? join(cache, "catalog.sqlite") : ":memory:");
 createStoreIndex(db);
 setDb(db);
-render(<AppStore isAppWindow testID="software" />);
+render(
+  <Window onClose={quit}>
+    <AppStore isAppWindow testID="software" />
+  </Window>,
+);

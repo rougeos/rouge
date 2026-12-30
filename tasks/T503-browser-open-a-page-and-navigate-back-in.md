@@ -5,8 +5,8 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T14:48Z
-blocked: Waiting for desktop 81 with T2777 and T2774 to apply e3db9e0f52. Check image 33 on the Air. For a package with T2732, first confirm OS has included T2783. Keep personal accounts out until isolation is verified.
+updated: 2026-12-30T15:20Z
+blocked: Waiting for the joint Software and Cosmos checks and desktop 81 on main. Confirm navigation and first paint on the installed image separately.
 parent: T118
 priority: high
 ---
@@ -283,3 +283,7 @@ Use Kit’s Chromium web view and plan for Linux, macOS and Windows (D69). Confi
   - Updated the Air trial to check the installed versions before opening Cosmos. A package with the new Kit protection alone cannot display pages. Keep engine startup failures separate from the offline visit.
   - No Cosmos code change is needed for T2732. The desktop 81 address repair remains independent.
 - 2026-12-30T14:48Z blocked: Waiting for desktop 81 with T2777 and T2774 to apply e3db9e0f52. Check image 33 on the Air. For a package with T2732, first confirm OS has included T2783. Keep personal accounts out until isolation is verified.
+- 2026-12-30T15:17Z unblocked: Kit and OS will use one main revision after desktop 81. Verify the Cosmos address change and Software together against the desktop 81 candidate, leaving the installed Air check open.
+- 2026-12-30T15:17Z I checked the desktop 81 candidate against the earlier Linux page trials. The web sources are identical. A combined branch at 7f552a6cd3 reproduces the Cosmos tree from e3db9e0f52 and Software from c6e70bc505. The only changes above 9ee16c6053 are under the two apps.
+- 2026-12-30T15:17Z blocked: Waiting for the joint Software and Cosmos checks and desktop 81 on main. Confirm navigation and first paint on the installed image separately.
+- 2026-12-30T15:20Z Both builds of Cosmos on 7f552a6cd3 passed TypeScript and produced a 315 KiB bundle with no build warnings. I checked runs 52778933121 and 52778960953. The installed page check remains open.

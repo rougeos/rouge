@@ -320,6 +320,9 @@ pub struct Comp {
     pub grab_cursor: Option<&'static str>,
     /// What the pointer shows this frame (cursor.rs, `cursor_prepare`).
     pub cursor_draw: crate::cursor::Draw,
+    /// Our cursors from the image's theme, for when the painter has none
+    /// (theme_cursor.rs, T2741).
+    pub cursor_theme: crate::theme_cursor::Theme,
     /// The cursor debug mark (cursor.rs, T106): off unless switched on.
     pub cursor_mark: crate::cursor::Mark,
     /// Our cursor theme's pictures, recognized in a client's cursor
@@ -522,6 +525,8 @@ pub struct Comp {
     pub painter: crate::painter::Painter,
     /// rouge_window_shape_v1's global (shape.rs).
     pub shape_global: crate::shape::ShapeGlobal,
+    /// rouge_capture_v1's global and its clients' objects (capture.rs).
+    pub capture_global: crate::capture::CaptureGlobal,
     /// xdg-dialog's global, and the windows' handles (dialogs.rs, foreign.rs).
     pub dialog_state: smithay::wayland::shell::xdg::dialog::XdgDialogState,
     pub foreign: crate::foreign::Foreign,
@@ -623,6 +628,7 @@ impl Comp {
         // The painter's protocol (painter.rs).
         let painter = crate::painter::Painter::new(&dh);
         let shape_global = crate::shape::ShapeGlobal::new(&dh);
+        let capture_global = crate::capture::CaptureGlobal::new(&dh);
         let dialog_state = smithay::wayland::shell::xdg::dialog::XdgDialogState::new::<Self>(&dh);
         let foreign = crate::foreign::Foreign::new(&dh);
         crate::app_menus::offer(&dh);
@@ -724,6 +730,7 @@ impl Comp {
             cursor_status: CursorImageStatus::default_named(),
             grab_cursor: None,
             cursor_draw: Default::default(),
+            cursor_theme: Default::default(),
             cursor_mark: Default::default(),
             pictures: crate::recognize::Pictures::off(),
             drag: None,
@@ -808,6 +815,7 @@ impl Comp {
             failure: None,
             painter,
             shape_global,
+            capture_global,
             dialog_state,
             foreign,
             app_menu: None,
@@ -2200,8 +2208,10 @@ impl Comp {
         if !may_hear {
             self.reader.hushes();
         }
-        // (Not the press that only lights the screen, nor one of a window moved from the dock.)
-        let may_take = may_hear && !is_menu && !is_dock && !self.unused.only_lights && self.dock_move.is_none();
+        // The press that only lights the screen, or that woke the computer (unused.rs).
+        let is_waking = pressed && self.unused.takes_wake_key(time.micros());
+        // (Not that one, nor one of a window moved from the dock.)
+        let may_take = may_hear && !is_menu && !is_dock && !self.unused.only_lights && !is_waking && self.dock_move.is_none();
         if !self.reader.is_idle() && self.reader_takes_first(code, pressed, time, may_hear, may_take) {
             return None;
         }
@@ -2249,7 +2259,9 @@ impl Comp {
         // for a moment after.
         let is_asked = self.asking.has_keys() || is_kept_back;
         // While one stands, also without the keys, none of them moves the keyboard, or a window.
-        let is_taken = is_locked || self.asking.has_input() || is_kept_back;
+        // A sign-in's desktop is arriving (lock.rs): open already, and no key is an app's yet.
+        let is_arriving = self.lock.is_arriving();
+        let is_taken = is_locked || is_arriving || self.asking.has_input() || is_kept_back;
         // A question stands and the keys are the app's all the same.
         let is_beside = !is_locked && !is_asked && self.asking.has_input();
         // The screen reader is to be turned on or off (reader_switch.rs).
@@ -2282,8 +2294,8 @@ impl Comp {
             // the standard layouts, and still the bar's).
             let first = keysym.raw_syms().first().map(|s| s.raw());
             hushes = matches!(first, Some(keysyms::KEY_Control_L | keysyms::KEY_Control_R)) && !(held.alt || held.logo || held.shift);
-            // A press on a dark screen only lights it (unused.rs), and runs no command. At the
-            // lock it is the password's first letter too.
+            // A press on a dark screen only lights it (unused.rs): it runs no command, and at the
+            // lock the first one is not typed (the next ones are, dark or not).
             // The screen reader's keys, before all but the terminals': also on a dark screen,
             // which whoever cannot see does not know of, and at the lock.
             let fate = if data.reader_switch.is_enabled() && crate::reader_switch::is_key(first, || crate::layout::letter_of(&keysym), held) {
@@ -2293,7 +2305,7 @@ impl Comp {
                 // Where nobody is signed in and the reader is on (volume.rs): as its keys, also on
                 // a dark screen.
                 KeyFate::System(key)
-            } else if data.unused.only_lights && !is_locked {
+            } else if is_waking || data.unused.only_lights && !is_locked {
                 KeyFate::Dropped
             } else if (keysyms::KEY_XF86Switch_VT_1..=keysyms::KEY_XF86Switch_VT_12).contains(&sym) {
                 KeyFate::Vt
@@ -2307,6 +2319,8 @@ impl Comp {
                 && data.system_keys_kept()
             {
                 KeyFate::System(key)
+            } else if is_arriving && !crate::lock::is_key(|| crate::layout::letter_of(&keysym), held) {
+                KeyFate::Dropped
             } else if data.input_is_taken() && crate::typing::switch_of(first, held) == Some(true) && data.typing_may_switch() && !data.asking_awaits_pause() {
                 // (Control-Space alone: the key 한/영 is for Korean, which is not there.)
                 data.lock_program.any_key(None);
@@ -2534,7 +2548,7 @@ impl Comp {
         let held = kb.modifier_state();
         self.switcher_modifiers(&held);
         self.typing.is_choosing &= held.ctrl;
-        self.typing.has_lit = held.ctrl && (self.typing.has_lit || self.unused.only_lights);
+        self.typing.has_lit = held.ctrl && (self.typing.has_lit || self.unused.only_lights || is_waking);
         // (A window held by a dialog is not closed, as by its button.)
         if let Some(w) = closes
             && self.holder(&w).is_none()

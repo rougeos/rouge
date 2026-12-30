@@ -2,11 +2,14 @@
 id: T1689
 title: Files — Review interrupted transfers after a restart
 status: in-progress
-owner: apps-t1689-rows
+owner: apps-coordinator
 area: apps
 created: 2026-12-26
-updated: 2026-12-30T14:43Z
+updated: 2026-12-30T15:07Z
+blocked: Waiting for the owner’s review of the interrupted copies and moves in the shared transfer window, iteration 2.
+waiting: the owner
 parent: T881
+preview: canvas kit/t1689-preview: Apps/Files/Transfer review; Apps/Files/Transfer review — saved locations; Apps/Files/Transfer review — keep both
 ---
 
 ## Goal
@@ -22,6 +25,10 @@ Design this separately from T797. Show what is known and where to look without r
   - Is it clear which transfers still need checking, and where to look?
 - 2026-12-27T12:53Z owner: This is absolutely terrible UI. Please actually review your work. Never show me something like this again.
 - 2026-12-27T12:54Z agent, state: I should have caught this before sending it to you. I’m withdrawing the preview and reviewing both widths against the existing transfer window before another round.
+- 2026-12-30T15:07Z agent, iteration 2: Interrupted copies and moves now appear in the same window as transfers in progress.
+  - Compare the two files named Coast survey.pdf. One was being copied from North and the other moved from South. Open Details to see both paths. Dismiss hides just that notice.
+  - The examples use sample files. The progress bar stays still.
+  - your turn: Can you tell which file needs checking and where to look for it?
 
 ## Done when
 
@@ -67,3 +74,30 @@ Design this separately from T797. Show what is known and where to look without r
   - For live conflicts the alternate name replaces the source. Two identically named files can show identical choices. Keep Both on a move renames the source into the destination.
   - Source review only. T797 approved the live layout. The separate T1689 design stays withdrawn. No app, preview or tests run.
 - 2026-12-30T14:43Z started: Prepare a private comparison in the agreed T797 window. Distinguish a copy from a move and show which source is involved before Keep Both. No live file operations or new review request.
+- 2026-12-30T14:44Z The live conflict row has room for the source and proposed name if sizes move into Details. The saved request includes both names even after Keep Both.
+  - Trying the approved 428 pt window with one running copy and the review rows together. The pending example will describe what was recorded.
+- 2026-12-30T14:47Z The locally cached modules with the integration branch’s inputs belong to other branches. No matching main artifact was listed.
+  - The reusable module from T797 matches a private copy of its Kit sources at e757f39fdd. I’ll use that for drawings and check the Typescript against 6573c9eb49.
+- 2026-12-30T14:49Z The real window and row drew over five simulated transfers in both themes at 1×. The Files type check passed.
+  - The expanded conflict used 24 pt more than the reserved space. That hid the last row’s source. I’ll simplify the conflict details and label each size.
+- 2026-12-30T14:54Z Private comparison complete. Two copies of the same filename show different sources and actions. A prior request says “Request saved · Result unknown”. Details shows both exact locations. Dismiss is the only action on a notice.
+  - Checked the drawings at 1× and 2× in both themes. The 428 pt frame keeps the live Stop and bar centered together, with the title and speed 21 pt above and below. Long proposals wrap and the list scrolls.
+  - Files types passed against 6573c9eb49. Drawings used the verified T797 Kit and module. No native input, installed transfer, controller change, new preview or workflow run.
+- 2026-12-30T14:57Z assigned: apps-coordinator
+- 2026-12-30T14:57Z I reviewed the private 428 pt window at both scales, including the expanded paths and the conflict in dark mode. A copy from North and a move from South now have distinct labels. The saved notices offer Details and Dismiss. The live copy keeps its Stop button.
+  - Keep the root and its child named Home as an edge case. Use an ordinary folder name in the main example. Verify the exact preview branch and its native module before another round. Durable dismissal and late results remain open.
+- 2026-12-30T15:00Z started: Prepare an isolated preview on the approved T797 base with a matching module. Keep the old standalone preview withdrawn. The shared window needs to draw from the actual preview branch before I review it.
+- 2026-12-30T15:02Z Created the isolated kit/t1689-preview worktree at e757f39fdd. Its native inputs match the existing T797 module and its canvas source matches main.
+  - The preview base predates Yarn. I copied its matching dependencies locally without an install or a native build.
+- 2026-12-30T15:02Z The T797 samples still import the older window and folder-row props. Keeping the shared-window sources together in a separate folder preserves those samples.
+  - The draft returned an empty canvas after the last dismissal. I’ll add Replay to that state and clear the sample timer when leaving the example.
+- 2026-12-30T15:03Z Files types passed. I reviewed the shared window, saved locations and Keep Both in light and dark at 1× and 2× from kit/t1689-preview.
+  - Notes is the source for Field notes.txt. The two Coast survey.pdf rows keep their different sources, and the saved copy shows Coast survey 2.pdf. Saved notices offer Details and Dismiss only.
+- 2026-12-30T15:05Z The private Home and Home/Home examples show different paths. With all rows gone the canvas now shows “Transfer window closed.” and Replay Example. The example’s timer is cleared on exit.
+  - Reviewed these static states at both scales in both themes. I removed the temporary fixtures and drew the three remaining entries again with the preview’s own verified copy of the T797 module.
+  - The branch is local and uncommitted. No preview opened or posted. Input, later results, durable dismissal, translations and an installed restart remain unverified.
+- 2026-12-30T15:05Z assigned: apps-coordinator
+- 2026-12-30T15:07Z I reviewed the shared window and both expanded examples in light and dark. The two Coast survey.pdf rows identify the operation and folder. Details shows the exact target, including the copy’s new name. I repeated the Files type check and rendered the three entries on kit/t1689-preview with its matching module. All 12 pictures at 1× and 2× matched the reviewed set byte for byte.
+  - Local design commit d5657e7537 uses the approved 428 pt frame and 13 pt text. The copy progress is fixed. No live transfer, input check, persistent dismissal or installed restart was exercised.
+- 2026-12-30T15:07Z preview: canvas kit/t1689-preview: Apps/Files/Transfer review; Apps/Files/Transfer review — saved locations; Apps/Files/Transfer review — keep both
+- 2026-12-30T15:07Z blocked: Waiting for the owner’s review of the interrupted copies and moves in the shared transfer window, iteration 2.

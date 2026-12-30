@@ -277,8 +277,9 @@ const name = installed.kind === "value" ? installed.value.names.get(window.appId
   it, `file`, and a `stamp` that is another when the file is. An app with no icon is not in it. Draw it
   with `<AppIcon>` of `@rouge-kit/components`. The file comes from the app: nothing else may open it
   but by `openRegularFile`, or decode it but by `readPicture`.
-- `apps` has each app once, by its own id: `isSystem` for one of the image, and `isUnlisted` for one
-  that a list of apps to start leaves out. The two maps above have the other ids of its windows too, so never make a list of
+- `apps` has each app once, by its own id: `isSystem` for one of the image, `isUnlisted` for one
+  that a list of apps to start leaves out, and `staysWithoutWindow` for one of ours that declares
+  `kit.runsWithoutWindow`. The two maps above have the other ids of its windows too, so never make a list of
   them.
 - An app installed, renamed or removed while yours runs is a new value, a moment later.
 - An id that is not there has no name to show. Show the whole id: a part of it could read as another

@@ -5,7 +5,9 @@ status: in-progress
 owner: Kit agent (page protection, round 2)
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T13:51Z
+updated: 2026-12-30T14:47Z
+blocked: waiting for the owner's answer
+waiting: the owner
 parent: T1662
 ---
 
@@ -20,6 +22,13 @@ The trial with a ready-made Chromium (T1674) showed that it can be done on our s
 The first question is whether our ready-made engine can do the same without being built from source. If it cannot, the smallest change it needs is written down with what a build costs.
 
 The stricter form, with no network in that place and file rules for each page, comes after it where it needs a change in the engine itself.
+
+## Choice
+
+We carry two small changes to zypak, the free helper that shuts web pages in inside a package. They are in our public repository. Shall we also offer them to its author?
+
+1. Yes, offer both
+2. Not now
 
 ## Done when
 
@@ -62,3 +71,8 @@ The stricter form, with no network in that place and file rules for each page, c
 - 2026-12-30T11:30Z assigned: Kit agent (page protection, round 2)
 - 2026-12-30T11:34Z Second round started: the two outside readings are in, the points on our side and in the helper are being checked and worked.
 - 2026-12-30T13:51Z Back at work after a pause: reading the hosted trial's results. Meant for Build 82.
+- 2026-12-30T14:08Z Hosted trials of the engine in a package are running on both processors; earlier checks of the web view passed.
+- 2026-12-30T14:27Z Hosted trials in a package passed on both processors; one more round is running on the latest change.
+- 2026-12-30T14:46Z The latest round of hosted trials passed on both processors. Work is on the branch, ready for the coordinator's review; what the base system needs is written down for its coordinator. Meant for Build 82.
+- 2026-12-30T14:47Z The second round is read by the coordinator: accepted for desktop 82 (bec7e738e9), checks green on both processors in a real package. It needs the base's part (T2783) first or in the same image. Not checked: the full workflow, macOS, our own image.
+- 2026-12-30T14:47Z asked: We carry two small changes to zypak, the free helper that shuts web pages in inside a package. They are in our public repository. Shall we also offer them to its author? (1: Yes, offer both; 2: Not now)

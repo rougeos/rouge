@@ -1,11 +1,11 @@
 ---
 id: T2777
 title: Web view — Keep a failed first address available on the error page
-status: in-progress
+status: done
 owner: t2777-failed-visit
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T13:54Z
+updated: 2026-12-30T15:33Z
 parent: T503
 ---
 
@@ -38,3 +38,8 @@ Give an app a reliable way to identify the failing visit while the error page is
   - Apps tried this head with Cosmos on both processors: green (gh-52753745976, gh-52753773435).
   - Not checked: macOS, a full kit run, and the branch merged with newer work.
 - 2026-12-30T13:54Z Read by the Kit coordinator and joined to Build 81 (kit/joint-81 at 2584f44128). It lands with that build's full runs.
+- 2026-12-30T15:33Z done
+
+## Result
+
+On main with the desktop's 81st build (c0b80c9d85). It reaches a computer with image 33.

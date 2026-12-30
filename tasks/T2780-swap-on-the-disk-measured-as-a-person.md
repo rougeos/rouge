@@ -1,11 +1,11 @@
 ---
 id: T2780
 title: Swap on the disk: measured as a person uses a computer, and swap files as on macOS
-status: queued
+status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-30
-updated: 2026-12-30T11:11Z
+updated: 2026-12-30T14:50Z
 parent: T086
 ---
 
@@ -23,3 +23,10 @@ Owner, 2026-12-30: "I don't understand how disk swap doesn't give more advantage
 - [ ] The same with what is unused written to the disk while the computer has time, not only when memory is full
 - [ ] It is written down what swap files on the main partition would take, encrypted by the swap code itself as macOS does it: the size of the change to Linux, what the file system asks for, and how it grows
 - [ ] The owner has the figures and a recommendation: a partition, files, or both
+
+## Log
+
+- 2026-12-30T14:39Z The test PC runs image 31 and is free: the measurement with many idle apps comes next there.
+- 2026-12-30T14:42Z The way to measure: the test PC with its memory held to 8 GB, real web pages and office documents, most of them left idle, in four set-ups from compressed memory only to a swap file that idle apps are sent to ahead of time. A script for it is being written and tried in a virtual machine first.
+- 2026-12-30T14:42Z started
+- 2026-12-30T14:50Z The measuring script is written; its trial in a virtual machine starts.

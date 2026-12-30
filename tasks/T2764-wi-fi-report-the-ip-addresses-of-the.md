@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-30
-updated: 2026-12-30T10:02Z
+updated: 2026-12-30T15:33Z
 parent: T2757
 ---
 
@@ -27,3 +27,5 @@ On the Air, Settings can confirm that Wi-Fi joined a network but cannot show the
 - 2026-12-30T10:02Z Unit tests and the virtual machine trial pass on base/wifi-addresses. NetworkManager also lists deprecated and still unchecked IPv6 addresses; the interface says so.
 - 2026-12-30T10:02Z Taken into image 32. In a virtual machine with the real network software all eleven address checks pass; without the change seven of them fail.
   - An IPv6 address that is no longer used for new connections, or is still being checked, can be in the list too: the source does not say which.
+- 2026-12-30T14:54Z In image 32, whose full run goes since 14:56Z (52774644614).
+- 2026-12-30T15:33Z What is built of this is on main with the desktop's 81st build (c0b80c9d85) and reaches a computer with image 33. Open until its last points are seen there.

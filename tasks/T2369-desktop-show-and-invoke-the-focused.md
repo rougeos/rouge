@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-28
-updated: 2026-12-29T07:44Z
+updated: 2026-12-30T14:26Z
 parent: T1709
 preview: canvas kit/t2369-bar-menus: Menu bar: the app's menus
 ---
@@ -55,3 +55,4 @@ Use two Files windows in different folders. New Window should open another visit
 - 2026-12-29T04:31Z In the desktop's 69th build (kit/joint-69), which is being tested whole. It waits for that landing.
 - 2026-12-29T06:04Z On main in 74d797e860 (the 69th joint branch); it comes to the test computer with the base's image 25.
 - 2026-12-29T07:44Z assigned: kit-coordinator
+- 2026-12-30T14:26Z Seen on the test PC with image 31 (desktop 77): this part of the visit list passes. What is left open went to the apps coordinator.

@@ -12,6 +12,10 @@ import { openWebPage, useWebPage, useWebState, WebView, type WebOffer, type WebP
 
 const START = process.env.WEB_START ?? "stand-in:shown";
 const NEXT = process.env.WEB_NEXT ?? "stand-in:shown,next";
+// One that is not loaded, one that never answers, and a page that leaves by itself for one that is not loaded.
+const REFUSED = process.env.WEB_REFUSED ?? "stand-in:refuses";
+const SLOW = process.env.WEB_SLOW ?? "stand-in:hangs";
+const ASTRAY = process.env.WEB_ASTRAY ?? "stand-in:astray";
 
 //
 // Props.
@@ -113,6 +117,10 @@ const App: FC = () => {
       <Line>
         <Button testID="own" onPress={() => setOwn((has) => !has)}>Own</Button>
         <Button testID="own-next" onPress={() => setOwnAddress("stand-in:own,next")}>Own next</Button>
+        <Button testID="refused" onPress={() => page.go(REFUSED)}>Refused</Button>
+        <Button testID="slow" onPress={() => page.go(SLOW)}>Slow</Button>
+        <Button testID="astray" onPress={() => page.go(ASTRAY)}>Astray</Button>
+        <Button testID="stop" onPress={() => page.stop()}>Stop</Button>
       </Line>
       <Line>
         <Place testID="left">{place === "left" ? <WebView page={page} testID="in-left" /> : undefined}</Place>
@@ -131,6 +139,7 @@ const App: FC = () => {
       <Out id="history" value={`${canGoBack ? "back" : "-"} ${canGoForward ? "forward" : "-"}`} />
       <Out id="pending" value={pending?.address ?? "-"} />
       <Out id="error" value={error?.reason ?? "-"} />
+      <Out id="error-at" value={error?.address ?? "-"} />
       <Out id="closings" value={String(closings)} />
       <Out id="offers" value={String(offers)} />
       <Out id="own-closings" value={String(ownClosings)} />

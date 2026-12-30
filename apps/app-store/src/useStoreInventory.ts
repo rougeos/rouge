@@ -137,6 +137,8 @@ export const useStoreInventory = controller(function useStoreInventory(
   view?: CatalogView,
 ): StoreInventoryController {
   const canManage = mode === "manage";
+  // A local recheck or an interrupted List must not repeat an online Look.
+  const [isLocalOnly, setLocalOnly] = useState(false);
   const [revision, advance] = useReducer((n: number) => n + 1, 0);
   const [last, setLast] = useState<Read>();
   useEffect(() => {
@@ -153,16 +155,15 @@ export const useStoreInventory = controller(function useStoreInventory(
         setLast(previous => ({
           listOrder, revision, call, inventory: previous?.call === call ? previous.inventory : undefined, failure: result,
         }));
-        // Only the browsing session can resume without also requesting
-        // permission reports or starting a source refresh.
-        if (!canManage && wasInterrupted(result)) {
-          retry(start);
+        // Standalone job checks already reconcile through Watch.
+        if ((!canManage || shared) && wasInterrupted(result) && retry(start)) {
+          setLocalOnly(true);
         }
       }
     }
     start();
     return () => reading.abort();
-  }, [call, revision, canManage]);
+  }, [call, revision, canManage, shared]);
 
   const inventory = last?.call === call ? last.inventory : undefined;
   const [refreshState, setRefreshState] = useState<Refresh>();
@@ -208,9 +209,6 @@ export const useStoreInventory = controller(function useStoreInventory(
   const isCurrent = useCallback(() => currentVisit.current === visit && !!visit.read && !watch.current, [visit]);
   const isStale = inventory !== undefined && (isLoading || failure !== undefined || isFollowing);
 
-  // Look uses the network. A Refresh finishes with local reads only, until
-  // the person opens another page or explicitly asks for this one again.
-  const [isLocalOnly, setLocalOnly] = useState(false);
   // Reset before a returning page asks for a local reread in the same commit.
   useLayoutEffect(() => setLocalOnly(false), [id, sourceName, sourceMark]);
   const rereadLocal = useCallback(() => {
@@ -307,6 +305,10 @@ export const useStoreInventory = controller(function useStoreInventory(
     } };
   }, [report, source, isAbsent]);
   const error = report?.kind === "failed" && appsServiceError(report.error);
+  // Older images let Software browse, but deny both permission reports
+  // and changes. Keep the listing and retire actions for this page.
+  const isReadOnly = error === "NotAllowed" ||
+    (access?.kind === "failed" && appsServiceError(access.error) === "NotAllowed");
   const lost = isAbsent || report?.kind === "changed" || error === "UnknownSource" || error === "SourceOff" ||
     error === "UnknownApp" || !listed?.isOn || (listed.mark.kind === "value" && listed.mark.value !== sourceMark) ||
     (!selected && !options?.unavailable.includes(listed));
@@ -334,7 +336,7 @@ export const useStoreInventory = controller(function useStoreInventory(
     installed, isLookDeferred: !!source?.isOn && isLocalOnly, offered, access, isCurrent: pageCurrent,
   } : undefined;
   return {
-    canManage, listOrder: order, permitsSource: shared?.permits, inventory, selectedId: id, restartCheckId,
+    canManage: canManage && !isReadOnly, listOrder: order, permitsSource: shared?.permits, inventory, selectedId: id, restartCheckId,
     isLoading, isStale, failure, page, refreshState, isCurrent, refresh, rereadLocal, reload,
   };
 });

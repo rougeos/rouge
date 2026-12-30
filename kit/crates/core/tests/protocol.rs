@@ -262,7 +262,7 @@ fn encodes_events_as_the_interface_reads_them() {
         json!({"t": "cuttext", "req": 5, "text": "a.pdf", "rect": [1.0, 2.0, 30.0, 18.0]})
     );
     assert_eq!(v(Event::CutText { req: 6, text: None, rect: None }), json!({"t": "cuttext", "req": 6}));
-    assert_eq!(v(Event::Launch { launch: kit_core::launch::Launch::Open { paths: vec!["/a".into()] }, ask: Some(3), is_by_press: false }), json!({"t": "launch", "kind": "open", "paths": ["/a"], "ask": 3}));
+    assert_eq!(v(Event::Launch { launch: kit_core::launch::Launch::Open { paths: vec!["/a".into()], is_in_new_window: false }, ask: Some(3), is_by_press: false }), json!({"t": "launch", "kind": "open", "paths": ["/a"], "ask": 3}));
     assert_eq!(v(Event::Launch { launch: kit_core::launch::Launch::Link { uri: "one:a?b=c".into() }, ask: None, is_by_press: false }), json!({"t": "launch", "kind": "link", "uri": "one:a?b=c"}));
 }
 

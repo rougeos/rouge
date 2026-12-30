@@ -140,7 +140,7 @@ export const FocusReturnContext = createContext<(() => void) | undefined>(undefi
  */
 export function usePressable(p: PressableInput): PressableHost {
   const given = useContext(PressableContext);
-  const forced = useForced(p.forceState);
+  const forced = useForced(p.forceState, given?.testID ?? p.testID);
   const isDisabled = !!p.isDisabled || !!given?.isDisabled;
   const isOpen = !!p.isOpen || !!given?.isOpen || forced.open;
   const popup = given?.popup ?? p.popup;
