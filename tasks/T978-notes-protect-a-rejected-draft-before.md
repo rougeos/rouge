@@ -2,11 +2,11 @@
 id: T978
 title: Notes — Protect a rejected draft before the next render
 status: in-progress
-owner: Apps notes agent
+owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-28T02:43Z
-blocked: Waiting for T496 design and window integration before verification on both Linux targets and landing.
+updated: 2026-12-30T11:40Z
+blocked: Waiting for Kit’s tested T791 revision for desktop 82. Import the entire Notes package and update its database calls and workspace dependencies before the two Linux checks.
 parent: T496
 ---
 
@@ -56,3 +56,17 @@ T977 is separate. Add no new storage, closing action, visual change or registrat
   - Share a tracker above the windows, forward all states and the same editor reference, keep the reader mounted through any question and retire a deliberate discard immediately. Do not change the library on a reader with a rejected edit. The private test covered several readers with a fixed library each.
 - 2026-12-24T13:40Z The later Notes candidate 2d1d37c0d includes the original text check on manual Retry and on edits to a rejected draft. T1476 confirmed the ordinary peer case and T1477 adds the same-key replacement guard. Carry this source into window integration.
 - 2026-12-28T02:43Z Keep the private retry change from T1477 at 2d1d37c0d with this implementation. Check both the revision and original text before replacing a rejected edit. Review the actual Notes window with T496 and run both Linux checks before landing.
+- 2026-12-30T11:23Z unblocked: The T496 design round is complete. Integrating the reviewed draft handling with the approved Notes editor.
+- 2026-12-30T11:23Z started: Bring the T1477 guard and T978 closing checks to the single editor. Use a separate integration branch. T791 still needs to reach the current framework.
+- 2026-12-30T11:25Z The preview stores editor strings only in sample notes. T1477 checks both former fields on a rejected edit. I will check the whole stored editor string, including checkbox marks and final lines, and keep existing libraries untouched.
+- 2026-12-30T11:28Z The app and all eight examples now use one DocumentEditor. The application alone registers unfinished work before editing or saving a copy. A blocked Close or Quit brings the window back with the same Retry or Save a Copy control. Next I will check those actions with generated documents and competing edits.
+- 2026-12-30T11:29Z Strict Notes types and 26 controller cases passed locally. Real write locks, same-revision checkbox replacements on Retry and later typing, failed copies, simultaneous readers, and an abrupt restart across two libraries all passed. Adding refusal and preview boundary checks.
+- 2026-12-30T11:31Z All 30 checks passed, including two that render the actual Notes components with a controlled host. Search found an unselected checklist beyond the excerpt. A refused Close kept the same editor through typing and Retry. Older and unmarked libraries retained all their text.
+- 2026-12-30T11:34Z Kit’s Close Window and Quit roles both went through the Notes command registry. The same draft stayed editable after each request. One Retry saved the latest checklist, then Close was allowed. The 31 checks include opening through the system’s private data folder and rejecting a shared folder.
+- 2026-12-30T11:36Z Signed b0143c6194 on kit/t496-notes-integrate from 3a58d3cc2c. Only apps/notes changed. The embedded signature integrity check passed. No push.
+  - All 32 local checks, scoped types, component structure and whitespace passed. Close and Quit used the actual command registry with controlled window actions.
+  - The new format uses version 3, an application ID and the full document. The controller checks the original value on every edit, including checkbox-only changes. There is no automatic conversion.
+  - The Apps coordinator will review the candidate with the current Kit database API and workspace lock, then check both Linux targets. A forced exit can still lose a rejected draft.
+- 2026-12-30T11:40Z Reviewed b0143c6194. The write checks the library, selected note, revision and full original document. On a conflict Save a Copy inserts a new note. Close and Quit bring the single editor forward with its rejected draft and send only a count to the desktop.
+  - The candidate uses the old database interface. On the shared branch handle the newer database and no space results before showing the editor. Check the real window on both targets.
+- 2026-12-30T11:40Z blocked: Waiting for Kit’s tested T791 revision for desktop 82. Import the entire Notes package and update its database calls and workspace dependencies before the two Linux checks.
