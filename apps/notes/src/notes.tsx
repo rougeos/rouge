@@ -9,7 +9,6 @@ import { native, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { NOTES_KEYMAP } from "./commands.ts";
 import { LOCAL_LIBRARY } from "./library.ts";
-import { NotesSearch } from "./notesSearch.tsx";
 import { NotesToolbar } from "./notesToolbar.tsx";
 import { useNotes } from "./useNotes.ts";
 
@@ -159,7 +158,13 @@ export const Notes: FC<NotesProps> = props => {
             count={notes.length}
             canCreate={!hasDraft}
             showsList={showsList}
-            hasSidebarActions={usesDocuments && showsList}
+            search={usesDocuments && notes.length > 0 ? {
+              value: search,
+              onChange: value => {
+                setSearch(value);
+                setListHidden(false);
+              },
+            } : undefined}
             testID={`${testID}-toolbar`}
             onToggleList={() => setListHidden(hidden => !hidden)}
             onCreate={() => {
@@ -175,9 +180,6 @@ export const Notes: FC<NotesProps> = props => {
         <Layout role="none">
           {showsList ? (
             <Library role="none">
-              {usesDocuments ? (
-                <NotesSearch search={search} testID={testID} onSearch={setSearch} />
-              ) : undefined}
               <List
                 label={t`Notes on this device`}
                 items={items}
