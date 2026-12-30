@@ -19,8 +19,8 @@ session opens the apps and is signed out of; the next one, on the same record, i
   program tells the compositor, on and off, and with it off the question has no box;
 - the box "Open Them Again When You Sign In" of the question before a sign-out, pressed in the menu
   bar against stand-ins of the login and the leave services: left ticked, the apps come back at the
-  next sign-in; unticked, none does and none is offered. Without the folder of the leave service's
-  socket to be made (/run/rouge-leave, as root in the check's container) these are UNJUDGED;
+  next sign-in; unticked, none does and none is offered. The leave service's socket is under /run,
+  where only the base makes folders: these run a copy of the program that names one of their own;
 - one that the person opens by hand while the list names it asks for its windows itself, and the
   program's call that comes afterwards is nothing to it: no window, none raised, no launch;
 - with Shift held at the sign-in, one that runs is asked nothing, and what was open is offered in a
@@ -137,6 +137,7 @@ class Person:
         self.note = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
         self.note.bind(self.at("notify"))
         self.d, self.events, self.starts = None, [], 0
+        self.bundle = BUNDLE
         self.lock, self.telling = threading.Lock(), threading.Lock()
         self.is_over = False
         self.pump = threading.Thread(target=self.follow, daemon=True)
@@ -217,8 +218,9 @@ class Person:
         except OSError:
             return ""
 
-    def sign_in(self, installed, is_shift_held=False):
-        """A session: the compositor in a person's session, with the desktop's program."""
+    def sign_in(self, installed, is_shift_held=False, settings=None):
+        """A session: the compositor in a person's session, with the desktop's program. `settings`:
+        what Settings has written of opening apps again."""
         self.starts += 1
         with self.lock:
             self.events.clear()
@@ -256,8 +258,12 @@ class Person:
                                             "XDG_DATA_HOME": self.at("rita", RITA, "data"), "KIT_TRACE_WINDOW": "1"}}}}
             with open(self.at("given.json"), "w") as f:
                 json.dump(given, f)
+            if settings is not None:
+                os.makedirs(desktop.at("home", "config", "desktop"), exist_ok=True)
+                with open(desktop.at("home", "config", "desktop", "reopen.json"), "w") as f:
+                    json.dump(settings, f)
 
-        self.d = Desktop(BUNDLE, env, prepare=prepare, compositor_env=session)
+        self.d = Desktop(self.bundle, env, prepare=prepare, compositor_env=session)
         return self.d
 
     def program(self):
@@ -458,7 +464,7 @@ def setting_off(person):
     kept["is_on"] = False
     with open(record, "w") as f:
         json.dump(kept, f)
-    d = person.sign_in(apps)
+    d = person.sign_in(apps, settings={"isReopeningApps": False})
     wait_for(lambda: d.node("menu-bar-clock"), 20, 0.05)
     time.sleep(5)
     check("again.setting-off-starts-nobody", had == 2 and person.began() == [] and person.open_ids() == [] and person.restore()["told"]["on"] is False,
@@ -569,15 +575,22 @@ class Leave:
     """The base's leave service (os/services/leave): it lets whoever asks prepare, and says "begun" to
     a sign-out, which it then never ends."""
 
-    SOCKET = "/run/rouge-leave/socket"
+    SOCKET = b"/run/rouge-leave/socket"
 
-    def __init__(self):
+    def __init__(self, person):
+        """At a socket in the person's stand, which a copy of the program is made to name."""
         self.calls, self.held = [], []
-        os.makedirs(os.path.dirname(self.SOCKET), exist_ok=True)
-        if os.path.exists(self.SOCKET):
-            raise OSError("there is a leave service here")
+        path = person.at("leave.sock")
+        with open(BUNDLE, "rb") as f:
+            built = f.read()
+        if built.count(self.SOCKET) != 1:
+            raise RuntimeError(f"the program names the leave service's socket {built.count(self.SOCKET)} times")
+        person.bundle = os.path.join(os.path.dirname(BUNDLE), "app.leave.mjs")
+        with open(person.bundle, "wb") as f:
+            f.write(built.replace(self.SOCKET, path.encode()))
+        self.copy = person.bundle
         self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        self.sock.bind(self.SOCKET)
+        self.sock.bind(path)
         self.sock.listen()
         threading.Thread(target=self.serve, daemon=True).start()
 
@@ -611,7 +624,7 @@ class Leave:
         self.sock.close()
         for line in self.held:
             line.close()
-        os.remove(self.SOCKET)
+        os.remove(self.copy)
 
 
 def click_node(d, node):
@@ -794,13 +807,14 @@ def main():
                            ("offer-opened", offer_opened), ("offer-refused", offer_refused)):
         ran(name, scenario, Person())
     for name, scenario in (("box-ticked", box_ticked), ("box-unticked", box_unticked), ("setting-by-the-person", setting_by_the_person)):
+        person = Person(has_work=True)
         try:
-            leave = Leave()
-        except OSError as e:
-            print(f"UNJUDGED again.{name}: no socket of our own for the leave service: {e}", flush=True)
+            leave = Leave(person)
+        except Exception as e:  # noqa: BLE001
+            check(f"again.{name}-ran", False, {"error": repr(e)[:500]})
+            person.over()
             continue
         try:
-            person = Person(has_work=True)
             ran(name, lambda p: scenario(p, leave), person)
         finally:
             leave.over()
