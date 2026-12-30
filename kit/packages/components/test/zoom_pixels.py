@@ -308,7 +308,9 @@ def judge(s):
 def bars(s):
     """No frame has a bar along a side all of whose content is in view; where one is not, it may."""
     frames = [f for f in s.drawn if f["view"]]
-    stray = [f for f in frames for a in (0, 1) if f["content"][2 + a] <= f["view"][2 + a] + 0.5 and has_bar(f, a)]
+    # The rectangles come in 64ths of a point. More than that over the view is something to scroll,
+    # if for one frame of a way to Fit, and it has a bar.
+    stray = [f for f in frames for a in (0, 1) if f["content"][2 + a] <= f["view"][2 + a] + 1 / 32 and has_bar(f, a)]
     seen = sum(has_bar(f, a) for f in frames for a in (0, 1))
     first = stray[0] if stray else {}
     check(f"zoom.pixels.{s.scale}.no scroll bar where the content fits", not stray and seen > 0,

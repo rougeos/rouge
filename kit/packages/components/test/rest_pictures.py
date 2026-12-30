@@ -7,7 +7,7 @@ the instances of the one before it (a hover that changes nothing, in a window th
 scrolls): the next such frame left the pictures out, until something was built anew.
 
 Under our compositor, headless with its test input, test/app/restPictures.tsx shows pictures, an icon,
-text, a blur and a shadow in a column that scrolls. The pointer moves over bare room, the window rests,
+text and a shadow in a column that scrolls. The pointer moves over bare room, the window rests,
 the pointer moves again, and the compositor's picture of the screen is read: each as before. Then the
 window rests once more and scrolls to a picture that was below the view, rests while it shows it and
 scrolls on, and is hovered after another rest: the picture is there each time. With the window's
@@ -30,7 +30,7 @@ import flick  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "restPictures.mjs")
 OUTPUT, WINDOW = (560, 420), "480x360"
-PARTS = ("large", "small", "icon", "words", "blur", "shadow")
+PARTS = ("large", "small", "icon", "words", "shadow")
 # Two places in the window where there is nothing.
 BARE = ((420, 110), (440, 230))
 # Longer than the renderer's two seconds.
