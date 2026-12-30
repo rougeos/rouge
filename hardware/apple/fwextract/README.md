@@ -93,7 +93,9 @@ choosing under an allowed name; the hashes catch accidents, not an attacker.
    validates the manifest path, removes stale temporary dot-entries, and wipes
    any pre-existing `/run/rouge-apple-firmware/firmware` and `manifest.json`
    before parsing begins (so even `SIGTERM`/`SIGKILL`/OOM leaves nothing
-   published). The JSON manifest (`/run/rouge-apple-firmware/manifest.json`,
+   published). Every systemd unit running `fwextract` without `--dry-run` must
+   be mutually ordered with `After=`, as the staging lock does not wait. The
+   JSON manifest (`/run/rouge-apple-firmware/manifest.json`,
    outside the firmware tree) is validated and staged before swapping
    `/run/rouge-apple-firmware/firmware`. Any error cleans up temporary
    directories, wipes any stale output and manifest, emits a single-line reason
