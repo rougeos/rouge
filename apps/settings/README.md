@@ -86,7 +86,7 @@ the switch is off and the app’s other permissions are unchanged. Turn it
 back on and try recording again. After removing and reinstalling the app,
 check that the switch stays hidden until you answer again.
 
-Run `npm test` in this folder for the controller tests. The Kit behaviour
+Run `yarn test` ([Yarn](../../kit/README.md#yarn)) in this folder for the controller tests. The Kit behaviour
 part `settings` opens the production bundle on Linux in a temporary home,
 checks the five linked pages and Password, and records pictures and accessibility trees under
 `build/ci-logs/settings`. A separate test entry opens the same window with

@@ -25,7 +25,7 @@ icons).", and "subagents can update the task directly as they make iterations."
 **1. The design, with the owner.** The agent works on its branch in its own worktree and shows the
 work in the focused canvas, a window the owner opens from the task. Each save shows in about a
 second; nothing is pushed, run or landed to show a change. Between saves the agent checks only what
-keeps the window useful: the type check of what it changed (`npx tsc -p .` in `kit/`) and that the
+keeps the window useful: the type check of what it changed (`yarn tsc -p .` in `kit/`) and that the
 entry draws (its own headless canvas, `kit-canvas start` and `shot`, or `snapshot-mac --only`). The
 owner answers in the thread; the agent answers there and posts an iteration each time something new
 is on screen. This phase ends when the owner says the design is right.

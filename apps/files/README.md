@@ -55,7 +55,7 @@ The launcher reads `app-id` to provision this app’s own folders. Keep
 catalogs. Set `KIT_LANG=de` or `KIT_LANG=ko` to try the German or Korean
 draft. Files uses English by default.
 
-Files adds no external npm or Cargo packages. The bundle uses the
+Files adds no external JavaScript or Cargo packages. The bundle uses the
 workspace’s React, React Reconciler and Scheduler. Kit supplies their
 licenses, the shared fonts and the runtime. Keep
 [the Lucide and Feather notices](../../kit/packages/icons/LICENSE-lucide)

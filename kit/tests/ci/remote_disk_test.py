@@ -194,7 +194,7 @@ class FullDisk(unittest.TestCase):
 
     def test_nothing_outside_the_slots_and_the_tool_s_folder_is_touched(self):
         others = [os.path.join(self.root, p) for p in ("build/big/x", "build/worktrees/other/build/x", "build/worktrees/kit-remote-1-old/build/x",
-                                                       "build/kit-remote/npm/x", "build/kit-remote/runs/20261228-000000-0001/log")]
+                                                       "build/kit-remote/yarn/x", "build/kit-remote/runs/20261228-000000-0001/log")]
         others += [self.slot(1, "node_modules/x"), os.path.join(self.home, "aside/debug/incremental/x"), os.path.join(self.home, "aside/x")]
         for p in others:
             self.hold(p, 2 * GB)

@@ -16,6 +16,7 @@ typed written to the log; the lock's line not told; the target not started, or n
 order that fails not given again, or given without end; a unit that is not there said twice; the variable read at
 sign-in, or in a person's session; the voice's socket waiting for its unit's order."""
 
+import contextlib
 import json
 import os
 import socket
@@ -159,7 +160,9 @@ def bus_with(hc):
                     self.message(4, [(1, "o", UNIT_PATH), (2, "s", "org.freedesktop.DBus.Properties"),
                                      (3, "s", "PropertiesChanged"), (7, "s", MANAGER_NAME)], "sa{sv}as", body, conn=conn)
                 except OSError:  # that compositor has ended
-                    self.conns.remove(conn)
+                    # (The thread of another of its connections tells this too, and may have taken it out.)
+                    with contextlib.suppress(ValueError):
+                        self.conns.remove(conn)
 
         def call(self, member, signature="", body=b""):
             """A call of the reader's to the compositor: the error's name, None for none."""

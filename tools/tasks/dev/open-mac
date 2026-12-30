@@ -9,7 +9,7 @@
 # The folder defaults to the tasks/ folder of the main checkout (the first entry of
 # `git worktree list`, as tools/task finds it). --background opens the window without taking
 # focus. The window opens without its title bar: the app draws its own bar, with macOS's three
-# buttons where its drawn lights would be (WindowFrame's `isAppWindow`). Builds what is stale first with the canvas's dev/build-mac (npm, the fonts, the native
+# buttons where its drawn lights would be (WindowFrame's `isAppWindow`). Builds what is stale first with the canvas's dev/build-mac (Yarn, the fonts, the native
 # module); that build installs packages again when the lock file changed, which it refuses to do
 # under a running canvas. Everything it writes is under the main checkout's build/kit-mac/
 # (apps/canvas/dev/mac-env.sh): tasks.pid and the inspect socket in run/, the log tasks.log, the
@@ -42,10 +42,10 @@ if [[ -f $pidfile ]] && kill -0 "$(cat "$pidfile")" 2>/dev/null; then
   mdie "the Tasks app is already open (tools/tasks/dev/stop-mac first)"
 fi
 
-# build-mac runs `npm ci` when the lock file changed, which replaces the packages a running
+# build-mac runs `yarn install` when the lock file changed, which replaces the packages a running
 # canvas has loaded: not under a running canvas.
 stamp=$KIT/../node_modules/.lock-hash-darwin
-want=$(shasum -a 256 "$KIT/../package-lock.json" | cut -c1-64)
+want=$(shasum -a 256 "$KIT/../yarn.lock" | cut -c1-64)
 canvas_pid=$MAC_RUN/canvas.pid
 if [[ ! -f $stamp || $(cat "$stamp") != "$want" ]] && [[ -f $canvas_pid ]] && kill -0 "$(cat "$canvas_pid")" 2>/dev/null; then
   mdie "the packages must be installed again (the lock file changed) and the canvas is open: close it (kit/apps/canvas/dev/stop-mac), run kit/apps/canvas/dev/build-mac, then open both again"

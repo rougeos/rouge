@@ -12,6 +12,6 @@
     "test": "node --test test/*.test.mjs"
   },
   "dependencies": {
-    "@rouge-kit/react": "*"
+    "@rouge-kit/react": "workspace:*"
   }
 }

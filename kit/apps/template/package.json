@@ -22,14 +22,14 @@
     "start": "kit-react start --bundle dist/app.mjs"
   },
   "dependencies": {
-    "@rouge-kit/canvas": "*",
-    "@rouge-kit/components": "*",
-    "@rouge-kit/intl": "*",
-    "@rouge-kit/live-query": "*",
-    "@rouge-kit/react": "*",
-    "@rouge-kit/style": "*"
+    "@rouge-kit/canvas": "workspace:*",
+    "@rouge-kit/components": "workspace:*",
+    "@rouge-kit/intl": "workspace:*",
+    "@rouge-kit/live-query": "workspace:*",
+    "@rouge-kit/react": "workspace:*",
+    "@rouge-kit/style": "workspace:*"
   },
   "devDependencies": {
-    "@rouge-kit/cli": "*"
+    "@rouge-kit/cli": "workspace:*"
   }
 }
