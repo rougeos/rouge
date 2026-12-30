@@ -130,8 +130,9 @@ def shows(a):
     pid = loaded(a)
     check("web.loads", bool(pid) and pid[1] == 0 and (out(a, "address"), out(a, "loading")) == ("stand-in:", "no") and notice(a) is None,
           (pid, out(a, "address"), out(a, "loading"), notice(a)))
-    color = middle(a)
-    check("web.draws", is_page(color), color)
+    # The picture comes after the title that the page told while it loaded.
+    drawn = wait_for(lambda: is_page(middle(a)))
+    check("web.draws", drawn, middle(a))
     click(a, "page")
     pressed = wait_for(lambda: (t := title(a)) and t[1] == 1)
     typed("x")
