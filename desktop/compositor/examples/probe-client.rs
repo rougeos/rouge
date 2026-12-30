@@ -1758,8 +1758,8 @@ fn main() {
     let mut kept: Option<WlSurface> = None;
     // Windows by name, and windows' handles (`d ...`).
     let mut dialogs = Dialogs::default();
-    // `capture`: each surface's object.
-    let mut captures: std::collections::HashMap<String, RougeCaptureV1> = Default::default();
+    // `capture`: each surface's object, with the surface: a new popup gets a new one.
+    let mut captures: std::collections::HashMap<String, (WlSurface, RougeCaptureV1)> = Default::default();
     let mut sessions = Sessions::default();
     let mut quits = quits::Quits::default();
     let mut texts = text::Texts::default();
@@ -1910,7 +1910,10 @@ fn main() {
                     },
                 };
                 let mgr: RougeCaptureManagerV1 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("capture manager");
-                let object = captures.entry(on.to_string()).or_insert_with(|| mgr.get_capture(&surface, &cx.qh, ())).clone();
+                if captures.get(*on).is_some_and(|(of, _)| *of != surface) {
+                    captures.remove(*on).unwrap().1.destroy();
+                }
+                let object = captures.entry(on.to_string()).or_insert_with(|| (surface.clone(), mgr.get_capture(&surface, &cx.qh, ()))).1.clone();
                 let region = |rects: Vec<[i32; 4]>| {
                     let r = cx.compositor.create_region(&cx.qh, ());
                     rects.iter().for_each(|&[x, y, w, h]| r.add(x, y, w, h));

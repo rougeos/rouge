@@ -106,7 +106,7 @@ def step(hc, renderer, target, work):
              f"a popup that has gone and is still seen keeps its mark and its window's: {left}")
         run("frame 1000", "close")
         gone = hc.wait_for(lambda: hc.ask(ctl, {"cmd": "leaving"})["leaving"]["windows"], 3)
-        says(gone and ordered(gone[0]["capture"]) == of_whole((x + 4, y + 4, 20, 10)),
+        says(gone and ordered(gone[-1]["capture"]) == of_whole((x + 4, y + 4, 20, 10)),
              f"a window that has closed and is still seen keeps its mark, and its popups': {gone}")
         assert hc.ask(ctl, {"cmd": "hold_leaving", "ms": None})["ok"]
 

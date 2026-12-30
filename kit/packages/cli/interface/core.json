@@ -9,7 +9,7 @@
   "counts": {
     "events": 59,
     "examples": 114,
-    "fields": 341,
+    "fields": 342,
     "kinds": 13,
     "listen": 22,
     "operations": 27,
@@ -478,6 +478,7 @@
       "closable": "bool",
       "content_size": "backend::ContentSize or null",
       "first_size": "[number, number] or null",
+      "hidden_from_captures": "bool",
       "id": "text or null",
       "loading": "bool",
       "min_size": "[number, number] or null",
