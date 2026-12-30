@@ -122,7 +122,6 @@ export const strings = {
   agentDetail: (address: string, usage: string) => `${address}, ${usage}`,
   agentUsed: (pct: number, when: string) => `${pct}% used until ${when}`,
   agentUsageUnknown: "usage not known",
-  agentUsageOf: (account: string) => `Used by ${account}`,
   signedOut: "signed out",
   agentSpent: (sum: string) => `${sum} this month`,
   signInAgain: "Sign In…",

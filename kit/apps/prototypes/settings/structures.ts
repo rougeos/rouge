@@ -15,11 +15,6 @@ import { thingOf, type Hue, type ThingId } from "./catalog.ts";
 
 export type StructureId = "rooms" | "home" | "intents" | "reference";
 
-/** What Agents has beside its accounts and access (owner, T372: "The "Work" page doesn't really make
- *  sense. Let's go back to the drawing board on that."): nothing, as the work is the Agents app's; what
- *  each account has used; or when agents may work and tell you. */
-export type AgentsThird = "none" | "usage" | "away";
-
 export type Show = "full" | "essentials" | "link";
 
 /** How an area of several parts shows them (owner, T372: "I'm not yet convinced that having the
@@ -93,9 +88,7 @@ const single = (thing: ThingId, title?: string): Area => {
 // wherever one says it all (owner, T372: "too many items have "X & Y""); which words hold was tried
 // on three reviewers who saw the names alone (AREAS.md, "Shorter names"). An area's parts are in
 // the order they are used, but one that ends in a list without an end is last.
-const THIRD: Record<AgentsThird, readonly Block[]> = { none: [], usage: [full("agentUsage")], away: [full("agentAway")] };
-
-const roomsOf = (third: AgentsThird): readonly AreaGroup[] => [
+const ROOMS: readonly AreaGroup[] = [
   { areas: [
     { id: "you", title: "Account", icon: user, hue: "silver", blocks: [full("you"), under("accounts"), full("people")], line: "Password, Other Users", isOwnAccount: true },
   ] },
@@ -112,7 +105,7 @@ const roomsOf = (third: AgentsThird): readonly AreaGroup[] => [
   ] },
   { areas: [
     { id: "apps", title: "Apps", icon: layoutGrid, hue: "indigo", blocks: [full("apps", undefined, "Installed"), full("appDefaults")], line: "Default Apps, Uninstall" },
-    { id: "agents", title: "Agents", icon: thingOf("agents").icon, hue: "green", blocks: [full("agents", undefined, "Accounts"), full("agentAccess"), ...THIRD[third]], line: "Accounts, What They Can Reach" },
+    { id: "agents", title: "Agents", icon: thingOf("agents").icon, hue: "green", blocks: [full("agents", undefined, "Accounts"), full("agentAccess")], line: "Accounts, What They Can Reach" },
     { ...single("privacy"), line: "Permissions, Encryption" },
   ] },
   { areas: [
@@ -125,11 +118,6 @@ const roomsOf = (third: AgentsThird): readonly AreaGroup[] => [
     { ...single("accessibility"), line: "Seeing, Hearing, Moving" },
   ] },
 ];
-
-const ROOMS = roomsOf("none");
-
-/** The leading organization with another third part in Agents. */
-export const roomsWith = (third: AgentsThird): Structure => ({ ...STRUCTURES.rooms, groups: roomsOf(third) });
 
 export const STRUCTURES: Record<StructureId, Structure> = {
   rooms: {

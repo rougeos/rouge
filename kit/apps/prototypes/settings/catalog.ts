@@ -20,7 +20,7 @@ import {
 export type ThingId =
   | "wifi" | "bluetooth" | "network" | "printers" | "display" | "appearance" | "wallpaper" | "desktop" | "sound" | "notifications"
   | "keyboard" | "trackpad" | "mouse" | "language" | "you" | "people" | "accounts" | "backup" | "updates" | "apps" | "privacy" | "agents"
-  | "battery" | "batteryHealth" | "sleep" | "storage" | "reset" | "accessibility" | "about" | "appDefaults" | "agentAccess" | "agentUsage" | "agentAway" | "time";
+  | "battery" | "batteryHealth" | "sleep" | "storage" | "reset" | "accessibility" | "about" | "appDefaults" | "agentAccess" | "time";
 
 /** A tile's color, after the app icons' palette (kit/design/app-icons.md on T224's branch). */
 export type Hue = "red" | "orange" | "amber" | "green" | "sea" | "cyan" | "sky" | "blue" | "indigo" | "violet" | "pink" | "silver" | "graphite";
@@ -467,30 +467,6 @@ export const THINGS: readonly Thing[] = [
       ] },
       { title: "Your Apps", footnote: "An agent leaves your pointer and keyboard alone, and asks once for each app it uses.", items: [
         { id: "agents.apps", title: "Your Apps", control: custom, also: ["computer use", "agent uses apps", "allow agent app"] },
-      ] },
-    ],
-  },
-  {
-    id: "agentUsage", title: "Usage", icon: bot, hue: "green", summary: "62% of one limit", essentials: 2, also: ["agent limits"],
-    groups: [
-      { title: "What Each Account Has Used", items: [
-        { id: "agents.usage", title: "Agent Usage", control: custom, also: ["agent cost", "tokens used", "quota left"] },
-      ] },
-      { footnote: "Only for accounts that are paid by use.", items: [
-        { id: "agents.spend", title: "Spending Limit", control: select("$50 a Month", ["$20 a Month", "$50 a Month", "$200 a Month", "No Limit"]), also: ["budget", "cost", "tokens", "money"] },
-      ] },
-    ],
-  },
-  {
-    id: "agentAway", title: "While Away", icon: bot, hue: "green", summary: "Tells you when one needs you", essentials: 2, also: ["agent notifications"],
-    groups: [
-      { title: "Tell Me", items: [
-        { id: "agents.tellAsk", title: "When an Agent Needs an Answer", control: on(), also: ["agent notification", "agent waiting"] },
-        { id: "agents.tellDone", title: "When an Agent Finishes", control: on(), also: ["agent done"] },
-      ] },
-      { title: "When You Are Not There", items: [
-        { id: "agents.awake", title: "Keep the Computer Awake While One Works", description: "Agents go on when the screen is locked, and stop when you sign out.", control: on(), also: ["agent sleep", "overnight"] },
-        { id: "agents.onBattery", title: "Work on Battery", control: select("Until 20%", ["Always", "Until 50%", "Until 20%", "Never"]), needsBattery: true, also: ["agent battery"] },
       ] },
     ],
   },

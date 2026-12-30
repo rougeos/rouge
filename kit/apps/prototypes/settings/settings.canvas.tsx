@@ -1,5 +1,5 @@
-// The Settings prototype on the canvas (T372): the first screens in the leading organization; what is
-// still to be chosen, side by side (Agents' third part); the candidate organizations and the reference, each with the test's verdict; search; the area icons. The
+// The Settings prototype on the canvas (T372): the first screens in the leading organization; the
+// candidate organizations and the reference, each with the test's verdict; search; the area icons. The
 // design is in AREAS.md beside this file.
 import { entry } from "@rouge-kit/canvas";
 import { fake, Fakes, type Fake } from "@rouge-kit/react";
@@ -7,7 +7,7 @@ import { tiwi } from "@rouge-kit/style";
 import { Icon, Section } from "@rouge-kit/components";
 import type { FC } from "react";
 import { SETTINGS, THINGS, type Hue, type ThingId } from "./catalog.ts";
-import { roomsWith, STRUCTURES, type AgentsThird, type PageLayout, type StructureId } from "./structures.ts";
+import { STRUCTURES, type PageLayout, type StructureId } from "./structures.ts";
 import { verdictOf } from "./test-list.ts";
 import { LAPTOP_BATTERY, useBatteryStatus } from "./useBatteryStatus.ts";
 import { THREE_SCREENS, TWO_SCREENS, useConnectedScreens } from "./useScreens.ts";
@@ -291,25 +291,6 @@ export const TypingPlaces = pair("Keyboard and Language & Time", "“Languages Y
 ], TALL);
 export const Apps = screen("Apps", "apps", "The installed apps first, alone on their tab. The default apps, updating apps by themselves and what opens at sign-in are on Defaults.");
 export const Agents = screen("Agents", "agents", "What happens when you start one, then the accounts, with “Add” in their section. None of this is built yet.");
-// What Agents has beside its accounts and access, in place of the Work page (owner, 2026-12-29: "The
-// "Work" page doesn't really make sense. Let's go back to the drawing board on that.").
-const THIRDS: readonly { readonly third: AgentsThird; readonly caption: string; readonly note: string }[] = [
-  { third: "none", caption: "A. Nothing (my lean): two tabs. What agents do is in the Agents app", note: "You watch, stop and review agents where you work with them. Settings holds who they are signed in as and what they can reach. “Stop Every Agent” moves to Access. Not built: all of it." },
-  { third: "usage", caption: "B. Usage: what each account has used, and a spending limit", note: "The thing people come to Settings for when an agent stops: which limit is used up, and what it costs. Not built: all of it. Not every provider gives the figure, and the spending limit is only a proposal." },
-  { third: "away", caption: "C. While Away: when it tells you, and whether it goes on without you", note: "What you decide once and forget: notifications, sleep and battery. Not built: all of it, and none of these switches is decided." },
-];
-export const AgentsThirds = entry("Settings: Agents, a third tab or none (compare)", () => (
-  <Page>
-    <Grid>
-      {THIRDS.map(({ third, caption, note }) => (
-        <Labelled key={third}><Caption>{caption}</Caption>
-          <Settings structure={roomsWith(third)} initialPlace={{ area: "agents", thing: third === "none" ? "agentAccess" : third === "usage" ? "agentUsage" : "agentAway" }} width={W} height={H} testID={`settings-agents-${third}`} />
-          <Note $width="half">{note}</Note>
-        </Labelled>
-      ))}
-    </Grid>
-  </Page>
-), { group: GROUP, size: [1856, 1640], padding: 24, background: "sunken" });
 export const Privacy = screen("Privacy", "privacy", "What apps can use by kind (the same switches as an app's page: one truth, two ways in), the camera and microphone light that cannot be turned off, the encryption of your files, saved passwords, and whether the system is as it was made.");
 export const AppDetail = entry("Settings: an app's page", () => (
   <Page>
@@ -389,8 +370,6 @@ export const Smallest = entry("Settings: at its smallest", () => (
         <Settings structure="rooms" initialPlace={{ area: "screen" }} width={720} height={480} testID="settings-small-screen" />
         <Settings structure="rooms" initialPlace={{ area: "screen", screen: "side" }} width={720} height={480} testID="settings-small-screen-side" />
       </Fakes>
-      <Settings structure={roomsWith("usage")} initialPlace={{ area: "agents", thing: "agentUsage" }} width={720} height={480} testID="settings-small-usage" />
-      <Settings structure={roomsWith("away")} initialPlace={{ area: "agents", thing: "agentAway" }} width={720} height={480} testID="settings-small-away" />
     </Grid>
   </Page>
 ), { group: GROUP, size: [1856, 3200], padding: 24, background: "sunken" });
