@@ -162,7 +162,7 @@ impl CefView {
             modifier: info.modifier,
             planes: &planes,
         };
-        self.surface.present(layer, Picture { handle, width: w, height: h, alpha: Alpha::Premultiplied, form: Default::default() });
+        self.surface.present(layer, Picture { handle, width: w, height: h, alpha: Alpha::Premultiplied });
     }
 }
 
@@ -244,7 +244,7 @@ wrap_render_handler! {
             // SAFETY: the framework lends `width * height * 4` bytes for this call.
             let data = unsafe { std::slice::from_raw_parts(buffer, len) };
             let layer = if type_ == PaintElementType::POPUP { Layer::Popup } else { Layer::Main };
-            let picture = Picture { handle: FrameHandle::Bgra { data, stride: width as u32 * 4 }, width: width as u32, height: height as u32, alpha: Alpha::Premultiplied, form: Default::default() };
+            let picture = Picture { handle: FrameHandle::Bgra { data, stride: width as u32 * 4 }, width: width as u32, height: height as u32, alpha: Alpha::Premultiplied };
             self.view.surface.present(layer, picture);
         }
         fn on_ime_composition_range_changed(&self, browser: Option<&mut Browser>, _range: Option<&Range>, bounds: Option<&[Rect]>) {
