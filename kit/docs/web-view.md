@@ -235,7 +235,8 @@ download's name is counted in its own bytes, as a folder does.
 - **One engine an app**, whatever number of windows it has. The first page starts it. It ends 10 s after
   the last page of all windows closed; asked to end, it has 3 s, and then it is killed with all that it
   started.
-- **The app never waits for the engine**, at quit neither. Its drawing thread takes one lock that other
+- **The app never waits for the engine**, at quit neither, but once a sideways stroke and for at most 100 ms, over
+  a view that asked for free strokes ([A sideways stroke](#a-sideways-stroke)). Its drawing thread takes one lock that other
   threads take too, and nobody waits, starts a program or calls an app's code while they hold it. What does
   wait has a thread of its own: one reads the line and hands pictures to the graphics card, one starts and ends
   the program, and one more removes a folder.
@@ -310,6 +311,10 @@ Nothing of a page lasts yet: cookies and storage are in memory, and gone when th
   no wall: what holds the engine and all that it starts is the walls' task.
 - Keep the app as busy as the limits above allow, or end the line. The app goes on.
 
+**A page or its engine, about a sideways stroke**, can only say that a stroke over itself does or does not go
+on to what is around the view. A page that is slow to answer holds the drawing thread for up to 100 ms, once a
+stroke, over a view with `hasFreeStrokes`.
+
 **An app** sees all that a person does in the pages it shows, runs scripts in them, and can read the
 engine's files, which are its own. Nothing here guards a page from the app that shows it. So signing in with
 somebody else's account belongs in the person's browser. Another app's pages are out of its reach, as each
@@ -319,6 +324,51 @@ What today's engine does not do yet, so nobody builds on it: a window that a pag
 same view (the messages carry an offer that the app answers), for a person's press and an `http` or `https`
 address only, and neither visits, downloads nor questions are told.
 
+## A sideways stroke
+
+A stroke of two fingers over a page goes to the engine, as every wheel does. A view with `hasFreeStrokes` hands a
+sideways stroke that the page has no use for to the elements round it, as an ordinary wheel stroke from its first
+movement: a swipe back and forward works over the page as beside it
+([proposals/back-swipe.md](proposals/back-swipe.md), "Scroll or swipe"). The page gets no more of that stroke than
+a start and an end that move nothing. There is no event of its own.
+
+**It is decided once, at the first movement.** A stroke that begins by scrolling reaches the end and stays there.
+Only a new stroke that begins with nothing left to scroll is free. A stroke is sideways when its first movement is
+more across than up or down. An upright one goes to the page at once. Momentum goes where its stroke went.
+
+**The engine does not tell it.** CEF 158 off screen reports where the main page is scrolled, and has no callback and no
+developer-tools message for a wheel that moved nothing. Chromium has that inside (what its own back swipe reads),
+and the framework does not pass it on. So a script of ours looks (`crates/web-cef/src/stroke.js`), in a world of
+its own in every frame, where the page can neither reach it nor change what it reads. At a sideways wheel event it
+looks, before anything scrolls, from what is under the pointer up through its frames:
+
+| What is there | The stroke | Chromium |
+| --- | --- | --- |
+| A scroller, or a text field, with room that way, in either direction of writing | stays | the same |
+| Such a scroller at its end that way, with nothing around it that has room | is free | the same |
+| A scroller with `overscroll-behavior-x: contain` or `none`, at its end too | stays | the same |
+| `overscroll-behavior-x` on the root element | stays | the same |
+| A page that calls `preventDefault` on the wheel | stays | the same |
+| A zoomed page that can still pan | stays | the same |
+| A frame of another site, one level down | as if it were of one site | the same |
+| A frame of another site in a frame of another site | stays, with no look | is free when nothing has room |
+| A scroller in a closed shadow root | is not seen: may be free though it has room | stays |
+| A fixed element over a page that has room | stays | is free |
+
+The script also needs the page's process to answer. It is asked of the drawing thread, which waits: that is how the
+first movement, and what follows it, reach the elements round the view with their own times. With no answer in
+100 ms (`STROKE`, `engine.rs`) the stroke is the page's. While a view asks for free strokes, its page's wheel
+listener is one that may refuse the wheel, so the engine scrolls that page after the page's own thread has seen each
+movement. A view without the prop is as before in all of this.
+
+Measured with the engine on Linux arm64 with no display: an answer in 1 to 4 ms for a page of one site; up to 90 ms
+for the first one of a frame of another site on a loaded machine.
+
+**Checks.** `crates/web-cef/tests/strokes.rs` runs the cases above with the real engine; it needs
+`KIT_WEB_ENGINE`, and no workflow runs it yet. The behaviour part `web-view` runs `packages/web/test/web_strokes.py`
+with the stand-in engine, and `engine_tests.rs` holds what a hostile answer can do: one that nobody asked for, a
+late one, a second one, another page's, and a flood.
+
 ## In React
 
 `<WebView>` (`@rouge-kit/web`, `packages/web/src/webView.tsx`) takes these props and no others:
@@ -327,6 +377,7 @@ address only, and neither visits, downloads nor questions are told.
 | --- | --- |
 | `src` | The first address, not the present one (below). Changing it navigates. |
 | `isTransparent` | The page's own background shows through where it is transparent. |
+| `hasFreeStrokes` | A sideways stroke that the page has no use for goes on to what is around the view ([A sideways stroke](#a-sideways-stroke)). |
 | `label` | The accessible name. Default "Web page", in the person's language. |
 | `className`, `style` | The look of the box around the page. By default it fills its parent (`w-full h-full`): put it in a box of the size wanted. |
 | `testID` | |
