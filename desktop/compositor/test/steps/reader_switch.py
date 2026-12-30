@@ -321,11 +321,14 @@ def setups(hc, renderer, target, work, say):
             say(error is None and said == (False, True), f"{name}: the reader that was started gets the keys, and no app: {error}, {said}")
             time.sleep(3)
             say(count(FAILED) == 0, f"{name}: a reader that came is not said to fail: {voice.texts()}")
-            # The volume keys beside the reader: said with the lowest priority.
+            # The volume keys beside the reader: said with the lowest priority. (A reader that grabs every key
+            # has these too, as in a person's session.)
+            bus.call("UngrabKeyboard")
             hc.press(ctl, VOLUME_UP)
             is_said = heard("55")
             say(is_said and voice.asked("SET self PRIORITY notification") == 1, f"{name}: the volume's figure cuts no other off: {is_said}, {voice.texts()}")
             # A password typed while the reader grabs: nothing of it in our log or our voice.
+            bus.call("GrabKeyboard")
             hc.press(ctl, *(hc.KEYS[c] for c in SECRET))
             time.sleep(0.3)
             found = hc.never_said(voice, logged(), [SECRET])
@@ -333,7 +336,9 @@ def setups(hc, renderer, target, work, say):
             chord()
             say(hc.wait_for(ended) and heard("Screen reader off"), f"{name}: the keys end it: {orders()}, {line.open()}")
             said = key_of()
-            say(said == (True, False) and bus.call("GrabKeyboard") is not None, f"{name}: ended, it has no key and is not let in: {said}")
+            bus.call("GrabKeyboard")
+            after = key_of()
+            say(said == after == (True, False), f"{name}: ended, it has no key and asking gives it none: {said}, {after}")
 
             # One that does not ask for its keys: one sentence, once.
             chord()
