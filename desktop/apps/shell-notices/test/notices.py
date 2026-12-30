@@ -697,6 +697,7 @@ def checks_of_apps(n):
         card = n.says(title)
         time.sleep(0.8)
         n.keep(f"accents-{name}")
+        print("TRIAL", name, time.strftime("%H:%M:%S"), "card", card and card["bounds"], "banners", [(b["id"], b["bounds"]) for b in n.banners()], flush=True)
         pictures.append((card, png_rows(ask(d.ctl, {"cmd": "picture"})["png"], 200)))
     (first, plain), (second, stacked) = pictures
     beside, within, lines = set(), set(), range(1)
@@ -711,6 +712,7 @@ def checks_of_apps(n):
             for column in range(x - 8, x + w - 80):
                 if pixel(plain, column, row) != pixel(stacked, column, row):
                     (within if row in lines else beside).add((column, row))
+    print("TRIAL after", [(b["id"], b["bounds"]) for b in n.banners()], "diff box", beside and [min(c for c, _ in beside), min(r for _, r in beside), max(c for c, _ in beside), max(r for _, r in beside)], flush=True)
     check("notices.stacked-accents-cover-nothing-beside-them", bool(within) and not beside, {"within": len(within), "over": sum(row < lines[0] for _, row in beside), "under": sum(row > lines[-1] for _, row in beside)})
 
     os.unlink(n.mail)
