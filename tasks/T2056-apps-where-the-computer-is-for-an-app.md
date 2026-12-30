@@ -5,7 +5,7 @@ status: in-progress
 owner: t2056-location
 area: os
 created: 2026-12-27
-updated: 2026-12-28T12:54Z
+updated: 2026-12-30T02:59Z
 blocked: Waits for the owner's answer on where our two small servers run (T2329). The design and both pages are ready.
 parent: T1733
 ---
@@ -69,3 +69,4 @@ Lean: 1
 - 2026-12-28T11:12Z Page on the location service written for Q403 (build/t2056/service-page.md, not tracked): same two machines as the online server, hourly counts only, DB-IP's free town table, no terms found at beaconDB. Three questions: place, writing to beaconDB's maintainer, name. Nothing built; no request to any location service.
 - 2026-12-28T12:54Z The two pages are written. The next step is the coordinator's: the service's stages are placed in the plan once the owner has said where our small servers run (T2329).
 - 2026-12-28T12:54Z blocked: Waits for the owner's answer on where our two small servers run (T2329). The design and both pages are ready.
+- 2026-12-30T02:59Z The owner chose one Cloudflare Worker for our small services (D565, answered at T2329). The service that finds the place goes there too, after the one that says whether a computer is online.

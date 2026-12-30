@@ -66,7 +66,13 @@ In 16 generated cases across both tab layouts, using the row number ran a differ
 
 **What Reload opens (T2054, T2147).** In the Linux x86_64 engine trial, a reader followed a link from an article. While the new site had yet to answer, Reload opened the article again. Once the new page’s title appeared, Stop followed by Reload requested that new page. Show the address the engine reports. Keep the initial address fixed when switching layouts. Feeding each reported address back to the view as its starting address caused an extra visit on every link and Back in the trial with a simulated host.
 
-**Desktop coverage (T2271, T2273).** Kit exercised the engine on Linux arm64 and x86_64 and on Apple silicon Macs. Both Linux targets also passed the article and Back check through the public React component. The Mac still needs that check with the web demo and the local articles. Windows needs a native host and a pinned engine distribution. The installed browser remains unverified on every target.
+**Desktop coverage (T2271, T2273, T2276).** Both Linux targets passed the article and Back check through the public React component. On Apple silicon, Kit’s web demo opened a local page, followed a link and went Back with the engine in its own process (T2054, run 52210496364). Windows needs a native host and a pinned engine distribution. The installed browser remains unverified on every target.
+
+**First Cosmos window (T503).** On Linux arm64, Linux x86_64 and Apple silicon Macs, the development window at `d1e2f6fec4` opened *The outer islands* and followed the link to *A winter crossing* in Kit’s separate Chromium process. Back restored the first article, its title and its address. The reader could go Forward, then Back again. Each local article received one request. On Linux, Reload requested the first one again.
+
+**Stopping a visit (T503, T2685).** On both Linux processors, Cosmos at `3f2f6d1960` passed the same navigation checks using Kit’s page object from `f0349dfd5c`. When the reader typed a new address and the server took time to answer, the field kept the new address while the article stayed on screen. Stop restored the article’s address and left Forward available. With the original view, the field reverted to the article’s address as soon as the reader pressed Return.
+
+These trials used a single view. The four layouts in T2058 still use sample pages. Verify that the live page survives a layout change and that each profile keeps its own site data (T2686). Before including Cosmos in an image, check that text copied from a page pastes into another app (T2342).
 
 **Back in a live page (T2253, T2273).** On both Linux targets, a single Kit WebView opened *The outer islands* in the separate browser engine with no history in either direction. Following a link to *A winter crossing* made Back available. Back restored the original title and address. Only Forward was available then. Each run requested each article once.
 

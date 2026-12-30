@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-30T00:52Z
+updated: 2026-12-30T01:29Z
 parent: T2530
 ---
 
@@ -42,3 +42,4 @@ The base's half asks the desktop over the lock's connection, version 2, as the q
 - 2026-12-29T23:32Z It goes into the 78th build, so that it holds nothing else up.
 - 2026-12-30T00:13Z Third round: repairs written and built on arm64; new checks for them in it_is_you, word_list, lockScreen and the question part are being run. TypeScript unit tests, tsc and component structure pass on the Mac. Nothing pushed yet.
 - 2026-12-30T00:52Z Third round pushed (b157076ab1): the question beside an app, and the name it shows, with their checks. arm64 locally: the question step 80 pass, word list 30, the question part 20. Running now: desktop checks on both processors, hosted jobs gh-52649554872 and gh-52649564616.
+- 2026-12-30T01:29Z Pushed 9a0e8e7f90: a menu's refusal reason kept, the Korean question strings in the language's one form, one check more. Full kit run (with x86_64) and desktop run started on it.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t2252-bluetooth
 area: os
 created: 2026-12-27
-updated: 2026-12-29T00:18Z
+updated: 2026-12-30T02:57Z
 blocked: Built and tested with made-up devices; on main. Left is a try with real headphones, a mouse and a keyboard beside a computer.
 parent: T193
 ---
@@ -99,3 +99,4 @@ The interface file and its examples come first. Kit reads them before anything i
   - What is left needs a real device beside a computer: headphones, a mouse and a keyboard. Nobody works on it until one is there.
 - 2026-12-28T22:38Z checked: Tests with the virtual controllers: each call and each end, who is refused, a pairing nobody asked for is refused, a restart of either service
 - 2026-12-29T00:18Z blocked: Built and tested with made-up devices; on main. Left is a try with real headphones, a mouse and a keyboard beside a computer.
+- 2026-12-30T02:57Z Image 30: two red Bluetooth rows did not come back in repeats; the test now says more when they fail
