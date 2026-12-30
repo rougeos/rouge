@@ -185,7 +185,8 @@ def track_alpha(alpha, k, s):
 
 
 def offset(c, list_id, calib):
-    """The list's scroll offset, from where its rows' labels are drawn."""
+    """The list's scroll offset, from where its rows' labels are drawn; an empty list's, from where
+    its empty text is."""
     ns = nodes([c.node(list_id)], [])
     b = ns[0]["bounds"]
     for n in ns:
@@ -195,6 +196,9 @@ def offset(c, list_id, calib):
             if list_id == "bar-wide":
                 return i * 96 - (n["bounds"][0] - b[0]) + calib
             return i * ROW - (n["bounds"][1] - b[1]) + calib
+    for n in ns:
+        if str(n.get("id", "")).endswith("-empty"):
+            return calib - (n["bounds"][1] - b[1])
     return None
 
 
@@ -912,6 +916,7 @@ def run(check, not_judged):
         fields(c, check, hold, fade)
         bounces(c, check, hold, fade)
         bounces(c, check, hold, fade, "Bounce when it fits: lists", ("bl-on", "bt-on"), ("bl-off", "bt-off"), "bl-long", "bounce.always.lists")
+        bounces(c, check, hold, fade, "Bounce when it fits: empty", ("el-on", "et-on"), ("el-off", "et-off"), "el-long", "bounce.always.empty")
         panning(c, check, hold, fade)
     finally:
         os.killpg(c.p.pid, signal.SIGTERM)

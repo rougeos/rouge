@@ -738,7 +738,8 @@ ends is all of it). Details:
   pan recognizer begins wins); AppKit has no such option and was not compared.
 - A list's insets (`scroll-bar-inset-*`) still hold for the bar where there is one.
 - The virtual lists take it too, written on the list (`<TemplateList className="... bounce-always-y">`);
-  List and Table take a `shouldBounce` prop that puts it on their rows (off by default), and
+  List and Table take a `shouldBounce` prop that puts it on their rows (off by default), or, when
+  they have none, on the area their empty state stands in, and
   Sidebar the same prop, on by default: a sidebar stretches under a drag whether or not its rows
   fit.
 - Which views stretch when their content fits, kind by kind, is in one table under "Both ways"
@@ -754,7 +755,9 @@ over a five-row list with `bounce-always-y`, the same list without it, and a 100
 top, down and then up. The first stretches as far as the long list at its top, within 15%, both
 ways, shows no bar and comes back to rest; the second never moves. `bounce.always.lists` does
 the same on "Bounce when it fits: lists": a five-row List with `shouldBounce` and a five-row template
-list with `bounce-always-y`, each beside the same list without it.
+list with `bounce-always-y`, each beside the same list without it. `bounce.always.empty` does it on
+"Bounce when it fits: empty": a List and a Table with no rows and `shouldBounce`, each beside the
+same without it, the stretch read from where the empty text is drawn (the three run in about 30 s).
 
 ## Both ways
 
@@ -892,7 +895,7 @@ wider than the view; "allowed" stretches either way, "none" neither.
 
 | View | Pulled vertically, content fits | Pulled horizontally, content fits | Content larger than the view |
 |---|---|---|---|
-| Scrolls one way, vertically (`<scroll>`, List, Table, the virtual lists) | stretches only with `bounce-always-y` (List and Table: `shouldBounce`; Sidebar: on by default, T267) | | stretches at both ends |
+| Scrolls one way, vertically (`<scroll>`, List, Table, the virtual lists) | stretches only with `bounce-always-y` (List and Table, with rows or none: `shouldBounce`; Sidebar: on by default, T267) | | stretches at both ends |
 | Scrolls one way, horizontally (`<scroll horizontal>`) | | stretches only with `bounce-always-x` | stretches at both ends |
 | Both ways, locked (the default `panning`) | stretches only with `bounce-always-y` | stretches only with `bounce-always-x` | each axis at both ends |
 | Both ways, free (`panning="free"`, the canvas's stage) | **stretches, as AppKit's** | **never** (with `bounce-always-x`, it does) | each axis at both ends |
