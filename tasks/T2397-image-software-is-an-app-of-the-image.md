@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-30T14:54Z
+updated: 2026-12-30T19:32Z
 blocked: Waits for T515 (the image's own app installation) and T516 (the apps service and its grant).
 parent: T508
 ---
@@ -59,3 +59,5 @@ Software asks the service for everything. It opens no source's folder by itself.
 - 2026-12-30T09:14Z The trial run with Software in the image, x86_64: Software's own checks in G7 failed because the test's stand-in catalogue could not be built. The apps team's repair of the test is taken into the next run (T2731).
 - 2026-12-30T10:47Z Software's red check in the full desktop test was the test's own fault, found by the apps' team: an earlier check had added another source with the same name, and Software was given that one's list. The test source has a name of its own now, and a name that exists already is an error.
 - 2026-12-30T14:54Z In image 32, whose full run goes since 14:56Z (52774644614).
+- 2026-12-30T19:30Z G7's two red Software checks on image 32 had two causes in the test: its source's tree lacked the export folder, and the image's own source filled the first page. The test now searches for its app; G7 passed whole on a hosted x86_64 runner, repairs to land on joint-33.
+- 2026-12-30T19:32Z The Software test's two repairs are taken into image 33.

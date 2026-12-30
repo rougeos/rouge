@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-30
-updated: 2026-12-30T14:51Z
+updated: 2026-12-30T15:59Z
 blocked: Finished and green; it lands with image 33.
 parent: T659
 ---
@@ -53,3 +53,4 @@ So the base needs no change. What is left is a test on the image that holds this
   - Seen on an image (accounts run 52768284115), and seen red twice with a stand-in broken on purpose.
   - Not tried: arm64, and a press in the real Open dialog, which comes with the desktop's half (T935).
 - 2026-12-30T14:51Z blocked: Finished and green; it lands with image 33.
+- 2026-12-30T15:59Z In image 33, whose full run goes since 16:01Z (52786450312).

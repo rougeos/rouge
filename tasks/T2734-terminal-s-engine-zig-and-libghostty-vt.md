@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-30
-updated: 2026-12-30T14:40Z
+updated: 2026-12-30T15:59Z
 parent: T2721
 ---
 
@@ -57,3 +57,4 @@ Zig may be built from its official source with the one compiled file in it (D468
   - The desktop's runs fetch them in seconds in place of building for half an hour. All 43 files are the same as those the element builds.
   - A tag that is there is never built again (about 17 s for the run); a missing one takes 24 to 29 minutes.
   - The image goes on building the engine from source itself.
+- 2026-12-30T15:59Z In image 33, whose full run goes since 16:01Z (52786450312).

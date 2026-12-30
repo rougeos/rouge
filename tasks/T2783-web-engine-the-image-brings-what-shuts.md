@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-30
-updated: 2026-12-30T15:07Z
+updated: 2026-12-30T19:34Z
 parent: T2732
 ---
 
@@ -41,3 +41,8 @@ With it, the condition goes that nobody signs in to an account in Cosmos.
 - 2026-12-30T15:07Z checked: The helper is built from source at its pinned commit for both processors, with its licence texts, and passes the library check
 - 2026-12-30T15:07Z checked: The web engine's extension holds the engine and the helper in a folder of their own for each version, so that an update under an open app never mixes files
 - 2026-12-30T15:07Z checked: The launcher starts the engine through the helper, and a package without it shows no page and says why
+- 2026-12-30T18:43Z Image run 52774241690 read. On the image the element builds on both processors, DL6, DL8 and DL10 pass, and Cosmos's page is shut in (G7); G7's one red check is the Software catalogue icon, red on Cosmos's branch too and not from this work.
+  - DL7 was red only because the framework's check was copied into the app's data, where nothing can be run; it now goes with the test app's files, and a shorter image run checks it.
+- 2026-12-30T18:45Z Waiting on two runs: the shorter image run 52815924438 (DL7 with the framework's check) and the 16 KiB variant image 52815993805. The VM slot for the 16 KiB check is asked for.
+- 2026-12-30T19:34Z Shorter image run 52815924438: three of the framework's checks pass on the image; the fourth could not start its program, as the test read the engine's folder wrongly. Fixed, running again.
+  - The 16 KiB variant run failed before building: the CI step that names cache entries stops for this variant (on main too). Fixed on the branch with a case in its self-test, and started again.
