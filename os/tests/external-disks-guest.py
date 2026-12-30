@@ -935,6 +935,7 @@ def alone_make(kind, serial):
     first openings and hold up the rest."""
     d = disk_of(serial)
     wait(lambda: os.path.exists(f"/dev/{d}1"))
+    sh("udevadm settle")
     label = ALONE[kind][0]
     mkfs = {"vfat": f"mkfs.vfat -n {label}", "exfat": f"mkfs.exfat -L {label}",
             "ext4": f"mkfs.ext4 -q -L {label} -E root_owner={uid(ANN)}:{pwd.getpwnam(ANN).pw_gid},lazy_itable_init=0,lazy_journal_init=0"}.get(kind)
@@ -975,7 +976,8 @@ def alone(kind, serial):
         # journal writes a moment after the last writing was, so a first try can meet that.)
         if rests(a)[1] == "soon":
             diag("word-before")
-            person(ANN, "word", f"{a}-p1")
+            person(ANN, "word", f"{a}-p1", 3)
+            wait(lambda: rests(a)[1] != "soon", 10)
             diag("word-after")
         return whether(of(ANN, "disks", a)) == "safe"
     wait(is_safe, 30)
@@ -1891,13 +1893,13 @@ def role_views(line):
             print(f"no answer: {e.strerror}", flush=True)
 
 
-def role_word(volume):
+def role_word(volume, seconds="60"):
     """What the person's desktop does at the next `soon` of a volume: it says that it
     may rest, with the number of the file that says so."""
     def soon():
         state = json.loads(read(f"/run/rouge/disks/{os.getuid()}/state.json", "{}"))
         return next((state["written"] for d in state.get("disks", []) for v in d["volumes"] if (v["volume"], v.get("rest")) == (volume, "soon")), None)
-    wait(soon, 60, 0.02)
+    wait(soon, float(seconds), 0.02)
     role_service("MayRest", json.dumps({"volume": volume, "written": soon() or 0}))
 
 
