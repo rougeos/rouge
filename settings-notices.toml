@@ -16,15 +16,6 @@
 # The framework and the desktop.
 
 [[notice]]
-name = "Yarn"
-license = "BSD-2-Clause"
-used = "installs the repository's JavaScript packages; in nothing we ship"
-keeper = "kit"
-text = [".yarn/LICENSE.md"]
-files = [".yarn/releases/yarn-4.19.0.cjs"]
-ships = false
-
-[[notice]]
 name = "Rouge's own code"
 license = "GPL-3.0-only"
 used = "everything we ship but the app framework"
@@ -504,10 +495,10 @@ ships = false
 [[notice]]
 name = "Yarn"
 license = "BSD-2-Clause"
-used = "the vendored package manager for JavaScript and TypeScript"
+used = "installs the repository's JavaScript and TypeScript packages, the website's too; in nothing we ship"
 keeper = "kit"
 text = [".yarn/LICENSE.md"]
-files = ["web/.yarn/releases/yarn-4.19.0.cjs"]
+files = [".yarn/releases/yarn-4.19.0.cjs", "web/.yarn/releases/yarn-4.19.0.cjs"]
 ships = false
 
 [[notice]]
