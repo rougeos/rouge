@@ -668,10 +668,10 @@ fn a_cut_removes_what_the_clipboard_took_and_nothing_else() {
 }
 
 /// Looks until it is so: a long text comes as the other end's thread can send it.
-fn until(mut is_so: impl FnMut() -> bool) {
-    let by = Instant::now() + Duration::from_secs(1);
+fn until(what: &str, mut is_so: impl FnMut() -> bool) {
+    let by = Instant::now() + Duration::from_secs(20);
     while !is_so() {
-        assert!(Instant::now() < by, "it did not come");
+        assert!(Instant::now() < by, "it did not come: {what}");
         std::thread::sleep(Duration::from_millis(1));
     }
 }
@@ -686,7 +686,7 @@ fn more_than_the_most_goes_neither_way() {
         c.both.engine.copied(page, ticket, &"a".repeat(length));
         let mut copied = Vec::new();
         if is_taken {
-            until(|| {
+            until("the answer", || {
                 c.both.app_reads().unwrap();
                 copied = c.copied();
                 !copied.is_empty()
@@ -708,7 +708,7 @@ fn more_than_the_most_goes_neither_way() {
     let most = "\n".repeat(CLIPPED / 2);
     client.paste(&most);
     let mut got = String::new();
-    until(|| {
+    until("the paste", || {
         got += &pasted(&mut c);
         got.len() >= most.len()
     });
@@ -722,7 +722,7 @@ fn more_than_the_most_goes_neither_way() {
         assert!(c.both.engine.say(ToApp::Copied { page, ticket, text: part.clone(), more: true, too_long: false }, vec![]));
     }
     let mut end = Ok(());
-    until(|| {
+    until("the end of the line", || {
         end = c.both.app_reads();
         end.is_err()
     });

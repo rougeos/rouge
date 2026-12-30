@@ -102,7 +102,7 @@ class LinuxHand:
     def command(self, letter):
         """The platform's shortcut of a letter."""
         from driving import key
-        hand.command("" + letter)
+        key("ctrl+" + letter)
 
     def type(self, text):
         from driving import typed
@@ -128,7 +128,12 @@ class MacHand:
         self.window.post("click", *self.at)
 
     def drag(self, x0, x1, y):
-        self.window.post("drag", *self.window.on_screen(x0, y), *self.window.on_screen(x1, y))
+        end = self.window.on_screen(x1, y)
+        self.window.post("drag", *self.window.on_screen(x0, y), *end)
+        # A release that is posted by itself is lost now and then on the hosted runner (macpointer's `release`).
+        for _ in range(2):
+            time.sleep(0.3)
+            self.window.post("up", 0, *end)
 
     def command(self, letter):
         self.window.post("cmdkey", self.CODES[letter])
