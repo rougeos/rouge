@@ -5,9 +5,9 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T22:37Z
+updated: 2026-12-30T22:42Z
 parent: T103
-preview: canvas kit/t643-zoom81: Apps/Preview/Read a PDF; Apps/Preview/Read a landscape PDF; Apps/Preview/View a large image in Fit; Apps/Preview/View an image; Apps/Preview/View a small image
+preview: canvas kit/t643-zoom81: Apps/Preview/Read a PDF; Apps/Preview/Read a landscape PDF; Apps/Preview/Read a PDF with thumbnails; Apps/Preview/View a large image in Fit; Apps/Preview/View an image; Apps/Preview/View a small image
 priority: high
 ---
 
@@ -93,6 +93,11 @@ Keep the viewing path useful whatever the editing decision in T103. Reuse the im
   - And yes, these pages look good.
   - Also, we should allow scrolling instead of next/previous buttons (but still allow shortcuts), and offer an optional sidebar to view page thumbails (re-use the same code from Peep feature).
 - 2026-12-30T22:36Z agent, state: I’d kept Preview’s old 20-point margin when sizing the window. I’ll remove it, keep the page shortcuts, and show scrolling with an optional thumbnail sidebar using Peek’s page strip.
+- 2026-12-30T22:40Z agent, iteration 12: The first page now fills the content area. Scroll down to the next page, or use Page Down and Page Up. The arrows are gone.
+  - Try the sidebar button next to the title, then choose a thumbnail. “Read a PDF with thumbnails” opens with the sidebar already visible. It uses Peek’s thumbnail strip and three sample pages.
+  - Does the spacing feel right as you scroll from a wide page to a tall one?
+- 2026-12-30T22:41Z owner: Yes, that's good, ship it.
+- 2026-12-30T22:42Z agent, state: Approved. I’ll carry this layout into the document reader and check scrolling, shortcuts, zoom, and the sidebar with real files.
 
 ## Done when
 
@@ -276,3 +281,12 @@ Keep the viewing path useful whatever the editing decision in T103. Reuse the im
   - Also, we should allow scrolling instead of next/previous buttons (but still allow shortcuts), and offer an optional sidebar to view page thumbails (re-use the same code from Peep feature).”
 - 2026-12-30T22:36Z started: Reuse the page strip from Peek, show pages edge to edge and replace the toolbar arrows with scrolling.
 - 2026-12-30T22:37Z T2816 asks Kit to expose the thumbnail control from T102 to both viewers and let a zoomed document move to a page without reopening. For the design I will use the T102 code with the generated pages and existing zoom positions.
+- 2026-12-30T22:40Z I checked three examples on kit/t643-zoom81 at 51f1cc81e4. The 20 pt margin is gone. The page itself stays the same size in a 536 × 780 pt portrait window or a 744 × 572 pt landscape window. Type checks and renders passed at 1× and 2× in light and dark.
+  - The design uses Peek’s thumbnail strip and page geometry from T102 at a66738525d, adapted for the generated artwork. The title and selection follow the page when scrolling stops. A shortcut or thumbnail opens a new view at the chosen page and current zoom. Kit T2816 will support moving the same view while keeping its place. Live input and installed files remain to be checked.
+- 2026-12-30T22:40Z preview: canvas kit/t643-zoom81: Apps/Preview/Read a PDF; Apps/Preview/Read a landscape PDF; Apps/Preview/Read a PDF with thumbnails; Apps/Preview/View a large image in Fit; Apps/Preview/View an image; Apps/Preview/View a small image
+- 2026-12-30T22:40Z blocked: Waiting for feedback on iteration 12. Kit T2816 covers shared page navigation and thumbnails. A clean install still needs a real image, a PDF and an unreadable file on both architectures.
+- 2026-12-30T22:42Z unblocked: The owner approved iteration 12.
+- 2026-12-30T22:42Z The owner, 2026-12-30, on iteration 12
+  - “Yes, that's good, ship it.”
+- 2026-12-30T22:42Z started: Connect the approved layout to the reader. Check how to keep a limited number of full pages and thumbnails and cancel old reads while Kit prepares T2816.
+- 2026-12-30T22:42Z Kit confirmed T2816 will share the reader from Peek, including the memory budget, ordering, cancellation and sharper reads after zoom. I am keeping the Apps work to our existing document source, the opening size, the controls and the checks. The first step on kit/t643-pages is the window sizing on the verified zoom branch.

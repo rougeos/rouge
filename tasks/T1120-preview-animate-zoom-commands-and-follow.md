@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T22:33Z
-blocked: Both live Linux checks passed. Waiting for run 52853406710 and the Apps landing with desktop 82. T643 keeps the page sizing trial separate.
+updated: 2026-12-30T22:38Z
+blocked: The combined run passed. Waiting for desktop 82 to land the Apps group. T643 and Kit T2816 cover the new PDF layout and navigation.
 parent: T643
 ---
 
@@ -132,3 +132,5 @@ Keep this design round on T643. The first window and launch checks can continue 
 - 2026-12-30T22:33Z Both Linux trials on 70974afd5f passed. I read the pictures, frame measurements and six reads on each processor. Each ran 31 unit checks with one absent-decoder case skipped. With generated pages in Preview’s real document window, the point under the pinch drifted 0.013 pixels or less over 23 frames. No read during the pinch. The previous page remained visible while one sharper image arrived.
   - Keyboard zoom, Fit interrupting Actual Size, all four edges and changing pages passed. Reduced motion took one step for each of Actual Size and Fit. The owner approved the separate trackpad example in T643 on December 30. The generated file reader and test window do not verify installed decoding, window chrome or grants.
 - 2026-12-30T22:33Z blocked: Both live Linux checks passed. Waiting for run 52853406710 and the Apps landing with desktop 82. T643 keeps the page sizing trial separate.
+- 2026-12-30T22:38Z I read run 52853406710 at 70974afd5f. Apps unit and screen checks passed on both architectures. Units took 7m32s on x86_64 and 7m19s on arm64. Screens took 6m11s and 4m51s respectively. The Apps run reused the built Kit files from main. Kit will signal when desktop 82 lands.
+- 2026-12-30T22:38Z blocked: The combined run passed. Waiting for desktop 82 to land the Apps group. T643 and Kit T2816 cover the new PDF layout and navigation.

@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T22:30Z
-blocked: Waiting for run 52853406710 and the desktop 82 landing. After the Apps group lands, check the transfer window on a clean installation.
+updated: 2026-12-30T22:38Z
+blocked: The combined run passed. Wait for desktop 82, then land the Apps group and check transfers on a clean installation.
 parent: T117
 preview: canvas kit/t797-conflict: Apps/Files/Same name in two folders
 priority: high
@@ -468,3 +468,5 @@ In iteration 7 the owner chose one window for all transfers (D550). Show the sam
   - Stop canceled only its own copy. Row and window rates matched in the same frame. Closing the browser kept the transfer window open and reopening did not replay the unresolved move. The installed desktop and an actual screen reader are still outstanding.
 - 2026-12-30T22:30Z I verified the entire Files tree in kit/apps-transfer-zoom at 70974afd5f matches the two live runs. The desktop file provider stays disabled. Run 52853406710 checks Files and Preview together on both processors. Read it by 22:47 UTC. Coordinate landing with desktop 82.
 - 2026-12-30T22:30Z blocked: Waiting for run 52853406710 and the desktop 82 landing. After the Apps group lands, check the transfer window on a clean installation.
+- 2026-12-30T22:38Z I read run 52853406710 at 70974afd5f. Apps unit and screen checks passed on both architectures. Units took 7m32s on x86_64 and 7m19s on arm64. Screens took 6m11s and 4m51s respectively. The Apps run reused the built Kit files from main. Kit will signal when desktop 82 lands.
+- 2026-12-30T22:38Z blocked: The combined run passed. Wait for desktop 82, then land the Apps group and check transfers on a clean installation.

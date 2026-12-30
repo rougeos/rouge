@@ -28,7 +28,7 @@ OS is testing the changes from images 32 and 33 together. The first image 33 bui
 
 1. **Open Terminal in a development environment (T507, T2349).** The trial client reattached to the same shell and recovered 120 lines in a test sandbox on x86_64 (T826, T2354, T2722). Desktop 80 includes Kit’s two-way stream (T2723). If a reconnect reply goes missing, the client checks the session list before retrying once with the same session.
 
-   Open directly in a terminal (T507). List sessions under each environment in the dropdown. Each session starts with one tab and each tab can split into panes. Restore the previous location on reopening. Review the compact dropdown and pane spacing in iteration 3. Adopt Kit’s animated tabs (T2814) and black terminal panels (T2815).
+   Open directly in a terminal (T507). List sessions under each environment in the dropdown. Each session starts with one tab and each tab can split into panes. Restore the previous location on reopening. Try Files’ two-line title in the dropdown. Adopt Kit’s animated tabs (T2814) and match each terminal to the standard panel in both appearances (T2815).
 
    The preview uses sample data with Ghostty’s text engine (D483). All four arm64 input checks passed (T2721). Desktop 82 has the control. Image 33 has the library recipe (T2734), but its framework still omits the engine. OS needs to link it into the module that apps receive (T2811). Without it the control sends no keystrokes.
 
@@ -158,9 +158,9 @@ Image 30 stores each app’s permission to accept connections from other devices
 
 Desktop 69 includes the American English date fix and matching Software test (T2510). The Files branch brings all 18 Korean prompts into Kit’s formal style (T2519), including two added for startup failures. T2544 covers the two Task Manager questions. Keep the translations marked as drafts pending review.
 
-The owner approved Preview zoom in T643 iteration 10. On desktop 81 the original image tracked the pointer within a pixel in 76 samples during simulated pinches. The 64-point jump after release did not recur (T1118, T1120, T2749). The document reader passed both Linux trials. Check the combined run before landing.
+The owner approved Preview zoom in T643 iteration 10. On desktop 81 the original image tracked the pointer within a pixel in 76 samples during simulated pinches. The 64-point jump after release did not recur (T1118, T1120, T2749). The document reader passed both Linux trials. The combined Files and Preview checks passed on both processors. Land after desktop 82.
 
-Open PDFs at the size of the first page, filling the content area. Try continuous scrolling and an optional thumbnail sidebar shared with Peek (T643, T102, T2816). Keep the page shortcuts. Check the fit on a small display and preserve a manual resize.
+The owner approved the PDF layout in T643 iteration 12. Open PDFs at the size of the first page, filling the content area. Connect continuous scrolling and the optional thumbnail sidebar to the reader shared with Peek (T102, T2816). Keep the page shortcuts. Check the fit on a small display and preserve a manual resize.
 
 The catalog reader update landed at `f986f33465` (T2707). Both architectures passed the offline release tests and packaged all 13 crate licenses. The image 33 branch includes this change. Kit added the reader tests to CI (T2717). With Notes and Cosmos included, all 79 dependency references in the seven app manifests matched the desktop 82 lock file at `dfc6c7a9b1`. Recheck them on main after T2704 lands (T2696, D567).
 

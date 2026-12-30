@@ -193,7 +193,7 @@ Size a new image window around the picture where it fits. Center a small picture
 
 Animate zooming in and out with the toolbar and keyboard. A two-finger pinch zooms around the point under the gesture. Keep the image in view throughout a fast zoom out. Pinch continuously through 100%. The owner withdrew the stop at actual size on December 28 and approved the continuous motion on December 30 (T643). With an image enlarged, two fingers can pan in both directions at once. Kit supplies these shared interactions (T1118). Preview uses them for the document and keeps its own commands and page navigation (T643, T1120).
 
-[Open another document in its own window](../decisions/D542-preview-document-windows.md) (T685). For a new PDF, fit the first page proportionally within a square maximum, allowing for the window controls and available work area. Try the limit with both portrait and landscape pages before picking a side length. A restored window uses its saved placement where it fits (D501).
+[Open another document in its own window](../decisions/D542-preview-document-windows.md) (T685). For a new PDF, fit the first page proportionally within a 728-point square, allowing for the window controls and available work area. The owner approved both orientations in T643. A restored window uses its saved placement where it fits (D501).
 
 The first PDF page fills the content area without an extra margin. Scroll through the pages, keeping Page Up and Page Down available. Remove the page arrows from the toolbar. Offer an optional sidebar using the same page thumbnails as Peek (owner, T643, 2026-12-30).
 
@@ -201,7 +201,7 @@ The first PDF page fills the content area without an extra margin. Scroll throug
 
 Open directly in a terminal. Start in the first session on a fresh open or restore the previous session and its workspace. Each development environment is a host in the dropdown, with its sessions listed underneath. A session starts with one tab and can have more. Each tab can be split into panes (owner, T507, December 30, 2026).
 
-Use Kit’s shared tabs and animate the addition of a new tab (T2814). Keep the dropdown compact. Draw each terminal on a separate black panel, with the window material visible between panes in either appearance (T2815).
+Use Kit’s shared tabs and animate the addition of a new tab (T2814). Keep the dropdown compact. Each terminal uses the standard content panel and text colors for the window’s appearance. Leave the window material visible between panes (T2815, owner clarification in T507 on 2026-12-30).
 
 In Terminal, Control-C copies selected text. With no selection, send Control-C to the foreground program so the person can interrupt it. Control-V pastes. These keys work even when Control is the desktop shortcut key (owner, T1796, 28 December 2026). A program may copy text. A request from the program to read the clipboard gets an immediate empty reply ([D435](../decisions/D435-an-environments-programs-never-read-the-clipboard.md)).
 

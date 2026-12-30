@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T22:34Z
-blocked: Waiting for feedback on the one-line menu and pane spacing in iteration 3. Adopt Kit’s animated tabs in T2814 and black terminal in T2815 when available. Installed shell checks need T2811.
+updated: 2026-12-30T22:42Z
+blocked: Waiting for review of the two-line menu in iteration 4. Kit is preparing standard panel colors in T2815 and animated tabs in T2814. Installed checks need T2811.
 waiting: the owner
 parent: T118
 preview: canvas kit/t507-terminal: Apps/Terminal/First shell; Apps/Terminal/Restored session; Apps/Terminal/Switch sessions
@@ -39,6 +39,12 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
 - 2026-12-30T22:34Z agent, iteration 3: How do the shorter dropdown and the space between panes look?
   - In Restored session, Web · Website fits on one line. The right column shows a split below as well as the side-by-side split. The window material shows between all three panels.
   - Kit has agents working on the animated tabs and the black terminal background. This version still uses the temporary tabs and dark charcoal in both appearances.
+- 2026-12-30T22:37Z owner: Yeah that's better. But I think the Rex design for the dropdown could work: two lines, but smaller text or something. I'm not sure why our standard two line (Files) doesn't work here.
+  - Also, the terminal panel background should be the standard panel background in both light and dark mode (the text color should change based on theme).
+- 2026-12-30T22:40Z agent, state: I’ll use the same two-line title as Files inside the dropdown and let the panels and text follow the window appearance. I’ve sent the color clarification to Kit.
+- 2026-12-30T22:42Z agent, iteration 4: The dropdown uses Files’ two-line title. The old button was shorter than the two lines, so I gave the text room above and below. Try Switch sessions with the menu open.
+  - The terminal and text now follow the window theme. Dark mode still shows charcoal until Kit’s panel color change arrives.
+  - Does the title feel right at this size?
 
 ## Done when
 
@@ -194,3 +200,14 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
 - 2026-12-30T22:34Z On kit/t507-terminal at 929af9076a, the host and session now share one line. The restored sample has a tall pane and two stacked panes. Measured the window material between panes at 8 pt horizontally and vertically at both 1× and 2×. Types passed. I checked light and dark appearances.
   - The renderer still draws charcoal over black. Kit has assigned T2815 for black and T2814 for the animated tabs.
 - 2026-12-30T22:34Z blocked: Waiting for feedback on the one-line menu and pane spacing in iteration 3. Adopt Kit’s animated tabs in T2814 and black terminal in T2815 when available. Installed shell checks need T2811.
+- 2026-12-30T22:40Z unblocked: The owner wants to try the standard Files title in the dropdown and normal panel colors in each appearance.
+- 2026-12-30T22:40Z started: Compare the dropdown with Files’ title and remove the forced dark palette.
+- 2026-12-30T22:40Z The owner, 2026-12-30, on iteration 3
+  - “Yeah that\x27s better. But I think the Rex design for the dropdown could work: two lines, but smaller text or something. I\x27m not sure why our standard two line (Files) doesn\x27t work here.
+  - Also, the terminal panel background should be the standard panel background in both light and dark mode (the text color should change based on theme).”
+- 2026-12-30T22:40Z Correction to the quotation above. I accidentally escaped apostrophes in the log. The owner’s exact words at 22:37 UTC were
+  - “Yeah that's better. But I think the Rex design for the dropdown could work: two lines, but smaller text or something. I'm not sure why our standard two line (Files) doesn't work here.
+  - Also, the terminal panel background should be the standard panel background in both light and dark mode (the text color should change based on theme).”
+- 2026-12-30T22:42Z The earlier button was 28 pt high. The heading started 1 pt above it. The new dropdown uses Files’ ToolbarTitle and takes its height from both lines with 4 pt above and below, 38 pt total. I checked First shell, Restored session and Switch sessions at 1× and 2× in both appearances, with a passing type check on kit/t507-terminal at 3686d2321e.
+  - The forced dark appearance is gone. Kit is preparing the final dark background in T2815. The light terminal is white and dark is still charcoal here.
+- 2026-12-30T22:42Z blocked: Waiting for review of the two-line menu in iteration 4. Kit is preparing standard panel colors in T2815 and animated tabs in T2814. Installed checks need T2811.
