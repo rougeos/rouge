@@ -138,6 +138,9 @@ export interface WindowProps {
    *  moment the new content shows in the window as it was (two frames on Linux, one on macOS). With
    *  a number there is no such moment on Linux; macOS shows one frame of it for any new size. */
   readonly size?: WindowSize | ContentHeightSize;
+  /** Whether changes of `size` while the window is open follow the standard resize motion.
+   *  Default false. The first size and changes under reduced motion always take effect at once. */
+  readonly shouldAnimateResize?: boolean;
   /** The smallest the window may be made, by the person or by the app. It may change while the
    *  window is open: a window smaller than its new minimum grows to it. For a window whose minimum
    *  depends on what it shows; one that is always the same is `kit.minSize`, which this goes over.
@@ -164,7 +167,7 @@ export interface WindowProps {
 export const Window: FC<WindowProps> = props => {
   const {
     id, title, parent, isModal = false, isRestorable = true, isClosable = true, isMinimizable = true, isShown = true, isLoading = false,
-    initialContentSize, initialSize, size, minSize, onClose, onShown, onResizeEnd, children,
+    initialContentSize, initialSize, size, shouldAnimateResize = false, minSize, onClose, onShown, onResizeEnd, children,
   } = props;
 
   const [isOpen, setOpen] = useState(true);
@@ -218,7 +221,7 @@ export const Window: FC<WindowProps> = props => {
 
   if (!isDrawn) return null;
   return (
-    <window ref={element} window={{ id, title, isClosable, isMinimizable, isLoading, initialSize, size, initialContentSize, minSize, parent, isModal, isRestorable }}>
+    <window ref={element} window={{ id, title, isClosable, isMinimizable, isLoading, initialSize, size, shouldAnimateResize, initialContentSize, minSize, parent, isModal, isRestorable }}>
       <SurfaceContext value={surface}>
         <WindowActionsContext value={actions}>{children}</WindowActionsContext>
       </SurfaceContext>

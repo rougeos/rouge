@@ -116,6 +116,23 @@ test("each is an element of its own with what the app says of it, and a change i
   assert.deepEqual(requests, [], "the tree says all of it");
 });
 
+test("the resize motion belongs to the window that asks for it with a size", async () => {
+  const kit = await load();
+  const window = (id, height, shouldAnimateResize) => h(kit.Window, {
+    key: id, id, size: { width: 428, height }, shouldAnimateResize, onClose() {},
+  }, h("view", {}));
+  await show(kit, [window("a", 108, true), window("b", 108)]);
+  assert.deepEqual(top.map((n) => props.get(n).window), [
+    { id: "a", size: [428, 108], should_animate_resize: true },
+    { id: "b", size: [428, 108] },
+  ]);
+  batches.length = 0;
+  await show(kit, [window("a", 182, true), window("b", 108, false)]);
+  assert.deepEqual(batches.flatMap((x) => x.ops), [["u", rootOf("a"), { window: { id: "a", size: [428, 182], should_animate_resize: true } }]]);
+  await show(kit, [window("a", 108, false), window("b", 108)]);
+  assert.deepEqual(props.get(rootOf("a")).window, { id: "a", size: [428, 108] });
+});
+
 test("a close reaches the window that was closed, in any order, and the others stay", async () => {
   const kit = await load();
   const seen = [];

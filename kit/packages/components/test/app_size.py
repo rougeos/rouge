@@ -159,7 +159,7 @@ def on_linux(folder):
         return
     os.environ["ROUGE_COMPOSITOR_TEST_INPUT"] = "1"
     # Each in a compositor of its own: nothing one leaves is the other's.
-    for part in (dialog, maximized, opens, no_fit):
+    for part in (dialog, maximized, opens, no_fit, rows):
         own = os.path.join(folder, part.__name__)
         os.mkdir(own)
         session = Session(own, 1)
@@ -324,6 +324,59 @@ def dialog(folder, session):
         w.stop()
         proxy.close()
         asker.sock.close()
+
+
+def rows(folder, session):
+    """One transfer, two, one. Read real committed buffers, including when a row leaves mid-growth."""
+    w, proxy = app_of(folder, session, "rows", {"ROWS": "1"})
+
+    def window():
+        return next(x for x in told_to(session, cmd="windows")["windows"] if x["mapped"])
+
+    def anchor(x):
+        return x["id"], x["x"], x["y"], x["width"], x["focused"]
+
+    try:
+        first = w.settled((428, 108))
+        start = window()
+        check("app-size.rows.first", first == (428, 108) and start["focused"] and w.is_focused()
+              and all(size == first for size, _ in proxy.frames), {"window": first, "frames": proxy.frames[:6]})
+
+        for name, to in (("add", 182), ("remove", 108), ("reverse", 108), ("reduced-add", 182), ("reduced-remove", 108)):
+            reduced = name.startswith("reduced")
+            if name == "reduced-add":
+                w.a.inspect.call("reduced_motion", on=True)
+            if name == "reverse":
+                w.a.inspect.call("motion_scale", scale=0.3)
+            seen = len(proxy.frames)
+            places = []
+            w.press("error" if to == 182 or name == "reverse" else "compact")
+
+            def moved():
+                x = window()
+                places.append(anchor(x))
+                return x["height"] != start_height
+
+            start_height = 108 if to == 182 or name == "reverse" else 182
+            wait_for(moved, timeout=2, step=0.005)
+            if name == "reverse":
+                w.press("compact")
+            got = w.settled((428, to))
+            now = window()
+            frames = proxy.frames[seen:]
+            heights = [h for (_, h), _ in frames]
+            middle = {h for h in heights if 108 < h < 182}
+            if name == "reverse":
+                motion = bool(middle) and max(heights) < 182
+            else:
+                motion = (not middle if reduced else len(middle) >= 2) and heights == sorted(heights, reverse=to == 108)
+            check(f"app-size.rows.{name}", motion and got == (428, to) and now["height"] == to
+                  and heights[-1:] == [to] and all(width == 428 and 108 <= h <= 182 for (width, h), _ in frames)
+                  and set(places + [anchor(now)]) == {anchor(start)} and w.is_focused() and len(w.said("mounted")) == 1 and not w.told(),
+                  {"heights": heights[:40], "end": got, "anchor": anchor(now), "told": w.told()})
+    finally:
+        w.stop()
+        proxy.close()
 
 
 def maximized(folder, session):
