@@ -65,11 +65,11 @@ const Out: FC<OutProps> = props => {
 const Own: FC<OwnProps> = props => {
   const { address, onClosed } = props;
   const page = useWebPage({ address, onClosed });
-  const { title } = useWebState(page);
+  const { address: at } = useWebState(page);
   return (
     <>
       <WebView page={page} testID="in-own" />
-      <Out id="own" value={title} />
+      <Out id="own" value={at} />
     </>
   );
 };
