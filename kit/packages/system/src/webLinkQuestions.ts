@@ -26,6 +26,8 @@ export interface WebLinkAsked {
   /** The activation token of the press in the browser: a secret, never to be logged. */
   readonly token: string;
   readonly apps: readonly WebLinkApp[];
+  /** A yes will be remembered. False: the store is known to be full, and the person is asked again. */
+  readonly isKept: boolean;
 }
 
 export interface WebLinkTold {
@@ -95,7 +97,7 @@ function readAsked(item: unknown): WebLinkAsked {
   const o = fieldsOf(item);
   const apps = listOf(o.apps, readApp);
   if (apps.length === 0) throw new Error("no app");
-  return { number: textOf(o.number), browser: textOf(o.browser), scheme: textOf(o.scheme), token: textOf(o.token), apps };
+  return { number: textOf(o.number), browser: textOf(o.browser), scheme: textOf(o.scheme), token: textOf(o.token), apps, isKept: truthOf(o.kept) };
 }
 
 export function readWebLinkTold(answer: unknown): WebLinkTold {

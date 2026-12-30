@@ -4,15 +4,15 @@
 //     node --test ../desktop/apps/shell-questions/test/webLinkFlow.test.mjs
 import assert from "node:assert/strict";
 import test from "node:test";
-import { IN_SIGHT, JUDGE_WAIT, webLinkFlow } from "../src/webLinkFlow.ts";
+import { IN_SIGHT, JUDGE_WAIT, TELL_AGAIN, TOKEN_WAIT, webLinkFlow } from "../src/webLinkFlow.ts";
 
 const app = (id, canOpen = true) => ({ id, name: id, source: "flathub", canOpen });
 const ONE = { number: "weblink-a-1", browser: "org.example.Browser", scheme: "example", token: "press-token", apps: [app("org.example.Chat"), app("org.example.Other", false)] };
 const TWO = { ...ONE, number: "weblink-a-2", token: "second-press", apps: [app("org.example.Second")] };
 const settled = () => new Promise((resolve) => setImmediate(resolve));
 
-function desktop({ isLocked = false, isHeld = false, result = { kind: "done" } } = {}) {
-  const d = { calls: [], said: [], screens: [], waits: [], clock: 1000, isHeld, tokens: 0 };
+function desktop({ isLocked = false, isHeld = false, result = { kind: "done" }, isScreenHeld = false, closes = [], token } = {}) {
+  const d = { calls: [], said: [], screens: [], replies: [], waits: [], clock: 1000, isHeld, tokens: 0 };
   let tell;
   let feed;
   let lock;
@@ -22,20 +22,25 @@ function desktop({ isLocked = false, isHeld = false, result = { kind: "done" } }
     service: {
       watch: (listener) => ((tell = listener), () => {}),
       answer: (number, id, token) => call(["answer", number, id, token]),
-      close: (number) => call(["close", number]),
-      screen: (locked, check) => (d.screens.push([locked, check]), Promise.resolve({ kind: "done" })),
+      close: (number) => (d.calls.push(["close", number]), Promise.resolve(closes.shift() ?? result)),
+      // Held: each call waits for `d.reply`.
+      screen: (locked, check) => (d.screens.push([locked, check]), isScreenHeld ? new Promise((resolve) => d.replies.push(resolve)) : Promise.resolve({ kind: "done" })),
     },
     watchFeed: (listener) => ((feed = listener), { now: { mayShow: true, hidden: 0 } }),
     say: (line) => (d.said.push(line), true),
     isHeld: () => d.isHeld,
     watchHeld: (listener) => (held = listener),
-    watchLocked: (listener) => ((lock = listener), { now: isLocked }),
-    token: () => (d.tokens++, Promise.resolve("answer-token")),
+    // (`null` here: not known.)
+    watchLocked: (listener) => ((lock = listener), { now: isLocked ?? undefined }),
+    token: () => (d.tokens++, token ? token() : Promise.resolve("answer-token")),
     after: (ms, then) => (d.waits.push({ ms, then }), () => {}),
     now: () => d.clock,
     firstPress: 100,
     log: () => {},
   });
+  d.reply = async (kind = "done") => (d.replies.shift()({ kind }), await settled());
+  /** What waited this long is over. */
+  d.after = async (ms) => (d.waits.splice(d.waits.findLastIndex((wait) => wait.ms === ms), 1)[0].then(), await settled());
   d.tell = async (question, check) => (tell(question === null ? undefined : { question, check }), await settled());
   d.feed = async (told) => (feed({ mayShow: true, hidden: 0, ...told }), await settled());
   d.lock = async (is) => (lock(is), await settled());
@@ -216,4 +221,86 @@ test("an answer that did not go through leaves the dialog, to be pressed again",
   d.flow.open(0, d.press());
   await d.judge();
   assert.equal(d.flow.view().asked, ONE);
+});
+
+const notDone = { kind: "notDone", reason: "busy" };
+
+test("the screen is told one call at a time, in order, and a lock that was not taken is told again, first", async () => {
+  const d = desktop({ isScreenHeld: true });
+  await d.tell(undefined);
+  await d.lock(true);
+  await d.lock(false);
+  assert.deepEqual(d.screens, [[false, undefined]], "nothing while one is under way");
+  await d.reply();
+  assert.deepEqual(d.screens.slice(1), [[true, undefined]], "the lock, though the screen is open again");
+  await d.reply("notDone");
+  assert.equal(d.screens.length, 2);
+  await d.after(TELL_AGAIN);
+  assert.deepEqual(d.screens.slice(2), [[true, undefined]], "again");
+  await d.reply();
+  assert.deepEqual(d.screens.slice(3), [[false, undefined]]);
+  await d.reply();
+  assert.equal(d.screens.length, 4);
+});
+
+test("an asking is not answered by a lock that is over, and one that the portal did not take is answered again", async () => {
+  const d = desktop({ isScreenHeld: true });
+  await d.tell(undefined);
+  await d.lock(true);
+  await d.lock(false);
+  await d.tell(undefined, 7);
+  await d.reply();
+  assert.deepEqual(d.screens.at(-1), [true, undefined]);
+  await d.reply();
+  assert.deepEqual(d.screens.at(-1), [false, 7]);
+  await d.reply("notDone");
+  await d.after(TELL_AGAIN);
+  assert.deepEqual(d.screens.slice(-2), [[false, 7], [false, 7]]);
+});
+
+test("a no is said again until the portal has taken it", async () => {
+  const d = await asked({ closes: [notDone, notDone] });
+  d.flow.cancel(d.press());
+  await d.judge();
+  await d.after(TELL_AGAIN);
+  await d.after(TELL_AGAIN);
+  assert.deepEqual(d.calls, [["close", ONE.number], ["close", ONE.number], ["close", ONE.number]]);
+  assert.equal(d.waits.filter((wait) => wait.ms === TELL_AGAIN).length, 0, "and no more once it has");
+});
+
+test("a closing for a lock is said again too, also of one that arrived behind it", async () => {
+  for (const isBehind of [false, true]) {
+    const d = isBehind ? desktop({ isLocked: true, closes: [notDone] }) : await asked({ closes: [notDone] });
+    await (isBehind ? d.tell(ONE) : d.lock(true));
+    await d.after(TELL_AGAIN);
+    assert.deepEqual(d.calls, [["close", ONE.number], ["close", ONE.number]]);
+  }
+});
+
+test("a closing is not said again to a portal that cannot be reached", async () => {
+  const d = await asked({ closes: [notDone] });
+  d.flow.cancel(d.press());
+  await d.judge();
+  await d.tell(null);
+  await d.after(TELL_AGAIN);
+  assert.deepEqual(d.calls, [["close", ONE.number]]);
+});
+
+test("a question is raised only once the screen is known to be open", async () => {
+  const d = desktop({ isLocked: null });
+  await d.tell(ONE);
+  assert.deepEqual(d.up(), []);
+  assert.equal(d.flow.stands(), false);
+  await d.lock(false);
+  assert.equal(d.up().length, 1);
+});
+
+test("the yes waits only so long for its token, and then goes without one", async () => {
+  const d = await asked({ token: () => new Promise(() => {}) });
+  d.flow.open(0, d.press());
+  await d.judge();
+  assert.deepEqual(d.calls, []);
+  await d.after(TOKEN_WAIT);
+  assert.deepEqual(d.calls, [["answer", ONE.number, "org.example.Chat", undefined]]);
+  assert.equal(d.flow.view(), undefined);
 });

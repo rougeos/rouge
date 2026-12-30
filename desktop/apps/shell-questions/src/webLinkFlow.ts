@@ -9,8 +9,12 @@
 // - It waits while the system's question or a disk's dialog stands: the compositor knows one at a time.
 // - A yes and a no are both a press that the compositor counts. A yes carries the activation token of
 //   that press, so that the app comes forward.
-// - A lock ends the question: it is closed, and it is not drawn again.
-// - The portal is told how the screen is at each change and when it asks.
+// - A question is raised only once the screen is known to be open. A lock ends it: it is closed, and it
+//   is not drawn again. A no and a closing are said again until the portal has taken them.
+// - The portal is told how the screen is at each change and when it asks: one call at a time, in order,
+//   a lock before anything else, and again until the portal has taken it.
+// - The activation token is waited for only so long: the yes goes without it, and the portal then has
+//   the token of the press in the browser.
 import { countsFrom, IN_SIGHT } from "@rouge-kit/components/in-sight";
 import type { InputBegan } from "@rouge-kit/react/platform";
 import type { QuestionFeed, QuestionLine } from "@rouge-kit/shell-feed";
@@ -70,6 +74,12 @@ export { IN_SIGHT };
 /** How long the compositor has to say whether a press counts, in ms. No word is no. */
 export const JUDGE_WAIT = 1000;
 
+/** How long the answer waits for its activation token, in ms. */
+export const TOKEN_WAIT = 1200;
+
+/** After how long a call that was not done is made again, in ms. */
+export const TELL_AGAIN = 1500;
+
 //
 // The flow.
 //
@@ -82,9 +92,18 @@ export function webLinkFlow(around: WebLinkSurroundings): WebLinkFlow {
   let item: WebLinkAsked | undefined;
   let feed: QuestionFeed | undefined;
   let isLocked: boolean | undefined;
-  /** The asking about the screen that has no answer yet, and whether the portal knows how it is. */
+  /** The last that the portal said is asked. */
+  let asked: WebLinkAsked | undefined;
+  /** The asking about the screen that has no answer yet. */
   let owed: number | undefined;
-  let isKnown = false;
+  /** The portal can be reached. Each time that it cannot, what was under way to it is over. */
+  let isReached = false;
+  let reach = 0;
+  /** What the portal has taken of the screen, and a lock that it has not taken yet. */
+  let toldLocked: boolean | undefined;
+  let isLockOwed = false;
+  let isTelling = false;
+  let isScreenFailSaid = false;
   let isUpSaid = false;
   let drawing = 0;
   let isDrawn = false;
@@ -113,15 +132,57 @@ export function webLinkFlow(around: WebLinkSurroundings): WebLinkFlow {
     listeners.forEach((listener) => listener());
   };
 
-  const tell = (end: Promise<{ readonly kind: string }>, what: string) =>
-    void end.then(({ kind }) => kind === "notDone" && log(`[links] the portal was not told ${what}`));
-
   const sayScreen = () => {
-    if (isLocked !== undefined) {
-      tell(service.screen(isLocked, owed), "how the screen is");
-      owed = undefined;
-      isKnown = true;
+    if (isTelling || !isReached || isLocked === undefined) {
+      return;
     }
+    const is = isLockOwed || isLocked;
+    // (An asking is answered by how the screen is now, never by a lock that is over.)
+    const check = is === isLocked ? owed : undefined;
+    if (!isLockOwed && check === undefined && toldLocked === is) {
+      return;
+    }
+    isTelling = true;
+    const of = reach;
+    void service.screen(is, check).then(({ kind }) => {
+      if (of !== reach) {
+        return;
+      }
+      if (kind === "notDone") {
+        if (!isScreenFailSaid) {
+          isScreenFailSaid = true;
+          log("[links] the portal was not told how the screen is");
+        }
+        // What is then to be told is looked at anew: a lock that came meanwhile goes first.
+        return void after(TELL_AGAIN, () => {
+          if (of === reach) {
+            isTelling = false;
+            sayScreen();
+          }
+        });
+      }
+      isTelling = false;
+      isScreenFailSaid = false;
+      toldLocked = is;
+      isLockOwed &&= !is;
+      if (owed === check) {
+        owed = undefined;
+      }
+      sayScreen();
+    });
+  };
+
+  /** A no, or an end with nothing: said again until the portal has taken it, or cannot be reached. */
+  const close = (number: string, what: string, isAgain = false) => {
+    const of = reach;
+    void service.close(number).then(({ kind }) => {
+      if (of === reach && kind === "notDone") {
+        if (!isAgain) {
+          log(`[links] the portal was not told ${what}`);
+        }
+        after(TELL_AGAIN, () => of === reach && close(number, what, true));
+      }
+    });
   };
 
   const sayUp = () => {
@@ -157,34 +218,43 @@ export function webLinkFlow(around: WebLinkSurroundings): WebLinkFlow {
     publish();
   };
 
+  /** Takes up what is asked, where the screen is known to be open. */
+  const raise = () => {
+    if (!asked || item || over.has(asked.number)) {
+      return;
+    }
+    if (isLocked) {
+      // It is not drawn behind the lock, nor later.
+      over.add(asked.number);
+      close(asked.number, "that the screen is locked");
+    } else if (isLocked === false) {
+      item = asked;
+      restartWait();
+      sayUp();
+    }
+  };
+
   const take = (told: WebLinkTold | undefined) => {
     if (!told) {
       // The portal cannot be reached: it forgets what it asked, and what it was told.
-      isKnown = false;
+      isReached = false;
+      reach += 1;
+      toldLocked = undefined;
       owed = undefined;
+      isLockOwed = false;
+      isTelling = false;
     } else {
+      isReached = true;
       if (told.check !== undefined) {
         owed = told.check;
       }
-      if (!isKnown || owed !== undefined) {
-        sayScreen();
-      }
+      sayScreen();
     }
-    const next = told?.question && !over.has(told.question.number) ? told.question : undefined;
-    if (item && next?.number !== item.number) {
+    asked = told?.question;
+    if (item && asked?.number !== item.number) {
       clear();
     }
-    if (next && !item) {
-      if (isLocked) {
-        // It is not drawn behind the lock, nor later.
-        over.add(next.number);
-        tell(service.close(next.number), "that the screen is locked");
-      } else {
-        item = next;
-        restartWait();
-        sayUp();
-      }
-    }
+    raise();
     publish();
   };
 
@@ -212,20 +282,28 @@ export function webLinkFlow(around: WebLinkSurroundings): WebLinkFlow {
       return;
     }
     isLocked = is;
+    isLockOwed ||= is && isReached;
     sayScreen();
     if (is && item) {
-      tell(service.close(item.number), "that the screen is locked");
+      close(item.number, "that the screen is locked");
       end();
     }
+    raise();
+    publish();
   };
 
+  /** The activation token of the press, or none: the answer does not wait long for it. */
+  const tokenInTime = () =>
+    new Promise<string | undefined>((resolve) => {
+      const stop = after(TOKEN_WAIT, () => resolve(undefined));
+      token().then(
+        (given) => (stop(), resolve(given)),
+        (error: Error) => (stop(), log(`[links] no activation token: ${error.message}`), resolve(undefined)),
+      );
+    });
+
   const answer = async (of: object, number: string, app: string) => {
-    let given: string | undefined;
-    try {
-      given = await token();
-    } catch (error) {
-      log(`[links] no activation token: ${(error as Error).message}`);
-    }
+    const given = await tokenInTime();
     // A question that ended meanwhile has its answer no more.
     if (sending !== of) {
       return;
@@ -257,7 +335,7 @@ export function webLinkFlow(around: WebLinkSurroundings): WebLinkFlow {
     }
     mine.isSent = true;
     if (mine.index === undefined) {
-      tell(service.close(mine.number), "of the no");
+      close(mine.number, "of the no");
       return end();
     }
     void answer(mine, mine.number, item!.apps[mine.index]!.id);

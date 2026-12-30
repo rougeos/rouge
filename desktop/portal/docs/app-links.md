@@ -25,15 +25,17 @@ The call is `org.freedesktop.impl.portal.AppChooser.ChooseApplication`, with `co
 4. **A place** among the 4 for browsers' requests.
 5. **Which apps:** `Links(scheme)`, asked for this request. `kind: system`, an error, an unknown word, an app without an id or one twice, more than 50 apps, too long, too late: nothing opens. An app of which something else does not fit is still named to the person, and cannot be chosen. An entry that is not named for its app is not looked at.
 6. **A kept choice** is read from the store (`ReadLink`) after `Links`, at each press. It holds while the chosen app declares the kind with the same id and source, and is the system's copy (a choice with no install), or the very same install of the person's. It stays when another app comes to declare the kind, and that one gets nothing. It is a choice for the kind, the same for every browser. Where it does not hold, the person is asked.
-7. **The question:** whether to open it, and with which app where several declare the kind. Nothing is opened without a yes, and nothing but a yes is kept (`SaveLink`). Where the store is full, what the person chose is handed over all the same, and they are asked again next time. Where it cannot be read or written otherwise, or does not answer, nothing opens.
+7. **The question:** whether to open it, and with which app where several declare the kind. Nothing is opened without a yes, and nothing but a yes is kept (`SaveLink`). Where the store is full, what the person chose is handed over all the same, and they are asked again next time; once that is known, the question says so to the card (`kept`), which then promises nothing. Where it cannot be read or written otherwise, or does not answer, nothing opens.
 8. **After a question, `Links` again:** a yes is kept only while the chosen app is what it was, and the screen unlocked.
-9. **Right before the answer, `Links` once more**, also with a kept choice: the app has to be the same by id, source and installation, or the system's copy as it was. **The screen** has to be unlocked, asked last. Then the entry and the token are answered: the entry with the app's own name, or else the first that declares the kind. The token is the card's for the person's answer, or else the one for the press.
+9. **Right before the answer, `Links` once more**, also with a kept choice: the app has to be the same by id, source and installation, or the system's copy as it was. **The screen** has to be unlocked, asked last. Then the entry and the token are answered: the entry with the app's own name, or else the first that declares the kind. The token is the card's for the person's answer, or else the one for the press: the card waits a little over a second for its own, and answers without it then, as the yes was already counted.
 
 A copy of the person's whose install is not recorded cannot be told from any other: it is named, and never chosen.
 
 A kept choice is for one kind of link: an app with two kinds is asked about twice.
 
-**An answer says that the start was begun**, and no more: not that the app is there, or that it took the link.
+**An answer says that the choice was handed to the front end**, and no more: not that the app was started, or that it took the link.
+
+No question is shown when none of the apps can be opened.
 
 `last_choice` in the call, and `UpdateChoices`, are not looked at.
 
@@ -74,6 +76,7 @@ How the list looks, and what each row shows, is the dialog's to decide: files an
 - Every app that declares the kind, each with **its name, its id and its source**, always all three, and whether it can be opened (`can_open`). A name is the app's own word and can be another's.
 - `name` is the app's own, or none: the portal makes up no name, and the dialog says the id in its place.
 - `name` and `source` come as one line of characters that are all seen, 64 at most. They are drawn as plain text, each in an element of its own, so that the direction of one turns nothing beside it. The kind of link and the id can be 255 characters: however they are shortened, they push no button off the screen.
+- `kept`: whether a yes will be remembered. It is false after the store was found full, until a choice is kept again. The first such question cannot know.
 - Where one app declares the kind it is asked about too; where several do, none is chosen beforehand.
 
 **Input and the screen**
@@ -90,7 +93,7 @@ The card goes the way the desktop's other questions go: the portal serves a sock
 - The socket is `rouge-portal/links` in the person's runtime folder, varlink, interface `com.rougeos.LinkQuestions`. It lets in the person's own programs outside a sandbox.
 - `Watch` tells, at once and at each change, the question to show or none, and the number of an asking about the screen or none. One program follows; a new one takes its place.
 - `Answer {number, app, token}` is the yes: an app of that question that can open, and the token of the press that answered. `Close {number}` is the no. Both say `Gone` for any question but the one shown.
-- `Screen {locked, check}` says how the screen is, at each change, and with its number to each asking. A lock ends every question.
+- `Screen {locked, check}` says how the screen is, at each change, and with its number to each asking. A lock ends every question, and answers every asking that waits with no. The desktop tells these one at a time, in order, and again until they are taken, as it does a no.
 - The portal numbers each question once, holds those that wait and shows one at a time. Where no program follows, nobody is asked and the screen counts as locked.
 
 The desktop shows it on the surface of the system's other questions, so the compositor gives it the keyboard by itself only while the person's press in the browser is the last one, leaves it out behind the lock, and says of each press on it whether it counts: one that began half a second or more after the question was up. The activation token of the answer is asked for after that word. It does not name the chosen app, so an app that looks at no token and was not running opens behind the browser.

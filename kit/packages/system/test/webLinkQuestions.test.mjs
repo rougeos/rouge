@@ -31,8 +31,10 @@ test("what the portal tells is read", () => {
       { id: "org.example.Chat", name: "Chat", source: "flathub", canOpen: true },
       { id: "org.example.Other", name: undefined, source: "flathub", canOpen: false },
     ],
+    isKept: true,
   });
   assert.deepEqual(readWebLinkTold({ question: null, check: 3 }), { question: undefined, check: 3 });
+  assert.equal(readWebLinkTold({ question: { ...EXAMPLE.parameters.question, kept: false } }).question.isKept, false);
 });
 
 test("what is not a question is not read", () => {

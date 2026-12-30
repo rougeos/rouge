@@ -12,6 +12,7 @@ portal's socket (the portal's own part is desktop/portal/test/links.py):
 - the portal is told of a lock and of each asking, a lock ends the question, and one that the portal takes
   back goes;
 - long names, ids and kinds push no button off the screen;
+- with a full store nothing is promised, and the apps being unknown for a moment changes nothing;
 - one question at a time: the one about an environment (link_question.py) waits while this one stands;
 - a screen reader is told the question, each app, its id and its source.
 
@@ -20,7 +21,7 @@ The desktop is the launcher's check's (../desktop/apps/shell-launcher/test/launc
     python3 ../desktop/apps/shell-questions/test/web_link_question.py
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import json, os, socket, subprocess, sys, threading, time, traceback
+import json, os, signal, socket, subprocess, sys, threading, time, traceback
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", "..", "..", "kit"))
@@ -136,10 +137,10 @@ class Links:
         ask_ok(self.d.ctl, {"cmd": "test_click", "x": 200, "y": 14})
         return ask(self.d.ctl, {"cmd": "test_token"})["token"]
 
-    def ask(self, apps, token=None, scheme="example", number=None):
+    def ask(self, apps, token=None, scheme="example", number=None, is_kept=True):
         self.asked += 1
         self.portal.calls.clear()
-        self.portal.ask({"number": number or f"weblink-t-{self.asked}", "browser": BROWSER, "scheme": scheme, "token": token or "no-press", "apps": apps})
+        self.portal.ask({"number": number or f"weblink-t-{self.asked}", "browser": BROWSER, "scheme": scheme, "token": token or "no-press", "apps": apps, "kept": is_kept})
         return self.comes()
 
     def surface(self):
@@ -167,6 +168,35 @@ class Links:
 
     def focused(self):
         return self.d.focused()
+
+    def states(self, id):
+        return (self.d.node(id) or {}).get("states", [])
+
+    def height(self, id):
+        return ((self.d.node(id) or {}).get("bounds") or [0, 0, 0, 0])[3]
+
+    def helpers(self):
+        """The desktop's system helpers, which read what is installed (kit-system): every process of that
+        name under this compositor."""
+        parent, found = {}, []
+        for pid in filter(str.isdigit, os.listdir("/proc")):
+            try:
+                with open(f"/proc/{pid}/stat") as f:
+                    parent[int(pid)] = int(f.read().rsplit(")", 1)[1].split()[1])
+                with open(f"/proc/{pid}/cmdline", "rb") as f:
+                    if os.path.basename(f.read().split(b"\0")[0]) == b"kit-system":
+                        found.append(int(pid))
+            except (OSError, IndexError, ValueError):
+                pass
+
+        def is_under(pid):
+            while pid > 1:
+                if pid == self.d.p.pid:
+                    return True
+                pid = parent.get(pid, 0)
+            return False
+
+        return [pid for pid in found if is_under(pid)]
 
     def stop(self, name):
         for w in self.windows:
@@ -263,6 +293,35 @@ def answers():
         boxes = {id: (q.d.node(id) or {}).get("bounds") for id in ("link-question", "link-question-confirm", "link-question-cancel")}
         inside = all(b and b[0] >= 0 and b[1] >= 0 and b[0] + b[2] <= WIDTH and b[1] + b[3] <= HEIGHT and b[2] > 0 and b[3] > 0 for b in boxes.values())
         check("web-link.long-words-push-nothing-off", came and inside, boxes)
+        q.portal.ask(None)
+        q.goes()
+
+        # The store is full: the dialog is shorter by what it would have promised.
+        came = q.ask([app(CHAT, "Chat")], q.token())
+        time.sleep(1)
+        promising = q.height("link-question")
+        q.portal.ask(None)
+        q.goes()
+        came = q.ask([app(CHAT, "Chat")], q.token(), is_kept=False) and came
+        time.sleep(1)
+        silent = q.height("link-question")
+        check("web-link.a-full-store-promises-nothing", came and 0 < silent < promising, {"came": came, "promising": promising, "silent": silent})
+        q.portal.ask(None)
+        q.goes()
+
+        # What is installed is unknown for a moment: the dialog stays the one it was, with its choice.
+        came = q.ask([app(CHAT, "Chat"), app(POST, "Post")], q.token())
+        time.sleep(1.2)
+        q.click(f"link-app-{POST}")
+        chosen = bool(wait_for(lambda: "disabled" not in q.states("link-question-confirm"), 4, 0.05))
+        ended = q.helpers()
+        for pid in ended:
+            os.kill(pid, signal.SIGKILL)
+        # (It is started again after a second.)
+        time.sleep(3)
+        states = q.states("link-question-confirm")
+        check("web-link.unknown-names-keep-the-dialog", came and chosen and bool(ended) and q.surface() is not None and bool(q.d.node("link-question-confirm")) and "disabled" not in states and not q.portal.ends(),
+              {"came": came, "chosen": chosen, "helpers": len(ended), "states": states})
         q.portal.ask(None)
         q.goes()
 

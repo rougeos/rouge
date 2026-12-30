@@ -112,6 +112,7 @@ pub struct Links {
     apps: PathBuf,
     /// The questions that wait for the person.
     desk: Arc<Desk>,
+    answers: store::Answers,
     out: Vec<Message>,
     said: HashMap<&'static str, Instant>,
 }
@@ -123,7 +124,7 @@ impl Links {
         let apps = runtime.map(|folder| folder.join("rouge-apps/apps")).unwrap_or_default();
         let own_turn = Arc::new(Semaphore::new(MAX_LOOKS));
         let places = Arc::new(Semaphore::new(MAX_OWN_PLACES));
-        Self { bus, events, tell, apps, desk, own_turn, places, requests: Requests::new(gate), unpressed: HashMap::new(), disks: Arc::default(), turn: Arc::new(Semaphore::new(MAX_LOOKS)), out: Vec::new(), said: HashMap::new() }
+        Self { bus, events, tell, apps, desk, answers: store::Answers::default(), own_turn, places, requests: Requests::new(gate), unpressed: HashMap::new(), disks: Arc::default(), turn: Arc::new(Semaphore::new(MAX_LOOKS)), out: Vec::new(), said: HashMap::new() }
     }
 
     /// Returns only when it cannot go on, and says why.
@@ -244,8 +245,8 @@ impl Links {
         let work: Pin<Box<dyn Future<Output = Answer> + Send>> = match own_kind {
             // (An app's own link goes by rouge-apps alone: what the front end offers is not looked at.)
             Some(scheme) => {
-                let (scheme, places, desk) = (scheme.to_owned(), self.places.clone(), self.desk.clone());
-                Box::pin(async move { Answer { result: app::open(&real, &*desk, &store::Answers::default(), &places, &asks, &scheme).await, note: None } })
+                let (scheme, places, desk, answers) = (scheme.to_owned(), self.places.clone(), self.desk.clone(), self.answers.clone());
+                Box::pin(async move { Answer { result: app::open(&real, &*desk, &answers, &places, &asks, &scheme).await, note: None } })
             }
             None => Box::pin(answer(real, asks, choices.into_iter().map(String::from).collect())),
         };

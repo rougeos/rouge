@@ -44,7 +44,7 @@ export const WebLinkQuestion: FC = () => {
     <ShellSurface name="question" level="aboveAll" keyboard={question.isAsked ? "whileShown" : "onPress"} testID="question-surface">
       {question.isSaid ? <Said key={`said-${question.number}`} role="status" aria-label={t`A question is waiting. Control-Command-N goes to it.`} /> : undefined}
       <Whole role="none" assistiveRefusal={refusal}>
-        <LinkQuestionDialog key={question.number} browser={question.browser} kind={question.kind} apps={question.apps}
+        <LinkQuestionDialog key={question.number} browser={question.browser} kind={question.kind} apps={question.apps} isKept={question.isKept}
           onOpen={index => open(index, inputBegan())} onCancel={() => cancel(inputBegan())} />
       </Whole>
     </ShellSurface>

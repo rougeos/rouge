@@ -161,12 +161,11 @@ impl Desk {
     fn screen(&self, is_locked: bool, check: Option<u64>) {
         let mut state = self.held();
         state.is_locked = Some(is_locked);
-        if let Some(check) = check {
-            let answered: Vec<u64> = state.checking.keys().copied().filter(|asked| *asked <= check).collect();
-            for asked in answered {
-                if let Some(waiting) = state.checking.remove(&asked) {
-                    let _ = waiting.send(!is_locked);
-                }
+        // A lock answers every asking that waits, with no. An open screen answers those up to `check`.
+        let answered: Vec<u64> = state.checking.keys().copied().filter(|asked| is_locked || check.is_some_and(|check| *asked <= check)).collect();
+        for asked in answered {
+            if let Some(waiting) = state.checking.remove(&asked) {
+                let _ = waiting.send(!is_locked);
             }
         }
         let ended = if is_locked { std::mem::take(&mut state.waiting) } else { VecDeque::new() };
@@ -214,9 +213,9 @@ impl Desk {
             return None;
         }
         let question = state.waiting.front().map(|waiting| {
-            let Question { browser, scheme, apps } = &waiting.question;
+            let Question { browser, scheme, apps, is_kept } = &waiting.question;
             let apps: Vec<Value> = apps.iter().map(|app| json!({"id": app.id, "name": app.name, "source": app.source, "can_open": app.can_open})).collect();
-            json!({"number": waiting.number, "browser": browser, "scheme": scheme, "token": waiting.press, "apps": apps})
+            json!({"number": waiting.number, "browser": browser, "scheme": scheme, "token": waiting.press, "apps": apps, "kept": is_kept})
         });
         // The last asking that still waits.
         let check = state.checking.keys().max();
@@ -396,7 +395,7 @@ mod tests {
 
     fn question() -> Question {
         let named = |id: &str, name: Option<&str>, can_open| Named { id: id.into(), name: name.map(String::from), source: "flathub".into(), can_open };
-        Question { browser: "org.example.Browser".into(), scheme: "example".into(), apps: vec![named("org.example.Chat", Some("Chat"), true), named("org.example.Other", None, false)] }
+        Question { browser: "org.example.Browser".into(), scheme: "example".into(), apps: vec![named("org.example.Chat", Some("Chat"), true), named("org.example.Other", None, false)], is_kept: true }
     }
 
     fn desk() -> (Desk, u64) {
@@ -550,6 +549,13 @@ mod tests {
             assert!(turn(asked.as_mut()).await.is_none());
             desk.left(follower);
             assert_eq!(turn(asked.as_mut()).await, Some(false), "the desktop went");
+            // A lock is a no to every asking that waits, also where it names none of them.
+            let (second, _) = desk.follow();
+            let (mut one, mut two) = (pin!(desk.is_unlocked()), pin!(desk.is_unlocked()));
+            assert!(turn(one.as_mut()).await.is_none() && turn(two.as_mut()).await.is_none());
+            desk.screen(true, None);
+            assert_eq!((turn(one.as_mut()).await, turn(two.as_mut()).await), (Some(false), Some(false)));
+            desk.left(second);
         });
     }
 

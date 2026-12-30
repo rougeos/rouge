@@ -8,7 +8,8 @@
       "apps": [
         { "id": "org.example.Chat", "name": "Chat", "source": "flathub", "can_open": true },
         { "id": "org.example.Other", "name": null, "source": "flathub", "can_open": false }
-      ]
+      ],
+      "kept": true
     },
     "check": null
   },

@@ -1,7 +1,7 @@
 // The controller of the question whether a web page's link may open an app (kit/docs/app-structure.md):
 // one flow for the process (webLinkFlow.ts), over the portal, the compositor's feed and the two questions
 // that it waits for. An app's icon and the browser's name are what is installed.
-import { useSyncExternalStore } from "react";
+import { useRef, useSyncExternalStore } from "react";
 import { controller, launchEnvironment, log } from "@rouge-kit/react";
 import type { InputBegan } from "@rouge-kit/react/platform";
 import { sayOfQuestion, watchLocked, watchQuestionFeed } from "@rouge-kit/shell-feed";
@@ -22,6 +22,8 @@ export interface WebLinkDialog {
   readonly browser: string;
   readonly kind: string;
   readonly apps: readonly LinkApp[];
+  /** A yes will be remembered. */
+  readonly isKept: boolean;
   readonly isAsked: boolean;
   readonly isSaid: boolean;
 }
@@ -76,16 +78,23 @@ export const useWebLinkQuestion = controller(function useWebLinkQuestion(): WebL
   const { view: now, subscribe, drawn, open, cancel } = theFlow();
   const view = useSyncExternalStore(subscribe, now);
   const installed = useSystemValue(apps.names);
-  const names = installed.kind === "value" ? installed.value.names : undefined;
-  const icons = installed.kind === "value" ? installed.value.icons : undefined;
+  // (The apps that are installed can be unknown for a moment: what was last known of them stays, so
+  // that the dialog is not made anew.)
+  const last = useRef<Extract<typeof installed, { kind: "value" }>["value"]>(undefined);
+  if (installed.kind === "value") {
+    last.current = installed.value;
+  }
+  const names = last.current?.names;
+  const icons = last.current?.icons;
 
   // (Until the apps are read, the browser would be named by its id.)
-  const question = view && installed.kind !== "unknown"
+  const question = view && (last.current || installed.kind !== "unknown")
     ? {
         number: view.asked.number,
         browser: asker(names?.get(view.asked.browser), view.asked.browser).name,
         kind: view.asked.scheme,
         apps: view.asked.apps.map(({ id, name, source, canOpen }) => ({ id, name, source, canOpen, icon: icons?.get(id) })),
+        isKept: view.asked.isKept,
         isAsked: view.isAsked,
         isSaid: view.isSaid,
       }

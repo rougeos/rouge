@@ -34,6 +34,8 @@ interface LinkQuestionDialogProps {
   /** For the design round, while the owner chooses between two proposals: what is remembered is said
    *  in a line at the foot, not under the title. */
   readonly isNoteAtFoot?: boolean;
+  /** A yes will be remembered: where not, nothing says that it will. */
+  readonly isKept: boolean;
   /** The place in `apps` of the one that was chosen. */
   readonly onOpen: (index: number) => void;
   readonly onCancel: () => void;
@@ -89,7 +91,7 @@ const Note = tiwi.text`
 //
 
 export const LinkQuestionDialog: FC<LinkQuestionDialogProps> = props => {
-  const { browser, kind, apps, isNoteAtFoot, onOpen, onCancel } = props;
+  const { browser, kind, apps, isNoteAtFoot, isKept, onOpen, onCancel } = props;
   const [chosen, setChosen] = useState<string>();
   const only = apps.length === 1 ? apps[0] : undefined;
   const index = only ? (only.canOpen ? 0 : -1) : apps.findIndex(app => app.id === chosen && app.canOpen);
@@ -103,12 +105,12 @@ export const LinkQuestionDialog: FC<LinkQuestionDialogProps> = props => {
   const atFoot = t`Asked by ${asker}. If you open it, it’s remembered for “${linkKind}” links.`;
   // For who hears it: the sentence and each app with its source and its id. A screen reader says of a
   // dialog only its name and the longer texts in it, and an id is one word.
-  const spoken = [isNoteAtFoot ? atFoot : underTitle, ...apps.map(app => [`${plain(app.name ?? app.id)}.`, ...heardOf(app)].join(" "))].map(String);
+  const spoken = [...(isKept ? [isNoteAtFoot ? atFoot : underTitle] : []), ...apps.map(app => [`${plain(app.name ?? app.id)}.`, ...heardOf(app)].join(" "))].map(String);
 
   return (
     <Dialog title={title} confirmLabel={t`Open`} isConfirmDisabled={index < 0}
       shouldFocusButtons spokenLines={spoken} hasNoDefaultButton={only !== undefined || index < 0} isUnasked hasOwnSurface testID="link-question" onConfirm={() => onOpen(index)} onCancel={onCancel}>
-      {isNoteAtFoot ? undefined : <Said>{underTitle}</Said>}
+      {isNoteAtFoot || !isKept ? undefined : <Said>{underTitle}</Said>}
       {only ? (
         <Identity role="none">
           <AppIcon icon={only.icon} size={48} />
@@ -121,7 +123,7 @@ export const LinkQuestionDialog: FC<LinkQuestionDialogProps> = props => {
           </Rows>
         </Apps>
       )}
-      {isNoteAtFoot ? <Note>{atFoot}</Note> : undefined}
+      {isNoteAtFoot && isKept ? <Note>{atFoot}</Note> : undefined}
     </Dialog>
   );
 };

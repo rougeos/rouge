@@ -97,7 +97,7 @@ const Desk: FC<DeskProps> = props => {
             <>
               <Dimmed role="none" />
               <Surface role="none">
-                <LinkQuestionDialog browser="Browser" kind={kind ?? "example"} apps={apps} isNoteAtFoot={isNoteAtFoot} onOpen={end} onCancel={end} />
+                <LinkQuestionDialog browser="Browser" kind={kind ?? "example"} apps={apps} isNoteAtFoot={isNoteAtFoot} isKept onOpen={end} onCancel={end} />
               </Surface>
             </>
           ) : <Button onPress={() => setIsAsking(true)}>Ask Again</Button>}
