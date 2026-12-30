@@ -7,6 +7,12 @@
 # product's choice of where logs live is not decided (spec 04 section 4.3).
 enable rouge-test-journal.service
 
+# polkit's authentication helper, for polkit's own text agent (pkttyagent),
+# with which integrity test G16 types the password of an account that has one.
+# The product has no such account: its passwords are the account service's, and
+# polkit's agent there is ours (spec 26 section 18.6).
+enable polkit-agent-helper.socket
+
 # The development door (task T216, os/docs/dev-image.md): the SSH server,
 # keys only; root's keys from the key list given to the machine; the test
 # account dev, signed in at every start on a machine given a key.

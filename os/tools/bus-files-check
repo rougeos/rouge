@@ -1,0 +1,39 @@
+#!/bin/sh
+# Loads the buses' configuration with the image's own dbus-daemon and fails on
+# any complaint of it (task T2530). The bus drops a whole rule file that has one
+# rule it refuses (a member named with neither an interface nor a path, say),
+# says so in a log line and starts all the same: what that file kept others from
+# is then open. A load by the bus itself sees every file of the image, ours and
+# the components', and every rule that it refuses; a list of rules of our own
+# would see only the faults that we had thought of. Run inside an image
+# (os/tools/lint-images).
+#
+#     bus-files-check [CONFIG...]    default: the system bus's and the session bus's
+set -eu
+[ $# -gt 0 ] || set -- /usr/share/dbus-1/system.conf /usr/share/dbus-1/session.conf
+dir=$(mktemp -d)
+trap 'rm -rf "$dir"' EXIT
+for conf in "$@"; do
+  : >"$dir/address"
+  dbus-daemon --config-file="$conf" --nofork --nopidfile --nosyslog --address=unix:tmpdir="$dir" \
+    --print-address=3 3>"$dir/address" >"$dir/log" 2>&1 &
+  pid=$!
+  # Its address comes once everything is read.
+  n=0
+  while [ ! -s "$dir/address" ] && kill -0 "$pid" 2>/dev/null && [ "$n" -lt 100 ]; do
+    sleep 0.1
+    n=$((n + 1))
+  done
+  kill "$pid" 2>/dev/null || true
+  wait "$pid" 2>/dev/null || true
+  if [ ! -s "$dir/address" ]; then
+    echo "bus-files-check: $conf: the bus does not start" >&2
+    cat "$dir/log" >&2
+    exit 1
+  fi
+  if grep -Ei 'error|warning' "$dir/log" >&2; then
+    echo "bus-files-check: $conf: the bus complains of a file" >&2
+    exit 1
+  fi
+  echo "bus-files-check: $conf loads without a complaint"
+done

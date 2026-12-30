@@ -22,3 +22,7 @@ config:
   install-commands:
   - install -Dm755 target/release/rouge-accounts "%{install-root}%{libexecdir}/rouge/rouge-accounts-test-hook"
   - install -Dm644 own/90-rouge-test-hook.conf "%{install-root}%{unitdir}/rouge-accounts.service.d/90-rouge-test-hook.conf"
+  # "Is it really you?" (D475) is switched on here alone for now.
+  - install -Dm644 own/91-rouge-reauth-on.conf "%{install-root}%{unitdir}/rouge-accounts.service.d/91-rouge-reauth-on.conf"
+  - install -Dm644 own/50-rouge-reauth-session.conf "%{install-root}%{unitdir}/rouge-session@.service.d/50-rouge-reauth-session.conf"
+  - install -Dm644 own/rouge-reauth-bus.conf "%{install-root}%{sysconfdir}/dbus-1/system.d/rouge-reauth.conf"

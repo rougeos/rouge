@@ -3259,6 +3259,54 @@ def t_two_people():
     record("G27", title, crit, bool(checks) and all(checks.values()), f"checks: {checks}\n" + "\n".join(head + ev))
 
 
+def t_reauth():
+    """G49 (task T2530, D475): "is it really you?" from a sandboxed app to the
+    person's desktop and back (os/tests/reauth-guest.py), with a stand-in for
+    the desktop: it says what that does not show."""
+    title = "A sandboxed app asks whether it is you: the person's desktop is asked, and the app hears yes or no"
+    crit = ("A person is signed in; polkit's agent of theirs stands, with no capability. An app in its sandbox, which "
+            "the person allowed to ask, calls CheckAuthorization on itself: the desktop is asked for the person's own "
+            "password and is told the app's id; the right one gives the app yes, once; a no, and a name that the list "
+            "keeps for another app, give no; a wrong password gives nothing until the right one; an app that goes away "
+            "takes its question with it; a no given in Settings while the app runs counts for its next question; an "
+            "administrator's question ends the app's, which the desktop hears first, but waits for a yes that is on its "
+            "way; a person's program registers no agent; polkit starting again takes a standing question back and the "
+            "next one works; a call taken back at once leaves none; many calls at once, and a second person's behind, "
+            "do not stop the person's in front; signed out and in again, the agent stands for the new session; with the image's own desktop, which does not know the question, the app hears a plain no at once, nothing is drawn, and an administrator's question after it is answered where that compositor has the prompt for it; the agent ends with the session; the "
+            "password is in no line of the journal. PLAYED BY THE TEST: the desktop, so nothing here shows what the "
+            "prompt looks like, and the dialog that asks for the permission")
+    here = os.path.dirname(os.path.abspath(__file__))
+    args = ["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800", *smbios_cred("rouge.test.greeter", "1")]
+    for unit in ("rouge-screen.service", "rouge-screen@.service", "rouge-screen-late.service",
+                 "rouge-screen-ended.service"):
+        args += smbios_cred(f"systemd.unit-dropin.{unit}~90-g49", "[Service]\nEnvironment=ROUGE_SETUP_UNLESS=/usr\n")
+    ev, checks = [], {}
+    t0 = time.time()
+    v = vm(overlay("G49"), "G49", memory=6144, extra_args=args)
+    try:
+        v.start()
+        v.login(300)
+        v.run("mkdir -p /run/g27 && chmod 755 /run/g27", check=True)
+        for name in ("reauth-guest.py", "change-guest.py", "two-people-guest.py", "greeter-guest.py", "system-menu-guest.py", "flatpak-repo.sh"):
+            push_file(v, os.path.join(here, name), f"/run/g27/{name}")
+        v.run("chmod 644 /run/g27/*.py /run/g27/flatpak-repo.sh", check=True)
+        rc, out = v.run("python3 -I /run/g27/reauth-guest.py run 2>&1", timeout=1500)
+        out = out.replace("\r", "")
+        for n, ok in re.findall(r"^check (.+?): (True|False)", out, re.M):
+            checks[n] = ok == "True" and checks.get(n, True)
+        checks["the guest ran to its end"] = rc == 0 and bool(re.search(r"^end run$", out, re.M))
+        ev.append(out[-12000:])
+        print(ev[-1], flush=True)
+        v.poweroff()
+    except (vmtest.Timeout, RuntimeError, IndexError) as e:
+        ev.append(f"--- the test ended early: {type(e).__name__}: {e}\n{tail(v)}")
+        checks["the guest ran to its end"] = False
+    finally:
+        v.stop()
+    head = [f"--- G49 took {time.time() - t0:.0f} s"]
+    record("G49", title, crit, bool(checks) and all(checks.values()), f"checks: {checks}\n" + "\n".join(head + ev))
+
+
 def person_net_parts(v, parts, checks, ev):
     """Runs parts of person-net-guest.py in the guest (G35, G41)."""
     t0 = time.time()

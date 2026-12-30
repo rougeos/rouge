@@ -1227,7 +1227,7 @@ Kim is in front and wants to restart. Marie is signed in too. Kim's program call
 | `asked`, to the end | 10 minutes |
 | `right`, to `confirm` | 2 s, the way there and back included |
 | The end, to the next question for the same person | 5 s; none after a yes |
-| The third in a row that they said no to, or that was taken back once shown, to the next one | 1 minute |
+| The third in a row that they said no to, or that once shown ran out of time or was taken back, to the next one | 1 minute. A count whose last pause is an hour over is forgotten |
 
 - **Whose password.** An administrator in front gives their own, on the count of their own lock. Anybody else has a count of their own here (`accounts/tries-question/ID.json`, by the account's ID), whichever administrator's password they try, with the steps of "Waits after wrong passwords". So nobody can use up an administrator's tries at their own lock. A right one sets it back. A new password of the asking person does not, since whoever sits there could give themselves one; it goes with the account.
 - **A recovery key is a wrong password here,** and counts: it opens a folder and is no sign of who is there.
@@ -1240,6 +1240,19 @@ Kim is in front and wants to restart. Marie is signed in too. Kim's program call
 - Where a question cannot be put because the screen is locked or there is no administrator, no pause follows, so such a program can have the service look at the screen and at the accounts again and again. The places on each socket bound how often. A pause would answer `busy` where another answer is true.
 - A program of that person's can also draw a picture that looks like the question. The real one will be marked by a key that no program can take, as at the lock. Kit builds that with the question's look (T2380); until then nothing marks it.
 - Until the desktop's half is in an image, `NotAsked`, `screen` is the only answer.
+
+### 18.6 "Is it really you?" (D475, T2530)
+
+**Decided:** an app asks polkit, and the account service answers with the desktop's question and the person's own password. **Built, and switched on in the test image alone** (`ROUGE_REAUTH=on`) until both outside readings are done; the desktop's half is Kit's (T2641).
+
+- **polkit's agent** is `rouge-accounts reauth-agent UID` (`rouge-reauth-agent@UID.service`), root with no capability, in the person's slice. It registers for their graphical session (the new one after a sign-out and in), again after polkitd starts again, passes polkit's call to the account service and returns; four calls at once, the next is no. The image that switches this on lets root alone register an agent with polkit (`own/rouge-reauth-bus.conf`). No PAM, no setuid program.
+- **The socket** `/run/rouge/accounts-reauth` is root's alone, one call a connection (`src/reauth.rs` has the lines). A connection closed takes the question back.
+- **No** to: an action that is not on the image's list; an app's own action from another app or from outside its sandbox; a caller that cannot be told, or of another user; an app for which the person's answer is not yes at this call (read from `rouge-answers` each time, so that a later no in Settings counts for a running app; an answer that cannot be read is no); a person who is not in front with an open screen; a question while another stands; a fifth call of one person at once; a desktop that cannot show it.
+- **The question** is the administrator's (section 18.5 where it has one), with `by` the person alone and `own`, their lock count for wrong tries, and pauses counted for each app, apart from the administrator's questions. An administrator's question ends a standing app question: the desktop is told `ended`, `behind`, before the new `ask`, the app hears no, and a password on its way counts for neither. Only an app's yes that is on its way to polkit does not give way (5 s at most): the administrator's question waits for it, and the desktop hears `answered` once polkit has taken it. The lines are `os/accounts/reauthentication-examples.jsonl`. An older desktop does not know the words and declines: no.
+- **A yes** is told polkit by the account service, for that person, once. It gives nothing on the system.
+- **The app's name** is Flatpak's, from what the system says of the process. Outside a sandbox that proves nothing (D183): a program of the person can stand as an app, and a yes given to it grants it nothing by itself.
+- **A lock** while a question waits is the desktop's to say (`decline`, `locked`); the service looks at it before `ask` and at `confirm`.
+- **Open:** `sure` is never `catalogue` yet.
 
 ## 19. The reviews of 2026-12-15
 

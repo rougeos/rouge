@@ -7,8 +7,8 @@
 # Beside them, the app that the person chose for a kind of link (the calls with
 # `Link`): no `revision` counts them, and no file in /run says that they changed.
 #
-# Every call is about the caller's own answers: the kernel says who calls, and
-# no call names a person. New fields, words and errors may come: ignore a field
+# Every call but Said is about the caller's own answers: the kernel says who
+# calls, and no other call names a person. New fields, words and errors may come: ignore a field
 # or a word you do not know, and take an error you do not know for "no".
 #
 # Changes: /run/rouge/answers/<user number>.json says {"version":1,"revision":N},
@@ -131,8 +131,14 @@ method ForgetLink(scheme: string) -> ()
 # Every choice, by kind, for Settings.
 method ListLinks() -> (links: []Link)
 
+# For root alone: what the person with the number `user` says now about one word
+# of one app. The account service asks it each time the app asks whether it is
+# the person, and takes anything but yes for no.
+method Said(user: int, app: string, word: string) -> (state: State)
+
 # The caller is a sandboxed app, a service of the system (system.slice), or
-# root. A unit in the person's own session is the person, and is let in.
+# root with any call but Said. A unit in the person's own session is the person,
+# and is let in.
 error NotAllowed ()
 
 # The call is not written as above, or `app` is not an app's id.

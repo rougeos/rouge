@@ -86,6 +86,7 @@ reserved rouge-mtest
 reserved rouge-person-net
 reserved rouge-person-reached
 reserved rouge-question
+reserved rouge-reauth
 reserved rouge-screen
 reserved rouge-session
 reserved rouge-shell

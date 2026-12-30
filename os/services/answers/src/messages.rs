@@ -66,6 +66,14 @@ struct SaveParameters {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct SaidParameters {
+    user: u32,
+    app: String,
+    word: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct ForgetParameters {
     app: String,
 }
@@ -181,6 +189,8 @@ pub enum Call {
     SaveLink { scheme: String, chosen: Chosen },
     ForgetLink { scheme: String },
     ListLinks,
+    /// Root's alone.
+    Said { user: u32, app: String, word: String },
 }
 
 /// Why a message is not a call, as the error to send.
@@ -261,6 +271,10 @@ pub fn parse(message: &[u8]) -> Result<Call, Error> {
             serde_json::from_str::<Object<NoParameters>>(parameters).map_err(bad)?;
             Ok(Call::ListLinks)
         }
+        Some("Said") => {
+            let Object(p) = serde_json::from_str::<Object<SaidParameters>>(parameters).map_err(bad)?;
+            Ok(Call::Said { user: p.user, app: id(p.app)?, word: p.word })
+        }
         _ => Err(Error::MethodNotFound),
     }
 }
@@ -335,6 +349,14 @@ pub fn links_reply(links: Vec<Link>) -> String {
     text(&Parameters { parameters: All { links } })
 }
 
+pub fn said_reply(state: State) -> String {
+    #[derive(Serialize)]
+    struct Said {
+        state: State,
+    }
+    text(&Parameters { parameters: Said { state } })
+}
+
 pub fn forget_reply() -> String {
     text(&Parameters { parameters: Nothing {} })
 }
@@ -374,6 +396,7 @@ mod tests {
             "method SaveLink(scheme: string, id: string, source: string, installation: ?string) -> (link: Link)",
             "method ForgetLink(scheme: string) -> ()",
             "method ListLinks() -> (links: []Link)",
+            "method Said(user: int, app: string, word: string) -> (state: State)",
         ] {
             assert!(i.contains(part), "{part}");
         }
@@ -381,7 +404,8 @@ mod tests {
         let ours = [NotAllowed, BadRequest, UnknownWord, AlreadyAsked, Changed, Full, Failed];
         let named: Vec<String> = ours.iter().map(|e| format!("error {e:?} ()")).collect();
         assert_eq!(&i[i.find("error ").unwrap()..], named.join(" "));
-        assert_eq!((i.matches("type ").count(), i.matches("method ").count()), (7, 7));
+        assert_eq!((i.matches("type ").count(), i.matches("method ").count()), (7, 8));
+        assert_eq!(said_reply(State::No), r#"{"parameters":{"state":"no"}}"#);
         assert_eq!(Full.reply(), r#"{"error":"com.rougeos.Answers.Full","parameters":{}}"#);
         assert_eq!(MethodNotFound.reply(), r#"{"error":"org.varlink.service.MethodNotFound","parameters":{}}"#);
         let app = |state| App { id: "a.b".into(), words: vec![Kept { word: "w".into(), state, may_ask: true }], asked: None };
@@ -409,6 +433,7 @@ mod tests {
         assert_eq!(parse(br#"{"method":"com.rougeos.Answers.Read"}"#), Ok(Call::Read { app: None }));
         assert_eq!(call("Read", r#"{"app":"a.b"}"#), Ok(Call::Read { app: Some("a.b".into()) }));
         assert_eq!(call("Forget", r#"{"app":"a.b"}"#), Ok(Call::Forget { app: "a.b".into() }));
+        assert_eq!(call("Said", r#"{"user":1003,"app":"a.b","word":"w"}"#), Ok(Call::Said { user: 1003, app: "a.b".into(), word: "w".into() }));
         let answers = vec![Answer { word: "w".into(), yes: true }, Answer { word: "v".into(), yes: false }];
         assert_eq!(
             call("Save", r#"{"app":"a.b","origin":"alone","answers":[{"word":"w","yes":true},{"yes":false,"word":"v"}]}"#),
@@ -480,6 +505,9 @@ mod tests {
             ("Read", r#"{"app":"a.b","person":"bob"}"#.into()),
             ("Read", r#"{"app":"a.b","app":"a.c"}"#.into()),
             ("Forget", "{}".into()),
+            ("Said", r#"{"app":"a.b","word":"w"}"#.into()),
+            ("Said", r#"{"user":-1,"app":"a.b","word":"w"}"#.into()),
+            ("Said", r#"{"user":1003,"app":"a","word":"w"}"#.into()),
             ("Forget", r#"{"app":"a"}"#.into()),
             ("Forget", r#"{"app":"../a.b"}"#.into()),
             ("Forget", r#"{"app":".a.b"}"#.into()),
