@@ -114,7 +114,10 @@ fn keys_are_encoded_as_the_program_asks() {
     for (c, byte) in [('c', 3u8), ('d', 4), ('z', 26), ('a', 1), ('[', 27)] {
         assert_eq!(ctrl(&mut e, c), [byte], "Control-{c}");
     }
-    assert_eq!(e.key(press(KeyName::Char('b'), false, true, false)), b"\x1bb");
+    // On a Mac, Option types letters of its own and is no Alt.
+    if !cfg!(target_os = "macos") {
+        assert_eq!(e.key(press(KeyName::Char('b'), false, true, false)), b"\x1bb");
+    }
     assert_eq!(key(&mut e, KeyName::Enter), b"\r");
     assert_eq!(key(&mut e, KeyName::Tab), b"\t");
     assert_eq!(e.key(press(KeyName::Tab, false, false, true)), b"\x1b[Z");

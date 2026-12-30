@@ -478,6 +478,7 @@ pub fn element(id: NodeId, node_key: &str, source: &str, is_dark: bool) -> El {
 fn input(outer: El, terminal: &Arc<Terminal>, place: &Arc<Mutex<Place>>, source: &str, m: Metrics, size: Size) -> El {
     let t = terminal.clone();
     let outer = outer.on_key_any(move |k: &rune::KeyEvent, tx: &mut Tx| {
+        eprintln!("DEBUG key {:?}", k.key);
         let is_taken = on_key(&t, k, tx.key_repeat(), tx);
         if is_taken {
             tx.live_only();
@@ -497,6 +498,7 @@ fn input(outer: El, terminal: &Arc<Terminal>, place: &Arc<Mutex<Place>>, source:
         let (column, row) = cell_at(d.x, d.y, scale, m, size);
         let event = |action| MouseEvent { action, button: Some(button), column, row, mods: key_mods(mods) };
         let held = kept.lock().unwrap().held;
+        eprintln!("DEBUG drag at {column},{row} activating {} held {:?}", crate::signals::is_activating(tx), held.is_some());
         match d.phase {
             rune::Phase::Down => {
                 // The press that brings a window forward is not the program's (D213).
@@ -637,6 +639,9 @@ mod tests {
             loop {
                 let Ok(news) = self.heard.recv_timeout(Duration::from_secs(10)) else {
                     let shown = self.terminal.screen_text();
+                    self.terminal.input(b"probe");
+                    let after: Vec<News> = std::iter::from_fn(|| self.heard.recv_timeout(Duration::from_secs(1)).ok()).collect();
+                    eprintln!("DEBUG replaying {}, after a probe {after:?}", self.terminal.is_replaying());
                     panic!("no call; focus {}, screen {:?}", self.rt.has_focus(), &shown[shown.len().saturating_sub(80)..]);
                 };
                 if let News::Call { ticket, call } = news {
