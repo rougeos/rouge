@@ -9,7 +9,8 @@ scrolls): the next such frame left the pictures out, until something was built a
 Under our compositor, headless with its test input, test/app/restPictures.tsx shows pictures, an icon,
 text, a blur and a shadow in a column that scrolls. The pointer moves over bare room, the window rests,
 the pointer moves again, and the compositor's picture of the screen is read: each as before. Then the
-window rests once more and scrolls to a picture that was below the view: it is there. With the window's
+window rests once more and scrolls to a picture that was below the view, rests while it shows it and
+scrolls on, and is hovered after another rest: the picture is there each time. With the window's
 own renderer drawing on the GPU (a software one here) and as it ships, on the CPU first.
 
     python3 packages/components/test/rest_pictures.py       # after building test/app/restPictures.tsx
@@ -62,7 +63,6 @@ def run(painter, work):
             window = wait_for(lambda: flick.the_window(ctl), 10)
             app.inspect.idle(20)
             box = lambda id: find(app.tree(), id)["bounds"]
-            box_bottom = int(WINDOW.split("x")[1])
 
             def send(cmd, **more):
                 reply = ask(ctl, dict({"cmd": cmd}, **more))
@@ -97,18 +97,38 @@ def run(painter, work):
                 differ = sum(a[i:i + 3] != b[i:i + 3] for a, b in zip(before[id], screen(boxes[id])) for i in range(0, len(a), 4))
                 check(f"rest-pictures.{painter}.{id}", differ == 0 and colors(before[id]) > 1,
                       f"{differ} pixels differ; {colors(before[id])} colors before")
+            def scroll(dy, steps=8):
+                for _ in range(steps):
+                    send("test_scroll", source="finger", dx=0.0, dy=dy / steps, time_us=int(time.monotonic() * 1e6))
+                    time.sleep(0.02)
+                # Rested before the lift: no glide follows.
+                time.sleep(0.15)
+                send("test_scroll", source="finger", dx=0.0, dy=0.0, time_us=int(time.monotonic() * 1e6))
+                time.sleep(1.0)
+
+            def in_view():
+                """The colors of what is in view of the picture that was below."""
+                x, y, w, h = box("below")
+                top, end = max(y, 0), min(y + h, int(WINDOW.split("x")[1]))
+                return colors(screen([x, top, w, end - top]))
+
             time.sleep(REST_S)
             top = box("below")[1]
-            for _ in range(8):
-                send("test_scroll", source="finger", dx=0.0, dy=25.0, time_us=int(time.monotonic() * 1e6))
-                time.sleep(0.02)
-            send("test_scroll", source="finger", dx=0.0, dy=0.0, time_us=int(time.monotonic() * 1e6))
-            time.sleep(1.5)
-            below = box("below")
-            check(f"rest-pictures.{painter}.scrolled", below[1] < top - 100, f"from {top} to {below[1]}")
-            # The picture's top: what is in view of it after the scroll.
-            seen = colors(screen([below[0], below[1], below[2], min(below[3], box_bottom - below[1])]))
-            check(f"rest-pictures.{painter}.below-the-view", seen > 1, f"{seen} colors")
+            scroll(200.0)
+            check(f"rest-pictures.{painter}.scrolled", box("below")[1] < top - 100, f"from {top} to {box('below')[1]}")
+            check(f"rest-pictures.{painter}.below-the-view", in_view() > 1, f"{in_view()} colors")
+            # A further scroll, and the window rests while it shows what that scroll drew.
+            scroll(16.0)
+            time.sleep(REST_S)
+            drawn = frames()
+            scroll(16.0)
+            check(f"rest-pictures.{painter}.scrolled-after-a-rest", frames() > drawn and in_view() > 1,
+                  f"{drawn} frames, then {frames()}; {in_view()} colors")
+            time.sleep(REST_S)
+            point(*BARE[0])
+            time.sleep(REST_S)
+            point(*BARE[1])
+            check(f"rest-pictures.{painter}.hovered-after-a-scroll", in_view() > 1, f"{in_view()} colors")
         finally:
             if app:
                 app.stop()
