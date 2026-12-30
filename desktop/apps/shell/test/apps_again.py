@@ -725,7 +725,8 @@ def setting_by_the_person(person, leave):
     check("again.setting-off-takes-the-box", is_first_on is True and is_off and bool(question) and d.node("session-question-reopen") is None,
           {"on at first": is_first_on, "told off": is_off, "question": bool(question)})
     person.sign_out()
-    person.sign_in(apps)
+    # The person's folder is the same at the next sign-in, and the file in it.
+    person.sign_in(apps, settings={"isReopeningApps": False})
     wait_for(lambda: person.d.node("menu-bar-clock"), 20, 0.05)
     time.sleep(5)
     check("again.setting-off-by-the-person-starts-nobody", person.began() == [] and person.open_ids() == [] and person.restore()["told"]["on"] is False,
