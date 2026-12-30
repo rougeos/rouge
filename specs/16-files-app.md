@@ -405,7 +405,11 @@ In a trial with a simulated host, the proposed Finish change saved the result wh
 
 **Decided in [D550](../decisions/D550-files-transfer-window.md) (T797).** All transfers share one window. Close collapses the group into a summary at the foot of the Files sidebar. With no browser to receive the group, disable Close while work is unfinished. Reopen the same group from the sidebar. New transfers join it wherever it is, including while collapsed. A person can stop an individual copy but cannot split it out or collapse it separately.
 
-Keep the speed visible in the summary. Preserve the source, destination, progress and any question that needs an answer. Give a completed transfer the same space as a running transfer so the window stays the same size. Animate the progress bar between measured values without changing the reported speed or advancing past the latest byte count.
+Keep the speed visible in the summary. Preserve the source, destination, progress and any question that needs an answer. Animate the progress bar between measured values without changing the reported speed or advancing past the latest byte count. Center the regular × button that stops a copy on the bar, with equal spacing above and below the bar between the title and speed.
+
+**Decided in [D566](../decisions/D566-files-finished-transfers.md) (T797).** On success, show Finished briefly at the same row height, then remove the row. Close the transfer window or clear the sidebar summary when the last row goes away. Leave the files and saved results intact. Keep stopped copies, conflicts, warnings, failures and uncertain outcomes visible.
+
+**Under review in T797.** The preview allows three seconds to read Finished. The owner accepted the sidebar layout and is choosing the icon that brings the window back.
 
 T798 measures the rate from completed bytes over elapsed time. Count each transfer once. Distinguish measuring, stalled and finished. A full byte count can precede finalization. While the destination is finishing, show indeterminate progress and omit the rate and time remaining. Other active copies still contribute to the combined rate. Keep the total unknown while Files is still discovering items. Kit T804 covers the progress bar.
 
