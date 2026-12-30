@@ -225,8 +225,8 @@ class Dock(Desktop):
         assert node, f"{id} is not in the dock: {self.row()}"
         x, y, w, h = node["bounds"]
         surface = self.height or self.usable() + OVER
-        # (An item's area goes on under its tile, which is square.)
-        return x + w / 2, SCREEN[1] - surface + y + min(w, h) / 2
+        # A dock button includes the 8 points under the bar. Menu rows are wider than tall.
+        return x + w / 2, SCREEN[1] - surface + y + (h - 8 if h > w else h) / 2
 
     def still(self, id):
         """An item, once the bar has made room for it and nothing in it moves."""
