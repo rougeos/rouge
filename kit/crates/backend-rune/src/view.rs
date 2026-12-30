@@ -868,7 +868,6 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             e = motion::presence_timing(crate::scroll_bar::attach(e, &crate::multiline::box_key(&n.key), dark, false, &st), &plan)
         }
     }
-    }
     e
 }
 
