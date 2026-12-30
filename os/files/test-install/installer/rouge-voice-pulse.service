@@ -2,9 +2,13 @@
 [Unit]
 Description=Voice on the stick: Pulse server
 ConditionKernelCommandLine=rouge.installer=1
-Requires=rouge-voice-pulse.socket rouge-voice-pipewire.service
+Requires=rouge-voice-pipewire.service
+Wants=rouge-voice-pulse.socket
 After=rouge-voice-pulse.socket rouge-voice-pipewire.service
 StopWhenUnneeded=yes
+# A caller that calls without pause causes one start a second at most (os/docs/service.md).
+Wants=rouge-start-gate@rouge-voice-pulse.service
+After=rouge-start-gate@rouge-voice-pulse.service
 
 [Service]
 User=rouge-setup

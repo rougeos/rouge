@@ -68,6 +68,7 @@ rouge-voice-pipewire.service
 rouge-voice-pulse.socket
 rouge-voice-pulse.service
 rouge-voice-wireplumber.service
+rouge-start-gate@.service
 # what it means when that screen cannot be shown
 rouge-setup-screen-failed.service
 # I9's way in, on a TEST stick only (the product has no such unit)

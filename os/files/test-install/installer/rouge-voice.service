@@ -3,12 +3,16 @@
 [Unit]
 Description=Voice on the stick
 ConditionKernelCommandLine=rouge.installer=1
-Requires=rouge-voice.socket rouge-voice-pulse.socket rouge-voice-pipewire.socket
+Requires=rouge-voice.socket
+Wants=rouge-voice-pulse.socket rouge-voice-pipewire.socket
 # When one of the sound's programs ends, the voice ends with it instead of staying up with nothing to
 # play through; the next connection starts all of them again.
 BindsTo=rouge-voice-pipewire.service rouge-voice-pulse.service rouge-voice-wireplumber.service
 After=rouge-voice.socket rouge-voice-pulse.socket rouge-voice-pipewire.socket
 After=rouge-voice-pipewire.service rouge-voice-pulse.service rouge-voice-wireplumber.service
+# A caller that calls without pause causes one start a second at most (os/docs/service.md).
+Wants=rouge-start-gate@rouge-voice.service
+After=rouge-start-gate@rouge-voice.service
 
 [Service]
 Type=simple

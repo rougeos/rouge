@@ -5,6 +5,9 @@ ConditionKernelCommandLine=rouge.installer=1
 Requires=rouge-voice-pipewire.service
 After=rouge-voice-pipewire.service
 StopWhenUnneeded=yes
+# A caller that calls without pause causes one start a second at most (os/docs/service.md).
+Wants=rouge-start-gate@rouge-voice-wireplumber.service
+After=rouge-start-gate@rouge-voice-wireplumber.service
 
 [Service]
 User=rouge-setup
