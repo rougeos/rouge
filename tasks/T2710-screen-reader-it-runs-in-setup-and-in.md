@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T03:56Z
+updated: 2026-12-30T04:54Z
 parent: T2603
 ---
 
@@ -32,3 +32,4 @@ These are forms with lists and fields, and nobody's data is on them yet. The bas
   - The base's halves are T2711 and T2712, for image 32.
 - 2026-12-30T03:56Z Keys start the reader in setup (its unit) and on the stick (ROUGE_READER_SOCKET); the compositor no longer waits for a late manager there. Pushed to kit/t2710-reader-setup; hosted checks and a walk of the installer with the real Orca are running.
   - There is no program of the first setup yet (T497 is a design under review): only the installer can be walked.
+- 2026-12-30T04:54Z Reading why the reader says nothing: a trial with its own log and a small GTK program beside ours is running.

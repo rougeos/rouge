@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T04:16Z
+updated: 2026-12-30T04:53Z
 parent: T503
 ---
 
@@ -36,3 +36,5 @@ Today every page of an app shares one.
 - 2026-12-30T03:49Z checked: A page opened by another has its opener's profile
 - 2026-12-30T03:49Z web-view part: profiles checks pass with the stand-in and each fault put back is seen red (gh-52673103734). Waiting for run 52672123847
 - 2026-12-30T04:16Z handed off: head 11ea627695, run 52672123847 arm64 green, x86_64 still running
+- 2026-12-30T04:53Z The four pieces of the web view (T2342, T2685, T2686, T2692) are being joined into one branch, kit/engine-line, on top of the 79th build. They are checked and landed together.
+- 2026-12-30T04:53Z Run 52672123847 read job by job: 40 jobs on arm64, x86_64 and macOS, no failure.

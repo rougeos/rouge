@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T04:17Z
+updated: 2026-12-30T04:54Z
 parent: T2691
 ---
 
@@ -51,3 +51,5 @@ Today a page takes every stroke, and the app never learns whether it was used.
   - Real engine on hosted Linux arm64 and x86_64: all cases pass. The behaviour check with the stand-in passes, and fails without the prop.
   - From first movement to first picture, sideways: 1.9 to 2.3 ms without the prop, 9.7 to 10.1 ms with it; upright pays the same.
   - Left: macOS run of the harness, the remaining red checks, the full kit run.
+- 2026-12-30T04:53Z The four pieces of the web view (T2342, T2685, T2686, T2692) are being joined into one branch, kit/engine-line, on top of the 79th build. They are checked and landed together.
+- 2026-12-30T04:54Z Red checks started on hosted arm64 at a1b70a5538: no watch gh-52682340746, no overscroll-behavior check gh-52682364755, no defaultPrevented gh-52682387259, branch in on_wheel_any off gh-52682413924. Hosted Mac harness gh-52682490083 (T2691's engine build has had its turn).

@@ -1,11 +1,11 @@
 ---
 id: T2721
 title: Terminal: the control that draws a terminal in an app
-status: queued
+status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T04:22Z
+updated: 2026-12-30T04:54Z
 priority: high
 ---
 
@@ -36,3 +36,4 @@ Which terminal engine is underneath is open (Q150; libghostty is one candidate).
 - 2026-12-30T04:22Z A correction from the base: in image 31 only programs outside a sandbox reach the service; the installed Terminal gets it with T2722, for image 32.
   - Between the size in force and the end of the repeated history, the control draws only and answers nothing: a question in the old output must not be answered again.
   - A stream that stops without an end means "not known": attach again.
+- 2026-12-30T04:54Z started

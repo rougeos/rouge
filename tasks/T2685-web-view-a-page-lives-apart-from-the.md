@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T04:33Z
+updated: 2026-12-30T04:53Z
 parent: T503
 ---
 
@@ -46,3 +46,5 @@ This is the first part of the agreed design (kit/docs/proposals/web-view-compone
 - 2026-12-30T03:43Z Real engine on arm64 (gh-52670920690, 4d355bbf71): move with history, scroll and typed form, hide and draw again, Back and Forward, new window refused and taken: 0 failed. Behaviour faults seen red (gh-52667934763, 52666465659, 52666477681). kit/joint-78 joined (602ebb9906) for its fs-volumes fix; full run with x86_64 again: 52673217133. Found, without this task's change too (gh-52670931134): a wheel notch from the checks' pointer reaches the real engine's page neither as a wheel event nor as a scroll.
 - 2026-12-30T03:55Z Real engine on x86_64 as well (gh-52670890008, 4d355bbf71): 0 failed.
 - 2026-12-30T04:33Z Head 75783065ff: useWebPage checked too and seen red (gh-52678749286, 0 failed as it is). Full run 52673217133: all arm64 jobs passed (unit-first once failed in shell-app-menus, not this task's, passed on rerun); x86_64 jobs still running. Session rotated: a fresh agent reads them and reports.
+- 2026-12-30T04:53Z The four pieces of the web view (T2342, T2685, T2686, T2692) are being joined into one branch, kit/engine-line, on top of the 79th build. They are checked and landed together.
+- 2026-12-30T04:53Z Run 52673217133 read job by job: 40 jobs on arm64, x86_64 and macOS, no failure. The commits after it only change tests.

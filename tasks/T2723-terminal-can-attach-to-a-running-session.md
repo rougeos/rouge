@@ -1,11 +1,11 @@
 ---
 id: T2723
 title: Terminal can attach to a running session from its installed package
-status: queued
+status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T04:36Z
+updated: 2026-12-30T04:54Z
 parent: T507
 ---
 
@@ -32,3 +32,5 @@ Use the Attach method in os/services/environments/com.rougeos.Environments.varli
 - 2026-12-30T04:36Z The base has given the in-app path and the declaration (T2722, for image 32).
   - The socket: rouge-environments/sessions.sock in the runtime folder, the same inside and outside the sandbox; the package declares that one file, read-only.
   - Only the image's own Terminal is answered. For development: a client outside a sandbox on image 31 or later.
+- 2026-12-30T04:52Z started
+- 2026-12-30T04:54Z started
