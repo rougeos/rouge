@@ -2052,12 +2052,14 @@ pub(crate) mod tests {
 
     #[test]
     fn a_change_whose_one_in_front_is_not_asked_for_holds_no_sleep_up() {
-        let (sessions, seat, _mei, mut tom) = two();
+        // Long, so that a busy machine does not end the refusal before the look.
+        let asking = Duration::from_secs(5);
+        let (sessions, seat, _mei, mut tom) = two_on(Fake::default(), Limits { asking, ..AMPLE });
         sessions.change(tom.spoke.clone(), Some("mei"));
         let began = Instant::now();
-        std::thread::sleep(SHORT);
+        std::thread::sleep(asking / 4);
         seat.sleeps.wait_free(HEARD);
-        assert!(began.elapsed() < AMPLE.asking);
+        assert!(began.elapsed() < asking / 2);
         assert_eq!(tom.hears(), json!({"answer": "unavailable", "reason": "error"}));
     }
 
