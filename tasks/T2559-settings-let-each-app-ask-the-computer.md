@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-29
-updated: 2026-12-29T18:30Z
-blocked: Waiting for image 28 on the test PC to check the first-launch permission, changing it in Settings, reopening and updating the app. T2530 tracks the separate password prompt.
+updated: 2026-12-30T01:42Z
+blocked: Waiting for the test PC to check first launch, changing the switch, reopening and updating on x86_64. The arm64 trial passed. T2530 covers the separate password prompt.
 parent: T2530
 ---
 
@@ -64,3 +64,17 @@ Use the current Settings layout while T372 is in review. Kit supplies the permis
 - 2026-12-29T18:30Z OS clarified the scope of T2530 and D475. Images 27 and 28 include the permission switch and its saved choice. The desktop password prompt is still missing, so an app cannot yet receive an identity check result.
   - The installed Settings trial can proceed independently. Verify that changing the permission preserves the choice across launch and update. A saved yes does not establish anyone’s identity.
 - 2026-12-29T18:30Z blocked: Waiting for image 28 on the test PC to check the first-launch permission, changing it in Settings, reopening and updating the app. T2530 tracks the separate password prompt.
+- 2026-12-29T23:24Z blocked: Waiting for OS to confirm image 29 on the test PC. Check the first permission question, changing its answer in Settings, reopening the app and updating it. The password prompt remains separate in T2530.
+- 2026-12-30T00:36Z OS confirmed that image 29 or 30 can be used on the test PC. Compared the complete Settings source at both pinned revisions. They match. The delayed arm64 build is independent of this hardware check.
+- 2026-12-30T00:36Z blocked: Waiting for OS to confirm image 29 or 30 on the test PC. Check the first permission question, change its answer in Settings, reopen the app and update it. T2530 covers the password prompt.
+- 2026-12-30T01:00Z unblocked: Check the first permission question and saved choice in the same image 30 arm64 guest as T498. The physical test PC remains separate.
+- 2026-12-30T01:04Z The disposable Papaya app requests only Wayland and the permission to ask for an identity check. Use the same app ID and the same declared permission for the update. Compare the switch to the saved answer before and after each launch. The password prompt is outside this check.
+- 2026-12-30T01:13Z blocked: Waiting for the arm64 image 30 disk in T498 for the first launch and Settings trial. The test PC is separate.
+- 2026-12-30T01:27Z unblocked: Testing the first launch and saved answer on the installed arm64 image 30 in the T498 guest.
+- 2026-12-30T01:29Z On a fresh arm64 image 30 TEST guest (run 52635974972), launched Papaya from the launcher. Open New App showed one switch, Ask you to confirm it’s you, on, and the sample reason. Open launched its window. The answer service reported yes at revision 1.
+  - Launched Settings from the launcher. App Permissions showed Papaya checked and explained when changes take effect. Switching it off gave an unchecked control and the service reported no at revision 2.
+- 2026-12-30T01:30Z Closed both windows, relaunched the same build (58ea7f99c6fb), then updated to a different build (072186e73f8e) requesting the same permission. Both launched from the launcher without asking again.
+  - The service still said no after reopening at revision 2 and after the update at revision 3. A fresh launch of Settings showed the switch off. This checks permission to request confirmation, separate from the password prompt in T2530.
+- 2026-12-30T01:36Z Reinstalled the same build while the check before saving was interrupted. Settings showed Ask on Next Open. The launcher asked again. Declined the permission and opened the app. The service recorded no at revision 7 and the switch returned unchecked.
+- 2026-12-30T01:36Z blocked: Waiting for the test PC to check first launch, changing the switch, reopening and updating on x86_64. The arm64 trial passed. T2530 covers the separate password prompt.
+- 2026-12-30T01:42Z OS has both x86_64 artifacts. The test PC must first complete its signed update from image 24 to 29 after main run 52635222414 passes. OS plans a combined desktop visit after the ordinary update to image 30.

@@ -775,4 +775,5 @@ for await (const now of callApps("Refresh", { source: "flathub" }, true)) {
 ## What comes next
 
 - Erasing the data that a removed app left, and a list of such data (T516, stage D).
+- A download that is checked again when it is taken over (T1241): [the plan](apps-download.md).
 - The rest of the calls for Software in its sandbox, with the desktop asking the person (T516).

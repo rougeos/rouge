@@ -5,7 +5,7 @@ status: in-progress
 owner: t2315-between-people
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T19:56Z
+updated: 2026-12-29T23:35Z
 waiting: the owner
 parent: T1939
 preview: canvas kit/t2316-somebody-else: Somebody else can come; Nobody picked it: no field; Somebody else is asked for; The change came to nothing: no answer
@@ -83,3 +83,4 @@ In an image for people the others' pictures stay switched off until the base's p
 - 2026-12-28T19:19Z In the 65th's joint tree (kit/joint-65), on main with that build, about 22:30Z. The compositor's run of that tree is green on both processors.
 - 2026-12-28T19:56Z checked: On main, and off in an image for people until the base's pieces are in
 - 2026-12-28T19:56Z On main with the 65th build (3d698d72c). The screen between two people, switched off until the base's pieces are in. Left: the last look at the pictures.
+- 2026-12-29T23:35Z The base wants to switch the change between two people on in the TEST image (image 31 or 32), once a sleep and a sign-out in between are built there. Read again here: the compositor and the locked screen take those words since the 76th build. Not yet run with both real halves.

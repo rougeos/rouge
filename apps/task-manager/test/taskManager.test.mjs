@@ -333,20 +333,76 @@ test("Quit asks once for the selected copy, leaves unsaved work to it and never 
   assert.deepEqual(ui.forced(), []);
 });
 
+test("a hang reported before Quit returns offers Force Quit until the copy recovers", async t => {
+  const ui = await withActions(t, one);
+  await ui.select("studio");
+  const pending = Promise.withResolvers();
+  ui.quit.mock.mockImplementationOnce(() => pending.promise);
+  await ui.press("quit");
+  const [[copy], kept] = ui.quit.mock.calls[0].arguments;
+  await act(() => kept(copy, "notAnswering"));
+  await act(() => pending.resolve(["asked"]));
+  assert.match(ui.status(), /Studio.*not responding.*Force Quit/);
+  assert.doesNotMatch(ui.status(), /may .*sav/);
+  assert.deepEqual(ui.enabled(), [true, true]);
+  assert.equal(ui.dialogs().length, 0);
+  assert.deepEqual(ui.forced(), []);
+  await act(() => kept(copy, "answering"));
+  assert.match(ui.status(), /Studio.*still open.*saving/);
+  assert.doesNotMatch(ui.status(), /not responding|Force Quit/);
+});
+
+test("a group keeps each copy’s last reply and drops the warning when the hung copy exits", async t => {
+  const ui = await withActions(t, one, two);
+  await ui.select("studio");
+  await ui.press("quit");
+  const [[a, b], kept] = ui.quit.mock.calls[0].arguments;
+  await act(() => kept(a, "notAnswering"));
+  await act(() => kept(b, "answering"));
+  assert.match(ui.status(), /not responding.*Force Quit.*all selected processes/);
+  assert.doesNotMatch(ui.status(), /may .*sav/);
+  await ui.refresh({ ...one, starts: ["sandbox"] }, two);
+  assert.match(ui.status(), /not responding/);
+  await ui.refresh(two);
+  assert.match(ui.status(), /Studio.*still open.*saving/);
+  assert.doesNotMatch(ui.status(), /not responding|Force Quit/);
+  await ui.refresh();
+  assert.equal(ui.status(), "");
+  assert.deepEqual(ui.forced(), []);
+});
+
+test("two surviving scopes of a single launch keep separate replies", async t => {
+  const a = { ...one, starts: ["first"] };
+  const b = { ...one, starts: ["second"] };
+  const ui = await withActions(t, a, b);
+  await ui.select("studio");
+  await ui.press("quit");
+  const [[first, second], kept] = ui.quit.mock.calls[0].arguments;
+  await act(() => kept(first, "notAnswering"));
+  await act(() => kept(second, "unknown"));
+  assert.match(ui.status(), /not responding/);
+  await ui.refresh(b);
+  assert.match(ui.status(), /Studio.*still open/);
+  assert.doesNotMatch(ui.status(), /not responding|saving|Force Quit/);
+});
+
 test("a window that stays open after Quit cannot change the status of a later request", async t => {
   const ui = await withActions(t, one);
   await ui.select("studio");
   await ui.press("quit");
   const [copies, kept] = ui.quit.mock.calls[0].arguments;
-  await act(() => kept(copies[0]));
+  await act(() => kept(copies[0], "answering"));
   assert.match(ui.status(), /Studio.*still open.*saving/);
   assert.deepEqual(ui.enabled(), [true, true]);
   await ui.press("quit");
-  await act(() => kept(copies[0]));
+  await act(() => kept(copies[0], "notAnswering"));
   assert.match(ui.status(), /Asked.*Studio/);
   const [next, stillOpen] = ui.quit.mock.calls[1].arguments;
+  await act(() => stillOpen(next[0], "unknown"));
+  assert.match(ui.status(), /Studio.*still open/);
+  assert.doesNotMatch(ui.status(), /may .*sav|not responding|Force Quit/);
   await ui.refresh(two);
-  await act(() => stillOpen(next[0]));
+  await act(() => stillOpen(next[0], "notAnswering"));
   assert.equal(ui.status(), "");
   assert.deepEqual(ui.forced(), []);
 });

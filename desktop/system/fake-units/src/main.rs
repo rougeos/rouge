@@ -11,8 +11,9 @@
 //!
 //! Its standard input takes one line of JSON a step:
 //! - `{"unit":"app-org.example.A@1.service","active":"active","sub":"running","start":"<32 digits>","job":0,
-//!   "result":"success","code":0,"status":0}` (also `since`, microseconds, and `pid`): a unit is so now, and it says so; with `"caller":true` it
-//!   is the unit of who asks, which the id of all zeros means;
+//!   "result":"success","code":0,"status":0}` (also `since`, microseconds, `pid` and `type`): a unit is so now, and it says so; with `"caller":true` it
+//!   is the unit of who asks, which the id of all zeros means. Its `type` is read and never said, as the
+//!   real one's `Type`;
 //! - `{"removed":"app-…"}`: the unit has gone, and it says so;
 //! - `{"forged":{…}}`: another connection than the manager's says a change, in the same words;
 //! - `{"quietly":[…]}`: the steps in it, a unit's or `removed`, come to be and nothing is said of them;
@@ -213,7 +214,11 @@ impl Units {
             }
             "GetAll" => match self.all.iter().find(|(unit, _)| path_of(unit).as_str() == path) {
                 Some((_, step)) => match call.body().deserialize::<String>()?.as_str() {
-                    SERVICE => conn.reply(&header, &of_a_service(step)).await?,
+                    SERVICE => {
+                        let mut all = of_a_service(step);
+                        all.extend(step["type"].as_str().map(|kind| ("Type", Value::from(kind))));
+                        conn.reply(&header, &all).await?
+                    }
                     _ => conn.reply(&header, &of_a_unit(step)).await?,
                 },
                 None => {
@@ -236,7 +241,8 @@ impl Units {
             "Get" if self.all.keys().any(|unit| path_of(unit).as_str() == path) => {
                 let (_, name): (String, String) = call.body().deserialize()?;
                 let step = self.all.iter().find(|(unit, _)| path_of(unit).as_str() == path).map(|(_, step)| step);
-                match step.and_then(|step| of_a_unit(step).remove(name.as_str())) {
+                let kind = |step: &Json| step["type"].as_str().filter(|_| name == "Type").map(str::to_string);
+                match step.and_then(|step| of_a_unit(step).remove(name.as_str()).or_else(|| kind(step).map(Value::from))) {
                     Some(value) => conn.reply(&header, &value).await?,
                     None => {
                         let (name, words) = refusal("DBus.Error.UnknownProperty", "no such property");

@@ -5,7 +5,7 @@ status: in-progress
 owner: t1662-web-engine
 area: os
 created: 2026-12-26
-updated: 2026-12-28T17:16Z
+updated: 2026-12-30T02:42Z
 blocked: No agent is on it tonight. It goes on when it is known why the engine sometimes ends by itself just after its first picture (T2435): the package for arm64 is built after that, and the service that fetches a newer engine by itself is T2378.
 parent: T1656
 ---
@@ -75,3 +75,7 @@ Its branch is the number of the interface between the framework and the engine, 
 - 2026-12-28T13:56Z The package and its tests are on main with the seventeenth joint branch: an app with a web view brings the engine, no other app does, and both accounts share nothing. Left: arm64, and the service that fetches a newer engine by itself (T2378).
 - 2026-12-28T15:36Z On main since the seventeenth. What is left is not being worked on tonight: the package for arm64, and the service that fetches a newer engine by itself (T2378).
 - 2026-12-28T17:16Z blocked: No agent is on it tonight. It goes on when it is known why the engine sometimes ends by itself just after its first picture (T2435): the package for arm64 is built after that, and the service that fetches a newer engine by itself is T2378.
+- 2026-12-30T02:12Z Work goes on: the engine's package for arm64 is being built. That a newer engine arrives by itself is shown and accepted for image 31 (T2378).
+- 2026-12-30T02:13Z started
+- 2026-12-30T02:16Z arm64 work started on base/web-engine-arm64. Found: the engine's program no longer builds on either processor (two lines missing since a video change); repaired on the branch for Kit to know.
+- 2026-12-30T02:42Z arm64 elements, workflow and test path pushed to base/web-engine-arm64 (3c48451709); run 52664923378 builds the package for both processors. The engine compile repair it uses is Kit's 822e53423c.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t1954-translator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T22:52Z
+updated: 2026-12-29T23:50Z
 blocked: The trial is done. The owner's answer on T1954 says whether it goes on.
 parent: T1954
 ---
@@ -156,3 +156,10 @@ Decided by lead-coordinator, 2026-12-28T14:51Z, passed on by os-coordinator.
 - 2026-12-29T22:23Z A 32-bit Windows program runs under Flathub's Wine (stable-25.08) in the app sandbox on the test image: console programs give the same bytes as natively, and Notepad, winecfg and the 7-Zip file manager show their windows.
 - 2026-12-29T22:41Z Programs in the app sandbox on the test image: same bytes as natively for all eight command-line cases. Notepad++ does not start under Wine; looking into it with a native control.
 - 2026-12-29T22:52Z Notepad++ finding: it fails only translated (the same Wine draws it natively on the same computer): Wine's display driver is unloaded again in that process. Tracing the requests.
+- 2026-12-29T23:17Z Flathub's default Wine (branch stable, its newer way) does not run a 32-bit Windows program on the image, with or without the translator: its 64-bit process makes one old 32-bit request, which the sandbox ends. The branch stable-25.08 works.
+- 2026-12-29T23:43Z Real programs: the window program that started and failed only translated was a translator fault (room between a program's far-apart parts was not left free). Repaired on base/translate-real, test seen red first; unit and comparison tests, fmt, clippy green. Confirming with a window on the TEST image.
+- 2026-12-29T23:49Z Real programs done on base/translate-real: command-line tools give the same bytes translated; 32-bit Wine (stable-25.08) shows its windows, Notepad++ too after the repair; Wine's default branch does not start a 32-bit program (the sandbox's filter, not the translator). README has the table. For the coordinator to review.
+- 2026-12-29T23:50Z Real 32-bit programs run in an app's sandbox on the test image, read and accepted for image 31.
+  - Command-line tools of Debian give the same output byte for byte, at most a little slower. 7,692 of Python's own tests fail in the same five files with and without the translator.
+  - Under Wine's stable branch Notepad, Notepad++, 7-Zip and the settings window open and draw. Work there takes up to 2.5 times as long.
+  - Wine's default branch does not start a 32-bit program yet: its 64-bit part makes a 32-bit request by itself, which the sandbox ends.

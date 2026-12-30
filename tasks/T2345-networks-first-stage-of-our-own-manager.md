@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T23:11Z
+updated: 2026-12-30T01:07Z
 parent: T1901
 ---
 
@@ -118,3 +118,12 @@ Whoever builds it has not read NetworkManager's code (D411).
 - 2026-12-29T21:48Z Piece 5 on base/network-word: the command, its two units and timer, unit tests, and rows NC14 and NC15. First image trial running (gh-52620998732).
 - 2026-12-29T22:49Z NC14 and NC15 pass on x86_64 (gh-52627779881); each was seen red with its part broken (gh-52625436395). Two faults found and repaired: a reload left NetworkManager holding cards, and systemd's start limit. arm64 rows are running.
 - 2026-12-29T23:11Z Piece 5 is on base/network-word: NC14 and NC15 pass on x86_64 (gh-52631869008) and on arm64 (Mac virtual machine). Left: the two outside readings, a built image with lint, the test computer.
+- 2026-12-29T23:31Z The word that says who holds the cables: both outside readings are read, and the review points are being repaired. Nothing on a computer changes meanwhile: the word is `present` everywhere.
+- 2026-12-29T23:45Z The network word: review points repaired on base/network-word; trials on x86_64 and arm64 running
+- 2026-12-30T00:08Z The network word: the first x86_64 trial with faults at each step found one more fault of the way back; repaired, trials run again
+- 2026-12-30T01:06Z The network word: the trials with faults at each step pass on x86_64 and arm64; section 5 of spec 42 proposed on the branch, for the coordinator to read
+- 2026-12-30T01:07Z The switch between the two network managers and its way back are repaired and accepted, for image 32.
+  - An administrator's command gives the cables to the new manager. Unless it is confirmed within ten minutes, or if the new one does not hold a cable, the computer goes back by itself.
+  - Tried with restarts, power cuts and killed programs on both processors: 66 checks each, all pass.
+  - Every image keeps today's manager as its default.
+  - Left: a run on an image that was built with it, then the test PC, sleep during the ten minutes, and USB modems.

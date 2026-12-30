@@ -4,8 +4,8 @@
     "6W41Xqii": {
       "source": "Task Manager",
       "where": [
-        "src/taskManager.tsx:48",
-        "src/taskManager.tsx:217"
+        "src/taskManager.tsx:49",
+        "src/taskManager.tsx:254"
       ],
       "state": "draft",
       "translation": "Task-Manager"
@@ -14,7 +14,7 @@
       "source": "File",
       "context": "menu title",
       "where": [
-        "src/taskManager.tsx:49"
+        "src/taskManager.tsx:50"
       ],
       "state": "draft",
       "translation": "Ablage"
@@ -22,7 +22,7 @@
     "LMUw1UeG": {
       "source": "App",
       "where": [
-        "src/taskManager.tsx:55"
+        "src/taskManager.tsx:56"
       ],
       "state": "draft",
       "translation": "App"
@@ -30,7 +30,7 @@
     "Zwk7-O_w": {
       "source": "{$name} · {$started}",
       "where": [
-        "src/taskManager.tsx:61"
+        "src/taskManager.tsx:62"
       ],
       "state": "draft",
       "translation": "{$name} · {$started}"
@@ -44,7 +44,7 @@
         "other": "{$name} · {$count} processes"
       },
       "where": [
-        "src/taskManager.tsx:63"
+        "src/taskManager.tsx:64"
       ],
       "state": "draft",
       "translation": {
@@ -58,7 +58,7 @@
     "FSbpS7bj": {
       "source": "CPU",
       "where": [
-        "src/taskManager.tsx:69"
+        "src/taskManager.tsx:70"
       ],
       "state": "draft",
       "translation": "CPU"
@@ -66,9 +66,9 @@
     "h47p9LbO": {
       "source": "—",
       "where": [
-        "src/taskManager.tsx:70",
-        "src/taskManager.tsx:74",
-        "src/taskManager.tsx:167"
+        "src/taskManager.tsx:71",
+        "src/taskManager.tsx:75",
+        "src/taskManager.tsx:184"
       ],
       "state": "draft",
       "translation": "—"
@@ -76,7 +76,7 @@
     "v8o-RnTE": {
       "source": "Memory",
       "where": [
-        "src/taskManager.tsx:73"
+        "src/taskManager.tsx:74"
       ],
       "state": "draft",
       "translation": "Speicher"
@@ -84,7 +84,7 @@
     "Pwqkdw1v": {
       "source": "Loading…",
       "where": [
-        "src/taskManager.tsx:219"
+        "src/taskManager.tsx:256"
       ],
       "state": "draft",
       "translation": "Laden …"
@@ -92,7 +92,7 @@
     "jqzUyMi-": {
       "source": "Unavailable",
       "where": [
-        "src/taskManager.tsx:220"
+        "src/taskManager.tsx:257"
       ],
       "state": "draft",
       "translation": "Nicht verfügbar"
@@ -106,7 +106,7 @@
         "other": "{$count} matches"
       },
       "where": [
-        "src/taskManager.tsx:221"
+        "src/taskManager.tsx:258"
       ],
       "state": "draft",
       "translation": {
@@ -126,7 +126,7 @@
         "other": "{$count} running apps"
       },
       "where": [
-        "src/taskManager.tsx:222"
+        "src/taskManager.tsx:259"
       ],
       "state": "draft",
       "translation": {
@@ -140,7 +140,7 @@
     "5z2iNaNl": {
       "source": "Reading app activity…",
       "where": [
-        "src/taskManager.tsx:223"
+        "src/taskManager.tsx:260"
       ],
       "state": "draft",
       "translation": "App-Aktivität wird gelesen …"
@@ -148,7 +148,7 @@
     "-XPgdnFh": {
       "source": "App activity is unavailable",
       "where": [
-        "src/taskManager.tsx:224"
+        "src/taskManager.tsx:261"
       ],
       "state": "draft",
       "translation": "App-Aktivität nicht verfügbar"
@@ -156,7 +156,7 @@
     "qZyFplxQ": {
       "source": "No matching apps",
       "where": [
-        "src/taskManager.tsx:225"
+        "src/taskManager.tsx:262"
       ],
       "state": "draft",
       "translation": "Keine passenden Apps"
@@ -164,7 +164,7 @@
     "jrKAkvF-": {
       "source": "No running apps",
       "where": [
-        "src/taskManager.tsx:225"
+        "src/taskManager.tsx:262"
       ],
       "state": "draft",
       "translation": "Keine aktiven Apps"
@@ -172,7 +172,7 @@
     "w1Dj-KtZ": {
       "source": "Quit the {$name} process started at {$started}",
       "where": [
-        "src/taskManager.tsx:229"
+        "src/taskManager.tsx:266"
       ],
       "state": "draft",
       "translation": "Den um {$started} gestarteten Prozess von „{$name}“ beenden"
@@ -186,7 +186,7 @@
         "other": "Quit {$processes} processes of {$name}"
       },
       "where": [
-        "src/taskManager.tsx:230"
+        "src/taskManager.tsx:267"
       ],
       "state": "draft",
       "translation": {
@@ -200,7 +200,7 @@
     "YhDVQU2t": {
       "source": "Quit {$name}",
       "where": [
-        "src/taskManager.tsx:231"
+        "src/taskManager.tsx:268"
       ],
       "state": "draft",
       "translation": "„{$name}“ beenden"
@@ -208,8 +208,8 @@
     "sQoLn0Hf": {
       "source": "Quit",
       "where": [
-        "src/taskManager.tsx:231",
-        "src/taskManager.tsx:268"
+        "src/taskManager.tsx:268",
+        "src/taskManager.tsx:308"
       ],
       "state": "draft",
       "translation": "Beenden"
@@ -217,7 +217,7 @@
     "uC584h3K": {
       "source": "Force Quit the {$name} process started at {$started}…",
       "where": [
-        "src/taskManager.tsx:232"
+        "src/taskManager.tsx:269"
       ],
       "state": "draft",
       "translation": "Den um {$started} gestarteten Prozess von „{$name}“ sofort beenden …"
@@ -231,7 +231,7 @@
         "other": "Force Quit {$processes} processes of {$name}…"
       },
       "where": [
-        "src/taskManager.tsx:233"
+        "src/taskManager.tsx:270"
       ],
       "state": "draft",
       "translation": {
@@ -245,7 +245,7 @@
     "rSYlvtMf": {
       "source": "Force Quit {$name}…",
       "where": [
-        "src/taskManager.tsx:234"
+        "src/taskManager.tsx:271"
       ],
       "state": "draft",
       "translation": "„{$name}“ sofort beenden …"
@@ -253,8 +253,8 @@
     "nUqJRCS4": {
       "source": "Force Quit…",
       "where": [
-        "src/taskManager.tsx:234",
-        "src/taskManager.tsx:277"
+        "src/taskManager.tsx:271",
+        "src/taskManager.tsx:317"
       ],
       "state": "draft",
       "translation": "Sofort beenden …"
@@ -262,7 +262,7 @@
     "4q-rT9Z7": {
       "source": "The selected processes changed. Select the app again.",
       "where": [
-        "src/taskManager.tsx:235"
+        "src/taskManager.tsx:272"
       ],
       "state": "draft",
       "translation": "Die ausgewählten Prozesse haben sich geändert. Wähle die App erneut aus."
@@ -270,7 +270,7 @@
     "Gys7CLNV": {
       "source": "Asking “{$name}” to quit…",
       "where": [
-        "src/taskManager.tsx:236"
+        "src/taskManager.tsx:273"
       ],
       "state": "draft",
       "translation": "„{$name}“ wird zum Beenden aufgefordert …"
@@ -278,7 +278,7 @@
     "EHZA4Uyc": {
       "source": "Stopping “{$name}”…",
       "where": [
-        "src/taskManager.tsx:237"
+        "src/taskManager.tsx:274"
       ],
       "state": "draft",
       "translation": "„{$name}“ wird sofort beendet …"
@@ -286,7 +286,7 @@
     "aST_OOSz": {
       "source": "Asked “{$name}” to quit. It may need you to save your work.",
       "where": [
-        "src/taskManager.tsx:238"
+        "src/taskManager.tsx:275"
       ],
       "state": "draft",
       "translation": "„{$name}“ wurde zum Beenden aufgefordert. Eventuell musst du deine Arbeit sichern."
@@ -294,15 +294,39 @@
     "LkP6g4J8": {
       "source": "“{$name}” is still open. It may be saving your work.",
       "where": [
-        "src/taskManager.tsx:239"
+        "src/taskManager.tsx:276"
       ],
       "state": "draft",
       "translation": "„{$name}“ ist noch geöffnet. Möglicherweise wird deine Arbeit gerade gesichert."
     },
+    "LhUx-68C": {
+      "source": "“{$name}” is still open.",
+      "where": [
+        "src/taskManager.tsx:277"
+      ],
+      "state": "draft",
+      "translation": "„{$name}“ ist noch geöffnet."
+    },
+    "YqxW0awk": {
+      "source": "“{$name}” is not responding. You can choose Force Quit.",
+      "where": [
+        "src/taskManager.tsx:278"
+      ],
+      "state": "draft",
+      "translation": "„{$name}“ reagiert nicht. Du kannst „Sofort beenden“ wählen."
+    },
+    "AdoCWrDP": {
+      "source": "At least one “{$name}” process is not responding. Force Quit stops all selected processes.",
+      "where": [
+        "src/taskManager.tsx:279"
+      ],
+      "state": "draft",
+      "translation": "Mindestens ein Prozess von „{$name}“ reagiert nicht. Mit „Sofort beenden“ werden alle ausgewählten Prozesse beendet."
+    },
     "wl10ZUkz": {
       "source": "Couldn’t ask “{$name}” to quit.",
       "where": [
-        "src/taskManager.tsx:240"
+        "src/taskManager.tsx:280"
       ],
       "state": "draft",
       "translation": "„{$name}“ konnte nicht zum Beenden aufgefordert werden."
@@ -310,7 +334,7 @@
     "r7MmTGVN": {
       "source": "The selected processes of “{$name}” are no longer running.",
       "where": [
-        "src/taskManager.tsx:241"
+        "src/taskManager.tsx:281"
       ],
       "state": "draft",
       "translation": "Die ausgewählten Prozesse von „{$name}“ laufen nicht mehr."
@@ -318,7 +342,7 @@
     "JqRC27PB": {
       "source": "The desktop refused to quit “{$name}”.",
       "where": [
-        "src/taskManager.tsx:242"
+        "src/taskManager.tsx:282"
       ],
       "state": "draft",
       "translation": "Der Schreibtisch hat die Anfrage zum Beenden von „{$name}“ abgelehnt."
@@ -326,7 +350,7 @@
     "WbvbeGd3": {
       "source": "Couldn’t send the quit request for “{$name}”.",
       "where": [
-        "src/taskManager.tsx:243"
+        "src/taskManager.tsx:283"
       ],
       "state": "draft",
       "translation": "Die Anfrage zum Beenden von „{$name}“ konnte nicht gesendet werden."
@@ -334,7 +358,7 @@
     "_fnR4jPu": {
       "source": "The desktop didn’t confirm whether “{$name}” quit.",
       "where": [
-        "src/taskManager.tsx:244"
+        "src/taskManager.tsx:284"
       ],
       "state": "draft",
       "translation": "Es gab keine Bestätigung, ob „{$name}“ beendet wurde."
@@ -342,7 +366,7 @@
     "a1VTAv9H": {
       "source": "Some processes of “{$name}” may still be running.",
       "where": [
-        "src/taskManager.tsx:245"
+        "src/taskManager.tsx:285"
       ],
       "state": "draft",
       "translation": "Einige Prozesse von „{$name}“ laufen möglicherweise noch."
@@ -350,7 +374,7 @@
     "U1AcJzcR": {
       "source": "App Actions",
       "where": [
-        "src/taskManager.tsx:261"
+        "src/taskManager.tsx:301"
       ],
       "state": "draft",
       "translation": "App-Aktionen"
@@ -358,7 +382,7 @@
     "nzYH6z1I": {
       "source": "Search apps",
       "where": [
-        "src/taskManager.tsx:283"
+        "src/taskManager.tsx:323"
       ],
       "state": "draft",
       "translation": "Apps suchen"
@@ -366,7 +390,7 @@
     "KujtjC5y": {
       "source": "Find",
       "where": [
-        "src/taskManager.tsx:284"
+        "src/taskManager.tsx:324"
       ],
       "state": "draft",
       "translation": "Suchen"
@@ -374,7 +398,7 @@
     "yLFoq0Pe": {
       "source": "Running apps",
       "where": [
-        "src/taskManager.tsx:297"
+        "src/taskManager.tsx:349"
       ],
       "state": "draft",
       "translation": "Aktive Apps"
@@ -382,7 +406,7 @@
     "g4n9LEWQ": {
       "source": "Force Quit Process?",
       "where": [
-        "src/taskManager.tsx:330"
+        "src/taskManager.tsx:385"
       ],
       "state": "draft",
       "translation": "Prozess sofort beenden?"
@@ -390,7 +414,7 @@
     "rzDfU4fE": {
       "source": "Force Quit App?",
       "where": [
-        "src/taskManager.tsx:330"
+        "src/taskManager.tsx:385"
       ],
       "state": "draft",
       "translation": "App sofort beenden?"
@@ -398,7 +422,7 @@
     "cBLzI8eV": {
       "source": "The “{$name}” process started at {$started} will close immediately. Unsaved work in this process will be lost.",
       "where": [
-        "src/taskManager.tsx:332"
+        "src/taskManager.tsx:387"
       ],
       "state": "draft",
       "translation": "Der um {$started} gestartete Prozess von „{$name}“ wird sofort beendet. Ungesicherte Änderungen in diesem Prozess gehen verloren."
@@ -412,7 +436,7 @@
         "other": "{$processes} processes of “{$name}” will close immediately. Unsaved work in these processes will be lost."
       },
       "where": [
-        "src/taskManager.tsx:334"
+        "src/taskManager.tsx:389"
       ],
       "state": "draft",
       "translation": {
@@ -426,7 +450,7 @@
     "GLBX-ri_": {
       "source": "“{$name}” will close immediately. Unsaved work in this app will be lost.",
       "where": [
-        "src/taskManager.tsx:335"
+        "src/taskManager.tsx:390"
       ],
       "state": "draft",
       "translation": "„{$name}“ wird sofort beendet. Ungesicherte Änderungen in dieser App gehen verloren."
@@ -434,7 +458,7 @@
     "h3wZdcxK": {
       "source": "Force Quit",
       "where": [
-        "src/taskManager.tsx:336"
+        "src/taskManager.tsx:391"
       ],
       "state": "draft",
       "translation": "Sofort beenden"

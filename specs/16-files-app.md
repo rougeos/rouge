@@ -308,6 +308,10 @@ If Files crashes with two dialogs open, both callers must receive an error and t
 
 When the [portal](../desktop/portal/docs/file-dialogs.md) offers a choice, start Open with the access the app requested. Let the person choose Read Only or Read and Save. If any selected item is unwritable, show Read Only for the whole selection. Omit the control when the service offers no choice. A folder grant includes its contents. The whole Home folder cannot be granted.
 
+**Choosing a folder on an external drive (T2669, T2668).** Under [D456](../decisions/D456-two-people-use-an-external-disk-together.md), a person can share a folder inside a volume. At the top of the volume, explain the limit before confirmation. With no folder selected there, keep Choose disabled and ignore Return. The portal checks the volume independently. This restriction leaves Open and Save available for individual files at the top.
+
+The Files preview uses a sample drive. The installed dialog does not yet accept app requests for folders or browse external volumes. Copy and Move use a separate request within Files. Remembering access when the drive returns is still under [review](45-external-drives-for-apps.md) in Q402.
+
 **Desktop trial (T935, T948).** The first version accepts filters, opens one or more files from a single folder and saves one file. The folder and access choices still need integration in Files. When another app suggests a Save location, show the full destination before confirmation.
 
 The desktop can ask which dialogs are waiting for a person. In T1069, list each request as soon as it arrives. Count it as waiting from its own first frame until its dialog closes. Keep Cancel available throughout matching, reloading and checking the choice. A slow check can take longer than the desktop allows for work without a visible dialog.
@@ -391,7 +395,9 @@ The owner approved **Browse Home**, iteration 4 of T484, for the first version o
 
 **Decided in [D524](../decisions/D524-files-transfer-lifetime.md) (T799).** Files continues running when the last browser window closes. Restore its collapsed transfers in a dedicated window that cannot close while it is the only way to see the unfinished work. Show conflicts that need an answer. On explicit Quit, offer to finish before quitting or stop safely. If interrupted, report unfinished work on reopening without silently replaying it, overwriting a file or deleting the source.
 
-**Finishing during a database write (T2249, T2256, T2258).** In a trial, two copies finished while another writer held the database. Choosing Finish could close Files before it saved either result. The proposed fix keeps Files open through each result’s already scheduled retry, due after 100 ms. It never runs the copy again. Cancel Finish lets the saves proceed without quitting. A second refusal leaves the outcome uncertain on reopening. The trial used a simulated desktop host.
+**Closing the last window during a write (T2680, T2682).** Files registers Rename and New Folder with Kit before starting the write. A single report covers those edits and transfers across all windows. If Kit has already accepted Quit, Files starts no new edit. With only edits or result saves left, a normal Quit waits for them to finish. Stop applies to transfers.
+
+**Finishing during a database write (T2249, T2256, T2258, T2682).** When another writer holds the database, Files keeps the transfer result in its work report through the scheduled retry after 100 ms. This applies during normal operation and after choosing Finish. It never runs the copy again. Cancel Finish lets the saves proceed without quitting. A second refusal leaves the outcome uncertain on reopening. The checks used a simulated desktop host and a real database.
 
 **When the desktop ends the session (T2231, T2265).** Kit gives a database write already in progress up to four seconds to finish. Files normally gets an immediate refusal if another writer holds the lock. During the 100 ms wait to try saving again, Kit sees no active write. Session end cancels the timer even if the person chose Finish. The copy can then appear as uncertain on reopening.
 

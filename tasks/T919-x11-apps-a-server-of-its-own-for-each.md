@@ -5,7 +5,7 @@ status: in-progress
 owner: t919-x11
 area: os
 created: 2026-12-23
-updated: 2026-12-29T22:55Z
+updated: 2026-12-30T01:33Z
 parent: T346
 ---
 
@@ -86,3 +86,6 @@ It starts once the ids kept for our own apps are on main (T527), since both chan
   - VLC opens and plays, and its title reaches the compositor. Open: four checks of a sandbox that an app starts inside its own. They are red with the image's own Flatpak too; the cause is being looked for.
 - 2026-12-29T22:51Z Cause found (gh-52629778450): the portal does its part. The test's own gdbus call put other bytes on the bus for the long command word, so the child ran an empty python and ended with status 0. The test now sends the command byte by byte.
 - 2026-12-29T22:55Z The whole trial of F35 and F36 runs again with the repaired call (gh-52631807771), with a Flatpak broken on purpose for the rows about sub-sandboxes.
+- 2026-12-29T23:52Z Whole trial of F35 and F36 passes on x86_64 (gh-52637126803, 55 of 55); the three copy rows are seen red with a Flatpak broken on purpose. One row, the sub-sandbox of an app x11 was taken from, has not been seen red yet.
+- 2026-12-29T23:53Z The sub-sandbox rows are explained and green: the test sent the portal other bytes than it meant to, the portal and our Flatpak do their part. The whole trial is green on x86_64 (55 checks). Accepted for image 31. Not tried: aarch64, a computer with a graphics card.
+- 2026-12-30T01:33Z The base's half is finished and merged into the branch of image 31. Nobody works on it now; it waits for that image's full run.

@@ -274,6 +274,9 @@ export const TaskManager: FC<TaskManagerProps> = props => {
     : request?.status === "forcing" ? t`Stopping “${request.name}”…`
     : request?.status === "asked" ? t`Asked “${request.name}” to quit. It may need you to save your work.`
     : request?.status === "kept" ? t`“${request.name}” is still open. It may be saving your work.`
+    : request?.status === "stillOpen" ? t`“${request.name}” is still open.`
+    : request?.status === "notAnswering" ? t`“${request.name}” is not responding. You can choose Force Quit.`
+    : request?.status === "groupNotAnswering" ? t`At least one “${request.name}” process is not responding. Force Quit stops all selected processes.`
     : request?.status === "noWindow" ? t`Couldn’t ask “${request.name}” to quit.`
     : request?.status === "gone" ? t`The selected processes of “${request.name}” are no longer running.`
     : request?.status === "refused" ? t`The desktop refused to quit “${request.name}”.`

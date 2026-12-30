@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-29
-updated: 2026-12-29T22:49Z
-blocked: Waiting for desktop 77 to land and for OS to include it in the installed F14 trial on both Linux architectures. Image 31 is planned with desktop 76.
+updated: 2026-12-30T00:35Z
+blocked: Waiting for the installed F14 results from image 31 on arm64 and x86_64. Check one install, one update, one removal and three distinct jobs.
 parent: T851
 ---
 
@@ -34,3 +34,10 @@ Have the disposable F14 trial wait for that action before pressing it once. Keep
 - 2026-12-29T22:40Z Kit joined the fix in kit/joint-77 at 958be9d6e6. I compared the Software folder and rebuilt the guest entry from that joint commit. All 28 socket cases passed again. Watch first took 24 ms to Update and Watch delayed by a second took 1,013 ms. The stale case made no Update call.
 - 2026-12-29T22:40Z blocked: Waiting for desktop 77 to land and for OS to include it in the installed F14 trial on both Linux architectures. Image 31 is planned with desktop 76.
 - 2026-12-29T22:49Z The first desktop 77 runs use 958be9d6e6. The Software tree is unchanged from the replay. F14 remains a separate image check.
+- 2026-12-29T23:40Z In the desktop's 77th build (7e3426ed22 on kit/joint-77), whose final runs are going.
+- 2026-12-29T23:41Z Compared all of Software between the first and final desktop 77 candidates, 958be9d6e6 and 7e3426ed22. They match. F14 still needs the installed system on both processors.
+- 2026-12-30T00:34Z On main with the desktop's 77th (904a450a45).
+- 2026-12-30T00:35Z unblocked: Desktop 77 reached main at 904a450a45. Checking the test script and the image 31 pin.
+- 2026-12-30T00:35Z The Software tree on main matches the tested change at 9256cf1668. The only change to Software in desktop 77 is the installed test.
+  - Image 31 at 9ec3ddf13f pins kit/play to 904a450a45. That element bundles installed.mjs as store.mjs for F14. The guest still checks that build 1 appeared, the result matched and no installation remained.
+- 2026-12-30T00:35Z blocked: Waiting for the installed F14 results from image 31 on arm64 and x86_64. Check one install, one update, one removal and three distinct jobs.

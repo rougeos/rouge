@@ -1,12 +1,11 @@
 ---
 id: T2652
 title: Accounts: a folder full of tiny files is once told as having room
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T21:36Z
-blocked: Built and read; in image 29, whose full run is going. Closed or tried further once it is on main.
+updated: 2026-12-29T23:17Z
 ---
 
 ## Goal
@@ -38,3 +37,8 @@ To find out first: does the service tell a wrong figure at that moment, or does 
 - 2026-12-29T20:59Z An ordinary run of the root tests is green on the final commit (run 52609355078). Ready for the coordinator to merge.
 - 2026-12-29T21:02Z Coordinator: the repair is in image 29's full run (base 52612449339, accounts-root 52612449210).
 - 2026-12-29T21:36Z blocked: Built and read; in image 29, whose full run is going. Closed or tried further once it is on main.
+- 2026-12-29T23:17Z done
+
+## Result
+
+On main with image 29.

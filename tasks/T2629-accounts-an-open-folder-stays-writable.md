@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T21:36Z
+updated: 2026-12-30T01:39Z
 blocked: Built and read; in image 31, which is put together once image 30 is on main.
 ---
 
@@ -42,3 +42,5 @@ To find out first: whether a write into room that is already set aside can need 
   - The cost is small: 6 ms at a start, and no work in the first minute.
   - The root test passes on x86_64 and on arm64. The run in a whole system (52595956588) is still to be read.
 - 2026-12-29T21:36Z blocked: Built and read; in image 31, which is put together once image 30 is on main.
+- 2026-12-29T23:24Z The whole accounts run is green on the branch's head (52595956588), the row of the recovery key before the account included. Waits only for image 31.
+- 2026-12-30T01:39Z Finished and merged into the branch of image 31. Nobody works on it now; it waits for that image's full run.

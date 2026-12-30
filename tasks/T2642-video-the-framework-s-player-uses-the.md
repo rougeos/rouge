@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T22:05Z
+updated: 2026-12-30T00:34Z
 parent: T1749
 ---
 
@@ -55,3 +55,13 @@ The framework's player finds the compressed video, hands it to the decoder's pro
 - 2026-12-29T22:03Z Version 2 of the decoder's protocol is settled. The player is refitted to it now, for the 78th.
 - 2026-12-29T22:05Z unblocked
 - 2026-12-29T22:05Z Refitting to version 2 of the decoder's protocol, on kit/t2642-video-decoder (where the player is).
+- 2026-12-29T22:58Z Fitted to version 2 of the protocol; main with the 76th merged; kit.decodesVideo added to the package's declaration. Head e9f8111012 on kit/t2642-video-decoder.
+  - Stand-in check green: arm64 52630358004, x86_64 52629421373 (95 system checks, 26 unit tests, 43 play checks, three times each). One arm64 run (52629397271) had one play check off by 1.3 ms in sound and picture; the same code passed again.
+  - Window green: arm64 52624716715, x86_64 52624747246. Each new check seen red with its fault.
+  - Not run against the real service with version 2.
+- 2026-12-29T22:58Z The player speaks version 2 of the protocol, and a package can ask for the decoder with one line. Checks are green on both processors against a stand-in. Next: the coordinator reads it for the 78th; a run against the real service waits for the base's half on main.
+- 2026-12-29T23:00Z Last points from the base: a connection closed before any answer is tried once more and then taken as no decoder; the making-an-app page says whom another app asks.
+- 2026-12-29T23:35Z Closed before any answer: once more after 500 ms, then as no decoder; a failed or closing player asks nothing more; head d5d0e0be6f, stand-in checks pass 3x on both processors (runs 52635390725, 52635414155), faults red (run 52635435105); kit workflow 52637394092 started.
+- 2026-12-29T23:48Z Read whole by the coordinator at d5d0e0be6f: the client, the element, the pictures and the packaging. Nothing to change. It joins once the base's half of version 2 is on main and its own whole run is read.
+- 2026-12-30T00:33Z kit workflow 52637394092 on d5d0e0be6f: success, every job that ran, both processors; arm64 behaviour 7346 PASS, 0 FAIL, 1 KNOWN, 5 UNJUDGED (launches and drag checks, none of the video's).
+- 2026-12-30T00:34Z Its whole run on the branch is green (52637394092), on both processors. It waits for the base's half on main.

@@ -1,12 +1,11 @@
 ---
 id: T2651
 title: Network service: a test of a join that never ends fails now and then on a busy machine
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T21:36Z
-blocked: Built and read; in image 29, whose full run is going. Closed or tried further once it is on main.
+updated: 2026-12-29T23:17Z
 ---
 
 ## Goal
@@ -36,3 +35,8 @@ What is to be found out first: whether only the test misses a short moment, or t
 - 2026-12-29T20:26Z checked: 200 runs of the service's tests under load, all green
 - 2026-12-29T20:26Z The repair is read by the coordinator: only the test changes, and the service answered rightly. It goes to main with the twenty-ninth image.
 - 2026-12-29T21:36Z blocked: Built and read; in image 29, whose full run is going. Closed or tried further once it is on main.
+- 2026-12-29T23:17Z done
+
+## Result
+
+On main with image 29.
