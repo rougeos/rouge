@@ -276,9 +276,10 @@ mod tests {
         use std::os::unix::net::UnixListener;
         let folder = std::env::temp_dir().join(format!("rouge-reader-says-{}", std::process::id()));
         std::fs::create_dir(&folder).unwrap();
+        // (A person's session, whose words have numbers: with none, an answer is waited for however long.)
         let took = |path: &Path| {
             let (path, (tell, told)) = (path.to_owned(), mpsc::channel());
-            thread::spawn(move || tell.send(Says::new(path, false).says(true, Instant::now() + Duration::from_millis(500))));
+            thread::spawn(move || tell.send(Says::new(path, true).says(true, Instant::now() + Duration::from_millis(500))));
             told.recv_timeout(Duration::from_secs(5)).expect("it does not end")
         };
         // One that says `ready` and then a byte at a time: each is in time, the whole is not.
