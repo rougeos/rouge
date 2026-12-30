@@ -67,7 +67,8 @@ class Tree:
             if depth == 1 and "orca" in name.lower():
                 return
             if FOCUSED in states:
-                role = (self.call(dest, path, acc, "GetRoleName") or ("?",))[0]
+                # (Our apps' adapter has no `GetRoleName`.)
+                role = (self.call(dest, path, acc, "GetRoleName") or self.call(dest, path, acc, "GetLocalizedRoleName") or ("?",))[0]
                 marks = [w for bit, w in ((23, "selected"), (4, "checked"), (10, "expanded")) if bit in states]
                 out.append(f"{role} {json.dumps(name, ensure_ascii=False)}{' ' + ','.join(marks) if marks else ''}")
             for child in (self.call(dest, path, acc, "GetChildren") or ([],))[0]:
@@ -75,6 +76,18 @@ class Tree:
 
         go("org.a11y.atspi.Registry", "/org/a11y/atspi/accessible/root", 0)
         return out[-1:]
+
+
+# Orca keeps its debug file in a buffer: read while it runs, it is seconds behind, and what is in the buffer
+# when it is ended is lost. So it is started with that one file written line by line.
+UNBUFFERED = """import builtins, os, runpy, sys
+orca, log = sys.argv[1], sys.argv[-1]
+real = builtins.open
+builtins.open = lambda f, *a, **k: real(f, *a, **({**k, "buffering": 1} if f == log else k))
+sys.argv = sys.argv[1:]
+sys.path[0] = os.path.dirname(orca)
+runpy.run_path(orca, run_name="__main__")
+"""
 
 
 class Reader:
@@ -98,7 +111,7 @@ class Reader:
             debug = os.path.join(self.work, f"orca-{len(self.debugs)}.log")
             self.debugs.append(debug)
             env = dict(os.environ, **self.env, GSETTINGS_BACKEND="memory", HOME=os.environ["ORCA_HOME"], GDK_BACKEND="wayland")
-            self.p = subprocess.Popen([sys.executable, os.environ["ORCA"], "--replace", "--enable", "speech", "--debug-file", debug],
+            self.p = subprocess.Popen([sys.executable, "-c", UNBUFFERED, os.environ["ORCA"], "--replace", "--enable", "speech", "--debug-file", debug],
                                       env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, cwd="/tmp")
             with open(self.pid, "w") as f:
                 f.write(str(self.p.pid))
@@ -121,7 +134,8 @@ class Reader:
         return "".join(open(d, errors="replace").read() for d in self.debugs if os.path.exists(d))
 
     def said(self):
-        return re.findall(r"^\d\d:\d\d:\d\d\.\d+ - SPEECH OUTPUT: '(.*?)'(?: \S.*)?$", self.wrote(), re.M | re.S)
+        # (What is said can be of several lines; the voice's words after it are of one.)
+        return re.findall(r"^\d\d:\d\d:\d\d\.\d+ - SPEECH OUTPUT: '(.*?)'(?:[ \t][^\n]*)?$", self.wrote(), re.M | re.S)
 
     def close(self):
         self.listener.close()
@@ -131,7 +145,7 @@ class Reader:
 class Stick:
     """One start of the stick: the service's stand-in, the compositor, a program on it."""
 
-    def __init__(self, place, ending="installed", seconds=8, options=(), bundle=None, extra=None, program=None):
+    def __init__(self, place, ending="installed", seconds=8, options=(), bundle=None, extra=None):
         self.place, self.n = place, 0
         self.work = tempfile.mkdtemp(prefix="walk-", dir="/tmp")
         real = os.path.join(self.work, "service")
@@ -147,10 +161,9 @@ class Stick:
         os.mkdir(os.path.join(rt, "speech-dispatcher"), 0o700)
         self.voice = hc.Voice(os.path.join(rt, "speech-dispatcher", "speechd.sock"))
         bundle = bundle or installer.BUNDLE
-        script = program or f"#!/bin/sh\ncd {APP} && exec {os.environ.get('KIT_NODE', 'node')} {CLI} start --app {APP} --bundle {bundle}\n"
         program = os.path.join(self.work, "program")
         with open(program, "w") as f:
-            f.write(script)
+            f.write(f"#!/bin/sh\ncd {APP} && exec {os.environ.get('KIT_NODE', 'node')} {CLI} start --app {APP} --bundle {bundle}\n")
         os.chmod(program, 0o700)
         env = {"XDG_SESSION_CLASS": "greeter", "ROUGE_SETUP": "stick", "HOME": self.work, "KIT_LANG": "en", "LANG": "C.UTF-8",
                "DBUS_SESSION_BUS_ADDRESS": bus, "DBUS_SYSTEM_BUS_ADDRESS": f"unix:path={rt}/no-bus",
@@ -328,6 +341,9 @@ def password(plain):
             ok = bool(found)
             print(f"{'PASS' if ok else 'FAIL'} {place}: the check of the marker can fail: {found}", flush=True)
         else:
+            # A reader that says nothing keeps every password: it has to have named both fields and echoed dots.
+            heard = [w for w in ("Password password", "Password again password", "•") if not any(w in t for t in said)]
+            found += [f"not heard, so nothing is shown: {heard}"] if heard else []
             ok = not found
             print(f"{'PASS' if ok else 'FAIL'} {place}: the password is not said, nor a letter of it: {found}", flush=True)
         if not ok:
@@ -336,32 +352,7 @@ def password(plain):
         s.stop()
 
 
-GTK = """#!/usr/bin/python3
-import gi
-gi.require_version("Gtk", "3.0")
-from gi.repository import Gtk
-w = Gtk.Window(title="Small program")
-box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-for name in ("First button", "Second button", "Third button"):
-    box.add(Gtk.Button(label=name))
-w.add(box)
-w.connect("destroy", Gtk.main_quit)
-w.show_all()
-Gtk.main()
-"""
-
-
-def gtk():
-    """The same harness over a GTK program: whether the reader speaks here at all."""
-    s = Stick("gtk", program=GTK)
-    try:
-        s.on()
-        s.tabs(3)
-    finally:
-        s.stop()
-
-
-PLACES = {"gtk": gtk, "way": way, "failed": failed, "refused": refused, "blocked": blocked, "lost": lost,
+PLACES = {"way": way, "failed": failed, "refused": refused, "blocked": blocked, "lost": lost,
           "password": lambda: password(False), "password-plain": lambda: password(True)}
 
 if __name__ == "__main__":
