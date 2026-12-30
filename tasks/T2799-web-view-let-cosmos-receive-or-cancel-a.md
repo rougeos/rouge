@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T18:07Z
-blocked: Kit to review and land kit/t2799-web-download at d4adac2b2e in desktop 82. Apps is checking the test settings for the combined sources on both Linux processors in 52808370152 and 52808372541, due by 18:24 UTC.
+updated: 2026-12-30T18:14Z
+blocked: Kit to review and land kit/t2799-web-download at d4adac2b2e in desktop 82. When joining T2732, keep the runner settings in the live download test. Both Linux trials passed with that adjustment.
 parent: T503
 ---
 
@@ -57,3 +57,7 @@ T2097 checked both event orders with a model. The current web view gives Cosmos 
 - 2026-12-30T18:07Z Correction to the earlier workflow summary. The status option for unjudged checks reads the compositor only. I read the final Kit report for 52804257907. All 42 scheduled jobs passed, with six unrelated cases per processor lacking a verdict. T2668 covers the external disk and T2800 covers GTK drag and four launch checks.
   - On each Linux processor, all three Rust download checks and 69 web cases in behavior group 6 passed. Apps verified the signed head and clean trial merges with main and the desktop 82 branch.
 - 2026-12-30T18:07Z blocked: Kit to review and land kit/t2799-web-download at d4adac2b2e in desktop 82. Apps is checking the test settings for the combined sources on both Linux processors in 52808370152 and 52808372541, due by 18:24 UTC.
+- 2026-12-30T18:13Z Arm64 run 52808370152 reproduced the problem on the combined web sources. The original test lost the runner settings and stopped before its first local page. With only the test changed to retain those settings, all seven cases passed on the same engine and native module. The package and its isolation rules were unchanged.
+- 2026-12-30T18:14Z The same comparison passed on x86_64 in 52808372541. On each processor the original test stopped waiting for Studio. The test that retained the runner settings passed all seven cases on the combined desktop 82 sources.
+  - I checked that the test patch applies to d4adac2b2e and passes the Node syntax check. Kit has the patch for integration with T2732. No signed branch, app permissions or packaged settings changed.
+- 2026-12-30T18:14Z blocked: Kit to review and land kit/t2799-web-download at d4adac2b2e in desktop 82. When joining T2732, keep the runner settings in the live download test. Both Linux trials passed with that adjustment.
