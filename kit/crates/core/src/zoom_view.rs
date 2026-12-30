@@ -213,7 +213,9 @@ impl View {
     /// centered, so that content at its own size is as sharp there as anywhere.
     fn held(&self, scale: f32, at: [f32; 2]) -> [f32; 2] {
         let at = self.bounded(scale, at);
-        [0, 1].map(|axis| if self.fits(axis, scale) { (at[axis] / self.pixel).floor() * self.pixel } else { at[axis] })
+        // A hundredth of a pixel short of a whole one is that one: content as wide as the view comes out
+        // a hair left of 0 where `port / size * size` rounds up.
+        [0, 1].map(|axis| if self.fits(axis, scale) { (at[axis] / self.pixel + 0.01).floor() * self.pixel } else { at[axis] })
     }
 
     /// The place nearest to `at` that content at `scale` may have.
@@ -589,6 +591,16 @@ mod tests {
         v.let_go([300.0, 200.0]);
         let middle = [(648.0 - 1440.0 * v.scale()) / 2.0, (450.0 - 960.0 * v.scale()) / 2.0];
         near(&v.at(), &middle.map(f32::floor));
+    }
+
+    #[test]
+    fn content_as_wide_as_the_view_is_not_a_pixel_beside_it() {
+        // 1440 * (469.69684 / 1440) is a hair more than 469.69684 in f32.
+        let mut v = view([1440.0, 900.0], Zoom::FIT, [469.69684, 339.6979]);
+        for pixel in [1.0, 2.0 / 3.0, 0.5] {
+            v.sized([469.69684, 339.6979], pixel);
+            near(&[v.at()[0]], &[0.0]);
+        }
     }
 
     #[test]
