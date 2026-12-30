@@ -137,7 +137,10 @@ def framework_checks(u):
     """The framework's own checks (kit/crates/web/tests/walls.rs, all three),
     run in the TEST app's sandbox on the installed extension."""
     launcher = "/app/lib/web-engine/kit-web-engine"
-    at = u(f"flatpak run --user --command=sed {APP} -n s/^d=//p {launcher}")[1].split()[-1]
+    said = u(f"flatpak run --user --command=sed {APP} -n s/^d=//p {launcher}")[1]
+    found = re.search(r"^/app/lib/web-engine/[0-9a-f]{32}$", said, re.M)
+    note("the engine's folder, as the launcher names it", said)
+    at = found.group(0) if found else "/nowhere"
 
     def passes(test, engine, settings=""):
         rc, out = u(f"timeout 200 flatpak run --user --env=KIT_WEB_ENGINE={engine} --env=KIT_WEB_ENGINE_ERRORS=1 {settings} "
