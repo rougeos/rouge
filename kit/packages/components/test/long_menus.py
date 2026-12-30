@@ -13,7 +13,7 @@ A press held from the trigger is checked in the window only: a menu in a surface
 yet hear the moves and the release of such a press (T1550).
 
     python3 packages/components/test/long_menus.py   # after building test/app/longMenus.tsx"""
-import functools, io, os, sys, tempfile, time
+import functools, io, json, os, sys, tempfile, time
 
 from PIL import Image
 
@@ -341,6 +341,85 @@ def strips(r, path):
     r.shut("long-menu")
 
 
+def finger(r, dy, count, gap=0.03):
+    """Two fingers that move `dy` points `count` times, and stay on the pad."""
+    for _ in range(count):
+        r.send({"cmd": "test_axis", "source": "finger", "dy": dy})
+        time.sleep(gap)
+
+
+def recorded(at):
+    """The recorder's lines past `at` in its file, and the file's end now."""
+    path = os.environ.get("KIT_SCROLL_RECORD")
+    if not path or not os.path.exists(path):
+        return [], 0
+    with open(path, "rb") as f:
+        f.seek(at)
+        read = f.read()
+    whole = read[:read.rfind(b"\n") + 1]
+    return [json.loads(line) for line in whole.splitlines()], at + len(whole)
+
+
+def held(r, path):
+    """A scroll, then the fingers still on the pad: nothing moves by itself, whatever the pointer
+    is over. The fingers stop just as the arrow comes under the pointer, or well after. After the
+    lift, a pointer on a strip scrolls on; a mouse wheel's scroll is taken over at once."""
+    def case(name, end, dy, count):
+        r.open("long", "long-menu")
+        if end == "bottom":
+            r.wheel(*r.middle(), 200)
+        x, y = r.strip(end) if end else r.middle()
+        r.move(x, y - 2)
+        r.move(x, y)
+        time.sleep(0.3)
+        _, at = recorded(0)
+        finger(r, dy, count)
+        time.sleep(0.3)
+        first = r.picture(f"held-{name}-a")
+        time.sleep(3.0)
+        second = r.picture(f"held-{name}-b")
+        lines, at = recorded(at)
+        # The offset in every frame drawn since the last movement, the fingers still down.
+        since = max((l["t"] for l in lines if l["k"] == "ev"), default=None)
+        frames = [(round(l["t"], 3), round(l["y"].get("long-menu-rows", -1), 1)) for l in lines if l["k"] == "fr"]
+        if frames:
+            resting = [(round(t - since, 3), y) for t, y in frames if t >= since]
+            print(f"MEASURE long.{path}.held-{name} offsets as the fingers moved {[y for t, y in frames if t < since]}", flush=True)
+            print(f"MEASURE long.{path}.held-{name} frames with the fingers still: {len(resting)} (seconds, offset) {resting[:8]} .. {resting[-4:]}", flush=True)
+        # A frame or two after the last movement may still be drawing it.
+        late = [(t, y) for t, y in frames if since is not None and t > since + 0.1]
+        check(f"long.{path}.held-{name}", first.tobytes() == second.tobytes() and not late,
+              f"frames with a new offset over 3 s with two fingers on the pad: {len(late)}, {late[:3]}")
+        r.send({"cmd": "test_axis", "source": "finger", "stop_y": True})
+        if end:
+            gone = wait_for(lambda: not r.mark(end)[0], 12, 0.1)
+            check(f"long.{path}.held-{name}-lifted", bool(gone), f"on the {end} strip after the lift, its mark gone={bool(gone)}")
+        else:
+            time.sleep(1.0)
+            third = r.picture(f"held-{name}-c")
+            time.sleep(1.0)
+            check(f"long.{path}.held-{name}-lifted", third.tobytes() == r.picture(f"held-{name}-d").tobytes(), "off the strips, still after the lift")
+        r.shut("long-menu")
+
+    case("middle", None, 2.0, 30)
+    for end, dy in (("top", 2.0), ("bottom", -2.0)):
+        # The strip comes under the pointer half a row from the end: at the seventh movement.
+        case(f"{end}-strip", end, dy, 7)
+        case(f"{end}-strip-past", end, dy, 30)
+
+    # The wheel, after fingers that lifted: the strip under the pointer starts at once.
+    r.open("long", "long-menu")
+    x, y = r.strip("top")
+    r.move(x, y - 2)
+    r.move(x, y)
+    finger(r, 2.0, 3)
+    r.send({"cmd": "test_axis", "source": "finger", "stop_y": True})
+    r.wheel(*r.strip("bottom"), 4)
+    gone = wait_for(lambda: not r.mark("bottom")[0], 12, 0.1)
+    check(f"long.{path}.held-then-wheel", bool(gone), f"the pointer on the bottom strip after the wheel: the end reached={bool(gone)}")
+    r.shut("long-menu")
+
+
 def submenu(r, path):
     r.open("long", "long-menu")
     node = "long-menu-v3-menu"
@@ -607,6 +686,11 @@ def main():
         run(work, surfaces, "400x300", (keys, wheel, strips, ends, submenu, select))
         run(work, surfaces, "400x300", (others,))
         run(work, surfaces, "400x300", (nested,))
+        # In the window the recorder says the offset in every frame (a popup's is not recorded).
+        if not surfaces:
+            os.environ.update(KIT_SCROLL_RECORD=os.path.join(work, "held.jsonl"), KIT_SCROLL_RECORD_KEYS="long-menu-rows")
+        run(work, surfaces, "400x300", (held,))
+        os.environ.pop("KIT_SCROLL_RECORD", None)
         # A window keeps what it found of an assistive client at its start.
         o.assistive(True)
         try:
