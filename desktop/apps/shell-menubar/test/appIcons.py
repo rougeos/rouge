@@ -22,11 +22,12 @@ service manager (desktop/system/fake-units).
 - `app-icons.arrows`: Left goes on from the first of them to the system menu, and Right back to it (T1790);
 - `app-icons.the-next-opening-of-a-silent-one-has-force-quit`;
 - `app-icons.a-quit-of-its-own-that-does-nothing`: an app with a Quit row has none of ours; chosen, and the app
-  goes on, the menu opened 5 s later has Force Quit, which ends it;
+  goes on, the menu opened 5 s later has our Quit, which ends it;
 - `app-icons.says-that-it-could-not-quit`: with a manager that refuses, the menu's heading says so;
 - `app-icons.and-says-so-once`: the menu opened after that one says it no more;
 - `app-icons.quit-asks-a-window-that-came-to-close`: a window opened between the menu and the press on Quit;
   the menu's rows stay, the window is asked to close, and nothing is ended;
+- `app-icons.a-window-that-stays-keeps-quit`: it is there 5 s later, of an app that answers: Quit still;
 - `app-icons.a-question-said-no-to-keeps-quit`: the app shows a second window at the close, which is its
   question, and takes it away again, its own window staying: 6 s later nothing has been signalled, the row is
   Quit still, and the window closed later ends nothing;
@@ -414,11 +415,11 @@ def icons():
         # (The stand-in hears the press and goes on.)
         time.sleep(5.5)
         b.menu("Chat")
-        wait_for(lambda: "quitByForce" in b.all_rows("Chat"), 2, 0.05)
+        wait_for(lambda: "quit" in b.all_rows("Chat"), 2, 0.05)
         then = b.all_rows("Chat")
         b.keep("own-quit-did-nothing")
-        forced, words = b.pick("Chat", "quitByForce"), b.serve(8, lambda: b.item("Chat") is None)
-        check("app-icons.a-quit-of-its-own-that-does-nothing", picked and first_rows == ALL and then[:2] == ["open", "quitByForce"] and forced
+        ended, words = b.pick("Chat", "quit"), b.serve(8, lambda: b.item("Chat") is None)
+        check("app-icons.a-quit-of-its-own-that-does-nothing", picked and first_rows == ALL and then[:2] == ["open", "quit"] and ended
               and words == [("Stop", chat.start)], {"first": first_rows, "then": then, "told": words})
         # (The rest is of one with no menu of its own.)
         chat = b.app(CHAT)
@@ -466,17 +467,20 @@ def icons():
         check("app-icons.quit-asks-a-window-that-came-to-close", is_heard and picked and asked and words == [] and still[0] == still[1] == ["open", "quit"]
               and b.item("Chat") is not None, {"is_heard": is_heard, "picked": picked, "closes": closes(), "told": words, "rows_before_and_after": still})
         # (The test client only counts that it was asked, and stays.)
-        time.sleep(4.5)
+        time.sleep(5.5)
         rows, _ = b.menu("Chat")
-        b.keep("force-quit")
-        named = {value: row.get("label") for value, row in rows.items()}
-        picked, words = b.pick("Chat", "quitByForce"), b.serve(8, lambda: b.item("Chat") is None)
-        check("app-icons.one-that-stays-has-force-quit", named == {"open": "Open", "quitByForce": "Force Quit"} and picked
-              and words == [("Stop", chat.start)] and b.shows("Sync", "Sync", "Sync"),
-              {"rows": named, "told": words, "items": [i.get("label") for i in b.items()]})
-        window.close()
-        b.windows.remove(window)
-        wait_for(lambda: all(w.get("app_id") != CHAT for w in ask(b.d.ctl, {"cmd": "windows"})["windows"]), 5, 0.05)
+        b.close_menu("Chat")
+        check("app-icons.a-window-that-stays-keeps-quit", list(rows) == ["open", "quit"] and chat.p.poll() is None and b.serve(0.5) == [],
+              {"rows": list(rows), "ended_with": chat.p.poll()})
+        def gone(app, window):
+            app.end()
+            b.manage({"removed": app.unit})
+            window.close()
+            b.windows.remove(window)
+            wait_for(lambda: all(w.get("app_id") != CHAT for w in ask(b.d.ctl, {"cmd": "windows"})["windows"]), 5, 0.05)
+            b.shows("Sync", "Sync", "Sync")
+
+        gone(chat, window)
 
         # Quit with a window: what the app then does with it. The window is the test client's, whose "extra" one
         # is the question of an app that asks, and whose "close" is its window gone with the app running on.
@@ -493,14 +497,6 @@ def icons():
             rows, _ = b.menu("Chat")
             b.close_menu("Chat")
             return list(rows)
-
-        def gone(app, window):
-            app.end()
-            b.manage({"removed": app.unit})
-            window.close()
-            b.windows.remove(window)
-            wait_for(lambda: all(w.get("app_id") != CHAT for w in ask(b.d.ctl, {"cmd": "windows"})["windows"]), 5, 0.05)
-            b.shows("Sync", "Sync", "Sync")
 
         app, window, asked = quit_with_a_window()
         question = window.say(f"extra 1 200 120 aa3333 child app={CHAT}")
