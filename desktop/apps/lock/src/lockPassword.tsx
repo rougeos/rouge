@@ -1,6 +1,6 @@
 // The person, the field and the line under it. What was typed is a count here: the compositor has the
 // letters, and it alone checks them.
-import type { FC } from "react";
+import { useMemo, type FC } from "react";
 import { t, type Text } from "@rouge-kit/intl";
 import { LockField, LockPerson, LockPrompt, LockSubmit, PROMPT } from "@rouge-kit/lock-look";
 import { Column, CrossFade, Row } from "@rouge-kit/components";
@@ -116,7 +116,10 @@ export const LockPassword: FC<LockPasswordProps> = props => {
   const note = noteOf(person);
   // Whose the field is, or what stands in its place. At rest nobody is there, and it is said again as one comes.
   useHeard(...(isResting ? [] : [hasField ? t`Password for ${name}` : name, signIn?.canContinue ? asButton(t`Continue as ${name}`) : undefined, note]));
-  useHeard(isResting ? undefined : message);
+  // A wait's length is said once, as it begins to show: not at each step of its count.
+  const isWaitShown = !signIn?.isStarting && !isChecking && !isChanging && check !== "cannot" && left !== undefined;
+  const waitBegan = useMemo(() => (left === undefined ? undefined : waitMessage(left)), [until, left === undefined]);
+  useHeard(isResting ? undefined : isWaitShown ? waitBegan : message);
 
   // `abs`: start, top, end, bottom. The key is on the box around the fade: with its test id the fade itself
   // stays the same element to the renderer, and who was leaving in it goes on leaving.

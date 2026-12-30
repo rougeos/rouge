@@ -223,6 +223,8 @@ export interface LockState {
   readonly between: Between | undefined;
   /** Over the open desktop. */
   readonly question: AskedQuestion | undefined;
+  /** The screen reader is on: what this screen has to be heard is said (heard.tsx). */
+  readonly isReaderOn: boolean;
 }
 
 //
@@ -230,6 +232,8 @@ export interface LockState {
 //
 
 const VERSION = 1;
+/** Of a sentence to be said: the compositor takes no longer line. */
+const SAID_MOST = 1000;
 /** The compositor tells of no more characters. */
 const TYPED_MOST = 13;
 /** In a state's text. (In a name the quotes would be escaped.) */
@@ -388,7 +392,7 @@ function questionOf(value: unknown): AskedQuestion | undefined {
 
 /** The state that a line tells; undefined for one that tells none. */
 function stateOf(line: Record<string, unknown>): LockState | undefined {
-  const { n, stage, rests, moves, screens, typed, caps, layout, layouts, check, until, leave, join } = line;
+  const { n, stage, rests, moves, screens, typed, caps, layout, layouts, check, until, leave, join, reader } = line;
   const isStage = STAGES.find(s => s === stage);
   const signIn = signInOf(line);
   const between = "field" in line ? betweenOf(line) : undefined;
@@ -400,7 +404,7 @@ function stateOf(line: Record<string, unknown>): LockState | undefined {
     && "field" in line === (between !== undefined) && "question" in line === (question !== undefined)
     // The sign-in screen says who there is in each state, and nobody else in any: once told, it is that for good.
     && (signIn !== undefined || !(state?.signIn || SIGN_IN.some(word => word in line)));
-  return isWhole ? { number: n, stage: isStage, isResting: rests, hasMoves: moves, screens, typed, typings, isCapsLockOn: caps, layout, layouts: layoutsOf(layouts), check: isCheck, until: until ?? undefined, passwordSet: passwordSetOf(line), leave: leaveOf(leave, signIn), join: JOINS.find(j => j === join), signIn, between, question } : undefined;
+  return isWhole ? { number: n, stage: isStage, isResting: rests, hasMoves: moves, screens, typed, typings, isCapsLockOn: caps, layout, layouts: layoutsOf(layouts), check: isCheck, until: until ?? undefined, passwordSet: passwordSetOf(line), leave: leaveOf(leave, signIn), join: JOINS.find(j => j === join), signIn, between, question, isReaderOn: reader === true } : undefined;
 }
 
 /** What a line says; undefined where it is no object. */
@@ -492,6 +496,10 @@ const say = (line: object): void => void socket?.write(`${JSON.stringify(line)}\
 
 /** The pictures of a state are with the compositor, on every display. */
 export const sayDrawn = (number: number): void => say({ drawn: number });
+
+/** What is there to hear of the state `of`, in the language `lang`: the compositor has it said, while the screen
+ *  reader is on, at the lock and at the sign-in screen (spoken.rs). */
+export const sayAloud = (of: number, lang: string, text: string): void => say({ say: { of, lang, text: text.slice(0, SAID_MOST).toWellFormed() } });
 
 /** Return, by the pointer, at the lock or at a question for an administrator: it counts once for a press on this program that the compositor saw. */
 export const askForCheck = (): void => say({ submit: "now" });

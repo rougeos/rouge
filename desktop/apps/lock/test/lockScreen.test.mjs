@@ -26,6 +26,8 @@ const LINE = `
   export const watchKeys = l => (listeners.add(l), () => listeners.delete(l));
   export const watchLevel = () => () => {};
   export const askForCheck = () => said.push("submit");
+  export const aloud = [];
+  export const sayAloud = (of, lang, text) => aloud.push({ of, lang, text });
   export const nameOf = (name, user) => name ?? user;
   export const askForPerson = user => said.push("choose " + (user ?? "somebody else"));
   export const sayMenu = isOpen => said.push(isOpen ? "menu opens" : "menu closes");
@@ -50,7 +52,7 @@ await build({
       export { useLayoutNames } from "./src/useLayoutNames.ts";
       export { usePerson } from "./src/usePerson.ts";
       export { fake, Fakes, native } from "@rouge-kit/react";
-      export { said, key } from "./src/lockLine.ts";`,
+      export { said, aloud, key } from "./src/lockLine.ts";`,
     resolveDir: app, loader: "ts",
   },
   outfile: join(dir, "lock.mjs"), bundle: true, platform: "node", format: "esm", jsx: "automatic", jsxImportSource: "@rouge-kit/react",
@@ -62,7 +64,7 @@ await build({
 });
 const m = await import(pathToFileURL(join(dir, "lock.mjs")).href);
 
-const LOCKED = { number: 1, stage: "locked", isResting: false, hasMoves: false, screens: ["eDP-1"], typed: 0, typings: 0, isCapsLockOn: false, layout: "German", layouts: undefined, check: "ready", until: undefined, passwordSet: undefined, leave: undefined, join: undefined, signIn: undefined, between: undefined };
+const LOCKED = { number: 1, stage: "locked", isResting: false, hasMoves: false, screens: ["eDP-1"], typed: 0, typings: 0, isCapsLockOn: false, layout: "German", layouts: undefined, check: "ready", until: undefined, passwordSet: undefined, leave: undefined, join: undefined, signIn: undefined, between: undefined, isReaderOn: false };
 const row = (name, savedId, more) => ({ key: name, name: { text: name, bytes: name }, security: "password", bars: 2, savedId, hasWrongPassword: false, isJoined: false, isGone: false, ...more });
 
 /** What is done as a picture is drawn, once: no later work of the program's has run by then. */
@@ -846,4 +848,44 @@ test("the question for an administrator says what it asks, whose password, each 
   assert.equal(s.heard(), "Ada, selected");
   s.key("down");
   assert.equal(s.heard(), "Tom");
+});
+
+test("with the screen reader on the compositor is given what is drawn, and with it off nothing (T2709)", t => {
+  const s = screen(t);
+  m.aloud.length = 0;
+  s.now({ number: 2, check: "wrong" });
+  assert.deepEqual([m.aloud, s.heard()], [[], "Incorrect password. Try again."]);
+  // It comes on: that it is on, and all that is there.
+  s.now({ number: 3, check: "wrong", isReaderOn: true });
+  assert.deepEqual(m.aloud, [{ of: 3, lang: "en", text: "Screen reader on. Password for Ada. Incorrect password. Try again." }]);
+  // What is typed is said by nobody here: no sentence is given again for it, however much is typed.
+  for (const [i, typed] of [1, 2, 3, 13, 12, 1, 0, 1].entries()) {
+    s.now({ number: 4 + i, isReaderOn: true, typed, typings: i + 1 });
+  }
+  assert.equal(m.aloud.length, 1);
+  s.now({ number: 20, isReaderOn: true, check: "checking" });
+  s.now({ number: 21, isReaderOn: true, isCapsLockOn: true });
+  assert.deepEqual(m.aloud.slice(1).map(a => [a.of, a.text]), [[20, "Checking…"], [21, "Caps Lock is on."]]);
+  // A new picture after the screen rested says it all again.
+  m.aloud.length = 0;
+  s.now({ number: 22, isReaderOn: true, isResting: true });
+  assert.deepEqual(m.aloud, []);
+  s.now({ number: 23, isReaderOn: true });
+  assert.deepEqual(m.aloud, [{ of: 23, lang: "en", text: "Password for Ada." }]);
+});
+
+test("a wait's length is said once, not at each step of its count (T2709)", t => {
+  let left = 30;
+  const fakes = [m.fake(m.usePerson, () => ({ person: { name: "Ada", color: "#3b82c4" } })), m.fake(m.useBattery, () => ({ battery: { level: 82, state: "discharging" } })),
+    m.fake(m.useNetwork, () => ({ connection: { kind: "cable" } })), m.fake(m.useWait, until => ({ left: until === undefined ? undefined : left, isUnknown: false }))];
+  const s = view(t, next => h(m.Fakes, { fakes }, h(Drawn, {}, h(m.LockScreen, { w: 1440, h: 900, state: { ...LOCKED, ...next }, isMain: true, onSubmit() {}, onChoose() {} }))), { isReaderOn: true });
+  m.aloud.length = 0;
+  s.now({ number: 2, isReaderOn: true, check: "wrong", until: 100 });
+  const said = () => m.aloud.map(a => a.text).join(" ").match(/Too many attempts[^.]*\.[^.]*\./g);
+  assert.deepEqual(said(), ["Too many attempts. Try again in 30 seconds."]);
+  for (left = 29; left > 20; left -= 1) {
+    s.now({ number: 40 - left, isReaderOn: true, check: "wrong", until: 100 });
+  }
+  assert.deepEqual(said(), ["Too many attempts. Try again in 30 seconds."]);
+  assert.match(String(s.host("lock-message")["aria-label"]), /21 seconds/);
 });

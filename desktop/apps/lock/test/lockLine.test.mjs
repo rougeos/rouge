@@ -85,8 +85,8 @@ if (process.argv[2] === "program") {
     const { first, saw, said } = await run([one.slice(0, 5), one.slice(5, 60), one.slice(60) + two.slice(0, 9), two.slice(9)]);
     assert.equal(first, "NOW null");
     assert.deepEqual(saw, [
-      { number: 1, stage: "locked", isResting: false, hasMoves: true, screens: ["eDP-1", "DP-2"], typed: 0, typings: 0, isCapsLockOn: false, layout: "English (US)", check: "ready" },
-      { number: 2, stage: "locked", isResting: false, hasMoves: true, screens: ["eDP-1", "DP-2"], typed: 2, typings: 1, isCapsLockOn: true, layout: "English (US)", check: "wait", until: 90 },
+      { number: 1, stage: "locked", isResting: false, hasMoves: true, screens: ["eDP-1", "DP-2"], typed: 0, typings: 0, isCapsLockOn: false, layout: "English (US)", check: "ready", isReaderOn: false },
+      { number: 2, stage: "locked", isResting: false, hasMoves: true, screens: ["eDP-1", "DP-2"], typed: 2, typings: 1, isCapsLockOn: true, layout: "English (US)", check: "wait", until: 90, isReaderOn: false },
     ]);
     assert.equal(said, '{"drawn":1}\n{"drawn":2}\n{"submit":"now"}\n');
   });

@@ -15,6 +15,9 @@
 //!   At the sign-in screen the state has four fields more (greet.rs, `Who`): the `people`, who is
 //!   `chosen`, the `step` of a sign-in that runs, and `why` the last one came to nothing.
 //!   While the screen reader is on the state has `reader`: true (reader_switch.rs).
+//! - **With the screen reader on** it sends what is there to hear, `{"say":{"of":N,"lang":"de","text":"…"}}`,
+//!   of the state N that it draws (spoken.rs): a line of `HEARD_MAX` bytes at most, any other of its words
+//!   too. The compositor has it said at the lock and the sign-in screen alone, and writes it nowhere.
 //! - **It says** `{"drawn":N}` once its pictures of the state N are committed, on every output;
 //!   `{"submit":"now"}`, which is Return; `{"choose":"tom"}`, by the sign-in name; `{"menu":"open"}`
 //!   and `{"menu":"closed"}`. The second to the fourth count after a press that it was sent, one for
@@ -110,6 +113,7 @@ use crate::{
     lock::{Sign, Stage},
     password::{Did, For},
     screens::ScreenId,
+    spoken::Sentence,
     state::{Comp, has_buffer},
 };
 
@@ -126,6 +130,8 @@ const STARTS: Duration = Duration::from_secs(30);
 pub const SETTLES: Duration = Duration::from_millis(300);
 /// How long after a press, or its release, something may be asked for with it.
 const PRESS_LIFE: Duration = Duration::from_secs(1);
+/// The longest line that it may send: a screen's sentences.
+const HEARD_MAX: usize = 4096;
 /// The button that presses something of the program's: the first one.
 const BTN_LEFT: u32 = 0x110;
 /// Of a key's names (`named`), those that something here goes by.
@@ -264,6 +270,8 @@ struct Press {
 #[serde(rename_all = "lowercase")]
 enum Say {
     Drawn(u64),
+    /// What is there to hear (spoken.rs).
+    Say(Sentence),
     Submit(Now),
     /// None: somebody else, who is picked at the sign-in screen.
     Choose(Option<String>),
@@ -446,6 +454,32 @@ impl LockProgram {
         let l = self.line.as_ref()?;
         let is_drawn = l.asks.is_some_and(|(n, state)| n == number && l.drawn >= state);
         self.question.as_ref().filter(|(o, l)| is_drawn && o == output && l.alive() && has_buffer(l.wl_surface())).map(|(_, l)| l)
+    }
+
+    /// Whether what it draws is to be seen, and it answers.
+    pub fn draws(&self) -> bool {
+        self.late.is_none() && !self.is_aside && !self.is_put_away && self.line.as_ref().is_some_and(|l| l.drawn > 0)
+    }
+
+    /// Whether it does not: none runs, or it is late or aside. (One that starts is neither this nor that.)
+    pub fn is_mute(&self) -> bool {
+        self.line.is_none() || self.late.is_some() || self.is_aside || self.is_put_away
+    }
+
+    /// Whether what it has said of the state `of` may still be said: it is of whoever is chosen now, and its
+    /// picture is one that is seen.
+    pub fn may_speak(&self, of: u64) -> bool {
+        !self.is_aside && !self.is_put_away && self.line.as_ref().is_some_and(|l| of >= l.whose)
+    }
+
+    /// The number of the next state that it is told.
+    pub fn next_number(&self) -> u64 {
+        self.line.as_ref().map_or(0, |l| l.n + 1)
+    }
+
+    /// The next state is told though it is the same.
+    pub fn tells_anew(&mut self) {
+        self.is_untold = true;
     }
 
     /// Whether it is late with something that it was told.
@@ -690,6 +724,7 @@ impl Comp {
     /// The program's end of the line, at its start.
     pub fn lock_program_attach(&mut self, generation: u64, stream: UnixStream) {
         self.lock_program_gone();
+        self.spoken_forgets();
         let source = stream.try_clone().map_err(|e| e.to_string()).and_then(|fd| {
             self.handle
                 .insert_source(Generic::new(fd, Interest::READ, Mode::Level), move |_, _, state: &mut Comp| {
@@ -722,7 +757,7 @@ impl Comp {
         let Some(l) = self.lock_program.line.as_mut().filter(|l| l.generation == generation) else { return false };
         let mut chunk = [0; feed::CHUNK];
         let said = match (&l.stream).read(&mut chunk) {
-            Ok(n) if n > 0 => feed::hear::<Say>(&mut l.heard, &chunk[..n]).map_err(|_| "says what is none of its words"),
+            Ok(n) if n > 0 => feed::hear_most::<Say>(&mut l.heard, &chunk[..n], HEARD_MAX).map_err(|_| "says what is none of its words"),
             Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::Interrupted) => return true,
             _ => Err("closed its line"),
         };
@@ -734,6 +769,10 @@ impl Comp {
                 Say::Drawn(n) => match &mut self.lock_program.line {
                     Some(l) if n <= l.n => l.said = l.said.max(n),
                     _ => self.lock_program.fault = Some("has drawn what it was not told"),
+                },
+                Say::Say(sentence) => match &self.lock_program.line {
+                    Some(l) if sentence.of <= l.n => self.spoken_takes(sentence),
+                    _ => self.lock_program.fault = Some("speaks of what it was not told"),
                 },
                 // (As at the lock, not by the press that opened a menu. The same for no.)
                 Say::Submit(Now::Now) if self.asking.has_input() => {
@@ -802,6 +841,8 @@ impl Comp {
                 }
             }
         }
+        // (The newest of this turn's, after all else that it said.)
+        self.spoken_passes();
         self.lock_program.fault.is_none()
     }
 
@@ -1314,7 +1355,7 @@ mod tests {
     use super::*;
 
     fn heard(line: &str) -> Option<Vec<Say>> {
-        feed::hear(&mut Vec::new(), format!("{line}\n").as_bytes()).ok()
+        feed::hear_most(&mut Vec::new(), format!("{line}\n").as_bytes(), HEARD_MAX).ok()
     }
 
     #[test]
@@ -1330,6 +1371,13 @@ mod tests {
         assert_eq!(heard(r#"{"answer":"yes"}"#), Some(vec![Say::Answer(Answer::Yes)]));
         assert_eq!(heard(r#"{"join":"a1B2"}"#), Some(vec![Say::Join(Saved::try_from("a1B2".to_owned()).unwrap())]));
         assert_eq!(heard(r#"{"layout":1}"#), Some(vec![Say::Layout(1)]));
+        let sentence = Sentence { of: 7, lang: "de".into(), text: "Hallo".into() };
+        assert_eq!(heard(r#"{"say":{"of":7,"lang":"de","text":"Hallo"}}"#), Some(vec![Say::Say(sentence)]));
+        let long = |letters: usize| format!(r#"{{"say":{{"of":7,"lang":"de","text":"{}"}}}}"#, "a".repeat(letters));
+        assert!(heard(&long(4000)).is_some() && heard(&long(HEARD_MAX)).is_none());
+        for bad in [r#"{"say":"Hallo"}"#, r#"{"say":{"of":7,"text":"Hallo"}}"#, r#"{"say":{"of":7,"lang":"de","text":"Hallo","now":true}}"#, r#"{"say":{"of":-1,"lang":"de","text":"Hallo"}}"#] {
+            assert_eq!(heard(bad), None, "{bad}");
+        }
         for bad in [r#"{"layout":"French"}"#, r#"{"layout":-1}"#, r#"{"start":"signOut"}"#, r#"{"start":"org.example.App"}"#, r#"{"answer":"now"}"#, r#"{"join":""}"#, r#"{"join":"a b"}"#, r#"{"join":null}"#, r#"{"join":{"name":"Home"}}"#, r#"{"bar":"open"}"#, r#"{"drawn":-1}"#, r#"{"drawn":"7"}"#, r#"{"submit":"open"}"#, r#""submit""#, r#"{"choose":7}"#, r#"{"unlock":"now"}"#, r#"{"stage":"open"}"#, r#"{"drawn":7,"unlock":"now"}"#, "{}", "", "7"] {
             assert_eq!(heard(bad), None, "{bad}");
         }

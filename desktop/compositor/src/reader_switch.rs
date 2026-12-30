@@ -21,8 +21,9 @@
 //! - **Told** to the piece of the shell with `keys = system` (feed.rs): `"reader": true` or `false` in
 //!   its state line, and it says `{"reader":"on"}` or `{"reader":"off"}`.
 //! - **In a session that is nobody's** (the sign-in screen, the setup of a new computer, the stick)
-//!   the keys change the wish alone: it is off at the start, it is in the compositor's memory and
-//!   nowhere else, no folder is written and no unit is asked for. It is told on the lock's line.
+//!   the keys change the wish alone: it is off at the start, but at the sign-in screen where the computer's
+//!   kept word says on (reader_kept.rs); it is in the compositor's memory, no folder is written and no unit
+//!   is asked for. It is told on the lock's line.
 //!
 //! **What the unit has to hold** (the base writes it): the reader as its main process (`Type=exec`),
 //! `Restart=no` (the compositor restarts it), `StartLimitIntervalSec=0` (the compositor bounds the
@@ -136,6 +137,11 @@ impl Switch {
 
     pub fn is_on(&self) -> bool {
         self.is_wanted && !self.is_given_up
+    }
+
+    /// On from the start, as the computer's kept word says (reader_kept.rs): the sign-in screen's.
+    pub fn remembers(&mut self) {
+        self.is_wanted = true;
     }
 
     /// The keys from now on, in a session that is nobody's.
