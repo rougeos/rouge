@@ -110,8 +110,8 @@ const SCALED = new Set(["ButtonFrame", "IconButtonFrame", "Field", "Area", "SegT
 // shows the focus by itself, and on a menu's rows: anything else that takes the focus keeps its ring.
 // And on a dialog's row of buttons, where the focus of one with no default button rests: it presses
 // nothing (T2538).
-test("no element turns its focus ring off but the lists and the menus", () => {
-  const allowed = new Set(["list.tsx", "table.tsx", "sidebar.tsx", "menuList.tsx"]);
+test("no element turns its focus ring off but the lists, the menus and a document's page", () => {
+  const allowed = new Set(["list.tsx", "table.tsx", "sidebar.tsx", "menuList.tsx", "documentEditor.tsx"]);
   const bad = [];
   for (const f of files(components)) {
     if (f.endsWith(".canvas.tsx")) continue;
@@ -119,7 +119,7 @@ test("no element turns its focus ring off but the lists and the menus", () => {
       if (/(?<![\w:-])(\w+:)*outline-none(?![\w-])/.test(t.text) && !allowed.has(f.split("/").pop()) && !(f.endsWith("/dialog.tsx") && t.name === "Actions")) bad.push(`${relative(kit, f)}: ${t.name}`);
     }
   }
-  assert.deepEqual(bad, [], `outline-none outside the lists and the menus:\n${bad.join("\n")}`);
+  assert.deepEqual(bad, [], `outline-none outside the lists, the menus and a document's page:\n${bad.join("\n")}`);
 });
 
 // The renderer draws a ring of its own, blue and three points wide, around an element that takes

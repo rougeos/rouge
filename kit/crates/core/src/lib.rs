@@ -23,6 +23,7 @@ pub mod bindings;
 #[cfg(target_os = "linux")]
 pub mod copies;
 pub mod describe;
+pub mod document;
 pub mod drag;
 pub mod drive_hold;
 pub mod entries;

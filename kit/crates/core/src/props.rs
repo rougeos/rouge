@@ -541,9 +541,15 @@ pub struct Props {
     /// field has. Only of an input that asks for a `password`.
     pub revealed: bool,
     pub multiline: bool,
+    /// A multi-line field whose text is a document (document.rs, T791): its first line is drawn as
+    /// the title, `value` carries its lists as marks, and typing a mark starts one.
+    pub document: bool,
     /// A multi-line field where Return submits and Shift+Return or Option+Return starts a new
     /// line (a message's compose field), instead of Return starting a line.
     pub return_submits: bool,
+    /// A multi-line field where Tab types a tab and Control+Tab moves the focus on (Shift+Control+Tab
+    /// or Shift+Tab back), as in a document. Nothing in a one-line or a secure field.
+    pub inserts_tab: bool,
     /// What the input does with misspelled words, as asked. Read through
     /// [`Props::effective_spelling`], which keeps a secure input out whatever it is given.
     pub spelling: Spelling,

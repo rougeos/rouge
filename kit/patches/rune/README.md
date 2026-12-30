@@ -413,6 +413,10 @@ Patches added after this base, with the checks their authors named (not reverted
 | Fingers that pan both ways go on from where an app scrolled (`free-pan-goes-on-after-a-jump.patch`, `f110fd92`, in the pin from `f110fd92`): their next movement does not take the view back to where they took it | unit test `renderer_faults::fingers_go_on_from_where_an_app_scrolled`, and behaviour `zoom-jump` (`zoom.jump.scrolled …`, "jumped"), red without it | T1118 |
 | A virtual grid holds the item that is named when its columns change (`virtual-grid-kept-item.patch`, `749c9af0`, in the pin from `6dc0e9b9`) | unit test `what_the_person_was_at_keeps_its_height_in_the_view` (`kit-backend-rune`), red without it | T2395 |
 | A cell of a virtual grid has a row and a column for a reader (`virtual-grid-cell-places.patch`, `d0c59187`, in the pin from `6dc0e9b9`) | behaviour `icon-grid` (`icon-grid.reader`), red without it | T2395 |
+| A field's first line can be its document's title, and the field gives the headings' sizes (`title-line.patch`, `2e88e34b`, in the pin from `7070a906`): an emptied title keeps its height | behaviour `document-lists`: `an-empty-title-is-as-tall`, `not-in-the-title` | T791 |
+| A task is a third kind of list item, whose box is pressed (`task-items.patch`, `61a4d0fc`, in the pin from `7070a906`); Return in an empty nested item goes up one level | behaviour `document-lists`: `a-press-…`, `return-goes-up-a-level` | T791 |
+| A task in a text field is a checkbox for assistive clients (`task-items-accessible.patch`, `d44cdcf4`, in the pin from `7070a906`) | behaviour `document-lists`: `a-task-is-a-checkbox`, `a-reader-presses-…` | T791 |
+| A numbered list starts at any number, and keeps it when its first item goes (`list-numbers.patch`, `7070a906`, in the pin from `7070a906`); two lists that meet go on from the upper | behaviour `document-lists`: `another-number…`, `the-first-…`, `two-lists-meet`, `numbers-pasted…` | T791 |
 | A clamp with a kept tail fills the lines before its last (`middle-tail-clamp-last-line.patch`, `e5120854`, in the pin from `f17fb003`): a long name over two lines is cut in the second | behaviour `truncate-middle`, its cases of two lines: the first line whole, the cut in the second | T861 |
 | A clamp with a kept tail breaks its earlier lines at words (`middle-tail-clamp-breaks-at-words.patch`, `59caf08a`, in the pin from `59caf08a`): the cut is on the last line | behaviour `truncate-middle` (`tm.*.words.*`), red without it | T1603 |
 | A text color moves on its element's own spring (`text-color-on-its-own-spring.patch`, `04443baa`, in the pin from `04443baa`) | behaviour `color-motion`, red without it | T2346 |
@@ -559,6 +563,10 @@ This is the renderer's part of the running list of patches that their own projec
 | Fingers that pan both ways go on from where an app scrolled (`free-pan-goes-on-after-a-jump.patch`, `f110fd92`) | with the free pan | it repairs our own `El::free_pan`; upstream has none |
 | A virtual grid holds the item that is named when its columns change (`virtual-grid-kept-item.patch`, `749c9af0`) | yes | it always holds the first visible one, so the keyboard's item can leave the view |
 | A cell of a virtual grid has a row and a column for a reader (`virtual-grid-cell-places.patch`, `d0c59187`) | yes | a grid's cells have no place for a reader today |
+| A field's first line can be its document's title, and the field gives the headings' sizes (`title-line.patch`, `2e88e34b`) | the sizes and the empty heading's height: yes; the title line: ours | an emptied heading moved the page; a title that is no heading in the model is what our documents ask for |
+| A task is a third kind of list item (`task-items.patch`, `61a4d0fc`) | yes | beside bullets and numbers, as every notes app has it |
+| A task in a text field is a checkbox for assistive clients (`task-items-accessible.patch`, `d44cdcf4`) | yes, with the one before it | without it only a pointer turns a task |
+| A numbered list starts at any number (`list-numbers.patch`, `7070a906`) | yes | an ordered list has a start in HTML and in Markdown, and the editor loses it |
 | A clamp with a kept tail fills the lines before its last (`middle-tail-clamp-last-line.patch`, `e5120854`) | yes | a search that takes for granted what does not hold; no change of interface |
 | A clamp with a kept tail breaks its earlier lines at words (`middle-tail-clamp-breaks-at-words.patch`, `59caf08a`) | yes | the longest beginning can end a line with the ellipsis; no change of interface |
 | A text color moves on its element's own spring (`text-color-on-its-own-spring.patch`, `04443baa`) | yes, with the rule stated | its half duration is meant for theme crossfades and caught every change |
@@ -3197,6 +3205,60 @@ size.
 - **Proof**: behaviour `row-menu` and `row-menu-sidebar`. The renderer's unit tests for it are written and not run here.
 - **macOS**: changes it. Heard with VoiceOver on the test machine, in a table and a sidebar.
 - **In the pin** since 2026-12-28: four commits, `20fcc443` to `00f47828` (in `04443baa`, tag `pin-2026-12-28i`), on `59caf08a`.
+### Text: a title line, and the sizes of headings from the field (T791)
+
+- **What**: `title-line.patch`. A field's first line may be its document's title
+  (`TextEdit::set_title_line`): drawn as a heading of level 1, a paragraph in the model, never an
+  item of a list, and nothing about it to undo. `RichStyle` takes the headings' sizes, as multiples
+  of the text's, and their weight.
+
+  An empty heading above other lines is as tall as one with words. It was as tall as the text, so the
+  page moved when a title's last letter went.
+- **Defaults**: the sizes and the weight that were built in. A field without a title line changes
+  only where a heading is empty.
+- **Tests**: none in the renderer but the literal of one. In the framework: behaviour
+  `document-lists` (`an-empty-title-is-as-tall`, `not-in-the-title`).
+- **Upstream**: the headings' sizes and the empty heading, a candidate; the title line, ours.
+- **In the pin**: `2e88e34b` (in `7070a906`, tag `pin-2026-12-30b`), on `2d3ca9f3`.
+
+### Text: a task as a third kind of list item (T791)
+
+- **What**: `task-items.patch`. `Block::Task` beside bullets and numbers, with the same
+  nesting, Return and Backspace. Its box is drawn where a bullet is; a press on it reaches the field's
+  `on_input_press` with its line (`InputPress::task`) and leaves the caret.
+
+  Return in an empty nested item, of any kind, goes up one level. It ended the whole list.
+- **Defaults**: nothing draws a task unless the app sets one; Return in an empty nested item changes
+  for every rich field.
+- **Tests**: none in the renderer. In the framework: behaviour `document-lists`.
+- **Upstream**: a candidate.
+- **In the pin**: `61a4d0fc` (in `7070a906`), on `2e88e34b`.
+
+### A task in a text field is a checkbox for assistive clients (T791)
+
+- **What**: `task-items-accessible.patch`. Each task is a node round its line's text, as a
+  heading is: a checkbox with the line as its name, whose press is the press on the box.
+- **Unchanged**: bullets and numbers; a field past 64 KB, whose lines are no nodes.
+- **Tests**: none in the renderer. In the framework: behaviour `document-lists`
+  (`a-task-is-a-checkbox`, `a-reader-presses-it`), read over AT-SPI.
+- **Upstream**: a candidate, with the one before it.
+- **In the pin**: `d44cdcf4` (in `7070a906`), on `61a4d0fc`.
+
+### Text: a numbered list starts at any number (T791)
+
+- **What**: `list-numbers.patch`. `Block::NumberedFrom { level, number }` is a numbered item with
+  a number of its own; the `Numbered` items under it go on from it. The editor keeps the numbers
+  right as the text changes:
+  - the first item deleted or made text gives its number to the next one;
+  - two lists that meet, by the line between them going or becoming an item, go on from the upper;
+  - a number of its own that the list comes to by counting is an ordinary one.
+- **Defaults**: nothing makes such an item unless the app sets one, and nothing else changes.
+- **Not covered**: a copy as HTML does not carry the number (our documents copy plain text), and a
+  line made by Shift+Return keeps a list's numbers from being settled as the last rule says.
+- **Tests**: none in the renderer. In the framework: behaviour `document-lists`, and the core's
+  `document` tests for what is typed, pasted and copied.
+- **Upstream**: a candidate, with the start number in its HTML.
+- **In the pin**: `7070a906`, on `d44cdcf4`.
 
 ## Open
 

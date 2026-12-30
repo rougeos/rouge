@@ -68,6 +68,8 @@ pub struct InputState {
     pub password: Option<Password>,
     /// What the interface was last told of the password.
     pub told: PasswordTold,
+    /// `value` is a document's string (document.rs).
+    pub document: bool,
 }
 
 /// What the interface knows of a password field.
@@ -127,7 +129,7 @@ pub enum Effect {
     AutoFocusCreated(NodeId),
     /// The interface replaced an input's text; the backend replaces its editor's text.
     InputReplaced(NodeId),
-    /// An input's `secure` or `multiline` changed.
+    /// An input's `secure`, `multiline` or `document` changed.
     InputConfigured(NodeId),
     InputRemoved(NodeId),
     /// The nodes an `Op::Remove` deleted, the subtree's root and every descendant: a backend that
@@ -448,7 +450,7 @@ impl Tree {
                 }
                 let key = key_for(id, &props);
                 if kind == Kind::Input {
-                    let state = InputState { secure: props.secure, revealed: props.revealed, multiline: props.multiline, password: props.password, ..InputState::default() };
+                    let state = InputState { secure: props.secure, revealed: props.revealed, multiline: props.multiline, password: props.password, document: props.document, ..InputState::default() };
                     self.inputs.insert(id, state);
                     self.ask(id, Effect::InputCreated(id));
                 } else if props.autofocus {
@@ -529,7 +531,7 @@ impl Tree {
                 n.classes = classes;
                 if n.kind == Kind::Input
                     && let Some(i) = self.inputs.get_mut(&id)
-                    && (i.secure != props.secure || i.revealed != props.revealed || i.multiline != props.multiline || i.password != props.password)
+                    && (i.secure != props.secure || i.revealed != props.revealed || i.multiline != props.multiline || i.password != props.password || i.document != props.document)
                 {
                     // An ordinary input from here on asks for one: what is in it is none.
                     if i.password != props.password {
@@ -540,6 +542,7 @@ impl Tree {
                     i.revealed = props.revealed;
                     i.multiline = props.multiline;
                     i.password = props.password;
+                    i.document = props.document;
                     self.effects.push((About::Node(id), Effect::InputConfigured(id)));
                 }
                 if was.draggable != props.draggable {
