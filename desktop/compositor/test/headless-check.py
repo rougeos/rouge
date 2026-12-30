@@ -7566,14 +7566,23 @@ def late_pass(renderer, target, work):
               f"{half:.1f} ms after its callback, the middle of {len(after)} frames, {late} later than a refresh and a half (T1390)")
         check(abs(middle(told)) < 3, f"{renderer}: and hears of each refresh when it is one: {middle(told):.1f} ms after the last frame was shown (T1390)")
         check(unshown <= 1, f"{renderer}: and its frames are not drawn over before they are shown, but for one as it begins: {unshown} were not (T1390)")
-        # A pass that is suddenly long, and every one after it.
+        # A pass that is suddenly long, and every one after it. Long enough that it cannot be on the screen
+        # at the refresh it is for, however late passes were waiting by: the wait is by the longest of the
+        # last passes, and where one of those was slow they wait less, which leaves more time than a set
+        # length of 6 ms takes (T2795).
+        if os.environ.get("MEASURE_PRE_MS"):
+            draw_for(int(os.environ["MEASURE_PRE_MS"]))
+            missed(1000)
+            draw_for(0)
         passes_wait()
         before = frames()
-        draw_for(6)
+        long_ms = 6 if os.environ.get("MEASURE_OLD") else math.ceil(1000 / 60 - before["wait_us"] / 1000) + 2
+        draw_for(long_ms)
         waited, late = missed(500, before)
+        print("MEASURE " + json.dumps({"r": renderer, "wait_us": before["wait_us"], "worst_us": before["worst_us"], "long_ms": long_ms, "late": late, "waited": waited}), flush=True)
         check(late == 1 and waited <= 3,
-              f"{renderer}: a pass suddenly 6 ms long is too late once, and the passes after it draw at once: "
-              f"{late} too late, {waited} that had waited (T1390)")
+              f"{renderer}: a pass suddenly {long_ms} ms long, where passes waited {before['wait_us'] / 1000:.1f} ms, is too late once, "
+              f"and the passes after it draw at once: {late} too late, {waited} that had waited (T1390)")
         # Counted from when it says that they wait. A runner that holds up one more pass in that
         # second makes it two, and one in the counted time begins it anew: counted again then.
         for tries in range(1, 4):
@@ -31002,6 +31011,16 @@ def card_times(renderer, target, work):
             return wait_for(lambda: (t := times()) and ((t.get("card") or {}).get("frame") or {}).get("n", 0) >= 30 and t, 10) or times()
 
         floor, parts = benched(False), benched(True)
+        for round_ in range(3):
+            if round_:
+                floor, parts = benched(False), benched(True)
+
+            def brief(of):
+                v = {k: (x["min"], x["median"]) for k, x in (of.get("card") or {}).items() if x}
+                v["whole"] = (of["whole"]["min"], of["whole"]["median"])
+                return v
+
+            print("MEASURE " + json.dumps({"r": renderer, "round": round_, "floor": brief(floor), "parts": brief(parts)}), flush=True)
         total = sum(((parts.get("card") or {}).get(k) or {}).get("median", 0) for k in ("behind", "halve", "double", "last"))
         added = parts["whole"]["median"] - floor["whole"]["median"]
         check(added > 0 and 0.6 * added <= total <= 1.6 * added,
