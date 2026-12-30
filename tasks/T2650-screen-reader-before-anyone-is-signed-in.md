@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-30T00:02Z
+updated: 2026-12-30T02:10Z
 ---
 
 ## Goal
@@ -54,3 +54,8 @@ The coordinator's view on setup and the installer: try the reader Orca itself th
   - The three red rows of the whole I9 are not this branch's: a control run with the image's own stick files is red on the same three. They get a look of their own (T2622's test).
 - 2026-12-29T23:26Z Review points of two readings are being repaired.
 - 2026-12-30T00:02Z Repairs on the work branch pass on a trial image: both screens' rows and the stick's sound and voice rows. Longer runs follow.
+- 2026-12-30T00:52Z Review points repaired on the work branch; both screens' and the stick's trial rows are green. Waits for the coordinator's reading.
+- 2026-12-30T00:54Z The review points are repaired and accepted; the voice is in image 31.
+  - Its tests found two more faults, also repaired: the voice could stay on after a screen's crash, and the speech program crashed when it was stopped in the middle of a sentence.
+  - The rows on an installed computer and on the installer's stick pass on x86_64. The full run of image 31 covers the rest and arm64.
+- 2026-12-30T02:10Z The voice on the stick starts through the pause that other services have. The pause cost a second at each start; it now holds back only a start within a second of the last one. In a trial with systemd a start then costs 10 to 30 ms, and a caller without pause still causes one a second at most. To be measured with the voice itself in image 31's full run.

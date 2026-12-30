@@ -1,9 +1,9 @@
 # A window that stays out of captures (T1139)
 
-**Status: which windows have a kept picture is decided (2026-12-27), and our own apps' word is A of "How an app says
-no" (the owner, T1139). The first step of "The order of work" is built (T2694): the compositor keeps the mark, and a
-window or a password field of ours sets it. Nothing else here is built.** The compositor lets nothing capture the
-screen today **(R)**, so the word is there before the first capture is.
+**Status: decided by the owner** ([D480](../../../decisions/D480-keeping-a-window-out-of-captures.md), 2026-12-30): way
+A below, and which windows have a kept picture (2026-12-27). The first step of "The order of work" is built (T2694): the
+compositor keeps the mark, and a window or a password field of ours sets it. Nothing else here is built. The compositor
+lets nothing capture the screen today **(R)**, so the word is there before the first capture is.
 
 As built: `rouge_capture_v1` takes a region and a whole flag together, so that a password field stays covered in a
 hidden window that the person picks. A popover or menu that left its window and holds a password field is hidden as a
@@ -127,11 +127,11 @@ and as passing, and we promise it to no other maker.
 **No protocol makes a browser say it.** Until Firefox or Chromium uses one, their private windows are safe in the kept
 pictures by the list, and in a recording by the person's own "Hide in Captures" alone.
 
-## With the owner
+## Decided on 2026-12-30
 
-1. The way for a protocol: A, B or C.
-2. Whether we may ask Firefox's makers to leave private windows out of the names, and speak in the public discussion.
-   Nothing has been written to either.
+1. The way for a protocol is A.
+2. Once it works here, Firefox's makers are asked to leave private windows out of the names, and we speak in the public
+   discussion. Nothing has been written to either.
 
 ## The order of work
 

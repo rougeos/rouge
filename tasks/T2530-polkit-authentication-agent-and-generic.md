@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-30T00:05Z
+updated: 2026-12-30T02:10Z
 priority: high
 ---
 
@@ -128,3 +128,8 @@ Lean: 1
 - 2026-12-29T23:34Z Added: an image row with the real desktop, which does not know the question yet (run gh-52637846258).
 - 2026-12-29T23:38Z The rule on who registers an agent was dropped by the bus (it lacked an interface): repaired and tried on a private bus; new full run gh-52638483882.
 - 2026-12-30T00:05Z G16 passes with the rule in force. One fault of the new real-desktop row itself repaired; rerun gh-52642547013.
+- 2026-12-30T01:04Z Real-desktop rows of G49 now require the administrator's question to be shown, answered, cancelled and locked away (commit pushed). Waiting for the x86_64 TEST image of run 52635974972; one look every 4 minutes.
+- 2026-12-30T02:08Z Review points repaired (base/is-it-you, 23b2d1b37b). On image 30's own desktop G49 passes: the app gets a plain no, and the administrator's question is shown, answered by the right password, cancelled and locked away (gh-52658044382).
+- 2026-12-30T02:10Z Coordinator: seen in pictures on image 30's own desktop. The question "Restart the Computer?" is shown with the administrator's name and a password field; the right password goes through, Escape and locking the screen end it with a no, and an app's own question gets a plain no.
+  - Test G49 passes there with nothing red. It lands with image 31, switched on in the test image alone.
+  - Not tried yet: a wrong password on the real desktop, the Cancel button, arm64.

@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T00:52Z
+updated: 2026-12-30T01:31Z
 parent: T2603
 ---
 
@@ -26,3 +26,4 @@ They should work while the voice is on, and a person must not be able to make it
 
 - 2026-12-30T00:48Z started
 - 2026-12-30T00:52Z Volume keys built (volume.rs, stand-in wpctl step) and pushed to kit/t2675-voice-volume; hosted runs on both processors started.
+- 2026-12-30T01:31Z First runs (gh-52650944585, gh-52650967081): unit 778 passed, clippy clean both ways, 22 neighbour steps 0 failed; the new step found the keys taken with the reader off, fixed. Added: stick's PIPEWIRE_RUNTIME_DIR, and a voice that is gone has its target ordered again (from the coordinator). New green and red runs started.
