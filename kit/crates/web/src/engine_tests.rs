@@ -1274,13 +1274,42 @@ fn a_page_that_comes_back_is_watched_again() {
 
 /// What an engine says of a page's list, cursor, caret and picture.
 fn draws(both: &mut Both, page: u32) {
-    // SAFETY: a new block of memory, taken over at once.
-    let file = unsafe { OwnedFd::from_raw_fd(libc::memfd_create(c"small".as_ptr(), libc::MFD_CLOEXEC)) };
-    File::from(file.try_clone().unwrap()).set_len(4).unwrap();
     assert!(both.engine.say(ToApp::Popup { page, place: Some([1.0, 2.0, 3.0, 4.0]) }, vec![]));
     assert!(both.engine.say(ToApp::Cursor { page, cursor: Cursor::Text }, vec![]));
     assert!(both.engine.say(ToApp::Caret { page, place: Some([1.0, 2.0, 3.0, 4.0]), is_secret: false }, vec![]));
-    assert!(both.engine.say(ToApp::Picture(Picture { page, layer: Layer::Main, picture: 1, width: 1, height: 1, pixels: Pixels::Memory { stride: 4 } }), vec![file]));
+    picture(both, page, Layer::Main, 1);
+}
+
+fn picture(both: &Both, page: u32, layer: Layer, picture: u64) {
+    // SAFETY: a new block of memory, taken over at once.
+    let file = unsafe { OwnedFd::from_raw_fd(libc::memfd_create(c"small".as_ptr(), libc::MFD_CLOEXEC)) };
+    File::from(file.try_clone().unwrap()).set_len(4).unwrap();
+    assert!(both.engine.say(ToApp::Picture(Picture { page, layer, picture, width: 1, height: 1, pixels: Pixels::Memory { stride: 4 } }), vec![file]));
+}
+
+#[test]
+fn only_a_main_picture_given_to_the_surface_is_the_first() {
+    let mut both = Both::new();
+    let surface = Noted::new(&both.app);
+    let seen = surface.clone();
+    let view = both.app.open(surface.clone(), ViewOptions::default(), Arc::new(move || seen.note(1, "wake")));
+    both.engine_reads();
+    let page = page_of(&both, &view).unwrap();
+    view.hear();
+    surface.said();
+    for (number, layer) in [(1, Layer::Popup), (2, Layer::Main), (3, Layer::Main)] {
+        picture(&both, page, layer, number);
+        both.app_reads().unwrap();
+        let events = view.hear();
+        if number == 2 {
+            assert_eq!(surface.said(), ["1 present", "1 wake"]);
+            assert!(matches!(events.front(), Some(Event::FirstPicture { .. })) && events.len() == 1);
+        } else {
+            assert_eq!(surface.said(), ["1 present"]);
+            assert!(events.is_empty());
+        }
+        both.engine_reads();
+    }
 }
 
 #[test]

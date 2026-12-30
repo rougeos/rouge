@@ -519,8 +519,19 @@ that is not there yet, `{ address, isFromPerson }`), `title`, `isLoading`, `canG
 | `testID` | |
 | `ref` | A `WebViewHandle`: `navigate`, `back`, `forward`, `reload`, `stop`, `eval`. |
 | `onStateChange` | The address, title, whether it is loading, and whether it can go back or forward (`WebViewState`). |
-| `onFirstFrame` | The milliseconds to the page's first frame. |
+| `onFirstFrame` | Milliseconds from opening the view to the first picture of the page given to its surface. |
 | `onLoadError` | An address that failed to load, and why. |
+
+**The first picture.** The app’s own background shows until the page paints. The engine can send an
+empty canvas before that, even after it has reported the title. The view passes over those pictures.
+A page that paints only white or black, or leaves its background transparent, counts just the same.
+The callback fires once per view, when its surface has received the page’s first main picture. A popup
+cannot trigger it. A page can still be loading when it first paints.
+
+In the main document the engine asks for two successive animation callbacks in its own script context.
+The browser can draw between them. The engine then asks for a fresh picture, even on a still page.
+If the document or a reply never arrives, it asks for the picture a second after loading ends. A new
+document cancels that recovery.
 
 **`src` is the first address, not the present one.** A page goes on by itself: by a link, a redirect, a
 script. Show the address that the view reports, and never give it back as `src`: each step of the page would
@@ -585,6 +596,7 @@ cargo build --release -p kit-web-cef -p web-probe
 cp target/release/kit-web-engine "$CEF_PATH/Release/"     # it finds the engine's files beside itself
 export KIT_WEB_ENGINE=$CEF_PATH/Release/kit-web-engine    # how an app finds the engine's program
 target/release/web-probe show         # the browser-like scene; `measure` runs the measurements
+cargo test --release -p kit-web --test first_picture -- --ignored --nocapture
 ```
 
 The probe itself needs no engine to be built. The React demo (`apps/web-demo`) needs the native module built

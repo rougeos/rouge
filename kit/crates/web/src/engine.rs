@@ -121,7 +121,7 @@ pub struct PageState {
 #[derive(Clone, PartialEq)]
 pub enum Event {
     State(PageState),
-    /// Milliseconds since the view was opened.
+    /// Milliseconds from opening the view to its surface receiving the page’s first main picture.
     FirstPicture { ms: f64 },
     LoadFailed { address: String, reason: String },
     /// To be answered with [`View::answer`], now or later.
@@ -1260,7 +1260,7 @@ impl Shared {
         // In the order they came, and with nothing held: the surface may give a picture back at once.
         // What was on its way to a page that is hidden by now does not come back to its surface.
         let page = message.page().unwrap_or_default();
-        if !matches!(message, ToApp::Picture(_)) && !self.is_shown(number, page) {
+        if !matches!(message, ToApp::Picture(_)) && self.lock().shown(number, page).is_none() {
             return Ok(());
         }
         match message {
@@ -1272,25 +1272,17 @@ impl Shared {
             _ => {}
         }
         // Hidden while it was told, after what hiding cleared: cleared once more.
-        if !self.is_shown(number, page) {
+        if self.lock().shown(number, page).is_none() {
             clear(&*surface);
         }
         Ok(())
-    }
-
-    fn is_shown(&self, number: u64, page: u32) -> bool {
-        let s = self.lock();
-        let shown_by = s.run.as_ref().filter(|r| r.number == number).and_then(|r| r.shown_by.get(&page));
-        shown_by.and_then(|id| s.views.get(id)).is_some_and(|slot| slot.is_shown)
     }
 
     fn present(self: &Arc<Self>, run: u64, surface: &dyn SurfaceHold, p: &Picture, files: Vec<Arrived>, room: &mut Room) -> Result<(), End> {
         let held = Box::new(Held { shared: self.clone(), run, page: p.page, picture: p.picture });
         let opened = p.open(files, room)?;
         // Given back at once, by what would have held it.
-        if !self.is_shown(run, p.page) {
-            return Ok(());
-        }
+        let Some(has_picture) = self.lock().shown(run, p.page).map(|slot| slot.has_picture) else { return Ok(()) };
         #[cfg(target_os = "macos")]
         let handle = FrameHandle::IoSurface(opened.as_ptr());
         #[cfg(target_os = "linux")]
@@ -1305,11 +1297,27 @@ impl Shared {
             _ => return Ok(()),
         };
         surface.present(p.layer, Frame { handle, width: p.width, height: p.height, alpha: Alpha::Premultiplied, form: Default::default() }, Some(held));
+        // Only a main picture the app has received. A list can arrive before it, and the surface can
+        // give the picture back, hide the page or close it during the call.
+        if !has_picture && p.layer == Layer::Main {
+            self.with(|s, after| {
+                if let Some(slot) = s.shown(run, p.page) {
+                    slot.has_picture = true;
+                    let ms = slot.opened.elapsed().as_secs_f64() * 1000.0;
+                    slot.tell(Event::FirstPicture { ms }, after);
+                }
+            });
+        }
         Ok(())
     }
 }
 
 impl State {
+    fn shown(&mut self, number: u64, page: u32) -> Option<&mut Slot> {
+        let run = self.run.as_ref().filter(|run| run.number == number)?;
+        self.views.get_mut(run.shown_by.get(&page)?).filter(|slot| slot.is_shown)
+    }
+
     fn each_page(&mut self, mut f: impl FnMut(&mut Slot)) {
         let Some(run) = &self.run else { return };
         for id in run.shown_by.values() {
@@ -1424,10 +1432,6 @@ impl State {
                 let most = if p.layer == Layer::Main { (slot.largest.0 + SPARE, slot.largest.1 + SPARE) } else { (POPUP, POPUP) };
                 if p.width > most.0 || p.height > most.1 {
                     return Err(End::Broken("a picture larger than its view"));
-                }
-                if slot.is_shown && !replace(&mut slot.has_picture, true) {
-                    let ms = slot.opened.elapsed().as_secs_f64() * 1000.0;
-                    slot.tell(Event::FirstPicture { ms }, after);
                 }
                 return Ok(slot.hold.clone().map(|surface| ForSurface::Say(surface, message)));
             }
