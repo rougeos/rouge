@@ -393,7 +393,25 @@ def bs6(check):
 def bs12(check):
     pair.forget()
     time.sleep(10)
+    pid = sh("systemctl", "show", "-P", "MainPID", UNIT)[1]
+    def per():
+        out = {}
+        for task in os.listdir(f"/proc/{pid}/task"):
+            with open(f"/proc/{pid}/task/{task}/status") as f:
+                text = dict(l.split(":", 1) for l in f.read().splitlines() if ":" in l)
+            out[f"{task}/{text['Name'].strip()}"] = int(text["voluntary_ctxt_switches"])
+        return out
+    a0 = per()
+    since = sh("date", "+%H:%M:%S")[1]
+    mon = subprocess.Popen(["busctl", "monitor", "--system"], stdout=open(f"{RUN}/mon.txt", "w"), stderr=subprocess.STDOUT)
     idle = switches()
+    mon.kill()
+    a1 = per()
+    print("DIAG bs12 idle", idle, {k: a1[k] - a0.get(k, 0) for k in a1})
+    with open(f"{RUN}/mon.txt", errors="replace") as f:
+        for l in [l.strip()[:220] for l in f if "Type=" in l or "Sender=" in l][:80]:
+            print("DIAG mon", l)
+    print("DIAG", sh("journalctl", "-b", "-u", UNIT, "-u", "bluetooth", "--since", since, "--no-pager", "-o", "short-monotonic")[1][-2500:].replace("\n", "\nDIAG "))
     watching = Connection()
     watching.send("Watch", more=True)
     watching.next()
@@ -470,8 +488,20 @@ def whose(who, word):
 def pairs_anew(who, check):
     pair.forget()
     time.sleep(2)
+    since = sh("date", "+%H:%M:%S")[1]
+    mon = subprocess.Popen(["btmon", "-T"], stdout=open(f"{RUN}/btmon.txt", "w"), stderr=subprocess.STDOUT)
     device = Device()
     done = pairing(who, device, True)
+    time.sleep(1)
+    mon.kill()
+    if done.get("last", {}).get("ended", {}).get("end") != "paired":
+        print("DIAG journal", sh("journalctl", "-b", "-u", UNIT, "-u", "bluetooth", "--since", since, "--no-pager", "-o", "short-monotonic")[1][-4000:].replace("\n", "\nDIAG "))
+        with open(f"{RUN}/btmon.txt", errors="replace") as f:
+            keep = [l.rstrip()[:150] for l in f if l[:1] in "<>@=" or any(w in l for w in ("Status", "Reason", "Address", "Advertising", "Scan "))]
+        print("DIAG btmon", len(keep))
+        for l in keep[-350:]:
+            print("DIAG", l)
+        print("DIAG agent", repr(device.agent.text[-1500:]))
     check("BS13", f"{who} pairs", done.get("last", {}).get("ended", {}).get("end") == "paired", done)
     ask(who, close=True)
     return device

@@ -957,13 +957,28 @@ def alone(kind, serial):
     t = time.monotonic()
     word(f"alone-{kind}", a)
 
+    seen = []
+
+    def diag(what):
+        st = read(f"/sys/block/{d}/{d}1/stat").split()
+        line = f"{time.monotonic() - t:7.2f} {what} rest={rests(a)} read={st[2]} written={st[6]} flush={st[15]} inflight={st[8]}"
+        if not seen or line.split(" ", 1)[1:] != seen[-1].split(" ", 1)[1:]:
+            seen.append(line)
+    diag("after-word")
+
     def is_safe():
+        diag("look")
         # A rest that was given up is announced again, and the desktop answers each time. (ext4's
         # journal writes a moment after the last writing was, so a first try can meet that.)
         if rests(a)[1] == "soon":
+            diag("word-before")
             person(ANN, "word", f"{a}-p1")
+            diag("word-after")
         return whether(of(ANN, "disks", a)) == "safe"
     wait(is_safe, 30)
+    diag("end")
+    for line in seen[:200]:
+        say(f"DIAG-{kind}", line, "")
     say(f"alone-{kind}-safe", "the disk, with nothing done",
         f"{whether(of(ANN, 'disks', a))}, {'mounted' if mount_of(f'{d}1') else 'not mounted'}")
     say(f"alone-{kind}-after", "seconds from the file's end to that", f"{time.monotonic() - t:.1f}")

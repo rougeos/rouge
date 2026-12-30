@@ -250,6 +250,7 @@ def t_bluetooth_service():
         _, log = v.run("journalctl -b -u rouge-bluetooth -u bluetooth --no-pager -o short-monotonic | cut -c1-200 | tail -60")
         v.poweroff()
     try:
+        print("\n".join(l for l in out.splitlines() if "DIAG" in l or l.startswith("BS12") or l.startswith("BS13 carol")), flush=True)
         results = json.loads(out.strip().splitlines()[-1])
     except (ValueError, IndexError):
         results = {}
