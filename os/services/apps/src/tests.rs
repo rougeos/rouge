@@ -690,7 +690,9 @@ fn a_first_start_that_is_not_known() {
     let mut a = Asked::new();
     a.apps.bus = root().join("none");
     let access = a.apps.access(EDITOR, true).unwrap();
-    assert_eq!((access.first_start, access.access.err()), (Err("not-for-you"), None));
+    // Where the image's rules are not, as in its build, they cannot be read.
+    let has_rules = Path::new("/usr/share/rouge/flatpak/ceiling").exists();
+    assert_eq!((access.first_start, access.access.err()), (Err("not-for-you"), (!has_rules).then_some("rules-not-readable")));
 }
 
 #[test]
@@ -2260,13 +2262,17 @@ fn a_catalogue_that_cannot_be_fetched_says_why() {
         assert_eq!(listed(&service, Who::Software), (None, Some(word.into())));
         assert_eq!(service.fetches.lately(SOURCE), None, "{word}");
     }
-    // A source that hangs up on each that connects, and counts them.
+    // A source that answers each that connects with an error of its own, and
+    // counts them. One that answers is down on any computer; one that only
+    // hangs up is "offline" where there is no way out, as where this is built.
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = format!("http://{}", listener.local_addr().unwrap());
     let calls = Arc::new(AtomicUsize::new(0));
     let counted = calls.clone();
-    std::thread::spawn(move || listener.incoming().flatten().for_each(|_| {
+    std::thread::spawn(move || listener.incoming().flatten().for_each(|mut s| {
         counted.fetch_add(1, Ordering::SeqCst);
+        let _ = std::io::Read::read(&mut s, &mut [0; 4096]);
+        let _ = std::io::Write::write_all(&mut s, b"HTTP/1.1 500 no\r\ncontent-length: 0\r\nconnection: close\r\n\r\n");
     }));
     let service = fetching(account(&address), || false, false);
     assert_eq!(listed(&service, Who::Software).1, Some("fetching".into()));
