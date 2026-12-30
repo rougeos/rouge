@@ -618,6 +618,10 @@ for mode in (A.modes.split(",") if A.modes else MODES):
         probe = app.attempt(lambda: app.type("ok"))
         say(mode, "starts", typed=probe, inputs=app.ask(cmd="test_text")["inputs"], field=bool(app.field()))
         if probe != "ok": say(mode, "types nothing as it should; its lines", tail=app.tail())
+        if probe != "ok" and APP == "office":
+            lines = open(app.log, errors="replace").read().split("\n")
+            at = [i for i, l in enumerate(lines) if "Traceback" in l or "Error" in l or "Exception" in l]
+            say(mode, "the reader of the document", ended=app.helper.poll(), says=[l[:200] for i in at[:3] for l in lines[i:i + 6] if "wl_" not in l][:16], read=list(app.now))
         for name, part in (("told", part_told), ("type", part_type), ("order", part_order), ("hold", part_hold), ("cost", part_cost)):
             if name not in PARTS: continue
             try:
