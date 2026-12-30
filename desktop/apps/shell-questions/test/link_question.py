@@ -21,7 +21,7 @@ The desktop is the launcher's check's (../desktop/apps/shell-launcher/test/launc
     python3 ../desktop/apps/shell-questions/test/link_question.py
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import json, os, socket, sys, threading, time
+import json, os, socket, sys, threading, time, traceback
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", "..", "..", "kit"))
@@ -170,7 +170,10 @@ class Links:
         return bool(wait_for(lambda: words in self.card(), timeout, 0.05))
 
     def press(self, id):
-        x, y, w, h = self.d.node(id)["bounds"]
+        node = wait_for(lambda: self.d.node(id), 5)
+        if not node:
+            raise LookupError(f"no {id} to press; the card: {self.card()[:300]}")
+        x, y, w, h = node["bounds"]
         ask_ok(self.d.ctl, {"cmd": "test_click", "x": round(x + w / 2), "y": round(y + h / 2)})
 
     def focused(self):
@@ -369,7 +372,8 @@ def main():
         try:
             the_dialog()
         except Exception as e:  # noqa: BLE001
-            check("link.ran-to-its-end", False, repr(e))
+            lines = [f.lineno for f in traceback.extract_tb(e.__traceback__) if f.filename == __file__]
+            check("link.ran-to-its-end", False, {"error": repr(e), "lines": lines})
     print(f"{len(failures)} failures", flush=True)
     return len(failures)
 
