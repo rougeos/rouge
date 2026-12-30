@@ -9,6 +9,7 @@ import { useWifi } from "@rouge-kit/shell-controls/useWifi";
 import { useSettingsRow } from "@rouge-kit/shell-controls/useSettingsRow";
 import { wifiEntries, wifiGlyph, wifiPick } from "@rouge-kit/shell-controls/wifiMenu";
 import { WifiPassword } from "@rouge-kit/shell-controls/wifiPassword";
+import { DEVICE_MENU_WIDTH } from "@rouge-kit/shell-controls/menuNote";
 import { StatusItem } from "./statusItem.tsx";
 
 //
@@ -58,15 +59,17 @@ export const WifiStatus: FC<WifiStatusProps> = props => {
         label={label}
         entries={wifiEntries(controller, settings)}
         align="end"
+        minWidth={DEVICE_MENU_WIDTH}
         isInitiallyOpen={isMenuInitiallyOpen}
         testID="menu-bar-wifi"
+      anchor="menu-bar-wifi-shape"
         trigger={
           <StatusItem label={label} icon={glyph} isFaint={isUnconnected} testID="menu-bar-wifi-item" />
         }
         onAction={wifiPick(controller, settings)}
         onOpenChange={setIsMenuOpen}
       />
-      {question ? <WifiPassword question={question} anchor="menu-bar-wifi" testID="menu-bar-wifi-password" /> : undefined}
+      {question ? <WifiPassword question={question} anchor="menu-bar-wifi-shape" opener="menu-bar-wifi" testID="menu-bar-wifi-password" /> : undefined}
     </>
   );
 };
