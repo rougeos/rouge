@@ -1528,6 +1528,31 @@ mod tests {
         (line["question"].clone(), is_gone, asking)
     }
 
+    /// An app's questions do not follow each other faster than a person can read:
+    /// after one that was taken back, the same app, from any process, waits `PAUSE`.
+    #[test]
+    fn a_question_that_an_app_takes_back_is_not_followed_at_once() {
+        let (desk, mut c) = Desk::new();
+        let (number, is_gone, asking) = theirs_shown(&desk, &mut c, "org.example.A");
+        is_gone.store(true, Ordering::SeqCst);
+        assert_eq!(c.hears(), json!({"say": "ended", "question": number, "how": "withdrawn"}));
+        asking.join().unwrap();
+        desk.is_free();
+        let again = || puts(&desk, theirs(What::Unlock, "org.example.A", Sure::AppSays));
+        for wait in [Duration::ZERO, PAUSE - Duration::from_millis(1)] {
+            desk.fake.passes(wait);
+            let (_, asking) = again();
+            until("the app is told busy", || asking.is_finished());
+            assert_eq!(asking.join().unwrap(), Some(Reply::NotAsked("busy")));
+            c.hears_nothing_more();
+        }
+        desk.fake.passes(Duration::from_millis(1));
+        let (is_gone, asking) = again();
+        assert_eq!(c.hears()["say"], "ask");
+        is_gone.store(true, Ordering::SeqCst);
+        asking.join().unwrap();
+    }
+
     #[test]
     fn a_yes_wants_their_own_password_and_every_other_end_is_none() {
         let (desk, mut c) = Desk::new();
