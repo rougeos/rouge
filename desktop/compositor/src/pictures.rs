@@ -14,8 +14,8 @@
 //!   bar's background itself while the bar grows, and a picture under that would be seen through it.
 //!   What the dock has in front of a picture, as an app's icon at its corner, is a part of the place that
 //!   it names: its pixels are drawn there once more, with round corners, or that background would show
-//!   round the icon. How dark a picture is while it is pressed it says too, for the same reason: what it
-//!   lays over its own pixels is under the picture. Its popups are in front of all, and on the locked screen there is no dock.
+//!   round the icon. How faded a picture is while it is pressed it says too: what the dock fades of its own
+//!   pixels does not fade the picture. Its popups are in front of all, and on the locked screen there is no dock.
 
 use std::{
     collections::{HashMap, HashSet},
@@ -28,7 +28,7 @@ use smithay::{
         allocator::Fourcc,
         renderer::{
             Bind, Frame as _, ImportAll, ImportMem, Offscreen, Renderer, Texture, TextureFilter,
-            element::{Element, Id, Kind, memory::MemoryRenderBuffer, surface::render_elements_from_surface_tree, utils::CropRenderElement},
+            element::{Element, Id, Kind, surface::render_elements_from_surface_tree, utils::CropRenderElement},
             gles::{GlesRenderer, GlesTexture},
             pixman::{PixmanRenderer, PixmanTexture},
             utils::CommitCounter,
@@ -55,7 +55,7 @@ use crate::{
     blur::MaterialDraw,
     damage::{App, Counted},
     leaving::{CLEAR, LeavingElement, Picture, Rect, image_of},
-    render::{OutElem, OutElems, RoundClip, RoundDraw, Rounded, dark_layer},
+    render::{OutElem, OutElems, RoundClip, RoundDraw, Rounded},
     screens::ScreenId,
     state::{Comp, win_id},
     to_dock::Ways,
@@ -108,8 +108,8 @@ struct Place {
     /// Where the surface's own pixels stay in front, from the place's corner, and the radius of its corners. It is
     /// drawn within the place alone.
     front: Option<(Points, f64)>,
-    /// How dark it is: how strong the black over it.
-    shade: f64,
+    /// How much of the picture is taken away: 0 draws it whole.
+    fade: f64,
 }
 
 /// A surface's places, double-buffered.
@@ -147,7 +147,7 @@ fn parse(places: &[u8]) -> Option<Vec<Place>> {
             at,
             radius: points(v[6]).clamp(0.0, RADIUS_MAX),
             front: Some(rect(&v[7..11])).filter(|r| r.intersection(Rectangle::from_size(at.size)).is_some_and(|r| !r.is_empty())).map(|r| (r, points(v[11]).clamp(0.0, RADIUS_MAX))),
-            shade: points(v[12]).clamp(0.0, 1.0),
+            fade: points(v[12]).clamp(0.0, 1.0),
         }
     });
     Some(all.filter(|p| !p.at.is_empty() && p.at.size.w <= PLACE_MAX && p.at.size.h <= PLACE_MAX && seen.insert(p.window)).collect())
@@ -261,15 +261,13 @@ pub struct WindowPictures {
     /// The dock's surface.
     dock: Option<LayerSurface>,
     /// One pixel, for those that are dark.
-    black: MemoryRenderBuffer,
     /// How long the last one took to make.
     last_us: u128,
 }
 
 impl WindowPictures {
     pub fn new(dh: &DisplayHandle) -> WindowPictures {
-        let black = MemoryRenderBuffer::from_slice(&[0, 0, 0, 255], Fourcc::Argb8888, (1, 1), 1, Transform::Normal, None);
-        WindowPictures { _global: dh.create_global::<Comp, RougeWindowPicturesManagerV1, _>(1, PicturesGlobal), held: HashMap::new(), dock: None, black, last_us: 0 }
+        WindowPictures { _global: dh.create_global::<Comp, RougeWindowPicturesManagerV1, _>(1, PicturesGlobal), held: HashMap::new(), dock: None, last_us: 0 }
     }
 
     /// The size in pixels of the picture of a minimized window.
@@ -335,11 +333,8 @@ impl WindowPictures {
             }
             let Some(tex) = R::kept(&small.picture) else { continue };
             let rect = px(place.at);
-            let picture = LeavingElement::new(r.context_id(), tex.clone(), small.id.clone(), small.commit, 1.0, rect);
-            let clip = RoundClip { rect, radius: place.radius * scale, corners: [true; 4], dim: place.shade as f32 };
-            if clip.dim > 0.0 {
-                out.extend(dark_layer(r, &self.black, (1, 1).into(), rect, clip, None));
-            }
+            let picture = LeavingElement::new(r.context_id(), tex.clone(), small.id.clone(), small.commit, 1.0 - place.fade, rect);
+            let clip = RoundClip { rect, radius: place.radius * scale, corners: [true; 4], dim: 0.0 };
             out.push(OutElems::WindowPicture(Rounded::new(picture, clip)));
             fronts.extend(front_of(&place).and_then(|(whole, clip)| Some((whole.intersection(rect)?, clip))));
         }
@@ -528,8 +523,8 @@ mod tests {
         // The number's two halves.
         assert_eq!(parse(&bytes(&[1, -1, 0, 0, 1, 1, 99, 0, 0, 0, 0, 0, 0])).unwrap()[0].window, 0x1_ffff_ffff);
         assert_eq!(parse(&bytes(&[1, -1, 0, 0, 1, 1, i32::MAX, 0, 0, 0, 0, 0, 0])).unwrap()[0].radius, RADIUS_MAX);
-        for (told, shade) in [(0, 0.0), (64, 0.25), (i32::MAX, 1.0), (-1, 0.0)] {
-            assert_eq!(parse(&bytes(&[1, -1, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, told])).unwrap()[0].shade, shade);
+        for (told, fade) in [(0, 0.0), (64, 0.25), (i32::MAX, 1.0), (-1, 0.0)] {
+            assert_eq!(parse(&bytes(&[1, -1, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, told])).unwrap()[0].fade, fade);
         }
         // Between two points.
         assert_eq!(parse(&bytes(&[0, 7, 128, -64, 12160, 256, 0, 0, 0, 0, 0, 0, 0])).unwrap()[0].at, Rectangle::new((0.5, -0.25).into(), (47.5, 1.0).into()));

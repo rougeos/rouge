@@ -7,8 +7,10 @@
 // Its name, button and menu share one area from the dock's top edge to the screen's bottom edge
 // (T2469, T2790). Between items the strip below the dock belongs to the window behind it.
 //
+// While it is pressed its picture fades (T2747), and so while what its press opened is there.
+//
 // With the keyboard brought to the dock (T2613; dockBar.tsx has the walk), the item that it is on has the
-// ring on its tile and its name over it, as under the pointer. Return and Space press it, Up and the menu
+// ring round its tile and its name over it, as under the pointer. Return and Space press it, Up and the menu
 // key open its menu, and after the menu the keyboard is on it again.
 import { createContext, useContext, useLayoutEffect, useRef, useState, type FC, type ReactNode } from "react";
 import { ContextMenu, Menu, Pressable, Tooltip, type MenuEntry } from "@rouge-kit/components";
@@ -46,6 +48,9 @@ export const DockWalkContext = createContext<DockWalk>({ at: undefined, starts: 
 // Constants.
 //
 
+/** How far the keyboard's ring goes past the tile, on every side. */
+const RING = 5;
+
 /** What an item takes while the keyboard is on the dock; `*`: any letter. (Escape is the compositor's.) */
 const KEYS = ["ArrowLeft", "ArrowRight", "ArrowUp", "Home", "End", "Tab", "Enter", "ContextMenu", "*"];
 
@@ -74,7 +79,7 @@ interface DockItemProps {
   /** The picture, as large as the tile. */
   readonly children: ReactNode;
   readonly onPress: () => void;
-  /** The pointer is pressed on it, until it is released. */
+  /** The pointer is pressed on it, until it is released or goes off it. */
   readonly onHold?: (isHeld: boolean) => void;
   readonly onMenu?: (value: string) => void;
   readonly onMenuOpen?: () => void;
@@ -101,25 +106,24 @@ const Face = tiwi.view`
   absolute
 `;
 
-// It takes the keyboard with the dock's key, and the tile alone shows that.
-const Press = tiwi(Pressable)`
-  group
-  outline-none
-`;
-
-// The tile alone, of all that is pressed. The keyboard's ring is the tile's too: drawn by what the dock is
-// told, so that it stays while a menu or a folder of the item's has the keyboard.
-const Shade = tiwi.view`
+// The keyboard's ring, round the tile and behind the picture: drawn by what the dock is told, so that it
+// stays while a menu or a folder of the item's has the keyboard.
+const Ring = tiwi.view`
   absolute
   corner-continuous
-  group-active:bg-black/30
+  ring-2
+  ring-focus-ring
+  ring-inset
+`;
+
+// It takes the keyboard with the dock's key, and the ring alone shows that. The picture is in it, and it alone
+// fades: the name and the mark are outside.
+const Press = tiwi(Pressable)`
+  outline-none
+  active:opacity-50
 
   ${{
-    keyed: `
-      ring-2
-      ring-focus-ring
-      ring-inset
-    `,
+    faded: "opacity-50",
   }}
 `;
 
@@ -140,6 +144,7 @@ export const DockItem: FC<DockItemProps> = props => {
   const { tile, inset, radius } = metrics;
   const height = heightOf(metrics) + EDGE;
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [isListOpen, setIsListOpen] = useState(false);
 
   const walk = useContext(DockWalkContext);
   const [stop] = useState<DockStop>(() => ({ start, name: "", node: null }));
@@ -175,6 +180,11 @@ export const DockItem: FC<DockItemProps> = props => {
     }
   };
 
+  const openList = (isShown: boolean) => {
+    setIsListOpen(isShown);
+    onContentsOpen?.(isShown);
+  };
+
   const onKeyDown = (e: KeyDownEvent) => {
     if (e.key === "ArrowUp" || e.key === "ContextMenu") {
       setMenuRequest(n => n + 1);
@@ -197,12 +207,13 @@ export const DockItem: FC<DockItemProps> = props => {
       label={label}
       description={said}
       isOpen={isMenuOpen || isOpen}
+      $faded={isOpen || isListOpen}
       testID={testID}
       style={{ w: tile, h: height }}
       onPress={contents ? undefined : onPress}
-      onTrack={onHold && (({ phase }) => phase !== "move" && onHold(phase === "down"))}
+      onTrack={onHold && (({ phase, x, y, w, h }) => onHold(phase !== "up" && x >= 0 && x < w && y >= 0 && y < h))}
     >
-      <Shade role="none" $keyed={isKeyed} style={{ abs: [0, inset], w: tile, h: tile, radius: radius - inset }} />
+      <Face role="none" style={{ abs: [0, inset], w: tile, h: tile }}>{children}</Face>
     </Press>
   );
 
@@ -211,8 +222,8 @@ export const DockItem: FC<DockItemProps> = props => {
       <ContextMenu label={label} entries={() => menu} side="top" openRequest={menuRequest} testID={`${testID}-place`} onAction={onMenu} onOpenChange={openMenu}>
         <Tooltip label={label} isImmediate isShown={isKeyed && !isMenuOpen && !isOpen} testID={`${testID}-name`}>
           <Body role="none" takesPointer style={{ w: tile, h: height }}>
-            <Face role="none" style={{ abs: [0, inset], w: tile, h: tile }}>{children}</Face>
-            {contents ? <Menu label={label} entries={contents} openRequest={contentsRequest} over={`${testID}-place`} testID={testID} trigger={press} onAction={onContents} onOpenChange={onContentsOpen} /> : press}
+            {isKeyed ? <Ring role="none" style={{ abs: [-RING, inset - RING], w: tile + 2 * RING, h: tile + 2 * RING, radius: radius - inset + RING }} /> : null}
+            {contents ? <Menu label={label} entries={contents} openRequest={contentsRequest} over={`${testID}-place`} testID={testID} trigger={press} onAction={onContents} onOpenChange={openList} /> : press}
           </Body>
         </Tooltip>
       </ContextMenu>

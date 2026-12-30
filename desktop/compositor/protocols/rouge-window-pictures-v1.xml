@@ -56,7 +56,7 @@
           pixels stay in front of the picture, from the place's corner; it is
           drawn within the place only, and with no area there is none;
         - the radius of that part's corners, brought into 0 to 32 points;
-        - how strong the black over the picture is, brought into 0 to 1.
+        - how much of the picture is taken away, brought into 0 to 1.
 
         The picture fills its place, over the surface's own pixels and under
         its popups. Nothing is drawn for a window that is not minimized or has

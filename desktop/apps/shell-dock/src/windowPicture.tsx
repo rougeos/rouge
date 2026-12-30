@@ -4,10 +4,12 @@
 import type { FC } from "react";
 import { AppIcon } from "@rouge-kit/components";
 import { useLocale } from "@rouge-kit/intl";
+import { Image } from "@rouge-kit/react";
 import { WindowPicturePlace } from "@rouge-kit/react/window-picture";
 import { tiwi } from "@rouge-kit/style";
 import type { AppIconFile } from "@rouge-kit/system";
 import { DRAWN } from "./dockGeometry.ts";
+import { useWindowStandIn } from "./useWindowStandIn.ts";
 
 //
 // Props.
@@ -20,7 +22,7 @@ interface WindowPictureProps {
   /** The app's. */
   readonly icon: AppIconFile | undefined;
   readonly tile: number;
-  /** The pointer is pressed on it. */
+  /** The pointer is pressed on it, and on it still. */
   readonly isHeld: boolean;
   /** The window is still on its way here: the icon comes once it is near. */
   readonly isComing: boolean;
@@ -60,8 +62,8 @@ const Badge = tiwi.view`
   }}
 `;
 
-/** As the dock's tiles darken (dockItem.tsx, `Press`). */
-const PRESSED = 0.3;
+/** As the dock's pictures fade (dockItem.tsx, `Press`). */
+const PRESSED = 0.5;
 
 //
 // Component.
@@ -70,6 +72,7 @@ const PRESSED = 0.3;
 export const WindowPicture: FC<WindowPictureProps> = props => {
   const { window, size: [w, h], icon, tile, isHeld, isComing, testID } = props;
   const { direction } = useLocale();
+  const { standIn } = useWindowStandIn(window);
 
   const share = tile / Math.max(w, h);
   const [width, height] = [Math.max(Math.round(w * share), 2), Math.max(Math.round(h * share), 2)];
@@ -87,7 +90,8 @@ export const WindowPicture: FC<WindowPictureProps> = props => {
   return (
     <>
       <Frame role="none" style={{ abs: [start, top], w: width, h: height }}>
-        <Place window={window} front={front} shade={isHeld ? PRESSED : 0} testID={testID} />
+        <Place window={window} front={front} fade={isHeld ? PRESSED : 0} testID={testID} />
+        {standIn ? <Image source={{ pixels: standIn }} isDecorative style={{ w: width, h: height }} /> : undefined}
       </Frame>
       <Badge role="none" $shown={isComing ? "no" : "yes"} style={{ abs: [badgeStart, badgeTop], w: side, h: side }}><AppIcon icon={icon} size={side} /></Badge>
     </>

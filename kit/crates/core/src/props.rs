@@ -781,9 +781,9 @@ pub struct WindowPicture {
     /// width, height and the radius of its corners, in points.
     #[serde(default)]
     pub front: Option<[f32; 5]>,
-    /// How strong the black over the picture is, 0 to 1.
+    /// How much of the picture is taken away, 0 to 1.
     #[serde(default)]
-    pub shade: f32,
+    pub fade: f32,
 }
 
 /// A range control's value and bounds: `v` between `min` and `max`, moved `step` at a time, and the
