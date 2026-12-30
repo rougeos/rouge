@@ -722,6 +722,20 @@ continuous corners and one under a 44 point bar, the knob stays between the inse
 at the end, dragged up past the top, and stretched past either end, where it is held against the
 inset end.
 
+## The scroll area's role
+
+Leave the role off `<scroll>` to expose a scroll area to assistive technology. On a plain
+`<scroll role="none">`, the contents still appear in the accessibility tree but the area itself
+does not. Trackpad and touch drags scroll it as usual, including the stretch and return when
+`bounce-always-y` is set and the content fits.
+
+**Known limitation (T2801).** With `role="none"`, the accessibility tree can report the contents
+at their original positions even after they move. Leave the role off when those positions matter.
+To check movement, ask the [inspect interface](backend.md#the-inspect-interface) for the child’s
+drawn bounds with `drawn`.
+The backend test `scroll_with_role_none` (T2792) compares drawn positions with and without the
+role for both inputs, during a drag and after release.
+
 ## Bounce when the content fits
 
 `bounce-always-y`, `bounce-always-x` and `bounce-always` (off by default) let a `<scroll>` whose
