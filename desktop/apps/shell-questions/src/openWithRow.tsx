@@ -9,13 +9,6 @@ import { when, type DecodedImage, type Fields } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 
 //
-// Constants.
-//
-
-/** The side of an app's picture, in points. */
-export const ICON = 24;
-
-//
 // Types.
 //
 
@@ -44,6 +37,13 @@ export interface OpenWithRec {
   readonly cut: DecodedImage | undefined;
   readonly whole: DecodedImage | undefined;
 }
+
+//
+// Constants.
+//
+
+/** The side of an app's picture, in points. */
+export const ICON = 24;
 
 //
 // Props.
@@ -149,7 +149,10 @@ const Note = tiwi.text`
   truncate
 
   ${{
-    middle: "truncate-middle max-w-[60%]",
+    middle: `
+      truncate-middle
+      max-w-[60%]
+    `,
   }}
 `;
 
