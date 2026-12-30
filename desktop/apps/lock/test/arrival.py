@@ -129,6 +129,7 @@ def screen(work, name, env, answer):
         assert wait_for(lambda: os.path.exists(ctl), 15) and wait_for(drawn, SOON), open(log_path, errors="replace").read()[-1500:]
         yield told, picture, settled
     finally:
+        shutil.copy(log_path, os.path.join(work, f"{name}.log"))
         stop(comp, log, log_path, f"arrival-{name}.log")
 
 
@@ -145,42 +146,52 @@ def is_empty(rows):
 
 
 def run(work):
-    # (A minute that turns between the two screens would change the time on one of them.)
-    if time.localtime().tm_sec > 30:
-        time.sleep(61 - time.localtime().tm_sec)
-    with screen(work, "greeter", {"XDG_SESSION_CLASS": "greeter", "USER": "greeter-of-the-check"}, sign_ins()) as (told, picture, settled):
+    between = Between()
+    began = time.monotonic()
+    # Both at once, as on a computer, where the person's is behind.
+    with screen(work, "person", {"USER": USER}, between) as (tell, look, rest), \
+            screen(work, "greeter", {"XDG_SESSION_CLASS": "greeter", "USER": "greeter-of-the-check"}, sign_ins()) as (told, picture, settled):
+        print(f"  both programs' first pictures {time.monotonic() - began:.2f} s after the first compositor's start", flush=True)
+        assert wait_for(lambda: between.to, SOON), between.heard
+        tell(cmd="test_lock", event="away")
+        behind = rest("person-behind")
         before = settled("greeter-field")
+        # (A minute that turns between the two screens would change the time on one of them.)
+        if time.localtime().tm_sec > 40:
+            time.sleep(61 - time.localtime().tm_sec)
         for c in PASSWORD:
             told(cmd="test_key", code=KEYS[c])
         told(cmd="test_key", code=ENTER)
         time.sleep(1)
         last = settled("greeter-last")
         check("arrival.sign-in-settles", differing(before, last) > 0.001, {"changed": differing(before, last)})
-    between = Between()
-    began = time.monotonic()
-    with screen(work, "person", {"USER": USER}, between) as (told, picture, settled):
-        print(f"  the program's first picture {time.monotonic() - began:.2f} s after its compositor's start", flush=True)
-        assert wait_for(lambda: between.to, SOON), between.heard
-        told(cmd="test_lock", event="away")
-        locked = settled("person-behind-before")
+
+        program = lambda: tell(cmd="lock_state")["program"]
+        was = program()["told"]
         since = time.monotonic()
         between.to({"say": "open", "change": 1})
-        ok = wait_for(lambda: "will_open" in between.heard, 3, 0.002)
-        print(f"  `will_open` {time.monotonic() - since:.3f} s after `open`", flush=True)
-        check("arrival.will-open", ok, between.heard)
-        behind = settled("person-behind")
-        check("arrival.the-same-picture", differing(last, behind) < 0.003 and differing(last, locked) > differing(last, behind),
-              {"of the sign-in screen's last": differing(last, behind), "of the plain locked screen": differing(last, locked)})
+        drawn = said = None
+        while time.monotonic() - since < 3 and (drawn is None or said is None):
+            p = program()
+            if said is None and "will_open" in between.heard:
+                said = round(time.monotonic() - since, 3)
+            if drawn is None and p["told"] > was and p["drawn"] == p["told"]:
+                drawn = round(time.monotonic() - since, 3)
+            time.sleep(0.002)
+        print(f"  after `open`: the picture to arrive with is drawn at {drawn} s, `will_open` at {said} s", flush=True)
+        check("arrival.will-open", said is not None and said < 0.8, {"drawn": drawn, "will_open": said})
         frames, since = [], time.monotonic()
-        told(cmd="test_lock", event="front")
+        tell(cmd="test_lock", event="front")
         while time.monotonic() - since < 2.5:
             at = time.monotonic() - since
-            frames.append((round(at, 3), picture(f"move-{len(frames):02}")))
+            frames.append((round(at, 3), look(f"move-{len(frames):03}")))
         first = differing(last, frames[0][1])
-        check("arrival.the-move-begins-there", first < 0.05, {"the first picture, of the sign-in screen's last": first, "at": frames[0][0]})
+        # (With a picture that was not there in time the desktop would be here, or the screen as it was locked.)
+        check("arrival.the-move-begins-there", first < 0.006 and differing(last, behind) > first,
+              {"the first picture, of the sign-in screen's last": first, "the plain locked screen, of it": differing(last, behind), "at": frames[0][0]})
         empty = [at for at, rows in frames if is_empty(rows)]
-        check("arrival.no-empty-picture", not empty and len(frames) > 3, {"empty at": empty, "pictures": [at for at, _ in frames]})
-        stage = told(cmd="lock_state")["lock"]["stage"]
+        check("arrival.no-empty-picture", not empty and len(frames) > 3, {"empty at": empty, "pictures": len(frames)})
+        stage = tell(cmd="lock_state")["lock"]["stage"]
         check("arrival.the-desktop-at-the-end", stage == "open" and differing(last, frames[-1][1]) > 0.3, {"stage": stage, "of the sign-in screen": differing(last, frames[-1][1])})
 
 
@@ -198,7 +209,7 @@ def main():
         saved = os.path.join(KIT, "tests", "results", "arrival")
         os.makedirs(saved, exist_ok=True)
         for name in os.listdir(work):
-            if name.endswith((".png", ".log")):
+            if name.endswith((".png", ".log")) and (not name.startswith("move-") or int(name[5:8]) % 10 == 0):
                 shutil.copy(os.path.join(work, name), saved)
         shutil.rmtree(work, ignore_errors=True)
 
