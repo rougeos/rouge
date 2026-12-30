@@ -182,8 +182,13 @@ worker.once("message", () => setTimeout(() => require("node:http").createServer(
 
   // Serve the exact HTTPS request in the guest partition, without making an
   // external request or changing TLS verification in the production launcher.
-  const fixtureApp = join(root, "preview-app");
-  const fixtureLauncher = join(root, "preview-mac");
+  const fixtureDev = join(root, "dev");
+  mkdirSync(fixtureDev);
+  for (const file of ["yarn", ".yarnrc.yml", ".yarn/releases"]) {
+    cpSync(join(here, "..", file), join(root, file), {recursive: true});
+  }
+  const fixtureApp = join(fixtureDev, "preview-app");
+  const fixtureLauncher = join(fixtureDev, "preview-mac");
   cpSync(launcher, fixtureLauncher);
   cpSync(join(here, "preview-app"), fixtureApp, {
     recursive: true,

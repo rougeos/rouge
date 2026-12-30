@@ -1035,6 +1035,7 @@ async function boot() {
     await mainWindow.loadFile(join(here, "shell.html"));
     const checks = await mainWindow.webContents.executeJavaScript(
       `(async () => {
+      const delay = ms => new Promise(resolve => { setTimeout(resolve, ms); });
       const wv = document.getElementById("preview-webview");
       const waitDomReady = () => new Promise((resolve, reject) => {
         const t = setTimeout(() => reject(new Error("webview dom-ready timeout")), 15000);
@@ -1065,10 +1066,10 @@ async function boot() {
 
       // Theme switching via nativeTheme.themeSource -> prefers-color-scheme in webview
       document.querySelector('[data-theme="dark"]').click();
-      await sleep(150);
+      await delay(150);
       const darkMatches = await wv.executeJavaScript("window.matchMedia('(prefers-color-scheme: dark)').matches");
       document.querySelector('[data-theme="light"]').click();
-      await sleep(150);
+      await delay(150);
       const lightMatches = await wv.executeJavaScript("window.matchMedia('(prefers-color-scheme: light)').matches");
       document.querySelector('[data-theme="system"]').click();
 
@@ -1084,7 +1085,7 @@ async function boot() {
         const deadline = Date.now() + timeoutMs;
         while (Date.now() < deadline) {
           if (fn()) return;
-          await sleep(40);
+          await delay(40);
         }
         throw new Error("Timed out waiting for " + label + " (route=" + metaRoute.textContent + ", backDisabled=" + btnBack.disabled + ", fwdDisabled=" + btnForward.disabled + ")");
       };

@@ -244,7 +244,6 @@ const mockServerScript = join(tmpRoot, "mock-dev-server.mjs");
 writeFileSync(
   mockServerScript,
   `import { spawn } from "node:child_process";
-import {setTimeout as sleep} from "node:timers/promises";
 import http from "node:http";
 const port = Number(process.argv[2]);
 const role = process.argv[3] || "parent";
