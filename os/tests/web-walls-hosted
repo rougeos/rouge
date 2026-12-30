@@ -109,24 +109,33 @@ flatpak --user remote-add --no-gpg-verify trial "$work/repo"
 flatpak --user install -y --noninteractive trial "$app" "runtime/$ext/$arch/$branch" > "$work/install.log" 2>&1 || { tail "$work/install.log"; exit 1; }
 
 run_test() { # run_test NAME: one test of the framework's, in the app's sandbox
-  timeout 200 flatpak run --user --env=KIT_WEB_ENGINE=/app/lib/web-engine/kit-web-engine "$app" \
+  timeout 200 flatpak run --user --env=KIT_WEB_ENGINE=/app/lib/web-engine/kit-web-engine --env=KIT_WEB_ENGINE_ERRORS=1 "$app" \
     "$1" --exact --ignored --test-threads=1 --nocapture
 }
 canary=$(flatpak run --user --command=sh "$app" -c 'echo the person > "$XDG_DATA_HOME/canary" && echo "$XDG_DATA_HOME/canary"')
 held() { # held NAME: an app left open with its page; its output in NAME.log
   run_test held > "$work/$1.log" 2>&1 &
   for _ in $(seq 60); do
-    grep -qE '^(HELD|NO PAGE)' "$work/$1.log" && break
+    grep -qE '^(HELD|NO PAGE|STOPPED)' "$work/$1.log" && break
     sleep 1
   done
   sleep 2
-  grep -E '^(HELD|NO PAGE)' "$work/$1.log" || { echo "nothing was said"; tail -20 "$work/$1.log"; }
+  grep -E '^(HELD|NO PAGE|STOPPED)' "$work/$1.log" || { echo "nothing was said"; tail -20 "$work/$1.log"; }
 }
 close() { flatpak kill "$app" 2>/dev/null || true; wait; sleep 2; }
 look() { sudo python3 -I "$top/os/tests/web-walls.py" "$app" "$canary" | grep -v '^{'; }
 
 note "with the helper: a page is shut in"
 expect pass "the framework's check a_pages_process_is_shut_in" run_test a_pages_process_is_shut_in
+if [ "$failed" != 0 ]; then
+  # Without a first page nothing below says anything: what the helper says of its start, and no more.
+  flatpak run --user --env=ZYPAK_DEBUG=1 --command=bash "$app" -c '
+    ld=/lib64/ld-linux-x86-64.so.2; [ -e $ld ] || ld=/lib/ld-linux-aarch64.so.1
+    for f in /app/lib/web-engine/*/zypak/* /app/lib/web-engine/*/kit-web-engine; do echo "== $f"; $ld --list $f 2>&1 | grep -i "not found\|error" || true; done
+    timeout 30 /app/lib/web-engine/kit-web-engine < /dev/null 2>&1 | tail -40; echo "rc=${PIPESTATUS[0]}"' || true
+  note "end: NOT all as expected"
+  exit 1
+fi
 held green
 expect pass "the look from outside" look
 close

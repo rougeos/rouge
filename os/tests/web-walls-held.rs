@@ -10,6 +10,7 @@ fn held() {
     let say = |name: &str, page: &Page, told: &mut bool| {
         for event in page.view.hear() {
             match event {
+                Event::State(state) if state.standing == Standing::Stopped => println!("{name}STOPPED"),
                 Event::FirstPicture { .. } if !*told => (*told, _) = (true, println!("{name}HELD")),
                 Event::LoadFailed { reason, .. } if !*told => (*told, _) = (true, println!("{name}NO PAGE: {reason}")),
                 _ => {}
