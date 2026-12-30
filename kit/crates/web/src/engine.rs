@@ -1355,7 +1355,7 @@ impl State {
             return Ok(None);
         }
         if matches!(&message, ToApp::Hello { can, .. } if can.iter().any(|c| c == OPEN_PAGES)) {
-            eprintln!("kit: web pages are not shut in here: this system gives the engine no way (docs/web-view.md)");
+            eprintln!("kit: web pages are not shut in here: a development run asked for open pages (docs/web-view.md)");
         }
         if matches!(message, ToApp::Hello { .. } | ToApp::Here { .. }) {
             run.has_greeted = true;
