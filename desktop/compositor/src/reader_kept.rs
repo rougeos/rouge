@@ -11,12 +11,13 @@
 //!   screen has gone since. Of presses that wait for one before them the last alone is said.
 //!   The lines: os/accounts/reader-examples.jsonl.
 //!   - **Where nobody is signed in** (sign-in, first setup) a connection a word: after `ready`,
-//!     `{"op":"reader","on":true}`.
+//!     `{"op":"reader","on":true}`. A word has no number there, so the next goes out only once the one before
+//!     is answered or its connection closed, however long that takes.
 //!   - **In a person's session** (`SESSION`) one connection that is kept, each word with a number that rises:
 //!     `{"op":"reader","on":true,"number":3}`. Where the service closes it before the answer, the word is said
 //!     once more on a new one, unless a newer press waits by then.
-//! - A word that is answered, with whatever answer, is not said again. One press has `LIMIT` in all, from the
-//!   connecting to the answer. Nothing waits for it; a failure is one line in the log.
+//! - A word that is answered, with whatever answer, is not said again, and no number is used twice. One press
+//!   has `LIMIT` in all, from the connecting to the answer. Nothing waits for it; a failure is one line in the log.
 
 use std::{
     io::{self, Read, Write},
@@ -111,24 +112,25 @@ impl Line {
         let stream = voice::connect(socket).map_err(|_| "no service")?;
         stream.set_nonblocking(false).map_err(|_| "no limit to its time")?;
         let mut line = Self { stream, heard: Vec::new() };
-        if line.reply(until)?.answer != "ready" {
+        if line.reply(Some(until))?.answer != "ready" {
             return Err("no answer");
         }
         Ok(line)
     }
 
     /// The next line of the service's, within what is left of the press's time.
-    fn reply(&mut self, until: Instant) -> Result<Reply, &'static str> {
+    /// `until` None: however long it takes.
+    fn reply(&mut self, until: Option<Instant>) -> Result<Reply, &'static str> {
         loop {
             if let Some(end) = self.heard.iter().position(|b| *b == b'\n') {
                 let line: Vec<u8> = self.heard.drain(..=end).collect();
                 return serde_json::from_slice(&line).map_err(|_| "no answer");
             }
-            let left = until.saturating_duration_since(Instant::now());
-            if left.is_zero() || self.heard.len() >= REPLIES_MOST {
+            let left = until.map(|until| until.saturating_duration_since(Instant::now()));
+            if left.is_some_and(|left| left.is_zero()) || self.heard.len() >= REPLIES_MOST {
                 return Err("no answer");
             }
-            self.stream.set_read_timeout(Some(left)).map_err(|_| "no limit to its time")?;
+            self.stream.set_read_timeout(left).map_err(|_| "no limit to its time")?;
             let mut chunk = [0; 128];
             match self.stream.read(&mut chunk) {
                 Ok(0) => return Err(CLOSED),
@@ -155,7 +157,14 @@ impl Line {
         let numbered = number.map_or_else(String::new, |n| format!(",\"number\":{n}"));
         let line = format!("{{\"op\":\"reader\",\"on\":{is_on}{numbered}}}\n");
         self.stream.write_all(line.as_bytes()).map_err(|_| CLOSED)?;
-        let reply = self.reply(until)?;
+        let reply = match self.reply(Some(until)) {
+            // With no number the service could take this one after the next: the next waits.
+            Err("no answer") if number.is_none() => {
+                tracing::warn!("the service has not answered the screen reader's word: the next one waits");
+                self.reply(None)?
+            }
+            reply => reply?,
+        };
         // (`request` has no number.)
         if reply.number.is_some() && reply.number != number {
             return Err("no answer");
@@ -176,11 +185,13 @@ struct Says {
     line: Option<Line>,
     /// The number of the last word.
     number: u64,
+    /// What one press has in all (`LIMIT`).
+    limit: Duration,
 }
 
 impl Says {
     fn new(socket: PathBuf, is_numbered: bool) -> Self {
-        Self { socket, is_numbered, line: None, number: 0 }
+        Self { socket, is_numbered, line: None, number: 0, limit: LIMIT }
     }
 
     /// By `until`. After a failure the next word has a new connection.
@@ -203,10 +214,10 @@ impl Says {
     /// The thread: of several words that wait, the last counts.
     fn serves(mut self, words: &mpsc::Receiver<bool>) {
         while let Ok(mut is_on) = words.recv() {
-            let (mut until, mut may_again) = (Instant::now() + LIMIT, self.is_numbered);
+            let (mut until, mut may_again) = (Instant::now() + self.limit, self.is_numbered);
             loop {
                 while let Ok(newer) = words.try_recv() {
-                    (is_on, until, may_again) = (newer, Instant::now() + LIMIT, self.is_numbered);
+                    (is_on, until, may_again) = (newer, Instant::now() + self.limit, self.is_numbered);
                 }
                 match self.says(is_on, until) {
                     // (It is still the last press, or the line above takes the newer one.)
@@ -337,6 +348,7 @@ mod tests {
             assert_eq!(*said, want);
         }
         assert_eq!(heard.len(), count);
+        // (A refused one is said once: the numbers above have no gap and none twice, and nothing came after.)
         std::fs::remove_dir_all(&folder).unwrap();
     }
 
@@ -364,6 +376,7 @@ mod tests {
                             words.send(newer).unwrap();
                         }
                     } else {
+                        assert_eq!(said["number"], 2, "said again with a new, higher number");
                         writeln!(to, "{{\"answer\":\"done\",\"number\":{}}}", said["number"]).unwrap();
                     }
                     said["on"].as_bool().unwrap()
@@ -373,6 +386,46 @@ mod tests {
             drop(words);
             thread.join().unwrap();
         }
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    /// Sign-in and first setup, whose words have no number.
+    #[test]
+    fn with_no_numbers_the_next_word_goes_out_only_after_the_answer_to_the_last() {
+        use std::{io::BufRead, os::unix::net::UnixListener};
+        let folder = std::env::temp_dir().join(format!("rouge-reader-turns-{}", std::process::id()));
+        std::fs::create_dir(&folder).unwrap();
+        let path = folder.join("service");
+        let listener = UnixListener::bind(&path).unwrap();
+        let (words, heard) = mpsc::channel::<bool>();
+        let thread = thread::spawn(move || {
+            let mut says = Says::new(path, false);
+            says.limit = Duration::from_millis(200);
+            says.serves(&heard);
+        });
+        let takes = |to: &UnixStream| {
+            (&*to).write_all(b"{\"answer\":\"ready\"}\n").unwrap();
+            let mut line = String::new();
+            io::BufReader::new(to).read_line(&mut line).unwrap();
+            line
+        };
+        words.send(true).unwrap();
+        let (first, _) = listener.accept().unwrap();
+        assert_eq!(takes(&first), "{\"op\":\"reader\",\"on\":true}\n");
+        for is_on in [false, true, false] {
+            words.send(is_on).unwrap();
+        }
+        // Well past the press's time: nothing else is said while the first has no answer.
+        thread::sleep(Duration::from_millis(700));
+        listener.set_nonblocking(true).unwrap();
+        assert!(listener.accept().is_err(), "a word before the answer to the last");
+        listener.set_nonblocking(false).unwrap();
+        (&first).write_all(b"{\"answer\":\"done\"}\n").unwrap();
+        let (next, _) = listener.accept().unwrap();
+        assert_eq!(takes(&next), "{\"op\":\"reader\",\"on\":false}\n", "the newest alone");
+        (&next).write_all(b"{\"answer\":\"done\"}\n").unwrap();
+        drop(words);
+        thread.join().unwrap();
         std::fs::remove_dir_all(&folder).unwrap();
     }
 }

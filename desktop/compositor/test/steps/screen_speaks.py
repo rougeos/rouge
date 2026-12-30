@@ -241,8 +241,10 @@ def person(hc, renderer, target, work, say):
 
             # A press counts wherever the screen has gone since. (A new connection after the one that was given up.)
             keeper.says = "on"
+            # (It goes once the word before it has been given up.)
+            before = len(keeper.lines)
             s.reader(False)
-            hc.wait_for(lambda: words()[-1:] == [False], 14)
+            hc.wait_for(lambda: len(keeper.lines) == before + 1, 14)
             time.sleep(0.3)
             before, conns, keeper.drops = len(keeper.lines), keeper.conns, 1
             on = s.reader(True)
@@ -380,7 +382,7 @@ def sign_in(hc, renderer, target, work, say):
            "DBUS_SESSION_BUS_ADDRESS": f"unix:path={rt}/no-bus", "ROUGE_COMPOSITOR_TEST_READER_KEPT": kept}
     runs = []
 
-    def start(name, shell=folder, env={}):
+    def start(name, shell=folder, env={}, is_quiet=False):
         args = ("--shell-folders", shell) if shell else ("--no-shell-folders",)
         comp, ctl, _, log = hc.lock_start(renderer, target, rt, name, None, {**of_all, **env}, args)
         logged = lambda: open(os.path.join(rt, name + ".log"), errors="replace").read()
@@ -388,7 +390,10 @@ def sign_in(hc, renderer, target, work, say):
         s = Screen(hc, ctl, voice, logged)
         if shell:
             s.d = hc.LockDrawer(listener, 10)
-            assert s.until(lambda t: t.get("stage") == "locked" and t.get("people")), f"it is told nothing: {s.d.told()}"
+            # (`is_quiet`: it is read and not answered, so that no picture of it counts as drawn.)
+            told = lambda t: t.get("stage") == "locked" and t.get("people")
+            is_told = hc.wait_for(lambda: told(s.d.told()), 5, 0.02) if is_quiet else s.until(told)
+            assert is_told, f"it is told nothing: {s.d.told()}"
             s.d.up()
         return s, comp, log
 
@@ -482,7 +487,7 @@ def sign_in(hc, renderer, target, work, say):
             f.write("on\n")
         del words[:]
         since = s.mark()
-        s, comp, log = start("wayland-kept")
+        s, comp, log = start("wayland-kept", is_quiet=True)
         first = next((l for l in s.d.lines() if "n" in l), {})
         since_drawn = s.mark()
         s.d.says({"say": {"of": s.d.told()["n"], "lang": "de", "text": "Before its picture"}})
