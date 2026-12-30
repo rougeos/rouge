@@ -12,6 +12,9 @@
 // A change that comes while another plays turns it from where it is drawn. With Reduce Motion
 // nothing moves.
 //
+// While it grows or shrinks, a tab shows no name that it would cut: a new tab's name and icon come
+// in once there is room for them, and a closed tab's are gone as it starts to close.
+//
 // Tabs share the control's width equally, down to a least width; then they scroll, fading toward
 // an end that has more, and the selected one is kept in view, clear of the fade. One tab stop for the list; the arrows pick the neighbor, and
 // Delete closes. The close button shows while the pointer is on the tab.
@@ -38,12 +41,14 @@ export interface TabItem {
 }
 
 // A tab as drawn. A closed one is drawn until it has shrunk to nothing: first as it stood, for the
-// frame in which its width is read, then shrinking, with what it holds laid out at that width.
+// frame in which the row is read, then shrinking, with nothing in it.
 interface Shown {
   readonly tab: TabItem;
   readonly isGone: boolean;
-  /** A closed tab's width before it shrinks; absent until it is read. */
-  readonly width?: number;
+  /** A closed tab that has begun to shrink. */
+  readonly isShrinking?: boolean;
+  /** Added to a row that was drawn: what it holds comes in once it has room. */
+  readonly isNew?: boolean;
 }
 
 interface Room {
@@ -255,6 +260,20 @@ const TabFrame = tiwi(Pressable)`
   }}
 `;
 
+// What a tab says. A new tab's waits for its room: the tab is 9 tenths grown after 200 ms.
+const Label = tiwi.view`
+  flex
+  flex-row
+  min-w-0
+  items-center
+  justify-center
+  gap-1.5
+
+  ${{
+    entering: `enter-fade enter-delay-200`,
+  }}
+`;
+
 const Title = tiwi.text`
   min-w-0
   shrink
@@ -297,7 +316,6 @@ export const Tabs: FC<TabsProps> = props => {
   const metrics = useMetrics(controlSize);
   const strip = useRef<HostNode>(null);
   const nodes = useRef(new Map<string, HostNode>());
-  const places = useRef(new Map<string, HostNode>());
   const scroller = useRef<HostNode>(null);
   const [drawn, setDrawn] = useState<Drawn>(() => ({
     ids: tabs.map(tab => tab.id), shown: tabs.map(tab => ({ tab, isGone: false })), entering: [], selected, list: 0,
@@ -312,6 +330,8 @@ export const Tabs: FC<TabsProps> = props => {
     const isReordered = ids.filter(id => drawn.ids.includes(id)).some((id, i) => id !== kept[i]);
     const isAnother = kept.length === 0 || (added.length > 0 && removed.length > 0) || isReordered;
     const given = new Map(tabs.map(tab => [tab.id, tab]));
+    // A hidden lone tab comes back with the row: there is nothing to wait for.
+    const wasAlone = !!isHiddenWhenAlone && drawn.ids.length === 1;
     let shown: Shown[];
     if (isAnother || isMotionReduced) {
       shown = tabs.map(tab => ({ tab, isGone: false }));
@@ -319,24 +339,26 @@ export const Tabs: FC<TabsProps> = props => {
       // What was drawn keeps its place, closed ones too; each new one goes after the one before it.
       shown = drawn.shown.map(item => {
         const tab = given.get(item.tab.id);
-        return tab ? { tab, isGone: false } : { tab: item.tab, isGone: true, width: item.width };
+        return tab
+          ? { tab, isGone: false, isNew: item.isNew && !wasAlone }
+          : { tab: item.tab, isGone: true, isShrinking: item.isShrinking };
       });
       tabs.forEach((tab, i) => {
         if (!shown.some(item => item.tab.id === tab.id)) {
           const after = i === 0 ? -1 : shown.findIndex(item => item.tab.id === tabs[i - 1].id);
-          shown.splice(after + 1, 0, { tab, isGone: false });
+          shown.splice(after + 1, 0, { tab, isGone: false, isNew: true });
         }
       });
     }
     const entering = isAnother || isMotionReduced
       ? []
       : [...drawn.entering.filter(id => ids.includes(id)), ...added];
-    const isWaiting = entering.length > 0 || shown.some(item => item.isGone && item.width === undefined);
+    const isWaiting = entering.length > 0 || shown.some(item => item.isGone && !item.isShrinking);
     setDrawn({ ids, shown, entering, selected: isWaiting ? drawn.selected : selected, list: drawn.list + (isAnother ? 1 : 0) });
   }
   // A move begins once the frame before it has been drawn: a new tab's place at no width, a closed
-  // tab's width still to be read.
-  const isPending = drawn.entering.length > 0 || drawn.shown.some(item => item.isGone && item.width === undefined);
+  // tab still whole.
+  const isPending = drawn.entering.length > 0 || drawn.shown.some(item => item.isGone && !item.isShrinking);
   if (isSameList && !isPending && drawn.selected !== selected) {
     setDrawn({ ...drawn, selected });
   }
@@ -355,12 +377,6 @@ export const Tabs: FC<TabsProps> = props => {
         return;
       }
       isDone = true;
-      const closed = drawn.shown.filter(item => item.isGone && item.width === undefined).map(item => item.tab.id);
-      const widths = new Map(await Promise.all(closed.map(async id => {
-        const node = places.current.get(id);
-        const rect = node ? await native.rect(node) : null;
-        return [id, rect?.[2] ?? 0] as const;
-      })));
       const area = scroller.current ? (await native.rect(scroller.current))?.[2] ?? 0 : 0;
       const view = Math.max(0, area - 2 * SHADOW_SIDE);
       const at = scroller.current ? (await native.scroll(scroller.current))?.[0] ?? 0 : 0;
@@ -393,7 +409,7 @@ export const Tabs: FC<TabsProps> = props => {
       setDrawn(last => ({
         ...last,
         room: past > 0 ? { before: past, width: at + view } : undefined,
-        shown: last.shown.map(item => widths.has(item.tab.id) ? { ...item, width: widths.get(item.tab.id) } : item),
+        shown: last.shown.map(item => item.isGone ? { ...item, isShrinking: true } : item),
       }));
     };
     void notifyOnNextCommit().then(move);
@@ -406,7 +422,7 @@ export const Tabs: FC<TabsProps> = props => {
 
   // Closed tabs that have shrunk to nothing go, and the room made for them with them.
   useEffect(() => {
-    if (!drawn.shown.some(item => item.isGone && item.width !== undefined)) {
+    if (!drawn.shown.some(item => item.isShrinking)) {
       return;
     }
     const timer = setTimeout(async () => {
@@ -445,7 +461,7 @@ export const Tabs: FC<TabsProps> = props => {
   const room = <Room $motion={motion} style={{ w: drawn.room?.before ?? 0 }} />;
 
   // At no width: added and not yet growing, or closed and shrinking.
-  const isShrunk = (item: Shown) => item.isGone ? item.width !== undefined : drawn.entering.includes(item.tab.id);
+  const isShrunk = (item: Shown) => item.isGone ? !!item.isShrinking : drawn.entering.includes(item.tab.id);
 
   // A tab's divider is at its start, and none is beside the raised look. While a tab closes, the
   // divider at its start stays and the next tab has none: they meet as it reaches no width, so no
@@ -509,15 +525,10 @@ export const Tabs: FC<TabsProps> = props => {
               {isAlone ? undefined : items.map(item => {
                 const { id, title, icon } = item.tab;
                 const isSelected = id === selected && !item.isGone;
-                const isClosing = item.isGone && item.width !== undefined;
+                const isClosing = item.isGone && !!item.isShrinking;
                 const isNone = isShrunk(item);
                 return (
-                  <Place key={id} $clipped $width={isNone ? "none" : "full"} $motion={motion} aria-hidden={item.isGone} measure
-                    ref={(node: HostNode | null) => {
-                      if (node) {
-                        places.current.set(id, node);
-                      }
-                    }}
+                  <Place key={id} $clipped $width={isNone ? "none" : "full"} $motion={motion} aria-hidden={item.isGone}
                     testID={testID && `${testID}-${id}-place`}>
                     <TabFrame
                       ref={(node: HostNode | null) => {
@@ -528,7 +539,7 @@ export const Tabs: FC<TabsProps> = props => {
                       label={title} role="tab" isSelected={isSelected} isFocusable={!item.isGone} hasPressHold={false}
                       keys={onClose ? ["Delete", "Backspace"] : undefined}
                       $selected={id === look} $material={isOnMaterial && id !== look} $press={id !== look}
-                      style={isClosing ? { radius: metrics.radius, w: item.width } : { radius: metrics.radius }}
+                      style={{ radius: metrics.radius }}
                       testID={testID && `${testID}-${id}`}
                       onPress={item.isGone ? undefined : () => onSelect(id)}
                       onKeyDown={() => {
@@ -539,8 +550,12 @@ export const Tabs: FC<TabsProps> = props => {
                           native.focus(next);
                         }
                       }}>
-                      {icon ? <Icon icon={icon} size={14} /> : undefined}
-                      <Title testID={testID && `${testID}-${id}-title`}>{title}</Title>
+                      {isClosing ? undefined : (
+                        <Label role="none" $entering={!!item.isNew}>
+                          {icon ? <Icon icon={icon} size={14} /> : undefined}
+                          <Title testID={testID && `${testID}-${id}-title`}>{title}</Title>
+                        </Label>
+                      )}
                     </TabFrame>
                     {onClose && !item.isGone ? (
                       <CloseSpot role="none" reveal="hover">

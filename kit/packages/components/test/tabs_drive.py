@@ -361,6 +361,13 @@ def keyboard_narrow(suffix=""):
 
 
 def strips():
+    for dark in (False, True):
+        a.inspect.call("appearance", dark=dark)
+        strips_in(".dark" if dark else ".light")
+    a.inspect.call("appearance", dark=False)
+
+
+def strips_in(mode):
     menu_pick("One Tab")
     settle()
     away()
@@ -368,15 +375,15 @@ def strips():
     def add():
         click("tabs-new")
         away()
-    strip("add", add)
-    strip("add-to-two", add)
+    strip("add" + mode, add)
+    strip("add-to-two" + mode, add)
     ids = [n["id"] for n in walk(a.tree(), []) if n["role"] == "tab"]
 
     def close():
         click(ids[1] + "-close")
         away()
     # At full speed, so that the whole motion and the tab's removal after it are in the pictures.
-    strip("close", close, count=16, every=0.0, speed=1.0)
+    strip("close" + mode, close, count=16, every=0.0, speed=1.0)
     click("tabs-narrow", 0.8)
 
     def add_scrolled():
@@ -384,14 +391,55 @@ def strips():
         away()
     for _ in range(3):
         click("tabs-new", 0.7)
-    strip("add-narrow-scrolled", add_scrolled)
+    strip("add-narrow-scrolled" + mode, add_scrolled)
 
     def close_scrolled():
         last = [n["id"] for n in walk(a.tree(), []) if n["role"] == "tab"][-1]
         click(last + "-close")
         away()
-    strip("close-narrow-scrolled", close_scrolled, count=16, every=0.0, speed=1.0)
+    strip("close-narrow-scrolled" + mode, close_scrolled, count=16, every=0.0, speed=1.0)
     click("tabs-narrow", 0.8)
+
+
+def close_then_add():
+    """In a narrow scrolled row, close the last tab and ask for one 100 ms later."""
+    if node("tabs-window")["bounds"][2] > 600:
+        click("tabs-narrow", 0.8)
+    menu_pick("Many Tabs")
+    settle()
+    for _ in range(3):
+        click("tabs-new", 0.7)
+    for label, wait in (("100 ms", 0.1), ("250 ms", 0.25)):
+        last = tab_ids()[-1]
+        click(last, 0.6)
+        view = node("tabs-scroller")["bounds"]
+
+        def act():
+            click(last + "-close", wait)
+            click("tabs-new")
+        frames = recorded(act, 1.2)
+        seen, jumps = [], []
+        for t, f in frames:
+            here = {k[5:-6]: (round(v["rect"][0]), round(v["rect"][2])) for k, v in f.items()
+                    if k.endswith("-place") and v["rect"][2] > 0.5 and v["rect"][0] < view[0] + view[2]
+                    and v["rect"][0] + v["rect"][2] > view[0]}
+            seen.append((round(t - frames[0][0]), here))
+        for (_, p), (t, q) in zip(seen, seen[1:]):
+            for k in set(p) & set(q):
+                if abs(q[k][0] - p[k][0]) > 30:
+                    jumps.append([t, k, p[k][0], q[k][0]])
+        print(f"QUICK {label}: {len(seen)} frames, moves over 30 pt between two: {json.dumps(jumps[:20])}", flush=True)
+        print(f"QUICK {label} in sight [ms, id: (x, w)]: {json.dumps(seen)}", flush=True)
+        settle()
+        in_view(f"after close then add {label}")
+
+    def act():
+        last = tab_ids()[-1]
+        click(last + "-close", 0.1)
+        click("tabs-new")
+        away()
+    click(tab_ids()[-1], 0.6)
+    strip("quick-close-add", act, count=16, every=0.0, speed=1.0)
 
 
 def reduced():
@@ -411,7 +459,7 @@ try:
     shot("start")
     steps = (("keyboard narrow", lambda: keyboard_narrow("-1x")),) if os.environ.get("TABS_ONLY_VIEW") else (("add three", add_three), ("add and close", one_add_one_close), ("states", states),
                       ("keyboard", keyboard), ("sessions", sessions), ("strips", strips),
-                      ("reduced", reduced), ("narrow", narrow), ("keyboard narrow", keyboard_narrow))
+                      ("reduced", reduced), ("narrow", narrow), ("keyboard narrow", keyboard_narrow), ("close then add", close_then_add))
     for name, run in steps:
         step(name, run)
 finally:
