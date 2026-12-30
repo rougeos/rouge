@@ -7,5 +7,6 @@
   "main": "main.mjs",
   "dependencies": {
     "electron": "45.8.2"
-  }
+  },
+  "packageManager": "yarn@4.19.0"
 }
