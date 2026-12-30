@@ -82,6 +82,15 @@ export const Heard: FC<HeardProps> = props => {
     }
   }, [count]);
 
+  // What was said last stays in the accessibility tree: on the open desktop that is a line of a screen that is
+  // not there. A mark that nobody hears takes its place.
+  const isDesktopOpen = state?.stage === "open";
+  useEffect(() => {
+    if (isDesktopOpen) {
+      native.say(place.current!, "\u200b");
+    }
+  }, [isDesktopOpen]);
+
   return (
     <Telling.Provider value={telling}>
       {children}

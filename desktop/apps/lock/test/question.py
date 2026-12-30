@@ -244,28 +244,27 @@ def run(work, bus):
             return is_right(found)
         return bool(wait_for(look_again, 5, 0.1)), found
 
-    # Under the application and its windows.
-    names_in = lambda found: [n["name"] for n in found if n["depth"] > 1 and n["name"]]
+    # Under the application and its windows. (A mark that nobody hears is no name.)
+    names_in = lambda found: [n["name"] for n in found if n["depth"] > 1 and n["name"].strip("\u200b")]
+    # (The role's number where the bus gives no name for it.)
+    dialogs = lambda found: [n["name"] for n in found if n["role"] in ("dialog", "16")]
 
     def is_locked_screen(found):
         return "Power" in names_in(found) and any(name.startswith("Password for ") for name in names_in(found))
 
     def outside(found):
-        """What has a name and is not in the question."""
-        rest, inside = [], None
+        """What has a name in a window that has no question."""
+        windows = []
         for n in found:
-            if inside is not None and n["depth"] > inside:
-                continue
-            inside = n["depth"] if n["role"] == "dialog" else None
-            if inside is None and n["depth"] > 1 and n["name"]:
-                rest.append(n["name"])
-        return rest
+            if n["depth"] == 1:
+                windows.append([])
+            if windows:
+                windows[-1].append(n)
+        return [name for window in windows if not dialogs(window) for name in names_in(window)]
 
     def is_question_alone(title):
-        def is_it(found):
-            return [n["name"] for n in found if n["role"] == "dialog"] == [title] and not outside(found)
-        ok, found = objects(is_it)
-        return ok, {"outside the question": outside(found), "dialogs": [n["name"] for n in found if n["role"] == "dialog"]}
+        ok, found = objects(lambda found: dialogs(found) == [title] and not outside(found))
+        return ok, {"outside the question's window": outside(found), "dialogs": dialogs(found)}
 
     def is_gone():
         return bool(wait_for(lambda: not stands("stands") and is_drawn() and find(inspect.tree(), "question-panel") is None, 5, 0.03))
@@ -523,7 +522,7 @@ def run(work, bus):
         told(cmd="lock")
 
         def has_no_question(found):
-            return is_locked_screen(found) and not any(n["role"] == "dialog" or n["name"] == "Restart the Computer?" for n in found)
+            return is_locked_screen(found) and not dialogs(found) and "Restart the Computer?" not in names_in(found)
         ok, found = objects(has_no_question)
         check("question.locked-again-the-tree-has-the-screen-and-no-question", ok, names_in(found))
     finally:
