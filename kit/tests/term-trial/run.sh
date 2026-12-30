@@ -31,19 +31,19 @@ if [ "$engine" = ghostty ]; then
   fetch $rel/libghostty-vt-1.1.0-deps.tar.gz a4165a3ad16193a0740eb77d1b1379d43cfd90f42d42a89bf74ce21794eb5ac8 "$work/vt-deps.tar.gz"
   for f in $z.tar.xz vt.tar.gz vt-deps.tar.gz; do tar -C "$work" -xf "$work/$f"; done
   say "download sizes: $(du -sh "$work/$z.tar.xz" "$work/vt.tar.gz" "$work/vt-deps.tar.gz" | cut -f1 | tr '\n' ' ')"
-  t=$(date +%s.%N)
+  t=$(date +%s%N)
   (cd "$work/libghostty-vt-1.1.0" && ZIG_GLOBAL_CACHE_DIR=$work/zig-cache "$work/$z/zig" build --prefix "$work/vt" \
     --system "$work/libghostty-vt-1.1.0-deps" -Doptimize=ReleaseFast -Dcpu=baseline)
-  echo "BUILD ghostty | zig build | $(echo "$(date +%s.%N) - $t" | bc) s"
+  echo "BUILD ghostty | zig build | $(( ($(date +%s%N) - t) / 1000000 )) ms"
   export GHOSTTY_PREFIX=$work/vt
 fi
 
 cd "$here"
 [ -f Cargo.lock ] || cargo generate-lockfile -q
 cargo fetch -q
-t=$(date +%s.%N)
+t=$(date +%s%N)
 cargo build --release -q "${feature[@]}"
-echo "BUILD $engine | cargo build from clean | $(echo "$(date +%s.%N) - $t" | bc) s"
+echo "BUILD $engine | cargo build from clean | $(( ($(date +%s%N) - t) / 1000000 )) ms"
 bin=$CARGO_TARGET_DIR/release/term-trial
 echo "SIZE $engine | stripped | $(stat -c %s "$bin") bytes"
 echo "DEPS $engine | $(cargo tree "${feature[@]}" -e normal --prefix none | sed 's/ (.*//' | sort -u | wc -l) crates with the harness"
@@ -52,7 +52,9 @@ ldd "$bin"
 [ "$engine" = none ] && exit 0
 
 if [ "${2:-}" != vm ]; then
-  "$bin" check
+  # Bounded: a hang or a runaway allocation is a result, not the end of the job.
+  (ulimit -v 4000000; timeout 120 "$bin" check) || { echo "CHECK $engine | did not end"; (ulimit -v 4000000; TRACE=1 timeout 120 "$bin" check) | grep -a '^RUN' | tail -1 || true; }
+  (ulimit -v 2000000; timeout 20 "$bin" tiny) || echo "TINY $engine | failed with status $?"
   for l in 10000 100000; do for k in plain color; do "$bin" memory $l $k; done; done
   "$bin" reflow
   "$bin" history

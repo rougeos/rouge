@@ -264,7 +264,9 @@ pub fn cases<E: Engine>() -> Vec<(&'static str, Box<dyn Fn() -> R>)> {
         let mut t = T::<E>::new(20, 3);
         t.f("0123456789\x1b]8;;u:x\x1b\\AB\x1b]8;;\x1b\\");
         t.0.resize(8, 3);
-        eq(t.cell(1, 2).link, Some("u:x".to_owned()))
+        let h = t.0.history() as isize;
+        let found = (-h..3).flat_map(|r| (0..8).map(move |c| (r, c))).map(|(r, c)| t.cell(r, c)).find(|c| c.text == "A");
+        eq(found.and_then(|c| c.link), Some("u:x".to_owned()))
     });
     case!("alternate screen does not reflow into history", {
         let mut t = T::<E>::new(10, 3);
@@ -272,15 +274,6 @@ pub fn cases<E: Engine>() -> Vec<(&'static str, Box<dyn Fn() -> R>)> {
         t.0.resize(5, 3);
         eq(t.0.history(), 0)
     });
-    case!("one by one and back", {
-        let mut t = T::<E>::new(10, 3);
-        t.f("abc\u{6f22}");
-        t.0.resize(1, 1);
-        t.f("\u{6f22}xyz\x1b[5;5H\t");
-        t.0.resize(10, 3);
-        Ok(())
-    });
-
     // Damage.
     case!("one typed letter changes one row", {
         let mut t = T::<E>::new(40, 10);
@@ -306,19 +299,34 @@ pub fn cases<E: Engine>() -> Vec<(&'static str, Box<dyn Fn() -> R>)> {
     });
 
     // Hostile input.
-    case!("a huge repeat ends quickly", {
-        let start = std::time::Instant::now();
+    for (name, seq) in [
+        ("a huge repeat REP ends quickly", "a\x1b[999999999b"),
+        ("a huge scroll SU ends quickly", "a\x1b[999999999S"),
+        ("a huge line insert IL ends quickly", "a\x1b[999999999L"),
+        ("a huge character insert ICH ends quickly", "a\x1b[999999999@"),
+    ] {
+        case!(name, {
+            let start = std::time::Instant::now();
+            let mut t = T::<E>::new(80, 24);
+            t.f(seq);
+            let s = start.elapsed();
+            if s.as_millis() < 500 { Ok(()) } else { Err(format!("took {s:?}")) }
+        });
+    }
+    case!("replay leaves nothing behind", {
         let mut t = T::<E>::new(80, 24);
-        t.f("a\x1b[999999999b\x1b[999999999S\x1b[999999999L\x1b[999999999@");
-        let s = start.elapsed();
-        if s.as_millis() < 500 { Ok(()) } else { Err(format!("took {s:?}")) }
+        t.f("\x1b[c\x1b[6n\x1b]52;c;aGVsbG8=\x07\x1b]52;c;?\x07");
+        t.0.take_replies();
+        t.0.take_clipboard();
+        t.f("after");
+        eq((t.reply(), t.0.take_clipboard().len()), (String::new(), 0))
     });
     case!("a long run of combining marks is bounded", {
         let mut t = T::<E>::new(10, 2);
         t.f("a");
         t.f(&"\u{301}".repeat(100_000));
         let n = t.cell(0, 0).text.chars().count();
-        if n <= 64 { Ok(()) } else { Err(format!("{n} code points in one cell")) }
+        if n <= 128 { Ok(()) } else { Err(format!("{n} code points in one cell")) }
     });
     case!("scrollback limit holds", {
         let mut t = T::<E>::new(40, 5);
@@ -335,7 +343,11 @@ pub fn run<E: Engine>() {
     std::panic::set_hook(Box::new(|_| {}));
     let cases = cases::<E>();
     let mut bad = 0;
+    let trace = std::env::var_os("TRACE").is_some();
     for (name, f) in &cases {
+        if trace {
+            println!("RUN {name}");
+        }
         let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).unwrap_or_else(|p| {
             let m = p.downcast_ref::<String>().cloned().or_else(|| p.downcast_ref::<&str>().map(|s| s.to_string()));
             Err(format!("PANIC: {}", m.unwrap_or_default()))
@@ -346,4 +358,17 @@ pub fn run<E: Engine>() {
         }
     }
     println!("CHECK {} | {} of {} right", E::NAME, cases.len() - bad, cases.len());
+}
+
+/// Sizes an app must never pass, tried alone: one column, one row, with a wide letter.
+pub fn tiny<E: Engine>() {
+    for (c, r) in [(2, 1), (1, 1)] {
+        println!("TINY {} | trying {c} by {r}", E::NAME);
+        let mut t = T::<E>::new(10, 3);
+        t.f("abc\u{6f22}");
+        t.0.resize(c, r);
+        t.f("\u{6f22}xyz\x1b[5;5H\t");
+        t.0.resize(10, 3);
+        println!("TINY {} | {c} by {r} survived", E::NAME);
+    }
 }

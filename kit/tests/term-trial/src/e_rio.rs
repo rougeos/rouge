@@ -81,7 +81,7 @@ impl Engine for Rio {
             _ => 0,
         };
         let mut text: String = self.term.grid.cell_text(pos).collect();
-        if wide == 2 || text == " " || text == "\0" {
+        if wide == 2 || text == " " || text == "\0" || text == "\t" {
             text.clear();
         }
         let mut cell = Cell { text, wide, ..Cell::default() };

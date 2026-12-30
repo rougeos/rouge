@@ -238,6 +238,7 @@ fn main() {
     let a: Vec<String> = std::env::args().skip(1).collect();
     match a.first().map(String::as_str) {
         Some("check") => check::run::<Used>(),
+        Some("tiny") => check::tiny::<Used>(),
         Some("throughput") => throughput(a[1].parse().unwrap(), a[2].parse().unwrap()),
         Some("memory") => memory(a[1].parse().unwrap(), &a[2]),
         Some("history") => history(),

@@ -97,7 +97,7 @@ impl Engine for Alacritty {
             0
         };
         let mut text = String::new();
-        if wide != 2 && !c.flags.contains(Flags::LEADING_WIDE_CHAR_SPACER) && (c.c != ' ' || c.zerowidth().is_some()) {
+        if wide != 2 && c.c != '\t' && !c.flags.contains(Flags::LEADING_WIDE_CHAR_SPACER) && (c.c != ' ' || c.zerowidth().is_some()) {
             text.push(c.c);
             text.extend(c.zerowidth().into_iter().flatten());
         }

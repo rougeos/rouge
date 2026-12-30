@@ -109,7 +109,7 @@ void gt_cell(G *g, long line, size_t col, GCell *out) {
   memset(out, 0, sizeof *out);
   GhosttyPoint pt = {.tag = GHOSTTY_POINT_TAG_ACTIVE, .value = {.coordinate = {.x = col, .y = line}}};
   if (line < 0) { pt.tag = GHOSTTY_POINT_TAG_HISTORY; pt.value.coordinate.y = gt_history(g) + line; }
-  GhosttyGridRef ref = GHOSTTY_INIT_SIZED(GhosttyGridRef);
+  GhosttyGridRef ref = {0};
   if (ghostty_terminal_grid_ref(g->t, pt, &ref) != GHOSTTY_SUCCESS) return;
   GhosttyCell c = 0;
   ghostty_grid_ref_cell(&ref, &c);
@@ -118,7 +118,7 @@ void gt_cell(G *g, long line, size_t col, GCell *out) {
   out->wide = w == GHOSTTY_CELL_WIDE_WIDE ? 1 : w == GHOSTTY_CELL_WIDE_SPACER_TAIL ? 2 : 0;
   size_t n = 0;
   if (ghostty_grid_ref_graphemes(&ref, out->cp, 16, &n) == GHOSTTY_SUCCESS) out->ncp = n;
-  GhosttyStyle s = GHOSTTY_INIT_SIZED(GhosttyStyle);
+  GhosttyStyle s; ghostty_style_default(&s);
   ghostty_grid_ref_style(&ref, &s);
   color(s.fg_color, out->fg);
   color(s.bg_color, out->bg);
@@ -152,7 +152,7 @@ size_t gt_changed(G *g, uint16_t *out, size_t cap, int read, size_t *cells) {
     ghostty_render_state_row_get(g->rows, GHOSTTY_RENDER_STATE_ROW_DATA_CELLS, &g->cells);
     while (ghostty_render_state_row_cells_next(g->cells)) {
       uint32_t len = 0, cp[16];
-      GhosttyStyle s = GHOSTTY_INIT_SIZED(GhosttyStyle);
+      GhosttyStyle s; ghostty_style_default(&s);
       ghostty_render_state_row_cells_get(g->cells, GHOSTTY_RENDER_STATE_ROW_CELLS_DATA_GRAPHEMES_LEN, &len);
       ghostty_render_state_row_cells_get(g->cells, GHOSTTY_RENDER_STATE_ROW_CELLS_DATA_STYLE, &s);
       if (len) {

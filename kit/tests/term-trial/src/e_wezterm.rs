@@ -66,6 +66,14 @@ fn size(cols: usize, rows: usize) -> TerminalSize {
     TerminalSize { rows, cols, pixel_width: cols * 8, pixel_height: rows * 16, dpi: 96 }
 }
 
+impl Wezterm {
+    fn visible(&mut self) -> Vec<wezterm_term::Line> {
+        let history = self.history();
+        let s = self.term.screen();
+        s.lines_in_phys_range(history..history + s.physical_rows)
+    }
+}
+
 impl Engine for Wezterm {
     const NAME: &'static str = "wezterm";
     fn new(cols: usize, rows: usize, scrollback: usize) -> Self {
@@ -130,32 +138,22 @@ impl Engine for Wezterm {
     }
     fn changed(&mut self) -> Vec<usize> {
         let since = self.drawn;
-        let history = self.history();
-        let s = self.term.screen();
-        let mut rows = Vec::new();
-        s.with_phys_lines(history..history + s.physical_rows, |lines| {
-            for (i, l) in lines.iter().enumerate() {
-                if l.changed_since(since) {
-                    rows.push(i);
-                }
-            }
-        });
+        let rows = self.visible().iter().enumerate().filter(|(_, l)| l.changed_since(since)).map(|(i, _)| i).collect();
         self.drawn = self.term.current_seqno();
         rows
     }
     fn frame(&mut self) -> usize {
-        let rows = self.changed();
-        let history = self.history();
-        let s = self.term.screen();
+        // `Screen::with_phys_lines` panics once the history wraps its ring, so the rows are
+        // copied out instead (40 rows a frame).
+        let since = self.drawn;
         let mut n = 0;
-        s.with_phys_lines(history..history + s.physical_rows, |lines| {
-            for &r in &rows {
-                for c in lines[r].visible_cells() {
-                    n += 1;
-                    std::hint::black_box((c.str(), c.attrs().foreground(), c.attrs().background()));
-                }
+        for l in self.visible().iter().filter(|l| l.changed_since(since)) {
+            for c in l.visible_cells() {
+                n += 1;
+                std::hint::black_box((c.str(), c.attrs().foreground(), c.attrs().background()));
             }
-        });
+        }
+        self.drawn = self.term.current_seqno();
         n
     }
     fn resize(&mut self, cols: usize, rows: usize) {
