@@ -939,13 +939,6 @@ def alone_make(kind, serial):
     mkfs = {"vfat": f"mkfs.vfat -n {label}", "exfat": f"mkfs.exfat -L {label}",
             "ext4": f"mkfs.ext4 -q -L {label} -E root_owner={uid(ANN)}:{pwd.getpwnam(ANN).pw_gid},lazy_itable_init=0,lazy_journal_init=0"}.get(kind)
     if mkfs:  # NTFS comes from another computer, with its file system
-        os.makedirs(RUN, exist_ok=True)
-        # Left running: what udev and udisks say of this stick from here on.
-        sh("systemctl stop diag-udev diag-bus 2>/dev/null; systemctl reset-failed diag-udev diag-bus 2>/dev/null")
-        sh(f"systemd-run -q --collect --unit=diag-udev -p StandardOutput=file:{RUN}/udev-{kind}.txt udevadm monitor --kernel --udev --property --subsystem-match=block")
-        sh(f"systemd-run -q --collect --unit=diag-bus -p StandardOutput=file:{RUN}/bus-{kind}.txt busctl monitor org.freedesktop.UDisks2")
-        time.sleep(0.5)
-        print("DIAG before", sh(f"udevadm info /dev/{d}1 | grep -E 'ID_FS|USEC|CURRENT_TAGS'")[1].replace("\n", " "), "uptime", read("/proc/uptime"))
         rc, o = sh(f"{mkfs} /dev/{d}1")
         say(f"alone-{kind}-made", "the file system", f"{rc} {o[-200:] if rc else ''}")
     sh("sync; udevadm settle")
