@@ -165,6 +165,7 @@ const Field = tiwi.input`
     },
     invalid: `
       border-danger
+      focus:border-danger
       ring-danger/50
       caret-danger
     `,
