@@ -30,7 +30,11 @@ COLOR = (255, 0, 255)
 
 
 def run(command, **more):
-    return subprocess.run(command, check=True, capture_output=True, text=True, timeout=300, **more).stdout
+    done = subprocess.run(command, capture_output=True, text=True, timeout=300, **more)
+    if done.returncode:
+        # The test keeps the last lines only: what the command said comes last.
+        raise SystemExit(f"{' '.join(command)} ended with {done.returncode}:\n{(done.stdout + done.stderr)[-1200:]}")
+    return done.stdout
 
 
 def png(side):
