@@ -202,7 +202,7 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D547](D547-quick-look-pdf-pages.md) | Read every page of a PDF in Files Quick Look | decided | 2026-12-27 |
 | [D548](D548-files-verified-move.md) | Remove the unchanged original after a verified move to another disk | decided | 2026-12-27 |
 | [D549](D549-files-stopped-folder.md) | Keep completed files and show the stopped result in the same transfer | decided | 2026-12-27 |
-| [D550](D550-files-transfer-window.md) | Keep all Files transfers in one window | decided | 2026-12-27 |
+| [D550](D550-files-transfer-window.md) | Keep all Files transfers in one window | refined | 2026-12-27 |
 | [D551](D551-first-setup-appearance.md) | Finish first setup with appearance | decided | 2026-12-27 |
 | [D552](D552-software-name.md) | Call the app for finding and managing apps Software | decided | 2026-12-27 |
 | [D553](D553-files-folder-grouping.md) | Remember grouping per folder and start Applications grouped by status | decided | 2026-12-27 |
@@ -216,6 +216,8 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D561](D561-files-temporary-window.md) | Offer a temporary Files window or Retry when window storage fails | decided | 2026-12-28 |
 | [D562](D562-usb-writer-hosts.md) | Prepare a PC installer on Windows, Linux and macOS | decided | 2026-12-28 |
 | [D563](D563-files-drag-between-disks.md) | Copy by default when dragging between disks | decided | 2026-12-28 |
+| [D566](D566-files-finished-transfers.md) | Clear successful Files transfers after a short pause | decided | 2026-12-29 |
+| [D567](D567-yarn-package-manager.md) | TypeScript workspaces use Yarn 4 in node_modules mode with exact versions and zero warnings | decided | 2026-12-29 |
 
 ### Apps
 
@@ -314,6 +316,7 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D465](D465-who-saved-a-network-may-forget-it.md) | Whoever saved a network may forget it, and an administrator any | decided | 2026-12-28 |
 | [D466](D466-choosing-and-losing-a-vpn.md) | Any app may offer a VPN, one is on at a time, and Settings has a page for it | decided | 2026-12-28 |
 | [D467](D467-finding-where-the-computer-is.md) | Finding where the computer is goes through a service of ours, offered at the first start | decided | 2026-12-28 |
+| [D565](D565-small-services-on-one-cloudflare-worker.md) | Our small services run on one Cloudflare Worker for now | decided | 2026-12-29 |
 | [D468](D468-zigs-one-compiled-file.md) | Our build may start from the one compiled file in Zig's own source package | decided | 2026-12-28 |
 | [D469](D469-programs-may-take-text-from-a-typing-method.md) | A program may take text from the typing method a person has added | decided | 2026-12-28 |
 | [D470](D470-folders-on-a-server-first-version.md) | Using folders on a server comes first; serving folders and company accounts come later | decided | 2026-12-28 |

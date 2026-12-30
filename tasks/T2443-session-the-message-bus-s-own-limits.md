@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T21:36Z
+updated: 2026-12-30T01:39Z
 blocked: Built and read; in image 31, which is put together once image 30 is on main.
 ---
 
@@ -40,3 +40,4 @@ It comes after the twenty-second joint branch.
 - 2026-12-29T19:17Z checked: The desktop, its services and ten open apps stay well below each of them, measured on an image
 - 2026-12-29T19:18Z All three points hold: with ten windows open the desktop stays far below each limit (73 connections; at most 20 match rules on one). The figures go into os/docs/session-bus.md with image 31; the task closes when that is on main.
 - 2026-12-29T21:36Z blocked: Built and read; in image 31, which is put together once image 30 is on main.
+- 2026-12-30T01:39Z Finished and merged into the branch of image 31. Nobody works on it now; it waits for that image's full run.

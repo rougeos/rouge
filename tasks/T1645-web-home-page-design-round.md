@@ -5,7 +5,7 @@ status: in-progress
 owner: branding-coordinator
 area: branding
 created: 2026-12-26
-updated: 2026-12-29T03:41Z
+updated: 2026-12-30T02:12Z
 waiting: the owner
 preview: web branding/t1645-directions: /
 ---
@@ -50,6 +50,21 @@ Cover the product vision from specs/00-vision.md, core pillars, honest pre-relea
   - The tour shows how the system identifies an active microphone, keeps an AI agent on a separate desktop, and can go back an update while keeping today’s work. It also covers shared accounts, backups and development workspaces.
   - Files and Preview are real captures. The shell and examples illustrate the design in progress.
   - your turn: Which parts help you understand why you’d choose this OS, and what’s still missing?
+- 2026-12-30T02:06Z owner: First section (header + laptop) style is better. But spacing around text is a little tight.
+  - For the rest: it's not visually displeasing, but it doesn't do the job at all. The problem is not the website design here (though it is too), but it's the content. This doesn't tell a story, doesn't explain why I would want to use that system. Get a Fable agent to actually work on the homepage structure before any web design. Get my approval on that FIRST and then maybe we'll somewhere.
+- 2026-12-30T02:06Z agent, state: seen
+- 2026-12-30T02:06Z agent, state: I’ll leave the preview unchanged. I’ll have Fable work on the story and section order, then bring the outline here for your approval before doing any design work.
+- 2026-12-30T02:12Z agent: Which homepage story do you approve, A, B, or neither?
+  - Fable worked out two directions. I’d lead with A for the time you get back on an ordinary workday. B reaches people who have no interest in AI. The preview stays unchanged until you approve a story.
+  - A · You finish the pitch. Let your PC do the paperwork.
+  - We’re building Rouge, a free, open-source operating system for your PC. You’ll be able to give an AI assistant a desktop of its own, right alongside yours.
+  - Two things due at five. You’ve got three slides left to write and forty receipts to enter. While you finish the presentation, your assistant fills in the expense sheet on its own desktop. Your screen, keyboard and mouse stay yours.
+  - Your name goes on the report. Look in on the other desktop, stop the assistant or bring back an earlier version of the sheet. You check the totals. You decide when to send it.
+  - B · Make yourself at home. Once.
+  - Rouge is a new, free and open-source operating system for your PC. Once you’ve made a computer feel like yours, we want you to keep it that way. Even when it’s a different computer.
+  - Undo Friday. Keep Saturday. You spent Saturday recording a song. On Sunday you discover Friday’s system update broke the connection to your microphone. Start up with the previous version of Rouge. Saturday’s recordings are still there.
+  - Now change the whole computer. We’re planning to let you restore an encrypted Rouge backup on your next laptop. Your recordings, app data and favorite shortcuts come with you. Ready for another take?
+  - Both routes close with what’s available and links to the guide and public decisions. The desktop and going back one OS version work in development builds. AI desktops, file history and restoring an account on a new PC are planned. There’s no public download yet.
 
 ## Done when
 
@@ -114,3 +129,11 @@ Cover the product vision from specs/00-vision.md, core pillars, honest pre-relea
 - 2026-12-28T13:37Z Owner reports a Vite timeout in Tasks. The launch record has the correct target. Checking the 45-second server start limit and the first request on that exact branch.
 - 2026-12-28T13:50Z T2388 landed in f65c34ca9. The homepage and thread opened through the Tasks launcher on main in 18.5 s. No Tasks restart or change to the design branch is needed.
 - 2026-12-29T03:41Z The owner added the Ardia website as a visual reference on 2026-12-28. Its opening scene stays recognizable as the browser appears around it. For the OS, keep the desktop visible from the start and carry one piece of work through several actions. No change to the current review.
+- 2026-12-30T02:06Z Owner, 2026-12-29
+  - "First section (header + laptop) style is better. But spacing around text is a little tight."
+  - "For the rest: it's not visually displeasing, but it doesn't do the job at all. The problem is not the website design here (though it is too), but it's the content. This doesn't tell a story, doesn't explain why I would want to use that system. Get a Fable agent to actually work on the homepage structure before any web design. Get my approval on that FIRST and then maybe we'll somewhere."
+- 2026-12-30T02:07Z Fable is working from a brief about why someone with a perfectly good computer would consider switching. Asked for two distinct stories, one recommended section order and a reason for each transition. No design or code changes before the owner approves the structure.
+- 2026-12-30T02:08Z Owner, 2026-12-29
+  - "More feedback: I don't think you understand the underlying value prop? What are these 5 principles? That makes no sense. We need marketing copy. We need people to understand what this is about."
+- 2026-12-30T02:09Z The first Fable outline led with rules shared by all apps. That repeats the problem the owner identified. Asked Fable to write two different openings and short sections in the language a visitor would actually read, including a reason to choose the system without using AI.
+- 2026-12-30T02:12Z Fable proposed two stories. One gives AI a separate desktop for the work you hand off. The other keeps your setup with you through changes of system and machine. A fresh reader could tell them apart but read some planned features as available now. I’ll mark those next to the example and make clear that going back means one OS version.
