@@ -427,9 +427,9 @@ mod tests {
         // The person's installation comes first.
         app(&person, "org.a.Twice", "[X-Rouge]\nfollows-shortcut-key=true\n", "");
         app(&system, "org.a.Twice", "[Application]\n", "");
-        let folders = [person, system];
         // (A web browser has no kept picture, nor one whose entry was not read.)
         app(&system, "org.a.Web", "[Application]\n", "Network;WebBrowser;");
+        let folders = [person, system];
         let read = Verdict { is_pictured: true, ..Verdict::default() };
         let translated = Verdict { is_translated: true, ..read };
         for (id, want) in [

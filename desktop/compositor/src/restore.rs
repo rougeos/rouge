@@ -418,7 +418,6 @@ impl Comp {
         let wanted = r.entries.all().iter().filter(|e| !e.is_aside() && !r.is_held_off).filter_map(|e| e.picture).collect();
         let most = self.picture_most();
         self.restart_pictures.read(wanted, most);
-        let r = &mut self.restore;
         // (All of them, seen or not: each that is here is not to come again.)
         let open = self.entries_of(|_| true);
         let r = &mut self.restore;
