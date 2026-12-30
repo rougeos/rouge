@@ -857,9 +857,10 @@ def strip():
         d.is_there()
         wait_for(lambda: d.row() == KEPT, 10)
         d.height = d.usable() + OVER
+        running = {}
         for id in (NOTES, SETTINGS):
             d.open(id)
-            d.comes(id, "Running")
+            running[id] = d.comes(id, "Running")
         d.names("under")
         under = Tall(d, "under")
         d.windows.append(under)
@@ -875,12 +876,14 @@ def strip():
             top = SCREEN[1] - d.height + y
             gap = (places[NOTES] + places[SETTINGS]) / 2
             d.over(gap, top)
-            wait_for(lambda: tip() is None and d.front() == "under", 3, 0.02)
+            ready = wait_for(lambda: tip() is None and d.front() == "under", 3, 0.02)
             d.press(None, at=(gap, top))
             d.press(None, RIGHT, at=(gap, top))
+            # Neither neighbor should answer either button.
             taken = wait_for(lambda: tip() or d.front() in (NOTES, SETTINGS) or any(d.node(f"dock-{id}-place-menu") for id in (NOTES, SETTINGS)), 0.3, 0.02)
-            check(f"dock.the-gap-at-the-top-takes-neither-item{kind}", not taken and d.front() == "under" and pressed() == was,
-                  {"name": tip(), "front": d.front(), "taken": bool(taken), "heard_by_the_window": pressed() - was})
+            leaked = pressed() - was
+            check(f"dock.the-gap-at-the-top-takes-neither-item{kind}", ready and not taken and d.front() == "under" and leaked == 0,
+                  {"ready": ready, "name": tip(), "front": d.front(), "taken": bool(taken), "heard_by_the_window": leaked})
 
             for where, id, line in (("top", NOTES, top), ("bottom", SETTINGS, top + height - 1)):
                 point = places[id], line
@@ -891,9 +894,10 @@ def strip():
                 came = bool(wait_for(lambda: d.front() == id, 3, 0.02))
                 d.press(id, RIGHT, at=point)
                 menu = bool(wait_for(lambda: d.node(f"dock-{id}-place-menu"), 3, 0.02))
-                d.away(id)
-                check(f"dock.both-buttons-at-the-{where}{kind}", named and before != id and came and menu and pressed() == was,
-                      {"point": point, "named": named, "before": before, "came": came, "menu": menu, "heard_by_the_window": pressed() - was})
+                closed = d.away(id)
+                leaked = pressed() - was
+                check(f"dock.both-buttons-at-the-{where}{kind}", running[id] and named and before != id and came and menu and closed and leaked == 0,
+                      {"point": point, "running": running[id], "named": named, "before": before, "came": came, "menu": menu, "closed": closed, "heard_by_the_window": leaked})
 
             d.over(places[NOTES], edge)
             named = shows(NOTES)
@@ -912,7 +916,9 @@ def strip():
                 time.sleep(0.3)
                 name = tip()
                 d.press(None, at=(point, edge))
-                got[where] = name, bool(wait_for(lambda: pressed() > was, 1, 0.02))
+                d.press(None, RIGHT, at=(point, edge))
+                # Both buttons, down and up, reach the window.
+                got[where] = name, bool(wait_for(lambda: pressed() - was == 4, 1, 0.02))
             check(f"dock.beside-the-items-the-edge-is-the-window-s{kind}", window[0] < x and x + width < window[1] and set(got.values()) == {(None, True)},
                   {"window": window, "dock": [x, x + width], "name_and_heard_by_the_window": got})
         looks("", FILES)
