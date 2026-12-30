@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T01:47Z
-blocked: Waiting for image 31 with desktop 76 or newer. Check returning to a multiple selection, the first arrow and Ctrl+O while Back keeps focus. The six original count checks passed on image 30.
+updated: 2026-12-30T14:29Z
+blocked: Repeat with the installed reader on desktop 76 or later. Check returning to a multiple selection, the first arrow and Ctrl+O with focus on Back.
 parent: T118
 ---
 
@@ -125,3 +125,5 @@ Use an isolated Linux desktop, a private session bus and generated Home. Leave t
 - 2026-12-30T01:43Z checked: Check the spoken or braille output with an actual reader if available. If the environment lacks one, identify the remaining verification and keep it open. Distinguish a fixture, the public bus, the screen reader and the installed image.
 - 2026-12-30T01:46Z blocked: The original six spoken counts and selection trial passed. On image 31 with desktop 76 or newer, verify T2644 including returning to a multi-selection, the first arrow and opening a folder while the Back button retains focus.
 - 2026-12-30T01:47Z blocked: Waiting for image 31 with desktop 76 or newer. Check returning to a multiple selection, the first arrow and Ctrl+O while Back keeps focus. The six original count checks passed on image 30.
+- 2026-12-30T14:29Z The image 31 PC visit covered keyboard navigation without a screen reader. No speech result from that visit. The six folder counts on arm64 image 30 still stand.
+- 2026-12-30T14:29Z blocked: Repeat with the installed reader on desktop 76 or later. Check returning to a multiple selection, the first arrow and Ctrl+O with focus on Back.

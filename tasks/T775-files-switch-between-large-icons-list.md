@@ -5,8 +5,8 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-29T07:36Z
-blocked: Check navigation during live changes, focus after Rename and a nested column read interrupted on the installed desktop with T776. Quick Look awaits T650.
+updated: 2026-12-30T14:29Z
+blocked: Check a late result after navigating away during a nested Columns read in T776. The PC completed the read before it could be interrupted. Quick Look remains in T650.
 parent: T117
 preview: canvas kit/t775-files-art: Folder Views
 ---
@@ -229,3 +229,5 @@ Use the same folder, selection and search across three views. Large icons follow
   - List alone shortened the unambiguous .txt names and showed .md. This matches folderRows and the initial set in spec 16. D560 keeps the displayed name when editing begins. Which extensions to shorten by default remains open.
 - 2026-12-29T07:24Z blocked: Check navigation during live changes, focus after Rename and a nested column read interrupted on the installed desktop with T776. Quick Look awaits T650.
 - 2026-12-29T07:36Z Reviewed the installed pictures of editing in all three views. The name fields stayed inside the current view. Columns and Large Icons showed .txt outside the selected stem. List showed the shortened name.
+- 2026-12-30T14:29Z The image 31 PC showed inline Rename in all views. Focus returned to the renamed item. List can shorten an unambiguous .txt name while Columns and Large Icons show the complete name. This matches D560 and the initial extension list in spec 16. New Window opened the same folder with no selection and left both title bars reachable. Commands followed the front window.
+- 2026-12-30T14:29Z blocked: Check a late result after navigating away during a nested Columns read in T776. The PC completed the read before it could be interrupted. Quick Look remains in T650.

@@ -5,8 +5,8 @@ status: in-progress
 owner: Files columns agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T14:18Z
-blocked: Waiting for the shared image 31 visit. Check Return in Favorites and on the divider, first-row focus, Rename, folder replacement and interrupted reads in Columns.
+updated: 2026-12-30T14:29Z
+blocked: Verify that a late read cannot change the active folder or its selection after leaving a nested folder in Columns. The image 31 hardware check covered replacement and keyboard focus.
 parent: T775
 ---
 
@@ -117,3 +117,7 @@ Keep every column tied to the same directory and navigation model as list and ic
 - 2026-12-30T07:58Z Desktop 75 and 77 have identical Files sources. Both already include the Return fix d1e0f53deb and Kit’s first-row focus change f61af86752. OS scheduled the checks with Settings in one visit after image 31 reaches the test PC.
 - 2026-12-30T07:58Z blocked: Waiting for the shared image 31 visit. Check Return in Favorites and on the divider, first-row focus, Rename, folder replacement and interrupted reads in Columns.
 - 2026-12-30T14:18Z OS confirmed image 31 passed on its second attempt in 52733309392. The test PC is reserved by OS for the update and checks, including Files after saved answers. Asked for Return in Favorites and on the divider, then keyboard focus after Rename.
+- 2026-12-30T14:26Z Seen on the test PC with image 31 (desktop 77): this part of the visit list passes. What is left open went to the apps coordinator.
+- 2026-12-30T14:29Z On the image 31 PC, Return on a favorite kept focus there. Return on the divider closed the sidebar and focused the files. Neither renamed the selection. With no selection the first row had a focus ring. Return selected the row and a second Return began editing. Kit’s split view puts the divider before its pane in Tab order.
+- 2026-12-30T14:29Z Replacing a nested folder in Columns showed the new contents within two seconds. OS could not interrupt a second read. Keep that case open until a delayed response can be observed after leaving the folder.
+- 2026-12-30T14:29Z blocked: Verify that a late read cannot change the active folder or its selection after leaving a nested folder in Columns. The image 31 hardware check covered replacement and keyboard focus.

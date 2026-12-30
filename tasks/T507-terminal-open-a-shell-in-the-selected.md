@@ -5,9 +5,11 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T14:25Z
-blocked: Waiting for the shared fetch fix and the hosted Mac draw in T2721. Repeat the fetch with the reviewed loader and inspect the two Terminal entries before opening the design round.
+updated: 2026-12-30T14:30Z
+blocked: Waiting for feedback on the session picker and shell in iteration 1. The installed app still needs the packaged engine and session grant.
+waiting: the owner
 parent: T118
+preview: canvas kit/t507-terminal: Apps/Terminal/Choose a session; Apps/Terminal/Running shell
 priority: high
 ---
 
@@ -16,6 +18,12 @@ priority: high
 Open a shell in the selected development environment and restore the same session after its window closes (D502, T458, T826). Show when the environment is missing or stopped. A host shell is never a fallback.
 
 Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose Ghostty’s text engine in T2721. The remaining multiplexer questions are in Q150.
+
+## Thread
+
+- 2026-12-30T14:30Z agent, iteration 1: This is the first Terminal design round. In Choose a session, open Documentation. Use Sessions to go back, then try Start and Open Shell for Rust.
+  - The environments and output are examples. Nothing starts on your computer. Typing commands, copying and pasting, and reconnecting to a real shell come later.
+  - Is it clear which environment you’re in and how to return to a running session or start a new one?
 
 ## Done when
 
@@ -136,3 +144,10 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
 - 2026-12-30T14:24Z unblocked: The Terminal feature module built in 14 min 25 s in 52766591615. Fetch failed because the loader puts a literal plus sign into the artifact query. The same query with the plus encoded returned both modules. Reproducing the corrected fetch on the preview branch. Kit has the two results for T2721.
 - 2026-12-30T14:25Z With only the artifact name percent-encoded in a scratch copy of the loader, a clean fetch selected 52766591615 at 3d7e8968ad. The original source, feature and branch checks passed. The same module failed the default feature check as intended. Sent the reproduction and successful trial to Kit.
 - 2026-12-30T14:25Z blocked: Waiting for the shared fetch fix and the hosted Mac draw in T2721. Repeat the fetch with the reviewed loader and inspect the two Terminal entries before opening the design round.
+- 2026-12-30T14:26Z unblocked: Kit supplied f0c4f3cb14, which encodes the query and includes a regression for feature names. Repeat the real module fetch on the Terminal preview branch while the hosted Mac draws the sample.
+- 2026-12-30T14:28Z The shared fix from f0c4f3cb14 is now on the local preview at 58eed695b4. The corrected loader fetched the branch module from 52766591615 and verified its inputs and engine. With the default feature set the same module was rejected. Waiting for Kit’s hosted rendering check.
+- 2026-12-30T14:28Z blocked: Waiting for Kit to confirm the hosted Terminal pictures in T2721 before showing the two app entries. The branch module now loads correctly.
+- 2026-12-30T14:29Z unblocked: Kit verified both hosted pictures in 52769731521 with the real engine and approved the corrected loader. Checking the Terminal app entries with its own branch module before the first design round.
+- 2026-12-30T14:30Z Kit approved the preview after hosted Mac run 52769731521 drew Terminal output in both appearances with module 52766145712. In the app worktree at 58eed695b4, the two Terminal entries rendered with the branch module 52766591615. I checked the pictures and labels in light and dark, with both scales rendering successfully. They show sample sessions. No shell is attached.
+- 2026-12-30T14:30Z preview: canvas kit/t507-terminal: Apps/Terminal/Choose a session; Apps/Terminal/Running shell
+- 2026-12-30T14:30Z blocked: Waiting for feedback on the session picker and shell in iteration 1. The installed app still needs the packaged engine and session grant.
