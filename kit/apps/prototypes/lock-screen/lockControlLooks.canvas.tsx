@@ -48,7 +48,7 @@ const LOOKS: readonly { readonly kind: BarLookKind; readonly name: string }[] = 
   { kind: "today", name: "A: today" },
   { kind: "clear", name: "B: setup's soft controls" },
   { kind: "smoke", name: "C: dark smoke" },
-  { kind: "plain", name: "D: today's color, softer shape" },
+  { kind: "plain", name: "D: softer shape" },
 ];
 
 const LAYOUTS: LockLayouts = { names: ["English (US)", "French", "German (Switzerland)"], on: 0 };
@@ -135,7 +135,7 @@ const Across = tiwi(Column)`
 
 const Sheet = tiwi(Column)`
   gap-2
-  p-4
+  p-2
 `;
 
 const Line = tiwi(Row)`
@@ -144,21 +144,21 @@ const Line = tiwi(Row)`
 `;
 
 const Name = tiwi.text`
-  w-52
+  w-40
   text-xs
   font-medium
   text-primary
 `;
 
 const Head = tiwi.text`
-  w-[420px]
+  w-[432px]
   text-xs
   text-secondary
 `;
 
 const Case = tiwi.view`
   relative
-  w-[420px]
+  w-[432px]
   h-24
   overflow-hidden
   bg-black
@@ -216,7 +216,7 @@ const BarCase: FC<BarCaseProps> = props => {
 
   return (
     <Case role="none">
-      {wallpaper === "gold" ? undefined : <ControlLooksWallpaper kind={wallpaper} w={420} h={96} isVeiled />}
+      {wallpaper === "gold" ? undefined : <ControlLooksWallpaper kind={wallpaper} w={432} h={96} isVeiled />}
       <BarLook.Provider value={{ ...look, people }}>
         <Fakes fakes={fakes(PERSON, stop)}>
           <Preview>
@@ -307,8 +307,8 @@ const AtRest: FC = () => {
 //
 
 const FULL = { group: GROUP, size: [W, H] as [number, number], padding: 0 };
-const SHEET = { group: GROUP, size: [1960, 470] as [number, number], padding: 0 };
-const STATES_SHEET = { group: GROUP, size: [1530, 470] as [number, number], padding: 0 };
+const SHEET = { group: GROUP, size: [1940, 470] as [number, number], padding: 0 };
+const STATES_SHEET = { group: GROUP, size: [1540, 470] as [number, number], padding: 0 };
 
 export const People = entry("Lock controls: several people", () => <Several />, FULL);
 export const Rest = entry("Lock controls: four ways side by side", () => <AtRest />, SHEET);
