@@ -597,6 +597,8 @@ mod tests {
         rt: rune::Runtime<Host>,
         terminal: Arc<Terminal>,
         heard: Receiver<News>,
+        /// The last frame's time: each frame is later than the one before, as on a screen.
+        at: f64,
     }
 
     impl Window {
@@ -617,7 +619,7 @@ mod tests {
                 let key = h.tree().nodes[&2].key.clone();
                 tx.focus(key, false)
             });
-            let mut w = Window { rt, terminal, heard };
+            let mut w = Window { rt, terminal, heard, at: 0.0 };
             w.draw();
             w.draw();
             w
@@ -626,7 +628,8 @@ mod tests {
         /// A frame with everything the terminal has, as a wake-up of the window brings one.
         fn draw(&mut self) {
             self.rt.update(|_, _| {});
-            self.rt.frame(0.0);
+            self.at += 0.016;
+            self.rt.frame(self.at);
         }
 
         fn key(&mut self, key: Key, mods: Mods) {
@@ -661,6 +664,7 @@ mod tests {
                 std::thread::yield_now();
             }
             self.draw();
+            eprintln!("DEBUG shows: {:?}, focus {}", self.terminal.size(), self.rt.has_focus());
         }
 
         fn quiet(&self) {
@@ -705,7 +709,9 @@ mod tests {
             let at = |column: f32| (inset(SCALE) + column * m.width + 1.0, inset(SCALE) + m.height / 2.0);
             let ((x0, y0), (x1, y1)) = (at(0.0), at(4.0));
             w.rt.pointer_down(x0, y0);
+            w.draw();
             w.rt.pointer_move(x1, y1);
+            w.draw();
             w.rt.pointer_up(x1, y1);
             w.draw();
             assert_eq!(w.terminal.selected_text().as_deref(), Some("hello"));
@@ -731,8 +737,10 @@ mod tests {
             let m = metrics(SCALE);
             let (x, y) = (inset(SCALE) + 2.5 * m.width, inset(SCALE) + 1.5 * m.height);
             w.rt.pointer_down(x, y);
+            w.draw();
             assert_eq!(w.sent(), b"\x1b[<0;3;2M");
             w.rt.pointer_up(x, y);
+            w.draw();
             assert_eq!(w.sent(), b"\x1b[<0;3;2m");
             assert!(!w.terminal.has_selection());
         });
@@ -751,6 +759,7 @@ mod tests {
                 .map(|_| {
                     let began = Instant::now();
                     w.rt.key(KeyEvent { key: Key::Text("x".into()), mods: Mods::default() });
+                    w.draw();
                     let echo = w.sent();
                     let sent = began.elapsed();
                     let before = w.terminal.screen_text();
