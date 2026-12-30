@@ -215,11 +215,11 @@ fn view(page: u32, size: SurfaceSize, options: ViewOptions) -> CefView {
 }
 
 /// The view of a page that `opener` is about to open, under a number of the engine's own.
-fn offered_view(size: SurfaceSize, opener: u32, profile: Profile, address: String, from_press: bool) -> Arc<CefView> {
+fn offered_view(size: SurfaceSize, opener: u32, profile: Profile, address: String, from_press: bool, is_nested: bool) -> Arc<CefView> {
     let page = OFFERED.fetch_add(2, Ordering::Relaxed) + 2;
     // In its opener's profile, where Chromium makes it.
     let options = ViewOptions { url: address.clone(), profile, transparent: false, frame_rate: 0 };
-    Arc::new(view(page, size, options).offered(opener, address, from_press))
+    Arc::new(view(page, size, options).offered(opener, address, from_press, is_nested))
 }
 
 /// A page that another may open and that Chromium has not made yet. It is counted into its profile already.

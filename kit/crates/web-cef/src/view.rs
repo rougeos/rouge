@@ -85,6 +85,7 @@ struct Offer {
     opener: u32,
     address: String,
     from_press: bool,
+    is_nested: bool,
     failed: Mutex<Option<(String, String)>>,
 }
 
@@ -501,7 +502,7 @@ wrap_life_span_handler! {
             let is_site = written(&address) <= ADDRESS && (address == "about:blank" || ["http://", "https://"].iter().any(|scheme| address.starts_with(scheme)));
             let (true, Some(info), Some(client), Some(settings)) = (is_site, window_info, client, settings) else { return 1 };
             if self.view.is_offered() && (!crate::SERVED.get().is_some_and(|s| s.takes_downloads())
-                || self.view.offer.as_ref().is_some_and(|o| o.opener % 2 == 0)) {
+                || self.view.offer.as_ref().is_some_and(|o| o.is_nested)) {
                 return 1;
             }
             let opener = self.view.surface.page;
@@ -514,7 +515,7 @@ wrap_life_span_handler! {
             settings.javascript_access_clipboard = NO_CLIPBOARD;
             settings.javascript_dom_paste = NO_CLIPBOARD;
             let size = *self.view.size.lock().unwrap();
-            let popup = offered_view(size, opener, self.view.profile.clone(), address, user_gesture == 1);
+            let popup = offered_view(size, opener, self.view.profile.clone(), address, user_gesture == 1, self.view.is_offered());
             if !crate::is_coming(popup.page(), opener, popup_id, &self.view.profile) {
                 return 1;
             }
@@ -571,8 +572,8 @@ fn cursor(t: CursorType) -> ks::Cursor {
 
 impl CefView {
     /// A page that `opener` opened, which nobody has taken yet.
-    pub fn offered(mut self, opener: u32, address: String, from_press: bool) -> CefView {
-        self.offer = Some(Offer { is_open: AtomicBool::new(true), opener, address, from_press, failed: Mutex::default() });
+    pub fn offered(mut self, opener: u32, address: String, from_press: bool, is_nested: bool) -> CefView {
+        self.offer = Some(Offer { is_open: AtomicBool::new(true), opener, address, from_press, is_nested, failed: Mutex::default() });
         self.surface.is_held.store(true, Ordering::Relaxed);
         // Chromium makes its browser: none of ours is waited for, and a close goes to it.
         self.is_waiting.store(false, Ordering::Relaxed);

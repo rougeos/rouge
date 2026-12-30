@@ -129,7 +129,7 @@ pub fn web_private_profile() -> u32 {
 }
 
 /// What a view draws on and how it says that it has something to say.
-fn draws(source: &str, on_said: Function<(), ()>) -> Result<(Arc<dyn SurfaceHost>, Arc<dyn Fn() + Send + Sync>)> {
+fn draws(source: &str, on_said: Function<(), ()>) -> Result<(Arc<dyn SurfaceHost>, kit_web::engine::Wake)> {
     let tell: ThreadsafeFunction<(), (), (), Status, false> = on_said.build_threadsafe_function().callee_handled::<false>().build()?;
     let host = backend().surface(source).map_err(Error::from_reason)?;
     let wake = Arc::new(move || {
