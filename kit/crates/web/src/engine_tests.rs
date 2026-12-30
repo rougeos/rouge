@@ -1204,11 +1204,16 @@ fn a_stroke_is_answered_once_by_its_own_page() {
     let long = Duration::from_secs(20);
     let short = Duration::from_millis(300);
     let says = |page: u32, stroke: u32, free: bool| move |both: &mut Both, of: u32| assert!(both.engine.say(ToApp::Stroke { page, stroke: of + stroke, free }, vec![]));
+    // A page that was late is not waited for until it has answered: it does here.
+    let catches_up = |both: &mut Both| _ = strokes(both, &client, short, says(page, 0, true));
     assert!(strokes(&mut both, &client, long, says(page, 0, true)));
     assert!(!strokes(&mut both, &client, long, says(page, 0, false)));
     assert!(!strokes(&mut both, &client, short, says(page, 1, true)), "an answer to another stroke");
+    catches_up(&mut both);
     assert!(!strokes(&mut both, &client, short, says(other, 0, true)), "another page's answer");
+    catches_up(&mut both);
     assert!(!strokes(&mut both, &client, short, |_, _| {}), "no answer");
+    catches_up(&mut both);
     assert!(
         !strokes(&mut both, &client, long, move |both, stroke| {
             for free in [false, true, true] {

@@ -58,8 +58,8 @@ pub struct CefView {
     focus: Mutex<(Focus, Option<Caret>)>,
     /// The frame that was asked what it has selected, and for which ticket, until it says.
     copying: Mutex<Option<(String, u64)>>,
-    /// The same of a cut, until the app has the text and asks for it to be removed.
-    cutting: Mutex<Option<(String, u64)>>,
+    /// The same of a cut, until the app has the text and asks for it to be removed, with that text.
+    cutting: Mutex<Option<(String, u64, String)>>,
     /// A page that another opened, until the app takes it. The app is told its state only, so the rest is
     /// held here or not said: whether it is one still, whether a press asked for it, the number of its
     /// opener, its address, and a load that failed meanwhile.
@@ -188,6 +188,9 @@ impl CefView {
             // Only the frame that was asked, once: another's process may be a hostile page's.
             let was_asked = self.copying.lock().unwrap().take_if(|(f, t)| *f == id && *t == ticket).is_some();
             if was_asked && !self.focus.lock().unwrap().0.is_secret(&id) {
+                if let Some(cut) = self.cutting.lock().unwrap().as_mut().filter(|c| c.0 == id && c.1 == ticket) {
+                    cut.2.clone_from(&text);
+                }
                 self.surface.copied(ticket, &text);
             }
             return;
@@ -528,7 +531,8 @@ impl CefView {
         self.surface.is_held.store(false, Ordering::Relaxed);
         self.resized(size);
         self.show(true);
-        if let Some((address, reason)) = offer.failed.lock().unwrap().take() {
+        let failed = offer.failed.lock().unwrap().take();
+        if let Some((address, reason)) = failed {
             (self.events)(Event::LoadFailed { address, reason });
         }
     }
@@ -719,7 +723,7 @@ impl CefView {
             match what {
                 Editing::Copy { ticket } | Editing::Cut { ticket } => {
                     let is_cut = matches!(what, Editing::Cut { .. });
-                    *self.cutting.lock().unwrap() = is_cut.then(|| (id.clone(), ticket));
+                    *self.cutting.lock().unwrap() = is_cut.then(|| (id.clone(), ticket, String::new()));
                     *self.copying.lock().unwrap() = Some((id, ticket));
                     page::send(&frame, ProcessId::RENDERER, "selection", 0, |list| {
                         list.set_string(1, Some(&ticket.to_string().as_str().into()));
@@ -727,11 +731,13 @@ impl CefView {
                     });
                 }
                 // From the frame that it was read in, wherever the keyboard is by now.
+                // Its process removes it only while it is still what is selected there.
                 Editing::Delete { ticket } => {
-                    if let Some((of, _)) = self.cutting.lock().unwrap().take_if(|(_, t)| *t == ticket)
+                    let cut = self.cutting.lock().unwrap().take_if(|c| c.1 == ticket);
+                    if let Some((of, _, text)) = cut
                         && let Some(frame) = b.frame_by_identifier(Some(&of.as_str().into()))
                     {
-                        frame.del();
+                        page::send(&frame, ProcessId::RENDERER, "remove", 0, |list| _ = list.set_string(1, Some(&text.as_str().into())));
                     }
                 }
                 Editing::SelectAll => frame.select_all(),

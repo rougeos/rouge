@@ -257,6 +257,8 @@ struct Slot {
     /// How many strokes were asked about, and the answer that is awaited: the stroke's number and what came.
     strokes: u32,
     asked: Option<(u32, Option<bool>)>,
+    /// It did not answer about a stroke in time: none is waited for until it has answered, or has a new document.
+    is_late: bool,
     /// The largest it was while it had this page, in pixels: pictures of its older sizes are still on their way.
     largest: (u32, u32),
     has_focus: bool,
@@ -634,9 +636,7 @@ impl View {
         });
         // With nothing held, as the surface gives pictures back.
         if let Some(hold) = hold {
-            hold.popup(None);
-            hold.cursor(Cursor::Default);
-            hold.caret(None);
+            clear(&*hold);
         }
     }
 
@@ -661,6 +661,13 @@ impl Drop for View {
 
 const TOO_LONG: &str = "the address is too long";
 const TOO_MANY: &str = "too many profiles are open";
+
+/// Takes from a surface what a page had put there beside its picture.
+fn clear(surface: &dyn SurfaceHold) {
+    surface.popup(None);
+    surface.cursor(Cursor::Default);
+    surface.caret(None);
+}
 
 // ---------------------------------------------------------------------------------------------
 // The surface's side
@@ -708,17 +715,26 @@ impl SurfaceClient for Client {
         slot.strokes = slot.strokes.wrapping_add(1);
         let stroke = slot.strokes;
         slot.asked = Some((stroke, None));
-        shared.say(&mut s, ToEngine::Stroke { page, stroke, input: movement });
+        let is_late = slot.is_late;
         let until = Instant::now() + s.stroke_wait.unwrap_or(STROKE);
+        shared.say(&mut s, ToEngine::Stroke { page, stroke, input: movement });
+        // Asked all the same, as its answer is how it is known to answer again.
+        if is_late {
+            return false;
+        }
         let is_free = loop {
             let answer = s.views.get(&self.id).filter(|v| v.page == Some(page)).and_then(|v| v.asked.filter(|a| a.0 == stroke));
             match (answer, until.checked_duration_since(Instant::now())) {
                 (Some((_, None)), Some(left)) => s = shared.answered.wait_timeout(s, left).unwrap_or_else(PoisonError::into_inner).0,
-                (answer, _) => break answer.and_then(|a| a.1) == Some(true),
+                // One that is found once the time is up is not used.
+                (answer, left) => break left.is_some() && answer.and_then(|a| a.1) == Some(true),
             }
         };
-        if let Some(slot) = s.views.get_mut(&self.id) {
-            slot.asked = None;
+        if let Some(slot) = s.views.get_mut(&self.id).filter(|v| v.page == Some(page)) {
+            slot.is_late = slot.asked == Some((stroke, None));
+            if !slot.is_late {
+                slot.asked = None;
+            }
         }
         is_free
     }
@@ -844,6 +860,7 @@ impl Slot {
             wants_strokes: false,
             strokes: 0,
             asked: None,
+            is_late: false,
             largest: UNSEEN.pixels(),
             has_focus: false,
             is_secret: false,
@@ -874,7 +891,7 @@ impl Slot {
     /// answered. What the page did is still to be heard, and so is a window that it opened: that one outlives it, as on
     /// the web.
     fn leave(&mut self, after: &mut After) {
-        (self.page, self.is_secret) = (None, false);
+        (self.page, self.is_secret, self.is_late, self.asked) = (None, false, false, None);
         after.ended.extend(self.hold.take());
         (self.unheard, self.unheard_bytes) = (0, 0);
         self.heard.retain(|e| !matches!(e, Event::Question { .. }));
@@ -1239,6 +1256,11 @@ impl Shared {
             }
         };
         // In the order they came, and with nothing held: the surface may give a picture back at once.
+        // What was on its way to a page that is hidden by now does not come back to its surface.
+        let page = message.page().unwrap_or_default();
+        if !matches!(message, ToApp::Picture(_)) && !self.is_shown(number, page) {
+            return Ok(());
+        }
         match message {
             ToApp::Picture(p) => return self.present(number, &*surface, &p, files, room),
             ToApp::Popup { place, .. } => surface.popup(place),
@@ -1247,12 +1269,26 @@ impl Shared {
             ToApp::FocusLeaves { forward, .. } => surface.focus_next(forward),
             _ => {}
         }
+        // Hidden while it was told, after what hiding cleared: cleared once more.
+        if !self.is_shown(number, page) {
+            clear(&*surface);
+        }
         Ok(())
+    }
+
+    fn is_shown(&self, number: u64, page: u32) -> bool {
+        let s = self.lock();
+        let shown_by = s.run.as_ref().filter(|r| r.number == number).and_then(|r| r.shown_by.get(&page));
+        shown_by.and_then(|id| s.views.get(id)).is_some_and(|slot| slot.is_shown)
     }
 
     fn present(self: &Arc<Self>, run: u64, surface: &dyn SurfaceHold, p: &Picture, files: Vec<Arrived>, room: &mut Room) -> Result<(), End> {
         let held = Box::new(Held { shared: self.clone(), run, page: p.page, picture: p.picture });
         let opened = p.open(files, room)?;
+        // Given back at once, by what would have held it.
+        if !self.is_shown(run, p.page) {
+            return Ok(());
+        }
         #[cfg(target_os = "macos")]
         let handle = FrameHandle::IoSurface(opened.as_ptr());
         #[cfg(target_os = "linux")]
@@ -1308,7 +1344,12 @@ impl State {
                 // Whether this is the first that the app sees of a stop, of a page that it shows or holds.
                 let mut stops = false;
                 if let Some(slot) = slot {
+                    let (was_loading, was_at) = (slot.state.is_loading, slot.state.address.clone());
                     stops = slot.state.take(life, address, title, loading, can_back, can_forward);
+                    // A new document has not been late yet.
+                    if (loading && !was_loading) || slot.state.address != was_at {
+                        slot.is_late = false;
+                    }
                     if run.is_silent && slot.state.standing == Standing::Live {
                         slot.state.standing = Standing::Silent;
                     }
@@ -1358,7 +1399,8 @@ impl State {
             ToApp::Stroke { stroke, free, .. } => {
                 // Once, and only while it is waited for.
                 if let Some(slot) = slot.filter(|v| v.asked == Some((stroke, None))) {
-                    slot.asked = Some((stroke, Some(free)));
+                    // Too late to be used: it says only that the page answers.
+                    slot.asked = (!replace(&mut slot.is_late, false)).then_some((stroke, Some(free)));
                     shared.answered.notify_all();
                 }
                 return Ok(None);
@@ -1380,7 +1422,7 @@ impl State {
                 if p.width > most.0 || p.height > most.1 {
                     return Err(End::Broken("a picture larger than its view"));
                 }
-                if !replace(&mut slot.has_picture, true) {
+                if slot.is_shown && !replace(&mut slot.has_picture, true) {
                     let ms = slot.opened.elapsed().as_secs_f64() * 1000.0;
                     slot.tell(Event::FirstPicture { ms }, after);
                 }

@@ -3,7 +3,7 @@
 //!
 //! The messages, as the framework's lists. To the engine: `takes` and `is` with an [`Element`], `leaves`, `holds`
 //! with the frames of a document, and `selected` with what is selected, for a copy or a cut. From it: `element`,
-//! `frames` and `selection`. The first value of each is the focus that is meant.
+//! `frames`, `selection` and `remove` (of a cut). The first value of each is the focus that is meant.
 
 use std::rc::Rc;
 
@@ -51,6 +51,15 @@ wrap_render_process_handler! {
                         list.set_string(1, Some(&CefString::from(ticket.as_str())));
                         list.set_string(2, Some(&CefString::from(text.as_str())));
                     });
+                }))));
+                return 1;
+            }
+            if name == "remove" {
+                let text = string(&of);
+                frame.visit_dom(Some(&mut Visit::new(Rc::new(move |document| {
+                    if !text.is_empty() && selection(document, true) == text {
+                        here.del();
+                    }
                 }))));
                 return 1;
             }

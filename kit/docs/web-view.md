@@ -136,7 +136,8 @@ and pictures are left out.
 - **Copy and cut** ask the engine what the page has selected (`edit`, with a ticket) and take one answer
   (`copied`, in parts): for that ticket, from that page, within 2 s. A newer press replaces the older one.
   An answer that nobody asked for, a second one, a late one, or one from another page is left. A cut takes
-  the text from the page only once the clipboard has it (`delete`), so a failed cut loses nothing.
+  the text from the page only once the clipboard has it (`delete`), so a failed cut loses nothing. The page's
+  process then removes it only if that same text is still what is selected there; otherwise it stays.
 - **A password's field gives nothing**: the engine's side reads nothing from one, and the app takes nothing
   while the caret it was told of is a password's.
 - **Paste** reads the clipboard at the press, and gives the page the text as typed text (`commit`). So a
@@ -428,7 +429,8 @@ looks, before anything scrolls, from what is under the pointer up through its fr
 
 The script also needs the page's process to answer. It is asked of the drawing thread, which waits: that is how the
 first movement, and what follows it, reach the elements round the view with their own times. With no answer in
-100 ms (`STROKE`, `engine.rs`) the stroke is the page's. While a view asks for free strokes, its page's wheel
+100 ms (`STROKE`, `engine.rs`) the stroke is the page's, and no further one is waited for until the page has
+answered one, however late, or has a new document. A page that is busy costs one wait, not one a stroke. While a view asks for free strokes, its page's wheel
 listener is one that may refuse the wheel, so the engine scrolls that page after the page's own thread has seen each
 movement. A view without the prop is as before in all of this.
 
@@ -481,14 +483,15 @@ that is not there yet, `{ address, isFromPerson }`), `title`, `isLoading`, `canG
 `isAnswering`.
 
 - **`pending` ends** when the page shows another address, when a loading ends, when a load fails, and when the
-  app asks for something else. It is only ever the app's own words, so a bar that shows it shows nothing of
+  app asks for something else. An address that a later `go` replaced on its way, arriving or failing, does not
+  end the later one's. It is only ever the app's own words, so a bar that shows it shows nothing of
   the page's.
 - **One page is in one view at a time.** Of two views of a page the newer shows it, and when that one goes the
   one before shows it again. The other is an empty box meanwhile.
 - **A page that no view shows** keeps running and draws nothing: the engine is told that it is hidden, so it
   stops its animation frames and slows its timers as a browser does for a hidden tab. It has no keyboard, and
   loses an open list. Its last picture stays until it is shown again. A move from one view to another in one
-  redraw does not hide it.
+  turn does not hide it.
 - **`close()` is for good.** A page that closed itself is the same: `life` is `closed`, `onClosed` is called
   once, and nothing that is asked of it is done. Its views are empty.
 - **What a page opens** comes to `onNewPage` as an offer: `address`, `isFromPress` (the engine's word),
