@@ -5,7 +5,7 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T03:32Z
+updated: 2026-12-30T03:40Z
 blocked: Waiting for Kit T1118 to compare the actual pointer and painted pixels with the recording from iteration 9. No further owner trial until there is evidence of a repair.
 parent: T103
 preview: canvas kit/t643-pan: Apps/Preview/View a large image in Fit; Apps/Preview/View an image; Apps/Preview/View a small image; Apps/Preview/Read a PDF
@@ -79,6 +79,7 @@ Keep the viewing path useful whatever the editing decision in T103. Reuse the im
 - 2026-12-30T03:28Z agent, state: I’ll treat both directions as broken. I’ll check where the picture moves during zoom-out and whether the point under the pointer stays there during zoom-in. I’ll look for a recording from this run and compare it with what the frame checks actually measure.
 - 2026-12-30T03:32Z agent, state: I found your recording. Thank you for saving it. In one zoom-out, the left edge stayed pinned while the detail under the pointer moved 384 points. The old checks could pass because the picture still filled the window.
   - On zoom-in the recorded frame followed the point reported by the gesture. We still need to check the actual pointer and the pixels you saw. Kit is doing that with your recording before I ask you to try another version.
+- 2026-12-30T03:40Z agent, state: We reproduced the jump on the test Mac. About 50 milliseconds after the fingers lift, the picture shifts sideways by 64 points and stays there. The window still reports the correct position, which explains why our checks missed it. We’re tracing what draws the picture in the wrong place. You don’t need to repeat the trial.
 
 ## Done when
 
@@ -220,3 +221,4 @@ Keep the viewing path useful whatever the editing decision in T103. Reuse the im
   - The only child is Picture, a Kit Image filling the content box in both axes, with default Contain and center. The box has the same aspect ratio and no image inset. The page key and source stay fixed. The settled callback updates the zoom label and command limits. Preview requests no replacement bitmap on a pinch.
   - Kit keeps the same byte handle. If a changed layout needs a new decode, Kit’s image code normally waits 200 ms for resizing to settle, then takes the replacement when ready to draw. The recording has no bitmap IDs or pixels, so it cannot confirm a swap. The installed viewer has a separate decoder.
 - 2026-12-30T03:32Z blocked: Waiting for Kit T1118 to compare the actual pointer and painted pixels with the recording from iteration 9. No further owner trial until there is evidence of a repair.
+- 2026-12-30T03:40Z Kit reproduced a visible jump on the Mac test machine with iteration 9 at efbef34e1c. The picture tracks correctly during the pinch. About 50 ms after lifting, it moves sideways by 64 points and stays there. The rectangle still reports the expected position. Kit is tracing the cause in T1118.
