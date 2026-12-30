@@ -313,7 +313,7 @@ wrap_load_handler! {
         }
         fn on_load_error(&self, _browser: Option<&mut Browser>, frame: Option<&mut Frame>, code: Errorcode, message: Option<&CefString>, url: Option<&CefString>) {
             // A load that was given up, by `stop` or for another address, did not fail.
-            if code != Errorcode::ERR_ABORTED && frame.is_some_and(|f| f.is_main() == 1) {
+            if code != Errorcode::ABORTED && frame.is_some_and(|f| f.is_main() == 1) {
                 self.view.failed(text(url), text(message))
             }
         }
