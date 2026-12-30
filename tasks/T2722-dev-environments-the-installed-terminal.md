@@ -2,10 +2,10 @@
 id: T2722
 title: Dev environments: the installed Terminal reaches its sessions
 status: in-progress
-owner: t-terminal-socket
+owner: t2722-terminal
 area: os
 created: 2026-12-30
-updated: 2026-12-30T04:23Z
+updated: 2026-12-30T05:33Z
 parent: T2354
 ---
 
@@ -25,3 +25,6 @@ It gets that one socket, by the same proof of the caller that Software has. It i
 
 - 2026-12-30T04:21Z started
 - 2026-12-30T04:23Z Began. Reading how Software is let in; the Terminal gets the sessions socket the same way.
+- 2026-12-30T04:55Z The service answers the image's Terminal from its sandbox, and the image gives it that one socket. Unit tests pass; a trial on a test image runs.
+- 2026-12-30T05:33Z assigned: os-coordinator
+- 2026-12-30T05:33Z assigned: t2722-terminal

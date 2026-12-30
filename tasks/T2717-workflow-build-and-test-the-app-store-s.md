@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T04:29Z
+updated: 2026-12-30T05:04Z
 ---
 
 ## Goal
@@ -31,3 +31,4 @@ A run of 2026-12-30 (52672794603) was green in all four Apps jobs while this nat
 - 2026-12-30T04:29Z The coordinator: on main the two jobs may run with every run, as the other rules do. They take 50 seconds beside the others and hold nothing up.
   - To land in the 79th build as one commit, once run 52676858160 is read whole.
 - 2026-12-30T04:29Z checked: A change in that folder runs its locked release build and its test file on both processors, and a push that does not touch it starts nothing more
+- 2026-12-30T05:04Z Run 52676858160 read job by job: 43 jobs, no failure, the reader's two included. Joined the 79th build as one commit. On main the two jobs run with every kit run; on a branch only when the reader or what builds it changes.

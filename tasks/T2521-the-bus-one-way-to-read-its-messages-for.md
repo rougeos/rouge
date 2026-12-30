@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T06:30Z
+updated: 2026-12-30T05:39Z
 parent: T109
 ---
 
@@ -40,3 +40,4 @@ After the sixty-ninth joint branch.
   - Left for later: the menus' reader on the same crate.
 - 2026-12-29T06:30Z assigned: kit-coordinator
 - 2026-12-29T06:30Z Joined into kit/joint-70. What is left is the whole runs of that branch and its landing.
+- 2026-12-30T05:39Z On main with the 70th build, but not finished: the program that reads the apps' menus still opens a connection of its own to the session's bus. That is the next step here. The memory at rest needs its figure in this log too.

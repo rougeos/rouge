@@ -2,10 +2,10 @@
 id: T321
 title: CI: cache entries named from their own inputs
 status: in-progress
-owner: coordinator
+owner: os-coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-29T23:59Z
+updated: 2026-12-30T04:53Z
 ---
 
 ## Goal
@@ -29,3 +29,5 @@ The exact form proposed: the name from bst show's full key of the element, not f
 - 2026-12-29T23:59Z Repair on branch base/cache-names, not yet tried by a base run: replayed over the same week the names move kernel 7, Node 1, build tools 2, module 44, and no name covered two different keys. Growth inside the freedesktop-sdk entry itself is not repaired.
 - 2026-12-29T23:59Z Read and accepted: the kernel's cache name moves with 7 commits of a week in place of 25, no name covers two different builds, and a self-test changes each input in turn. A trial run on both processors is going (branch base/cache-names-try); then it goes into image 31.
   - Expected: 3 GB less in the cache at once and about 4.5 GB a week fewer uploads.
+- 2026-12-30T04:53Z assigned: os-coordinator
+- 2026-12-30T04:53Z In image 31, whose full run goes since 04:35Z. Nobody works on it meanwhile.

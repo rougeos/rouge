@@ -18,11 +18,21 @@ The [lead coordinator](../agents/coordinators.md#lead-coordinator) has the owner
 
 ## Order of work
 
-1. **Open Terminal in a development environment (T507, T2349).** Read and write the session frames used by the image 31 service (T826, T2354). Connect Kit’s terminal control (T2721) to the chosen environment. The installed app needs the OS grant planned for image 32 (T2722) and Kit’s package and two-way connection support (T2723). Confirm that typing, resizing and reattaching after closing the window preserve the running program and its history. Show a stopped or missing environment without falling back to a host shell (D502). Coordinate new windows with Kit (T742). The engine choice remains open (Q150).
+1. **Open Terminal in a development environment (T507, T2349).** The trial client reattached to the same shell and recovered 120 lines in a test sandbox on x86_64 (T826, T2354, T2722). Connect Kit’s terminal control (T2721) to the two-way stream (T2723). The owner chose Ghostty’s text engine (D483). OS is building it for arm64 first (T2734).
+
+   The installed app needs the OS grant planned for image 32 (T2722) and Kit’s package declaration (T2723). Wait for the end of replay before accepting input. Confirm that typing, resizing and reattaching after closing the window preserve the running program and its history. Show a stopped or missing environment without falling back to a host shell (D502). Coordinate new windows with Kit (T742).
 
    Check Control-C with and without a selection, Control-V and the chosen Command shortcuts with a foreground program (T1796). Confirm that clipboard reads from programs get an immediate empty reply (T1031, D435).
 
-2. **Run Cosmos as an installed Flatpak.** Check the shared engine and sandbox on arm64 with 16 KiB pages (T1662, T1674), then check that an update preserves the profile (T2378). The [first window](17-first-party-apps.md#cosmos) followed a link and went Back on Linux arm64, Linux x86_64 and Apple silicon macOS (T503). Both Linux targets also passed with Kit’s page object (T2685). Next, check switching layouts with a live page and isolation between profiles (T2686). Check that cookies survive reopening, downloads reach Files and a link can open in another tab. Before the first image, check that text copied from a page pastes into another app (T2342). Review all four combinations of tab placement and address entry (T2058). Preserve page state while switching layouts. Check horizontal sidebar swipes with Kit (T2061). The [browser study](cosmos-comparison.md) and Favorites comparison (T2189, T2064) separate open choices from the requested controls. Easels are excluded.
+   **Link an editor in Settings (T2726, T2356, T2357).** The first Settings preview uses sample links. On image 33, check which development environments each app can use and where its commands run. A link lets the app read and change the whole environment, including what the person types in its terminals (D457). Check that unlinking stops the editor’s commands in that environment and leaves its other links intact. Explain that the editor keeps access to the folders until it closes. Try this with both editors in T2358.
+
+2. **Run Cosmos as an installed Flatpak (T503, T2731).** Kit build 80 and image 33 are the targets. On a test image for each processor, open Cosmos from the launcher and load a local article over HTTP. Disable networking and request a second article. Verify that the server receives no request for it. Restore networking, reopen the same address and check the server log and tab title. Removing the network declaration changed only the network permission in both trial packages (T2730).
+
+   The prebuilt engine is limited to test and development images (D570). Keep personal accounts out of the trial until Kit has verified page isolation in the embedded engine (T2732). Check the shared engine and sandbox on arm64 with 16 KiB pages (T1662, T1674), then check that an update preserves the profile (T2378).
+
+   The [first window](17-first-party-apps.md#cosmos) followed a link and went Back on Linux arm64, Linux x86_64 and Apple silicon macOS. On both Linux targets, the development window kept the page and history through a layout change (T2685), kept two profiles’ cookies separate (T2686) and copied text to another app (T2342). Check that cookies survive reopening, downloads reach Files and a link can open in another tab.
+
+   Review all four combinations of tab placement and address entry (T2058). Check horizontal sidebar swipes with Kit (T2061). The [browser study](cosmos-comparison.md) and Favorites comparison (T2189, T2064) separate open choices from the requested controls. Easels are excluded.
 
 3. **Check Files on the installed desktop with OS.** Verify external drives (T2031) and the system chooser (T659, T935) on arm64. Both close orders passed on desktop 64 (T1490, T1706). Check which window receives commands from the menu bar (T2369) and whether a new window hides another completely (T2589). Compare saved records after manual launch, session restore, explicit Close and crash recovery (T1678). Check thumbnail reuse across sign-out, the cache limit and eviction order (T1735). Verify access and storage before enabling Trash and Put Back (T1451).
 
@@ -58,7 +68,7 @@ On image 29, leave App Permissions open during a service restart (T2618). Verify
 
 Revise the first setup preview (T497). Use the lock screen’s Accessibility menu, show the Wi-Fi password step and let people find a time zone by a nearby city such as San Francisco. Center the recovery check and the appearance choices. Show the selected wallpaper, visible accent colors and Light and Dark previews. Kit reviews the shared avatar border (T2594) and compares lock screen controls (T2595) separately.
 
-While installed checks wait, compare Notes with one editor and the shared sidebar row (T496, T791, T1593). The first paragraph supplies the title. Place Search and New Note in the top toolbar and check both at the minimum window width. Use temporary notes for this design round. Keep conversion of existing libraries separate (T2241).
+While installed checks wait, keep the approved Notes toolbar with Search and New Note above the shared sidebar and single editor (T496, T791, T1593). The first paragraph supplies the title. Check the editor’s standard scrollbar while scrolling a long note at both window sizes, with the list visible and hidden. It should clear the rounded corners of the content panel (T2336, T2738). Use temporary notes for this design round. Keep conversion of existing libraries separate (T2241).
 
 Settings opens on the test PC from the launcher, dock and system menu (T2387). On a clean install, change a live setting and compare Power and Sound with the desktop controls (T498). Check that missing hardware and an unavailable service look different. Ship working pages while the visual review in T372 continues.
 
@@ -112,7 +122,7 @@ In Software, describe the question about letting the computer confirm it’s you
 
 On image 28, compare “Ask you to confirm it’s you” at first launch and in Settings (T2558, T2559, D475). Change the permission, reopen the app and verify the saved choice after an update. Keep an unanswered question distinct from a refusal. Testing an actual identity check awaits the desktop password prompt (T2530).
 
-Image 30 stores each app’s permission to accept connections from other devices at home (T2334, D454). Once Kit exposes `reached`, review the desktop question and the Settings switch together (T2719, T498). Try a game that uses UDP and gets no prompt. Check that a person can allow connections from the game’s page in Settings, reopen the page and withdraw permission.
+Image 30 stores each app’s permission to accept connections from other devices on the same network (T2334, D454). Review the switch on the app’s page first (T498). The automatic question needs the system to tell the desktop when an app is waiting for a connection (T2725, T2719). Try a game that uses UDP and gets no prompt. Check that a person can allow connections from Settings, reopen the page and withdraw permission.
 
 Desktop 69 includes the American English date fix and matching Software test (T2510). At the next Korean catalog edit, align the 16 Files prompts with Kit’s formal style (T2519). T2544 covers the two Task Manager questions. Keep the translations marked as drafts pending review.
 
@@ -148,7 +158,7 @@ The eighteenth joint image is the first candidate for a test app to request a di
 
 Image 24 asks about the microphone when an app starts recording (T2299). Desktop 71 lets people change a saved yes or no in Settings (T2569, T498). On the installed desktop, verify that the switch stays hidden until the first answer and that changing it leaves the app’s other permissions intact.
 
-In the [Cosmos trial](17-first-party-apps.md#app-permissions-in-settings) (T503), check that approval changes silence to live input on the same call. Check withdrawal during the call, another attempt after restoring access, and removal and reinstallation. A playback-only app should never prompt. Check the [D450](../decisions/D450-a-package-names-the-microphone-in-a-section-of-ours.md) launch question and camera separately when available.
+For a [Cosmos call](17-first-party-apps.md#app-permissions-in-settings) (T503), the web view first needs to ask about the requesting site (T2737). Keep this separate from the image 33 browsing trial. Check that only after approval for the site and the app does the call receive live input. Check withdrawal during the call, another attempt after restoring access, and removal and reinstallation. A playback-only app should never prompt. Check the [D450](../decisions/D450-a-package-names-the-microphone-in-a-section-of-ours.md) launch question and camera separately when available.
 
 The sixteenth base image uses desktop 47. Check window restoration across a restart (T1678), automatic locking and the language and region that apps receive after signing in again (T498).
 
