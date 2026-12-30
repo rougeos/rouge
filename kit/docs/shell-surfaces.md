@@ -648,6 +648,19 @@ to the person what an app may do, at the app's first start (T1734): `desktop/app
 - The compositor takes no touch input yet. When it does, a touch on the question's surface has to be told
   where a press is (`question_pressed`, desktop/compositor/src/questions.rs), or a yes by touch is refused.
 
+## The question of a link to a development environment
+
+The same piece asks whether an app that tried to run a command may be linked to a development environment
+(T2357, D457): `desktop/apps/shell-questions`, `linkQuestion.tsx` and the rules in `linkFlow.ts`.
+
+- The service is the base's (`environments` of `@rouge-kit/system/environments`): the piece follows its
+  `requests` file and calls `Requests()`.
+- It is put on the system's question's surface with the same words to the compositor, so it takes no
+  keyboard by itself, is not drawn behind the lock, is reached by Control-Command-N and counts no press of
+  the first half second. It waits while a question about permissions or a disk stands.
+- "Don't Link" is a no that is kept. Escape and the close button are no answer.
+- Starting an app again is a quit order (`link`) and then a start, once its windows are gone.
+
 ## The question when memory runs out
 
 The piece that declares `memorySurface` (its piece file: `memory = <the app's id>.<name>`) asks the person

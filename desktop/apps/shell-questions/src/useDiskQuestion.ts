@@ -64,6 +64,10 @@ function theFlow(): DiskFlow {
   }));
 }
 
+/** For what waits while the disk's dialog or its notice stands (useLinkQuestion.ts). */
+export const diskQuestionStands = (): boolean => theFlow().view() !== undefined;
+export const watchDiskQuestion = (listener: () => void): void => void theFlow().subscribe(listener);
+
 //
 // Controller.
 //
