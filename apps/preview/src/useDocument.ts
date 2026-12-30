@@ -5,6 +5,7 @@ import type { FileFacts, OpenFile } from "@rouge-kit/fs";
 import { PICTURE_FORMATS, readPicture, type PictureFacts, type PictureRequest, type PictureResult } from "@rouge-kit/pictures";
 import { controller, type ContentSize, type DecodedImage } from "@rouge-kit/react";
 import { MissingDocument, sameDocument } from "./documentSource.ts";
+import { pdfContentSize } from "./pdfContentSize.ts";
 
 // One read-only handle per request. A new selection gets a new source,
 // even when the previous document had the same name.
@@ -36,8 +37,9 @@ export const useDocument = controller(function useDocument(
   detail?: number, // Display pixels per original point, after the view settles.
 ): DocumentController {
   const isWindow = window !== undefined;
-  const [hint, setHint] = useState<{ open: OpenDocument; content: ContentSize }>();
-  const contentSize = hint?.open === open ? hint.content : undefined;
+  const [hint, setHint] = useState<{ open: OpenDocument; original: PictureFacts["original"]; content: ContentSize }>();
+  const opening = hint?.open === open ? hint : undefined;
+  const contentSize = opening?.content;
   // Going back to a page is a new visit. Its old pixels were released
   // on departure, even if the intervening page has not loaded yet.
   const visit = useMemo(() => ({ open, page, read, attempt, isWindow }), [open, page, read, attempt, isWindow]);
@@ -61,7 +63,9 @@ export const useDocument = controller(function useDocument(
   // A pan needs no new pixels. For a zoom, compare the whole page at the
   // settled scale to both the displayed picture and any read in flight.
   useLayoutEffect(() => {
-    const original = current?.original ?? contentSize;
+    // The window's limit is independent of how many pixels a page needs.
+    // Only page one can use its opening dimensions before the picture arrives.
+    const original = current?.original ?? (visit.page === 1 ? opening?.original : undefined);
     if (!original || hasFailed) {
       return;
     }
@@ -69,7 +73,7 @@ export const useDocument = controller(function useDocument(
     if (!wanted) {
       return;
     }
-    const isRaster = current?.format !== "pdf" && current?.format !== "svg";
+    const isRaster = original.unit === "pixels" && current?.format !== "svg";
     // Match readPicture's rounding at fractional display scales.
     const ratio = ({ width, height }: PictureRequest["size"]) => Math.min(
       isRaster ? 1 : Infinity,
@@ -86,7 +90,7 @@ export const useDocument = controller(function useDocument(
     } else if (needed > ratio(request)) {
       setTarget({ visit, width: wanted.width, height: wanted.height });
     }
-  }, [visit, request, loaded, current, contentSize, window?.fit?.width, window?.fit?.height, detail, hasFailed]);
+  }, [visit, request, loaded, current, opening, window?.fit?.width, window?.fit?.height, detail, hasFailed]);
 
   useLayoutEffect(() => {
     if (request === loaded?.request) {
@@ -97,7 +101,19 @@ export const useDocument = controller(function useDocument(
     const { signal } = cancel;
     let image: DecodedImage | undefined;
     let version: FileFacts | undefined;
-    const needsFacts = isWindow && !contentSize;
+    const needsFacts = isWindow && page === 1 && !contentSize;
+
+    const openingSize = (facts: PictureFacts) => {
+      if (signal.aborted || facts.page !== page) {
+        return;
+      }
+      const { original } = facts;
+      if (facts.format === "pdf" && original.unit === "points") {
+        setHint({ open, original, content: pdfContentSize(original) });
+      } else if (facts.format !== "pdf" && original.unit === "pixels") {
+        setHint({ open, original, content: { width: original.width, height: original.height, isProportional: true } });
+      }
+    };
 
     const load = async (): Promise<DocumentController> => {
       let file;
@@ -112,12 +128,7 @@ export const useDocument = controller(function useDocument(
         const before = file.facts ?? await stat(file.fd, { bigint: true });
         signal.throwIfAborted();
         const result = await read({
-          onFacts: needsFacts ? (facts: PictureFacts) => {
-            if (!signal.aborted && facts.page === page && facts.format !== "pdf" && facts.original.unit === "pixels") {
-              const { width, height } = facts.original;
-              setHint({ open, content: { width, height, isProportional: true } });
-            }
-          } : undefined,
+          onFacts: needsFacts ? openingSize : undefined,
           file, size: { width: request.width, height: request.height }, fit: "contain",
           page, formats: PICTURE_FORMATS, isBackground: false, signal,
         });
@@ -154,9 +165,8 @@ export const useDocument = controller(function useDocument(
         image = undefined;
       }
       if (!signal.aborted) {
-        if (isWindow && result.kind === "picture" && result.format !== "pdf") {
-          const { width, height } = result.original;
-          setHint({ open, content: { width, height, isProportional: true } });
+        if (needsFacts && result.kind === "picture") {
+          openingSize(result);
         }
         setLoaded(previous => {
           if (version && previous?.version && previous.request.visit.open === open
