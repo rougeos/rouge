@@ -298,8 +298,11 @@ def real_desktop(p, a, agent, uid, asks, journal, need):
     def signed_in(switched_on):
         sh(f"rouge-accounts signout {p.A}")
         if not switched_on:
-            # (The first of the two: the stand-in goes for good.)
-            g.undo("rouge-session@.service", "g49")
+            # (The first of the two.) The compositor as the image's own unit starts it, locked but for the sign-in's
+            # permission: the TEST image starts it open, and one started open is asked no question.
+            with open("/usr/lib/systemd/system/rouge-session@.service") as f:
+                real = next(x.strip() for x in f if x.startswith("ExecStart="))
+            g.drop_in("rouge-session@.service", "g49", f"[Service]\nExecStart=\n{real} --control\n")
             g.undo("rouge-accounts.service", "g49")
         else:
             g.drop_in("rouge-accounts.service", "g49", "[Service]\nEnvironment=ROUGE_BETWEEN_PEOPLE=on\n")
