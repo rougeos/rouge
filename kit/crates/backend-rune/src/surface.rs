@@ -45,8 +45,21 @@ use rune::{Align, El, Ime, ImePurpose, NativeSurface, SampleAspect, SurfaceFit, 
 use crate::HANDLE;
 use crate::view::Host;
 
+/// Whose the stroke of the fingers over a surface is.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+enum Stroke {
+    /// The producer's: also one that began nowhere.
+    #[default]
+    Producers,
+    /// Begun, and not moved yet.
+    Unmoved,
+    /// What is around the element has it.
+    Free,
+}
+
 #[derive(Default)]
 struct State {
+    stroke: Stroke,
     client: Option<Arc<dyn SurfaceClient>>,
     /// [`SurfaceClient::is_picture_only`] of the last producer that had the surface: its picture stays.
     is_picture_only: bool,
@@ -230,6 +243,60 @@ impl RuneSurface {
 
     fn client(&self) -> Option<Arc<dyn SurfaceClient>> {
         self.state.lock().unwrap().client.clone()
+    }
+
+    /// One event of a stroke of the fingers, for a producer that says which strokes it has no use for
+    /// (docs/web-view.md, "A sideways stroke"). Decided once, at its first movement, and never changed: whether
+    /// the surface keeps the event, or lets it go on to what is around it.
+    fn stroke(&self, w: &rune::WheelEvent, input: Input) -> bool {
+        let moves = w.dx != 0.0 || w.dy != 0.0;
+        let stroke = {
+            let mut st = self.state.lock().unwrap();
+            if w.phase == rune::GesturePhase::Began && !w.momentum {
+                st.stroke = Stroke::Unmoved;
+            }
+            st.stroke
+        };
+        match stroke {
+            // Its glide too.
+            Stroke::Free => false,
+            // Sideways is the framework's rule for a stroke's axis. One that is not waits for nothing.
+            Stroke::Unmoved if moves && !w.momentum => {
+                let is_free = w.dx.abs() > w.dy.abs() && self.ask(input.clone());
+                self.state.lock().unwrap().stroke = if is_free { Stroke::Free } else { Stroke::Producers };
+                if w.dx.abs() <= w.dy.abs() {
+                    self.send(input);
+                } else if is_free {
+                    // The producer's stroke ends here.
+                    if let Input::Wheel { x, y, precise, mods, .. } = input {
+                        self.send(Input::Wheel { x, y, dx: 0.0, dy: 0.0, precise, phase: ks::WheelPhase::Ended, mods });
+                    }
+                }
+                !is_free
+            }
+            // What comes before the first movement is heard by both.
+            Stroke::Unmoved => {
+                self.send(input);
+                false
+            }
+            Stroke::Producers => {
+                self.send(input);
+                true
+            }
+        }
+    }
+
+    /// Gives the producer the first movement of a sideways stroke, and hears whether it has a use for it.
+    fn ask(&self, movement: Input) -> bool {
+        let (client, has_given_up) = {
+            let mut st = self.state.lock().unwrap();
+            (st.client.clone(), std::mem::take(&mut st.has_given_up))
+        };
+        let Some(c) = client else { return false };
+        if has_given_up {
+            c.input(NOTHING);
+        }
+        c.is_free_stroke(movement)
     }
 
     fn send(&self, input: Input) {
@@ -1164,6 +1231,7 @@ pub fn element(id: NodeId, node_key: &str, source: &str, [top, right, bottom, le
     });
     let s5 = s.clone();
     e = e.on_wheel_any(move |w: rune::WheelEvent, tx: &mut Tx| {
+        let is_stroke = w.precise && !w.notch && !w.touch;
         let phase = if w.momentum {
             ks::WheelPhase::Momentum
         } else {
@@ -1173,9 +1241,14 @@ pub fn element(id: NodeId, node_key: &str, source: &str, [top, right, bottom, le
                 _ => ks::WheelPhase::Moved,
             }
         };
-        s5.send(Input::Wheel { x: w.x, y: w.y, dx: w.dx, dy: w.dy, precise: w.precise, phase, mods: mods(w.mods) });
+        let input = Input::Wheel { x: w.x, y: w.y, dx: w.dx, dy: w.dy, precise: w.precise, phase, mods: mods(w.mods) };
         tx.live_only();
-        true
+        if is_stroke && s5.client().is_some_and(|c| c.takes_free_strokes()) {
+            s5.stroke(&w, input)
+        } else {
+            s5.send(input);
+            true
+        }
     });
     let s6 = s.clone();
     e = e.on_key_any(move |k: &rune::KeyEvent, tx: &mut Tx| {
@@ -1397,6 +1470,107 @@ mod tests {
         });
         ends.unwrap().join().unwrap();
         assert!(same.has(|_| ()).is_none());
+    }
+
+    /// A producer that writes down the wheel it is given, and says of each stroke what it is told to.
+    #[derive(Default)]
+    struct Strokes {
+        heard: Mutex<Vec<String>>,
+        is_free: AtomicBool,
+        is_deaf: AtomicBool,
+    }
+
+    impl SurfaceClient for Strokes {
+        fn resized(&self, _size: SurfaceSize) {}
+        fn input(&self, input: Input) {
+            if let Input::Wheel { dx, dy, phase, .. } = input {
+                self.heard.lock().unwrap().push(format!("{phase:?} {dx} {dy}"));
+            }
+        }
+        fn takes_free_strokes(&self) -> bool {
+            !self.is_deaf.load(Ordering::SeqCst)
+        }
+        fn is_free_stroke(&self, movement: Input) -> bool {
+            self.input(movement);
+            self.heard.lock().unwrap().push("asked".into());
+            self.is_free.load(Ordering::SeqCst)
+        }
+    }
+
+    thread_local! {
+        /// The wheel that reached what is around the surface.
+        static AROUND: std::cell::RefCell<Vec<String>> = std::cell::RefCell::default();
+    }
+
+    /// A surface in an element that keeps every movement it hears, and none of a start that moves nothing: what
+    /// the page saw of the wheel, and what came around it.
+    fn strokes(name: &'static str, is_free: bool, is_deaf: bool, events: &[(rune::GesturePhase, f32, f32, bool)]) -> (Vec<String>, Vec<String>) {
+        fn view(h: &Host, _: &mut rune::Cx<Host>) -> El {
+            let name = h.tree().nodes[&1].props.source.clone().unwrap();
+            let around = el().size(200.0, 100.0).on_wheel(|_: &mut Host, w: rune::WheelEvent, _: &mut Tx| {
+                AROUND.with_borrow_mut(|a| a.push(format!("{}{:?} {} {}", if w.momentum { "glide " } else { "" }, w.phase, w.dx, w.dy)));
+                w.dx != 0.0 || w.dy != 0.0
+            });
+            around.child(element(1, "k", &name, [0.0; 4]).size(200.0, 100.0))
+        }
+        let mut said = None;
+        rune::credentials::scoped_headless(|| {
+            AROUND.take();
+            let client = Arc::new(Strokes { is_free: is_free.into(), is_deaf: is_deaf.into(), ..Strokes::default() });
+            let _hold = get(name).attach(client.clone());
+            let host = Host::default();
+            let batch = format!(r#"{{"ops":[["c",1,"surface",{{"source":"{name}"}}],["a",0,1,0]]}}"#);
+            host.program.apply(kit_core::protocol::decode_batch(&batch).unwrap().ops);
+            let spec = rune::AppSpec::<Host>::new("strokes", (200.0, 100.0), Host::default, view);
+            let mut rt = rune::App::new(spec).presence_opt_in(true).headless_runtime((200.0, 100.0), rune::Env::new(false, 1.0));
+            rt.update(move |s, _tx| *s = host);
+            rt.frame(0.0);
+            rt.pointer_move(50.0, 50.0);
+            for &(phase, dx, dy, momentum) in events {
+                rt.wheel_event(rune::WheelEvent::new(dx, dy).at(50.0, 50.0).phase(phase).precise(true).momentum(momentum));
+                rt.frame(0.016);
+            }
+            said = Some((std::mem::take(&mut *client.heard.lock().unwrap()), AROUND.take()));
+        });
+        said.unwrap()
+    }
+
+    use rune::GesturePhase::{Began, Ended, Moved};
+
+    /// Fingers that go right and then up and down, lift, and glide.
+    const SIDEWAYS: &[(rune::GesturePhase, f32, f32, bool)] =
+        &[(Began, 0.0, 0.0, false), (Moved, 8.0, 1.0, false), (Moved, 1.0, 30.0, false), (Ended, 0.0, 0.0, false), (Moved, 5.0, 0.0, true)];
+
+    #[test]
+    fn a_free_stroke_is_for_what_is_around_from_its_first_movement() {
+        let (page, around) = strokes("free", true, false, SIDEWAYS);
+        assert_eq!(page, ["Began 0 0", "Moved 8 1", "asked", "Ended 0 0"], "the page hears no more of it");
+        assert_eq!(around, ["Began 0 0", "Moved 8 1", "Moved 1 30", "Ended 0 0", "glide Moved 5 0"]);
+    }
+
+    #[test]
+    fn a_stroke_that_the_page_has_a_use_for_stays_the_pages() {
+        let (page, around) = strokes("kept", false, false, SIDEWAYS);
+        assert_eq!(page, ["Began 0 0", "Moved 8 1", "asked", "Moved 1 30", "Ended 0 0", "Momentum 5 0"]);
+        assert_eq!(around, ["Began 0 0"]);
+    }
+
+    #[test]
+    fn an_upright_stroke_and_a_page_nobody_watches_wait_for_nothing() {
+        let upright = &[(Began, 0.0, 0.0, false), (Moved, 1.0, 8.0, false), (Moved, 30.0, 0.0, false), (Ended, 0.0, 0.0, false)];
+        let (page, around) = strokes("upright", true, false, upright);
+        assert_eq!(page, ["Began 0 0", "Moved 1 8", "Moved 30 0", "Ended 0 0"], "decided once, at the first movement");
+        assert_eq!(around, ["Began 0 0"]);
+        let (page, around) = strokes("deaf", true, true, SIDEWAYS);
+        assert_eq!(page, ["Began 0 0", "Moved 8 1", "Moved 1 30", "Ended 0 0", "Momentum 5 0"]);
+        assert_eq!(around, [""; 0], "as before there were strokes");
+    }
+
+    #[test]
+    fn a_stroke_that_starts_with_a_movement_is_asked_about_at_once() {
+        let (page, around) = strokes("moving", true, false, &[(Began, -8.0, 0.0, false), (Ended, 0.0, 0.0, false)]);
+        assert_eq!(page, ["Began -8 0", "asked", "Ended 0 0"]);
+        assert_eq!(around, ["Began -8 0", "Ended 0 0"]);
     }
 
     /// Writes down what an input method made, and what came between.

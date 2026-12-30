@@ -8,7 +8,7 @@ use std::os::unix::process::CommandExt;
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::SeqCst};
 
-use kit_core::surface::{Cursor, Lent, Part};
+use kit_core::surface::{Cursor, Lent, Mods, Part, WheelPhase};
 
 use super::*;
 use crate::line::closing::let_go;
@@ -935,4 +935,105 @@ fn an_engine_that_someone_ended_is_not_started_once_more() {
     for status in [Some(libc::SIGABRT), Some(libc::SIGTRAP), Some(libc::SIGSEGV), exit(0), exit(1)] {
         assert!(!is_by_force(status), "{status:?}");
     }
+}
+
+/// A view that wants to know of strokes, on a page that the engine has, and its surface's side of it.
+fn watched(both: &mut Both) -> (View, Arc<Client>, u32) {
+    let view = both.open();
+    view.set_free_strokes(true);
+    both.engine_reads();
+    let page = page_of(both, &view).unwrap();
+    assert!(both.done.drain(..).any(|m| m == ToEngine::Watch { page }));
+    let client = view.place().client.clone();
+    (view, client, page)
+}
+
+const MOVEMENT: Input = Input::Wheel { x: 4.0, y: 5.0, dx: 6.0, dy: 0.0, precise: true, phase: WheelPhase::Moved, mods: Mods { shift: false, ctrl: false, alt: false, meta: false } };
+
+/// The drawing thread asks, and meanwhile the engine says what `says` makes of the question's number.
+fn strokes(both: &mut Both, client: &Arc<Client>, wait: Duration, says: impl FnOnce(&mut Both, u32)) -> bool {
+    both.app.0.lock().stroke_wait = Some(wait);
+    let asks = client.clone();
+    let asked = std::thread::spawn(move || asks.is_free_stroke(MOVEMENT));
+    let stroke = loop {
+        both.engine_reads();
+        if let Some(stroke) = both.done.drain(..).find_map(|m| if let ToEngine::Stroke { stroke, .. } = m { Some(stroke) } else { None }) {
+            break stroke;
+        }
+        std::thread::yield_now();
+    };
+    says(both, stroke);
+    both.app_reads().unwrap();
+    asked.join().unwrap()
+}
+
+#[test]
+fn a_stroke_is_answered_once_by_its_own_page() {
+    let mut both = Both::new();
+    let (_view, client, page) = watched(&mut both);
+    let (_other, _, other) = watched(&mut both);
+    let long = Duration::from_secs(20);
+    let short = Duration::from_millis(300);
+    let says = |page: u32, stroke: u32, free: bool| move |both: &mut Both, of: u32| assert!(both.engine.say(ToApp::Stroke { page, stroke: of + stroke, free }, vec![]));
+    assert!(strokes(&mut both, &client, long, says(page, 0, true)));
+    assert!(!strokes(&mut both, &client, long, says(page, 0, false)));
+    assert!(!strokes(&mut both, &client, short, says(page, 1, true)), "an answer to another stroke");
+    assert!(!strokes(&mut both, &client, short, says(other, 0, true)), "another page's answer");
+    assert!(!strokes(&mut both, &client, short, |_, _| {}), "no answer");
+    assert!(
+        !strokes(&mut both, &client, long, move |both, stroke| {
+            for free in [false, true, true] {
+                assert!(both.engine.say(ToApp::Stroke { page, stroke, free }, vec![]));
+            }
+        }),
+        "the first answer counts"
+    );
+    // Late, and nobody asked: neither is kept for the next one.
+    let mut late = 0;
+    assert!(!strokes(&mut both, &client, Duration::from_millis(1), |_, stroke| late = stroke));
+    for stroke in [late, late + 1, late + 2] {
+        assert!(both.engine.say(ToApp::Stroke { page, stroke, free: true }, vec![]));
+    }
+    both.app_reads().unwrap();
+    assert!(!strokes(&mut both, &client, short, |_, _| {}), "one that nobody waited for");
+    // A flood changes nothing, and ends nothing.
+    for n in 0..5000 {
+        assert!(both.engine.say(ToApp::Stroke { page, stroke: n, free: true }, vec![]));
+        both.app_reads().unwrap();
+    }
+    assert!(strokes(&mut both, &client, long, says(page, 0, true)), "and it still answers");
+}
+
+#[test]
+fn a_view_that_did_not_ask_waits_for_nothing() {
+    let mut both = Both::new();
+    let view = both.open();
+    both.engine_reads();
+    let page = page_of(&both, &view).unwrap();
+    let client = view.place().client.clone();
+    both.app.0.lock().stroke_wait = Some(Duration::from_secs(20));
+    let from = Instant::now();
+    assert!(!client.takes_free_strokes() && !client.is_free_stroke(MOVEMENT));
+    assert!(from.elapsed() < Duration::from_secs(5));
+    both.engine_reads();
+    assert!(both.done.drain(..).eq([ToEngine::Input { page, input: MOVEMENT }]), "the page is given it as any wheel");
+    view.set_free_strokes(true);
+    assert!(client.takes_free_strokes());
+    both.engine_reads();
+    assert!(both.done.drain(..).eq([ToEngine::Watch { page }]));
+    view.set_free_strokes(false);
+    assert!(!client.takes_free_strokes());
+}
+
+/// The next engine is told to watch the page too.
+#[test]
+fn a_page_that_comes_back_is_watched_again() {
+    let mut both = Both::new();
+    let (view, _, _) = watched(&mut both);
+    both.stops();
+    both.starts();
+    view.reload();
+    both.engine_reads();
+    let page = page_of(&both, &view).unwrap();
+    assert!(both.done.drain(..).any(|m| m == ToEngine::Watch { page }));
 }

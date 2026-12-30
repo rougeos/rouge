@@ -23,6 +23,7 @@ mod keys;
 #[cfg(target_os = "macos")]
 mod mac;
 mod page;
+mod stroke;
 mod view;
 
 use std::cell::RefCell;
@@ -189,6 +190,8 @@ fn take(message: ToEngine) {
         ToEngine::Resize { page, size } => _ = on(page).map(|v| v.resized(size)),
         ToEngine::Do { page, what } => _ = on(page).map(|v| v.command(what)),
         ToEngine::PictureDone { page, picture } => _ = on(page).map(|v| v.done(picture)),
+        ToEngine::Watch { page } => _ = on(page).map(|v| v.watch()),
+        ToEngine::Stroke { page, stroke, input } => _ = on(page).map(|v| v.stroke(stroke, input)),
         // It asks no questions and offers no pages yet.
         ToEngine::Hello { .. } | ToEngine::Adopt { .. } | ToEngine::Answer { .. } | ToEngine::Heard { .. } | ToEngine::Unknown => {}
     }

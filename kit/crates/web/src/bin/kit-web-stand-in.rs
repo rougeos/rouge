@@ -6,6 +6,7 @@
 //! - nothing: it loads, says one visit, and draws. Each press, key and turn of the wheel is a step,
 //!   and the picture's blue is the number of steps. The title is `PID STEPS`, with the pid of this program.
 //! - `dies`, `dies-on-wheel`, `dies-on-press`: the program is gone while it loads, or then.
+//! - `frees`: it has no use for a sideways stroke that it is asked about. Without the word it keeps each.
 //! - `animates`: a step once it is loaded, and one for each picture that comes back: a surface gives
 //!   one back when the next has come.
 //! - `asks`, `asks-9`: asks for the camera, once or so many times. Every answer stays in the title, after
@@ -137,6 +138,12 @@ mod stand_in {
                     }
                 }
                 ToEngine::Input { page, input } => self.input(page, &input),
+                ToEngine::Stroke { page, stroke, input } => {
+                    self.input(page, &input);
+                    let Some(p) = self.pages.get(&page) else { return };
+                    let free = p.has("frees");
+                    self.say(ToApp::Stroke { page, stroke, free });
+                }
                 ToEngine::PictureDone { page, picture } => {
                     let Some(p) = self.pages.get_mut(&page) else { return };
                     let is_behind = p.lender.done(picture).is_some();

@@ -45,6 +45,9 @@ pub const START: Duration = Duration::from_secs(30);
 pub const IDLE: Duration = Duration::from_secs(10);
 /// How long it has to end by itself.
 pub const GRACE: Duration = Duration::from_secs(3);
+/// How long the drawing thread waits to hear whether a page has a use for a sideways stroke, once a stroke
+/// (docs/web-view.md, "A sideways stroke", has the measurements). With no answer the stroke is the page's.
+pub const STROKE: Duration = Duration::from_millis(100);
 
 /// All that the engine's program gets of the app's variables.
 #[cfg(target_os = "macos")]
@@ -157,6 +160,8 @@ struct Shared {
     state: Mutex<State>,
     /// Wakes the thread that minds the program.
     minder: Condvar,
+    /// Wakes the drawing thread, which waits for the answer about a stroke.
+    answered: Condvar,
 }
 
 #[derive(Default)]
@@ -174,6 +179,8 @@ struct State {
     sleeps_until: Option<Instant>,
     has_quit: bool,
     journal: Journal,
+    /// The checks' own wait for a stroke's answer, in place of [`STROKE`].
+    stroke_wait: Option<Duration>,
     /// Whether an engine was started once more: once an app, and every program from then on draws in software.
     is_again: bool,
     /// The views that had a page in the program whose line closed by itself.
@@ -224,6 +231,11 @@ struct Slot {
     /// Its page in the program at work; none before it has one, and when it was stopped or closed.
     page: Option<u32>,
     size: SurfaceSize,
+    /// The app wants the strokes that its page has no use for.
+    wants_strokes: bool,
+    /// How many strokes were asked about, and the answer that is awaited: the stroke's number and what came.
+    strokes: u32,
+    asked: Option<(u32, Option<bool>)>,
     /// The largest it was while it had this page, in pixels: pictures of its older sizes are still on their way.
     largest: (u32, u32),
     has_focus: bool,
@@ -347,7 +359,7 @@ impl Engine {
     pub fn new(program: PathBuf, keeps: Keeps) -> Engine {
         let variables = PASSED_ON.iter().filter_map(|n| Some((*n, std::env::var_os(n)?))).collect();
         let shows_errors = std::env::var_os(ERRORS).is_some_and(|v| v == "1");
-        Engine(Arc::new(Shared { program, keeps, variables, shows_errors, moment: std::env::temp_dir(), state: Mutex::default(), minder: Condvar::new() }))
+        Engine(Arc::new(Shared { program, keeps, variables, shows_errors, moment: std::env::temp_dir(), state: Mutex::default(), minder: Condvar::new(), answered: Condvar::new() }))
     }
 
     /// Opens a page that draws into `host`.
@@ -435,6 +447,18 @@ impl View {
             // One that was closed meanwhile leaves the surface once this is over.
             if let Some(slot) = s.views.get_mut(&self.id) {
                 after.ended.extend(slot.hold.replace(hold));
+            }
+        });
+    }
+
+    /// Whether the strokes that the page has no use for are for what is around the view
+    /// ([`SurfaceClient::is_free_stroke`]). Off until it is asked for: the page is then watched from here on.
+    pub fn set_free_strokes(&self, is_wanted: bool) {
+        self.shared.with(|s, _| {
+            let Some(slot) = s.views.get_mut(&self.id) else { return };
+            slot.wants_strokes = is_wanted;
+            if let (true, Some(run), Some(page)) = (is_wanted, &s.run, slot.page) {
+                run.line.send(ToEngine::Watch { page }, vec![]).ok();
             }
         });
     }
@@ -618,6 +642,39 @@ impl SurfaceClient for Client {
         self.shared.lock().views.get(&self.id).is_some_and(|v| v.state.standing == Standing::Live)
     }
 
+    fn takes_free_strokes(&self) -> bool {
+        self.shared.lock().views.get(&self.id).is_some_and(|v| v.wants_strokes)
+    }
+
+    fn is_free_stroke(&self, movement: Input) -> bool {
+        let shared = &self.shared;
+        let mut s = shared.lock();
+        let State { views, run, .. } = &mut *s;
+        // Nothing is waited for of an engine that would not answer.
+        let slot = views.get_mut(&self.id).filter(|v| v.wants_strokes && v.state.standing == Standing::Live);
+        let Some((slot, page)) = slot.and_then(|v| v.page.map(|page| (v, page))).filter(|_| run.as_ref().is_some_and(|r| r.has_greeted && !r.is_silent)) else {
+            drop(s);
+            self.input(movement);
+            return false;
+        };
+        slot.strokes = slot.strokes.wrapping_add(1);
+        let stroke = slot.strokes;
+        slot.asked = Some((stroke, None));
+        shared.say(&mut s, ToEngine::Stroke { page, stroke, input: movement });
+        let until = Instant::now() + s.stroke_wait.unwrap_or(STROKE);
+        let is_free = loop {
+            let answer = s.views.get(&self.id).filter(|v| v.page == Some(page)).and_then(|v| v.asked.filter(|a| a.0 == stroke));
+            match (answer, until.checked_duration_since(Instant::now())) {
+                (Some((_, None)), Some(left)) => s = shared.answered.wait_timeout(s, left).unwrap_or_else(PoisonError::into_inner).0,
+                (answer, _) => break answer.and_then(|a| a.1) == Some(true),
+            }
+        };
+        if let Some(slot) = s.views.get_mut(&self.id) {
+            slot.asked = None;
+        }
+        is_free
+    }
+
     fn input(&self, input: Input) {
         self.shared.with(|s, _| {
             let Some(slot) = s.views.get_mut(&self.id) else { return };
@@ -690,6 +747,9 @@ impl Slot {
             wake,
             page: None,
             size: UNSEEN,
+            wants_strokes: false,
+            strokes: 0,
+            asked: None,
             largest: UNSEEN.pixels(),
             has_focus: false,
             state,
@@ -828,12 +888,16 @@ impl Shared {
             }
         };
         slot.page = Some(page);
+        let is_watched = slot.wants_strokes;
         run.shown_by.insert(page, id);
         if run.is_silent && slot.state.standing == Standing::Live {
             slot.stand(Standing::Silent, after);
         }
         let has_focus = slot.has_focus;
         self.say(s, message);
+        if is_watched {
+            self.say(s, ToEngine::Watch { page });
+        }
         if has_focus {
             self.say(s, ToEngine::Input { page, input: Input::Focus { on: true } });
         }
@@ -1153,6 +1217,14 @@ impl State {
             ToApp::Download { address, name, .. } => {
                 self.given += 1;
                 Some(Event::Download { download: self.given, address, name })
+            }
+            ToApp::Stroke { stroke, free, .. } => {
+                // Once, and only while it is waited for.
+                if let Some(slot) = slot.filter(|v| v.asked == Some((stroke, None))) {
+                    slot.asked = Some((stroke, Some(free)));
+                    shared.answered.notify_all();
+                }
+                return Ok(None);
             }
             ToApp::Closed { .. } => {
                 run.forget(page);

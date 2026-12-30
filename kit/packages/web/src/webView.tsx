@@ -24,6 +24,7 @@ interface WebHost {
   webNavigate(id: number, url: string): void;
   webCommand(id: number, command: "back" | "forward" | "reload" | "stop"): void;
   webEval(id: number, script: string): void;
+  webFreeStrokes(id: number, isWanted: boolean): void;
   webClose(id: number): void;
 }
 
@@ -69,6 +70,9 @@ export interface WebViewProps {
   readonly src: string;
   /** The page's own background shows through where it is transparent. */
   readonly isTransparent?: boolean;
+  /** Whether a sideways stroke of two fingers that nothing in the page can use goes on to what is around the
+   *  view, as a stroke beside the page does: for a swipe back and forward (docs/web-view.md). */
+  readonly hasFreeStrokes?: boolean;
   /** The accessible name. Default "Web page". */
   readonly label?: Text;
   /** By default the view fills its parent (`w-full h-full`): put it in a box of the size wanted. */
@@ -99,7 +103,7 @@ const Frame = tiwi.view`
 //
 
 export const WebView: FC<WebViewProps> = props => {
-  const { src, isTransparent, label = t`Web page`, className, style, testID, ref, onStateChange, onFirstFrame, onLoadError } = props;
+  const { src, isTransparent, hasFreeStrokes, label = t`Web page`, className, style, testID, ref, onStateChange, onFirstFrame, onLoadError } = props;
   const [source] = useState(() => `web-${process.pid}-${next++}`);
   const [life, setLife] = useState<Life>("live");
   const id = useRef(0);
@@ -139,6 +143,10 @@ export const WebView: FC<WebViewProps> = props => {
       host.webNavigate(id.current, src);
     }
   }, [src]);
+
+  useEffect(() => {
+    host.webFreeStrokes(id.current, !!hasFreeStrokes);
+  }, [hasFreeStrokes]);
 
   const reload = () => host.webCommand(id.current, "reload");
 

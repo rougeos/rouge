@@ -12,7 +12,7 @@ use kit_web::focus::{Ask, Focus};
 use kit_web::line::message::{Cause, Command as Do, Ended};
 use kit_web::line::within;
 
-use crate::{Sent, keys, page, string};
+use crate::{Sent, keys, page, string, stroke};
 
 /// The platform's cursor handle in `on_cursor_change` (unused: we map the cursor type).
 #[cfg(target_os = "macos")]
@@ -341,6 +341,7 @@ wrap_life_span_handler! {
         fn on_before_close(&self, _browser: Option<&mut Browser>) {
             // Here already for a view that we closed; still there for a page that closed itself.
             BROWSERS.with(|b| b.borrow_mut().remove(&self.view.surface.page));
+            stroke::closed(self.view.surface.page);
             (self.view.events)(Event::Closed)
         }
         #[allow(clippy::too_many_arguments)]
@@ -450,6 +451,19 @@ impl CefView {
                 })
             });
         }
+    }
+
+    /// Looks from now on at what the page has a use for (stroke.rs).
+    pub fn watch(&self) {
+        self.with_host(|h| stroke::watch(self.surface.page, h.clone()));
+    }
+
+    /// The first movement of a sideways stroke: given to the page as any wheel, and answered.
+    pub fn stroke(&self, number: u32, input: Input) {
+        if let Input::Wheel { x, y, dx, dy, .. } = input {
+            stroke::ask(self.surface.page, number, [x, y], [dx, dy]);
+        }
+        self.input(input);
     }
 
     fn give(&self, input: Input) {
@@ -579,6 +593,7 @@ impl CefView {
 
     pub fn close(&self) {
         let browser = BROWSERS.with(|b| b.borrow_mut().remove(&self.surface.page));
+        stroke::closed(self.surface.page);
         if let Some(host) = browser.and_then(|b| b.host()) {
             host.close_browser(1)
         }

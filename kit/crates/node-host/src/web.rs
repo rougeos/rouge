@@ -113,6 +113,13 @@ pub fn web_open(source: String, url: String, transparent: bool, on_said: Functio
     Ok(id)
 }
 
+/// Whether the sideways strokes that the page has no use for are for what is around the view.
+#[napi]
+pub fn web_free_strokes(id: u32, is_wanted: bool) -> Result<()> {
+    shown(id)?.page.set_free_strokes(is_wanted);
+    Ok(())
+}
+
 /// What the view has said since the last call, a list as JSON. Nothing for one that was closed.
 #[napi]
 pub fn web_hear(id: u32) -> String {
