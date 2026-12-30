@@ -10,5 +10,6 @@ usr/lib/systemd/user/rouge-environments-certs.socket
 usr/lib/systemd/user/rouge-environments-certs.service
 usr/lib/systemd/user/rouge-environments-sessions.socket
 usr/lib/systemd/user/rouge-environments-sessions.service
+usr/lib/systemd/user/sockets.target.wants/rouge-environments-sessions.socket
 usr/share/dbus-1/services/org.freedesktop.Flatpak.service
 usr/share/licenses/rouge-environments/**

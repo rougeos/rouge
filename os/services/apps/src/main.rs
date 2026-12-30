@@ -101,13 +101,19 @@ impl Service {
     /// One checked caller holding a slot, on its own thread.
     fn handle(&self, mut s: UnixStream, c: Caller) {
         static REFUSED: AtomicU64 = AtomicU64::new(0);
-        match self.callers.who(c.kind()).filter(|_| c.uid() == self.uid) {
+        match self.who(&s, &c) {
             Some(who) => self.admit(&mut s, who),
             None => {
                 sparingly(&REFUSED, &format!("uid {} ({}) refused", c.uid(), c.class()));
                 let _ = write_message(&mut s, &wire::error(wire::INTERFACE, Reason::NotAllowed), WRITE_TIME);
             }
         }
+    }
+
+    /// Who of those that may call this is: a caller of the person whose
+    /// service this is, and of no other account.
+    fn who(&self, s: &UnixStream, c: &Caller) -> Option<Who> {
+        (c.uid() == self.uid).then(|| self.callers.who(c.kind(), &|| rouge_peer::mounts_of(s))).flatten()
     }
 
     /// One that may call. Its place is taken before anything of it is read: one
