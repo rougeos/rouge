@@ -70,7 +70,11 @@ for d in /opt/homebrew/opt/rustup/bin /usr/local/opt/rustup/bin; do [[ -d $d ]] 
 export PATH=$CARGO_HOME/bin:$PATH
 # The main checkout's module is in addon-main/ (not addon/, which scripts from before this
 # arrangement write to from any worktree).
-export KIT_ADDON=$CARGO_TARGET_DIR/addon${MAC_KEY:--main}/kit_node_host.node
+# A module with web views (KIT_ADDON_FEATURES, dev/focus-mac) has a folder of its own beside that
+# one: here, as each script that sources this file works the path out again.
+addon_folder=addon${MAC_KEY:--main}
+[[ ",${KIT_ADDON_FEATURES:-}," != *,web,* ]] || addon_folder+=-web
+export KIT_ADDON=$CARGO_TARGET_DIR/$addon_folder/kit_node_host.node
 
 # Where open-mac keeps its pid and its inspect socket.
 MAC_RUN=$KIT_MAC_BUILD/run$MAC_KEY

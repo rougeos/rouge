@@ -13,6 +13,8 @@
 # app, goes to the status file as it goes: building (with an estimate), starting, open (the
 # window's process), failed (why).
 set -euo pipefail
+# Both are this round's own to say (below), not the environment's of whoever ran this.
+unset KIT_ADDON_FEATURES KIT_WEB_ENGINE
 source "$(dirname "$0")/mac-env.sh"
 
 tid= title= branch= folder= tool= status= background=false prepare=false
@@ -63,11 +65,10 @@ needs_web=false
 if "$CANVAS_DEV/web-engine" shown "$top" "${entries[@]}"; then
   needs_web=true
   export KIT_ADDON_FEATURES=web
-  export KIT_ADDON=${KIT_ADDON%/*}-web/kit_node_host.node
+  # The path with the feature (mac-env.sh).
+  source "$CANVAS_DEV/mac-env.sh"
   # Said by dev/preview-mac of the other module.
   unset KIT_ADDON_LOCKED
-else
-  unset KIT_ADDON_FEATURES KIT_WEB_ENGINE
 fi
 
 name=preview-$tid
