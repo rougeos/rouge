@@ -5,7 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T14:09Z
+updated: 2026-12-30T14:16Z
+blocked: Waiting for the Terminal module on kit/t507-terminal in 52766591615 and Kit’s hosted window check in T2721. Inspect the two offscreen entries before opening the design round. Installed input still needs the OS grant and engine package.
 parent: T118
 priority: high
 ---
@@ -128,3 +129,5 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
 - 2026-12-30T14:06Z unblocked: All four input checks passed on arm64. Kit accepted the module loader at f9dbcf616b. Preparing the application on that revision. Wait for the hosted macOS module check before sharing the design.
 - 2026-12-30T14:07Z Merged Kit f9dbcf616b into the local Terminal preview at 3d7e8968ad. Both entries select the engine, the control entry outside Terminal does not, and the Kit files exactly match the reviewed revision. App type checking and all 33 tests passed. Awaiting the hosted module and its offscreen check.
 - 2026-12-30T14:09Z Started 52766591615 for the Terminal preview at 3d7e8968ad. The macOS module stamp must match this branch and include terminal-engine. Kit’s hosted window check is separate.
+- 2026-12-30T14:15Z blocked: Waiting for the Terminal module on kit/t507-terminal in 52766591615 and Kit’s hosted window check in T2721. Inspect the two offscreen entries before opening the design round. Installed input still needs the OS grant and engine package.
+- 2026-12-30T14:16Z Kit module 52766145712 passed on f9dbcf616b. The hosted window and the module for the Terminal app’s own branch are still pending.

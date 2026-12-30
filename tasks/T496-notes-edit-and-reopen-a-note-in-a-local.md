@@ -5,7 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T14:11Z
+updated: 2026-12-30T14:15Z
+blocked: Waiting for the branch module in 52766663865 and the Notes window swipe trial on arm64 in 52766862668. The approved design round stays closed.
 parent: T118
 preview: canvas kit/t2738-notes: Apps/Notes/Local library; Apps/Notes/Empty library; Apps/Notes/Empty library at minimum size; Apps/Notes/Local library at minimum size; Apps/Notes/Long note; Apps/Notes/Long note at minimum size; Apps/Notes/Unsaved changes at minimum size
 priority: high
@@ -268,3 +269,4 @@ Start with durable notes in one local library. Preserve library identity so a se
 - 2026-12-30T14:04Z unblocked: Kit supplied the checked T2778 branch and macOS module. Verify short-note and empty-list scrolling in the approved Notes window. Keep the accepted layout and leave the design round closed.
 - 2026-12-30T14:09Z Applied the approved scrolling behavior at 97717b29cc on the Notes preview branch. The supplied module matches every source file but is restricted to Kit’s branch. Requested a Notes build in 52766663865. No new design round.
 - 2026-12-30T14:11Z Started the Notes window trial on hosted arm64 in 52766862668. It sends vertical swipes in both directions to the editor, the short list and the empty list. Check the distance the content moves and whether it returns to the starting point.
+- 2026-12-30T14:15Z blocked: Waiting for the branch module in 52766663865 and the Notes window swipe trial on arm64 in 52766862668. The approved design round stays closed.
