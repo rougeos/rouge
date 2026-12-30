@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-30T03:24Z
+updated: 2026-12-30T03:39Z
 waiting: the owner
 parent: T751
 priority: high
@@ -94,3 +94,6 @@ Lean: 1
   - From a clean clone: install, check, build and tests pass; the tests go red for a redirect and for a log line.
   - For the deploy: a Configuration Rule cannot turn off Always Use HTTPS or Bot Fight Mode for one name; both are set for the whole domain, with a Redirect Rule to keep the website on HTTPS (steps in its README).
 - 2026-12-30T03:24Z The Worker is ready to deploy: private repository rouge-services, its checks green. The owner was told, as asked. The program that asks is still being repaired after the two readings.
+- 2026-12-30T03:39Z Asking program on base/online-worker: it asks the system's resolver for the name itself, says "No internet" when the server is silent at every address, and the review points are repaired.
+  - 40 tests pass; tried with the real resolver and no internet. Not yet run on a built image. The Worker moved to a repository of its own.
+- 2026-12-30T03:39Z Coordinator: the review points of the asking program are repaired (base/online-worker, 7dfdf33391), 40 tests pass, and each repair was seen to matter. One thing is added now: a router that works while its line is down should read as no internet, not as not known. For that the network's own name server is asked one general question that names nothing of ours.
