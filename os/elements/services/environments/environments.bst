@@ -70,8 +70,8 @@ config:
   # The sessions' socket is there from the sign-in on: Flatpak gives the
   # Terminal only a socket that is there when it starts (T2722). Nothing runs
   # until somebody connects.
-  - install -d "%{install-root}%{userunitdir}/sockets.target.wants"
-  - ln -s ../rouge-environments-sessions.socket "%{install-root}%{userunitdir}/sockets.target.wants/rouge-environments-sessions.socket"
+  - install -d "%{install-root}%{userunitdir}/default.target.wants"
+  - ln -s ../rouge-environments-sessions.socket "%{install-root}%{userunitdir}/default.target.wants/rouge-environments-sessions.socket"
   - install -Dm644 -t "%{install-root}%{datadir}/dbus-1/services" services/environments/units/org.freedesktop.Flatpak.service
   # The licence of every crate in Cargo.lock: ours and each vendored one,
   # as services/portal/portal.bst does (writes INDEX and copies every licence
