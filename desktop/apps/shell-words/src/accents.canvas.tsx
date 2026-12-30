@@ -99,7 +99,7 @@ interface PageProps {
 //
 
 const Page = tiwi(Column)`
-  w-[500px]
+  w-[660px]
   gap-20
   px-8
   pt-20
@@ -110,7 +110,6 @@ const Page = tiwi(Column)`
 const Plain = tiwi.text`
   text-sm
   text-primary
-  whitespace-pre
 `;
 
 // The letter's place: the bar stands above or below it, from a little before it.
@@ -150,6 +149,7 @@ const Field = tiwi(Row)`
 `;
 
 const Hint = tiwi.text`
+  whitespace-normal
   text-xs
   text-secondary
 `;
@@ -195,7 +195,7 @@ const Trial: FC = () => {
         <Line before={text.slice(0, -1)} letter={text.slice(-1)} accents={held === undefined ? undefined : ACCENTS[held]} marked={marked}
           onMark={index => setTyping(now => ({ ...now, marked: index }))} onPick={index => setTyping(now => chosen(now, index))} />
       </Field>
-      <Hint>Hold a, c, e, i, n, o, s, u, y or E. Then a number, a click, or the arrows and Return. Escape keeps the plain letter.</Hint>
+      <Hint>Click the field, then hold a, c, e, i, n, o, s, u, y or E. Then a number, a click, or the arrows and Return. Escape keeps the plain letter.</Hint>
     </Page>
   );
 };
@@ -210,7 +210,7 @@ export const Try = show("hold a letter", () => <Trial />);
 
 export const Letters = show("e, a, o, n, s, c and a capital", () => (
   <Page role="none">
-    <Line before="See you at the caf" letter="e" accents={ACCENTS.e} marked={1} isBelow />
+    <Line before="See you at the caf" letter="e" accents={ACCENTS.e} marked={1} />
     <Line before="Voil" letter="a" accents={ACCENTS.a} />
     <Line before="An h" letter="o" accents={ACCENTS.o} marked={1} />
     <Line before="Ma" letter="n" accents={ACCENTS.n} />
@@ -233,6 +233,8 @@ export const ManyChoices = show("more than nine", () => (
   <Page role="none">
     <Line before="Vietnamese: b" letter="a" accents={VIETNAMESE_A} />
     <Line before="The eleventh, by the arrows: b" letter="a" accents={VIETNAMESE_A} marked={10} />
+    <Line before="No room above, so below: b" letter="a" accents={VIETNAMESE_A} isBelow />
+    <Column role="none" className="h-8" />
   </Page>
 ));
 
