@@ -267,3 +267,12 @@ test("an address that was replaced on its way does not stay pending when the lat
   hear(state({ url: "a:2", isLoading: false }));
   assert.equal(page.state.pending, undefined);
 });
+
+test("letting a claim go a second time takes nobody else's", () => {
+  const page = openWebPage({ address: "a:1" });
+  const first = page.claim("first");
+  page.claim("second");
+  first();
+  first();
+  assert.equal(page.viewer(), "second");
+});

@@ -106,6 +106,11 @@ fn page(path: &str, port: u16) -> String {
             };
             format!("{around}{script}")
         }
+        // As "/other", with so much in the page's tree of frames that nobody reads what the browser says of it.
+        "/crowd" => format!(
+            "<iframe id=f src='http://localhost:{port}/carousel' style='border:0;width:400px;height:200px;display:block'></iframe>\
+             <script>for(let i=0;i<100;i++){{const e=document.createElement('iframe');e.style.display='none';e.src='/none?'+'a'.repeat(1000)+i;document.body.append(e)}}</script>"
+        ),
         // The carousel on a page that scrolls up and down too.
         "/tall" => format!("<body style=height:4000px><div class=row id=s>{}</div>{}", boxes(8), told("s")),
         "/deaf" => format!("<div class=row id=s>{}</div>{}<script>addEventListener('wheel',()=>{{const t=performance.now();while(performance.now()-t<600);}})</script>", boxes(8), told("s")),
@@ -354,6 +359,16 @@ fn strokes_over_real_pages() {
         let line = format!("busy, free again: free {is_free}");
         println!("{} {line}", if is_free { "PASS" } else { "FAIL" });
         if !is_free {
+            failed.push(line);
+        }
+    }
+    if is_run("crowd") {
+        let mut page = Page::open(&engine, format!("http://127.0.0.1:{port}/crowd"), true);
+        page.rest(2000);
+        let (is_free, ..) = page.stroke(40.0, 1.0);
+        let line = format!("crowd: free {is_free}");
+        println!("{} {line}", if is_free { "FAIL" } else { "PASS" });
+        if is_free {
             failed.push(line);
         }
     }

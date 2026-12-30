@@ -1279,7 +1279,7 @@ fn draws(both: &mut Both, page: u32) {
     File::from(file.try_clone().unwrap()).set_len(4).unwrap();
     assert!(both.engine.say(ToApp::Popup { page, place: Some([1.0, 2.0, 3.0, 4.0]) }, vec![]));
     assert!(both.engine.say(ToApp::Cursor { page, cursor: Cursor::Text }, vec![]));
-    assert!(both.engine.say(ToApp::Caret { page, place: Some([1.0, 2.0]), is_secret: false }, vec![]));
+    assert!(both.engine.say(ToApp::Caret { page, place: Some([1.0, 2.0, 3.0, 4.0]), is_secret: false }, vec![]));
     assert!(both.engine.say(ToApp::Picture(Picture { page, layer: Layer::Main, picture: 1, width: 1, height: 1, pixels: Pixels::Memory { stride: 4 } }), vec![file]));
 }
 
@@ -1362,4 +1362,32 @@ fn an_answer_after_the_deadline_is_not_used() {
         s.views.get_mut(&view.id).unwrap().asked = Some((stroke, Some(true)));
     }
     assert!(!asked.join().unwrap());
+}
+
+#[test]
+fn a_stroke_that_is_waited_for_is_let_go_with_its_page() {
+    for ends in ["closed", "gone", "stopped"] {
+        let mut both = Both::new();
+        let (view, client, page) = watched(&mut both);
+        both.app.0.lock().stroke_wait = Some(Duration::from_secs(20));
+        let asked = std::thread::spawn(move || client.is_free_stroke(MOVEMENT));
+        loop {
+            both.engine_reads();
+            if both.done.drain(..).any(|m| matches!(m, ToEngine::Stroke { .. })) {
+                break;
+            }
+            std::thread::yield_now();
+        }
+        let from = Instant::now();
+        match ends {
+            "closed" => view.close(),
+            "gone" => {
+                assert!(both.engine.say(ToApp::Closed { page }, vec![]));
+                both.app_reads().unwrap();
+            }
+            _ => both.stops(),
+        }
+        assert!(!asked.join().unwrap());
+        assert!(from.elapsed() < Duration::from_secs(5), "{ends}: it waited on");
+    }
 }

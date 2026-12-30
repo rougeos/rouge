@@ -72,6 +72,14 @@ const FIELD: &str = r#"<!doctype html><title>loading</title><textarea id=t>alpha
 t.focus(); t.setSelectionRange(0, 5); document.title = 'ready';
 </script>"#;
 
+/// Asks for a window at an address too long to be told, then for twenty, and says how many it got of each.
+const MANY: &str = r#"<!doctype html><title>loading</title><script>
+const long = window.open(location.origin + '/' + 'a'.repeat(40000)) ? 1 : 0;
+let windows = 0;
+for (let i = 0; i < 20; i++) if (window.open('about:blank')) windows++;
+document.title = `got ${long} ${windows}`;
+</script>"#;
+
 /// Its address, without the `/` at the end.
 fn serve() -> String {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -95,6 +103,7 @@ fn answer(mut stream: TcpStream, counted: &AtomicUsize) {
         "/sw.js" => ("text/javascript", "no-store", "".into()),
         "/link" => ("text/html", "no-store", LINK.into()),
         "/field" => ("text/html", "no-store", FIELD.into()),
+        "/many" => ("text/html", "no-store", MANY.into()),
         // How often the server was asked: the same number again is the browser's own cache.
         "/counted" => ("text/plain", "max-age=3600", (counted.fetch_add(1, Ordering::SeqCst) + 1).to_string()),
         _ => ("text/html", "no-store", PAGE.to_owned()),
@@ -454,6 +463,18 @@ fn a_cut_removes_what_was_copied_and_nothing_else() {
         page.until("what is left", |p| p.title.starts_with("left "));
         assert_eq!(page.title, format!("left \"{left}\""), "another word selected: {moves}");
     }
+    app.quit();
+    std::fs::remove_dir_all(folder).ok();
+}
+
+#[test]
+#[ignore = "needs a real engine: KIT_WEB_ENGINE"]
+fn a_page_gets_no_more_windows_than_may_wait() {
+    let (server, folder) = (serve(), folder("many"));
+    let app = App::new(&folder, &server);
+    let mut page = app.open("default", "/many");
+    page.until("what it got", |p| p.title.starts_with("got "));
+    assert_eq!(page.title, "got 0 8");
     app.quit();
     std::fs::remove_dir_all(folder).ok();
 }
