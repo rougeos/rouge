@@ -85,6 +85,10 @@ const Switches = tiwi(Row)`
   items-center
 `;
 
+const Steps = tiwi(Row)`
+  gap-2
+`;
+
 const Body = tiwi(Column)`
   flex-1
   items-center
@@ -120,6 +124,11 @@ const Terminals: FC<WindowProps> = props => {
     });
   };
   const chosen = session.tabs.find(item => item.id === session.selected);
+  // The app selects a tab itself, as its Control-Tab would.
+  const step = (by: number) => {
+    const at = session.tabs.findIndex(item => item.id === session.selected);
+    change({ selected: session.tabs[(at + by + session.tabs.length) % session.tabs.length].id });
+  };
   return (
     <WindowFrame title={t`Terminal`} layout="unified" width={isNarrow ? 520 : 860} height={260} isActive={!isInactive}
       testID="tabs-window"
@@ -139,6 +148,10 @@ const Terminals: FC<WindowProps> = props => {
       }>
       <Body role="none">
         {chosen ? <Words role="heading" testID="tabs-content">{chosen.title}</Words> : undefined}
+        <Steps role="none">
+          <Button testID="tabs-previous" onPress={() => step(-1)}>{t`Previous Tab`}</Button>
+          <Button testID="tabs-next" onPress={() => step(1)}>{t`Next Tab`}</Button>
+        </Steps>
         {isReduced ? <Words><Tr>Reduced motion is on.</Tr></Words> : undefined}
       </Body>
     </WindowFrame>

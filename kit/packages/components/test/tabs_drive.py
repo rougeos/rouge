@@ -12,8 +12,8 @@ from PIL import Image, ImageDraw  # noqa: E402
 OUT = os.environ.get("KIT_JOB_FILES") or os.path.join(KIT, "tests", "results", "tabs")
 os.makedirs(OUT, exist_ok=True)
 IDS = ["s1", "s2", "o1"] + [f"several-new-{i}" for i in range(1, 17)] + [f"one-new-{i}" for i in range(5, 14)] + [f"m{i}" for i in range(1, 13)] + [f"many-new-{i}" for i in range(8, 26)]
-WATCH = ",".join([f"tabs-{i}-{p}" for i in IDS for p in ("place", "title")]
-                 + ["tabs-raised", "tabs-new", "tabs-sessions", "tabs-split-right"])
+WATCH = ",".join([f"tabs-{i}-{p}" for i in IDS for p in ("place", "title", "separator")]
+                 + ["tabs-raised", "tabs-new", "tabs-sessions", "tabs-split-right", "tabs-scroller"])
 
 a = App(bundle=os.path.join(HERE, "app", "dist", "tabs.mjs"), size="940x420", env={"KIT_WATCH_DRAWN": WATCH})
 
@@ -140,6 +140,12 @@ def report(label, frames):
                 b = title["rect"]
                 if b[2] > 0.5 and (b[0] < r[0] - 0.5 or b[0] + b[2] > r[0] + r[2] + 0.5):
                     faults.append(["title past its tab (clipped by it)", round(t - t0), k, round(b[0] - r[0], 1), round(b[2], 1), round(r[2], 1)])
+    for t, f in frames:
+        for k, v in f.items():
+            if k.endswith("-separator"):
+                place = f.get(k[:-len("separator")] + "place")
+                if place and place["rect"][2] > 0.5 and abs(v["rect"][0] - place["rect"][0]) > 1:
+                    faults.append(["divider off its tab's edge", round(t - t0), k, round(v["rect"][0] - place["rect"][0], 1)])
     step = 0.0
     for (_, p), (_, q) in zip(widths, widths[1:]):
         for k in set(p) & set(q):
@@ -293,6 +299,61 @@ def narrow():
     shot("narrow-scrolling")
 
 
+def tab_ids():
+    return [n["id"] for n in walk(a.tree(), []) if n["role"] == "tab"]
+
+
+def in_view(label):
+    """Where the selected tab is drawn against the scroll area: fully in it, and clear of the fade
+    unless the row is at that end."""
+    settle(0.3)
+    tabs = [n for n in walk(a.tree(), []) if n["role"] == "tab"]
+    chosen = [n for n in tabs if n.get("selected") or "selected" in (n.get("states") or [])]
+    if not chosen:
+        print(f"PROBLEM {label}: no selected tab", flush=True)
+        return None
+    sel = chosen[0]["id"]
+    ids = [n["id"] for n in tabs]
+    wanted = ["tabs-scroller", sel + "-place", ids[0] + "-place", ids[-1] + "-place"]
+    got = a.inspect.call("drawn", ids=wanted)
+    view, place, first, last = ((got.get(i) or {}).get("bounds") or node(i)["bounds"] for i in wanted)
+    left, right = view[0] + 2, view[0] + view[2] - 2
+    full = min(40, 0.12 * view[2])
+    at_start, at_end = first[0] >= left - 1, last[0] + last[2] <= right + 1
+    before, after = place[0] - left, right - place[0] - place[2]
+    bad = before < -0.6 or after < -0.6 or (not at_start and before < full - 0.6) or (not at_end and after < full - 0.6)
+    print(f"{'PROBLEM' if bad else 'VIEW'} {label}: {sel} room before {before:.1f} after {after:.1f}, fade {full:.1f},"
+          f" row at start {at_start} at end {at_end}", flush=True)
+    return sel
+
+
+def keyboard_narrow(suffix=""):
+    """Many tabs in a narrow window: the arrows, and a selection the app makes, to both ends."""
+    if not node("tabs-m1"):
+        click("tabs-narrow", 0.8)
+        menu_pick("Many Tabs")
+        settle()
+    click("tabs-m1", 0.6)
+    away()
+    shot("many-at-start" + suffix)
+    for i in range(11):
+        key("Right")
+        in_view(f"Right {i + 1}")
+        if i == 4:
+            shot("many-middle" + suffix)
+    shot("many-at-end" + suffix)
+    for i in range(11):
+        key("Left")
+        in_view(f"Left {i + 1}")
+    # The app's own selection, as Control-Tab: from the first back to the last, then around.
+    for button, times in (("tabs-previous", 7), ("tabs-next", 14), ("tabs-previous", 4)):
+        for i in range(times):
+            click(button, 0.15)
+            away()
+            in_view(f"app {button[5:]} {i + 1}")
+    shot("many-app-selected" + suffix)
+
+
 def strips():
     menu_pick("One Tab")
     settle()
@@ -308,7 +369,8 @@ def strips():
     def close():
         click(ids[1] + "-close")
         away()
-    strip("close", close, count=9, every=0.0, speed=0.4)
+    # At full speed, so that the whole motion and the tab's removal after it are in the pictures.
+    strip("close", close, count=16, every=0.0, speed=1.0)
     click("tabs-narrow", 0.8)
 
     def add_scrolled():
@@ -322,7 +384,7 @@ def strips():
         last = [n["id"] for n in walk(a.tree(), []) if n["role"] == "tab"][-1]
         click(last + "-close")
         away()
-    strip("close-narrow-scrolled", close_scrolled, count=9, every=0.0, speed=0.4)
+    strip("close-narrow-scrolled", close_scrolled, count=16, every=0.0, speed=1.0)
     click("tabs-narrow", 0.8)
 
 
@@ -341,9 +403,10 @@ try:
     settle(1)
     state("at start")
     shot("start")
-    for name, run in (("add three", add_three), ("add and close", one_add_one_close), ("states", states),
+    steps = (("keyboard narrow", lambda: keyboard_narrow("-1x")),) if os.environ.get("TABS_ONLY_VIEW") else (("add three", add_three), ("add and close", one_add_one_close), ("states", states),
                       ("keyboard", keyboard), ("sessions", sessions), ("strips", strips),
-                      ("reduced", reduced), ("narrow", narrow)):
+                      ("reduced", reduced), ("narrow", narrow), ("keyboard narrow", keyboard_narrow))
+    for name, run in steps:
         step(name, run)
 finally:
     a.stop()

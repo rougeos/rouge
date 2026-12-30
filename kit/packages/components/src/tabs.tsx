@@ -12,8 +12,8 @@
 // A change that comes while another plays turns it from where it is drawn. With Reduce Motion
 // nothing moves.
 //
-// Tabs share the control's width equally, down to a least width; then they scroll, and the
-// selected one is kept in view. One tab stop for the list; the arrows pick the neighbor, and
+// Tabs share the control's width equally, down to a least width; then they scroll, fading toward
+// an end that has more, and the selected one is kept in view, clear of the fade. One tab stop for the list; the arrows pick the neighbor, and
 // Delete closes. The close button shows while the pointer is on the tab.
 import { useEffect, useLayoutEffect, useRef, useState, type FC } from "react";
 import { plus, x, type Icon as IconData } from "@rouge-kit/icons";
@@ -82,6 +82,12 @@ const DRAWN_WITHIN_MS = 100;
 
 const LEAST_WIDTH = 120;
 
+// What the scroll area keeps at each side of the tabs, inside its clip, for the raised look's
+// shadow: the same as Bleed's px and Scroller's -mx.
+const SHADOW_SIDE = 2;
+// And above and below them, for Bleed's py and Scroller's -my.
+const SHADOW_TOP = 4;
+
 //
 // Props.
 //
@@ -117,9 +123,23 @@ const Strip = tiwi.view`
   min-w-0
 `;
 
+// Larger than the tabs by the shadow's room, and pulled back by as much, so that nothing moves.
 const Scroller = tiwi.scroll`
   flex-1
   min-w-0
+  -mx-0.5
+  -my-1
+  scroll-fade
+  scroll-fade-min-0
+`;
+
+const Bleed = tiwi.view`
+  flex
+  flex-row
+  shrink-0
+  min-w-full
+  px-0.5
+  py-1
 `;
 
 const Content = tiwi.view`
@@ -156,9 +176,9 @@ const Place = tiwi.view`
   group
   flex
   flex-row
-  overflow-hidden
 
   ${{
+    clipped: `overflow-hidden`,
     width: {
       full: `
         flex-1
@@ -341,7 +361,8 @@ export const Tabs: FC<TabsProps> = props => {
         const rect = node ? await native.rect(node) : null;
         return [id, rect?.[2] ?? 0] as const;
       })));
-      const view = scroller.current ? (await native.rect(scroller.current))?.[2] ?? 0 : 0;
+      const area = scroller.current ? (await native.rect(scroller.current))?.[2] ?? 0 : 0;
+      const view = Math.max(0, area - 2 * SHADOW_SIDE);
       const at = scroller.current ? (await native.scroll(scroller.current))?.[0] ?? 0 : 0;
       if (isCanceled) {
         return;
@@ -423,6 +444,9 @@ export const Tabs: FC<TabsProps> = props => {
   // Always a number: a width that was never set does not move to one.
   const room = <Room $motion={motion} style={{ w: drawn.room?.before ?? 0 }} />;
 
+  // At no width: added and not yet growing, or closed and shrinking.
+  const isShrunk = (item: Shown) => item.isGone ? item.width !== undefined : drawn.entering.includes(item.tab.id);
+
   const close = (id: string) => {
     const at = ids.indexOf(id);
     onClose?.(id, ids[at + 1] ?? ids[at - 1]);
@@ -431,78 +455,96 @@ export const Tabs: FC<TabsProps> = props => {
   return (
     <Strip role="none" ref={strip} testID={testID}>
       {/* It has to listen for scrolling, or nothing can ask where it is scrolled to. */}
-      <Scroller role="none" ref={scroller} measure horizontal scrollBar={false} style={{ h: metrics.height }}
-        onScroll={() => {}}>
-        <Content key={drawn.list} role="none" style={{ h: metrics.height, min_w: drawn.room?.width }}>
-          {isAlone ? undefined : (
-            <UnderRow aria-hidden>
+      <Scroller role="none" ref={scroller} measure horizontal scrollBar={false} style={{ h: metrics.height + 2 * SHADOW_TOP }}
+        testID={testID && `${testID}-scroller`} onScroll={() => {}}>
+        <Bleed role="none">
+          <Content key={drawn.list} role="none" style={{ h: metrics.height, min_w: drawn.room?.width }}>
+            {/* The dividers have a row of their own, under the raised look, where each is its tab's for
+                as long as the tab is: it moves with the tab's edge. */}
+            {isAlone ? undefined : (
+              <UnderRow aria-hidden>
+                {room}
+                {items.map((item, i) => {
+                  const id = item.tab.id;
+                  const isNone = isShrunk(item);
+                  const before = items.slice(0, i).findLast(other => !other.isGone);
+                  const hasSeparator = !isNone && id !== look && !!before && before.tab.id !== look && items[i - 1].tab.id !== look;
+                  return (
+                    <Place key={id} $clipped $width={isNone ? "none" : "full"} $motion={motion}>
+                      {hasSeparator ? <Separator testID={testID && `${testID}-${id}-separator`} /> : undefined}
+                    </Place>
+                  );
+                })}
+              </UnderRow>
+            )}
+            {isAlone ? undefined : (
+              <UnderRow aria-hidden>
+                {room}
+                {items.map(item => {
+                  const id = item.tab.id;
+                  const isNone = isShrunk(item);
+                  const isLook = id === look && !isNone;
+                  // The raised look is one element, so that it slides from tab to tab.
+                  return (
+                    <Place key={isLook ? "raised" : id} $width={isNone ? "none" : "full"} $motion={motion}>
+                      {isLook ? <Raised $material={isOnMaterial} style={{ radius: metrics.radius }} testID={testID && `${testID}-raised`} /> : undefined}
+                    </Place>
+                  );
+                })}
+              </UnderRow>
+            )}
+            <Content role="tablist" aria-label={label} focusGroup focusFollows>
               {room}
-              {items.map((item, i) => {
-                const id = item.tab.id;
-                const isNone = item.width !== undefined && item.isGone || drawn.entering.includes(id);
-                const isLook = id === look && !isNone;
-                const hasSeparator = i > 0 && !isLook && items[i - 1].tab.id !== look && !isNone;
-                // The raised look is one element, so that it slides from tab to tab.
+              {isAlone ? undefined : items.map(item => {
+                const { id, title, icon } = item.tab;
+                const isSelected = id === selected && !item.isGone;
+                const isClosing = item.isGone && item.width !== undefined;
+                const isNone = isShrunk(item);
                 return (
-                  <Place key={isLook ? "raised" : id} $width={isNone ? "none" : "full"} $motion={motion}>
-                    {isLook ? <Raised $material={isOnMaterial} style={{ radius: metrics.radius }} testID={testID && `${testID}-raised`} /> : undefined}
-                    {hasSeparator ? <Separator /> : undefined}
+                  <Place key={id} $clipped $width={isNone ? "none" : "full"} $motion={motion} aria-hidden={item.isGone} measure
+                    ref={(node: HostNode | null) => {
+                      if (node) {
+                        places.current.set(id, node);
+                      }
+                    }}
+                    testID={testID && `${testID}-${id}-place`}>
+                    <TabFrame
+                      ref={(node: HostNode | null) => {
+                        if (node) {
+                          nodes.current.set(id, node);
+                        }
+                      }}
+                      label={title} role="tab" isSelected={isSelected} isFocusable={!item.isGone} hasPressHold={false}
+                      keys={onClose ? ["Delete", "Backspace"] : undefined}
+                      $selected={id === look} $material={isOnMaterial && id !== look} $press={id !== look}
+                      style={isClosing ? { radius: metrics.radius, w: item.width } : { radius: metrics.radius }}
+                      testID={testID && `${testID}-${id}`}
+                      onPress={item.isGone ? undefined : () => onSelect(id)}
+                      onKeyDown={() => {
+                        const at = ids.indexOf(id);
+                        const next = nodes.current.get(ids[at + 1] ?? ids[at - 1]);
+                        close(id);
+                        if (next) {
+                          native.focus(next);
+                        }
+                      }}>
+                      {icon ? <Icon icon={icon} size={14} /> : undefined}
+                      <Title testID={testID && `${testID}-${id}-title`}>{title}</Title>
+                    </TabFrame>
+                    {onClose && !item.isGone ? (
+                      <CloseSpot role="none" reveal="hover">
+                        <CloseButton label={t`Close Tab`} description={title} isFocusable={false} testID={testID && `${testID}-${id}-close`}
+                          onPress={() => close(id)}>
+                          <Icon icon={x} size={12} />
+                        </CloseButton>
+                      </CloseSpot>
+                    ) : undefined}
                   </Place>
                 );
               })}
-            </UnderRow>
-          )}
-          <Content role="tablist" aria-label={label} focusGroup focusFollows>
-            {room}
-            {isAlone ? undefined : items.map(item => {
-              const { id, title, icon } = item.tab;
-              const isSelected = id === selected && !item.isGone;
-              const isClosing = item.isGone && item.width !== undefined;
-              const isNone = isClosing || drawn.entering.includes(id);
-              return (
-                <Place key={id} $width={isNone ? "none" : "full"} $motion={motion} aria-hidden={item.isGone} measure
-                  ref={(node: HostNode | null) => {
-                    if (node) {
-                      places.current.set(id, node);
-                    }
-                  }}
-                  testID={testID && `${testID}-${id}-place`}>
-                  <TabFrame
-                    ref={(node: HostNode | null) => {
-                      if (node) {
-                        nodes.current.set(id, node);
-                      }
-                    }}
-                    label={title} role="tab" isSelected={isSelected} isFocusable={!item.isGone} hasPressHold={false}
-                    keys={onClose ? ["Delete", "Backspace"] : undefined}
-                    $selected={id === look} $material={isOnMaterial && id !== look} $press={id !== look}
-                    style={isClosing ? { radius: metrics.radius, w: item.width } : { radius: metrics.radius }}
-                    testID={testID && `${testID}-${id}`}
-                    onPress={item.isGone ? undefined : () => onSelect(id)}
-                    onKeyDown={() => {
-                      const at = ids.indexOf(id);
-                      const next = nodes.current.get(ids[at + 1] ?? ids[at - 1]);
-                      close(id);
-                      if (next) {
-                        native.focus(next);
-                      }
-                    }}>
-                    {icon ? <Icon icon={icon} size={14} /> : undefined}
-                    <Title testID={testID && `${testID}-${id}-title`}>{title}</Title>
-                  </TabFrame>
-                  {onClose && !item.isGone ? (
-                    <CloseSpot role="none" reveal="hover">
-                      <CloseButton label={t`Close Tab`} description={title} isFocusable={false} testID={testID && `${testID}-${id}-close`}
-                        onPress={() => close(id)}>
-                        <Icon icon={x} size={12} />
-                      </CloseButton>
-                    </CloseSpot>
-                  ) : undefined}
-                </Place>
-              );
-            })}
+            </Content>
           </Content>
-        </Content>
+        </Bleed>
       </Scroller>
       {onNew ? <IconButton label={t`New Tab`} icon={plus} size={controlSize} isBare testID={testID && `${testID}-new`} onPress={onNew} /> : undefined}
     </Strip>
