@@ -882,9 +882,11 @@ def t_session():
             "shell.shell, root's, 644: the desktop's one program, T809) is started by ours as the user, and the screen shows the wallpaper, a "
             "gradient that ours draws itself: no background program runs and the image has none (T810) "
             "(#3d4a5c at the top left, read 48 rows down because the menu bar (T430) covers the screen's top edge; "
-            "#8a6a52 at the bottom right, within 14 a channel, read 80 rows up because "
-            "on the dev/TEST image the development strip covers the screen's bottom edge; the gradient is #856755 "
+            "#8a6a52 at the bottom right, within 14 a channel, read 80 rows up; the gradient is #856755 "
             "there). "
+            "The dev/TEST image starts no development strip (T2744): its app and its piece file "
+            "(/usr/share/rouge/dev/dev-strip.shell) are in the image, and with no file of that name in "
+            "/etc/rouge/shell.d no process of the app runs and ours' journal names no piece `dev-strip`. "
             "Our client (shared memory), started as a service of the user's "
             "manager with no Wayland variable given, and a Flatpak app with only the Wayland socket, each fill "
             "90 to 101 % of their 280x176 window in their colour on the screen and report at least 10 frames. "
@@ -1502,9 +1504,8 @@ except (ValueError, KeyError, TypeError):
 
         def near(c, want, tol=14):
             return all(abs(a - b) <= tol for a, b in zip(c, want))
-        # The bottom right is read 80 rows up: on the dev/TEST image the
-        # development strip (kit/play.bst, T299) covers the screen's bottom
-        # edge. The gradient there is #856755, within 14 of its corner's.
+        # The bottom right is read 80 rows up, clear of what lies along the
+        # bottom edge. The gradient there is #856755, within 14 of its corner's.
         # The top left is read 48 rows down: the menu bar (kit/launcher.bst,
         # T430) covers the screen's top edge.
         tl, br = at(4, 48), at(bw - 5, bh - 80)
@@ -1513,6 +1514,18 @@ except (ValueError, KeyError, TypeError):
         checks["the wallpaper, drawn by ours with no program"] = (
             piece.get("background") == "0" and piece.get("background_runs") == "0"
             and near(tl, (0x3d, 0x4a, 0x5c)) and near(br, (0x8a, 0x6a, 0x52)))
+        # No development strip (T2744). Read once the menu bar is in and the
+        # screen drawn: ours starts every piece of shell.d together.
+        _, strip = v.run(
+            "test -f /usr/lib/rouge/apps/dev-strip/dist/app.mjs && test -f /usr/share/rouge/dev/dev-strip.shell && echo held=yes; "
+            "test -e /etc/rouge/shell.d/dev-strip.shell || echo brought_back=no; "
+            f"echo runs=$(pgrep -u {uid} -f 'kit-react.mjs start --app /usr/lib/rouge/apps/dev-strip ' | wc -l); "
+            f"echo named=$(journalctl -b _UID={uid} --no-pager -o cat | grep -a -c -F 'shell process `dev-strip`'); "
+            f"journalctl -b _UID={uid} --no-pager -o cat | grep -a -F 'dev-strip' | cut -c1-200 | head -5", timeout=60)
+        said = strip.split()
+        checks["no development strip: the image holds it, and no process or piece of it runs"] = (
+            bool(piece.get("bar_pid")) and all(w in said for w in ("held=yes", "brought_back=no", "runs=0", "named=0")))
+        ev.append(f"--- the development strip (T2744)\n{strip}")
         ev.append(f"--- the wallpaper: top left (48 rows down) {bytes(tl).hex()}, bottom right (80 rows up) {bytes(br).hex()} "
                   f"(want 3d4a5c and 8a6a52, within 14 a channel); picture G3-background.png\n{piece}")
         # The threads that make a frame ask for short turns, so that they run

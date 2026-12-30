@@ -170,8 +170,6 @@ def sign_in():
     with open("/etc/rouge/shell.d/shell.shell", "w") as f:
         f.write(piece)
     os.chmod("/etc/rouge/shell.d/shell.shell", 0o644)
-    # An empty file takes a piece out: the development image's strip, which stands at the dock's edge.
-    must("install -m 644 /dev/null /etc/rouge/shell.d/dev-strip.shell")
     must(f"rouge-session start {USER}")
 
 
