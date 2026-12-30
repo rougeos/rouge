@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T05:57Z
+updated: 2026-12-30T06:49Z
 parent: T1662
 ---
 
@@ -33,3 +33,8 @@ The stricter form, with no network in that place and file rules for each page, c
 
 - 2026-12-30T05:57Z started
 - 2026-12-30T05:57Z Reading the plan and the engine's start. First question: can the ready-made engine use Flatpak's smaller sandbox for its pages.
+- 2026-12-30T06:00Z Read the helper that packaged Chromium programs use (zypak v2025.09, BSD). Next: a real Flatpak sandbox with our own engine, in a Linux build machine first (arm64), then a hosted x86_64 runner.
+- 2026-12-30T06:49Z arm64, Linux build machine, real Flatpak with only the network permission, our ready-made engine:
+  - with its protection switched on and nothing else, it refuses to start, so no page is shown
+  - with zypak, the first failure is only a missing variable that the framework clears
+  - A hosted x86_64 run of the same trial is going (gh-52697766647).

@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-30T05:32Z
+updated: 2026-12-30T07:04Z
 blocked: Built, read and in image 30's branch, which goes out after image 29. Then a real stick is pulled out on the test PC, and the cost in speed is measured there.
 parent: T2034
 ---
@@ -250,3 +250,4 @@ First a design with a trial, at most one page: when a drive at rest can honestly
 - 2026-12-30T05:32Z The stick that sometimes was not seen: the test's fault, not the system's. It formatted a stick before the system had finished noticing it, and nothing looked again.
   - Repaired in the test: 0 of 60 blank sticks failed with it, 15 of 240 without. A stick formatted elsewhere is read normally.
   - Left: a real stick at the test PC, and the cost in speed.
+- 2026-12-30T07:04Z On the test PC with image 30. Left: a real stick, and what it costs in speed.

@@ -5,9 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T05:44Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-30T06:56Z
 priority: high
 ---
 
@@ -48,6 +46,10 @@ If you take Ghostty's and the tool does not build for the laptop, I would start 
 
 Lean: 1
 
+## Answer
+
+- 2026-12-30T06:18Z option 1: Ghostty's engine (recommended)
+
 ## Done when
 
 - [ ] A trial compares the engines on arm64 with 16 KiB pages and on x86_64: license, size, speed with much output, what they draw wrong; and the owner has chosen
@@ -78,3 +80,11 @@ Lean: 1
 - 2026-12-30T05:44Z reworded: Should our Terminal app be built on Ghostty's text engine, or on Alacritty's? You named Ghostty's as probable when you asked for a terminal. There is no Terminal in the system yet, so nothing changes for what exists. The engine is the hidden part that works out which letter goes where. We draw the window ourselves either way, so both look the same. We tried four engines; these two are left. **Ghostty's, which I would take.** Emoji such as a family or a flag show correctly. A very long history takes less than half the memory. - It needs one more tool to build the system with (Zig, already allowed for this on December 28). Building that tool from source is not yet tried for the laptop's processor, so we cannot give a date. - It is written in a language that protects less well: a hostile program could more easily crash the window or, at worst, reach your other terminals. We would build it with its safety checks on. **Alacritty's.** It is written in the same language as most of our system, protects better, and needs no new tool, so nothing unknown stands before the first Terminal on the laptop. - Some emoji come apart into pieces, and a long history takes about two and a half times the memory. - We write more of the keyboard and mouse handling ourselves. Example: you open a terminal that has been running for days. Both show its history in well under a second. In the second, a family emoji shows as several people side by side. If you take Ghostty's and the tool does not build for the laptop, I would start with Alacritty's and change later. That is work for us, but the Terminal app itself would not have to change. (1: Ghostty's engine (recommended); 2: Alacritty's engine)
 - 2026-12-30T05:44Z Control: started the engine-independent half (trait, scripted stand-in, drawing, output, replay) on branch kit/t2721-control. It does not depend on which engine is chosen.
 - 2026-12-30T05:44Z Control: started the engine-independent half (trait, scripted stand-in, drawing, output, replay) on branch kit/t2721-control. It does not depend on which engine is chosen.
+- 2026-12-30T06:18Z answered: option 1 (Ghostty's engine (recommended))
+- 2026-12-30T06:19Z The owner chose Ghostty's engine: decision D483. The base's coordinator is asked to build Zig and the engine from source, on the laptop's processor first.
+  - If that does not work there, the first Terminal begins on Alacritty's engine, as the owner was told. The control goes on; it names no engine.
+- 2026-12-30T06:51Z Control, engine-independent part pushed on kit/t2721-control (c9d95738a7): the trait and a scripted stand-in, drawing, output off the window's thread, replay, and the calls back to the program.
+  - The trait now hands over a view's changed rows, so that the chosen engine (D483) fits without a copy per cell; the engine holds the scroll position.
+  - Both rules asked for by the Terminal app's authors hold and have checks: a pending write always settles, and the replay ends by order, not by time.
+  - Not built: keys and typing, selection and copy, scrolling back in the view, the key table. Full run 52697905553 is going.
+- 2026-12-30T06:56Z Apps connects the Terminal to the control (c9d95738a7) and found one fault: what was typed or copied before a reset could still arrive after it. Being repaired, with a check for each kind.

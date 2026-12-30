@@ -5,10 +5,11 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T06:47Z
-blocked: Waiting for the shared editor’s scrollbar and a matching preview build in Kit T2738. The toolbar is approved. Check Long note while scrolling before posting the next iteration.
+updated: 2026-12-30T07:11Z
+blocked: Waiting for the owner’s review of the editor scrollbar in iteration 5. The shared control needs T2738 on main. The installed library check remains open.
+waiting: the owner
 parent: T118
-preview: canvas kit/t496-editor-preview: Apps/Notes/Local library; Apps/Notes/Local library at minimum size; Apps/Notes/Long note; Apps/Notes/Unsaved changes at minimum size
+preview: canvas kit/t2738-notes: Apps/Notes/Local library; Apps/Notes/Local library at minimum size; Apps/Notes/Long note; Apps/Notes/Long note at minimum size; Apps/Notes/Unsaved changes at minimum size
 priority: high
 ---
 
@@ -42,6 +43,10 @@ Start with durable notes in one local library. Preserve library identity so a se
   - We're missing a scrollbar in the content though. Make sure to use our standard tokens to fit the rounded corners.
 - 2026-12-30T06:33Z agent, state: I’ll keep Search and New Note in the toolbar and check how the editor’s scrollbar fits the rounded corners.
 - 2026-12-30T06:36Z agent, state: I found why the bar is missing. The editor scrolls the note itself but never draws the standard scrollbar. I’ve asked Kit to add it with the same corner spacing as other panels. I’ll post the next preview when it’s in.
+- 2026-12-30T07:07Z agent, iteration 5: Long notes now show the standard scrollbar inside the editor. It clears the rounded corners with the note list open or closed. I kept the toolbar and sidebar you approved.
+  - Close the old preview and choose Open Preview again to load the new editor. In Long note at minimum size, scroll to both ends, then hide the list and try again. Does the bar look right?
+  - the canvas around it is older than main's
+- 2026-12-30T07:11Z agent: In this preview, dragging or clicking the scrollbar can interrupt typing. Click back in the note to continue. Kit is checking a fix.
 
 ## Done when
 
@@ -153,3 +158,12 @@ Start with durable notes in one local library. Preserve library identity so a se
   - Iteration 4 remains available on its original branch while that runs. No change to saved notes.
 - 2026-12-30T06:45Z Off-screen on iteration 4, I set the existing editor’s scroll position to the end of Repair café in a temporary copy of the preview. At 600 × 390 the last line was visible, the first paragraph had scrolled away and the right edge showed no scrollbar. I’ll repeat this view with the new Kit build.
 - 2026-12-30T06:47Z Kit published b756bb6826 with hosted preview support. The dry merge with iteration 4 is clean. Native module run 52697467580 and the separate scrollbar checks in 52696396722 are in progress. Waiting for Kit to confirm the matching module before changing the open preview.
+- 2026-12-30T06:58Z The module run 52697467580 passed on macOS arm64 in 10.8 minutes. Kit is checking the matching module before handing it over.
+- 2026-12-30T07:02Z unblocked: Kit supplied bfe84629d3 and the matching Mac module. Keep the approved toolbar and list, then check the editor while scrolling with and without the list.
+- 2026-12-30T07:03Z The hosted module is specific to kit/t2738-notes. Its inputs match that worktree. T2087 deliberately prevents it from loading on another branch. I asked Kit to hand over that preview worktree so we can bring in the Notes changes there. Iteration 4 is unchanged.
+- 2026-12-30T07:04Z Kit handed the dedicated preview branch to Apps. I merged the three local Notes changes into kit/t2738-notes at fcf8f1597e. The module stamp still matches after the merge. Notes and its toolbar match iteration 4. The sidebar keeps T1593’s two-line rows. No push or change to saved notes.
+- 2026-12-30T07:07Z preview: canvas kit/t2738-notes: Apps/Notes/Local library; Apps/Notes/Local library at minimum size; Apps/Notes/Long note; Apps/Notes/Long note at minimum size; Apps/Notes/Unsaved changes at minimum size
+- 2026-12-30T07:07Z The Notes and focused canvas type checks passed. All eight entries rendered in light and dark at 1× and 2×. A direct jump to the end did not reveal the fading bar. I then used the off-screen inspector to scroll the actual Long note entries, capturing 24 views across the two sizes, both appearances and both sidebar positions.
+  - The editor’s standard bar appeared inside the right edge and cleared both rounded corners. There is no app-specific inset. Hand scrolling and dragging the thumb still need an interactive check.
+- 2026-12-30T07:07Z blocked: Waiting for the owner’s review of the editor scrollbar in iteration 5. The shared control needs T2738 on main. The installed library check remains open.
+- 2026-12-30T07:11Z Kit found in a Linux check that pressing or dragging the scrollbar can take focus away from the editor. I added a note to iteration 5. Waiting for Kit to verify its framework fix before building a new preview module.

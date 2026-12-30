@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-27
-updated: 2026-12-30T05:34Z
+updated: 2026-12-30T07:18Z
 ---
 
 ## Goal
@@ -67,3 +67,7 @@ Build and verify the Apple Silicon on-disk UEFI boot chain and dual-boot NVMe in
 - 2026-12-29T08:30Z Completed macOS preparation on the M1 laptop: shrank the macOS APFS container cleanly to free 185.0 GB of contiguous space for Rouge and captured the light sensor's factory data locally (T601/T474). Awaiting reboot into the boot stub proxy to create the three Rouge GPT partitions, seed the 1.20261228.7974 Stage-2 bundle, run rouge-install, and prepare the configured Stage-1 boot object.
 - 2026-12-29T08:58Z Installed ghcr.io/rougeos/rouge-apple-dev:1.20261228.7974 onto the M1 laptop internal NVMe (nvme0n1p5 1 GiB FAT32 ESP with seeded Stage-2 bundle + raw ESP backup, nvme0n1p6 155.3 GiB btrfs root, nvme0n1p7 16 GiB D426 swap placeholder; all four Apple partitions untouched; SEP check passed; installed in 62 s with 2048 MiB metadata room). Staged configured Stage-1 boot object (--window-ms 3000) on the ESP and powered off cleanly for the one-time 1TR kmutil configure-boot step.
 - 2026-12-30T05:34Z Published signed D476-key Apple dev release ghcr.io/rougeos/rouge-apple-dev:1.20261230.9724 (latest, sha256:946c3ab5cea0d17866572875a0177aa6209d9c05540306b86c8096336086682c; CI run 52677125616 100% green: rev9 + T474 Phase 3a + T600 Phase 2 + Image 29). Waiting for the M1 laptop to wake up to perform the T2294 signing-key cutover, verify rev9 first-boot SEP + auto-brightness + T474 auto-mode, and run live rouge-update / rouge-update back.
+- 2026-12-30T07:18Z Booted the M1 laptop natively from internal NVMe onto signed D476-key image 1.20261229.9471 (Image 28 + 7.4.0-rouge-apple rev9 + T474 Phase 3a + T600 Phase 2):
+  - Verified T2294 old-key refusal before cutover, then staged and booted 1.20261229.9471 cleanly with 0 failed systemd units and stage2-seq incremented to 2.
+  - Verified rev9 first-boot SEP keybag provisioning succeeded cleanly, all 5 SEP device nodes online, rouge-machine-area and rouge-accounts active, graphical sign-in working, Wi-Fi persisted across reboots, T601 auto-brightness live, T474 offline Recovery auto-mode verified, T600 Phase 2 DSP active at -30.00 dB, and rootless Podman initialized on 16 KiB arm64 pages.
+  - Remaining on T1874: live rouge-update to the next signed image and rouge-update back verification once the owner is hands-off on the laptop.

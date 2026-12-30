@@ -150,6 +150,12 @@ export interface AppCatalogue {
   readonly sourceMark: Given<string, "not-known">;
 }
 
+/** Why a source's catalogue is not here yet, or is not a newer one. `fetching`: the service is at it.
+ *  `offline`. `failed`: it is tried again later. `metered`: the connection costs, so it is not fetched
+ *  by itself; `refresh` fetches it all the same, so call that only when the person asks. `not-known`:
+ *  a word that this file does not have, which is none of the others. */
+export type CatalogueFetch = "fetching" | "offline" | "failed" | "metered" | "not-known";
+
 export interface AppSource {
   /** What `look` and `refresh` take. */
   readonly name: string;
@@ -162,6 +168,10 @@ export interface AppSource {
    *  entry for a branch is the one whose flatpak bundle is app/ID/ARCH/BRANCH. */
   readonly branch: Given<string, "not-given">;
   readonly catalogue: Given<AppCatalogue, "never-fetched">;
+  /** Said only while the catalogue is missing or old, and it can stand beside an old one, which is
+   *  still to be shown. `undefined`: nothing is said, as by a service older than the word. When it
+   *  changes, `watch` says another `sourcesMark`. */
+  readonly catalogueFetch: CatalogueFetch | undefined;
   /** Which source this is, under this name, on or off. Only compare it. Missing: it cannot be told,
    *  so hold back what was read of it before. */
   readonly mark: Given<string, never>;
@@ -247,9 +257,12 @@ export interface InstalledAccess {
   readonly source: string;
   readonly branch: string;
   readonly commit: string;
+  /** To Software, which is not told the person's answers, this is what the build gets before any
+   *  answer: what belongs to a word of `asks` and is in `refused` there was not refused by the person. */
   readonly access: Given<AppPermissions, "not-readable" | "rules-not-readable" | "answers-not-readable" | "too-many">;
   /** Whether the first permission question is still pending for this install. Even when true, there
-   *  is a question only if `asks` is nonempty. A start at sign-in can skip questions. */
+   *  is a question only if `asks` is nonempty. A start at sign-in can skip questions. Software is not
+   *  told: it always reads as `not-known`, which is neither yes nor no. */
   readonly isFirstStart: Given<boolean, "answers-not-readable">;
   /** The permissions this build declares for the first start, in order. An empty list means none. */
   readonly asks: Given<readonly string[], "not-readable">;
@@ -634,6 +647,7 @@ function readSource(item: unknown): AppSource {
       const c = fieldsOf(v);
       return { path: textOf(c.path), askedAt: countOf(c.asked), mark: givenText(c, "mark", []), sourceMark: givenText(c, "source_mark", []) };
     }, ["never-fetched"]),
+    catalogueFetch: o.catalogue_fetch === undefined ? undefined : oneOf<Exclude<CatalogueFetch, "not-known">>(textOf(o.catalogue_fetch), ["fetching", "offline", "failed", "metered"]),
     mark: givenText(o, "mark", []),
   };
 }

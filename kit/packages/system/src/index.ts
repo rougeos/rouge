@@ -62,7 +62,7 @@ export { followAppChanges } from "./appChanges.ts";
 export type { AppChanges } from "./appChanges.ts";
 export type {
   AppAbout, AppBranch, AppCatalogue, AppExtra, AppGap, AppJob, AppJobs, AppPermission, AppPermissions, AppReading, AppReason, AppsServiceError, AppSource,
-  CatalogueRefresh, FoundApp, Given, GivenPermission, InstalledAccess, InstalledApp, InstalledApps, KeptApp, KeptBranch, OfferedApp, OpenBuild,
+  CatalogueFetch, CatalogueRefresh, FoundApp, Given, GivenPermission, InstalledAccess, InstalledApp, InstalledApps, KeptApp, KeptBranch, OfferedApp, OpenBuild,
   RefusedPermission,
 } from "./appsService.ts";
 export { accounts, accountsAt } from "./accountsList.ts";

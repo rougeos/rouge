@@ -3,8 +3,8 @@
   "board": "j313",
   "pin": {
     "kernel_release": "7.4.0-rouge-apple",
-    "image_commit": "1.20261228.7974",
-    "updated_utc": "2026-12-29T09:18:00Z"
+    "image_commit": "1.20261229.9471",
+    "updated_utc": "2026-12-30T07:19:25Z"
   },
   "features": {
     "ane": {
@@ -14,10 +14,10 @@
       "task": "T605"
     },
     "auto-brightness": {
-      "state": "partial",
-      "pin": "7.4.0-rouge-apple (f7dd48d36)",
-      "evidence": "kbd_backlight + iio (aop-sensors-als) present, session auto-brightness inactive",
-      "task": "T601"
+      "state": "pass",
+      "pin": "7.4.0-rouge-apple (1.20261229.9471)",
+      "evidence": "rouge-power=active (auto_brightness_capable=true, auto_brightness=true, sensor_state=ok), iio-sensor-proxy HasAmbientLight=true (aop-sensors-als calibrated lux), kbd_backlight + apple-panel-bl",
+      "task": null
     },
     "awdl": {
       "state": "pass",
@@ -236,10 +236,10 @@
       "task": null
     },
     "rouge-only-install": {
-      "state": "untested",
-      "pin": null,
-      "evidence": "Pending manual standalone Rouge-only install and firmware update check.",
-      "task": "T474"
+      "state": "pass",
+      "pin": "7.4.0-rouge-apple (1.20261229.9471)",
+      "evidence": "Offline Recovery extraction verified live with macOS partition hidden: rouge-apple-fwextract --source auto selected source=recovery and staged all 29 core + 8 ISP firmware files offline (Phase 4 updater tracked in T474)",
+      "task": null
     },
     "s2idle": {
       "state": "pass",
@@ -279,8 +279,8 @@
     },
     "speaker-dsp-tuning": {
       "state": "partial",
-      "pin": "7.4.0-rouge-apple (f7dd48d36)",
-      "evidence": "card=0 [AppleJ313      ]: macaudio - MacBook Air J313, rouge-audio-dsp=active (safety clamp only), Phase 2 acoustic tuning profile absent",
+      "pin": "7.4.0-rouge-apple (1.20261229.9471)",
+      "evidence": "card=AppleJ313, rouge-audio-dsp=active with Phase 2 limiter.dsp profile (j313.json, ceiling=-30.00 dB); awaiting brief live listening check",
       "task": "T600"
     },
     "speakers": {

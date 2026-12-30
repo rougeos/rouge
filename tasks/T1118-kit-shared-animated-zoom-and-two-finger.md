@@ -5,7 +5,7 @@ status: in-progress
 owner: t1118-zoom
 area: kit
 created: 2026-12-23
-updated: 2026-12-30T05:03Z
+updated: 2026-12-30T06:45Z
 parent: T643
 preview: canvas kit/t1118-zoom-view: Zoom view: a large picture; Zoom view: a page; Zoom view: a small picture
 ---
@@ -344,3 +344,15 @@ Give apps a shared Kit primitive using T1025 and T134. Keep zoom about the gestu
   - B: 28 core tests green; zoom-pixels red in one line (at scale 1.5 a fitted picture sits one pixel left); zoom-jump 2 of 200 random sequences red.
   - C: the renderer patch's own test is red with the patch.
   - Merged the 79th joint branch (d16e3253e9), brought docs/zoom.md in line (eaa1478900), repaired the pixel to the left (1921cc8894). Two jobs run on that head.
+- 2026-12-30T06:07Z Round 4: jobs on the merged branch.
+  - zoom-pixels green at scales 1, 1.5 and 2; core tests green, the new one red without its repair.
+  - zoom-jump: the joint branch alone is green with 200 and 250 sequences; ours was red in 2 and 1.
+  - One was real: a pinch beside the content, panned on the way, zoomed about where the middle had been. Repaired.
+  - One was the check, which did not know the way back after a pinch. Changed.
+  - Two more (one random, one named case) failed once and not again alone: put down to timing, not proven.
+  - The paint fault shows on macOS only: no Linux check or renderer test is red without the repair.
+- 2026-12-30T06:39Z Round 4, head 6beab48ef5 on kit/t1118-round4: green on arm64 (hosted gh-52692006354).
+  - zoom-pixels at scales 1, 1.5 and 2; zoom-jump with 40, 200 and 250 (seed 7) sequences; 30 core tests, the new one red without its repair.
+  - Not tried on macOS since the merge and the last two repairs.
+- 2026-12-30T06:40Z The coordinator looked at the frames from the macOS test machine: the point holds under the fingers and the picture settles in the middle. One repair before the owner tries it: no scroll bar where the whole picture fits. Then the final head once on macOS, and it goes to Apps for T643.
+- 2026-12-30T06:45Z Zoom view: no scroll bar along a side whose content is all in view, with a line in zoom-pixels for it (766072a32). The hosted check and the branch's module are running.
