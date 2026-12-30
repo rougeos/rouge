@@ -5,8 +5,8 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T04:00Z
-blocked: Waiting for Kit T1118 to compare the actual pointer and painted pixels with the recording from iteration 9. No further owner trial until there is evidence of a repair.
+updated: 2026-12-30T04:47Z
+blocked: Waiting for Kit T1118 to verify the final motion and provide the combined preview. Check the same image and gestures before inviting another owner trial.
 parent: T103
 preview: canvas kit/t643-pan: Apps/Preview/View a large image in Fit; Apps/Preview/View an image; Apps/Preview/View a small image; Apps/Preview/Read a PDF
 priority: high
@@ -227,3 +227,6 @@ Keep the viewing path useful whatever the editing decision in T103. Reuse the im
   - Kit owns the ZoomView repair and the pixel check. Keep Preview unchanged until the same sample has been tried with the repair.
 - 2026-12-30T04:00Z Kit compared the same picture and gestures on the test Mac with Apple’s Preview. Our viewer also centers or pins the image too early. The comparison kept the point under the pointer even when the image was smaller than the view. It settled into place only after the fingers lifted.
   - Keep iteration 9 available. Kit will provide a candidate with both the painting and gesture changes for the next trial.
+- 2026-12-30T04:47Z Kit reports that all 24 gestures on the Mac test machine placed the picture within one pixel after the painting repair. The candidate also keeps the point under the pointer during a pinch and uses the final change in scale when the fingers lift.
+  - The last change to the settling motion at f578cc776e was still untested at the T1118 handoff. The current preview remains on efbef34e1c.
+- 2026-12-30T04:47Z blocked: Waiting for Kit T1118 to verify the final motion and provide the combined preview. Check the same image and gestures before inviting another owner trial.
