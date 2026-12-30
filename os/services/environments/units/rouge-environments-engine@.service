@@ -17,7 +17,11 @@ ExecStart=/usr/libexec/rouge-person-net/rouge-person-net podman /usr/libexec/rou
 Slice=app.slice
 # Containers have cgroups of their own below the unit's, and end with it.
 Delegate=yes
-# As an app that runs as a service (os/files/memory/app-service.conf).
+# A fork bomb in a container stops here, the whole environment's containers
+# together. A fixed number, lower than an app's share of the machine
+# (os/files/memory/app-service.conf): a build runs about as many programs at
+# once as there are processors, far below this, where a browser needs one set
+# of threads for each page (T2808).
 TasksMax=4096
 # A process of a container that the kernel ends for memory does not end the
 # others.

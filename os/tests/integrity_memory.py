@@ -21,6 +21,19 @@ def kv(out):
 M1_PROBE_WORST_MS = 500      # the session's stand-in: worst delay of one 50 ms wake
 M1_SHELL_WORST_S = 10        # the root shell on the serial console: worst answer
 M1_HOG_END_S = 180           # the hog's scope is ended within this many seconds
+# What a web browser needs in one app's scope (T2808): 400 pages at about 27
+# processes and threads each, on a computer of 8 GB (about 7600 MiB usable).
+M1_BROWSER_TASKS = 400 * 27
+M1_BROWSER_MEMORY_MIB = 7600
+
+
+def tasks_limits_ok(limit, app_slice, peak, memtotal_mib):
+    """M1's judgement of an app's tasks limit, as read in this machine: the
+    bomb reached it, all apps together have more (so another app still starts),
+    and, being a share of a limit that grows with memory, it holds the browser
+    on an 8 GB computer."""
+    return (0 < limit < app_slice and 0.9 * limit <= peak <= limit
+            and limit * M1_BROWSER_MEMORY_MIB >= M1_BROWSER_TASKS * memtotal_mib)
 
 
 def probe_beside(pk, answers):
@@ -45,7 +58,8 @@ def t_memory():
             "the scope, the user's manager logs that systemd-oomd killed its processes, result oom-kill) within {M1_HOG_END_S} s, two smaller app scopes and the stand-in in session.slice keep "
             f"running, the stand-in's worst delay stays under {M1_PROBE_WORST_MS} ms and the root shell answers "
             f"every command within {M1_SHELL_WORST_S} s; a fork bomb in an app scope stops at the scope's tasks "
-            "limit and the session can still start a process")
+            "limit, which is below all apps' together and, scaled to an 8 GB computer, at least a browser's "
+            f"{M1_BROWSER_TASKS} tasks, and the session can still start a process")
     d = overlay("M1")
     ev, ok = [], True
     with vm(d, "M1", memory=4096) as v:
@@ -113,9 +127,12 @@ def t_memory():
 
         _, f = v.run("/usr/libexec/rouge/test-memory forkbomb", timeout=180)
         fk = kv(f)
-        f_ok = (fk.get("bomb_tasks_max") not in (None, "infinity")
+        app_slice = re.search(r"^app\.slice:.*\bTasksMax=(\d+)", s, re.M)
+        f_ok = (fk.get("bomb_tasks_max", "").isdigit()
                 and fk.get("service_tasks_max") == fk.get("bomb_tasks_max")
-                and 0 < int(fk.get("bomb_tasks_peak", 0)) <= int(fk.get("bomb_tasks_max", 0))
+                and app_slice is not None
+                and tasks_limits_ok(int(fk["bomb_tasks_max"]), int(app_slice[1]),
+                                    int(fk.get("bomb_tasks_peak", 0)), mem)
                 and fk.get("session_can_start") == "yes"
                 and fk.get("bomb_left") == "0"
                 and float(fk.get("probe_worst_ms", 1e9)) < M1_PROBE_WORST_MS)
