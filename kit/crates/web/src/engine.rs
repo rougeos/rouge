@@ -210,6 +210,8 @@ struct Run {
     shown_by: HashMap<u32, u64>,
     offers: HashMap<u64, Offer>,
     questions: HashMap<u64, Question>,
+    /// Keyed by the app's number. A save survives the loss of the page and its view.
+    downloads: HashMap<u64, Download>,
     has_greeted: bool,
     /// Since when an answer, or the first word, is awaited.
     asked: Option<Instant>,
@@ -245,6 +247,17 @@ struct Offer {
     state: PageState,
     /// Its opener's.
     profile: Profile,
+    /// What this one opened before the app could take it, including when it has already closed.
+    pending: VecDeque<Event>,
+    bytes: usize,
+}
+
+type Finished = Box<dyn FnOnce(bool) + Send>;
+
+struct Download {
+    /// The number in this engine only.
+    number: u64,
+    finished: Option<Finished>,
 }
 
 /// One that waits for its answer. It goes with its page.
@@ -300,6 +313,7 @@ struct After {
     /// Of pages that stopped in an engine that goes on. What such a page had open would stay until its reload.
     emptied: Vec<Arc<dyn SurfaceHold>>,
     wakes: Vec<Wake>,
+    downloads: Vec<(Finished, bool)>,
     gone: Vec<Slot>,
     error: Option<String>,
 }
@@ -313,6 +327,9 @@ impl After {
             hold.caret(None);
         }
         self.wakes.iter().for_each(|wake| wake());
+        for (finished, saved) in self.downloads {
+            finished(saved);
+        }
         if let Some(error) = &self.error {
             eprintln!("kit: {error}");
         }
@@ -436,10 +453,26 @@ impl Engine {
         // Dropped again when the page has closed since.
         self.0.with(|s, after| {
             let run = s.run.as_mut()?;
-            let Offer { page, state, profile } = run.offers.remove(&offer).filter(|o| run.ledger.adopt(o.page))?;
+            let Offer { page, state, profile, pending, bytes } = run.offers.remove(&offer)?;
+            let closed = matches!(pending.back(), Some(Event::Closed));
+            if !closed && !run.ledger.adopt(page) {
+                return None;
+            }
             let slot = s.views.get_mut(&view.id)?;
-            (slot.page, slot.state, slot.options.profile) = (Some(page), state, profile);
-            self.0.give_page(s, view.id, after);
+            (slot.state, slot.options.profile) = (state, profile);
+            if closed {
+                slot.leave(after);
+            } else {
+                slot.page = Some(page);
+                slot.unheard = pending.len() as u32;
+                slot.unheard_bytes = bytes;
+            }
+            for event in pending {
+                slot.tell(event, after);
+            }
+            if !closed {
+                self.0.give_page(s, view.id, after);
+            }
             Some(())
         })?;
         Some(view)
@@ -452,13 +485,43 @@ impl Engine {
         });
     }
 
+    /// Start a download that was offered, into a fresh file the app provides. The answer may come
+    /// on any thread. False also when the engine has gone in the meantime.
+    pub fn save(&self, download: u64, path: String, finished: impl FnOnce(bool) + Send + 'static) {
+        self.0.with(|s, after| {
+            let item = s.run.as_mut().and_then(|r| r.downloads.get_mut(&download));
+            if let Some(item) = item.filter(|i| i.finished.is_none())
+                && written(&path) <= ADDRESS && path.starts_with('/') && !path.contains('\0')
+            {
+                let number = item.number;
+                item.finished = Some(Box::new(finished));
+                self.0.say(s, ToEngine::Save { download: number, path });
+            } else {
+                s.refuse_download(download);
+                after.downloads.push((Box::new(finished), false));
+                self.0.settle(s);
+            }
+        });
+    }
+
+    /// Before a save this declines the offer. During a save it asks the engine to stop it.
+    pub fn cancel(&self, download: u64) {
+        self.0.with(|s, _| {
+            if let Some(run) = &mut s.run {
+                run.cancel(download);
+            }
+            self.0.settle(s);
+        });
+    }
+
     /// Asks the engine to end, for an app that is about to. Waits for nothing: an engine whose app
     /// is gone ends by itself.
     pub fn quit(&self) {
-        self.0.with(|s, _| {
+        self.0.with(|s, after| {
             s.has_quit = true;
             if let Some(run) = s.run.take() {
                 run.line.send(ToEngine::End, vec![]).ok();
+                after.downloads.extend(run.downloads.into_values().filter_map(|d| Some((d.finished?, false))));
             }
             self.0.minder.notify_all();
         });
@@ -634,8 +697,10 @@ impl View {
             }
             // Nobody will hear of these any more.
             for event in &slot.heard {
-                if let Event::Offered { offer, .. } = event {
-                    s.refuse(*offer);
+                match event {
+                    Event::Offered { offer, .. } => s.refuse(*offer),
+                    Event::Download { download, .. } => s.refuse_download(*download),
+                    _ => {}
                 }
             }
             self.shared.settle(s);
@@ -949,12 +1014,21 @@ impl Run {
             shown_by: HashMap::new(),
             offers: HashMap::new(),
             questions: HashMap::new(),
+            downloads: HashMap::new(),
             has_greeted: false,
             asked: Some(Instant::now()),
             asks_again: false,
             is_silent: false,
             idle: None,
             copying: None,
+        }
+    }
+
+    fn cancel(&mut self, download: u64) {
+        let Some(item) = self.downloads.get(&download) else { return };
+        self.line.send(ToEngine::Cancel { download: item.number }, vec![]).ok();
+        if item.finished.is_none() {
+            self.downloads.remove(&download);
         }
     }
 
@@ -974,11 +1048,29 @@ impl State {
         open.contains(profile) || open.len() < PROFILES
     }
 
+    fn refuse_download(&mut self, download: u64) {
+        if let Some(run) = &mut self.run
+            && run.downloads.get(&download).is_some_and(|item| item.finished.is_none())
+        {
+            run.cancel(download);
+        }
+    }
+
     fn refuse(&mut self, offer: u64) {
         let Some(run) = &mut self.run else { return };
-        let Some(Offer { page, .. }) = run.offers.remove(&offer) else { return };
-        if run.ledger.close(page) {
-            run.line.send(ToEngine::Close { page }, vec![]).ok();
+        let mut refused = vec![offer];
+        while let Some(offer) = refused.pop() {
+            let Some(Offer { page, pending, .. }) = run.offers.remove(&offer) else { continue };
+            if run.ledger.close(page) {
+                run.line.send(ToEngine::Close { page }, vec![]).ok();
+            }
+            for event in pending {
+                match event {
+                    Event::Offered { offer, .. } => refused.push(offer),
+                    Event::Download { download, .. } => run.cancel(download),
+                    _ => {}
+                }
+            }
         }
     }
 }
@@ -1076,7 +1168,7 @@ impl Shared {
     /// Starts counting when the last page is gone, and stops when there is one again.
     fn settle(&self, s: &mut State) {
         let Some(run) = &mut s.run else { return };
-        let is_idle = run.ledger.pages() == 0;
+        let is_idle = run.ledger.pages() == 0 && run.downloads.is_empty();
         if is_idle != run.idle.is_some() {
             run.idle = is_idle.then(Instant::now);
             self.minder.notify_all();
@@ -1087,6 +1179,7 @@ impl Shared {
     fn stop(&self, s: &mut State, why: End, after: &mut After) {
         let Some(run) = s.run.take() else { return };
         run.line.end(why);
+        after.downloads.extend(run.downloads.into_values().filter_map(|d| Some((d.finished?, false))));
         self.answered.notify_all();
         for id in run.shown_by.values() {
             if let Some(slot) = s.views.get_mut(id) {
@@ -1379,6 +1472,15 @@ impl State {
             }
             return Ok(None);
         }
+        if let ToApp::Downloaded { download, saved } = message {
+            let Some(id) = run.downloads.iter().find_map(|(id, d)| (d.number == download).then_some(*id)) else {
+                return Err(End::Broken("a result for no download"));
+            };
+            let finished = run.downloads.remove(&id).and_then(|d| d.finished).ok_or(End::Broken("a download that was never accepted"))?;
+            after.downloads.push((finished, saved));
+            shared.settle(self);
+            return Ok(None);
+        }
         let Some(page) = message.page() else { return Ok(None) };
         let (is_event, bytes) = (message.is_event(), message.event_bytes());
         let shown_by = run.shown_by.get(&page).copied();
@@ -1409,9 +1511,10 @@ impl State {
                 }
                 return Ok(None);
             }
-            ToApp::Offered { page, address, from_press, .. } => {
-                // Its opener's view is gone, so nobody can be asked.
-                let Some(profile) = slot.map(|slot| slot.options.profile.clone()) else {
+            ToApp::Offered { page, opener, address, from_press } => {
+                // Its opener may itself be on offer. Without either, nobody can be asked.
+                let profile = slot.map(|slot| &slot.options.profile).or_else(|| run.offers.values().find(|o| o.page == opener).map(|o| &o.profile));
+                let Some(profile) = profile.cloned() else {
                     if run.ledger.close(page) {
                         run.line.send(ToEngine::Close { page }, vec![]).ok();
                     }
@@ -1419,7 +1522,10 @@ impl State {
                 };
                 self.given += 1;
                 let offer = self.given;
-                run.offers.insert(offer, Offer { page, state: PageState::new(address.clone()), profile });
+                if run.offers.len() >= 2 * crate::line::PAGES {
+                    return Err(End::Broken("too many pending offers"));
+                }
+                run.offers.insert(offer, Offer { page, state: PageState::new(address.clone()), profile, pending: VecDeque::new(), bytes: 0 });
                 Some(Event::Offered { offer, address, from_press })
             }
             ToApp::Question { question, asks: Asks::Unknown, .. } => {
@@ -1446,8 +1552,16 @@ impl State {
                 Some(Event::LoadFailed { address, reason })
             }
             ToApp::Visit { address, .. } => Some(Event::Visit { address }),
-            ToApp::Download { address, name, .. } => {
+            ToApp::Download { download, address, name, .. } => {
+                if slot.is_none() && !run.offers.values().any(|o| o.page == page) {
+                    run.line.send(ToEngine::Cancel { download }, vec![]).ok();
+                    return Ok(None);
+                }
+                if run.downloads.len() >= 2 * crate::serve::DOWNLOADS {
+                    return Err(End::Broken("too many open downloads"));
+                }
                 self.given += 1;
+                run.downloads.insert(self.given, Download { number: download, finished: None });
                 Some(Event::Download { download: self.given, address, name })
             }
             ToApp::Stroke { stroke, free, .. } => {
@@ -1462,8 +1576,12 @@ impl State {
             ToApp::Closed { .. } => {
                 run.forget(page);
                 shared.answered.notify_all();
-                // One that nobody has taken yet is on offer no more.
-                run.offers.retain(|_, o| o.page != page);
+                // A closed page may have a download or a child for its taker.
+                run.offers.retain(|_, o| o.page != page || !o.pending.is_empty());
+                if let Some(offer) = run.offers.values_mut().find(|o| o.page == page) {
+                    offer.state.standing = Standing::Closed;
+                    offer.pending.push_back(Event::Closed);
+                }
                 if let Some(slot) = slot {
                     slot.leave(after);
                     slot.stand(Standing::Closed, after);
@@ -1517,8 +1635,20 @@ impl State {
                 return Ok(slot.hold.clone().map(|surface| ForSurface::Say(surface, message)));
             }
         };
-        let held: usize = self.views.values().map(|v| v.unheard_bytes).sum();
-        let Some(slot) = shown_by.and_then(|id| self.views.get_mut(&id)) else { return Ok(None) };
+        let run = self.run.as_mut().expect("the same program");
+        let held: usize = self.views.values().map(|v| v.unheard_bytes).chain(run.offers.values().map(|o| o.bytes)).sum();
+        let Some(slot) = shown_by.and_then(|id| self.views.get_mut(&id)) else {
+            if let Some(event @ (Event::Download { .. } | Event::Offered { .. })) = event
+                && let Some(offer) = run.offers.values_mut().find(|o| o.page == page)
+            {
+                if offer.pending.len() >= UNHEARD as usize || held + bytes > WAITING_BYTES {
+                    return Err(End::Broken("too many events before adoption"));
+                }
+                offer.bytes += bytes;
+                offer.pending.push_back(event);
+            }
+            return Ok(None);
+        };
         if is_event && (slot.unheard >= UNHEARD || held + bytes > WAITING_BYTES) {
             return Err(End::Broken("more events than the app has heard"));
         }

@@ -141,6 +141,10 @@ pub enum ToEngine {
     /// The picture is the engine's again.
     PictureDone { page: u32, picture: u64 },
     Answer { question: u64, answer: Answer },
+    /// Continue the download into a fresh file named by the app. Answered by `Downloaded`.
+    Save { download: u64, path: String },
+    /// Refuse it, or stop one that was started.
+    Cancel { download: u64 },
     /// What the person asked of the page's text, by a key or from a menu. Paste is not here: its text comes as
     /// input.
     Edit { page: u32, edit: Editing },
@@ -253,13 +257,15 @@ pub enum ToApp {
     FocusLeaves { page: u32, forward: bool },
     /// Something only the person or the app may decide. The answer may come later, or never.
     Question { page: u32, question: u64, asks: Asks },
-    /// `opener` opened `page`. Until it is adopted or closed only its state is told; the rest of
-    /// what it does waits in the engine.
+    /// `opener` opened `page`. Until adoption the framework holds its downloads and nested
+    /// offers. Other than those only its state may be told.
     Offered { page: u32, opener: u32, address: String, from_press: bool },
     /// The page shows a document.
     Visit { page: u32, address: String },
     /// A download has a life of its own: it goes on when its page closes.
     Download { page: u32, download: u64, address: String, name: String },
+    /// The one answer to a Save, even after the page has closed. No path comes from the engine.
+    Downloaded { download: u64, saved: bool },
     /// The answer to [`ToEngine::Stroke`]. `free`: nothing in the page can use the stroke, and it does not handle
     /// the wheel itself. One that is late, or that nobody waits for, is left alone.
     Stroke { page: u32, stroke: u32, free: bool },
@@ -280,7 +286,7 @@ impl ToApp {
             ToApp::Offered { opener, .. } => Some(*opener),
             ToApp::Stroke { page, .. } => Some(*page),
             ToApp::Picture(p) => Some(p.page),
-            ToApp::Hello { .. } | ToApp::Here { .. } | ToApp::Unknown => None,
+            ToApp::Hello { .. } | ToApp::Here { .. } | ToApp::Downloaded { .. } | ToApp::Unknown => None,
         }
     }
 
@@ -502,7 +508,8 @@ impl Message for ToEngine {
             ToEngine::Adopt { size: s, .. } | ToEngine::Resize { size: s, .. } => size(s),
             ToEngine::Go { address: t, .. } | ToEngine::Script { script: t, .. } => text(t, ADDRESS),
             ToEngine::Input { input: i, .. } | ToEngine::Stroke { input: i, .. } => input(i),
-            ToEngine::Watch { .. } => Ok(()),
+            ToEngine::Save { path, .. } => text(path, ADDRESS),
+            ToEngine::Cancel { .. } | ToEngine::Watch { .. } => Ok(()),
             ToEngine::Close { .. } | ToEngine::Do { .. } | ToEngine::Edit { .. } | ToEngine::PictureDone { .. } | ToEngine::Show { .. } => Ok(()),
             ToEngine::Answer { .. } | ToEngine::Heard { .. } | ToEngine::StillThere { .. } | ToEngine::End | ToEngine::Unknown => Ok(()),
         }
@@ -557,6 +564,7 @@ impl Message for ToApp {
             ToApp::Question { asks: Asks::Permission { wants, origin, top }, .. } => list(wants).and(text(origin, WORDS)).and(text(top, WORDS)),
             ToApp::Offered { address, .. } | ToApp::Visit { address, .. } => text(address, ADDRESS),
             ToApp::Download { address, name, .. } => text(address, ADDRESS).and(file_name(name)),
+            ToApp::Downloaded { .. } => Ok(()),
             ToApp::Copied { text: t, .. } => text(t, TYPED),
             ToApp::Question { asks: Asks::Unknown, .. } | ToApp::Here { .. } | ToApp::Cursor { .. } => Ok(()),
             ToApp::FocusLeaves { .. } | ToApp::Stroke { .. } | ToApp::Closed { .. } | ToApp::Unknown => Ok(()),

@@ -76,6 +76,13 @@ fn an_offer_is_told_after_it_was_taken() {
     let (b, c) = (2, 4);
     assert_eq!(l.take(&offer(a, b)), Ok(Take));
     assert_eq!(l.take(&state(b)), Ok(Take), "how it is now, so that its taker knows it closed");
+    let mut held = greeted();
+    let opener = held.open().unwrap();
+    assert_eq!(held.take(&offer(opener, b)), Ok(Take));
+    assert_eq!(held.take(&download(b, 1)), Ok(Take));
+    assert_eq!(held.take(&offer(b, c)), Ok(Take));
+    assert_eq!(held.take(&ToApp::Closed { page: b }), Ok(Take));
+    assert!(held.adopt(c));
     assert!(l.adopt(b));
     assert!(!l.adopt(b), "an offer is answered once");
     for m in [visit(b), download(b, 1), offer(b, c), ToApp::Closed { page: b }] {
@@ -84,7 +91,7 @@ fn an_offer_is_told_after_it_was_taken() {
     assert!(l.adopt(c), "its opener is gone, the offer stands");
     assert_eq!(l.take(&visit(c)), Ok(Take));
     // What an engine must not do with a page that nobody has taken.
-    for (what, m) in [("visit", visit(6)), ("download", download(6, 2)), ("offer", offer(6, 8)), ("picture", picture(6, Layer::Main, 1)), ("question", question(6, 1))] {
+    for (what, m) in [("visit", visit(6)), ("picture", picture(6, Layer::Main, 1)), ("question", question(6, 1))] {
         let mut l = greeted();
         let a = l.open().unwrap();
         assert_eq!(l.take(&offer(a, 6)), Ok(Take));

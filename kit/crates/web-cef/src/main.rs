@@ -19,6 +19,7 @@
 //!
 //! `KIT_WEB_FLAGS` has extra Chromium switches for a trial, separated by spaces.
 
+mod download;
 mod keys;
 #[cfg(target_os = "macos")]
 mod mac;
@@ -112,6 +113,7 @@ fn main() {
     IS_POSTED.store(false, Ordering::Release);
     wake();
     run_message_loop();
+    download::let_go();
     profile::let_go();
     shutdown();
     folder.remove();
@@ -189,6 +191,8 @@ fn take(message: ToEngine) {
         ToEngine::NewPage { page, address, transparent, rate, size, profile } => open(page, size, ViewOptions { url: address, profile, transparent, frame_rate: rate }),
         ToEngine::StillThere { mark } => say(ToApp::Here { mark }),
         ToEngine::End => end(),
+        ToEngine::Save { download, path } => download::save(download, &path),
+        ToEngine::Cancel { download } => download::cancel(download),
         ToEngine::Go { page, address } => _ = on(page).map(|v| v.go(&address)),
         ToEngine::Script { page, script } => _ = on(page).map(|v| v.script(&script)),
         ToEngine::Input { page, input } => _ = on(page).map(|v| v.input(input)),

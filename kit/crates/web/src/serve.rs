@@ -23,6 +23,8 @@ use crate::program::at_most;
 
 /// What a page may have open at once, of questions and of offers. The app takes twice as many.
 pub const OPEN: usize = 8;
+/// Offers and transfers together, across all profiles.
+pub const DOWNLOADS: usize = 32;
 /// How many events of a page may be on their way before the app has heard them, and how long those of all
 /// pages may be together. It takes twice as many, and as much.
 pub const UNHEARD: usize = 32;
