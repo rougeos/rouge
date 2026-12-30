@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T11:40Z
+updated: 2026-12-30T11:50Z
 blocked: Waiting for Kit’s tested T791 editor revision to bring the application onto the desktop 82 branch with T978. The temporary warning remains until T2784.
 parent: T118
 preview: canvas kit/t2738-notes: Apps/Notes/Local library; Apps/Notes/Empty library; Apps/Notes/Empty library at minimum size; Apps/Notes/Local library at minimum size; Apps/Notes/Long note; Apps/Notes/Long note at minimum size; Apps/Notes/Unsaved changes at minimum size
@@ -263,3 +263,4 @@ Start with durable notes in one local library. Preserve library identity so a se
 - 2026-12-30T11:24Z Kit confirmed that T791 is being prepared for desktop 82, with the same document interface plus T2778 bounce. T978 integration starts from 3a58d3cc2c on kit/t496-notes-integrate. Kit assigned T2784 to a different designer.
 - 2026-12-30T11:40Z The local Notes application and the approved examples now share the editor in b0143c6194. The 32 checks included recovery after a failed save, checkbox changes and refusing an old library without converting it. Native Close and Quit and the installed app still need checking.
 - 2026-12-30T11:40Z blocked: Waiting for Kit’s tested T791 editor revision to bring the application onto the desktop 82 branch with T978. The temporary warning remains until T2784.
+- 2026-12-30T11:50Z Kit accepted T2781 for desktop 82. Its trial on a full btrfs volume saved 300 of 300 edits after a snapshot with 1 MiB set aside per app. A competing writer left room for only four. Notes must retain a rejected draft for Retry. The new-note transaction creates its ID before the retried work. Neither Notes transaction changes anything outside the database.

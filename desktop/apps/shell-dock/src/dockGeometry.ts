@@ -84,7 +84,8 @@ export function layoutDock(keys: readonly string[], metrics: DockMetrics): DockL
   return { width: end - gap + inset, height: heightOf(metrics), starts };
 }
 
-const heightOf = ({ tile, inset }: DockMetrics): number => tile + 2 * inset;
+/** The bar itself, without the strip below it. */
+export const heightOf = ({ tile, inset }: DockMetrics): number => tile + 2 * inset;
 
 /** At 48: 12 round and between the tiles, and a corner of 23. At 40: 10 and 19. */
 function metricsOf(tile: number): DockMetrics {

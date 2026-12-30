@@ -5,7 +5,7 @@ status: in-progress
 owner: t2777-failed-visit
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T10:53Z
+updated: 2026-12-30T11:16Z
 parent: T503
 ---
 
@@ -28,3 +28,5 @@ Give an app a reliable way to identify the failing visit while the error page is
 - 2026-12-30T10:52Z assigned: kit-coordinator
 - 2026-12-30T10:52Z started: Agent in branch kit/t2777-failed-visit.
 - 2026-12-30T10:53Z Branch kit/t2777-failed-visit from joint-81. First a probe of the real engine on a hosted arm64 runner (gh-52734941913): what it says, in order, for a refused visit.
+- 2026-12-30T11:09Z Probe on arm64 Linux (gh-52735913603). A refused visit: loading, failure with the address, title = host, end of the error page's load (no load start, no address change), loading ends. About 1 s later the error page loads again and gives up (aborted), which cleared WebState.error. The address stays the last real document.
+- 2026-12-30T11:16Z Fix pushed (44a0e124a9): the engine says whether its own page about a failure is shown, and WebState.error follows that. Real-engine and stand-in checks are running on hosted runners, arm64 (with the red runs) gh-52738576697 and x86_64.

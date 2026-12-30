@@ -5,10 +5,9 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-25
-updated: 2026-12-30T10:55Z
-waiting: the owner
+updated: 2026-12-30T11:44Z
 parent: T535
-preview: canvas kit/t1543-arrow-blur: Menu: long, blur or fade
+preview: canvas kit/t1543-arrow-blur: Menu: long, three ways
 priority: high
 ---
 
@@ -96,6 +95,18 @@ Lean: 1
   - With long names I would now take the fade: the arrow stands alone, while with the blur it stands on smeared letters.
   - Your turn: the blur or the fade?
   - the canvas around it is older than main's
+- 2026-12-30T11:29Z owner: One more try, side by side: fade in the chevron with an opaque background, no fade no blur.
+  - Also there's a bug when scrolling slowly and keeping the scroll even when not moving. After a while the list scrolls by itself.
+- 2026-12-30T11:30Z agent, state: On it: an opaque ground that fades in with the arrow, beside the other two. I'm also finding out why the list moves by itself when you hold still.
+- 2026-12-30T11:32Z agent, iteration 6: A third menu, Opaque, stands beside the other two: no blur and no fade, and its ground comes in with the arrow over one row.
+  - Close the preview if it is open, then press Open Preview: "Menu: long, three ways".
+  - Scroll each menu a few rows and look at the arrow.
+  - Opaque is the cleanest here. Its one weakness: menus are slightly see-through, so in dark a faint edge shows above and below, and over a colorful wallpaper it would show more. The fade has no edge.
+  - The list that scrolls by itself while you hold still is being fixed separately; it can still happen in this preview.
+  - Your turn: Opaque, Scroll fade or Progressive blur?
+  - the canvas around it is older than main's
+- 2026-12-30T11:43Z owner: The opaque option should be more like a mask, because we need to retain the transparency of the background material. Also, it could just fade, without blur.
+- 2026-12-30T11:44Z agent, state: Yes: a mask, so the menu's own material stays, and it only fades in. Building it now, about 15 minutes.
 
 ## Done when
 
@@ -315,3 +326,9 @@ Lean: 1
   - "We need longer text so that we can see how it interacts when under the chevron."
   - "We need scrollfade to be darker so that it actually hide the first element almost entirely (don't change core component for that)."
   - Done in the comparison alone; the library's fade is as it was.
+- 2026-12-30T11:32Z preview: canvas kit/t1543-arrow-blur: Menu: long, three ways
+- 2026-12-30T11:32Z The owner, 2026-12-30T11:29Z, of the comparison:
+  - "One more try, side by side: fade in the chevron with an opaque background, no fade no blur."
+  - "Also there's a bug when scrolling slowly and keeping the scroll even when not moving. After a while the list scrolls by itself."
+  - The third side is posted (iteration 6). The bug has an agent of its own, on kit/t1543-held-scroll.
+- 2026-12-30T11:35Z Held-scroll bug: reproducing it with a check in long_menus.py on a hosted runner (branch kit/t1543-held-scroll).
