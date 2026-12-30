@@ -713,9 +713,12 @@ def quit_command_on_sway(work):
     try:
         s.cmd("askquit")
         gone = bool(wait_for(lambda: window_rect(s.pid) is None, 5, 0.02))
-        # Again, with none open.
-        s.cmd("askquit")
+        # Again, with none open. (A process that ended instead is found by the line below, not by a
+        # command that nothing hears.)
         time.sleep(0.5)
+        if s.alive():
+            s.cmd("askquit")
+            time.sleep(0.5)
         seen = {"gone": gone, "alive": s.alive(), "told": count(s, "window-closed"), "closing": s.closings()}
         check("lifetime.sway.quit-command.closes", seen == {"gone": True, "alive": True, "told": 1, "closing": []}, seen)
     finally:
