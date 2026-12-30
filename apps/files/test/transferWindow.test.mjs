@@ -81,7 +81,7 @@ async function transferHost(t, identify) {
     });
     return work.promise;
   });
-  const start = (name, operation = "copy") => queue.enqueue({ name, operation, source: "", destination: "Work" }, {
+  const start = (name, operation = "copy", source = "") => queue.enqueue({ name, operation, source, destination: "Work" }, {
     sourceParent: Uint8Array.of(1), destinationParent: Uint8Array.of(2), item: Uint8Array.of(3),
   });
   const until = async ready => {
@@ -128,7 +128,7 @@ test("one Files transfer window follows the queue and keeps results when its las
   left.write(0);
   now = 1100;
   left.write(110);
-  await until(() => text("100 byte/s") || text("100 B/s"));
+  await until(() => text("100 bytes/s"));
   close(group());
   await until(() => !group() && created("files-transfers-show"));
   const move = start("Draft.txt", "move");
@@ -261,6 +261,37 @@ test("one Files transfer window follows the queue and keeps results when its las
   assert.equal(group(), undefined);
   assert.equal(windows().length, 1);
   assert.deepEqual(queue.requests.read().map(row => row.request.id), [move, clean, last, next, docked]);
+});
+
+test("Keep Both updates the other offer without accepting it or reusing a stale click", async t => {
+  const { queue, calls, start, until, group, text, press } = await transferHost(t);
+  const north = start("Same.txt", "copy", "North");
+  const south = start("Same.txt", "move", "South");
+  for (const call of calls) call.finish({ kind: "exists", sizes: { incoming: 5, existing: 5 } });
+  const rows = () => queue.snapshot().transfers;
+  await until(() => rows().every(row => row.conflict?.proposal?.key === "Same 2.txt"));
+  await until(() => text("Copying North/Same.txt to Work") && text("Moving South/Same.txt to Work")
+    && text("Work/Same.txt already exists") && text("Keep both as Same 2.txt"));
+  assert.equal(text("5 bytes vs. 5 bytes"), false);
+  const stale = rows()[1].conflict;
+  press(group(), "keep-" + north);
+  await until(() => calls.length === 3);
+  assert.equal(calls[2].request.targetName, "Same 2.txt");
+  assert.equal(rows()[1].conflict.proposal.key, "Same 3.txt");
+  queue.keepBoth(stale);
+  queue.skip(stale);
+  assert.equal(calls.length, 3);
+  assert.equal(rows()[1].attempt, 1);
+  await until(() => text("Keep both as Same 3.txt"));
+  calls[2].finish({ kind: "copied", completedBytes: 5, isShared: false });
+  await until(() => text("Finished"));
+  press(group(), "keep-" + south);
+  await until(() => calls.length === 4);
+  assert.equal(calls[3].request.targetName, "Same 3.txt");
+  calls[3].finish({ kind: "exists" });
+  await until(() => text("Work/Same 3.txt already exists") && text("Keep both as Same 4.txt"));
+  press(group(), "skip-" + south);
+  await until(() => text("Skipped"));
 });
 
 test("the browser File menu sends an exact Home selection through the local folder chooser", { timeout: 60000 }, async t => {

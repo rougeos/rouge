@@ -217,6 +217,32 @@ test("Keep Both takes a new turn with a fresh attempt, even when the proposed na
   assert.equal(row(id).phase, "canceled");
 });
 
+test("automatic offers respect the destination and preserve byte names across concurrent choices", async () => {
+  const { queue, calls, start, row } = controlled();
+  const name = "\0ff2e747874";
+  const north = start(name);
+  const south = start(name, "move");
+  const other = queue.enqueue({ operation: "copy", source: "From", destination: "Elsewhere", name }, binding());
+  const later = start(name);
+  for (const job of [north, south, other]) {
+    await calls.find(call => call.request.id === job).finish({ kind: "exists" });
+    queue.suggest(row(job).conflict);
+  }
+  const unrelated = row(other).conflict;
+  queue.keepBoth(row(south).conflict);
+  assert.equal(row(south).targetName, "\0ff20322e747874");
+  assert.equal(row(north).conflict.proposal.key, "\0ff20332e747874");
+  assert.equal(row(other).conflict, unrelated);
+  assert.equal(unrelated.proposal.key, row(south).targetName);
+  await calls.find(call => call.request.id === later).finish({ kind: "exists" });
+  queue.suggest(row(later).conflict);
+  assert.equal(row(later).conflict.proposal.key, "\0ff20332e747874");
+  queue.keepBoth(row(north).conflict);
+  assert.equal(row(later).conflict.proposal.key, "\0ff20342e747874");
+  assert.equal(row(later).attempt, 1);
+  assert.equal(row(other).conflict, unrelated);
+});
+
 test("a withdrawn or superseded proposal cannot return through a delayed update or confirmation", async () => {
   const { queue, calls, start, row } = controlled();
   const id = start("note");
