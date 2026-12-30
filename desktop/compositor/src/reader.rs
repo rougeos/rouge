@@ -6,15 +6,15 @@
 //!   connection, by the pidfd the bus gives for it, is the main process of the unit
 //!   `rouge-screen-reader.service` and stands in it, and that unit's files are the image's. On the
 //!   installer's stick, which has no service manager of a person's, it is the system manager's unit of
-//!   that name, in its own slice: only root can put a process there or write such a unit. No bus name says so. Everyone else gets one error, whatever the reason, and learns nothing of whether
-//!   a reader is on. A registration ends as the caller goes, as the unit's main process changes,
+//!   that name, in its own slice: only root can put a process there or write such a unit. No bus name says
+//!   so. Everyone else gets one error, whatever the reason, and learns nothing of whether a reader is on. A registration ends as the caller goes, as the unit's main process changes,
 //!   as the events for the reader are full or the bus takes none, and with this service: its grabs
 //!   and watches end at once, and a held key of its own stays only so that its release is swallowed.
 //! - **Calls and the bus's signals are handled by one task**: one caller is checked at a time, a
 //!   few wait (one of each connection), the rest are refused. Only the names that are checked or let
 //!   in are watched for leaving. Nothing is waited for there: answers go out from a task of their own.
 //! - **Nobody gets a key** while the screen is locked or a question for an administrator stands
-//!   (`Comp::input_is_taken`); the grabs are in force again after it. At the sign-in screen and in
+//!   (`Comp::input_is_taken`); the grabs are in force again after it. At the sign-in screen
 //!   nothing is served at all (main.rs); in the two setups it is, as in a person's session. A release is told only where its press was, so
 //!   that a key typed under the lock and let go after it says nothing.
 //! - **Our own keys stay ours**: a key that the compositor acts on is never grabbed, only told to
