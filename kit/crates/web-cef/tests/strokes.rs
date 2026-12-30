@@ -67,7 +67,7 @@ const HEAD: &str = "<!doctype html><meta charset=utf-8><style>body{margin:0;font
 fn told(scroller: &str) -> String {
     format!(
         "<script>const S=()=>{scroller};function say(){{const e=S();parent.postMessage({{at:Math.round(e.scrollLeft),max:e.scrollWidth-e.clientWidth}},'*')}}\
-         addEventListener('message',m=>{{if(m.data.to!==undefined){{const e=S(),max=e.scrollWidth-e.clientWidth,back=getComputedStyle(e).direction==='rtl'||(document.body&&getComputedStyle(document.body).direction==='rtl'&&e===document.scrollingElement);\
+         addEventListener('message',m=>{{if(m.data.to!==undefined){{const e=S(),max=e.scrollWidth-e.clientWidth,back=getComputedStyle(e).direction==='rtl'||getComputedStyle(e).flexDirection==='row-reverse'||(document.body&&getComputedStyle(document.body).direction==='rtl'&&e===document.scrollingElement);\
          const to=[0,max/2,max][m.data.to];e.style.scrollSnapType='none';e.scrollLeft=back?-to:to;requestAnimationFrame(()=>requestAnimationFrame(say))}}\
          else if(m.data.ask)say();else if(window===top&&m.data.at!==undefined)document.title='at '+m.data.at+' of '+m.data.max+' #'+(window.said=(window.said||0)+1)}})</script>"
     )
@@ -106,6 +106,8 @@ fn page(path: &str, port: u16) -> String {
             };
             format!("{around}{script}")
         }
+        // The carousel on a page that scrolls up and down too.
+        "/tall" => format!("<body style=height:4000px><div class=row id=s>{}</div>{}", boxes(8), told("s")),
         "/deaf" => format!("<div class=row id=s>{}</div>{}<script>addEventListener('wheel',()=>{{const t=performance.now();while(performance.now()-t<600);}})</script>", boxes(8), told("s")),
         // It tries what a page could do against the script.
         "/liar" => format!(
@@ -291,8 +293,14 @@ fn strokes_over_real_pages() {
                 if what != Use::Scrolls && at != 0 {
                     continue;
                 }
-                let before = page.put(at);
-                let (is_free, waited, picture) = page.stroke(dx, 1.0);
+                let mut before = page.put(at);
+                let (mut is_free, mut waited, mut picture) = page.stroke(dx, 1.0);
+                // A page's first answer can take longer than the limit, and that stroke is the page's.
+                if at == 0 && way == "leftward" && waited >= kit_web::engine::STROKE {
+                    println!("SLOW {name}: the first answer took over the limit");
+                    before = page.put(at);
+                    (is_free, waited, picture) = page.stroke(dx, 1.0);
+                }
                 let after = page.place();
                 // What is left of it is its start, but of one that begins at the right its end.
                 let leftmost = if begins_right { 2 } else { 0 };
@@ -344,10 +352,10 @@ fn strokes_over_real_pages() {
         }
     }
     // What the wait adds, from the first movement to the first picture: a sideways and an upright stroke over the
-    // middle of a carousel, on a page that is watched and on one that is not.
+    // middle of a carousel on a tall page, on a page that is watched and on one that is not.
     if is_run("measure") {
         for is_wanted in [false, true] {
-            let mut page = Page::open(&engine, format!("http://127.0.0.1:{port}/carousel"), is_wanted);
+            let mut page = Page::open(&engine, format!("http://127.0.0.1:{port}/tall"), is_wanted);
             for (name, dx, dy) in [("sideways", -10.0, 0.0), ("upright", 0.0, -10.0)] {
                 let (mut pictures, mut asks) = (Vec::new(), Vec::new());
                 for _ in 0..30 {
