@@ -318,10 +318,42 @@
         "other": "{$count} apps estavam abertos da última vez."
       }
     },
+    "v2Mz8Jj_": {
+      "source": "Try again.",
+      "where": [
+        "src/noticeView.ts:97"
+      ],
+      "state": "draft",
+      "translation": "Tente novamente."
+    },
+    "05OgM6K1": {
+      "source": "{$appName} did not get the file you chose.",
+      "where": [
+        "src/noticeView.ts:99"
+      ],
+      "state": "draft",
+      "translation": "{$appName} não recebeu o arquivo que você escolheu."
+    },
+    "d3dpoDdb": {
+      "source": "{$appName} wanted to save a file, but Files is not responding.",
+      "where": [
+        "src/noticeView.ts:102"
+      ],
+      "state": "draft",
+      "translation": "{$appName} queria salvar um arquivo, mas o Files não está respondendo."
+    },
+    "fUosN1uj": {
+      "source": "{$appName} asked for a file, but Files is not responding.",
+      "where": [
+        "src/noticeView.ts:102"
+      ],
+      "state": "draft",
+      "translation": "{$appName} pediu um arquivo, mas o Files não está respondendo."
+    },
     "ZaDIp0z1": {
       "source": "Couldn’t Join {$name}",
       "where": [
-        "src/noticeView.ts:95"
+        "src/noticeView.ts:107"
       ],
       "state": "draft",
       "translation": "Não foi possível conectar a {$name}"
@@ -329,7 +361,7 @@
     "QPLsRm1j": {
       "source": "Battery is low",
       "where": [
-        "src/noticeView.ts:98"
+        "src/noticeView.ts:110"
       ],
       "state": "draft",
       "translation": "Bateria fraca"
@@ -337,7 +369,7 @@
     "Qze32pjS": {
       "source": "Plug in the power adapter.",
       "where": [
-        "src/noticeView.ts:99"
+        "src/noticeView.ts:111"
       ],
       "state": "draft",
       "translation": "Conecte o carregador."
@@ -350,7 +382,7 @@
         "other": "{$percent}% is left. Plug in the power adapter."
       },
       "where": [
-        "src/noticeView.ts:99"
+        "src/noticeView.ts:111"
       ],
       "state": "draft",
       "translation": {
@@ -365,7 +397,7 @@
     "D-NlUCFN": {
       "source": "System",
       "where": [
-        "src/noticeView.ts:112"
+        "src/noticeView.ts:124"
       ],
       "state": "draft",
       "translation": "Sistema"
@@ -373,7 +405,7 @@
     "n7laGhbv": {
       "source": "Open Again",
       "where": [
-        "src/noticeView.ts:117"
+        "src/noticeView.ts:129"
       ],
       "state": "draft",
       "translation": "Abrir de novo"
@@ -381,7 +413,7 @@
     "1TNIigcr": {
       "source": "Open",
       "where": [
-        "src/noticeView.ts:118"
+        "src/noticeView.ts:130"
       ],
       "state": "draft",
       "translation": "Abrir"
@@ -389,7 +421,7 @@
     "3_XRacQ5": {
       "source": "Not Now",
       "where": [
-        "src/noticeView.ts:118"
+        "src/noticeView.ts:130"
       ],
       "state": "draft",
       "translation": "Agora não"
