@@ -1302,7 +1302,7 @@ def t_play():
     crit = ("Software, typed in the launcher, opens from the image's own installation, shows an app of a fetched catalogue with "
             "its icon read from the screen, and has no right of its own to install (task T2397). "
             "Cosmos, typed in the launcher, opens from the image and loads a page that the test serves: its title on the tab and its "
-            "color on the screen; with no network the same app does not get it (task T2731). "
+            "color on the screen; with no network the same app does not get a second page, which it gets with it again (task T2731). "
             "No program of ours (the compositor, the framework's and the apps') crashes in the machine, but those the "
             "tests end themselves (G14's, and at the end Files, whose report must then hold a stack with a frame in node and "
             "one in kit_node_host.node, and whose core is beside the results; os/tests/crash-guest.py). While Files and a GTK window "
@@ -3962,10 +3962,24 @@ def t_play():
             and bool(offline_tab) and "Rouge article two" not in offline_tab and offline.get("second.html") == 0)
         screendump(qsock, "G7-cosmos-offline")
         browser_end()
+
+        # Once more with the network, for the same page: so that the run above was
+        # not refused by a wrong address or a server that had ended.
+        rc_a, o_a = rcrun(f"{mgr} systemd-run --user --quiet --collect --unit=g7-cosmos-again --setenv=KIT_INSPECT={browser_sock} "
+                          f"flatpak run {browser}", timeout=90, lines=5)
+        again_w, _ = wait_windows({"Cosmos": is_browser}, seconds=90)
+        browser_until(lambda: browser_ask("states", "cosmos-address"), 60)
+        typed_again = type_address("second.html")
+        browser_until(lambda: "Rouge article two" in (browser_tab() or ""), 90)
+        again_tab, again = browser_tab(), asked()
+        checks["and started with it again, the same page comes"] = (
+            rc_a == 0 and again_w["Cosmos"] and "Rouge article two" in (again_tab or "") and again.get("second.html", 0) >= 1)
+        browser_end()
         rc_c, o_c = rcrun("python3 -I /run/g7/cosmos-guest.py unserve", timeout=120, lines=5)
         ev.append(f"--- Cosmos: server (rc {rc_v}) {o_v}\n--- typed {typed!r}, tab {tab!r}, green pixels {green_before} -> {shown}, "
                   f"asked {first}; windows: {json.dumps(windows_then)[:1500]}\n--- its sandbox (rc {rc_i})\n{o_i}\n"
-                  f"--- with no network (rc {rc_n}) {o_n}: typed {typed_offline!r}, tab {offline_tab!r}, asked {offline}; "
+                  f"--- with no network (rc {rc_n}) {o_n}: typed {typed_offline!r}, tab {offline_tab!r}, asked {offline}\n"
+                  f"--- with it again (rc {rc_a}) {o_a}: typed {typed_again!r}, tab {again_tab!r}, asked {again}; "
                   f"cleanup (rc {rc_c}) {o_c}\n--- Cosmos took {round(time.time() - t_cosmos)} s")
 
         # T853: Task Manager, an app of the image as Settings is, opened by its
