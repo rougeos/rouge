@@ -245,7 +245,7 @@ def run(work, bus):
         return bool(wait_for(look_again, 5, 0.1)), found
 
     # Under the application and its windows. (A mark that nobody hears is no name.)
-    names_in = lambda found: [n["name"] for n in found if n["depth"] > 1 and n["name"].strip("\u200b")]
+    names_in = lambda found: [n["name"] for n in found if n["depth"] > 1 and n["name"].replace("\\u200b", "")]
     # (The role's number where the bus gives no name for it.)
     dialogs = lambda found: [n["name"] for n in found if n["role"] in ("dialog", "16")]
 
