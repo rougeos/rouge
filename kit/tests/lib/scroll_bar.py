@@ -644,7 +644,7 @@ def editor(c, check):
     b = c.node("de-on")["bounds"]
     value = lambda: c.node("de-on-editor")["value"]
     top = c.node("de-on-editor")["bounds"][1]
-    pointer("move", *c.screen(b, b[2] - 40, 30))
+    pointer("move", *c.screen(b, b[2] - 8, 30))
     time.sleep(0.15)
     pointer("down")
     moved = 0.0

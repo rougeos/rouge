@@ -730,10 +730,10 @@ export const BounceEmpty = entry("Bounce when it fits: empty", () => (
       <ListBox><KitList label="No rows" items={[]} testID="el-off" /></ListBox>
     </Pane>
     <Pane title="Empty Table, bounce">
-      <ListBox><Table label="No rows" columns={NAME_COLUMNS} rows={[]} shouldBounce testID="et-on" /></ListBox>
+      <ListBox><Table label="No rows" columns={NAME_COLUMNS} rows={[]} rowKey={(row) => row.id} shouldBounce testID="et-on" /></ListBox>
     </Pane>
     <Pane title="Empty Table">
-      <ListBox><Table label="No rows" columns={NAME_COLUMNS} rows={[]} testID="et-off" /></ListBox>
+      <ListBox><Table label="No rows" columns={NAME_COLUMNS} rows={[]} rowKey={(row) => row.id} testID="et-off" /></ListBox>
     </Pane>
     <Pane title="100 rows">
       <Tall testID="el-long">{LONG.map((i) => <Row key={i} i={i} />)}</Tall>
