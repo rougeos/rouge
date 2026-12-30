@@ -2,10 +2,10 @@
 id: T2435
 title: Web engine: a page stops by itself in the image test, and the view says so
 status: in-progress
-owner: t-page-stops
+owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-30T02:21Z
+updated: 2026-12-30T04:53Z
 blocked: The repair is in the desktop's sixty-seventh version. The check runs forty times on the first image that holds it, the twenty-third joint branch's.
 ---
 
@@ -19,8 +19,8 @@ No app of the image has a web view yet, so nobody meets this today.
 
 ## Done when
 
-- [ ] What ends the page's process in DL7 is known from the machine's own log, or DL7 has passed 5 times on the same image and the one case is written down with what is known
-- [ ] If the fault is the web view's, Kit has the smallest example; if it is the test's, the test is repaired and was seen red for a real crash
+- [x] What ends the page's process in DL7 is known from the machine's own log, or DL7 has passed 5 times on the same image and the one case is written down with what is known
+- [x] If the fault is the web view's, Kit has the smallest example; if it is the test's, the test is repaired and was seen red for a real crash
 - [ ] DL7, when it fails, prints what the system's log says of the engine's processes
 
 ## Log
@@ -52,3 +52,14 @@ No app of the image has a web view yet, so nobody meets this today.
 - 2026-12-30T02:17Z started
 - 2026-12-30T02:21Z On base/page-stops-check: a page is drawn without shared textures where the computer draws in software; 3 hosted runs of 20 starts each on main's image of run 52635222414 (desktop 73rd): 52661893087, 52661903684, 52661914558.
 - 2026-12-30T02:21Z Found on the way: at the 75th pin (base/joint-30, run 52635974972) the web engine does not compile (web-cef view.rs lacks the frame's new field form); Kit's to repair.
+- 2026-12-30T03:17Z 80 starts on main's image with the repaired framework: all drawn, none stopped by itself. A page is drawn without shared textures where the computer draws in software.
+- 2026-12-30T03:17Z DL7 now records what the view said and checks its line on a page's process ended on purpose (crashed, code 139); a planted fault turned it red and printed the lines (run 52665047252). Three test commits on base/page-stops-check await reading.
+- 2026-12-30T03:18Z checked: What ends the page's process in DL7 is known from the machine's own log, or DL7 has passed 5 times on the same image and the one case is written down with what is known
+- 2026-12-30T03:18Z checked: If the fault is the web view's, Kit has the smallest example; if it is the test's, the test is repaired and was seen red for a real crash
+- 2026-12-30T03:18Z 80 pages were opened on image 29, one after another: all 80 were drawn, and none stopped by itself. Before the repair 2 in 60 stopped.
+  - The cause was the web engine's own main program, which ended. The repair is in the desktop that the images have.
+  - When a page does stop, the test now prints what the computer's log says of it. That comes with image 31, and closes this task.
+- 2026-12-30T03:39Z The stricter test is in image 31's branch: a page now fails when the web engine stopped by itself during its start. Clean run green (52669834890); with one planted stop the same test is red (52669897078).
+- 2026-12-30T03:39Z DL7 now also fails when the web engine stopped by itself during its start: green without a planted end (52669834890), red with one (52669897078).
+- 2026-12-30T04:53Z assigned: os-coordinator
+- 2026-12-30T04:53Z In image 31, whose full run goes since 04:35Z. Nobody works on it meanwhile.

@@ -1,19 +1,19 @@
 # Making an app on the framework
 
 For the apps' coordinator and anyone writing an app of ours (T244). Linux, from the repository's
-root, with the set-up of [../README.md](../README.md) in place (`npm ci` at the root):
+root, with the set-up of [../README.md](../README.md) in place (`tools/yarn install` at the root; `yarn` here is [`tools/yarn`](../README.md#yarn)):
 
 ```sh
-npx kit-react create apps/notes --id com.rougeos.Notes --name "Notes"   # a new app, from the template
-npm install                                                           # adds it to the root's lock
-cd apps/notes && npm run build                                        # its bundle, dist/app.mjs
-npm start                                                             # its window, as it ships
-npm run dev                                                           # the same, with hot reload
+tools/yarn kit-react create apps/notes --id com.rougeos.Notes --name "Notes"   # a new app, from the template
+tools/yarn install                                                  # adds it to the root's lock
+cd apps/notes && yarn build                                         # its bundle, dist/app.mjs
+yarn start                                                          # its window, as it ships
+yarn dev                                                            # the same, with hot reload
 python3 test/check.py                                                 # its check, in a headless session
 ```
 
-`npm install` changes `package-lock.json` by the app's two lines: commit it with the app. `npm
-start` and `npm run dev` need a display. The check needs a session
+`tools/yarn install` adds the app's entry to `yarn.lock`: commit it with the app. `yarn
+start` and `yarn dev` need a display. The check needs a session
 (`eval "$(../../kit/tests/lib/session.sh start 1)"` first, from the app's folder), and so do the
 headless runs of agents. The rest of this page says what was made, where things go, how the app
 runs on macOS and on our own OS, how the workflow checks it, and what is decided and what is
@@ -34,8 +34,8 @@ changes only its names (`packages/cli/node/create.mjs`). For `--name "Hello Note
 | `src/useNotes.ts` | Its controller ([app-structure.md](app-structure.md)): the live query, adding and removing. The only file that names the notes' table. |
 | `src/helloNotes.canvas.tsx` | Three canvas entries in the app's own subgroup, `Apps/Hello Notes`: over a fixture, with no notes, and with two hundred notes from a fake of the controller (`<Fakes>`). |
 | `src/app.css` | The Tailwind entry, with the design tokens. |
-| `tsconfig.json` | Extends `kit/tsconfig.json`: `npx tsc -p apps/notes` type-checks the app alone (kit's own type check covers every `apps/*/src` too). |
-| `test/check.py` | Its behaviour check: started as `npm start` starts it, it opens with its id and name, starts empty, adds by Return and by Add, removes the selected note. |
+| `tsconfig.json` | Extends `kit/tsconfig.json`: `yarn tsc -p apps/notes` type-checks the app alone (kit's own type check covers every `apps/*/src` too). |
+| `test/check.py` | Its behaviour check: started as `yarn start` starts it, it opens with its id and name, starts empty, adds by Return and by Add, removes the selected note. |
 
 The name becomes the window's title and the canvas subgroup as written, the component's name in
 PascalCase and its files' names in lower camel case. `create` refuses a folder that exists, a
@@ -49,7 +49,7 @@ Ids of our apps are `com.rougeos.<Name>`; `kit-react build` warns about an id ou
 The template is a real app, checked like the others: kit's type check covers it, the canvas
 shows its entries in **Apps/Template**, and the behaviour part `template`
 (`packages/cli/test/template.sh`) runs its check, then makes an app with `create`, builds it
-with its own `npm run build` and runs that app's copy of the check. A change to the template
+as its `build` script says and runs that app's copy of the check. A change to the template
 that breaks what `create` makes fails the workflow's run.
 
 ## Where an app lives
@@ -57,17 +57,19 @@ that breaks what `create` makes fails the workflow's run.
 **Decided** (D203): our apps live in this repository, in a top-level `apps/` folder, the apps'
 coordinator's part, one folder per app.
 
-The repository has one npm workspace, at its root (T244, stage 2): its `package.json` lists kit's
+The repository has one Yarn workspace, at its root (T244, stage 2): its `package.json` lists kit's
 packages and apps one by one, and every folder of `apps/` through the pattern `apps/*`; its one
-`package-lock.json` pins them all, and the packages are installed in the root's `node_modules`,
+`yarn.lock` pins them all, and the packages are installed in the root's `node_modules`,
 where an app finds them by walking up from its own folder. So:
 
 - `create` makes an app as `apps/<name>` (a folder directly in `apps/`), or inside `kit/` for the
   framework's own checks, and refuses any other place: elsewhere the packages are not found.
-- After `create`, `npm install` at the root adds the app to the lock (`lock-check`, in `npm test`,
+- After `create`, `tools/yarn install` at the root adds the app to the lock (`lock-check`, in `yarn test`,
   fails until it is). Nothing else at the root changes.
+- Exact versions only (D567): another package of ours is `"workspace:*"`, one from outside its
+  version (`yarn add` writes it so). `peerDependencies` that a package asks for are named beside it.
 - Two apps made on two branches each add their own lines to the lock; when both merge, take
-  either side of the conflict and run `npm install` again.
+  either side of the conflict and run `tools/yarn install` again.
 - The image builds from the same workspace (`os/elements/kit/`, the base system's; its resolver
   `os/files/kit-launcher/node-modules.mjs` links the workspace's packages).
 
@@ -84,7 +86,7 @@ where an app finds them by walking up from its own folder. So:
 **Where it keeps its files.** `appFolders()` of `@rouge-kit/system` gives the app its own `data`,
 `cache` and `temporary` folders ([its README](../packages/system/README.md#the-apps-own-folders)). An app
 never puts such a path together from its id, and goes on with memory alone where there is no cache.
-`npm run dev` gives a development app folders of its own, apart from the installed app's (the same README).
+`yarn dev` gives a development app folders of its own, apart from the installed app's (the same README).
 
 **What it starts.** Two kinds of program, and they get different folders:
 
@@ -95,8 +97,8 @@ never puts such a path together from its id, and goes on with memory alone where
 
 ## Running it
 
-**On Linux** (the workflow's container, the remote machine, a build machine): `npm start` and
-`npm run dev`, with a display; headless in a session from `tests/lib/session.sh`, with the
+**On Linux** (the workflow's container, the remote machine, a build machine): `yarn start` and
+`yarn dev`, with a display; headless in a session from `tests/lib/session.sh`, with the
 inspect interface (`docs/canvas-control.md`, `tests/lib/kitapp.py`).
 
 **On macOS**, two ways today, both from the canvas's toolchain (`kit/apps/canvas/dev/mac-env.sh`
@@ -185,7 +187,7 @@ An installed app is a Flatpak on the framework's shared extension (D402, D406). 
 writes the folder that Flatpak is made from. Run it in the app's folder, on Linux or macOS:
 
 ```sh
-npx kit-react package --framework framework.json --arch x86_64 --out ../../build/package/notes
+yarn kit-react package --framework framework.json --arch x86_64 --out ../../build/package/notes
 ```
 
 - **It builds the bundle itself**, writes the folder and checks it. The folder must not exist yet.
@@ -242,11 +244,31 @@ camera[de]=Um eine Seite als Notiz zu erfassen
   app with a permission that ships in another is refused until the language has its row (`KEY_LANGUAGES`,
   `packages/cli/node/package.mjs`).
 - **It grants nothing, and protects nobody.** The words only decide what the person is asked. The package asks
-  Flatpak for its window and the graphics card as before (D184), and for sound only with `playsSound` (below), so a
+  Flatpak for its window and the graphics card as before (D184), for the network only with `usesNetwork` and for sound
+  only with `playsSound` (below), so a
   packaged app with `microphone` alone has no sound and cannot record, and one with `camera` reaches no camera. Which of Flatpak's permissions an app of ours
   gets is the owner's ruling, one at a time; an app that needs one asks in a task of area `kit`. The same holds for
   `files`, `notifications` and `location`: their reason is written although the package asks Flatpak for none of them.
 - **An app in the image** may declare them; nothing is written from it.
+
+### An app that uses the network
+
+An app that loads a page, calls a server or reaches another device says so in its `kit` section:
+
+```json
+"usesNetwork": true
+```
+
+- **Declare it when the app itself makes a connection:** a web view of a page from the network, `fetch`, a socket, a
+  server it listens with. What the system does for an app, over its own services, does not need it.
+- **The package then asks its sandbox for the network** (`shared=network`), and nobody is asked (D190). It is not one
+  of `permissions`. It lets the app use the network, not change the system's network settings.
+- **Without it the packaged app has no network:** it sees only a loopback interface of its own, so every name lookup
+  and connection to anything else fails, and a web view cannot load a page from the network.
+- **You will not see that in `kit-react dev` or `start`:** they run the app outside any sandbox, with the person's
+  network. Only a package shows it.
+- **An app in the image** may declare it; `service-files` writes nothing from it.
+- A value that is not `true` or `false` is refused by name.
 
 ### An app that plays sound
 
@@ -298,7 +320,7 @@ section:
 id outside our namespace:
 
 ```sh
-npx kit-react package --framework framework.json --arch x86_64 --out ../../build/package/notes-trial --id org.example.NotesTrial
+yarn kit-react package --framework framework.json --arch x86_64 --out ../../build/package/notes-trial --id org.example.NotesTrial
 ```
 
 - **What follows the id:** the Flatpak's name, the name on the session bus, the window's id, the desktop entry,
@@ -343,13 +365,13 @@ A push that changes `apps/`, the root's `package.json` or its lock starts kit's 
 
 - **Type check**: every `apps/*/src`, in kit's type check (`kit/tsconfig.json`).
 - **Clean install**: the conformance check `clean-install` installs the workspace from the lock
-  (`npm ci`) in a copy, creates an app under `apps/` there, installs it (`npm install`, which must
-  add exactly its two lines to the lock), and loads every canvas entry of `kit/` and `apps/`.
+  (`yarn install --immutable`) in a copy, creates an app under `apps/` there, installs it (`yarn install`, which must
+  add exactly its own entry to the lock), and loads every canvas entry of `kit/` and `apps/`.
 - **Behaviour**: its check as a part of `kit/packages/components/test/behaviour.sh`: a file of
   its own in `kit/packages/components/test/parts/` that builds it and runs `test/check.py`, as the
   part `template` does for an app it creates in `apps/`, and declares its shard, the shortest
   ([ci.md](ci.md), "The behaviour shards"). A part in no shard fails the run.
-- **Unit tests**, when it has some: a `test` script in its `package.json`; `npm test` at the root
+- **Unit tests**, when it has some: a `test` script in its `package.json`; `tools/yarn test` at the root
   runs every workspace's.
 - **Pictures**: `kit/packages/components/test/snapshots.sh` takes pictures of named folders only
   (the prototypes, Tasks, the code examples); an app's entries are added there when it wants

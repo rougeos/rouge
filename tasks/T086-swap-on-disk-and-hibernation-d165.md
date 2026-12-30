@@ -2,10 +2,10 @@
 id: T086
 title: Swap on disk and hibernation (D165)
 status: in-progress
-owner: t086-swap
+owner: os-coordinator
 area: os
 created: 2026-12-17
-updated: 2026-12-30T03:14Z
+updated: 2026-12-30T05:01Z
 blocked: The computer keeps answering when its memory is full (T1520, done). Next is the memory guard's pausing (T1542), then swap on disk. The room for it is decided and in the installer.
 ---
 
@@ -106,3 +106,12 @@ Lean: 1
   - With apps paused in time, the longest silence at 4 GB was under 0.03 s, with the disk as with compressed memory. Before, without pausing, it was up to 2.4 s.
   - But apps are paused earlier than today: at about 2.7 GiB taken instead of 3.4. The limit that does this was chosen, not measured. It is looked at before a trial on a real disk, since more room is the point of the change.
   - Two outside readings are going.
+- 2026-12-30T03:24Z Both outside readings are in. The way it starts is made simpler: compressed memory comes up as today, and the disk takes over after that, from a service that no start waits for. The point at which apps are paused is worked on in the same step.
+- 2026-12-30T05:00Z Review points repaired on base/disk-swap (85ed6c4d19), switch still off: swap on the disk is its own service after zram, undone whole if it fails or is killed.
+  - Hosted trials (not a base run): M2 17 rows pass, guard tests 92 pass, check-sources 48 passed.
+  - 4 GB virtual machine, 3 runs each: apps paused at 3.4 to 3.5 GiB taken with disk swap as with zram; longest silence 0.05 s.
+- 2026-12-30T05:01Z assigned: os-coordinator
+- 2026-12-30T05:01Z The points of both readings are repaired, on a branch, with the switch still off. 17 rows of tests pass in virtual machines.
+  - Measured with 4 GB of memory, three times each: swap on the disk stops the biggest program at the same moment as compressed memory does today, after about 3.5 s, and nothing stands still. It gives no more room before that stop.
+  - So swap on the disk is worth switching on only together with hibernation, which needs the same space. It waits for that trial (T2713).
+  - Not tried: a real disk, aarch64, a suspended computer.

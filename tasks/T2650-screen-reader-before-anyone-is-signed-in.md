@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-30T02:10Z
+updated: 2026-12-30T04:53Z
 ---
 
 ## Goal
@@ -59,3 +59,5 @@ The coordinator's view on setup and the installer: try the reader Orca itself th
   - Its tests found two more faults, also repaired: the voice could stay on after a screen's crash, and the speech program crashed when it was stopped in the middle of a sentence.
   - The rows on an installed computer and on the installer's stick pass on x86_64. The full run of image 31 covers the rest and arm64.
 - 2026-12-30T02:10Z The voice on the stick starts through the pause that other services have. The pause cost a second at each start; it now holds back only a start within a second of the last one. In a trial with systemd a start then costs 10 to 30 ms, and a caller without pause still causes one a second at most. To be measured with the voice itself in image 31's full run.
+- 2026-12-30T03:19Z Built and accepted; it waits in image 31, which goes out for its full run once image 30 is on main.
+- 2026-12-30T04:53Z In image 31, whose full run goes since 04:35Z. Nobody works on it meanwhile.

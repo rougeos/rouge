@@ -7,7 +7,7 @@ import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { APP_ID_NAMESPACE, DEFAULT_SIZE, MAX_OPENS, PLACES, appIdProblem, refuseUnknownFields, kindProblem, readDeclaration, applyDeclaration, windowOf } from "../node/declaration.mjs";
+import { APP_ID_NAMESPACE, DEFAULT_SIZE, DECLARED_FIELDS, MAX_OPENS, PERMISSIONS, PLACES, appIdProblem, refuseUnknownFields, kindProblem, readDeclaration, applyDeclaration, windowOf } from "../node/declaration.mjs";
 
 test("ids follow Flatpak's rules for an application id", () => {
   for (const ok of ["com.rougeos.Dock", "com.rougeos.shell_background", "org.example.App-Name", "a.b.c"]) assert.equal(appIdProblem(ok), undefined, ok);
@@ -326,6 +326,16 @@ test("the launcher's environment follows the declaration", () => {
 test("an id whose unit name would be over systemd's 255 bytes is refused when the app is built or started", () => {
   assert.throws(() => withApp({ id: `com.rougeos.a${"-b".repeat(60)}` }, readDeclaration), /255/);
   assert.equal(withApp({ id: `com.rougeos.${"a".repeat(230)}` }, readDeclaration).id.length, 242);
+});
+
+test("kit.usesNetwork: a boolean, and not one of the permissions", () => {
+  const read = (kit) => withApp(kit, readDeclaration);
+  assert.equal(read({ usesNetwork: true }).usesNetwork, true);
+  assert.equal(read({ usesNetwork: false }).usesNetwork, undefined);
+  assert.equal(read({}).usesNetwork, undefined);
+  for (const wrong of ["yes", 1, null]) assert.throws(() => read({ usesNetwork: wrong }), /kit\.usesNetwork must be true or false/, String(wrong));
+  assert.ok(DECLARED_FIELDS.includes("usesNetwork"));
+  assert.ok(!PERMISSIONS.includes("network"));
 });
 
 test("kit.playsSound: a boolean", () => {

@@ -169,7 +169,7 @@ def run(work, bus):
         return answer
 
     program = lambda: told(cmd="lock_state")["program"]
-    stands = lambda what="counts": told(cmd="lock_state")["question"][what]
+    stands = lambda what="types": told(cmd="lock_state")["question"][what]
 
     def keys(*names):
         for name in names:

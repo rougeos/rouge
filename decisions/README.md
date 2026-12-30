@@ -90,6 +90,8 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D480](D480-keeping-a-window-out-of-captures.md) | Our apps can keep a window out of captures, and kept pictures of windows are deleted at once | decided | 2026-12-30 |
 | [D481](D481-accents-are-made-by-the-desktop.md) | The desktop makes the accents in every app, and a held letter offers its accents | decided | 2026-12-30 |
 | [D482](D482-the-screen-reader-runs-in-setup.md) | The screen reader itself runs in setup and in the installer, and sign-in remembers that it was on | decided | 2026-12-30 |
+| [D483](D483-the-terminal-is-built-on-ghosttys-engine.md) | The Terminal is built on Ghostty's text engine | decided | 2026-12-30 |
+| [D484](D484-a-small-floating-piece-of-an-app.md) | Any installed app may keep a small piece over the other windows, within tight limits | decided | 2026-12-30 |
 
 ### Base and build
 
@@ -220,7 +222,10 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D562](D562-usb-writer-hosts.md) | Prepare a PC installer on Windows, Linux and macOS | decided | 2026-12-28 |
 | [D563](D563-files-drag-between-disks.md) | Copy by default when dragging between disks | decided | 2026-12-28 |
 | [D566](D566-files-finished-transfers.md) | Clear successful Files transfers after a short pause | decided | 2026-12-29 |
-| [D567](D567-yarn-package-manager.md) | TypeScript workspaces use Yarn 4 in node_modules mode with exact versions and zero warnings | decided | 2026-12-29 |
+| [D567](D567-yarn-package-manager.md) | TypeScript workspaces use Vite+ (vp) over Yarn 4 in node_modules mode with exact versions, zero warnings, lint/format, and Vitest | decided | 2026-12-29 |
+| [D569](D569-an-external-drive-asks-once-and-then-opens-by-itself.md) | An external drive asks once and then opens by itself | decided | 2026-12-29 |
+| [D570](D570-a-ready-made-web-engine-on-the-development-image.md) | The development image may carry a ready-made web engine until ours is built | decided | 2026-12-30 |
+| [D568](D568-32-bit-programs-through-a-translator.md) | 32-bit programs go on through a translator of our own, and Steam is tried with it | decided | 2026-12-29 |
 
 ### Apps
 

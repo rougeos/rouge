@@ -296,61 +296,66 @@ for line in sys.stdin.read().splitlines():
   [[ -n $wt ]] || put_failed "no worktree on this machine has $branch checked out"
   [[ -f $wt/web/package.json ]] || put_failed "$branch has no web/package.json"
 fi
-[[ -f $app_src/package.json && -f $app_src/package-lock.json ]] || put_failed "web/dev/preview-app lockfile is missing"
+web=$(cd "$here/.." && pwd)
+[[ -f $app_src/package.json && -f $app_src/yarn.lock ]] || put_failed "web/dev/preview-app lockfile is missing"
 
-# Ensure the shared Electron preview runtime is installed once inside <main>/build/web-preview-runtime.
+# Keep a single Electron install outside both the worktrees and the root workspace.
 runtime=$main/build/web-preview-runtime
 runtime_lock=$main/build/web-preview-runtime.lock
-electron_cache=$main/build/electron-cache
-npm_cache=$main/build/npm-cache
-tmp_dir=$main/build/tmp
-mkdir -p "$electron_cache" "$npm_cache" "$tmp_dir"
+export ELECTRON_CACHE=$main/build/electron-cache
+export electron_config_cache=$ELECTRON_CACHE
+export YARN_GLOBAL_FOLDER=$main/build/web-yarn
+export TMPDIR=$main/build/tmp
+mkdir -p "$ELECTRON_CACHE" "$YARN_GLOBAL_FOLDER" "$TMPDIR"
 
-want_runtime_hash=$(cat "$app_src/package.json" "$app_src/package-lock.json" | shasum -a 256 | awk '{print $1}')
+# A changed manifest, lockfile, install policy or Yarn release invalidates the cached install.
+install_hash() {
+  cat "$1/package.json" "$1/yarn.lock" "$2/.yarnrc.yml" "$2"/.yarn/releases/yarn-*.cjs | shasum -a 256 | awk '{print $1}'
+}
+
+want_runtime_hash=$(install_hash "$app_src" "$web")
 have_runtime_hash=$(cat "$runtime/.lock.sha256" 2>/dev/null || true)
-
 if [[ ! -f $runtime/node_modules/electron/path.txt || ! -x $runtime/node_modules/.bin/electron || $have_runtime_hash != "$want_runtime_hash" ]]; then
   put_status building "$branch" "$route" "$$" "estimate=45"
   lockf -s "$runtime_lock" bash -euo pipefail -c '
-    app_src=$1 runtime=$2 want_hash=$3 electron_cache=$4 npm_cache=$5 tmp_dir=$6
+    app_src=$1 runtime=$2 want_hash=$3 web=$4
     have_hash=$(cat "$runtime/.lock.sha256" 2>/dev/null || true)
     if [[ -f $runtime/node_modules/electron/path.txt && -x $runtime/node_modules/.bin/electron && $have_hash == "$want_hash" ]]; then
       exit 0
     fi
     mkdir -p "$runtime"
-    cp "$app_src/package.json" "$runtime/package.json"
-    cp "$app_src/package-lock.json" "$runtime/package-lock.json"
+    cp "$app_src/package.json" "$app_src/yarn.lock" "$web/.yarnrc.yml" "$runtime/"
     cd "$runtime"
-    export ELECTRON_CACHE="$electron_cache"
-    export electron_config_cache="$electron_cache"
-    export npm_config_cache="$npm_cache"
-    export TMPDIR="$tmp_dir"
-    npm ci --no-audit --no-fund
-    # Electron 45+ downloads its binary lazily via install.js rather than npm postinstall.
-    # Run install.js explicitly here with electron_config_cache pointing inside <main>/build/.
-    node "$runtime/node_modules/electron/install.js"
-    printf "%s\n" "$want_hash" > "$runtime/.lock.sha256"
-  ' _ "$app_src" "$runtime" "$want_runtime_hash" "$electron_cache" "$npm_cache" "$tmp_dir" \
+    # Run the pinned CLI in web/ directly. Its relative yarnPath is outside this runtime copy.
+    YARN_IGNORE_PATH=1 "$web/yarn" install --immutable
+    # Electron 45 downloads the binary on demand. Keep it in the shared project cache.
+    node node_modules/electron/install.js
+    printf "%s\n" "$want_hash" > .lock.sha256
+  ' _ "$app_src" "$runtime" "$want_runtime_hash" "$web" \
     > "$dir/runtime-install.log" 2>&1 \
     || put_failed "failed to install Electron preview runtime (build/preview/$tid/runtime-install.log)"
 fi
 
-# Ensure <worktree>/web/node_modules is installed (using npm cache inside <main>/build/).
-if [[ $branch != @page && ! -x $wt/web/node_modules/.bin/vite ]]; then
-  put_status building "$branch" "$route" "$$" "estimate=25"
-  wt_lock=$main/build/preview/.web-npm-$(basename "$wt").lock
-  lockf -s "$wt_lock" bash -euo pipefail -c '
-    web_dir=$1 npm_cache=$2 tmp_dir=$3
-    if [[ -x $web_dir/node_modules/.bin/vite ]]; then
-      exit 0
-    fi
-    cd "$web_dir"
-    npm_config_cache="$npm_cache" \
-    TMPDIR="$tmp_dir" \
-      npm ci --no-audit --no-fund
-  ' _ "$wt/web" "$npm_cache" "$tmp_dir" \
-    > "$dir/web-install.log" 2>&1 \
-    || put_failed "failed to install web/node_modules in $branch (build/preview/$tid/web-install.log)"
+# External pages supply their own Vite. A website worktree owns its own install.
+if [[ $branch != @page ]]; then
+  web_dir=$wt/web
+  [[ -x $web_dir/yarn && -f $web_dir/yarn.lock ]] || put_failed "Missing web/yarn or web/yarn.lock in $branch"
+  want_web_hash=$(install_hash "$web_dir" "$web_dir")
+  have_web_hash=$(cat "$web_dir/node_modules/.preview.sha256" 2>/dev/null || true)
+  if [[ ! -x $web_dir/node_modules/.bin/vite || $have_web_hash != "$want_web_hash" ]]; then
+    put_status building "$branch" "$route" "$$" "estimate=25"
+    wt_lock=$main/build/preview/.web-yarn-$(basename "$wt").lock
+    lockf -s "$wt_lock" bash -euo pipefail -c '
+      cd "$1"
+      if [[ -x node_modules/.bin/vite && $(cat node_modules/.preview.sha256 2>/dev/null || true) == "$2" ]]; then
+        exit 0
+      fi
+      ./yarn install --immutable
+      printf "%s\n" "$2" > node_modules/.preview.sha256
+    ' _ "$web_dir" "$want_web_hash" \
+      > "$dir/web-install.log" 2>&1 \
+      || put_failed "failed to install web/node_modules in $branch (build/preview/$tid/web-install.log)"
+  fi
 fi
 
 # Clear inherited environment from Tasks app or Electron wrappers before launching Electron.
@@ -358,11 +363,6 @@ unset ELECTRON_RUN_AS_NODE
 unset RUNE_OPEN_INACTIVE KIT_CANVAS_SESSION_NAME KIT_CANVAS_SWITCH_LOG KIT_CANVAS_ONLY KIT_MIN_SIZE
 unset KIT_TITLE_BAR KIT_APP_ID KIT_LAUNCHED_AT
 unset KIT_MAC_BUILD MAC_KEY MAC_TARGET CARGO_TARGET_DIR KIT_ADDON XDG_STATE_HOME KIT_CANVAS_RUN
-
-export TMPDIR=$tmp_dir
-export npm_config_cache=$npm_cache
-export ELECTRON_CACHE=$electron_cache
-export electron_config_cache=$electron_cache
 
 put_status starting "$branch" "$route" "$$"
 

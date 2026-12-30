@@ -9,7 +9,7 @@ const none = { apps: [], hasOthers: false };
 const copying = { apps: [{ app: "com.example.Files", summaries: ["Copying"] }], hasOthers: false };
 
 /** A store over stand-ins; `log` is what was asked of them, in order. */
-function make(t, { answer, leave, work = none, canEnd = true, sleeps } = {}) {
+function make(t, { answer, leave, work = none, canEnd = true, sleeps, isReopeningOn = true } = {}) {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const log = [];
   const on = {};
@@ -36,7 +36,7 @@ function make(t, { answer, leave, work = none, canEnd = true, sleeps } = {}) {
     watchWork: (listener) => {
       on.work = listener;
       // (null: not read yet.)
-      listener(work ?? undefined);
+      listener("now" in on ? on.now : (work ?? undefined));
       return () => delete on.work;
     },
     order: (word, number) => {
@@ -50,6 +50,8 @@ function make(t, { answer, leave, work = none, canEnd = true, sleeps } = {}) {
     watchLeave: watch("leave"),
     sayLeaves: (why, number) => log.push(`says ${why} ${number}`),
     sleep: async () => sleeps ?? ({ kind: "refused", apps: [{ app: "com.example.Player", summaries: [] }], hasOthers: false }),
+    isReopeningOn: () => isReopeningOn,
+    sayReopens: (isReopening) => log.push(`reopens ${isReopening}`),
     coverMs: { restart: 35_000, shutDown: 35_000, signOut: 45_000 },
   });
   return { store, log, on, drop: () => endConnection() };
@@ -306,4 +308,81 @@ test("a word that it is taken back is for the order of that number, and a sleep 
   on.leave("back", 6);
   await turn();
   assert.deepEqual(log, []);
+});
+
+/** The lines that say the box's answer, and the orders, in the order they were said. */
+const said = (log) => log.filter((line) => line.startsWith("reopens") || line.startsWith("begins"));
+
+test("the box in the question is ticked: that is said as the windows are asked to close, before the order (T1806)", async (t) => {
+  for (const [press, isUnticked] of [["endAnyway", false], ["endAnyway", true], ["confirm", false], ["confirm", true]]) {
+    const { store, log, on } = make(t, { work: copying });
+    store.choose("signOut");
+    await turn();
+    if (isUnticked) store.setReopening(false);
+    assert.equal(store.state().isUnticked, isUnticked ? true : undefined);
+    store[press]();
+    // Waited for: nothing is said until the windows are asked.
+    if (press === "confirm") {
+      assert.deepEqual(said(log), []);
+      t.mock.timers.tick(10 * 60_000);
+      on.work(none);
+    }
+    await turn();
+    assert.deepEqual(said(log), [`reopens ${!isUnticked}`, "begins"], `${press} ${isUnticked}`);
+    t.mock.timers.reset();
+  }
+});
+
+test("a box unticked and ticked again is ticked (T1806)", async (t) => {
+  const { store, log } = make(t, { work: copying });
+  store.choose("restart");
+  await turn();
+  store.setReopening(false);
+  store.setReopening(true);
+  assert.equal(store.state().isUnticked, undefined);
+  store.endAnyway();
+  await turn();
+  assert.deepEqual(said(log), ["reopens true", "begins"]);
+});
+
+test("with no question, and with the setting off, nothing is said of opening again (T1806)", async (t) => {
+  for (const how of [{}, { work: copying, isReopeningOn: false }]) {
+    const { store, log } = make(t, how);
+    store.choose("restart");
+    await turn();
+    if (how.work) store.endAnyway();
+    await turn();
+    assert.deepEqual(said(log), ["begins"]);
+    t.mock.timers.reset();
+  }
+});
+
+test("each end that is chosen has the box ticked and asks again; the same end tried once more keeps the answer (T1806)", async (t) => {
+  const { store, log, on } = make(t, { work: copying });
+  store.choose("restart");
+  await turn();
+  store.setReopening(false);
+  store.cancel();
+  store.choose("restart");
+  await turn();
+  assert.equal(store.state().isUnticked, undefined);
+  store.setReopening(false);
+  store.endAnyway();
+  on.refused();
+  assert.equal(store.state().question.kind, "failed");
+  log.length = 0;
+  store.confirm();
+  await turn();
+  // The work is still under way: asked again, with the box as it was left.
+  assert.equal(store.state().isUnticked, true);
+  store.endAnyway();
+  await turn();
+  assert.deepEqual(said(log), ["reopens false", "begins"]);
+  // The next end starts from the start: with nothing to ask about, nothing is said of the answer before.
+  store.cancel();
+  log.length = 0;
+  on.now = none;
+  store.choose("shutDown");
+  await turn();
+  assert.deepEqual(said(log), ["begins"]);
 });

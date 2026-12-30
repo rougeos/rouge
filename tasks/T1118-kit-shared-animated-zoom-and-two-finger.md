@@ -5,8 +5,7 @@ status: in-progress
 owner: t1118-zoom
 area: kit
 created: 2026-12-23
-updated: 2026-12-29T04:31Z
-blocked: Waits for the owner's next try with real fingers, on T643: the zoom without the stop at 100%, on main since the desktop's 65th build.
+updated: 2026-12-30T06:45Z
 parent: T643
 preview: canvas kit/t1118-zoom-view: Zoom view: a large picture; Zoom view: a page; Zoom view: a small picture
 ---
@@ -319,3 +318,41 @@ Give apps a shared Kit primitive using T1025 and T134. Keep zoom about the gestu
 - 2026-12-29T02:10Z blocked: Waits for the owner's next try with real fingers, on T643: the zoom without the stop at 100%, on main since the desktop's 65th build.
 - 2026-12-29T02:10Z Waiting for the owner's try of the zoom view (T643, iteration 9). Nothing runs here; the two open lines stand. Meanwhile I work on T1602.
 - 2026-12-29T04:31Z Nobody works on it at the moment: what is left waits for the owner, an image or a later build, and the coordinator holds it.
+- 2026-12-30T03:31Z unblocked
+- 2026-12-30T03:31Z The owner on T643, 2026-12-30: "Yes. Still the same problem when zooming out. ALso, when zooming in, it moves it too (it doesn't zoom to the pointer)."
+  - There is a recording of that try with real fingers, kept on the computer it was made on. In it the content's rectangle does hold the reported point to 0.01 point, and is centered whenever it is smaller than the view. So the checks were right about the rectangle, and the owner sees something else.
+  - Two things were never checked: whether the reported point is where the pointer really is, and whether the picture is painted where its rectangle says. A new agent answers these two before any repair.
+- 2026-12-30T03:46Z Reproduced what the owner sees, on the build they tried, by pixels (round 4).
+  - On the macOS test machine, with a coded grid as the picture and the presented window read back: the content rectangle we report is right in every case, and the picture is painted elsewhere.
+  - The cause: after a pinch the box in the scroller holds a small correction ('fix') that is seldom a whole number of pixels. The renderer then takes the left and right edges of the scaled content from its unscaled box (runtime-paint, scroll_pose.rs, the branch for a rounded offset), while top and bottom are right. The picture is fitted into a box of the wrong width, so it lands to the right by half of what the scale took off: 64 points at 91 %, 200 points at 72 %.
+  - 24 gestures in a row were predicted from the correction's fraction alone; 24 agreed.
+  - Our checks could not see it: they read the reported rectangle, never pixels, and their content is a plain box.
+- 2026-12-30T03:58Z Question C, measured on the Mac's own Preview with the same picture and pinches.
+  - There the point under the pointer stays under it in every frame of a pinch, also when the picture is smaller than the view. Only at the lift does it glide to the center or the edge, in about a quarter of a second. A pinch that begins beside the picture zooms about its middle.
+  - Ours centers it and holds it at the edges during the pinch: a second reason for 'it doesn't zoom to the pointer', beside the paint fault.
+- 2026-12-30T04:16Z Both causes are repaired on kit/t1118-round4, each in commits of its own, and tried on the macOS test machine by pixels.
+  - The paint: 24 gestures of 24 are painted within a pixel of where the view says; before, up to 200 points beside it. The offset with a part of a pixel is now on the scaled content itself, which the renderer paints right.
+  - The rule, as measured on the Mac's Preview: while fingers pinch, their point stays under them in every frame, also under Fit; at the lift the picture goes to its place; a pinch that begins beside it is about its middle; at a limit it stops.
+  - A third finding: on macOS the lift carries the last step of the pinch (-0.6 after -0.23 in the owner's recording), and we dropped it, so a quick pinch stopped short. It is taken now.
+  - The renderer's own fault has a proposed patch and a test. Still running: the Linux checks at scales 1, 1.5 and 2, and the module with the shorter glide.
+- 2026-12-30T04:17Z Handed over at a seam: everything is committed and pushed on kit/t1118-round4 (f578cc776e). The Linux checks have given no result yet, and the last commit (the shorter glide) has not been run anywhere.
+- 2026-12-30T05:00Z Round 4, proof on the macOS test machine with the module of f578cc776e, by pixels:
+  - the owner's sequence and in-and-out runs keep the pinched point within 1 px in every frame; 24 of 24 single gestures are painted where told (within 1 px).
+  - A scroll, Fit, Actual Size and Zoom In given during the glide after a lift take over without a jump (first time tried). An arrow key did nothing there, on content that fits.
+- 2026-12-30T05:03Z Round 4, the three hosted jobs that had ended, read line by line:
+  - A: red before the repairs and with the paint repair, but only on the pinch rule. No 'painted off by' line is red on Linux, with or without the paint repair: that fault has so far shown only on macOS.
+  - B: 28 core tests green; zoom-pixels red in one line (at scale 1.5 a fitted picture sits one pixel left); zoom-jump 2 of 200 random sequences red.
+  - C: the renderer patch's own test is red with the patch.
+  - Merged the 79th joint branch (d16e3253e9), brought docs/zoom.md in line (eaa1478900), repaired the pixel to the left (1921cc8894). Two jobs run on that head.
+- 2026-12-30T06:07Z Round 4: jobs on the merged branch.
+  - zoom-pixels green at scales 1, 1.5 and 2; core tests green, the new one red without its repair.
+  - zoom-jump: the joint branch alone is green with 200 and 250 sequences; ours was red in 2 and 1.
+  - One was real: a pinch beside the content, panned on the way, zoomed about where the middle had been. Repaired.
+  - One was the check, which did not know the way back after a pinch. Changed.
+  - Two more (one random, one named case) failed once and not again alone: put down to timing, not proven.
+  - The paint fault shows on macOS only: no Linux check or renderer test is red without the repair.
+- 2026-12-30T06:39Z Round 4, head 6beab48ef5 on kit/t1118-round4: green on arm64 (hosted gh-52692006354).
+  - zoom-pixels at scales 1, 1.5 and 2; zoom-jump with 40, 200 and 250 (seed 7) sequences; 30 core tests, the new one red without its repair.
+  - Not tried on macOS since the merge and the last two repairs.
+- 2026-12-30T06:40Z The coordinator looked at the frames from the macOS test machine: the point holds under the fingers and the picture settles in the middle. One repair before the owner tries it: no scroll bar where the whole picture fits. Then the final head once on macOS, and it goes to Apps for T643.
+- 2026-12-30T06:45Z Zoom view: no scroll bar along a side whose content is all in view, with a line in zoom-pixels for it (766072a32). The hosted check and the branch's module are running.

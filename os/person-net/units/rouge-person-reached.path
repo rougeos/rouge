@@ -1,0 +1,7 @@
+# A change of the person's answers (os/services/answers) starts the service,
+# which ends again if no app has a yes. Nothing runs while it waits.
+[Unit]
+Description=Changes of which apps other devices at home may reach
+
+[Path]
+PathChanged=/run/rouge/answers/%U.json

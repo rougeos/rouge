@@ -578,7 +578,7 @@
       "source": "Try Again",
       "where": [
         "src/sessionQuestionDialog.tsx:41",
-        "src/sessionQuestionDialog.tsx:132"
+        "src/sessionQuestionDialog.tsx:137"
       ],
       "state": "draft",
       "translation": "다시 시도"
@@ -707,6 +707,14 @@
         "other": "그래도 로그아웃"
       }
     },
+    "8oRZXdLe": {
+      "source": "Open Them Again When You Sign In",
+      "where": [
+        "src/sessionQuestionDialog.tsx:89"
+      ],
+      "state": "draft",
+      "translation": "로그인할 때 다시 열기"
+    },
     "gfatagLc": {
       "source": {
         "match": [
@@ -717,8 +725,8 @@
         "other": "You Cannot Be Signed Out Yet"
       },
       "where": [
-        "src/sessionQuestionDialog.tsx:96",
-        "src/sessionQuestionDialog.tsx:107"
+        "src/sessionQuestionDialog.tsx:101",
+        "src/sessionQuestionDialog.tsx:112"
       ],
       "state": "draft",
       "translation": {
@@ -739,7 +747,7 @@
         "other": "{$names} are signed in."
       },
       "where": [
-        "src/sessionQuestionDialog.tsx:97"
+        "src/sessionQuestionDialog.tsx:102"
       ],
       "state": "draft",
       "translation": {
@@ -752,7 +760,7 @@
     "b1EvaDyh": {
       "source": "The system has to finish something first.",
       "where": [
-        "src/sessionQuestionDialog.tsx:110"
+        "src/sessionQuestionDialog.tsx:115"
       ],
       "state": "draft",
       "translation": "시스템에서 먼저 끝내야 하는 작업이 있습니다."
@@ -767,7 +775,7 @@
         "other": "You Could Not Be Signed Out"
       },
       "where": [
-        "src/sessionQuestionDialog.tsx:112"
+        "src/sessionQuestionDialog.tsx:117"
       ],
       "state": "draft",
       "translation": {
@@ -790,7 +798,7 @@
         "other": "Nothing has been closed."
       },
       "where": [
-        "src/sessionQuestionDialog.tsx:115"
+        "src/sessionQuestionDialog.tsx:120"
       ],
       "state": "draft",
       "translation": {
@@ -806,7 +814,7 @@
     "a05hFz9V": {
       "source": "{$appName} was not finished. {$notDone}",
       "where": [
-        "src/sessionQuestionDialog.tsx:123"
+        "src/sessionQuestionDialog.tsx:128"
       ],
       "state": "draft",
       "translation": "{$appName} 작업이 끝나지 않았습니다. {$notDone}"

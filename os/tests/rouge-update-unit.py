@@ -380,6 +380,8 @@ def self_test(only_keep_screen=False):
     self_test_order(check, stops)
     self_test_between(check)
     self_test_points(check)
+    self_test_strangers(check)
+    self_test_empty_entries(check)
     self_test_trial(check, stops)
     self_test_refusal(check)
     self_test_signer(check, stops)
@@ -3789,6 +3791,147 @@ def self_test_points(check):
         finally:
             globals().update(was)
     check("points: a driver noted is asked for, when the storage comes late", lambda: good is False)
+
+
+def self_test_strangers(check):
+    """An entry that is not ours, or ours and damaged, when bootc cannot say
+    anything."""
+    import tempfile
+    ours = "title x\nversion 1\nsort-key bootc-x-0\nuki /EFI/Linux/bootc/bootc_composefs-" + "a" * 128 + ".efi\n"
+
+    def put(path, content):
+        with open(path, "w") as f:
+            f.write(content)
+
+    def got(path):
+        with open(path) as f:
+            return f.read()
+
+    with tempfile.TemporaryDirectory() as d:
+        entries, staged_ = os.path.join(d, "entries"), os.path.join(d, "entries.staged")
+        aside = os.path.join(d, "entries.aside")
+        os.mkdir(entries)
+        os.mkdir(staged_)
+        os.mkdir(aside)
+        put(os.path.join(entries, "bootc_x-1.conf"), ours)
+        put(os.path.join(entries, "bootc_x-0.conf"), ours.replace("version 1\n", ""))
+        put(os.path.join(entries, "renamed-by-hand.conf"), ours.replace("version 1", "version\t1"))
+        put(os.path.join(entries, "other.conf"), "title other\nefi /EFI/other.efi\n")
+        put(os.path.join(entries, "other-whole.conf"), "title w\nversion 2\nlinux /vmlinuz\n")
+        put(os.path.join(entries, "empty.conf"), "")
+        put(os.path.join(staged_, "empty.conf"), "staged")
+        put(os.path.join(entries, "notes.txt"), "")
+        put(os.path.join(aside, "other.conf"), "from before")
+        before = sorted(os.listdir(entries))
+        asked = []
+
+        def bootc(cmd, *a, **k):
+            asked.append(cmd)
+            bad = [n for n in os.listdir(entries) if n in ("other.conf", "empty.conf", "other-whole.conf")]
+            return (1, b"", b"Parsing bls config") if bad else (0, b"{}", b"")
+
+        was = {n: globals()[n] for n in ("bounded", "ENTRIES", "STAGED_ENTRIES", "MAY_MOVE")}
+        globals().update(bounded=bootc, ENTRIES=entries, STAGED_ENTRIES=staged_, MAY_MOVE=False)
+        try:
+            said = _err(bootc_status)
+            check("strangers: a run that may not move them leaves all", lambda: sorted(os.listdir(entries)) == before)
+            check("strangers: ... and names them", lambda: "other.conf is not one of this system's" in said.replace(
+                entries + os.sep, "") and "Parsing bls config" in said)
+            check("strangers: ... a damaged one of ours is told from them",
+                  lambda: f"{os.path.join(entries, 'bootc_x-0.conf')} is damaged" in said
+                  and f"{os.path.join(entries, 'renamed-by-hand.conf')} is damaged" in said
+                  and "bootc_x-1.conf" not in said)
+            globals()["MAY_MOVE"] = True
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+                answered = _ok(bootc_status)
+            check("strangers: a run that may, gets bootc's answer", lambda: answered)
+            check("strangers: ... ours stay where and as they are, the damaged ones too",
+                  lambda: sorted(os.listdir(entries)) == ["bootc_x-0.conf", "bootc_x-1.conf", "notes.txt",
+                                                          "renamed-by-hand.conf"]
+                  and got(os.path.join(entries, "bootc_x-0.conf")) == ours.replace("version 1\n", ""))
+            check("strangers: ... the others are kept aside, none written over",
+                  lambda: sorted(os.listdir(aside)) == ["empty.conf", "empty.conf.1", "other-whole.conf", "other.conf",
+                                                        "other.conf.1"]
+                  and got(os.path.join(aside, "other.conf")) == "from before"
+                  and got(os.path.join(aside, "empty.conf.1")) == "staged")
+        finally:
+            globals().update(was)
+
+    with tempfile.TemporaryDirectory() as d:
+        entries = os.path.join(d, "entries")
+        os.mkdir(entries)
+        put(os.path.join(entries, "other.conf"), "")
+        was = {n: globals()[n] for n in ("bounded", "ENTRIES", "STAGED_ENTRIES", "MAY_MOVE")}
+        globals().update(bounded=lambda *a, **k: (0, b"{}", b""), ENTRIES=entries,
+                         STAGED_ENTRIES=entries + ".staged", MAY_MOVE=True)
+        try:
+            _ok(bootc_status)
+            check("strangers: where bootc answers, nothing is moved", lambda: os.listdir(entries) == ["other.conf"])
+        finally:
+            globals().update(was)
+
+
+def self_test_empty_entries(check):
+    """An empty entry of ours: moved once another names the version that runs;
+    what status says of those moved, and `back` where no second version is
+    left."""
+    import contextlib
+    import tempfile
+    run, kept = "a" * 128, "b" * 128
+
+    def entry(files):
+        return f"title x\nversion 1\nuki /EFI/Linux/bootc/bootc_composefs-{files}.efi\n"
+
+    for what, there, odd, answers, gone, noted in (
+            ("beside the running and the kept one", [run, kept], "", False, True, False),
+            ("beside the running one only", [run], "", False, True, True),
+            ("beside the kept one only (it may be the running one's)", [kept], "", False, False, False),
+            ("with one byte in it", [run, kept], "x", False, False, False),
+            ("where bootc answers", [run, kept], "", True, False, False)):
+        with tempfile.TemporaryDirectory() as d:
+            entries = os.path.join(d, "entries")
+            os.mkdir(entries)
+            for i, files in enumerate(there):
+                with open(os.path.join(entries, f"bootc_x-{i}.conf"), "w") as f:
+                    f.write(entry(files))
+            empty = os.path.join(entries, "bootc_x-9.conf")
+            with open(empty, "w") as f:
+                f.write(odd)
+
+            def bootc(*a, **k):
+                return (0, b"{}", b"") if answers or not os.path.exists(empty) else (1, b"", b"Parsing bls config")
+
+            was = {n: globals()[n] for n in ("bounded", "ENTRIES", "STAGED_ENTRIES", "MAY_MOVE", "running_files")}
+            globals().update(bounded=bootc, ENTRIES=entries, STAGED_ENTRIES=entries + ".staged", MAY_MOVE=True,
+                             running_files=lambda: run)
+            try:
+                with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                    _ok(bootc_status)
+                    line, note = aside_line(), no_kept_note()
+                check(f"empty entry {what}: {'moved' if gone else 'left'}",
+                      lambda: os.path.exists(empty) != gone)
+                check(f"empty entry {what}: status {'names it' if gone else 'says nothing'}",
+                      lambda: (line is not None and line.endswith(": bootc_x-9.conf")
+                               and os.path.join(d, "entries.aside") in line) if gone else line is None)
+                check(f"empty entry {what}: {'says no going back until an update' if noted else 'no such word'}",
+                      lambda: note == (NO_KEPT if noted else None))
+                if noted:
+                    status = {"status": {"booted": {"image": {"imageDigest": "sha256:" + "c" * 64},
+                                                    "composefs": {"verity": run}}}}
+                    globals()["bounded"] = lambda *a, **k: (0, json.dumps(status).encode(), b"")
+
+                    class Records_:
+                        def write(self, rec):
+                            pass
+
+                    Records_.read = lambda self: (empty_record(), None)
+                    with contextlib.redirect_stdout(io.StringIO()):
+                        said = _err(lambda: run_back(Records_()))
+                    check("empty entry: back with one entry left answers in our words",
+                          lambda: said == "There is no previous version on this computer to go back to.\n" + NO_KEPT)
+            finally:
+                globals().update(was)
 
 
 def _ok(f):

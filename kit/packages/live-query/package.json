@@ -13,7 +13,7 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@rouge-kit/react": "*",
-    "@rouge-kit/system": "*"
+    "@rouge-kit/react": "workspace:*",
+    "@rouge-kit/system": "workspace:*"
   }
 }

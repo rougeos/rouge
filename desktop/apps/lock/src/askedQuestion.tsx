@@ -13,7 +13,7 @@ import { chevronsUpDown } from "@rouge-kit/icons";
 import { plural, select, t, type Text } from "@rouge-kit/intl";
 import { SecretField } from "@rouge-kit/lock-look";
 import { tiwi } from "@rouge-kit/style";
-import { cleaned, isolated } from "@rouge-kit/system";
+import { foreignName, isolated } from "@rouge-kit/system";
 import { calledName } from "./calledName.ts";
 import { answer, askForAdministrator, type AskedQuestion as Question } from "./lockLine.ts";
 import { useAskingName } from "./useAskingName.ts";
@@ -30,19 +30,8 @@ import { waitMessage } from "./waitMessage.ts";
 
 /** The `testID` of the element that has all the others in it. */
 const ROOM = "question";
-/** How much of an app's name is drawn, in characters as they are seen. It is its own text, and may be as long as it
- *  likes. */
-const NAME_MAX = 40;
 /** How much of each end of a long id is drawn: what tells two apart may be at either. */
 const ID_END = 22;
-/** What one drawn character holds at the most: marks and joiners over or beside its letter, taken together, and
- *  code points in all. (An emoji of several people is seven or so.) */
-const MARKS_MAX = 3;
-const CLUSTER_MAX = 12;
-const MARK = /[\p{M}\u200C\u200D]/u;
-/** What takes no room and is not seen, but for the two that join letters in some scripts. */
-const UNSEEN = /(?![\u200C\u200D])\p{Default_Ignorable_Code_Point}|\u2800/gu;
-const characters = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 const [ADMINISTRATOR, CANCEL, CONFIRM] = ["question-administrator", "question-cancel", "question-confirm"] as const;
 
 function titleOf({ what }: Question): Text {
@@ -127,24 +116,6 @@ function cannotMessage(why: string | undefined, name: string): Text {
     case "not_administrator": return t`${name} is no longer an administrator.`;
     default: return t`The password cannot be checked now.`;
   }
-}
-
-/** One drawn character with no pile of marks, which would be drawn over the lines beside it. */
-function tamed(cluster: string): string {
-  let marks = 0;
-  return [...cluster].filter(one => !MARK.test(one) || ++marks <= MARKS_MAX).slice(0, CLUSTER_MAX).join("");
-}
-
-/** A name that is not ours (an app's, a network's, a device's) as one short line that cannot close our quotes;
- *  undefined where nothing of it is seen. */
-function foreignName(said: string | undefined): string | undefined {
-  const text = cleaned(said ?? "").replace(UNSEEN, "").replace(/\s+/g, " ").trim();
-  if (text.replace(/[\u200C\u200D\s]/g, "") === "") {
-    return undefined;
-  }
-  const seen = [...characters.segment(text)].map(one => tamed(one.segment));
-  const kept = seen.length > NAME_MAX ? `${seen.slice(0, NAME_MAX).join("").trimEnd()}…` : seen.join("");
-  return isolated(kept.replace(/["“”„‟«»「」『』＂〝〞〟ʺˮ˝″❝❞🙶🙷🙸]/gu, "'"));
 }
 
 /** An app's id as it is drawn: a long one cut in the middle. */

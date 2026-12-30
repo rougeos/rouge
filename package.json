@@ -49,15 +49,17 @@
   ],
   "scripts": {
     "typecheck": "tsc -p kit",
-    "test": "node kit/tests/tools/lock-check.mjs && npm test --workspaces --if-present",
-    "test:style": "npm test -w @rouge-kit/style",
-    "test:canvas": "npm test -w @rouge-kit/canvas"
+    "test": "node kit/tests/tools/lock-check.mjs && yarn workspaces foreach -A --exclude rouge-workspace run test",
+    "test:style": "yarn workspace @rouge-kit/style run test",
+    "test:canvas": "yarn workspace @rouge-kit/canvas run test"
   },
   "dependencies": {
     "react": "19.3.1",
     "react-reconciler": "0.34.0"
   },
   "devDependencies": {
+    "@rouge-kit/canvas": "workspace:*",
+    "@rouge-kit/cli": "workspace:*",
     "@types/node": "26.6.12",
     "@types/react": "19.3.3",
     "@types/react-reconciler": "0.34.1",
@@ -67,6 +69,16 @@
     "react-refresh": "0.19.0",
     "tailwindcss": "4.3.5",
     "typescript": "7.0.2",
-    "vite": "8.4.2"
-  }
+    "vite": "8.4.2",
+    "vite-plus": "1.12.0"
+  },
+  "dependenciesMeta": {
+    "esbuild": {
+      "built": false
+    }
+  },
+  "resolutions": {
+    "fsevents": "https://registry.npmjs.org/fsevents/-/fsevents-2.3.3.tgz"
+  },
+  "packageManager": "yarn@4.19.0"
 }
