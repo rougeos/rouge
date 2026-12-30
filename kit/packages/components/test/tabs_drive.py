@@ -320,8 +320,9 @@ def in_view(label):
     left, right = view[0] + 2, view[0] + view[2] - 2
     full = min(40, 0.12 * view[2])
     at_start, at_end = first[0] >= left - 1, last[0] + last[2] <= right + 1
-    before, after = place[0] - left, right - place[0] - place[2]
-    bad = before < -0.6 or after < -0.6 or (not at_start and before < full - 0.6) or (not at_end and after < full - 0.6)
+    before, after = place[0] - view[0], view[0] + view[2] - place[0] - place[2]
+    # The fade is measured from the scroll area's edges, 2 pt outside the tabs' room.
+    bad = before < 1.4 or after < 1.4 or (not at_start and before < full - 0.6) or (not at_end and after < full - 0.6)
     print(f"{'PROBLEM' if bad else 'VIEW'} {label}: {sel} room before {before:.1f} after {after:.1f}, fade {full:.1f},"
           f" row at start {at_start} at end {at_end}", flush=True)
     return sel
@@ -329,24 +330,29 @@ def in_view(label):
 
 def keyboard_narrow(suffix=""):
     """Many tabs in a narrow window: the arrows, and a selection the app makes, to both ends."""
-    if not node("tabs-m1"):
+    if node("tabs-window")["bounds"][2] > 600:
         click("tabs-narrow", 0.8)
-        menu_pick("Many Tabs")
-        settle()
+    menu_pick("Many Tabs")
+    settle()
+    for _ in range(40):
+        if in_view("to the first") == "tabs-m1":
+            break
+        click("tabs-previous", 0.15)
     click("tabs-m1", 0.6)
     away()
     shot("many-at-start" + suffix)
-    for i in range(11):
+    steps = len(tab_ids()) - 1
+    for i in range(steps):
         key("Right")
         in_view(f"Right {i + 1}")
         if i == 4:
             shot("many-middle" + suffix)
     shot("many-at-end" + suffix)
-    for i in range(11):
+    for i in range(steps):
         key("Left")
         in_view(f"Left {i + 1}")
     # The app's own selection, as Control-Tab: from the first back to the last, then around.
-    for button, times in (("tabs-previous", 7), ("tabs-next", 14), ("tabs-previous", 4)):
+    for button, times in (("tabs-previous", 7), ("tabs-next", steps + 3), ("tabs-previous", 4)):
         for i in range(times):
             click(button, 0.15)
             away()

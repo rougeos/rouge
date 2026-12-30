@@ -447,6 +447,19 @@ export const Tabs: FC<TabsProps> = props => {
   // At no width: added and not yet growing, or closed and shrinking.
   const isShrunk = (item: Shown) => item.isGone ? item.width !== undefined : drawn.entering.includes(item.tab.id);
 
+  // A tab's divider is at its start, and none is beside the raised look. While a tab closes, the
+  // divider at its start stays and the next tab has none: they meet as it reaches no width, so no
+  // line stands where the closing name is cut off.
+  const hasSeparator = (i: number) => {
+    const item = items[i];
+    const before = items.slice(0, i).findLast(other => !other.isGone);
+    const after = item.isGone ? items.slice(i + 1).find(other => !other.isGone) : item;
+    if (!before || !after || before.tab.id === look || after.tab.id === look) {
+      return false;
+    }
+    return item.isGone || !drawn.entering.includes(item.tab.id) && !isShrunk(items[i - 1]);
+  };
+
   const close = (id: string) => {
     const at = ids.indexOf(id);
     onClose?.(id, ids[at + 1] ?? ids[at - 1]);
@@ -467,11 +480,9 @@ export const Tabs: FC<TabsProps> = props => {
                 {items.map((item, i) => {
                   const id = item.tab.id;
                   const isNone = isShrunk(item);
-                  const before = items.slice(0, i).findLast(other => !other.isGone);
-                  const hasSeparator = !isNone && id !== look && !!before && before.tab.id !== look && items[i - 1].tab.id !== look;
                   return (
-                    <Place key={id} $clipped $width={isNone ? "none" : "full"} $motion={motion}>
-                      {hasSeparator ? <Separator testID={testID && `${testID}-${id}-separator`} /> : undefined}
+                    <Place key={id} $width={isNone ? "none" : "full"} $motion={motion}>
+                      {hasSeparator(i) ? <Separator testID={testID && `${testID}-${id}-separator`} /> : undefined}
                     </Place>
                   );
                 })}
