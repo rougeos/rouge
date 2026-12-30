@@ -15,7 +15,12 @@ request, and the front end:
    system's (system_kinds, and names that start with "rouge-" or
    "com.rougeos.");
 3. refuses OpenFile and OpenDirectory;
-4. answers SchemeSupported with true for http and https alone.
+4. answers SchemeSupported with true for http and https alone;
+5. does not close the request for a web link because its caller has left the
+   bus (xdp-request.c): the runtime's xdg-open ends as soon as it has asked,
+   and the backend would be told to give up before it had answered. A Close
+   from a caller that is there ends it as before, and so does the leaving of
+   the caller of every other request.
 
 A refusal is org.freedesktop.portal.Error.NotAllowed, as for a system that
 has application handlers disabled.
@@ -23,10 +28,10 @@ has application handlers disabled.
 is_allowed_uri() is the one place where the kind of a link is judged.
 
 diff --git a/src/open-uri.c b/src/open-uri.c
-index 79e36f7..f4a8da3 100644
+index b54ba88..8294c93 100644
 --- a/src/open-uri.c
 +++ b/src/open-uri.c
-@@ -212,6 +212,78 @@ get_app_id (GAppInfo *info)
+@@ -220,6 +220,78 @@ get_app_id (GAppInfo *info)
    return xdp_get_app_id_from_desktop_id (desktop_id);
  }
  
@@ -105,7 +110,7 @@ index 79e36f7..f4a8da3 100644
  static gboolean
  is_file_uri (const char *uri)
  {
-@@ -845,6 +917,9 @@ handle_open_in_thread_func (GTask *task,
+@@ -849,6 +921,9 @@ handle_open_in_thread_func (GTask *task,
  
    g_debug ("%s", reason);
  
@@ -115,7 +120,7 @@ index 79e36f7..f4a8da3 100644
    if (skip_app_chooser)
      {
        const char *app = NULL;
-@@ -938,7 +1013,11 @@ handle_scheme_supported (XdpDbusOpenURI *object,
+@@ -942,7 +1017,11 @@ handle_scheme_supported (XdpDbusOpenURI *object,
        return G_DBUS_METHOD_INVOCATION_HANDLED;
      }
  
@@ -128,7 +133,7 @@ index 79e36f7..f4a8da3 100644
  
    g_debug ("Handler for scheme: %s%s found.", arg_scheme, app_info ? "" : " not");
    g_dbus_method_invocation_return_value (invocation, g_variant_new ("(b)", app_info != NULL));
-@@ -970,6 +1049,10 @@ handle_open_uri (XdpDbusOpenURI *object,
+@@ -974,6 +1053,10 @@ handle_open_uri (XdpDbusOpenURI *object,
        return G_DBUS_METHOD_INVOCATION_HANDLED;
      }
  
@@ -139,7 +144,21 @@ index 79e36f7..f4a8da3 100644
    if (!g_variant_lookup (arg_options, "writable", "b", &writable))
      writable = FALSE;
  
-@@ -1006,6 +1089,9 @@ handle_open_file (XdpDbusOpenURI *object,
+@@ -991,6 +1074,13 @@ handle_open_uri (XdpDbusOpenURI *object,
+   if (activation_token)
+     g_object_set_data_full (G_OBJECT (request), "activation-token", g_strdup (activation_token), g_free);
+ 
++  /* Rouge: a web link is opened though its caller has left the bus: xdg-open
++   * ends as soon as it has asked. An app's own kind of link (D473) still ends
++   * with its caller. Read in xdp-request.c, on_peer_disconnect.
++   */
++  if (g_str_has_prefix (arg_uri, "http://") || g_str_has_prefix (arg_uri, "https://"))
++    g_object_set_data (G_OBJECT (request), "outlives-caller", GINT_TO_POINTER (TRUE));
++
+   xdp_request_export (request, g_dbus_method_invocation_get_connection (invocation));
+   xdp_dbus_open_uri_complete_open_uri (object, invocation, request->id);
+ 
+@@ -1010,6 +1100,9 @@ handle_open_file (XdpDbusOpenURI *object,
                   GVariant *arg_fd,
                   GVariant *arg_options)
  {
@@ -149,7 +168,7 @@ index 79e36f7..f4a8da3 100644
    OpenURI *open_uri = (OpenURI *) object;
    XdpRequest *request = xdp_request_from_invocation (invocation);
    g_autoptr(GTask) task = NULL;
-@@ -1067,6 +1153,9 @@ handle_open_directory (XdpDbusOpenURI *object,
+@@ -1071,6 +1164,9 @@ handle_open_directory (XdpDbusOpenURI *object,
                         GVariant *arg_fd,
                         GVariant *arg_options)
  {
@@ -159,3 +178,20 @@ index 79e36f7..f4a8da3 100644
    OpenURI *open_uri = (OpenURI *) object;
    XdpRequest *request = xdp_request_from_invocation (invocation);
    g_autoptr(GTask) task = NULL;
+diff --git a/src/xdp-request.c b/src/xdp-request.c
+index 34e5d41..ac737c3 100644
+--- a/src/xdp-request.c
++++ b/src/xdp-request.c
+@@ -205,6 +205,12 @@ on_peer_disconnect (XdpContext *context,
+ {
+   XdpRequest *request = XDP_REQUEST (user_data);
+ 
++  /* Rouge: this request goes on without its caller (open-uri.c). The backend's
++   * answer ends it. Before the lock, which the request's own thread holds.
++   */
++  if (g_object_get_data (G_OBJECT (request), "outlives-caller"))
++    return;
++
+   REQUEST_AUTOLOCK (request);
+ 
+   if (g_strcmp0 (request->sender, peer) != 0)

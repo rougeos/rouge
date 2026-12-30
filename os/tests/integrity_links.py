@@ -33,7 +33,13 @@ crit46 = ("os/tests/integrity_links.py and links-guest.py, in the signed-in user
           "3 s after a press, with the person's choice saved: the chosen browser. A mail address, file:, javascript:, data:, blob:, "
           "about: and tel: addresses, the system's own names, a kind in capitals or with _, HTTPS:// in capitals, OpenFile and "
           "OpenDirectory: NotAllowed, nothing starts, and the same press still opens a web link. "
-          "SchemeSupported says yes for https and no for mailto. With no browser: answered 1, nothing hangs. An app's own kind of "
+          "SchemeSupported says yes for https and no for mailto. A caller that asks and ends at once, as the runtime's "
+          "xdg-open does (a stand-in in the sandbox that leaves the bus once the request is taken): with no press "
+          "nothing starts; right after a press the browser gets the link, with a token; two such callers after one "
+          "press start one browser; after 200 that leave without a press the front end holds no request, no more "
+          "descriptors than before and less than 16 MiB more memory, and the next link after a press opens. With the "
+          "stand-in in the desktop's place and answers held back: a web link's request stays when its caller ends, an "
+          "app's own link's goes with it, and a caller that stays can close its request. With no browser: answered 1, nothing hangs. An app's own kind of "
           "link (D473, T2597), declared by two more of the tests' Flatpak apps: the apps service names both with source, "
           "installation and entry, none for mailto, and SchemeSupported says no for it; with the desktop as built the link is answered 1 and neither app gets it. With a stand-in in the "
           "desktop's place (links-guest.py, until T2596): nothing while two declare it; with one, the link of an asker that is the "
@@ -106,6 +112,17 @@ def own_links(guest, press_in, row, checks, ev):
     reaches("a browser's link reaches the app that declares it", APP_LINK.format(3), "response 0", {LINK_A: [APP_LINK.format(3)]})
     guest("choose", FIRST)
     reaches("the same link from an app that is no browser does not", APP_LINK.format(4), "response 1", {LINK_A: [APP_LINK.format(3)]})
+
+    # What outlives its caller and what does not (T2812): the stand-in holds these answers back.
+    def held(name, asked, answers, requests):
+        row(name, asked, answers)
+        time.sleep(2)
+        front = guest("front")
+        say(f"{name}: the front end holds {requests}", front["requests"] == requests, front)
+
+    held("a web link's request stays when its caller has ended", [["Leave", "https://example.invalid/hold/web"]], ["left"], 1)
+    held("an app's own link's request goes with its caller", [["Leave", "t2597-app://hold/own"]], ["left"], 1)
+    held("a caller that stays can close its request", [["Close", "https://example.invalid/hold/closed"]], ["closed"], 1)
     guest("stand", "off")
     guest("claimers", "0")
     guest("choose", SECOND)
@@ -142,6 +159,12 @@ def g46_links(v, qsock, user, checks, ev):
         link = LINK.format(len(checks))
         row(name, [["OpenURI", link]], [answer], browser, link)
 
+    def leaving(name, browser, callers=1):
+        """As opens, by callers that ask and end at once, as the runtime's xdg-open does (T2812)."""
+        link = LINK.format(len(checks))
+        asked = ["Leave", link] if callers == 1 else ["Crowd", f"{callers} {link}"]
+        row(name, [asked], ["left" if callers == 1 else f"left {callers}"], browser, link)
+
     try:
         push_file(v, os.path.join(here, "links-guest.py"), "/run/g7/links-guest.py")
         v.run("chmod 644 /run/g7/links-guest.py")
@@ -170,6 +193,23 @@ def g46_links(v, qsock, user, checks, ev):
         press_in("app", "other")
         row("no web link, no file and no folder is opened", NO_WEB, [REFUSED] * len(NO_WEB))
         opens("and the same press still opens a web link", SECOND)
+        leaving("a caller that ends at once, with no press: nothing", None)
+        time.sleep(1)
+        press_in("app", "other")
+        leaving("right after a press the browser gets the link though the caller has ended", SECOND)
+        time.sleep(1)
+        press_in("app", "other")
+        leaving("two callers that end at once, after one press: one browser", SECOND, 2)
+        time.sleep(1)
+        before = guest("front")
+        leaving("200 callers that end at once with no press: nothing", None, 200)
+        after = guest("front")
+        checks["and the front end holds none of them"] = (
+            after["pid"] == before["pid"] and after["requests"] == 0 and after["descriptors"] <= before["descriptors"] + 4
+            and after["kib"] < before["kib"] + 16 * 1024)
+        ev.append(f"the front end before and after: {json.dumps([before, after])}")
+        press_in("app", "other")
+        leaving("and the next link after a press opens", SECOND)
         own_links(guest, press_in, row, checks, ev)
         ev.append(f"browsers: {json.dumps(guest('browsers', 'off'))}")
         press_in("app", "other")
