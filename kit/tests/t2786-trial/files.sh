@@ -8,7 +8,7 @@ git fetch -q --depth 1 origin main
 git -C .. show FETCH_HEAD --no-patch --format='main is %h %s'
 main=$(git rev-parse FETCH_HEAD)
 made=""
-for v in app81-kit81 appmain-kit81 app81-kitmain appmain-kitmain; do
+for v in app81-kit81 appmain-kit81; do
   git -C .. checkout -q HEAD -- apps/files/src kit/packages
   case $v in appmain-*) git -C .. checkout -q $main -- apps/files/src ;; esac
   case $v in *-kitmain) git -C .. checkout -q $main -- kit/packages ;; esac

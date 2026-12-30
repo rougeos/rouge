@@ -37,6 +37,12 @@ def start(bundle):
             app.wait_sockets()
             ready = time.monotonic()
             # As the check did: idle, then one look.
+            before = look(app, None)
+            bare = time.monotonic()
+            side_at = bare if before[1] else None
+            while side_at is None and time.monotonic() - first < 10:
+                if look(app, None)[1]:
+                    side_at = time.monotonic()
             app.inspect.idle(5)
             once = look(app, None)
             looks, was_empty = 1, once[0] != 6
@@ -52,7 +58,7 @@ def start(bundle):
             done = time.monotonic()
         finally:
             app.stop()
-    return {"first": (first - t0) * 1000, "rows": (done - first) * 1000, "all": (done - t0) * 1000, "once_empty": once[0] != 6 or not once[1]}
+    return {"first": (first - t0) * 1000, "rows": (done - first) * 1000, "all": (done - t0) * 1000, "side": (side_at - first) * 1000, "bare": not before[1], "once_empty": once[0] != 6 or not once[1]}
 
 
 def main():
@@ -62,9 +68,10 @@ def main():
         for name, bundle in (bundles if i % 2 == 0 else bundles[::-1]):
             seen[name].append(start(bundle))
     for name, runs in seen.items():
-        for key in ("first", "rows", "all"):
+        for key in ("first", "side", "rows", "all"):
             v = sorted(r[key] for r in runs)
             print(f"MEASURE {name} {key}: n={len(v)} min={v[0]:.0f} median={statistics.median(v):.0f} max={v[-1]:.0f} ms")
+        print(f"MEASURE {name} no sidebar at the first look: {sum(r['bare'] for r in runs)} of {len(runs)}")
         print(f"MEASURE {name} single look after idle was empty: {sum(r['once_empty'] for r in runs)} of {len(runs)}")
 
 
