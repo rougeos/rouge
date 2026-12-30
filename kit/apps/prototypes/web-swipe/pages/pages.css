@@ -1,0 +1,109 @@
+:root {
+  color-scheme: light dark;
+  font: 15px/1.55 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --ink: #1c1c1e;
+  --soft: #6b6b70;
+  --paper: #ffffff;
+  --panel: #f2f2f4;
+  --line: #d8d8dc;
+  --link: #0a66c2;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #ececee;
+    --soft: #a0a0a6;
+    --paper: #1e1e20;
+    --panel: #2a2a2d;
+    --line: #3d3d42;
+    --link: #6cb4ff;
+  }
+}
+
+body {
+  margin: 0;
+  color: var(--ink);
+  background: var(--paper);
+}
+
+main {
+  max-width: 660px;
+  margin: 0 auto;
+  padding: 24px 24px 64px;
+}
+
+h1 {
+  font-size: 26px;
+  margin: 0 0 8px;
+}
+
+h2 {
+  font-size: 17px;
+  margin: 28px 0 8px;
+}
+
+a {
+  color: var(--link);
+}
+
+.note {
+  color: var(--soft);
+}
+
+.links li {
+  margin: 6px 0;
+  font-size: 17px;
+}
+
+/* The three things that scroll sideways. */
+.carousel {
+  display: flex;
+  gap: 12px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  padding-bottom: 10px;
+}
+
+.card {
+  flex: 0 0 220px;
+  height: 130px;
+  border-radius: 12px;
+  display: flex;
+  align-items: flex-end;
+  padding: 12px;
+  font-weight: 600;
+  color: #1c1c1e;
+  scroll-snap-align: start;
+}
+
+.wide {
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+table {
+  border-collapse: collapse;
+  white-space: nowrap;
+  font-size: 13px;
+}
+
+th,
+td {
+  padding: 6px 14px;
+  border-bottom: 1px solid var(--line);
+  text-align: right;
+}
+
+th:first-child,
+td:first-child {
+  text-align: left;
+}
+
+pre {
+  overflow-x: auto;
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: var(--panel);
+  font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+}

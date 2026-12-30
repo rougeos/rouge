@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tides at the north beach</title>
+<link rel="stylesheet" href="pages.css">
+</head>
+<body>
+<main>
+<h1>Tides at the north beach</h1>
+<p>The gauge at the north beach reads the water every ten minutes. The sea comes in twice a day and a little later each time, about fifty minutes from one day to the next.</p>
+<p>See also <a id="to-dunes" href="dunes.html">how the dunes hold</a> and <a id="to-harbor" href="harbor.html">notes from the harbor</a>.</p>
+<h2>A carousel</h2>
+<div class="carousel" id="carousel">
+<div class="card" style="background:#bfe3f7">1. Low water</div>
+<div class="card" style="background:#c4ecd4">2. Sand bar</div>
+<div class="card" style="background:#fbe3a8">3. Rock pools</div>
+<div class="card" style="background:#f9c9cf">4. High water</div>
+<div class="card" style="background:#dccdf6">5. Spring tide</div>
+<div class="card" style="background:#c9e4e8">6. Neap tide</div>
+<div class="card" style="background:#f6d5b3">7. Ebb</div>
+<div class="card" style="background:#d5e8b8">8. Slack water</div>
+</div>
+<h2>A wide table</h2>
+<div class="wide" id="table">
+<table>
+<thead><tr><th>Day</th><th>00:00</th><th>02:00</th><th>04:00</th><th>06:00</th><th>08:00</th><th>10:00</th><th>12:00</th><th>14:00</th><th>16:00</th><th>18:00</th><th>20:00</th><th>22:00</th></tr></thead>
+<tbody>
+<tr><td>Monday</td><td>2.4 m</td><td>4.0 m</td><td>4.1 m</td><td>2.6 m</td><td>0.9 m</td><td>0.6 m</td><td>2.0 m</td><td>3.8 m</td><td>4.2 m</td><td>3.0 m</td><td>1.2 m</td><td>0.5 m</td></tr>
+<tr><td>Tuesday</td><td>3.1 m</td><td>4.3 m</td><td>3.6 m</td><td>1.8 m</td><td>0.6 m</td><td>1.0 m</td><td>2.8 m</td><td>4.2 m</td><td>3.9 m</td><td>2.2 m</td><td>0.7 m</td><td>0.8 m</td></tr>
+<tr><td>Wednesday</td><td>3.8 m</td><td>4.2 m</td><td>3.0 m</td><td>1.2 m</td><td>0.5 m</td><td>1.7 m</td><td>3.5 m</td><td>4.3 m</td><td>3.3 m</td><td>1.5 m</td><td>0.5 m</td><td>1.3 m</td></tr>
+<tr><td>Thursday</td><td>4.2 m</td><td>3.9 m</td><td>2.2 m</td><td>0.7 m</td><td>0.8 m</td><td>2.4 m</td><td>4.0 m</td><td>4.1 m</td><td>2.6 m</td><td>0.9 m</td><td>0.6 m</td><td>2.0 m</td></tr>
+<tr><td>Friday</td><td>4.3 m</td><td>3.3 m</td><td>1.5 m</td><td>0.5 m</td><td>1.3 m</td><td>3.1 m</td><td>4.3 m</td><td>3.6 m</td><td>1.8 m</td><td>0.6 m</td><td>1.0 m</td><td>2.8 m</td></tr>
+<tr><td>Saturday</td><td>4.1 m</td><td>2.6 m</td><td>0.9 m</td><td>0.6 m</td><td>2.0 m</td><td>3.8 m</td><td>4.2 m</td><td>3.0 m</td><td>1.2 m</td><td>0.5 m</td><td>1.7 m</td><td>3.5 m</td></tr>
+</tbody>
+</table>
+</div>
+<h2>A wide block of code</h2>
+<pre id="code">def next_high_water(readings, after):
+    """The first reading after a time that is higher than both of its neighbors, or None when there is none in the list."""
+    later = [r for r in readings if r.time > after]
+    return next((b for a, b, c in zip(later, later[1:], later[2:]) if a.height < b.height > c.height), None)
+
+print(next_high_water(load("north-beach-gauge.csv", station="NB-07", datum="chart"), after=parse_time("2026-03-14 06:00")))</pre>
+<h2>What the numbers say</h2>
+<p>Between the highest and the lowest water of this week there are almost four meters. The beach is walkable for about three hours on each side of low water.</p>
+<p>After a storm the gauge can read high for a day, as the wind holds the water against the shore. Readings from such days are marked and left out of the averages.</p>
+<p>The survey is repeated each season, so that the sand bar's slow walk to the east can be followed from year to year.</p>
+</main>
+</body>
+</html>

@@ -18,6 +18,7 @@
     "@rouge-kit/react": "*",
     "@rouge-kit/shell-controls": "*",
     "@rouge-kit/shell-notices": "*",
-    "@rouge-kit/style": "*"
+    "@rouge-kit/style": "*",
+    "@rouge-kit/web": "*"
   }
 }
