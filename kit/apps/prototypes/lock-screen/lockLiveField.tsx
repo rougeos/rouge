@@ -2,10 +2,10 @@
 // behind it, with the button for Return and the line under it. It takes the keys and the pointer, and checks
 // what is sent against the word below, so that the states can be gone through by hand.
 import { useEffect, useState, type FC } from "react";
-import { Preview, TextInput } from "@rouge-kit/components";
-import { arrowBigUpDash } from "@rouge-kit/icons";
+import { Pressable, Preview, TextInput } from "@rouge-kit/components";
+import { arrowBigUpDash, arrowRight } from "@rouge-kit/icons";
 import { Icon } from "@rouge-kit/components";
-import { GlassLook, LockGlass, LockSubmit } from "@rouge-kit/lock-look";
+import { GlassLook, LockGlass } from "@rouge-kit/lock-look";
 import { tiwi } from "@rouge-kit/style";
 import { strings } from "./strings.ts";
 
@@ -49,6 +49,21 @@ const Layout = tiwi.view`
 const Place = tiwi.view`
   relative
   w-full
+`;
+
+// The button for Return, which takes no focus: a press on it sends, and the field keeps the keys, as on the
+// locked screen, where the field never loses them to it.
+const Send = tiwi(Pressable)`
+  flex
+  items-center
+  justify-center
+  w-5
+  h-5
+  rounded-full
+  bg-fill-2
+  text-primary
+  active:bg-fill-4
+  disabled:opacity-disabled
 `;
 
 const Line = tiwi.view`
@@ -123,7 +138,11 @@ export const LockLiveField: FC<LockLiveFieldProps> = props => {
       isInvalid={check === "refused"}
       isDisabled={isClosed}
       forceState={still?.hasKeys ? ["focus"] : undefined}
-      trailing={<LockSubmit label={strings.submit} size="small" canSubmit={typed !== "" && !isChecking && !isClosed} onSubmit={send} />}
+      trailing={(
+        <Send label={strings.submit} isFocusable={false} isDisabled={typed === "" || isChecking || isClosed} testID="lock-submit" onPress={send}>
+          <Icon icon={arrowRight} size={12} stroke={1.75} />
+        </Send>
+      )}
       testID="lock-live-field"
       onChange={next => {
         if (!isChecking) {
@@ -139,7 +158,8 @@ export const LockLiveField: FC<LockLiveFieldProps> = props => {
 
   return (
     <Layout role="none" appearance="dark">
-      <Place role="none">
+      {/* A press in here leaves the keys where they are. */}
+      <Place role="none" isFloatingPanel>
         {/* The field's pane, clear glass as the owner first saw it. */}
         <GlassLook.Provider value={{ version: "clear", isOpaque: false, isStrong: false }}>
           <LockGlass isField isFocused={still ? still.hasKeys : hasFocus && !isClosed} />
