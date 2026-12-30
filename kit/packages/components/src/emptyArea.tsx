@@ -17,6 +17,7 @@ export interface EmptyAreaProps {
 // Style.
 //
 
+// Its element is given no role: a scroll area of role `none` takes no drag (T2778).
 const Scroller = tiwi.scroll`
   grow
   min-h-0
@@ -41,7 +42,7 @@ export const EmptyArea: FC<EmptyAreaProps> = props => {
     return <Layout role="none">{children}</Layout>;
   }
   return (
-    <Scroller role="none">
+    <Scroller>
       <Layout role="none">{children}</Layout>
     </Scroller>
   );
