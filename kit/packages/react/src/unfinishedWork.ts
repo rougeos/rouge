@@ -25,7 +25,8 @@ export interface WindowActions {
   /** Closes the window, as its close control does. */
   readonly close: () => void;
   /** The app runs without a window (`kit.runsWithoutWindow`): its Quit only closes its windows, and
-   *  Command-Q asks for that though the app's shortcut table has no Quit (T2754). */
+   *  Command-Q asks for that though the app's shortcut table has no Quit (T2754). Not in a dialog
+   *  over another program's window. */
   readonly isQuitByClose: boolean;
 }
 
