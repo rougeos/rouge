@@ -3,9 +3,10 @@ what each kind of capture shows of a window, by the control socket (`windows`, `
 captures yet). The mark is a surface's and applies with its commit; a window's is that of its
 surfaces, subsurfaces and popups; a dialog follows its window and no window its dialog; what has
 gone keeps the mark it had; and the protocol's limits end the client that passes them."""
+import math
 import os
 
-SECONDS = (4, 4)
+SECONDS = (6, 6)
 
 KINDS = ("recording", "shared_window", "screenshot", "picked", "kept")
 NOT_HIDDEN = dict.fromkeys(KINDS, "as_it_is")
@@ -132,4 +133,84 @@ def step(hc, renderer, target, work):
     finally:
         for probe in probes:
             probe.close()
+        hc.stop(comp, log)
+    drawn_smaller(hc, renderer, target, work)
+
+
+def drawn_smaller(hc, renderer, target, work):
+    """The same for an app drawn at three quarters of its size (app_scale.rs): what it says is in its
+    own points, what a capture is told in ours."""
+    rt = os.path.join(work, f"{renderer}-captures-smaller")
+    os.mkdir(rt, 0o700)
+    with open(os.path.join(rt, "rouge-gtk-style"), "w") as f:
+        f.write("gtk-4.0\n")
+    library = os.path.join(rt, "libgtk-4.so.1")
+    with open(library, "wb") as f:
+        f.write(b"x" * 4096)
+    comp, ctl, cenv, log = hc.start(renderer, target, rt, "captures-smaller", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"})
+    p = hc.Probe(target, dict(cenv, PROBE_MAPS=library))
+    try:
+        def says(ok, what):
+            hc.check(ok, f"{renderer}: drawn at three quarters: {what} (T2694)")
+
+        def run(*lines):
+            for line in lines:
+                r = p(line)
+                assert r.split()[0] not in ("dead", "(no", "(probe"), (line, r)
+
+        def ours(*rects):
+            """The boxes of the app's rectangles in our points."""
+            boxes = []
+            for x, y, w, h in rects:
+                x0, y0 = math.floor(x * 0.75 + 1e-6), math.floor(y * 0.75 + 1e-6)
+                boxes.append([x0, y0, math.ceil((x + w) * 0.75 - 1e-6) - x0, math.ceil((y + h) * 0.75 - 1e-6) - y0])
+            return parts(*boxes)
+
+        def ordered(capture):
+            return {k: {"covered": sorted(v["covered"])} if isinstance(v, dict) else v for k, v in capture.items()}
+
+        def leaving():
+            return hc.ask(ctl, {"cmd": "leaving"})["leaving"]
+
+        def open_menus():
+            """A menu and a menu out of it, each with a part hidden; where that is, from the window."""
+            run("popup 80 48 aa3355 grab last")
+            x, y = (int(v) for v in p("popup-xy").split())
+            run("submenu 60 40 33aa55 grab last")
+            sx, sy = (int(v) for v in p("popup-xy").split())
+            run("popup-exit standard", "popup-exit standard submenu", "capture popup set 0 4 4 20 12", "capture popup commit",
+                "capture submenu set 0 8 8 24 16", "capture submenu commit", "capture win commit", "frame 1000")
+            return (8, 8, 40, 20), (x + 4, y + 4, 20, 12), (x + sx + 8, y + sy + 8, 24, 16)
+
+        def press():
+            w = hc.ask(ctl, {"cmd": "windows"})["windows"][0]
+            at = {"x": w["x"] + 150, "y": w["y"] + 120}
+            hc.ask(ctl, {"cmd": "test_motion", **at})
+            for state in ("press", "release"):
+                hc.ask(ctl, {"cmd": "test_button", **at, "state": state})
+            run("frame 1000")
+
+        run("toplevel 300 200 3355aa fractional", "geometry 0 0 300 200", "capture win set 0 8 8 40 20", "capture win commit", "frame 1000")
+        w = hc.ask(ctl, {"cmd": "windows"})["windows"][0]
+        says(w.get("factor") == 0.75, f"its factor: {w.get('factor')}")
+        assert hc.ask(ctl, {"cmd": "hold_leaving", "ms": 20})["ok"]
+
+        press()
+        want = ours(*open_menus())
+        got = hc.wait_for(lambda: ordered(hc.ask(ctl, {"cmd": "windows"})["windows"][0]["capture"]) == want, 3)
+        says(got, f"its parts, a menu's and a menu's menu's are covered where they are: {hc.ask(ctl, {'cmd': 'windows'})['windows'][0]['capture']}, want {want}")
+        before = leaving()["stats"]["unshown"]
+        run("popup-destroy")
+        hc.wait_for(lambda: leaving()["stats"]["unshown"] > before, 3)
+        now = leaving()
+        says(now["stats"]["unshown"] > before and not now["leaving"], f"a menu that closes leaves no picture, so none with a mark: {now['leaving']}")
+
+        press()
+        want = ours(*open_menus())
+        run("close")
+        gone = hc.wait_for(lambda: leaving()["windows"], 3)
+        says(gone and ordered(gone[-1]["capture"]) == want,
+             f"a window that has closed with its menus keeps each mark where it was: {gone}, want {want}")
+    finally:
+        p.close()
         hc.stop(comp, log)

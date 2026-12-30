@@ -416,7 +416,7 @@
 //!   still N                                      N commits with nothing new (no buffer, no damage): "ok"
 //!   capture ON set WHOLE [X Y W H ...] | many N | commit | destroy | second
 //!                                                rouge_capture_v1 for ON: `win`, `sub` (its
-//!                                                subsurface), `popup`, `layer:NAME` or a `d` window's
+//!                                                subsurface), `popup`, `submenu`, `layer:NAME` or a `d` window's
 //!                                                name; `many`: a region of N rectangles; "ok" or "dead ..."
 //!   capture-many N                               an object for each of N new surfaces: "ok" or "dead ..."
 //!   quit
@@ -1904,6 +1904,7 @@ fn main() {
                     "win" => win.as_ref().unwrap().surface.clone(),
                     "sub" => win.as_ref().unwrap().child.as_ref().expect("a subsurface first").0.clone(),
                     "popup" => popup.as_ref().expect("a popup first").surface.clone(),
+                    "submenu" => submenu.as_ref().expect("a submenu first").surface.clone(),
                     _ => match on.strip_prefix("layer:") {
                         Some(name) => layers[name].0.clone(),
                         None => dialogs.windows[*on].win.surface.clone(),
