@@ -353,6 +353,7 @@ def undo():
     step("swap, zswap and sysctls", lambda: swap_to_found(state))
     step("the memory guard", lambda: guard_as_found(state))
     step("the test profiles", profiles)
+    step("the screen's lock", lambda: screen_as_found(person, state))
 
     left = [f"{k}={read(ZSWAP + k)}" for k, v in state["zswap"].items() if read(ZSWAP + k) != v]
     left += [f"{k}={read('/proc/sys/' + k.replace('.', '/'))}" for k, v in state["sysctl"].items()
@@ -481,6 +482,50 @@ def restore_answers(person, saved):
             note("answers changed during the run, left as they are now: " + " ".join(changed))
     if os.path.exists(answers_file()):
         os.unlink(answers_file())
+
+
+# ---- the screen ---------------------------------------------------------------------------
+
+# A locked screen is dark and its windows draw no frames, so nothing could be timed. The desktop
+# locks after `lockAfter` of this file without input (10 minutes by default) and follows it live.
+
+def screen_file(person):
+    return person.home + "/config/desktop/screen.json"
+
+
+def screen_stays_lit(person, found):
+    try:
+        settings = json.loads(found or "{}")
+    except ValueError:
+        settings = {}
+    path = screen_file(person)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    write(path, json.dumps(dict(settings, lockAfter="never")))
+    os.chown(path, person.uid, person.gid)
+
+
+def screen_as_found(person, state):
+    path = screen_file(person)
+    if "screen" not in state:
+        return
+    if state["screen"] is None:
+        if os.path.exists(path):
+            os.unlink(path)
+    else:
+        with open(path, "w") as f:
+            f.write(state["screen"])
+
+
+def session_in_front(person):
+    """Refused unless the person's Wayland session is the one on the screen and unlocked."""
+    for line in sh("loginctl", "list-sessions", "--no-legend").splitlines():
+        props = dict(l.split("=", 1) for l in sh("loginctl", "show-session", line.split()[0], "-p", "Name", "-p", "Type",
+                                                "-p", "Active", "-p", "LockedHint", check=False).splitlines())
+        if props.get("Name") == person.name and props.get("Type") == "wayland" and props.get("Active") == "yes":
+            if props.get("LockedHint") == "yes":
+                raise RuntimeError(f"the screen of {person.name} is locked: unlock it (or rouge-session start anew)")
+            return
+    raise RuntimeError(f"{person.name} has no Wayland session on the screen")
 
 
 # ---- the browser ----------------------------------------------------------------------------
@@ -1158,10 +1203,9 @@ def checks(o):
     if os.path.exists(STATE):
         raise RuntimeError("an earlier run was not put back: idle-apps undo")
     person = Person(o.person)
-    env = person.user("sh", "-c", "echo $WAYLAND_DISPLAY; flatpak list --app --columns=application")
+    env = person.user("flatpak", "list", "--app", "--columns=application")
     lines = env.split()
-    if not lines or "wayland" not in lines[0]:
-        raise RuntimeError(f"{o.person} has no Wayland session")
+    session_in_front(person)
     missing = [a for a in APPS if a not in lines]
     if missing:
         raise RuntimeError("not installed for this person: " + " ".join(missing))
@@ -1202,6 +1246,11 @@ def found(o, person):
             sys_dir = f"/sys/block/{name}"
             algorithm = read(sys_dir + "/comp_algorithm").split("[")[-1].split("]")[0]
             state["zram"] = dict(dev=path, sys=sys_dir, disksize=read(sys_dir + "/disksize"), algorithm=algorithm)
+    try:
+        with open(screen_file(person)) as f:
+            state["screen"] = f.read()
+    except FileNotFoundError:
+        state["screen"] = None
     if os.path.exists(state["swapfile"]):
         os.unlink(state["swapfile"])
     return state
@@ -1238,6 +1287,7 @@ def worker(argv):
     room = None
     if set(o.setups) & set("BCD"):
         room, state["swap_gib"] = take_room(o)
+    screen_stays_lit(person, state["screen"])
     answer_questions(person, state)
     reserve(o)
     failed = 0

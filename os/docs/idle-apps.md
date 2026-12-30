@@ -4,7 +4,7 @@
 
 ## Running it
 
-As root on the computer, with the person (`dev` unless `--person`) signed in at a Wayland session and these Flatpaks installed for them: Chromium, Firefox, LibreOffice, mpv, GNOME Calculator. None of them may be running, and the computer should not be used meanwhile.
+As root on the computer, with the person (`dev` unless `--person`) signed in at a Wayland session that is on the screen and not locked, and these Flatpaks installed for them: Chromium, Firefox, LibreOffice, mpv, GNOME Calculator. None of them may be running, and the computer should not be used meanwhile.
 
 ```sh
 python3 -I idle-apps run                 # all four set-ups, about 40 minutes at most
@@ -24,7 +24,7 @@ The work runs in a service of the system (`idle-apps.service`), not in the SSH s
 
 ## What it changes, and the undo
 
-Huge pages are reserved until about 7.8 GiB is left; zswap, the two sysctls, the swap areas and a swap file (`idle-apps-swap/` on the `@machine` subvolume, without copy-on-write) are set for each set-up; the memory guard is restarted so that it only watches; each app gets a test profile of its own (`idle-apps-test` in its data folder), made anew for each set-up. The swap file is 16 GiB, or 12, 8, 6 or 4 where the disk has less. The account service gives a signed-in person's folder all free room but a reserve, so the run asks it for the room as an update does (`room`): the folder shrinks by that much (its files are moved, not touched) and grows back as soon as the run's process ends, however it ends.
+Huge pages are reserved until about 7.8 GiB is left; zswap, the two sysctls, the swap areas and a swap file (`idle-apps-swap/` on the `@machine` subvolume, without copy-on-write) are set for each set-up; the memory guard is restarted so that it only watches; each app gets a test profile of its own (`idle-apps-test` in its data folder), made anew for each set-up; the person's `screen.json` says `lockAfter: never` for the run, since a locked screen is dark and draws no frames. The swap file is 16 GiB, or 12, 8, 6 or 4 where the disk has less. The account service gives a signed-in person's folder all free room but a reserve, so the run asks it for the room as an update does (`room`): the folder shrinks by that much (its files are moved, not touched) and grows back as soon as the run's process ends, however it ends.
 
 The state found is written to `/run/idle-apps/state.json` before the first change, and the undo runs as the service's `ExecStopPost=`, so also after an error, a kill or the run's time limit. Nothing is written that the next start reads: after a power cut only the swap file, the test profiles and the saved "no"s can be left, and `undo` removes the file and the answers (the next run the profiles).
 
@@ -51,6 +51,7 @@ The memory guard pauses nothing in any set-up: it counts no swap on the disk as 
 
 - Memory held back with huge pages is not a smaller computer: the kernel's watermarks are those of the whole memory, programs read the whole amount in `/proc/meminfo`, and there are all the processors.
 - zram keeps the size it has (16 GiB on a large computer; a computer with 8 GB would have about 7.8): `--zram-mib 8000` gives A that.
-- Tabs of one browser are not apps. Going back is measured for browser pages only, since a script cannot bring another app's window to the front.
+- Tabs of one browser are not apps: all of Chromium's pages are in one control group, which is busy while pages open, so C and D send ahead the other apps only, not the idle pages.
+- Going back is measured for browser pages only, since a script cannot bring another app's window to the front.
 - Pages of the public web change from one day to the next: compare set-ups of one run.
 - A person pauses, types and plays video; nothing here does.
