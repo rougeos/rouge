@@ -645,14 +645,21 @@ shares no build with the renderer.
   unit; while it is on the lock's line says so (`"reader": true`).
 - **What the compositor has said aloud** (T2603; `src/voice.rs`, whose top has the rules; step `voice`):
   at the locked screen, the sign-in screen and in setup, with the reader on, it speaks to the voice's
-  socket itself (`$XDG_RUNTIME_DIR/speech-dispatcher/speechd.sock`). So far "Screen reader on" and "off";
-  the screens' sentences follow. A voice that is missing or wrong costs silence alone. Where nobody is signed
+  socket itself (`$XDG_RUNTIME_DIR/speech-dispatcher/speechd.sock`). A voice that is missing or wrong costs silence alone. Where nobody is signed
   in, `rouge-voice.target` runs while the reader is on and ten seconds after, and is ordered again where the
   voice is gone. On the installer's stick
   nothing is ordered: connecting starts the voice, at the socket that `ROUGE_VOICE_SOCKET` names, read in
   the setup's session alone. Where nobody is signed in and the reader is on, the volume keys set the output with
   `wpctl` in steps of 5 percent, never below 30, the mute key only unmutes, and each press says the figure
   (`src/volume.rs`, whose top has the rules).
+- **What the lock and the sign-in screen say** (T2709; `src/spoken.rs`, whose top has the rules; step
+  `screen_speaks`): the drawing program sends the sentences that it draws (`say` on its line), and the compositor
+  has the newest said, only at those screens and with the reader on. Typing is heard as marks: at sign-in one for
+  each character and another for one taken back; at a person's lock one as the field fills and one as it empties.
+  Under a program that does not draw, the name on the cover is said.
+- **Sign-in remembers the reader** (`src/reader_kept.rs`): the sign-in screen reads the file that
+  `ROUGE_READER_KEPT` names (the word `on`; anything else is off), and each press of the two keys is told to the
+  account service, which has no method for it yet (T2712).
 - **The lock** (T1360; `src/lock.rs`, `docs/proposals/lock-and-sign-in.md`). Whether the screen is locked is a
   state of the compositor and of nobody else: open, locking (1.2 s), locked, opening (1 s).
   - **It holds from the order on**, not from the end of the move. No client gets a key, the pointer or a
@@ -3393,6 +3400,7 @@ Only in a build with `test-hooks`:
 | --- | --- |
 | `ROUGE_COMPOSITOR_LOG` | The log's filter (below) |
 | `ROUGE_REDUCED_MOTION` | `1`: less motion |
+| `ROUGE_READER_KEPT` | The file that says the screen reader was on. Read by the sign-in screen alone, before its first picture |
 | `ROUGE_VOICE_SOCKET` | The voice's socket on the installer's stick, which has no person's service manager. Read in the setup's session alone |
 | `ROUGE_COMPOSITOR_RENDERER` | `gles` or `pixman`, in place of the renderer's own choice |
 | `ROUGE_COMPOSITOR_SCANOUT` | An app's picture on the screen's own plane (off by default) |

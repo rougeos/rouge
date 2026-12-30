@@ -81,6 +81,9 @@ impl Comp {
     pub fn spoken_hushes(&mut self) {
         self.spoken.waits = None;
         self.spoken.from = self.lock_program.next_number();
+        // (The program is told a state of that number, though nothing in it may be new: without one, what it
+        // says of the screen as it is now would be taken for the older one's.)
+        self.lock_program.tells_anew();
     }
 
     /// The drawing program is another one, which counts its states anew.

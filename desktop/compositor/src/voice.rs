@@ -171,7 +171,6 @@ impl Comp {
     pub fn voice_reader_moved(&mut self) {
         // (What the drawing program says is of the screen from here on, which it is told to draw.)
         self.spoken_hushes();
-        self.lock_program.tells_anew();
         let text = if self.reader_switch.is_on() { "Screen reader on" } else { "Screen reader off" };
         let said = if self.voice_speaks_here() { said(text, "en") } else { None };
         self.voice_order(said, false, true);

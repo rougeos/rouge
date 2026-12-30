@@ -1,6 +1,7 @@
 # How the locked screen, sign-in and setup speak
 
-A study for task T2603, with one trial. Nothing here is built.
+A study for task T2603, with one trial. Built of section 6: pieces 1 to 4 (pieces 3 and 4: T2709, which also
+has sign-in remember that the reader was on).
 
 The screen reader, Orca, reads the desktop aloud. Three screens must speak without it: the **locked screen**, **sign-in** and **setup** (the installer on a USB stick, and an installed computer's first setup). The **compositor** owns the screen and the keys. At the lock and sign-in a second program draws the picture over the compositor's plain **cover**. The **voice** is a speech server (speech-dispatcher) with the eSpeak NG synthesizer.
 
@@ -15,7 +16,7 @@ The screen reader, Orca, reads the desktop aloud. Three screens must speak witho
 
 **A gap in the third point.** The code starts the two keys in a person's session only (`desktop/compositor/src/main.rs`, line 779), not at sign-in or in setup. So that is the first piece below.
 
-Everything from here on is a recommendation.
+Everything from here on was written as a recommendation.
 
 ## 1. Which program speaks
 
@@ -157,7 +158,8 @@ Without that patch, the second sentence never sounded (job `gh-52594745778`). No
 
 - Row 7: a person who cannot see needs the new recovery key read to them, and a program of theirs on the accessibility bus
   can hear it then ([the password field](password-field.md), 4).
-- Should sign-in remember that the reader was on, after a restart, and carry it into the session signed into? It needs the base: nobody signed in has nowhere to keep it today.
-- Setup and installer: keep "they speak for themselves", or run Orca there?
+- Sign-in remembers that the reader was on (the owner, 2026-12-30; T2712 for the base). Open: carrying it into the
+  session signed into.
+- Setup and the installer run Orca itself (the owner, 2026-12-30; T2710).
 - A person's own speed and voice at the lock (T2604).
 - A key that says the screen again.

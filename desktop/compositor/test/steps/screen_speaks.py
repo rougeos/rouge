@@ -97,7 +97,8 @@ class Screen:
     def says(self, *texts, of=None, lang="de"):
         """The program says these, each in a line of its own, all in one write."""
         of = self.now() if of is None else of
-        self.d.says(*({"say": {"of": of, "lang": lang, "text": t}} for t in texts))
+        # (Letters as they are, as the real program writes them.)
+        self.d.says(*(json.dumps({"say": {"of": of, "lang": lang, "text": t}}, ensure_ascii=False) for t in texts))
 
     def unsaid(self, text, **how):
         since = self.mark()
@@ -339,6 +340,11 @@ def sign_in(hc, renderer, target, work, say):
         hc.wait_for(lambda: keeper.words)
         say(on and s.heard("Screen reader on") and keeper.words == ["on\n"], f"Command-F5 there tells the service: {keeper.words}")
         say(s.said("Password for Annwyl"), "and the program's sentence is said")
+        since = s.mark()
+        for _ in range(10):
+            s.now()
+            time.sleep(0.2)
+        say(s.texts(since) == [], f"while the program draws, the cover's name is not said beside it: {s.texts(since)}")
 
         # Row 2.
         time.sleep(0.3)
@@ -367,7 +373,6 @@ def sign_in(hc, renderer, target, work, say):
         chosen = s.until(lambda t: t.get("chosen") == tom)
         is_dropped = s.unsaid("Password for Annwyl again", of=old)
         say(chosen and is_dropped and s.said("Password for Tomasz"), f"another is chosen: what was said of the one before is not said: {is_dropped}")
-        say(tom not in s.texts() and ann not in s.texts(), "while the program draws, the cover's name is not said beside it")
 
         # One that hangs, as one that is not answered for does: the cover's name, and a new one with another choice.
         since = s.mark()
