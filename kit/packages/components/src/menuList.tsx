@@ -113,8 +113,9 @@ function systemEntries(entries: MenuEntry[], isOn: (e: MenuItem) => boolean): Sy
 }
 
 /** For the comparison in the canvas only (T1543), to come out with the owner's choice: what the
- *  rows do under an arrow, the backend's blur or the library's scroll fade in its place. */
-export const MenuEndContext = createContext<"blur" | "fade">("blur");
+ *  rows do under an arrow, the backend's blur, the library's scroll fade in its place, or nothing
+ *  at all, with an opaque ground that comes in with the arrow. */
+export const MenuEndContext = createContext<"blur" | "fade" | "opaque">("blur");
 
 //
 // Props.
@@ -216,6 +217,11 @@ const FadedRows = tiwi(Rows)`
   scroll-fade-reveal-6
 `;
 
+// The comparison's third side: the rows are as they are, under an opaque strip.
+const PlainRows = tiwi(Rows)`
+  scroll-fade-none
+`;
+
 /** How much of the row under the arrow the comparison's fade hides whole, in points. */
 const HIDDEN = 16;
 
@@ -236,6 +242,15 @@ const Strip = tiwi.view`
     end: {
       top: "-top-1",
       bottom: "-bottom-1",
+    },
+    ground: {
+      opaque: "bg-[light-dark(#ffffff,#1e1e1e)]",
+      none: "",
+    },
+    corner: {
+      top: "rounded-t-xl corner-continuous",
+      bottom: "rounded-b-xl corner-continuous",
+      none: "",
     },
   }}
 `;
@@ -334,8 +349,9 @@ export const MenuList: FC<MenuListProps> = props => {
     onPick, onClose, onBack, onPointerInside, onSide,
   } = props;
   const m = useMetrics(size);
-  const isFaded = useContext(MenuEndContext) === "fade";
-  const List = isFaded ? FadedRows : Rows;
+  const end = useContext(MenuEndContext);
+  const isFaded = end === "fade", isOpaque = end === "opaque";
+  const List = isFaded ? FadedRows : isOpaque ? PlainRows : Rows;
   // (The comparison's alone: the library's fade has no part that comes in with the scroll and hides whole.)
   const [ends, setEnds] = useState<readonly [number, number]>([0, 1]);
   const followEnds = () => {
@@ -698,10 +714,10 @@ export const MenuList: FC<MenuListProps> = props => {
           })}
         </IconContext.Provider>
       </List>
-      <Strip $end="top" inert role="none" style={{ h: m.height + EDGE }} bind={[{ p: "opacity", src: `${lk}-rows.above`, i: [0, m.height], o: [0, 1] }]} testID={`${lk}-more-above`}>
+      <Strip $end="top" $ground={isOpaque ? "opaque" : "none"} $corner={isOpaque ? "top" : "none"} inert role="none" style={{ h: m.height + EDGE }} bind={[{ p: "opacity", src: `${lk}-rows.above`, i: [0, m.height], o: [0, 1] }]} testID={`${lk}-more-above`}>
         <Icon icon={chevronUp} size={m.icon} stroke={ICON_STROKE} />
       </Strip>
-      <Strip $end="bottom" inert role="none" style={{ h: m.height + EDGE }} bind={[{ p: "opacity", src: `${lk}-rows.below`, i: [0, m.height], o: [0, 1] }]} testID={`${lk}-more-below`}>
+      <Strip $end="bottom" $ground={isOpaque ? "opaque" : "none"} $corner={isOpaque ? "bottom" : "none"} inert role="none" style={{ h: m.height + EDGE }} bind={[{ p: "opacity", src: `${lk}-rows.below`, i: [0, m.height], o: [0, 1] }]} testID={`${lk}-more-below`}>
         <Icon icon={chevronDown} size={m.icon} stroke={ICON_STROKE} />
       </Strip>
       </Frame>

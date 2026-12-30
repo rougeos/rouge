@@ -597,12 +597,12 @@ export const MenuLong = entry("Menu: long", () => (
   </Stage>
 ), { group: "Components/Menu", size: [1060, 1096], keywords: ["dropdown", "scroll"] });
 
-// Two ways for a long menu's ends, side by side (T1543; a comparison, not to be landed). Names long enough to
+// Three ways for a long menu's ends, side by side (T1543; a comparison, not to be landed). Names long enough to
 // pass under the arrow.
 const LONG_NAMES = ["Avenir Next Condensed", "American Typewriter", "Baskerville Old Face", "Big Caslon Display", "Bodoni Seventy-Two", "Century Schoolbook", "Franklin Gothic Medium", "Garamond Premier Pro", "Helvetica Neue Condensed", "Hoefler Text Ornaments", "Iowan Old Style Titling", "Letter Gothic Standard", "Lucida Sans Typewriter", "News Gothic Extended", "Palatino Linotype", "Rockwell Nova Condensed", "Source Serif Display", "Times New Roman", "Trebuchet Humanist", "Zapf Humanist Narrow"]
   .flatMap((name) => ["Regular", "Italic", "Semibold", "Bold Italic"].map((cut) => ({ value: `${name} ${cut}`, label: `${name} ${cut}` })));
 
-export const MenuLongEnds = entry("Menu: long, blur or fade", () => (
+export const MenuLongEnds = entry("Menu: long, three ways", () => (
   <Stage>
     <Top6>
       <LongRoom>
@@ -615,9 +615,15 @@ export const MenuLongEnds = entry("Menu: long, blur or fade", () => (
             trigger={<Button>Scroll fade</Button>} />
         </LongRoom>
       </MenuEndContext.Provider>
+      <MenuEndContext.Provider value="opaque">
+        <LongRoom>
+          <Menu label="Opaque" entries={LONG_NAMES} onAction={() => {}} isInitiallyOpen testID="ends-opaque"
+            trigger={<Button>Opaque</Button>} />
+        </LongRoom>
+      </MenuEndContext.Provider>
     </Top6>
   </Stage>
-), { group: "Components/Menu", size: [1060, 1096], keywords: ["dropdown", "scroll"] });
+), { group: "Components/Menu", size: [1480, 1096], keywords: ["dropdown", "scroll"] });
 
 export const SelectLong = entry("Select: long", () => (
   <Stage>
