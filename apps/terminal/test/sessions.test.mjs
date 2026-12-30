@@ -119,8 +119,40 @@ for (const answer of ["", JSON.stringify({ error: api + "NotKnown", parameters: 
 
 test("refusal preserves the OS reason", async t => {
   const refused = { error: api + "Refused", parameters: { reason: "no_environment" } };
-  await service(t, socket => socket.end(JSON.stringify(refused) + "\0"));
+  const calls = await service(t, socket => socket.end(JSON.stringify(refused) + "\0"));
   assert.deepEqual(await attachSession(pair, window()), { kind: "failed", ...refused });
+  assert.equal(calls.length, 1);
+});
+
+test("a lost Attach reply lists before reconnecting and opens only the confirmed pair", async t => {
+  const calls = await service(t, (socket, n) => {
+    if (n === 1) return socket.end('{"parameters":');
+    if (n === 2) return socket.end(reply({ environments: [environment] }));
+    socket.end(open(grid, ready, exit));
+  });
+  const hooks = window();
+  const events = [];
+  hooks.onRefresh = () => events.push("list");
+  hooks.onAttach = () => events.push("attach");
+  assert.deepEqual(await attachSession(pair, hooks), { kind: "ended", waitStatus: 768 });
+  assert.deepEqual(events, ["list", "attach"]);
+  assert.deepEqual(calls.map(call => call.method), [api + "Attach", api + "List", api + "Attach"]);
+  assert.deepEqual(calls[2].parameters, { ...pair, ...size });
+});
+
+test("an unanswered Attach cannot follow a different shell with the same name", async t => {
+  const other = { ...session, id: "abcdef123456" };
+  const calls = await service(t, (socket, n) => {
+    if (n === 1) return socket.end();
+    socket.end(reply({ environments: [{ ...environment, sessions: [other] }] }));
+  });
+  const hooks = window();
+  const seen = [];
+  hooks.onRefresh = list => seen.push(list[0].sessions[0].id);
+  hooks.onAttach = assert.fail;
+  assert.deepEqual(await attachSession(pair, hooks), { kind: "unknown", reason: "closed" });
+  assert.deepEqual(seen, [other.id]);
+  assert.deepEqual(calls.map(call => call.method), [api + "Attach", api + "List"]);
 });
 
 test("a broken replay lists again, resets and reattaches the same pair at the latest size", async t => {
@@ -160,14 +192,21 @@ test("the list rejects a session in another environment", async t => {
   assert.deepEqual(await listEnvironments(), { kind: "unknown", reason: "unreadable" });
 });
 
-test("a second drop still refreshes but does not start a retry loop", async t => {
-  const calls = await service(t, (socket, n) => {
-    assert.ok(n <= 4);
-    socket.end(n % 2 ? open(grid, ready) : reply({ environments: [environment] }));
+const notKnown = { error: api + "NotKnown", parameters: {} };
+for (const [stage, answer, expected] of [
+  ["before the reply", "", { kind: "unknown", reason: "closed" }],
+  ["after NotKnown", JSON.stringify(notKnown) + "\0", { kind: "failed", ...notKnown }],
+  ["during the stream", open(grid, ready), { kind: "disconnected" }],
+]) {
+  test("a second loss " + stage + " still refreshes but does not start a retry loop", async t => {
+    const calls = await service(t, (socket, n) => {
+      assert.ok(n <= 4);
+      socket.end(n % 2 ? answer : reply({ environments: [environment] }));
+    });
+    assert.deepEqual(await attachSession(pair, window()), expected);
+    assert.deepEqual(calls.map(c => c.method), ["Attach", "List", "Attach", "List"].map(name => api + name));
   });
-  assert.deepEqual(await attachSession(pair, window()), { kind: "disconnected" });
-  assert.deepEqual(calls.map(c => c.method), ["Attach", "List", "Attach", "List"].map(name => api + name));
-});
+}
 
 test("aborting a window during replay silences the rest of the same read and stops recovery", async t => {
   const calls = await service(t, socket => socket.write(open(grid, ready, exit)));
@@ -280,22 +319,21 @@ test("recovery resets the view at its own last size and drops input during the g
   assert.deepEqual(events, ["reset", [80, 24], "live", [90, 42], pair.environment, "reset", [80, 24], [65], "live"]);
 });
 
-test("detaching while the service lists sessions cancels recovery", async t => {
-  const listing = Promise.withResolvers();
-  const calls = await service(t, (socket, n) => {
-    if (n === 1) {
-      socket.end(open(grid, ready));
-    } else {
-      listing.resolve();
-    }
+for (const [stage, answer] of [["a lost reply", ""], ["a broken stream", open(grid, ready)]]) {
+  test("detaching during the list after " + stage + " cancels recovery", async t => {
+    const listing = Promise.withResolvers();
+    const calls = await service(t, (socket, n) => {
+      if (n === 1) socket.end(answer);
+      else listing.resolve();
+    });
+    const terminal = { reset() {}, setSize() {}, goLive() {}, write: assert.fail };
+    const view = connectTerminal(pair, terminal, size, window().signal, assert.fail);
+    await Promise.race([listing.promise, view.finished]);
+    await view.detach();
+    assert.deepEqual(await view.finished, { kind: "detached" });
+    assert.deepEqual(calls.map(call => call.method), [api + "Attach", api + "List"]);
   });
-  const terminal = { reset() {}, setSize() {}, goLive() {}, write: assert.fail };
-  const view = connectTerminal(pair, terminal, size, window().signal, assert.fail);
-  await listing.promise;
-  await view.detach();
-  assert.deepEqual(await view.finished, { kind: "detached" });
-  assert.deepEqual(calls.map(c => c.method), [api + "Attach", api + "List"]);
-});
+}
 
 test("another read cannot enable input or deliver live output while history is pending", async t => {
   const server = Promise.withResolvers();

@@ -103,6 +103,11 @@ const create: ServiceMethod<TerminalSize & { readonly environment: string; reado
 };
 
 type Failure = Exclude<ServiceResult<never>, { kind: "done" }>;
+
+function isUncertain(result: Failure) {
+  return result.kind === "unknown" || (result.kind === "failed" && result.error === service.interface + ".NotKnown");
+}
+
 type Creation = ServiceResult<Session> | {
   readonly kind: "uncertain";
   readonly failure: Failure;
@@ -115,7 +120,7 @@ export async function newSession(environment: string, size: TerminalSize, signal
   const { rows, columns } = size;
   const result = await callService(create, { environment, rows, columns, name }, { signal });
   if (result.kind === "done") return { kind: "done", value: { environment, session: result.value } };
-  if (result.kind === "unknown" || (result.kind === "failed" && result.error === service.interface + ".NotKnown")) {
+  if (isUncertain(result)) {
     return { kind: "uncertain", failure: result, refreshed: await listEnvironments(signal) };
   }
   return result;
@@ -240,9 +245,11 @@ export async function attachSession(
       if (result.kind === "open") result.stream.close();
       break;
     }
-    if (result.kind !== "open") return result;
-    const end = await follow(result.stream, window);
-    if (end.kind !== "disconnected" || signal.aborted) return end;
+    // The holder can accept this window just before the reply is lost.
+    // Check the pair in that case as well as after a broken stream.
+    const end = result.kind === "open" ? await follow(result.stream, window) : result;
+    if (signal.aborted || end.kind === "ended" || end.kind === "detached") return end;
+    if (end.kind !== "disconnected" && !isUncertain(end)) return end;
     const refreshed = await listEnvironments(signal);
     if (signal.aborted) break;
     if (refreshed.kind !== "done") return refreshed;
