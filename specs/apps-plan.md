@@ -36,7 +36,7 @@ The [lead coordinator](../agents/coordinators.md#lead-coordinator) has the owner
 
    Desktop 80 includes Cosmos. Repeat with image 33 on the Air. The failed address stayed available for correction in both Linux trials. After desktop 81 lands with T2774 and T2777, compare the merged web code with the tested versions, apply the Cosmos change and recheck correction and Back. Review the offline error page with the owner (T2058).
 
-   The prebuilt engine is limited to test and development images (D570). Keep personal accounts out of the trial until Kit has verified page isolation in the embedded engine (T2732). Check the shared engine and sandbox on arm64 with 16 KiB pages (T1662, T1674), then check that an update preserves the profile (T2378).
+   The prebuilt engine is limited to test and development images (D570). For desktop 82, OS must ship the page sandbox helper and launcher (T2783) before or alongside Kit’s protection (T2732). Without them, packaged Cosmos cannot display a page. Check the installed versions together on the Air with 16 KiB pages (T1662, T1674). Keep personal accounts out until page isolation is verified on that image. Then check that an update preserves the profile (T2378).
 
    The [first window](17-first-party-apps.md#cosmos) followed a link and went Back on Linux arm64, Linux x86_64 and Apple silicon macOS. On both Linux targets, the development window kept the page and history through a layout change (T2685), kept two profiles’ cookies separate (T2686) and copied text to another app (T2342). Check that cookies survive reopening, downloads reach Files and a link can open in another tab.
 
