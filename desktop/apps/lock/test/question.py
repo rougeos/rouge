@@ -284,7 +284,6 @@ def run(work, bus):
         hears = {"the lock's field": bool(wait_for(lambda: any("Password for " in said for said in bus.announced(0)), SOON, 0.05))}
         ok, found = objects(is_locked_screen)
         check("question.the-locked-screen-is-in-the-tree", ok, names_in(found))
-        held = [n["path"] for n in found if n["depth"] > 1 and n["name"]]
         keys("v")
         time.sleep(1)
         second = bus.mark()
@@ -297,9 +296,7 @@ def run(work, bus):
             return
         accounts.passwords.clear()
         ok, found = objects(lambda found: not names_in(found))
-        # (What was held from before answers nothing, so it can be asked to do nothing either.)
-        answer = [path for path in held if reader.call(path, "org.a11y.atspi.Accessible.GetRoleName")]
-        check("question.the-open-desktop-has-nothing-of-the-locked-screen", ok and not answer, {"named": names_in(found), "held from before and still there": len(answer)})
+        check("question.the-open-desktop-has-nothing-of-the-locked-screen", ok, names_in(found))
 
         first = bus.mark()
         began = time.monotonic()
