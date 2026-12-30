@@ -54,7 +54,7 @@ pub struct Choice {
 #[derive(Debug, PartialEq, Eq)]
 pub struct Found {
     pub uris: Vec<String>,
-    /// Whether the person can write any of them. The front end gives the rest for reading alone.
+    /// Whether the person can write any of them. The app gets the rest too; the file system refuses a save to them.
     pub is_writable: bool,
 }
 
