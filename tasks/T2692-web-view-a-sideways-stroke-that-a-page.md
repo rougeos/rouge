@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T03:25Z
+updated: 2026-12-30T04:17Z
 parent: T2691
 ---
 
@@ -37,3 +37,17 @@ Today a page takes every stroke, and the app never learns whether it was used.
 - 2026-12-30T03:25Z Where it stands: the script and both sides of the line are written and work with the real engine on Linux arm64.
   - Carousel, wide table, code block, contain, a page that takes the wheel, right-to-left, nested and shadow scrollers give the expected answers; answers took 1 to 4 ms. A frame from another origin is still being made to pass.
   - Now: compile check of the framework side, then the first push for the demo (within the hour). Prop: hasFreeStrokes on WebView.
+- 2026-12-30T03:41Z First version pushed: 487d2c81f1 on kit/t2692-web-overscroll. Its compile of the Node host and the surface tests is running now on the build machine; wait for the next line before merging.
+  - For the demo (T2691): set hasFreeStrokes on the WebView. There is no new event: a free stroke arrives at what is around the view as an ordinary wheel stroke, from its first movement, so the existing swipe works as beside the page.
+  - Then build the engine program from the merged branch (web-engine job, take): the script is in the engine program.
+- 2026-12-30T03:45Z Ready for the demo: merge kit/t2692-web-overscroll at 6366766c96 (code in 487d2c81f1).
+  - The Node host compiles, the four new stroke tests pass; the real engine on Linux arm64 gives the expected answers, a frame of another origin included.
+  - Two composition tests in the surface tests fail, on main too (c8a8f46c8e): not from this change.
+  - Not yet checked: macOS, x86_64, the behaviour check with the stand-in.
+- 2026-12-30T04:05Z Real engine on hosted Linux, arm64 and x86_64: every case right but the reversed row, which was my test page (fixed, running again).
+  - Answers: median 1.1 to 1.2 ms, p99 2 to 6 ms. One first answer after a load took over the 100 ms limit (x86_64): that stroke stays the page's.
+  - Hosted Mac: the demo (T2691) has the first turn. I start mine once its engine build has run; say so here or in T2691 when it has.
+- 2026-12-30T04:17Z Head is now a1b70a5538 on kit/t2692-web-overscroll; it merges cleanly into kit/t2691-web-swipe.
+  - Real engine on hosted Linux arm64 and x86_64: all cases pass. The behaviour check with the stand-in passes, and fails without the prop.
+  - From first movement to first picture, sideways: 1.9 to 2.3 ms without the prop, 9.7 to 10.1 ms with it; upright pays the same.
+  - Left: macOS run of the harness, the remaining red checks, the full kit run.

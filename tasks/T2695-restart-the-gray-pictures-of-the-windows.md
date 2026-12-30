@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T03:00Z
+updated: 2026-12-30T03:38Z
 parent: T426
 ---
 
@@ -27,3 +27,4 @@ The owner, 2026-12-30: "I think it's fine as long as we are very strict about de
 
 - 2026-12-30T02:56Z started
 - 2026-12-30T03:00Z Read done. Plan for C: src/restart_pictures.rs (rules, pack, storage trait, a thread for the disk, capture), no storage in a product, so nothing is taken there; a control command (test images) measures on real windows.
+- 2026-12-30T03:38Z Built on kit/t2695-kept-pictures: compositor compiles on a hosted runner (os/tools/hosted; the kit job's container lacks libudev). Tests, headless step and the cost measure running there.

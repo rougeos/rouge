@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T02:34Z
+updated: 2026-12-30T04:19Z
 parent: T2641
 ---
 
@@ -25,3 +25,6 @@ The list is with the coordinator.
 
 - 2026-12-30T02:30Z started
 - 2026-12-30T02:34Z Started in the worktree: reading the list and the code
+- 2026-12-30T03:35Z Two commits on the branch: card keys and focus, and one rule for foreign names; node tests of both apps pass. Unit tests, build and steps follow
+- 2026-12-30T04:07Z Green on a hosted runner: unit tests (774), clippy, the four steps on both renderers. desktop and kit runs started; checks without the repairs run on the Mac's Linux machine
+- 2026-12-30T04:19Z A type error found by the kit run is fixed; kit run started again. Handing over to a fresh agent tonight; the note is in build/handoff-kit

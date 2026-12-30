@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-28
-updated: 2026-12-30T03:24Z
+updated: 2026-12-30T03:59Z
 parent: T2054
 ---
 
@@ -47,3 +47,4 @@ For the link there is only a guess: the engine may refuse to go to a data: addre
 - 2026-12-30T02:23Z Built on kit/t2342-web-copy: the app (backend and framework, not the engine) does Copy, Cut and Paste in a page at the person's key or Edit menu; one new message each way, with a ticket. Unit, stand-in and real-engine checks written. Next: hosted runs on Linux arm64, x86_64 and macOS.
 - 2026-12-30T02:44Z Hosted arm64 (run 52662962563): module and engine build, web-view part over the stand-in 0 failed, real-engine page check 0 failed (select, copy, cut, paste, password fields, unasked, link). One unit test read a long text too early; repaired, rerun pending. macOS (run 52663708621): engine and module build, kit-web tests pass; the page check used Linux-only helpers, repaired and rerun.
 - 2026-12-30T03:24Z Hosted x86_64 (52667447309): web-view part 0 failed, real-engine page check 0 failed. Before the change (52667492087, x86_64): copy, cut and paste between a page and the desktop all fail; the page pastes only its own. Guards taken out one at a time are each seen red by their unit test, and the password ones by the real-engine check too. macOS: builds and copy work; cut and paste checks into a text box still fail, being looked at.
+- 2026-12-30T03:59Z macOS green on hosted (52673561355): select, copy, cut, paste, passwords, link. The earlier misses there were a dialog of the runner's over part of the page. First full kit run (52671772128): all behaviour shards, pictures and conformance green; a lint finding of mine (repaired) and a disk test that joint-78's newer head already repairs. joint-78 joined; full run 52675169660 in progress.

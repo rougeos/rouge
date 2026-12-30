@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T03:27Z
+updated: 2026-12-30T03:58Z
 ---
 
 ## Goal
@@ -30,3 +30,6 @@ Migrate the root TypeScript/JavaScript workspace (kit/, desktop/, apps/, tools/,
 - 2026-12-30T03:23Z Owner (2026-12-29): use Yarn 4.19.0 (latest 4.19 release) instead of 4.18.1.
 - 2026-12-30T03:24Z Yarn 4.19.0 (owner's change of version, 2026-12-30): release file sha256 070ffef2a2b6877cd871864c16e29e8dd64a1a69cb493aaf4836c9d53c143163. The same bytes at repo.yarnpkg.com/4.19.0/packages/yarnpkg-cli/bin/yarn.js and in npm's @yarnpkg/cli-dist 4.19.0 (tarball integrity matches the registry's sha512). For T2697: take this file; its license goes to .yarn/LICENSE.md at the root (BSD-2-Clause).
 - 2026-12-30T03:27Z Owner (2026-12-29): also adopt Vite+ (vp, vite-plus) as the unified TS/JS toolchain — manage Node version via .node-version on dev machines and CI (voidzero-dev/setup-vp), use vp install --frozen-lockfile over Yarn 4.19.0, and follow up with T2702 (vp check lint/format/React hooks rules) and T2703 (Vitest test migration). Offline OS BuildStream builds still use from-source Node.
+- 2026-12-30T03:33Z setup-vp for both workspaces: v1.23.3, commit 4cbb64a53e7dfdd97c7d96a8ba859a70b38ed060 (read by branding from the dereferenced tag).
+- 2026-12-30T03:46Z Owner (2026-12-29): keep Yarn 4.19.0's default npmMinimalAgeGate ('1d' / 24h) — do NOT set npmMinimalAgeGate: 0.
+- 2026-12-30T03:58Z Yarn part pushed on kit/t2696-yarn (281cfa9a91), with kit/joint-79 and main (web's Yarn move) merged in. Versions: the same 126 name@version as package-lock.json (fsevents now by tarball address, so that Yarn adds no node-gyp); installed files equal to npm's but for esbuild's bin shim and Yarn's built-in macOS patch of fsevents. yarn-install.sh seen red on a planted peer warning. setup-vp's commit, the same as web's: 4cbb64a53e7dfdd97c7d96a8ba859a70b38ed060 (v1.23.3).

@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T03:24Z
+updated: 2026-12-30T04:17Z
 parent: T332
 ---
 
@@ -30,3 +30,7 @@ Second, a held letter opens a small menu of its accents beside the text, chosen 
 - 2026-12-30T02:53Z Trial code and harness on kit/t2693-accents (test hooks only); first hosted jobs being started (GTK 3, GTK 4, Qt 6, browsers, terminals, LibreOffice, ours).
 - 2026-12-30T03:20Z GTK 4 trial (run gh-52666403131) all green: accents and order right with text input offered, held e replaced by delete-and-commit 5 of 5 in every case. Jobs for the other apps started.
 - 2026-12-30T03:24Z Letters and accents by language, for the menu's look (T2699): desktop/compositor/data/accent-letters.json on kit/t2693-accents, from Unicode CLDR 48 (Unicode License V3, desktop/compositor/data/NOTICE). Its "rule" field says how a menu is filled: the person's languages, then the layout's, then a common set, nine at most.
+- 2026-12-30T03:40Z First results (GTK 4, foot, alacritty, kitty, xfce4-terminal, konsole): text input offered keeps order and accents right; terminals that are offered it say purpose terminal or send no surrounding text, and ignore (or die on) a deletion, so the menu is for fields that send surrounding text only. Editor and completion trials running.
+- 2026-12-30T03:48Z Matrix of GTK 3, GTK 4, Qt 6, Firefox, Chromium, Electron, ours, terminals read. Offered to everybody, typing and order stay right. Making the desktop type the letters in every app fixes Qt 6's out-of-order accents but takes keydown from web pages ("Process" or none), so an editor that reads keys writes nothing: the proposal is to make accents only where the app leaves them (GTK 4). Reruns of the replacement with the field asked at the menu, and LibreOffice, running.
+- 2026-12-30T04:08Z Found: in GTK 4 the desktop sends every letter as text once text input is offered (today too, for a person with a typing method), and GtkSourceView's vim mode in Text Editor then does nothing. Trying letters as keys and only accents as text in GTK 4. Also: with the field asked as the menu opens, delete and commit replaces the letter in GTK 3, Qt 6, Firefox, Chromium and Electron, also with the app stopped; VTE terminals stop taking input on delete_surrounding_text (they send no surrounding text, so the proposed rule never sends it).
+- 2026-12-30T04:17Z Page as far as it has got and the letters data are pushed on kit/t2693-accents. GTK 4 with letters as keys and only accents as text: order right except with the app stopped 1.5 s. Two hosted runs still going (Text Editor's vim mode, LibreOffice). Agent rotated; a fresh one goes on.

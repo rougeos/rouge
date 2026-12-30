@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T02:54Z
+updated: 2026-12-30T03:55Z
 parent: T503
 ---
 
@@ -43,3 +43,5 @@ This is the first part of the agreed design (kit/docs/proposals/web-view-compone
 - 2026-12-30T02:47Z checked: Cosmos opens a page and goes Back with it, on Linux on both processors
 - 2026-12-30T02:47Z Apps' trial passed with the real engine on both Linux processors at f0349dfd5c (runs 52664454371 arm64, 52664452535 x86_64): a link, Back, Forward, Reload, a slow address and Stop. The slow address stood beside the old page until Stop.
 - 2026-12-30T02:54Z Full kit run with x86_64 on 917133+ (run 52666481216). Faults: all 12 of the page object's unit faults and 3 Rust ones seen red locally; behaviour and real-engine faults running (gh-52666452459, 52666465659, 52666477681).
+- 2026-12-30T03:43Z Real engine on arm64 (gh-52670920690, 4d355bbf71): move with history, scroll and typed form, hide and draw again, Back and Forward, new window refused and taken: 0 failed. Behaviour faults seen red (gh-52667934763, 52666465659, 52666477681). kit/joint-78 joined (602ebb9906) for its fs-volumes fix; full run with x86_64 again: 52673217133. Found, without this task's change too (gh-52670931134): a wheel notch from the checks' pointer reaches the real engine's page neither as a wheel event nor as a scroll.
+- 2026-12-30T03:55Z Real engine on x86_64 as well (gh-52670890008, 4d355bbf71): 0 failed.
