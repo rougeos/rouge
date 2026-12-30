@@ -1313,3 +1313,66 @@ mod whole_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod scroll_tests {
+    use super::Host;
+    use rune::{App, AppSpec, Env, GesturePhase, Runtime, TouchPhase, WheelEvent};
+
+    /// Move a finger up 100 points, hold and release. Read where the content is drawn, even
+    /// when the scroll area itself is left out of the accessibility tree (T2792).
+    fn drag(is_touch: bool, is_short: bool, is_presentational: bool) -> (f32, f32) {
+        let mut scroll = serde_json::json!({"id":"area", "tw":{"w":200, "h":300, "bounce_y":is_short}});
+        if is_presentational {
+            scroll["role"] = "none".into();
+        }
+        let height = if is_short { 100 } else { 900 };
+        let batch = serde_json::json!({"ops":[
+            ["c",1,"scroll",scroll], ["c",2,"view",{"id":"content", "role":"status", "tw":{"h":height, "shrink":0}}],
+            ["a",1,2,0], ["a",0,1,0]
+        ]});
+        let size = (200.0, 300.0);
+        let spec = AppSpec::<Host>::new("scroll", size, Host::default, super::view);
+        let mut rt = App::new(spec).presence_opt_in(true).headless_runtime(size, Env::new(false, 1.0));
+        rt.update(move |h, _| h.program.apply(kit_core::protocol::decode_batch(&batch.to_string()).unwrap().ops));
+        rt.set_trackpad_momentum(true);
+        rt.frame(0.0);
+        let y = |rt: &Runtime<Host>| rt.elements().into_iter().find(|e| e.key.as_deref() == Some("content")).unwrap().rect[1];
+        let start = y(&rt);
+        rt.pointer_move(100.0, 200.0);
+        for i in 0..=5 {
+            if is_touch {
+                rt.touch(1, if i == 0 { TouchPhase::Started } else { TouchPhase::Moved }, 100.0, 200.0 - i as f32 * 20.0, i as f64 * 0.016);
+            } else {
+                let (phase, dy) = if i == 0 { (GesturePhase::Began, 0.0) } else { (GesturePhase::Moved, -20.0) };
+                rt.wheel_event(WheelEvent::new(0.0, dy).at(100.0, 200.0).phase(phase).precise(true));
+            }
+            rt.frame(0.016);
+        }
+        let moved = start - y(&rt);
+        eprintln!("touch={is_touch} short={is_short} none={is_presentational} moved={moved} offset={:?} tree={:?}", rt.scroll_offset_f64("area"), rt.accessibility_json());
+        if is_touch {
+            rt.touch(1, TouchPhase::Ended, 100.0, 100.0, 0.4);
+        } else {
+            rt.wheel_event(WheelEvent::new(0.0, 0.0).at(100.0, 200.0).phase(GesturePhase::Ended).precise(true));
+        }
+        for _ in 0..100 {
+            rt.frame(0.016);
+        }
+        (moved, start - y(&rt))
+    }
+
+    #[test]
+    fn scroll_with_role_none() {
+        rune::credentials::scoped_headless(|| {
+            for is_touch in [false, true] {
+                for is_short in [false, true] {
+                    let plain = drag(is_touch, is_short, false);
+                    let none = drag(is_touch, is_short, true);
+                    assert!(plain.0 > 0.0 && if is_short { plain.1 == 0.0 } else { plain.1 > 0.0 }, "{plain:?}");
+                    assert_eq!(none, plain);
+                }
+            }
+        });
+    }
+}
