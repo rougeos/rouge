@@ -108,7 +108,7 @@ A main container that was made before this does not ignore it, and what was run 
 
 ## Sessions
 
-Terminal sessions that go on when their window is closed (T2354; [spec 43](../../../specs/43-dev-environments.md), section 4). The interface is [com.rougeos.Environments.varlink](com.rougeos.Environments.varlink): `List`, `Sessions`, `NewSession`, `EndSession` and `Attach`, at `$XDG_RUNTIME_DIR/rouge-environments/sessions.sock`. Only the person's own programs outside a sandbox are answered. **No app is given the socket yet**, Terminal included.
+Terminal sessions that go on when their window is closed (T2354; [spec 43](../../../specs/43-dev-environments.md), section 4). The interface is [com.rougeos.Environments.varlink](com.rougeos.Environments.varlink): `List`, `Sessions`, `NewSession`, `EndSession` and `Attach`, at `$XDG_RUNTIME_DIR/rouge-environments/sessions.sock`. Answered are the person's own programs outside a sandbox and, of the apps, the Terminal alone ([below](#the-terminal-in-its-sandbox)). Every other caller gets `Refused("not_allowed")` as soon as it connects, before anything it sends is read, and the connection is closed.
 
 | Part | What it does |
 | --- | --- |
@@ -130,11 +130,19 @@ Terminal sessions that go on when their window is closed (T2354; [spec 43](../..
 
 A main container made before this has no holder in it: it is made anew at its next start, as for other folders, and until then `NewSession` answers `restart_needed`.
 
-**Not yet:** the socket in Terminal's runtime folder; `more`; the list of ended sessions and their cause (spec 43, section 2); saying anything to Settings.
+### The Terminal in its sandbox
+
+The Terminal is an app of this image and runs in a sandbox as every app does (T2722). It opens `$XDG_RUNTIME_DIR/rouge-environments/sessions.sock`, the same path as outside: its sandbox has a runtime folder of its own with this one file in it.
+
+- **Which app that is** stands in the image: the id in `/usr/share/rouge/flatpak/terminal`, `com.rougeos.Terminal`. It has to be one of the ids [kept for the image's own apps](../../docs/apps.md), so that no app from a source can have it, and no developer's build can use it. It also has to run the image's build: what is at `/app` and `/usr` in its sandbox is out of the image's own installation. When either file or the mount lists cannot be read, no sandboxed app is answered (`rouge_peer::is_image_app`, as for Software).
+- **The app asks for the socket** in its metadata, `filesystems=xdg-run/rouge-environments/sessions.sock:ro;`. The image grants it to that id, and gives it in an override of the app's own, which gives nothing of the person's folder ([flatpak-ceiling.md](../../docs/flatpak-ceiling.md)).
+- **What this trusts.** The Terminal can type into every session of every environment of the person's and start new ones. What a program in an environment prints reaches it as it is: it treats all of it as untrusted ([above](#sessions)).
+
+**Not yet:** `more`; the list of ended sessions and their cause (spec 43, section 2); saying anything to Settings.
 
 ## Tests
 
-- `os/tests/environment-engine.py`, on a Linux machine with real rootless Podman and `sudo` (not part of the image suite yet): `sudo python3 -I os/tests/environment-engine.py FOLDER`, where `FOLDER` holds `rouge-env`, `rouge-person-net` and `rouge-session` built for it (`rouge-session` static: `cargo rustc --release --bin rouge-session -- -C target-feature=+crt-static`). EE29 to EE35 and EE38 are the sessions.
+- `os/tests/environment-engine.py`, on a Linux machine with real rootless Podman and `sudo` (not part of the image suite yet): `sudo python3 -I os/tests/environment-engine.py FOLDER`, where `FOLDER` holds `rouge-env`, `rouge-person-net` and `rouge-session` built for it (`rouge-session` static: `cargo rustc --release --bin rouge-session -- -C target-feature=+crt-static`). EE29 to EE35, EE38 and EE39 are the sessions.
 
 - `cargo test` here: the copies and the watch, what counts as an answer on the socket; what is replayed, who sets the size, the holder run with a real shell (`tests/session.rs`), and what the service passes on.
 - `os/tools/service-check`: it alone may install the bus file of `org.freedesktop.Flatpak`, and every image is checked for who is named there.

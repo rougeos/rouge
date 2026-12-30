@@ -41,7 +41,9 @@ environment variable or option moves them.
 
 The grant file is for the whole computer, and no dialog writes it. The image
 brings one, put into the folder anew at each start of the computer, so that the image's file wins over what was there: Software's, for
-the socket of `rouge-apps` (`os/files/flatpak/software-grant`, T516). Like any
+the socket of `rouge-apps` (`os/files/flatpak/software-grant`, T516), and the
+Terminal's (`com.rougeos.Terminal`, `os/files/flatpak/terminal-grant`, T2722),
+for the [sessions' socket](../services/environments/README.md#sessions). Like any
 grant file it counts only where the image has a ceiling: without one nothing is
 granted, this included, and a product image has none yet. A grant only raises
 the limit: the override for every app resets the folders an app asks for, so
@@ -143,12 +145,13 @@ How each is applied:
   (`XDG_CONFIG_HOME`, ...) of whoever runs `flatpak`.
 - `filesystem`, under `xdg-run`: only the names of a short list, each with
   what is under it (T2403). The list is compiled into Flatpak, and today
-  has two names:
+  has three names:
 
   | Name | What is there |
   | --- | --- |
   | `rouge-apps` | the sockets of the [apps service](apps-service.md), which looks at who calls and refuses an app that is not to use it |
   | `rouge-media` | the socket of the [video and AAC decoder](../services/media/README.md), which looks at who calls and gives each app a share of its own |
+  | `rouge-environments` | the socket of the [terminal sessions](../services/environments/README.md#sessions), which answers one app, the Terminal; beside it lie the folders that the environments write |
 
   Everything else there is given to no app: the sockets of other programs,
   the sound system's among them; `xdg-run/app`, where each app has a folder

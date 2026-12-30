@@ -10,6 +10,7 @@
 use crate::frame;
 use crate::record::{Person, Res, by_fd, check_id, dev_mode_of, new_id, open_directory};
 use crate::{client, main_container, start, state};
+use rouge_peer::{Kind, Sandbox};
 use serde_json::{Value, json};
 use std::ffi::OsStr;
 use std::io::{Error, ErrorKind, Read, Write};
@@ -22,6 +23,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
+/// Where the image names the Terminal's id.
+const TERMINAL: &str = "/usr/share/rouge/flatpak/terminal";
+const TERMINAL_HEADER: &str = "rouge-terminal 1";
 const INTERFACE: &str = "com.rougeos.Environments";
 const DESCRIPTION: &str = include_str!("../../com.rougeos.Environments.varlink");
 /// Connections at once: a window that is attached is one.
@@ -635,6 +639,13 @@ impl Drop for Place {
     }
 }
 
+/// Whom the sessions are for: the person's programs outside a sandbox, and of
+/// the apps the image's Terminal alone (spec 43, section 4). The Terminal gets
+/// every call that there is here: whoever adds one that is not for it refuses it.
+fn is_answered(kind: &Kind, terminal: &Path, reserved: &Path, core: &Path, mounts: &dyn Fn() -> Option<(String, String)>) -> bool {
+    matches!(kind, Kind::User { sandbox: Sandbox::None }) || rouge_peer::is_image_app(kind, terminal, TERMINAL_HEADER, reserved, core, mounts)
+}
+
 /// Serves the socket that the person's service manager listens on. A thread is
 /// made for each connection and no more are kept waiting: `rouge_peer::serve`
 /// makes all of its own at the start, which here were 60 MB.
@@ -652,10 +663,13 @@ pub fn serve(person: Person) -> Res<()> {
                 continue;
             }
         };
-        // The person, outside a sandbox: no app is given this socket. Asked
-        // before anything is read.
+        // Asked before anything is read, once, for all that the connection says.
+        let terminal = |kind: &Kind| {
+            let (reserved, core) = (Path::new(rouge_peer::RESERVED_IDS), Path::new(rouge_peer::IMAGE_APPS));
+            is_answered(kind, Path::new(TERMINAL), reserved, core, &|| rouge_peer::mounts_of(&conn))
+        };
         match rouge_peer::caller(conn.as_fd()) {
-            Ok(caller) if caller.uid() == person.uid && caller.is_user_unsandboxed() => {}
+            Ok(c) if c.uid() == person.uid && terminal(c.kind()) => {}
             _ => {
                 let _ = rouge_peer::write_message(&mut conn, refused("not_allowed").to_string().as_bytes(), HOLDER);
                 continue;
