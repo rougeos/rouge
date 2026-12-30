@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T18:14Z
+updated: 2026-12-30T18:55Z
 blocked: Waiting for the installed image 33 trial on the Air. Check first paint, offline address correction, navigation and Back. Keep personal accounts out until T2732 and T2783 are verified together.
 parent: T118
 priority: high
@@ -323,3 +323,4 @@ Use Kit’s Chromium web view and plan for Linux, macOS and Windows (D69). Confi
 - 2026-12-30T17:59Z Both desktop 82 web trials passed on the combined T2732, T2796 and T2799 sources with the missing field added to T2732. Arm64 52806303092 and x86_64 52806312812 each passed 127 enabled tests and refused to show a page without isolation.
   - A separate development run on each processor used local articles to check delayed loads and recovery. The installed image with T2783 still needs checking before accounts are used.
 - 2026-12-30T18:14Z The desktop 82 development engine and native module passed all seven live download cases on arm64 (52808370152) and x86_64 (52808372541) after the test retained the runner settings. This verifies the Kit interface with a loopback server. The installed app and the choice of destination remain separate.
+- 2026-12-30T18:55Z Kit and OS plan to include T2732 and T2783 together in image 34. Image 33 still covers first paint, address correction, navigation and Back with local test pages. Keep personal accounts out until the packaged pair has been verified.

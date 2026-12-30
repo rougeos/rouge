@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-29
-updated: 2026-12-30T18:46Z
+updated: 2026-12-30T18:55Z
 blocked: Waiting for image 33 on the x86_64 test PC. Compare Quit before T2798 and repeat on both processors after that change. Check that a failed request message clears on changing selection after the app exits.
 ---
 
@@ -168,3 +168,4 @@ Coordinate with kit-coordinator (which is wiring Quit / Force Quit for running a
 - 2026-12-30T15:09Z blocked: Waiting for the x86_64 comparison on image 32 and Kit’s fix for X11 in T2798. Repeat on arm64 and x86_64 with desktop 82 or later. Check that a message about a failed request is cleared when changing selection after that app exits.
 - 2026-12-30T18:46Z OS confirmed that image 32 never reached the x86_64 test PC. Use image 33 with desktop 81 for the comparison before T2798. Record the selected VLC copy, its X11 window, the reply to Quit and what happens to the message after the row disappears.
 - 2026-12-30T18:46Z blocked: Waiting for image 33 on the x86_64 test PC. Compare Quit before T2798 and repeat on both processors after that change. Check that a failed request message clears on changing selection after the app exits.
+- 2026-12-30T18:55Z Kit joined the X11 fix (02fe637d0d, T2798) in desktop 82. I checked that the early branch at 7748660cf8 includes that revision. Compare image 33 with desktop 81 against an installed image with this fix, retaining both the selected process and its window.
