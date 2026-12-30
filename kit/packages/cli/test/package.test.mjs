@@ -475,6 +475,32 @@ test("kit.usesAppsService asks for the apps service's socket, to read, and for n
   assert.equal(JSON.parse(read(trial, "files/lib/app/package.json")).kit.usesAppsService, undefined);
 });
 
+test("kit.usesEnvironmentSessions asks Terminal's one socket, to read, and for nothing else", async () => {
+  const context = (out) => /\[Context\]\n([^[]*)\n\n/.exec(read(out, "metadata"))[1];
+  const terminal = (also = {}) => app((pkg) => Object.assign(pkg.kit, { id: "com.rougeos.Terminal", usesEnvironmentSessions: true }, also));
+  const dir = terminal();
+  const out = await packaged(dir);
+  assert.equal(context(out), "sockets=wayland;\ndevices=dri;\nfilesystems=xdg-run/rouge-environments/sessions.sock:ro;");
+  checkPackage({ dir, out, framework: SAID, arch: "x86_64" });
+
+  // The file and to read: neither its folder nor to write passes the check.
+  for (const [to, what] of [["xdg-run/rouge-environments:ro;", "the folder"], ["xdg-run/rouge-environments/sessions.sock;", "to write as well"]]) {
+    const spoiled = fresh("spoiled");
+    cpSync(out, spoiled, { recursive: true });
+    writeFileSync(join(spoiled, "metadata"), read(spoiled, "metadata").replace("xdg-run/rouge-environments/sessions.sock:ro;", to));
+    assert.throws(() => checkPackage({ dir, out: spoiled, framework: SAID, arch: "x86_64" }), /metadata is not what the declaration gives/, what);
+  }
+
+  // With the apps service too, one line names both.
+  assert.equal(context(await packaged(terminal({ usesAppsService: true }))),
+    "sockets=wayland;\ndevices=dri;\nfilesystems=xdg-run/rouge-apps/apps:ro;xdg-run/rouge-environments/sessions.sock:ro;");
+
+  const trial = fresh("out");
+  await packageApp({ dir, out: trial, framework: FRAMEWORK, arch: "x86_64", id: "org.example.TerminalTrial" });
+  assert.equal(context(trial), "sockets=wayland;\ndevices=dri;");
+  assert.equal(JSON.parse(read(trial, "files/lib/app/package.json")).kit.usesEnvironmentSessions, undefined);
+});
+
 test("kit.playsSound asks for the sound server's socket, and only then", async () => {
   const context = (out) => /\[Context\]\n([^[]*)\n\n/.exec(read(out, "metadata"))[1];
   const dir = app((pkg) => { pkg.kit.playsSound = true; });

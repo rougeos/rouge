@@ -300,6 +300,21 @@ Software asks the service that installs apps. An app of ours that does so says i
 - **Only our own apps** (an id under `com.rougeos`) with a window may declare it. A trial build (below) drops it.
 - **An app in the image** may declare it; `service-files` writes nothing from it.
 
+### Terminal and the environments' sessions
+
+Terminal attaches to the sessions that run in the development environments
+([the call and an example](../packages/system/README.md#a-call-that-becomes-a-stream)). It says so in its `kit`
+section:
+
+```json
+"usesEnvironmentSessions": true
+```
+
+- **The package then asks its sandbox for one socket,** to read
+  (`filesystems=xdg-run/rouge-environments/sessions.sock:ro`): the file, not its folder.
+- **The field asks, and the image decides,** as above: the service answers the image's own Terminal alone.
+- **Only `com.rougeos.Terminal`** may declare it, with a window. A trial build drops it.
+
 **A trial build needs another id.** On Rouge, an app under `com.rougeos` starts only from the image itself
 (T527). So a package of one of our apps that you install in an account, to try it, is made with `--id` and an
 id outside our namespace:
@@ -332,6 +347,7 @@ yarn kit-react package --framework framework.json --arch x86_64 --out ../../buil
   shipped language that the package cannot name (above);
 - a piece of the desktop (`hasWindow` false): it ships in the image;
 - `usesAppsService` for an app without a window, or with an id outside `com.rougeos`;
+- `usesEnvironmentSessions` for an app without a window, or any but `com.rougeos.Terminal`;
 - a broken translation in `locales/`, or one missing or out of date in a language the app declares
   ("Languages", above).
 
