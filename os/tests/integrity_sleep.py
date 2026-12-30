@@ -737,7 +737,7 @@ def t_empty_battery():
         if p is None:
             _, result = v.run("cat /run/eb1/result; tail -n 60 /run/eb1/log", timeout=60)
         else:
-            result = grep(v, r"eb1: results")
+            result = grep(v, r"eb1: results|eb1-fail: ", n=30)
             end = time.time() + 120
             while time.time() < end and v.alive():
                 p, _ = v.wait([r"eb1: still on"], 2, since=mark)

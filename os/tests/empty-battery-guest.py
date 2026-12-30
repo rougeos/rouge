@@ -87,6 +87,9 @@ def check(name, ok, seen=""):
     with open(f"{DIR}/result", "a") as f:
         f.write(f"{name}={'ok' if ok else 'fail'}\n")
     print(f"--- {name}: {'ok' if ok else 'fail'} {seen}", flush=True)
+    if not ok:
+        with open("/dev/console", "w") as console:
+            console.write(f"eb1-fail: {name}: {str(seen)[-600:]}\n")
 
 
 def until(what, seconds):
