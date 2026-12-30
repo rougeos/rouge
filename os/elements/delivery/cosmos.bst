@@ -12,10 +12,8 @@
 # declaration; nothing is added or edited here. What it asks for is checked
 # against files/delivery/core/rights/com.rougeos.Cosmos.
 #
-# BEFORE THIS LANDS: the pin is a commit on a work branch, at which the app
-# asks for a window and the graphics card only. The network and sound that the
-# app declares come in one commit with the pin of every kit element, and their
-# lines in the rights list with it.
+# BEFORE THIS LANDS: the pin is a commit on a work branch, for a trial. It
+# moves to a commit of main with the pin of every kit element.
 #
 # NOTHING SHUTS A PAGE IN YET: delivery/web-engine.bst. Until the protection of
 # pages is in (T2732), this Cosmos is for test images and local pages only.
@@ -27,7 +25,7 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: a0433f653ba89d142fcf81fdefd49ca4e55043ef
+  ref: 8fd874e7066407dc83e96b66730515c4ab7bdf12
 - kind: local
   path: files/kit-launcher
   directory: os-launcher

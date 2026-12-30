@@ -1,9 +1,11 @@
 # The whole metadata that the image accepts for com.rougeos.Cosmos, the browser
 # (os/files/delivery/core/check-rights.py): a line that is not here stops the
 # build. @ARCH@ is the architecture, @PLATFORM@ the Platform's branch, @FRAMEWORK@ the
-# framework's. A window and the graphics card, the framework's extension and the
-# web engine's; no folder, no bus name, no device but the graphics card's. The
-# web engine's branch is the number of its interface (kit/crates/web/src/line.rs)
+# framework's. A window, the graphics card, sound and the network, the
+# framework's extension and the web engine's; no folder, no bus name, no device
+# but the graphics card's. The sound server's socket carries recording too: the
+# image keeps the microphone shut until the person says yes (T2299). The web
+# engine's branch is the number of its interface (kit/crates/web/src/line.rs)
 # and the Platform's branch.
 [Application]
 name=com.rougeos.Cosmos
@@ -12,7 +14,8 @@ sdk=org.freedesktop.Sdk/@ARCH@/@PLATFORM@
 command=start
 
 [Context]
-sockets=wayland;
+shared=network;
+sockets=wayland;pulseaudio;
 devices=dri;
 
 [Extension com.rougeos.Platform.Kit]
