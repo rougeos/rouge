@@ -25,6 +25,7 @@ const warning = (kind: BatteryWarning, data: NoticeData): NoticeView => noticeVi
 const LOW = () => warning("battery", { percent: 10, minutes: 14, offPercent: 3 });
 const LOW_UNTIMED = () => warning("battery", { percent: 10, offPercent: 3 });
 const NEARLY_EMPTY = () => warning("batteryOut", { percent: 5, minutes: 4, offPercent: 3 });
+const NEARLY_EMPTY_UNTIMED = () => warning("batteryOut", { percent: 5, offPercent: 3 });
 
 //
 // Props.
@@ -134,6 +135,8 @@ export const Low = entry("Low battery", () => <Desktop notice={LOW()} />, { ...O
 export const LowUntimed = entry("Low battery, time not known", () => <Desktop notice={LOW_UNTIMED()} />, { ...OPTIONS, size: [720, 240] });
 
 export const NearlyEmptyBanner = entry("Battery nearly empty, A: a banner", () => <Desktop notice={NEARLY_EMPTY()} />, { ...OPTIONS, size: [720, 240] });
+
+export const NearlyEmptyUntimed = entry("Battery nearly empty, time not known", () => <Desktop notice={NEARLY_EMPTY_UNTIMED()} />, { ...OPTIONS, size: [720, 240] });
 
 export const NearlyEmptyDialog = entry("Battery nearly empty, B: a question in the middle", () => (
   <Preview>

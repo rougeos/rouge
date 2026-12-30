@@ -3,6 +3,7 @@
 // been seen (Dialog's `isUnasked`).
 import type { FC } from "react";
 import { Dialog } from "@rouge-kit/components";
+import { t } from "@rouge-kit/intl";
 import type { NoticeView } from "./noticeView.ts";
 
 //
@@ -21,5 +22,5 @@ interface BatteryDialogProps {
 export const BatteryDialog: FC<BatteryDialogProps> = props => {
   const { notice, onClose } = props;
 
-  return <Dialog title={notice.title} description={notice.body} isUnasked hasOwnSurface testID="battery-dialog" onConfirm={onClose} />;
+  return <Dialog title={t`Battery Is Almost Empty`} description={notice.body} isUnasked hasOwnSurface testID="battery-dialog" onConfirm={onClose} />;
 };

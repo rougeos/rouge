@@ -10,6 +10,14 @@
       "unsure": "Said by a screen reader only: the area where banners show.",
       "translation": "알림 배너"
     },
+    "MRp5u8UO": {
+      "source": "Battery Is Almost Empty",
+      "where": [
+        "src/batteryDialog.tsx:25"
+      ],
+      "state": "draft",
+      "translation": "배터리가 거의 없음"
+    },
     "DOZiu4o-": {
       "source": "{$appName}: {$title}. {$words}",
       "where": [
@@ -218,37 +226,64 @@
         "other": "{$percent}% 남음. 전원 어댑터를 연결하십시오."
       }
     },
-    "FVr5-1HY": {
+    "zEPBwNw4": {
       "source": {
         "match": [
-          "minutes"
+          "until"
         ],
-        "one": "About {$minutes} minute left.",
-        "other": "About {$minutes} minutes left."
+        "one": "Connect the charger now. The computer turns off in about a minute.",
+        "other": "Connect the charger now. The computer turns off in about {$until} minutes."
       },
       "where": [
-        "src/noticeView.ts:78"
+        "src/noticeView.ts:82"
       ],
       "state": "draft",
       "translation": {
         "match": [
-          "minutes"
+          "until"
         ],
-        "other": "약 {$minutes}분 남았습니다."
+        "other": "지금 충전기를 연결하십시오. 약 {$until}분 후에 컴퓨터가 꺼집니다."
       }
     },
-    "G8r_sfF6": {
-      "source": "{$percent}% left.",
+    "ibTCklQd": {
+      "source": {
+        "match": [
+          "until"
+        ],
+        "one": "Connect the charger. The computer turns off in about a minute.",
+        "other": "Connect the charger. The computer turns off in about {$until} minutes."
+      },
       "where": [
-        "src/noticeView.ts:79"
+        "src/noticeView.ts:83"
       ],
       "state": "draft",
-      "translation": "{$percent}% 남았습니다."
+      "translation": {
+        "match": [
+          "until"
+        ],
+        "other": "충전기를 연결하십시오. 약 {$until}분 후에 컴퓨터가 꺼집니다."
+      }
+    },
+    "pwDYvD7n": {
+      "source": "Connect the charger now. {$percent}% is left, and the computer turns off at {$offPercent}%.",
+      "where": [
+        "src/noticeView.ts:90"
+      ],
+      "state": "draft",
+      "translation": "지금 충전기를 연결하십시오. {$percent}% 남았으며, {$offPercent}%가 되면 컴퓨터가 꺼집니다."
+    },
+    "GA3T96BF": {
+      "source": "Connect the charger. {$percent}% is left, and the computer turns off at {$offPercent}%.",
+      "where": [
+        "src/noticeView.ts:91"
+      ],
+      "state": "draft",
+      "translation": "충전기를 연결하십시오. {$percent}% 남았으며, {$offPercent}%가 되면 컴퓨터가 꺼집니다."
     },
     "3hrfIoek": {
       "source": "Connect the charger now. The computer turns off at {$offPercent}%.",
       "where": [
-        "src/noticeView.ts:82"
+        "src/noticeView.ts:97"
       ],
       "state": "draft",
       "translation": "지금 충전기를 연결하십시오. {$offPercent}%가 되면 컴퓨터가 꺼집니다."
@@ -256,24 +291,16 @@
     "X4WJ0INg": {
       "source": "Connect the charger. The computer turns off at {$offPercent}%.",
       "where": [
-        "src/noticeView.ts:83"
+        "src/noticeView.ts:98"
       ],
       "state": "draft",
       "translation": "충전기를 연결하십시오. {$offPercent}%가 되면 컴퓨터가 꺼집니다."
-    },
-    "nx-sM-2t": {
-      "source": "{$left} {$advice}",
-      "where": [
-        "src/noticeView.ts:84"
-      ],
-      "state": "draft",
-      "translation": "{$left} {$advice}"
     },
     "UPyNTsP_": {
       "source": "MB",
       "note": "Megabytes, after a number",
       "where": [
-        "src/noticeView.ts:91"
+        "src/noticeView.ts:106"
       ],
       "state": "draft",
       "translation": "MB"
@@ -282,7 +309,7 @@
       "source": "GB",
       "note": "Gigabytes, after a number",
       "where": [
-        "src/noticeView.ts:91"
+        "src/noticeView.ts:106"
       ],
       "state": "draft",
       "translation": "GB"
@@ -290,7 +317,7 @@
     "xpTvIvId": {
       "source": "{$appName} quit unexpectedly",
       "where": [
-        "src/noticeView.ts:96"
+        "src/noticeView.ts:111"
       ],
       "state": "draft",
       "translation": "{$appName} 앱이 예기치 않게 종료됨"
@@ -298,7 +325,7 @@
     "2GDiKY8b": {
       "source": "You can open it again.",
       "where": [
-        "src/noticeView.ts:96"
+        "src/noticeView.ts:111"
       ],
       "state": "draft",
       "translation": "다시 열 수 있습니다."
@@ -306,7 +333,7 @@
     "QVa1p0NX": {
       "source": "Recent changes may be missing",
       "where": [
-        "src/noticeView.ts:98"
+        "src/noticeView.ts:113"
       ],
       "state": "draft",
       "translation": "최근 변경 사항이 없을 수 있음"
@@ -314,7 +341,7 @@
     "Z9cSpehq": {
       "source": "The computer lost power before everything was saved. Check your latest work.",
       "where": [
-        "src/noticeView.ts:98"
+        "src/noticeView.ts:113"
       ],
       "state": "draft",
       "translation": "모두 저장하기 전에 컴퓨터의 전원이 끊겼습니다. 최근 작업을 확인하십시오."
@@ -322,7 +349,7 @@
     "2lQmByug": {
       "source": "Disk space is low",
       "where": [
-        "src/noticeView.ts:100"
+        "src/noticeView.ts:115"
       ],
       "state": "draft",
       "translation": "디스크 공간 부족"
@@ -330,7 +357,7 @@
     "RgQ4zkLx": {
       "source": "{$size} {$unit} is left. Delete files you no longer need.",
       "where": [
-        "src/noticeView.ts:100"
+        "src/noticeView.ts:115"
       ],
       "state": "draft",
       "translation": "{$size}{$unit} 남음. 더 이상 필요 없는 파일을 삭제하십시오."
@@ -338,7 +365,7 @@
     "oEUXedFT": {
       "source": "The disk is almost full",
       "where": [
-        "src/noticeView.ts:102"
+        "src/noticeView.ts:117"
       ],
       "state": "draft",
       "translation": "디스크가 거의 가득 참"
@@ -346,7 +373,7 @@
     "vcme4tBV": {
       "source": "{$size} {$unit} is left. Apps may not be able to save your work.",
       "where": [
-        "src/noticeView.ts:102"
+        "src/noticeView.ts:117"
       ],
       "state": "draft",
       "translation": "{$size}{$unit} 남음. 앱이 작업을 저장하지 못할 수 있습니다."
@@ -354,7 +381,7 @@
     "cjnsGXQI": {
       "source": "1 of the {$total} apps that were open is still here.",
       "where": [
-        "src/noticeView.ts:105"
+        "src/noticeView.ts:120"
       ],
       "state": "draft",
       "translation": "열려 있던 앱 {$total}개 중 1개가 남아 있습니다."
@@ -362,7 +389,7 @@
     "Y-2pC7jb": {
       "source": "{$count} of the {$total} apps that were open are still here.",
       "where": [
-        "src/noticeView.ts:105"
+        "src/noticeView.ts:120"
       ],
       "state": "draft",
       "translation": "열려 있던 앱 {$total}개 중 {$count}개가 남아 있습니다."
@@ -376,7 +403,7 @@
         "other": "Open your apps again?"
       },
       "where": [
-        "src/noticeView.ts:107"
+        "src/noticeView.ts:122"
       ],
       "state": "draft",
       "translation": {
@@ -395,7 +422,7 @@
         "other": "{$count} apps were open last time."
       },
       "where": [
-        "src/noticeView.ts:108"
+        "src/noticeView.ts:123"
       ],
       "state": "draft",
       "translation": {
@@ -408,7 +435,7 @@
     "ZaDIp0z1": {
       "source": "Couldn’t Join {$name}",
       "where": [
-        "src/noticeView.ts:114"
+        "src/noticeView.ts:129"
       ],
       "state": "draft",
       "translation": "{$name}에 연결할 수 없음"
@@ -416,7 +443,7 @@
     "D-NlUCFN": {
       "source": "System",
       "where": [
-        "src/noticeView.ts:129"
+        "src/noticeView.ts:144"
       ],
       "state": "draft",
       "translation": "시스템"
@@ -424,7 +451,7 @@
     "n7laGhbv": {
       "source": "Open Again",
       "where": [
-        "src/noticeView.ts:134"
+        "src/noticeView.ts:149"
       ],
       "state": "draft",
       "translation": "다시 열기"
@@ -432,7 +459,7 @@
     "1TNIigcr": {
       "source": "Open",
       "where": [
-        "src/noticeView.ts:135"
+        "src/noticeView.ts:150"
       ],
       "state": "draft",
       "translation": "열기"
@@ -440,7 +467,7 @@
     "3_XRacQ5": {
       "source": "Not Now",
       "where": [
-        "src/noticeView.ts:135"
+        "src/noticeView.ts:150"
       ],
       "state": "draft",
       "translation": "나중에"

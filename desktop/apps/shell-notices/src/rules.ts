@@ -74,8 +74,8 @@ export type NoticeRow = Row & {
 export interface NoticeData {
   /** Of little space: the bytes that can still be written. */
   readonly bytes?: number;
-  /** Of the battery: its charge, 0 to 100, the minutes until it is empty, and the percent at which
-   *  the computer turns itself off. */
+  /** Of the battery: its charge, 0 to 100, the minutes until the computer turns itself off, and the
+   *  percent at which it does. */
   readonly percent?: number;
   readonly minutes?: number;
   readonly offPercent?: number;

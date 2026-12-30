@@ -67,21 +67,36 @@ function diskWords({ disk: told, what, isReopened }: NoticeData): Pick<NoticeVie
   }
 }
 
-/** What is left, when the computer turns itself off, and what to do. */
+/** When the computer turns itself off, and what to do. */
 function batteryWords({ percent, minutes, offPercent }: NoticeData, isNearlyEmpty: boolean): Pick<NoticeView, "title" | "body"> {
   const title = isNearlyEmpty ? t`Battery is almost empty` : t`Battery is low`;
   // Before the base's service is read, only the charge is known.
   if (offPercent === undefined) {
     return { title, body: percent === undefined ? t`Plug in the power adapter.` : t`${plural(percent, { other: "#" })}% is left. Plug in the power adapter.` };
   }
-  const left =
-    minutes !== undefined ? t.string`${plural(minutes, { one: "About # minute left.", other: "About # minutes left." })}`
-    : percent !== undefined ? t.string`${percent}% left.`
-    : "";
-  const advice = isNearlyEmpty
-    ? t.string`Connect the charger now. The computer turns off at ${offPercent}%.`
-    : t.string`Connect the charger. The computer turns off at ${offPercent}%.`;
-  return { title, body: left === "" ? advice : t`${left} ${advice}` };
+  if (minutes !== undefined) {
+    const until = Math.max(minutes, 1);
+    return {
+      title,
+      body: isNearlyEmpty
+        ? t`${plural(until, { one: "Connect the charger now. The computer turns off in about a minute.", other: "Connect the charger now. The computer turns off in about # minutes." })}`
+        : t`${plural(until, { one: "Connect the charger. The computer turns off in about a minute.", other: "Connect the charger. The computer turns off in about # minutes." })}`,
+    };
+  }
+  if (percent !== undefined) {
+    return {
+      title,
+      body: isNearlyEmpty
+        ? t`Connect the charger now. ${percent}% is left, and the computer turns off at ${offPercent}%.`
+        : t`Connect the charger. ${percent}% is left, and the computer turns off at ${offPercent}%.`,
+    };
+  }
+  return {
+    title,
+    body: isNearlyEmpty
+      ? t`Connect the charger now. The computer turns off at ${offPercent}%.`
+      : t`Connect the charger. The computer turns off at ${offPercent}%.`,
+  };
 }
 
 function words(row: NoticeRow, appName: string): Pick<NoticeView, "title" | "body"> {

@@ -10,6 +10,14 @@
       "unsure": "Said by a screen reader only: the area where banners show.",
       "translation": "Banner di notifica"
     },
+    "MRp5u8UO": {
+      "source": "Battery Is Almost Empty",
+      "where": [
+        "src/batteryDialog.tsx:25"
+      ],
+      "state": "draft",
+      "translation": "Batteria quasi scarica"
+    },
     "DOZiu4o-": {
       "source": "{$appName}: {$title}. {$words}",
       "where": [
@@ -222,39 +230,68 @@
         "other": "Resta il {$percent}%. Collega l’alimentatore."
       }
     },
-    "FVr5-1HY": {
+    "zEPBwNw4": {
       "source": {
         "match": [
-          "minutes"
+          "until"
         ],
-        "one": "About {$minutes} minute left.",
-        "other": "About {$minutes} minutes left."
+        "one": "Connect the charger now. The computer turns off in about a minute.",
+        "other": "Connect the charger now. The computer turns off in about {$until} minutes."
       },
       "where": [
-        "src/noticeView.ts:78"
+        "src/noticeView.ts:82"
       ],
       "state": "draft",
       "translation": {
         "match": [
-          "minutes"
+          "until"
         ],
-        "one": "Circa {$minutes} minuto rimanente.",
-        "many": "Circa {$minutes} minuti rimanenti.",
-        "other": "Circa {$minutes} minuti rimanenti."
+        "one": "Collega subito il caricatore. Il computer si spegnerà tra circa un minuto.",
+        "many": "Collega subito il caricatore. Il computer si spegnerà tra circa {$until} minuti.",
+        "other": "Collega subito il caricatore. Il computer si spegnerà tra circa {$until} minuti."
       }
     },
-    "G8r_sfF6": {
-      "source": "{$percent}% left.",
+    "ibTCklQd": {
+      "source": {
+        "match": [
+          "until"
+        ],
+        "one": "Connect the charger. The computer turns off in about a minute.",
+        "other": "Connect the charger. The computer turns off in about {$until} minutes."
+      },
       "where": [
-        "src/noticeView.ts:79"
+        "src/noticeView.ts:83"
       ],
       "state": "draft",
-      "translation": "Resta il {$percent}%."
+      "translation": {
+        "match": [
+          "until"
+        ],
+        "one": "Collega il caricatore. Il computer si spegnerà tra circa un minuto.",
+        "many": "Collega il caricatore. Il computer si spegnerà tra circa {$until} minuti.",
+        "other": "Collega il caricatore. Il computer si spegnerà tra circa {$until} minuti."
+      }
+    },
+    "pwDYvD7n": {
+      "source": "Connect the charger now. {$percent}% is left, and the computer turns off at {$offPercent}%.",
+      "where": [
+        "src/noticeView.ts:90"
+      ],
+      "state": "draft",
+      "translation": "Collega subito il caricatore. Resta il {$percent}% e il computer si spegne al {$offPercent}%."
+    },
+    "GA3T96BF": {
+      "source": "Connect the charger. {$percent}% is left, and the computer turns off at {$offPercent}%.",
+      "where": [
+        "src/noticeView.ts:91"
+      ],
+      "state": "draft",
+      "translation": "Collega il caricatore. Resta il {$percent}% e il computer si spegne al {$offPercent}%."
     },
     "3hrfIoek": {
       "source": "Connect the charger now. The computer turns off at {$offPercent}%.",
       "where": [
-        "src/noticeView.ts:82"
+        "src/noticeView.ts:97"
       ],
       "state": "draft",
       "translation": "Collega subito il caricatore. Il computer si spegne al {$offPercent}%."
@@ -262,24 +299,16 @@
     "X4WJ0INg": {
       "source": "Connect the charger. The computer turns off at {$offPercent}%.",
       "where": [
-        "src/noticeView.ts:83"
+        "src/noticeView.ts:98"
       ],
       "state": "draft",
       "translation": "Collega il caricatore. Il computer si spegne al {$offPercent}%."
-    },
-    "nx-sM-2t": {
-      "source": "{$left} {$advice}",
-      "where": [
-        "src/noticeView.ts:84"
-      ],
-      "state": "draft",
-      "translation": "{$left} {$advice}"
     },
     "UPyNTsP_": {
       "source": "MB",
       "note": "Megabytes, after a number",
       "where": [
-        "src/noticeView.ts:91"
+        "src/noticeView.ts:106"
       ],
       "state": "draft",
       "translation": "MB"
@@ -288,7 +317,7 @@
       "source": "GB",
       "note": "Gigabytes, after a number",
       "where": [
-        "src/noticeView.ts:91"
+        "src/noticeView.ts:106"
       ],
       "state": "draft",
       "translation": "GB"
@@ -296,7 +325,7 @@
     "xpTvIvId": {
       "source": "{$appName} quit unexpectedly",
       "where": [
-        "src/noticeView.ts:96"
+        "src/noticeView.ts:111"
       ],
       "state": "draft",
       "translation": "{$appName} si è chiusa in modo imprevisto"
@@ -304,7 +333,7 @@
     "2GDiKY8b": {
       "source": "You can open it again.",
       "where": [
-        "src/noticeView.ts:96"
+        "src/noticeView.ts:111"
       ],
       "state": "draft",
       "translation": "Puoi riaprirla."
@@ -312,7 +341,7 @@
     "QVa1p0NX": {
       "source": "Recent changes may be missing",
       "where": [
-        "src/noticeView.ts:98"
+        "src/noticeView.ts:113"
       ],
       "state": "draft",
       "translation": "Le ultime modifiche potrebbero mancare"
@@ -320,7 +349,7 @@
     "Z9cSpehq": {
       "source": "The computer lost power before everything was saved. Check your latest work.",
       "where": [
-        "src/noticeView.ts:98"
+        "src/noticeView.ts:113"
       ],
       "state": "draft",
       "translation": "Il computer è rimasto senza alimentazione prima di salvare tutto. Controlla il lavoro recente."
@@ -328,7 +357,7 @@
     "2lQmByug": {
       "source": "Disk space is low",
       "where": [
-        "src/noticeView.ts:100"
+        "src/noticeView.ts:115"
       ],
       "state": "draft",
       "translation": "Spazio su disco in esaurimento"
@@ -336,7 +365,7 @@
     "RgQ4zkLx": {
       "source": "{$size} {$unit} is left. Delete files you no longer need.",
       "where": [
-        "src/noticeView.ts:100"
+        "src/noticeView.ts:115"
       ],
       "state": "draft",
       "translation": "Spazio rimasto: {$size} {$unit}. Elimina i file che non ti servono più."
@@ -344,7 +373,7 @@
     "oEUXedFT": {
       "source": "The disk is almost full",
       "where": [
-        "src/noticeView.ts:102"
+        "src/noticeView.ts:117"
       ],
       "state": "draft",
       "translation": "Il disco è quasi pieno"
@@ -352,7 +381,7 @@
     "vcme4tBV": {
       "source": "{$size} {$unit} is left. Apps may not be able to save your work.",
       "where": [
-        "src/noticeView.ts:102"
+        "src/noticeView.ts:117"
       ],
       "state": "draft",
       "translation": "Spazio rimasto: {$size} {$unit}. Le app potrebbero non riuscire a salvare il tuo lavoro."
@@ -360,7 +389,7 @@
     "cjnsGXQI": {
       "source": "1 of the {$total} apps that were open is still here.",
       "where": [
-        "src/noticeView.ts:105"
+        "src/noticeView.ts:120"
       ],
       "state": "draft",
       "translation": "Resta 1 delle {$total} app che erano aperte."
@@ -368,7 +397,7 @@
     "Y-2pC7jb": {
       "source": "{$count} of the {$total} apps that were open are still here.",
       "where": [
-        "src/noticeView.ts:105"
+        "src/noticeView.ts:120"
       ],
       "state": "draft",
       "translation": "Restano {$count} delle {$total} app che erano aperte."
@@ -382,7 +411,7 @@
         "other": "Open your apps again?"
       },
       "where": [
-        "src/noticeView.ts:107"
+        "src/noticeView.ts:122"
       ],
       "state": "draft",
       "translation": {
@@ -403,7 +432,7 @@
         "other": "{$count} apps were open last time."
       },
       "where": [
-        "src/noticeView.ts:108"
+        "src/noticeView.ts:123"
       ],
       "state": "draft",
       "translation": {
@@ -418,7 +447,7 @@
     "ZaDIp0z1": {
       "source": "Couldn’t Join {$name}",
       "where": [
-        "src/noticeView.ts:114"
+        "src/noticeView.ts:129"
       ],
       "state": "draft",
       "translation": "Impossibile collegarsi a {$name}"
@@ -426,7 +455,7 @@
     "D-NlUCFN": {
       "source": "System",
       "where": [
-        "src/noticeView.ts:129"
+        "src/noticeView.ts:144"
       ],
       "state": "draft",
       "translation": "Sistema"
@@ -434,7 +463,7 @@
     "n7laGhbv": {
       "source": "Open Again",
       "where": [
-        "src/noticeView.ts:134"
+        "src/noticeView.ts:149"
       ],
       "state": "draft",
       "translation": "Riapri"
@@ -442,7 +471,7 @@
     "1TNIigcr": {
       "source": "Open",
       "where": [
-        "src/noticeView.ts:135"
+        "src/noticeView.ts:150"
       ],
       "state": "draft",
       "translation": "Apri"
@@ -450,7 +479,7 @@
     "3_XRacQ5": {
       "source": "Not Now",
       "where": [
-        "src/noticeView.ts:135"
+        "src/noticeView.ts:150"
       ],
       "state": "draft",
       "translation": "Non ora"

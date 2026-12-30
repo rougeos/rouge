@@ -16,7 +16,7 @@ export interface ChargeWords {
   readonly isOnBattery: boolean;
   /** 0 to 100; undefined: not known. */
   readonly percent: number | undefined;
-  /** Until the battery is empty; undefined: not known. */
+  /** Until the computer turns itself off, at `offPercent`; undefined: not known. */
   readonly minutes: number | undefined;
   /** It is time to warn, by the base's rule. */
   readonly isLow: boolean;

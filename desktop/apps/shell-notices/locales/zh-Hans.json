@@ -10,6 +10,14 @@
       "unsure": "Said by a screen reader only: the area where banners show.",
       "translation": "通知横幅"
     },
+    "MRp5u8UO": {
+      "source": "Battery Is Almost Empty",
+      "where": [
+        "src/batteryDialog.tsx:25"
+      ],
+      "state": "draft",
+      "translation": "电池电量即将耗尽"
+    },
     "DOZiu4o-": {
       "source": "{$appName}: {$title}. {$words}",
       "where": [
@@ -218,37 +226,64 @@
         "other": "剩余 {$percent}%。请连接电源适配器。"
       }
     },
-    "FVr5-1HY": {
+    "zEPBwNw4": {
       "source": {
         "match": [
-          "minutes"
+          "until"
         ],
-        "one": "About {$minutes} minute left.",
-        "other": "About {$minutes} minutes left."
+        "one": "Connect the charger now. The computer turns off in about a minute.",
+        "other": "Connect the charger now. The computer turns off in about {$until} minutes."
       },
       "where": [
-        "src/noticeView.ts:78"
+        "src/noticeView.ts:82"
       ],
       "state": "draft",
       "translation": {
         "match": [
-          "minutes"
+          "until"
         ],
-        "other": "大约还剩 {$minutes} 分钟。"
+        "other": "请立即连接充电器。电脑将在大约 {$until} 分钟后关机。"
       }
     },
-    "G8r_sfF6": {
-      "source": "{$percent}% left.",
+    "ibTCklQd": {
+      "source": {
+        "match": [
+          "until"
+        ],
+        "one": "Connect the charger. The computer turns off in about a minute.",
+        "other": "Connect the charger. The computer turns off in about {$until} minutes."
+      },
       "where": [
-        "src/noticeView.ts:79"
+        "src/noticeView.ts:83"
       ],
       "state": "draft",
-      "translation": "还剩 {$percent}%。"
+      "translation": {
+        "match": [
+          "until"
+        ],
+        "other": "请连接充电器。电脑将在大约 {$until} 分钟后关机。"
+      }
+    },
+    "pwDYvD7n": {
+      "source": "Connect the charger now. {$percent}% is left, and the computer turns off at {$offPercent}%.",
+      "where": [
+        "src/noticeView.ts:90"
+      ],
+      "state": "draft",
+      "translation": "请立即连接充电器。还剩 {$percent}%，电量到 {$offPercent}% 时电脑将关机。"
+    },
+    "GA3T96BF": {
+      "source": "Connect the charger. {$percent}% is left, and the computer turns off at {$offPercent}%.",
+      "where": [
+        "src/noticeView.ts:91"
+      ],
+      "state": "draft",
+      "translation": "请连接充电器。还剩 {$percent}%，电量到 {$offPercent}% 时电脑将关机。"
     },
     "3hrfIoek": {
       "source": "Connect the charger now. The computer turns off at {$offPercent}%.",
       "where": [
-        "src/noticeView.ts:82"
+        "src/noticeView.ts:97"
       ],
       "state": "draft",
       "translation": "请立即连接充电器。电量到 {$offPercent}% 时电脑将关机。"
@@ -256,24 +291,16 @@
     "X4WJ0INg": {
       "source": "Connect the charger. The computer turns off at {$offPercent}%.",
       "where": [
-        "src/noticeView.ts:83"
+        "src/noticeView.ts:98"
       ],
       "state": "draft",
       "translation": "请连接充电器。电量到 {$offPercent}% 时电脑将关机。"
-    },
-    "nx-sM-2t": {
-      "source": "{$left} {$advice}",
-      "where": [
-        "src/noticeView.ts:84"
-      ],
-      "state": "draft",
-      "translation": "{$left}{$advice}"
     },
     "UPyNTsP_": {
       "source": "MB",
       "note": "Megabytes, after a number",
       "where": [
-        "src/noticeView.ts:91"
+        "src/noticeView.ts:106"
       ],
       "state": "draft",
       "translation": "MB"
@@ -282,7 +309,7 @@
       "source": "GB",
       "note": "Gigabytes, after a number",
       "where": [
-        "src/noticeView.ts:91"
+        "src/noticeView.ts:106"
       ],
       "state": "draft",
       "translation": "GB"
@@ -290,7 +317,7 @@
     "xpTvIvId": {
       "source": "{$appName} quit unexpectedly",
       "where": [
-        "src/noticeView.ts:96"
+        "src/noticeView.ts:111"
       ],
       "state": "draft",
       "translation": "{$appName}意外退出"
@@ -298,7 +325,7 @@
     "2GDiKY8b": {
       "source": "You can open it again.",
       "where": [
-        "src/noticeView.ts:96"
+        "src/noticeView.ts:111"
       ],
       "state": "draft",
       "translation": "你可以重新打开它。"
@@ -306,7 +333,7 @@
     "QVa1p0NX": {
       "source": "Recent changes may be missing",
       "where": [
-        "src/noticeView.ts:98"
+        "src/noticeView.ts:113"
       ],
       "state": "draft",
       "translation": "最近的更改可能已丢失"
@@ -314,7 +341,7 @@
     "Z9cSpehq": {
       "source": "The computer lost power before everything was saved. Check your latest work.",
       "where": [
-        "src/noticeView.ts:98"
+        "src/noticeView.ts:113"
       ],
       "state": "draft",
       "translation": "电脑在全部保存之前断电了。请检查你最近的工作。"
@@ -322,7 +349,7 @@
     "2lQmByug": {
       "source": "Disk space is low",
       "where": [
-        "src/noticeView.ts:100"
+        "src/noticeView.ts:115"
       ],
       "state": "draft",
       "translation": "磁盘空间不足"
@@ -330,7 +357,7 @@
     "RgQ4zkLx": {
       "source": "{$size} {$unit} is left. Delete files you no longer need.",
       "where": [
-        "src/noticeView.ts:100"
+        "src/noticeView.ts:115"
       ],
       "state": "draft",
       "translation": "剩余 {$size} {$unit}。请删除不再需要的文件。"
@@ -338,7 +365,7 @@
     "oEUXedFT": {
       "source": "The disk is almost full",
       "where": [
-        "src/noticeView.ts:102"
+        "src/noticeView.ts:117"
       ],
       "state": "draft",
       "translation": "磁盘几乎已满"
@@ -346,7 +373,7 @@
     "vcme4tBV": {
       "source": "{$size} {$unit} is left. Apps may not be able to save your work.",
       "where": [
-        "src/noticeView.ts:102"
+        "src/noticeView.ts:117"
       ],
       "state": "draft",
       "translation": "剩余 {$size} {$unit}。应用可能无法保存你的工作。"
@@ -354,7 +381,7 @@
     "cjnsGXQI": {
       "source": "1 of the {$total} apps that were open is still here.",
       "where": [
-        "src/noticeView.ts:105"
+        "src/noticeView.ts:120"
       ],
       "state": "draft",
       "translation": "之前打开的 {$total} 个应用中还有 1 个。"
@@ -362,7 +389,7 @@
     "Y-2pC7jb": {
       "source": "{$count} of the {$total} apps that were open are still here.",
       "where": [
-        "src/noticeView.ts:105"
+        "src/noticeView.ts:120"
       ],
       "state": "draft",
       "translation": "之前打开的 {$total} 个应用中还有 {$count} 个。"
@@ -376,7 +403,7 @@
         "other": "Open your apps again?"
       },
       "where": [
-        "src/noticeView.ts:107"
+        "src/noticeView.ts:122"
       ],
       "state": "draft",
       "translation": {
@@ -395,7 +422,7 @@
         "other": "{$count} apps were open last time."
       },
       "where": [
-        "src/noticeView.ts:108"
+        "src/noticeView.ts:123"
       ],
       "state": "draft",
       "translation": {
@@ -408,7 +435,7 @@
     "ZaDIp0z1": {
       "source": "Couldn’t Join {$name}",
       "where": [
-        "src/noticeView.ts:114"
+        "src/noticeView.ts:129"
       ],
       "state": "draft",
       "translation": "无法加入 {$name}"
@@ -416,7 +443,7 @@
     "D-NlUCFN": {
       "source": "System",
       "where": [
-        "src/noticeView.ts:129"
+        "src/noticeView.ts:144"
       ],
       "state": "draft",
       "translation": "系统"
@@ -424,7 +451,7 @@
     "n7laGhbv": {
       "source": "Open Again",
       "where": [
-        "src/noticeView.ts:134"
+        "src/noticeView.ts:149"
       ],
       "state": "draft",
       "translation": "重新打开"
@@ -432,7 +459,7 @@
     "1TNIigcr": {
       "source": "Open",
       "where": [
-        "src/noticeView.ts:135"
+        "src/noticeView.ts:150"
       ],
       "state": "draft",
       "translation": "打开"
@@ -440,7 +467,7 @@
     "3_XRacQ5": {
       "source": "Not Now",
       "where": [
-        "src/noticeView.ts:135"
+        "src/noticeView.ts:150"
       ],
       "state": "draft",
       "translation": "以后再说"
