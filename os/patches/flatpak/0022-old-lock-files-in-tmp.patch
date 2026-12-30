@@ -13,16 +13,17 @@ that is a number. Every other file, subfolders and links stay.
 
 "First" is asked of the per-app .ref lock that every running copy holds,
 with F_GETLK: taking it would end the start of a sandbox that is just
-locking it. A second file, .first, keeps two starts from asking across
-each other. Numbers that do not repeat would need a change to bubblewrap,
+locking it, and it is asked again before each removal. A second file,
+.first, keeps two starts from asking across each other; it is waited for
+about 3 seconds at most. Numbers that do not repeat would need a change to bubblewrap,
 and would not cover sockets and locks that only have to exist. Without
 FLATPAK_APP_DATA_DIR nothing changes. Against Flatpak 1.18.6, after 0019.
 
 diff --git a/common/flatpak-run.c b/common/flatpak-run.c
-index 05df291..a2415a2 100644
+index 05df291..39557dc 100644
 --- a/common/flatpak-run.c
 +++ b/common/flatpak-run.c
-@@ -456,6 +456,152 @@ add_app_dir_tmp_args (FlatpakBwrap *bwrap,
+@@ -456,6 +456,179 @@ add_app_dir_tmp_args (FlatpakBwrap *bwrap,
   * @per_app_dir_lock_fd: If >= 0, make use of per-app directories in
   *  the host's XDG_RUNTIME_DIR to share /tmp between instances.
   */
@@ -80,11 +81,27 @@ index 05df291..a2415a2 100644
 +  return i == len ? st.st_size == len : buf[i] == '\n';
 +}
 +
++/* Whether a copy of the app holds its lock on .ref; TRUE where that cannot be
++ * asked. */
++static gboolean
++is_app_running (int ref_fd)
++{
++  struct flock running = { .l_type = F_WRLCK, .l_whence = SEEK_SET };
++
++  return fcntl (ref_fd, F_GETLK, &running) != 0 || running.l_type != F_UNLCK;
++}
++
 +/* Removes them from the top of the tmp folder. Nothing below it is looked at
 + * and no link is followed. What cannot be removed stays: it is never a
-+ * reason not to start the app. */
++ * reason not to start the app.
++ *
++ * A first copy's sandbox takes .ref only some time after its launcher has let
++ * go of it, so one can begin to run while the folder is walked. .ref is asked
++ * again before each removal and the walk ends at the first sign of a copy.
++ * What is left is the instant between that question and the removal. */
 +static void
-+remove_run_files (GFile *app_id_dir)
++remove_run_files (GFile *app_id_dir,
++                  int    ref_fd)
 +{
 +  g_auto(GLnxDirFdIterator) iter = { 0 };
 +  glnx_autofd int app_id_dir_fd = -1;
@@ -126,6 +143,9 @@ index 05df291..a2415a2 100644
 +          (dent->d_type == DT_REG && is_run_file_name (dent->d_name) &&
 +           is_run_file_content (iter.fd, dent->d_name)))
 +        {
++          if (is_app_running (ref_fd))
++            return;
++
 +          if (unlinkat (iter.fd, dent->d_name, 0) != 0)
 +            g_info ("Unable to remove tmp/%s: %s", dent->d_name, g_strerror (errno));
 +        }
@@ -136,7 +156,9 @@ index 05df291..a2415a2 100644
 + * If no copy of the app is running, removes what the last one left behind.
 + * Returns a lock that the caller closes once it holds its own lock on the
 + * per-app directory, so that a second start cannot look in between and take
-+ * this one for absent; or -1.
++ * this one for absent; or -1. That lock is waited for only about 3 seconds:
++ * a launcher that was stopped while it holds it must not hold up every later
++ * start, which then goes on without removing anything.
 + *
 + * A running copy holds a read lock on .ref, from inside its sandbox. That is
 + * only asked about, never taken: the sandbox of a copy that is starting fails
@@ -153,21 +175,27 @@ index 05df291..a2415a2 100644
 +  glnx_autofd int first_fd = -1;
 +  glnx_autofd int ref_fd = -1;
 +  struct flock first = { .l_type = F_WRLCK, .l_whence = SEEK_SET };
-+  struct flock running = { .l_type = F_WRLCK, .l_whence = SEEK_SET };
++  int tries = 30;
 +
 +  if (g_mkdir_with_parents (per_app_dir, 0700) != 0)
 +    return -1;
 +
 +  first_fd = open (first_path, O_RDWR | O_CREAT | O_CLOEXEC, 0600);
-+  if (first_fd < 0 || TEMP_FAILURE_RETRY (fcntl (first_fd, F_SETLKW, &first)) != 0)
++  if (first_fd < 0)
 +    return -1;
++
++  while (fcntl (first_fd, F_SETLK, &first) != 0)
++    {
++      if ((errno != EACCES && errno != EAGAIN && errno != EINTR) || tries-- == 0)
++        return -1;
++      g_usleep (100 * 1000);
++    }
 +
 +  /* Closed again before the caller locks .ref: closing any descriptor of a
 +   * file drops the process's locks on it. */
 +  ref_fd = open (ref_path, O_RDWR | O_CREAT | O_CLOEXEC, 0600);
-+  if (ref_fd >= 0 && fcntl (ref_fd, F_GETLK, &running) == 0 &&
-+      running.l_type == F_UNLCK)
-+    remove_run_files (app_id_dir);
++  if (ref_fd >= 0 && !is_app_running (ref_fd))
++    remove_run_files (app_id_dir, ref_fd);
 +
 +  return g_steal_fd (&first_fd);
 +}
@@ -175,7 +203,7 @@ index 05df291..a2415a2 100644
  static gchar *systemd_unit_name_escape (const gchar *in);
  
  gboolean
-@@ -4352,12 +4498,19 @@ flatpak_run_app (FlatpakDecomposed   *app_ref,
+@@ -4352,12 +4525,19 @@ flatpak_run_app (FlatpakDecomposed   *app_ref,
  
    if (!sandboxed)
      {

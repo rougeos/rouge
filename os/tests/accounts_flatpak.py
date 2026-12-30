@@ -447,6 +447,8 @@ def judge_tmp_locks(lo):
         "no link followed": has("again", "has", ["fg-link.lock", "fg-fifo.lock"]) and lo.get("target") == "2",
         "a second copy finds the lock": "already" in lines("second") and has("second", "has", own + run_files),
         "after a stop": "started=2" in lines("after") and has("after", "lacks", run_files),
+        "a held .first does not hold up a start": "already" in lines("held") and "started=2" in lines("let_go"),
+        "a copy that begins ends the walk": "started=2" in lines("walk") and 0 < int(lo.get("walk_left") or 0) < 20000,
     }
 
 
@@ -1454,7 +1456,8 @@ def part_fp():
            "but not the folder Flatpak mounts over; keeps them through a sign-out and sign-in; and is empty, hidden files included, at the first sign-in after a restart (the "
            "mark of another boot), while cache and data are kept. An app of one copy that was killed with its lock in /tmp starts again (T2802): "
            "at a first start the lock and process number files and sockets at the top of tmp go, files for later stay, no link is followed, "
-           "and a second copy still finds the first one's lock",
+           "and a second copy still finds the first one's lock; a start waits for another's clearing a few seconds at most, "
+           "and the clearing ends when a copy begins to run",
            all(f12.values()), ", ".join(f"{k} {v}" for k, v in f12.items()) + "\n" + json.dumps(fo, indent=1)[:9000])
 
     # F39: several files opened at once, with different rights (T2782).

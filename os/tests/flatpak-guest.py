@@ -2883,6 +2883,25 @@ esac
 """
 
 
+# Stands for another launcher that is stopped while it holds .first ($1
+# "first"), or for a copy that begins to run while the folder is walked ($1
+# "ref": takes its lock as soon as the file $4 is gone). $3 says it is ready.
+HOLD_PY = r"""
+import fcntl, os, sys, time
+kind, path, ready = sys.argv[1:4]
+fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o600)
+if kind == "first":
+    fcntl.lockf(fd, fcntl.LOCK_EX)
+open(ready, "w").close()
+if kind == "ref":
+    until = time.monotonic() + 60
+    while os.path.exists(sys.argv[4]) and time.monotonic() < until:
+        time.sleep(0.001)
+    fcntl.lockf(fd, fcntl.LOCK_SH)
+time.sleep(40)
+"""
+
+
 def tmp_locks(user):
     """An app that was ended hard starts again: what only says that it runs
     is gone from its tmp folder at its first start, and no other file; a
@@ -2926,6 +2945,36 @@ def tmp_locks(user):
     res["stopped"] = as_user(user, f"systemctl --user stop 'app-flatpak-{APP}-*.scope' fg-locks.service 2>&1; "
                                    f"for i in $(seq 100); do [ -z \"$({scopes})\" ] && break; sleep 0.2; done; {scopes}; ls {lock}")
     res["after"] = run("after")
+
+    # .first held by a launcher that does not go on: the start waits a little
+    # and goes on without removing. Then a copy that takes .ref while the
+    # folder is walked: the walk ends.
+    with open(f"{WORK}/hold.py", "w") as f:
+        f.write(HOLD_PY)
+    os.chmod(f"{WORK}/hold.py", 0o644)
+    apps = f"/run/user/{uid_of(user)}/.flatpak/{APP}"
+    ready = f"{home}/user/fg-held"
+
+    def hold(kind, *more):
+        return as_user(user, f"rm -f {ready}; systemd-run --user --quiet --collect --unit=fg-hold python3 -I {WORK}/hold.py "
+                             f"{kind} {apps}/.{kind} {ready} {' '.join(more)}; "
+                             f"for i in $(seq 100); do [ -e {ready} ] && break; sleep 0.1; done; ls {ready}")
+
+    def let_go():
+        as_user(user, f"systemctl --user stop fg-hold.service; rm -f {ready}")
+
+    res["hold_first"] = hold("first")
+    as_user(user, f"printf 2 > {lock}")
+    res["held"] = as_user(user, f"timeout 20 {command} held", timeout=120)
+    let_go()
+    res["let_go"] = run("let-go")
+
+    res["walk_made"] = as_user(user, f"cd {top}/tmp && python3 -I -c 'for i in range(20000): open(\"fg-walk%d.lock\" % i, \"w\").close()'")
+    res["hold_ref"] = hold("ref", f"{top}/tmp/fg-walk0.lock")
+    res["walk"] = run("walk")
+    res["walk_left"] = sh(f"find {top}/tmp -name 'fg-walk*' | wc -l")[1]
+    let_go()
+    as_user(user, f"find {top}/tmp -maxdepth 1 -name 'fg-walk*' -delete")
     as_user(user, f"rm -rf {top}/tmp/fg-* {top}/tmp/.X7-lock {home}/user/fg-target")
     return res
 
