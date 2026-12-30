@@ -20,6 +20,7 @@ judges it. Every command run as a user goes through that user's systemd
 manager (systemd-run --user), so it has the session's environment as a
 sign-in gives it.
 """
+import base64
 import glob
 import hashlib
 import itertools
@@ -893,6 +894,168 @@ def environments(user, pw):
         sh(f"trust anchor --remove {WORK}/f32-ca.pem")
         res["uninstall"] = [as_user(user, f"flatpak uninstall --user -y --noninteractive {a} 2>&1", timeout=600)
                             for a in (F32_APP, F32_TALK)]
+    return res
+
+
+# --- F38: a linked app and its dev environment (T2356, spec 43 section 3) -----
+
+F33_OTHER = "org.rouge.Test.Ask.FlatpakOther"
+F33_ENV = "/usr/libexec/rouge-environments/rouge-env"
+F33_IMAGE = "localhost/env-test"
+# One call to a Varlink socket of the person's session or of the system's.
+F33_CALL = r"""
+import json, socket, sys
+with socket.socket(socket.AF_UNIX) as s:
+    s.settimeout(60)
+    s.connect(sys.argv[1])
+    s.sendall(sys.argv[2].encode() + b"\0")
+    said = b""
+    while not said.endswith(b"\0"):
+        more = s.recv(65536)
+        if not more:
+            break
+        said += more
+print(said[:-1].decode())
+"""
+
+
+def f33_ask(user, path, method, **parameters):
+    message = json.dumps({"method": method, "parameters": parameters})
+    rc, out = as_user(user, f"python3 -I -c {shlex.quote(F33_CALL)} {path} {shlex.quote(message)}", timeout=120)
+    try:
+        return json.loads(out.splitlines()[-1])
+    except (ValueError, IndexError):
+        return {"error": f"{rc} {out[-400:]}"}
+
+
+def f33_image(tar):
+    """An environment's image from this computer's own programs: no network."""
+    root = f"{WORK}/f33-root"
+    shutil.rmtree(root, ignore_errors=True)
+    files = set()
+    for name in ("bash", "cat", "sleep"):
+        path = shutil.which(name, path="/usr/bin")
+        files.add((path, f"/usr/bin/{name}"))
+        files |= {(lib, lib) for lib in re.findall(r"(/\S+\.so[^\s'`]*)(?= \(0x)", sh(["ldd", path])[1])}
+    for src, dst in files:
+        os.makedirs(os.path.dirname(root + dst), exist_ok=True)
+        shutil.copy(src, root + dst)
+    os.symlink("bash", f"{root}/usr/bin/sh")
+    for d in ("bin", "lib", "lib64"):
+        if not os.path.lexists(f"{root}/{d}") and os.path.islink(f"/{d}"):
+            os.symlink(os.readlink(f"/{d}"), f"{root}/{d}")
+    for d in ("proc", "dev", "sys", "tmp", "etc", "run"):
+        os.makedirs(f"{root}/{d}", exist_ok=True)
+    with open(f"{root}/etc/f33-environment", "w") as f:
+        f.write("in-the-environment\n")
+    rc, out = sh(["tar", "-C", root, "--owner=0", "--group=0", "--numeric-owner", "-cf", tar, "."])
+    os.chmod(tar, 0o644)
+    return rc == 0 or out
+
+
+def links(user, pw):
+    res = {}
+    runtime = f"/run/user/{uid_of(user)}"
+    home = os.path.realpath(f"/home/{user}")
+    work = f"{home}/user/f33"
+    sessions = f"{runtime}/rouge-environments/sessions.sock"
+    ours = lambda method, **p: f33_ask(user, sessions, f"com.rougeos.Environments.{method}", **p)
+    listed = f"/run/rouge/accounts-list/{uid_of(user)}.json"
+
+    def own_row():
+        with open(listed) as f:
+            return next(r for r in json.load(f)["accounts"] if r.get("own"))
+
+    def set_dev(on):
+        more = {"password": base64.b64encode(pw.encode()).decode()} if on else {}
+        said = f33_ask(user, "/run/rouge/accounts-ask", "com.rougeos.Accounts.SetDevMode",
+                       revision=own_row()["revision"], dev_mode=on, **more)
+        for _ in range(60):
+            if own_row().get("dev_mode") is on:
+                break
+            time.sleep(0.5)
+        return said
+
+    def inside(app, command, timeout=240):
+        """`command`, a shell's words, in the app's sandbox."""
+        return as_user(user, f"flatpak run --command=bash {app} -c {shlex.quote(command)} 2>&1", timeout=timeout)
+
+    def host(words, app=F32_TALK):
+        return inside(app, f"flatpak-spawn --host {words}")
+
+    res["admin"] = fe("admin", user, "on")
+    res["dev_on"] = set_dev(True)
+    res["install"] = [as_user(user, f"flatpak install --user -y --noninteractive rouge-test {a} 2>&1", timeout=600)
+                      for a in (F32_TALK, F33_OTHER)]
+    as_user(user, f"mkdir -p {work} && echo f33-file > {work}/file")
+    res["image"] = f33_image(f"{WORK}/f33.tar")
+    env = as_user(user, f"{F33_ENV} create --name one --image {F33_IMAGE} --folder {work} 2>&1")[1]
+    res["env"] = env
+    res["load"] = as_user(user, f"url=$({F33_ENV} socket {env}) && podman --url $url import {WORK}/f33.tar {F33_IMAGE} 2>&1",
+                          timeout=300)
+    try:
+        # Not linked: refused, nothing of the folder, and the desktop is told.
+        res["unlinked"] = host("cat /etc/f33-environment")
+        res["unlinked_folder"] = inside(F32_TALK, f"cat {work}/file")
+        res["requests"] = ours("Requests")
+        res["asked_file"] = os.path.exists(f"{runtime}/rouge-environments/requests")
+
+        res["link"] = ours("Link", app=F32_TALK, environment=env)
+        res["requests_after"] = ours("Requests")
+        res["links"] = ours("Links")
+        res["linked"] = host("cat /etc/f33-environment")
+        res["command"] = inside(F32_TALK, f"cd {work} && flatpak-spawn --host --env=GIVEN=word sh -c "
+                                          "'pwd; echo $GIVEN; cat file; exit 7'")
+        res["folder"] = inside(F32_TALK, f"cat {work}/file")
+        res["other"] = host("cat /etc/f33-environment", F33_OTHER)
+        res["other_folder"] = inside(F33_OTHER, f"cat {work}/file")
+        # A signal that the app sends reaches what runs in the environment.
+        res["signalled"] = inside(F32_TALK, "flatpak-spawn --host sh -c 'trap \"echo got-term; exit 3\" TERM; "
+                                            "while :; do sleep 0.2; done' & p=$!; sleep 8; kill -TERM $p; wait $p")
+
+        res["renamed"] = as_user(user, f"{F33_ENV} rename {env} two 2>&1")
+        res["after_rename"] = host("cat /etc/f33-environment")
+        res["restarted"] = as_user(user, "systemctl --user restart rouge-environments.service")
+        res["stopped"] = as_user(user, f"{F33_ENV} stop {env} 2>&1")
+        res["after_restart"] = host("cat /etc/f33-environment")
+
+        # Taken away while a command runs.
+        log = f"{runtime}/fg-f33.log"
+        wait = "flatpak-spawn --host sh -c 'echo up; sleep 600; echo slept'; echo ended=$?"
+        as_user(user, f"systemd-run --user --collect --unit=fg-f33 sh -c "
+                      f"{shlex.quote(f'exec flatpak run --command=bash {F32_TALK} -c {shlex.quote(wait)} > {log} 2>&1')}")
+
+        def logged(mark, seconds):
+            text = ""
+            for _ in range(seconds * 2):
+                if os.path.exists(log):
+                    with open(log) as f:
+                        text = f.read()
+                if mark in text:
+                    break
+                time.sleep(0.5)
+            return text
+
+        res["running"] = logged("up", 60)
+        res["unlink"] = ours("Unlink", app=F32_TALK)
+        res["ended"] = logged("ended=", 30)
+        res["left"] = as_user(user, f"{F33_ENV} run {env} sh -c "
+                                    "'for p in /proc/[0-9]*; do tr \"\\0\" \" \" < $p/cmdline; echo; done' 2>&1")[1]
+        as_user(user, "systemctl --user stop fg-f33.service 2>&1")
+        res["unlinked_again"] = host("cat /etc/f33-environment")
+        res["unlinked_again_folder"] = inside(F32_TALK, f"cat {work}/file")
+
+        # Dev mode off, with a link in place.
+        res["link_again"] = ours("Link", app=F32_TALK, environment=env)
+        res["dev_off"] = set_dev(False)
+        res["off"] = host("cat /etc/f33-environment")
+        res["off_folder"] = inside(F32_TALK, f"cat {work}/file")
+    finally:
+        set_dev(False)
+        fe("admin", user, "off")
+        as_user(user, f"{F33_ENV} remove {env} 2>&1")
+        res["uninstall"] = [as_user(user, f"flatpak uninstall --user -y --noninteractive --delete-data {a} 2>&1",
+                                    timeout=600) for a in (F32_TALK, F33_OTHER)]
     return res
 
 
@@ -3482,6 +3645,7 @@ def main():
     step("aside", lambda: aside(user))
     # Signs the user out and in again.
     step("environments", lambda: environments(user, pw))
+    step("links", lambda: links(user, pw))
     step("dirs", lambda: dirs(user))
     # It gives a folder by hand to an app that declares none, which only a
     # ceiling without the question does.

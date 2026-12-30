@@ -12,7 +12,7 @@ that somebody uses: it makes an account, puts the two programs under
 it away at the end. It refuses to start where any of these is there already.
 
 The environment's image is made here from the machine's own programs, so no
-network outside is needed. EE1 to EE38; one line each, exit 1 when one failed.
+network outside is needed. EE1 to EE39; one line each, exit 1 when one failed.
 """
 import fcntl
 import glob
@@ -1654,6 +1654,65 @@ def ee38():
     env_cmd("remove", env)
 
 
+def ee39():
+    """A linked app's command (T2356), as the service that answers host commands
+    starts it; the link written by hand, taken away through the socket."""
+    env = create("linked", WORK)
+    engine_socket(env)
+    ctl("start", "rouge-environments-sessions.socket")
+    app, mark = "a.b.Editor", "ROUGE_HOST_COMMAND"
+    folder(f"{HOME}/apps/{app}")
+    link = f"{HOME}/apps/{app}/rouge-link"
+
+    def host(number, *command, cwd=WORK, popen=False):
+        env_of = {"PATH": "/usr/bin:/usr/sbin", "HOME": HOME, "USER": USER, "XDG_RUNTIME_DIR": RUNTIME,
+                  "DBUS_SESSION_BUS_ADDRESS": f"unix:path={RUNTIME}/bus", mark: f"{app}:{number}"}
+        args = ["setpriv", f"--reuid={UID}", f"--regid={pwd.getpwnam(USER).pw_gid}", "--init-groups", "--",
+                ENV_PROG, "host", env, app, str(number), "--cwd", cwd, "--env", "GIVEN=a b", "--env", f"{mark}=x",
+                "--", *command]
+        if popen:
+            return subprocess.Popen(args, env=env_of, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                    stderr=subprocess.STDOUT, text=True)
+        return sh(args, env=env_of)
+
+    unlinked = host(1, "cat", "/etc/passwd")
+    write(link, f"[link]\ninstall=x\nenvironments={env};\nfolders={WORK};\nrefused=false\n")
+    ran = host(2, "sh", "-c", f'pwd; echo "$GIVEN"; echo "${mark}"; exit 7')
+    elsewhere = host(3, "sh", "-c", "pwd", cwd=PRIVATE)
+    renamed = env_cmd("rename", env, "renamed")
+    stopped = env_cmd("stop", env)
+    again = host(4, "sh", "-c", "echo back")
+    folders = env_cmd("folders", env, "--folder", WORK, "--folder", SECOND)
+    followed = open(link).read()
+    running = host(5, "sh", "-c", "echo up; sleep 300", popen=True)
+    up = running.stdout.readline().strip()
+    answered("Unlink", app=app)
+    try:
+        code = running.wait(timeout=20)
+    except subprocess.TimeoutExpired:
+        running.kill()
+        code = None
+    # The engine's listing: the command is gone from the container.
+    left = podman(env, "exec", "main", "sh", "-c", "find /proc -maxdepth 2 -name cmdline -exec cat {} + 2>/dev/null")[1]
+    after = host(6, "sh", "-c", "echo no")
+    answered("Unlink", app=app)
+    write(link, f"[link]\ninstall=x\nenvironments={env};\nfolders={WORK};\nrefused=false\n")
+    env_cmd("remove", env)
+    removed = open(link).read()
+    check("EE39 a linked app's commands run in its environment", {
+        "unlinked": unlinked[0] != 0 and "not linked" in unlinked[1],
+        "runs in the folder, with the variable and the mark": ran == (7, f"{WORK}\na b\n{app}:2"),
+        "another working folder is the first": elsewhere == (0, WORK),
+        "after a rename and a stop": renamed[0] == 0 and stopped[0] == 0 and again == (0, "back"),
+        "the link follows the folders": folders[0] == 0 and f"folders={WORK};{SECOND};" in followed,
+        "taken away, the command ends": up == "up" and code is not None and code != 0,
+        "nothing of it runs on": "sleep\x00300" not in left,
+        "the next is refused": after[0] != 0 and "not linked" in after[1],
+        "a removed environment leaves the link": f"environments=\n" in removed and "folders=\n" in removed,
+    }, {"unlinked": unlinked, "ran": ran, "elsewhere": elsewhere, "again": again, "followed": followed,
+        "code": code, "left": left, "after": after, "removed": removed, "journal": journal(env)})
+
+
 def cleanup():
     try:
         pwd.getpwnam(USER)
@@ -1726,6 +1785,7 @@ def main():
         guard("EE36", ee36)
         guard("EE37", ee37)
         guard("EE38", ee38)
+        guard("EE39", ee39)
         guard("EE34", ee34)
         guard("EE28", ee28)
     finally:

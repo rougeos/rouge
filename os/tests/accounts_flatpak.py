@@ -170,6 +170,37 @@ def judge_environments(en):
     }
 
 
+def judge_links(ln):
+    """F38's verdicts, by name, from what flatpak-guest.py links() saw."""
+    g = lambda key: ln.get(key) or {}
+    said = lambda key: str((ln.get(key) or [1, ""])[1])
+    rc = lambda key: (ln.get(key) or [None])[0]
+    refused = lambda key: rc(key) != 0 and "not linked to a dev environment" in said(key)
+    lines = lambda key: said(key).strip().splitlines() or [""]
+    here = lambda key: rc(key) == 0 and said(key).strip().splitlines()[-1:] == ["in-the-environment"]
+    no_folder = lambda key: rc(key) != 0 and "f33-file" not in said(key)
+    asked = [r.get("app") for r in g("requests").get("parameters", {}).get("requests", [])]
+    linked = [l.get("app") for l in g("links").get("parameters", {}).get("links", [])]
+    talk = "org.rouge.Test.Ask.FlatpakTalk"
+    return {
+        "unlinked": refused("unlinked") and no_folder("unlinked_folder"),
+        "asked": asked == [talk] and ln.get("asked_file") is True
+        and g("requests_after").get("parameters", {}).get("requests") == [],
+        "linked": "error" not in g("link") and linked == [talk] and here("linked"),
+        "command": rc("command") == 7 and lines("command")[-2:] == ["word", "f33-file"]
+        and lines("command")[-3:][0].endswith("/user/f33"),
+        "folder": rc("folder") == 0 and "f33-file" in said("folder"),
+        "another_app": refused("other") and no_folder("other_folder"),
+        "signal": "got-term" in said("signalled") and rc("signalled") == 3,
+        "rename": here("after_rename"),
+        "restart": here("after_restart"),
+        "taken_away": "up" in str(ln.get("running", "")) and "ended=" in str(ln.get("ended", ""))
+        and "ended=0" not in str(ln.get("ended", "")) and "slept" not in str(ln.get("ended", ""))
+        and "sleep 600" not in str(ln.get("left", "")) and refused("unlinked_again") and no_folder("unlinked_again_folder"),
+        "dev_mode_off": rc("off") != 0 and "in-the-environment" not in said("off") and no_folder("off_folder"),
+    }
+
+
 def judge_styles(st):
     """F19's verdicts, by name, from what flatpak-guest.py styles() saw."""
     def said(run):
@@ -1228,6 +1259,19 @@ def part_fp():
            "--sandbox sub-sandbox see none; a sub-sandbox that keeps the card sees the two; without the folder "
            "nothing changes (our Flatpak's patch 0013; without it no app sees them)",
            all(f27.values()), ", ".join(f"{k} {v}" for k, v in f27.items()) + "\n" + json.dumps(vd, indent=1)[:4000])
+
+    # F38: a linked app (T2356, D457).
+    ln = r.get("links", {})
+    f33 = judge_links(ln)
+    record("F38", "An app that the person linked to a dev environment has its folders and runs its host commands there",
+           "with dev mode on for an administrator: an app whose package asks for host commands is refused while not linked, "
+           "has none of the folder, and one request for it is told to the desktop; linked, its command runs in the "
+           "environment's container, in the folder it was in, with its variable and exit code, a signal of the app's "
+           "reaches it, and the app has the folder; another app that asks is refused and has no folder; after a rename "
+           "and after a restart of the service and the engine it still runs there; unlinked while a command runs, the "
+           "command ends, nothing of it runs on, and the next is refused; with dev mode off, refused and no folder "
+           "(T2356; our Flatpak's patch 0021)",
+           bool(ln) and all(f33.values()), ", ".join(f"{k} {v}" for k, v in f33.items()) + "\n" + json.dumps(ln, indent=1)[:8000])
 
     # F32: who answers org.freedesktop.Flatpak (T2355, D457).
     en = r.get("environments", {})
