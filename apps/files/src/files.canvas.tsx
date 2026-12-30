@@ -1,11 +1,13 @@
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ContextType, type FC } from "react";
 import { entry } from "@rouge-kit/canvas";
-import { Dialog, Preview } from "@rouge-kit/components";
+import { Column, Dialog, Preview, Row, SegmentedControl, type SegmentOption } from "@rouge-kit/components";
+import { eject } from "@rouge-kit/icons";
 import { t } from "@rouge-kit/intl";
 import { fake, Fakes, realOf, type Fake } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { Files, type FilesProps } from "./files.tsx";
 import type { EntryDetails, FolderEntry, FolderSnapshot } from "./folderCache.ts";
+import { EjectIconContext, ejectFilled } from "./ejectIcon.ts";
 import { renameTarget } from "./folderRows.ts";
 import { useExternalDisks, type ExternalDisk } from "./useExternalDisks.ts";
 import { useFileEdits } from "./useFileEdits.ts";
@@ -220,6 +222,23 @@ interface DiskPreviewProps {
 //
 // Style.
 //
+
+// The switch of the comparison, over the window.
+const Choice = tiwi(Column)`
+  w-full
+  h-full
+  gap-4
+`;
+
+const Switch = tiwi(Row)`
+  shrink-0
+`;
+
+const Room = tiwi.view`
+  flex-1
+  w-full
+  min-h-0
+`;
 
 const Scene = tiwi.view`
   relative
@@ -501,6 +520,29 @@ const EjectPreview: FC = () => {
   );
 };
 
+const EJECT_ICONS: SegmentOption<"outline" | "filled">[] = [
+  { value: "outline", label: t`Outline` },
+  { value: "filled", label: t`Filled` },
+];
+
+// Two drawings of the eject icon (T2031). A sidebar's buttons are written once, so a change draws it anew.
+const EjectChoice: FC = () => {
+  const [drawing, setDrawing] = useState<"outline" | "filled">("outline");
+
+  return (
+    <Choice>
+      <Switch>
+        <SegmentedControl label={t`Eject icon`} options={EJECT_ICONS} value={drawing} testID="eject-icon" onChange={setDrawing} />
+      </Switch>
+      <Room>
+        <EjectIconContext.Provider value={drawing === "filled" ? ejectFilled : eject}>
+          <EjectPreview key={drawing} />
+        </EjectIconContext.Provider>
+      </Room>
+    </Choice>
+  );
+};
+
 //
 // Entries.
 //
@@ -553,7 +595,7 @@ export const Search = entry("No matches", () => (
   <SampleFiles initial={{ ...HOME, path: "Documents" }} initialSearch="Expedition" size={MINIMUM} />
 ), COMPACT);
 
-export const EjectDrive = entry("Eject a drive", () => <EjectPreview />, DISK_STAGE);
+export const EjectDrive = entry("Eject a drive", () => <EjectChoice />, { ...DISK_STAGE, size: [1028, 696] });
 export const Browse = entry("Browse and eject", () => <DiskPreview initial="ready" />, DISK_STAGE);
 export const Busy = entry("Disk in use", () => <DiskPreview initial="busy" />, DISK_STAGE);
 export const Matching = entry("Matching disks", () => <DiskPreview initial="matching" />, DISK_STAGE);
