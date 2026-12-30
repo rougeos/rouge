@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T13:54Z
+updated: 2026-12-30T14:41Z
 blocked: Awaiting the owner’s feedback on iteration 8, including both name fields and the spacing in Personal setup. Kit is following the shared row input in T2787.
 waiting: the owner
 parent: T118
@@ -359,3 +359,5 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
 - 2026-12-30T13:54Z The preview at 4f8549a53b uses the shared T2787 input directly inside both rows. Jamie Park and jamie are placeholders. No border or fill is drawn around the inputs. Wallpaper and Accent Color now have 8 points below each heading. The sample password rows are unchanged.
   - All five entries drew off screen at 1× and 2× in light and dark with the existing native module. Types passed. Both fields were empty with Continue disabled. In the filled example the suggested account and computer names appeared and Continue became available. I also checked the larger text examples.
 - 2026-12-30T13:54Z blocked: Awaiting the owner’s feedback on iteration 8, including both name fields and the spacing in Personal setup. Kit is following the shared row input in T2787.
+- 2026-12-30T14:41Z Kit accepted the row version of PasswordInput at 85baf2f36e for desktop 82. It needs the editor’s renderer revision and macOS module 52769605904.
+  - Keep iteration 8 unchanged until feedback arrives. Use the shared field for sample passwords in the next pass.

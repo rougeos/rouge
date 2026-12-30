@@ -5,8 +5,8 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T14:19Z
-blocked: Waiting for desktop 81 with T2777 and T2774 before applying e3db9e0f52. The installed Air check needs image 33. Wait for T2732 before personal accounts.
+updated: 2026-12-30T15:20Z
+blocked: Waiting for the joint Software and Cosmos checks and desktop 81 on main. Confirm navigation and first paint on the installed image separately.
 parent: T118
 priority: high
 ---
@@ -278,3 +278,12 @@ Use Kit’s Chromium web view and plan for Linux, macOS and Windows (D69). Confi
 - 2026-12-30T13:55Z Desktop 81 candidate 2584f44128 includes T2774 and T2777. I compared the two web crates, the native web binding and the web package with the combined source used in the Linux checks. They match. A trial merge of e3db9e0f52 changes only the two Cosmos files and gives the tested app tree. Recheck after desktop 81 lands.
 - 2026-12-30T14:14Z Desktop 81 now includes the empty-list change at f5742febe1. The merged web sources still match the Linux trial. A clean merge with e3db9e0f52 produces the tested Cosmos tree and changes only browser.tsx and useBrowser.ts. Kit is holding the desktop for the Files startup fix in T2786.
 - 2026-12-30T14:19Z Checked how OS exercises Cosmos in G7. The offline visit and the successful retry use separate processes, so added a separate single-window check to the Air trial for correcting an address and going Back. Record the installed app revision because desktop 81 alone does not include the follow-up address change.
+- 2026-12-30T14:23Z After the Files startup change joined desktop 81 in 23b208f79b, the web sources still matched the tested version. A trial merge of e3db9e0f52 changed only the two Cosmos files and reproduced the tested app tree. Desktop 81 has not landed.
+- 2026-12-30T14:48Z Kit accepted T2732 for desktop 82. Its package trials passed on both processors. OS is still checking the matching T2783 helper and launcher on the image.
+  - Updated the Air trial to check the installed versions before opening Cosmos. A package with the new Kit protection alone cannot display pages. Keep engine startup failures separate from the offline visit.
+  - No Cosmos code change is needed for T2732. The desktop 81 address repair remains independent.
+- 2026-12-30T14:48Z blocked: Waiting for desktop 81 with T2777 and T2774 to apply e3db9e0f52. Check image 33 on the Air. For a package with T2732, first confirm OS has included T2783. Keep personal accounts out until isolation is verified.
+- 2026-12-30T15:17Z unblocked: Kit and OS will use one main revision after desktop 81. Verify the Cosmos address change and Software together against the desktop 81 candidate, leaving the installed Air check open.
+- 2026-12-30T15:17Z I checked the desktop 81 candidate against the earlier Linux page trials. The web sources are identical. A combined branch at 7f552a6cd3 reproduces the Cosmos tree from e3db9e0f52 and Software from c6e70bc505. The only changes above 9ee16c6053 are under the two apps.
+- 2026-12-30T15:17Z blocked: Waiting for the joint Software and Cosmos checks and desktop 81 on main. Confirm navigation and first paint on the installed image separately.
+- 2026-12-30T15:20Z Both builds of Cosmos on 7f552a6cd3 passed TypeScript and produced a 315 KiB bundle with no build warnings. I checked runs 52778933121 and 52778960953. The installed page check remains open.

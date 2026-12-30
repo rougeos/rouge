@@ -5,8 +5,8 @@ status: in-progress
 owner: Apps notes agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T18:48Z
-blocked: Waiting for T496 design review before the shared run and Linux x86_64 verification.
+updated: 2026-12-30T14:40Z
+blocked: Waiting for Kit’s editor in T791 and the T978 package run on both Linux architectures. Verify the recovery cases in that run and on main.
 parent: T496
 ---
 
@@ -36,3 +36,6 @@ Limit this to the Notes data controller and its tests. The T496 design branch st
 - 2026-12-23T18:48Z Signed 6dd77e8ca3b13fb31e9076d6e8f40cb8c3071eaa on kit/t970-notes-recovery locally after review. Verified parent 8874f63db112402147b7789f874c53b5ef3156b2, the signature header and the two-file committed diff byte for byte against the approved patch. No push.
 - 2026-12-23T18:48Z blocked: Waiting for T496 design review before the shared run and Linux x86_64 verification.
 - 2026-12-23T18:48Z Reviewed the recovery paths and verified that the two-file commit matches the approved patch. Compared the branch heads. The registered preview is unchanged at 8874f63db.
+- 2026-12-30T14:40Z The T496 design is approved. I checked the Notes package at 7d28a2974a. It includes the tests for a changed selection, a newer revision and a closed editor.
+  - The selection case edits the rejected draft, invokes Save a Copy twice and checks that exactly one copy survives reopening. The earlier 34 local checks in T978 passed.
+- 2026-12-30T14:40Z blocked: Waiting for Kit’s editor in T791 and the T978 package run on both Linux architectures. Verify the recovery cases in that run and on main.

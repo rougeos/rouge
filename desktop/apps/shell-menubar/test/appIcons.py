@@ -238,6 +238,8 @@ class Bar:
         """That app ended, and started again with its icon: a run that nothing was asked of."""
         app.end()
         self.manage({"removed": app.unit})
+        # (Its icon leaves first: the old one is named as the new one is, and would be taken for it.)
+        self.shows("Sync", "Sync", "Sync")
         app = self.app(CHAT)
         self.icon(app)
         self.shows("Chat", "Sync", "Sync", "Sync")

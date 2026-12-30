@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T08:08Z
-blocked: OS has restarted T516 for installation, updates and removal in image 32. Waiting for that grant and the signed Software package in T2397. T807 covered the original reads and has finished.
+updated: 2026-12-30T15:26Z
+blocked: Software passed the desktop 80 workflow. Waiting for desktop 81 on main and its native builds on both processors, then run Software and Cosmos together.
 parent: T508
 ---
 
@@ -207,3 +207,49 @@ Show when an update is installed while the earlier version is still running. Kee
 - 2026-12-30T06:04Z The current Install controller already passes a reviewed build to Install and follows jobs. Keep the packaged app in browse mode until T516 and T2397 are verified. T508 records the automatic Refresh that must be addressed before enabling management on metered networks.
 - 2026-12-30T08:04Z Checked the management controller against Kit T2729. It requires Look to say yes, passes the offered build and source, and checks Watch. A changed offer needs a fresh Look and a new press. The current notice still gives the same message for a full disk and an unavailable service. Include the space warning in the T508 design preview before the grant is enabled.
 - 2026-12-30T08:08Z T508 iteration 8 includes the compact Disk full example. A failed update now explains that it needs more space without saying Installed underneath. The design branch distinguishes Busy, Changed and a cancellation that Software cannot make. Actual job checks await the service grant.
+- 2026-12-30T14:55Z started: OS accepted the service grant for image 32. Check the production Software entry and prepare the app side of the management change for the next eligible package. Keep T508 iteration 8 untouched.
+- 2026-12-30T14:55Z unblocked: The T516 service accepted all 21 checks with the test caller. Image 32 pins browse-only Software at 801ca31cba. Prepare a private change against desktop 80 or later, keeping the metered refresh guard.
+- 2026-12-30T14:58Z Checked f209f9c0d5 against the app on main and desktop 81. F31 verifies the offered commit, Changed, NotAllowed and guarded Update and Remove with a stand-in.
+  - It records disk space but does not test NoRoom or retained files. The app cannot see a person’s permission answers. Keep the default-access and disk-full wording with T508.
+  - The service owns catalog downloads. A missing catalog with no fetch state calls for another List. The existing management mode can send Refresh in that case.
+- 2026-12-30T14:58Z OS confirmed image 32 tests the service through a stand-in. Image 33 can take a separate Software revision from main if compatible with desktop 81. Otherwise the next opportunity is image 34.
+  - The installed checks now separate the preloaded catalog, first download and actual package changes. Cover a changed offer, an app known only by name and less than 2 GiB free beyond the download on both processors.
+- 2026-12-30T14:59Z Both new controller checks failed on main. Opening the normal session selected browse mode. A generated source with no catalog or fetch state received Refresh instead of a local List.
+- 2026-12-30T15:00Z With management enabled in the private worktree, both regressions pass. The normal app session called List, Watch, Access and one Update, with no Refresh for a metered catalog.
+  - The missing catalog triggered one extra List and stopped. All 245 checks in the five controller suites passed on Node 26 with generated data.
+- 2026-12-30T15:01Z I reviewed the private controller change. A missing catalog now gets one more List. The service instructions still call for Refresh when a stored catalog belongs to a previous address. I asked OS whether that case can arrive without a network state on a metered connection.
+- 2026-12-30T15:02Z OS confirmed that a source can change in the five minutes after a successful download. During that interval a metered connection can have no fetch state. An automatic Refresh delivered after the interval could authorize a paid download.
+  - Reserve Refresh for a press. Hide catalogs with missing or mismatched source identity. Check List again on Watch and focus and once after about five minutes if still unresolved. OS will correct the instructions for image 33.
+- 2026-12-30T15:03Z I compared main with desktop 81 candidate 9ee16c6053. Software and the apps service client match. The window focus signal is available on both. Software currently renders its frame without the Window that supplies that signal.
+  - Use one Window in the production entry to detect returning to Software. Keep the declared size, title and normal close. Check a single initial launch, return after switching apps, and closing and reopening on the installed system.
+- 2026-12-30T15:04Z OS clarified that even a mismatched catalog can lack a fetch state on a metered connection. A source may change shortly after a successful fetch. Only a person’s press can ask for Refresh.
+  - Check unresolved sources through List on a Watch change, when the window returns to the front and once after about five minutes. Software needs Kit’s Window around the app to receive focus.
+  - The older service refused Look and Access but still left management actions on the page. The local change retires those actions. NoRoom now reaches the update controller in a generated job.
+  - A trial enabling List recovery everywhere overlapped one reconnect in T1652. Limit recovery to the shared catalog session.
+- 2026-12-30T15:08Z OS clarified that even a changed supplier with no fetch state may be on a metered line. The private draft now reserves Refresh for a press. It rechecks unresolved catalogs with List on Watch, on return to a window and once after five minutes. Production uses Kit’s single Window to receive focus signals.
+- 2026-12-30T15:09Z I checked both Refresh paths. In the draft the shared catalog starts one only after a press for the current source. The timer, window focus and Watch paths use List instead. The approved page has no control for a metered download. Until T508 is settled, a metered source must wait for an unmetered connection.
+  - The agent reports 267 focused checks passed. Full verification of the final revision and the installed package is pending.
+- 2026-12-30T15:10Z Final private checks passed on Node 26. All 267 tests in appAccess, market, readCatalog, storeIndex, storeJobs and updateStatus passed. TypeScript and git diff --check also passed.
+  - Two matching metered replies in reverse order originally blocked a new press. The corrected controller accepts one press and rejects stale ones. Opening focus adds no List. Refocus checks just that window. Both windows share one five-minute check with no polling.
+  - Desktop 81 supplies Window and its focus signals. Verify one restored window, normal close and reopen, and real management from the signed launcher on both processors. Include retained files, a changed offer and low disk space. T508 iteration 8 and a metered download control remain outside this change.
+- 2026-12-30T15:10Z assigned: apps-coordinator
+- 2026-12-30T15:10Z Reviewing the seven changed files on kit/t851-management and running all Software tests locally. The image 33 opportunity depends on the checks and landing. The T508 preview stays separate.
+- 2026-12-30T15:11Z I ran all eight Software suites on Node 26. All 277 tests and the type check passed. My first run used a temporary folder too deep for the Mac’s socket names. The shorter folder under build fixed that without changing the app.
+  - A remaining issue blocks enabling management. The service returns defaults with the person’s answers withheld. The approved page would describe those defaults as Current Access. Use its existing unavailable state for those answers until the T508 wording is reviewed.
+- 2026-12-30T15:11Z started: Keep withheld permission answers out of Current Access without changing the approved design, the installation decision or the T508 preview.
+- 2026-12-30T15:13Z Kit reports a withheld or omitted first-start answer as not-known. The permission summary currently treats the defaults as current grants. I will keep the copy and offer checks and test a withheld files request alongside known answers.
+- 2026-12-30T15:14Z Both regressions failed before the fix. The default session retained a refused home folder request, and the page showed Request Refused beside the image’s shared appearance files despite the withheld answer.
+- 2026-12-30T15:14Z The controller now keeps the verified copy and treats withheld access as unavailable. Both views retain the offer and show no default grant or personal refusal. The guarded update ran once with the verified installation.
+  - All 278 Software tests, TypeScript and git diff --check passed on Node 26. The tests used generated service replies. The installed package and the T508 preview were untouched.
+- 2026-12-30T15:15Z assigned: apps-coordinator
+- 2026-12-30T15:16Z I verified that withheld answers now lead to the existing unavailable state after the installed copy is checked. The offer remains visible. All 278 Software tests passed on my repeat, along with the type check and whitespace check.
+  - The image 32 package script compares the app and node host commits. Asked OS to plan for a common revision with desktop 81. No change to the package check.
+- 2026-12-30T15:16Z Software c6e70bc505 is on kit/t851-management. The Kit workflow started as run 52778729044 against desktop 80. OS and Kit confirmed a common revision for image 33. Prepare Software and Cosmos together against desktop 81 candidate 9ee16c6053, then run the combined Apps checks after 81 lands.
+- 2026-12-30T15:17Z Combined branch kit/t851-apps-81 at 7f552a6cd3 matches both reviewed trees. Started focused checks of Software and Cosmos against desktop 81 on arm64 (52778933121) and x86_64 (52778960953). The two jobs need no native compilation. Review by 15:31 UTC.
+  - The branch run on 80 is separate. The final Apps check on 81 must cover both architectures before handing OS a common commit on main.
+- 2026-12-30T15:17Z blocked: Waiting for the Software run and two focused checks against desktop 81. Run the combined Apps workflow after desktop 81 lands, before sending OS the image 33 revision.
+- 2026-12-30T15:20Z I read the arm64 and x86_64 results on 7f552a6cd3. Both apps passed TypeScript checks and built without bundle warnings. Software passed all 278 tests on each processor, with none skipped. The commands took 7 and 9 seconds after 53 and 54 seconds of setup. The Apps workflow and installed launcher checks are still open.
+- 2026-12-30T15:20Z blocked: Waiting for the Software branch verdict and desktop 81 on main. Start the joint Apps run once main has uploaded its native module and compositor for both architectures. Pushing sooner duplicates the full Kit build.
+- 2026-12-30T15:24Z Run 52778729044 took the short path. The screen checks passed on arm64 in 4 min 11 s and x86_64 in 6 min 20 s. At 8 min 21 s both unit jobs were still running. Allow more than the earlier 6 min 25 s estimate for the image handoff.
+- 2026-12-30T15:26Z blocked: Software passed the desktop 80 workflow. Waiting for desktop 81 on main and its native builds on both processors, then run Software and Cosmos together.
+- 2026-12-30T15:26Z I read all four jobs of 52778729044 on c6e70bc505. Both screen jobs passed. The unit jobs passed in 8 min 9 s on arm64 and 8 min 24 s on x86_64. This covers Software on desktop 80. Allow about nine minutes for the combined Apps run once native builds are ready.
