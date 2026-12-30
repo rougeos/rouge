@@ -308,6 +308,10 @@ If Files crashes with two dialogs open, both callers must receive an error and t
 
 When the [portal](../desktop/portal/docs/file-dialogs.md) offers a choice, start Open with the access the app requested. Let the person choose Read Only or Read and Save. If any selected item is unwritable, show Read Only for the whole selection. Omit the control when the service offers no choice. A folder grant includes its contents. The whole Home folder cannot be granted.
 
+**Choosing a folder on an external drive (T2669, T2668).** Under [D456](../decisions/D456-two-people-use-an-external-disk-together.md), a person can share a folder inside a volume. At the top of the volume, explain the limit before confirmation. With no folder selected there, keep Choose disabled and ignore Return. The portal checks the volume independently. This restriction leaves Open and Save available for individual files at the top.
+
+The Files preview uses a sample drive. The installed dialog does not yet accept app requests for folders or browse external volumes. Copy and Move use a separate request within Files. Remembering access when the drive returns is still under [review](45-external-drives-for-apps.md) in Q402.
+
 **Desktop trial (T935, T948).** The first version accepts filters, opens one or more files from a single folder and saves one file. The folder and access choices still need integration in Files. When another app suggests a Save location, show the full destination before confirmation.
 
 The desktop can ask which dialogs are waiting for a person. In T1069, list each request as soon as it arrives. Count it as waiting from its own first frame until its dialog closes. Keep Cancel available throughout matching, reloading and checking the choice. A slow check can take longer than the desktop allows for work without a visible dialog.
