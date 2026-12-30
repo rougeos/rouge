@@ -2071,7 +2071,7 @@ EVERYONE = {
     "wl_compositor", "wl_subcompositor", "wl_shm", "wl_seat", "xdg_wm_base", "rouge_material_manager_v1",
     "xdg_activation_v1", "wl_data_device_manager", "zwp_pointer_gestures_v1", "wp_presentation", "wl_output", "zxdg_output_manager_v1",
     "wp_fractional_scale_manager_v1", "wp_viewporter", "wp_cursor_shape_manager_v1",
-    "zxdg_decoration_manager_v1", "org_kde_kwin_server_decoration_manager", "rouge_window_shape_manager_v1",
+    "zxdg_decoration_manager_v1", "org_kde_kwin_server_decoration_manager", "rouge_window_shape_manager_v1", "rouge_capture_manager_v1",
     "zwp_idle_inhibit_manager_v1", "xdg_wm_dialog_v1", "zxdg_exporter_v2", "xdg_session_manager_v1",
     "rouge_popup_exit_manager_v1"}
 NOT_APPS = {"org_kde_kwin_appmenu_manager", "wp_security_context_manager_v1", "zxdg_importer_v2", "rouge_awake_manager_v1", "rouge_restore_manager_v1"}

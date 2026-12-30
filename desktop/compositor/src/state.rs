@@ -525,6 +525,8 @@ pub struct Comp {
     pub painter: crate::painter::Painter,
     /// rouge_window_shape_v1's global (shape.rs).
     pub shape_global: crate::shape::ShapeGlobal,
+    /// rouge_capture_v1's global and its clients' objects (capture.rs).
+    pub capture_global: crate::capture::CaptureGlobal,
     /// xdg-dialog's global, and the windows' handles (dialogs.rs, foreign.rs).
     pub dialog_state: smithay::wayland::shell::xdg::dialog::XdgDialogState,
     pub foreign: crate::foreign::Foreign,
@@ -626,6 +628,7 @@ impl Comp {
         // The painter's protocol (painter.rs).
         let painter = crate::painter::Painter::new(&dh);
         let shape_global = crate::shape::ShapeGlobal::new(&dh);
+        let capture_global = crate::capture::CaptureGlobal::new(&dh);
         let dialog_state = smithay::wayland::shell::xdg::dialog::XdgDialogState::new::<Self>(&dh);
         let foreign = crate::foreign::Foreign::new(&dh);
         crate::app_menus::offer(&dh);
@@ -812,6 +815,7 @@ impl Comp {
             failure: None,
             painter,
             shape_global,
+            capture_global,
             dialog_state,
             foreign,
             app_menu: None,

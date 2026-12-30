@@ -500,6 +500,8 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     {
         e = crate::window_pictures::element(e, h.slot, n, id, plan.layout.is_none() && p.matched.is_none());
     }
+    // A password field stays out of captures (capture.rs).
+    e = crate::capture::element(e, h.slot, n, id);
     // UI-thread bindings
     if let Some(binds) = &p.bind {
         let mut sh = shared();
@@ -1177,6 +1179,7 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     };
     // What our compositor draws of its material, and where the window's own background goes.
     let ground = crate::material::before_build(h, cx, &mut env);
+    crate::capture::before_build(h, &env);
     #[cfg(target_os = "linux")]
     crate::window_pictures::before_build(h, cx, &env);
     // A test's stand-in for the system's reduced-motion setting (inspect `reduced_motion`): the

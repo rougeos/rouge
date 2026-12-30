@@ -1940,6 +1940,8 @@ fn windows(state: &Comp) -> Vec<Value> {
                 "framed": state.frame_draws.contains_key(&win_id(w)),
                 "decorated": crate::decorations::decorated(tl),
                 "shape": state.shape_report(w),
+                // What each kind of capture shows of it (capture.rs).
+                "capture": crate::capture::Capture::ALL.iter().map(|&(c, name)| (name.to_string(), state.capture_of(w, c).report())).collect::<serde_json::Map<_, _>>(),
                 // Light or dark by its picture (top_edge.rs).
                 "top": state.top_report(w),
                 "frame": state.frame_rect(w).map(|f| json!({"x": f.loc.x, "y": f.loc.y, "width": f.size.w, "height": f.size.h})),

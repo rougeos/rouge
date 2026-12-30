@@ -1,7 +1,13 @@
 # A window that stays out of captures (T1139)
 
-**Status: decided by the owner** ([D480](../../../decisions/D480-keeping-a-window-out-of-captures.md), 2026-12-30): way A below. The first step is being built (T2694). The compositor lets nothing capture the screen today **(R)**, so the word can be there before the first
-capture is.
+**Status: decided by the owner** ([D480](../../../decisions/D480-keeping-a-window-out-of-captures.md), 2026-12-30): way
+A below, and which windows have a kept picture (2026-12-27). The first step of "The order of work" is built (T2694): the
+compositor keeps the mark, and a window or a password field of ours sets it. Nothing else here is built. The compositor
+lets nothing capture the screen today **(R)**, so the word is there before the first capture is.
+
+As built: `rouge_capture_v1` takes a region and a whole flag together, so that a password field stays covered in a
+hidden window that the person picks. A popover or menu that left its window and holds a password field is hidden as a
+whole.
 
 The owner, 2026-12-24: "For private windows: is there a mechanism on linux to exclude some surfaces from screenshots
 like it exists on mac?" **Linux has no agreed one,** so no browser can tell us today that a window is private.

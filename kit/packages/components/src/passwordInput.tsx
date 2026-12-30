@@ -3,6 +3,7 @@
 // something was typed and whether two fields hold the same. Of the keys pressed in it the app hears
 // Return and Escape, and no other that says something of the text. The field's look, its focus ring and
 // its dots are a text input's.
+// Where it is drawn stays out of captures by itself (T1139), with nothing for an app to say.
 import type { FC } from "react";
 import type { Text } from "@rouge-kit/intl";
 import type { Password } from "@rouge-kit/react";

@@ -594,6 +594,10 @@ pub(crate) fn heed(h: &mut Host, tx: &mut Tx) -> bool {
         (tree.has_content(h.root), tree.window_props(h.root).cloned().unwrap_or_default())
     };
     let has_node = ![ROOT, NOWHERE].contains(&h.root);
+    // Its mark goes with its next frame (capture.rs), for which one is drawn.
+    if crate::capture::said(slot, said.hidden_from_captures) {
+        tx.after_presented(|_h: &mut Host, _o, _tx: &mut Tx| {});
+    }
     let said = match h.program.said.borrow().clone().filter(|_| slot == OWN_WINDOW) {
         Some(beside) => WindowProps { id: said.id, title: said.title, ..beside },
         None => said,
@@ -800,6 +804,7 @@ fn gone(h: &mut Host) {
     crate::popups::forget(slot);
     crate::shape::forget(slot);
     crate::material::forget(slot);
+    crate::capture::forget(slot);
     #[cfg(target_os = "linux")]
     crate::menu_address::forget(slot);
     crate::window::forget(slot);
@@ -897,6 +902,7 @@ pub(crate) fn released(slot: Slot) {
     crate::window_names::released(slot);
     crate::shape::window_released(slot);
     crate::material::released(slot);
+    crate::capture::released(slot);
     #[cfg(target_os = "linux")]
     crate::menu_address::forget(slot);
     #[cfg(all(feature = "overlay-surfaces", target_os = "linux"))]
