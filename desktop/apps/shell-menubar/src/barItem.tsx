@@ -9,6 +9,7 @@ import { useContext, type FC, type ReactNode } from "react";
 import { Pressable, PressableContext, Row, useForced } from "@rouge-kit/components";
 import type { Text } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
+import { BarHeightContext } from "./barShape.ts";
 
 //
 // Types.
@@ -42,14 +43,13 @@ interface BarItemProps {
 // Style.
 //
 
-// The bar's whole height (PLAIN_BAR), and what lies between the shape and its neighbor's: half on each side in
+// The bar's whole height (given as it is drawn: a camera housing makes it taller), and what lies between the shape and its neighbor's: half on each side in
 // the status, and all of it after a title, whose 2 pt have no half on the set.
 const Target = tiwi(Pressable)`
   flex
   flex-row
   items-center
   justify-center
-  h-7
   group
   outline-none
 
@@ -142,13 +142,14 @@ const Shape = tiwi(Row)`
 export const BarItem: FC<BarItemProps> = props => {
   const { look, label, description, popup, isOpen, isFaint, testID, children, onPress } = props;
   const given = useContext(PressableContext);
+  const height = useContext(BarHeightContext);
   const key = given?.testID ?? testID;
   const forced = useForced(undefined, key);
   const isShownOpen = !!isOpen || !!given?.isOpen || forced.open;
   const openLook = look === "mark" ? "mark" : look === "tile" ? "tile" : look === "playing" || look === "housing" ? undefined : "light";
 
   return (
-    <Target $look={look} label={label} description={description} popup={popup} isOpen={isOpen} testID={testID} onPress={onPress}>
+    <Target $look={look} label={label} description={description} popup={popup} isOpen={isOpen} testID={testID} style={{ h: height }} onPress={onPress}>
       <Shape role="none" $look={look} $ink={isFaint ? "secondary" : "full"} $openLook={isShownOpen ? openLook : undefined} testID={key === undefined ? undefined : `${key}-shape`}>
         {children}
       </Shape>

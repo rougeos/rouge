@@ -408,7 +408,9 @@ def level_checks():
                 if state == "playing":
                     if shape == "housing":
                         # The housing is the middle 220 points: the artwork before it, the level after.
-                        check("nowPlaying.bar-as-tall-as-the-housing", bar[3] == height and item[3] == height, seen)
+                        system = node(a, "menu-bar-system")["bounds"]  # (every item takes the whole bar, T2768)
+                        check("nowPlaying.bar-as-tall-as-the-housing", bar[3] == height and item[3] == height and system[1::2] == [0, height],
+                              dict(seen, system=system))
                         check("nowPlaying.level-after-the-housing",
                               level[0] >= ow / 2 + 110 and item[0] + 8 + 18 <= ow / 2 - 110, seen)
                     else:

@@ -7,10 +7,11 @@
 // (T2756), with the standard set's motion; with Reduce Motion they fade where they land. The room is a
 // box that stays and takes its new width on the spring, carrying what is in it; what comes and goes in
 // it has the entrance and the exit (docs/motion.md, "One spring per element").
-import type { FC } from "react";
+import { useContext, type FC } from "react";
 import { Pressable, Row } from "@rouge-kit/components";
 import { t } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
+import { BarHeightContext } from "./barShape.ts";
 import { useDesktops } from "./useDesktops.ts";
 
 //
@@ -20,7 +21,6 @@ import { useDesktops } from "./useDesktops.ts";
 const Room = tiwi(Row)`
   items-center
   shrink-0
-  h-7
   motion-resize
 `;
 
@@ -35,7 +35,6 @@ const DotPress = tiwi(Pressable)`
   items-center
   justify-center
   w-3
-  h-7
   enter-standard
   exit-standard
 
@@ -68,9 +67,10 @@ const Dot = tiwi.view`
 
 export const DesktopDots: FC = () => {
   const { row, go } = useDesktops();
+  const height = useContext(BarHeightContext);
 
   return (
-    <Room role="none">
+    <Room role="none" style={{ h: height }}>
       {row === undefined || row.all.length < 2 ? undefined : (
         <Layout role="group" aria-label={t`Desktops`} testID="menu-bar-desktops">
           {row.all.map((desktop, i) => {
@@ -83,6 +83,7 @@ export const DesktopDots: FC = () => {
                 label={t`Desktop ${number}`}
                 isSelected={desktop === row.inSight}
                 isFocusable={false}
+                style={{ h: height }}
                 testID={`menu-bar-desktop-${number}`}
                 onPress={() => go(desktop)}
               >

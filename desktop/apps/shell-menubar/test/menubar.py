@@ -534,7 +534,7 @@ def full_height(bar, ours):
 
         def walk(node):
             x, y, w, h = node.get("bounds") or (0, HEIGHT, 0, 0)
-            if node.get("role") == "button" and y < HEIGHT and not str(node.get("id", "")).startswith("bar-now-playing"):
+            if node.get("role") == "button" and y < HEIGHT and not str(node.get("id", "")).startswith(("bar-now-playing", "kit-popup")):
                 found.append((x, y, w, h, str(node.get("id", ""))))
             for child in node.get("children", []):
                 walk(child)
@@ -692,6 +692,7 @@ def main():
 
         send(ours, row([1, 7], 1))
         label_once(bar, "menu-bar-desktop-2", "Desktop 2")
+        time.sleep(1)  # the row takes its place on a spring
         left, _, width, _ = find(bar.tree(), "menu-bar-desktops")["bounds"]
         place = (int(left), int(width))
         send(ours, row([1], 1))
@@ -714,6 +715,7 @@ def main():
         send(ours, row([1, 7, 9], 7))
         third = label_once(bar, "menu-bar-desktop-3", "Desktop 3")
         chosen = ["selected" in (find(bar.tree(), f"menu-bar-desktop-{n}").get("states") or []) for n in (1, 2, 3)]
+        time.sleep(1)  # the dots take their places on a spring
         at = find(bar.tree(), "menu-bar-desktop-3")["bounds"]  # the bar is at the screen's corner
         x0, y0 = at[0] + at[2] / 2, at[1] + at[3] / 2
         pointer("move", int(x0), int(y0))

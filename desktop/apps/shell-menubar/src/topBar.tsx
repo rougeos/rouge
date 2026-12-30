@@ -22,7 +22,7 @@ import { useDoNotDisturb, useHasNewNotices } from "@rouge-kit/shell-notices";
 import { tiwi } from "@rouge-kit/style";
 import { AppMenus } from "./appMenus.tsx";
 import { AppStatusItems } from "./appStatusItems.tsx";
-import { PLAIN_BAR, type BarShape } from "./barShape.ts";
+import { BarHeightContext, PLAIN_BAR, type BarShape } from "./barShape.ts";
 import { BatteryStatus } from "./batteryStatus.tsx";
 import { BluetoothStatus } from "./bluetoothStatus.tsx";
 import { Clock } from "./clock.tsx";
@@ -112,34 +112,36 @@ export const TopBar: FC<TopBarProps> = props => {
 
   return (
     <Band role="group" aria-label={t`Menu bar`} testID="menu-bar" takesPointer style={{ h: shape.height }}>
-      <MenuRow>
-        <Start role="none">
-          <SystemMenu isInitiallyOpen={isSystemMenuOpen} openRequest={systemMenuRequest ?? keyRequest} />
-          <AppMenus initiallyOpen={openAppMenu} />
-        </Start>
-        <Spacer role="none" />
-        <SessionWaitingItem />
-        <DesktopDots />
-        <End role="group" aria-label={t`Status`}>
-          <RecordingStatus />
-          {status}
-          <AppStatusItems />
-          <GameStatus />
-          <TypingStatus />
-          <BluetoothStatus />
-          <WifiStatus />
-          <SoundStatus />
-          <BatteryStatus />
-          <Clock
-            isDoNotDisturb={isDoNotDisturb}
-            hasNewNotices={hasNewNotices}
-            isOpen={isWanted}
-            onPress={isAvailable ? toggle : undefined}
-            onArrive={openFrom}
-            onLeave={leave}
-          />
-        </End>
-      </MenuRow>
+      <BarHeightContext.Provider value={shape.height}>
+        <MenuRow>
+          <Start role="none">
+            <SystemMenu isInitiallyOpen={isSystemMenuOpen} openRequest={systemMenuRequest ?? keyRequest} />
+            <AppMenus initiallyOpen={openAppMenu} />
+          </Start>
+          <Spacer role="none" />
+          <SessionWaitingItem />
+          <DesktopDots />
+          <End role="group" aria-label={t`Status`}>
+            <RecordingStatus />
+            {status}
+            <AppStatusItems />
+            <GameStatus />
+            <TypingStatus />
+            <BluetoothStatus />
+            <WifiStatus />
+            <SoundStatus />
+            <BatteryStatus />
+            <Clock
+              isDoNotDisturb={isDoNotDisturb}
+              hasNewNotices={hasNewNotices}
+              isOpen={isWanted}
+              onPress={isAvailable ? toggle : undefined}
+              onArrive={openFrom}
+              onLeave={leave}
+            />
+          </End>
+        </MenuRow>
+      </BarHeightContext.Provider>
     </Band>
   );
 };

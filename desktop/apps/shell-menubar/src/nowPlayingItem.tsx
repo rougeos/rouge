@@ -31,7 +31,7 @@ import { tiwi } from "@rouge-kit/style";
 import { native } from "@rouge-kit/react";
 import { t, type Text } from "@rouge-kit/intl";
 import { BarItem } from "./barItem.tsx";
-import type { BarShape } from "./barShape.ts";
+import { BarHeightContext, type BarShape } from "./barShape.ts";
 import { NowPlayingArtwork } from "./nowPlayingArtwork.tsx";
 import { NowPlayingExpanded } from "./nowPlayingExpanded.tsx";
 import { NowPlayingLevels } from "./nowPlayingLevels.tsx";
@@ -316,31 +316,33 @@ export const NowPlayingItem: FC<NowPlayingItemProps> = props => {
           <Place ref={place} measure role="none" $enter={hasBeenHidden ? "fade" : "none"} takesPointer testID={`${testID}-place`} onHoverChange={onPlaceHover}>
             <Away role="none" spring={isAnimated && !isStill ? NOW_PLAYING_SPRING : undefined} style={away}>
               <AwayFade role="none" $time={isAnimated ? "moving" : "still"} style={{ opacity: shown, blur: NOW_PLAYING_BLUR * (1 - shown) }}>
-                <BarItem
-                  look={hasHousing ? "housing" : "playing"}
-                  label={labelOf(drawn)}
-                  popup="dialog"
-                  isOpen={isExpanded && !isReplaced}
-                  testID={`${testID}-item`}
-                  onPress={onItemPress}
-                >
-                  <NowPlayingArtwork cover={nowPlayingCover(drawn)} size={hasHousing ? art : 16} />
-                  {hasHousing ? (
-                    <Room role="none" style={{ w: housing + 2 * gap }} />
-                  ) : (
-                    <NowPlayingTitle
-                      title={drawn.title}
-                      artist={drawn.artist}
-                      lines="one"
-                      maxWidth={NOW_PLAYING_ITEM_MAX - 16 - 16 - 8 - (art + 8)}
-                      isDim={!drawn.isPlaying}
-                      testID={`${testID}-text`}
-                    />
-                  )}
-                  <LevelPlace role="none" $dim={!drawn.isPlaying} testID={`${testID}-level`} style={{ w: art }}>
-                    <NowPlayingLevels isPlaying={drawn.isPlaying} isSeen={shown === 1} />
-                  </LevelPlace>
-                </BarItem>
+                <BarHeightContext.Provider value={height}>
+                  <BarItem
+                    look={hasHousing ? "housing" : "playing"}
+                    label={labelOf(drawn)}
+                    popup="dialog"
+                    isOpen={isExpanded && !isReplaced}
+                    testID={`${testID}-item`}
+                    onPress={onItemPress}
+                  >
+                    <NowPlayingArtwork cover={nowPlayingCover(drawn)} size={hasHousing ? art : 16} />
+                    {hasHousing ? (
+                      <Room role="none" style={{ w: housing + 2 * gap }} />
+                    ) : (
+                      <NowPlayingTitle
+                        title={drawn.title}
+                        artist={drawn.artist}
+                        lines="one"
+                        maxWidth={NOW_PLAYING_ITEM_MAX - 16 - 16 - 8 - (art + 8)}
+                        isDim={!drawn.isPlaying}
+                        testID={`${testID}-text`}
+                      />
+                    )}
+                    <LevelPlace role="none" $dim={!drawn.isPlaying} testID={`${testID}-level`} style={{ w: art }}>
+                      <NowPlayingLevels isPlaying={drawn.isPlaying} isSeen={shown === 1} />
+                    </LevelPlace>
+                  </BarItem>
+                </BarHeightContext.Provider>
               </AwayFade>
             </Away>
           </Place>
