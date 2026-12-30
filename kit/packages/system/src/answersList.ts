@@ -57,6 +57,8 @@ export function answersListOf(file: string, read: () => Promise<AnswersRead>, fo
       let hasNews = false;
       /** `refresh` calls that no `Read` has begun after. */
       let waiting: (() => void)[] = [];
+      /** Those of the reading that is under way: the watch's end settles them too. */
+      let asked: (() => void)[] = [];
       /** The revision of the answers held, and the whole value as a text. */
       let held: number | undefined;
       let told: string | undefined;
@@ -74,7 +76,7 @@ export function answersListOf(file: string, read: () => Promise<AnswersRead>, fo
         let passed = 0;
         do {
           hasNews = false;
-          const asked = waiting;
+          asked = waiting;
           waiting = [];
           // It never rejects: `callService` ends every call with a result (serviceCall.ts).
           const answer = await read();
@@ -136,7 +138,7 @@ export function answersListOf(file: string, read: () => Promise<AnswersRead>, fo
           isOver = true;
           clearTimeout(retry);
           followed.end();
-          for (const resolve of waiting) resolve();
+          for (const resolve of [...asked, ...waiting]) resolve();
           waiting = [];
         },
         refresh: () => new Promise<void>((resolve) => {

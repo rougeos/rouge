@@ -150,8 +150,9 @@
       "source": "Go to it with Tab, then press Space.",
       "where": [
         "src/diskQuestion.tsx:60",
+        "src/linkQuestion.tsx:39",
         "src/memoryQuestion.tsx:34",
-        "src/questions.tsx:54"
+        "src/questions.tsx:55"
       ],
       "state": "draft",
       "translation": "请用 Tab 键移到该项，然后按空格键。"
@@ -280,6 +281,7 @@
       "source": "Not Now",
       "where": [
         "src/diskQuestionDialog.tsx:96",
+        "src/linkCard.tsx:184",
         "src/questionCard.tsx:234"
       ],
       "state": "draft",
@@ -332,6 +334,147 @@
       ],
       "state": "draft",
       "translation": "取消"
+    },
+    "jyIicIAj": {
+      "source": "Linked",
+      "where": [
+        "src/linkCard.tsx:143"
+      ],
+      "state": "draft",
+      "translation": "已关联"
+    },
+    "PYhis0EL": {
+      "source": "Link to an Environment?",
+      "where": [
+        "src/linkCard.tsx:143"
+      ],
+      "state": "draft",
+      "translation": "要关联到环境吗？"
+    },
+    "hj_Zkwq-": {
+      "source": "Run the command again.",
+      "where": [
+        "src/linkCard.tsx:146"
+      ],
+      "state": "draft",
+      "translation": "请再次运行该命令。"
+    },
+    "qv4sbkI1": {
+      "source": "{$appName} gets the folders of {$environment} when it starts again.",
+      "where": [
+        "src/linkCard.tsx:147"
+      ],
+      "state": "draft",
+      "translation": "{$appName} 重新启动后即可使用 {$environment} 的文件夹。"
+    },
+    "7ZSkRwKa": {
+      "source": "{$appName} can read and change everything in {$environment}, including what you type in its terminals.",
+      "where": [
+        "src/linkCard.tsx:149"
+      ],
+      "state": "draft",
+      "translation": "{$appName} 可以读取和更改 {$environment} 中的所有内容，包括你在其终端中输入的内容。"
+    },
+    "qbBDg1Zo": {
+      "source": "Not saved. Try again.",
+      "where": [
+        "src/linkCard.tsx:151",
+        "src/questionCard.tsx:183",
+        "src/questionNotice.tsx:99"
+      ],
+      "state": "draft",
+      "translation": "未能存储。请重试。"
+    },
+    "mb6RaIUD": {
+      "source": "It could not be linked.",
+      "where": [
+        "src/linkCard.tsx:152"
+      ],
+      "state": "draft",
+      "translation": "无法关联。"
+    },
+    "5QsMHzBT": {
+      "source": "It may not have been saved. Try again.",
+      "where": [
+        "src/linkCard.tsx:153"
+      ],
+      "state": "draft",
+      "translation": "可能未存储。请重试。"
+    },
+    "9iz3Bqod": {
+      "source": "That environment is no longer there.",
+      "where": [
+        "src/linkCard.tsx:154"
+      ],
+      "state": "draft",
+      "translation": "该环境已不存在。"
+    },
+    "yz7wBucq": {
+      "source": "Close",
+      "where": [
+        "src/linkCard.tsx:165"
+      ],
+      "state": "draft",
+      "translation": "关闭"
+    },
+    "AVlZoM4N": {
+      "source": "Environment",
+      "where": [
+        "src/linkCard.tsx:175"
+      ],
+      "state": "draft",
+      "translation": "环境"
+    },
+    "VLs54zvv": {
+      "source": "Start Again",
+      "where": [
+        "src/linkCard.tsx:185"
+      ],
+      "state": "draft",
+      "translation": "重新启动"
+    },
+    "DPfwMqDW": {
+      "source": "Done",
+      "where": [
+        "src/linkCard.tsx:187",
+        "src/questionCard.tsx:238"
+      ],
+      "state": "draft",
+      "translation": "完成"
+    },
+    "yZnsqij0": {
+      "source": "Don’t Link",
+      "where": [
+        "src/linkCard.tsx:190"
+      ],
+      "state": "draft",
+      "translation": "不关联"
+    },
+    "yzF66jOb": {
+      "source": "Link",
+      "where": [
+        "src/linkCard.tsx:191"
+      ],
+      "state": "draft",
+      "translation": "关联"
+    },
+    "Pd7ae_5z": {
+      "source": "Control-Command-N goes to it.",
+      "where": [
+        "src/linkQuestion.tsx:39",
+        "src/questions.tsx:55"
+      ],
+      "state": "draft",
+      "translation": "按 Control-Command-N 可前往。"
+    },
+    "S_KTj4jO": {
+      "source": "A question is waiting. Control-Command-N goes to it.",
+      "where": [
+        "src/linkQuestion.tsx:43",
+        "src/questions.tsx:61"
+      ],
+      "state": "draft",
+      "translation": "有一个问题等待回答。按 Control-Command-N 可前往。"
     },
     "rgmciOxW": {
       "source": "Everything is paused, and nothing is lost. Only the other people who are signed in can quit what takes up the memory.",
@@ -488,15 +631,6 @@
       "state": "draft",
       "translation": "后台任务"
     },
-    "qbBDg1Zo": {
-      "source": "Not saved. Try again.",
-      "where": [
-        "src/questionCard.tsx:183",
-        "src/questionNotice.tsx:99"
-      ],
-      "state": "draft",
-      "translation": "未能存储。请重试。"
-    },
     "rXGUnqLF": {
       "source": "Packaged by {$source}.",
       "where": [
@@ -620,14 +754,6 @@
       "state": "draft",
       "translation": "不打开"
     },
-    "DPfwMqDW": {
-      "source": "Done",
-      "where": [
-        "src/questionCard.tsx:238"
-      ],
-      "state": "draft",
-      "translation": "完成"
-    },
     "1TNIigcr": {
       "source": "Open",
       "where": [
@@ -683,22 +809,6 @@
       ],
       "state": "draft",
       "translation": "允许"
-    },
-    "Pd7ae_5z": {
-      "source": "Control-Command-N goes to it.",
-      "where": [
-        "src/questions.tsx:54"
-      ],
-      "state": "draft",
-      "translation": "按 Control-Command-N 可前往。"
-    },
-    "S_KTj4jO": {
-      "source": "A question is waiting. Control-Command-N goes to it.",
-      "where": [
-        "src/questions.tsx:60"
-      ],
-      "state": "draft",
-      "translation": "有一个问题等待回答。按 Control-Command-N 可前往。"
     },
     "WD58TDgr": {
       "source": "The publisher of this app isn’t confirmed.",
