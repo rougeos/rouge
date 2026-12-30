@@ -120,6 +120,15 @@ class Environments:
             self.asking = list(apps)
         self.changed()
 
+    def anew(self, *apps):
+        """Asks again, once the desktop has read that nothing asks: a request that is back before it
+        looked is the same one to it, which it is done with."""
+        read = self.asked
+        self.ask()
+        wait_for(lambda: self.asked > read, 5, 0.02)
+        time.sleep(0.5)
+        self.ask(*apps)
+
     def of(self, method):
         return [p for m, p in self.calls if m == method]
 
@@ -213,9 +222,7 @@ def the_dialog():
         time.sleep(0.5)
         check("link.takes-no-keyboard", came and had == mine and q.focused() == mine and not service.calls and q.surface() is not None, {"was": mine, "focused": q.focused(), "calls": service.calls})
 
-        service.ask()
-        q.goes()
-        service.ask(EDITOR)
+        service.anew(EDITOR)
         came = q.comes()
         q.press("link-confirm")
         time.sleep(0.8)
@@ -225,7 +232,7 @@ def the_dialog():
         check("link.dont-link-is-a-no", gone and service.calls == [("Answer", {"app": EDITOR})], {"gone": gone, "calls": service.calls})
 
         service.calls.clear()
-        service.ask(EDITOR)
+        service.anew(EDITOR)
         came = q.settled()
         q.press("link-close")
         gone = q.goes()
@@ -233,9 +240,7 @@ def the_dialog():
         check("link.the-close-button-is-no-answer", came and gone and service.calls == [("Dismiss", {"app": EDITOR})], {"gone": gone, "calls": service.calls})
 
         service.calls.clear()
-        service.ask()
-        time.sleep(0.5)
-        service.ask(EDITOR)
+        service.anew(EDITOR)
         came = q.settled()
         q.d.to_what_waits()
         time.sleep(0.5)
@@ -247,7 +252,7 @@ def the_dialog():
         # Behind the lock.
         service.calls.clear()
         ask_ok(q.d.ctl, {"cmd": "lock"})
-        service.ask(EDITOR)
+        service.anew(EDITOR)
         time.sleep(2)
         unseen = q.surface() is None
         ask_ok(q.d.ctl, {"cmd": "unlock"})
@@ -269,7 +274,7 @@ def the_dialog():
         check("link.goes-when-taken-back", came and gone and not service.calls, {"gone": gone, "calls": service.calls})
 
         # Two apps at once.
-        service.ask(EDITOR, IDE)
+        service.anew(EDITOR, IDE)
         came = q.settled()
         first = q.says(SENTENCE.format(app="Editor", environment="work")) and "Workbench" not in q.card()
         q.press("link-refuse")
@@ -283,7 +288,7 @@ def the_dialog():
         # Several environments.
         service.calls.clear()
         service.environments = [WORK, HOME]
-        service.ask(EDITOR)
+        service.anew(EDITOR)
         came = q.settled()
         states = lambda e: (q.d.node(f"link-environments-{e['id']}-circle") or {}).get("states") or []
         first = "checked" in states(WORK) and "checked" not in states(HOME) and q.says(SENTENCE.format(app="Editor", environment="work"))
@@ -309,7 +314,7 @@ def the_dialog():
         # The app is closed: nothing to start again.
         service.calls.clear()
         service.environments = [WORK]
-        service.ask(IDE)
+        service.anew(IDE)
         came = q.settled()
         q.press("link-confirm")
         linked = q.says("Run the command again.")
@@ -320,7 +325,7 @@ def the_dialog():
 
         # The service dies in the middle.
         service.calls.clear()
-        service.ask(EDITOR)
+        service.anew(EDITOR)
         came = q.settled()
         service.dies()
         q.press("link-confirm")
@@ -338,7 +343,7 @@ def the_dialog():
 
         # A word of the service's that the desktop does not know.
         service.calls.clear()
-        service.ask(EDITOR)
+        service.anew(EDITOR)
         came = q.settled()
         service.refusal = "a_word_to_come"
         q.press("link-confirm")
@@ -349,7 +354,7 @@ def the_dialog():
 
         # A refusal that the person can do nothing about.
         service.calls.clear()
-        service.ask(EDITOR)
+        service.anew(EDITOR)
         came = q.settled()
         service.refusal = "not_installed"
         q.press("link-confirm")
