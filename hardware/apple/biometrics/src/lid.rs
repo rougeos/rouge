@@ -53,6 +53,7 @@ const DBUS_SERVICE: &str = "org.freedesktop.DBus";
 const DBUS_PATH: &str = "/org/freedesktop/DBus";
 const DBUS_IFACE: &str = "org.freedesktop.DBus";
 const DBUS_PROPS_IFACE: &str = "org.freedesktop.DBus.Properties";
+const DBUS_ERR_NAME_HAS_NO_OWNER: &str = "org.freedesktop.DBus.Error.NameHasNoOwner";
 
 const OWNER_MATCH_RULE: &str = "type='signal',sender='org.freedesktop.DBus',\
 interface='org.freedesktop.DBus',member='NameOwnerChanged',arg0='org.freedesktop.login1'";
@@ -608,6 +609,7 @@ enum StepOutcome<T> {
     Shutdown,
 }
 
+#[derive(Debug)]
 enum CallStepError {
     Shutdown,
     Timeout,
@@ -658,6 +660,7 @@ where
         ("NameOwnerChanged", OWNER_MATCH_RULE),
         ("PropertiesChanged", PROPS_MATCH_RULE),
     ] {
+        let deadline = tokio::time::Instant::now() + call_timeout;
         let serial = match send_method_call(
             &conn,
             DBUS_SERVICE,
@@ -665,7 +668,7 @@ where
             DBUS_IFACE,
             "AddMatch",
             &(rule,),
-            call_timeout,
+            deadline,
             shutdown_rx,
         )
         .await
@@ -678,19 +681,22 @@ where
             Err(CallStepError::Timeout) => {
                 on_state(LidState::Unknown);
                 on_initial(LidState::Unknown);
+                drain_refresh_unknown(refresh_rx);
                 return Err(format!("subscribe {label}: timed out"));
             }
             Err(CallStepError::Failed(e)) => {
                 on_state(LidState::Unknown);
                 on_initial(LidState::Unknown);
+                drain_refresh_unknown(refresh_rx);
                 return Err(format!("subscribe {label}: {e}"));
             }
         };
-        match wait_for_reply_startup(&conn, &mut stream, serial, call_timeout, shutdown_rx).await {
+        match wait_for_reply_startup(&conn, &mut stream, serial, deadline, shutdown_rx).await {
             Ok(reply) if reply.message_type() == MessageType::MethodReturn => {}
             Ok(_) => {
                 on_state(LidState::Unknown);
                 on_initial(LidState::Unknown);
+                drain_refresh_unknown(refresh_rx);
                 return Err(format!("subscribe {label}: broker returned error"));
             }
             Err(CallStepError::Shutdown) => {
@@ -700,16 +706,19 @@ where
             Err(CallStepError::Timeout) => {
                 on_state(LidState::Unknown);
                 on_initial(LidState::Unknown);
+                drain_refresh_unknown(refresh_rx);
                 return Err(format!("subscribe {label}: reply timed out"));
             }
             Err(CallStepError::Failed(e)) => {
                 on_state(LidState::Unknown);
                 on_initial(LidState::Unknown);
+                drain_refresh_unknown(refresh_rx);
                 return Err(format!("subscribe {label}: {e}"));
             }
         }
     }
 
+    let owner_deadline = tokio::time::Instant::now() + call_timeout;
     let owner_serial = match send_method_call(
         &conn,
         DBUS_SERVICE,
@@ -717,7 +726,7 @@ where
         DBUS_IFACE,
         "GetNameOwner",
         &(LOGIND_SERVICE,),
-        call_timeout,
+        owner_deadline,
         shutdown_rx,
     )
     .await
@@ -730,11 +739,13 @@ where
         Err(CallStepError::Timeout) => {
             on_state(LidState::Unknown);
             on_initial(LidState::Unknown);
+            drain_refresh_unknown(refresh_rx);
             return Err("GetNameOwner send timed out".to_string());
         }
         Err(CallStepError::Failed(e)) => {
             on_state(LidState::Unknown);
             on_initial(LidState::Unknown);
+            drain_refresh_unknown(refresh_rx);
             return Err(format!("GetNameOwner send: {e}"));
         }
     };
@@ -743,17 +754,42 @@ where
         &conn,
         &mut stream,
         owner_serial,
-        call_timeout,
+        owner_deadline,
         shutdown_rx,
     )
     .await
     {
-        Ok(reply) if reply.message_type() == MessageType::MethodReturn => reply
-            .body()
-            .deserialize::<String>()
-            .ok()
-            .and_then(|s| OwnedUniqueName::try_from(s).ok()),
-        Ok(_) => None, // NameHasNoOwner / bus error: logind absent
+        Ok(reply) if reply.message_type() == MessageType::MethodReturn => {
+            match reply
+                .body()
+                .deserialize::<String>()
+                .ok()
+                .and_then(|s| OwnedUniqueName::try_from(s).ok())
+            {
+                Some(owner) => Some(owner),
+                None => {
+                    on_state(LidState::Unknown);
+                    on_initial(LidState::Unknown);
+                    drain_refresh_unknown(refresh_rx);
+                    return Err("GetNameOwner: malformed unique owner reply".to_string());
+                }
+            }
+        }
+        Ok(reply) => {
+            let header = reply.header();
+            let err_name = header.error_name().map(|n| n.as_str());
+            if err_name == Some(DBUS_ERR_NAME_HAS_NO_OWNER) {
+                None
+            } else {
+                on_state(LidState::Unknown);
+                on_initial(LidState::Unknown);
+                drain_refresh_unknown(refresh_rx);
+                return Err(format!(
+                    "GetNameOwner: unexpected error {}",
+                    err_name.unwrap_or("<none>")
+                ));
+            }
+        }
         Err(CallStepError::Shutdown) => {
             on_initial(LidState::Unknown);
             return Ok(());
@@ -761,11 +797,13 @@ where
         Err(CallStepError::Timeout) => {
             on_state(LidState::Unknown);
             on_initial(LidState::Unknown);
+            drain_refresh_unknown(refresh_rx);
             return Err("GetNameOwner timed out".to_string());
         }
         Err(CallStepError::Failed(e)) => {
             on_state(LidState::Unknown);
             on_initial(LidState::Unknown);
+            drain_refresh_unknown(refresh_rx);
             return Err(format!("GetNameOwner: {e}"));
         }
     };
@@ -777,7 +815,7 @@ where
     let mut retry_backoff = retry_backoff_initial;
 
     if let Some(owner) = current_owner.clone() {
-        match start_properties_get(&conn, owner, None, true, call_timeout, shutdown_rx).await {
+        match start_properties_get(&conn, owner, true, call_timeout, shutdown_rx).await {
             Ok(pending) => {
                 pending_get = Some(pending);
             }
@@ -788,11 +826,13 @@ where
             Err(CallStepError::Timeout) => {
                 on_state(LidState::Unknown);
                 on_initial(LidState::Unknown);
+                drain_refresh_unknown(refresh_rx);
                 return Err("initial Properties.Get send timed out".to_string());
             }
             Err(CallStepError::Failed(e)) => {
                 on_state(LidState::Unknown);
                 on_initial(LidState::Unknown);
+                drain_refresh_unknown(refresh_rx);
                 return Err(format!("initial Properties.Get send: {e}"));
             }
         }
@@ -872,70 +912,38 @@ where
                 }
             }
             () = sleep_until_opt(pending_deadline), if has_pending => {
-                // Before failing the timed-out Properties.Get, non-blockingly drain
-                // any already-buffered messages in `stream` while `pending_get` is
-                // still active so stale `PropertiesChanged(false)` signals are
-                // discarded while `NameOwnerChanged` (or an arriving reply) is honored.
-                loop {
-                    let Some(maybe_msg) = poll_once(stream.next()).await else {
-                        break;
-                    };
-                    let Some(Ok(msg)) = maybe_msg else {
-                        on_state(LidState::Unknown);
-                        fail_pending_unknown(&mut pending_get, on_initial);
-                        drain_refresh_unknown(refresh_rx);
-                        return Err("system bus stream ended".to_string());
-                    };
-                    if let Err(err) = handle_stream_message(
-                        msg,
-                        &conn,
-                        &mut current_owner,
-                        &mut pending_get,
-                        &mut retry_at,
-                        &mut retry_backoff,
-                        on_state,
-                        on_initial,
-                        shutdown_rx,
-                        call_timeout,
-                        retry_backoff_initial,
-                    )
-                    .await
-                    {
-                        match err {
-                            CallStepError::Shutdown => {
-                                fail_pending_unknown(&mut pending_get, on_initial);
-                                return Ok(());
-                            }
-                            CallStepError::Timeout => {
-                                on_state(LidState::Unknown);
-                                fail_pending_unknown(&mut pending_get, on_initial);
-                                drain_refresh_unknown(refresh_rx);
-                                return Err("Properties.Get send timed out".to_string());
-                            }
-                            CallStepError::Failed(e) => {
-                                on_state(LidState::Unknown);
-                                fail_pending_unknown(&mut pending_get, on_initial);
-                                drain_refresh_unknown(refresh_rx);
-                                return Err(e);
-                            }
+                if let Err(err) = handle_pending_get_timeout(
+                    &conn,
+                    &mut stream,
+                    &mut current_owner,
+                    &mut pending_get,
+                    &mut retry_at,
+                    &mut retry_backoff,
+                    on_state,
+                    on_initial,
+                    shutdown_rx,
+                    call_timeout,
+                    retry_backoff_initial,
+                )
+                .await
+                {
+                    match err {
+                        CallStepError::Shutdown => {
+                            fail_pending_unknown(&mut pending_get, on_initial);
+                            return Ok(());
                         }
-                    }
-                    if pending_get.is_none() {
-                        break;
-                    }
-                }
-
-                if let Some(p) = pending_get.take() {
-                    on_state(LidState::Unknown);
-                    if p.is_initial {
-                        on_initial(LidState::Unknown);
-                    }
-                    if let Some(w) = p.waiter {
-                        let _ = w.send(LidState::Unknown);
-                    }
-                    if current_owner.is_some() {
-                        retry_at = Some(tokio::time::Instant::now() + retry_backoff);
-                        retry_backoff = (retry_backoff * 2).min(RETRY_BACKOFF_MAX);
+                        CallStepError::Timeout => {
+                            on_state(LidState::Unknown);
+                            fail_pending_unknown(&mut pending_get, on_initial);
+                            drain_refresh_unknown(refresh_rx);
+                            return Err("Properties.Get send timed out".to_string());
+                        }
+                        CallStepError::Failed(e) => {
+                            on_state(LidState::Unknown);
+                            fail_pending_unknown(&mut pending_get, on_initial);
+                            drain_refresh_unknown(refresh_rx);
+                            return Err(e);
+                        }
                     }
                 }
             }
@@ -950,26 +958,29 @@ where
                         match start_properties_get(
                             &conn,
                             owner,
-                            Some(reply_tx),
                             false,
                             call_timeout,
                             shutdown_rx,
                         )
                         .await
                         {
-                            Ok(pending) => {
+                            Ok(mut pending) => {
+                                pending.waiter = Some(reply_tx);
                                 pending_get = Some(pending);
                             }
                             Err(CallStepError::Shutdown) => {
+                                let _ = reply_tx.send(LidState::Unknown);
                                 return Ok(());
                             }
                             Err(CallStepError::Timeout) => {
                                 on_state(LidState::Unknown);
+                                let _ = reply_tx.send(LidState::Unknown);
                                 drain_refresh_unknown(refresh_rx);
                                 return Err("refresh Properties.Get send timed out".to_string());
                             }
                             Err(CallStepError::Failed(e)) => {
                                 on_state(LidState::Unknown);
+                                let _ = reply_tx.send(LidState::Unknown);
                                 drain_refresh_unknown(refresh_rx);
                                 return Err(e);
                             }
@@ -987,7 +998,6 @@ where
                     match start_properties_get(
                         &conn,
                         owner,
-                        None,
                         false,
                         call_timeout,
                         shutdown_rx,
@@ -1017,6 +1027,77 @@ where
     }
 }
 
+/// Handles expiration of `pending_get`'s deadline: non-blockingly drains any
+/// already-buffered messages in `stream` while `pending_get` is still active
+/// so stale `PropertiesChanged(false)` signals are discarded while
+/// `NameOwnerChanged` (or an arriving reply) is honored. Stops draining and
+/// preserves the replacement `PendingGet` if `pending_get`'s serial changes
+/// during the drain loop.
+#[allow(clippy::too_many_arguments)]
+async fn handle_pending_get_timeout<F, I>(
+    conn: &Connection,
+    stream: &mut MessageStream,
+    current_owner: &mut Option<OwnedUniqueName>,
+    pending_get: &mut Option<PendingGet>,
+    retry_at: &mut Option<tokio::time::Instant>,
+    retry_backoff: &mut Duration,
+    on_state: &F,
+    on_initial: &mut I,
+    shutdown_rx: &mut watch::Receiver<bool>,
+    call_timeout: Duration,
+    retry_backoff_initial: Duration,
+) -> Result<(), CallStepError>
+where
+    F: Fn(LidState),
+    I: FnMut(LidState),
+{
+    let timed_out_serial = pending_get.as_ref().map(|p| p.serial);
+    loop {
+        let Some(maybe_msg) = poll_once(stream.next()).await else {
+            break;
+        };
+        let Some(Ok(msg)) = maybe_msg else {
+            return Err(CallStepError::Failed(
+                "system bus stream ended".to_string(),
+            ));
+        };
+        handle_stream_message(
+            msg,
+            conn,
+            current_owner,
+            pending_get,
+            retry_at,
+            retry_backoff,
+            on_state,
+            on_initial,
+            shutdown_rx,
+            call_timeout,
+            retry_backoff_initial,
+        )
+        .await?;
+        if pending_get.as_ref().map(|p| p.serial) != timed_out_serial {
+            break;
+        }
+    }
+
+    if pending_get.as_ref().map(|p| p.serial) == timed_out_serial {
+        if let Some(p) = pending_get.take() {
+            on_state(LidState::Unknown);
+            if p.is_initial {
+                on_initial(LidState::Unknown);
+            }
+            if let Some(w) = p.waiter {
+                let _ = w.send(LidState::Unknown);
+            }
+            if current_owner.is_some() {
+                *retry_at = Some(tokio::time::Instant::now() + *retry_backoff);
+                *retry_backoff = (*retry_backoff * 2).min(RETRY_BACKOFF_MAX);
+            }
+        }
+    }
+    Ok(())
+}
+
 #[allow(clippy::too_many_arguments)]
 async fn handle_stream_message<F, I>(
     msg: zbus::Message,
@@ -1037,18 +1118,24 @@ where
 {
     match msg.message_type() {
         MessageType::MethodReturn | MessageType::Error => {
-            let matches_pending = pending_get
-                .as_ref()
-                .is_some_and(|p| msg.header().reply_serial() == Some(p.serial));
-            if !matches_pending {
+            let Some(p_ref) = pending_get.as_ref() else {
+                return Ok(());
+            };
+            if msg.header().reply_serial() != Some(p_ref.serial) {
                 return Ok(());
             }
-            if msg.message_type() == MessageType::MethodReturn {
-                if let (Some(sender), Some(p)) = (msg.header().sender(), pending_get.as_ref()) {
-                    if sender.as_str() != p.owner.as_str() {
-                        return Ok(());
-                    }
+            let sender_ok = match (msg.message_type(), msg.header().sender()) {
+                (MessageType::MethodReturn, Some(sender)) => {
+                    sender.as_str() == p_ref.owner.as_str()
                 }
+                (MessageType::Error, Some(sender)) => {
+                    sender.as_str() == p_ref.owner.as_str() || sender.as_str() == DBUS_SERVICE
+                }
+                (_, None) => !conn.is_bus(),
+                _ => false,
+            };
+            if !sender_ok {
+                return Ok(());
             }
 
             let p = pending_get.take().unwrap();
@@ -1078,7 +1165,6 @@ where
                     let next = start_properties_get(
                         conn,
                         owner,
-                        None,
                         p.is_initial,
                         call_timeout,
                         shutdown_rx,
@@ -1103,7 +1189,6 @@ where
                     let next = start_properties_get(
                         conn,
                         owner,
-                        None,
                         p.is_initial,
                         call_timeout,
                         shutdown_rx,
@@ -1165,12 +1250,16 @@ where
                             OwnerChange::Lost => {
                                 *retry_at = None;
                                 *retry_backoff = retry_backoff_initial;
-                                fail_pending_unknown(pending_get, on_initial);
                                 on_state(LidState::Unknown);
+                                fail_pending_unknown(pending_get, on_initial);
                             }
                             OwnerChange::Appeared => {
                                 *retry_at = None;
                                 *retry_backoff = retry_backoff_initial;
+                                // Fail closed immediately BEFORE replying to any
+                                // pending waiter and until the new owner's
+                                // LidClosed property has been authoritatively read.
+                                on_state(LidState::Unknown);
                                 let carry_initial = if let Some(p) = pending_get.take() {
                                     if let Some(w) = p.waiter {
                                         let _ = w.send(LidState::Unknown);
@@ -1179,14 +1268,10 @@ where
                                 } else {
                                     false
                                 };
-                                // Fail closed immediately until the new owner's
-                                // LidClosed property has been authoritatively read.
-                                on_state(LidState::Unknown);
                                 if let Some(owner) = current_owner.clone() {
                                     let next = start_properties_get(
                                         conn,
                                         owner,
-                                        None,
                                         carry_initial,
                                         call_timeout,
                                         shutdown_rx,
@@ -1293,8 +1378,7 @@ where
         }
     } else if let Some(owner) = current_owner.clone() {
         *retry_at = None;
-        let next =
-            start_properties_get(conn, owner, None, false, call_timeout, shutdown_rx).await?;
+        let next = start_properties_get(conn, owner, false, call_timeout, shutdown_rx).await?;
         *pending_get = Some(next);
     }
     Ok(())
@@ -1303,39 +1387,31 @@ where
 async fn start_properties_get(
     conn: &Connection,
     owner: OwnedUniqueName,
-    mut waiter: Option<std_mpsc::SyncSender<LidState>>,
     is_initial: bool,
     call_timeout: Duration,
     shutdown_rx: &mut watch::Receiver<bool>,
 ) -> Result<PendingGet, CallStepError> {
-    let res = send_method_call(
+    let deadline = tokio::time::Instant::now() + call_timeout;
+    let serial = send_method_call(
         conn,
         owner.as_str(),
         LOGIND_MANAGER_PATH,
         DBUS_PROPS_IFACE,
         "Get",
         &(LOGIND_MANAGER_IFACE, "LidClosed"),
-        call_timeout,
+        deadline,
         shutdown_rx,
     )
-    .await;
-    match res {
-        Ok(serial) => Ok(PendingGet {
-            serial,
-            owner,
-            deadline: tokio::time::Instant::now() + call_timeout,
-            waiter,
-            is_initial,
-            saw_close: false,
-            saw_invalidated: false,
-        }),
-        Err(e) => {
-            if let Some(w) = waiter.take() {
-                let _ = w.send(LidState::Unknown);
-            }
-            Err(e)
-        }
-    }
+    .await?;
+    Ok(PendingGet {
+        serial,
+        owner,
+        deadline,
+        waiter: None,
+        is_initial,
+        saw_close: false,
+        saw_invalidated: false,
+    })
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1346,7 +1422,7 @@ async fn send_method_call<B>(
     interface: &str,
     member: &str,
     body: &B,
-    timeout: Duration,
+    deadline: tokio::time::Instant,
     shutdown_rx: &mut watch::Receiver<bool>,
 ) -> Result<NonZeroU32, CallStepError>
 where
@@ -1371,7 +1447,7 @@ where
     tokio::select! {
         biased;
         () = wait_for_shutdown(shutdown_rx) => Err(CallStepError::Shutdown),
-        res = tokio::time::timeout(timeout, conn.send(&msg)) => match res {
+        res = tokio::time::timeout_at(deadline, conn.send(&msg)) => match res {
             Ok(Ok(())) => Ok(serial),
             Ok(Err(e)) => Err(CallStepError::Failed(e.to_string())),
             Err(_) => Err(CallStepError::Timeout),
@@ -1383,10 +1459,9 @@ async fn wait_for_reply_startup(
     conn: &Connection,
     stream: &mut MessageStream,
     serial: NonZeroU32,
-    timeout: Duration,
+    deadline: tokio::time::Instant,
     shutdown_rx: &mut watch::Receiver<bool>,
 ) -> Result<zbus::Message, CallStepError> {
-    let deadline = tokio::time::Instant::now() + timeout;
     loop {
         tokio::select! {
             biased;
@@ -1403,7 +1478,13 @@ async fn wait_for_reply_startup(
                 if matches!(msg.message_type(), MessageType::MethodReturn | MessageType::Error)
                     && msg.header().reply_serial() == Some(serial)
                 {
-                    return Ok(msg);
+                    let sender_ok = match msg.header().sender() {
+                        Some(sender) => sender.as_str() == DBUS_SERVICE,
+                        None => !conn.is_bus(),
+                    };
+                    if sender_ok {
+                        return Ok(msg);
+                    }
                 }
                 // Discard any signals predating the AddMatch / GetNameOwner reply
                 // so stale buffered signals never replay after startup resolves.
@@ -2433,25 +2514,52 @@ mod tests {
                                 let member = header.member().map(|m| m.as_str()).unwrap_or("");
                                 match member {
                                     "Hello" => {
-                                        let _ = server.reply(&header, &":1.42").await;
+                                        let m = zbus::Message::method_return(&header)
+                                            .unwrap()
+                                            .sender(DBUS_SERVICE)
+                                            .unwrap()
+                                            .build(&":1.42")
+                                            .unwrap();
+                                        let _ = server.send(&m).await;
                                     }
                                     "AddMatch" => {
-                                        let _ = server.reply(&header, &()).await;
+                                        let m = zbus::Message::method_return(&header)
+                                            .unwrap()
+                                            .sender(DBUS_SERVICE)
+                                            .unwrap()
+                                            .build(&())
+                                            .unwrap();
+                                        let _ = server.send(&m).await;
                                     }
                                     "GetNameOwner" => {
-                                        let _ = server.reply(&header, &":1.10").await;
+                                        let m = zbus::Message::method_return(&header)
+                                            .unwrap()
+                                            .sender(DBUS_SERVICE)
+                                            .unwrap()
+                                            .build(&":1.10")
+                                            .unwrap();
+                                        let _ = server.send(&m).await;
                                     }
                                     "Get" => {
-                                        let _ = server.reply(&header, &Value::Bool(lid_closed)).await;
+                                        let m = zbus::Message::method_return(&header)
+                                            .unwrap()
+                                            .sender(":1.10")
+                                            .unwrap()
+                                            .build(&Value::Bool(lid_closed))
+                                            .unwrap();
+                                        let _ = server.send(&m).await;
                                     }
                                     _ => {
-                                        let _ = server
-                                            .reply_error(
-                                                &header,
-                                                "org.freedesktop.DBus.Error.UnknownMethod",
-                                                &member,
-                                            )
-                                            .await;
+                                        let m = zbus::Message::error(
+                                            &header,
+                                            "org.freedesktop.DBus.Error.UnknownMethod",
+                                        )
+                                        .unwrap()
+                                        .sender(DBUS_SERVICE)
+                                        .unwrap()
+                                        .build(&member)
+                                        .unwrap();
+                                        let _ = server.send(&m).await;
                                     }
                                 }
                             }
@@ -2518,6 +2626,517 @@ mod tests {
         let _ = stop2.send(());
         let _ = srv2.join();
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn pending_deadline_drain_preserves_newly_spawned_pending_get() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_io()
+            .enable_time()
+            .build()
+            .unwrap();
+        rt.block_on(async {
+            let (client_sock, server_sock) = tokio::net::UnixStream::pair().unwrap();
+            let server_fut = zbus::connection::Builder::unix_stream(server_sock)
+                .server(zbus::Guid::generate())
+                .unwrap()
+                .p2p()
+                .build();
+            let client_fut = zbus::connection::Builder::unix_stream(client_sock)
+                .p2p()
+                .build();
+            let (server, client) = tokio::join!(server_fut, client_fut);
+            let (server, client) = (server.unwrap(), client.unwrap());
+
+            let mut client_stream = MessageStream::from(&client);
+            let mut server_stream = MessageStream::from(&server);
+            let (_shut_tx, mut shut_rx) = watch::channel(false);
+
+            let events: Arc<Mutex<Vec<&'static str>>> = Arc::new(Mutex::new(Vec::new()));
+            let ev_cb = Arc::clone(&events);
+            let on_state = move |st: LidState| {
+                let tag = match st {
+                    LidState::Open => "state:open",
+                    LidState::Closed => "state:closed",
+                    LidState::Unknown => "state:unknown",
+                };
+                ev_cb.lock().unwrap().push(tag);
+            };
+            let mut initial_results: Vec<LidState> = Vec::new();
+
+            // Case A: P1 to :1.10 times out while NameOwnerChanged("", ":1.11") is
+            // already buffered in `client_stream`. The drain loop spawns P2 for :1.11
+            // and MUST preserve P2 rather than discarding it!
+            let owner1 = OwnedUniqueName::try_from(":1.10".to_string()).unwrap();
+            let mut current_owner = Some(owner1.clone());
+            let mut p1 = start_properties_get(
+                &client,
+                owner1,
+                true,
+                Duration::from_secs(3),
+                &mut shut_rx,
+            )
+            .await
+            .unwrap();
+            let p1_serial = p1.serial;
+            let (w1_tx, w1_rx) = std_mpsc::sync_channel(1);
+            p1.waiter = Some(w1_tx);
+            let mut pending_get = Some(p1);
+            let mut retry_at = None;
+            let mut retry_backoff = Duration::from_millis(250);
+
+            // Server consumes P1 without replying, then emits NameOwnerChanged -> :1.11.
+            let p1_req = server_stream.next().await.unwrap().unwrap();
+            assert_eq!(p1_req.header().member().map(|m| m.as_str()), Some("Get"));
+            emit_owner_changed(&server, DBUS_SERVICE, ":1.10", ":1.11").await;
+            // Give zbus's reader task a moment to buffer NameOwnerChanged into client_stream.
+            tokio::time::sleep(Duration::from_millis(30)).await;
+
+            handle_pending_get_timeout(
+                &client,
+                &mut client_stream,
+                &mut current_owner,
+                &mut pending_get,
+                &mut retry_at,
+                &mut retry_backoff,
+                &on_state,
+                &mut |st| initial_results.push(st),
+                &mut shut_rx,
+                Duration::from_secs(3),
+                Duration::from_millis(250),
+            )
+            .await
+            .unwrap();
+
+            // P1's waiter must receive Unknown (after on_state(Unknown) ran).
+            assert_eq!(w1_rx.try_recv().unwrap(), LidState::Unknown);
+            assert_eq!(events.lock().unwrap().last().copied(), Some("state:unknown"));
+            // P2 MUST still be active with a brand-new serial and owner :1.11!
+            let p2_ref = pending_get
+                .as_ref()
+                .expect("newly spawned PendingGet P2 was discarded by pending_deadline drain!");
+            assert_ne!(p2_ref.serial, p1_serial);
+            assert_eq!(p2_ref.owner.as_str(), ":1.11");
+            assert!(p2_ref.is_initial);
+            assert!(retry_at.is_none());
+            assert!(initial_results.is_empty());
+
+            // Server receives P2 and replies LidClosed=false -> resolves cleanly to Open!
+            let p2_req = server_stream.next().await.unwrap().unwrap();
+            assert_eq!(p2_req.header().member().map(|m| m.as_str()), Some("Get"));
+            let p2_reply = zbus::Message::method_return(&p2_req.header())
+                .unwrap()
+                .sender(":1.11")
+                .unwrap()
+                .build(&Value::Bool(false))
+                .unwrap();
+            server.send(&p2_reply).await.unwrap();
+
+            let reply_msg = client_stream.next().await.unwrap().unwrap();
+            handle_stream_message(
+                reply_msg,
+                &client,
+                &mut current_owner,
+                &mut pending_get,
+                &mut retry_at,
+                &mut retry_backoff,
+                &on_state,
+                &mut |st| initial_results.push(st),
+                &mut shut_rx,
+                Duration::from_secs(3),
+                Duration::from_millis(250),
+            )
+            .await
+            .unwrap();
+            assert!(pending_get.is_none());
+            assert_eq!(events.lock().unwrap().last().copied(), Some("state:open"));
+            assert_eq!(initial_results, vec![LidState::Open]);
+
+            // Case B: P3 times out with only a stale PropertiesChanged(false) buffered ->
+            // stale signal is ignored, P3 times out cleanly to Unknown, and retry_at is set.
+            let owner2 = current_owner.clone().unwrap();
+            let mut p3 = start_properties_get(
+                &client,
+                owner2,
+                false,
+                Duration::from_secs(3),
+                &mut shut_rx,
+            )
+            .await
+            .unwrap();
+            let (w3_tx, w3_rx) = std_mpsc::sync_channel(1);
+            p3.waiter = Some(w3_tx);
+            pending_get = Some(p3);
+            let _ = server_stream.next().await.unwrap().unwrap();
+            emit_lid_changed(&server, ":1.11", false).await;
+            tokio::time::sleep(Duration::from_millis(30)).await;
+
+            handle_pending_get_timeout(
+                &client,
+                &mut client_stream,
+                &mut current_owner,
+                &mut pending_get,
+                &mut retry_at,
+                &mut retry_backoff,
+                &on_state,
+                &mut |st| initial_results.push(st),
+                &mut shut_rx,
+                Duration::from_secs(3),
+                Duration::from_millis(250),
+            )
+            .await
+            .unwrap();
+
+            assert!(pending_get.is_none());
+            assert_eq!(w3_rx.try_recv().unwrap(), LidState::Unknown);
+            assert_eq!(events.lock().unwrap().last().copied(), Some("state:unknown"));
+            assert!(retry_at.is_some());
+        });
+    }
+
+    #[test]
+    fn transient_get_name_owner_error_and_malformed_reply_trigger_retry_unlike_name_has_no_owner() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_io()
+            .enable_time()
+            .build()
+            .unwrap();
+
+        // Part A: Transient GetNameOwner error (not NameHasNoOwner) and malformed
+        // MethodReturn body MUST return Err from run_lid_watcher_with_conn.
+        for malformed in [false, true] {
+            rt.block_on(async move {
+                let (client_sock, server_sock) = tokio::net::UnixStream::pair().unwrap();
+                let server_fut = zbus::connection::Builder::unix_stream(server_sock)
+                    .server(zbus::Guid::generate())
+                    .unwrap()
+                    .p2p()
+                    .build();
+                let client_fut = zbus::connection::Builder::unix_stream(client_sock)
+                    .p2p()
+                    .build();
+                let (server, client) = tokio::join!(server_fut, client_fut);
+                let (server, client) = (server.unwrap(), client.unwrap());
+
+                let srv = server.clone();
+                let srv_task = tokio::spawn(async move {
+                    let mut incoming = MessageStream::from(&srv);
+                    while let Some(Ok(msg)) = incoming.next().await {
+                        if msg.message_type() != MessageType::MethodCall {
+                            continue;
+                        }
+                        let header = msg.header();
+                        match header.member().map(|m| m.as_str()).unwrap_or("") {
+                            "AddMatch" => {
+                                let m = zbus::Message::method_return(&header)
+                                    .unwrap()
+                                    .sender(DBUS_SERVICE)
+                                    .unwrap()
+                                    .build(&())
+                                    .unwrap();
+                                let _ = srv.send(&m).await;
+                            }
+                            "GetNameOwner" => {
+                                if malformed {
+                                    let m = zbus::Message::method_return(&header)
+                                        .unwrap()
+                                        .sender(DBUS_SERVICE)
+                                        .unwrap()
+                                        .build(&"not-a-unique-name")
+                                        .unwrap();
+                                    let _ = srv.send(&m).await;
+                                } else {
+                                    let m = zbus::Message::error(
+                                        &header,
+                                        "org.freedesktop.DBus.Error.Failed",
+                                    )
+                                    .unwrap()
+                                    .sender(DBUS_SERVICE)
+                                    .unwrap()
+                                    .build(&"transient broker error")
+                                    .unwrap();
+                                    let _ = srv.send(&m).await;
+                                }
+                            }
+                            _ => {}
+                        }
+                    }
+                });
+
+                let (_rtx, rrx) = mpsc::channel(8);
+                let (_stx, srx) = watch::channel(false);
+                let res = run_lid_watcher_with_conn(client, |_| {}, rrx, srx, None, &|_| {}).await;
+                assert!(
+                    res.is_err(),
+                    "transient GetNameOwner failure (malformed={malformed}) must return Err to trigger reconnect retry"
+                );
+                srv_task.abort();
+            });
+        }
+
+        // Part B: End-to-end recovery via spawn_socket_lid_watcher when the first
+        // connection's GetNameOwner returns a transient error and the reconnect succeeds.
+        let dir = std::env::temp_dir().join(format!(
+            "rouge-bio-getowner-retry-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let sock_path = dir.join("bus");
+
+        let (bound_tx, bound_rx) = std_mpsc::sync_channel::<()>(1);
+        let (stop_tx, mut stop_rx) = tokio::sync::oneshot::channel::<()>();
+        let sock_bg = sock_path.clone();
+        let srv_thread = thread::spawn(move || {
+            let rt = tokio::runtime::Builder::new_current_thread()
+                .enable_io()
+                .enable_time()
+                .build()
+                .unwrap();
+            rt.block_on(async move {
+                let listener = tokio::net::UnixListener::bind(&sock_bg).unwrap();
+                let _ = bound_tx.send(());
+                let mut attempt = 0usize;
+                loop {
+                    let sock = tokio::select! {
+                        _ = &mut stop_rx => break,
+                        res = listener.accept() => match res {
+                            Ok((s, _)) => s,
+                            Err(_) => break,
+                        },
+                    };
+                    attempt += 1;
+                    let server = zbus::connection::Builder::unix_stream(sock)
+                        .server(zbus::Guid::generate())
+                        .unwrap()
+                        .p2p()
+                        .build()
+                        .await
+                        .unwrap();
+                    let mut incoming = MessageStream::from(&server);
+                    loop {
+                        tokio::select! {
+                            _ = &mut stop_rx => return,
+                            maybe_msg = incoming.next() => {
+                                let Some(Ok(msg)) = maybe_msg else { break };
+                                if msg.message_type() != MessageType::MethodCall {
+                                    continue;
+                                }
+                                let header = msg.header();
+                                match header.member().map(|m| m.as_str()).unwrap_or("") {
+                                    "Hello" => {
+                                        let m = zbus::Message::method_return(&header)
+                                            .unwrap()
+                                            .sender(DBUS_SERVICE)
+                                            .unwrap()
+                                            .build(&":1.42")
+                                            .unwrap();
+                                        let _ = server.send(&m).await;
+                                    }
+                                    "AddMatch" => {
+                                        let m = zbus::Message::method_return(&header)
+                                            .unwrap()
+                                            .sender(DBUS_SERVICE)
+                                            .unwrap()
+                                            .build(&())
+                                            .unwrap();
+                                        let _ = server.send(&m).await;
+                                    }
+                                    "GetNameOwner" => {
+                                        if attempt == 1 {
+                                            let m = zbus::Message::error(
+                                                &header,
+                                                "org.freedesktop.DBus.Error.LimitsExceeded",
+                                            )
+                                            .unwrap()
+                                            .sender(DBUS_SERVICE)
+                                            .unwrap()
+                                            .build(&"transient")
+                                            .unwrap();
+                                            let _ = server.send(&m).await;
+                                        } else {
+                                            let m = zbus::Message::method_return(&header)
+                                                .unwrap()
+                                                .sender(DBUS_SERVICE)
+                                                .unwrap()
+                                                .build(&":1.10")
+                                                .unwrap();
+                                            let _ = server.send(&m).await;
+                                        }
+                                    }
+                                    "Get" => {
+                                        let m = zbus::Message::method_return(&header)
+                                            .unwrap()
+                                            .sender(":1.10")
+                                            .unwrap()
+                                            .build(&Value::Bool(false))
+                                            .unwrap();
+                                        let _ = server.send(&m).await;
+                                    }
+                                    _ => {}
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+        });
+        bound_rx.recv_timeout(Duration::from_secs(2)).unwrap();
+
+        let latest = Arc::new(Mutex::new(LidState::Unknown));
+        let latest_cb = Arc::clone(&latest);
+        let handle = spawn_socket_lid_watcher(
+            &sock_path,
+            move |st| *latest_cb.lock().unwrap() = st,
+            |_| {},
+        )
+        .unwrap();
+
+        let deadline = Instant::now() + Duration::from_secs(4);
+        while *latest.lock().unwrap() != LidState::Open && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(20));
+        }
+        assert_eq!(
+            *latest.lock().unwrap(),
+            LidState::Open,
+            "transient GetNameOwner error must trigger reconnect retry and recover Open"
+        );
+
+        handle.shutdown_and_join();
+        let _ = stop_tx.send(());
+        let _ = srv_thread.join();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn spoofed_error_and_startup_replies_are_ignored() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_io()
+            .enable_time()
+            .build()
+            .unwrap();
+        rt.block_on(async {
+            let (client_sock, server_sock) = tokio::net::UnixStream::pair().unwrap();
+            let server_fut = zbus::connection::Builder::unix_stream(server_sock)
+                .server(zbus::Guid::generate())
+                .unwrap()
+                .p2p()
+                .build();
+            let client_fut = zbus::connection::Builder::unix_stream(client_sock)
+                .p2p()
+                .build();
+            let (server, client) = tokio::join!(server_fut, client_fut);
+            let (server, client) = (server.unwrap(), client.unwrap());
+
+            let srv = server.clone();
+            let srv_task = tokio::spawn(async move {
+                let mut incoming = MessageStream::from(&srv);
+                let mut get_count = 0usize;
+                while let Some(Ok(msg)) = incoming.next().await {
+                    if msg.message_type() != MessageType::MethodCall {
+                        continue;
+                    }
+                    let header = msg.header();
+                    match header.member().map(|m| m.as_str()).unwrap_or("") {
+                        "AddMatch" => {
+                            let m = zbus::Message::method_return(&header)
+                                .unwrap()
+                                .sender(DBUS_SERVICE)
+                                .unwrap()
+                                .build(&())
+                                .unwrap();
+                            let _ = srv.send(&m).await;
+                        }
+                        "GetNameOwner" => {
+                            // Inject a spoofed GetNameOwner reply from :1.99 first!
+                            let spoof = zbus::Message::method_return(&header)
+                                .unwrap()
+                                .sender(":1.99")
+                                .unwrap()
+                                .build(&":1.99")
+                                .unwrap();
+                            let _ = srv.send(&spoof).await;
+                            // Then send the genuine broker reply for :1.10.
+                            let legit = zbus::Message::method_return(&header)
+                                .unwrap()
+                                .sender(DBUS_SERVICE)
+                                .unwrap()
+                                .build(&":1.10")
+                                .unwrap();
+                            let _ = srv.send(&legit).await;
+                        }
+                        "Get" => {
+                            get_count += 1;
+                            if get_count == 1 {
+                                // Inject a spoofed Error from :1.99 first, then real Open from :1.10.
+                                let spoof_err = zbus::Message::error(
+                                    &header,
+                                    "org.freedesktop.DBus.Error.Failed",
+                                )
+                                .unwrap()
+                                .sender(":1.99")
+                                .unwrap()
+                                .build(&"spoofed error")
+                                .unwrap();
+                                let _ = srv.send(&spoof_err).await;
+                                let legit = zbus::Message::method_return(&header)
+                                    .unwrap()
+                                    .sender(":1.10")
+                                    .unwrap()
+                                    .build(&Value::Bool(false))
+                                    .unwrap();
+                                let _ = srv.send(&legit).await;
+                            } else {
+                                // Broker-originated Error from org.freedesktop.DBus MUST be honored!
+                                let broker_err = zbus::Message::error(
+                                    &header,
+                                    "org.freedesktop.DBus.Error.NoReply",
+                                )
+                                .unwrap()
+                                .sender(DBUS_SERVICE)
+                                .unwrap()
+                                .build(&"broker timeout")
+                                .unwrap();
+                                let _ = srv.send(&broker_err).await;
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+            });
+
+            let states: Arc<Mutex<Vec<LidState>>> = Arc::new(Mutex::new(Vec::new()));
+            let states_cb = Arc::clone(&states);
+            let (refresh_tx, refresh_rx) = mpsc::channel(8);
+            let (shut_tx, shut_rx) = watch::channel(false);
+            let (init_tx, init_rx) = std_mpsc::sync_channel(1);
+
+            let task = tokio::spawn(async move {
+                let _ = run_lid_watcher_with_conn(
+                    client,
+                    move |s| states_cb.lock().unwrap().push(s),
+                    refresh_rx,
+                    shut_rx,
+                    Some(init_tx),
+                    &|_| {},
+                )
+                .await;
+            });
+
+            // Spoofed GetNameOwner and spoofed Error from :1.99 were ignored -> Open!
+            assert_eq!(recv_sync_async(&init_rx).await, LidState::Open);
+
+            // Legit broker Error on refresh MUST fail closed to Unknown, and
+            // on_state(Unknown) MUST have already run before waiter receives Unknown!
+            let (rtx, rrx) = std_mpsc::sync_channel(1);
+            refresh_tx.send(rtx).await.unwrap();
+            assert_eq!(recv_sync_async(&rrx).await, LidState::Unknown);
+            assert_eq!(*states.lock().unwrap().last().unwrap(), LidState::Unknown);
+
+            let _ = shut_tx.send(true);
+            let _ = task.await;
+            srv_task.abort();
+        });
     }
 
     fn thread_cpu_time_ns() -> u64 {

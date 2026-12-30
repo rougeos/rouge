@@ -2045,7 +2045,7 @@ fn e2e_enroll_live_lid_recheck_catches_silent_close_and_cleans_up() {
 }
 
 #[test]
-fn e2e_fresh_lid_unknown_latches_state_and_refuses_followup_without_sensor() {
+fn e2e_fresh_lid_unknown_refuses_current_capture_without_wedging_open_state() {
     let mock = Arc::new(MockBiometricsBackend::new());
     let svc = Arc::new(Service::new(mock.clone()));
     svc.set_lid_state(LidState::Open);
@@ -2056,7 +2056,8 @@ fn e2e_fresh_lid_unknown_latches_state_and_refuses_followup_without_sensor() {
         r#"{"method":"com.rougeos.Biometrics.Enroll","parameters":{"uid":1000,"label":"Index"},"more":true}"#,
     );
 
-    // Install a refresher that returns Unknown without invoking set_lid_state.
+    // Simulate a timeout skew where the synchronous refresher returns Unknown
+    // without `lid-watch` changing its authoritative Open state.
     svc.set_lid_refresher(Some(Arc::new(|| LidState::Unknown)));
     mock.push_verify_outcome(MockVerifyOutcome::Match(None));
     let frames = call_stream(
@@ -2067,29 +2068,20 @@ fn e2e_fresh_lid_unknown_latches_state_and_refuses_followup_without_sensor() {
     assert_eq!(err.error, "com.rougeos.Biometrics.Unavailable");
     assert_eq!(
         svc.lid_state(),
-        LidState::Unknown,
-        "fresh_lid=Unknown MUST latch Service lid_state to Unknown"
+        LidState::Open,
+        "stale fresh_lid=Unknown MUST NOT overwrite lid-watch's authoritative Open state"
     );
 
-    // Immediate follow-up Verify and Enroll MUST be refused without touching /dev/sep-bio!
-    let verify_before = mock.verify_start_calls();
-    let enroll_before = mock.enroll_start_calls();
-    let v2 = call_once(
+    // Once the refresher succeeds again, a subsequent Verify MUST succeed
+    // (not remain permanently wedged in Unknown while lid-watch is idle in Open).
+    svc.set_lid_refresher(Some(Arc::new(|| LidState::Open)));
+    mock.push_verify_outcome(MockVerifyOutcome::Match(None));
+    let v2_frames = call_stream(
         &svc,
         r#"{"method":"com.rougeos.Biometrics.Verify","parameters":{"uid":1000},"more":true}"#,
-        true,
     );
-    let err2: ErrorReply = serde_json::from_slice(&v2).unwrap();
-    assert_eq!(err2.error, "com.rougeos.Biometrics.Unavailable");
-    let e2 = call_once(
-        &svc,
-        r#"{"method":"com.rougeos.Biometrics.Enroll","parameters":{"uid":1000,"label":"Blocked"},"more":true}"#,
-        true,
-    );
-    let err3: ErrorReply = serde_json::from_slice(&e2).unwrap();
-    assert_eq!(err3.error, "com.rougeos.Biometrics.Unavailable");
-    assert_eq!(mock.verify_start_calls(), verify_before);
-    assert_eq!(mock.enroll_start_calls(), enroll_before);
+    let done: VerifyDoneReply = serde_json::from_slice(v2_frames.last().unwrap()).unwrap();
+    assert_eq!(done.parameters.status, "matched");
 }
 
 #[test]
@@ -2104,7 +2096,8 @@ fn e2e_missing_lid_refresher_fails_closed_on_verify_and_enroll() {
         r#"{"method":"com.rougeos.Biometrics.Enroll","parameters":{"uid":1000,"label":"Seed"},"more":true}"#,
     );
 
-    // Clear lid_refresher while lid_state is Open -> BOTH Enroll and Verify MUST fail closed!
+    // Clear lid_refresher while lid_state is Open -> BOTH Enroll and Verify MUST fail closed,
+    // without overwriting lid-watch's authoritative lid_state!
     svc.set_lid_state(LidState::Open);
     svc.set_lid_refresher(None);
 
@@ -2115,11 +2108,18 @@ fn e2e_missing_lid_refresher_fails_closed_on_verify_and_enroll() {
     );
     let err: ErrorReply = serde_json::from_slice(e_frames.last().unwrap()).unwrap();
     assert_eq!(err.error, "com.rougeos.Biometrics.Unavailable");
-    assert_eq!(svc.lid_state(), LidState::Unknown);
+    assert_eq!(svc.lid_state(), LidState::Open);
+
+    // Aborted enroll print MUST be cleaned up (only "Seed" remains).
+    let list_raw = call_once(
+        &svc,
+        r#"{"method":"com.rougeos.Biometrics.ListEnrolled","parameters":{"uid":1000}}"#,
+        true,
+    );
+    let list: ListEnrolledReply = serde_json::from_slice(&list_raw).unwrap();
+    assert_eq!(list.parameters.fingerprints.len(), 1);
 
     // Same for Verify with no lid_refresher.
-    svc.set_lid_state(LidState::Open);
-    svc.set_lid_refresher(None);
     mock.push_verify_outcome(MockVerifyOutcome::Match(None));
     let v_frames = call_stream(
         &svc,
@@ -2127,7 +2127,83 @@ fn e2e_missing_lid_refresher_fails_closed_on_verify_and_enroll() {
     );
     let v_err: ErrorReply = serde_json::from_slice(v_frames.last().unwrap()).unwrap();
     assert_eq!(v_err.error, "com.rougeos.Biometrics.Unavailable");
-    assert_eq!(svc.lid_state(), LidState::Unknown);
+    assert_eq!(svc.lid_state(), LidState::Open);
+}
+
+#[test]
+fn e2e_request_shutdown_followed_by_lid_unknown_cancels_cleanly_not_unavailable() {
+    // Case A: shutdown + watcher-teardown Unknown right at the pre-commit decision boundary.
+    {
+        let mock = Arc::new(MockBiometricsBackend::new());
+        let svc = Arc::new(Service::new(mock.clone()));
+        svc.set_open_lid_for_test();
+        let _ = call_stream(
+            &svc,
+            r#"{"method":"com.rougeos.Biometrics.Enroll","parameters":{"uid":1000,"label":"Index"},"more":true}"#,
+        );
+
+        let at_commit = Arc::new(Barrier::new(2));
+        let allow_commit = Arc::new(Barrier::new(2));
+        let b1 = Arc::clone(&at_commit);
+        let b2 = Arc::clone(&allow_commit);
+        svc.set_before_commit_hook(Some(Arc::new(move || {
+            b1.wait();
+            b2.wait();
+        })));
+        mock.push_verify_outcome(MockVerifyOutcome::Match(None));
+
+        let s = Arc::clone(&svc);
+        let call_thread = thread::spawn(move || {
+            call_stream(
+                &s,
+                r#"{"method":"com.rougeos.Biometrics.Verify","parameters":{"uid":1000},"more":true}"#,
+            )
+        });
+
+        at_commit.wait();
+        svc.request_shutdown();
+        svc.set_lid_state(LidState::Unknown);
+        allow_commit.wait();
+
+        let frames = call_thread.join().unwrap();
+        svc.set_before_commit_hook(None);
+        let last = std::str::from_utf8(frames.last().unwrap()).unwrap();
+        assert!(
+            !last.contains("Unavailable"),
+            "SIGTERM shutdown followed by lid Unknown MUST return cancelled, not Unavailable: {last}"
+        );
+        let done: VerifyDoneReply = serde_json::from_slice(frames.last().unwrap()).unwrap();
+        assert_eq!(done.parameters.status, "cancelled");
+    }
+
+    // Case B: shutdown + watcher-teardown Unknown while actively waiting on sensor.
+    {
+        let mock = Arc::new(MockBiometricsBackend::new());
+        let svc = Arc::new(Service::new(mock.clone()));
+        svc.set_open_lid_for_test();
+        let _ = call_stream(
+            &svc,
+            r#"{"method":"com.rougeos.Biometrics.Enroll","parameters":{"uid":1000,"label":"Index"},"more":true}"#,
+        );
+
+        mock.push_verify_outcome(MockVerifyOutcome::SlowWaitMs(10_000));
+        let s = Arc::clone(&svc);
+        let call_thread = thread::spawn(move || {
+            call_stream(
+                &s,
+                r#"{"method":"com.rougeos.Biometrics.Verify","parameters":{"uid":1000},"more":true}"#,
+            )
+        });
+
+        thread::sleep(Duration::from_millis(50));
+        svc.request_shutdown();
+        svc.set_lid_state(LidState::Unknown);
+        assert!(svc.wait_idle(Duration::from_secs(2)));
+
+        let frames = call_thread.join().unwrap();
+        let done: VerifyDoneReply = serde_json::from_slice(frames.last().unwrap()).unwrap();
+        assert_eq!(done.parameters.status, "cancelled");
+    }
 }
 
 #[test]
@@ -2180,9 +2256,26 @@ fn e2e_startup_does_not_block_status_while_initial_lid_probe_pending_and_shutdow
     // Hung D-Bus socket: accepts connection and holds it open so initial lid
     // probe stays in progress.
     let listener = std::os::unix::net::UnixListener::bind(&sock_path).unwrap();
+    let accepted = Arc::new((Mutex::new(false), std::sync::Condvar::new()));
+    let stop_srv = Arc::new((Mutex::new(false), std::sync::Condvar::new()));
+    let acc_bg = Arc::clone(&accepted);
+    let stop_bg = Arc::clone(&stop_srv);
     let server_thread = thread::spawn(move || {
         let _conn = listener.accept().ok();
-        thread::sleep(Duration::from_secs(2));
+        {
+            let mut g = acc_bg.0.lock().unwrap();
+            *g = true;
+            acc_bg.1.notify_all();
+        }
+        let mut g = stop_bg.0.lock().unwrap();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !*g && Instant::now() < deadline {
+            let (ng, _) = stop_bg
+                .1
+                .wait_timeout(g, Duration::from_millis(50))
+                .unwrap();
+            g = ng;
+        }
     });
 
     let mock = Arc::new(MockBiometricsBackend::new());
@@ -2195,6 +2288,20 @@ fn e2e_startup_does_not_block_status_while_initial_lid_probe_pending_and_shutdow
     )
     .unwrap();
     svc.attach_lid_watcher(handle);
+
+    // Wait until the watcher actually connected and is blocked in handshake.
+    {
+        let mut g = accepted.0.lock().unwrap();
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while !*g && Instant::now() < deadline {
+            let (ng, _) = accepted
+                .1
+                .wait_timeout(g, Duration::from_millis(20))
+                .unwrap();
+            g = ng;
+        }
+        assert!(*g, "watcher did not connect to hung test socket");
+    }
 
     // 1. Status MUST return immediately without waiting for the 3 s lid probe!
     let t0 = Instant::now();
@@ -2234,6 +2341,11 @@ fn e2e_startup_does_not_block_status_while_initial_lid_probe_pending_and_shutdow
     assert_eq!(err.error, "com.rougeos.Biometrics.Internal");
 
     drop(svc);
+    {
+        let mut g = stop_srv.0.lock().unwrap();
+        *g = true;
+        stop_srv.1.notify_all();
+    }
     let _ = server_thread.join();
     let _ = std::fs::remove_dir_all(&dir);
 }

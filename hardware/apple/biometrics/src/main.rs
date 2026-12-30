@@ -159,7 +159,11 @@ fn main() -> ExitCode {
             if rc > 0 && pfd.revents != 0 {
                 eprintln!("rouge-apple-biometrics: stopping on signal");
                 sig_svc.request_shutdown();
-                let _ = sig_svc.wait_idle(Duration::from_secs(8));
+                if !sig_svc.wait_idle(Duration::from_secs(8)) {
+                    eprintln!(
+                        "rouge-apple-biometrics: shutdown drain timed out after 8s; exiting"
+                    );
+                }
                 sig_svc.invalidate_backend();
                 std::process::exit(0);
             }

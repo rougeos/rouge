@@ -356,13 +356,18 @@ impl Service {
 
     /// Updates the tracked fail-closed lid state. Whenever the lid becomes
     /// closed or unknown, any running capture is immediately marked refused
-    /// and woken via its cancel pipe.
+    /// and woken via its cancel pipe. Once shutdown has begun, shutdown-induced
+    /// `Unknown` transitions are ignored and `act.lid_refused` is never set so
+    /// active captures terminate deterministically as `"cancelled"`.
     pub fn set_lid_state(&self, new_state: LidState) {
         let changed = {
             let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
+            if st.shutdown && new_state == LidState::Unknown {
+                return;
+            }
             let prev = st.lid_state;
             st.lid_state = new_state;
-            if !new_state.is_open() {
+            if !new_state.is_open() && !st.shutdown {
                 let reason = lid_refusal_status(new_state);
                 if let Some(ActiveOp::Capture(ref mut act)) = st.active {
                     if !act.committed {
@@ -460,20 +465,23 @@ impl Service {
         }
     }
 
-    /// Marks shutdown and cancels any active capture WITHOUT invalidating the
-    /// `/dev/sep-bio` fd while the worker still needs it for `IOC_CANCEL` (item 2).
+    /// Marks shutdown and cancels any active capture BEFORE stopping the lid
+    /// watcher, and WITHOUT invalidating the `/dev/sep-bio` fd while the worker
+    /// still needs it for `IOC_CANCEL` (item 2).
     pub fn request_shutdown(&self) {
+        {
+            let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
+            st.shutdown = true;
+            if let Some(ActiveOp::Capture(ref mut act)) = st.active {
+                if !act.committed {
+                    act.cancel_requested = true;
+                    act.cancel_flag.store(true, Ordering::SeqCst);
+                    signal_pipe(act.cancel_tx.as_raw_fd());
+                }
+            }
+        }
         if let Some(ref watcher) = *self.lid_watcher.lock().unwrap_or_else(|e| e.into_inner()) {
             watcher.request_shutdown();
-        }
-        let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
-        st.shutdown = true;
-        if let Some(ActiveOp::Capture(ref mut act)) = st.active {
-            if !act.committed {
-                act.cancel_requested = true;
-                act.cancel_flag.store(true, Ordering::SeqCst);
-                signal_pipe(act.cancel_tx.as_raw_fd());
-            }
         }
     }
 
@@ -1078,7 +1086,7 @@ fn run_capture_job(
     // never touch `/dev/sep-bio`.
     let (pre_lid_blocked, pre_cancelled) = {
         let st = state.lock().unwrap_or_else(|e| e.into_inner());
-        let lid_blocked = !st.lid_state.is_open()
+        let lid_blocked = (!st.shutdown && !st.lid_state.is_open())
             || matches!(st.active, Some(ActiveOp::Capture(ref a)) if a.lid_refused.is_some());
         let cancelled = st.shutdown
             || job.cancel_flag.load(Ordering::SeqCst)
@@ -1209,29 +1217,25 @@ fn run_capture_job(
     let started_tag = enroll_tag.lock().unwrap_or_else(|e| e.into_inner()).take();
 
     // SINGLE DECISION POINT under Mutex<CaptureState> (A2, #3, #8):
-    // Read cancel/lid flags, latch any non-open fresh_lid into st.lid_state,
-    // mark committed = true, and DROP st BEFORE any blocking `/dev/sep-bio` I/O
-    // (`backend.cancel()`, `backend.invalidate()`, `cleanup_aborted_enroll()`).
+    // Read cancel/lid flags (keeping `lid-watch` as the single authoritative
+    // writer of `st.lid_state` so timeout skew or a close-reopen race can never
+    // wedge `st.lid_state` away from `lid-watch`, while still refusing this
+    // capture whenever `fresh_lid` is non-open), mark committed = true, and
+    // DROP st BEFORE any blocking `/dev/sep-bio` I/O (`backend.cancel()`,
+    // `backend.invalidate()`, `cleanup_aborted_enroll()`).
     // `st.active` stays `Some(ActiveOp::Capture(...))` until after cleanup and
     // reply delivery so no concurrent capture or short op can race.
-    let (lid_blocked, lid_reason, cancelled, latched_transition) = {
+    let (lid_blocked, lid_reason, cancelled) = {
         let mut st = state.lock().unwrap_or_else(|e| e.into_inner());
-        let mut latched_transition: Option<(LidState, LidState)> = None;
-        if let Some(s) = fresh_lid {
-            if !s.is_open() && st.lid_state.is_open() {
-                latched_transition = Some((st.lid_state, s));
-                st.lid_state = s;
-            }
-        }
         let st_lid = st.lid_state;
         let active_lid_reason = match st.active {
             Some(ActiveOp::Capture(ref a)) => a.lid_refused,
             _ => None,
         };
-        let lid_blocked = !st_lid.is_open()
+        let lid_blocked = (!st.shutdown && !st_lid.is_open())
             || fresh_lid.is_some_and(|s| !s.is_open())
             || active_lid_reason.is_some();
-        let lid_reason = if st_lid == LidState::Closed
+        let lid_reason = if (!st.shutdown && st_lid == LidState::Closed)
             || fresh_lid == Some(LidState::Closed)
             || active_lid_reason == Some("lid_closed")
         {
@@ -1248,16 +1252,8 @@ fn run_capture_job(
         if let Some(ActiveOp::Capture(ref mut act)) = st.active {
             act.committed = true;
         }
-        (lid_blocked, lid_reason, cancelled, latched_transition)
+        (lid_blocked, lid_reason, cancelled)
     };
-
-    if let Some((prev, next)) = latched_transition {
-        (log)(&format!(
-            "rouge-apple-biometrics: lid state {} -> {}",
-            prev.as_str(),
-            next.as_str()
-        ));
-    }
 
     let op_name = if is_verify { "verify" } else { "enroll" };
     let mut unsupported_verify_account = false;
