@@ -15,7 +15,7 @@ Design for T1662, 2026-12-27. Built: the extension, its test app, the packaging,
 | Launcher | `kit-web-engine`, a script that starts the engine of one folder through the helper that shuts pages in |
 | One folder | `<build>/`: everything below, and the helper. `<build>` is the hash of all that is in it |
 | Program | `<build>/kit-web-engine` (kit's crate `web-cef`), built from our source at a pinned commit |
-| Helper | `<build>/zypak/`: [zypak](https://github.com/refi64/zypak), built from source at a pinned commit (`delivery/zypak.bst`) |
+| Helper | `<build>/zypak/`: [zypak](https://github.com/refi64/zypak), built from source at a pinned commit with patches of ours (`delivery/zypak.bst`, `os/patches/zypak/`) |
 | Engine | `libcef.so` without debug symbols, `v8_context_snapshot.bin`, the `.pak` files, `icudtl.dat`, `locales/`, the software Vulkan files |
 | Licences | CEF's `LICENSE.txt` (BSD), Chromium's `CREDITS.html` for its third-party parts, the helper's (BSD), ours and the Rust crates' |
 | One empty file | `lib/web-engine/.ref` inside the extension's files. See [updates](#updates) |

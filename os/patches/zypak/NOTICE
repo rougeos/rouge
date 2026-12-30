@@ -1,10 +1,7 @@
-The patches in this folder are not under the repository's MIT licence.
+The patches in this folder are not under the repository's licence.
 
-They change zypak (https://github.com/refi64/zypak, commit
-693a71c5ffa80ec9c9ce2ae03b1ccc493c698e53), which is under the BSD 3-Clause
-licence (COPYING, the text as zypak ships it). Each change is under that
-licence.
+They change zypak (https://github.com/refi64/zypak, at commit
+693a71c5ffa80ec9c9ce2ae03b1ccc493c698e53), and are under its licence, the
+BSD 3-clause licence in COPYING, as zypak ships it.
 
-They are patches of ours, applied by os/elements/delivery/zypak.bst in the
-order of their names. What each one changes is written at its head, and each
-has its row in os/docs/upstream.md.
+What each patch changes is written at its head.

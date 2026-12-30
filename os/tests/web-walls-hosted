@@ -116,7 +116,8 @@ flatpak --user remote-add --no-gpg-verify trial "$work/repo"
 flatpak --user install -y --noninteractive trial "$app" "runtime/$ext/$arch/$branch" > "$work/install.log" 2>&1 || { tail "$work/install.log"; exit 1; }
 
 run_test() { # run_test NAME: one test of the framework's, in the app's sandbox
-  timeout 200 flatpak run --user --env=KIT_WEB_ENGINE=/app/lib/web-engine/kit-web-engine --env=KIT_WEB_ENGINE_ERRORS=1 "$app" \
+  timeout 200 flatpak run --user --env=KIT_WEB_ENGINE=/app/lib/web-engine/kit-web-engine --env=KIT_WEB_ENGINE_ERRORS=1 \
+    --env=KIT_WEB_WHY="this package gives the web engine no way to shut pages in" "$app" \
     "$1" --exact --ignored --test-threads=1 --nocapture
 }
 canary=$(flatpak run --user --command=sh "$app" -c 'echo the person > "$XDG_DATA_HOME/canary" && echo "$XDG_DATA_HOME/canary"')
@@ -148,6 +149,9 @@ fi
 held green
 expect pass "the look from outside" look
 close
+
+note "with the helper: a page's process that ends is told"
+expect pass "the framework's check a_pages_process_ends_and_is_told" run_test a_pages_process_ends_and_is_told
 
 note "an update under the open app"
 held before
@@ -189,7 +193,7 @@ red without-helper <<END
 exec /app/lib/web-engine/$build/kit-web-engine
 END
 expect fail "a_pages_process_is_shut_in" run_test a_pages_process_is_shut_in
-expect pass "a_package_with_no_way_shows_no_page" run_test a_package_with_no_way_shows_no_page
+expect pass "the framework's check with_no_way_no_page_is_shown" run_test with_no_way_no_page_is_shown
 held red1
 expect fail "the look from outside" look
 close

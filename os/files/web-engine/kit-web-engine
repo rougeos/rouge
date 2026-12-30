@@ -6,6 +6,6 @@
 d=/app/lib/web-engine/@BUILD@
 export PATH=/usr/bin DBUS_SESSION_BUS_ADDRESS=unix:path=/run/flatpak/bus
 [ -S /run/flatpak/bus ] || exec $d/kit-web-engine
-export ZYPAK_BIN=$d/zypak ZYPAK_LIB=$d/zypak ZYPAK_CEF_LIBRARY_PATH=$d/libcef.so
+export ZYPAK_BIN=$d/zypak ZYPAK_LIB=$d/zypak ZYPAK_CEF_LIBRARY_PATH=$d/libcef.so ZYPAK_ZYGOTE_STRATEGY_SPAWN=1
 unset ZYPAK_DISABLE_SANDBOX ZYPAK_SPAWN_LATEST_ON_REEXEC
 exec $d/zypak/zypak-helper host - $d/kit-web-engine
