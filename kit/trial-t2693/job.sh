@@ -24,6 +24,8 @@ for app in $apps; do case $app in
   sdl) more="$more sdl2-compat" ;; gvim) more="$more vim-X11" ;; kate) more="$more kate" ;; gnome-text-editor) more="$more gnome-text-editor" ;; gtk3-complete|qt6-complete) ;; office) more="$more libreoffice-writer libreoffice-gtk3 libreoffice-pyuno" ;;
 esac; done
 TOOLKITS_EXTRA="$more" sh desktop/compositor/test/toolkits/fetch.sh build/toolkits >/dev/null || exit 9
+S=build/toolkits/root/usr/share/glib-2.0/schemas
+[ -d "$S" ] && { cp -n /usr/share/glib-2.0/schemas/*.xml "$S/" 2>/dev/null; glib-compile-schemas "$S" || echo "schemas not compiled"; }
 E=build/toolkits/electron; extra=()
 if [[ " $apps " == *" electron "* ]]; then
   mkdir -p "$E"; Z=electron-v45.8.2-linux-arm64.zip; U=https://github.com/electron/electron/releases/download/v45.8.2

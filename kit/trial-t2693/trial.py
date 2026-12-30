@@ -455,8 +455,13 @@ def part_complete(app, mode):
             app.type("caf", 0.1); time.sleep(0.3)
             if how == "preedit": ask_field(app); app.put(unfinished="e")
             else: app.key(K["e"])
-            time.sleep(0.35); replace(app, how)
+            time.sleep(0.35); ask_field(app)
+            around = re.findall(r"zwp_text_input_v3[#@]\d+\.set_surrounding_text\((.*)\)", open(app.log, errors="replace").read())
+            seen.append(around[-1] if around else None)
+            replace(app, how)
+        seen = []
         got = [app.attempt(end, quiet=0.5) for _ in range(5)]
+        say(mode, f"completion: what it sent round the caret as the menu would open (the trial's own words), before {how}", last=seen[-1])
         say(mode, f"completion: replace by {how}, then what the line holds", got=tally(got))
     say(mode, "completion: typing alone", got=app.attempt(lambda: app.type("cafe", 0.1)))
 
