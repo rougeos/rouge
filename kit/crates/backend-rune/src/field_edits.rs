@@ -85,8 +85,9 @@ pub(crate) fn tell(h: &Host) {
         Some(id) if h.tree().is_in_menu(id) => before.map(|(field, _)| field),
         _ => None,
     };
-    // What a web page can do now is in its own process: all of them are offered.
-    let can_of = |id| h.editors.get(&id).map(can).or_else(|| crate::surface::takes_edits(&h.tree(), id).map(|_| [true; 6]));
+    // What a web page can do now is in its own process: all of them are offered, but the task list,
+    // which is a document's.
+    let can_of = |id| h.editors.get(&id).map(can).or_else(|| crate::surface::takes_edits(&h.tree(), id).map(|_| [true, true, true, true, true, true, false]));
     let now = field.filter(|id| h.tree().takes_edits(*id)).and_then(|id| Some((id, can_of(id)?)));
     if now == before {
         return;
@@ -189,6 +190,8 @@ impl Host {
                 FieldEdit::Cut => surface.edit(Edit::Cut),
                 FieldEdit::Copy => surface.edit(Edit::Copy),
                 FieldEdit::SelectAll => surface.edit(Edit::SelectAll),
+                // Not one of a surface's.
+                FieldEdit::TaskList => {}
             };
         }
         crate::password::admits(self, id, "");
