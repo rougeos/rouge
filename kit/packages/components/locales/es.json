@@ -36,7 +36,7 @@
     "0aDkK3Bo": {
       "source": "Press Control-Tab to leave the text.",
       "where": [
-        "src/documentEditor.tsx:107"
+        "src/documentEditor.tsx:116"
       ],
       "state": "draft",
       "translation": "Pulsa Control-Tabulador para salir del texto."
@@ -45,8 +45,8 @@
       "source": "No Items",
       "where": [
         "src/iconGrid.tsx:400",
-        "src/list.tsx:745",
-        "src/table.tsx:962"
+        "src/list.tsx:739",
+        "src/table.tsx:956"
       ],
       "state": "draft",
       "translation": "No hay elementos"
@@ -56,7 +56,7 @@
       "where": [
         "src/iconGrid.tsx:592",
         "src/quickLookContent.tsx:150",
-        "src/table.tsx:1367"
+        "src/table.tsx:1361"
       ],
       "state": "draft",
       "translation": "Abrir"
@@ -85,6 +85,30 @@
       ],
       "state": "draft",
       "translation": "Navegación"
+    },
+    "VWjN5vru": {
+      "source": "Page {$current} of {$count}",
+      "where": [
+        "src/pageThumbnails.tsx:175"
+      ],
+      "state": "draft",
+      "translation": "Página {$current} de {$count}"
+    },
+    "12YlunUr": {
+      "source": "Page {$page}",
+      "where": [
+        "src/pageThumbnails.tsx:192"
+      ],
+      "state": "draft",
+      "translation": "Página {$page}"
+    },
+    "qyhTvqRs": {
+      "source": "{$page}",
+      "where": [
+        "src/pageThumbnails.tsx:196"
+      ],
+      "state": "draft",
+      "translation": "{$page}"
     },
     "fVQqads3": {
       "source": "Quick Look",
@@ -173,7 +197,7 @@
     "wP70B1Vi": {
       "source": "{$detail}, {$value}",
       "where": [
-        "src/sectionRow.tsx:224"
+        "src/sectionRow.tsx:235"
       ],
       "state": "draft",
       "translation": "{$detail}, {$value}"
@@ -229,7 +253,7 @@
       "source": "Collapse {$name}",
       "where": [
         "src/sidebar.tsx:778",
-        "src/table.tsx:1232"
+        "src/table.tsx:1226"
       ],
       "state": "draft",
       "translation": "Contraer {$name}"
@@ -238,7 +262,7 @@
       "source": "Expand {$name}",
       "where": [
         "src/sidebar.tsx:778",
-        "src/table.tsx:1232"
+        "src/table.tsx:1226"
       ],
       "state": "draft",
       "translation": "Expandir {$name}"
@@ -255,7 +279,7 @@
       "source": "{$title} Width",
       "where": [
         "src/splitView.tsx:361",
-        "src/table.tsx:1504"
+        "src/table.tsx:1498"
       ],
       "state": "draft",
       "translation": "Anchura de {$title}"
@@ -263,7 +287,7 @@
     "xCJdfgN0": {
       "source": "Clear",
       "where": [
-        "src/textInput.tsx:246"
+        "src/textInput.tsx:302"
       ],
       "state": "draft",
       "translation": "Borrar"
