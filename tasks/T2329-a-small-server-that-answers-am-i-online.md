@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-30T03:39Z
+updated: 2026-12-30T04:10Z
 waiting: the owner
 parent: T751
 priority: high
@@ -97,3 +97,6 @@ Lean: 1
 - 2026-12-30T03:39Z Asking program on base/online-worker: it asks the system's resolver for the name itself, says "No internet" when the server is silent at every address, and the review points are repaired.
   - 40 tests pass; tried with the real resolver and no internet. Not yet run on a built image. The Worker moved to a repository of its own.
 - 2026-12-30T03:39Z Coordinator: the review points of the asking program are repaired (base/online-worker, 7dfdf33391), 40 tests pass, and each repair was seen to matter. One thing is added now: a router that works while its line is down should read as no internet, not as not known. For that the network's own name server is asked one general question that names nothing of ours.
+- 2026-12-30T04:10Z A router that is up with its line down now reads "No internet": when our name goes unanswered, the network's name server is also asked for the DNS root.
+  - 46 tests pass; tried with the resolver of the system's own image.
+- 2026-12-30T04:10Z The asking program is finished for image 32 (base/online-worker, 34c9fec125): a router that works while its line is down reads as no internet now. Tried with the name service that our image has. Not tried yet: in an image, and against the real Worker.

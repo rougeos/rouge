@@ -8,13 +8,13 @@ coordinator: os-coordinator
 
 ## In short
 
-Seven images' worth of work reached `main` today, the twenty-third to the twenty-ninth. The test PC still runs the twenty-fourth: each full run of `main` since then ended red, so nothing newer was published for it. The run for the twenty-ninth is going as this is written, with nothing red so far.
+Seven images' worth of work reached `main` today, the twenty-third to the twenty-ninth. `main` was red until the evening. Then its full run ended green in all 79 jobs, and the test PC runs the twenty-ninth (1.20261230.9686).
 
 New for a person: no app hears the microphone before your yes, a sandboxed app opens a web link in your browser right after a press, and an app's temporary files stay while you need them.
 
-The development image is signed with its new keys, which two offline roots issue (T2294, D476). The test PC moves to them once `main` is green.
+The development image is signed with its new keys, which two offline roots issue (T2294, D476). The test PC follows them: it takes what the new key signed and refuses what the old one did. The old keys are deleted.
 
-What needs you most: T2401 (who may add certificates), T2362 (the machine area) and T2332 (external disks).
+What needs you most: T2401 (who may add certificates) and T2362 (the machine area).
 
 ## Landed on main
 
@@ -85,6 +85,7 @@ By the owner:
 - D474 (temporary files), D475 (an app may ask whether it is you), D476 (where the root keys are kept), D477 (licenses).
 - D478 (a screen reader in the first release) and D479 (video on the chip, else with the system's decoders).
 - D565 (our small services on one Cloudflare Worker, for now) and D568 (32-bit programs through our translator, and Steam tried with it).
+- D569 (an external drive asks once, and then opens by itself).
 
 By the lead coordinator: a package is never called confirmed unless its maker is verified.
 
@@ -99,13 +100,12 @@ By the lead coordinator: a package is never called confirmed unless its maker is
 - T2401: certificates added to the computer.
 - T114: which action always leads back to the desktop.
 - T2667: a private folder shared by one maker's apps.
-- T2332: external disks, for apps and agents.
 - T104: one point about folders on a server.
 - T2329: putting the Worker on the internet, when you want to.
 
 ## Problems and bottlenecks
 
-- **`main` was red all day, and the test PC got nothing new.** The causes: one of 117 network tests failed on a busy runner (T2651), Software's test met the desktop's newer package (T2661, T2688), and one test of the account service is unsteady on arm64 (T2672). None was a fault that a person would meet. The first two are repaired on `main`, the third in image 31.
+- **`main` was red until 20:04, and the test PC got nothing new until then.** The causes: one of 117 network tests failed on a busy runner (T2651), Software's test met the desktop's newer package (T2661, T2688), and one test of the account service is unsteady on arm64 (T2672). None was a fault that a person would meet. The first two are repaired on `main`, the third in image 31.
 - **A full run takes about two and a half hours, and one red row costs another.** Each image compiled the kernel twice. That is found and repaired for image 32 (T2679), and the build cache's names for image 31 (T321).
 - My question to you about the Worker was badly explained and partly wrong. One Worker is enough, and the record says so now (D565).
 - Quit in Task Manager asked no app on a real system. The desktop's own test had made the marker that it looks for (T2648).
@@ -116,7 +116,7 @@ By the lead coordinator: a package is never called confirmed unless its maker is
 
 ## Next
 
-- Image 29 on the test PC, with the new keys, and then the Mac's image.
+- The Mac's image with the new keys.
 - Image 30 on `main` and on the test PC, then image 31's full run.
 - One sitting at the test PC for everything that waits for real hardware: a stick pulled out, sound, a graphics card, X11 apps.
 - The outside readings of the translator judged, then Steam.

@@ -30,7 +30,7 @@ Brought up to 2026-12-29, evening. What each image holds is in its task's list.
 
 | # | What | What it unblocks or repairs |
 | --- | --- | --- |
-| 1 | A green full run of `main` with the twenty-ninth, then the test PC moves to it and to the new keys (T2294, D476) | The test PC, and after it the Mac's image, follow the development image again. Then the names "dev" and "lab" (T2577). |
+| 1 | The Mac's image with the new keys (T2294); the test PC has them since 2026-12-29 | The Mac follows the development image again. Then the names "dev" and "lab" (T2577). |
 | 2 | The thirtieth image, with the desktop's seventy-fifth version (T2637) | Start-up keys beside Windows (T2625), devices at home for apps (T2334), external disks safer to pull out (T2305). |
 | 3 | The thirty-first | X11 apps (T919), programs that go on without their window (T2354), a voice before sign-in (T2650), the system's video decoder (T2628), limits on the message bus (T2619), "is it you?" on the real desktop (T2530, D475). |
 | 4 | One sitting at the test PC | What only real hardware shows: a stick pulled out, sound levels, a graphics card, X11 apps, Steam (T2701). |
@@ -43,7 +43,7 @@ Brought up to 2026-12-29, evening. What each image holds is in its task's list.
 
 What has to have happened once, for real, before anybody outside installs the system. The coordinator ticks a line with the run or the task that shows it.
 
-- [ ] The development image has moved to its new keys, and the old ones are gone (T2294).
+- [x] The development image has moved to its new keys, and the old ones are gone (T2294, 2026-12-29, on the test PC; the Mac follows).
 - [ ] **A change of the signing keys, from the first generation to the second, on the test PC** (T2576; owner, 2026-12-29: "Add to pre-release tasks: do a key rotation test."). It updates and starts under Secure Boot with its accounts and data, and what the old key signed is refused.
   - After T2294, and not in the same days as another change to how the computer starts.
   - The owner has one step: the root that issues new keys is in their password manager only.
