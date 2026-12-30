@@ -595,6 +595,8 @@ mod tests {
         rt: rune::Runtime<Host>,
         terminal: Arc<Terminal>,
         heard: Receiver<News>,
+        /// The last frame's time: each frame is later than the one before, as on a screen.
+        at: f64,
     }
 
     impl Window {
@@ -605,17 +607,20 @@ mod tests {
             let terminal = kit_core::terminal::open(source, Arc::new(move |_, n| _ = send.lock().unwrap().send(n)));
             terminal.go_live();
             let host = Host::default();
-            let batch = format!(r#"{{"ops":[["c",1,"view",{{}}],["c",2,"terminal",{{"source":"{source}","tw":{{"w":640,"h":400}}}}],["a",1,2,0],["a",0,1,0]]}}"#);
+            let batch = format!(r#"{{"ops":[["c",1,"view",{{"tw":{{"w":640,"h":400}}}}],["c",2,"terminal",{{"source":"{source}","tw":{{"w":640,"h":400}}}}],["a",1,2,0],["a",0,1,0]]}}"#);
             host.program.apply(kit_core::protocol::decode_batch(&batch).unwrap().ops);
             let spec = rune::AppSpec::<Host>::new("terminal", (640.0, 400.0), Host::default, crate::view::view);
             let mut rt = rune::App::new(spec).presence_opt_in(true).on_ime(composed).headless_runtime((640.0, 400.0), rune::Env::new(false, SCALE));
             rt.update(move |s, _tx| *s = host);
             rt.frame(0.0);
+            // A window that was never given the keyboard takes every press for the one that
+            // brings it forward, which is nobody's (D213).
+            rt.window_focus(true);
             rt.update(|h, tx| {
                 let key = h.tree().nodes[&2].key.clone();
                 tx.focus(key, false)
             });
-            let mut w = Window { rt, terminal, heard };
+            let mut w = Window { rt, terminal, heard, at: 0.0 };
             w.draw();
             w.draw();
             w
@@ -624,7 +629,8 @@ mod tests {
         /// A frame with everything the terminal has, as a wake-up of the window brings one.
         fn draw(&mut self) {
             self.rt.update(|_, _| {});
-            self.rt.frame(0.0);
+            self.at += 0.016;
+            self.rt.frame(self.at);
         }
 
         fn key(&mut self, key: Key, mods: Mods) {
@@ -658,9 +664,16 @@ mod tests {
             self.draw();
         }
 
+        /// Nothing was sent. What else is asked of the program meanwhile is answered, so that the
+        /// next call is not held behind it.
         fn quiet(&self) {
             std::thread::sleep(Duration::from_millis(50));
-            assert!(!self.heard.try_iter().any(|n| matches!(n, News::Call { call: Call::Input(_), .. })));
+            while let Ok(news) = self.heard.try_recv() {
+                if let News::Call { ticket, call } = news {
+                    assert!(!matches!(call, Call::Input(_)), "sent {call:?}");
+                    self.terminal.answered(ticket, Took::Written);
+                }
+            }
         }
     }
 
@@ -699,8 +712,12 @@ mod tests {
             let m = metrics(SCALE);
             let at = |column: f32| (inset(SCALE) + column * m.width + 1.0, inset(SCALE) + m.height / 2.0);
             let ((x0, y0), (x1, y1)) = (at(0.0), at(4.0));
+            w.rt.pointer_move(x0, y0);
+            w.draw();
             w.rt.pointer_down(x0, y0);
+            w.draw();
             w.rt.pointer_move(x1, y1);
+            w.draw();
             w.rt.pointer_up(x1, y1);
             w.draw();
             assert_eq!(w.terminal.selected_text().as_deref(), Some("hello"));
@@ -725,9 +742,22 @@ mod tests {
             w.shows("\x1b[?1000h\x1b[?1006hready", "ready");
             let m = metrics(SCALE);
             let (x, y) = (inset(SCALE) + 2.5 * m.width, inset(SCALE) + 1.5 * m.height);
+            // The press that brings the window forward is not the program's.
+            w.rt.window_focus(false);
             w.rt.pointer_down(x, y);
+            w.draw();
+            w.rt.pointer_up(x, y);
+            w.draw();
+            w.quiet();
+            w.rt.window_focus(true);
+            w.draw();
+            w.rt.pointer_move(x, y);
+            w.draw();
+            w.rt.pointer_down(x, y);
+            w.draw();
             assert_eq!(w.sent(), b"\x1b[<0;3;2M");
             w.rt.pointer_up(x, y);
+            w.draw();
             assert_eq!(w.sent(), b"\x1b[<0;3;2m");
             assert!(!w.terminal.has_selection());
         });
@@ -746,13 +776,15 @@ mod tests {
                 .map(|_| {
                     let began = Instant::now();
                     w.rt.key(KeyEvent { key: Key::Text("x".into()), mods: Mods::default() });
+                    w.draw();
                     let echo = w.sent();
                     let sent = began.elapsed();
                     let before = w.terminal.screen_text();
                     w.terminal.write(echo);
                     while w.terminal.screen_text() == before {
                         assert!(began.elapsed() < Duration::from_secs(10), "no echo on the screen");
-                        std::thread::yield_now();
+                        // Asked without a rest, the check holds the lock that the echo is read under.
+                        std::thread::sleep(Duration::from_micros(50));
                     }
                     w.draw();
                     [sent, began.elapsed()]
