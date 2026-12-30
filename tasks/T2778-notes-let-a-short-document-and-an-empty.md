@@ -1,11 +1,11 @@
 ---
 id: T2778
 title: Notes — Let a short document and an empty sidebar stretch and spring back
-status: queued
-owner: unassigned
+status: in-progress
+owner: Kit agent (short bounce)
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T10:53Z
+updated: 2026-12-30T10:58Z
 parent: T496
 ---
 
@@ -19,3 +19,9 @@ Open a one-line note with DocumentEditor, drag vertically and release. The edito
 
 - [ ] With bounce requested, a short note, a short list and an empty list stretch on a drag and return on release. Check focus, text selection and the scrollbar on a long note.
 - [ ] Tell Apps which public options and which checked Mac module the T496 preview can use. Keep current defaults elsewhere.
+
+## Log
+
+- 2026-12-30T10:57Z assigned: Kit agent (short bounce)
+- 2026-12-30T10:58Z started
+- 2026-12-30T10:58Z Started on kit/t2778-short-bounce. List first: the empty state goes around the scrolling area, so shouldBounce does nothing there; Table has the same path. Then DocumentEditor.

@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T10:05Z
+updated: 2026-12-30T10:50Z
 parent: T1662
 ---
 
@@ -47,3 +47,5 @@ The stricter form, with no network in that place and file rules for each page, c
   - Second piece, on kit/t-engine-sandbox (27a596a854): protection on by default on Linux; a package with no helper shows no page and says why. Its checks were seen red without the code. The workflow run is going (52702579981).
 - 2026-12-30T10:04Z Decided by the coordinator: the helper that lets the engine shut its pages in inside a package is zypak, at a pinned commit and built from source, in the engine's own extension. A helper of our own would do the same work with more code to keep safe. If zypak fails on 16 KiB pages or on our image, that is looked at again.
 - 2026-12-30T10:05Z Taken over by the next agent. Read the workflow run 52702579981: red only on the four strokes checks on x86_64, a known test correction that this branch lacks. Next: join the Build 81 branch, then the trial on each system.
+- 2026-12-30T10:34Z Trial on arm64 with 4 KiB pages (build machine) and hosted jobs are going. Seen so far: in a package with only the network shared, pages are shut in with the helper; a missing helper shows no page. Added in code: the engine now also shows no page, and says why, when Flatpak gives no smaller sandbox or the engine was updated under the open app. Next: the same in a virtual machine with 16 KiB pages.
+- 2026-12-30T10:50Z Hosted jobs on x86_64 and arm64 (4 KiB pages, a Flatpak with only the network shared, the engine as an extension of the app): pages are shut in (gh-52731818977, gh-52731822693, both passed), and the refusal and update checks pass. Waiting for room to start the 16 KiB virtual machine.

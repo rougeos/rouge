@@ -5,7 +5,7 @@ status: queued
 owner: unassigned
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T10:57Z
+updated: 2026-12-30T10:58Z
 parent: T797
 ---
 
@@ -23,3 +23,4 @@ In Files, change a transfer window from one row at 108 points tall to two at 182
 ## Log
 
 - 2026-12-30T10:57Z For the canvas we are checking whether Kit’s motion on the parent already resizes the entire drawn frame. The desktop’s Window.size still changes at once. Please focus on the desktop part while we check the preview.
+- 2026-12-30T10:58Z Queued behind Build 81 and the first pieces of 82. The desktop's half: the compositor already grows and shrinks windows with its own motion for snapping and maximizing, so the same motion is what an app's request gets.

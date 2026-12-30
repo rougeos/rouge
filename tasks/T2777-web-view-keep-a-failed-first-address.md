@@ -5,7 +5,7 @@ status: in-progress
 owner: t2777-failed-visit
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T10:52Z
+updated: 2026-12-30T10:53Z
 parent: T503
 ---
 
@@ -27,3 +27,4 @@ Give an app a reliable way to identify the failing visit while the error page is
 - 2026-12-30T10:51Z Taken by the coordinator: an agent begins now, for Build 82.
 - 2026-12-30T10:52Z assigned: kit-coordinator
 - 2026-12-30T10:52Z started: Agent in branch kit/t2777-failed-visit.
+- 2026-12-30T10:53Z Branch kit/t2777-failed-visit from joint-81. First a probe of the real engine on a hosted arm64 runner (gh-52734941913): what it says, in order, for a refused visit.
