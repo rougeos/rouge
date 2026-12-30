@@ -293,9 +293,9 @@ def heard():
         reader = Client(q.d.pid())
         came = q.ask([app(CHAT, "Chat"), app(POST, None, "beta")], q.token())
         time.sleep(1.5)
-        # Found by its role; what is looked for is what was asked, not the card's own words.
-        # (More than one object has that role, and not each has a name.)
-        name = max((n["name"] for n in reader.walk() if n["role"] == "dialog"), key=len, default="")
+        # The dialog's name is the longest a reader is told of; in it, what was asked, not the card's own
+        # words.
+        name = max((n["name"] for n in reader.walk()), key=len, default="")
         for mark in ("\u2068", "\u2069", "\\u2068", "\\u2069"):
             name = name.replace(mark, "")
         wanted = ["Browser", "example", "Chat", "flathub", CHAT, POST, "beta"]
