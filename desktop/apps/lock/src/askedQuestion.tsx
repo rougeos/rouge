@@ -90,7 +90,8 @@ function askedOf({ what, app }: Question, name: string | undefined): Text {
 }
 
 /** Whole sentences, one after the other. */
-function descriptionOf({ what, thing = "", people, morePeople }: Question): Text {
+function descriptionOf({ what, thing: said, people, morePeople }: Question): Text {
+  const thing = foreignName(said) ?? "";
   const count = people.length + morePeople;
   const all = people.map(calledName).join(", ");
   const names = morePeople === 0 ? all : t.string`${all} and ${plural(morePeople, { one: "# more person", other: "# more people" })}`;
@@ -134,8 +135,9 @@ function tamed(cluster: string): string {
   return [...cluster].filter(one => !MARK.test(one) || ++marks <= MARKS_MAX).slice(0, CLUSTER_MAX).join("");
 }
 
-/** What an app is called, as one short line that cannot close our quotes; undefined where nothing of it is seen. */
-function appNameOf(said: string | undefined): string | undefined {
+/** A name that is not ours (an app's, a network's, a device's) as one short line that cannot close our quotes;
+ *  undefined where nothing of it is seen. */
+function foreignName(said: string | undefined): string | undefined {
   const text = cleaned(said ?? "").replace(UNSEEN, "").replace(/\s+/g, " ").trim();
   if (text.replace(/[\u200C\u200D\s]/g, "") === "") {
     return undefined;
@@ -286,8 +288,8 @@ export const AskedQuestion: FC<AskedQuestionProps> = props => {
   // With an app that asks, the password is the person's own, and nobody is to be chosen.
   const isOwn = app !== undefined;
   const { name: installed, isRead } = useAskingName(app?.id);
-  const catalogued = app?.sure === "catalogue" ? appNameOf(app.name) : undefined;
-  const appName = appNameOf(installed);
+  const catalogued = app?.sure === "catalogue" ? foreignName(app.name) : undefined;
+  const appName = foreignName(installed);
   const name = calledName(administrators[chosen]!);
   const isChecking = check === "checking";
   const { left, isUnknown } = useWait(until, true);

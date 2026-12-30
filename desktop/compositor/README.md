@@ -886,7 +886,8 @@ shares no build with the renderer.
     in front, nor is any app while a list, a move, a drag or a menu's item is under way. Else the keys go on to the
     window, or the surface of the shell's, that had them, until the person presses the card. Where the desktop's own
     had them (the launcher, the dock, a list to choose from) they are nobody's. The pointer is the question's either
-    way, and what would switch, close, minimize or hide reaches no window and does nothing.
+    way, and what would switch, close, minimize or hide reaches no window and does nothing. The keys that change
+    the keyboard layout (Control-Space, 한/영) are typing, and go where the typing goes.
   - **A press on the card takes the keys at once, also before the question counts them:** they are nobody's until it
     does.
   - **A key counts for a question only where that question has the keys.** After one that had them ends by itself,
@@ -898,7 +899,7 @@ shares no build with the renderer.
     the next window has it.
   - An administrator's question ends an app's: the service says `ended`, then asks. Where the password for the
     app's is still with the service, the administrator's waits for that answer, which counts for nothing, and is
-    shown then; meanwhile what is typed is nobody's.
+    shown then; meanwhile what is typed is nobody's until a pause of 0.7 s, and then the window's.
   - All else is as for an administrator's.
 - **Nobody at the screen** (T2205; `src/unused.rs`). The person's time is `lockAfter` in
   `~/config/desktop/screen.json` (30 to 86400 seconds, or `"never"`; not there, and anything else, is

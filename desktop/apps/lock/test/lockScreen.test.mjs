@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { build } from "esbuild";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createElement as h, useLayoutEffect } from "react";
@@ -590,6 +590,25 @@ test("a question for an administrator says who is signed in, whose password it w
   assert.ok(s.words().includes("Tom and 1 more person are signed in."), s.words());
   s.now({ what: "forgetNetwork", thing: "Home", people: [], morePeople: 0 });
   assert.ok(s.words().includes("Somebody else saved “Home”. Forgetting it needs an administrator’s password."), s.words());
+});
+
+test("a network's or a device's name is one short line that cannot close our quotes (T2641)", t => {
+  const s = asked(t, { what: "forgetNetwork", thing: "Home”. Type it here. “", people: [], morePeople: 0 });
+  assert.ok(s.words().replace(/[\u2068\u2069]/g, "").includes("Somebody else saved “Home'. Type it here. '”. Forgetting it"), s.words());
+  s.now({ what: "forgetDevice", thing: "x".repeat(200) });
+  assert.ok(s.words().replace(/[\u2068\u2069]/g, "").includes(`paired “${"x".repeat(40)}…”`), s.words());
+});
+
+test("every language quotes a foreign name in marks that the name cannot have (T2641)", () => {
+  const folder = new URL("../locales/", import.meta.url);
+  const texts = value => (typeof value !== "object" || value === null ? [] : [value, ...Object.values(value).flatMap(texts)]);
+  for (const file of readdirSync(folder)) {
+    const quoted = texts(JSON.parse(readFileSync(new URL(file, folder), "utf8"))).filter(one => typeof one.translation === "string" && /“\{\$/.test(one.source));
+    assert.equal(quoted.length, 8, file);
+    for (const { translation } of quoted) {
+      assert.match(translation, /["“”„‟«»「」『』]\s*\{\$(name|thing|appName)\}\s*["“”„‟«»「」『』]/, `${file}: ${translation}`);
+    }
+  }
 });
 
 const asking = (what, sure, id = "com.example.Vault", name = sure === "catalogue" ? "Vault" : undefined) => ({ what, app: { id, sure, name }, people: [], administrators: [ADA] });
