@@ -87,6 +87,10 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D477](D477-gpl3-with-permissive-kit-and-cla.md) | The repository is GPL-3.0-only, with kit under MIT OR Apache-2.0, external GPL kept separate, and a CLA for relicensing | decided | 2026-12-29 |
 | [D478](D478-a-screen-reader-in-the-first-release.md) | The first release has a screen reader of the system's own, built on Orca and eSpeak NG | decided | 2026-12-29 |
 | [D479](D479-video-formats-chip-first-then-the-systems-decoders.md) | Video plays on the video chip where there is one, and otherwise with decoders that the system provides | decided | 2026-12-29 |
+| [D480](D480-keeping-a-window-out-of-captures.md) | Our apps can keep a window out of captures, and kept pictures of windows are deleted at once | decided | 2026-12-30 |
+| [D481](D481-accents-are-made-by-the-desktop.md) | The desktop makes the accents in every app, and a held letter offers its accents | decided | 2026-12-30 |
+| [D482](D482-the-screen-reader-runs-in-setup.md) | The screen reader itself runs in setup and in the installer, and sign-in remembers that it was on | decided | 2026-12-30 |
+| [D483](D483-the-terminal-is-built-on-ghosttys-engine.md) | The Terminal is built on Ghostty's text engine | decided | 2026-12-30 |
 
 ### Base and build
 
