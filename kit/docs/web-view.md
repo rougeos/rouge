@@ -407,7 +407,7 @@ in it, and `CEF_PATH` names that one.
 
 ### Running it on macOS
 
-The demo, from `kit/`, after `npm ci` and with the Node we ship first on `PATH`
+The demo, from `kit/`, after `tools/yarn install` and with the Node we ship first on `PATH`
 (`tests/ci/node-mac DIR` fetches it in a workflow's job):
 
 ```sh
@@ -416,9 +416,9 @@ export CEF_PATH=…/cef_binary_…        # printed by fetch.sh; read when build
 cargo build --release --locked -p kit-web-cef --bin kit-web-engine
 cp target/release/kit-web-engine "$CEF_PATH/Release/"     # it finds the engine's framework beside itself
 KIT_ADDON_FEATURES=web crates/node-host/build-addon.sh    # the native module, with web views
-cd apps/web-demo && npm run build
+cd apps/web-demo && yarn build
 export KIT_WEB_ENGINE=$CEF_PATH/Release/kit-web-engine    # how the app finds the engine's program
-WEB_DEMO_URL=http://127.0.0.1:8000/first.html WEB_DEMO_SIDE=http://127.0.0.1:8000/beside.html npm start
+WEB_DEMO_URL=http://127.0.0.1:8000/first.html WEB_DEMO_SIDE=http://127.0.0.1:8000/beside.html yarn start
 ```
 
 `WEB_DEMO_URL` and `WEB_DEMO_SIDE` are the two pages' first addresses. Without them the demo opens public ones.

@@ -70,7 +70,7 @@ A helper left running matters more in a sandbox: Flatpak keeps the old sandbox a
 ## Packaging it
 
 ```sh
-npx kit-react package --framework framework.json --arch x86_64 --out DIR --helper FILE --helper-licenses DIR
+yarn kit-react package --framework framework.json --arch x86_64 --out DIR --helper FILE --helper-licenses DIR
 ```
 
 The command compiles nothing. The base system's element builds the program for each architecture, offline from

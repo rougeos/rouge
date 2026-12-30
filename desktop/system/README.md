@@ -940,7 +940,7 @@ cd desktop/system
 cargo build --release --locked              # target/release/kit-system, and the stand-in
 cargo test --release --locked               # the value's rules (helper/src/power.rs)
 python3 tests/power.py target/release       # the family against the stand-in, on a private bus
-                                            # (and an app's side: needs `npm ci` at the root)
+                                            # (and an app's side: needs `tools/yarn install` at the root)
 python3 tests/sound.py target/release       # the sound family against stand-ins of its tools
 python3 tests/levels.py target/release      # its levels, with sounds made in the check
 python3 tests/units.py target/release       # the units family against a stand-in manager
@@ -964,7 +964,7 @@ share no bus, path or process name with another.
   its own, an answer that does not come in time, a helper that stood still meanwhile, the bus going, no bus
   at all, a bus that comes, answers or takes the subscription only later, the input closed; and at
   rest no line and not one wakeup of any of the helper's threads in 10 seconds. Then an app's side
-  (`tests/app.mjs`: Node with the package, after `npm ci` at the repository's root): the app
+  (`tests/app.mjs`: Node with the package, after `tools/yarn install` at the repository's root): the app
   starts its helper, sees a change, and neither wakes in 10 seconds at rest; the app's end ends
   its helper; and an app that imports the package and watches nothing starts no process and does
   not wake. The 10 seconds begin once every process has been still for 3 seconds: Node's runtime

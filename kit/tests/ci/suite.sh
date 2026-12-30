@@ -13,9 +13,9 @@ failed=0
 set_up=
 setup() {
   [ -n "$set_up" ] && return 0
-  # The workspace is the repository's root (T244); npm finds it from kit/. A kit/node_modules left
-  # from before (the remote machine's slots keep ignored files) would make npm take kit/ for it.
-  stage setup "rm -rf node_modules && npm ci --no-audit --no-fund" || exit 1
+  # The workspace is the repository's root (T244); Yarn finds it from kit/. A kit/node_modules left
+  # from before (the remote machine's slots keep ignored files) would be found before the root's.
+  stage setup "rm -rf node_modules && bash tests/ci/yarn-install.sh" || exit 1
   set_up=1
 }
 # The packages whose tests load the native module or start the system helper. The tests of every other
@@ -24,7 +24,7 @@ setup() {
 # ("kit_node_host.node not found"), and goes into this list.
 needs_module=(apps/files apps/preview kit/packages/apps kit/packages/fs kit/packages/system)
 unit_first() {
-  stage typecheck "npm run typecheck" || failed=1
+  stage typecheck "../tools/yarn run typecheck" || failed=1
   # No translation file of the library or an app is broken (kit-react intl; docs/making-an-app.md).
   stage translations "node packages/cli/node/cli.mjs intl check --all" || failed=1
   # Which earlier run's artifact a run takes (tests/ci/renderer.sh, find).
@@ -109,11 +109,11 @@ unit-first)
 unit)
   setup
   if [ -z "${KIT_UNIT_FIRST:-}" ]; then
-    stage npm-test "npm test" || failed=1
+    stage npm-test "../tools/yarn test" || failed=1
     unit_first
   else
-    # From the root: npm takes a folder as from where it runs.
-    stage npm-test "cd .. && npm test ${needs_module[*]/#/-w }" || failed=1
+    # Each in its own folder, the next one also after a failure.
+    stage npm-test "r=\$(cd .. && pwd); bad=0; for f in ${needs_module[*]}; do (cd \$r/\$f && \$r/tools/yarn run test) || bad=1; done; exit \$bad" || failed=1
   fi
   ;;
 unit-rust)
@@ -182,13 +182,13 @@ apps-screens)
   stage conformance "KIT_SCROLL_TRACE=/src/kit/target/release/examples/scroll_trace bash tests/conformance/run.sh --only clean-install" || failed=1
   ;;
 autocorrect)
-  # The rule's floors with a real dictionary (crates/autocorrect/tests/floors.sh); needs no npm.
+  # The rule's floors with a real dictionary (crates/autocorrect/tests/floors.sh); needs no packages.
   stage autocorrect-floors "bash crates/autocorrect/tests/floors.sh" || failed=1
   ;;
 debug-check)
   # The native module checked without the release profile (T480): the renderer's verify code and
   # whatever else is compiled only with debug assertions, which every other job builds without.
-  # Needs no npm.
+  # Needs no packages.
   stage debug-check "cargo check --locked -p kit-node-host" || failed=1
   # And with the features that the image names for itself, read where it names them: code that only
   # the default ones have must not be called without them. (No warning counts: what is left without

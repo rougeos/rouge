@@ -139,7 +139,7 @@ class ShortPath(unittest.TestCase):
         for files in (["apps/files/src/a.ts"], ["apps/files/src/a.ts", "apps/README.md", "kit/docs/ci.md", "tasks/T1-x.md"]):
             said = plan_of(files)
             self.assertEqual((said.get("apps"), said["kit"], said["x86_64"], said["macos"]), ("true", "true", "false", "false"), files)
-        for files in (["apps/files/src/a.ts", "kit/crates/core/src/lib.rs"], ["apps/files/src/a.ts", "package-lock.json"],
+        for files in (["apps/files/src/a.ts", "kit/crates/core/src/lib.rs"], ["apps/files/src/a.ts", "yarn.lock"],
                       ["tools/tasks/src/a.ts"], ["os/elements/a.bst", "apps/files/src/a.ts"], ["tasks/T1-x.md"],
                       # Markdown that is code to kit(): the Tasks app's fixture, which its parts draw.
                       ["tools/tasks/fixture/tasks/T1-a.md"], ["apps/files/src/a.ts", "tools/tasks/fixture/tasks/T1-a.md"]):

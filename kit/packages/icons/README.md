@@ -42,8 +42,8 @@ Names are Lucide's (`chevron-down`), exported in camel case (`chevronDown`; a na
 ## Generating
 
 ```sh
-npm install                    # brings lucide-static at the pinned version
-npm run generate -w @rouge-kit/icons
+tools/yarn install             # brings lucide-static at the pinned version
+tools/yarn workspace @rouge-kit/icons run generate
 ```
 
 The generator stops with a list of problems rather than writing a partial set: an outline it cannot read, a twin named in `twins.mjs` whose output is missing, two names with the same export.

@@ -22,7 +22,7 @@ on:
     # Everything under kit/ but its prose: docs, READMEs and the canvas's README pictures start
     # no run (a docs-only push needs no [skip ci]). The Tasks app's fixtures are Markdown and are
     # test data, so they count. The npm workspace at the repository's root (T244): its package.json
-    # and lock, and our apps under apps/, their prose aside. Of tools/, only the task tool: the
+    # and lock, the Yarn that reads them, and our apps under apps/, their prose aside. Of tools/, only the task tool: the
     # Tasks app runs it, and the unit-rust job runs its tests. Later patterns win over earlier ones.
     paths:
       - kit/**
@@ -39,7 +39,10 @@ on:
       - '!desktop/system/**/*.md'
       - tools/tasks/fixture/**
       - package.json
-      - package-lock.json
+      - yarn.lock
+      - .yarnrc.yml
+      - .yarn/**
+      - tools/yarn
       - apps/**
       - '!apps/**/*.md'
       - tools/task
@@ -277,7 +280,7 @@ jobs:
           case "$1" in
             tools/tasks/fixture/*) return 0 ;;
             desktop/system/*.md|desktop/apps/*.md|tools/tasks/*.md|tools/website-shots/*.md|kit/*.md|kit/docs/*|kit/apps/canvas/docs/*|apps/*.md|desktop/portal/*.md|os/who/*.md|os/bus/*.md) return 1 ;;
-            desktop/system/*|desktop/apps/*|tools/tasks/*|tools/website-shots/*|kit/*|package.json|package-lock.json|settings-notices.toml|os/files/license-texts/*|apps/*|tools/task|tools/task_test.py|.github/workflows/kit.yml|\
+            desktop/system/*|desktop/apps/*|tools/tasks/*|tools/website-shots/*|kit/*|package.json|yarn.lock|.yarnrc.yml|.yarn/*|tools/yarn|settings-notices.toml|os/files/license-texts/*|apps/*|tools/task|tools/task_test.py|.github/workflows/kit.yml|\
             .github/workflows/kit-mac-module.yml|.github/actions/kit-mac-checks/*|.github/workflows/kit-macos-27.yml|desktop/compositor/protocols/*.xml|desktop/portal/*|os/services/*/*.varlink|os/services/apps/examples.jsonl|os/services/disks/examples.jsonl|os/services/network/examples.jsonl|\
             os/accounts/*.varlink|os/accounts/examples.jsonl|os/accounts/first-account.jsonl|os/tests/apps-service-answers/*|os/elements/kit/node-host.bst|os/tools/desktop-entries-check|os/who/*|os/bus/*) return 0 ;;
           esac
@@ -317,7 +320,7 @@ jobs:
           case "$1" in
             kit/tests/ci/box-base|kit/tests/ci/setup-fedora.sh|kit/tests/ci/box.sh|kit/tests/ci/host-prepare.sh|\
             kit/tests/ci/renderer.sh|kit/rust-toolchain.toml|kit/Cargo.toml|kit/Cargo.lock|kit/.cargo/*|\
-            package.json|package-lock.json|kit/crates/node-host/build-addon.sh|kit/crates/*/build.rs|\
+            package.json|yarn.lock|.yarnrc.yml|.yarn/*|kit/crates/node-host/build-addon.sh|kit/crates/*/build.rs|\
             .github/workflows/kit.yml) return 0 ;;
           esac
           return 1

@@ -16,6 +16,15 @@
 # The framework and the desktop.
 
 [[notice]]
+name = "Yarn"
+license = "BSD-2-Clause"
+used = "installs the repository's JavaScript packages; in nothing we ship"
+keeper = "kit"
+text = [".yarn/LICENSE.md"]
+files = [".yarn/releases/yarn-4.19.0.cjs"]
+ships = false
+
+[[notice]]
 name = "Rouge's own code"
 license = "GPL-3.0-only"
 used = "everything we ship but the app framework"
@@ -515,7 +524,7 @@ decision = "D97"
 # cargo's own: the packages and features that the image builds.
 
 [[packages]]
-lock = "package-lock.json"
+lock = "yarn.lock"
 ships = true
 keeper = "kit"
 
@@ -700,7 +709,7 @@ keeper = "kit"
 
 [[packages]]
 # Draws the cursor theme; only our own drawings come out of it.
-lock = "kit/design/cursors/tools/package-lock.json"
+lock = "kit/design/cursors/tools/yarn.lock"
 ships = false
 keeper = "kit"
 
