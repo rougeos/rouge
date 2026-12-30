@@ -5,8 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-30
-updated: 2026-12-30T07:26Z
-blocked: Waiting for the dedicated request from Kit. The lead confirmed that only Open Folder from the dock should open a new window.
+updated: 2026-12-30T07:35Z
 parent: T1709
 ---
 
@@ -16,7 +15,7 @@ Follow Open Folder from the dock to Files. A person working in an existing windo
 
 ## Done when
 
-- [ ] Identify the request and agree with Kit how to distinguish it from ordinary launches and other folder requests.
+- [x] Identify the request and agree with Kit how to distinguish it from ordinary launches and other folder requests.
 - [ ] Check the first window, a second one with the original selection intact, and an unavailable folder. Check launching Files normally still works.
 
 ## Log
@@ -27,3 +26,13 @@ Follow Open Folder from the dock to Files. A person working in an existing windo
 - 2026-12-30T07:26Z Lead coordinator, December 29, 2026
   - “confirmed — keep it scoped to Dock "Open folder" opening a new Files window (via a dedicated new-window action/flag from the dock), without changing unrelated external folder requests.”
 - 2026-12-30T07:26Z blocked: Waiting for the dedicated request from Kit. The lead confirmed that only Open Folder from the dock should open a new window.
+- 2026-12-30T07:27Z Kit's half is agreed: the dock's Open Folder sends the ordinary opening with one more optional field, isInNewWindow, and Files shows the folder in a new window when it is there. No other folder request changes, and the base needs no change. Being built with T2754.
+- 2026-12-30T07:28Z checked: Identify the request and agree with Kit how to distinguish it from ordinary launches and other folder requests.
+- 2026-12-30T07:28Z unblocked: Kit confirmed isInNewWindow on folder open requests. Handle the flag in Files and return the new window’s ID. Await Kit T2754 for the published launch type.
+- 2026-12-30T07:30Z The launch handler always picks the focused browser before it checks the request. I’ll route a flagged Open to a separate browser and keep the same folder checks and reply path.
+- 2026-12-30T07:31Z All three dock tests failed against the existing code. The second request returned the first window in both startup modes. Closing it also canceled a separate request for another folder.
+- 2026-12-30T07:32Z The three cases now pass, along with 98 other launch tests and the Files type check. Ten Linux cases were skipped on the Mac. Checking two requests arriving while the first window is still loading.
+- 2026-12-30T07:32Z I held the first read open and asked for another folder. When Files had a last closed window, both openings claimed its placement ID. Reserve that place only for the first window and check it again at the database write.
+- 2026-12-30T07:35Z The first window now keeps its place if the second finishes opening first. Both launches return the right IDs. The dock request also finishes when the person closes the original window.
+  - Files type checking and all four new cases passed. The launch and window tests passed 154 cases and skipped 19 on the Mac. The installed dock and Linux checks still need Kit T2754.
+  - One earlier run timed out while checking a pending selection at Quit. This also occurred in two of three repeats on untouched 801ca31cba. All three repeats with these changes passed.

@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T07:23Z
+updated: 2026-12-30T07:29Z
 blocked: Waiting for Kit’s desktop 80 group and the G7 launch in T2397. Keep browse mode until OS T516 and T2397 are verified. Load Anyway still needs a per-source design.
 parent: T118
 preview: canvas kit/t508-software-design: Apps/Software/App catalog; Apps/Software/Education; Apps/Software/Narrow app catalog; Apps/Software/Large app catalog; Apps/Software/Featured app; Apps/Software/Library; Apps/Software/Updates; Apps/Software/Automatic update
@@ -495,3 +495,4 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
 - 2026-12-30T07:23Z I read run 52701094620 at 8e1540552f. Apps screens and unit jobs passed on both processors. Kit has the change to group with Cosmos for desktop 80.
   - OS confirmed that the 2 GiB reserve applies throughout a download. A job another program joins can stop accepting Cancel. Retrying an offline fetch within five minutes can give the same error even after reconnecting.
 - 2026-12-30T07:23Z blocked: Waiting for Kit’s desktop 80 group and the G7 launch in T2397. Keep browse mode until OS T516 and T2397 are verified. Load Anyway still needs a per-source design.
+- 2026-12-30T07:29Z The two files in the guard change match the desktop 80 candidate aa5fcae6d4. Kit reports 271 Software tests passed on that branch. Runs 52702763563 and 52702768170 cover the group.

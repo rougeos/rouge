@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T07:11Z
-blocked: Waiting for the owner’s review of the editor scrollbar in iteration 5. The shared control needs T2738 on main. The installed library check remains open.
+updated: 2026-12-30T07:35Z
+blocked: Waiting for the Mac module in run 52704093020 to recheck the editor and replace the preview.
 waiting: the owner
 parent: T118
 preview: canvas kit/t2738-notes: Apps/Notes/Local library; Apps/Notes/Local library at minimum size; Apps/Notes/Long note; Apps/Notes/Long note at minimum size; Apps/Notes/Unsaved changes at minimum size
@@ -47,6 +47,7 @@ Start with durable notes in one local library. Preserve library identity so a se
   - Close the old preview and choose Open Preview again to load the new editor. In Long note at minimum size, scroll to both ends, then hide the list and try again. Does the bar look right?
   - the canvas around it is older than main's
 - 2026-12-30T07:11Z agent: In this preview, dragging or clicking the scrollbar can interrupt typing. Click back in the note to continue. Kit is checking a fix.
+- 2026-12-30T07:34Z agent, state: Kit fixed the interruption while typing. I’m rebuilding the preview with that fix. The old version is still available while it builds.
 
 ## Done when
 
@@ -167,3 +168,6 @@ Start with durable notes in one local library. Preserve library identity so a se
   - The editor’s standard bar appeared inside the right edge and cleared both rounded corners. There is no app-specific inset. Hand scrolling and dragging the thumb still need an interactive check.
 - 2026-12-30T07:07Z blocked: Waiting for the owner’s review of the editor scrollbar in iteration 5. The shared control needs T2738 on main. The installed library check remains open.
 - 2026-12-30T07:11Z Kit found in a Linux check that pressing or dragging the scrollbar can take focus away from the editor. I added a note to iteration 5. Waiting for Kit to verify its framework fix before building a new preview module.
+- 2026-12-30T07:34Z unblocked: Kit verified that pressing or dragging the scrollbar keeps the editor’s focus, caret and selection. Apply that change to the Notes preview and check the matching module.
+- 2026-12-30T07:35Z The one-file scrollbar change is at 92dd61497d on the Notes module branch. The hosted Mac build is 52704093020. The owner can still use iteration 5 until the new module is verified.
+- 2026-12-30T07:35Z blocked: Waiting for the Mac module in run 52704093020 to recheck the editor and replace the preview.

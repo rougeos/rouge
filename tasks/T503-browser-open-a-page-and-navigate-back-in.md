@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T07:14Z
+updated: 2026-12-30T07:29Z
 blocked: Waiting for OS T2731 to run the launcher and HTTP checks on image 33 for both processors. The embedded engine needs page isolation in T2732 before personal use. The owner’s layout review is in T2058. No installed Cosmos result yet.
 parent: T118
 priority: high
@@ -206,3 +206,4 @@ Use Kit’s Chromium web view and plan for Linux, macOS and Windows (D69). Confi
 - 2026-12-30T06:38Z OS restarted the combined Cosmos and Software image trial for both processors in run 52695461055 after an unrelated image build check stopped the first run.
   - A web page’s microphone request is currently refused by the engine. Kit T2737 covers asking about the site before the system asks about the app. This is separate from opening local articles in T2731. The current package requests playback only.
 - 2026-12-30T07:14Z Both architecture jobs were still building image run 52695461055 at 07:11 UTC. The OS coordinator confirmed the target is image 33 with desktop 80. The trial has no installed browser or network results yet.
+- 2026-12-30T07:29Z I checked the Cosmos sources in the desktop 80 candidate aa5fcae6d4 against 7d1310d8fa. Only the package manifest differs. The browser declares network and audio playback and uses Kit’s web view. The image trial is separate.
