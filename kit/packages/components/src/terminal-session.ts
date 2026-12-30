@@ -130,7 +130,15 @@ export function makeTerminalSession(host: () => TerminalHost, source: string): T
   };
 
   const hear = (from: number, news: TerminalNews) => {
-    if (from !== id || news.reset < reset) {
+    if (from !== id) {
+      return;
+    }
+    // Counted whatever reset it was told around.
+    if (news.is === "left") {
+      leaving--;
+      return;
+    }
+    if (news.reset < reset) {
       return;
     }
     const { is, ticket = 0, bytes, columns = 0, rows = 0, text = "" } = news;
@@ -141,8 +149,6 @@ export function makeTerminalSession(host: () => TerminalHost, source: string): T
       call(from, ticket, to => to.onInput(bytes!));
     } else if (is === "resize") {
       call(from, ticket, to => to.onResize({ columns, rows }));
-    } else if (is === "left") {
-      leaving--;
     } else if (is === "title") {
       if (listeners) {
         listeners().onTitleChange(text);

@@ -173,6 +173,20 @@ test("nor what was said to a view that is gone, to the next one; a title is kept
   assert.deepEqual(heard.slice(1), [["resize", { columns: 80, rows: 24 }], ["copy", "new"]]);
 });
 
+test("a reset while a view goes does not leave the next one deaf", () => {
+  const native = standIn();
+  const session = makeTerminalSession(native.host, "t");
+  const heard = [];
+  const detach = session.attach(listeners());
+  detach();
+  session.handle.reset();
+  session.attach(listeners({ onCopy: text => heard.push(text) }));
+  // Told before the reset.
+  native.tell({ is: "left", reset: 0 });
+  native.tell({ is: "copy", text: "new" });
+  assert.deepEqual(heard, ["new"]);
+});
+
 test("a menu's action reaches the view, and nothing does without one", () => {
   const native = standIn();
   const session = makeTerminalSession(native.host, "t");

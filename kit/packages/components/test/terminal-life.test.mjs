@@ -72,12 +72,9 @@ async function terminals(count) {
 const nothing = () => {};
 const written = async () => "written";
 let handle;
-const App = ({ isShown, shouldWrite }) => {
+const App = ({ isShown }) => {
   const terminal = useTerminal();
   handle = terminal;
-  if (shouldWrite) {
-    void terminal.write(new TextEncoder().encode("p kept\n"));
-  }
   return isShown ? h(TerminalView, { terminal, label: "Terminal", onInput: written, onResize: written, onInputRefused: nothing, onTitleChange: nothing, onBell: nothing, onOpenLink: nothing }) : null;
 };
 
