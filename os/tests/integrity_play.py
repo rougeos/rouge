@@ -3821,8 +3821,20 @@ def t_play():
         if not seen_w["Software"]:
             # A panel that found nothing is still up.
             set_keys(("esc", True), ("esc", False))
+        # The image's own source is fetched too when the machine has a network, and
+        # its apps come first on the first page. So the app is searched for by name:
+        # a press on the search field, at the right of the title bar, then the name
+        # over whatever the field holds, again until the icon is there.
         shown, end = 0, time.time() + 90
         while time.time() < end:
+            soft = [x for x in windows() if is_store(x)]
+            if soft:
+                time.sleep(5)
+                press(qsock, soft[0]["x"] + soft[0]["width"] - 118, soft[0]["y"] + 22)
+                time.sleep(1)
+                set_keys(("ctrl", True), ("a", True), ("a", False), ("ctrl", False))
+                set_keys(*[(k, down) for k in "aardvark" for down in (True, False)])
+                time.sleep(3)
             shown = magenta("G7-software")
             if shown >= 500:
                 break
