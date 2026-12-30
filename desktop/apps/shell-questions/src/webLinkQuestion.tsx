@@ -2,6 +2,8 @@
 // system's question: by that name the compositor gives it no keyboard by itself unless the person asked,
 // leaves it out behind the lock and judges its presses (webLinkFlow.ts). There is no surface while there
 // is none, and while it is there it takes the whole screen, so that nothing is pressed beside it.
+// The dialog is given what is asked and gives back the place of the chosen app, or a no: all that is a
+// rule is in the flow, so that another dialog can stand here.
 import { useEffect, type FC } from "react";
 import { Column } from "@rouge-kit/components";
 import { t } from "@rouge-kit/intl";

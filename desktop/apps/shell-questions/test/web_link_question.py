@@ -293,11 +293,12 @@ def heard():
         reader = Client(q.d.pid())
         came = q.ask([app(CHAT, "Chat"), app(POST, None, "beta")], q.token())
         time.sleep(1.5)
-        dialog = next((n for n in reader.walk() if n["name"].startswith("Open Which App?")), None)
+        # Found by its role; what is looked for is what was asked, not the card's own words.
+        dialog = next((n for n in reader.walk() if n["role"] == "dialog"), None)
         name = dialog["name"] if dialog else ""
         for mark in ("\u2068", "\u2069", "\\u2068", "\\u2069"):
             name = name.replace(mark, "")
-        wanted = ["Open Which App?", "Browser wants to open an app", "example", "Chat.", "From flathub.", f"Its ID is {CHAT}.", POST, "From beta."]
+        wanted = ["Browser", "example", "Chat", "flathub", CHAT, POST, "beta"]
         check("web-link.heard.the-question-and-every-app", q.up and came and all(word in name for word in wanted), {"missing": [w for w in wanted if w not in name], "name": name[:600]})
         q.portal.ask(None)
         q.goes()

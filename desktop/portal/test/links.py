@@ -163,7 +163,9 @@ def call(path, method, more=False, **parameters):
     connection = socket.socket(socket.AF_UNIX)
     connection.settimeout(10)
     connection.connect(str(path))
-    connection.sendall(json.dumps({"method": method, "parameters": parameters, "more": more}).encode() + b"\0")
+    # (A caller that is refused is told and hung up on before it is heard: its words may then find nobody.)
+    with contextlib.suppress(BrokenPipeError):
+        connection.sendall(json.dumps({"method": method, "parameters": parameters, "more": more}).encode() + b"\0")
     def answers():
         data = b""
         with contextlib.suppress(OSError):
