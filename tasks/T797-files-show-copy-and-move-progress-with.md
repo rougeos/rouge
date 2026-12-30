@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T22:59Z
+updated: 2026-12-30T23:12Z
 blocked: Waiting for desktop 82 to land the group and verify the transfer queue on a clean install.
 parent: T117
 preview: canvas kit/t797-conflict: Apps/Files/Same name in two folders
@@ -474,3 +474,4 @@ In iteration 7 the owner chose one window for all transfers (D550). Show the sam
 - 2026-12-30T22:49Z blocked: Waiting for the combined check at 219fab65c9 and the desktop 82 landing. Then verify transfers in a clean installation.
 - 2026-12-30T22:59Z I read run 52856335493 on 219fab65c9. Both Apps unit jobs and both screen jobs passed on x86_64 and arm64. The longest was the x86_64 unit job at 8 minutes 55 seconds. This run covers the combined Files and Preview changes. Desktop 82 lands first.
 - 2026-12-30T22:59Z blocked: Waiting for desktop 82 to land the group and verify the transfer queue on a clean install.
+- 2026-12-30T23:12Z Reviewing the combined branch after the T1689 feedback, I confirmed that conflict rows have only Skip and Keep Both. The third line can still extend under the buttons. On reopening Files the same branch can show “Result unknown” for a saved transfer. Keep the T1689 review attached to the integration check.

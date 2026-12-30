@@ -396,6 +396,12 @@ For each installed app, use [Access](../os/docs/apps-service.md#accessid) to fin
 
 If `first_start` is true and `asks` contains permissions, explain the first launch question in place of those switches. Once answered, read the person’s choices from [Answers](../os/services/answers/README.md).
 
+**Devices on the Same Network ([D454](../decisions/D454-each-persons-apps-share-a-network-of-their-own.md), T498, T2719).** On the app’s page, explain in one sentence that any device on the same network can connect to the app, even on public Wi-Fi. Show the switch on for `reached: yes` and off for `no` or `unanswered`. A person can turn it on here even if the app never triggered a question. An unavailable answer leaves the choice unavailable.
+
+This switch covers incoming connections. Whether to give people separate control over an app finding and connecting to nearby devices is open (T2820).
+
+Keep Open at Sign-In separate from permissions. Omit Keep Running in the Background from app pages. An app that stays open needs a window or a status icon (T498, T372).
+
 **Permission to request an identity check ([D475](../decisions/D475-apps-may-ask-whether-it-is-you.md), T2559).** The switch starts on in the first permission dialog. In Settings, list an installed app if it declares `reauthentication` or has a saved answer for it. A saved choice applies to the app on its next launch.
 
 **Images 27 and 28 (T2530).** The dialog and Settings can save this permission. The desktop still needs the separate password prompt. Until it ships, no app can get an identity check result. Once available, the computer will handle the password and tell the app only whether the check passed.

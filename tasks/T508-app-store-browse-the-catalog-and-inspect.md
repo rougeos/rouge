@@ -5,9 +5,11 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T23:09Z
+updated: 2026-12-30T23:14Z
+blocked: Waiting for review of the fuller app page in iteration 10. The installed catalog and management checks still need image 33 (T851).
+waiting: the owner
 parent: T118
-preview: canvas kit/t508-catalog-states: Apps/Software/Default access; Apps/Software/Metered connection; Apps/Software/Saved catalog offline; Apps/Software/Source unavailable; Apps/Software/Disk full; Apps/Software/App catalog; Apps/Software/Education; Apps/Software/Narrow app catalog; Apps/Software/Large app catalog; Apps/Software/Featured app; Apps/Software/Library; Apps/Software/Updates; Apps/Software/Automatic update
+preview: canvas kit/t508-catalog-states: Apps/Software/Featured app; Apps/Software/Default access; Apps/Software/Narrow featured app; Apps/Software/Metered connection; Apps/Software/Saved catalog offline; Apps/Software/Source unavailable; Apps/Software/Disk full; Apps/Software/App catalog; Apps/Software/Education; Apps/Software/Narrow app catalog; Apps/Software/Large app catalog; Apps/Software/Library; Apps/Software/Updates; Apps/Software/Automatic update
 ---
 
 ## Goal
@@ -89,6 +91,9 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
 - 2026-12-30T23:07Z owner: - I don't think we need to show the size next to the install button as long as it's easy to find elsewhere.
   - To redo the app page: take inspiration from what we do in Flatport. We're going to need to show more information than what you have now.
 - 2026-12-30T23:08Z agent, state: I’ll compare the page with Flatport, give the missing details room and move the size away from Install while keeping it easy to find.
+- 2026-12-30T23:14Z agent, iteration 10: In Featured app, Star Atlas now shows its size with the category, version and license. The screenshots lead into About and What’s New, with access and the Flatport report alongside.
+  - Compare Default access for the installed version and Narrow featured app for the smaller window. Open App information to see languages and supported processors. These are sample listings.
+  - your turn: Is the information you’d want before installing easy to find?
 
 ## Done when
 
@@ -551,3 +556,13 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
   - To redo the app page: take inspiration from what we do in Flatport. We're going to need to show more information than what you have now.”
 - 2026-12-30T23:09Z Compared the Flatport app page with Software. Flatport puts size with package details and keeps the app description, pictures, release notes and verification distinct. The sample will separate what the app does from what it can access.
   - Keep Install beside the app name, make size visible without opening a disclosure and use samples for information the live catalog does not yet supply.
+- 2026-12-30T23:10Z The installed Star Atlas sample had no pictures, description or developer. Its icon also differed from the featured listing.
+  - I’ll share the fictional app details and original pictures between the examples. Keep the selected source separate from the developer, and keep Flatport hardware tests separate from permission requests.
+- 2026-12-30T23:13Z First drawings exposed a 49 pt offset between the right screenshot and the permission panel. They now share one edge at x=635 in the 1× preview.
+  - I checked the two disclosures open together using temporary samples at 1024 and 640 pt. The list of languages wraps within its row. The narrow page stacks the sections. Checking the final drawings at both scales.
+- 2026-12-30T23:14Z Checked both Star Atlas pages with the developer and Flatport source side by side. The featured page keeps the publisher link. Size appears with category, version and license. About and What’s New sit beside the access summary and the separate Flatport report.
+  - All 20 entries drew in light and dark at 1× and 2×. Type checking and the whitespace check passed. The six languages fit in three lines in a 178.5 pt column and two in a 284 pt column. I checked the narrow page below the fold with both disclosures open.
+  - Sample data provides the pictures, release notes, languages, supported architectures and test result here. No live permission changes, installation, user input or workflow run.
+- 2026-12-30T23:14Z I reviewed the full page at 7bc7025da8, the Installed version in dark mode with both detail rows open and the narrow view down through the hardware report. The information bar shows 48 MB without opening another section. The report stays separate from permissions.
+- 2026-12-30T23:14Z preview: canvas kit/t508-catalog-states: Apps/Software/Featured app; Apps/Software/Default access; Apps/Software/Narrow featured app; Apps/Software/Metered connection; Apps/Software/Saved catalog offline; Apps/Software/Source unavailable; Apps/Software/Disk full; Apps/Software/App catalog; Apps/Software/Education; Apps/Software/Narrow app catalog; Apps/Software/Large app catalog; Apps/Software/Library; Apps/Software/Updates; Apps/Software/Automatic update
+- 2026-12-30T23:14Z blocked: Waiting for review of the fuller app page in iteration 10. The installed catalog and management checks still need image 33 (T851).

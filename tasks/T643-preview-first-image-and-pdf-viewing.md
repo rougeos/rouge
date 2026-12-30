@@ -5,8 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T22:59Z
-blocked: Waiting for desktop 82 to land the first-page sizing. Continuous scrolling, sidebar and thumbnails need the shared reader in Kit T2816. Check real files on the installed system.
+updated: 2026-12-30T23:17Z
 parent: T103
 preview: canvas kit/t643-zoom81: Apps/Preview/Read a PDF; Apps/Preview/Read a landscape PDF; Apps/Preview/Read a PDF with thumbnails; Apps/Preview/View a large image in Fit; Apps/Preview/View an image; Apps/Preview/View a small image
 priority: high
@@ -305,3 +304,10 @@ Keep the viewing path useful whatever the editing decision in T103. Reuse the im
 - 2026-12-30T22:49Z blocked: Waiting for the combined check at 219fab65c9 and desktop 82 for the opening size. Kit T2816 supplies scrolling, thumbnails and the shared reader. Verify the installed app with real files once packaged.
 - 2026-12-30T22:59Z I read run 52856335493 on 219fab65c9. Both Apps unit jobs and both screen jobs passed on x86_64 and arm64. The longest was the x86_64 unit job at 8 minutes 55 seconds. This run covers the combined Files and Preview changes. Desktop 82 lands first.
 - 2026-12-30T22:59Z blocked: Waiting for desktop 82 to land the first-page sizing. Continuous scrolling, sidebar and thumbnails need the shared reader in Kit T2816. Check real files on the installed system.
+- 2026-12-30T23:10Z unblocked: Kit now has the shared thumbnail control, page layout and reader on its T2816 branch. Work can start locally while the earlier first-page sizing awaits desktop 82.
+- 2026-12-30T23:10Z started: Connect the approved Preview layout and keyboard navigation to the shared page reader. Keep this separate from the tested opening-size change and from the Quick Look design round.
+- 2026-12-30T23:12Z A file can change in place between page reads. Kit agreed to compare Preview’s selected file facts at open and after each page or thumbnail read. A changed document must stop drawing.
+  - Preview also learns whether a document is a picture or PDF during the first read. I asked Kit how to avoid reading page one twice without making two places responsible for releasing its picture.
+- 2026-12-30T23:12Z The Kit reader can place mixed-size pages in a single zoom view and keep a small set of pages and thumbnails decoded. Preview still needs its first read to identify the format and size the window.
+  - Kit is adding an option to pin all later reads to the same file version. I will check page selection, zoom and cancellation against the shared controls in a private copy.
+- 2026-12-30T23:17Z Preview is connected to Kit’s shared reader at 3669634981 in a private copy. It keeps the opening picture until the reader answers, passes the original file facts and moves one fit-width view with the page keys and thumbnail strip. The first type check passed. Checking the handoff and page movement next.

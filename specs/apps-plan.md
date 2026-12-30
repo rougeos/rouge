@@ -30,6 +30,8 @@ OS is testing the changes from images 32 and 33 together. The first image 33 bui
 
    Open directly in a terminal (T507). List sessions under each environment in the dropdown. Each session starts with one tab and each tab can split into panes. Restore the previous location on reopening. Fit the two-line dropdown to the height of Kit’s animated tabs (T2814). Verify the terminal matches the standard panel in both appearances (T2815).
 
+   When switching tabs, keep each hidden pane’s screen, scroll position and incoming output (T2819). Check that it loses focus and clipboard access. Closing a window should release the local terminal and leave the shell running in its environment.
+
    The preview uses sample data with Ghostty’s text engine (D483). All four arm64 input checks passed (T2721). Desktop 82 has the control. Image 33 has the library recipe (T2734), but its framework still omits the engine. OS needs to link it into the module that apps receive (T2811). Without it the control sends no keystrokes.
 
    On the first image with the linked engine and the Terminal app, verify the session grant on arm64 with 16 KiB pages and on x86_64 (T2722, T2723). Wait for the end of replay before accepting input. In a disposable environment, print 120 numbered lines and check the final line. Resize the window and compare the rows and columns reported by the shell. Scroll back, select a middle line and copy it into a test field. Close the window while a foreground program waits for input. Reattach, finish that program and verify its output and the earlier history. Show a stopped or missing environment without falling back to a host shell (D502). Coordinate new windows with Kit (T742).
@@ -156,15 +158,15 @@ In Software, describe the question about letting the computer confirm it’s you
 
 The first-launch dialog and Settings both use “Ask you to confirm it’s you” (T2558, T2559, D475). On both Linux architectures the saved choice survived reopening and an update. Testing an actual identity check awaits the desktop password prompt (T2530).
 
-Image 30 stores each app’s permission to accept connections from other devices on the same network (T2334, D454). Review the switch on the app’s page first (T498). Keep the explanation to one sentence that applies to any app. Remove the switch for running in the background from the app pages.
+Image 30 stores each app’s permission to accept connections from other devices on the same network (T2334, D454). The owner approved the switch and the one-sentence warning in T498 iteration 2. Read the selected app’s answer and save changes from its Settings page. An app that finds and connects to a TV needs a separate review with OS (T2820).
 
 The automatic question needs the system to tell the desktop when an app is waiting for a connection (T2725, T2719). Try a game that uses UDP and gets no prompt. Check that a person can allow connections from Settings, reopen the page and withdraw permission.
 
 Desktop 69 includes the American English date fix and matching Software test (T2510). The Files branch brings all 18 Korean prompts into Kit’s formal style (T2519), including two added for startup failures. T2544 covers the two Task Manager questions. Keep the translations marked as drafts pending review.
 
-The owner approved Preview zoom in T643 iteration 10. On desktop 81 the original image tracked the pointer within a pixel in 76 samples during simulated pinches. The 64-point jump after release did not recur (T1118, T1120, T2749). The document reader passed both Linux trials. The combined Files and Preview checks passed on both processors. Land after desktop 82.
+The owner approved Preview zoom in T643 iteration 10. On desktop 81 the original image tracked the pointer within a pixel in 76 samples during simulated pinches. The 64-point jump after release did not recur (T1118, T1120, T2749). The combined Files and Preview checks passed on both processors. Before landing after desktop 82, resolve the interrupted transfer notice in Files (T1689).
 
-The owner approved the PDF layout in T643 iteration 12. Open PDFs at the size of the first page, filling the content area. Connect continuous scrolling and the optional thumbnail sidebar to the reader shared with Peek (T102, T2816). Keep the page shortcuts. Check the fit on a small display and preserve a manual resize.
+The owner approved the PDF layout in T643 iteration 12. Open PDFs at the size of the first page, filling the content area. Connect continuous scrolling and the optional thumbnail sidebar to the reader shared with Peek (T102, T2816). Keep the page shortcuts. Check the fit on a small display and preserve a manual resize. Stop if the document changes between reads. Measure the time to display a scanned first page and to hand it over to the shared reader.
 
 The catalog reader update landed at `f986f33465` (T2707). Both architectures passed the offline release tests and packaged all 13 crate licenses. The image 33 branch includes this change. Kit added the reader tests to CI (T2717). With Notes and Cosmos included, all 79 dependency references in the seven app manifests matched the desktop 82 lock file at `dfc6c7a9b1`. Recheck them on main after T2704 lands (T2696, D567).
 

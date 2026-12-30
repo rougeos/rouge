@@ -5,9 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T23:09Z
-blocked: Waiting for feedback on the network warning in iteration 2. The sound checks still need a hardware visit.
-waiting: the owner
+updated: 2026-12-30T23:17Z
 parent: T118
 preview: canvas kit/t498-reached: Settings: Devices on your network
 ---
@@ -25,6 +23,12 @@ Kit is designing the layout in T372. Start with one real setting or status, such
 - 2026-12-30T23:09Z agent, iteration 2: The network warning now ends after “even on public Wi-Fi.” I removed Keep Running in the Background from every app page in this preview. Open at Sign-In stays.
   - The Checkers example uses sample permissions.
   - your turn: Does the shorter warning explain who can connect?
+- 2026-12-30T23:13Z owner: Yes that works.
+  - But just so that I understand: is this only for the app listening on the local network? Do we have a different permission for the app accessing devices on the local network? (Like macOS has). Sounds like we should account for both no?
+- 2026-12-30T23:13Z agent, state: Yes, this switch covers connections coming in to the app. I’m checking what the system allows in the other direction and will follow up here.
+- 2026-12-30T23:14Z agent: Yes. This switch lets another device start a connection to the app, like a phone joining a game you’re hosting.
+  - There’s no separate switch today for the other direction. An app with network access can look for a TV or connect to a printer even when this switch is off.
+  - I’d separate them. You could let a video player find your TV without letting other devices connect to the player. I’ll take that to the OS coordinator so we can check what the system can enforce before offering another switch.
 
 ## Done when
 
@@ -442,3 +446,12 @@ Kit is designing the layout in T372. Start with one real setting or status, such
   - This is still a preview with sample permissions. No real permission changed.
 - 2026-12-30T23:09Z I reviewed the shared app page at 17131abcdd in both appearances. The warning ends after “even on public Wi-Fi.” Open at Sign-In is the only switch in Starting. Kit confirmed the same removal for T372. Lists showing which apps are running remain available.
 - 2026-12-30T23:09Z blocked: Waiting for feedback on the network warning in iteration 2. The sound checks still need a hardware visit.
+- 2026-12-30T23:13Z unblocked: The owner approved the warning and asked what protects connections that the app starts.
+- 2026-12-30T23:13Z The owner, 2026-12-30, on iteration 2
+  - “Yes that works.
+  - But just so that I understand: is this only for the app listening on the local network? Do we have a different permission for the app accessing devices on the local network? (Like macOS has). Sounds like we should account for both no?”
+  - The approved entry is Settings: Devices on your network at 17131abcdd on kit/t498-reached. One sentence, off when unanswered, with no background switch.
+- 2026-12-30T23:14Z The current switch controls incoming connections (D454, T2719). There is no separate saved answer for an app finding and contacting a printer or TV. Sent the owner’s question about that direction to OS in T2820.
+  - Kit agreed to remove the background switch from T372 as well. Review the approved network control against the live Settings permissions reader next.
+- 2026-12-30T23:17Z The live page groups saved microphone and identity choices. It does not have a page for one app yet. The list of answers omits an app until its first choice.
+  - Read the selected app directly when needed. Distinguish an unanswered permission from an unavailable service, save against the current revision and confirm a change after an interrupted reply. Keep the existing list free of extra requests.
