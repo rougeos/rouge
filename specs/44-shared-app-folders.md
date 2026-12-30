@@ -87,6 +87,12 @@ folders=config/example-core;data/example-templates
 - **Apps that were never meant to share.** Two that write the same settings file at once can lose changes. The package's maker has to try it; we try each suite that Flatport ships.
 - **A maker whose website or account is taken over** can publish an app that joins the group. The person still has to install it, and Flathub's confirmation is then wrong for every use of it.
 
+### 3.5 The first suite
+
+Flatport's coordinator looked at the first one it would ship, four office apps with one set of settings (2026-12-29). Two whole folders are shared, `config/helion-core` and `data/helion-core`, and each app's other folders stay its own. Every file is saved by writing a new one and renaming it, inside the shared folder, which works there. There is no database and no lock file. Not tried yet: two of the apps that change the same settings file at the same time, where the later one can undo the earlier one's change.
+
+Flatport's catalogue can say which apps are a suite in a value that only Flatport writes (`FlatPort::suite`), since it takes such values out of what an app brings.
+
 ## 4. Order of building
 
 1. The record in the apps service: the group of an app, from the catalogue. With tests for a stranger that uses the name, an app that is not confirmed, and a confirmation that goes.
