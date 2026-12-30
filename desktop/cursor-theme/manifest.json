@@ -1,7 +1,7 @@
 {
   "about": "Written by desktop/cursor-theme/theme.mjs; its --check holds the committed theme to it.",
   "tool": {
-    "desktop/cursor-theme/theme.mjs": "e01fb1ddb1a8f6d2012bd4da17e5cedc920b6b8b6990d5d40cf6800ec4ffbac2"
+    "desktop/cursor-theme/theme.mjs": "b3a238795e1d997f3f69a7a365ba049e7e649cb401aac872a0147a4db32e2f41"
   },
   "resvg": "2.6.2",
   "sizes": [
