@@ -5,7 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-30
-updated: 2026-12-30T07:35Z
+updated: 2026-12-30T07:38Z
+blocked: Waiting for the Kit build 81 group with T2754. Verify the dock command on Linux and the Air, including a second window with the first window’s selection intact.
 parent: T1709
 ---
 
@@ -36,3 +37,6 @@ Follow Open Folder from the dock to Files. A person working in an existing windo
 - 2026-12-30T07:35Z The first window now keeps its place if the second finishes opening first. Both launches return the right IDs. The dock request also finishes when the person closes the original window.
   - Files type checking and all four new cases passed. The launch and window tests passed 154 cases and skipped 19 on the Mac. The installed dock and Linux checks still need Kit T2754.
   - One earlier run timed out while checking a pending selection at Quit. This also occurred in two of three repeats on untouched 801ca31cba. All three repeats with these changes passed.
+- 2026-12-30T07:38Z I checked the window reservation and the four regressions against Kit’s published launch interface at e03cf878d3. The Files change uses the new field directly. It is 9e22721e09 on kit/t2760-dock-folder, ready to join Kit’s build 81 group.
+  - Files type checking and 184 tests passed with Kit’s branch, including the transfer request cases. The Mac skipped 20 platform cases. Linux and the installed dock still need checks.
+- 2026-12-30T07:38Z blocked: Waiting for the Kit build 81 group with T2754. Verify the dock command on Linux and the Air, including a second window with the first window’s selection intact.
