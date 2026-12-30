@@ -70,6 +70,9 @@ build-depends:
 # wayland-sys is still compiled, and looks for Wayland's .pc file.
 - freedesktop-sdk.bst:components/pkg-config.bst
 - freedesktop-sdk.bst:components/wayland.bst
+# The terminal control's engine, a static library linked into the module
+# (feature terminal-engine, T2721). Build-time only.
+- rouge/libghostty-vt.bst
 
 depends:
 - freedesktop-sdk.bst:public-stacks/runtime-minimal.bst
@@ -103,6 +106,9 @@ variables:
 
 environment:
   MAXJOBS: '%{max-jobs}'
+  # Where libghostty-vt is: its headers under include/, and the archive.
+  KIT_VT_PREFIX: '%{prefix}'
+  KIT_VT_LIBDIR: '%{libdir}'
   CARGO_HOME: '%{build-root}/.cargo-home'
   # Kit's release profile has Cargo remove the symbols as it links, and then no
   # copy would hold them. Said here, the last word wins: BuildStream's strip
@@ -131,13 +137,13 @@ config:
     {
       echo "rustc=$(rustc --version)"; echo "cargo=$(cargo --version)"
       echo "processors=$(nproc)"; echo "jobs=%{kit-jobs}"
-      echo "features=--no-default-features --features hunspell,overlay-surfaces,web (rune-hunspell, T042; menus in a surface of their own, T535; web views, T1662)"
+      echo "features=--no-default-features --features hunspell,overlay-surfaces,web,terminal-engine (rune-hunspell, T042; menus in a surface of their own, T535; web views, T1662; the terminal's engine, T2721)"
       echo "kit's release profile:"; while IFS= read -r l; do case "$l" in '[profile.release'*) p=1 ;; '') p= ;; esac; [ -n "${p:-}" ] && echo "$l"; done < Cargo.toml
     }
     # What the compile took (T257) is printed in the log and never installed:
     # its seconds and processors differ from one build to the next (T264).
     bash ../os-files/build-measured ../kit-build-memory.txt \
-      cargo build --release --frozen --offline -p kit-node-host --no-default-features --features hunspell,overlay-surfaces,web --jobs "%{kit-jobs}"
+      cargo build --release --frozen --offline -p kit-node-host --no-default-features --features hunspell,overlay-surfaces,web,terminal-engine --jobs "%{kit-jobs}"
 
   install-commands:
   - install -Dm755 kit/target/release/libkit_node_host.so "%{install-root}%{kitdir}/kit_node_host.node"
@@ -163,6 +169,9 @@ config:
   - install -Dm644 kit/fonts/files/FiraCode-LICENSE.txt "%{install-root}%{licensedir}/fonts/FiraCode-LICENSE.txt"
   - install -Dm644 kit/fonts/files/RougeSystemThai-LICENSE.txt "%{install-root}%{licensedir}/fonts/RougeSystemThai-LICENSE.txt"
   - install -Dm644 kit/fonts/files/RougeSystemKorean-LICENSE.txt "%{install-root}%{licensedir}/fonts/RougeSystemKorean-LICENSE.txt"
+  # libghostty-vt is linked into the module: its texts, with those of what is
+  # compiled into it (uucode, and Zig's library), are copied from its element.
+  - cp -R "%{datadir}/licenses/rouge/libghostty-vt" "%{install-root}%{licensedir}/libghostty-vt"
   # Autocorrect's word lists (T343), where kit-autocorrect reads them
   # (crates/autocorrect/src/load.rs: /usr/share/rouge-kit/autocorrect), each
   # checked against the folder's SHA256SUMS. They are not under the
@@ -208,7 +217,7 @@ config:
     [ "$have" -eq "$want" ] || { echo "licences: $have vendored folders, $want packages in the lock file"; exit 1; }
     # To a file first: in a pipe, a failed cargo tree would leave an empty
     # list and a check that passes.
-    (cd kit && cargo tree --frozen --offline -p kit-node-host --no-default-features --features hunspell,overlay-surfaces,web -e normal,build \
+    (cd kit && cargo tree --frozen --offline -p kit-node-host --no-default-features --features hunspell,overlay-surfaces,web,terminal-engine -e normal,build \
        --prefix none --format '{p}|{l}') > compiled.raw
     sort -u compiled.raw > compiled.txt
     mkdir -p "$out"

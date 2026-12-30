@@ -24,7 +24,8 @@
 #                  the rest of os/
 #   KIT_KEY        the framework's native module (kit/node-host.bst, T257):
 #                  its element, its files, our cargo-vendor source plugin,
-#                  aliases.yml and the freedesktop-sdk hash; like
+#                  the terminal's engine and its compiler (their elements and
+#                  patches, T2721), aliases.yml and the freedesktop-sdk hash; like
 #                  Node, not the rest of os/
 #   KIT_TOOLS_KEY  the framework's build tools (kit/tools/*.bst, T257: the
 #                  parser's binding, esbuild, the npm packages as text): their
@@ -76,10 +77,10 @@ self_test() (
   put os/elements/variants/v/kernel.bst '    path: files/variants/v/kernel'
   put os/elements/variants/v/relink-kit.bst 'kind: filter'
   put os/elements/variants/v/arm-none-eabi-gcc.bst 'kind: manual'
-  for f in freedesktop-sdk.bst plugins/p.bst rouge/nodejs.bst kit/node-host.bst kit/tools/t.bst rouge/other.bst; do
+  for f in freedesktop-sdk.bst plugins/p.bst rouge/nodejs.bst kit/node-host.bst kit/tools/t.bst rouge/other.bst rouge/zig.bst rouge/libghostty-vt.bst; do
     put "os/elements/$f" 'kind: manual'
   done
-  for f in files/kernel/k files/kit/k files/kit-tools/k files/variants/v/kernel/k files/variants/v/other plugins/cargo-vendor.py; do
+  for f in patches/zig/p patches/ghostty/p files/kernel/k files/kit/k files/kit-tools/k files/variants/v/kernel/k files/variants/v/other plugins/cargo-vendor.py; do
     put "os/$f" 1
   done
   names() { git add -A; "${self}" x86_64 v | sed 's/=/ /' | LC_ALL=C sort; }
@@ -109,6 +110,10 @@ self_test() (
   one os/elements/rouge/other.bst '# more'
   one os/elements/kit/node-host.bst '# more' KIT_KEY
   one os/files/kit/k 2 KIT_KEY
+  one os/elements/rouge/zig.bst '# more' KIT_KEY
+  one os/elements/rouge/libghostty-vt.bst '# more' KIT_KEY
+  one os/patches/zig/p 2 KIT_KEY
+  one os/patches/ghostty/p 2 KIT_KEY
   one os/plugins/cargo-vendor.py 2 KIT_KEY KIT_TOOLS_KEY
   one os/elements/kit/tools/t.bst '# more' KIT_TOOLS_KEY
   one os/files/kit-tools/k 2 KIT_TOOLS_KEY
@@ -152,7 +157,7 @@ f=$(hash_with_conf "${fconf}" os/elements/freedesktop-sdk.bst os/elements/plugin
 echo "FDSDK_KEY=fdsdk-${arch}-${f}"
 echo "FDSDK_ALL_KEY=fdsdk-all-${arch}-${f}"
 echo "NODE_KEY=own-${arch}-node-$({ inputs os/elements/rouge/nodejs.bst os/include/aliases.yml; echo "${f}"; } | sha256sum | cut -c1-20)"
-echo "KIT_KEY=own-${arch}-kit-$({ inputs os/elements/kit/node-host.bst os/files/kit os/plugins/cargo-vendor.py os/include/aliases.yml; echo "${f}"; } | sha256sum | cut -c1-20)"
+echo "KIT_KEY=own-${arch}-kit-$({ inputs os/elements/kit/node-host.bst os/elements/rouge/zig.bst os/elements/rouge/libghostty-vt.bst os/patches/zig os/patches/ghostty os/files/kit os/plugins/cargo-vendor.py os/include/aliases.yml; echo "${f}"; } | sha256sum | cut -c1-20)"
 echo "KIT_TOOLS_KEY=own-${arch}-kitbuild-$({ inputs os/elements/kit/tools os/files/kit-tools os/plugins/cargo-vendor.py os/elements/plugins os/include/aliases.yml; echo "${f}"; } | sha256sum | cut -c1-20)"
 if [ "${variant}" != generic ]; then
   [ -d "os/elements/variants/${variant}" ] || { echo "ci-keys: no variant ${variant}" >&2; exit 1; }

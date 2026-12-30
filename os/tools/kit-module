@@ -51,7 +51,8 @@ HANDFUL = 20
 # freedesktop-sdk hash reads the last three, project.conf compared whole here).
 RAN = (WORKFLOW, "os/tools", "os/plugins")
 KEY_PATHS = ("os/elements/kit/node-host.bst", "os/files/kit", "os/plugins/cargo-vendor.py", "os/include/aliases.yml",
-             "os/project.conf", "os/elements/freedesktop-sdk.bst", "os/elements/plugins")
+             "os/project.conf", "os/elements/freedesktop-sdk.bst", "os/elements/plugins",
+             "os/elements/rouge/zig.bst", "os/elements/rouge/libghostty-vt.bst", "os/patches/zig", "os/patches/ghostty")
 # BuildStream's states of an element that is not in the cache: only from one
 # of these does a build that succeeds mean that it was compiled here.
 NOT_CACHED = ("buildable", "waiting", "fetch needed", "no reference")
@@ -302,6 +303,8 @@ def self_test():
                  "module": "os/files/kit/main.rs", "element": "os/elements/kit/node-host.bst",
                  "aliases": "os/include/aliases.yml", "conf": "os/project.conf", "sdk": "os/elements/freedesktop-sdk.bst",
                  "plugins": "os/elements/plugins/a.bst", "other": "os/elements/other.bst",
+                 "zig": "os/elements/rouge/zig.bst", "vt": "os/elements/rouge/libghostty-vt.bst",
+                 "zigpatch": "os/patches/zig/a.patch", "vtpatch": "os/patches/ghostty/a.patch",
                  "elsewhere": ".github/workflows/kit.yml"}
 
         def commit(what, **changed):
