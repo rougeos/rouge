@@ -4,7 +4,6 @@
 
 ## First review
 
-- **Website tooling (T2697, T2705).** Update website and preview dependencies and move both projects to vendored Yarn and Vite+ under [D567](../decisions/D567-yarn-package-manager.md). Keep installs independent of Kit, check both lockfiles in CI and preserve the previews under review.
 - **Home (T1645).** The fourth round showed the desktop but gave visitors little reason to switch. Get the owner's approval on the story, opening copy and section order before changing the design. Explain what Rouge is and what someone could do with it in everyday language. Leave the current preview in place. When design resumes, keep the header and laptop in view and give the text more room.
 - **Cosmos (T1663).** Get the owner's approval on factual browser copy before adapting it for A, C or D. Explain how Cosmos handles open tabs and bookmarks. State performance targets clearly and give one example of a question an AI assistant could answer using selected pages. Keep tab placement secondary.
 - **Feature icons (T2374).** With Kit and Apps, try one SVG per approved feature in a Settings example and in the tour. Reuse the T224 tile, material and small-size checks. Keep this study separate from the outstanding name and localization choices (T1675).
@@ -43,6 +42,8 @@ For Cosmos, try keeping the same page in view as the visitor moves tabs from the
 - **Web services / cloud (separate coordinator, future):** Owns accounts, cloud sync, and hosted backend services; coordinate domain/subdomain splits and any shared navigation links.
 
 ## What is on main
+
+- T2697 and T2705 put the website and the Tasks preview runtime on the vendored Yarn 4.19.0 release under [D567](../decisions/D567-yarn-package-manager.md). CI checks both installs for warnings, runs Vitest and checks formatting, lint and types with Vite+. Keep the tooling from main when integrating a design preview.
 
 - T2567 applies [D477](../decisions/D477-gpl3-with-permissive-kit-and-cla.md) to the website and its preview tool. The footer names the repository default and the Kit app framework license, and links to the full decision.
 - T2122 keeps page copy with its route, avoids extra font downloads on the home, guide and decision pages and generates decision modules once per build.
