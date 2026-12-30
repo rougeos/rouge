@@ -1,0 +1,203 @@
+Subject: [PATCH] field: a one-line field wider than its room starts at its
+ start
+
+A field whose text ends or centres at its end drew a line that did not fit
+with its start cut off, and the scroll to the caret, counted from the start
+edge, put the caret out of sight. Such a line, entered or placeholder, is
+now aligned at its start. With truncate_fade it also fades at its end while
+the field rests; with the keyboard it scrolls to the caret as before.
+
+A line that fits, a field aligned at its start and plain text are unchanged.
+---
+ crates/rune-el/src/el/isolates.rs             |  2 ++
+ crates/rune-el/src/el/text/wrap.rs            |  1 +
+ crates/rune-el/src/el/text_spec.rs            |  6 ++++
+ crates/rune-el/src/memo/verify/diff.rs        |  1 +
+ .../src/runtime/paint/content/clip.rs         | 29 +++++++++++++++++++
+ .../src/runtime/paint/content/text/field.rs   |  2 ++
+ .../src/runtime/commit/text_layout.rs         |  9 ++++--
+ 7 files changed, 47 insertions(+), 3 deletions(-)
+
+diff --git a/crates/rune-el/src/el/isolates.rs b/crates/rune-el/src/el/isolates.rs
+index c846bedf6d..304b8e10d7 100644
+--- a/crates/rune-el/src/el/isolates.rs
++++ b/crates/rune-el/src/el/isolates.rs
+@@ -582,6 +582,7 @@ impl TextSpec {
+             exact_lines,
+             by_line,
+             reveal_unit,
++            one_line_field,
+         } = self;
+         let mut next_flags = *flags;
+         next_flags.set(TextFlags::SHAPE_KEYED, false);
+@@ -609,6 +610,7 @@ impl TextSpec {
+             exact_lines: *exact_lines,
+             by_line: *by_line,
+             reveal_unit: *reveal_unit,
++            one_line_field: *one_line_field,
+         };
+         next.remap_byte_ranges(
+             |start, end| marked.range(start, end),
+diff --git a/crates/rune-el/src/el/text/wrap.rs b/crates/rune-el/src/el/text/wrap.rs
+index bcd012c9a0..94393fef95 100644
+--- a/crates/rune-el/src/el/text/wrap.rs
++++ b/crates/rune-el/src/el/text/wrap.rs
+@@ -536,6 +536,7 @@ impl El {
+             dropped.extend(i.line_widgets.drain(..).map(|w| w.child as usize));
+             if let Some(t) = &mut self.text {
+                 t.wrap = false;
++                t.one_line_field = true;
+                 t.set_wrap_anywhere(false);
+                 if !t.cold.line_widgets.is_empty() {
+                     t.cold.line_widgets.clear();
+diff --git a/crates/rune-el/src/el/text_spec.rs b/crates/rune-el/src/el/text_spec.rs
+index 7ccbfc45e6..f0ada7f0c1 100644
+--- a/crates/rune-el/src/el/text_spec.rs
++++ b/crates/rune-el/src/el/text_spec.rs
+@@ -97,6 +97,9 @@ pub struct TextSpec {
+     #[doc(hidden)] pub by_line: bool,
+     /// What streaming reveal schedules fade starts for (default: [`RevealUnit::Word`]).
+     #[doc(hidden)] pub reveal_unit: RevealUnit,
++    /// A one-line field's text ([`El::single_line`](crate::El::single_line)): wider than its room
++    /// it starts at its start, whatever its alignment.
++    #[doc(hidden)] pub one_line_field: bool,
+ }
+ 
+ impl std::ops::Deref for TextSpec {
+@@ -140,6 +143,7 @@ impl TextSpec {
+             exact_lines: true,
+             by_line: false,
+             reveal_unit: RevealUnit::Word,
++            one_line_field: false,
+         }
+     }
+ 
+@@ -752,6 +756,7 @@ impl TextSpec {
+             exact_lines,
+             by_line,
+             reveal_unit,
++            one_line_field,
+         } = self;
+         *spans = SharedSpans::EMPTY;
+         *style_ref = StyleRef::NONE;
+@@ -772,6 +777,7 @@ impl TextSpec {
+         *exact_lines = true;
+         *by_line = false;
+         *reveal_unit = RevealUnit::Word;
++        *one_line_field = false;
+     }
+ 
+     /// Resets every field to match [`TextSpec::new`]`(TextStr::EMPTY)`, dropping owned string,
+diff --git a/crates/rune-el/src/memo/verify/diff.rs b/crates/rune-el/src/memo/verify/diff.rs
+index e6d5d004a5..b085560343 100644
+--- a/crates/rune-el/src/memo/verify/diff.rs
++++ b/crates/rune-el/src/memo/verify/diff.rs
+@@ -394,6 +394,7 @@ fn diff_text(a: &El, b: &El, secure: bool, flow: Option<Flow>, path: &str) -> Op
+         || ta.exact_lines != tb.exact_lines
+         || ta.by_line != tb.by_line
+         || ta.reveal_unit != tb.reveal_unit
++        || ta.one_line_field != tb.one_line_field
+     {
+         return Some(diff(path, "text options", None));
+     }
+diff --git a/crates/rune-runtime-paint/src/runtime/paint/content/clip.rs b/crates/rune-runtime-paint/src/runtime/paint/content/clip.rs
+index 559c31c54d..dba09bb737 100644
+--- a/crates/rune-runtime-paint/src/runtime/paint/content/clip.rs
++++ b/crates/rune-runtime-paint/src/runtime/paint/content/clip.rs
+@@ -389,6 +389,33 @@ impl PaintContentClipCoreExt for RuntimeCore {
+     /// The clip and fade of a text that is cut (`El::truncate_fade`, a fading clamp, or live
+     /// text running past its box), on every piece the text leaf drew.
+     #[allow(clippy::too_many_arguments)]
++    /// A one-line field with a fade ([`El::truncate_fade`](crate::El::truncate_fade)) fades at its
++    /// end while it rests with more text than it has room for, as a cut text does. With the
++    /// keyboard it scrolls to the caret instead, and nothing fades.
++    #[allow(clippy::too_many_arguments)]
++    fn fade_resting_field(&mut self, i: usize, text_start: usize, r: [f32; 4], sc: f32, clip: [f32; 4], fade: [f32; 4], fade_origin: [f32; 4]) {
++        let s = self.env.scale;
++        let n = self.tree.node(i);
++        if !n.input.as_ref().is_some_and(|inp| inp.single_line && !inp.edit.focused) { return; }
++        let (Some(spec), Some(laid)) = (&n.text(), n.text_layout()) else { return };
++        if !spec.truncate_fade { return; }
++        let ins = self.node_inset(n).map(|v| v * sc * s);
++        let (x0, x1) = (r[0] + ins[0], r[2] - ins[2]);
++        if laid.view().full_width() * sc <= x1 - x0 + 0.5 { return; }
++        let width = (spec.style.size * spec.cold.fade_em * sc * s).min((x1 - x0).max(0.0)).clamp(0.0, 65504.0);
++        let bounds = [x0, clip[1], x1, clip[3]];
++        let cut = intersect(clip, bounds);
++        let own = if laid.view().flow() == crate::el::Flow::Rtl { [width, 0.0, 0.0, 0.0] } else { [0.0, 0.0, width, 0.0] };
++        let (mut widths, mut origins) = (fade, fade_origin);
++        inherit_fade(&mut widths, &mut origins, cut, bounds, own);
++        let packed = crate::render::pack_fade(widths, origins, cut);
++        if text_start < self.instances.len() && let Some(k) = self.paint.keep.get_mut() { k.invalidate_clean_inst_spans_from(text_start); }
++        for instance in &mut self.instances[text_start..] {
++            instance.clip = cut;
++            instance.fade = packed;
++        }
++    }
++
+     fn clip_cut_text_instances(
+         &mut self,
+         i: usize,
+@@ -400,6 +427,7 @@ impl PaintContentClipCoreExt for RuntimeCore {
+         fade_origin: [f32; 4],
+     ) {
+         let s = self.env.scale;
++        self.fade_resting_field(i, text_start, r, sc, clip, fade, fade_origin);
+         if let Some((text_clip, bounds, overflows)) = self.text_clip(i, (r, r_exact), sc, clip)
+             && let Some(spec) = &self.tree.node(i).text()
+         {
+@@ -473,6 +501,7 @@ impl PaintContentClipCoreExt for RuntimeCore {
+     fn clip_text_instances(&mut self, i: usize, text_start: Option<usize>, arg0: ([f32; 4], [f32; 4]), sc: f32, clip: [f32; 4], fade: [f32; 4], fade_origin: [f32; 4]);
+     fn clamp_fade_line(&self, i: usize, arg0: ([f32; 4], [f32; 4]), sc: f32) -> Option<([f32; 2], f32, bool)>;
+     fn clip_text_by_own_soft_clip(&mut self, i: usize, text_start: usize, r: [f32; 4], sc: f32);
++    fn fade_resting_field(&mut self, i: usize, text_start: usize, r: [f32; 4], sc: f32, clip: [f32; 4], fade: [f32; 4], fade_origin: [f32; 4]);
+     fn clip_cut_text_instances(&mut self, i: usize, text_start: usize, arg0: ([f32; 4], [f32; 4]), sc: f32, clip: [f32; 4], fade: [f32; 4], fade_origin: [f32; 4]);
+ }
+ 
+diff --git a/crates/rune-runtime-paint/src/runtime/paint/content/text/field.rs b/crates/rune-runtime-paint/src/runtime/paint/content/text/field.rs
+index 795a9e1e3d..dc8fc5dd64 100644
+--- a/crates/rune-runtime-paint/src/runtime/paint/content/text/field.rs
++++ b/crates/rune-runtime-paint/src/runtime/paint/content/text/field.rs
+@@ -44,6 +44,8 @@ impl PaintContentTextFieldCoreExt for RuntimeCore {
+                     crate::el::Flow::Rtl => (px0, px1 - pl_indent),
+                 };
+                 let w = text_width(pl_w);
++                // As the entered text: a one-line field's that does not fit starts at its start.
++                let spec_align = if single_line && w > ix1 - ix0 { Align::Start } else { spec_align };
+                 match (spec_align, pl_flow) {
+                     (Align::Start, crate::el::Flow::Ltr) | (Align::End, crate::el::Flow::Rtl) => ix0,
+                     (Align::Center, _) => ix0 + (ix1 - ix0 - w) * 0.5,
+diff --git a/crates/rune-runtime/src/runtime/commit/text_layout.rs b/crates/rune-runtime/src/runtime/commit/text_layout.rs
+index 0a54169b67..8bd4990d8a 100644
+--- a/crates/rune-runtime/src/runtime/commit/text_layout.rs
++++ b/crates/rune-runtime/src/runtime/commit/text_layout.rs
+@@ -159,7 +159,9 @@ fn layout_wrap_width(flow: TextFlow<'_>) -> Option<f32> {
+     text_x(spec, x0, x1, width, dir)
+ }
+ 
+-/// Where a `width`-wide text line starts between `x0` and `x1`. Wrapped text with non-start
++/// Where a `width`-wide text line starts between `x0` and `x1`. A one-line field's text that does
++/// not fit starts at its start whatever its alignment, as in a web engine: at rest its beginning
++/// shows, and the scroll that keeps the caret in sight counts from there. Wrapped text with non-start
+ /// alignment aligns each line inside the wrap width itself, so it starts at `x0`. A right-to-left
+ /// paragraph (`flow`, its layout's base level) starts at its right edge; wrapped RTL lines use
+ /// [`text_x_flow`] to align against the layout's wrap advance rather than `full_width`.
+@@ -174,15 +176,16 @@ fn layout_wrap_width(flow: TextFlow<'_>) -> Option<f32> {
+     if line_alignment(spec) != crate::text::Alignment::Start || (flow == Flow::Rtl && spec.wrap) {
+         return x0;
+     }
++    let align = if spec.one_line_field && width > x1 - x0 { Align::Start } else { spec.align };
+     // `content` is read directly: a plain field's is empty, its text being the edit's.
+     if flow == Flow::Rtl && spec.dir() == crate::el::TextDir::Auto && !spec.content.contains('\n') {
+-        match spec.align {
++        match align {
+             Align::Start => return (x1 - width).min(x0),
+             Align::End => return (x1 - width).max(x0),
+             Align::Center => {}
+         }
+     }
+-    match (spec.align, flow) {
++    match (align, flow) {
+         (Align::Start, Flow::Ltr) | (Align::End, Flow::Rtl) => x0,
+         (Align::Center, _) => x0 + (x1 - x0 - width) * 0.5,
+         (Align::End, Flow::Ltr) | (Align::Start, Flow::Rtl) => x1 - width,

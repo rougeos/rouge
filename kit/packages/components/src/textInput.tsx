@@ -12,8 +12,8 @@
 // row's room after the label, at the row's height, so a click there puts the caret in it. The caret,
 // the hint and, on the first focus by Tab, the whole value selected show where typing goes. A value
 // that cannot be used is in the danger color.
-import { useRef, useState, type FC, type ReactNode } from "react";
-import { useViewSize, type HostNode, type Password } from "@rouge-kit/react";
+import { useState, type FC, type ReactNode } from "react";
+import type { Password } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { x, type Icon as IconData } from "@rouge-kit/icons";
 import { Icon, IconContext } from "./icon.tsx";
@@ -45,7 +45,7 @@ export interface TextInputProps {
   readonly placeholder?: Text;
   /** `light`: a fill-2 field with no edge, turning surface-2 while focused (in toolbars). `row`:
    *  bare, ending at the end of a `SectionRow`, as its child; for one line of text, without
-   *  `leading`, `trailing`, `isClearable` or `isSecure` (not yet for a secret). */
+   *  `leading`, `trailing` or `isClearable`. */
   readonly variant?: "base" | "light" | "row";
   /** The control scale (scale.ts). */
   readonly size?: ControlSize;
@@ -182,7 +182,8 @@ const Field = tiwi.input`
   }}
 `;
 
-// A `row` field: the text alone. A class list of its own, since a ring or a border written in the
+// A `row` field: the text alone. A line longer than it rests at its start, faded at its end (the
+// renderer's doing, for a one-line field). A class list of its own, since a ring or a border written in the
 // other's could only be taken away by one more variant, and a ring is one value.
 const RowField = tiwi.input`
   w-full
@@ -192,6 +193,7 @@ const RowField = tiwi.input`
   bg-transparent
   text-primary-solid
   text-end
+  truncate-fade-6
 
   placeholder:text-secondary
   selection:bg-selection
@@ -204,9 +206,6 @@ const RowField = tiwi.input`
       text-danger
       caret-danger
     `,
-    // A line longer than the field rests at its start, faded at its end.
-    cut: "text-start",
-    faded: "edge-fade-e-6",
   }}
 `;
 
@@ -219,21 +218,6 @@ const PlaceholderWidth = tiwi.text`
   h-0
   overflow-hidden
   opacity-0
-`;
-
-// A `row` field's line, measured on its own: whether the field has room for it.
-const Ruler = tiwi.view`
-  absolute
-  flex
-  flex-row
-  w-[4000px]
-  h-0
-  overflow-hidden
-  opacity-0
-`;
-
-const Measure = tiwi.text`
-  shrink-0
 `;
 
 const Slot = tiwi.view`
@@ -314,14 +298,6 @@ export const TextInput: FC<TextInputProps> = props => {
   const [own, setOwn] = useState(defaultValue ?? "");
   const text = value ?? own;
   const change = (next: string) => { if (value === undefined) { setOwn(next); } onChange?.(next); };
-  const room = useRef<HostNode>(null);
-  const line = useRef<HostNode>(null);
-  const roomWidth = useViewSize(room)?.width;
-  const lineWidth = useViewSize(line)?.width;
-  // The renderer draws a line longer than its end-aligned field with its start cut off, and the
-  // caret out of sight there, so such a line is start-aligned.
-  const isCut = isRow && roomWidth !== undefined && lineWidth !== undefined && lineWidth > roomWidth;
-  const [isFocused, setIsFocused] = useState(false);
   const [hasBeenFocused, setHasBeenFocused] = useState(false);
   const trailing = isClearable && !trailingGiven && text !== "" && !isDisabled ? (
     <Clear role="button" aria-label={clearLabel ?? t`Clear`} focusable={false} onPress={() => change("")} style={{ w: m.height - 4, h: m.height - 4 }} testID={testID && `${testID}-clear`}>
@@ -336,15 +312,13 @@ export const TextInput: FC<TextInputProps> = props => {
   const Input = isRow ? RowField : Field;
 
   return (
-    <Layout $fill={isRow ? "row" : "line"} ref={room}>
+    <Layout $fill={isRow ? "row" : "line"}>
       <Input
         $variant={isRow ? undefined : variant}
         $dim={!isInToolbar ? undefined : hasMaterial ? "material" : "chrome"}
         $material={hasMaterial}
         $invalid={isInvalid}
         $refused={isRow && isInvalid}
-        $cut={isCut}
-        $faded={isCut && !isFocused && !forced.forceState?.includes("focus")}
         style={style}
         role="textbox"
         aria-label={label}
@@ -359,14 +333,10 @@ export const TextInput: FC<TextInputProps> = props => {
           refusal.sayAgain();
         })}
         onFocus={() => {
-          setIsFocused(true);
           setHasBeenFocused(true);
           refusal.onFocus();
         }}
-        onBlur={() => {
-          setIsFocused(false);
-          refusal.onBlur();
-        }}
+        onBlur={refusal.onBlur}
         keys={keysOf(!!onCancel || !!shouldClearOnCancel, !!onEmptyArrow && text === "")}
         onKeyDown={(e) => {
           if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
@@ -392,11 +362,7 @@ export const TextInput: FC<TextInputProps> = props => {
         forceState={forced.forceState}
         testID={error === undefined ? testID : refusal.anchor}
       />
-      {isRow ? (
-        <Ruler role="none">
-          <Measure ref={line} role="none" style={{ size: m.text, lh: m.line }}>{text === "" ? placeholder : text}</Measure>
-        </Ruler>
-      ) : placeholder ? (
+      {placeholder && !isRow ? (
         <PlaceholderWidth style={placeholderWidthStyle} role="none">{placeholder}</PlaceholderWidth>
       ) : undefined}
       <IconContext.Provider value={{ size: m.icon, stroke: 1.75 }}>
