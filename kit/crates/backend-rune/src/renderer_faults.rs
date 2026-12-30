@@ -1,6 +1,7 @@
 //! Faults of the renderer that we carry a repair for (patches/rune/README.md).
 
-use rune::{App, AppSpec, Cx, El, Env, GesturePhase, WheelEvent, col, el, text};
+use rune::render::cpu_boot::CpuPainter;
+use rune::{App, AppSpec, Color, Cx, El, Env, GesturePhase, RendererKind, WheelEvent, col, el, text};
 
 /// A covered window commits nothing: a face that arrives must not ask for a frame at every turn.
 #[test]
@@ -45,5 +46,31 @@ fn fingers_go_on_from_where_an_app_scrolled() {
         rt.frame(0.016);
         assert_eq!(rt.scroll_offset_f64("pan"), Some((500.0, 400.0)));
         assert_eq!(fingers(&mut rt, -10.0, 5.0, GesturePhase::Moved), (510.0, 395.0));
+    });
+}
+
+/// Something scaled, in a scroller, in a box drawn off its place by a part of a pixel, is painted as
+/// wide as its scale makes it.
+#[test]
+#[ignore = "the pin does not have patches/rune/proposed/scaled-in-an-offset.patch yet"]
+fn a_scaled_box_in_an_offset_one_keeps_its_width() {
+    const SIDE: u32 = 120;
+    fn view(_: &(), _: &mut Cx<()>) -> El {
+        let scaled = el().size(100.0, 100.0).origin(0.0, 0.0).scale(0.5).fill(Color::srgba_u8(0, 0, 255, 255));
+        col().size(120.0, 120.0).scroll_xy().child(el().size(400.0, 400.0).offset(0.3, 0.3).child(scaled))
+    }
+    rune::credentials::scoped_headless(|| {
+        let size = (SIDE as f32, SIDE as f32);
+        let spec = AppSpec::<()>::new("scaled", size, || (), view);
+        let mut rt = App::new(spec).presence_opt_in(true).headless_runtime(size, Env::new(false, 1.0));
+        rt.set_renderer_kind(RendererKind::Cpu);
+        rt.frame(0.0);
+        rt.frame(0.0);
+        let mut out = vec![0; (SIDE * SIDE * 4) as usize];
+        assert!(CpuPainter::new(1).paint_runtime(&mut rt, (SIDE, SIDE), &mut out).is_ok());
+        let is_blue = |x: u32, y: u32| out[((y * SIDE + x) * 4) as usize..][..3] == [0, 0, 255];
+        assert!(is_blue(45, 45));
+        assert!(!is_blue(45, 60), "too high");
+        assert!(!is_blue(60, 45), "too wide");
     });
 }

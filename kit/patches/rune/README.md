@@ -5,7 +5,7 @@ source is never committed here. `kit/Cargo.toml` pins it by commit from our own 
 `rougeos/rune`, branch `patched`: upstream at a chosen commit, plus one commit per patch below.
 We make no requests to Rune's maintainers for now (D67).
 
-This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (`wgpu-hal-vulkan-no-robust-buffer-access.patch`; spec 13, section 8.1), the fallback fonts' change as the port to a newer upstream needs it (`fallback-fonts-before-drawing-port.patch`; its note is below), and two for emoji, meant for one pin: their size by their text's (`emoji-by-text-size.patch`) and a sharper filter (`emoji-sharper-downscale.patch`), both against `918b033e`, their notes at the end.
+This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (`wgpu-hal-vulkan-no-robust-buffer-access.patch`; spec 13, section 8.1), the fallback fonts' change as the port to a newer upstream needs it (`fallback-fonts-before-drawing-port.patch`; its note is below), what is scaled in a box with a fractional offset (`scaled-in-an-offset.patch`; its note is at the end), and two for emoji, meant for one pin: their size by their text's (`emoji-by-text-size.patch`) and a sharper filter (`emoji-sharper-downscale.patch`), both against `918b033e`, their notes at the end.
 
 ## Building with a proposed patch
 
@@ -3468,3 +3468,19 @@ size.
   `packages/components/test/zoom_jump.py`.
 - **Upstream**: not reported; it has no free pan.
 - **In the pin** since 2026-12-28: `f110fd92` (tag `pin-2026-12-28d`).
+
+### Something scaled in a box that is off by a part of a pixel keeps its width (T1118)
+
+- **What**: `proposed/scaled-in-an-offset.patch`, in `rune-runtime-paint`'s `scroll_pose.rs`. In a scroller, the
+  whole-pixel delta of an offset from above moves a scaled element's drawn left and right edges. Before, those
+  edges were taken anew from its box without the scale; the top and the bottom had it.
+- **Why**: after a pinch the zoom view's picture was painted up to 200 points beside where the renderer said
+  that it was, and in a pinch out from there it left the view.
+- **It takes three things at once**: a scroller, something unscaled in it whose offset is no whole number of
+  pixels, and something scaled below that.
+- **Without it**: the zoom view puts the whole offset on the scaled element itself (`zoom_view.rs`), which is
+  right with and without the patch.
+- **Tests**: one in the renderer, not run. `a_scaled_box_in_an_offset_one_keeps_its_width` in
+  `crates/backend-rune/src/renderer_faults.rs`, ignored until the pin has the patch.
+- **Upstream**: not reported.
+- **Status**: proposed, against `f110fd92`; not in the pin.
