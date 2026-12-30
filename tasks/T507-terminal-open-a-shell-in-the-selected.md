@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T08:11Z
-blocked: The client now matches Kit 935ad07676. The window and shortcuts need T2721’s input and selection work and T2734’s engine. Verify a shell and reconnect in the actual package on both architectures.
+updated: 2026-12-30T08:27Z
+blocked: The installed window still needs Kit T2721 for input and selection and OS T2734 for the packaged engine, including 16 KiB pages. Check a real shell, reconnect after closing the window and both shortcut modes with T2349.
 parent: T118
 priority: high
 ---
@@ -89,3 +89,10 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
 - 2026-12-30T07:48Z I read the Terminal control run 52701665339 at 935ad07676. At 07:47 UTC there were 24 successful arm64 jobs. The box image job was skipped. The x86_64 checks were running. This does not establish typing or selection in a window.
 - 2026-12-30T07:57Z I checked the session tests that OS moved out of the image build in c4a7643989. Run 52700542451 passed on x86_64 and arm64 in two minutes. The separate image 31 build and the Terminal window checks are still outstanding.
 - 2026-12-30T08:11Z I read the final Terminal control run 52701665339 at 935ad07676. All 43 jobs that ran passed, including the arm64 and x86_64 checks, the macOS job and the final judgment. The box image was skipped. The installed shell still needs input, selection, reattachment and the engine on 16 KiB pages.
+- 2026-12-30T08:24Z unblocked: The OS accepts a window before writing the Attach reply. If that reply is lost, the client currently skips the session list. Check this boundary against the same service protocol while the interactive control is pending.
+- 2026-12-30T08:25Z Two checks failed against 5c6b65a426. After either half a reply or none at all, Attach returned unknown without a List. The first missed the running shell. The second left the window unaware that a different shell had the same name.
+- 2026-12-30T08:26Z Local 685fc0386c on kit/t507-terminal now lists sessions after a lost Attach reply. It reconnects once, only to the confirmed environment and session IDs. A second loss refreshes the list and stops. A refusal returns its reason immediately. Starting a shell remains a separate action.
+  - Strict TypeScript and all 41 checks passed against Kit 935ad07676. I checked partial and missing replies, a different session with the same name, NotKnown twice and closing during recovery. The checks used Kit’s stream over a local socket. Keyboard and installed checks are still open.
+- 2026-12-30T08:26Z blocked: The installed window still needs Kit T2721 for input and selection and OS T2734 for the packaged engine, including 16 KiB pages. Check a real shell, reconnect after closing the window and both shortcut modes with T2349.
+- 2026-12-30T08:27Z I read the arm64 build in T2734, gh-52703219515. Zig built in 11m25s and the library compiled, but compiling its tests failed. Both test targets call a helper that requires Debug. The element uses ReleaseSafe for both the library and its own tests.
+  - I verified this in the pinned archive and sent OS the file locations and a proposed split. Keep the library and the Kit trial on ReleaseSafe. Run the library’s own tests in Debug. That split has not been built yet.
