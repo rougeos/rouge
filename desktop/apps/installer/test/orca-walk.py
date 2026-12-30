@@ -286,6 +286,7 @@ def disks():
         s.key(ENTER, wait=4)
         s.tabs(4)
         s.key(TAB, held=(SHIFT,))
+        s.tabs(2)
         s.key(SPACE, wait=5)
         s.tabs(4)
         s.relay.hides = {13}
