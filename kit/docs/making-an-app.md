@@ -244,11 +244,31 @@ camera[de]=Um eine Seite als Notiz zu erfassen
   app with a permission that ships in another is refused until the language has its row (`KEY_LANGUAGES`,
   `packages/cli/node/package.mjs`).
 - **It grants nothing, and protects nobody.** The words only decide what the person is asked. The package asks
-  Flatpak for its window and the graphics card as before (D184), and for sound only with `playsSound` (below), so a
+  Flatpak for its window and the graphics card as before (D184), for the network only with `usesNetwork` and for sound
+  only with `playsSound` (below), so a
   packaged app with `microphone` alone has no sound and cannot record, and one with `camera` reaches no camera. Which of Flatpak's permissions an app of ours
   gets is the owner's ruling, one at a time; an app that needs one asks in a task of area `kit`. The same holds for
   `files`, `notifications` and `location`: their reason is written although the package asks Flatpak for none of them.
 - **An app in the image** may declare them; nothing is written from it.
+
+### An app that uses the network
+
+An app that loads a page, calls a server or reaches another device says so in its `kit` section:
+
+```json
+"usesNetwork": true
+```
+
+- **Declare it when the app itself makes a connection:** a web view of a page from the network, `fetch`, a socket, a
+  server it listens with. What the system does for an app, over its own services, does not need it.
+- **The package then asks its sandbox for the network** (`shared=network`), and nobody is asked (D190). It is not one
+  of `permissions`. It lets the app use the network, not change the system's network settings.
+- **Without it the packaged app has no network:** it sees only a loopback interface of its own, so every name lookup
+  and connection to anything else fails, and a web view cannot load a page from the network.
+- **You will not see that in `kit-react dev` or `start`:** they run the app outside any sandbox, with the person's
+  network. Only a package shows it.
+- **An app in the image** may declare it; `service-files` writes nothing from it.
+- A value that is not `true` or `false` is refused by name.
 
 ### An app that plays sound
 
@@ -279,6 +299,21 @@ Software asks the service that installs apps. An app of ours that does so says i
   answers. An app that declares it and has no grant starts as it would without it.
 - **Only our own apps** (an id under `com.rougeos`) with a window may declare it. A trial build (below) drops it.
 - **An app in the image** may declare it; `service-files` writes nothing from it.
+
+### Terminal and the environments' sessions
+
+Terminal attaches to the sessions that run in the development environments
+([the call and an example](../packages/system/README.md#a-call-that-becomes-a-stream)). It says so in its `kit`
+section:
+
+```json
+"usesEnvironmentSessions": true
+```
+
+- **The package then asks its sandbox for one socket,** to read
+  (`filesystems=xdg-run/rouge-environments/sessions.sock:ro`): the file, not its folder.
+- **The field asks, and the image decides,** as above: the service answers the image's own Terminal alone.
+- **Only `com.rougeos.Terminal`** may declare it, with a window. A trial build drops it.
 
 **A trial build needs another id.** On Rouge, an app under `com.rougeos` starts only from the image itself
 (T527). So a package of one of our apps that you install in an account, to try it, is made with `--id` and an
@@ -312,6 +347,7 @@ yarn kit-react package --framework framework.json --arch x86_64 --out ../../buil
   shipped language that the package cannot name (above);
 - a piece of the desktop (`hasWindow` false): it ships in the image;
 - `usesAppsService` for an app without a window, or with an id outside `com.rougeos`;
+- `usesEnvironmentSessions` for an app without a window, or any but `com.rougeos.Terminal`;
 - a broken translation in `locales/`, or one missing or out of date in a language the app declares
   ("Languages", above).
 

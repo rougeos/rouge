@@ -1,7 +1,7 @@
 // @rouge-kit/system: system values for a TSX app (D228; the study is
 // docs/proposals/system-values.md, the helper desktop/system/README.md), the app's own folders, and calls
 // to the system's own services (T817).
-export { cleaned, isolated } from "./strangerName.ts";
+export { cleaned, foreignName, isolated, unquoted } from "./strangerName.ts";
 export { appFolders } from "./appFolders.ts";
 export type { AppFolders } from "./appFolders.ts";
 export { appHelper } from "./appHelper.ts";
@@ -40,6 +40,8 @@ export { callService, followService, isClosed } from "./serviceCall.ts";
 export type {
   CallOptions, FollowOptions, NotSentReason, ServiceAddress, ServiceMethod, ServiceResult, ServiceSocket, UnknownReason,
 } from "./serviceCall.ts";
+export { openServiceStream } from "./serviceStream.ts";
+export type { ServiceStream, StreamEnd, StreamRead, StreamResult, StreamWrite } from "./serviceStream.ts";
 export { permissionQuestions } from "./permissionQuestions.ts";
 export { deviceUses } from "./deviceUses.ts";
 export type { DeviceUse } from "./deviceUses.ts";
