@@ -53,6 +53,14 @@ const Bar = tiwi(Row)`
         border-hairline
         border-line-1
       `,
+      approved: `
+        h-8
+        bg-white/80
+        dark:bg-[#262626]/80
+        border-hairline
+        border-line-1
+        backdrop-blur-[30px]
+      `,
       clear: `
         h-8
         bg-white/15
@@ -66,6 +74,12 @@ const Bar = tiwi(Row)`
         bg-material
       `,
       todayOpaque: `
+        h-8
+        bg-surface-2
+        border-hairline
+        border-line-1
+      `,
+      approvedOpaque: `
         h-8
         bg-surface-2
         border-hairline
@@ -89,7 +103,7 @@ const Bar = tiwi(Row)`
 `;
 
 // White signs on a pane that is dark in both appearances; the others follow the screen's.
-const APPEARANCE: Record<BarLookKind, "dark" | undefined> = { today: undefined, clear: "dark", smoke: "dark", plain: undefined };
+const APPEARANCE: Record<BarLookKind, "dark" | undefined> = { today: undefined, approved: undefined, clear: "dark", smoke: "dark", plain: undefined };
 
 //
 // Component.
@@ -98,7 +112,7 @@ const APPEARANCE: Record<BarLookKind, "dark" | undefined> = { today: undefined, 
 export const LockBar: FC<LockBarProps> = props => {
   const { label, testID, inset, items, keys, isResting, children } = props;
   const { kind, isOpaque, people } = useContext(BarLook);
-  const isFrosted = useContext(Frost) && !isOpaque && kind !== "clear";
+  const isFrosted = useContext(Frost) && !isOpaque && kind !== "clear" && kind !== "approved";
 
   // `abs`: start, top, end, bottom.
   return (

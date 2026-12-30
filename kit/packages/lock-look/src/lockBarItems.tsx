@@ -96,7 +96,7 @@ export const LockBarItems: FC<LockBarItemsProps> = props => {
   const { items, keys, isResting } = props;
   const { kind, pressed } = useContext(BarLook);
   // The softer looks have no ground under a button until it is pressed.
-  const isBare = kind !== "today";
+  const isBare = (kind !== "today" && kind !== "approved");
   const forced = (testID: string) => (pressed === testID ? ["press" as const] : undefined);
 
   return (
