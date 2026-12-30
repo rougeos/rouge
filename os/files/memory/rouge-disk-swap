@@ -43,8 +43,14 @@ held=$(blkid -p -u filesystem,raid,crypto -o value -s TYPE "$dev" 2>/dev/null)
 blkdiscard -f "$dev" 2>/dev/null
 # The key is read by cryptsetup from the kernel's random source and goes into
 # the kernel; it is written nowhere. Plain dm-crypt: no header to keep.
+# --disable-keyring: dm-crypt holds the key itself and not as a "logon" key
+# that nobody can read again. A later step (hibernation, specs/22 section 5.1)
+# has to get THIS key once, to seal it to the TPM, since a saved image refers to
+# pages already swapped out under it. The price: root on the running system can
+# read it (`dmsetup table --showkeys rouge-swap`), and with it what this start
+# has put on the partition, also later from the disk.
 cryptsetup open --type plain --cipher aes-xts-plain64 --key-size 512 --sector-size 4096 \
-  --key-file /dev/random --allow-discards --perf-no_read_workqueue "$dev" "$NAME" ||
+  --key-file /dev/random --disable-keyring --allow-discards --perf-no_read_workqueue "$dev" "$NAME" ||
   no "$dev could not be opened encrypted"
 undo() { cryptsetup close "$NAME"; no "$*"; }
 mkswap -q "/dev/mapper/$NAME" || undo "mkswap failed on $dev"

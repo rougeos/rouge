@@ -150,6 +150,12 @@ def t_disk_swap():
              and f"UNDER={os.path.basename(part)}" in t and re.search(r"cipher:\s+aes-xts-plain64", t)
              and re.search(r"keysize:\s+512", t), s + t)
 
+        # A later hibernation needs the running key once (rouge-disk-swap says
+        # why): it can be read back by root, also under lockdown.
+        k = run("cat /sys/kernel/security/lockdown; dmsetup table --showkeys rouge-swap | awk '{k=$5; print \"keychars=\" length(k), "
+                "(k ~ /^[0-9a-f]+$/ ? \"hex\" : \"nothex\"), (k ~ /^0+$/ ? \"zeros\" : \"read\")}'")
+        step("root can read the running key back", "keychars=128 hex read" in k, k)
+
         # What holds passwords or keys, as systemd has it and as the kernel
         # does for the processes that run.
         run(f"NEWPASSWORD={PASSWORD} rouge-accounts create {USER} --size 1G; PASSWORD={PASSWORD} rouge-accounts signin {USER}; "
