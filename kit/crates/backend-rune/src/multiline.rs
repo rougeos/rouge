@@ -47,6 +47,10 @@ pub(crate) fn multiline_box(field: El, key: &str, st: &Style, forced_ring: Optio
     let focus_ring = st.focus.as_mut().and_then(|f| f.ring.take());
     let visible_ring = st.focus_visible.as_mut().and_then(|f| f.ring.take());
     let mut b = col().key(box_key(key)).scroll(ScrollSpec::default());
+    // A text that fits still stretches under a drag (bounce-always-y), as a scroll area does.
+    if st.bounce_y == Some(true) {
+        b = b.always_bounce_y(true)
+    }
     b = paint::apply_border(b, &st, dark, false);
     if let Some(r) = focus_ring {
         b = b.focus_within_ring(r.0, r.1, paint::cv(&r.2, dark))

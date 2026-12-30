@@ -21,6 +21,7 @@ import { native, TemplateList, when } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { useLayoutEffect, useMemo, useRef, type FC } from "react";
 import { CutTextTooltip } from "./cutTextTooltip.tsx";
+import { EmptyArea } from "./emptyArea.tsx";
 import type { FocusRingPlacement } from "./focus.ts";
 import { useForced, type ForcedState } from "./preview.tsx";
 import { type ControlSize, DEFAULT_SIZE, labelStyle, useMetrics } from "./scale.ts";
@@ -153,8 +154,8 @@ export interface ListProps {
    *  `fill`, or `tint` (selection-look.ts). A SelectionLookContext above sets it for every list inside. */
   readonly look?: SelectionLook;
   readonly emptyText?: Text;
-  /** When its rows fit, a drag still stretches the list and springs it back (`bounce-always-y` on
-   *  its rows). Off by default: a list with nothing to scroll does not move. */
+  /** When its rows fit, or it has none, a drag still stretches the list and springs it back
+   *  (`bounce-always-y` on its rows, or on the empty state's area). Off by default: a list with nothing to scroll does not move. */
   readonly shouldBounce?: boolean;
   /** The list is a window's sidebar (conversations, mailboxes), beside the content: its rows fade
    *  out at its ends, and the room under the last row and the scroll bar's ends are the Sidebar's
@@ -214,12 +215,6 @@ const Body = tiwi.view`
   grow
   min-h-0
   w-full
-`;
-
-const EmptyLayout = tiwi.view`
-  grow
-  items-center
-  justify-center
 `;
 
 const Empty = tiwi.text`
@@ -786,7 +781,7 @@ export const List: FC<ListProps> = props => {
     >
       <Body ref={s.bodyRef} measure role="none">
         {items.length === 0 ? (
-          <EmptyLayout role="none"><Empty testID={`${testID}-empty`}>{emptyText}</Empty></EmptyLayout>
+          <EmptyArea shouldBounce={shouldBounce}><Empty testID={`${testID}-empty`}>{emptyText}</Empty></EmptyArea>
         ) : (
           <CutNames isEnabled={titleCut === "middle"} testID={testID}>
             <Scroller

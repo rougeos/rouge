@@ -4,9 +4,9 @@
 // KIT_SCROLL_RECORD=FILE, the window records every scroll event and every drawn offset of both
 // lists, for tests/bench/scroll_analyze.py; kit/apps/canvas/dev/open-appkit-ref opens a native
 // AppKit list the size of the long one beside it (kit/apps/canvas/README.md, "Glide and stretch").
-import { memo, useEffect, type FC, type ReactNode } from "react";
+import { memo, useEffect, useState, type FC, type ReactNode } from "react";
 import { entry, knob, setKnobs, useKnobs } from "@rouge-kit/canvas";
-import { List as KitList, RadioGroup, TextArea, TextInput } from "@rouge-kit/components";
+import { DocumentEditor, List as KitList, RadioGroup, Table, TextArea, TextInput } from "@rouge-kit/components";
 import { request, TemplateList } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 
@@ -38,6 +38,7 @@ const LINES = LONG.map((i) => `Line ${i + 1}`).join("\n");
 
 const FEW = Array.from({ length: 5 }, (_, i) => i);
 const FEW_ITEMS = FEW.map((i) => ({ id: String(i), title: `Row ${i + 1}` }));
+const NAME_COLUMNS = [{ id: "name", title: "Name", value: (row: { readonly id: string }) => row.id }];
 const FEW_RECORDS: ShortRecord[] = FEW.map((i) => ({ key: String(i), name: `Row ${i + 1}` }));
 
 // How fast a flick's glide starts, for the whole window (T080): as a native list launches it
@@ -65,6 +66,12 @@ interface RowProps {
 interface PaneProps {
   readonly title: string;
   readonly children: ReactNode;
+}
+
+interface NoteProps {
+  readonly text: string;
+  readonly shouldBounce: boolean;
+  readonly testID: string;
 }
 
 interface ShortTemplateProps {
@@ -480,6 +487,13 @@ const Pane: FC<PaneProps> = props => {
   );
 };
 
+const Note: FC<NoteProps> = props => {
+  const { text, shouldBounce, testID } = props;
+  const [value, setValue] = useState(text);
+
+  return <DocumentEditor label="Note" value={value} shouldBounce={shouldBounce} testID={testID} onChange={setValue} />;
+};
+
 const ShortTemplate: FC<ShortTemplateProps> = props => {
   const { testID, shouldBounce } = props;
   return (
@@ -701,6 +715,47 @@ export const BounceLists = entry("Bounce when it fits: lists", () => (
     </Pane>
     <Pane title="100 rows">
       <Tall testID="bl-long">{LONG.map((i) => <Row key={i} i={i} />)}</Tall>
+    </Pane>
+  </Strip>
+), { group: "Lab/Scrolling" });
+
+// Lists and tables with no rows: with `shouldBounce` their empty state stretches under a drag
+// and springs back, as their rows would; without, it stays.
+export const BounceEmpty = entry("Bounce when it fits: empty", () => (
+  <Strip>
+    <Pane title="Empty List, bounce">
+      <ListBox><KitList label="No rows" items={[]} shouldBounce testID="el-on" /></ListBox>
+    </Pane>
+    <Pane title="Empty List">
+      <ListBox><KitList label="No rows" items={[]} testID="el-off" /></ListBox>
+    </Pane>
+    <Pane title="Empty Table, bounce">
+      <ListBox><Table label="No rows" columns={NAME_COLUMNS} rows={[]} rowKey={(row) => row.id} shouldBounce testID="et-on" /></ListBox>
+    </Pane>
+    <Pane title="Empty Table">
+      <ListBox><Table label="No rows" columns={NAME_COLUMNS} rows={[]} rowKey={(row) => row.id} testID="et-off" /></ListBox>
+    </Pane>
+    <Pane title="100 rows">
+      <Tall testID="el-long">{LONG.map((i) => <Row key={i} i={i} />)}</Tall>
+    </Pane>
+  </Strip>
+), { group: "Lab/Scrolling" });
+
+// The document editor: with `shouldBounce` a text of one line stretches under a drag and springs
+// back, without it it stays. A long one scrolls as ever, with its bar, either way.
+export const BounceEditor = entry("Bounce when it fits: editor", () => (
+  <Strip>
+    <Pane title="One line, bounce">
+      <ListBox testID="de-on"><Note text="One line" shouldBounce testID="de-on-editor" /></ListBox>
+    </Pane>
+    <Pane title="One line">
+      <ListBox testID="de-off"><Note text="One line" shouldBounce={false} testID="de-off-editor" /></ListBox>
+    </Pane>
+    <Pane title="100 lines, bounce">
+      <ListBox testID="de-many"><Note text={LINES} shouldBounce testID="de-many-editor" /></ListBox>
+    </Pane>
+    <Pane title="100 rows">
+      <Tall testID="de-long">{LONG.map((i) => <Row key={i} i={i} />)}</Tall>
     </Pane>
   </Strip>
 ), { group: "Lab/Scrolling" });
