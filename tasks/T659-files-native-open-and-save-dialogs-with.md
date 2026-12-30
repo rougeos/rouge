@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T16:23Z
+updated: 2026-12-30T18:46Z
 blocked: Waiting for OS to pair the Files listener and desktop provider in a local VM with T1701 and T935. Check cold and warm Open, mixed access, Cancel, Save and Replace. Registration stays off in public images.
 parent: T651
 preview: canvas kit/t659-save-layout: Save with File Type; Save with Name Above; Save in Downloads; Simple Save with File Type; Save Dialog Unavailable; File Not Delivered; Open a Mixed Selection; Open an Editable File; Simple Save; Attach a Picture; Save with Quick Look; Save in Nested Folders; Save a Long Name; Save in a Byte Folder; Save in a Literal Folder; Save in Mixed Scripts; Save a Picture
@@ -646,3 +646,4 @@ A person should be able to attach a picture in another app, try several pictures
 - 2026-12-30T16:04Z OS accepted the local revision. The arm64 VM trial will include two callers at once, the caller closing, keyboard use and failure to start Files. No change to public images.
 - 2026-12-30T16:04Z The dialogs are tried locally.
 - 2026-12-30T16:23Z Prepared the installed Open and Save checklist for both processors. Record what each caller received and compare the saved files after Cancel and Replace. Track the first arm64 trial separately from the remaining desktop checks in T935.
+- 2026-12-30T18:46Z OS is coordinating the shared VM slot with the 16 KiB browser trial. Apps holds no reservation. The paired Files trial stays local.

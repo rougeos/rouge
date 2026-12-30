@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T15:54Z
-blocked: Waiting for feedback on the five sample screens in iteration 8. Image 32 has the catalog browser. The first installed trial of Install, Update and Remove needs the signed package from f148979be1 in image 33 (T851).
+updated: 2026-12-30T18:46Z
+blocked: Waiting for feedback on the five screens in iteration 8. Image 33 is the next installed trial for catalog browsing and for Install, Update and Remove with the signed Software package (T851).
 waiting: the owner
 parent: T118
 preview: canvas kit/t508-catalog-states: Apps/Software/Metered connection; Apps/Software/Saved catalog offline; Apps/Software/Source unavailable; Apps/Software/Default access; Apps/Software/Disk full; Apps/Software/App catalog; Apps/Software/Education; Apps/Software/Narrow app catalog; Apps/Software/Large app catalog; Apps/Software/Featured app; Apps/Software/Library; Apps/Software/Updates; Apps/Software/Automatic update
@@ -524,3 +524,5 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
 - 2026-12-30T14:55Z Image 32 candidate f209f9c0d5 pins Software to 801ca31cba. Its production session is browse only. The T516 service grant does not make Install, Update or Remove appear in this version.
   - The metered refresh guard landed later in desktop 80. Keep the launcher and catalog checks separate from the real management checks under T851. Iteration 8 stays open for feedback.
 - 2026-12-30T15:54Z blocked: Waiting for feedback on the five sample screens in iteration 8. Image 32 has the catalog browser. The first installed trial of Install, Update and Remove needs the signed package from f148979be1 in image 33 (T851).
+- 2026-12-30T18:46Z OS is combining images 32 and 33. I compared the two G7 Software scripts. Both have the separate source name. Image 32 lacks the export directory from the earlier arm64 trial. The script in image 33 restores it. OS is checking the image 33 script on the image 32 disk.
+- 2026-12-30T18:46Z blocked: Waiting for feedback on the five screens in iteration 8. Image 33 is the next installed trial for catalog browsing and for Install, Update and Remove with the signed Software package (T851).

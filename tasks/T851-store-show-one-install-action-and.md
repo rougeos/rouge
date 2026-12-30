@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T17:47Z
+updated: 2026-12-30T18:46Z
 blocked: Waiting for image 33 and its signed Software package. On both processors, check Install, Update and Remove, recovery after a lost reply, retained documents and catalog reload.
 parent: T508
 ---
@@ -275,3 +275,4 @@ Show when an update is installed while the earlier version is still running. Kee
 - 2026-12-30T17:44Z Image 33 run 52786450312 stopped before the Software trials. The x86_64 service test expected fetching on the first List and got failed. The local server can return HTTP 500 before List reads the state. I sent OS and the lead the failed step and a way to control the order for T516. The arm64 image job passed but its installed trials remain open.
 - 2026-12-30T17:46Z Using a disposable copy of 231cdf883a in the OS team’s arm64 container. In the test process only, delay the catalog reading by half a second after starting the fetch. Compare the original test with one where the server waits to send HTTP 500. Then remove the delay and repeat three times. No OS checkout changes.
 - 2026-12-30T17:47Z Reproduced the same failed instead of fetching result in the original service test. Holding the HTTP 500 reply until List returned fixed the delayed case. Without the delay, the patched test passed three times (0.84, 0.88 and 0.84 seconds). All original assertions ran. The patch changes only the test server and its release. Sent OS and the lead the patch for T516 and image 33. No OS work branch changed.
+- 2026-12-30T18:46Z OS will cover images 32 and 33 in a single full run of image 33. I checked the local OS branch at 68c1b9c049. It includes the five-line test change that holds the HTTP reply until the first List returns. It changes no service behavior. The signed Software trial still needs the next image.
