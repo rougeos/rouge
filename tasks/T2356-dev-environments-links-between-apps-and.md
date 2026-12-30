@@ -5,7 +5,7 @@ status: in-progress
 owner: t2356-links
 area: os
 created: 2026-12-28
-updated: 2026-12-30T06:05Z
+updated: 2026-12-30T11:15Z
 parent: T826
 ---
 
@@ -35,3 +35,24 @@ It waits for dev mode's switch, the environments and the service that answers fo
 - 2026-12-30T05:49Z The three repairs are made and tested on a build machine. Two outside readers have the change now. Its first check on an image is still building.
 - 2026-12-30T06:01Z Both outside readings are in and the change needs another round, so it comes with image 33 instead of 32. The calls that Settings and the apps use stay as they are.
 - 2026-12-30T06:05Z Working through the two readings: a smaller shape for running a linked app's command, one lock for links, limits in the service that hears apps.
+- 2026-12-30T08:58Z The repairs after two outside readings go on; the agent's work stopped at 07:35 for a reason outside it and goes on now.
+- 2026-12-30T08:58Z Repair round goes on: unit tests of the repairs pass; red runs, image rows and the merges remain.
+- 2026-12-30T09:02Z Repairs after the two readings are written and committed locally, with image rows; merging the three branches next.
+- 2026-12-30T09:03Z Session restarted: repairs and image rows are committed locally with joint-31 merged; running the checks on the merged code.
+- 2026-12-30T09:06Z Checks on the merged code running again after a restart.
+- 2026-12-30T09:14Z Repair round whole and pushed to base/env-links (480b3a87f0): local checks and the sessions test pass; F38 and the environments workflow are still to be read.
+- 2026-12-30T09:16Z The whole change is read by the coordinator. Review points went back to the agent; an outside reading of the repaired version is running, and so are the first runs on the image.
+- 2026-12-30T09:16Z Taking up two review points on how a command's start is followed; rows first.
+- 2026-12-30T09:24Z The outside reading of the repaired version is judged. Its points went to the agent, with one change of shape for how a running command is known.
+- 2026-12-30T09:26Z Taking up the next round of review points.
+- 2026-12-30T09:45Z The first run on the image stopped in its build, on both processors: one new unit test cannot pass there, by the look of it because of where the build has its home folder. The check of links on the image (F38) has not run yet.
+- 2026-12-30T09:49Z Review points repaired and pushed; the runs are to be read.
+- 2026-12-30T09:51Z The review points are repaired in a new shape (11dabe68a1), and the coordinator has read it: nothing found against it. Its run on the image and one last outside reading of the changed parts are going.
+- 2026-12-30T09:58Z The last outside reading of the changed parts is judged: nothing against the promises that no command runs on the computer itself and that an app with no link gets nothing. A few small points are repaired, and then the review is over. The first run of F38 on the image decides the rest.
+- 2026-12-30T09:59Z Working on the next review points locally; nothing is pushed until the image's first reading of these rows is in.
+- 2026-12-30T10:10Z Review points repaired locally and checked; waiting to push until the image's reading is known.
+- 2026-12-30T10:16Z One more review point repaired locally; no push yet.
+- 2026-12-30T11:13Z First run on a real image (52724760735): the link works there. An app that is not linked is refused, commands run in the environment with their folder, variables and exit code, and unlinking, renaming and a restart hold.
+  - Five rows are red for one reason, a fault of the test: the small test systems have no cat, sleep, pwd or true.
+  - Some green rows proved nothing for the same reason, those that say an app sees no folder. They are repaired so that each shows that it could have seen it.
+- 2026-12-30T11:15Z F38's rows now use what bash has built in and say that they looked; a trial of F38 alone on the last image is running

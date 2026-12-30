@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-30
-updated: 2026-12-30T06:54Z
+updated: 2026-12-30T11:27Z
 parent: T2670
 ---
 
@@ -45,3 +45,5 @@ This is the trial that answers it: a design and a small prototype, in a virtual 
   - We can still do it ourselves. The saved memory can be protected; the rest of the disk while the computer sleeps cannot, yet.
 - 2026-12-30T06:43Z Second round ended: the points of the reading are repaired and each has a test. The answer stays: we can do it ourselves. The owner has the question again on T2670. Nothing goes on until the answer.
 - 2026-12-30T06:54Z One more short trial: keeping the saved memory in a file on the main partition, made just before hibernating.
+- 2026-12-30T11:26Z The owner, 2026-12-30, on T2670: "Go for custom system implementation then, matching macOS. You can do some testing in VM of course." So the trial with a file on the main partition runs now.
+- 2026-12-30T11:27Z Start: a trial in a virtual machine.

@@ -14,7 +14,7 @@ if (scene === "service") {
   if (!root || root !== process.env.HOME) throw new Error("Expected a generated Home");
   const fake = await startFakeDisks();
   onClosing(() => { void fake.stop(); });
-  // A card stays connected after eject so Files must check its safe interval.
+  // A card stays connected after eject, and Files must leave it out all the same.
   const attachment = fake.plugIn({ kind: "card", name: "Field Card", volumes: [{ name: "Studio" }, { name: "Archive" }] });
   const opened = await fake.disks.open(attachment + "-p1");
   if (opened.kind !== "opened") throw new Error("Could not prepare the sample volume");

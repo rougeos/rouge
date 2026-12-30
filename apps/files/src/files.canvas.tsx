@@ -116,6 +116,18 @@ const DISKS: readonly ExternalDisk[] = [
   },
 ];
 
+// T2031. Two drives. Preview has something open on Backup.
+const TWO_DRIVES: readonly ExternalDisk[] = [
+  { id: "d5", name: "Backup", status: "ready", volumes: [{ id: "v1", name: "Backup", isReadOnly: false }] },
+  { id: "d2", name: "Travel", status: "ready", volumes: [{ id: "v3", name: "Travel", isReadOnly: false }] },
+];
+const IN_USE = TWO_DRIVES[0];
+
+const FAILING = TWO_DRIVES[1];
+
+// Long enough to see the eject button at work.
+const EJECT_TIME = 1500;
+
 // Each drive keeps its number when the other leaves.
 const MATCHING_DISKS: readonly ExternalDisk[] = [
   {
@@ -207,6 +219,11 @@ interface DiskPreviewProps {
   readonly initial: "ready" | "busy" | "matching";
 }
 
+interface EjectPreviewProps {
+  /** Travel has already failed to eject, and fails again at each try. */
+  readonly isFailing?: boolean;
+}
+
 //
 // Style.
 //
@@ -247,7 +264,7 @@ const SampleFiles: FC<SampleFilesProps> = props => {
       state, get: () => state, update: change => setState(current => ({ ...current, ...change })),
     })),
     fake(useSidebar, function usePreviewSidebar() {
-      const [width, resize] = useState(locations ? 296 : 200);
+      const [width, resize] = useState(200);
       const [isCollapsed, setCollapsed] = useState(false);
       return { width, isCollapsed, resize, setCollapsed };
     }),
@@ -383,6 +400,8 @@ const DiskPreview: FC<DiskPreviewProps> = props => {
         beginEject(id);
       }
     },
+    dismissProblem: () => {},
+    retryProblem: () => {},
   }));
   const app = t.string`Photos`;
   const device = DISKS[0].name;
@@ -428,6 +447,82 @@ const DiskPreview: FC<DiskPreviewProps> = props => {
           </Preview>
         </SystemOverlay>
       )}
+    </Scene>
+  );
+};
+
+// Each press of Eject ends after a moment: the drive leaves the sidebar, or the
+// system says that an app still uses it.
+const EjectPreview: FC<EjectPreviewProps> = props => {
+  const { isFailing } = props;
+  const [drives, setDrives] = useState(TWO_DRIVES);
+  const [hasFailed, setFailed] = useState(isFailing);
+  const [selected, setSelected] = useState<string>();
+  const [ejecting, setEjecting] = useState<string>();
+  const [isRefused, setRefused] = useState(false);
+  const folders = selected ? VOLUMES.get(selected) : undefined;
+  useEffect(() => {
+    if (!ejecting) {
+      return;
+    }
+    const reply = setTimeout(() => {
+      setEjecting(undefined);
+      if (ejecting === IN_USE.id) {
+        setRefused(true);
+        return;
+      }
+      if (isFailing && ejecting === FAILING.id) {
+        setFailed(true);
+        return;
+      }
+      setDrives(current => current.filter(drive => drive.id !== ejecting));
+      setSelected(volume => drives.some(drive => drive.id === ejecting && drive.volumes.some(part => part.id === volume))
+        ? undefined : volume);
+    }, EJECT_TIME);
+    return () => clearTimeout(reply);
+  }, [ejecting]);
+  const locations = fake(useExternalDisks, () => ({
+    disks: drives.map((drive): ExternalDisk => drive.id === ejecting ? { ...drive, status: "ejecting" } : drive),
+    active: selected && folders ? { volume: selected, folders } : undefined,
+    open: setSelected,
+    leave: () => setSelected(undefined),
+    eject: setEjecting,
+    problem: hasFailed ? { id: FAILING.id, kind: "write" } : undefined,
+    dismissProblem: () => setFailed(false),
+    retryProblem: () => {
+      setFailed(false);
+      setEjecting(FAILING.id);
+    },
+  }));
+  const app = t.string`Preview`;
+  const disk = IN_USE.name;
+
+  return (
+    <Scene role="none">
+      {/* A dialog of Files' own draws over its window only inside a preview. */}
+      {isFailing ? (
+        <Preview>
+          <SampleFiles initial={HOME} locations={locations} />
+        </Preview>
+      ) : <SampleFiles initial={HOME} locations={locations} />}
+      {/* The system's dialog, in the words the desktop's own has (T111). */}
+      {isRefused ? (
+        <SystemOverlay role="none">
+          <Preview>
+            <Dialog
+              title={t`Disk Not Ejected`}
+              description={t`“${disk}” can’t be ejected yet. ${app} is using it.`}
+              confirmLabel={t`Try Again`}
+              testID="system-disk-busy"
+              onConfirm={() => {
+                setRefused(false);
+                setEjecting(IN_USE.id);
+              }}
+              onCancel={() => setRefused(false)}
+            />
+          </Preview>
+        </SystemOverlay>
+      ) : undefined}
     </Scene>
   );
 };
@@ -484,6 +579,8 @@ export const Search = entry("No matches", () => (
   <SampleFiles initial={{ ...HOME, path: "Documents" }} initialSearch="Expedition" size={MINIMUM} />
 ), COMPACT);
 
+export const EjectDrive = entry("Eject a drive", () => <EjectPreview />, DISK_STAGE);
+export const EjectFails = entry("Eject fails", () => <EjectPreview isFailing />, DISK_STAGE);
 export const Browse = entry("Browse and eject", () => <DiskPreview initial="ready" />, DISK_STAGE);
 export const Busy = entry("Disk in use", () => <DiskPreview initial="busy" />, DISK_STAGE);
 export const Matching = entry("Matching disks", () => <DiskPreview initial="matching" />, DISK_STAGE);

@@ -108,7 +108,7 @@ def step(hc, renderer, target, work):
     painter = os.path.abspath(os.path.join(target, "examples", "test-painter"))
     once, script = os.path.join(rt, "once"), os.path.join(rt, "painter.sh")
     with open(script, "w") as f:
-        f.write(f"mkdir {once} 2>/dev/null && exec {painter} --set s\nexec sleep 1000\n")
+        f.write(f"mkdir {once} 2>/dev/null && echo $$ > {once}/pid && exec {painter} --set s\nexec sleep 1000\n")
     args = ("--no-shell-folders", "--cursor-theme", THEME, "--scale", "2", "--shell", f"/bin/sh {script}")
     comp, ctl, cenv, log = hc.start(renderer, target, rt, f"{renderer}-theme-died", env, args)
     pr = None
@@ -120,18 +120,12 @@ def step(hc, renderer, target, work):
         # The stand-in: a box of the name's color, with a white pixel at the hot spot.
         painted = lambda: all(c > 250 for c in hc.pixel(picture(), 720, 520)[:3]) and not arrow()
         say(bool(hc.wait_for(painted, 10, 0.1)), "with a painter, its arrow")
-        pids = []
-        for p in filter(str.isdigit, os.listdir("/proc")):
-            try:
-                with open(f"/proc/{p}/cmdline", "rb") as f:
-                    if f.read().split(b"\0")[0] == painter.encode():
-                        pids.append(int(p))
-            except OSError:
-                pass
-        for p in pids:
-            os.kill(p, signal.SIGKILL)
+        # (By its own number: the steps beside this one have painters too.)
+        with open(os.path.join(once, "pid")) as f:
+            pid = int(f.read())
+        os.kill(pid, signal.SIGKILL)
         time.sleep(1)
-        say(len(pids) == 1 and painted(), f"the painter killed ({pids}): what it painted stays")
+        say(not os.path.exists(f"/proc/{pid}") and painted(), f"the painter killed ({pid}): what it painted stays")
         pr = hc.Probe(target, cenv)
         pr("toplevel 300 200 3355aa")
         w = hc.window(ctl)

@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-29T03:42Z
+updated: 2026-12-30T11:10Z
 blocked: Waiting for the owner to review the first Cosmos window in Open Preview.
 waiting: the owner
 parent: T503
@@ -66,3 +66,4 @@ Compare the four combinations in one interactive window using sample pages. Keep
 - 2026-12-28T02:51Z assigned: apps-coordinator
 - 2026-12-29T03:42Z Branding shared Ardia as a reference. Its demo keeps the page visible and points to one tab to try. For a Cosmos walkthrough, start on A winter crossing and change the tab position or open the palette in that same window so the reader can see the article stay put.
   - This is a suggestion for showing the existing preview. The layout and Favorite behavior remain open.
+- 2026-12-30T11:10Z In the installed Cosmos trial on both processors, losing the network showed the browser engine’s own error page. Review how Cosmos should explain that failure and let the person try again in the next design round. T503 and T2777 cover keeping the address available to correct. This does not hold image 33 or change the current preview.

@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-30
-updated: 2026-12-30T06:47Z
+updated: 2026-12-30T09:37Z
 parent: T2721
 ---
 
@@ -32,3 +32,13 @@ Zig may be built from its official source with the one compiled file in it (D468
   - Pages of 16 KiB: the same library ran on both page sizes in the trial. Pictures in the terminal are not needed.
   - If SIMD can only be had with the second compiler, leave it off; the figure for plain text decides later.
 - 2026-12-30T06:47Z arm64: Zig's own compiler stage builds; its built-in arm64 code writer crashes on the first program. Looking for a way round.
+- 2026-12-30T07:22Z arm64: the library builds from source and two of its C examples run. Its own tests and the speed come next.
+- 2026-12-30T07:22Z arm64: builds. Zig writes, the base's kind of clang compiles; Kit's cases 77 of 79, as with the official release. Tests, speed beside the release and the elements are left.
+- 2026-12-30T07:22Z The engine builds from source on aarch64: 77 of 79 of Kit's cases, the count that Kit has with the ready-made one. Next: the elements of the image, both processors, and a trial with memory pages of 16 KiB.
+- 2026-12-30T07:28Z The two elements are written on base/zig; their first build runs on an arm64 hosted runner, with the speed comparison.
+- 2026-12-30T09:32Z Some green trial runs meant nothing, as their scripts only printed the results: the two arm64 crash studies, run 52697599374 (its examples, tests and comparison builds had failed) and the LLVM probe 52717084673 (its build had failed). The scripts now end with the result of what they check.
+- 2026-12-30T09:32Z LLVM probe: Zig with the base's LLVM stops at configure. That LLVM is built for 3 processor targets and Zig's build requires 20. Not on the way to the M1; left.
+- 2026-12-30T09:36Z The library's own tests on both processors, with the elements' build: 6791 passed, 261 skipped, 2 failed, the same two on each.
+  - They ask for a system library that this build leaves out on purpose; that one check is now skipped, and new builds run on both.
+  - A build of both elements takes 34 minutes on arm64 and 27 on x86_64 on a hosted runner, once, and then comes from the build cache.
+- 2026-12-30T09:37Z The library's tests run on both processors: 6791 of 7054 pass, 261 are skipped by the project, and one check that needs the C library fails in each test program. That check is skipped in our build; a new build of both is running.
