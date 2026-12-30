@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T16:27Z
-blocked: Waiting for full run 52785374414 on f148979be1 and the signed package on image 33. Check the run again by 16:37 UTC. Verify Install, Update and Remove, a lost reply, retained documents and catalog reload on both processors.
+updated: 2026-12-30T16:35Z
+blocked: Waiting for image 33 and its signed Software package. On both processors, check Install, Update and Remove, recovery after a lost reply, retained documents and catalog reload.
 parent: T508
 ---
 
@@ -269,3 +269,6 @@ Show when an update is installed while the earlier version is still running. Kee
 - 2026-12-30T16:17Z Lead confirmed desktop 81 on both architectures, including the arm64 compositor rerun. Image 33 still needs both the full Apps revision workflow and the image workflow green before publication.
 - 2026-12-30T16:27Z blocked: Waiting for full run 52785374414 on f148979be1 and the signed package on image 33. Check the run again by 16:37 UTC. Verify Install, Update and Remove, a lost reply, retained documents and catalog reload on both processors.
 - 2026-12-30T16:27Z The first 33-minute wait ended while the workflow was still running. It queued behind desktop 81 for about 12 minutes. At 16:26 UTC, 22 jobs had passed and 19 were running. The remaining checks were 18 behavior jobs and x86_64 Rust tests. The same run is progressing.
+- 2026-12-30T16:35Z Full Kit run 52785374414 passed on f148979be1 at 16:32 UTC. I checked all 43 active jobs. The first job started 12 min 47 s after the push. Active work took 26 min 24 s. The longest job was x86_64 behavior shard 1 at 19 min 45 s.
+  - Both catalog reader jobs passed. Six unrelated checks per processor had no verdict in five runs. T2668 and T2800 track them. OS and lead have the result.
+- 2026-12-30T16:35Z blocked: Waiting for image 33 and its signed Software package. On both processors, check Install, Update and Remove, recovery after a lost reply, retained documents and catalog reload.
