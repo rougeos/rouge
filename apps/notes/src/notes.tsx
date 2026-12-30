@@ -44,10 +44,12 @@ const Library = tiwi(Column)`
   min-h-0
 `;
 
-const Page = tiwi(Column)`
+const Pane = tiwi(Column)`
   flex-1
   min-h-0
+`;
 
+const Page = tiwi(Pane)`
   ${{
     plain: `
       gap-3
@@ -82,18 +84,20 @@ const Hint = tiwi.text`
 
 const Notice = tiwi(Row)`
   shrink-0
+  me-2
+  mb-2
   items-center
   gap-3
   p-3
   bg-notice-fill
   border
   border-notice-line
-  rounded-lg
+  rounded-window-card
   corner-continuous
   text-warning
 
   ${{
-    inset: "m-3",
+    alone: "ms-2",
   }}
 `;
 
@@ -200,73 +204,75 @@ export const Notes: FC<NotesProps> = props => {
               />
             </Library>
           ) : undefined}
-          <WindowContent isAlone={!showsList} testID={`${testID}-content`}>
-            <Page key={note ? `${note.libraryId}:${note.noteId}` : "empty"} role="none" $plain={!usesDocuments}>
-              {note && usesDocuments ? (
-                <DocumentEditor
-                  label={t`Note`}
-                  value={note.body}
-                  placeholder={t`Title`}
-                  testID={`${testID}-editor`}
-                  ref={editor}
-                  onChange={changeBody}
-                />
-              ) : note ? (
-                <>
-                  <TextInput
-                    label={t`Note title`}
-                    value={note.title}
-                    placeholder={t`Title`}
-                    size="large"
-                    variant="light"
-                    leading={filePenLine}
-                    shouldAutoFocus
-                    testID={`${testID}-title`}
-                    onChange={changeTitle}
-                  />
-                  <TextArea
-                    label={t`Note text`}
+          <Pane role="none">
+            <WindowContent isAlone={!showsList} testID={`${testID}-content`}>
+              <Page key={note ? `${note.libraryId}:${note.noteId}` : "empty"} role="none" $plain={!usesDocuments}>
+                {note && usesDocuments ? (
+                  <DocumentEditor
+                    label={t`Note`}
                     value={note.body}
-                    placeholder={t`Start writing…`}
-                    size="large"
-                    minLines={failure ? 8 : 14}
-                    maxLines={100}
-                    testID={`${testID}-body`}
+                    placeholder={t`Title`}
+                    testID={`${testID}-editor`}
+                    ref={editor}
                     onChange={changeBody}
                   />
-                </>
-              ) : (
-                <Empty
-                  role="status"
-                  aria-label={notes.length ? t`Choose a note` : t`Write your first note`}
-                  aria-description={t`Choose New Note to start writing.`}
-                  testID={`${testID}-empty`}
-                >
-                  <Icon icon={notebookPen} size={48} stroke={1} />
-                  <Heading role="heading">
-                    {notes.length ? <Tr>Choose a note</Tr> : <Tr>Write your first note</Tr>}
-                  </Heading>
-                  <Hint><Tr>Choose New Note to start writing.</Tr></Hint>
-                </Empty>
-              )}
-              {failure ? (
-                <Notice role="status" $inset={usesDocuments} testID={`${testID}-notice`}>
-                  <Icon icon={circleAlert} size={18} />
-                  <Warning>
-                    {failure === "save" ? <Tr>Couldn’t save. Keep Notes open.</Tr>
-                      : failure === "conflict" ? <Tr>This note changed. Save your edits as a copy.</Tr>
-                      : failure === "create" ? <Tr>Couldn’t create a note. Try again.</Tr>
-                      : <Tr>Couldn’t open that note. Try again.</Tr>}
-                  </Warning>
-                  {hasDraft ? (
-                    <Button variant="primary" size="large" testID={`${testID}-retry`} onPress={retry}>
-                      {failure === "conflict" ? t`Save a Copy` : t`Retry`}
-                    </Button>
-                  ) : undefined}
-                </Notice>
-              ) : undefined}
-            </Page>
-          </WindowContent>
+                ) : note ? (
+                  <>
+                    <TextInput
+                      label={t`Note title`}
+                      value={note.title}
+                      placeholder={t`Title`}
+                      size="large"
+                      variant="light"
+                      leading={filePenLine}
+                      shouldAutoFocus
+                      testID={`${testID}-title`}
+                      onChange={changeTitle}
+                    />
+                    <TextArea
+                      label={t`Note text`}
+                      value={note.body}
+                      placeholder={t`Start writing…`}
+                      size="large"
+                      minLines={failure ? 8 : 14}
+                      maxLines={100}
+                      testID={`${testID}-body`}
+                      onChange={changeBody}
+                    />
+                  </>
+                ) : (
+                  <Empty
+                    role="status"
+                    aria-label={notes.length ? t`Choose a note` : t`Write your first note`}
+                    aria-description={t`Choose New Note to start writing.`}
+                    testID={`${testID}-empty`}
+                  >
+                    <Icon icon={notebookPen} size={48} stroke={1} />
+                    <Heading role="heading">
+                      {notes.length ? <Tr>Choose a note</Tr> : <Tr>Write your first note</Tr>}
+                    </Heading>
+                    <Hint><Tr>Choose New Note to start writing.</Tr></Hint>
+                  </Empty>
+                )}
+              </Page>
+            </WindowContent>
+            {failure ? (
+              <Notice role="status" $alone={!showsList} testID={`${testID}-notice`}>
+                <Icon icon={circleAlert} size={18} />
+                <Warning>
+                  {failure === "save" ? <Tr>Couldn’t save. Keep Notes open.</Tr>
+                    : failure === "conflict" ? <Tr>This note changed. Save your edits as a copy.</Tr>
+                    : failure === "create" ? <Tr>Couldn’t create a note. Try again.</Tr>
+                    : <Tr>Couldn’t open that note. Try again.</Tr>}
+                </Warning>
+                {hasDraft ? (
+                  <Button variant="primary" size="large" testID={`${testID}-retry`} onPress={retry}>
+                    {failure === "conflict" ? t`Save a Copy` : t`Retry`}
+                  </Button>
+                ) : undefined}
+              </Notice>
+            ) : undefined}
+          </Pane>
         </Layout>
       </WindowFrame>
     </CommandWindow>
