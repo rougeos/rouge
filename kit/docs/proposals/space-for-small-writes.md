@@ -1,10 +1,10 @@
 # Room for a small write on a full disk (T2781)
 
-**Proposed, not decided.** The owner on T496 (2026-12-30): "In general, I think all app local DBs should reserve space to allow small writes, like we did for windows, that way we don't have to overdesign for the case where a write truly fails."
+**Decided on 2026-12-30: [D486](../../../decisions/D486-room-for-a-small-write.md).** The owner on T496 (2026-12-30): "In general, I think all app local DBs should reserve space to allow small writes, like we did for windows, that way we don't have to overdesign for the case where a write truly fails."
 
-## Recommendation
+## The way chosen
 
-`LiveDb.open` keeps **1 MiB for each app** in a file of its own, `spare`, in the app's `reserved` folder (no history, no backup). The database stays in `data/`, backed up as now. A write that is told the disk is full removes the file and is made once more. The log is written into the database early (every 64 pages), so that it stays short. The trial change is on `kit/t2781-reserve`, about 90 lines in `live-query`. An app writes nothing for it.
+`LiveDb.open` keeps **1 MiB for each app** in a file of its own, `spare`, in the app's `reserved` folder (no history, no backup). The database stays in `data/`, backed up as now. A write that is told the disk is full removes the file and is made once more. The log is written into the database early (every 64 pages), so that it stays short. It is about 90 lines in `live-query`. An app writes nothing for it.
 
 It is not what the windows' database does, because that cannot work in `data/`. The disk there never writes over old data in place: every change goes to new room, so room taken in advance is not room for the next change.
 
