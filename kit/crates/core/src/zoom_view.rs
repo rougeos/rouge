@@ -813,7 +813,7 @@ mod tests {
 
     #[test]
     fn a_page_starts_at_its_top_with_its_insets() {
-        let page = Zoomable { size: [600.0, 840.0], zoom: Zoom::Scale(1.0), min: 0.1, max: 3.0, inset: 20.0, starts: StartsAt::Top, place: None };
+        let page = Zoomable { size: [600.0, 840.0], zoom: Zoom::Scale(1.0), min: 0.1, max: 3.0, inset: 20.0, starts: StartsAt::Top, place: None, parts: Vec::new(), moves: false };
         let mut v = View::new(page);
         assert_eq!(v.laid(), [Some(640.0), Some(880.0)]);
         v.sized([900.0, 600.0], 1.0);
@@ -829,7 +829,7 @@ mod tests {
         let mut v = view([864.0, 540.0], Zoom::Scale(1.5), [648.0, 450.0]);
         v.scrolled([40.0, -25.0], [0.0; 2], false);
         let s = v.shown();
-        let mut again = View::new(Zoomable { place: Some(Place { zoom: s.zoom, center: s.center }), zoom: Zoom::FIT, ..v.is });
+        let mut again = View::new(Zoomable { place: Some(Place { zoom: s.zoom, center: s.center }), zoom: Zoom::FIT, ..v.is.clone() });
         again.sized([648.0, 450.0], 1.0);
         assert_eq!(again.shown().zoom, s.zoom);
         near(&again.shown().visible, &s.visible);
@@ -1193,7 +1193,7 @@ mod tests {
 
         fn content(&mut self, size: [f32; 2]) {
             self.did.push(format!("content {size:?}"));
-            self.view.content_sized(size);
+            self.view.content_sized(size, Vec::new());
             self.left = 0.0;
             self.frame([0.0; 2]);
         }
