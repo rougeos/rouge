@@ -15,7 +15,6 @@
 # links a library outside files/delivery/platform-libraries, or needs a
 # newer glibc than the Platform's (files/delivery/check-helper).
 #
-# Another commit of ours: the reader's crates were brought up to date alone (T2707); moving the others with it would bring the desktop's changes.
 # The crates are those of its own Cargo.lock, vendored at fetch time and
 # pinned by a digest; its release profile is the one of its Cargo.toml.
 # Moving the commit: with the others built from our repository
@@ -26,7 +25,7 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: f986f33465c769a9738821063eb523e013796886
+  ref: d120de97643b8133c80276c952f8e584daad3598
 - kind: cargo-vendor
   manifest: apps/app-store/catalog-reader/Cargo.toml
   ref: 902df4514eb941f399b78a20a4ae1398b4a1f6567e203c66a9c46fe55643b2aa

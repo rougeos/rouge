@@ -21,19 +21,16 @@
 #
 # NOTHING HERE SHUTS A PAGE IN: the program runs Chromium with its own sandbox
 # off, so a page's processes may do what the app may do.
-# Another commit of ours: the one that the images are built from does not compile
-# this program; the commit below does. The two speak the same
-# line (its NUMBER), and nothing of this is in an image.
 kind: manual
 
 sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: 822e53423c3aaf7e2daa0e9d1adf2ae1ff1f8f71
+  ref: d120de97643b8133c80276c952f8e584daad3598
 - kind: cargo-vendor
   manifest: kit/Cargo.toml
-  ref: 76817513e34932ce81260de133c1749ee2e0e9ecd7b8e6e55e0292ce72ad1a84
+  ref: c4ec0da9eb6741a472db1e96c0a494edbdafced1d4c2467559c4697af544ba44
 - kind: local
   path: files/web-engine
   directory: os-web

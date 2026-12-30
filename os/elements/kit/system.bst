@@ -73,10 +73,10 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: 904a450a45fefdf8e063ed8cdb88d721a6c29b6c
+  ref: d120de97643b8133c80276c952f8e584daad3598
 - kind: cargo-vendor
   manifest: desktop/system/Cargo.toml
-  ref: 5f501f5b9201bc9f3d6c5c0afedcbe93aa55f01d41761f6c3f213f5e2f9f796f
+  ref: 8cf70dee7f7dd69cccc4c13f8f14c8a45a88b33bc8b18797496f7e105ae29b7b
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-rust.bst
