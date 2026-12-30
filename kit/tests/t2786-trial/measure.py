@@ -30,7 +30,7 @@ def start(bundle):
         data.mkdir(mode=0o700, parents=True)
         t0 = time.monotonic()
         app = App(bundle=bundle, cwd=APP, size=None, args=START[START.index("--bundle") + 2:],
-                  env={"HOME": str(home), "XDG_DATA_HOME": str(data), "KIT_LANG": "en", "KIT_WATCH_DRAWN": "files-table-*"})
+                  env={"HOME": str(Path(root).resolve()), "XDG_DATA_HOME": str(data), "KIT_LANG": "en", "KIT_WATCH_DRAWN": "files-table-*"})
         try:
             app.wait_first_frame()
             first = time.monotonic()
