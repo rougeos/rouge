@@ -1,6 +1,8 @@
 // A web page's object over a native module that only writes down what it is asked (docs/web-view.md).
 import { beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { fakeWebPage } from "../src/fakeWebPage.ts";
 import { openWebPage } from "../src/openWebPage.ts";
 
@@ -388,6 +390,9 @@ for (const first of [true, false]) {
             onClosed() { order.push("closed"); },
           });
           assert.equal(source.state.life, "closed");
+          source.reload();
+          source.go("a:never");
+          assert.equal(source.state.pending, undefined);
           source.close();
           order.push("returned");
         },
@@ -406,3 +411,50 @@ for (const first of [true, false]) {
     }
   });
 }
+
+test("a save publishes complete bytes once and does not replace an existing name", async () => {
+  const build = new URL("../../../../build/", import.meta.url);
+  await mkdir(build, { recursive: true });
+  const folder = await mkdtemp(new URL("web-save-", build));
+  const path = join(folder, "chosen");
+  const transfers = [];
+  globalThis.__kitHost.webSave = (id, to, finish) => {
+    transfers.push({ id, to, finish });
+  };
+  try {
+    let it;
+    const page = openWebPage({ address: "a:1", onDownload: (request) => {
+      it = request;
+      it.save(path);
+    } });
+    for (const [id, status] of [[11, "saved"], [12, "failed"], [13, "canceled"]]) {
+      hear({ ...download, download: id });
+      assert.throws(() => it.save(path), /once/);
+      const deadline = Date.now() + 5000;
+      while (!transfers.length) {
+        assert.ok(Date.now() < deadline, "the engine was asked to save");
+        await breath();
+      }
+      const writing = transfers.shift();
+      assert.equal(writing.id, id);
+      assert.notEqual(writing.to, path);
+      await writeFile(writing.to, String(id));
+      if (id === 11) {
+        await assert.rejects(readFile(path), { code: "ENOENT" });
+      }
+      if (id === 13) {
+        page.close();
+        it.cancel();
+        it.cancel();
+      }
+      writing.finish(true);
+      assert.equal(await it.result, status);
+      assert.equal(await readFile(path, "utf8"), "11");
+      assert.deepEqual(await readdir(folder), ["chosen"]);
+    }
+    assert.equal(asked.filter((s) => s === "cancel 13").length, 1);
+  } finally {
+    delete globalThis.__kitHost.webSave;
+    await rm(folder, { recursive: true, force: true });
+  }
+});

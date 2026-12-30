@@ -470,6 +470,7 @@ wrap_life_span_handler! {
         }
         fn on_before_close(&self, _browser: Option<&mut Browser>) {
             // Here already for a view that we closed; still there for a page that closed itself.
+            crate::download::closed(self.view.page());
             BROWSERS.with(|b| b.borrow_mut().remove(&self.view.surface.page));
             paint::closed(self.view.page());
             stroke::closed(self.view.surface.page);

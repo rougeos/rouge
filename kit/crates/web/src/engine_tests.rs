@@ -548,10 +548,21 @@ fn a_download_and_child_wait_for_their_closed_page() {
         both.engine_reads();
         assert!(both.done.contains(&ToEngine::Save { download: 1, path }));
         assert!(both.app.0.lock().run.as_ref().unwrap().idle.is_none());
-        let result = ToApp::Downloaded { download: 1, saved: true };
+        if !first {
+            // Answer the save and any earlier heartbeat, then let the engine fall silent.
+            both.app_reads().unwrap();
+            both.engine_reads();
+            both.app_reads().unwrap();
+            assert!(both.app.0.lock().run.as_ref().unwrap().asked.is_none());
+            both.app.cancel(download);
+            assert!(both.app.0.lock().run.as_ref().unwrap().asked.is_some(), "cancel asks for life even without a page");
+            both.engine_reads();
+            assert!(both.done.contains(&ToEngine::Cancel { download: 1 }));
+        }
+        let result = ToApp::Downloaded { download: 1, saved: first };
         assert!(both.engine.say(result.clone(), vec![]));
         both.app_reads().unwrap();
-        assert!(rx.try_recv().unwrap());
+        assert_eq!(rx.try_recv().unwrap(), first);
         assert!(both.app.0.lock().run.as_ref().unwrap().idle.is_some());
         assert!(both.engine.say(result, vec![]));
         assert!(both.app_reads().is_err(), "a second result");

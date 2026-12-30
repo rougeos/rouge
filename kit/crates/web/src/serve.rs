@@ -48,6 +48,8 @@ struct Pages {
     questions: HashMap<u64, u32>,
     /// Pages on offer, and the page that opened them.
     offers: HashMap<u32, u32>,
+    /// Outstanding downloads outlive their pages, including ones the app has not heard yet.
+    downloads: HashSet<u64>,
 }
 
 #[derive(Default)]
@@ -197,6 +199,9 @@ impl Served {
 
 impl Pages {
     fn say(&mut self, message: ToApp, files: Vec<Handle>, line: &Line<ToApp, ToEngine>) -> bool {
+        if let ToApp::Downloaded { download, .. } = message {
+            self.downloads.remove(&download);
+        }
         let Some(page) = message.page() else { return line.send(message, files).is_ok() };
         let open = self.known.len();
         let bytes = message.event_bytes();
@@ -222,6 +227,12 @@ impl Pages {
                 return is_kept;
             }
             match message {
+                ToApp::Download { download, .. } => {
+                    if self.downloads.len() >= DOWNLOADS {
+                        return false;
+                    }
+                    self.downloads.insert(download);
+                }
                 ToApp::Question { question, .. } => {
                     if self.questions.values().filter(|p| **p == page).count() >= OPEN {
                         return false;
@@ -271,6 +282,7 @@ impl Pages {
                 }
             }
             ToEngine::Answer { question, .. } => _ = self.questions.remove(question),
+            ToEngine::Cancel { download } => _ = self.downloads.remove(download),
             ToEngine::Heard { page, count } => {
                 if let Some(known) = self.known.get_mut(page) {
                     known.sizes.drain(..known.sizes.len().min(*count as usize));

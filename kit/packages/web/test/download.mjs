@@ -58,6 +58,11 @@ function serve() {
         res.setHeader("Content-Disposition", 'attachment; filename="sample.txt"');
         res.setHeader("Content-Type", "application/octet-stream");
         res.write(`file from ${req.headers.cookie}\n`);
+        res.on("close", () => {
+          if (!res.writableEnded) {
+            Atomics.store(flag, 1, 1);
+          }
+        });
         file = res;
         return;
       case "/sent":
@@ -81,14 +86,14 @@ function serve() {
 
 async function until(what, test, trace = []) {
   const limit = Date.now() + 20_000;
-  while (!test()) {
+  while (!await test()) {
     assert.ok(Date.now() < limit, `waiting for ${what} after ${trace.join(", ")}`);
     await sleep(20);
   }
 }
 
 async function trial(folder, first, action) {
-  const flag = new Int32Array(new SharedArrayBuffer(4));
+  const flag = new Int32Array(new SharedArrayBuffer(8));
   const server = new Worker(new URL(import.meta.url), { workerData: { flag, first } });
   const base = await new Promise((resolve) => server.once("message", resolve));
   const personal = profile("personal");
@@ -138,15 +143,21 @@ async function trial(folder, first, action) {
     });
     selected = profile("studio");
     await until("closed and surviving child", () => trace.at(-1) === "closed" && c?.state.title === "who=personal", trace);
-    const events = first ? ["download", "child"] : ["child", "download"];
-    assert.deepEqual(trace, ["closed", "returned", ...action === "absent" ? ["child"] : events, "closed"]);
+    const events = action === "absent" ? ["child"] : first ? ["download", "child"] : ["child", "download"];
+    assert.deepEqual(trace, ["closed", "returned", ...events, "closed"]);
     if (action === "cancel") {
-      await until("a save in progress", () => download);
-      await sleep(300);
+      await until("an unfinished file", async () => {
+        const [staging] = await readdir(folder);
+        return staging && (await readdir(join(folder, staging))).length > 0;
+      }, trace);
       download.cancel();
       download.cancel();
     }
-    server.postMessage("finish");
+    if (["cancel", "decline", "absent"].includes(action)) {
+      await until("the engine to close the unfinished response", () => Atomics.load(flag, 1), trace);
+    } else {
+      server.postMessage("finish");
+    }
     if (action !== "absent") {
       await until("result", () => result, trace);
       const want = action === "save" ? "saved" : action === "occupied" ? "failed" : "canceled";

@@ -508,7 +508,12 @@ impl Engine {
     pub fn cancel(&self, download: u64) {
         self.0.with(|s, _| {
             if let Some(run) = &mut s.run {
+                let is_saving = run.downloads.get(&download).is_some_and(|d| d.finished.is_some());
                 run.cancel(download);
+                // Even with its last page gone, a save still needs the engine's answer.
+                if is_saving {
+                    self.0.ask(s);
+                }
             }
             self.0.settle(s);
         });

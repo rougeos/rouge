@@ -115,7 +115,7 @@ fn finish(download: u64, saved: bool) {
     let page = item.page;
     drop(item);
     if !has_transfer(page) {
-        let browser = CLOSING.with(|c| c.borrow_mut().remove(&page));
+        let browser = CLOSING.with(|c| c.borrow().get(&page).cloned());
         if let Some(host) = browser.and_then(|b| b.host()) {
             host.close_browser(1);
         }
@@ -134,7 +134,22 @@ pub fn keep_for_save(page: u32, browser: &Browser) -> bool {
     true
 }
 
-pub fn let_go() {
+pub fn has_closing() -> bool {
+    CLOSING.with(|c| !c.borrow().is_empty())
+}
+
+/// No more callbacks will come for this browser, even if Chromium had to close it early.
+pub fn closed(page: u32) {
+    let held = CLOSING.with(|c| c.borrow_mut().remove(&page));
+    drop(held);
+    let lost: Vec<_> = TRANSFERS.with(|t| t.borrow().iter().filter_map(|(n, v)| (v.page == page).then_some(*n)).collect());
+    lost.into_iter().for_each(|n| finish(n, false));
+}
+
+/// The app is going away. Release all callbacks before shutting down Chromium and finish closing
+/// every browser, including those whose pages are already gone.
+pub fn end() {
     drop(TRANSFERS.with(|t| std::mem::take(&mut *t.borrow_mut())));
-    drop(CLOSING.with(|c| std::mem::take(&mut *c.borrow_mut())));
+    let held: Vec<_> = CLOSING.with(|c| c.borrow().values().cloned().collect());
+    held.into_iter().filter_map(|b| b.host()).for_each(|host| host.close_browser(1));
 }

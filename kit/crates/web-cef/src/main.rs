@@ -113,7 +113,6 @@ fn main() {
     IS_POSTED.store(false, Ordering::Release);
     wake();
     run_message_loop();
-    download::let_go();
     profile::let_go();
     shutdown();
     folder.remove();
@@ -312,7 +311,7 @@ fn closed(page: u32) {
         say(ToApp::Closed { page });
         profile::leave(view.profile());
     }
-    if IS_ENDING.load(Ordering::Acquire) && PAGES.with(|p| p.borrow().is_empty()) {
+    if IS_ENDING.load(Ordering::Acquire) && PAGES.with(|p| p.borrow().is_empty()) && !download::has_closing() {
         quit_message_loop();
     }
 }
@@ -321,8 +320,9 @@ fn end() {
     if IS_ENDING.swap(true, Ordering::AcqRel) {
         return;
     }
+    download::end();
     let views: Vec<_> = PAGES.with(|p| p.borrow().values().cloned().collect());
-    if views.is_empty() {
+    if views.is_empty() && !download::has_closing() {
         quit_message_loop();
     }
     views.iter().for_each(|v| v.close());

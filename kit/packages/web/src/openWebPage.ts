@@ -142,7 +142,8 @@ interface SaidState {
 }
 
 type Said =
-  | { readonly is: "state"; readonly life: "live" | "silent" | "stopped" | "closed"; readonly state: SaidState }
+  | { readonly is: "state"; readonly life: "live" | "silent" | "stopped"; readonly state: SaidState }
+  | { readonly is: "state"; readonly life: "closed" }
   | { readonly is: "first-frame"; readonly ms: number }
   | { readonly is: "download"; readonly download: number; readonly url: string; readonly name: string }
   | { readonly is: "offered"; readonly offer: number; readonly url: string; readonly isFromPress: boolean }
@@ -247,7 +248,7 @@ function pageOf(host: WebHost, options: WebPageOptions, open: (source: string, o
   const listeners = new Set<() => void>();
   const viewers: object[] = [];
   let isShown = true;
-  let isClosed = false;
+  let hasToldClose = false;
   let id = 0;
   // What a later `go` took the place of while it was on its way: what is said of those is not of that one.
   const replaced = new Set<string>();
@@ -269,21 +270,21 @@ function pageOf(host: WebHost, options: WebPageOptions, open: (source: string, o
 
   const become = (changes: Partial<WebState>) => {
     state = { ...state, ...changes };
-    state = { ...state, error: state.pending || isClosed ? undefined : failed };
+    state = { ...state, error: state.pending || state.life === "closed" ? undefined : failed };
     tell();
   };
 
   // What one view lets go of another may take in the same breath, so the page is told of the end of it only.
   const settle = () => {
-    if (!isClosed && isShown !== viewers.length > 0) {
+    if (state.life !== "closed" && isShown !== viewers.length > 0) {
       isShown = !isShown;
       host.webShow(id, isShown);
     }
   };
 
   const end = () => {
-    if (!isClosed) {
-      isClosed = true;
+    if (!hasToldClose) {
+      hasToldClose = true;
       host.webClose(id);
       become({ life: "closed", pending: undefined, isLoading: false, canGoBack: false, canGoForward: false, isAnswering: true });
       onClosed?.();
@@ -338,7 +339,7 @@ function pageOf(host: WebHost, options: WebPageOptions, open: (source: string, o
       return;
     }
     // One of the calls below may have closed the page.
-    if (isClosed) {
+    if (hasToldClose) {
       return;
     }
     if (said.is === "first-frame") {
@@ -377,7 +378,7 @@ function pageOf(host: WebHost, options: WebPageOptions, open: (source: string, o
 
   // Asked for by hand: it takes the place of what was on its way. What failed stays until a document is there.
   const command = (what: "back" | "forward" | "reload" | "stop") => {
-    if (!isClosed) {
+    if (state.life !== "closed") {
       replaced.clear();
       become({ pending: undefined });
       host.webCommand(id, what);
@@ -385,11 +386,22 @@ function pageOf(host: WebHost, options: WebPageOptions, open: (source: string, o
   };
 
   id = open(source, () => {
-    (JSON.parse(host.webHear(id, !!onDownload)) as Said[]).forEach(hear);
+    // A handler that throws must not strand the remaining offers or the page's last notification.
+    const errors: unknown[] = [];
+    (JSON.parse(host.webHear(id, !!onDownload)) as Said[]).forEach((event) => {
+      try {
+        hear(event);
+      } catch (error) {
+        errors.push(error);
+      }
+    });
+    if (errors.length) {
+      throw errors[0];
+    }
   });
   if (id === 0) {
     // It closed itself before it was taken. Told after the handler has stored it.
-    isClosed = true;
+    hasToldClose = true;
     state = { ...state, life: "closed", isLoading: false };
     queueMicrotask(() => onClosed?.());
   } else if (host.webHasClosed?.(id)) {
@@ -424,12 +436,12 @@ function pageOf(host: WebHost, options: WebPageOptions, open: (source: string, o
     },
     viewer: () => viewers.at(-1),
     setFreeStrokes(isWanted) {
-      if (!isClosed) {
+      if (state.life !== "closed") {
         host.webFreeStrokes(id, isWanted);
       }
     },
     go(to) {
-      if (!isClosed) {
+      if (state.life !== "closed") {
         if (state.pending) {
           replaced.add(written(state.pending.address));
         } else {
@@ -445,11 +457,15 @@ function pageOf(host: WebHost, options: WebPageOptions, open: (source: string, o
     reload: () => command("reload"),
     stop: () => command("stop"),
     eval(script) {
-      if (!isClosed) {
+      if (state.life !== "closed") {
         host.webEval(id, script);
       }
     },
-    close: () => { if (state.life !== "closed") { end(); } },
+    close() {
+      if (state.life !== "closed") {
+        end();
+      }
+    },
   };
   return page;
 }
