@@ -939,6 +939,13 @@ def alone_make(kind, serial):
     mkfs = {"vfat": f"mkfs.vfat -n {label}", "exfat": f"mkfs.exfat -L {label}",
             "ext4": f"mkfs.ext4 -q -L {label} -E root_owner={uid(ANN)}:{pwd.getpwnam(ANN).pw_gid},lazy_itable_init=0,lazy_journal_init=0"}.get(kind)
     if mkfs:  # NTFS comes from another computer, with its file system
+        os.makedirs(RUN, exist_ok=True)
+        # Left running: what udev and udisks say of this stick from here on.
+        sh("systemctl stop diag-udev diag-bus 2>/dev/null; systemctl reset-failed diag-udev diag-bus 2>/dev/null")
+        sh(f"systemd-run -q --collect --unit=diag-udev -p StandardOutput=file:{RUN}/udev-{kind}.txt udevadm monitor --kernel --udev --property --subsystem-match=block")
+        sh(f"systemd-run -q --collect --unit=diag-bus -p StandardOutput=file:{RUN}/bus-{kind}.txt busctl monitor org.freedesktop.UDisks2")
+        time.sleep(0.5)
+        print("DIAG before", sh(f"udevadm info /dev/{d}1 | grep -E 'ID_FS|USEC|CURRENT_TAGS'")[1].replace("\n", " "), "uptime", read("/proc/uptime"))
         rc, o = sh(f"{mkfs} /dev/{d}1")
         say(f"alone-{kind}-made", "the file system", f"{rc} {o[-200:] if rc else ''}")
     sh("sync; udevadm settle")
@@ -950,7 +957,22 @@ def alone(kind, serial):
     it. Ends the moment the disk is said to be safe, for the host to pull it out."""
     d, a = plugged(serial)
     mb = ALONE[kind][2]
-    wait(lambda: rests(a)[0] == "closed", 30)  # the file system, just made, is known to the service
+    def dump(when):
+        print("DIAG ====", when, kind, d, shown(of(ANN, "disks", a)), "uptime", read("/proc/uptime"))
+        for what in (f"udevadm info /dev/{d}1", f"udevadm info /dev/{d}", f"blkid -p /dev/{d}1", f"udisksctl info -b /dev/{d}1", f"udisksctl info -b /dev/{d}",
+                     f"fuser -v /dev/{d}1 /dev/{d}; grep {d} /proc/mounts /proc/swaps; ls /sys/block/{d}/{d}1/holders",
+                     f"cat {RUN}/udev-{kind}.txt | grep -E '^(KERNEL|UDEV)|^ID_FS_TYPE|^SEQNUM|^DEVNAME|^ACTION' | tail -80",
+                     f"grep -B3 -A40 'block_devices/{d}1' {RUN}/bus-{kind}.txt | grep -E 'Member=|Path=|STRING|Timestamp' | tail -90",
+                     "journalctl -b -u systemd-udevd -u udisks2 -u rouge-disks --no-pager -o short-monotonic | tail -50"):
+            print("DIAG $", what)
+            for line in sh(what)[1].splitlines()[-90:]:
+                print("DIAG  ", line[:220])
+    if wait(lambda: rests(a)[0] == "closed", 5) is None:  # the file system, just made, is known to the service
+        dump("after 5 s")
+        if wait(lambda: rests(a)[0] == "closed", 25) is None:
+            dump("after 30 s")
+        else:
+            print("DIAG seen late", kind)
     say(f"alone-{kind}-disk", "ann's file before it", shown(of(ANN, "disks", a)))
     p = call(f"alone-{kind}-open", ANN, "Open", volume=f"{a}-p1", rests=True)[1].get("folder", "")
     say(f"alone-{kind}-file", "ann: writes a file there", person(ANN, "big", f"{p}/rested.bin", mb)[1])
