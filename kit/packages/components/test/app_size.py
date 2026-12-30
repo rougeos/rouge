@@ -398,12 +398,20 @@ def rows(folder, session):
         held = w.settled()
         w.press("compact")
         still = w.settled()
-        told_to(session, cmd="test_button", x=x - 15, y=y - 15, state="release")
+        # The compact form lowered the minimum. Move again, well inside both limits and away
+        # from either target. Release without test_button synthesizing one more pointer motion.
+        told_to(session, cmd="test_motion", x=x + 80, y=y + 100)
+        dragged = w.settled()
+        w.press("error")
+        kept = w.settled()
+        told_to(session, cmd="test_button", x=x + 80, y=y + 100, state="release", still=True)
         for code in (CTRL, LOGO):
             told_to(session, cmd="test_key", code=code, state="release")
         end = w.settled()
-        check("app-size.rows.held", edge["height"] < 360 and held == (600, 360) and still == held and end == held
-              and w.told() == [held], {"edge": edge["height"], "held": held, "still": still, "end": end, "told": w.told()})
+        check("app-size.rows.held", edge["height"] < 360 and held == (600, 360) and still == held
+              and 428 < dragged[0] < 600 and 182 < dragged[1] < 360 and kept == dragged == end
+              and w.told() == [end], {"edge": edge["height"], "held": held, "still": still,
+                                     "dragged": dragged, "kept": kept, "end": end, "told": w.told()})
     finally:
         w.stop()
         proxy.close()
