@@ -6,7 +6,8 @@
 //!
 //!     KIT_WEB_ENGINE=$CEF_PATH/Release/kit-web-engine cargo test -p kit-web --test profiles -- --ignored --test-threads=1 --nocapture
 //!
-//! With no screen, `KIT_WEB_FLAGS=--ozone-platform=headless` on Linux.
+//! With no screen, `KIT_WEB_FLAGS=--ozone-platform=headless` on Linux,
+//! with `--no-sandbox` in it as root or where the system gives no namespaces.
 #![cfg(any(target_os = "linux", target_os = "macos"))]
 
 use std::collections::HashMap;

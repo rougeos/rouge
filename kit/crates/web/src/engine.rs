@@ -72,6 +72,8 @@ const PASSED_ON: [&str; 12] = [
 const ERRORS: &str = "KIT_WEB_ENGINE_ERRORS";
 /// How far a picture may go past its view, in pixels a side: a graphics card rounds sizes up.
 const SPARE: u32 = 64;
+/// What a page is told when the engine's program never said its first word.
+const NOT_STARTED: &str = "the web engine did not start";
 /// How long the engine's start waits for the app's first window to say what draws it.
 const PAINTER: Duration = Duration::from_secs(3);
 /// How long the engine has to give what a copy or a cut asked for. A later answer is not taken.
@@ -902,6 +904,7 @@ impl Slot {
     fn stand(&mut self, standing: Standing, after: &mut After) {
         if self.state.standing != standing {
             self.state.standing = standing;
+            self.state.is_loading &= standing != Standing::Stopped;
             self.tell(Event::State(self.state.clone()), after);
         }
     }
@@ -1218,7 +1221,8 @@ impl Shared {
             }
         };
         self.with(|s, after| {
-            if s.run.as_ref().is_some_and(|r| r.number == number) {
+            if let Some(run) = s.run.as_ref().filter(|r| r.number == number) {
+                let unstarted: Vec<u64> = if run.has_greeted { vec![] } else { run.shown_by.values().copied().collect() };
                 // In words of ours, with nothing in them that a page wrote.
                 after.error = Some(match why {
                     End::Closed => "the web engine is gone".into(),
@@ -1230,6 +1234,11 @@ impl Shared {
                     s.lost.retain(|id| s.views.get(id).is_some_and(|slot| slot.state.standing != Standing::Stopped));
                 }
                 self.stop(s, why, after);
+                for id in unstarted {
+                    if let Some(slot) = s.views.get_mut(&id) {
+                        slot.tell(Event::LoadFailed { address: slot.state.address.clone(), reason: NOT_STARTED.into() }, after);
+                    }
+                }
             }
             // Also for a program that was asked to end, and did.
             self.minder.notify_all();

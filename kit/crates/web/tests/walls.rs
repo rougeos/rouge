@@ -56,8 +56,14 @@ fn serve(host: &str) -> String {
         for mut stream in listener.incoming().flatten() {
             std::thread::spawn(move || {
                 let mut lines = BufReader::new(stream.try_clone().unwrap()).lines();
+                let asked = lines.next().and_then(Result::ok).unwrap_or_default();
                 lines.by_ref().take_while(|l| l.as_ref().is_ok_and(|l| !l.is_empty())).for_each(drop);
-                let body = "<!doctype html><title>done</title><body style=background:#cde>page";
+                // `/hang` draws once and then never gives its process back.
+                let body = if asked.starts_with("GET /hang") {
+                    "<!doctype html><title>hung</title><body style=background:#cde>page<script>setTimeout(()=>{for(;;);},500)</script>"
+                } else {
+                    "<!doctype html><title>done</title><body style=background:#cde>page"
+                };
                 let head = format!("HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
                 stream.write_all((head + body).as_bytes()).ok();
             });
@@ -137,7 +143,9 @@ fn engine() -> Engine {
 #[ignore = "needs a real engine: KIT_WEB_ENGINE"]
 fn a_pages_process_is_shut_in() {
     let engine = engine();
-    let mut page = open(&engine, &serve("127.0.0.1"));
+    let address = serve("127.0.0.1");
+    let port: u16 = address.trim_end_matches('/').rsplit(':').next().unwrap().parse().unwrap();
+    let mut page = open(&engine, &address);
     page.until(|p| p.title == "done" && p.pictures).unwrap();
     let pages = page_processes();
     assert!(!pages.is_empty(), "no process that draws a page was found");
@@ -145,18 +153,65 @@ fn a_pages_process_is_shut_in() {
         assert_eq!(status(pid, "Seccomp"), ["2"], "{pid}: no filter");
         assert_eq!(status(pid, "NoNewPrivs"), ["1"], "{pid}: may gain rights");
         assert!(status(pid, "NSpid").len() > 1, "{pid}: in our own space of processes");
-        let net = |who: &str| std::fs::read_link(format!("/proc/{who}/ns/net")).ok();
-        // Unreadable from here is another's too.
-        assert_ne!(net(&pid.to_string()), net("self"), "{pid}: on our network");
+        assert!(!sees_listener(&pid.to_string(), port), "{pid}: on our network");
     }
+    assert!(sees_listener("self", port), "our own server is not listed, so the check says nothing");
     engine.quit();
 }
 
-/// In a package that gives no way: no helper, a helper that gets no smaller sandbox, or an engine updated under
-/// the open app.
+/// Whether the server at `port` is among the sockets of the network that `who` is in. A list that cannot be
+/// read says nothing, so it fails the check.
+fn sees_listener(who: &str, port: u16) -> bool {
+    let list = std::fs::read_to_string(format!("/proc/{who}/net/tcp")).unwrap_or_else(|e| panic!("{who}: its network cannot be read: {e}"));
+    list.lines().any(|l| l.contains(&format!(" 0100007F:{port:04X} ")))
+}
+
+/// Waits until `is`, for at most `limit`.
+fn within(limit: Duration, what: &str, mut is: impl FnMut() -> bool) {
+    let end = Instant::now() + limit;
+    while !is() {
+        assert!(Instant::now() < end, "not within {limit:?}: {what}");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+/// A page's process that ends is told at once, and a page that never gives its process back ends when closed.
 #[test]
-#[ignore = "needs a real engine in a package that gives it no way: KIT_WEB_ENGINE"]
-fn a_package_with_no_way_shows_no_page() {
+#[ignore = "needs a real engine: KIT_WEB_ENGINE"]
+fn a_pages_process_ends_and_is_told() {
+    let engine = engine();
+    let address = serve("127.0.0.1");
+    let mut page = open(&engine, &address);
+    page.until(|p| p.title == "done" && p.pictures).unwrap();
+    let first = page_processes();
+    for pid in &first {
+        // SAFETY: a signal to a process that this check found among the engine's.
+        unsafe { libc::kill(*pid as libc::pid_t, libc::SIGKILL) };
+    }
+    within(Duration::from_secs(10), "the page was told that its process ended", || {
+        page.view.hear();
+        page.view.state().is_some_and(|s| s.standing == Standing::Stopped && !s.is_loading)
+    });
+    drop(page);
+    let mut hung = open(&engine, &(address + "hang"));
+    hung.until(|p| p.title == "hung" && p.pictures).unwrap();
+    std::thread::sleep(Duration::from_secs(1));
+    let busy = page_processes();
+    assert!(!busy.is_empty(), "no process that draws a page was found");
+    drop(hung);
+    within(Duration::from_secs(40), "the hung page's process ended", || busy.iter().all(|pid| !page_processes().contains(pid)));
+    let began = Instant::now();
+    engine.quit();
+    println!("quit took {:?}", began.elapsed());
+}
+
+/// Where there is no way: a package with no helper, or with one that gets no smaller sandbox, an engine updated
+/// under the open app, or a run outside a package with no namespaces that did not ask for open pages.
+/// `KIT_WEB_WHY` holds words of the reason that this run is to get.
+#[test]
+#[ignore = "needs a real engine where there is no way: KIT_WEB_ENGINE and KIT_WEB_WHY"]
+fn with_no_way_no_page_is_shown() {
+    let want = std::env::var("KIT_WEB_WHY").expect("KIT_WEB_WHY: words of the reason");
     let engine = engine();
     let address = serve("127.0.0.1");
     let page = open(&engine, &address);
@@ -172,7 +227,7 @@ fn a_package_with_no_way_shows_no_page() {
         }
         assert!(page.news.recv_timeout(end.saturating_duration_since(Instant::now())).is_ok(), "nothing was told within {LIMIT:?}");
     };
-    assert!(why.contains("shut pages in"), "{why}");
+    assert!(why.contains(&want), "{why}");
     assert!(page.view.state().is_some_and(|s| s.standing == Standing::Stopped));
     assert_eq!(page_processes(), Vec::<u32>::new());
     engine.quit();

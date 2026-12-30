@@ -89,8 +89,9 @@ fn main() {
         }
     };
     let _ = SERVED.set(served.clone());
+    // Chromium reads the program's own arguments too.
     #[cfg(target_os = "linux")]
-    let walls = walls::look(&beside, &trial_flags());
+    let walls = walls::look(&beside, &std::env::args().skip(1).chain([trial_flags()]).collect::<Vec<_>>().join(" "));
     #[cfg(target_os = "linux")]
     if let walls::Walls::None(why) = walls {
         walls::refuse(&served, why);
@@ -162,7 +163,7 @@ wrap_app! {
             // Set for a program that takes the place of one that ended by itself.
             let card = SERVED.get().filter(|served| served.is_again()).map(|_| "disable-gpu");
             for s in ["no-startup-window", "noerrdialogs", "use-mock-keychain", off].into_iter().chain(card).chain(extra.split_whitespace()) {
-                let s = s.trim_start_matches("--");
+                let s = s.trim_start_matches('-');
                 match s.split_once('=') {
                     Some((k, v)) => cl.append_switch_with_value(Some(&k.into()), Some(&v.into())),
                     None => cl.append_switch(Some(&s.into())),
@@ -329,7 +330,8 @@ fn open(page: u32, size: SurfaceSize, options: ViewOptions) {
 /// Its profile's store takes pages.
 fn start(page: u32, context: &mut RequestContext) {
     let view = PAGES.with(|p| p.borrow().get(&page).cloned());
-    if view.is_some_and(|view| !view.open(context)) {
+    if let Some(view) = view.filter(|view| !view.open(context)) {
+        say(ToApp::LoadFailed { page, address: view.address(), reason: "the web engine could not make the page".into() });
         closed(page);
     }
 }
@@ -383,7 +385,7 @@ fn events(page: u32) -> Events {
                     n.life = Life::Live;
                 }
             }
-            Event::Crashed(ended) => (n.life, n.ended) = (Life::Crashed, Some(ended)),
+            Event::Crashed(ended) => (n.life, n.ended, n.loading[0]) = (Life::Crashed, Some(ended), false),
             Event::LoadFailed { address, reason } => return say(ToApp::LoadFailed { page, address, reason }),
             Event::Closed => return closed(page),
         }

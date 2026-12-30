@@ -405,19 +405,26 @@ the kernel. The engine runs with both on (`crates/web-cef/src/walls.rs`).
 | Where it runs | What a page's process gets |
 | --- | --- |
 | Outside a package, on a system that lets a program make namespaces | Chromium's own, both |
-| Outside a package, on a system that does not, or as root, or with `--no-sandbox` in `KIT_WEB_FLAGS` | Nothing. The app's output says that pages are not shut in |
+| Outside a package, on a system that does not, or as root | No page. Its `error` says why and names the switch that asks for open pages |
+| Outside a package, with `--no-sandbox` in `KIT_WEB_FLAGS` | Nothing, as asked. The app's output says that pages are not shut in |
 | In a package, with a helper beside the engine where Chromium looks for its own (`chrome-sandbox`) | Whatever the helper gives |
 | In a package without one | No page. Its `error` says why, and the page counts as stopped |
 | In a package with a helper, where Flatpak gives no smaller sandbox that holds this program | No page, and why |
 | In a package whose engine was updated while the app was open | No page, and why: the app is to be restarted |
 
+Every switch that takes a wall away or makes one weaker counts as `--no-sandbox` does, however it is written
+(`WEAKENING` in `walls.rs`). A package takes none of them: it reads no `KIT_WEB_FLAGS`, and an engine that
+was started with one shows no page.
+
 Flatpak lets nothing inside it make a namespace, so in a package the first wall needs a helper that asks
 Flatpak's portal for a smaller sandbox. Chromium asks only whether a helper is there, and where the helper then gets
 nothing a page stays empty with nothing said. So the engine first asks Flatpak itself (`flatpak-spawn --sandbox`,
-4 s at most) for a sandbox that holds its own program. Flatpak starts one with the newest files of an extension,
-not with those the app was started with, which is why an engine that finds `.updated` beside itself or above it
-shows nothing. **We ship none yet** (T2732), so a packaged app shows no page. A
-package does not read `KIT_WEB_FLAGS`. On macOS nothing is shut in yet.
+10 s at most) for a sandbox that holds its own program, from a portal that is new enough for the helper. Flatpak
+starts one with the newest files of an extension, not with those the app was started with, which is why an engine
+that finds `.updated` beside itself or above it shows nothing. **We ship no helper yet** (T2732), so a packaged
+app shows no page; the changes that the helper needs are in `os/patches/zypak/`. On macOS nothing is shut in yet.
+
+An engine that never says its first word leaves each page with an `error` that says that it did not start.
 
 The checks are `crates/web/tests/walls.rs`, run by hand or in a job.
 

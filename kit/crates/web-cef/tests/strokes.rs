@@ -3,7 +3,8 @@
 //!
 //!     KIT_WEB_ENGINE=…/kit-web-engine cargo test --release -p kit-web-cef --test strokes -- --nocapture
 //!
-//! On Linux with no display, `KIT_WEB_FLAGS=--ozone-platform=headless` besides. Without `KIT_WEB_ENGINE` it says
+//! On Linux with no display, `KIT_WEB_FLAGS=--ozone-platform=headless` besides,
+//! with `--no-sandbox` in it as root or where the system gives no namespaces. Without `KIT_WEB_ENGINE` it says
 //! so and passes: the workflow does not build the engine yet. `STROKES_ONLY=name` runs the cases of that name.
 
 #![cfg(any(target_os = "linux", target_os = "macos"))]
