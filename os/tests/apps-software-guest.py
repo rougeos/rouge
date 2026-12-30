@@ -440,6 +440,8 @@ def sandboxed(s, note, evidence, grant, source, repo, work):
     export(work, repo, icons, "Bought", BOUGHT)
     s.restart()
     bought = run("install", source, BOUGHT)
+    # For what is said of a NoRoom: the person's folder, and the disk under it.
+    bought["room"] = fg.sh(f"df -B1M --output=size,avail,target {home}/config/flatpak /sysroot; grep -E 'min-free' {home}/config/flatpak/repo/config")[1]
     look, installed = bought.get("look", {}), bought.get("installed", {})
     note("F31: Software installs the build that Look showed, and no other",
          look.get("can") == "yes" and bought.get("other", {}).get("error") == "Changed" and bought.get("done", {}).get("step") == "done"
