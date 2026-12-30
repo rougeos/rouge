@@ -26,6 +26,8 @@ pub const KEYS_MAX: u64 = 1 << 20;
 
 /// What tells one source of the account from another, and its catalogue.
 pub struct Seen {
+    /// Not turned off or removed in this account.
+    pub is_on: bool,
     /// Missing when the account does not have the source.
     pub mark: Or<String>,
     /// Missing when there is no catalogue that says which it is.
@@ -76,7 +78,7 @@ fn source(repo: &Path, config: &KeyFile, known: &Source) -> Or<(Seen, bool, Stri
     let get = |key: &str| config.value(&group, key).unwrap_or_default();
     let url = get("url");
     if url.is_empty() {
-        return Ok((Seen { mark: Err("not-known"), catalogue: Err("not-known") }, false, String::new()));
+        return Ok((Seen { is_on: false, mark: Err("not-known"), catalogue: Err("not-known") }, false, String::new()));
     }
     // The keys of the account's own. Those of the image are no part of it: a
     // new image may bring other ones for the same source. Until the account
@@ -96,7 +98,7 @@ fn source(repo: &Path, config: &KeyFile, known: &Source) -> Or<(Seen, bool, Stri
     ]);
     let catalogue = there(&repo.with_file_name("appstream").join(name).join(flatpak::arch()).join("active"));
     let is_on = !matches!(get("xa.disable").trim(), "true" | "1");
-    Ok((Seen { mark: if is_told { Ok(mark) } else { Err("not-known") }, catalogue }, is_on, get("xa.default-branch")))
+    Ok((Seen { is_on, mark: if is_told { Ok(mark) } else { Err("not-known") }, catalogue }, is_on, get("xa.default-branch")))
 }
 
 /// Flatpak's own word for the catalogue that is there: where `active` leads,
@@ -169,6 +171,7 @@ pub fn look(account: &Path, state: &Path, known: &[Source]) -> Look {
     let repo = account.join("repo");
     let config = note(&repo.join("config"), CONFIG_MAX).and_then(|bytes| KeyFile::read(&bytes.unwrap_or_default()).map_err(|_| "not-known"));
     let notes = notes(state);
+    let fetches = crate::refresh::words(state);
     let mut parts = Vec::new();
     let (mut sources, mut is_known) = (Vec::new(), config.is_ok());
     for k in known {
@@ -181,11 +184,13 @@ pub fn look(account: &Path, state: &Path, known: &[Source]) -> Look {
                 let or_none = |m: &Or<String>| m.clone().unwrap_or_default();
                 parts.extend([k.name.clone(), k.title.clone(), branch, is_on.to_string(), or_none(&seen.mark), seen.catalogue.as_ref().map(|c| c.mark.clone()).unwrap_or_default()]);
                 parts.push(seen.catalogue.as_ref().ok().and_then(|c| c.from.clone().ok()).unwrap_or_default());
+                // Only while there is one, so that a mark that was kept stays.
+                parts.extend(fetches.get(&k.name).cloned());
                 sources.push(seen);
             }
             Err(why) => {
                 is_known = false;
-                sources.push(Seen { mark: Err(why), catalogue: Err(why) });
+                sources.push(Seen { is_on: false, mark: Err(why), catalogue: Err(why) });
             }
         }
     }

@@ -15,7 +15,7 @@ use crate::halves::{self, Halves, Part, Task, Word};
 use crate::jobs::Jobs;
 use crate::records::{self, Record, State};
 use crate::open::{self, Marks, Running};
-use crate::refresh::Refreshes;
+use crate::refresh::{Fetches, Refreshes};
 use crate::sources::{Folders, Source};
 use crate::wire::{Ask, By, Call, Can, Claimant, Job, JobKind, JobStep, KindOf, LinksAnswer, LookAnswer, Maker, Or, Place, Reason, Setting, Step, Updates};
 use crate::worker::{Limits, Worker};
@@ -2036,16 +2036,17 @@ fn software_may_show_and_change_apps() {
 }
 
 // The socket is one person's: a caller of another account is refused, Software
-// and the person's programs alike. The service's own user is 0 here.
+// and the person's programs alike.
 #[test]
 fn another_account_is_nobody() {
-    let service = service(account("http://127.0.0.1:1/x"), 10_000, 10_000);
+    let mut service = service(account("http://127.0.0.1:1/x"), 10_000, 10_000);
+    Arc::get_mut(&mut service).unwrap().uid = 1000;
     let (ours, _theirs) = UnixStream::pair().unwrap();
     let who = |uid: u32| {
         let path = format!("/user.slice/user-{uid}.slice/user@{uid}.service/app.slice/x.service");
         service.who(&ours, &rouge_peer::caller_for_tests(&path, uid).unwrap())
     };
-    assert_eq!((who(0), who(1000)), (Some(Who::Person), None));
+    assert_eq!((who(1000), who(1001)), (Some(Who::Person), None));
 }
 
 // Software cancels its own jobs alone, takes ten places of the line at most,
@@ -2087,6 +2088,79 @@ fn software_leaves_room_on_the_disk() {
     let job = jobs.ask(install_of("B"), By::Person).unwrap();
     say.send(Word::Failed(Reason::SourceDown, None)).unwrap();
     assert_eq!(until(&jobs, &job, is_end).step, SOURCE_DOWN);
+}
+
+/// A service that fetches catalogues by itself.
+fn fetching(apps: Apps, is_offline: fn() -> bool, is_metered: bool) -> Arc<Service> {
+    let mut service = service(apps, 10_000, 10_000);
+    let inner = Arc::get_mut(&mut service).unwrap();
+    (inner.is_fetching, inner.is_offline) = (true, is_offline);
+    // The states of a service and of what reads them are one folder.
+    inner.fetches = Arc::new(Fetches::new(inner.worker.apps.state.clone()));
+    let network = fresh("network").join("state.json");
+    std::fs::write(&network, format!(r#"{{"version":1,"metered":{is_metered}}}"#)).unwrap();
+    Arc::get_mut(&mut inner.jobs).unwrap().network = network;
+    service
+}
+
+/// What `List` says of the one source: its catalogue's mark, and why it is not
+/// there.
+fn listed(service: &Arc<Service>, who: Who) -> (Option<String>, Option<String>) {
+    let message = r#"{"method":"com.rougeos.Apps.List","parameters":{}}"#;
+    let answer = Slow::call(service, who, message).rest().remove(0);
+    let source = answer["parameters"]["sources"][0].clone();
+    let word = |v: &Value| v.as_str().map(String::from);
+    (word(&source["catalogue"]["source_mark"]), word(&source["catalogue_fetch"]))
+}
+
+fn listed_until(service: &Arc<Service>, is: impl Fn(&(Option<String>, Option<String>)) -> bool) -> (Option<String>, Option<String>) {
+    let end = Instant::now() + Duration::from_secs(20);
+    loop {
+        let now = listed(service, Who::Software);
+        if is(&now) || Instant::now() > end {
+            return now;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+}
+
+#[test]
+fn a_missing_catalogue_is_fetched_when_it_is_read() {
+    let repo = copied().join("repo");
+    let service = fetching(account(&format!("{}/ok", serve(repo))), || false, false);
+    assert_eq!(listed(&service, Who::Software), (None, Some("fetching".into())), "answered at once");
+    let there = listed_until(&service, |(mark, word)| mark.is_some() && word.is_none());
+    assert!(there.0.is_some() && there.1.is_none(), "{there:?}");
+    // Software's word does not have it asked again so soon.
+    let refresh = json!({"method": "com.rougeos.Apps.Refresh", "parameters": {"source": SOURCE}}).to_string();
+    assert_eq!(Slow::call(&service, Who::Software, &refresh).rest(), [json!({"parameters": {"step": "done", "changed": false}})]);
+    // A day later it is.
+    let asked = service.worker.apps.account.join("appstream").join(SOURCE).join(arch()).join(".timestamp");
+    std::fs::File::options().write(true).open(&asked).unwrap().set_modified(std::time::SystemTime::now() - Duration::from_secs(25 * 3600)).unwrap();
+    assert_eq!(listed(&service, Who::Person).1, Some("fetching".into()));
+    listed_until(&service, |(_, word)| word.is_none());
+    assert!(std::fs::metadata(&asked).unwrap().modified().unwrap().elapsed().unwrap() < Duration::from_secs(60));
+}
+
+#[test]
+fn a_catalogue_that_cannot_be_fetched_says_why() {
+    let gone = || account("http://127.0.0.1:1/x");
+    // Offline and over a connection that costs, no source is asked.
+    for (service, word) in [(fetching(gone(), || true, false), "offline"), (fetching(gone(), || false, true), "metered")] {
+        assert_eq!(listed(&service, Who::Software), (None, Some(word.into())));
+        assert_eq!(listed(&service, Who::Software), (None, Some(word.into())));
+        assert_eq!(service.fetches.failed_lately(SOURCE), None, "{word}");
+    }
+    let service = fetching(gone(), || false, false);
+    assert_eq!(listed(&service, Who::Software).1, Some("fetching".into()));
+    let failed = listed_until(&service, |(_, word)| word.as_deref() != Some("fetching"));
+    assert_eq!(failed, (None, Some("failed".into())));
+    // Left alone for a while, also on Software's word; the person's own
+    // program asks again.
+    assert_eq!(listed(&service, Who::Software).1, Some("failed".into()));
+    let refresh = json!({"method": "com.rougeos.Apps.Refresh", "parameters": {"source": SOURCE}}).to_string();
+    let why = service.fetches.failed_lately(SOURCE).unwrap();
+    assert_eq!(Slow::call(&service, Who::Software, &refresh).rest(), [fails(&format!("{why:?}"))]);
 }
 
 #[test]
@@ -2174,7 +2248,8 @@ fn service(apps: Apps, one: u64, silence: u64) -> Arc<Service> {
     let none = root().join("none");
     let halves = Halves { pull: none.join("pull"), place: none.join("place"), limits: limits(silence, 60_000), place_time: Duration::from_secs(60) };
     let jobs = Arc::new(Jobs::new(worker.clone(), halves, none.join("bus"), fresh("state")));
-    Arc::new(Service { worker, refreshes: Arc::new(Refreshes::default()), jobs, watches: AtomicUsize::new(0), marks: Marks::new(Box::new(|| Ok("m".into())), Duration::ZERO), sources: Marks::new(Box::new(|| Ok("s".into())), Duration::ZERO), uid: 0, repeat: Duration::from_millis(200), times: crate::catalogue::TIMES, callers: Callers::by(root().join("none/software"), root().join("none/reserved-ids"), root().join("none/core")) })
+    let fetches = Arc::new(Fetches::new(fresh("fetches")));
+    Arc::new(Service { worker, refreshes: Arc::new(Refreshes::default()), fetches, is_fetching: false, is_offline: || false, jobs, watches: AtomicUsize::new(0), marks: Marks::new(Box::new(|| Ok("m".into())), Duration::ZERO), sources: Marks::new(Box::new(|| Ok("s".into())), Duration::ZERO), uid: 0, repeat: Duration::from_millis(200), times: crate::catalogue::TIMES, callers: Callers::by(root().join("none/software"), root().join("none/reserved-ids"), root().join("none/core")) })
 }
 
 const REFRESH: &str = r#"{"method":"com.rougeos.Apps.Refresh","parameters":{"source":"shop"},"more":true}"#;

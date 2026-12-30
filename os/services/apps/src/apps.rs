@@ -543,6 +543,7 @@ impl Apps {
             .collect();
 
         let shared = account.iter().filter(|i| i.piece.kind == Kind::Runtime).try_fold(0u64, |sum, i| sum.checked_add(i.disk).filter(|s| *s <= flatpak::SIZE_MAX));
+        let mut fetches = crate::refresh::words(&self.state);
         let sources = known
             .iter()
             .zip(look.sources)
@@ -553,6 +554,7 @@ impl Apps {
                 is_on: on(&s.name).is_some(),
                 branch: remotes.iter().find(|r| r.name == s.name).and_then(|r| r.default_branch.clone()).ok_or("not-given"),
                 catalogue: remotes.iter().find(|r| r.name == s.name).and_then(|r| catalogue(r, seen.catalogue)).ok_or("never-fetched"),
+                fetch: fetches.remove(&s.name),
                 mark: seen.mark,
             })
             .collect();

@@ -3,9 +3,93 @@
 //! callers leave.
 
 use crate::wire::{Reason, Step};
-use std::collections::HashMap;
+use rouge_peer::state;
+use std::collections::{BTreeMap, HashMap};
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant, SystemTime};
+
+/// A catalogue that is older than this is fetched by the service itself.
+pub const OLD: Duration = Duration::from_secs(24 * 3600);
+/// How long a source is left alone after a fetch of it failed, and after one
+/// that worked when it is Software that asks.
+pub const PAUSE: Duration = Duration::from_secs(5 * 60);
+/// In the state folder: why each source's catalogue is not there yet, for
+/// `List`'s `catalogue_fetch` and the mark of the sources. The service writes
+/// it, the processes that answer read it.
+const NOTE: &str = "fetches";
+const NOTE_MAX: usize = 4096;
+
+/// The words by the source's name.
+pub fn words(state: &Path) -> BTreeMap<String, String> {
+    if state.as_os_str().is_empty() {
+        return BTreeMap::new();
+    }
+    let note = state::load(state, NOTE, NOTE_MAX).ok().flatten();
+    note.and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+}
+
+/// How the last fetch of each source went, for as long as the service runs.
+pub struct Fetches {
+    state: PathBuf,
+    all: Mutex<(BTreeMap<String, String>, HashMap<String, (Instant, Reason)>)>,
+}
+
+impl Fetches {
+    pub fn new(state: PathBuf) -> Fetches {
+        let fetches = Fetches { state, all: Mutex::default() };
+        fetches.write(&BTreeMap::new());
+        fetches
+    }
+
+    fn write(&self, words: &BTreeMap<String, String>) {
+        let saved = serde_json::to_vec(words).map_err(|e| e.to_string()).and_then(|b| state::save(&self.state, NOTE, &b, NOTE_MAX).map_err(|e| e.to_string()));
+        if let Err(e) = saved {
+            rouge_peer::log!("rouge-apps: how the fetches went is not written down: {e}");
+        }
+    }
+
+    /// Says of a source `fetching`, `offline`, `failed` or `metered`; None:
+    /// nothing is to be said.
+    pub fn say(&self, source: &str, word: Option<&str>) {
+        let mut all = lock(&self.all);
+        let changed = match word {
+            Some(word) => all.0.insert(source.into(), word.into()).as_deref() != Some(word),
+            None => all.0.remove(source).is_some(),
+        };
+        if changed {
+            self.write(&all.0);
+        }
+    }
+
+    pub fn ended(&self, source: &str, end: &Result<bool, Reason>) {
+        match *end {
+            Ok(_) => {
+                lock(&self.all).1.remove(source);
+                self.say(source, None);
+            }
+            Err(Reason::Offline) => self.say(source, Some("offline")),
+            Err(reason) => {
+                lock(&self.all).1.insert(source.into(), (Instant::now(), reason));
+                self.say(source, Some("failed"));
+            }
+        }
+    }
+
+    /// Why the last fetch failed, while the source is left alone for it.
+    pub fn failed_lately(&self, source: &str) -> Option<Reason> {
+        lock(&self.all).1.get(source).filter(|(when, _)| when.elapsed() < PAUSE).map(|(_, why)| *why)
+    }
+}
+
+/// How long ago the source's catalogue was last fetched; None: the one here is
+/// not this source's, or there is none.
+pub fn age(account: &Path, source: &str, is_its: bool) -> Option<Duration> {
+    let asked = account.join("appstream").join(source).join(crate::flatpak::arch()).join(".timestamp");
+    let asked = std::fs::metadata(asked).ok()?.modified().ok()?;
+    // One from the future is from a clock that was wrong.
+    SystemTime::now().duration_since(asked).ok().filter(|_| is_its)
+}
 
 /// Where a refresh is: at a step (the last is Done), or failed.
 pub type Now = Result<Step, Reason>;

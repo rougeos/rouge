@@ -441,6 +441,7 @@ impl Jobs {
         Ok(job)
     }
 
+    #[cfg(test)]
     pub fn cancel(&self, job: &str) -> Result<(), Reason> {
         self.cancel_of(job, false)
     }
@@ -681,7 +682,7 @@ impl Jobs {
     /// Whether the connection is paid for by what goes over it, in the words of
     /// os/services/network/com.rougeos.Network.varlink. Not known is no: else a
     /// network service that is not there would end all updates without a word.
-    fn is_metered(&self) -> bool {
+    pub fn is_metered(&self) -> bool {
         #[derive(Deserialize)]
         struct State {
             version: u64,

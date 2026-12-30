@@ -211,6 +211,10 @@ type Source (
   catalogue: ?Catalogue,
   # never-fetched
   catalogue_missing: ?string,
+  # There while the catalogue is missing or old: fetching (the service is at
+  # it), offline, failed (it is tried again later) or metered (the connection
+  # costs; Refresh fetches it all the same).
+  catalogue_fetch: ?string,
   # Which source this is, under this name: another one for another address,
   # collection, key of the account's or check of it. Not for another key of the
   # image's. It stays while the source is off, and the same after a restart or

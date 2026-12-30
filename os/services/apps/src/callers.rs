@@ -223,6 +223,8 @@ mod tests {
         kept("rouge-reserved-ids 1\ncom.rougeos\n");
         let kind = Kind::User { sandbox: Sandbox::Flatpak { app_id: STORE.into() } };
         assert_eq!(callers.who(&kind, &none), None, "mounts that cannot be read");
+        let built = sandbox("/home/u/build/files", "/usr/share/core/runtime/r/a/1/c/files");
+        assert_eq!(callers.who(&kind, &|| Some((built.clone(), OURS.into()))), None, "a build of someone's own");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
