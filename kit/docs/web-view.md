@@ -471,7 +471,7 @@ return isSideways ? <SideTabs><WebView page={page} label={title} /></SideTabs>
 | `openWebPage(options)` | A page that lives until `close()`. Options: `address`, `profile` ("Profiles"), `isTransparent`, `onNewPage`, `onClosed`. |
 | `useWebPage(options)` | The same, closed when the component goes away; a changed `address` navigates. |
 | `useWebState(page)`, `page.state` | The page's state, the first redrawn on change. |
-| `<WebView page={page} label={…}/>` | Shows the page. |
+| `<WebView page={page} label={…}/>` | Shows the page. It also takes `hasFreeStrokes` (below), `className`, `style` and `testID`. |
 | `page` | `go(address)`, `back()`, `forward()`, `reload()`, `stop()`, `close()`. |
 | `fakeWebPage(state)` | A page with made-up state and no engine; a view of it shows an empty place. |
 
