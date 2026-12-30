@@ -280,7 +280,7 @@ def setups(hc, renderer, target, work, say):
         env = {"XDG_SESSION_CLASS": "greeter", "HOME": home, "ROUGE_SETUP": name, "LANG": "C.UTF-8", "LC_ALL": "", "LC_MESSAGES": "",
                "DBUS_SESSION_BUS_ADDRESS": f"unix:path={rt}/bus", "DBUS_SYSTEM_BUS_ADDRESS": f"unix:path={rt}/system-bus",
                "ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_SHORTCUT_KEY_FOLDER": desktop, "ROUGE_COMPOSITOR_LOG": "trace",
-               "ROUGE_COMPOSITOR_TEST_READER_PID": pids, "ROUGE_COMPOSITOR_TEST_VOLUME_TOOL": tool,
+               "ROUGE_COMPOSITOR_TEST_READER_PID": pids, "ROUGE_COMPOSITOR_TEST_WPCTL": tool,
                "ROUGE_COMPOSITOR_TEST_READER_LATE_MS": "2500"}
         if is_stick:
             env.update(ROUGE_READER_SOCKET=os.path.join(rt, "reader.sock"), ROUGE_VOICE_SOCKET=voice.path)
