@@ -1,13 +1,11 @@
 ---
 id: T1954
 title: Games: 32-bit programs without giving them the kernel's 32-bit side
-status: in-progress
+status: done
 owner: t1954-translator
 area: os
 created: 2026-12-27
-updated: 2026-12-30T00:54Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-30T03:25Z
 parent: T1668
 priority: high
 ---
@@ -77,6 +75,10 @@ We lean to the first: the block stays, and it shows soonest whether Steam works.
 5. Allow the old part of Linux for chosen apps; whoever uses the computer is asked once for each app
 
 Lean: 1
+
+## Answer
+
+- 2026-12-30T03:24Z option 1: Carry on, and try Steam on the test PC with a new, free account made only for this
 
 ## Thread
 
@@ -157,3 +159,10 @@ Lean: 1
 - 2026-12-28T19:24Z One question in place of two (T1954, T2408). The one before it quoted the owner's "No, we won't change the rule" for 32-bit programs; that was said of a game maker's program outside the sandbox (T1668, B). On 32-bit programs the owner's words are those of C, which the question has now.
 - 2026-12-29T23:50Z New for this question: the translator now runs real 32-bit programs in a sandbox on the test image, Windows programs under Wine among them (T2408). Steam itself has not been tried.
 - 2026-12-30T00:54Z priority: high
+- 2026-12-30T03:24Z answered: option 1 (Carry on, and try Steam on the test PC with a new, free account made only for this)
+- 2026-12-30T03:25Z checked: A page says how each way works (a small virtual machine, a translator, Wine's 64-bit way, a narrower filter), what it costs in speed, memory and work, and on which graphics cards
+- 2026-12-30T03:25Z checked: It says which part of today's games and game stores still needs 32-bit programs, with a count or a source
+- 2026-12-30T03:25Z checked: It says what the risk is that the ban keeps out, from the kernel's own history
+- 2026-12-30T03:25Z checked: One recommendation for the owner, in plain words
+- 2026-12-30T03:25Z The owner chose to carry on and to try Steam on the test PC (D568). The next steps have their own tasks: the two outside reviews (T2700), then the trial (T2701).
+- 2026-12-30T03:25Z done

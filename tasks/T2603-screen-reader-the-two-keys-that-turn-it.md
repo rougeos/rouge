@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-30T00:54Z
+updated: 2026-12-30T03:32Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T2423
@@ -133,3 +133,4 @@ Lean: 1
 - 2026-12-30T00:44Z Voice: kit/t2603-speaks at d274bd2d90 is green on both processors (hosted: unit tests, clippy both ways, 28 compositor steps, plain check). Ready for the coordinator's reading of the last diff.
 - 2026-12-30T00:45Z Joined into kit/joint-78. One check counted the typed letters as the last key was sent, and saw 11 of 12 on a busy machine; it waits for the last one now. The password sent was right each time.
 - 2026-12-30T00:54Z priority: high
+- 2026-12-30T03:32Z On main with the desktop's 78th build (4a6fe5f21b), 2026-12-30: green in every job on both processors (kit run 52663864143, desktop run 52662798587).

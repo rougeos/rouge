@@ -5,7 +5,7 @@ status: in-progress
 owner: t1954-translator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T23:50Z
+updated: 2026-12-30T03:25Z
 blocked: The trial is done. The owner's answer on T1954 says whether it goes on.
 parent: T1954
 ---
@@ -163,3 +163,4 @@ Decided by lead-coordinator, 2026-12-28T14:51Z, passed on by os-coordinator.
   - Command-line tools of Debian give the same output byte for byte, at most a little slower. 7,692 of Python's own tests fail in the same five files with and without the translator.
   - Under Wine's stable branch Notepad, Notepad++, 7-Zip and the settings window open and draw. Work there takes up to 2.5 times as long.
   - Wine's default branch does not start a 32-bit program yet: its 64-bit part makes a 32-bit request by itself, which the sandbox ends.
+- 2026-12-30T03:25Z The owner chose to carry on (D568, 2026-12-29). The translator is in image 31, switched off.

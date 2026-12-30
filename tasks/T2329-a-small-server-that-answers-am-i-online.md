@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-30T03:13Z
+updated: 2026-12-30T03:39Z
 waiting: the owner
 parent: T751
 priority: high
@@ -51,6 +51,12 @@ Lean: 1
   - Why I talked about two. The third outcome has a catch: if our own server were broken, every computer would wrongly say 'No internet'. With small rented computers that happens, so the old plan had two of them. A Worker runs in all of Cloudflare's data centers at once, so that reason is mostly gone. I had kept the old rule by mistake. I am changing it, so that 'No internet' works with the one Worker. It would be wrong only while Cloudflare itself is down, or on a network that blocks Cloudflare.
   - Where 3,000 comes from. It is not a limit of ours. Cloudflare's free plan answers 100,000 questions a day. I guessed that a computer asks about 30 times a day, each time it joins a network or wakes up. 100,000 divided by 30 is about 3,000 computers. The 30 is a guess, not a measurement. Past that, the plan at 5 dollars a month is enough for about 11,000 computers, and it grows slowly from there. Today the free plan is plenty.
   - The one thing I need from you: is rougeos.com already in a Cloudflare account of yours? If yes, I will write down the few clicks to put the Worker there. If not, that is the first step, and the website will need it too.
+- 2026-12-30T03:16Z owner: Yes we already have the domain, but start by preparing the worker, we'll deploy later. Let's start a new private rouge-services monorepo in the model of Studio (using yarn and the way we organize things in Studio). Let me know when the worker is ready to deploy.
+- 2026-12-30T03:17Z agent: Understood. I am setting up rouge-services, private, organized like Studio, with the Worker in it. Nothing gets deployed. I will write here when it is ready, with the steps.
+- 2026-12-30T03:24Z agent: The Worker is ready to deploy. It is in the new private repository, rougeos/rouge-services, organized like Studio: yarn workspaces under packages/, Vite+, the shared settings package, the same checks. Its tests pass on GitHub.
+  - When you want to deploy: the README has the eight steps under 'Deploying'. Two commands put it online at online.rougeos.com, the rest are switches on Cloudflare's site, and a last command says pass or fail.
+  - One of those switches is for the whole domain, so you should know why. Computers ask once in plain http, on purpose: that is how a hotel's sign-in page is noticed. Cloudflare can send all plain http on to https ('Always Use HTTPS'), and it cannot make an exception for one name. So that switch stays off, and a rule of our own does the same for the website. Step 5 has it.
+  - There is no hurry. No computer asks the Worker yet. Once it is online, I add its name to the system, and it comes with an image after that.
 
 ## Done when
 
@@ -81,3 +87,13 @@ Lean: 1
 - 2026-12-30T03:12Z answered: We'll probably use a rougeos subdomain for now. No idea what you mean with the single worker vs two worker thing. You really need to explain all that better. Also, why the 3000 computers limit? Where does that even come from?
 - 2026-12-30T03:13Z The owner (2026-12-30): "We'll probably use a rougeos subdomain for now. No idea what you mean with the single worker vs two worker thing. You really need to explain all that better. Also, why the 3000 computers limit? Where does that even come from?"
   - So the name is a subdomain of the project's domain, for now.
+- 2026-12-30T03:16Z Both outside readings are in and agree on the main points; they are being repaired. The program will ask the system's own name service directly, so that a hotel's answer is not remembered after the sign-in.
+- 2026-12-30T03:17Z The owner (2026-12-30): "Yes we already have the domain, but start by preparing the worker, we'll deploy later. Let's start a new private rouge-services monorepo in the model of Studio (using yarn and the way we organize things in Studio). Let me know when the worker is ready to deploy."
+  - So the Worker moves out of this repository, into the private one. The program that asks stays here.
+- 2026-12-30T03:22Z The Worker is rewritten in TypeScript in a new local rouge-services repository, laid out as Studio is, for online.rougeos.com. Not pushed, not deployed.
+  - From a clean clone: install, check, build and tests pass; the tests go red for a redirect and for a log line.
+  - For the deploy: a Configuration Rule cannot turn off Always Use HTTPS or Bot Fight Mode for one name; both are set for the whole domain, with a Redirect Rule to keep the website on HTTPS (steps in its README).
+- 2026-12-30T03:24Z The Worker is ready to deploy: private repository rouge-services, its checks green. The owner was told, as asked. The program that asks is still being repaired after the two readings.
+- 2026-12-30T03:39Z Asking program on base/online-worker: it asks the system's resolver for the name itself, says "No internet" when the server is silent at every address, and the review points are repaired.
+  - 40 tests pass; tried with the real resolver and no internet. Not yet run on a built image. The Worker moved to a repository of its own.
+- 2026-12-30T03:39Z Coordinator: the review points of the asking program are repaired (base/online-worker, 7dfdf33391), 40 tests pass, and each repair was seen to matter. One thing is added now: a router that works while its line is down should read as no internet, not as not known. For that the network's own name server is asked one general question that names nothing of ours.

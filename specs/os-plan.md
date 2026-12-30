@@ -26,14 +26,18 @@ One test decides what comes next: **does it unblock someone who builds on top of
 
 ## Next, in order
 
+Brought up to 2026-12-29, evening. What each image holds is in its task's list.
+
 | # | What | What it unblocks or repairs |
 | --- | --- | --- |
-| 1 | The twenty-fifth joint branch, with the desktop's sixty-ninth version | Which app holds a disk (T113), our colors in GTK apps (T482), a full memory asks instead of ending an app (T1622), the newest copy of a core app runs (T515), an administrator's password (T878), changing between two people (T1940), and our boot loader beside another system (T2351, T1619, D463; offered to nobody before a trial on a real PC). |
-| 2 | The twenty-sixth, with the desktop's seventieth | A password or a fingerprint for apps in a sandbox (T2530, D475), one folder for temporary files on the disk (T2546, D474), a disk that is still in use is not ejected (T2321), outputs with names that people know (T2477). |
-| 3 | The twenty-seventh, with the desktop's seventy-first | The installer's own screens (T2512). |
-| 4 | New keys for the development image (T2294, D476) | Trust in what a test machine follows. Then the names (T2577; owner, 2026-12-29: "Naming is a problem here clearly. Please clean that up."): "dev" for what makes and signs the development version, "lab" for the test bench alone. Then the drill below, which also moves the keys to their new place at GitHub. |
-| 5 | A web link from a sandboxed app opens in the browser, right after a press (T2055, D255) | Signing in through the browser, in every app from a store. In the twenty-fifth; left is a trial with a real app. |
-| 6 | Folders on a server (T104) | Files on a NAS. |
+| 1 | A green full run of `main` with the twenty-ninth, then the test PC moves to it and to the new keys (T2294, D476) | The test PC, and after it the Mac's image, follow the development image again. Then the names "dev" and "lab" (T2577). |
+| 2 | The thirtieth image, with the desktop's seventy-fifth version (T2637) | Start-up keys beside Windows (T2625), devices at home for apps (T2334), external disks safer to pull out (T2305). |
+| 3 | The thirty-first | X11 apps (T919), programs that go on without their window (T2354), a voice before sign-in (T2650), the system's video decoder (T2628), limits on the message bus (T2619), "is it you?" on the real desktop (T2530, D475). |
+| 4 | One sitting at the test PC | What only real hardware shows: a stick pulled out, sound levels, a graphics card, X11 apps, Steam (T2701). |
+| 5 | The thirty-second | An empty battery (T2671), what a network lacks (T2345, T2329), changing between two people (T1940), swap on the disk, switched off (T086), the screen reader in setup and in the installer (T2711, T2712), our services' libraries (T2706). |
+| 6 | 32-bit programs (D568): two outside readings of the translator (T2700), then Steam | Games. |
+| 7 | Hibernation: the trial of our own (T2713), then the owner's choice (T2670, Q115) | A laptop that loses nothing in a week in a bag. |
+| 8 | Folders on a server (T104) | Files on a NAS. Waits for one answer of the owner. |
 
 ## Before the first release
 
@@ -141,7 +145,7 @@ Beside the bricks. Each line is one state.
 - Network shares: in work, nothing on `main` (T104).
 - VPN apps: after the kernel's options (T1114).
 - Bus limits, and the caller check: queued (T2443, T2503).
-- 32-bit programs: a trial with our own translator; goes on only with the owner's answer (T1954, T2408).
+- 32-bit programs: our own translator goes on (D568). Next: two outside reviews (T2700), then free programs and Steam on the test PC (T2701).
 
 **Build, test and routine**
 

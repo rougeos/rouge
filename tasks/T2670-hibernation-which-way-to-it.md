@@ -5,9 +5,7 @@ status: queued
 owner: os-coordinator
 area: os
 created: 2026-12-30
-updated: 2026-12-30T00:54Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-30T03:47Z
 parent: T086
 priority: high
 ---
@@ -44,6 +42,19 @@ The whole reading: specs/22-sleep-and-power.md, section 5.1.
 
 Lean: 1
 
+## Answer
+
+- 2026-12-30T03:38Z wrote: Could we implement hibernation ourselves, without relying on the partial work?
+
+## Thread
+
+- 2026-12-30T03:39Z agent: Yes, I think we can, and it may be a better way than the four I gave you. I am having it checked before I ask you to decide.
+  - **Why it may be easier for us.** The two groups write for every Linux computer, whatever starts it. We build and sign everything that runs from the power button to the sign-in screen, so we can leave out much of what they need.
+  - **How it would work.** Linux refuses hibernation because somebody could change the saved memory on the disk, and the computer would then run it. Ours would lock the saved memory with a key that only our own signed start can get from the computer's security chip. Changed or copied memory would not open, and the computer would start normally instead.
+  - **What it costs.** We would still change Linux itself, in a sensitive place, and look after that change at each new version. It should be much smaller than the other two, but I have no figure yet. Nobody outside would have checked it either, so both outside reviewers would read it.
+  - **What happens now.** A small trial in a virtual machine: does it work, how large is the change, and can it be fooled. Then you get the question again, with real figures.
+- 2026-12-30T03:47Z owner: Ok. Sounds good. Go! And so we would reserve twice the RAM space? Once for swap, and once for hibernation?
+
 ## Done when
 
 - [ ] The owner has chosen the way, and it is recorded
@@ -53,3 +64,5 @@ Lean: 1
 
 - 2026-12-30T00:26Z asked: Which way do we take to hibernation? Hibernation saves your open work to the disk and turns the computer off, so that a laptop loses nothing in a bag for a week. **What stands in the way.** Linux refuses it while our protection of the start is on, because the saved memory could be changed on the disk. Two groups work on a safe form. Neither is finished, neither is in Linux, and there is no date. We read both on 29 December. **What we do in any case** - A laptop with an empty battery turns itself off cleanly, also when it sleeps. Today it just stops. This has begun (T2671). - Swap on the disk, encrypted. This has begun too (T086). - The Mac work tries whether the M1 bears hibernation at all. **What the way decides** is how soon, and how much unfinished security code we carry. The whole reading: specs/22-sleep-and-power.md, section 5.1. (1: Build all of our side now, and add Linux's part when it is accepted there. No date, and nothing unfinished on people's computers; 2: The same, and we also test the leading work on our computers and report in public, which may bring it sooner. It makes the project visible there; 3: Add the leading work to our own Linux now: some months, with about 3,200 lines that nobody has finished checking, in the part that protects the start; 4: Add the smaller work now: 1,700 lines, it encrypts by itself, but nobody has answered its author in more than three months)
 - 2026-12-30T00:54Z priority: high
+- 2026-12-30T03:38Z answered: Could we implement hibernation ourselves, without relying on the partial work?
+- 2026-12-30T03:39Z The owner asked whether we could build it ourselves. Answered in the thread: probably yes; a trial in a virtual machine began (T2713), and the question comes back with real figures.

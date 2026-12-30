@@ -5,8 +5,7 @@ status: in-progress
 owner: t1118-zoom
 area: kit
 created: 2026-12-23
-updated: 2026-12-29T04:31Z
-blocked: Waits for the owner's next try with real fingers, on T643: the zoom without the stop at 100%, on main since the desktop's 65th build.
+updated: 2026-12-30T03:31Z
 parent: T643
 preview: canvas kit/t1118-zoom-view: Zoom view: a large picture; Zoom view: a page; Zoom view: a small picture
 ---
@@ -319,3 +318,7 @@ Give apps a shared Kit primitive using T1025 and T134. Keep zoom about the gestu
 - 2026-12-29T02:10Z blocked: Waits for the owner's next try with real fingers, on T643: the zoom without the stop at 100%, on main since the desktop's 65th build.
 - 2026-12-29T02:10Z Waiting for the owner's try of the zoom view (T643, iteration 9). Nothing runs here; the two open lines stand. Meanwhile I work on T1602.
 - 2026-12-29T04:31Z Nobody works on it at the moment: what is left waits for the owner, an image or a later build, and the coordinator holds it.
+- 2026-12-30T03:31Z unblocked
+- 2026-12-30T03:31Z The owner on T643, 2026-12-30: "Yes. Still the same problem when zooming out. ALso, when zooming in, it moves it too (it doesn't zoom to the pointer)."
+  - There is a recording of that try with real fingers, kept on the computer it was made on. In it the content's rectangle does hold the reported point to 0.01 point, and is centered whenever it is smaller than the view. So the checks were right about the rectangle, and the owner sees something else.
+  - Two things were never checked: whether the reported point is where the pointer really is, and whether the picture is painted where its rectangle says. A new agent answers these two before any repair.

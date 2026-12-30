@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T02:13Z
+updated: 2026-12-30T03:12Z
 parent: T503
 ---
 
@@ -25,3 +25,7 @@ Today every page of an app shares one.
 ## Log
 
 - 2026-12-30T02:13Z started
+- 2026-12-30T02:27Z profiles on the line, in the framework, the engine and the package; checks of kit-web with the stand-in pass on Linux arm64 (two closing tests also to be read on a workflow run). Next: checks with the real engine in a hosted job
+- 2026-12-30T02:27Z docs and the entry for app authors written; hosted job gh-52662944031 runs the real engine checks on arm64
+- 2026-12-30T03:01Z real engine on Linux arm64 (hosted gh-52666053534): all five pass (profiles share nothing, named after a restart, private gone and nothing on disk, opened page sees opener's; memory). Next: each fault put back, x86_64, macOS, workflow
+- 2026-12-30T03:12Z real engine: all pass on Linux x86_64 (gh-52667714525) and macOS arm64 hosted (gh-52667745603, stand-in checks too). Framework faults each seen red. Engine faults running; then the kit workflow

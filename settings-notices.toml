@@ -502,6 +502,15 @@ files = ["os/video-translator/src/border/kernel_abi.rs"]
 ships = false
 
 [[notice]]
+name = "Yarn"
+license = "BSD-2-Clause"
+used = "the vendored package manager for JavaScript and TypeScript"
+keeper = "kit"
+text = [".yarn/LICENSE.md"]
+files = ["web/.yarn/releases/yarn-4.19.0.cjs"]
+ships = false
+
+[[notice]]
 name = "Website and web preview tool"
 license = "GPL-3.0-only"
 used = "the public website and its local preview window"
@@ -753,14 +762,14 @@ keeper = "kit"
 
 [[packages]]
 # The website, which is not part of the system.
-lock = "web/package-lock.json"
+lock = "web/yarn.lock"
 ships = false
-keeper = "kit"
+keeper = "branding"
 
 [[packages]]
-lock = "web/dev/preview-app/package-lock.json"
+lock = "web/dev/preview-app/yarn.lock"
 ships = false
-keeper = "kit"
+keeper = "branding"
 
 [[packages]]
 lock = "os/who/Cargo.lock"

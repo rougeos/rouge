@@ -5,7 +5,7 @@ status: done
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-29T15:25Z
+updated: 2026-12-30T03:17Z
 ---
 
 ## Goal
@@ -63,3 +63,4 @@ Lean: 1
 - 2026-12-21T10:37Z Coordinator: recorded as D195 (refines D193 and D122), with the working rules, spec 28 and the tracker; the Mac work's coordinator has it in writing (the fork by a pinned commit with a tag on each pinned commit, the element in os/elements/variants/apple/, the reading before the first push)
 - 2026-12-21T10:37Z done
 - 2026-12-29T15:25Z Noted os-coordinator #18682 (T2334): add CONFIG_INET_DIAG=m (with INET_TCP_DIAG following, INET_DIAG_DESTROY off) to the Apple Silicon kernel defconfig on the next kernel move (needed from image 30 onward).
+- 2026-12-30T03:17Z mac/kernel-rev10-ane (06851f4905, rouge-apple-7.4.0-rev10) passed Apple variant-only CI run 52656798276 (93.6 min) including CONFIG_INET_DIAG=m / CONFIG_INET_TCP_DIAG=m (#18682) and blacklisted M1 ane.ko (T2621). Handed to os-coordinator for D186 merge.

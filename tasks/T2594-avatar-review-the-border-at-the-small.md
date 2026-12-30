@@ -5,8 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-30T00:54Z
-waiting: the owner
+updated: 2026-12-30T03:31Z
 parent: T497
 preview: canvas kit/t2594-avatar-border: The border, today and three ways
 priority: high
@@ -28,6 +27,8 @@ Owner, 2026-12-29, in T497
   - Look at it in light and dark. I lean to C: it shows on a plain screen too, where A changes nothing at 56.
   - your turn: A, B, C or today?
 - 2026-12-29T11:30Z agent: To be clearer about C: on screens set to 100% or 150%, A looks exactly like today at 56, and C still shows a difference.
+- 2026-12-30T03:21Z owner: Can you show me examples with actual people pictures? (There are libraries of placeholder avatars that are open).
+- 2026-12-30T03:31Z agent: Yes. You will get the same four borders on photos of people, from an open library of placeholder portraits, beside the ones with initials. I post here when they are in the preview.
 
 ## Done when
 

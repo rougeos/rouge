@@ -87,7 +87,7 @@ Before Files updates its window database, let Kit keep the previous version (D28
 
 **When an app stays open (T2544, T2656).** On desktop 77 candidate `7e3426ed22`, Quit closed one copy. After three seconds Task Manager identified the stopped copy as unresponsive. When the group shrank, the selection cleared. The warning suggested Force Quit while the button was dimmed.
 
-The desktop 78 branch includes `80e415679d`. In the arm64 trial the remaining copy stayed selected. Force Quit was available immediately and Cancel kept the process alive. Repeat on both installed architectures. A new selection takes precedence. Never select a replacement or carry a Force Quit confirmation across a change of targets ([D541](../decisions/D541-task-manager-quit-scope.md)).
+Desktop 78 landed on main at `4a6fe5f21b` with the selection fix from `80e415679d`. Image 31 still carries desktop 77. In the arm64 trial the remaining copy stayed selected. Force Quit was available immediately and Cancel kept the process alive. Repeat on both installed architectures. A new selection takes precedence. Never select a replacement or carry a Force Quit confirmation across a change of targets ([D541](../decisions/D541-task-manager-quit-scope.md)).
 
 The desktop can miss a hang that begins after Quit if nobody interacts with the app. Task Manager relies on the desktop’s reports. In the next design review, check how to distinguish two copies started in the same minute.
 
@@ -107,7 +107,9 @@ On image 28, compare “Ask you to confirm it’s you” at first launch and in 
 
 Desktop 69 includes the American English date fix and matching Software test (T2510). At the next Korean catalog edit, align the 16 Files prompts with Kit’s formal style (T2519). T2544 covers the two Task Manager questions. Keep the translations marked as drafts pending review.
 
-Check Preview’s transition from pinching to scrolling on a trackpad in T643 iteration 9. Keep zoom continuous through 100%. Compare any jump with the recorded frames before bringing the shared control into the installed viewer (T1118, T1120).
+The owner reproduced both zoom problems in T643 iteration 9. On the test Mac the picture shifted sideways by 64 points about 50 ms after the fingers lifted. Its reported position stayed correct. Check the painted picture against the pointer during a pinch, after release and as scrolling begins (T1118, T1120). Keep zoom continuous through 100%.
+
+Review the catalog reader’s Rust dependencies and licenses (T2707). Check the five app manifests against the exact versions in Kit’s workspace migration (D567, T2696, T2704). Run the reader tests and notice checks before taking the update.
 
 For a new install, follow the system’s source order ([D459](../decisions/D459-three-sources-of-apps-in-one-order.md), T1600, T851). On consumer machines that means Rouge, Flatport, then Flathub. Keep updates on the installed source. Refresh the catalog and verify the chosen source before installing. Carry the Flatport hardware test details through the reader and search index. Check them against the matching system catalog and bundle on both architectures (T2069).
 
