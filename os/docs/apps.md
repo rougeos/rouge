@@ -95,6 +95,28 @@ Not `flatpak kill`: with Chromium it left a helper process and its scope behind 
 
 A stop of a scope sends SIGTERM to all its processes at once. The one that carries a Flatpak app's bus messages (`xdg-dbus-proxy`, with the `bwrap` around it) ignores it (patch `os/patches/flatpak/0015`, T2292): the app can still use the bus while it ends, and the proxy goes by itself once the app has gone.
 
+## What an app may have on the message bus
+
+A Flatpak app's programs reach the session bus and the system bus through one `xdg-dbus-proxy` for each start of the app. The bus's own limits are for one connection ([session-bus.md](session-bus.md)); the proxy has a limit for each app, over all its connections to both buses and to the accessibility bus (patch `os/patches/xdg-dbus-proxy/0001`, T2619):
+
+| What an app may have at the same time | Limit | At the limit |
+| --- | --- | --- |
+| Connections | 64 | The new connection is closed |
+| Match rules | 2048 | `org.freedesktop.DBus.Error.LimitsExceeded` |
+| Bus names owned or waited for, without the connections' own | 64 | the same |
+| Calls waiting for a reply | 1024 | the same |
+
+A call that wants no reply is dropped instead of answered. One line in the journal at the first refusal of a start names the app: `xdg-dbus-proxy: <app id> reached its limit of 64 connections; refused`.
+
+- A rule is given back by a `RemoveMatch` with the very text it was added with. The bus also takes the same rule written another way; the proxy then goes on counting it.
+- A rule or a name that the bus refuses to a call that wants no reply stays counted.
+- A name asked for without `DO_NOT_QUEUE`, or by a call that wants no reply, stays counted until it is released, also when another program takes it.
+- An app that is given the whole of a bus (`--socket=session-bus`, `--socket=system-bus`), which the image's ceiling does not give, has no proxy for it and no such limit, and a program outside a sandbox has none.
+- A call to a program that hangs counts until that program answers or ends. A time limit of the app's own gives nothing back: it sends nothing to the bus, and neither bus ends a waiting call by itself. So an app that asks a hung service again and again without end reaches the 1024, and then every call of it that wants a reply is refused; an app that gives up after a few tries stays far below.
+- Each start of an app has its own limits.
+
+Test F34 checks it on an image.
+
 ## Where its windows were
 
 Our compositor offers every app, sandboxed or not, `xdg_session_manager_v1` version 1 (`xdg-session-management`; T426, step 1). An app that names its windows through it gets each one back at the size, place and mode it had. It learns nothing of another app's. What is kept is ids, names and numbers, never a title or a path, in the compositor's own folder in the person's state folder (`~/config/xdg/state/rouge-compositor/windows.json`, part `G19`). The protocol, the limits and the file are in [the compositor's README](../../desktop/compositor/README.md). Our framework does not name its windows yet (T426, step 2).
@@ -291,9 +313,9 @@ Everything built from our repository moves together: the elements of point 1 abo
 
 ## Asking whether it is you
 
-An app, such as a password manager, can ask polkit whether the person at the screen is who they say (task T2530). **Nothing answers this yet**: the names exist, and polkit refuses them to every caller but root, which it refuses nothing. The service that asks for the password comes later.
+An app, such as a password manager, can ask polkit whether the person at the screen is who they say (task T2530). **Only the test image answers for now** (spec 26, section 18.6): in every other image polkit refuses the names to every caller but root, which it refuses nothing.
 
-A sandboxed app needs the person's yes to ask at all: the permission `reauthentication`, with its switch on, in the dialog at the app's first start ([flatpak-ceiling.md](flatpak-ceiling.md#whether-it-is-you), D475). Its package declares `org.freedesktop.PolicyKit1=talk` in `[System Bus Policy]`; it may give a reason in `[X-Rouge-Permissions]` (`reauthentication=...`). The service that answers is to read that answer at each question too, so that a no given while the app runs shows no prompt.
+A sandboxed app needs the person's yes to ask at all: the permission `reauthentication`, with its switch on, in the dialog at the app's first start ([flatpak-ceiling.md](flatpak-ceiling.md#whether-it-is-you), D475). Its package declares `org.freedesktop.PolicyKit1=talk` in `[System Bus Policy]`; it may give a reason in `[X-Rouge-Permissions]` (`reauthentication=...`). The service that answers reads that answer at each question too, so that a no given while the app runs shows no prompt.
 
 The names are in `os/files/auth-actions/auth-actions.list`, one a line: the action, the app ids that may use it, and a word for what is asked (`reauthenticate`, `unlock`, `command_line`, `ssh_agent`). The image holds the list at `/usr/share/rouge/auth-actions/`, and `rouge/auth-actions.bst` makes the polkit file from it. An app cannot add a name of its own.
 

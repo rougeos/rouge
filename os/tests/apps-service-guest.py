@@ -770,6 +770,10 @@ def run(user):
 
     jobs.changes(s, note, evidence, SOURCE, REPO, WORK, PORT)
 
+    # The steps before removed every app of the account and left folders. With
+    # them deleted nothing is kept (T770): one installed app, as the examples of
+    # List say.
+    fg.as_user(user, f"rm -rf /home/{user}/apps/*")
     installed = fg.as_user(user, f"flatpak install --user -y --noninteractive {SOURCE} {APP}", timeout=900)
     fg.allow(user, APP)
     listed = s.one("List", keep="list")[0]

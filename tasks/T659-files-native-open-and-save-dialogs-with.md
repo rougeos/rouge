@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T07:08Z
-blocked: Waiting for the owner’s review of the compact button spacing in iteration 14. The installed chooser and restoring the selection after Retry still need Kit T935.
+updated: 2026-12-30T10:55Z
+blocked: Waiting for the owner to compare the field and button margins with Show Sizes in iteration 15. The installed chooser and restoring the selection after Retry still need Kit T935.
 waiting: the owner
 parent: T651
 preview: canvas kit/t659-save-layout: Save with File Type; Save with Name Above; Save in Downloads; Simple Save with File Type; Save Dialog Unavailable; File Not Delivered; Open a Mixed Selection; Open an Editable File; Simple Save; Attach a Picture; Save with Quick Look; Save in Nested Folders; Save a Long Name; Save in a Byte Folder; Save in a Literal Folder; Save in Mixed Scripts; Save a Picture
@@ -107,6 +107,13 @@ A person should be able to attach a picture in another app, try several pictures
 - 2026-12-30T07:06Z agent, state: I’ll keep 12 points between fields and give the compact button row 16 points of space above, below and on both sides.
 - 2026-12-30T07:08Z agent, iteration 14: The compact dialog now has 16 points around the button row and 12 between fields. The expanded dialog is unchanged.
   - Try Simple Save and Simple Save with File Type. Does the space around the bottom buttons look right?
+- 2026-12-30T10:42Z owner: Hmm... or is 20 the standard for dialogs? Why is the left edge of the compact dialog not matched between inside controls and buttons?
+- 2026-12-30T10:42Z owner: And how much is there between content and buttons? Add a toggle to show all the sizes on this compact save design.
+- 2026-12-30T10:49Z agent, state: I’ll measure the compact fields, buttons and gaps against Kit’s dialog and add a switch to show the measurements in both compact examples.
+- 2026-12-30T10:51Z agent: Yes. Kit’s standard dialog leaves 20 pt at the edges and 20 pt between the content and buttons. In this preview I changed the button row to 16 pt and left the field rows at 20 pt. That put Browse 4 pt farther left and Save 4 pt farther right. There are 16 pt between Where and the buttons, and 12 pt between fields. I’m keeping those measurements visible for comparison in the next preview.
+- 2026-12-30T10:54Z owner: Ok. I'll wait for new preview then.
+- 2026-12-30T10:55Z agent, iteration 15: Turn on Show Sizes above Simple Save or Simple Save with File Type. Gold marks the gaps in points. The top ruler measures the fields, the bottom one measures the buttons and the right one shows the rows.
+  - The fields start 20 pt in. The buttons sit 16 pt from the edges and 16 pt below Where. Should I use the standard 20 pt around the buttons so both sides line up?
 
 ## Done when
 
@@ -506,3 +513,14 @@ A person should be able to attach a picture in another app, try several pictures
   - “That's good for save as and where, but still ensure 16 around the buttons at the bottom in the simple dialog.”
 - 2026-12-30T07:08Z At 76afe68855 both compact examples measure 16 points above, below and on either side of the button row. Fields remain 324 × 28 points with 12 between them. The focused type check passed. All 18 entries rendered in light and dark at both scales. The one-field and two-field expanded cards produced identical pictures to iteration 13.
 - 2026-12-30T07:08Z blocked: Waiting for the owner’s review of the compact button spacing in iteration 14. The installed chooser and restoring the selection after Retry still need Kit T935.
+- 2026-12-30T10:49Z unblocked: The owner asked for a way to see the compact dialog’s dimensions and a comparison with the standard spacing.
+- 2026-12-30T10:49Z The owner, December 30, 2026 UTC
+  - “Hmm... or is 20 the standard for dialogs? Why is the left edge of the compact dialog not matched between inside controls and buttons?”
+  - “And how much is there between content and buttons? Add a toggle to show all the sizes on this compact save design.”
+- 2026-12-30T10:50Z Kit’s current Dialog uses 20 pt at the edges and above the buttons (T454), 12 between fields and 8 between buttons. Compact Save uses its own WindowFrame.
+  - The field rows start 20 pt in, with 64 pt for labels aligned to the right, then a 12 pt gap. The inputs start 96 pt in. Browse and Save sit 16 pt from the sides, with 16 above and below.
+- 2026-12-30T10:51Z I measured 16 points from Where to the buttons. The fields use 20-point margins, while the buttons use 16. The label column takes 64 points and the gap after it takes 12. Kit’s Dialog uses 20 at the edges and above the buttons.
+- 2026-12-30T10:55Z At 6108ca943b on kit/t659-save-layout, Show Sizes toggles rulers around both compact Save examples. The rulers read the current layout and use Kit’s 16 pt title line.
+  - Type checking passed. All 18 examples drew offscreen in both themes at 1× and 2×. I switched the rulers on and off in each compact sample. All control bounds stayed fixed.
+  - Turning them off restored the same pictures. The other 64 pictures matched iteration 14 byte for byte. Preview only.
+- 2026-12-30T10:55Z blocked: Waiting for the owner to compare the field and button margins with Show Sizes in iteration 15. The installed chooser and restoring the selection after Retry still need Kit T935.

@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-30
-updated: 2026-12-30T09:36Z
-blocked: Waiting for the TypeScript update in Kit T2704. Compare the five app manifests and Yarn lockfile with the versions Kit lands.
+updated: 2026-12-30T10:09Z
+blocked: Waiting for Kit T2704 to land. Compare all six Apps manifests and the lock file on main with the tested TypeScript candidate plus Cosmos.
 ---
 
 ## Goal
@@ -57,3 +57,9 @@ Owner request (2026-12-29): audit and update apps/app-store/catalog-reader/Cargo
 - 2026-12-30T09:34Z T2696 landed at c0284a389b. I compared the root manifest, yarn.lock and all five app manifests on main with 337f9d8ab0, the revision used for the five app suites. They match exactly. React and its test renderer are at 19.3.1 where declared and Preview uses TypeScript 7.0.2. The final comparison waits for the TypeScript update in T2704.
 - 2026-12-30T09:34Z blocked: Waiting for the TypeScript update in Kit T2704. Compare the five app manifests and Yarn lockfile with the versions Kit lands.
 - 2026-12-30T09:36Z Kit started the TypeScript work on kit/t2704-ts-deps. Kit will send the candidate once its types and unit tests pass. The change is separate from desktop 81.
+- 2026-12-30T09:56Z unblocked: Kit supplied the TypeScript 7.1.2 candidate f2e3cab8bf. Checking the five Apps manifests, workspace links, lock file and suites before the final comparison on main.
+- 2026-12-30T09:56Z At f2e3cab8bf the offline immutable install and lock check passed with Node 26.15.1. All 60 Apps references match the lock, including 51 workspace links, four React and four test renderer pins at 19.3.1 and Preview’s TypeScript 7.1.2.
+  - All five suites passed on macOS. Software passed 269, Files 775, Preview 26, Settings 124 and Task Manager 29. Files skipped 100 and Preview skipped two. Files ran with two workers and unchanged time limits.
+- 2026-12-30T09:56Z blocked: Waiting for Kit T2704 to land. Compare the five Apps manifests and lock file on main against f2e3cab8bf.
+- 2026-12-30T10:09Z Cosmos landed in desktop 80, adding a sixth manifest with seven local dependencies. I checked the 67 Apps references on 2ccd649152 and on a local merge of that revision with f2e3cab8bf. All matched in each tree. Preview changes from TypeScript 7.0.2 to 7.1.2.
+- 2026-12-30T10:09Z blocked: Waiting for Kit T2704 to land. Compare all six Apps manifests and the lock file on main with the tested TypeScript candidate plus Cosmos.

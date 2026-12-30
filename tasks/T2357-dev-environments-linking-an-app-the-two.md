@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-28
-updated: 2026-12-30T06:53Z
+updated: 2026-12-30T10:08Z
 parent: T826
 ---
 
@@ -39,3 +39,6 @@ It waits for the base's links, and for the look of the permission dialog (T1734)
 - 2026-12-30T06:52Z First item ticked from the hosted and kit runs over a stand-in service; on an image it is not proven.
 - 2026-12-30T06:53Z The coordinator looked at the dialog's pictures: right, with the owner's words of D457. The two red checks of its run are not of this change (Settings' one is repaired on main; the slow app menu is a known one). Its code is being read; then it goes into a build for image 33. Apps has the types.
 - 2026-12-30T06:53Z Read whole by the coordinator. Two small repairs before it joins: a press counts only for the environment that was on the card when it was made, and an app with an invisible name is shown by its ID.
+- 2026-12-30T07:09Z Both repairs from the review are in, with origin/main and T2690 merged: head 2454778f6f. A press is dropped when the card changes before the compositor judges it; an app with no visible name is asked about by its id. Dialog part on a hosted runner: all pass (gh-52699719067), and the name check fails without its repair; the app's node tests 75 of 75.
+- 2026-12-30T07:10Z Read by the coordinator and joined to the 80th build (kit/joint-80, ab2fa691b9): a press counts only for what was on the card when it was made, and an app with no visible name is named by its ID.
+- 2026-12-30T10:08Z On main with the 80th build of the desktop (2ccd649152). The full runs were green on both processors.

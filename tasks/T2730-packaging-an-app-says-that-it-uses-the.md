@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T06:26Z
+updated: 2026-12-30T10:08Z
 parent: T503
 ---
 
@@ -39,3 +39,4 @@ So an app declares it in its package file, as it declares that it has a window. 
   - A trial merge with kit/t2723-stream has two one-line conflicts (DECLARED_FIELDS, shared.json): keep both names. Merged: 134 package tests and the type check green.
   - The image item stays open.
 - 2026-12-30T06:26Z Reviewed whole and accepted at af54a6fdd1. Its run is red on one test of Settings that has nothing to do with it and is repaired on Build 79. It goes into Build 80; left is the check on an image (T2731).
+- 2026-12-30T10:08Z On main with the 80th build of the desktop (2ccd649152). The full runs were green on both processors.

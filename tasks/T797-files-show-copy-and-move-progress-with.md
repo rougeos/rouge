@@ -5,9 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T07:30Z
-blocked: Waiting for the owner’s review of the single transfer in iteration 12.
-waiting: the owner
+updated: 2026-12-30T10:57Z
 parent: T117
 preview: canvas kit/t797-rows: Apps/Files/Copy and move; Apps/Files/Copy and move — sidebar; Apps/Files/Copy and move — last browser closed; Apps/Files/Copy and move — folder
 priority: high
@@ -94,6 +92,14 @@ In iteration 7 the owner chose one window for all transfers (D550). Show the sam
 - 2026-12-30T07:17Z agent, state: I’ll compare the single transfer with Finder, give the window buttons more room and use the same folder icon as Files. I’ll keep the grouped layout and round stop button, and restore the plain chevron in the sidebar.
 - 2026-12-30T07:30Z agent, iteration 12: Does the single transfer now have enough space below the window buttons?
   - Please reopen Open Preview for this version. The name sits just above the bar. “Copy and move — folder” shows the Files folder and file icons together. The grouped layout and round stop buttons stay as before. Click anywhere in the sidebar summary with the plain chevron to bring the window back.
+- 2026-12-30T10:47Z owner: Ok, that's much better. Let's try with bigger icons (and the progress bar not totally centered).
+- 2026-12-30T10:49Z agent, state: I’ll try larger file and folder icons and let the bar shift a little to the right. I’ll keep the stop button and the extra space below the window controls.
+- 2026-12-30T10:52Z agent, iteration 13: I doubled the file and folder icons from 20 to 40 pt. The progress bar moved 8 pt to the right. The round stop button and the space below the window controls stayed put.
+  - Compare the single transfer with “Copy and move — folder.” Do the larger icons feel right alongside the progress bar?
+- 2026-12-30T10:56Z owner: That's great! Can we use standard list enter/exit animations for when we add/remove transfers? With the window animating it's growth/shrink too.
+- 2026-12-30T10:56Z agent, state: I’ll check how Kit animates list changes and try the same motion for transfers and the window height.
+- 2026-12-30T10:56Z owner: Also, just checking: we use 13pt font size everywhere for this?
+- 2026-12-30T10:57Z agent: There are two sizes. The file or folder name in the window and sidebar, and the Stopped message, use 14 pt. The size, speed, percentage, group title and Show in Files button use 13 pt. I’ll leave them as they are for the motion example.
 
 ## Done when
 
@@ -281,3 +287,16 @@ In iteration 7 the owner chose one window for all transfers (D550). Show the sam
   - Types passed. I checked the four examples in both themes and scales and twelve additional states at 1×, including stopping a folder, the last row alone and clearing the sidebar. The full sample name fits after accounting for the sidebar divider.
   - The transfers are simulated. No live file operations or keyboard test.
 - 2026-12-30T07:30Z blocked: Waiting for the owner’s review of the single transfer in iteration 12.
+- 2026-12-30T10:49Z unblocked: The owner asked to try larger icons and allow the bar to shift off center.
+- 2026-12-30T10:49Z The owner, December 30, 2026 UTC
+  - “Ok, that's much better. Let's try with bigger icons (and the progress bar not totally centered).”
+- 2026-12-30T10:50Z The 20-point Files icons in iteration 12 draw a tile about 16 points across. Trying 40-point icons beside the full row so the bar can move right without adding height.
+- 2026-12-30T10:51Z Reviewed all four previews offscreen in light and dark at 1× and 2×. The Files type check and twelve additional preview states passed.
+  - The 40-point icon boxes put the bar 64 points from the left and 48 from the right. The title and speed still sit 21 points above and below the bar. The round stop button and window heights stayed in place, and all four sidebar images matched iteration 12 exactly.
+- 2026-12-30T10:51Z The preview is on kit/t797-rows at local signed commit 6e594840c5. Only the transfer row changed. No workflow ran.
+- 2026-12-30T10:52Z blocked: Waiting for the owner’s review of the larger icons and bar placement in iteration 13.
+- 2026-12-30T10:56Z unblocked: The owner liked the larger icons and asked for motion when transfers enter and leave.
+- 2026-12-30T10:56Z The owner, December 30, 2026 UTC
+  - “That's great! Can we use standard list enter/exit animations for when we add/remove transfers? With the window animating it's growth/shrink too.”
+- 2026-12-30T10:57Z I checked the preview’s text sizes against Kit. The name and Stopped use the 14-point default. Transfer details, speed, the percentage and window title use 13 points.
+- 2026-12-30T10:57Z Kit T2779 tracks changes of height for an open desktop window. Checking the drawn example separately with the same resize motion on its parent.

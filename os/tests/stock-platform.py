@@ -8,6 +8,10 @@ its `setup` was given --stock-platform:
 - the framework's own call for pictures (kit/packages/pictures/src/helper.ts,
   put beside this file as helper.ts) reads a JPEG, a PNG and an AVIF, and
   gives no pixels for a broken file or without its sandbox;
+- it draws each of the two pages of a PDF with the extension's Poppler, and
+  gives no pixels for a PDF cut short (T2647);
+- an abort of the call while Poppler draws a page ends every program of the
+  helper's within 2 s, and the next read succeeds (T2647);
 - a probe in each decoder's place (as in os/tests/picture-guest.py) reaches
   nothing of the account, no bus and no network;
 - Files under its trial's id shows the person's folder with a picture in it,
@@ -25,6 +29,7 @@ import shutil
 import socket
 import struct
 import subprocess
+import threading
 import time
 import zlib
 
@@ -103,6 +108,9 @@ for f in /app/lib/kit/bin/node /app/lib/kit/kit/kit_node_host.node /app/lib/kit/
          /usr/libexec/glycin-loaders/*/*; do
   echo "== $f"; $ld --list $f 2>&1; echo "rc=$?"
 done
+for f in /app/lib/kit/libexec/rouge/poppler/bin/* /app/lib/kit/libexec/rouge/poppler/lib/*; do
+  echo "== $f"; LD_LIBRARY_PATH=/app/lib/kit/libexec/rouge/poppler/lib $ld --list $f 2>&1; echo "rc=$?"
+done
 """)
     files, missing, ours, elsewhere, current = [], [], {}, [], None
     for line in out.splitlines():
@@ -123,7 +131,7 @@ done
     g.note("missing", missing or "nothing")
     g.note("from anywhere else", elsewhere or "nothing")
     g.checks["every library of Node, the module, the helper and its decoders is in the Platform or the extension"] = (
-        len(files) >= 8 and not missing and not elsewhere and set(ours) <= {"libcares.so.2"})
+        len(files) >= 11 and not missing and not elsewhere and set(ours) <= {"libcares.so.2", "libpoppler.so.166"})
 
     mapped = set()
     for words, pid in processes():
@@ -155,11 +163,11 @@ READ = r"""
 import { open } from "node:fs/promises";
 import { askHelper, helperInFlatpak } from "./helper.ts";
 const HELPER = "/app/lib/kit/libexec/rouge/picture-helper";
-const read = async (name, helper) => {
+const read = async (name, helper, page) => {
   const file = await open(new URL(name, import.meta.url), "r");
   const why = [];
   const { pixels, ...said } = await askHelper(helper, {
-    file, size: { width: 30, height: 30 }, fit: "contain", formats: ["jpeg", "png", "avif"],
+    file, size: { width: 30, height: 30 }, fit: "contain", formats: ["jpeg", "png", "avif", "pdf"], page,
     isBackground: false, signal: new AbortController().signal,
   }, (...words) => why.push(words.join(" ")));
   await file.close();
@@ -176,12 +184,74 @@ console.log("said=" + JSON.stringify({
   png: await read("./a.png", right),
   avif: await read("./a.avif", right),
   broken: await read("./broken.png", right),
+  pdf: await read("./a.pdf", right),
+  second: await read("./a.pdf", right, 2),
+  cut: await read("./cut.pdf", right),
   // A sub-sandbox that was not asked for without a network: it has the app's.
   "with a network": await read("./a.png", { command: ["/usr/bin/flatpak-spawn", "--sandbox", "--directory=/", HELPER, "--in-flatpak"], isInFlatpak: true }),
   // No sub-sandbox at all: the helper in the app's own.
   "in the app's own sandbox": await read("./a.png", { command: [HELPER, "--in-flatpak"], isInFlatpak: false }),
 }));
 """
+
+
+# An abort while Poppler draws: the call closes the helper's output and sends nothing
+# (kit/packages/pictures/src/helper.ts). `go` is written when pdftoppm has been seen.
+CANCEL = READ + r"""
+import { existsSync } from "node:fs";
+const abort = new AbortController();
+const file = await open(new URL("./slow.pdf", import.meta.url), "r");
+const reading = askHelper(right, {
+  file, size: { width: 4000, height: 4000 }, fit: "contain", formats: ["pdf"], isBackground: false, signal: abort.signal,
+}, () => {});
+while (!existsSync(new URL("./go", import.meta.url))) await new Promise(done => setTimeout(done, 20));
+abort.abort();
+const first = (await reading).kind;
+await file.close();
+console.log("said=" + JSON.stringify({ first, next: await read("./a.pdf", right, 2) }));
+"""
+
+
+def slow_pdf(fills=200):
+    """A page that takes long to draw, far over the helper's 10 s: see-through fills of the whole page."""
+    draw = zlib.compress(b"/A gs " + b"".join(b"%.2f 0.5 0.5 rg 0 0 600 400 re f " % (i % 100 / 100) for i in range(fills)))
+    objects = [b"<</Type/Catalog/Pages 2 0 R>>", b"<</Type/Pages/Count 1/Kids[3 0 R]>>",
+               b"<</Type/Page/Parent 2 0 R/MediaBox[0 0 600 400]/Contents 4 0 R/Resources<</ExtGState<</A<</ca 0.5>>>>>>>>",
+               b"<</Length %d/Filter/FlateDecode>>stream\n%s\nendstream" % (len(draw), draw)]
+    pdf, places = b"%PDF-1.4\n", []
+    for n, body in enumerate(objects):
+        places.append(len(pdf))
+        pdf += b"%d 0 obj%s endobj\n" % (n + 1, body)
+    table = b"".join(b"%010d 00000 n \n" % p for p in places)
+    return pdf + (b"xref\n0 %d\n0000000000 65535 f \n%strailer<</Size %d/Root 1 0 R>>\nstartxref\n%d\n%%%%EOF\n"
+                  % (len(places) + 1, table, len(places) + 1, len(pdf)))
+
+
+def cancel(u, folder):
+    """Seen from outside the sandbox, in the machine's list of processes."""
+    ours = lambda: [w[0] for w, _ in processes() if "/libexec/rouge/" in w[0]]
+    drawing = lambda: any(w.endswith("/poppler/bin/pdftoppm") for w in ours())
+
+    def seen(what, seconds):
+        end = time.monotonic() + seconds
+        while not what() and time.monotonic() < end:
+            time.sleep(0.02)
+        return what()
+
+    put(f"{folder}/slow.pdf", slow_pdf(), u)
+    put(f"{folder}/cancel.mjs", CANCEL.encode(), u)
+    said = {}
+    reader = threading.Thread(target=lambda: said.update(call(u, g.APP, f"{folder}/cancel.mjs", "a read of a slow page, aborted")))
+    reader.start()
+    started = seen(drawing, 30)
+    g.checks["before the abort, pdftoppm is drawing the page"] = started and drawing()
+    put(f"{folder}/go", b"", u)
+    gone = seen(lambda: not ours(), 2)
+    g.note("the helper's programs 2 s after the abort", ours() or "none")
+    g.checks["within 2 s of the abort, the helper, page and pdftoppm are all gone"] = started and gone
+    reader.join()
+    g.checks["the aborted read says canceled, and the next read, page 2 of another PDF, succeeds"] = (
+        said.get("first") == "canceled" and said.get("next", {}).get("kind") == "pixels" and said["next"].get("page") == 2)
 
 
 def call(u, app, script, title, options=""):
@@ -204,7 +274,9 @@ def pictures(u):
     png = quarters_png()
     jpeg = subprocess.run(["cjpeg", "-quality", "95", "-sample", "1x1"], input=b"P6 60 40 255\n" + rgb,
                           capture_output=True, check=True).stdout
+    pdf = g.quarters_pdf()
     for name, data in (("a.jpeg", jpeg), ("a.png", png), ("a.avif", base64.b64decode(AVIF)), ("broken.png", png[:80]),
+                       ("a.pdf", pdf), ("cut.pdf", pdf[:40]),
                        ("call.mjs", CALL.encode()), ("helper.ts", open("/run/apprepo/helper.ts", "rb").read())):
         put(f"{folder}/{name}", data, u)
     said = call(u, g.APP, f"{folder}/call.mjs", "the framework's call, run by the extension's Node in the app")
@@ -214,6 +286,13 @@ def pictures(u):
             is_right(a, name) and a.get("original") == {"width": 60, "height": 40, "unit": "pixels"})
     broken = said.get("broken", {})
     g.checks["and gives an error and no pixels for a broken file"] = broken.get("kind") == "damaged" and broken.get("bytes") == 0
+    for name, page, colors in (("pdf", 1, g.QUARTERS), ("second", 2, g.QUARTERS[::-1])):
+        a = said.get(name, {})
+        g.checks[f"the framework's call reads page {page} of a PDF of two"] = (
+            a.get("kind") == "pixels" and a.get("format") == "pdf" and (a.get("page"), a.get("pages"), a.get("size")) == (page, 2, [30, 20])
+            and all(abs(x - y) <= 6 for got, want in zip(a.get("colors", []), colors) for x, y in zip(got, (*want, 255))))
+    cut = said.get("cut", {})
+    g.checks["and gives an error and no pixels for a PDF cut short"] = cut.get("kind") == "damaged" and cut.get("bytes") == 0
     # The TEST app has no network, so neither has a sub-sandbox of it: given
     # one, the sub-sandbox that did not ask for none has it too.
     netted = call(u, g.APP, f"{folder}/call.mjs", "the same, the app given a network", "--share=network")
@@ -221,6 +300,7 @@ def pictures(u):
     g.checks["in a sub-sandbox with a network, the helper gives an error and no pixels"] = refused(netted.get("with a network", {}))
     g.checks["and the framework's call asks for none: from an app with a network it reads"] = is_right(netted.get("png", {}), "png")
     g.checks["in the app's own sandbox, the helper gives an error and no pixels"] = refused(said.get("in the app's own sandbox", {}))
+    cancel(u, folder)
     probes(u, folder)
     u(f"rm -rf {folder}")
 
@@ -296,6 +376,7 @@ def probes(u, folder):
     decoders = f"{location(u, framework)}/files/libexec/rouge/picture-decoders"
     loaders = f"{location(u, f'org.freedesktop.Platform//{branch()}')}/files/libexec/glycin-loaders/2+"
     for title, program, name in (("the JPEG decoder", f"{decoders}/jpeg", "a.jpeg"),
+                                 ("Poppler's pdftoppm", f"{decoders}/../poppler/bin/pdftoppm", "a.pdf"),
                                  ("the library's calling side", f"{decoders}/library", "a.png"),
                                  ("the Platform's picture loader", f"{loaders}/glycin-image-rs", "a.png")):
         subprocess.run(["mount", "--bind", stand_in, program], check=True)

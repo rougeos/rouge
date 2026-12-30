@@ -114,26 +114,13 @@ T2143's trial showed the shared `localhost` with containers from a Podman starte
 
 **What a program inside the environment can do to it,** a linked editor included: read and type into every session, end them, or stand in for one. It can do as much by changing the shell's start files. It cannot reach the host: the helper opens the socket without following links and bounds every message, and Terminal treats all output as untrusted (and asks before anything reads or sets the clipboard, T1031).
 
-**The keeper: two ways.**
+**The keeper is our own, `rouge-session`, in Rust** (T2354). It holds one session in the environment and keeps the program's output as written, not a picture of the screen: 4 MiB of the normal screen and 1 MiB of the full one. A window that attaches reads it again. Queries and what would act again (clipboard, notifications, bell) are left out.
 
-- **(a) zmx (MIT).** It exists, takes several windows and replays screen and history (10,000 lines; 3.7 MB idle and 12 MB full, measured). It needs Zig 0.17, which freedesktop-sdk lacks, and the compiled seed in Zig's source has to be looked at against D179. Client and daemon must speak the same version of its messages. From its source: it tells no other window the size, marks no end of the replay and reports no exit, so the helper would have to work out the first two and could not say "ended".
-- **(b) A small one of ours in Rust,** with the `vt100` crate (MIT), whose `contents_formatted()` writes the screen out again. Its connection is ours to design and its version is the helper's own. That call covers the visible screen only; history needs a second pass, and newer terminal features may be lost in a replay.
+**Trials, against tmux, cell by cell, history included.** A keeper on the `vt100` crate lost styles, links, line drawing and the scrolling region, and did not pass. zmx 1.0.2 (MIT) kept nearly everything: tabs came back as spaces, an editor lost its message line and one keypad mode, 9 cells of a dialog lost their bold colour. Ours, in the same trial, differed in no cell.
 
-**The trial: (a), zmx.** A minimal keeper in Rust on `vt100` 0.18.1 (about 180 lines) and zmx 1.0.2 ran the same programs in a container. tmux was the judge: what it showed running a program directly, against what a second client showed after detaching and attaching again, cell by cell, history included.
+**What ours costs.** History is limited in bytes: with a colour for every letter, about 3,000 lines of 80 columns come back. What was drawn once outside a scrolling region is lost when the history is cut, until the program draws it again. Memory of a holder: 4 MB with 12,000 plain lines, 18 MB full.
 
-| What was on the screen | Ours on `vt100` | zmx |
-| --- | --- | --- |
-| 138 lines with colours, wide letters, long lines | Text and colours right. **Lost:** curly underline, blink, strike-through, links, line drawing (shows as letters) | Tabs come back as spaces |
-| A full-screen editor, then a key, then quit | Identical | The editor's message line is blank until it redraws; after quitting, one line of the old screen is gone; one keypad mode lost |
-| A dialog with a frame | Frame shows as letters; some background colour lost | 9 cells without bold colour |
-| A fixed status line under scrolling output | **Breaks at the next output:** the status line scrolls away | Identical |
-| Output while detached (300 lines) | Identical | Identical |
-| Window title | Lost (easy to add) | Kept |
-| Memory with 10,000 lines | 28 MB at 80 columns, 64 MB at 200 | 12 MB (measured before, up to 120 columns) |
-
-Most of the losses of ours are the library's: it does not keep those styles, does not know line drawing, and does not tell the scrolling region. So (b) on `vt100` does not pass. A keeper of ours on a fuller library (`alacritty_terminal`, not tried) would need its own writer of the screen.
-
-**What (a) asks:** Zig 0.17 in the build, its compiled seed looked at first (D179); its LLVM need is met by building without it and compiling with the base's clang (tried); and patches of ours, or a helper that works round, for the size notice, the end of the replay and the exit status. Should the seed be refused, the fuller-library keeper is the next trial.
+**zmx** stays possible: the frames between a window and the holder are ours, and another holder can stand behind them. It needs Zig (D468).
 
 **A terminal of another maker with a server in the environment** (D432). Where the connection between such an app and its server is not published, as with Rex, ours is separate, between Terminal and the helper; a second protocol can be added there. A person can install such a server in an environment themselves.
 
@@ -158,7 +145,7 @@ Each piece is of use without the later ones.
 
 1. Dev mode's mark and switch, with T1607.
 2. Environments, engine and main container; the page in Settings. After T2143 has moved apps and Podman into the person's network.
-3. The keeper (zmx, if the Zig seed passes), the helper's terminal calls, Terminal.
+3. The holder of sessions and the helper's terminal calls (built, T2354), Terminal.
 4. The helper takes Flatpak's name, `RequestSession` only; every app test stays green.
 5. Grants per account, the dev-mode grant, links, host commands.
 6. The two offers, the dialog, the apps menu.
@@ -167,7 +154,7 @@ Each piece is of use without the later ones.
 
 **Built (T2353):** the record, the engine in its limited view, one main container on the person's network, containers with networks of their own beside it, and the command `rouge-env`. Folders are at or under the person's own files; an engine and its containers are in `app.slice`, so they are paused and ended as an app is.
 
-**Not verified:** a real editor's window; either keeper inside an environment, two windows at once or a window of another size; a start made from a link's override; grants of single folders; the limited view inside the person's network, and `localhost` from it; x86_64.
+**Not verified:** a real editor's window; a real Terminal at a session; a start made from a link's override; grants of single folders; the limited view inside the person's network, and `localhost` from it; x86_64.
 
 ## 7. Answered by the owner (D457, 2026-12-28)
 

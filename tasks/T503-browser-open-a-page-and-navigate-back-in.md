@@ -5,8 +5,8 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T09:36Z
-blocked: OS T2731 needs to remove the two inherited GTK file grants and rerun the installed checks on both processors. Verify 16 KiB on the Air, the clean installation on main and T2732 before personal use. The layout review is in T2058.
+updated: 2026-12-30T10:54Z
+blocked: Waiting for the T2777 revision to repeat the refused first visit and correction on both Linux processors. The installed check needs image 33 on the Air and 16 KiB pages. T2732 precedes use of personal accounts.
 parent: T118
 priority: high
 ---
@@ -231,3 +231,23 @@ Use Kit’s Chromium web view and plan for Linux, macOS and Windows (D69). Confi
 - 2026-12-30T09:17Z OS confirmed from the x86_64 result that the same two GTK style files accounted for the entire file grant failure there. Neither installed package had a personal folder.
 - 2026-12-30T09:31Z I compared the second trial at 3661e3d20b with the arm64 repeat. It puts Cosmos on the no-folder list, runs the article server on the test account’s network and checks keyboard focus before typing. Both image builds were in progress in run 52719733925 at 09:29 UTC.
 - 2026-12-30T09:36Z The T2732 run 52702579981 passed its two web engine jobs, but four gesture checks failed in the x86_64 behavior job. That branch predates Kit’s fix to the gesture test at 4fb0ef731b. I confirmed the desktop 80 branch includes the fix and asked Kit to check the combined result. Page isolation on the installed image is still open.
+- 2026-12-30T10:04Z unblocked: Both images built in 52719733925. The account and launcher checks in the hosted run use x86_64. Preparing the same installed check on arm64, with the two GTK grants removed.
+- 2026-12-30T10:08Z On main with the 80th build of the desktop (2ccd649152). The full runs were green on both processors.
+- 2026-12-30T10:08Z Desktop 80 landed with Cosmos at 2ccd649152. I compared the Apps, Kit, desktop and Yarn files to c1ffffbc48. They match. The image 33 package still needs a check after installation. The arm64 test disk for the earlier trial at 3661e3d20b is downloading.
+- 2026-12-30T10:09Z OS confirmed Apps is taking the arm64 launch check. The second trial image is 3.79 GB. After three and a half minutes about 2 GiB had arrived. The VM build uses the shared lock and starts from a separate disk.
+- 2026-12-30T10:12Z I read Kit job 52717412672 on c1ffffbc48. All 42 jobs that ran passed, including the final judgment. Two skipped. Desktop run 52717417909 passed all eight parts on each processor. The separate arm64 test image took 388 seconds to download and is being installed.
+- 2026-12-30T10:19Z The arm64 test image took 217 seconds to seal, up from 148 in the first run. Disk installation is in progress. The last full launcher and desktop test took 1,234 seconds.
+- 2026-12-30T10:20Z Disk ready after 886 seconds including 112 seconds installing. Memory pressure returned to normal. Started the arm64 check with the unchanged launcher suite in 3661e3d20b.
+- 2026-12-30T10:24Z The arm64 VM reached SSH after 35.2 seconds. I checked the page size at 4,096 bytes. The unchanged G7 group started at 10:21 UTC. OS is checking x86_64.
+- 2026-12-30T10:37Z The arm64 trial on 3661e3d20b reports no file grants for Cosmos. I checked the browser’s permission list, keyboard values, tab titles, server counts and the pictures. The first page came with one request. The second page offline showed a connection error with no request. Starting again with the same address and networking restored showed the second title with one request.
+  - The offline error picture shows a blank address field even though the correct address was entered before loading. I will trace that separately. The rest of the desktop group is still running.
+- 2026-12-30T10:40Z The full desktop group finished after 1,035 seconds. All Cosmos checks passed with 568,005 green pixels on page one. The only failure in G7 was Software’s test icon, now in T508. All 19 other groups passed. OS also confirmed the three request counts and empty file grants on x86_64.
+- 2026-12-30T10:44Z Kit clears the pending address when loading fails. The address field then shows only the last document, which is blank on a first visit. I am checking the actual state and field after a refused first visit on desktop 80, followed by a profile change, a corrected address and Back.
+- 2026-12-30T10:50Z Arm64 hosted run 52733539766 is checking a failed address on the desktop 80 build. It reuses the module from 52717412672 and serves only local articles. The baseline TypeScript check passed.
+- 2026-12-30T10:51Z On desktop 80, run 52733539766 reproduced the empty field after a refused first connection. The attempted address moved from pending to the page error. Another loading cycle cleared that error while the displayed address was still about:blank. Returning to Personal from Studio also showed an empty field. A corrected address loaded, followed a link and went Back.
+  - Kit T2777 covers the missing failed address. Cosmos needs that value to fill a blank field while keeping any newer edits and an existing document’s address intact.
+- 2026-12-30T10:51Z blocked: Waiting for Kit T2777 to keep the failed visit available and OS T2731 for the installed desktop 80 check. The Air still needs the 16 KiB test. Keep personal accounts out until T2732.
+- 2026-12-30T10:52Z unblocked: Kit agreed on the meaning of WebState.error for T2777. Use a validated failed address for the error page while preserving active edits.
+- 2026-12-30T10:54Z Kit confirmed that the page error will stay while its error page shows. Local e3db9e0f52 on kit/t503-failed-address uses that address after applying the same rules as for typed addresses. A current edit and a newer visit take priority.
+  - Strict types passed. Eleven controller readings with supplied page events covered a failed request, changing profiles and coming back, correcting the URL, rejected addresses and Back. The real engine still needs T2777 to retain the error. No change has landed.
+- 2026-12-30T10:54Z blocked: Waiting for the T2777 revision to repeat the refused first visit and correction on both Linux processors. The installed check needs image 33 on the Air and 16 KiB pages. T2732 precedes use of personal accounts.

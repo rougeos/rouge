@@ -5,11 +5,11 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T08:12Z
-blocked: Waiting for the owner to review the scrollbar in iteration 6 and for Kit T2738 to land the shared editor repair. The installed library check remains open.
+updated: 2026-12-30T10:57Z
+blocked: Waiting for feedback on the empty sidebar in iteration 7 and Kit T2778 for bounce in short notes and empty lists. The installed check still needs the shared editor.
 waiting: the owner
 parent: T118
-preview: canvas kit/t2738-notes: Apps/Notes/Local library; Apps/Notes/Local library at minimum size; Apps/Notes/Long note; Apps/Notes/Long note at minimum size; Apps/Notes/Unsaved changes at minimum size
+preview: canvas kit/t2738-notes: Apps/Notes/Local library; Apps/Notes/Empty library; Apps/Notes/Empty library at minimum size; Apps/Notes/Local library at minimum size; Apps/Notes/Long note; Apps/Notes/Long note at minimum size; Apps/Notes/Unsaved changes at minimum size
 priority: high
 ---
 
@@ -50,6 +50,15 @@ Start with durable notes in one local library. Preserve library identity so a se
 - 2026-12-30T07:34Z agent, state: Kit fixed the interruption while typing. I’m rebuilding the preview with that fix. The old version is still available while it builds.
 - 2026-12-30T07:46Z agent, iteration 6: Does the scrollbar feel right now, including when you go back to typing?
   - Please close the old preview and reopen it. In Long note, select some text and drag the scrollbar. Your selection should stay put, and you should be able to type without clicking back into the note. The layout is unchanged.
+  - the canvas around it is older than main's
+- 2026-12-30T10:50Z owner: Yes, scrollbar is good. Let's just make sure that even non-overflowing notes always bounce. Same for the sidebar.
+  - Do you have an example of an empty sidebar?
+  - Also, let's make sure for implementation that we support the idea of multiple libraries.
+- 2026-12-30T10:50Z owner: (Not at the UI level, but at the DB level).
+- 2026-12-30T10:52Z agent, state: I’ll check bounce in a short note and a short sidebar and show the empty sidebar. I’ll also record multiple libraries as a database requirement, keeping the interface as it is.
+- 2026-12-30T10:55Z agent, iteration 7: Reopen Open Preview and choose Empty library. The sidebar says “No notes” and the pencil at the top right starts your first note. Does the empty sidebar look right at both sizes?
+  - Local library now asks the short list to bounce. Short notes and an empty list still need Kit’s update.
+  - The database already keeps edits and selections separate for each library. I checked that both survive closing unexpectedly and that upgrading keeps both libraries. The interface still shows one.
   - the canvas around it is older than main's
 
 ## Done when
@@ -180,3 +189,21 @@ Start with durable notes in one local library. Preserve library identity so a se
 - 2026-12-30T07:46Z The preview tool flagged the older canvas branch. I checked the proposed patch from 113967d46b. The preview already has its 720 × 400 minimum and window wrapper alongside the later tab change. Reapplying it would conflict. Retaining the tested version.
 - 2026-12-30T07:46Z blocked: Waiting for the owner to review the scrollbar in iteration 6 and for Kit T2738 to land the shared editor repair. The installed library check remains open.
 - 2026-12-30T08:12Z Kit’s full scrollbar run 52701782827 at 7191a008fc passed. All 44 jobs that ran succeeded, including both processor types, both macOS jobs and the final judgment. The box image was skipped. The focus fix is already in iteration 6. The shared change still awaits landing in Kit.
+- 2026-12-30T10:52Z unblocked: The owner approved the scrollbar and asked for bounce and an empty sidebar example.
+- 2026-12-30T10:52Z The owner, December 30, 2026 UTC
+  - “Yes, scrollbar is good. Let's just make sure that even non-overflowing notes always bounce. Same for the sidebar.
+  - Do you have an example of an empty sidebar?
+  - Also, let's make sure for implementation that we support the idea of multiple libraries.
+  - (Not at the UI level, but at the DB level).”
+- 2026-12-30T10:52Z The Notes spec now requires library identity in the database while keeping one visible library. This leaves the shared adapter question in Q209 open.
+- 2026-12-30T10:53Z The preview uses Kit List, which can bounce a short list when shouldBounce is set. Kit renders zero rows as a static label. DocumentEditor also has no way to enable bounce on its own viewport.
+  - I reported both gaps to Apps. The existing Empty library entries hide the sidebar at zero notes. I’ll keep it visible in the preview.
+- 2026-12-30T10:53Z A short list can already use Kit’s bounce option. The empty sidebar and the editor’s own scrolling area need Kit T2778. The preview will show the empty sidebar separately.
+- 2026-12-30T10:54Z Signed ac2ecbbdda on kit/t2738-notes. Empty library and Empty library at minimum size keep the list and toolbar visible. Short populated lists opt into Kit’s bounce.
+  - The Notes and focused canvas type checks passed. The eight entries drew in light and dark at 1× and 2×. The 24 pictures of nonempty libraries matched iteration 6 byte for byte.
+  - I inspected both empty sizes and the short list offscreen. No live gesture check. T2778 covers the editor and zero rows. No change to saved notes.
+- 2026-12-30T10:54Z preview: canvas kit/t2738-notes: Apps/Notes/Local library; Apps/Notes/Empty library; Apps/Notes/Empty library at minimum size; Apps/Notes/Local library at minimum size; Apps/Notes/Long note; Apps/Notes/Long note at minimum size; Apps/Notes/Unsaved changes at minimum size
+- 2026-12-30T10:55Z I checked the schema and writes. Notes and selections both use the library ID. Both existing database tests passed, including independent edits and selections after a forced exit and an upgrade across libraries.
+  - I inspected the empty sidebar at both window sizes. The preview’s existing 720 × 400 canvas minimum is unchanged since iteration 6, so I kept its matching canvas and module.
+- 2026-12-30T10:55Z blocked: Waiting for feedback on the empty sidebar in iteration 7 and Kit T2778 for bounce in short notes and empty lists. The installed check still needs the shared editor.
+- 2026-12-30T10:57Z Kit is adding shouldBounce to DocumentEditor and extending the same option on List to its empty state. The shared editor change needs a new Mac module. Waiting for the checked revision in T2778.

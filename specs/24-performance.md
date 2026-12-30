@@ -475,7 +475,7 @@ Read from `main`'s product image (base run 49601279447: the composefs dump of th
 | `systemd-tpm2-clear.service` | systemd | Clears the TPM on a factory reset | – | unsure: a factory reset that clears the TPM must fit the machine area's design (D110); in systemd's preset |
 | `apparmor.service` | apparmor | Loads AppArmor profiles | – | unsure: it did not run (its condition needs AppArmor active in the kernel); whether we use AppArmor is not decided |
 | `auditd.service`, `audit-rules.service`, `systemd-journald-audit.socket` | audit, systemd | Kernel audit log | 24 ms, 83 ms | unsure: nothing reads the audit log; costs a little at boot and in the kernel |
-| `polkit-agent-helper.socket` | polkit | polkit's authentication helper | 1 ms | needed |
+| `polkit-agent-helper.socket` | polkit | polkit's authentication helper | 1 ms | not enabled in the product image: no account there has a password that it could check (T2530); the TEST image has it for G16 |
 | **Storage, boot loader, updates** | | | | |
 | `rouge-machine-area.service` | ours | Opens the machine area (D110) | 773 ms | needed |
 | `rouge-accounts.service` | ours | The account service (D114) | – | needed |

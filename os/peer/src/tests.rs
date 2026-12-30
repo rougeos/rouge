@@ -25,6 +25,7 @@ struct Fake {
     cgroup: io::Result<Vec<u8>>,
     ids: HashMap<String, u64>,
     mounts: io::Result<Vec<u8>>,
+    info_file: Option<Vec<u8>>,
     calls: RefCell<Vec<String>>,
     max_asked: RefCell<Option<usize>>,
 }
@@ -36,7 +37,7 @@ fn e(code: i32) -> io::Error {
 impl Fake {
     fn new(infos: Vec<io::Result<Info>>, cgroup: &str) -> Fake {
         let ids = [(APP, 10u64), (OTHER, 11), ("/system.slice/foo.service", 12)].iter().map(|(p, i)| (p.to_string(), *i)).collect();
-        Fake { infos: RefCell::new(infos), cgroup: Ok(format!("0::{cgroup}\n").into_bytes()), ids, mounts: Ok(HOST_MOUNTS.into()), calls: RefCell::default(), max_asked: RefCell::default() }
+        Fake { infos: RefCell::new(infos), cgroup: Ok(format!("0::{cgroup}\n").into_bytes()), ids, mounts: Ok(HOST_MOUNTS.into()), info_file: None, calls: RefCell::default(), max_asked: RefCell::default() }
     }
 }
 
@@ -68,6 +69,9 @@ impl Kernel for Fake {
             Err(x) => Err(e(x.raw_os_error().unwrap_or(libc::EIO))),
         }
     }
+    fn read_info(&self, _: i32, _: usize) -> io::Result<Vec<u8>> {
+        self.info_file.clone().ok_or_else(|| e(libc::ENOENT))
+    }
     fn cgroup_id(&self, path: &str) -> io::Result<u64> {
         self.calls.borrow_mut().push(format!("id {path}"));
         self.ids.get(path).copied().ok_or_else(|| e(libc::ENOENT))
@@ -88,6 +92,48 @@ fn a_users_process_is_the_user() {
     let k = Fake::new(vec![info(4242, 1000, 10), info(4242, 1000, 10)], APP);
     let c = decide(&k, cred(1000), Ok(())).unwrap();
     assert_eq!((c.uid(), c.class()), (1000, "user"));
+}
+
+// A process of which only the number is told (polkit's caller): both signs, as
+// for one that connected.
+#[test]
+fn a_process_by_its_number_has_both_signs_checked() {
+    let k = |mounts: &str| {
+        let mut k = Fake::new((0..6).map(|_| info(4242, 1000, 10)).collect(), APP);
+        k.mounts = Ok(mounts.into());
+        k
+    };
+    let c = crate::of_pidfd(&k("22 29 0:21 / /proc rw - proc proc rw\n"), Ok(()), Ok(())).unwrap();
+    assert_eq!((c.uid(), c.class()), (1000, "user"));
+    // A sandbox's mounts and no app's scope: refused, never "no sandbox".
+    let r = crate::of_pidfd(&k("22 29 0:21 / /.flatpak-info rw - tmpfs tmpfs rw\n"), Ok(()), Ok(())).unwrap_err();
+    assert_eq!(r.reason(), "in an app's sandbox and in no app's scope");
+    // Ended before it was looked at.
+    assert!(crate::of_pidfd(&Fake::new(vec![], APP), Ok(()), Ok(())).is_err());
+}
+
+// What polkit names for a sandboxed app is its bus proxy: in the app's scope,
+// with the app's file in its root and no mount. Taken for a process named by
+// number alone, and only where the file names the scope's app.
+#[test]
+fn an_apps_bus_proxy_is_the_app_when_named_by_number() {
+    const SCOPE: &str = "/user.slice/user-1000.slice/user@1000.service/app.slice/app-flatpak-org.example.Editor-7.scope";
+    let k = |file: Option<&str>| {
+        let mut k = Fake::new((0..8).map(|_| info(4242, 1000, 10)).collect(), SCOPE);
+        k.ids.insert(SCOPE.into(), 10);
+        k.info_file = file.map(Into::into);
+        k
+    };
+    let its = "[Application]\nname=org.example.Editor\nruntime=x\n\n[Instance]\n";
+    let c = crate::of_pidfd(&k(Some(its)), Ok(()), Ok(())).unwrap();
+    assert_eq!(c.class(), "sandbox");
+    // A socket's caller is judged as before.
+    assert!(crate::confirm(&k(Some(its)), Ok(()), &c).is_err());
+    for other in [None, Some(""), Some("name=org.example.Editor\n"), Some("[Application]\nname=org.example.Other\n"),
+                  Some("[Application]\nruntime=x\n[Instance]\nname=org.example.Editor\n")] {
+        let r = crate::of_pidfd(&k(other), Ok(()), Ok(())).unwrap_err();
+        assert_eq!(r.reason(), "in an app's scope and in no app's sandbox", "{other:?}");
+    }
 }
 
 // Row 1. A process number reused before it is named (T113, Astra 6.3): the
@@ -1595,5 +1641,255 @@ mod user_unit {
         assert!(yes, "the service itself");
         assert!(!other_unit && !other_user);
         assert!(!is(me, &unit), "ended");
+    }
+}
+
+// Task T309: a socket with no peer recorded (not connected, or not a Unix
+// socket) has no user ID, though the kernel answers with "no user".
+#[test]
+fn a_socket_without_a_peer_has_no_user_id() {
+    use std::os::fd::AsFd;
+    let unconnected = std::os::unix::net::UnixDatagram::unbound().unwrap();
+    assert_eq!(crate::peer_uid(unconnected.as_fd()), None);
+    let network = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+    assert_eq!(crate::peer_uid(network.as_fd()), None);
+}
+
+// Task T309: the one call that reads the user ID alone.
+#[test]
+fn the_user_id_alone_is_the_one_that_connected() {
+    use std::os::fd::AsFd;
+    let (a, _b) = UnixStream::pair().unwrap();
+    // SAFETY: no arguments.
+    assert_eq!(crate::peer_uid(a.as_fd()).map(crate::UncheckedUid::number), Some(unsafe { libc::geteuid() }));
+    let no_socket = std::fs::File::open("/dev/null").unwrap();
+    assert_eq!(crate::peer_uid(no_socket.as_fd()), None);
+}
+
+#[test]
+fn the_type_of_the_mount_is_that_of_its_own_line() {
+    assert_eq!(crate::rule::mount_of(b"pos:\t0\nflags:\t012000000\nmnt_id:\t611\nino:\t2\n"), Some(&b"611"[..]));
+    let of = |id: &str| crate::rule::mount_type(BOXED_MOUNTS.as_bytes(), id.as_bytes());
+    assert_eq!((of("600"), of("61"), of("512")), (Some(&b"tmpfs"[..]), None, None));
+    assert_eq!(crate::rule::mount_type(HOST_MOUNTS.as_bytes(), b"28"), Some(&b"overlay"[..]));
+}
+
+/// The mark of an app's bus proxy, read from the root of a real process in
+/// namespaces of its own, as the person who runs the test.
+mod a_root_of_its_own {
+    use crate::{sys::Real, Kernel};
+    use std::ffi::CString;
+    use std::os::unix::ffi::OsStrExt;
+    use std::path::{Path, PathBuf};
+    use std::time::{Duration, Instant};
+
+    const MARK: &[u8] = b"[Application]\nname=org.example.Editor\n";
+
+    /// One thing that the process does to its root before it goes into it.
+    enum Step {
+        Mount(CString, CString, &'static std::ffi::CStr, libc::c_ulong, CString),
+        File(CString, &'static [u8]),
+        Link(CString, CString),
+        Fifo(CString),
+    }
+
+    fn c(p: impl AsRef<Path>) -> CString {
+        CString::new(p.as_ref().as_os_str().as_bytes()).unwrap()
+    }
+
+    /// Ends the process and takes the folder away.
+    struct Boxed(libc::pid_t, PathBuf);
+
+    impl Drop for Boxed {
+        fn drop(&mut self) {
+            // SAFETY: our own child, not yet waited for.
+            unsafe {
+                libc::kill(self.0, libc::SIGKILL);
+                libc::waitpid(self.0, std::ptr::null_mut(), 0);
+            }
+            let _ = std::fs::remove_dir_all(&self.1);
+        }
+    }
+
+    /// Writes one of the process's own files of `/proc`; only calls that a child
+    /// of a fork may make.
+    unsafe fn put(path: &std::ffi::CStr, text: &[u8]) -> bool {
+        let fd = libc::open(path.as_ptr(), libc::O_WRONLY | libc::O_CREAT, 0o644 as libc::c_uint);
+        let is_written = fd >= 0 && libc::write(fd, text.as_ptr().cast(), text.len()) == text.len() as isize;
+        libc::close(fd);
+        is_written
+    }
+
+    /// A process whose root is `DIR/root`, made by `steps`. None: this computer
+    /// makes no user namespace for us (a build's sandbox).
+    fn boxed(dir: PathBuf, steps: &[Step]) -> Option<Boxed> {
+        // SAFETY: two numbers.
+        let (uid, gid) = unsafe { (libc::getuid(), libc::getgid()) };
+        let (uids, gids) = (format!("0 {uid} 1"), format!("0 {gid} 1"));
+        let root = c(dir.join("root"));
+        let mut pipe = [0; 2];
+        // SAFETY: room for two descriptors.
+        assert_eq!(unsafe { libc::pipe2(pipe.as_mut_ptr(), libc::O_CLOEXEC) }, 0);
+        // SAFETY: the child makes system calls alone, on what was made before, and
+        // ends without returning.
+        let pid = unsafe { libc::fork() };
+        assert!(pid >= 0);
+        if pid == 0 {
+            // SAFETY: as above.
+            unsafe {
+                let say = |what: u8| libc::write(pipe[1], [what].as_ptr().cast(), 1);
+                let ours = libc::unshare(libc::CLONE_NEWUSER | libc::CLONE_NEWNS) == 0
+                    && put(c"/proc/self/setgroups", b"deny")
+                    && put(c"/proc/self/uid_map", uids.as_bytes())
+                    && put(c"/proc/self/gid_map", gids.as_bytes())
+                    && libc::mount(c"none".as_ptr(), c"/".as_ptr(), std::ptr::null(), libc::MS_REC | libc::MS_PRIVATE, std::ptr::null()) == 0;
+                if !ours {
+                    say(b'n');
+                    libc::_exit(0);
+                }
+                for step in steps {
+                    let is_done = match step {
+                        Step::Mount(from, to, kind, flags, data) => libc::mount(from.as_ptr(), to.as_ptr(), kind.as_ptr(), *flags, data.as_ptr().cast()) == 0,
+                        Step::File(path, text) => put(path, text),
+                        Step::Link(to, path) => libc::symlink(to.as_ptr(), path.as_ptr()) == 0,
+                        Step::Fifo(path) => libc::mkfifo(path.as_ptr(), 0o644) == 0,
+                    };
+                    if !is_done {
+                        say(b'f');
+                        libc::_exit(1);
+                    }
+                }
+                if libc::chroot(root.as_ptr()) != 0 {
+                    say(b'f');
+                    libc::_exit(1);
+                }
+                say(b'y');
+                loop {
+                    libc::pause();
+                }
+            }
+        }
+        let mut said = [0u8];
+        // SAFETY: one byte of room; our own descriptors.
+        unsafe {
+            libc::close(pipe[1]);
+            libc::read(pipe[0], said.as_mut_ptr().cast(), 1);
+            libc::close(pipe[0]);
+        }
+        let it = Boxed(pid, dir);
+        match said[0] {
+            b'y' => Some(it),
+            b'n' => None,
+            _ => panic!("the process's root could not be made"),
+        }
+    }
+
+    /// Whether anything has been opened at `path` since this was made.
+    struct Opens(libc::c_int);
+
+    impl Opens {
+        fn of(path: &Path) -> Opens {
+            // SAFETY: a new descriptor, and a valid path.
+            unsafe {
+                let fd = libc::inotify_init1(libc::IN_NONBLOCK | libc::IN_CLOEXEC);
+                assert!(fd >= 0 && libc::inotify_add_watch(fd, c(path).as_ptr(), libc::IN_OPEN) >= 0);
+                Opens(fd)
+            }
+        }
+        fn any(&self) -> bool {
+            let mut buf = [0u8; 256];
+            // SAFETY: room for the size given.
+            unsafe { libc::read(self.0, buf.as_mut_ptr().cast(), buf.len()) > 0 }
+        }
+    }
+
+    fn folder(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("rouge-peer-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        for d in ["root", "lower", "empty"] {
+            std::fs::create_dir_all(dir.join(d)).unwrap();
+        }
+        dir
+    }
+
+    fn in_memory(dir: &Path) -> Step {
+        Step::Mount(c("t"), c(dir.join("root")), c"tmpfs", 0, c(""))
+    }
+
+    fn over(from: &Path, dir: &Path) -> Step {
+        Step::Mount(c(from), c(dir.join("root/.flatpak-info")), c"none", libc::MS_BIND, c(""))
+    }
+
+    fn mark(dir: &Path) -> Step {
+        Step::File(c(dir.join("root/.flatpak-info")), MARK)
+    }
+
+    fn read(it: &Boxed) -> std::io::Result<Vec<u8>> {
+        Real.read_info(it.0, 4096)
+    }
+
+    macro_rules! boxed_or_skip {
+        ($dir:expr, $steps:expr) => {
+            match boxed($dir.clone(), &$steps) {
+                Some(it) => it,
+                None => return crate::log!("not run: no user namespace here"),
+            }
+        };
+    }
+
+    #[test]
+    fn a_plain_file_of_a_root_in_memory_is_read() {
+        let dir = folder("plain");
+        let it = boxed_or_skip!(dir, [in_memory(&dir), mark(&dir)]);
+        assert_eq!(read(&it).unwrap(), MARK);
+    }
+
+    #[test]
+    fn what_is_mounted_over_the_name_is_not_opened() {
+        for is_fifo in [true, false] {
+            let dir = folder(if is_fifo { "over-fifo" } else { "over-file" });
+            let other = dir.join("other");
+            if is_fifo {
+                // SAFETY: a valid path.
+                assert_eq!(unsafe { libc::mkfifo(c(&other).as_ptr(), 0o644) }, 0);
+            } else {
+                std::fs::write(&other, MARK).unwrap();
+            }
+            let opens = Opens::of(&other);
+            let it = boxed_or_skip!(dir, [in_memory(&dir), mark(&dir), over(&other, &dir)]);
+            let said = read(&it);
+            assert!(!opens.any(), "it was opened");
+            assert_eq!(said.map_err(|e| e.raw_os_error()), Err(Some(libc::EXDEV)));
+        }
+    }
+
+    #[test]
+    fn a_link_and_a_fifo_are_refused_at_once() {
+        for is_link in [true, false] {
+            let dir = folder(if is_link { "link" } else { "fifo" });
+            let name = c(dir.join("root/.flatpak-info"));
+            let steps = if is_link {
+                vec![in_memory(&dir), Step::File(c(dir.join("root/other")), MARK), Step::Link(c("other"), name)]
+            } else {
+                vec![in_memory(&dir), Step::Fifo(name)]
+            };
+            let it = boxed_or_skip!(dir, steps);
+            let began = Instant::now();
+            assert!(read(&it).is_err());
+            assert!(began.elapsed() < Duration::from_secs(1));
+        }
+    }
+
+    /// An overlay stands for every filesystem that is not in memory.
+    #[test]
+    fn a_root_that_is_not_in_memory_is_not_read() {
+        let dir = folder("overlay");
+        std::fs::write(dir.join("lower/.flatpak-info"), MARK).unwrap();
+        let opens = Opens::of(&dir.join("lower/.flatpak-info"));
+        let layers = format!("lowerdir={}:{}", dir.join("lower").display(), dir.join("empty").display());
+        let it = boxed_or_skip!(dir, [Step::Mount(c("o"), c(dir.join("root")), c"overlay", 0, c(layers))]);
+        let said = read(&it);
+        assert!(!opens.any(), "it was opened");
+        assert!(said.is_err());
     }
 }
