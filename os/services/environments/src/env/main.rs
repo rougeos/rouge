@@ -653,3 +653,22 @@ fn main() -> ExitCode {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_folder_whose_name_a_link_cannot_hold_is_refused() {
+        let top = std::env::temp_dir().join(format!("rouge-env-names-{}", std::process::id()));
+        let (fine, broken) = (top.join("user/work"), top.join("user/wo\nrk"));
+        std::fs::create_dir_all(&fine).unwrap();
+        std::fs::create_dir_all(&broken).unwrap();
+        let home = top.canonicalize().unwrap();
+        let person = Person { uid: 0, home: home.clone(), runtime: home.clone() };
+        assert!(checked_folders(&person, vec![home.join("user/work")]).is_ok());
+        let said = checked_folders(&person, vec![home.join("user/wo\nrk")]).unwrap_err();
+        assert!(said.contains("control character"), "{said}");
+        std::fs::remove_dir_all(top).unwrap();
+    }
+}
