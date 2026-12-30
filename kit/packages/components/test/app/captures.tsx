@@ -1,6 +1,6 @@
 // What stays out of captures (test/captures.py, T1139): a password field in a scroll view, which scrolls,
 // moves and goes; the window hidden from its start (CAPTURES_HIDDEN=1) or by a button; and a popover with
-// a password field of its own.
+// a password field of its own, taller than the window with CAPTURES_TALL=1.
 import { useState, type FC } from "react";
 import { render, usePassword, Window } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
@@ -38,8 +38,7 @@ const Below = tiwi.view`
   shrink-0
 `;
 
-// Taller than the window, so that the popover leaves it.
-const Tall = tiwi(Column)`
+const Box = tiwi(Column)`
   w-[240px]
 `;
 
@@ -77,10 +76,10 @@ const App: FC = () => {
         </Row>
         {isOpen ? (
           <Popover anchor="more" label="More" testID="popover" onClose={() => setIsOpen(false)}>
-            <Tall>
-              <Room />
+            <Box>
+              {process.env.CAPTURES_TALL === "1" ? <Room /> : undefined}
               <PasswordInput testID="other" label="Other" password={other} />
-            </Tall>
+            </Box>
           </Popover>
         ) : undefined}
       </Page>

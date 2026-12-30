@@ -8,7 +8,9 @@ test/app/captures.tsx, read back through the compositor's control socket (`windo
 - a password field is covered where it is drawn, and follows as its scroll view scrolls (cut at the
   view's edge, and nothing once it is out), as what is above it grows, and as it goes;
 - the window is hidden as a whole while the app says so, and no longer;
-- a popover with a password field that leaves its window is hidden as a whole.
+- a password field of a popover that is drawn in its window is covered where it is;
+- a popover that leaves its window in a surface of its own (KIT_OVERLAY_SURFACES=1) and has a
+  password field is hidden as a whole, from before its first picture.
 
 UNJUDGED without the compositor's binary (KIT_COMPOSITOR, or target/compositor/rouge-compositor),
 except where the run must have one.
@@ -46,11 +48,12 @@ def start(rt):
     return comp, log, ctl
 
 
-def open_app(rt, ctl, is_hidden):
+def open_app(rt, ctl, is_hidden, is_popup=False):
     token = ask(ctl, {"cmd": "test_token"})["token"]
     env = dict(XDG_RUNTIME_DIR=rt, WAYLAND_DISPLAY=NAME, XDG_ACTIVATION_TOKEN=token, WAYLAND_DEBUG="client",
-               CAPTURES_HIDDEN="1" if is_hidden else "0")
-    a = App(bundle=BUNDLE, size="480x420", n=int(is_hidden), env=env, cwd=KIT)
+               CAPTURES_HIDDEN="1" if is_hidden else "0",
+               CAPTURES_TALL="1" if is_popup else "0", KIT_OVERLAY_SURFACES="1" if is_popup else "0")
+    a = App(bundle=BUNDLE, size="480x420", n=2 if is_popup else int(is_hidden), env=env, cwd=KIT)
     a.wait_first_frame(30)
     a.wait_sockets()
     return a
@@ -78,6 +81,38 @@ def first_frame(a):
         elif what == "attach" and id_ == window:
             return told
     return None
+
+
+def popup_first_frame(a):
+    """What was told of a popup's mark before its first picture was attached; none when no popup was
+    opened or nothing was attached to it."""
+    surfaces, popup, marks, told = {}, None, set(), []
+    for _, id_, what, args in requests(a.err_path):
+        named = [number for _, number in OBJECT.findall(args)]
+        if what == "get_xdg_surface":
+            surfaces[named[0]] = named[1]
+        elif what == "get_popup":
+            popup = surfaces.get(id_)
+        elif what == "get_capture" and named[1] == popup:
+            marks.add(named[0])
+        elif what == "set_hidden" and id_ in marks:
+            told.append(args)
+        elif what == "attach" and id_ == popup:
+            return told
+    return None
+
+
+def popup(rt, ctl):
+    a = open_app(rt, ctl, False, is_popup=True)
+    try:
+        a.inspect.act("remove")
+        a.inspect.act("more")
+        whole = lambda: len(covered(ctl)) == 1 and covered(ctl)[0][2] >= 240 and covered(ctl)[0][3] >= 440
+        check("captures.popup", wait_for(whole, 5), {"covered": covered(ctl)})
+        told = popup_first_frame(a)
+        check("captures.popup.told", bool(told) and told[-1].replace(" ", "").endswith(",1"), {"before the first attach": told})
+    finally:
+        a.stop()
 
 
 def run(rt, ctl):
@@ -141,10 +176,12 @@ def run(rt, ctl):
 
         a.inspect.act("more")
         wait_for(lambda: covered(ctl), 5)
-        # Taller than the window, it leaves it: the whole popover is covered, not the field alone.
-        check("captures.popover", wait_for(lambda: len(covered(ctl)) == 1 and covered(ctl)[0][2] >= 240 and covered(ctl)[0][3] >= 440, 5), {"covered": covered(ctl), "field": bounds("other")})
+        field = bounds("other")
+        one("popover", within)
     finally:
         a.stop()
+    wait_for(lambda: the_capture(ctl) is None, 5)
+    popup(rt, ctl)
 
 
 def main():
