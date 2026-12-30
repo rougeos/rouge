@@ -295,7 +295,11 @@ impl Guard {
         let closed: bool = manager(&self.bus, "LidClosed").await.unwrap_or(false);
         let idle: bool = manager(&self.bus, "IdleHint").await.unwrap_or(false);
         match self.battery.rule.step(charge, monotonic(), closed, idle) {
-            battery::Step::Stay(wait) => Some(monotonic() + wait),
+            battery::Step::Stay(wait) => {
+                // The next wait for a system's inhibitor is said again.
+                self.battery.waits = false;
+                Some(monotonic() + wait)
+            }
             battery::Step::Sleep => {
                 self.battery.waits = false;
                 // Asked again until a sleep begins: an order under way, or one

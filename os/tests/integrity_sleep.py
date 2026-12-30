@@ -714,7 +714,8 @@ def t_empty_battery():
     """EB1: the empty battery (spec 22, P6), in empty-battery-guest.py. The
     battery, the lid and the suspend are stand-ins; the turning off is real."""
     checks = ["charge_said", "alarm_set", "low_said", "system_line_holds", "two_batteries",
-              "two_batteries_both_low", "charger_stops", "lid", "clock_slept",
+              "two_batteries_both_low", "weak_charger_seen",
+              "charger_stops", "lid", "clock_slept",
               "woke_by_said", "woke_by_before_signal", "sleeps_again", "by_hand_no_word", "sleeps_once", "slept",
               "charger_in_sleep_stops", "slept_again", "too_low_to_sleep", "lid_open", "awake_at_4_stays",
               "persons_line_held"]

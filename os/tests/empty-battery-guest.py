@@ -224,7 +224,13 @@ def steps():
         os.unlink(file)
     os.rmdir(f"{SUPPLIES}/BAT1")
 
+    # A charger online and the battery draining all the same: still looked at,
+    # with no alarm.
     supply("AC", online=1)
+    look()
+    got = charge()
+    check("weak_charger_seen", got.get("on_battery") is False and got.get("percent") == 2 and alarms() == [], got)
+    supply("BAT0", status="Charging")
     look()
     got = charge()
     check("charger_stops", got.get("on_battery") is False and "percent" not in got and alarms() == [], (got, alarms()))
@@ -254,7 +260,7 @@ def steps():
     # A charger comes while it sleeps, at an empty battery.
     refused = lambda: log().count("not turned off")
     before = refused()
-    check("slept", sleep_by_hand({"BAT0": {"capacity": 4, "energy_now": 2000000}, "AC": {"online": 1}}))
+    check("slept", sleep_by_hand({"BAT0": {"status": "Charging", "capacity": 4, "energy_now": 2000000}, "AC": {"online": 1}}))
     time.sleep(25)
     check("charger_in_sleep_stops", refused() == before, log()[-300:])
     supply("AC", online=0)
@@ -264,7 +270,7 @@ def steps():
     # low to stay asleep. The system's line is still held, so it says and waits.
     must("systemctl", "stop", "eb1-root")
     hold("eb1-root2", "eb1-root2")
-    check("slept_again", sleep_by_hand({"BAT0": {"capacity": 4, "energy_now": 2000000}}))
+    check("slept_again", sleep_by_hand({"BAT0": {"status": "Discharging", "capacity": 4, "energy_now": 2000000}}))
     check("too_low_to_sleep", until(lambda: "not turned off while eb1-root2" in log(), 40), log()[-400:])
 
     # Somebody opens it: at 4 % an awake computer stays on.
