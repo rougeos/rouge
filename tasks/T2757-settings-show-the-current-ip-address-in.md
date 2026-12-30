@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-30
-updated: 2026-12-30T07:35Z
+updated: 2026-12-30T09:20Z
 blocked: Waiting for the owner to review the Wi-Fi address rows. Check real changes on the Air after T2764 and the Kit reader ship.
 waiting: the owner
 parent: T498
@@ -38,3 +38,5 @@ Someone who joins Wi-Fi on the Air needs to be able to find the computer’s add
 - 2026-12-30T07:35Z I checked the Wi-Fi page at 37818449df. Both addresses fit below the connected network. The addresses disappear when disconnected or when the list is empty. The Settings type check passed and all three examples rendered in light and dark at 1× and 2×.
   - This preview uses the Settings page with sample data. The installed check still needs T2764.
 - 2026-12-30T07:35Z blocked: Waiting for the owner to review the Wi-Fi address rows. Check real changes on the Air after T2764 and the Kit reader ship.
+- 2026-12-30T09:20Z I compared the OS branch at 9b54e8f0bc, the reader in desktop 81 at 85be6e41e4 and the preview at 37818449df. They agree on the current Wi-Fi address list. An older service or an empty list gives no rows. The service can report a change once per second while connected.
+  - OS plans the service for image 32 once the VM trial passes. The sample preview still needs review, and the Air still needs a live check after reconnecting and switching networks.
