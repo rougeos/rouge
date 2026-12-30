@@ -87,7 +87,7 @@ export const LockScreen: FC<LockScreenProps> = props => {
         ) : undefined,
         front: isMain ? <LockGold w={w} h={h} color={color} isMoving={isMoving} part="front" motion={motion} /> : undefined,
         content: !isMain ? undefined : (
-          <Heard>
+          <Heard state={state}>
             {leave?.is === "begun" ? <LockGoing what={leave.what} top={promptTop(h, PROMPT_HEIGHT) + PROMPT.person + PROMPT.gap} /> : (
               <>
                 {person ? <LockPassword person={person} top={promptTop(h, PROMPT_HEIGHT)} state={state} onSubmit={onSubmit} /> : undefined}

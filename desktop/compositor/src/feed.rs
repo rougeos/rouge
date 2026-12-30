@@ -965,11 +965,16 @@ enum Drawn {
 /// then keeps the line not yet whole. Err: one is none of ours, or too long to
 /// be one; the others count for nothing then.
 pub fn hear<T: serde::de::DeserializeOwned>(rest: &mut Vec<u8>, chunk: &[u8]) -> Result<Vec<T>, &'static str> {
+    hear_most(rest, chunk, HEARD_MAX)
+}
+
+/// The same for a line that may be of `most` bytes.
+pub fn hear_most<T: serde::de::DeserializeOwned>(rest: &mut Vec<u8>, chunk: &[u8], most: usize) -> Result<Vec<T>, &'static str> {
     rest.extend_from_slice(chunk);
     let mut said = Vec::new();
     while let Some(n) = rest.iter().position(|b| *b == b'\n') {
         let line: Vec<u8> = rest.drain(..=n).collect();
-        if n > HEARD_MAX {
+        if n > most {
             return Err("a line that is too long");
         }
         match serde_json::from_slice(&line) {
@@ -977,7 +982,7 @@ pub fn hear<T: serde::de::DeserializeOwned>(rest: &mut Vec<u8>, chunk: &[u8]) ->
             Err(_) => return Err(NOT_KNOWN),
         }
     }
-    if rest.len() > HEARD_MAX { Err("a line that is too long") } else { Ok(said) }
+    if rest.len() > most { Err("a line that is too long") } else { Ok(said) }
 }
 
 /// The piece closed its end, or shut it both ways. (Shut for writing alone,

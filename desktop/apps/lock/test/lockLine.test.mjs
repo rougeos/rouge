@@ -20,7 +20,7 @@ if (process.argv[2] === "program") {
     }
     return wasHeard;
   };
-  const { askForCheck, askForPerson, askToType, sayDrawn, watchKeys, watchLevel, watchLock } = await import("../src/lockLine.ts");
+  const { askForCheck, askForPerson, askToType, sayAloud, sayDrawn, watchKeys, watchLevel, watchLock } = await import("../src/lockLine.ts");
   const heard = state => {
     if (state.typed === 4) {
       // More than the socket holds, while nobody reads it.
@@ -33,6 +33,10 @@ if (process.argv[2] === "program") {
     sayDrawn(state.number);
     if (state.typed === 2) {
       askForCheck();
+    }
+    if (state.typed === 5) {
+      sayAloud(state.number, "de", "\u0001\"\\".repeat(2000));
+      sayAloud(state.number, "de", "長\ud800".repeat(1000));
     }
     if (state.typed === 3) {
       askForPerson("tom");
@@ -89,6 +93,19 @@ if (process.argv[2] === "program") {
       { number: 2, stage: "locked", isResting: false, hasMoves: true, screens: ["eDP-1", "DP-2"], typed: 2, typings: 1, isCapsLockOn: true, layout: "English (US)", check: "wait", until: 90 },
     ]);
     assert.equal(said, '{"drawn":1}\n{"drawn":2}\n{"submit":"now"}\n');
+  });
+
+  test("what is to be said is one line that the compositor takes, however long or odd (T2709)", async () => {
+    const { said, saw } = await run([line({ lock: 1 }), line({ ...STATE, typed: 5, reader: 3 })]);
+    assert.equal(saw[0].readerTurn, 3);
+    const lines = said.split("\n").filter(l => l.startsWith('{"say"'));
+    assert.equal(lines.length, 2);
+    for (const l of lines) {
+      assert.ok(Buffer.byteLength(l) <= 4096, `${Buffer.byteLength(l)} bytes of a line`);
+      const { text } = JSON.parse(l).say;
+      assert.ok(Buffer.byteLength(text) <= 1000 && Buffer.byteLength(text) > 990, `${Buffer.byteLength(text)} bytes of text`);
+      assert.doesNotMatch(text, /[\p{Cc}\p{Surrogate}]/u);
+    }
   });
 
   test("the keyboard layouts to choose from are told as they are, and one is asked for by its place (T2485)", async () => {

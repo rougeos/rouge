@@ -55,7 +55,7 @@ use crate::{
 };
 
 /// The longest sentence that is said.
-const SAID_MOST: usize = 1000;
+pub const SAID_MOST: usize = 1000;
 const UNIT: &str = "speech-dispatcher.socket";
 const TARGET: &str = "rouge-voice.target";
 /// Where the voice's socket is on the installer's stick. Read in the setup's session only: in a person's it
@@ -169,9 +169,17 @@ impl Comp {
 
     /// The reader was turned on or off. (English until the sentences of the screens come with their language.)
     pub fn voice_reader_moved(&mut self) {
+        // (What the drawing program says is of the screen from here on, which it is told to draw.)
+        self.spoken_reader_moved();
         let text = if self.reader_switch.is_on() { "Screen reader on" } else { "Screen reader off" };
         let said = if self.voice_speaks_here() { said(text, "en") } else { None };
         self.voice_order(said, false, true);
+    }
+
+    /// The reader is on from the start, as it was last left (reader_kept.rs): its voice is to be there, and
+    /// nothing is said of it.
+    pub fn voice_reader_remembered(&mut self) {
+        self.voice_order(None, false, true);
     }
 
     /// Control alone: the thread is woken only where this screen speaks.
@@ -481,7 +489,7 @@ impl Speaker {
 
 /// A connection that nothing waits for: where the listener's line is full it says so at once, where the standard
 /// library's waits.
-fn connect(path: &Path) -> io::Result<UnixStream> {
+pub fn connect(path: &Path) -> io::Result<UnixStream> {
     let name = path.as_os_str().as_bytes();
     // SAFETY: all zeroes is an address of no family.
     let mut address: libc::sockaddr_un = unsafe { std::mem::zeroed() };

@@ -38,7 +38,7 @@ const H = 900;
 
 const LOCKED: LockState = {
   number: 1, stage: "locked", isResting: false, hasMoves: false, screens: ["eDP-1"], typed: 0, typings: 0, isCapsLockOn: false, layout: "English (US)", layouts: undefined, check: "ready", until: undefined, passwordSet: undefined,
-  leave: undefined, join: undefined, signIn: undefined, between: undefined, question: undefined,
+  leave: undefined, join: undefined, signIn: undefined, between: undefined, question: undefined, readerTurn: undefined,
 };
 const BETWEEN: Between = { hasField: true, hasOthers: true, isChanging: false, why: undefined };
 

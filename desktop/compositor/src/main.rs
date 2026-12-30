@@ -89,6 +89,7 @@ mod painter;
 mod parts;
 mod questions;
 mod reader;
+mod reader_kept;
 mod reader_switch;
 mod opening;
 mod password;
@@ -156,6 +157,7 @@ mod unused;
 mod udev;
 mod waiting;
 mod waiting_key;
+mod spoken;
 mod voice;
 mod voice_machine;
 mod volume;
@@ -699,6 +701,16 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
         false => Some(check::SOCKET.into()),
         true => test_hooks::var_os(Hook::Check).filter(|_| state.test_input).map(PathBuf::from),
     };
+    // Where a press of the screen reader's keys is said for keeping (reader_kept.rs). The hook is the check's.
+    let keeper = match () {
+        () if is_greeter => service.clone().map(|socket| (socket, false)),
+        () => {
+            let real = if is_setup { reader_kept::SETUP } else { reader_kept::SESSION };
+            let socket = if args.headless { test_hooks::var_os(Hook::ReaderKeeper).map(PathBuf::from) } else { Some(real.into()) };
+            socket.map(|socket| (socket, !is_setup))
+        }
+    };
+    state.reader_kept.says_to(keeper);
     match service {
         Some(socket) if state.lock.is_greeter => state.greet_start(socket),
         Some(socket) => state.check_start(socket),
@@ -783,6 +795,10 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
         state.reader_switch.keeps_keys_for_nobody();
         if is_setup {
             state.voice.is_setup();
+        } else if reader_kept::was_on() {
+            // (Before the first picture, and nothing waits for it.)
+            state.reader_switch.remembers();
+            state.voice_reader_remembered();
         }
     } else if let Err(e) = reader_switch::start(&mut state, test_hooks::var_os(Hook::ShortcutKeyFolder)) {
         tracing::warn!("whether the screen reader is on is not kept: {e}");
@@ -876,6 +892,7 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
                 state.drag_follow();
                 state.drag_recheck();
                 state.lock_program_turn();
+                state.spoken_turn();
                 state.sleep_turn();
                 state.early_turn();
                 state.between_turn();

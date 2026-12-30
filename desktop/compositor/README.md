@@ -642,17 +642,27 @@ shares no build with the renderer.
   A reader that does not stay up is started 5 times in 60 s at most, then it is off until asked
   again. The image has no such unit yet. **Where nobody is signed in** (the sign-in screen, the
   setup of a new computer) the keys change the wish alone: off at the start, in memory only, no
-  unit; while it is on the lock's line says so (`"reader": true`).
+  unit; while it is on the lock's line says so (`"reader": 3`, the number of times it has come on).
 - **What the compositor has said aloud** (T2603; `src/voice.rs`, whose top has the rules; step `voice`):
   at the locked screen, the sign-in screen and in setup, with the reader on, it speaks to the voice's
-  socket itself (`$XDG_RUNTIME_DIR/speech-dispatcher/speechd.sock`). So far "Screen reader on" and "off";
-  the screens' sentences follow. A voice that is missing or wrong costs silence alone. Where nobody is signed
+  socket itself (`$XDG_RUNTIME_DIR/speech-dispatcher/speechd.sock`). A voice that is missing or wrong costs silence alone. Where nobody is signed
   in, `rouge-voice.target` runs while the reader is on and ten seconds after, and is ordered again where the
   voice is gone. On the installer's stick
   nothing is ordered: connecting starts the voice, at the socket that `ROUGE_VOICE_SOCKET` names, read in
   the setup's session alone. Where nobody is signed in and the reader is on, the volume keys set the output with
   `wpctl` in steps of 5 percent, never below 30, the mute key only unmutes, and each press says the figure
   (`src/volume.rs`, whose top has the rules).
+- **What the lock and the sign-in screen say** (T2709; `src/spoken.rs`, whose top has the rules; step
+  `screen_speaks`): the drawing program sends the sentences that it draws (`say` on its line), and the compositor
+  has those that wait said as one, only at those screens and with the reader on, and nothing on a screen that is
+  dark. Typing is heard as marks: at sign-in one for
+  each character and another for one taken back; at a person's lock one as the field fills and one as it empties.
+  Under a program that does not draw, the name on the cover is said, after "Screen reader on" where nothing of
+  the screen has been said since the reader came on.
+- **Sign-in remembers the reader** (`src/reader_kept.rs`, whose top has the rules): the sign-in screen reads
+  `/run/rouge-computer/screen-reader` (on only where it holds `on` and a line end), and each press of the two keys
+  is said to the account service (T2712) with a rising number, never on the connection that checks passwords: in
+  a person's session to `/run/rouge/accounts-reader`, on a connection that is kept. The base has to have it.
 - **The lock** (T1360; `src/lock.rs`, `docs/proposals/lock-and-sign-in.md`). Whether the screen is locked is a
   state of the compositor and of nobody else: open, locking (1.2 s), locked, opening (1 s).
   - **It holds from the order on**, not from the end of the move. No client gets a key, the pointer or a
