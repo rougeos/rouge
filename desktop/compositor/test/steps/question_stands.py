@@ -275,7 +275,12 @@ def mid_word(hc, c, q, say, ask):
             q.d.answers()
             time.sleep(0.05)
         hc.press(c.ctl, hc.ENTER)
+        # And the key for the next layout, which goes on from what was typed like any other.
+        hc.press(c.ctl, SPACE, held=(hc.CONTROL,))
         time.sleep(0.1)
+        q.d.answers()
+        on = q.told().get("layouts")
+        say(on == {"names": LAYOUTS, "on": 0}, f"the key for the next layout does nothing while the card waits for a pause: {on}")
         got = q.until(number=str(n), typed=0), q.state("counts"), len(a.approved) - sent
         say(got == (True, True, 0), f"what is typed on as the card comes is not in its field, and its Return sends nothing: {got}, {q.told().get('typed')}")
         if how == "a pause":

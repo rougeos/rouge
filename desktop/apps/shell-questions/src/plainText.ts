@@ -8,6 +8,9 @@ export const plain = (text: string): string => isolated(cleaned(text));
 /** The same for what stands between our quotes: its own double quotes become single ones. */
 export const quoted = (text: string): string => plain(unquoted(text));
 
-/** An app's, a program's or a disk's name: short too, as the question for a password draws one (`foreignName`).
- *  Empty where nothing of it is seen. */
-export const named = (name: string): string => foreignName(name) ?? isolated("");
+/** What an app is called: its name, short, as the question for a password draws one (`foreignName`). Its id, whole,
+ *  where it has no name or nothing of it is seen: it is never asked about as nobody (`isId`). */
+export function asker(name: string | undefined, id: string): { readonly name: string; readonly isId: boolean } {
+  const said = foreignName(name);
+  return said === undefined ? { name: plain(id), isId: true } : { name: said, isId: false };
+}

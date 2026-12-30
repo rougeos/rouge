@@ -55,3 +55,9 @@ test("an app's name is short and ends no quotes of ours, as every foreign name i
   const { apps: [row] } = memoryQuestionView(paused([unit("1", "org.example.Sly", 9)]), false, { ...installed, names });
   assert.equal(row.name, `\u2068Notes' ${"x".repeat(33)}…\u2069`);
 });
+
+test("an app of whose name nothing is seen is asked about by its id", () => {
+  const names = new Map([["org.example.Blank", "\u200B\u2800"]]);
+  const { apps: [row] } = memoryQuestionView(paused([unit("1", "org.example.Blank", 9)]), false, { ...installed, names });
+  assert.equal(row.name, "\u2068org.example.Blank\u2069");
+});

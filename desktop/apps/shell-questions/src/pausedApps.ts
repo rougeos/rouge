@@ -4,7 +4,7 @@
 import { t, type Text } from "@rouge-kit/intl";
 import type { PausedMemory, PausedUnit } from "@rouge-kit/shell-feed";
 import type { AppIconFile, AppNames } from "@rouge-kit/system";
-import { named } from "./plainText.ts";
+import { asker } from "./plainText.ts";
 
 //
 // Types.
@@ -90,7 +90,7 @@ function pausedApp(id: string, units: readonly PausedUnit[], installed: AppNames
   const unnamed = isContainer ? t`Development Environment` : t`Background Task`;
   return {
     id,
-    name: app === undefined ? unnamed : named(installed?.names.get(app) ?? app),
+    name: app === undefined ? unnamed : asker(installed?.names.get(app), app).name,
     icon: app === undefined ? undefined : installed?.icons.get(app),
     isEnvironment: app === undefined && isContainer,
     windowCount: units.reduce((sum, unit) => sum + unit.windowCount, 0),

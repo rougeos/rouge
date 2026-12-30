@@ -6,7 +6,7 @@ import { Tr, t } from "@rouge-kit/intl";
 import { native, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { apps, useSystemValue } from "@rouge-kit/system";
-import { named, plain, quoted } from "./plainText.ts";
+import { asker, plain, quoted } from "./plainText.ts";
 import type { QuestionView } from "./questionFlow.ts";
 import { riskLines } from "./riskLines.ts";
 import { RiskWarning } from "./riskWarning.tsx";
@@ -90,7 +90,8 @@ export const QuestionNotice: FC<QuestionNoticeProps> = props => {
       void native.focusFirst(buttons.current);
     }
   }, [reached]);
-  const name = named(givenName);
+  const { name, isId } = asker(givenName, id);
+  const appId = name;
   const given = permissions[0]?.reason;
   const reason = given === undefined ? undefined : quoted(given);
   // (The flow asks alone about the microphone only.)
@@ -102,7 +103,7 @@ export const QuestionNotice: FC<QuestionNoticeProps> = props => {
     ...(isFailed ? [String(failure)] : []),
     ...riskLines(risks, true).map(({ text }) => String(text)),
     t.string`An app wants to record sound with the microphone.`,
-    why === undefined ? t.string`The app calls itself ${name}.` : t.string`The app’s own words, its name and its reason: ${name}. ${why}`,
+    why === undefined ? (isId ? t.string`Its ID is ${appId}.` : t.string`The app calls itself ${name}.`) : t.string`The app’s own words, its name and its reason: ${name}. ${why}`,
   ].join(" ").replace(/[\u2068\u2069]/g, "");
 
   return (

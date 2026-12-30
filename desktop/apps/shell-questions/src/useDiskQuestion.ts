@@ -7,12 +7,12 @@ import type { Text } from "@rouge-kit/intl";
 import { controller, log } from "@rouge-kit/react";
 import type { InputBegan } from "@rouge-kit/react/platform";
 import { quitApps, watchApps, watchLocked, watchQuit, type ToldApps } from "@rouge-kit/shell-feed";
-import { accounts, apps, foreignName, useSystemValue } from "@rouge-kit/system";
+import { accounts, apps, useSystemValue } from "@rouge-kit/system";
 import { diskHoldersOf } from "@rouge-kit/system/disk-holders";
-import { diskName, disks, disksAt, DiskText } from "@rouge-kit/system/disks";
+import { disks, disksAt } from "@rouge-kit/system/disks";
 import { diskFlow, type DiskFlow } from "./diskFlow.ts";
-import { diskUsers, type DiskApp, type DiskUsers } from "./diskHolders.ts";
-import { named } from "./plainText.ts";
+import { diskSaid, diskUsers, type DiskApp, type DiskUsers } from "./diskHolders.ts";
+import { asker } from "./plainText.ts";
 
 //
 // Types.
@@ -82,16 +82,13 @@ export const useDiskQuestion = controller(function useDiskQuestion(): DiskQuesti
     (list.kind === "value" ? list.value.others.find((other) => other.signInName === signInName)?.displayName : undefined) ?? signInName;
 
   const stage = view?.stage;
-  // The disk's name is whoever named it's: as every foreign name in a question is drawn.
-  const written = view?.item.disk.name;
-  const said = written && foreignName(written.text);
-  const disk = view && diskName({ ...view.item.disk, name: written && said !== undefined ? new DiskText(said, written.isExact) : undefined });
+  const disk = view && diskSaid(view.item.disk);
 
   return {
     question: view && stage && stage.kind !== "waiting"
       ? { disk: disk!, users: diskUsers(stage.holders, view.item.heldBy.map(personOf), appOf), openCount: stage.openIds.length, isStillOpen: stage.kind === "stillOpen", hasLetGo: stage.hasLetGo }
       : undefined,
-    waiting: stage?.kind === "waiting" ? { disk: disk!, apps: stage.appIds.map((id) => { const { name } = appOf(id); return name === undefined ? id : named(name); }) } : undefined,
+    waiting: stage?.kind === "waiting" ? { disk: disk!, apps: stage.appIds.map((id) => asker(appOf(id).name, id).name) } : undefined,
     drawing: view?.drawing,
     drawn,
     show: (app) => {
