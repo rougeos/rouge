@@ -1,5 +1,5 @@
 // The pane itself (glassLook.ts), behind whatever stands on it. It fills the element it is in: a pill, or
-// with the corner of a field. The tints are from measured contrast (kit/design/lock-screen.md).
+// with the corner of a field. The dense tints are from measured contrast: white signs hold 4.5 to 1 over a white picture.
 import { useContext, type FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { Frost } from "./frost.ts";

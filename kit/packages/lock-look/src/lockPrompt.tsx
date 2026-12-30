@@ -72,6 +72,7 @@ const Line = tiwi(Row)`
 // On the glass, the line stands on a pill of its own, as wide as what it says.
 const Pill = tiwi(Row)`
   relative
+  shrink-0
   h-5
   px-2.5
   items-center

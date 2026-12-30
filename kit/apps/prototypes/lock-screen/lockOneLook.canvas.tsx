@@ -79,7 +79,7 @@ const FIELD_ROWS: readonly FieldRow[] = [
   { name: "Being checked", typed: 9, hasKeys: true, message: strings.checking },
   { name: "Refused", typed: 0, hasKeys: true, message: strings.refused, isInvalid: true },
   { name: "Caps Lock", typed: 9, hasKeys: true, message: strings.capsLock, isCapsLock: true },
-  { name: "Disabled, during a wait", typed: 0, hasKeys: false, message: strings.tooMany(30), isClosed: true },
+  { name: "Disabled, during a wait", typed: 0, hasKeys: false, message: "Too many attempts. Wait 30 s.", isClosed: true },
   { name: "Increase Contrast", typed: 0, hasKeys: true, isStrong: true },
   { name: "Reduce Transparency", typed: 0, hasKeys: true, isOpaque: true },
 ];
@@ -107,7 +107,7 @@ const Line = tiwi(Row)`
 `;
 
 const Name = tiwi.text`
-  w-40
+  w-48
   text-xs
   text-primary
 `;
