@@ -869,15 +869,15 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
 /// strength, it hid more than a row and a half until the list was a row from the end.
 fn mask_ends(list: El, id: NodeId, strip: f32) -> El {
     let [above, below] = shared().erasers(id);
-    let eraser = |opacity: &Live<f32>| {
-        let e = el().absolute().left(0.0).right(0.0).h(strip).fill(rune::Color::srgba_u8(0, 0, 0, 255));
+    let eraser = |opacity: &Live<f32>, top: Option<f32>, bottom: Option<f32>| {
+        let e = el().pin(Some(0.0), top, Some(0.0), bottom).h(strip).fill(rune::Color::srgba_u8(0, 0, 0, 255));
         e.blend_mode(rune::BlendMode::DstOut).live_opacity(opacity).inert()
     };
     // The list and its masks are drawn together and then over the menu, or the masks would erase
     // the menu's ground with the rows. A layer's own opacity is what asks for that here; one that
     // rounds to whole is drawn without it.
-    let group = col().relative().min_h(0.0).layer_opacity(0.999).child(list);
-    group.child(eraser(&above).top(0.0)).child(eraser(&below).bottom(0.0))
+    let group = col().min_h(0.0).layer_opacity(0.999).child(list);
+    group.child(eraser(&above, Some(0.0), None)).child(eraser(&below, None, Some(0.0)))
 }
 
 /// A scrolling element whose offset the app follows: told as it scrolls (`onScroll`), published as

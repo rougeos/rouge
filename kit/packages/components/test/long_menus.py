@@ -341,11 +341,12 @@ def strips(r, path):
     r.shut("long-menu")
 
 
-def masked(r, img):
+def masked(r, img, say=None):
     """What an end's mask does in the picture `img` of the list at `r.rect`, a dict for "top" and
     "bottom": the mask's height in points from the scroll area's end, and the share of the rows'
-    ink it takes there (0 to 1). The rows repeat every `ROW` and all start with "Item ", so each
-    line of pixels near an end is compared with the line four rows further in."""
+    ink it takes there (0 to 1), in all and as the most one line differs from another. The rows
+    repeat every `ROW` and all start with "Item ", so each line of pixels near an end is compared
+    with the line six rows further in (past a select's chosen row)."""
     x, y, w, h = r.rect
     columns = range(int(x) + 14, int(x) + 40)
 
@@ -355,15 +356,19 @@ def masked(r, img):
 
     out = {}
     for end, first, step in (("top", int(y + PAD), 1), ("bottom", int(y + h - PAD) - 1, -1)):
-        kept = {}
+        lines = {}
         for line in range(0, 2 * ROW):
-            ref = ink(first + step * (line + 4 * ROW))
-            if ref > 600:
-                kept[line] = ink(first + step * line) / ref
-        gone = [line for line, k in kept.items() if k < 0.93]
+            ref = ink(first + step * (line + 6 * ROW))
+            if ref > 1200:
+                lines[line] = (ink(first + step * line), ref)
+        gone = [line for line, (i, ref) in lines.items() if i < 0.93 * ref]
         height = max(gone) + 1 if gone else 0
-        inside = [1 - k for line, k in kept.items() if line < ROW]
-        out[end] = (height, sum(inside) / len(inside) if inside else 0.0, max(inside) - min(inside) if inside else 0.0)
+        inside = [v for line, v in lines.items() if line < ROW]
+        kept = [i / ref for i, ref in inside]
+        share = 1 - sum(i for i, _ in inside) / sum(ref for _, ref in inside) if inside else 0.0
+        out[end] = (height, share, max(kept) - min(kept) if kept else 0.0)
+        if say:
+            print(f"MEASURE {say} {end} kept by line " + " ".join(f"{line}:{i / ref:.2f}" for line, (i, ref) in lines.items()), flush=True)
     return out
 
 
@@ -400,7 +405,8 @@ def mask(r, path):
                 time.sleep(0.05)
                 o.settle(r.a)
             img = r.picture(f"mask-{end}-{n:02}")
-            frames.append((n, masked(r, img)[end], arrow(r, img, end)))
+            say = f"long.{path}.mask-{end}-{n}" if n in (0, 12, ROW + 6) else None
+            frames.append((n, masked(r, img, say)[end], arrow(r, img, end)))
         r.send({"cmd": "test_axis", "source": "finger", "stop_y": True})
         time.sleep(0.5)
         full = frames[-1][2]
@@ -730,7 +736,8 @@ def main():
         run(work, surfaces, "400x300", (keys, wheel, strips, ends, submenu, select))
         run(work, surfaces, "400x300", (others,))
         run(work, surfaces, "400x300", (nested,))
-        run(work, surfaces, "400x300", (mask,))
+        # Room for more than six rows of a menu in the window.
+        run(work, surfaces, "400x600", (mask,))
         # A window keeps what it found of an assistive client at its start.
         o.assistive(True)
         try:
