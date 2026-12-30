@@ -100,6 +100,52 @@ test("two Save dialogs share only the listing and keep their own drafts during n
   assert.deepEqual((await readdir(home)).sort(), ["Work", "link", "photo"]);
 });
 
+test("an Open access edit keeps selection evidence but retires the old confirmation", async t => {
+  quietWatch(t);
+  const { cache } = await fixture(t);
+  const entered = Promise.withResolvers();
+  const finish = Promise.withResolvers();
+  const item = { kind: "identified", identity: Uint8Array.of(1) };
+  const identify = t.mock.fn(async () => ({ directory: item, entries: [item] }));
+  const check = t.mock.fn(async () => true);
+  check.mock.mockImplementationOnce(async (_, signal) => {
+    entered.resolve(signal);
+    return finish.promise;
+  });
+  const first = dialogRequest(cache, { ...several, access: "save" }, new AbortController().signal, undefined, { identify, check });
+  const second = dialogRequest(cache, { ...several, access: "read" }, new AbortController().signal);
+  const [a, b] = await Promise.all([listed(first), listed(second)]);
+  assert.equal(a.snapshot, b.snapshot);
+  const selected = first.update(a, { selected: ["photo"] });
+  const pending = first.confirm(selected);
+  const signal = await entered.promise;
+  first.setAccess(selected, "read");
+  assert.equal(signal.aborted, true);
+  const edited = first.get();
+  first.setAccess(selected, "save");
+  second.setAccess(b, "save");
+  assert.equal(first.get(), edited);
+  assert.equal(edited.access, "read");
+  assert.equal(second.get().access, "save");
+  finish.resolve(true);
+  await pending;
+  assert.equal(first.get(), edited);
+  await first.confirm(edited);
+  assert.equal(identify.mock.callCount(), 1);
+  assert.deepEqual(await first.result, { kind: "confirmed", targets: ["photo"], access: "read" });
+  second.update(second.get(), { path: "Work" });
+  assert.equal((await listed(second)).access, "save");
+  second.cancel();
+  for (const mode of [open, several, folder, save]) {
+    const request = dialogRequest(cache, mode, new AbortController().signal);
+    const shown = await listed(request);
+    request.setAccess(shown, "save");
+    assert.equal(request.get(), shown);
+    assert.equal(shown.access, undefined);
+    request.cancel();
+  }
+});
+
 test("an aborted caller never sees the first listing and cannot stop another reader", async t => {
   const { cache } = await fixture(t);
   const subscribe = cache.subscribe.bind(cache);
@@ -832,6 +878,7 @@ test("malformed paths and options are refused before a chooser visits any folder
     { ...open, folder: "relative" }, { ...open, file: home }, { ...open, folder: home + "/\0ff" },
     { ...save, folder: Buffer.from([47, 0]) }, { ...save, file: home + "/\ud800" },
     { ...save, name: null }, { ...save, file: 7 }, { ...save, folder: home, extra: "value" },
+    { ...save, access: "read" }, { ...folder, access: "save" }, { ...several, access: "invalid" },
     { ...save, filters: [{ name: "Images", patterns: ["*.png"] }] },
   ]) {
     const request = dialogRequest(cache, dialog, new AbortController().signal);
@@ -849,14 +896,60 @@ async function transferChooser(t, item) {
   await cache.preload("");
   const listing = cache.get("");
   const source = { path: "", listing, entries: listing.entries.filter(entry => entry.kind === "file") };
-  const service = fileRequests({
+  const session = {
     cache,
     requestDialog: (choice, signal, check) => dialogRequest(cache, choice, signal, undefined, {
       identify: async () => ({ directory: parentProof, entries: [item] }), check,
     }),
-  });
-  return { cache, service, source, home };
+  };
+  return { cache, service: fileRequests(session), session, source, home };
 }
+
+test("a local destination stays private and a repeated id cannot open or relabel its chooser", async t => {
+  const { session, source } = await transferChooser(t, parentProof);
+  const { destinations, server, get } = fileRequestServer(session);
+  const choice = { id: "local" };
+  const caller = new AbortController();
+  const first = destinations.transfer(choice, "copy", source, caller.signal);
+  const [view] = get();
+  assert.equal(view.title, "Copy To");
+  assert.deepEqual(server.active(), []);
+  assert.deepEqual(await destinations.transfer(choice, "move", source, caller.signal), { kind: "failed", code: "EIO" });
+  assert.deepEqual(await destinations.transfer(choice, "move", source, AbortSignal.abort()), { kind: "canceled" });
+  assert.deepEqual(get(), [view]);
+  caller.abort();
+  assert.deepEqual(get(), []);
+  assert.deepEqual(await first, { kind: "canceled" });
+});
+
+test("an Open request and a local destination with the same id keep separate choices", async t => {
+  quietWatch(t);
+  const { session, source } = await transferChooser(t, parentProof);
+  const { destinations, server, get } = fileRequestServer(session);
+  const id = "shared";
+  const browser = new AbortController();
+  const caller = new AbortController();
+  const transfer = destinations.transfer({ id }, "move", source, browser.signal);
+  const answer = server.choose({ ...several, id, access: "save" },
+    { signal: caller.signal, pinChoice: assert.fail, releaseChoice: assert.fail });
+  const [local, external] = get();
+  assert.notEqual(local.windowKey, external.windowKey);
+  const folderState = await listed(local.dialog);
+  const fileState = await listed(external.dialog);
+  assert.equal(folderState.picksFolders, true);
+  assert.equal(folderState.access, undefined);
+  assert.equal(fileState.picksFolders, undefined);
+  external.dialog.setAccess(fileState, "read");
+  assert.equal(external.dialog.get().access, "read");
+  assert.equal(local.dialog.get(), folderState);
+  browser.abort();
+  assert.deepEqual(await transfer, { kind: "canceled" });
+  assert.deepEqual(get(), [external]);
+  assert.deepEqual(server.active().map(request => request.id), [id]);
+  caller.abort();
+  assert.deepEqual(await answer, { kind: "canceled" });
+  assert.deepEqual(get(), []);
+});
 
 async function transferBrowsers(t, watch) {
   if (watch) mockWatch(t, watch);

@@ -52,7 +52,7 @@ export interface NavigationController {
   readonly hasParent: boolean;
   readonly go: (path: string, selected?: readonly string[]) => void;
   readonly select: (keys: readonly string[]) => void;
-  readonly openFolder: (key: string, shown: FolderSnapshot | undefined) => void;
+  readonly openFolder: (key: string, shown: FolderSnapshot | undefined) => boolean;
   readonly step: (by: -1 | 1) => void;
   readonly parent: () => void;
   readonly recordEdit: (old: FolderEntry | undefined, next: string) => void;
@@ -154,7 +154,9 @@ export const useNavigation = controller(function useNavigation(
   };
   const openFolder = (key: string, shown: FolderSnapshot | undefined) => {
     // The table can keep its last rows while the parent is being replaced.
-    if (visible.current !== visit || !shown || shown.error || (cache && cache.get(path) !== shown)) return;
+    if (visible.current !== visit || !shown || shown.error || (cache && cache.get(path) !== shown)) {
+      return false;
+    }
     const current = view.get();
     const target = path ? `${path}/${key}` : key;
     if (current === state) {
@@ -162,7 +164,10 @@ export const useNavigation = controller(function useNavigation(
     } else if (current && current === justSelected && current.path === path
       && current.selected.length === 1 && current.selected[0] === key) {
       enter(target, [], { ...visit, selected: current.selected, kinds: choice.current?.kinds });
+    } else {
+      return false;
     }
+    return true;
   };
 
   // A new content key asks Table to reveal even an already selected

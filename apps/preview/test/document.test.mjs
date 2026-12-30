@@ -27,7 +27,7 @@ await build({
       export { CommandWindow } from "@rouge-kit/commands";
       export { PreviousPage, NextPage, ZoomToFit, ActualSize, ZoomIn, ZoomOut } from "./src/commands.ts";
       export { PreviewToolbar } from "./src/previewToolbar.tsx";
-      export { decodedImage, fake, Fakes, realOf } from "@rouge-kit/react";
+      export { decodedImage, fake, Fakes, native, realOf } from "@rouge-kit/react";
       export { PICTURE_FORMATS } from "@rouge-kit/pictures";
     `,
     resolveDir: app,
@@ -51,7 +51,7 @@ globalThis.__kitHost = {
     return held;
   },
 };
-const { useDocument, Preview, PreviewToolbar, decodedImage, fake, Fakes, realOf, PICTURE_FORMATS,
+const { useDocument, Preview, PreviewToolbar, decodedImage, fake, Fakes, native, realOf, PICTURE_FORMATS,
   CommandWindow, PreviousPage, NextPage, ZoomToFit, ActualSize, ZoomIn, ZoomOut } = await import(pathToFileURL(bundle).href);
 
 async function until(ready) {
@@ -62,8 +62,10 @@ async function until(ready) {
   assert.fail("The document request did not settle");
 }
 
-function picture(page, pages = 12) {
-  const { image } = decodedImage({ width: 1, height: 1, rgba: Uint8Array.of(page, 0, 0, 255) });
+function picture(page, pages = 12, width = 1, height = 1) {
+  const rgba = new Uint8Array(width * height * 4);
+  rgba.set([page, 0, 0, 255]);
+  const { image } = decodedImage({ width, height, rgba });
   const pdf = pages > 1;
   const original = pdf ? { width: 612.5, height: 792, unit: "points" } : { width: 864, height: 540, unit: "pixels" };
   return { kind: "picture", image, format: pdf ? "pdf" : "jpeg", original, page, pages };
@@ -511,8 +513,25 @@ async function displayed(t) {
     calls.push({ ...request, ...call });
     return call.promise;
   }
-  const fakes = [fake(useDocument, (source, page, size, _, attempt) => realOf(useDocument)(source, page, size, read, attempt))];
+  const fakes = [fake(useDocument, (source, page, size, _, ...options) =>
+    realOf(useDocument)(source, page, size, read, ...options))];
   let tree;
+  // Let ZoomView itself process repeated commands. Hold native motion
+  // until settle delivers the final scale, just as after a pinch or pan.
+  const zooms = [];
+  let host;
+  const scroll = () => tree.root.find(node => typeof node.type === "string" && node.props.zoomable).props;
+  t.mock.method(native, "zoom", node => node);
+  t.mock.method(native, "zoomTo", (node, zoom) => {
+    node.sent++;
+    zooms.push(zoom);
+  });
+  const createNodeMock = node => {
+    if (!node.props.zoomable) return null;
+    const { zoom } = node.props.zoomable;
+    host = { zoom, scale: zoom === "fit" ? 1 : zoom, fit: 1, sent: 0, commands: 0 };
+    return host;
+  };
   t.after(async () => {
     await act(() => tree?.unmount());
     for (const call of calls) call.resolve({ kind: "canceled" });
@@ -527,9 +546,21 @@ async function displayed(t) {
           path: selected, contentSize: { width, height }, displayScale, testID: "preview",
         }));
         if (tree) tree.update(element);
-        else tree = create(element);
+        else tree = create(element, { createNodeMock });
       });
     },
+    zooms,
+    viewport: () => scroll().zoomable,
+    settle: (zoom, scale = zoom, center = [0, 0]) => act(() => {
+      if (zoom === "fit") host.fit = scale;
+      Object.assign(host, { zoom, scale, commands: host.sent });
+      scroll().onZoomSettled({ zoom, scale, center, visible: [0, 0, 1, 1] });
+    }),
+    registry: () => tree.root.findByType(CommandWindow).props.registry,
+    key: key => act(() => {
+      const { registry } = tree.root.findByType(CommandWindow).props;
+      assert.equal(registry.key({ key, cmd: true, ctrl: registry.platform === "other", alt: false, shift: key === "+" }), true);
+    }),
     toolbar: () => tree.root.findAllByType(PreviewToolbar)[0]?.props,
     command: command => act(() => { assert.equal(tree.root.findByType(CommandWindow).props.registry.invoke(command), true); }),
     enabled: command => tree.root.findByType(CommandWindow).props.registry.stateOf(command).isEnabled,
@@ -551,8 +582,8 @@ test("an image pixel takes one point at 100% regardless of density or decoded si
     await until(() => view.image());
     assert.equal(view.image().image.source.pixels, result.image);
     assert.equal(view.toolbar().scale, 1);
-    assert.equal(view.image().style.w, 864);
-    assert.equal(view.image().style.h, 540);
+    assert.deepEqual(view.viewport().size, [864, 540]);
+    assert.equal(view.viewport().zoom, 1);
   }
 });
 
@@ -589,41 +620,167 @@ test("center a small image at actual size, fit an oversized image and request it
   view.calls[0].resolve(small);
   await until(() => view.image());
   assert.equal(view.toolbar().scale, 1);
-  assert.equal(view.image().style.w, 320);
-  assert.equal(view.image().style.h, 200);
+  assert.deepEqual(view.viewport().size, [320, 200]);
+  assert.equal(view.viewport().starts, "center");
 
   await view.show(1.5, 240, 150);
   await until(() => view.calls.length === 2);
-  const resized = picture(1, 1);
+  const resized = picture(1, 1, 320, 200);
   resized.original = small.original;
   view.calls[1].resolve(resized);
   await until(() => view.image());
   assert.equal(view.toolbar().scale, undefined);
-  await act(() => view.toolbar().onZoom(1));
-  await until(() => view.calls.length === 3);
-  assert.deepEqual(view.calls[2].size, { width: 480, height: 300 });
-  const actual = picture(1, 1);
-  actual.original = small.original;
-  view.calls[2].resolve(actual);
-  await until(() => view.image());
+  await view.settle("fit", 0.75);
+  await view.command(ZoomIn);
+  assert.deepEqual(view.zooms, [1]);
+  await view.settle(1);
+  // The current display box already covers every original raster pixel.
+  assert.equal(view.calls.length, 2);
   assert.equal(view.toolbar().scale, 1);
+});
+
+test("the View menu and shortcuts step from the pending target without reading during motion", async t => {
+  const view = await displayed(t);
+  await view.show(1, 432, 270);
+  await until(() => view.calls.length === 1);
+  const first = picture(1, 1, 432, 270);
+  view.calls[0].resolve(first);
+  await until(() => view.image());
+  await view.settle("fit", 0.5);
+  const [menu] = view.registry().resolveMenuBar();
+  assert.equal(String(menu.title), "View");
+  assert.deepEqual(menu.items.map(item => item.id), [ZoomIn.id, ZoomOut.id, undefined, ActualSize.id, ZoomToFit.id]);
+  await view.key("+");
+  await view.key("=");
+  await view.key("1");
+  await view.key("-");
+  await view.key("0");
+  assert.deepEqual(view.zooms, [0.67, 0.75, 1, 0.75, "fit"]);
+  await view.settle("fit", 0.5);
+  await view.settle(Math.fround(0.33));
+  await view.key("-");
+  assert.equal(view.zooms.at(-1), 0.25);
+  await view.settle(0.1);
+  assert.equal(view.enabled(ZoomOut), false);
+  await view.key("+");
+  assert.equal(view.enabled(ZoomOut), true);
+  await view.settle(0.1);
+  assert.equal(view.enabled(ZoomOut), false);
+  assert.equal(view.calls.length, 1);
+  assert.equal(view.image().image.source.pixels, first.image);
+});
+
+test("a settled enlargement reads once, a pan does not, and shrinking retires a superseded read", async t => {
+  const view = await displayed(t);
+  await view.show(1, 432, 270);
+  await until(() => view.calls.length === 1);
+  const first = picture(1, 1, 432, 270);
+  const held = pixels.at(-1);
+  view.calls[0].resolve(first);
+  await until(() => view.image());
+  await view.settle("fit", 0.5);
+  await view.settle(1);
+  await until(() => view.calls.length === 2);
+  assert.deepEqual(view.calls[1].size, { width: 864, height: 540 });
+  await view.settle(1, 1, [600, 350]);
+  await view.settle(0.75);
+  assert.equal(view.calls[1].signal.aborted, false);
+  await view.settle("fit", 0.5);
+  assert.equal(view.calls[1].signal.aborted, true);
+  view.calls[1].resolve({ kind: "noRoom" });
+  await until(() => view.calls[1].file.fd === -1);
+  assert.equal(view.calls.length, 2);
+  assert.equal(view.image().image.source.pixels, first.image);
+  assert.equal(held.releases, 0);
+
+  await view.settle(1);
+  await until(() => view.calls.length === 3);
+  const sharp = picture(1, 1, 864, 540);
+  view.calls[2].resolve(sharp);
+  await until(() => view.image()?.image.source.pixels === sharp.image);
+  assert.equal(held.releases, 1);
+  await view.settle(2);
+  await view.settle(2, 2, [400, 220]);
+  await view.settle(3);
+  assert.equal(view.enabled(ZoomIn), false);
+  assert.equal(view.calls.length, 3);
+});
+
+test("display density refines a settled PDF without changing the zoom or downgrading its pixels", async t => {
+  const view = await displayed(t);
+  await view.show(1, 350, 436);
+  await until(() => view.calls.length === 1);
+  const first = picture(1, 12, 307, 396);
+  view.calls[0].resolve(first);
+  await until(() => view.image());
+  await view.settle("fit", 0.5);
+  await view.show(2, 350, 436);
+  await until(() => view.calls.length === 2);
+  assert.equal(view.image().image.source.pixels, first.image);
+  assert.equal(view.viewport().zoom, "fit");
+  assert.deepEqual(view.calls[1].size, { width: 612.5, height: 792 });
+  const sharp = picture(1, 12, 613, 792);
+  view.calls[1].resolve(sharp);
+  await until(() => view.image()?.image.source.pixels === sharp.image);
+  await view.show(1, 350, 436);
+  assert.equal(view.image().image.source.pixels, sharp.image);
+  assert.equal(view.viewport().zoom, "fit");
+  assert.equal(view.calls.length, 2);
+});
+
+test("returning during a PDF refinement never remounts released pixels or accepts a failed old read", async t => {
+  const view = await displayed(t);
+  await view.show(1, 432, 270);
+  await until(() => view.calls.length === 1);
+  const first = picture(1);
+  const held = pixels.at(-1);
+  view.calls[0].resolve(first);
+  await until(() => view.image());
+  await view.settle(1);
+  await until(() => view.calls.length === 2);
+  await view.command(ZoomIn);
+  await view.command(NextPage);
+  assert.equal(view.calls[1].signal.aborted, true);
+  assert.equal(held.releases, 1);
+  assert.equal(view.image(), undefined);
+  await until(() => view.calls.length === 3);
+  view.calls[2].resolve(picture(2));
+  await until(() => view.image());
+  assert.equal(view.viewport().zoom, 1.25);
+  await view.command(PreviousPage);
+  await until(() => view.calls.length === 4);
+  assert.equal(view.image(), undefined);
+  view.calls[1].resolve({ kind: "damaged" });
+  const latest = picture(1);
+  view.calls[3].resolve(latest);
+  await until(() => view.image()?.image.source.pixels === latest.image);
+  assert.equal(view.failed(), false);
+  assert.equal(held.releases, 1);
 });
 
 test("page and zoom changes request display pixels and never paint the prior PDF page", async t => {
   const view = await displayed(t);
   await view.show(1.5, 904, 568);
   await until(() => view.calls.length === 1);
-  view.calls[0].resolve(picture(1));
+  const first = picture(1);
+  view.calls[0].resolve(first);
   await until(() => view.image());
+  assert.equal(view.viewport().starts, "top");
+  assert.equal(view.viewport().inset, 20);
   assert.equal(view.toolbar().count, 12);
   assert.equal(view.toolbar().scale, undefined);
+  await view.settle("fit", 2 / 3);
   await act(() => view.toolbar().onScale(1.25));
+  assert.equal(view.calls.length, 1);
+  await view.settle(1.25);
   await until(() => view.calls.length === 2);
-  assert.equal(view.image(), undefined);
+  assert.equal(view.image().image.source.pixels, first.image);
   assert.deepEqual(view.calls[1].size, { width: 612.5 * 1.25 * 1.5, height: 792 * 1.25 * 1.5 });
-  view.calls[1].resolve(picture(1));
-  await until(() => view.image());
-  assert.equal(view.image().style.w, 612.5 * 1.25);
+  const sharp = picture(1);
+  view.calls[1].resolve(sharp);
+  await until(() => view.image()?.image.source.pixels === sharp.image);
+  assert.deepEqual(view.viewport().size, [612.5, 792]);
+  assert.equal(view.viewport().zoom, 1.25);
   await act(() => view.toolbar().onPage(2));
   await until(() => view.calls.length === 3);
   assert.equal(view.calls[2].page, 2);
@@ -686,6 +843,8 @@ test("Zoom to Fit can retry a failed zoom once per invocation even at the same s
   view.calls[0].resolve(picture(1, 1));
   await until(() => view.image());
   await view.command(ActualSize);
+  assert.deepEqual(view.zooms, [1]);
+  await view.settle(1);
   await until(() => view.calls.length === 2);
   assert.deepEqual(view.calls[1].size, { width: 864, height: 540 });
   for (const [index, kind] of [[1, "tooLarge"], [2, "noRoom"]]) {
@@ -713,9 +872,12 @@ test("a new document starts at page one without old recovery controls, zoom or p
   view.calls[0].resolve(picture(1));
   await until(() => view.image());
   await view.command(ActualSize);
+  assert.deepEqual(view.zooms, [1]);
+  await view.settle(1);
   await until(() => view.calls.length === 2);
-  view.calls[1].resolve(picture(1));
-  await until(() => view.image());
+  const sharp = picture(1);
+  view.calls[1].resolve(sharp);
+  await until(() => view.image()?.image.source.pixels === sharp.image);
   await view.command(NextPage);
   await until(() => view.calls.length === 3);
   view.calls[2].resolve({ kind: "outOfTime" });

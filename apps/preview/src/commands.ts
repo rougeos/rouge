@@ -1,4 +1,4 @@
-import { command, defineShortcuts } from "@rouge-kit/commands";
+import { command, defineShortcuts, item, separator, type MenuBarMenu } from "@rouge-kit/commands";
 import { t } from "@rouge-kit/intl";
 
 //
@@ -26,3 +26,6 @@ export const PREVIEW_KEYMAP = defineShortcuts([PreviousPage, NextPage, ZoomOut, 
 // Claim these keys inside the focused document before its host (for example the canvas)
 // handles the very same keys for its own zoom.
 export const PREVIEW_KEYS = [...Object.values(SHORTCUTS), ...Object.values(ALTERNATES)];
+export const PREVIEW_MENUS: readonly MenuBarMenu[] = [
+  { title: t`View`, items: [item(ZoomIn), item(ZoomOut), separator, item(ActualSize), item(ZoomToFit)] },
+];

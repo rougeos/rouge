@@ -361,6 +361,42 @@ test("the first reading in two windows follows the saved attempt through rollbac
   assert.deepEqual(f.views.single.transfers, []);
 });
 
+test("a new subscriber can distinguish Skip from Stop without changing the other rate", async t => {
+  const store = new TransferRequests(await database(t));
+  const f = fixture(t, store);
+  const a = f.start("a");
+  const b = f.start("b");
+  const { queue, views, calls: [left, right] } = f;
+  await f.show({ all: undefined, one: { only: a }, other: { only: b } });
+  await act(() => { right.write(0); f.at(1100); right.write(110); });
+  await act(async () => left.finish({ kind: "exists" }));
+  const original = views.one.transfers[0];
+  await act(() => queue.propose(original.conflict, "different"));
+  const choice = views.all.transfers[0];
+  assert.equal(choice.result, original.result);
+  const before = store.read();
+  await act(() => queue.skip(original.conflict));
+  assert.equal(store.read(), before);
+  assert.equal(views.one.transfers[0].conflict, choice.conflict);
+  assert.equal(views.other.bytesPerSecond, 100);
+  await act(() => queue.skip(choice.conflict));
+  const skipped = views.one.transfers[0];
+  assert.equal(skipped.phase, "canceled");
+  assert.deepEqual(skipped.result, { kind: "canceled", isSkipped: true });
+  assert.deepEqual(store.read()[0].result, skipped.result);
+  assert.equal(views.all.bytesPerSecond, 100);
+  assert.equal(right.signal.aborted, false);
+  await f.show({});
+  await f.show({ late: undefined });
+  assert.equal(views.late.transfers[0].result, skipped.result);
+  assert.equal(views.late.bytesPerSecond, 100);
+  await act(() => queue.cancel(views.late.transfers[1]));
+  await act(async () => right.finish({ kind: "canceled" }));
+  await f.show({ later: undefined });
+  assert.deepEqual(views.later.transfers.map(row => row.result), [skipped.result, { kind: "canceled" }]);
+  assert.equal(f.calls.length, 2);
+});
+
 for (const staysBusy of [false, true]) {
   const outcome = staysBusy ? "stops after a second refusal" : "starts both waiters in order";
   test("a busy copy claim " + outcome, async t => {
@@ -634,6 +670,40 @@ test("reopening reads each saved state and both exact locations without a rate, 
   assert.equal(f.calls.length, 0);
   assert.equal(f.queue.windowReason(new Set()), undefined);
   assert.equal(store.read().length, 3);
+});
+
+test("saved Skip survives reopening beside a legacy cancellation and an unanswered claim", async t => {
+  const path = join(dir, "skipped.db");
+  const db = await LiveDb.open(path);
+  new FilesWindows(db);
+  const store = new TransferRequests(db);
+  const request = { operation: "copy", source: "From", name: "note", destination: "To" };
+  const previous = { ...request, targetName: "note", attempt: 1 };
+  const unknown = { ...previous, id: "unknown" };
+  store.submit([
+    { request: { ...previous, id: "old" }, result: { kind: "canceled" } },
+    { request: unknown },
+  ], () => {});
+  assert.ok(store.claim(unknown));
+  const queue = new TransferQueue(async () => ({ kind: "exists" }), undefined, undefined, store);
+  const id = queue.enqueue(request, {
+    sourceParent: Uint8Array.of(1), item: Uint8Array.of(2), destinationParent: Uint8Array.of(3),
+  });
+  await new Promise(resolve => setImmediate(resolve));
+  queue.skip(queue.snapshot().transfers[0].conflict);
+  db.raw.close();
+
+  const f = fixture(t, new TransferRequests(await database(t, path)));
+  await f.show({ all: undefined, one: { only: id } });
+  const { all, one } = f.views;
+  assert.deepEqual(all.transfers, []);
+  assert.deepEqual(all.evidence.map(row => row.status), ["answered", "uncertain", "answered"]);
+  assert.deepEqual(all.evidence.map(row => row.result), [
+    { kind: "canceled" }, undefined, { kind: "canceled", isSkipped: true },
+  ]);
+  assert.equal(one.evidence[0], all.evidence[2]);
+  assert.equal(f.calls.length, 0);
+  assert.equal(f.timers.size, 0);
 });
 
 test("a second session may still be working and can publish an answer without our queue", async t => {

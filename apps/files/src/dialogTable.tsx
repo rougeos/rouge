@@ -1,7 +1,7 @@
 import { useMemo, type FC } from "react";
 import { SelectAll, useCommandHandler } from "@rouge-kit/commands";
 import { Table, type TableColumn, type TableSort } from "@rouge-kit/components";
-import type { Text } from "@rouge-kit/intl";
+import { t, type Text } from "@rouge-kit/intl";
 import type { DecodedImage } from "@rouge-kit/react";
 import { Open } from "./commands.ts";
 import { fileGlyph } from "./fileIcon.ts";
@@ -22,6 +22,7 @@ interface DialogTableProps {
   readonly title: Text;
   readonly contentKey?: string;
   readonly rows: readonly FolderEntry[];
+  readonly readOnlyFiles: ReadonlySet<string> | undefined;
   readonly selected: readonly string[];
   readonly previewName?: string;
   readonly direction: TableSort["direction"];
@@ -45,25 +46,40 @@ interface DialogTableProps {
 
 export const DialogTable: FC<DialogTableProps> = props => {
   const {
-    title, contentKey, rows, selected, previewName, direction, emptyText, allowsSeveral, canOpen, testID,
+    title, contentKey, rows, readOnlyFiles, selected, previewName, direction, emptyText, allowsSeveral, canOpen, testID,
     isDisabled, picture, onRowsInView, onSelect, onSelectAll, onOrder, onStepPreview, onOpen,
   } = props;
-  const columns = useMemo<TableColumn<FolderEntry>[]>(() => [
-    {
-      ...FILE_COLUMNS[0], icon: fileGlyph, isIconFilled: true,
-      iconTone: row => row.kind === "directory" ? "accent" : "secondary",
-      picture,
-    },
-    { ...FILE_COLUMNS[3], width: 160 },
-  ], [picture]);
+  // Table caches text by row identity. Give marked rows a new identity
+  // while keeping their original for the thumbnail reader.
+  const displayed = useMemo(() => readOnlyFiles?.size
+    ? rows.map(row => readOnlyFiles.has(row.name) ? { ...row, original: row } : row)
+    : rows, [rows, readOnlyFiles]);
+  const columns = useMemo(() => {
+    const result: TableColumn<FolderEntry & { readonly original?: FolderEntry }>[] = [
+      {
+        ...FILE_COLUMNS[0], icon: fileGlyph, isIconFilled: true,
+        iconTone: row => row.kind === "directory" ? "accent" : "secondary",
+        picture: row => picture(row.original ?? row),
+      },
+      { ...FILE_COLUMNS[3], width: 160 },
+    ];
+    if (readOnlyFiles?.size && rows.some(row => readOnlyFiles.has(row.name))) {
+      result.push({
+        id: "read-only", title: t`Read Only`, width: 100,
+        value: row => readOnlyFiles.has(row.name) ? t.string`Read Only` : "",
+      });
+    }
+    return result;
+  }, [picture, rows, readOnlyFiles]);
   const sort = useMemo<TableSort>(() => ({ column: "name", direction }), [direction]);
   useCommandHandler(Open, () => onOpen(selected), { isEnabled: canOpen });
   useCommandHandler(SelectAll, onSelectAll, { isEnabled: allowsSeveral && rows.some(row => row.kind === "file") });
 
   return (
     <Table
+      key={columns.length}
       label={title}
-      rows={rows}
+      rows={displayed}
       rowKey={rowKey}
       columns={columns}
       selectionMode={allowsSeveral ? "multiple" : "single"}

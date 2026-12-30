@@ -20,6 +20,7 @@ import { matchItem, noAnswer } from "./showItem.ts";
 import type { VisitHandler } from "./useNavigation.ts";
 import type { VolumeLocation } from "./useExternalDisks.ts";
 import type { thumbnailStore } from "./thumbnailStore.ts";
+import { Transfers } from "./transfers.tsx";
 import { TransferRequests } from "./transferRequests.ts";
 import { VisibleDetails } from "./visibleDetails.ts";
 import { FilesWindows } from "./windowState.ts";
@@ -144,9 +145,8 @@ export async function startFiles(
     const windows = new FilesWindows(db);
     dispose = onClosing(finish);
     const windowless = isWindowlessStart();
-    // The production entry point must wait for an access selector. Otherwise
-    // Kit grants the caller's requested default without showing the choice.
-    const choices = serveDialogs && identify ? fileRequestServer({ cache, requestDialog }) : undefined;
+    // The local destination chooser also works while the desktop listener is off.
+    const choices = identify ? fileRequestServer({ cache, requestDialog }) : undefined;
     if (choices && serveDialogs) { stopChoosing = serveDialogs(choices.server); }
     let markClaimed!: () => void;
     const claimed = new Promise<void>(resolve => { markClaimed = resolve; });
@@ -168,12 +168,12 @@ export async function startFiles(
       }
 
       render() {
-        if (!choices) { return this.props.children; }
+        const open = Array.from(browsers).flatMap(browser => browser.frame && browser.active ? [browser.active] : []);
         return (
-          <>
+          <Transfers queue={cache.transfers} browsers={open}>
             {this.props.children}
-            <FileDialogs requests={choices} cache={cache} />
-          </>
+            {choices && <FileDialogs requests={choices} cache={cache} />}
+          </Transfers>
         );
       }
     }
@@ -200,7 +200,8 @@ export async function startFiles(
     };
     const draw = () => {
       const frames = Array.from(browsers, browser => browser.frame).filter(Boolean);
-      render(choices || frames.length ? <FilesRoot>{frames.length ? frames : null}</FilesRoot> : null);
+      // A transfer can be admitted after the last browser has closed.
+      render(<FilesRoot>{frames.length ? frames : null}</FilesRoot>);
     };
     // A failed database write must not keep a closed browser alive.
     const retire = (row: string | Controller | undefined, reason: "closed" | "failed" = "closed") => {
@@ -282,6 +283,7 @@ export async function startFiles(
     // even when another browser is looking at the same folder.
     const source = (browser: Browser) => ({
       get opening() { return browser.pending?.opening; },
+      destinations: choices?.destinations,
       edits: process.platform === "linux" ? {
         prepareCreateFolder: cache.prepareCreateFolder.bind(cache),
         prepareRename: cache.prepareRename.bind(cache),
@@ -630,7 +632,7 @@ export async function startFiles(
           if (!isStarted) {
             isStarted = true;
             const hidden = <Window isShown={false} onClose={() => {}} />;
-            render(choices ? <FilesRoot>{hidden}</FilesRoot> : hidden);
+            render(<FilesRoot>{hidden}</FilesRoot>);
           }
           return;
         }

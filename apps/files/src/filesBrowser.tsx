@@ -15,11 +15,13 @@ import { folderIndex, renameTarget } from "./folderRows.ts";
 import { FolderStatus } from "./folderStatus.tsx";
 import { NameDialog } from "./nameDialog.tsx";
 import { extension, nameProblem, originalName, renameOptions, shownName } from "./rename.ts";
+import { TransferFooter } from "./transfers.tsx";
 import { useFileEdits, type FileEditProblem } from "./useFileEdits.ts";
-import { useFolder } from "./useFolder.ts";
+import { FolderCacheContext, useFolder } from "./useFolder.ts";
 import { useFolderView } from "./useFolderView.ts";
 import { useListSort } from "./useListSort.ts";
 import { useNavigation, type VisitHandler } from "./useNavigation.ts";
+import { useTransferSelection } from "./useTransferSelection.ts";
 import { useVolumeWindow } from "./useVolumeWindow.ts";
 import type { ExternalVolume } from "./useExternalDisks.ts";
 import { useWindowState } from "./useWindowState.ts";
@@ -117,12 +119,15 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
   const name = parts.at(-1) ?? "";
   const folder = byteTitle || name || volume?.name || HOME;
 
-  const { sort, changeSort, rows, byName, details, status } = useListSort(browser, snapshot, search, initialColumn);
+  const listing = useListSort(browser, snapshot, search, initialColumn);
+  const { sort, changeSort, rows, byName, details, status } = listing;
   const shown = visibleSelection(state, byName);
   const single = shown.length === 1 ? byName.get(shown[0]) : undefined;
 
   const edits = useFileEdits(state, snapshot, navigation, byName);
   const { editing, isSaving, problem } = edits;
+  const destinations = useContext(FolderCacheContext)?.destinations;
+  const transfer = useTransferSelection(state, snapshot, listing, volume || editing || problem ? undefined : destinations);
   // While a drive is opening Home is still usable. A new edit, search or
   // visit there takes precedence over a late answer from the drive.
   const lastHome = useRef({ path, search, editing });
@@ -143,7 +148,10 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
   useLayoutEffect(() => { setWindowTitle?.(title); }, [setWindowTitle, title]);
 
   const names = editing && snapshot ? folderIndex(snapshot) : byName;
-  const failure = problem && editProblem(problem);
+  const failure = problem ? editProblem(problem)
+    : transfer.status?.kind === "staleListing" ? editProblem("stale")
+    : transfer.status?.kind === "unsupported" ? t`Transfer not supported`
+    : transfer.status?.kind === "failed" ? t`Transfer failed` : undefined;
   const hasCompleted = problem === "changed" || problem === "notSaved" || problem === "unverified";
 
   // Kit returns focus after an inline edit. After a dialog, focus only
@@ -249,9 +257,15 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
       preload(path ? `${path}/${keys[0]}` : keys[0]);
     }
   };
-  const open = (key: string) => {
-    if (!holdEdit && byName.get(key)?.kind === "directory") {
-      openFolder(key, snapshot);
+  const open = (key: string, source?: "command" | "item") => {
+    if (holdEdit || byName.get(key)?.kind !== "directory") {
+      return;
+    }
+    // Open can run while Back still has focus. Move it with the visit,
+    // before a later listing refresh. Columns focuses its own active pane.
+    const didOpen = openFolder(key, snapshot);
+    if (didOpen && source === "command" && pane.current) {
+      void native.focusFirst(pane.current);
     }
   };
   const listingID = view === "columns" ? `${testID}-columns-${parts.length}`
@@ -321,6 +335,7 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
               }}
             />
           </CommandScope>
+          <TransferFooter.Consumer>{footer => footer}</TransferFooter.Consumer>
         </FolderPane>
       ),
     },
@@ -448,6 +463,7 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
                 if (current) onNewWindow(current.path);
               },
               onNewFolder: edits.beginCreate,
+              onTransfer: transfer.canTransfer && !holdEdit ? transfer.start : undefined,
             }}
             testID={`${testID}-toolbar`}
             onStep={by => {
@@ -525,7 +541,7 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
               title={hasCompleted ? t`Change Made` : t`Couldn’t Make Change`}
               description={failure}
               testID={`${testID}-change`}
-              onConfirm={edits.clearProblem}
+              onConfirm={problem ? edits.clearProblem : transfer.clearProblem}
             />
           </CommandScope>
         ) : undefined}

@@ -33,48 +33,76 @@ const stat = promisify(fstat);
 export const useDocument = controller(function useDocument(
   open: OpenDocument, page: number, size: PictureRequest["size"], read = readPicture, attempt = 0,
   window?: { readonly fit: PictureRequest["size"] | undefined },
+  detail?: number, // Display pixels per original point, after the view settles.
 ): DocumentController {
   const isWindow = window !== undefined;
   const [hint, setHint] = useState<{ open: OpenDocument; content: ContentSize }>();
   const contentSize = hint?.open === open ? hint.content : undefined;
-  const [target, setTarget] = useState<{ open: OpenDocument; attempt: number; size: PictureRequest["size"] }>();
-  // A deliberate retry starts from the box the reader sees now, even if
-  // the previous enlargement failed and the window has since shrunk.
-  if (window?.fit && attempt > 0 && (target?.open !== open || target.attempt !== attempt)) {
-    setTarget({ open, attempt, size: window.fit });
+  // Going back to a page is a new visit. Its old pixels were released
+  // on departure, even if the intervening page has not loaded yet.
+  const visit = useMemo(() => ({ open, page, read, attempt, isWindow }), [open, page, read, attempt, isWindow]);
+  const initial = useMemo(() => ({ visit, width: size.width, height: size.height }), [visit, size.width, size.height]);
+  const [target, setTarget] = useState<typeof initial>();
+  // A deliberate retry uses the box visible now, even if the window shrank.
+  if (window?.fit && attempt > 0 && target?.visit !== visit) {
+    setTarget({ visit, width: window.fit.width, height: window.fit.height });
   }
-  const { width, height } = window?.fit && target?.open === open ? target.size : size;
-  const request = useMemo(() => ({ open, page, width, height, read, attempt, isWindow }),
-    [open, page, width, height, read, attempt, isWindow]);
-  const [loaded, setLoaded] = useState<{ request: typeof request; result: DocumentController; version?: FileFacts }>();
+  const [loaded, setLoaded] = useState<{ request: typeof initial; result: DocumentController; version?: FileFacts }>();
+  // After the first settlement, density changes apply to the page itself,
+  // even if the window is much larger than the page.
+  const request = target?.visit === visit ? target
+    : detail !== undefined && loaded?.request.visit === visit ? loaded.request : initial;
   const pending = useRef(0);
   const displayed = useRef<DecodedImage>(undefined);
   const hasFailed = loaded?.request === request && loaded.result.kind !== "picture";
+  const current = loaded?.version && loaded.request.visit === visit && loaded.result.kind === "picture"
+    ? loaded.result : undefined;
 
-  // A larger box may still need no more detail, e.g. a wider but shorter
-  // viewport or a small photograph already decoded at its original size.
+  // A pan needs no new pixels. For a zoom, compare the whole page at the
+  // settled scale to both the displayed picture and any read in flight.
   useLayoutEffect(() => {
-    const fit = window?.fit;
-    if (!contentSize || !fit || hasFailed) {
+    const original = current?.original ?? contentSize;
+    if (!original || hasFailed) {
       return;
     }
-    const ratio = (w: number, h: number) => Math.min(1, Math.ceil(w) / contentSize.width, Math.ceil(h) / contentSize.height);
-    if (ratio(fit.width, fit.height) > ratio(width, height)) {
-      setTarget({ open, attempt, size: fit });
+    const wanted = detail === undefined ? window?.fit : { width: original.width * detail, height: original.height * detail };
+    if (!wanted) {
+      return;
     }
-  }, [open, attempt, contentSize, window?.fit?.width, window?.fit?.height, width, height, hasFailed]);
+    const isRaster = current?.format !== "pdf" && current?.format !== "svg";
+    // Match readPicture's rounding at fractional display scales.
+    const ratio = ({ width, height }: PictureRequest["size"]) => Math.min(
+      isRaster ? 1 : Infinity,
+      Math.max(1, Math.ceil(width - 0.001)) / original.width,
+      Math.max(1, Math.ceil(height - 0.001)) / original.height,
+    );
+    const needed = ratio(wanted);
+    if (current && loaded && ratio(current.image) >= needed) {
+      // Returning to the displayed resolution retires a larger pending
+      // read, without opening the file again.
+      if (request !== loaded.request) {
+        setTarget(loaded.request);
+      }
+    } else if (needed > ratio(request)) {
+      setTarget({ visit, width: wanted.width, height: wanted.height });
+    }
+  }, [visit, request, loaded, current, contentSize, window?.fit?.width, window?.fit?.height, detail, hasFailed]);
 
   useLayoutEffect(() => {
+    if (request === loaded?.request) {
+      return;
+    }
+    const { open, page, read, isWindow } = request.visit;
     const cancel = new AbortController();
     const { signal } = cancel;
     let image: DecodedImage | undefined;
     let version: FileFacts | undefined;
-    const needsFacts = request.isWindow && !contentSize;
+    const needsFacts = isWindow && !contentSize;
 
     const load = async (): Promise<DocumentController> => {
       let file;
       try {
-        file = await request.open(signal);
+        file = await open(signal);
       } catch (error) {
         return error instanceof MissingDocument || (error as NodeJS.ErrnoException)?.code === "ENOENT"
           ? { kind: "missing" } : { kind: "failed" };
@@ -83,19 +111,19 @@ export const useDocument = controller(function useDocument(
         signal.throwIfAborted();
         const before = file.facts ?? await stat(file.fd, { bigint: true });
         signal.throwIfAborted();
-        const result = await request.read({
+        const result = await read({
           onFacts: needsFacts ? (facts: PictureFacts) => {
-            if (!signal.aborted && facts.page === request.page && facts.format !== "pdf" && facts.original.unit === "pixels") {
+            if (!signal.aborted && facts.page === page && facts.format !== "pdf" && facts.original.unit === "pixels") {
               const { width, height } = facts.original;
               setHint({ open, content: { width, height, isProportional: true } });
             }
           } : undefined,
           file, size: { width: request.width, height: request.height }, fit: "contain",
-          page: request.page, formats: PICTURE_FORMATS, isBackground: false, signal,
+          page, formats: PICTURE_FORMATS, isBackground: false, signal,
         });
         if (result.kind === "picture") {
           image = result.image;
-          if (result.page !== request.page) return { kind: "failed" };
+          if (result.page !== page) return { kind: "failed" };
         }
         // Even a failed render may keep navigation. Check the document
         // again before letting the viewer offer another page or scale.
@@ -112,7 +140,7 @@ export const useDocument = controller(function useDocument(
     const start = async () => {
       // Leave the fitted request queued until this window's old handle
       // closes. Another window can use the free slot in the meantime.
-      if (request.isWindow && pending.current > 0) {
+      if (isWindow && pending.current > 0) {
         return;
       }
       waiting.delete(start);
@@ -126,12 +154,12 @@ export const useDocument = controller(function useDocument(
         image = undefined;
       }
       if (!signal.aborted) {
-        if (request.isWindow && result.kind === "picture" && result.format !== "pdf") {
+        if (isWindow && result.kind === "picture" && result.format !== "pdf") {
           const { width, height } = result.original;
           setHint({ open, content: { width, height, isProportional: true } });
         }
         setLoaded(previous => {
-          if (version && previous?.version && previous.request.open === request.open
+          if (version && previous?.version && previous.request.visit.open === open
             && sameDocument(previous.version, version)
             && (result.kind === "noRoom" || result.kind === "tooLarge" || result.kind === "outOfTime"
               || result.kind === "damaged" || result.kind === "failed")) {
@@ -156,9 +184,9 @@ export const useDocument = controller(function useDocument(
 
   // documentSource pins the version across reads. While refining the same
   // image keep its pixels on screen, never across a selection, page or error.
-  const refining = isWindow && loaded?.version && loaded.request.open === open && loaded.request.page === page
-    && loaded.request.attempt === attempt && loaded.result.kind === "picture" && loaded.result.format !== "pdf";
-  const result: DocumentController = loaded?.request === request || refining ? loaded!.result : { kind: "loading" };
+  const isRefining = isWindow || detail !== undefined;
+  const result: DocumentController = loaded?.request === request ? loaded.result
+    : isRefining && current ? current : { kind: "loading" };
   const picture = result.kind === "picture" ? result.image : undefined;
   useLayoutEffect(() => {
     displayed.current = picture;

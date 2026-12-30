@@ -80,7 +80,10 @@ test("a Files session serves the chooser without a browser or a saved window", {
     server = adapter;
     return () => { stopped = true; };
   });
-  assert.deepEqual(server.serves, ["openFiles", "openSeveralFiles", "save", "filters"]);
+  const rights = t.mock.method(cache, "readOpenAccess", async () => new Map([
+    ["note.txt", "save"], ["other.txt", "read"],
+  ]));
+  assert.deepEqual(server.serves, ["openFiles", "openSeveralFiles", "save", "filters", "access"]);
   assert.deepEqual(windows.keys(), []);
   const until = async ready => {
     for (let i = 0; !ready() && i < 150; i++) await delay(10);
@@ -129,12 +132,47 @@ test("a Files session serves the chooser without a browser or a saved window", {
     assert.equal(current.parent, parent.handle);
     assert.equal(current.modal, true);
   };
+  // Check the layout sent to the host, including the order used by Tab.
+  const parentOf = id => ops.findLast(op => op[0] === "a" && op[2] === id)?.[1];
+  const childrenOf = id => ops.filter(op => op[0] === "a" && op[1] === id).map(op => op[2]);
+  const styleOf = id => {
+    const style = property(id, "tws");
+    return ops.find(op => op[0] === "st" && op[1] === style)[2];
+  };
+  const checkForm = (isSimple, hasType) => {
+    const nameRow = parentOf(control("name-control"));
+    const form = parentOf(nameRow);
+    const fields = styleOf(form);
+    const label = styleOf(childrenOf(nameRow)[0]);
+    assert.deepEqual([label.w, styleOf(nameRow).gap, property(control("name"), "style").h], [64, 12, 28]);
+    const rows = [nameRow];
+    if (hasType) {
+      rows.push(parentOf(parentOf(control("filter"))));
+      assert.equal(property(control("filter"), "style").w, undefined);
+    }
+    if (isSimple) {
+      rows.push(parentOf(parentOf(control("location"))));
+      assert.equal(fields.mt + fields.pt, 9);
+      const actions = styleOf(parentOf(control("cancel")));
+      assert.deepEqual([actions.pt, actions.pr, actions.pb, actions.pl], [20, 20, 20, 20]);
+    } else {
+      const card = control("name-card");
+      assert.equal(parentOf(form), card);
+      const content = childrenOf(parentOf(parentOf(card)));
+      assert.deepEqual(content.slice(0, 2), [parentOf(card), parentOf(control("content"))]);
+      assert.deepEqual([fields.self, fields.max_w, fields.pt, fields.pb], ["center", 440, 20, 20]);
+    }
+    assert.deepEqual(childrenOf(form), rows);
+    assert.deepEqual([fields.pl, fields.pr, fields.gap], [20, 20, 12]);
+    assert.equal(!!property(control("name"), "autofocus"), isSimple);
+  };
   await until(() => enabled("save"));
   const [saveWindow] = roots();
   const saveRoot = saveWindow[1], saveID = control("save");
   const details = saveWindow[3].window;
-  assert.deepEqual(details.size, [440, 175]);
-  checkSize(saveRoot, [440, 175]);
+  assert.deepEqual(details.size, [440, 183]);
+  checkSize(saveRoot, [440, 183]);
+  checkForm(true, false);
   assert.equal(details.restorable, false);
   assert.ok(text("Home / Documents"), "the current Documents is distinct from the redirected shortcut");
   press(saveRoot, saveID);
@@ -159,7 +197,7 @@ test("a Files session serves the chooser without a browser or a saved window", {
   send({ t: "focus", root: saveRoot, id: field, on: false });
   await until(() => removed(bubble));
   assert.ok(property(field, "invalid"));
-  checkSize(saveRoot, [440, 175]);
+  checkSize(saveRoot, [440, 183]);
   const tooLong = "😀".repeat(64);
   send({ t: "input", root: saveRoot, id: field, v: tooLong.slice(2), seq: 3 });
   await until(() => !property(field, "invalid"));
@@ -168,10 +206,10 @@ test("a Files session serves the chooser without a browser or a saved window", {
   await rejectedName("Choose a shorter name.");
   assert.deepEqual(pins, []);
   assert.equal(control("replace"), undefined);
-  checkSize(saveRoot, [440, 175]);
+  checkSize(saveRoot, [440, 183]);
   send({ t: "input", root: saveRoot, id: field, v: "Card.pdf", seq: 5 });
   await until(() => !property(field, "invalid"));
-  checkSize(saveRoot, [440, 175]);
+  checkSize(saveRoot, [440, 183]);
   assert.equal(control("name"), field);
   const open = server.choose({ ...base, id: "two", kind: "open", picks: "files", allowsSeveral: true }, turn);
   const row = name => ops.findLast(op => op[0] === "rd" && op[4].some(item => item.key === name));
@@ -223,6 +261,8 @@ test("a Files session serves the chooser without a browser or a saved window", {
   press(openRoot, control("open"));
   assert.deepEqual(await open, { kind: "chosen", choice, filter: undefined });
   assert.deepEqual(pins[1].items.map(item => Buffer.from(item.name).toString()), ["note.txt", "other.txt"]);
+  assert.equal(control("access"), undefined);
+  assert.equal(rights.mock.callCount(), 0);
   assert.deepEqual(windows.keys(), []);
 
   // Browse and simplify on the same native surface, with a live folder
@@ -235,6 +275,7 @@ test("a Files session serves the chooser without a browser or a saved window", {
   press(third, browse);
   await until(() => control("toolbar-simplify") && row("Documents"));
   checkSize(third, [980, 600], [680, 360]);
+  checkForm(false, false);
   send({ t: "windowresized", root: third, width: 840, height: 520 });
   await until(() => property(third, "window").size[0] === 840);
   // Save follows one selection without editing the name. Space, the
@@ -267,7 +308,7 @@ test("a Files session serves the chooser without a browser or a saved window", {
   assert.ok(text("Open Folder"));
   press(third, control("toolbar-simplify"));
   await until(() => control("browse") !== browse);
-  checkSize(third, [440, 175]);
+  checkSize(third, [440, 183]);
   // A drag on the compact form must not overwrite the person's Browse size.
   send({ t: "windowresized", root: third, width: 500, height: 200 });
   const compact = control("browse");
@@ -276,7 +317,7 @@ test("a Files session serves the chooser without a browser or a saved window", {
   checkSize(third, [840, 520], [680, 360]);
   press(third, control("toolbar-simplify"));
   await until(() => control("browse") !== compact);
-  checkSize(third, [440, 175]);
+  checkSize(third, [440, 183]);
   assert.equal(roots().length, 3);
   assert.equal(server.active()[0].isWaitingForPerson, true);
   press(third, control("save"));
@@ -286,9 +327,11 @@ test("a Files session serves the chooser without a browser or a saved window", {
   assert.equal(Buffer.from(pins[2].folder).toString(), home);
   assert.equal(Buffer.from(pins[2].items[0].name).toString(), "note.txt");
 
-  const canceled = server.choose({ ...base, kind: "save", id: "four", folder: join(home, "Projects/Documents") }, turn);
+  // The destination hint needs a row of its own even when File Type is shown.
+  const filters = [{ name: "Text", kinds: [], patterns: ["*.txt"] }];
+  const canceled = server.choose({ ...base, kind: "save", id: "four", folder: join(home, "Projects/Documents"), filters }, turn);
   await until(() => roots().length === 4 && control("destination"));
-  checkSize(roots()[3][1], [440, 223]);
+  checkSize(roots()[3][1], [440, 271]);
   assert.ok(text("Home / Projects / Documents"));
   press(roots()[3][1], control("cancel"), "focus");
   assert.deepEqual(await canceled, { kind: "canceled" });
@@ -327,19 +370,28 @@ test("a Files session serves the chooser without a browser or a saved window", {
   assert.deepEqual(await again, { kind: "canceled" });
   assert.equal(pins.length, 3);
   // Projects contains only a directory, so no native filter matcher is needed.
-  const filtered = server.choose({ ...base, kind: "save", id: "six", folder: join(home, "Projects"),
-    filters: [{ name: "Text", kinds: [], patterns: ["*.txt"] }] }, turn);
+  const filtered = server.choose({ ...base, kind: "save", id: "six", folder: join(home, "Projects"), filters }, turn);
   await until(() => roots().length === 6 && control("filter") && !property(roots()[5][1], "window").loading);
   const sixth = roots()[5][1];
   shown(sixth);
+  checkForm(true, true);
+  assert.deepEqual(roots()[5][3].window.size, [440, 223]);
   submit(sixth, "");
   await rejectedName("Enter a name.");
-  checkSize(sixth, [440, 211]);
+  checkSize(sixth, [440, 223]);
   send({ t: "input", root: sixth, id: control("name"), v: "Documents", seq: 1 });
   await until(() => !property(control("name"), "invalid"));
+  press(sixth, control("filter"));
+  await until(() => control("filter-list-all"));
+  assert.equal(property(control("filter-list-0"), "label"), "Text");
+  assert.equal(property(control("filter-list-all"), "label"), "All Files");
+  press(sixth, control("filter-list-all"));
+  await until(() => !property(control("filter"), "expanded"));
   const previousRow = row("Documents");
   press(sixth, control("browse"));
   await until(() => row("Documents") !== previousRow);
+  checkForm(false, true);
+  assert.equal(property(childrenOf(control("filter"))[0], "text"), "All Files");
   submit(sixth, "Documents");
   await rejectedName("Choose a name that isn’t already in use.");
   checkSize(sixth, [980, 600], [680, 360]);
@@ -375,7 +427,7 @@ test("a Files session serves the chooser without a browser or a saved window", {
   const notice = ops.findLast(op => op[0] === "c" && op[3].role === "alert")[1];
   assert.equal(property(notice, "text"), "The disk didn’t respond. Try again.");
   assert.equal(removed(notice), false);
-  checkSize(seventh, [440, 197]);
+  checkSize(seventh, [440, 205]);
   press(seventh, control("cancel"));
   assert.deepEqual(await failed, { kind: "canceled" });
 
@@ -392,7 +444,7 @@ test("a Files session serves the chooser without a browser or a saved window", {
   shown(eighth);
   submit(eighth, "what?.txt");
   await rejectedName("Choose a name Windows can use on this disk.");
-  checkSize(eighth, [440, 175]);
+  checkSize(eighth, [440, 183]);
   assert.equal(draft(), "what?.txt");
   send({ t: "input", root: eighth, id: control("name"), v: "con.txt", seq: 1 });
   await until(() => !property(control("name"), "invalid"));
@@ -454,13 +506,92 @@ test("a Files session serves the chooser without a browser or a saved window", {
       assert.equal(await readFile(join(home, "note.txt"), "utf8"), "note");
       assert.deepEqual(server.active(), [{ id: layout, isWaitingForPerson: true }]);
       if (layout === "simple") {
-        checkSize(root, [440, 197]);
+        checkSize(root, [440, 205]);
       }
     }
     await replaceOnce(2);
     assert.deepEqual(await retry, { kind: "chosen", choice, filter: undefined });
     assert.equal(pinChoice.mock.callCount(), 3);
   }
+  // The access choice belongs to the request. Every selection, including
+  // both kinds together, passes all of its names to the same pin.
+  const ask = async access => {
+    const count = roots().length;
+    const previous = row("other.txt");
+    const result = server.choose({ ...base, kind: "open", id: "access", picks: "files", allowsSeveral: true, access }, turn);
+    await until(() => roots().length > count && control("access") && row("other.txt") !== previous
+      && row("other.txt")[4].some(item => item.c2 === "Read Only"));
+    const root = roots()[count][1];
+    shown(root);
+    const box = control("access");
+    const checked = () => property(box, "checked");
+    assert.equal(checked(), false);
+    assert.ok(!enabled("access"));
+    const select = (key, cmd = false) => send({ t: "row", root, id: row(key)[1], key, action: 0, cmd });
+    return { root, result, box, select, checked };
+  };
+  for (const access of ["save", "read"]) {
+    const { root, result, box, select, checked } = await ask(access);
+    const marked = row("other.txt")[4].filter(item => item.c2).map(item => [item.key, item.c2]);
+    assert.deepEqual(marked, [["other.txt", "Read Only"]]);
+    select("note.txt");
+    await until(() => enabled("access"));
+    assert.equal(property(box, "label"), "Allow changes to the original file");
+    assert.equal(checked(), access === "save");
+    select("other.txt");
+    await until(() => !enabled("access") && !checked());
+    assert.ok(enabled("open"));
+    select("note.txt", true);
+    await until(() => enabled("access"));
+    assert.equal(property(box, "label"), "Allow changes to the original files");
+    assert.equal(checked(), access === "save");
+    press(root, box);
+    await until(() => checked() === (access === "read"));
+    select("other.txt");
+    await until(() => !enabled("access") && !checked());
+    select("note.txt", true);
+    await until(() => enabled("access"));
+    assert.equal(checked(), access === "read");
+    press(root, control("open"));
+    assert.deepEqual(await result, { kind: "chosen", choice, filter: undefined, access: access === "save" ? "read" : "save" });
+    assert.deepEqual(pins.at(-1).items.map(item => Buffer.from(item.name).toString()).sort(), ["note.txt", "other.txt"]);
+  }
+  const locked = await ask("save");
+  locked.select("other.txt");
+  await until(() => enabled("open"));
+  assert.ok(!enabled("access") && !locked.checked());
+  press(locked.root, control("open"));
+  assert.deepEqual(await locked.result, { kind: "chosen", choice, filter: undefined, access: "read" });
+
+  // Permission changes can leave every row unchanged. A late probe for
+  // that same snapshot must not reapply its old mark or outlive Cancel.
+  let refresh;
+  t.mock.method(cache, "watchOpenAccess", (_, __, invalidate) => {
+    refresh = invalidate;
+    return () => { refresh = undefined; };
+  });
+  const editing = await ask("save");
+  const lateRead = Promise.withResolvers();
+  const nextRead = Promise.withResolvers();
+  const before = row("other.txt");
+  rights.mock.mockImplementationOnce(async () => lateRead.promise);
+  const count = rights.mock.callCount();
+  refresh(Promise.resolve());
+  await until(() => rights.mock.callCount() > count && row("other.txt") !== before);
+  const stale = rights.mock.calls.at(-1).arguments[3];
+  assert.ok(row("other.txt")[4].every(item => !item.c2));
+  refresh(Promise.resolve());
+  assert.ok(stale.aborted);
+  rights.mock.mockImplementationOnce(async () => nextRead.promise);
+  lateRead.resolve(new Map([["note.txt", "read"]]));
+  await until(() => rights.mock.callCount() > count + 1);
+  assert.ok(row("note.txt")[4].every(item => !item.c2));
+  const live = rights.mock.calls.at(-1).arguments[3];
+  press(editing.root, control("cancel"));
+  assert.deepEqual(await editing.result, { kind: "canceled" });
+  assert.ok(live.aborted);
+  assert.equal(refresh, undefined);
+  nextRead.resolve(new Map([["note.txt", "read"]]));
   send({ t: "closing", reason: "quit" });
   assert.equal(stopped, true);
 });

@@ -1,11 +1,11 @@
-import { useLayoutEffect, useMemo, useRef, useState, type FC } from "react";
+import { useMemo, useRef, useState, type FC } from "react";
 import { CommandWindow, useCommandRegistry } from "@rouge-kit/commands";
-import { barMetrics, Column, Icon, TOOLBAR_INSET, Toolbar, ToolbarTitle, useMetrics, WindowContent, WindowFrame } from "@rouge-kit/components";
+import { barMetrics, Column, Icon, TOOLBAR_INSET, Toolbar, ToolbarTitle, useMetrics, WindowContent, WindowFrame, ZoomView, type ZoomViewHandle } from "@rouge-kit/components";
 import { fileLock, imageOff } from "@rouge-kit/icons";
 import { t, Tr } from "@rouge-kit/intl";
-import { Image, native, notifyOnNextCommit, useDisplayScale, useViewSize, Window, type HostNode } from "@rouge-kit/react";
+import { Image, useDisplayScale, useViewSize, Window, type HostNode, type Zoom } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { PREVIEW_KEYMAP, PREVIEW_KEYS } from "./commands.ts";
+import { PREVIEW_KEYMAP, PREVIEW_KEYS, PREVIEW_MENUS } from "./commands.ts";
 import { PreviewToolbar } from "./previewToolbar.tsx";
 import { documentSource } from "./documentSource.ts";
 import { useDocument } from "./useDocument.ts";
@@ -14,8 +14,6 @@ import { useDocument } from "./useDocument.ts";
 // Constants.
 //
 
-// Only a PDF page has a mat. The two p-5 edges stay in place while zooming.
-const PAGE_GUTTERS = 40;
 const MIN_SCALE = 0.1;
 const MAX_SCALE = 3;
 const STEPS = [MIN_SCALE, 0.25, 0.33, 0.5, 0.67, 0.75, 1, 1.25, 1.5, 2, MAX_SCALE];
@@ -60,39 +58,14 @@ const Mat = tiwi(Column)`
   ring-focus-ring
 `;
 
-const Fitted = tiwi(Column)`
+const Viewport = tiwi(ZoomView)`
   w-full
   h-full
-  ${{
-    paper: "p-5",
-  }}
-`;
-
-const Viewport = tiwi.scroll`
-  w-full
-  h-full
-`;
-
-const Sheet = tiwi(Column)`
-  min-w-full
-  min-h-full
-  items-center
-  justify-center
-  shrink-0
-  ${{
-    paper: "p-5",
-  }}
 `;
 
 const Picture = tiwi(Image)`
-  shrink-0
-
-  ${{
-    fit: `
-      w-full
-      h-full
-    `,
-  }}
+  w-full
+  h-full
 `;
 
 const Notice = tiwi(Column)`
@@ -133,105 +106,81 @@ export const Preview: FC<PreviewProps> = props => {
   const contentSize = isAppWindow && measured ? measured : initialBox;
   const displayScale = isAppWindow ? density : drawnScale ?? 1;
   const open = useMemo(() => documentSource(path), [path]);
+  const viewport = useRef<ZoomViewHandle>(null);
   const [view, setView] = useState<{
     open: typeof open;
     page: number;
     attempt: number;
-    zoom?: { scale: number | undefined; size?: { width: number; height: number } };
+    zoom: Zoom;
+    settled?: number;
+    commandScale?: number;
   }>();
   const active = view?.open === open ? view : undefined;
   const page = active?.page ?? 1;
   const attempt = active?.attempt ?? 0;
-  const zoom = active?.zoom;
-  const size = zoom?.size ?? initialBox;
-  const resolution = isAppWindow && !zoom?.size ? firstScale : displayScale;
-  const pixels = { width: size.width * resolution, height: size.height * resolution };
-  const fit = measured && !zoom?.size ? { width: measured.width * density, height: measured.height * density } : undefined;
-  const result = useDocument(open, page, pixels, undefined, attempt, isAppWindow ? { fit } : undefined);
+  const resolution = isAppWindow ? firstScale : displayScale;
+  const pixels = { width: initialBox.width * resolution, height: initialBox.height * resolution };
+  // The measured opening box can arrive before the first picture. Once
+  // mounted, ZoomView supplies the actual scale, including Fit on resize.
+  const detail = active?.settled === undefined ? undefined : active.settled * displayScale;
+  const fit = measured && detail === undefined ? { width: measured.width * density, height: measured.height * density } : undefined;
+  const result = useDocument(open, page, pixels, undefined, attempt, isAppWindow ? { fit } : undefined, detail);
   const isWaitingForSize = isAppWindow && !result.contentSize && result.kind === "loading";
   const current = result.kind === "picture" ? result : undefined;
   const isLocked = result.kind === "locked";
-  const registry = useCommandRegistry(PREVIEW_KEYMAP);
-  const scroll = useRef<HostNode>(null);
-  const offset = useRef({ x: 0, y: 0 });
-  const anchor = useRef<{ x: number; y: number } | undefined>(undefined);
-  useLayoutEffect(() => {
-    anchor.current = undefined;
-    offset.current = { x: 0, y: 0 };
-  }, [open]);
+  const registry = useCommandRegistry(PREVIEW_KEYMAP, PREVIEW_MENUS);
   const count = current?.pages ?? result.recovery?.pages ?? 0;
   const title = open.displayName ?? t`Preview`;
   const isPDF = current ? current.format === "pdf" : result.recovery?.isPDF === true;
   const pageWidth = current?.original.width ?? 0;
   const pageHeight = current?.original.height ?? 0;
-  const gutters = isPDF ? PAGE_GUTTERS : 0;
 
   // These dimensions only size a drawn frame. The host sizes real windows.
   const bar = barMetrics(useMetrics("large").height);
   const width = contentSize.width + 2 * TOOLBAR_INSET;
   const height = contentSize.height + bar.height + TOOLBAR_INSET;
   const atSize = !isPDF && pageWidth <= contentSize.width && pageHeight <= contentSize.height;
-  const scale = zoom ? zoom.scale : atSize ? 1 : undefined;
+  const zoom = active?.zoom ?? (atSize ? 1 : "fit");
+  const scale = zoom === "fit" ? undefined : zoom;
+  const commandScale = active?.commandScale ?? active?.settled ?? scale;
   const percentage = Math.round((scale ?? 1) * 100);
   const info = isPDF ? t`Page ${page} of ${count}` : current ? t`${pageWidth} × ${pageHeight} pixels` : undefined;
   const pictureID = `${testID}-page-${page}`;
   const label = isPDF ? t.string`${title}, page ${page} of ${count}` : String(title);
 
-  // Keep the point the reader has panned to under the center of the window.
-  // A new page starts at the top and stays there until the reader scrolls down.
   const zoomTo = (next: number | undefined) => {
     if (!current) {
-      // Fit can request the same box that failed. Only an explicit command
-      // starts one more read, still pinned to this document.
+      // Only an explicit Fit may retry the same box after a failure.
       if (result.recovery && next === undefined) {
-        anchor.current = undefined;
-        setView({ open, page, attempt: attempt + 1, zoom: { scale: undefined } });
+        setView({ open, page, attempt: attempt + 1, zoom: "fit" });
       }
       return;
     }
-    const bounds = mat.current && native.rect(mat.current);
-    const center = (distance: number, viewport: number, length: number) =>
-      length <= viewport ? 0.5 : (distance + viewport / 2) / length;
-    anchor.current = bounds && scale && next ? {
-      x: center(offset.current.x, bounds[2] - gutters, pageWidth * scale),
-      y: isPDF && offset.current.y <= 0 ? 0 : center(offset.current.y, bounds[3] - gutters, pageHeight * scale),
-    } : undefined;
-    // Raster images already decoded at their own size need no new read.
-    // For a PDF or a vector image, decode again at the requested density.
-    const isFullImage = !isPDF && current.format !== "svg"
-      && current.image.width >= pageWidth && current.image.height >= pageHeight;
-    const size = isFullImage ? zoom?.size : next ? { width: pageWidth * next, height: pageHeight * next } : undefined;
-    setView({ open, page, attempt, zoom: { scale: next, size } });
+    const handle = viewport.current;
+    if (!handle) {
+      return;
+    }
+    handle.zoomTo(next ?? "fit");
+    // Leave a limit immediately so the opposite key can interrupt this
+    // command. Keep the last settled density until Kit finishes moving.
+    setView({ open, page, attempt, zoom, settled: active?.settled, commandScale: handle.target().scale });
   };
-
-  // Scroll only after the new sheet has been laid out. An earlier request is clamped
-  // to the old sheet's bounds.
-  useLayoutEffect(() => {
-    const node = scroll.current;
-    if (!node || !current || !scale) {
-      return;
-    }
-    let isCurrent = true;
-    void notifyOnNextCommit().then(() => {
-      const bounds = mat.current && native.rect(mat.current);
-      if (isCurrent && bounds) {
-        const point = anchor.current ?? { x: 0.5, y: isPDF ? 0 : 0.5 };
-        const x = Math.max(0, pageWidth * scale * point.x - (bounds[2] - gutters) / 2);
-        const y = Math.max(0, pageHeight * scale * point.y - (bounds[3] - gutters) / 2);
-        native.scrollTo(node, x, y);
-      }
-    });
-    return () => { isCurrent = false; };
-  }, [current, scale, isPDF, gutters, pageWidth, pageHeight]);
 
   const stepZoom = (step: -1 | 1) => {
-    if (!current) {
+    const handle = viewport.current;
+    if (!handle) {
       return;
     }
-    const from = scale ?? Math.min((contentSize.width - gutters) / pageWidth, (contentSize.height - gutters) / pageHeight);
-    zoomTo(step < 0 ? STEPS.findLast(value => value < from) ?? MIN_SCALE : STEPS.find(value => value > from) ?? MAX_SCALE);
+    // Compare at the precision Kit returns for fractional steps.
+    const from = Math.fround(handle.target().scale);
+    const next = step < 0 ? STEPS.findLast(value => Math.fround(value) < from) : STEPS.find(value => Math.fround(value) > from);
+    if (next !== undefined) {
+      zoomTo(next);
+    }
   };
 
+  // Preview is mounted per open. A different source also goes through
+  // loading, so only a refinement keeps this page's ZoomView mounted.
   const viewer = (
     <CommandWindow registry={registry} isActive={isAppWindow === true}>
       <Layout keys={PREVIEW_KEYS} onKeyDown={event => registry.key(event)}>
@@ -249,13 +198,10 @@ export const Preview: FC<PreviewProps> = props => {
               page={page}
               count={count}
               scale={scale}
-              canZoomOut={!!current && scale !== MIN_SCALE}
-              canZoomIn={!!current && scale !== MAX_SCALE}
+              canZoomOut={!!current && (commandScale === undefined || Math.fround(commandScale) > Math.fround(MIN_SCALE))}
+              canZoomIn={!!current && (commandScale === undefined || Math.fround(commandScale) < MAX_SCALE)}
               testID={`${testID}-toolbar`}
-              onPage={number => {
-                anchor.current = undefined;
-                setView({ open, page: number, attempt, zoom });
-              }}
+              onPage={number => setView({ open, page: number, attempt, zoom: viewport.current?.target().zoom ?? zoom })}
               onZoom={stepZoom}
               onScale={zoomTo}
             />
@@ -283,16 +229,31 @@ export const Preview: FC<PreviewProps> = props => {
                   </Notice>
                 ) : !current ? (
                   <Message><Tr>Opening…</Tr></Message>
-                ) : scale === undefined ? (
-                  <Fitted $paper={isPDF}>
-                    <Picture key={page} $fit source={{ pixels: current.image }} label={label} testID={pictureID} />
-                  </Fitted>
                 ) : (
-                  <Viewport ref={scroll} horizontal vertical panning="free" testID={`${testID}-scroll`} onScroll={value => { offset.current = value; }}>
-                    <Sheet $paper={isPDF}>
-                      <Picture key={page} source={{ pixels: current.image }} style={{ w: pageWidth * scale, h: pageHeight * scale }}
-                        label={label} testID={pictureID} />
-                    </Sheet>
+                  <Viewport
+                    key={`${page}-${attempt}`}
+                    ref={viewport}
+                    contentSize={{ width: pageWidth, height: pageHeight }}
+                    zoom={zoom}
+                    minZoom={MIN_SCALE}
+                    maxZoom={MAX_SCALE}
+                    insets={isPDF ? 20 : 0}
+                    startsAt={isPDF ? "top" : "center"}
+                    testID={`${testID}-scroll`}
+                    onSettled={state => {
+                      setView(previous => {
+                        if (previous?.open === open && (previous.page !== page || previous.attempt !== attempt)) {
+                          return previous;
+                        }
+                        if (previous?.open === open && previous.commandScale === undefined
+                          && previous.zoom === state.zoom && previous.settled === state.scale) {
+                          return previous;
+                        }
+                        return { open, page, attempt, zoom: state.zoom, settled: state.scale };
+                      });
+                    }}
+                  >
+                    <Picture source={{ pixels: current.image }} label={label} testID={pictureID} />
                   </Viewport>
                 )}
               </Mat>

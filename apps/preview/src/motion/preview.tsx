@@ -1,11 +1,11 @@
 import { useRef, useState, type FC } from "react";
-import { CommandWindow, item, separator, useCommandRegistry, type MenuBarMenu } from "@rouge-kit/commands";
+import { CommandWindow, useCommandRegistry } from "@rouge-kit/commands";
 import { barMetrics, Column, Icon, TOOLBAR_INSET, Toolbar, ToolbarTitle, useMetrics, WindowContent, WindowFrame, ZoomView, type ZoomViewHandle } from "@rouge-kit/components";
 import { fileLock, imageOff } from "@rouge-kit/icons";
 import { t, Tr } from "@rouge-kit/intl";
 import { Image, type Zoom } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { ActualSize, PREVIEW_KEYMAP, PREVIEW_KEYS, ZoomIn, ZoomOut, ZoomToFit } from "../commands.ts";
+import { PREVIEW_KEYMAP, PREVIEW_KEYS, PREVIEW_MENUS } from "../commands.ts";
 import { PreviewToolbar } from "./previewToolbar.tsx";
 import { usePreview } from "./usePreview.ts";
 
@@ -16,9 +16,6 @@ import { usePreview } from "./usePreview.ts";
 const MIN_SCALE = 0.1;
 const MAX_SCALE = 3;
 const STEPS = [MIN_SCALE, 0.25, 0.33, 0.5, 0.67, 0.75, 1, 1.25, 1.5, 2, MAX_SCALE];
-const PREVIEW_MENUS: readonly MenuBarMenu[] = [
-  { title: t`View`, items: [item(ZoomIn), item(ZoomOut), separator, item(ActualSize), item(ZoomToFit)] },
-];
 
 //
 // Props.
