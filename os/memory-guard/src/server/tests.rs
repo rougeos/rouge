@@ -269,12 +269,50 @@ fn a_watching_connection_may_say_asked_a_few_times_a_second_and_nothing_else() {
 }
 
 #[test]
-fn asked_from_a_desktop_that_does_not_take_part_does_nothing() {
+fn asked_from_a_desktop_that_does_not_take_part_closes_it() {
     let (mut s, path) = server();
     let mut watch = UnixStream::connect(&path).unwrap();
     watch.write_all(b"{\"method\":\"com.rougeos.MemoryGuard.Watch\",\"more\":true}\0").unwrap();
     s.serve(Duration::ZERO, person);
     watch.write_all(ASKED_CALL).unwrap();
     s.serve(Duration::ZERO, person);
-    assert!(s.take_asked().is_empty() && s.watchers() == [1000]);
+    assert!(s.take_asked().is_empty() && s.watchers().is_empty());
+}
+
+#[test]
+fn a_desktop_hears_with_nothing_unread_and_no_short_still_said() {
+    let (mut s, path) = server();
+    let mut watch = UnixStream::connect(&path).unwrap();
+    watch.write_all(TAKES_PART).unwrap();
+    s.serve(Duration::ZERO, person);
+    let id = s.taking_part();
+    assert_eq!(s.hearing(), id, "before its first word");
+    s.publish(false, &[], true, &id);
+    assert!(s.hearing().is_empty() && s.taking_part() == id, "its last word says short");
+    told(&mut watch);
+    s.publish(false, &[], true, &[]);
+    assert_eq!(s.hearing(), id);
+    s.connections[0].output.push(b'{');
+    assert!(s.hearing().is_empty() && s.taking_part() == id, "something unread");
+}
+
+#[test]
+fn a_connection_that_is_closed_is_told_nothing_more() {
+    let (mut s, path) = server();
+    let mut watch = UnixStream::connect(&path).unwrap();
+    watch.write_all(TAKES_PART).unwrap();
+    s.serve(Duration::ZERO, person);
+    s.close(1000);
+    s.publish(false, &[], true, &[]);
+    watch.set_nonblocking(true).unwrap();
+    assert!(watch.read(&mut [0; 64]).is_err());
+}
+
+#[test]
+fn only_a_persons_connection_watches_and_takes_part() {
+    let (mut s, path) = server();
+    let mut accounts = UnixStream::connect(path.with_extension("accounts")).unwrap();
+    accounts.write_all(TAKES_PART).unwrap();
+    s.serve(Duration::ZERO, |_, _| Some(Who::Accounts));
+    assert!(s.taking_part().is_empty() && s.hearing().is_empty());
 }

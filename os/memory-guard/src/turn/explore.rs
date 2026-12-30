@@ -283,6 +283,7 @@ impl World {
         }
         // A desktop's watching connection is numbered for its person.
         self.core.taking_part = (0..2).filter(|i| !self.away[*i] && self.takes[*i]).map(|i| i as u64).collect();
+        self.core.hearing = self.core.taking_part.clone();
         self.core.asked = match ev {
             Ev::Asked(i) => vec![i as u64],
             _ => Vec::new(),

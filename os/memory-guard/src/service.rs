@@ -139,6 +139,7 @@ pub fn run(pause: bool) -> std::io::Result<()> {
         p.core.walk = Walk { busy: p.reclaim.busy(), found: p.reclaim.found() };
         p.core.watching = p.server.watchers();
         p.core.taking_part = p.server.taking_part();
+        p.core.hearing = p.server.hearing();
         p.core.asked = p.server.take_asked();
         let turn = p.core.turn(at, fired, &calls, || read(&sources, &mut unread));
         if turn.stop_reclaim {

@@ -247,12 +247,12 @@ impl Server {
                 let call = parse(&message);
                 if c.watching {
                     // The one thing a watching connection may still say.
-                    if call == Some(Call::Asked) {
+                    if c.asks && call == Some(Call::Asked) {
                         if at.saturating_sub(c.asked_from) >= Duration::from_secs(1) {
                             (c.asked, c.asked_from) = (0, at);
                         }
                         c.asked = c.asked.saturating_add(1);
-                        c.has_asked = c.asks;
+                        c.has_asked = true;
                         if c.asked <= ASKED_A_SECOND {
                             continue;
                         }
@@ -260,8 +260,8 @@ impl Server {
                     c.dead = true;
                     break;
                 }
-                if let Some(Call::Watch { more: true, asks }) = call {
-                    (c.watching, c.asks) = (true, asks);
+                if let (Some(Call::Watch { more: true, asks }), Who::Person { .. }) = (&call, &c.who) {
+                    (c.watching, c.asks) = (true, *asks);
                 }
                 calls.push((i, call));
             }
@@ -319,6 +319,14 @@ impl Server {
         self.connections.iter().filter(|c| c.asks && !c.dead).map(|c| c.id).collect()
     }
 
+    /// Those of them that can hear now that memory is short: nothing unread
+    /// stands before the word, and the last they were sent does not still
+    /// say so.
+    pub fn hearing(&self) -> Vec<u64> {
+        let can = |c: &&Connection| c.asks && !c.dead && c.output.is_empty() && c.sent.as_ref().map_or(true, |s| s[SHORT] != true);
+        self.connections.iter().filter(can).map(|c| c.id).collect()
+    }
+
     /// Those that have said `Asked` since this was last asked.
     pub fn take_asked(&mut self) -> Vec<u64> {
         self.connections.iter_mut().filter_map(|c| std::mem::take(&mut c.has_asked).then_some(c.id)).collect()
@@ -329,7 +337,7 @@ impl Server {
     /// `short`: the connections that were told that memory is short, and are
     /// until that stretch is over.
     pub fn publish(&mut self, paused: bool, units: &[Unit], enough: bool, short: &[u64]) {
-        for c in self.connections.iter_mut().filter(|c| c.watching) {
+        for c in self.connections.iter_mut().filter(|c| c.watching && !c.dead) {
             let Who::Person { uid, .. } = c.who else { continue };
             if !c.output.is_empty() {
                 continue;

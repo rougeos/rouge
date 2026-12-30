@@ -55,6 +55,8 @@ pub struct Core<K = Host> {
     /// And these: the watching connections whose desktop takes part in
     /// asking apps to end, and those of them that have said `Asked`.
     pub taking_part: Vec<u64>,
+    /// Those of them that can hear now that memory is short.
+    pub hearing: Vec<u64>,
     pub asked: Vec<u64>,
     stretch: Stretch,
     /// When memory was last looked at.
@@ -98,7 +100,7 @@ pub struct Turn {
 impl<K: Kernel> Core<K> {
     pub fn new(guard: Guard<K>) -> Self {
         let zero = Duration::ZERO;
-        Core { guard, judge: Judge::default(), journal: Journal::default(), swept: zero, figures: (u64::MAX, None), available: u64::MAX, no_swap: false, pushed: zero, pushing: Vec::new(), calm: zero, walk: Walk::default(), watching: Vec::new(), taking_part: Vec::new(), asked: Vec::new(), stretch: Stretch::Ready, looked: zero }
+        Core { guard, judge: Judge::default(), journal: Journal::default(), swept: zero, figures: (u64::MAX, None), available: u64::MAX, no_swap: false, pushed: zero, pushing: Vec::new(), calm: zero, walk: Walk::default(), watching: Vec::new(), taking_part: Vec::new(), hearing: Vec::new(), asked: Vec::new(), stretch: Stretch::Ready, looked: zero }
     }
 
     /// Who has been told that memory is short.
@@ -115,9 +117,10 @@ impl<K: Kernel> Core<K> {
         let is_short = self.judge.why(at, room, share).is_some();
         match &mut self.stretch {
             Stretch::Ready if is_short => {
-                let told = self.taking_part.clone();
+                let told = self.hearing.clone();
+                // With hardly any room they are told, and not waited for.
                 if told.is_empty() || room < ASK_ROOM {
-                    self.stretch = Stretch::Done { told: Vec::new(), calm: None };
+                    self.stretch = Stretch::Done { told, calm: None };
                     return false;
                 }
                 let floor = ASK_ROOM.max(room.saturating_sub(ASK_FALL));
@@ -125,7 +128,9 @@ impl<K: Kernel> Core<K> {
                 return true;
             }
             Stretch::Waiting { until, floor, pending, told } => {
-                if !pending.is_empty() && at < *until && room >= *floor {
+                // A look that read nothing decides nothing: the wait stands
+                // until one has.
+                if room == u64::MAX || (!pending.is_empty() && at < *until && room >= *floor) {
                     return true;
                 }
                 let told = std::mem::take(told);
@@ -232,7 +237,9 @@ impl<K: Kernel> Core<K> {
             Stretch::Waiting { until, pending, .. } => {
                 // Kept at every turn: an answer comes once.
                 pending.retain(|id| self.taking_part.contains(id) && !self.asked.contains(id));
-                at >= *until || pending.is_empty() || at.saturating_sub(self.looked) >= ASK_LOOK
+                // After a look that read nothing, the next is a moment later.
+                let is_over = at >= *until || pending.is_empty();
+                is_over && self.figures.0 != u64::MAX || at.saturating_sub(self.looked) >= ASK_LOOK
             }
             _ => false,
         };
@@ -300,7 +307,10 @@ impl<K: Kernel> Core<K> {
         }
         turn.wait = self.judge.wait(at);
         if let Stretch::Waiting { until, .. } = &self.stretch {
-            turn.wait = turn.wait.min(ASK_LOOK).min(until.saturating_sub(at));
+            turn.wait = turn.wait.min(ASK_LOOK);
+            if at < *until || self.figures.0 != u64::MAX {
+                turn.wait = turn.wait.min(until.saturating_sub(at));
+            }
         }
         if let Some(due) = self.guard.deadline() {
             turn.wait = turn.wait.min(due.saturating_sub(at));

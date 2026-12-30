@@ -431,7 +431,7 @@ fn a_thaw_that_is_still_tried_stays_in_the_list_and_a_sign_out_hears_of_it() {
 /// Two apps; the desktops of connections 7 and 8 take part.
 fn asking(name: &str) -> Core {
     let mut c = core(name, &[A, B]);
-    c.taking_part = vec![7, 8];
+    (c.taking_part, c.hearing) = (vec![7, 8], vec![7, 8]);
     c
 }
 
@@ -488,7 +488,40 @@ fn room_that_falls_or_is_hardly_there_is_not_waited_over() {
     assert!(c.guard.paused());
     let mut c = asking("ask-floor");
     c.turn(ms(1000), false, &[], || low(255));
-    assert!(c.guard.paused() && c.told().is_empty());
+    assert!(c.guard.paused());
+}
+
+#[test]
+fn under_the_floor_at_the_start_they_are_told_and_nothing_is_waited_for() {
+    let mut c = asking("ask-floor-told");
+    c.turn(ms(1000), false, &[], || low(255));
+    assert!(c.guard.paused());
+    assert_eq!(c.told(), [7, 8]);
+}
+
+#[test]
+fn only_a_desktop_that_can_hear_the_word_is_told_and_waited_for() {
+    let mut c = asking("ask-hearing");
+    c.hearing = vec![8];
+    c.turn(ms(1000), false, &[], || low(1000));
+    assert_eq!(c.told(), [8]);
+    c.asked = vec![8];
+    // Its last word now says short: it hears nothing new, and is still there.
+    c.hearing = Vec::new();
+    c.turn(ms(1001), false, &[], || low(1000));
+    assert!(c.guard.paused());
+}
+
+#[test]
+fn a_reading_that_fails_when_the_wait_is_over_decides_nothing() {
+    let mut c = asking("ask-unread");
+    c.turn(ms(1000), false, &[], || low(1000));
+    let t = c.turn(ms(2000), false, &[], || None);
+    assert!(!c.guard.paused());
+    assert_eq!(t.wait, ASK_LOOK, "neither at once nor a second later");
+    c.turn(ms(2000) + ASK_LOOK, false, &[], || None);
+    c.turn(ms(2000) + ASK_LOOK * 2, false, &[], || low(1000));
+    assert!(c.guard.paused());
 }
 
 #[test]
