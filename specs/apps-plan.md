@@ -105,7 +105,9 @@ Check Preview’s transition from pinching to scrolling on a trackpad in T643 it
 
 For a new install, follow the system’s source order ([D459](../decisions/D459-three-sources-of-apps-in-one-order.md), T1600, T851). On consumer machines that means Rouge, Flatport, then Flathub. Keep updates on the installed source. Refresh the catalog and verify the chosen source before installing. Carry the Flatport hardware test details through the reader and search index. Check them against the matching system catalog and bundle on both architectures (T2069).
 
-Try the first click on an installed system and decide what happens after power loss during sleep (T2036). Review the proposal for app and agent requests with OS and Kit (T2332). Check removal advice against the [eject comparison](files-comparison.md#when-can-i-unplug-a-drive) and the idle drive trial (T2305).
+Try the first click on a physical drive in two signed-in sessions (T2036). Check removal advice against the [eject comparison](files-comparison.md#when-can-i-unplug-a-drive) and the idle drive trial (T2305). Reopening after power loss during sleep is still open (Q542).
+
+**Remembered folders (T2332, Q402, proposed).** Distinguish a one-time photo import, a read-only film library and a writable backup folder. In Files, separate permission to use a folder from an app keeping the drive busy. In Settings, check what access remains after forgetting one folder, even when the drive is unplugged. The owner’s choice on automatic opening is pending.
 
 Each time the sidebar would show “Safe to unplug” for an idle drive, require a fresh yes from [`disks.isSafeNow(attachment, since)`](../kit/docs/changes/2026-12-29-T2497.md). Keep watching `disks.state` to withdraw the notice. Measure how quickly it clears when another app or account opens the drive. Hide and return to the sidebar and switch sessions to check that an earlier yes never reappears while the new reading is pending (T2031, T2032).
 
