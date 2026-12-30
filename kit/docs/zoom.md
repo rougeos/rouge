@@ -38,19 +38,26 @@ Size, Zoom to Fit) are its own commands, and call `zoomTo`.
 
 ## What moves how
 
-- **Two fingers that spread or close** zoom about the point under them. Past a limit the zoom gives
-  less and less, a quarter of the limit at most, and springs back when they lift.
+- **Two fingers that spread or close** zoom about the point under them, which stays under them in every
+  frame: also when the content becomes smaller than the view, and when that shows a gap at an edge. A
+  pinch that begins beside the content is about its middle. At a limit of the zoom it stops, and turns
+  around with the fingers at once. The Mac's Preview does the same.
+- **When they lift**, the content goes to its place, centered or back to the edge, in about a quarter of
+  a second; with Reduce Motion it is there at once. A pinch, a pan or a command takes over on the way,
+  where it is drawn.
 - **Control with the wheel** zooms a step at a time, about the pointer.
 - **Two fingers that move** pan in any direction, with the glide, the stretch at an edge and the bars of
   any scroll area ([scrolling.md](scrolling.md)). The bars follow what is drawn.
 - **A command** takes the standard Resize ([motion.md](motion.md)); with Reduce Motion it is there at
   once. Fingers take over a command, a glide or a return where it is drawn.
-- **A side that fits is centered** and does not pan. A larger one leaves no gap inside an edge.
+- **A side that fits is centered** and does not pan. A larger one leaves no gap inside an edge. Both
+  hold at rest and on every way there, not while fingers pinch.
 
 ## Each frame is within the edges
 
 The rule holds for every drawn frame, not only at the end of a movement: nothing shows past an edge but
-what fingers or a glide stretch there. Three things in the code are there for it.
+what fingers pinch or stretch there, what a glide stretches there, and what is left of that on its way
+back. Three things in the code are there for it.
 
 - **A way to another zoom is stepped here**, a frame at a time, and held within the edges of that
   frame's scale (`View::drawn`). Two springs, one for the scale and one for the place, leave them
@@ -70,6 +77,13 @@ changes of size under our compositor, and reads from `KIT_SCROLL_RECORD` where e
 content. No frame may have it out of the view, off center where it fits, or further from the frame
 before than the fingers, the glide and the zoom explain, and a view's first frame has it where it opens.
 The file's head says each rule.
+
+It reads rectangles, which the renderer reports. `packages/components/test/zoom_pixels.py` (part
+`zoom-pixels`) reads the picture from the screen, at scales 1, 1.5 and 2: it is painted where the view
+says, the pinched point stays under the pointer, and at rest the content is in its place. The content's
+own element takes every part of its place for the sake of the first of these
+([patches/rune/README.md](../patches/rune/README.md), "Something scaled in a box that is off by a part
+of a pixel keeps its width").
 
 It runs named cases, then random sequences from a fixed seed: 40 of them by default. Before a change to
 the view or to scrolling lands, run more, with another seed too:
