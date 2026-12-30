@@ -42,6 +42,13 @@ on:
       - '!kit/crates/**/*.md'
       - .github/workflows/kit-mac-module.yml
   workflow_dispatch:
+    inputs:
+      # What the module is built with beyond its defaults, for a preview whose app names it
+      # (apps/canvas/dev/addon-features). A choice, so that nothing else can be asked for.
+      features:
+        type: choice
+        default: plain
+        options: [plain, terminal-engine]
 
 permissions:
   contents: read
@@ -56,7 +63,7 @@ defaults:
 # time, the newest state next: a landing that waited while two more came is passed over. On a branch
 # a second start cancels the first.
 concurrency:
-  group: kit-mac-module-${{ github.ref }}
+  group: kit-mac-module-${{ github.ref }}-${{ inputs.features }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
@@ -72,6 +79,9 @@ jobs:
       (github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/kit/'))) }}
     runs-on: macos-15
     timeout-minutes: 45
+    env:
+      # Empty on a push. It is part of the module's key, name and stamp (dev/addon-inputs).
+      KIT_ADDON_FEATURES: ${{ inputs.features == 'terminal-engine' && 'terminal-engine' || '' }}
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
@@ -127,7 +137,10 @@ jobs:
       if: steps.kept.outputs.make == 'yes'
       run: |
         t=$(date +%s)
-        env -u KIT_ADDON_FEATURES CARGO_BUILD_JOBS=3 kit/crates/node-host/build-addon.sh
+        if [ "$KIT_ADDON_FEATURES" = terminal-engine ]; then
+          eval "$(KIT_VT_WORK="$RUNNER_TEMP/kit-vt" bash kit/tests/ci/terminal-engine.sh)"
+        fi
+        CARGO_BUILD_JOBS=3 kit/crates/node-host/build-addon.sh
         echo "MODULE=$PWD/kit/target/addon/kit_node_host.node" >> "$GITHUB_ENV"
         echo "built in $(( $(date +%s) - t )) s" | tee -a "$GITHUB_STEP_SUMMARY"
     - name: Stamp it, load it once, and put it together

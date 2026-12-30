@@ -81,7 +81,9 @@ class Unknown(No):
 
 
 def name(key):
-    return f"kit-mac-module-{key}"
+    """The artifact's name: the key (which the features are part of), and the features by name."""
+    asked = INPUTS.features()
+    return f"kit-mac-module-{key}" + ("" if asked == "default" else "+" + asked.replace(",", "+"))
 
 
 def home():

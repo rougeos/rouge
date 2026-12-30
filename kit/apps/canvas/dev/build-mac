@@ -93,6 +93,11 @@ if [[ ${KIT_ADDON_NOBUILD:-} == 1 ]]; then
   mdie "no kept native module matches this checkout, and none is compiled unasked: $("$CANVAS_DEV/addon-inputs" why "$top" ${here_only[@]+"${here_only[@]}"} "${kept[@]}"). --build compiles one (minutes, and gigabytes)"
 fi
 
+# The terminal's engine is a library that is not built on a Mac: such a module is fetched.
+if [[ ${KIT_ADDON_FEATURES:-} == *terminal-engine* && -z ${KIT_VT_PREFIX:-} ]]; then
+  mdie "no kept module with the terminal engine matches, and none is compiled here: after a push, kit/tests/tools/ci module --branch $(git rev-parse --abbrev-ref HEAD) --features terminal-engine"
+fi
+
 # 3. A compile. One build-and-copy at a time per target folder: the worktrees share release/, and
 # another worktree's build could replace the library between this build and its copy.
 if [[ -z ${KIT_ADDON_LOCKED:-} ]]; then

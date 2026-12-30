@@ -621,6 +621,37 @@ class Branch(Case):
         self.assertIn("merge main into it", p.stderr)
         self.assertEqual(self.started(), [])
 
+    def test_name_says_the_features(self):
+        plain = self.run_("addon-prebuilt", "name", self.top).stdout.strip()
+        engine = self.run_("addon-prebuilt", "name", self.top, KIT_ADDON_FEATURES="terminal-engine").stdout.strip()
+        self.assertRegex(plain, r"^kit-mac-module-[0-9a-f]+$")
+        self.assertRegex(engine, r"^kit-mac-module-[0-9a-f]+\+terminal-engine$")
+        self.assertNotEqual(engine.split("+")[0], plain)
+
+    def test_ci_has_a_module_with_features_made(self):
+        self.workflow(open(WORKFLOW).read())
+        json.dump({"total_count": 0, "artifacts": []}, open(os.path.join(self.answers, "actions_artifacts"), "w"))
+        p = self.ci("module", "--branch", "kit/x", "--features", "terminal-engine")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(self.started(), ["workflow run kit-mac-module.yml --ref kit/x -f features=terminal-engine"])
+        self.assertNotEqual(self.ci("module", "--branch", "kit/x", "--features", "test-hooks").returncode, 0)
+
+    def test_an_entry_names_its_features(self):
+        self.write("apps/t/term.canvas.tsx", '// addon-features: terminal-engine\nexport const A = entry("Terminal window", () => null, { group: "Apps/T" });\n')
+        self.write("apps/t/other.canvas.tsx", 'export const B = entry("Plain", () => null);\n')
+        asked = lambda *e: self.run_("addon-features", self.top, *e)
+        self.assertEqual(asked("Terminal window").stdout, "terminal-engine\n")
+        self.assertEqual(asked("Plain", "Terminal window").stdout, "terminal-engine\n")
+        self.assertEqual(asked("Plain").stdout, "\n")
+        self.assertEqual(asked("Apps/T/Terminal window").stdout, "terminal-engine\n")
+        self.assertEqual(asked("src/term.canvas.tsx#A").stdout, "\n")
+        self.assertEqual(asked("t/term.canvas.tsx#A").stdout, "terminal-engine\n")
+        self.assertEqual(asked("Apps/Other/Terminal window").stdout, "\n")
+        self.write("apps/t/bad.canvas.tsx", '// addon-features: test-hooks\nexport const C = entry("Bad", () => null);\n')
+        self.assertNotEqual(asked("Bad").returncode, 0)
+        with open(os.path.join(DEV, "focus-mac")) as f:
+            self.assertIn('KIT_ADDON_FEATURES=$("$CANVAS_DEV/addon-features" "$top" "${entries[@]}")', f.read())
+
     def test_ci_takes_kit_branches_only(self):
         p = self.ci("module", "--branch", "main")
         self.assertEqual(p.returncode, 1)
@@ -849,7 +880,7 @@ class Workflow(unittest.TestCase):
                          "(github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/kit/'))) }}")
 
     def test_workflow_branch_never_holds_up_main(self):
-        self.assertIn("  group: kit-mac-module-${{ github.ref }}\n  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}\n", self.text)
+        self.assertIn("  group: kit-mac-module-${{ github.ref }}-${{ inputs.features }}\n  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}\n", self.text)
 
     def test_workflow_keeps_a_renderer_for_main_only(self):
         for step in ("Pack the renderer build for later runs", "Keep that too"):
@@ -860,6 +891,11 @@ class Workflow(unittest.TestCase):
         self.assertIn("BRANCH: ${{ github.ref != 'refs/heads/main' && github.ref_name || '' }}", self.text)
         self.assertIn('exists "$GITHUB_WORKSPACE" ${BRANCH:+--branch "$BRANCH"}', self.text)
         self.assertIn("fetch-depth: ${{ github.ref == 'refs/heads/main' && '1' || '0' }}", self.text)
+
+    def test_workflow_takes_only_known_features(self):
+        self.assertIn("options: [plain, terminal-engine]", self.text)
+        self.assertIn("KIT_ADDON_FEATURES: ${{ inputs.features == 'terminal-engine' && 'terminal-engine' || '' }}", self.text)
+        self.assertNotIn("env -u KIT_ADDON_FEATURES", self.text)
 
     def test_workflow_only_reads(self):
         rights = re.findall(r"^ +([\w-]+): (read|write|none)$", self.text, re.M)
