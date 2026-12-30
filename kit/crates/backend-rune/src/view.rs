@@ -869,9 +869,11 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
 /// strength, it hid more than a row and a half until the list was a row from the end.
 fn mask_ends(list: El, id: NodeId, strip: f32) -> El {
     let [above, below] = shared().erasers(id);
+    // The static opacity is the Live's own: the renderer draws a new binding at the element's
+    // static value until the source next changes, and an end's may not (a popup's top, at 0).
     let eraser = |opacity: &Live<f32>, top: Option<f32>, bottom: Option<f32>| {
         let e = el().pin(Some(0.0), top, Some(0.0), bottom).h(strip).fill(rune::Color::srgba_u8(0, 0, 0, 255));
-        e.blend_mode(rune::BlendMode::DstOut).live_opacity(opacity).inert()
+        e.blend_mode(rune::BlendMode::DstOut).opacity(opacity.get()).live_opacity(opacity).inert()
     };
     // The list and its masks are drawn together and then over the menu, or the masks would erase
     // the menu's ground with the rows. A layer's own opacity is what asks for that here; one that

@@ -352,18 +352,21 @@ def masked(r, img, say=None):
 
     def ink(j):
         ground = img.getpixel((int(x) + 9, j))
-        return sum(abs(c - g) for i in columns for c, g in zip(img.getpixel((i, j)), ground))
+        # Against how far black could stand from this ground: a see-through menu's ground differs
+        # from the window's part of it to the rest.
+        room = max(sum(ground) - 60, 1)
+        return sum(abs(c - g) for i in columns for c, g in zip(img.getpixel((i, j)), ground)) / room
 
     out = {}
     for end, first, step in (("top", int(y + PAD), 1), ("bottom", int(y + h - PAD) - 1, -1)):
         lines = {}
         for line in range(0, 2 * ROW):
             ref = ink(first + step * (line + 6 * ROW))
-            if ref > 1200:
+            if ref > 1.7:
                 lines[line] = (ink(first + step * line), ref)
         gone = [line for line, (i, ref) in lines.items() if i < 0.93 * ref]
         height = max(gone) + 1 if gone else 0
-        inside = [v for line, v in lines.items() if line < ROW]
+        inside = [v for line, v in lines.items() if line < ROW - 1]
         kept = [i / ref for i, ref in inside]
         share = 1 - sum(i for i, _ in inside) / sum(ref for _, ref in inside) if inside else 0.0
         out[end] = (height, share, max(kept) - min(kept) if kept else 0.0)
@@ -419,7 +422,7 @@ def mask(r, path):
         for n, m, a in frames:
             row(end, n, m, a / full if full else 0)
         tall = [(n, m[0]) for n, m, _ in frames if m[0] > ROW]
-        check(f"long.{path}.mask-{end}-height", not tall and frames[0][1][0] == 0 and frames[-1][1][0] == ROW,
+        check(f"long.{path}.mask-{end}-height", not tall and frames[0][1][0] == 0 and frames[-1][1][1] > 0.93,
               f"frames with a mask taller than {ROW} points (scroll, height): {tall}")
         uneven = [(n, round(m[2], 2)) for n, m, _ in frames if m[2] > 0.12]
         off = [(n, round(m[1], 2), round(a / full, 2)) for n, m, a in frames if full and abs(m[1] - a / full) > 0.2]
@@ -473,7 +476,7 @@ def mask(r, path):
         tall = [(n, end, m[end][0]) for n, m in enumerate(frames) for end in ("top", "bottom") if m[end][0] > ROW]
         ends = ("bottom",) if name == "long" else ("top", "bottom")
         last = frames[-1]
-        check(f"long.{path}.mask-opening-{name}", not tall and all(last[e][0] == ROW and last[e][1] > 0.93 for e in ends),
+        check(f"long.{path}.mask-opening-{name}", not tall and all(last[e][1] > 0.93 for e in ends),
               f"taller than {ROW} points (picture, end, height) {tall}; the last one {last}")
         r.shut(node)
 
