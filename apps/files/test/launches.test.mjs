@@ -709,6 +709,75 @@ test("a refused first Open leaves no row and retires the provisional window", as
   assert.equal(windows.size(next), undefined);
 });
 
+for (const windowless of [false, true]) {
+  test("dock Open Folder leaves a separate visit even for the same folder, windowless " + windowless,
+    { timeout: 5000 }, async t => {
+      const { windows, user, shown } = await sizeSession(t, { windowless, retired: true });
+      const request = { kind: "open", paths: [user], isInNewWindow: true };
+      let reply;
+      await act(async () => { reply = host.launch(request); await shown; });
+      const first = host.windows.get(await reply);
+      assert.ok(first);
+      assert.deepEqual([...host.windows.keys()], [first.id]);
+      first.window.activate();
+      await act(() => first.navigation.setSearch("Wo"));
+      await act(() => first.navigation.select(["Work"]));
+      assert.equal(await host.launch({ kind: "open", paths: [user] }), first.id);
+      assert.equal(await host.launch({ ...request, paths: [join(user, "missing")] }), false);
+      assert.deepEqual(windows.keys(), [first.window.key]);
+
+      const ready = nextDraw(2);
+      await act(async () => { reply = host.launch(request); await Promise.race([ready, reply]); });
+      const second = host.windows.get(await reply);
+      assert.ok(second);
+      assert.notEqual(second, first);
+      await act(() => { host.launch(activate); });
+      assert.deepEqual([...host.windows.keys()], [first.id, second.id]);
+      assert.deepEqual(windows.keys(), [first.window.key, second.window.key]);
+      assert.deepEqual(first.window.get().selected, ["Work"]);
+      assert.equal(first.navigation.search, "Wo");
+      assert.equal(second.window.get().path, "");
+      assert.deepEqual(second.window.get().selected, []);
+      assert.equal(second.navigation.search, "");
+    });
+}
+
+test("dock Open Folder cannot take a first window's place while it loads", { timeout: 5000 }, async t => {
+  const { user, session, key } = await sizeSession(t, { retired: true });
+  const release = holdRead(t, session, "prepareRequest");
+  let first, second;
+  await act(() => { first = host.launch({ kind: "open", paths: [user] }); });
+  assert.equal(host.browserId, key);
+  const ready = nextDraw();
+  await act(async () => {
+    second = host.launch({ kind: "open", paths: [join(user, "Work")], isInNewWindow: true });
+    await ready;
+  });
+  const id = await second;
+  assert.notEqual(id, key);
+  assert.equal(host.windows.get(id).window.get().path, "Work");
+  const both = nextDraw(2);
+  await act(async () => { release(); await both; });
+  assert.equal(await first, key);
+  assert.deepEqual([...host.windows.keys()], [key, id]);
+});
+
+test("dock Open Folder can finish after the focused window closes", { timeout: 5000 }, async t => {
+  const { user, session, windows, key } = await sizeSession(t);
+  await act(() => session.open(key));
+  const first = host.windows.get(key);
+  const release = holdRead(t, session, "prepareRequest");
+  const reply = host.launch({ kind: "open", paths: [Buffer.from(join(user, "Work"))], isInNewWindow: true });
+  await act(() => first.close());
+  const ready = nextDraw();
+  await act(async () => { release(); await Promise.race([ready, reply]); });
+  const second = host.windows.get(await reply);
+  assert.ok(second);
+  assert.notEqual(second, first);
+  assert.deepEqual(windows.keys(), [second.window.key]);
+  assert.equal(second.window.get().path, "Work");
+});
+
 for (const shouldClose of [false, true]) {
   test("each Open stays with the window focused at dispatch, close target " + shouldClose, { timeout: 5000 }, async t => {
     const { session, user, windows, key } = await sizeSession(t);

@@ -186,7 +186,7 @@ export async function startFiles(
       }
       const browser: Browser = {
         instance: ++instance,
-        id: saved === undefined ? windows.nextPlacement() ?? id : id,
+        id: saved === undefined && !browsers.size ? windows.nextPlacement() ?? id : id,
         saved,
         reserved,
         requests: [],
@@ -541,7 +541,7 @@ export async function startFiles(
           });
         } else {
           if (path !== "") { void cache.preload(""); }
-          if (saved === undefined) { created = windows.create(path, browser.reserved); }
+          if (saved === undefined) { created = windows.create(path, browser.reserved, browser.id); }
           openBrowser(browser, saved ?? created!);
           show(browser);
         }
@@ -631,7 +631,10 @@ export async function startFiles(
           }
         });
       }
-      const browser = start(key);
+      // The dock's Open Folder gets its own request queue, even while a
+      // previous window is still opening. The first launch claims Kit's window.
+      const isInNewWindow = launch.kind === "open" && launch.isInNewWindow === true;
+      const browser = isInNewWindow && browsers.size ? reserve() : start(key);
       key = undefined;
       if (finished || !browsers.has(browser)) {
         return false;
