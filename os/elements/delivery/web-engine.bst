@@ -27,7 +27,10 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: cbceefe867dc0af019d0b96f9eeecf51c98747e2
+  # Ahead of kit/node-host.bst's pin by the repair without which the engine's
+  # program does not compile (822e53423c); the framework's side of the engine
+  # is the same at both. The next pin of node-host.bst brings them together.
+  ref: 822e53423c3aaf7e2daa0e9d1adf2ae1ff1f8f71
 - kind: cargo-vendor
   manifest: kit/Cargo.toml
   ref: 76817513e34932ce81260de133c1749ee2e0e9ecd7b8e6e55e0292ce72ad1a84

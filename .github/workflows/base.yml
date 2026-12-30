@@ -150,6 +150,7 @@ jobs:
       updates: ${{ steps.plan.outputs.updates }}
       accounts: ${{ steps.plan.outputs.accounts }}
       web-engine: ${{ steps.plan.outputs.web-engine }}
+      web-engine-aarch64: ${{ steps.plan.outputs.web-engine-aarch64 }}
       version: ${{ steps.version.outputs.version }}
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -2095,6 +2096,18 @@ jobs:
       contents: read
       actions: read
     uses: ./.github/workflows/web-engine.yml
+
+  # The same repository for aarch64, after its own image alone, so that
+  # neither architecture waits for the other.
+  web-engine-aarch64:
+    needs: [image-aarch64, plan]
+    if: github.event_name != 'workflow_dispatch' && needs.plan.outputs.web-engine-aarch64 == 'true'
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/web-engine.yml
+    with:
+      arch: aarch64
 
   # What an update downloads, and lab/update.sh against images that do not
   # boot (spec 29).
