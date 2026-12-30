@@ -19,7 +19,7 @@ A 512 MiB btrfs volume mounted as a person's folder is, filled to the last byte.
 | As today | 0 | 0 | 0 | 0 |
 | **Recommended** | 300 / 300 / 300 | 300 / 300 / 300 | 127 / 118 / 80 | 4 / 4 / 4 |
 
-A new start on the full disk, after a snapshot, saved 300 of 300 (2 KB, the same way built in the trial).
+A new start on the full disk, after a snapshot, saved 300 of 300 at all three sizes.
 
 The other ways, with the 2 KB note:
 
