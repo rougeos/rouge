@@ -6,6 +6,7 @@ The check is the account service, and also the program that draws the question: 
 of test/reauthentication-lines.jsonl."""
 import json
 import os
+import re
 import socket
 import time
 
@@ -44,7 +45,7 @@ def step(hc, renderer, target, work):
     listener.listen(1)
     probe_client = os.path.abspath(os.path.join(target, "examples", "probe-client"))
     pieces = {"desk": f"command = {probe_client} --connect {path}\nfeed = yes\nlauncher = {PANEL}\ndock = dock\nbanners = banners\n"}
-    env = {"ROUGE_SHORTCUT_KEY_FOLDER": config}
+    env = {"ROUGE_SHORTCUT_KEY_FOLDER": config, "ROUGE_COMPOSITOR_LOG": "warn,rouge_compositor=info,rouge_compositor::popup_grab=debug"}
     with listener, hc.lock_draws(renderer, target, rt, "wayland-it-is-you", right, env, pieces=pieces) as (c, born):
         desk = hc.ShellProbe(listener)
         q = Question(hc, c, born, say)
@@ -70,6 +71,7 @@ def step(hc, renderer, target, work):
             other = Window(hc, c, q, c.win, q.windows()[0]["id"])
             mine = window("0000ff", APP)
             in_front(hc, c, q, say, unlock, mine, secret)
+            mid_word(hc, c, q, say, unlock, window, secret)
             behind(hc, c, q, say, unlock, mine, other, secret)
             typing_on(hc, c, q, say, unlock, other)
             whose(hc, c, q, say, asks, unlock, mine, window)
@@ -83,6 +85,7 @@ def step(hc, renderer, target, work):
             missed(hc, c, q, say, unlock, window)
             early(hc, c, q, say, unlock, window)
             elsewhere(hc, c, q, say, unlock, window)
+            under_a_surface(hc, c, q, say, unlock, window)
             menus(hc, c, q, say, unlock, window)
             second_card(hc, c, q, say, unlock, window)
             just_before(hc, c, q, say, unlock, window)
@@ -209,7 +212,8 @@ class Question:
         # (First that it is told, then that it answers: only an answer after that says that it has drawn this one.)
         assert self.hc.wait_for(lambda: self.told().get("number") == str(n), 3, 0.01), f"question {n} is not told: {self.d.told()}, {self.words()[-2:]}"
         assert self.until(number=str(n)) and self.says({"op": "asked", "question": n}), f"question {n} is not shown: {self.told()}, {self.words()[-2:]}"
-        assert self.hc.wait_for(lambda: self.state("counts"), 3, 0.02), "no key counts"
+        # (A card that has the keys by itself waits for a pause in them too.)
+        assert self.hc.wait_for(lambda: self.state("types"), 3, 0.02), "no key counts"
         return n
 
     def click(self):
@@ -225,6 +229,21 @@ class Question:
 
     def ends(self, n, how="declined"):
         self.puts(say="ended", question=n, how=how)
+
+
+def with_a_dialog(hc, q, window, rgb, app=None, size="400 300"):
+    """A window with a dialog of it over it, and the keyboard in the window: it is not the one on top, so who
+    goes back to it is told apart from who goes to the top."""
+    under = window(rgb, app, size=size)
+    before = {w["id"] for w in q.windows()}
+    under.probe("d open over 80 60 aa5533 over=main")
+    new = hc.wait_for(lambda: {w["id"] for w in q.windows()} - before, 5)
+    assert new, "the dialog does not map"
+    under.dialog = new.pop()
+    under.focus()
+    top = [w["id"] for w in q.windows() if w["mapped"]][-1]
+    assert top == under.dialog, f"the dialog is not on top: {q.windows()}"
+    return under
 
 
 def codes(hc, text):
@@ -245,6 +264,44 @@ def in_front(hc, c, q, say, ask, mine, secret):
     hc.press(c.ctl, hc.ESCAPE)
     say(q.says({"op": "decline", "question": n, "why": "person"}) and q.is_gone() and mine.has(*codes(hc, "v")), f"Escape is no, and the app has the keys again: {q.words()[-1]}")
     q.ends(n)
+
+
+def mid_word(hc, c, q, say, ask, window, secret):
+    """A card that has the keys by itself comes while the person types in the asking app: the rest of the word is
+    nobody's, until a pause or a press."""
+    a = c.accounts
+    app = window("808000", APP)
+    app.focus()
+    for how in ("a pause", "a press"):
+        sent = len(a.approved)
+        n = next(q.numbers)
+        hc.press(c.ctl, hc.KEYS["v"])
+        q.puts(**{**ask, "question": n})
+        began = time.monotonic()
+        # Over its first picture and the half second after it, and on.
+        while time.monotonic() - began < 1.6:
+            hc.press(c.ctl, hc.KEYS["v"])
+            q.d.answers()
+            time.sleep(0.05)
+        hc.press(c.ctl, hc.ENTER)
+        time.sleep(0.1)
+        got = q.until(number=str(n), typed=0), q.state("keys") and q.state("counts"), len(a.approved) - sent, q.state("stands")
+        say(got == (True, True, 0, True), f"what is typed on as a card takes the keys by itself is not in its field, and its Return sends nothing: {got}, {q.told().get('typed')}")
+        if how == "a pause":
+            time.sleep(0.9)
+        else:
+            while time.monotonic() - began < 2.4:
+                hc.press(c.ctl, hc.KEYS["v"])
+                time.sleep(0.05)
+            q.click()
+        c.type("vex")
+        say(q.until(typed=3), f"after {how} what is typed is its own: {q.told().get('typed')}")
+        hc.press(c.ctl, hc.ESCAPE)
+        q.says({"op": "asked", "question": n}, {"op": "decline", "question": n, "why": "person"})
+        q.ends(n)
+        q.is_gone()
+    app.probe.close()
+    assert hc.wait_for(lambda: app.id not in {w["id"] for w in q.windows()}, 3), f"it is still there: {q.windows()}"
 
 
 def behind(hc, c, q, say, ask, mine, other, secret):
@@ -332,9 +389,12 @@ def replaced(hc, c, q, say, ask, admin, mine, secret):
     time.sleep(0.1)
     got = q.d.answers() and not q.told(), q.words()[-1], mine.keys() - had
     say(got == (True, {"op": "asked", "question": n}, 0), f"the administrator's is not declined while that answer is still to come, and shows nothing yet; what is typed is nobody's: {got}")
+    # Past the pause of 0.7 s it is the window's, though the answer is still to come.
+    time.sleep(0.9)
+    say(mine.has(*codes(hc, "v")) and not q.told(), f"after a pause in the keys they are the window's while it waits: {q.told()}")
     q.puts(answer="right", question=n)
     shown = hc.wait_for(lambda: q.told().get("number") == str(m), 3, 0.01) and q.until(number=str(m)) and q.says({"op": "asked", "question": m})
-    say(shown and hc.wait_for(lambda: q.state("counts"), 3, 0.02), f"then it is shown, and the yes for the app's is no yes: {q.words()[-2:]}")
+    say(shown and hc.wait_for(lambda: q.state("types"), 3, 0.02), f"then it is shown, and the yes for the app's is no yes: {q.words()[-2:]}")
     # (With something in its field, which a Return would send.)
     c.type(part)
     assert q.until(typed=len(part)), f"what is typed is not in its field: {q.told()}"
@@ -596,7 +656,7 @@ def elsewhere(hc, c, q, say, ask, window):
     stranger = {**ask, "app": "com.example.Stranger"}
 
     # A surface of the shell's that takes what is typed keeps it, also from the window beneath.
-    beneath = window("123456")
+    beneath = with_a_dialog(hc, q, window, "123456")
     for kind in ("exclusive", "ondemand"):
         beneath.focus()
         # (The surface is the shell's own piece's, which alone is offered such a thing.)
@@ -619,7 +679,8 @@ def elsewhere(hc, c, q, say, ask, window):
         say(hc.wait_for(lambda: count() == had + 4, 2), f"and has them after it ({kind}): {count() - had}")
         shell(f"layer-destroy {name}")
         time.sleep(1)
-        say(beneath.has(*codes(hc, "v")), f"as that surface ({kind}) goes, the window beneath has the keys: {q.windows()}")
+        focused = [w["id"] for w in q.windows() if w["focused"]]
+        say(focused == [beneath.id] and beneath.has(*codes(hc, "v")), f"as that surface ({kind}) goes, the window beneath has the keys, not the one on top: {focused}, {beneath.id}")
 
     # A list that the person is choosing from is closed, and the keys meant for it are nobody's.
     first, second = window("111111"), window("222222")
@@ -646,6 +707,73 @@ def elsewhere(hc, c, q, say, ask, window):
     q.is_gone()
     focused = [w["id"] for w in q.windows() if w["focused"]]
     say(len(focused) == 1 and focused != [gone.id], f"with its window unmapped meanwhile another has the keyboard after it: {focused}")
+    time.sleep(1)
+
+
+def under_a_surface(hc, c, q, say, ask, window):
+    """The window beneath a surface of the shell's that has the keys beside a card: the card is pressed, the surface
+    closes, or another takes the keys alone. The window is not the one on top."""
+    stranger = {**ask, "app": "com.example.Stranger"}
+    beneath = with_a_dialog(hc, q, window, "654321")
+    focused = lambda: [w["id"] for w in q.windows() if w["focused"]]
+    back = lambda what: say(hc.wait_for(lambda: focused() == [beneath.id], 2) and beneath.has(*codes(hc, "v")),
+                            f"{what}: the keys go back to the window beneath: {focused()}, {beneath.id}")
+    shell = c.menu
+
+    def surface(kind):
+        """One that has the keys, over the window that had them."""
+        beneath.focus()
+        name = f"beneath-{kind}"
+        shell(f"layer {name} top 200 100 654321 anchor=tl keyboard={kind}")
+        if kind == "ondemand":
+            hc.told_to(c.ctl, {"cmd": "test_click", "x": 50, "y": 50})
+        n = int(shell("keys").split()[1])
+        hc.press(c.ctl, hc.KEYS["v"])
+        assert hc.wait_for(lambda: int(shell("keys").split()[1]) == n + 1, 2), f"the {kind} surface has not the keys"
+        return name
+
+    def gone(name):
+        shell(f"layer-destroy {name}")
+        time.sleep(0.2)
+
+    for kind in ("ondemand", "exclusive"):
+        # The card is pressed, and answered no.
+        name = surface(kind)
+        n = q.stands(stranger)
+        q.click()
+        q.until(keys=True)
+        hc.press(c.ctl, hc.ESCAPE)
+        q.says({"op": "decline", "question": n, "why": "person"})
+        q.ends(n)
+        q.is_gone()
+        if kind == "exclusive":
+            gone(name)
+        back(f"a press on the card beside a surface ({kind}), and after the card")
+        if kind == "ondemand":
+            gone(name)
+
+        # The surface closes while the card stands.
+        name = surface(kind)
+        n = q.stands(stranger)
+        gone(name)
+        q.ends(n, "time")
+        q.is_gone()
+        back(f"a surface ({kind}) that closes while the card stands")
+        time.sleep(1)
+
+    # Another takes the keys alone while the card stands.
+    name = surface("ondemand")
+    n = q.stands(stranger)
+    shell("layer late overlay 100 100 00ff00 anchor=br keyboard=exclusive")
+    time.sleep(0.2)
+    q.ends(n, "time")
+    q.is_gone()
+    had = int(shell("keys").split()[1])
+    hc.press(c.ctl, hc.KEYS["v"])
+    say(hc.wait_for(lambda: int(shell("keys").split()[1]) == had + 1, 2) and not focused(), f"one that takes the keys alone meanwhile has them after the card: {focused()}")
+    gone("late")
+    back("and as that one goes")
+    gone(name)
     time.sleep(1)
 
 
@@ -701,6 +829,20 @@ def menus(hc, c, q, say, ask, window):
     held = app.probe("enter-keys")
     hc.told_to(c.ctl, {"cmd": "test_key", "code": hc.KEYS["w"], "state": "release"})
     say(held == "held" and app.has(*codes(hc, "v")), f"and the window has them after it, with nothing that was held in the menu: {held!r}")
+
+    # A menu that follows one of the bar's (T2389), asked for beside a question: refused for the question.
+    app.focus()
+    c.click_menu()
+    popup = "popup-of bar 10 60 40 ff00ff grab last"
+    assert c.menu(popup) == "ok done 0", "the bar's menu does not open"
+    c.menu("popup-destroy")
+    n = q.stands(stranger)
+    got = c.menu(popup)
+    why = re.findall(r"popup grab refused \(([^)]*)\)", c.logged())[-1:]
+    say(got == "ok done 1" and why == ["after a menu: the screen is locked, or a question stands"], f"a menu that would follow one of the bar's is refused beside a question, for that: {got}, {why}")
+    c.menu("popup-destroy")
+    q.ends(n, "time")
+    q.is_gone()
 
 
 def second_card(hc, c, q, say, ask, window):
@@ -823,6 +965,13 @@ def chords(hc, c, q, say, ask, window, desk, config):
         is_open = hc.ask(c.ctl, {"cmd": "launcher"})["launcher"]["open"]
         got = sorted(set(syms) & set(names)), q.windows() == before, desk("keys") == desks, is_open
         say(got == ([], True, True, False) and app.has(*codes(hc, "v")), f"{what}: nothing is done, no window is sent the key, and another key goes on to the app: {got}")
+        if key == "Command":
+            # The keys that change the layout are typing, and go where the typing goes.
+            app.probe("syms")
+            hc.press(c.ctl, SPACE, held=(hc.CONTROL,))
+            time.sleep(0.3)
+            syms = [s.split("@")[0].lower() for s in app.probe("syms").split()[1:]]
+            say("space" in syms and not q.state("keys"), f"Control-Space beside the question goes to the app, as all typing does: {syms}")
         q.ends(n, "time")
         q.is_gone()
     chosen("Command")
@@ -898,8 +1047,7 @@ def goes(hc, c, q, say, ask, window):
     stranger = {**ask, "app": "com.example.Stranger"}
     for line, has_keys in [(ask, True), (stranger, False)]:
         for how in ("screen", "connection"):
-            front = window("d0d0d0", APP if has_keys else None)
-            front.focus()
+            front = with_a_dialog(hc, q, window, "d0d0d0", APP if has_keys else None)
             second = None
             if how == "screen":
                 second = hc.ask(c.ctl, {"cmd": "test_screen_add", "width": 800, "height": 600})["output"]

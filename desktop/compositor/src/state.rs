@@ -2176,6 +2176,9 @@ impl Comp {
         // Before the key is routed: the bar is given the keyboard, and the key then goes to it
         // as any key, with a serial it can open its menu with.
         let is_kept_back = pressed && self.asking_keeps_key();
+        if pressed {
+            self.asking_hears_key();
+        }
         let is_menu = pressed && !is_kept_back && self.is_menu_key(code);
         if is_menu {
             self.menu_key_pressed();
@@ -2297,7 +2300,7 @@ impl Comp {
                 && data.system_keys_kept()
             {
                 KeyFate::System(key)
-            } else if data.input_is_taken() && crate::typing::switch_of(first, held) == Some(true) && data.typing_may_switch() {
+            } else if data.input_is_taken() && crate::typing::switch_of(first, held) == Some(true) && data.typing_may_switch() && !data.asking_awaits_pause() {
                 // (Control-Space alone: the key 한/영 is for Korean, which is not there.)
                 data.lock_program.any_key(None);
                 turns = Some(true);
