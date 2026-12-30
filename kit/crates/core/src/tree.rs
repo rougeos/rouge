@@ -120,6 +120,9 @@ pub enum Effect {
     /// The records of a template list that follows its end changed: if it was at its end, the
     /// backend keeps it there in the frame that draws the change.
     Follow(String, NodeId),
+    /// The room at a scrolling element's end grew (`end_room`): if it was at its end, the backend
+    /// takes it to the new one.
+    EndRoom(String, NodeId),
     /// A text input was created; its state is in [`Tree::inputs`].
     InputCreated(NodeId),
     /// An element other than an input was created with `autofocus` (a list): the backend gives
@@ -547,6 +550,9 @@ impl Tree {
                 }
                 if props.assistive_hidden {
                     self.hidden_from_assistive.insert(id);
+                }
+                if props.end_room > was.end_room {
+                    self.effects.push((About::Node(id), Effect::EndRoom(n.key.clone(), id)));
                 }
                 n.props = props;
                 if n.kind == Kind::TList && template_changed {

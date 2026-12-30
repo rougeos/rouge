@@ -480,6 +480,8 @@ export interface InputProps extends BaseProps {
   /** Where a multi-line field shows from when it is built, before its first frame is drawn. Read
    *  then only: `native.scrollTo` moves it later. */
   initialScroll?: ScrollPlace;
+  /** A multi-line field's room at its end for what is laid over it there (`ScrollProps.endRoom`). */
+  endRoom?: number;
   /** The caret moved or the selection changed, however it did: typing, a key, a press, undo, a
    *  text the app gave. At most once a frame, after the `onChangeText` of the same edit; never for
    *  a secure field. What it gives, `initialSelection` takes back. */
@@ -560,6 +562,10 @@ export interface ScrollProps extends BaseProps {
    *  under the `testID` another just had starts where that one was left (docs/lists.md). */
   initialScroll?: ScrollPlace;
 
+  /** Room at the end for what the component lays over it there (a banner), in points: the content's
+   *  end can be scrolled clear of it, the scroll bar ends above it, and one that was at its end
+   *  goes to the new end as the room grows. Zero says that room may come. */
+  endRoom?: number;
   /** `false`: no scroll bar. Every scrolling element draws the theme's overlay scroll bar by default. */
   scrollBar?: boolean;
   /** Publish the vertical offset as a shared value for `bind`. */
@@ -599,6 +605,8 @@ export interface TListProps extends BaseProps {
   /** Follows its end (a conversation, a log): opens there, and while at the end, records added
    *  there are drawn in view in their first frame; scrolled away, it stays put. */
   followEnd?: boolean;
+  /** Room at the end for what is laid over it there (`ScrollProps.endRoom`). */
+  endRoom?: number;
   /** `false`: no scroll bar. */
   scrollBar?: boolean;
   onRange?: (first: number, last: number, columns: number) => void;

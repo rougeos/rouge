@@ -523,7 +523,7 @@ pub(crate) fn route(h: &Host, fx: Effect) -> Option<Effect> {
     let find = |key: &str| h.tree().find_key_in(h.root, key);
     let node = match &fx {
         Effect::Focus(key) | Effect::Reveal(key) => find(key),
-        Effect::ScrollTo(_, id, ..) | Effect::Show(_, id, _) | Effect::Follow(_, id) => Some(*id),
+        Effect::ScrollTo(_, id, ..) | Effect::Show(_, id, _) | Effect::Follow(_, id) | Effect::EndRoom(_, id) => Some(*id),
         Effect::InsertText(id, _) | Effect::Edit(id, _) => Some(*id),
         // Not `FocusPlace` or `PresentedIn`: they ask and move nothing, and a choice waits for the
         // window's own answer to the first as its sign that a frame is drawn (`afterDrawn`): from

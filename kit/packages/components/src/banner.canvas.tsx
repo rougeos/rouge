@@ -1,14 +1,16 @@
-// Three designs of one banner inside an app's window, to choose between (T2784). A first round: a
-// prototype over fake data, not the component. The controls over the window choose the design, what
-// happened, how long the words are, the window's size, and whether the banner is there (to see it
-// come and go).
-import { useState, type FC } from "react";
+// The banner inside an app's window (T2784, the design round's second turn): design B, floating at
+// the bottom, as the component. All that changes it is inside the entry, since the focused canvas
+// shows no knobs. Over it, a real window with a 412 pt pane whose content scrolls under the banner;
+// under it, the two cases still, short and long, in panes of that width, light and dark, with the two
+// readings of "brighter in light" side by side.
+import { useState, type FC, type ReactNode } from "react";
 import { entry } from "@rouge-kit/canvas";
-import { panelLeft, squarePen, triangleAlert } from "@rouge-kit/icons";
+import { panelLeft, squarePen } from "@rouge-kit/icons";
 import { tiwi } from "@rouge-kit/style";
+import { useBannerRoom } from "./banner-context.ts";
+import { Banner, BannerScroll } from "./banner.tsx";
 import { Button } from "./button.tsx";
 import { Column } from "./column.tsx";
-import { Icon } from "./icon.tsx";
 import { IconButton } from "./iconButton.tsx";
 import { List } from "./list.tsx";
 import { Row } from "./row.tsx";
@@ -23,13 +25,13 @@ import { WindowFrame } from "./windowFrame.tsx";
 // Types.
 //
 
-type Design = "A: Top" | "B: Floating" | "C: Bottom line";
-
 type Change = "Not saved" | "Changed elsewhere";
 
 type Words = "Short" | "Long";
 
-type WindowSize = "Small" | "Wide";
+type Content = "Page" | "List" | "Editor";
+
+type Colour = "Icon" | "Icon and ground";
 
 //
 // Constants.
@@ -67,13 +69,13 @@ const PARAGRAPHS = [
   "Ask the neighbors to water the plants and take in the mail until Monday evening.",
   "The key is in the box by the back door. Turn the water off before leaving and close the shutters upstairs.",
   "Call the garage about the spare tire before Thursday.",
+  "This is the last line of the note.",
 ];
 
-const DESIGNS: SegmentOption<Design>[] = [
-  { value: "A: Top", label: "A: Top" },
-  { value: "B: Floating", label: "B: Floating" },
-  { value: "C: Bottom line", label: "C: Bottom line" },
-];
+const ITEMS = Array.from({ length: 16 }, (_, i) => ({
+  id: `item-${i + 1}`,
+  title: i === 15 ? "The last row of the list" : `Thing to pack ${i + 1}`,
+}));
 
 const CHANGES: SegmentOption<Change>[] = [
   { value: "Not saved", label: "Not saved" },
@@ -85,107 +87,40 @@ const LENGTHS: SegmentOption<Words>[] = [
   { value: "Long", label: "Long" },
 ];
 
-const SIZES: SegmentOption<WindowSize>[] = [
-  { value: "Small", label: "Small" },
-  { value: "Wide", label: "Wide" },
+const CONTENTS: SegmentOption<Content>[] = [
+  { value: "Page", label: "Page" },
+  { value: "List", label: "List" },
+  { value: "Editor", label: "Editor" },
+];
+
+const COLOURS: SegmentOption<Colour>[] = [
+  { value: "Icon", label: "A: brighter icon" },
+  { value: "Icon and ground", label: "B: warm ground too" },
 ];
 
 //
 // Props.
 //
 
-interface BannerProps {
-  readonly design: Design;
-  readonly change: Change;
-  readonly words: Words;
+interface SampleWindowProps {
+  readonly content: Content;
+  readonly message: string | undefined;
+  readonly actionLabel: string;
+  readonly isTinted: boolean;
+  readonly onAction: () => void;
 }
 
-interface SampleWindowProps extends BannerProps {
-  readonly windowSize: WindowSize;
-  readonly isShown: boolean;
+interface StillProps {
+  readonly caption: string;
+  readonly change: Change;
+  readonly words: Words;
+  readonly appearance: "light" | "dark";
+  readonly isTinted?: boolean;
 }
 
 //
 // Style.
 //
-
-// A: a strip across the content's top edge. It takes its own room, so nothing is covered.
-const Strip = tiwi(Row)`
-  shrink-0
-  items-center
-  gap-2
-  ps-3
-  pe-1.5
-  py-1.5
-  bg-fill-1
-  border-b-[0.5px]
-  border-line-1
-  enter-standard-blur
-  exit-standard-blur
-`;
-
-// B: a card over the content's lower edge, as wide as what it says. The text stays where it is.
-const Float = tiwi(Column)`
-  absolute
-  start-0
-  end-0
-  bottom-0
-  items-center
-  p-3
-  enter-standard-blur
-  exit-standard-blur
-`;
-
-const Card = tiwi(Row)`
-  max-w-full
-  items-center
-  gap-2
-  ps-3
-  pe-1.5
-  py-1.5
-  bg-surface-1
-  dark:bg-surface-2
-  ring-[0.5px]
-  ring-line-2
-  shadow-menu
-  rounded-xl
-  corner-continuous
-`;
-
-// C: a quiet line under the text, like the status line of a file window.
-const Line = tiwi(Row)`
-  shrink-0
-  items-center
-  gap-2
-  ps-3
-  pe-1
-  py-1
-  border-t-[0.5px]
-  border-line-1
-  enter-standard-blur
-  exit-standard-blur
-`;
-
-const Sign = tiwi.view`
-  shrink-0
-  text-warning
-`;
-
-const Message = tiwi.text`
-  min-w-0
-  shrink
-  text-sm
-  text-primary
-  whitespace-normal
-
-  ${{
-    fills: "flex-1",
-    quiet: `
-      text-xs
-      text-secondary
-    `,
-  }}
-`;
 
 const Body = tiwi(Row)`
   w-full
@@ -194,22 +129,33 @@ const Body = tiwi(Row)`
 `;
 
 const Library = tiwi(Column)`
-  w-1/4
-  min-w-[180px]
+  w-[180px]
   shrink-0
   min-h-0
 `;
 
 const Page = tiwi(Column)`
-  relative
   flex-1
   min-h-0
 `;
 
-const Writing = tiwi.scroll`
+const Writing = tiwi(BannerScroll)`
   flex-1
-  min-h-0
-  motion-resize
+`;
+
+// What a note's editor is (the document editor of Notes): one text field that fills its pane.
+const Field = tiwi.input`
+  w-full
+  min-w-0
+  min-h-full
+  max-h-full
+  px-6
+  pt-5
+  pb-6
+  text-sm
+  text-primary-solid
+  outline-none
+  selection:bg-selection
 `;
 
 const Sheet = tiwi(Column)`
@@ -237,65 +183,79 @@ const Board = tiwi(Column)`
 
 const Controls = tiwi(Row)`
   items-center
+  gap-4
+`;
+
+const Control = tiwi(Row)`
+  items-center
   gap-2
+`;
+
+const Pair = tiwi(Row)`
+  gap-4
+`;
+
+const Stills = tiwi(Column)`
+  gap-1
+`;
+
+const Pane = tiwi(Column)`
+  w-[412px]
+  h-[168px]
+  overflow-hidden
+  bg-window-content
+  ring-[0.5px]
+  ring-line-1
+  rounded-window-card
+  corner-continuous
+`;
+
+const Lines = tiwi(Column)`
+  gap-1
+  px-5
+  py-3
 `;
 
 //
 // Component.
 //
 
-const Banner: FC<BannerProps> = props => {
-  const { design, change, words } = props;
-  const message = MESSAGES[change][words];
-  const action = ACTIONS[change];
-
-  if (design === "B: Floating") {
-    return (
-      <Float role="none">
-        <Card role="status" aria-label={message}>
-          <Sign role="none">
-            <Icon icon={triangleAlert} size={14} />
-          </Sign>
-          <Message>{message}</Message>
-          <Button>{action}</Button>
-        </Card>
-      </Float>
-    );
-  }
-
-  if (design === "C: Bottom line") {
-    return (
-      <Line role="status" aria-label={message}>
-        <Sign role="none">
-          <Icon icon={triangleAlert} size={12} />
-        </Sign>
-        <Message $fills $quiet>{message}</Message>
-        <Button size="small">{action}</Button>
-      </Line>
-    );
-  }
+const Editor: FC = () => {
+  const room = useBannerRoom();
+  const [text, setText] = useState(PARAGRAPHS.join("\n\n"));
 
   return (
-    <Strip role="status" aria-label={message}>
-      <Sign role="none">
-        <Icon icon={triangleAlert} size={14} />
-      </Sign>
-      <Message $fills>{message}</Message>
-      <Button>{action}</Button>
-    </Strip>
+    <Page role="none">
+      <Field multiline role="textbox" aria-label="Note" testID="editor" value={text} endRoom={room} onChangeText={setText} />
+    </Page>
   );
 };
 
 const SampleWindow: FC<SampleWindowProps> = props => {
-  const { design, change, words, windowSize, isShown } = props;
-  const isWide = windowSize === "Wide";
+  const { content, message, actionLabel, isTinted, onAction } = props;
+  let body: ReactNode;
+
+  if (content === "Page") {
+    body = (
+      <Writing testID="page">
+        <Sheet role="none">
+          <Title role="heading">Trip to the coast</Title>
+          {PARAGRAPHS.map(paragraph => <Paragraph key={paragraph}>{paragraph}</Paragraph>)}
+        </Sheet>
+      </Writing>
+    );
+  } else if (content === "List") {
+    body = <List label="Things to pack" items={ITEMS} testID="things" />;
+  } else {
+    body = <Editor />;
+  }
 
   return (
     <WindowFrame
       title="Notes"
       layout="unified"
-      width={isWide ? 860 : 600}
-      height={isWide ? 550 : 390}
+      width={600}
+      height={400}
       toolbar={
         <Toolbar label="Notes">
           <IconButton label="Hide note list" icon={panelLeft} />
@@ -310,15 +270,10 @@ const SampleWindow: FC<SampleWindowProps> = props => {
           <List label="Notes" items={NOTES} selected={["trip"]} look="accent" isInSidebar />
         </Library>
         <Page role="none">
-          <WindowContent>
-            {isShown && design === "A: Top" ? <Banner design={design} change={change} words={words} /> : undefined}
-            <Writing>
-              <Sheet role="none">
-                <Title role="heading">Trip to the coast</Title>
-                {PARAGRAPHS.map(paragraph => <Paragraph key={paragraph}>{paragraph}</Paragraph>)}
-              </Sheet>
-            </Writing>
-            {isShown && design !== "A: Top" ? <Banner design={design} change={change} words={words} /> : undefined}
+          <WindowContent testID="pane">
+            <Banner message={message} actionLabel={actionLabel} isTinted={isTinted} testID="banner" onAction={onAction}>
+              {body}
+            </Banner>
           </WindowContent>
         </Page>
       </Body>
@@ -326,26 +281,65 @@ const SampleWindow: FC<SampleWindowProps> = props => {
   );
 };
 
-const Compare: FC = () => {
-  const [design, setDesign] = useState<Design>("A: Top");
+const Still: FC<StillProps> = props => {
+  const { caption, change, words, appearance, isTinted } = props;
+
+  return (
+    <Stills role="none">
+      <Text $tone="secondary">{caption}</Text>
+      <Pane role="none" appearance={appearance}>
+        <Banner message={MESSAGES[change][words]} actionLabel={ACTIONS[change]} isTinted={isTinted} onAction={() => {}}>
+          <Lines role="none">
+            {PARAGRAPHS.slice(0, 5).map(paragraph => <Paragraph key={paragraph}>{paragraph}</Paragraph>)}
+          </Lines>
+        </Banner>
+      </Pane>
+    </Stills>
+  );
+};
+
+const Floating: FC = () => {
+  const [content, setContent] = useState<Content>("Page");
   const [change, setChange] = useState<Change>("Not saved");
   const [words, setWords] = useState<Words>("Short");
-  const [windowSize, setWindowSize] = useState<WindowSize>("Small");
+  const [colour, setColour] = useState<Colour>("Icon");
   const [isShown, setShown] = useState(true);
 
   return (
     <Board role="none">
       <Controls role="none">
-        <SegmentedControl label="Design" options={DESIGNS} value={design} onChange={setDesign} />
+        <Control role="none">
+          <Text>Banner</Text>
+          <Switch label="Banner" isChecked={isShown} onChange={setShown} />
+        </Control>
         <SegmentedControl label="What happened" options={CHANGES} value={change} onChange={setChange} />
         <SegmentedControl label="Words" options={LENGTHS} value={words} onChange={setWords} />
-        <SegmentedControl label="Window" options={SIZES} value={windowSize} onChange={setWindowSize} />
-        <Text>Banner</Text>
-        <Switch label="Banner" isChecked={isShown} onChange={setShown} />
       </Controls>
-      <SampleWindow design={design} change={change} words={words} windowSize={windowSize} isShown={isShown} />
+      <Controls role="none">
+        <SegmentedControl label="Content" options={CONTENTS} value={content} onChange={setContent} />
+        <SegmentedControl label="Colour in light" options={COLOURS} value={colour} onChange={setColour} />
+      </Controls>
+      <SampleWindow
+        content={content}
+        message={isShown ? MESSAGES[change][words] : undefined}
+        actionLabel={ACTIONS[change]}
+        isTinted={colour === "Icon and ground"}
+        onAction={() => setShown(false)}
+      />
+      <Pair role="none">
+        <Still caption="A: brighter icon (light)" change="Not saved" words="Short" appearance="light" />
+        <Still caption="B: warm ground too (light)" change="Not saved" words="Short" appearance="light" isTinted />
+      </Pair>
+      <Pair role="none">
+        <Still caption="A: long words (light)" change="Changed elsewhere" words="Long" appearance="light" />
+        <Still caption="B: long words (light)" change="Changed elsewhere" words="Long" appearance="light" isTinted />
+      </Pair>
+      <Pair role="none">
+        <Still caption="Dark, short" change="Changed elsewhere" words="Short" appearance="dark" />
+        <Still caption="Dark, long" change="Not saved" words="Long" appearance="dark" />
+      </Pair>
     </Board>
   );
 };
 
-export const BannerCompare = entry("Banner: compare", () => <Compare />, { group: "Components/Banner", size: [920, 660], center: true });
+export const BannerFloating = entry("Banner: floating", () => <Floating />, { group: "Components/Banner", size: [880, 1080], center: true });

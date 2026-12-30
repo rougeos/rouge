@@ -58,6 +58,8 @@ export interface TemplateListProps<T extends object> {
   /** Follows its end, as a conversation does: opens at its end, and while it is there, records
    *  added at the end stay in view in the frame that draws them; scrolled away, it stays put. */
   readonly shouldFollowEnd?: boolean;
+  /** Room at the end for what is laid over the list there (`ScrollProps.endRoom`). */
+  readonly endRoom?: number;
   /** The rows in view changed: their indexes in `items`, `last` exclusive, a row partly in view
    *  included. Worked out from `rowHeight` alone, so it is off by what a padding above the rows
    *  or rows of other heights move. Called when the indexes change (opening, scrolling, a change
@@ -93,7 +95,7 @@ export interface TemplateListReorder<T extends object> {
 //
 
 function TemplateListBody<T extends object>(props: TemplateListProps<T>) {
-  const { items, keyField, countedField, rowHeight, itemWidth, keptKey, reorder, row, className, style, testID, hasScrollBar, listRef, initialScroll, shouldFollowEnd, onVisibleRange, reactRow } = props;
+  const { items, keyField, countedField, rowHeight, itemWidth, keptKey, reorder, row, className, style, testID, hasScrollBar, listRef, initialScroll, shouldFollowEnd, endRoom, onVisibleRange, reactRow } = props;
   // Made once, at the first render; an error names what the template cannot express.
   const cap = useRef<Captured | null>(null);
   cap.current ??= capture(row as (r: unknown) => ReactNode, toWire);
@@ -117,7 +119,7 @@ function TemplateListBody<T extends object>(props: TemplateListProps<T>) {
   return (
     <tlist ref={listRef} template={cap.current.root} keyField={keyField} countedField={countedField} items={items} estimate={rowHeight} itemWidth={itemWidth} keptKey={keptKey}
       reorder={reorder && { block: reorder.blockField, group: reorder.groupField, movable: reorder.movableField }} onReorder={reorder?.onReorder}
-      onRowAction={onRowAction} testID={testID} className={className} style={style} scrollBar={hasScrollBar} initialScroll={initialScroll} followEnd={shouldFollowEnd} onRange={onVisibleRange}>
+      onRowAction={onRowAction} testID={testID} className={className} style={style} scrollBar={hasScrollBar} initialScroll={initialScroll} followEnd={shouldFollowEnd} endRoom={endRoom} onRange={onVisibleRange}>
       {reactRow && reactIndex >= 0 ? <view key={reactKey} index={reactIndex} style={{ h: rowHeight, w: "full" }}>{reactRow.content}</view> : undefined}
       {reorder ? <view key="reorder-lift" slot="reorder-lift" style={{ h: rowHeight, w: "full" }}>{reorder.lift}</view> : undefined}
     </tlist>

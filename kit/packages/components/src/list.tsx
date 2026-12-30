@@ -43,6 +43,7 @@ import { useForced, type ForcedState } from "./preview.tsx";
 import { type ControlSize, DEFAULT_SIZE, labelStyle, useMetrics } from "./scale.ts";
 import { runPosition, SELECTABLE_KEYS, useSelectable } from "./selectable.ts";
 import { useOnMaterial } from "./material-context.ts";
+import { useBannerRoom } from "./banner-context.ts";
 import { KEYS_WITH_MENU, MENU_KEY, MENU_KEYS, noMenu, useRowMenu } from "./row-menu.ts";
 import { ROW_INKS, rowInk, selectionFamily, selectionShowsFocus, useFocusPreview, useSelectionLook, type RowInk, type SelectionLook } from "./selection-look.ts";
 import type { SelectionMode } from "./selection.ts";
@@ -834,6 +835,7 @@ export const List: FC<ListProps> = props => {
   }, [items, order, s.state.selected, s.spot, menu?.isOpen, menu?.outlined, family, look, isAlternating, drawnOf]);
 
   const ends = useSidebarEnds();
+  const bannerRoom = useBannerRoom();
   const hasPaneMargin = useContext(PaneMarginContext) && isInSidebar;
   const titleText = { size: m.text, lh: m.line };
   // 12 pt text sits high in its line: lowered as the small controls' labels are (scale.ts `lower`).
@@ -1007,6 +1009,7 @@ export const List: FC<ListProps> = props => {
               $fade={isInSidebar}
               $reaching={hasPaneMargin}
               style={isInSidebar ? ends : undefined}
+              endRoom={bannerRoom}
               testID={`${testID}-list`}
               onVisibleRange={onEditRange}
               reactRow={editedRow}

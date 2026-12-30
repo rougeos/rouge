@@ -208,6 +208,14 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         st.pt = Some(pad);
         st.pb = Some(pad);
     }
+    // Room at the end for what the app's component lays over it there (`end_room`, T2784): inset
+    // for the content, and the scroll bar ends above it.
+    let is_scrolled = matches!(n.kind, Kind::Scroll | Kind::VList | Kind::TList) || n.kind == Kind::Input && p.multiline;
+    let end_room = p.end_room.filter(|_| is_scrolled);
+    if let Some(room) = end_room.filter(|&room| room > 0.0) {
+        st.pb = Some(st.pb.unwrap_or(0.0) + room);
+        st.bar_bottom = Some(st.bar_bottom.unwrap_or(0.0) + room);
+    }
     let dark = env.dark;
     let mut e = match n.kind {
         Kind::View => {
@@ -1004,6 +1012,9 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         if room > 0.0 {
             e = e.scroll_margin(room)
         }
+        if end_room.is_some() {
+            e = follows_end(e, id);
+        }
     } else if let Some(f) = kit_core::edge_fade::EdgeFade::of(&st) {
         // Any other element's content fades toward the edges it asks (edge-fade-*): a soft clip
         // of what it contains (a text's glyphs, a box's children).
@@ -1026,7 +1037,12 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         e = crate::template::draggable_rows(h, e, crate::scroll_bar::wraps(n), id, &inh2, env);
     }
     if let Some((outer, _)) = boxed {
-        e = reports_scroll(crate::at_once::element(h, id, multiline_box(e, &n.key, &outer, forced_ring, &plan, p.matched.is_some(), dark)), id, p);
+        let mut scroller = multiline_box(e, &n.key, &outer, forced_ring, &plan, p.matched.is_some(), dark);
+        if let Some(room) = end_room {
+            // The caret's line stays above what lies over the end.
+            scroller = follows_end(scroller.scroll_margin(room), id);
+        }
+        e = reports_scroll(crate::at_once::element(h, id, scroller), id, p);
         // The box is what scrolls, so the bar goes around it, as around a scroll area: after what
         // the box itself is given, which the bar's wrapper does not take. A press on the bar
         // leaves the field its focus, caret and selection.
@@ -1045,6 +1061,15 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     e
 }
 
+
+/// Keeps whether scrolling element `id` shows its end, for room that comes to lie over it
+/// (`Effect::EndRoom`).
+fn follows_end(e: El, id: NodeId) -> El {
+    e.on_at_bottom_if(move |_: &mut Host, is_at_end| {
+        shared().at_end.insert(id, is_at_end);
+        false
+    })
+}
 
 /// The most padding at an end of what scrolling element `n` scrolls, along the ways it scrolls:
 /// its own `st`, and that of the one element that holds its content, if one does.

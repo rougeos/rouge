@@ -826,6 +826,13 @@ impl Host {
                     tx.scroll_to_bottom_instant(key);
                 }
             }
+            // Something was laid over the end of an area that was at its end: it goes on to the new
+            // end, so that its last lines stay in view (T2784).
+            Effect::EndRoom(key, id) => {
+                if shared().at_end.get(&id) == Some(&true) {
+                    tx.scroll_to_bottom(self.scroller(key, id));
+                }
+            }
             // A place shown at once, in the frame that draws this batch (a list built already
             // scrolled, or moved with its new rows): a row by its virtual slot's key, centred
             // unless it is already in view.

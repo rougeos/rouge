@@ -641,6 +641,11 @@ pub struct Rare {
     /// user came back to, a document where it was left). Read when the node is created; later, the
     /// `show` op moves it.
     pub scroll_start: Option<ScrollPlace>,
+    /// Room at the end of a scroll area, a list or a multi-line input for something laid over it
+    /// there (a banner; T2784), in points: added to its content's inset, where its scroll bar ends
+    /// and what is brought into view stops. One at its end glides to the new end as the room
+    /// grows. Zero says that room may come: where it stands is then followed.
+    pub end_room: Option<f32>,
     pub value: Option<String>,
     pub placeholder: Option<String>,
     /// A part of the text the input selects before it first takes the focus ([`InitialSelection`],
