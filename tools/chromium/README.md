@@ -20,6 +20,8 @@ python3 -I tools/chromium/compare.py ONE/files TWO/files   # 6. bit for bit
 python3 -I tools/chromium/change.py $W source     # 7. then 4 again (or: header)
 ```
 
+`sample.py` is not a stage of a build: it times 600 compile steps picked at random, for the estimate below (`pick`, then ninja on the picked list, then `report`). Run it again when the version moves far.
+
 `arm64` in place of `x64` cross-compiles, from the same machine. `TARGETS` and `GN_LABEL` build and package something smaller than the browser (`TARGETS=d8 GN_LABEL=//v8:d8`). `python3 -I -B tools/chromium/test.py` tests the guards, the comparison and the table on made-up input.
 
 ## The inputs
@@ -67,10 +69,60 @@ The runner must be Linux x86_64 with GitHub's Ubuntu image (it has Docker).
 
 **Guards** ([guard.py](guard.py), on a free runner before the paid one is asked for): this repository only, started by hand, on a branch, never `main`, a label that is in the list, and a job whose time limit costs $30 at most. Whoever may push a branch may change the list on it: the guards stop mistakes, not a person with that right. One paid build runs at a time unless `alongside` is set. GitHub keeps only one run waiting in such a group, and a third cancels it.
 
-**A job that is killed** leaves its table, if it got as far as that step, and ninja's times. It leaves no objects and no compiler cache: the object folder is tens of GB, the repository's cache holds 10 GB, and as an artifact it would cost $0.25 per GB and month for something no later version can much use. So a build that stops at its limit is paid for and lost. The package (about 0.2 GB compressed) is kept 3 days, a few cents at most.
+**A job that is killed** leaves its table, if it got as far as that step, and ninja's times. It leaves no objects and no compiler cache: the object folder is tens of GB, the repository's cache holds 10 GB before GitHub bills for more, and as an artifact it would cost $0.25 per GB and month for something no later version can much use. So a build that stops at its limit is paid for and lost. The package (about 0.2 GB compressed) is kept 3 days, a few cents at most.
 
 ## Price
 
 Read 2026-12-29 from GitHub's [price list](https://docs.github.com/en/billing/reference/actions-runner-pricing) and [billing page](https://docs.github.com/en/billing/concepts/product-billing/github-actions): Linux x64, 32 processors, **$0.082 a minute**; each job's minutes are rounded up; larger runners are billed for public repositories too. That runner has [128 GB and 1200 GB of disk](https://docs.github.com/en/actions/reference/runners/larger-runners). The arm64 target is built on the same x86_64 runner, at the same price. The 64-processor one in the plan's table is $0.162.
 
 ## Figures
+
+### Measured, on GitHub's free runner (4 processors, 16 GB), 2026-12-30
+
+| What | x86_64 | arm64 (cross) | Run |
+| --- | ---: | ---: | --- |
+| Fetch, unpack, configure | 3.5 min | 4 to 5 min | 52698880999, 52718770401 |
+| `d8` (V8's shell) from nothing | 43.5 and 43.7 min | 92 min | 52698880999 |
+| The two `d8` builds | 3 files, the same bit for bit | built once | 52698880999 |
+| Steps in the whole browser | 57,815 | 95,082 | 52718770401 |
+| of which compiles | 47,270 | 80,246 | |
+| 600 compiles picked at random, mean | 3.15 s ± 0.36 | 2.83 s ± 0.33 | |
+| Other steps built on the way, mean | 0.53 s | 0.56 s | |
+| Compiles that read `web_contents.h` | 3,492 | 3,474 | |
+| Compiles that read `base/functional/callback.h` | 21,889 | 31,223 | |
+
+No build had a network. All 600 picked compiles of each target succeeded. The whole browser has **not** been built or linked.
+
+### Estimate for the whole browser, not measured
+
+Time = (compiles × mean + other steps × mean) ÷ processors + linking + 6 minutes to get ready and package. That is 43 processor-hours for x86_64 and 65 for arm64. It assumes a larger runner's processor is as fast as the free runner's and that all of them stay busy.
+
+**Linking is the weakest figure.** The optimizing happens there (ThinLTO), and the browser was never linked here. Taken: 30, 17, 11, 9 and 9 minutes on 8, 16, 32, 64 and 96 processors. It comes from `d8`'s link (134 s on 4 processors), scaled up by the number of files; public reports of 8 to 15 minutes on 64 processors agree in size.
+
+A build from nothing, one target, at [GitHub's prices](https://docs.github.com/en/billing/reference/actions-runner-pricing) (Linux x64, read 2026-12-30):
+
+| Processors, memory | $/min | x86_64 | arm64 (cross) |
+| --- | ---: | --- | --- |
+| 8, 32 GB | 0.022 | 6 h, $8 (over the job's limit) | 8.8 h: does not fit |
+| 16, 64 GB | 0.042 | 3.1 h, $8 | 4.5 h, $11 |
+| **32, 128 GB** | 0.082 | **1.6 h, $8** (1.3 to 2.3 h, $7 to $11) | **2.3 h, $12** (1.9 to 3.3 h, $10 to $16) |
+| 64, 256 GB | 0.162 | 55 min, $9 | 1.3 h, $13 |
+| 96, 384 GB | 0.252 | 42 min, $11 | 56 min, $14 |
+
+A GitHub job stops at 6 hours. An arm64 Linux runner is cheaper a minute, but Chromium brings no compilers that run on it, so it was not considered.
+
+The rebuild after a patch, **in the same job**, with the objects still there:
+
+| The patch changes | on 32 processors | on 16 |
+| --- | --- | --- |
+| one `.cc` file | 12 min, $1 | 18 min, $1 |
+| `web_contents.h` | 16 to 17 min, $1.50 | 28 min, $1 |
+| `base/functional/callback.h` (nearly the worst) | 47 to 57 min, $4 to $5 | 1.5 to 1.8 h, $4 to $5 |
+
+**In a later job the rebuild costs as much as a build from nothing:** the workflow keeps no objects and no compiler cache.
+
+Step 4 as planned, on 32 processors: each target once with the two rebuilds and once again to compare the bits. About **$44** and 9 hours of runner time ($36 to $62). The most four jobs can cost before their time limits stop them is $120.
+
+### What is kept
+
+The package (tens to hundreds of MB) for 3 days, the times for 14 days. Nothing goes into the Actions cache. GitHub's cache holds 10 GB a repository without charge, more at $0.07 per GB and month, and drops an entry nobody has read for 7 days. The objects of a whole build are probably 40 to 90 GB (from 2.4 and 3.7 GB for a tenth of the steps or less): keeping them would cost a few dollars a month and was not tried.

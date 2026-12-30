@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Self-tests of guard.py, compare.py, table.py, change.py and package.py on
+"""Self-tests of guard.py, compare.py, table.py, change.py, package.py and
+sample.py on
 made-up input. No Chromium, no network.
 
     python3 -I -B tools/chromium/test.py
@@ -18,6 +19,7 @@ import change  # noqa: E402
 import compare  # noqa: E402
 import guard  # noqa: E402
 import package  # noqa: E402
+import sample  # noqa: E402
 import table  # noqa: E402
 
 GOOD = {"GITHUB_REPOSITORY": "rougeos/rouge", "GITHUB_EVENT_NAME": "workflow_dispatch",
@@ -129,6 +131,21 @@ class Folders(unittest.TestCase):
                 change.main(self.root, kind)
         with open(os.path.join(self.root, "src", change.CHANGES["header"][0])) as f:
             self.assertTrue(f.read().endswith("Probe = 1;\n#endif\n"))
+
+    def test_sample_counts_a_step_once_and_follows_includes(self):
+        self.write("log", b"# ninja log v5\n0\t2000\t0\ta.o\th1\n0\t2000\t0\ta.d\th1\n0\t500\t0\tx\th2\n")
+        self.assertEqual(sample.durations(os.path.join(self.root, "log")), {"a.o": 2.0, "x": 0.5})
+        self.write(sample.HEADERS[0], b"")
+        self.write("between.h", f'#include "{sample.HEADERS[0]}"\n'.encode())
+        self.write("a.cc", b' # include "between.h"\n')
+        self.write("b.cc", b"int x;\n")
+        before = os.getcwd()
+        os.chdir(self.root)
+        try:
+            sources = [os.path.abspath(n) for n in ("a.cc", "b.cc")]
+            self.assertEqual(sample.readers(sources, [os.getcwd()])[sample.HEADERS[0]], 1)
+        finally:
+            os.chdir(before)
 
 
 class Table(unittest.TestCase):
