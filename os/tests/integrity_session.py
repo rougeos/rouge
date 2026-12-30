@@ -3295,6 +3295,14 @@ def t_reauth():
         for n, ok in re.findall(r"^check (.+?): (True|False)", out, re.M):
             checks[n] = ok == "True" and checks.get(n, True)
         checks["the guest ran to its end"] = rc == 0 and bool(re.search(r"^end run$", out, re.M))
+        import base64
+        for name in re.findall(r"^fact reauth: picture (g49-[a-z-]+)\.png", out, re.M):
+            _, png = v.run(f"base64 -w 1000 /run/g27/{name}.png", timeout=120)
+            with contextlib.suppress(ValueError):
+                data = base64.b64decode("".join(re.findall(r"^[A-Za-z0-9+/]+={0,2}\r?$", png, re.M)).replace("\r", ""), validate=True)
+                if data.startswith(b"\x89PNG"):
+                    with open(os.path.join(A.out, f"G49-{name[4:]}.png"), "wb") as f:
+                        f.write(data)
         ev.append(out[-12000:])
         print(ev[-1], flush=True)
         v.poweroff()

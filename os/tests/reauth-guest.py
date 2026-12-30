@@ -364,11 +364,25 @@ def real_desktop(p, a, agent, uid, asks, journal, need):
         check(f"reauth: an administrator's question is shown on the image's desktop ({label})", is_shown,
               f"{question()} | {reply(since)} | {said('-t rouge-compositor', since)[-500:]}")
         if is_shown:
+            picture(label.split()[-1].lower())
             does()
             wait(lambda: reply(since), 30)
         g.undo("rouge-leave.service", "g49")
         p.fact(f"reauth: an administrator's question, {label}", reply(since))
         return reply(since) if is_shown else "not shown"
+
+    def picture(name):
+        """What the compositor draws now, to `RUN`/g49-NAME.png, which the test takes out of the computer."""
+        with socket.socket(socket.AF_UNIX) as s:
+            s.settimeout(30)
+            s.connect(desk.path)
+            s.sendall(b'{"cmd":"picture"}\n')
+            with s.makefile("rb") as f:
+                head = json.loads(f.readline())
+                png = f.read(head.get("bytes", 0))
+        with open(f"{RUN}/g49-{name}.png", "wb") as f:
+            f.write(png)
+        p.fact(f"reauth: picture g49-{name}.png", head)
 
     def press(*codes):
         typed = keys.Input()
@@ -384,8 +398,12 @@ def real_desktop(p, a, agent, uid, asks, journal, need):
     told = administrators_question("cancelled with Escape", lambda: press(1))
     check("reauth: a cancel does not let the caller through", is_refused(told), told)
     told = administrators_question("the screen locked", lambda: desk.ask("lock"))
+    # (The lock stands as soon as it is ordered, and is "locked" once its own picture is on the screen.)
+    is_locked = wait(lambda: desk.lock() == ("locked", True), 10)
     check("reauth: a lock ends the question and does not let the caller through",
-          is_refused(told) and desk.lock()[0] == "locked", f"{told} | {desk.lock()}")
+          is_refused(told) and is_locked, f"{told} | {desk.lock()}")
+    time.sleep(2)
+    picture("after-the-lock")
 
 
 def run():
