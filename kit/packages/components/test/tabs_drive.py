@@ -13,7 +13,7 @@ OUT = os.environ.get("KIT_JOB_FILES") or os.path.join(KIT, "tests", "results", "
 os.makedirs(OUT, exist_ok=True)
 IDS = ["s1", "s2", "o1"] + [f"several-new-{i}" for i in range(1, 17)] + [f"one-new-{i}" for i in range(5, 14)]
 WATCH = ",".join([f"tabs-{i}-{p}" for i in IDS for p in ("place", "title")]
-                 + ["tabs-raised", "tabs-new", "tabs-sessions", "tabs-split-right"])
+                 + ["tabs-raised", "tabs-new", "tabs-sessions", "tabs-split-right", "tabs-room"])
 
 a = App(bundle=os.path.join(HERE, "app", "dist", "tabs.mjs"), size="940x420", env={"KIT_WATCH_DRAWN": WATCH})
 
@@ -123,6 +123,12 @@ def recorded(act, wait=0.9):
 
 
 def report(label, frames):
+    if label.startswith("close"):
+        t0, prev = frames[0][0], None
+        for t, f in frames[:16]:
+            seen = {k[5:]: (round(v["rect"][0]), round(v["rect"][2]), round(v.get("scrolled", [0])[0])) for k, v in f.items()
+                    if k.endswith("-place") or k == "tabs-room"}
+            print(f"ROOM {label} {round(t - t0)} [x,w,scrolled]: {json.dumps(seen)}", flush=True)
     """Each frame's tab places; what is wrong between them; titles drawn outside their place."""
     t0 = frames[0][0] if frames else 0
     widths, faults, prev = [], [], None

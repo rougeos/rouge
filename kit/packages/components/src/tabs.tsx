@@ -421,7 +421,7 @@ export const Tabs: FC<TabsProps> = props => {
   const look = isPending ? drawn.selected : selected;
   const motion = isMotionReduced || drawn.isLanding ? "still" : "moving";
   // Always a number: a width that was never set does not move to one.
-  const room = <Room $motion={motion} style={{ w: drawn.room?.before ?? 0 }} />;
+  const room = <Room $motion={motion} style={{ w: drawn.room?.before ?? 0 }} testID={testID && `${testID}-room`} />;
 
   const close = (id: string) => {
     const at = ids.indexOf(id);
