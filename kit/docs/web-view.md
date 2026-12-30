@@ -213,6 +213,8 @@ download's name is counted in its own bytes, as a folder does.
 | A download's name | one that is no name in a folder: with `/` or a control character, empty, `.`, `..`, or more than 255 bytes; and one with a character that cannot be seen or turns the direction of writing, as those make an ending look like another | `/` and control characters become `_`, what cannot be seen is left out, and of a long name the ending stays when it is 63 bytes or less | the same two |
 | Questions of a page without an answer | 17 | the ninth is refused unasked | `a_page_at_its_limits_takes_no_other_along` |
 | Pages on offer that a page opened | 17 | the ninth is not opened | the same |
+| Profiles that have pages at once | 65; an app has 32 | | `an_app_with_too_many_profiles_ends_the_line`, `there_is_an_end_to_profiles_that_are_open_at_once` |
+| A profile | one that is neither a name (above, "Profiles") nor a private one | it sends none | `a_profile_is_a_plain_name_or_a_number` |
 | Pages at once | 1,025; an app opens 512 | with 512 no page opens another | `there_is_an_end_to_pages_and_offers`; the engine's 512 has none |
 | Events of a page that the app has not heard | 65, or 8 MiB of all pages together | after 32, or 4 MiB of all pages, only the newest visit and the newest failure wait; questions, offers and downloads are refused | `a_page_at_its_limits_takes_no_other_along` |
 | Messages that wait for an engine that does not read | 4,097 or 8 MiB | | `the_message_after_the_most_that_wait_ends_the_line` |
@@ -302,17 +304,61 @@ its library and resources beside itself.
 
 ### Where the engine keeps its files
 
-In `web` in the app's own cache folder (`~/apps/<id>/cache`), which only the person can open. It is not
-used when it is a link or somebody else's. Two apps never share a folder.
+In `web` in the app's own data folder (`~/apps/<id>/data`), which only the person can open. It is not
+used when it is a link or somebody else's. Two apps never share a folder. It is in the app's data and not in
+its cache, as a named profile holds what the person has there: it goes with the app, and follows the app's
+data into a backup. The engine takes no profile's folder that is not directly in its own, so what Chromium
+can make again (each profile's cache of what servers sent) lies there too.
 
 Where an app has no folders, as in a checkout, each start of the engine makes a new one in the system's
-folder for files of the moment, and it goes with the engine. The engine removes it at its end. When that was
+folder for files of the moment, and it goes with the engine: there a named profile lasts as long as the
+engine does. The engine removes it at its end. When that was
 killed the app does, on a thread that nobody waits for. Neither follows a link, or goes deeper than 64 folders:
 what is below stays. When both are killed, or the app is and its engine hangs, files may be left there too;
 nothing of ours removes them later. `KIT_WEB_DATA` names another place. The variables that say where are read
 once, when the app opens its first page.
 
-Nothing of a page lasts yet: cookies and storage are in memory, and gone when the engine ends.
+### Profiles
+
+A profile is one set of cookies, local storage, indexed databases, caches and service workers. Two share
+nothing of these. One engine an app holds them all (D255).
+
+```tsx
+import { privateProfile, profile, WebView } from "@rouge-kit/web";
+
+const work = profile("work");                 // kept: there again after the app restarts
+const [own] = useState(privateProfile);       // in memory only, gone with its last page
+
+<WebView src={address} />                     // profile("default")
+<WebView src={address} profile={work} />
+<WebView src={address} profile={own} />
+```
+
+- **A name** is 1 to 64 of `a` to `z`, `0` to `9`, `-` and `_`, and begins with a letter or a digit: it is a part
+  of a path (`profile-NAME` in the folder above). No capital letter, as a file system may take two names that
+  differ only by that for one folder. An app that lets a person name profiles keeps those names itself, and
+  gives the engine an id of its own.
+- **A private one** is the object that `privateProfile()` gave: pages that are given it share it. When the last of
+  them closes it is gone, and a page that is given the object again finds it empty. Its pages' cookies and
+  stored values are not written to disk. Swap, a crash dump and a graphics driver's caches are outside that.
+- **A page's profile is fixed** when it is opened, and a page that it opens has the same, in a later engine too. A
+  `<WebView>` that is given another throws, and so does `useWebPage`; give the element another `key`. A page
+  object takes `profile` in its options: `openWebPage({ address, profile: work })`.
+- **At most 32 profiles have pages at once** in an app. A page of one more says that it did not load. The engine
+  ends the line at twice as many. A named profile that was open stays loaded in the engine until the engine
+  ends.
+- **What a named profile holds** is protected by the folder's permissions and the app's sandbox, and by nothing
+  else: its cookies are not encrypted with a secret of the person's (Q180).
+- **A cookie without an end** goes with the engine, as in a browser that does not restore a session. What a
+  page stored in the last seconds before the engine was killed may be lost.
+
+The default profile is kept now. Before profiles all pages shared one store in memory, so nothing that was
+on a disk had to be moved.
+
+Not built: a list of profiles, removing one, and removing by kind. Nothing is in their way: a named profile
+is one folder whose name is the profile's, and clearing by kind is a new message to the engine.
+
+The checks with a real engine are `crates/web/tests/profiles.rs`.
 
 ### What a hostile page or app can still do
 
@@ -362,7 +408,7 @@ return isSideways ? <SideTabs><WebView page={page} label={title} /></SideTabs>
 
 | Name | What it is |
 | --- | --- |
-| `openWebPage(options)` | A page that lives until `close()`. Options: `address`, `isTransparent`, `onNewPage`, `onClosed`. |
+| `openWebPage(options)` | A page that lives until `close()`. Options: `address`, `profile` ("Profiles"), `isTransparent`, `onNewPage`, `onClosed`. |
 | `useWebPage(options)` | The same, closed when the component goes away; a changed `address` navigates. |
 | `useWebState(page)`, `page.state` | The page's state, the first redrawn on change. |
 | `<WebView page={page} label={…}/>` | Shows the page. |
@@ -398,6 +444,7 @@ that is not there yet, `{ address, isFromPerson }`), `title`, `isLoading`, `canG
 | Prop | What it is |
 | --- | --- |
 | `src` | The first address, not the present one (below). Changing it navigates. |
+| `profile` | Where the page keeps cookies and site data ("Profiles"). Default `profile("default")`. It cannot change. |
 | `isTransparent` | The page's own background shows through where it is transparent. |
 | `label` | The accessible name. Default "Web page", in the person's language. |
 | `className`, `style` | The look of the box around the page. By default it fills its parent (`w-full h-full`): put it in a box of the size wanted. |
@@ -536,11 +583,12 @@ machine. A check that takes a picture waits for the picture: the demo writes "fi
 - **Focus leaving the page.** Tab cycles inside the page: the Embedded Framework's off-screen
   mode did not ask us to take focus back in our tests.
 - **Accessibility.** The page's accessibility tree is not delivered to ours.
+- **Profiles** cannot be listed or removed, and nothing of one can be cleared.
 - **Drag and drop, context menus, file choosers, dialogs (`alert`), permissions, downloads.**
 - **Of the design's page object** (section 8, first version): the lists of the visits back and forward and
   `back(steps)`; `icon`, `progress`, `origin`, `security`; a `pending` address for what the page itself starts;
-  `refused`, `stays`, `endsAt`; profiles (their own task); `onVisit`, `onDownload`; questions; `offer.profile`;
-  a still picture for `fakeWebPage`; the Rust form. `src`'s `eval` is still there.
+  `refused`, `stays`, `endsAt`; `onVisit`, `onDownload`; questions; `offer.profile`; a still picture for
+  `fakeWebPage`; the Rust form. `src`'s `eval` is still there.
 - **Input methods.** Text that is written already is not taken back to be composed again (T2303). A script in a page
   sees the composition and the input, and no key press for them, where a browser tells it of one.
 - **Frame pacing.** The engine draws at the rate we set (60 by default), not in step with our

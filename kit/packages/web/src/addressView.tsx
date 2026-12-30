@@ -5,6 +5,7 @@ import type { CompiledStyle } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { openWebPage, type OwnWebPage, type OwnWebPageOptions } from "./openWebPage.ts";
 import { PageView } from "./pageView.tsx";
+import type { WebProfile } from "./profile.ts";
 
 //
 // Types.
@@ -35,6 +36,9 @@ export interface WebViewHandle {
 export interface AddressViewProps {
   /** The first address, not the present one: never give it what `onStateChange` tells. Changing it navigates. */
   readonly src: string;
+  /** Where the page keeps cookies and site data: `profile(name)` or `privateProfile()`. Default
+   *  `profile("default")`. A page's is fixed: a view cannot be given another, so give the element another `key`. */
+  readonly profile?: WebProfile;
   /** The page's own background shows through where it is transparent. */
   readonly isTransparent?: boolean;
   /** Navigation, history and scripts: `navigate`, `back`, `forward`, `reload`, `stop`, `eval`. */
@@ -65,15 +69,21 @@ const Frame = tiwi.view`
 //
 
 export const AddressView: FC<AddressViewProps> = props => {
-  const { src, isTransparent, ref, onStateChange, onFirstFrame, onLoadError, label, className, style, testID } = props;
+  const { src, profile, isTransparent, ref, onStateChange, onFirstFrame, onLoadError, label, className, style, testID } = props;
   const handlers = useRef({ onStateChange, onFirstFrame, onLoadError });
   handlers.current = { onStateChange, onFirstFrame, onLoadError };
   const [page, setPage] = useState<OwnWebPage | undefined>(undefined);
   const asked = useRef(src);
+  const [openedIn] = useState(profile);
+  // Loudly: a page that went on in the old one would keep on the disk what the app now wants kept nowhere.
+  if ((profile?.id ?? "default") !== (openedIn?.id ?? "default")) {
+    throw new Error("a web view's profile cannot be changed: give the element another key");
+  }
 
   useEffect(() => {
     const options: OwnWebPageOptions = {
       address: asked.current,
+      profile: openedIn,
       // As this form always did: a site that a press opens is the next page of the same view.
       onNewPage: ({ address, isFromPress }) => {
         if (isFromPress && /^https?:/.test(address)) {

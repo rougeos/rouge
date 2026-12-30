@@ -23,6 +23,7 @@ mod keys;
 #[cfg(target_os = "macos")]
 mod mac;
 mod page;
+mod profile;
 mod view;
 
 use std::cell::RefCell;
@@ -32,7 +33,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use cef::*;
 use kit_core::surface::{Caret, Cursor, Frame as Picture, FrameHandle, Layer, SurfaceSize, UiTask};
-use kit_web::line::message::{Ended, Life, ToApp, ToEngine};
+use kit_web::line::message::{Ended, Life, Profile, ToApp, ToEngine};
 #[cfg(target_os = "macos")]
 use kit_web::line::Surface;
 #[cfg(target_os = "linux")]
@@ -79,6 +80,7 @@ fn main() {
         }
     };
     let _ = SERVED.set(served);
+    profile::keeps_in(&folder.path);
     #[cfg(target_os = "macos")]
     mac::install_app_protocol();
     let settings = Settings {
@@ -108,6 +110,7 @@ fn main() {
     IS_POSTED.store(false, Ordering::Release);
     wake();
     run_message_loop();
+    profile::let_go();
     shutdown();
     folder.remove();
 }
@@ -181,7 +184,7 @@ fn hear() {
 fn take(message: ToEngine) {
     let on = |page: u32| PAGES.with(|p| p.borrow().get(&page).cloned());
     match message {
-        ToEngine::NewPage { page, address, transparent, rate, size } => open(page, size, &ViewOptions { url: address, transparent, frame_rate: rate }),
+        ToEngine::NewPage { page, address, transparent, rate, size, profile } => open(page, size, ViewOptions { url: address, profile, transparent, frame_rate: rate }),
         ToEngine::StillThere { mark } => say(ToApp::Here { mark }),
         ToEngine::End => end(),
         ToEngine::Go { page, address } => _ = on(page).map(|v| v.go(&address)),
@@ -199,43 +202,56 @@ fn take(message: ToEngine) {
     }
 }
 
-fn view(page: u32, size: SurfaceSize) -> CefView {
-    CefView::new(Sent { page, is_held: AtomicBool::new(false), lender: Mutex::default(), blocks: Mutex::default() }, size, events(page))
+fn view(page: u32, size: SurfaceSize, options: ViewOptions) -> CefView {
+    CefView::new(Sent { page, is_held: AtomicBool::new(false), lender: Mutex::default(), blocks: Mutex::default() }, size, events(page), options)
 }
 
 /// The view of a page that `opener` is about to open, under a number of the engine's own.
-fn offered_view(size: SurfaceSize, opener: u32, address: String, from_press: bool) -> Arc<CefView> {
+fn offered_view(size: SurfaceSize, opener: u32, profile: Profile, address: String, from_press: bool) -> Arc<CefView> {
     let page = OFFERED.fetch_add(2, Ordering::Relaxed) + 2;
-    Arc::new(view(page, size).offered(opener, address, from_press))
+    // In its opener's profile, where Chromium makes it.
+    let options = ViewOptions { url: address.clone(), profile, transparent: false, frame_rate: 0 };
+    Arc::new(view(page, size, options).offered(opener, address, from_press))
 }
 
 /// The page is there, and the app is asked whether it takes it. False when it may not be: it is then closed.
-fn say_offered(view: Arc<CefView>, opener: u32, address: &str, from_press: bool) -> bool {
+fn say_offered(view: Arc<CefView>, context: Option<RequestContext>, opener: u32, address: &str, from_press: bool) -> bool {
     let page = view.page();
     let Some(served) = SERVED.get() else { return false };
+    let profile = view.profile().clone();
     PAGES.with(|p| p.borrow_mut().insert(page, view));
+    // It is one of its profile's pages from now on, as `closed` expects.
+    profile::count(&profile, context);
     let is_said = served.say(ToApp::Offered { page, opener, address: address.into(), from_press }, vec![]);
     if is_said {
         say(ToApp::State { page, life: Life::Live, address: None, title: String::new(), loading: true, can_back: false, can_forward: false, ended: None });
     } else {
         // Nothing was said of it, so nothing is when it has closed.
         PAGES.with(|p| p.borrow_mut().remove(&page));
+        profile::leave(&profile);
     }
     is_said
 }
 
-fn open(page: u32, size: SurfaceSize, options: &ViewOptions) {
-    let view = Arc::new(view(page, size));
-    PAGES.with(|p| p.borrow_mut().insert(page, view.clone()));
-    if !view.open(options) {
+fn open(page: u32, size: SurfaceSize, options: ViewOptions) {
+    let profile: Profile = options.profile.clone();
+    PAGES.with(|p| p.borrow_mut().insert(page, Arc::new(view(page, size, options))));
+    profile::join(&profile, page);
+}
+
+/// Its profile's store takes pages.
+fn start(page: u32, context: &mut RequestContext) {
+    let view = PAGES.with(|p| p.borrow().get(&page).cloned());
+    if view.is_some_and(|view| !view.open(context)) {
         closed(page);
     }
 }
 
 fn closed(page: u32) {
-    let was_there = PAGES.with(|p| p.borrow_mut().remove(&page)).is_some();
-    if was_there {
+    let was_there = PAGES.with(|p| p.borrow_mut().remove(&page));
+    if let Some(view) = was_there {
         say(ToApp::Closed { page });
+        profile::leave(view.profile());
     }
     if IS_ENDING.load(Ordering::Acquire) && PAGES.with(|p| p.borrow().is_empty()) {
         quit_message_loop();

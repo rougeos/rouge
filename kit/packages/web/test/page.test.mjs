@@ -5,13 +5,15 @@ import { fakeWebPage } from "../src/fakeWebPage.ts";
 import { openWebPage } from "../src/openWebPage.ts";
 
 let asked;
+let profiles;
 let said;
 let wake;
 let taken;
 
 globalThis.__kitHost = {
-  webOpen: (source, url, isTransparent, onSaid) => {
+  webOpen: (source, url, isTransparent, profile, onSaid) => {
     wake = onSaid;
+    profiles.push(profile);
     asked.push(`open ${url}`);
     return 1;
   },
@@ -34,6 +36,7 @@ globalThis.__kitHost = {
 
 beforeEach(() => {
   asked = [];
+  profiles = [];
   said = [];
 });
 
@@ -45,6 +48,12 @@ const hear = (...events) => {
 const state = (changes, life = "live") => ({ is: "state", life, state: { url: "a:1", title: "One", isLoading: false, canGoBack: false, canGoForward: false, ...changes } });
 
 const breath = () => new Promise((resolve) => queueMicrotask(resolve));
+
+test("a page is opened in its profile, the default one without it", () => {
+  openWebPage({ address: "a:1" });
+  openWebPage({ address: "a:1", profile: { id: "work" } });
+  assert.deepEqual(profiles, ["default", "work"]);
+});
 
 test("a page without a view is hidden, and shown while one claims it", async () => {
   const page = openWebPage({ address: "a:1" });

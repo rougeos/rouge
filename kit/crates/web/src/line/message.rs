@@ -31,7 +31,67 @@ pub const LIST: usize = 64;
 const FAR: f32 = 1_000_000.0;
 /// The longest side of a view, in points.
 const SIDE: f32 = 32_768.0;
+/// The longest name of a profile, in bytes.
+pub const PROFILE: usize = 64;
 const MISCOUNTED: End = End::Broken("a number of descriptors that the message does not say");
+
+/// Which of the app's stores of cookies and site data a page uses: one with a name, which the engine keeps on
+/// the disk under that name, or a private one, in memory only. Two profiles share nothing.
+///
+/// A name becomes a part of a path, so it is 1 to [`PROFILE`] bytes of `a` to `z`, `0` to `9`, `-` and `_`, and
+/// begins with a letter or a digit. No capital letter: a file system may take two names that differ only by
+/// that for one folder. A private one is `:` and a number of the app's, which no name can be.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[serde(try_from = "String", into = "String")]
+pub struct Profile(String);
+
+impl Profile {
+    /// `None` for what is neither a name nor a private one.
+    pub fn parse(said: &str) -> Option<Profile> {
+        let is_ok = match said.strip_prefix(':') {
+            // In one form only, so that one number is one store.
+            Some(number) => number.parse::<u32>().is_ok_and(|n| n.to_string() == number),
+            None => {
+                let plain = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit();
+                said.len() <= PROFILE && said.bytes().next().is_some_and(plain) && said.bytes().all(|b| plain(b) || b == b'-' || b == b'_')
+            }
+        };
+        is_ok.then(|| Profile(said.into()))
+    }
+
+    /// The name of its folder; `None` for a private one, which has none.
+    pub fn name(&self) -> Option<&str> {
+        (!self.0.starts_with(':')).then_some(&self.0)
+    }
+
+    /// As it goes on the line.
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+
+    fn is_default(&self) -> bool {
+        self.0 == "default"
+    }
+}
+
+impl Default for Profile {
+    fn default() -> Profile {
+        Profile("default".into())
+    }
+}
+
+impl TryFrom<String> for Profile {
+    type Error = &'static str;
+    fn try_from(said: String) -> Result<Profile, &'static str> {
+        Profile::parse(&said).ok_or("no profile")
+    }
+}
+
+impl From<Profile> for String {
+    fn from(profile: Profile) -> String {
+        profile.0
+    }
+}
 
 /// From the framework to the engine.
 #[derive(Serialize, Deserialize, Clone, PartialEq)]
@@ -55,7 +115,16 @@ pub enum ToEngine {
         again: bool,
     },
     /// `rate`: the pictures a second at most, 0 for the engine's own.
-    NewPage { page: u32, address: String, transparent: bool, rate: u32, size: SurfaceSize },
+    NewPage {
+        page: u32,
+        address: String,
+        transparent: bool,
+        rate: u32,
+        size: SurfaceSize,
+        /// The page's for its life. A page that it opens has the same.
+        #[serde(default, skip_serializing_if = "Profile::is_default")]
+        profile: Profile,
+    },
     /// Takes a page that was offered. What it did meanwhile is told after this, in order.
     Adopt { page: u32, size: SurfaceSize },
     /// Ends a page, or refuses an offered one. Answered by `closed`.

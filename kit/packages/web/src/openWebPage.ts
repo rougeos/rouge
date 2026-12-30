@@ -2,6 +2,7 @@
 // its history and what was typed in it, and is shown by whichever `<WebView page={page}/>` is there. With none
 // it keeps running and draws nothing.
 import { loadHost } from "@rouge-kit/react/platform";
+import type { WebProfile } from "./profile.ts";
 
 //
 // Types.
@@ -53,6 +54,9 @@ export interface WebOffer {
 export interface WebPageOptions extends WebPageHandlers {
   /** The first address. */
   readonly address: string;
+  /** Where the page keeps cookies and site data: `profile(name)` or `privateProfile()`. Default
+   *  `profile("default")`. Fixed for the page's life, and a page that it opens has the same. */
+  readonly profile?: WebProfile;
   /** The page's own background shows through where it is transparent. */
   readonly isTransparent?: boolean;
 }
@@ -89,7 +93,7 @@ export interface OwnWebPageOptions extends WebPageOptions {
 }
 
 interface WebHost {
-  webOpen(source: string, url: string, isTransparent: boolean, onSaid: () => void): number;
+  webOpen(source: string, url: string, isTransparent: boolean, profile: string, onSaid: () => void): number;
   /** What the page said since the last call: `Said[]`. */
   webHear(id: number): string;
   webNavigate(id: number, url: string): void;
@@ -128,7 +132,7 @@ let next = 1;
 
 export function openWebPage(options: WebPageOptions): WebPage {
   const host = loadHost() as unknown as WebHost;
-  return pageOf(host, options, (source, onSaid) => host.webOpen(source, options.address, !!options.isTransparent, onSaid));
+  return pageOf(host, options, (source, onSaid) => host.webOpen(source, options.address, !!options.isTransparent, options.profile?.id ?? "default", onSaid));
 }
 
 /** A page that `open` asks the native module for, or takes from it. */

@@ -27,11 +27,12 @@ export type WebViewProps =
 //
 
 export const WebView: FC<WebViewProps> = props => {
-  const { page, src, isTransparent, ref, onStateChange, onFirstFrame, onLoadError, label, className, style, testID } = props;
+  const { page, src, profile, isTransparent, ref, onStateChange, onFirstFrame, onLoadError, label, className, style, testID } = props;
 
   return page === undefined ? (
     <AddressView
       src={src}
+      profile={profile}
       isTransparent={isTransparent}
       ref={ref}
       onStateChange={onStateChange}
