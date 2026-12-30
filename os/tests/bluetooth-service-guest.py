@@ -302,20 +302,25 @@ def interruptions(check):
     time.sleep(2)
 
 
-def switches(seconds=10):
-    """How often the service's threads gave up the processor, in SECONDS."""
+def switches(seconds=10, by_thread=None):
+    """How often the service's threads gave up the processor, in SECONDS. BY_THREAD
+    is filled with those that did."""
     pid = sh("systemctl", "show", "-P", "MainPID", UNIT)[1]
 
-    def total():
-        n = 0
+    def each():
+        n = {}
         for task in os.listdir(f"/proc/{pid}/task"):
             with open(f"/proc/{pid}/task/{task}/status") as f:
-                n += sum(int(line.split()[1]) for line in f if line.startswith("voluntary_ctxt_switches"))
+                said = dict(line.split(":", 1) for line in f.read().splitlines() if ":" in line)
+            n[f"{task} {said['Name'].strip()}"] = int(said["voluntary_ctxt_switches"])
         return n
 
-    before = total()
+    before = each()
     time.sleep(seconds)
-    return total() - before
+    woke = {task: n - before.get(task, 0) for task, n in each().items() if n != before.get(task, 0)}
+    if by_thread is not None:
+        by_thread.update(woke)
+    return sum(woke.values())
 
 
 def power_of_adapter():
@@ -393,13 +398,25 @@ def bs6(check):
 def bs12(check):
     pair.forget()
     time.sleep(10)
-    idle = switches()
+    # What it heard on the bus meanwhile is kept, to be shown when it woke too often.
+    since = sh("date", "+%H:%M:%S")[1]
+    with open(f"{RUN}/bus.txt", "w") as f:
+        monitor = subprocess.Popen(["busctl", "monitor", "--system"], stdout=f, stderr=subprocess.STDOUT)
+    woke = {}
+    idle = switches(by_thread=woke)
+    monitor.kill()
+    said = idle
+    if idle > 5:
+        with open(f"{RUN}/bus.txt", errors="replace") as f:
+            heard = [line.strip()[:200] for line in f if "Type=" in line or "Sender=" in line]
+        log = sh("journalctl", "-b", "-u", UNIT, "-u", "bluetooth", "--since", since, "--no-pager", "-o", "short-monotonic")[1]
+        said = [idle, woke, heard[-60:], log[-2000:]]
     watching = Connection()
     watching.send("Watch", more=True)
     watching.next()
     open_ = switches()
     watching.s.close()
-    check("BS12", "with nobody watching the service hardly wakes", idle <= 5, idle)
+    check("BS12", "with nobody watching the service hardly wakes", idle <= 5, said)
     check("BS12", "with a Watch open it looks by the clock", open_ > idle + 5, [idle, open_])
 
 
