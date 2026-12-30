@@ -95,7 +95,7 @@ const Live: FC = () => {
     <LockInk.Provider value={inkOver(picture, "together", false, false)}>
       <Screen role="none" style={{ w: W, h: H }}>
         {picture === "gold" ? gold("behind") : <LockLivePicture picture={picture} w={W} h={H} isVeiled={k["Dim the picture by 30%"]} />}
-        <Away role="none" takesPointer onPress={noop} />
+        <Away role="none" takesPointer focusable={false} onPress={noop} />
         <Across role="none" style={{ abs: [0, clockTop(H), 0, null] }}>
           <LockClock label={strings.clock} timeID="live-time" minutes={LOCK_MINUTES} hasMoves={false} />
         </Across>
