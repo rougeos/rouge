@@ -686,7 +686,7 @@ def farewells(hc, renderer, target, work, say):
     comp, ctl, cenv, log = hc.lock_start(renderer, target, rt, "wayland-reader-farewells", None, env, ("--no-shell-folders",), how="locked")
     try:
         hc.wait_for(lambda: hc.ask(ctl, {"cmd": "lock_state"})["reader"] is False)
-        chord = lambda: hc.press(ctl, F5, held=(META,))
+        chord = lambda code, *held: hc.press(ctl, code, held=held)
         logged = lambda: open(os.path.join(rt, "wayland-reader-farewells.log"), errors="replace").read()
         farewell_words(hc, say, chord, voice, manager, manager.voices, logged)
     finally:
