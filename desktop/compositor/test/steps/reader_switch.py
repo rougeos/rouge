@@ -805,10 +805,34 @@ def target_first(hc, renderer, target, work, say):
         hc.stop(comp, log)
 
 
+def remembered(hc, renderer, target, work, say):
+    """The sign-in screen where the reader is kept as on: the voice's target is ordered at the start, though
+    nothing is there to be said (no program draws, and there is nobody to name)."""
+    rt = os.path.join(work, f"{renderer}-reader-remembered")
+    home = os.path.join(rt, "home")
+    for d in (rt, home, os.path.join(rt, "speech-dispatcher")):
+        os.mkdir(d, 0o700)
+    kept = os.path.join(rt, "kept")
+    with open(kept, "w") as f:
+        f.write("on\n")
+    bus = bus_with(hc)(os.path.join(rt, "bus"))
+    voice = hc.Voice(os.path.join(rt, "speech-dispatcher", "speechd.sock"))
+    env = {"XDG_SESSION_CLASS": "greeter", "HOME": home, "DBUS_SESSION_BUS_ADDRESS": f"unix:path={rt}/bus",
+           "DBUS_SYSTEM_BUS_ADDRESS": f"unix:path={rt}/no-bus", "ROUGE_COMPOSITOR_LOG": "trace", "ROUGE_COMPOSITOR_TEST_READER_KEPT": kept}
+    comp, ctl, cenv, log = hc.lock_start(renderer, target, rt, "wayland-reader-remembered", None, env, ("--no-shell-folders",), how="locked")
+    try:
+        is_ordered = hc.wait_for(lambda: ("StartUnit", TARGET) in [(member, unit) for member, unit, _ in bus.orders], 5)
+        say(is_ordered and voice.texts() == [], f"sign-in, kept on: the voice's target is ordered with nothing to say: {bool(is_ordered)}, {voice.texts()}")
+    finally:
+        voice.close()
+        hc.stop(comp, log)
+
+
 def step(hc, renderer, target, work):
     if renderer == "gles":  # nothing of it is drawn
         return
     setups(hc, renderer, target, work, lambda ok, what: hc.check(bool(ok), f"{renderer}: {what} (T2710)"))
+    remembered(hc, renderer, target, work, lambda ok, what: hc.check(bool(ok), f"{renderer}: {what} (T2709)"))
     target_first(hc, renderer, target, work, lambda ok, what: hc.check(bool(ok), f"{renderer}: {what} (T2710)"))
     late_managers(hc, renderer, target, work, lambda ok, what: hc.check(bool(ok), f"{renderer}: {what} (T2710)"))
     nobody(hc, renderer, target, work, lambda ok, what: hc.check(bool(ok), f"{renderer}: {what} (T2603)"))
