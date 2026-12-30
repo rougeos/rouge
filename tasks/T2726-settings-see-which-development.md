@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-30
-updated: 2026-12-30T07:36Z
+updated: 2026-12-30T09:16Z
 blocked: Waiting for the owner’s review of the Environments page in iteration 1. The installed editor check needs T2356 and T2357.
 waiting: the owner
 parent: T498
@@ -55,3 +55,6 @@ Kit owns the automatic offer in T2357. Software’s offer after installation sta
 - 2026-12-30T06:56Z I read Kit’s published link interface at c0feaff60d. It keeps the link order and distinguishes a saved Don’t Link from an unavailable list. A refresh can finish without current data. For a change with no clear outcome, read the list again and never repeat the write automatically.
   - Kit reports that the link checks passed on a test service. The full run stopped before x86_64. The interface is due in build 80 or 81. The Settings preview still uses samples.
 - 2026-12-30T07:36Z I verified that desktop 80 candidate aa5fcae6d4 includes Kit’s link work from ab2fa691b9. The system dialog now ignores a press from a previous card and uses the app ID for an invisible name. The Settings review and installed unlink checks remain open.
+- 2026-12-30T09:16Z I compared OS 480b3a87f0 with Kit c1ffffbc48 and the Settings preview. The service now signals changes to links and environment names. Kit reads Links and List together and reads them again after a change.
+  - Links covers only apps with a link or a saved Don’t Link. For an editor with no previous answer, use the installed app list as well. Pass the environment ID on every Unlink. Leaving it out would remove every link.
+  - OS has written the check that the next command uses the remaining environment and an unrelated running command continues. The installed editor and folder check is still open.

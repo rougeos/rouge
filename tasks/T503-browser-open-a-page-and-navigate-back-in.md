@@ -5,8 +5,8 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T08:10Z
-blocked: Waiting for OS T2731 to run the launcher and HTTP checks on image 33 for both processors. The embedded engine needs page isolation in T2732 before personal use. The owner’s layout review is in T2058. No installed Cosmos result yet.
+updated: 2026-12-30T09:17Z
+blocked: OS T2731 needs to remove the two inherited GTK file grants and rerun the installed checks on both processors. Verify 16 KiB on the Air, the clean installation on main and T2732 before personal use. The layout review is in T2058.
 parent: T118
 priority: high
 ---
@@ -212,3 +212,20 @@ Use Kit’s Chromium web view and plan for Linux, macOS and Windows (D69). Confi
 - 2026-12-30T08:10Z Desktop 80 run 52702763563 stopped before the Apps jobs. In the failed Kit web test, the host records take 10 before throwing, then the page refuses the offer. The test expected only the refusal.
   - I reproduced it from aa5fcae6d4. Expecting both calls in order, while still requiring the throw, passed all 24 page and profile tests in an isolated copy. Sent the one-line correction to Kit and lead. The two desktop failures remain separate.
   - In the OS trial 52695461055 the arm64 image job passed at 08:00 UTC after 87 minutes and its lint passed. At 08:08 UTC the x86_64 image and products jobs were running. Neither launcher result was available.
+- 2026-12-30T08:22Z unblocked: The arm64 image of 52695461055 passed its build and lint. CI boots only the x86_64 image for the launcher test. Running the same G7 from 2017876251 on arm64 in a separate test VM.
+- 2026-12-30T08:24Z The arm64 image download started at 08:22 UTC. The software-rendered G7 trial uses the branch’s own tests and disposable account. In the 08:23 UTC check, the x86_64 image was still building. The launcher job depends on the test image alone.
+- 2026-12-30T08:28Z At 08:28 UTC, 2.1 GiB of the 3.53 GiB arm64 test image had downloaded in under six minutes. The arm64 VM will check Software’s catalog and both Cosmos articles. This is the normal arm64 kernel. A separate Air check on 16 KiB pages is still needed.
+- 2026-12-30T08:34Z The arm64 artifact passed its digest check after 677 seconds of downloading. The disk is being prepared with the shared build lock and a 6 GiB memory limit. At 08:32 UTC x86_64 had reached image export.
+- 2026-12-30T08:37Z The x86_64 test image passed. Its play job was loading the image and tools at 08:36 UTC. The arm64 disk was still installing at 08:37 UTC.
+- 2026-12-30T08:40Z Disk preparation took 1,008 seconds including download. The guest reported aarch64 with 4,096-byte pages and reached login in 28.5 seconds. I shut down that first boot and started G7 from the matching OS branch on its own copy. The Air’s 16 KiB check remains open.
+- 2026-12-30T08:50Z I reviewed the VM’s launcher picture at 08:50 UTC. Files appeared as the selected result. The launcher took 11, 9 and 16 ms to its first frame. The installed Files took a median 213.6 ms over 40 starts and the comparison took 211.2 ms. Neither build has T2769. The two packaged app checks come later in G7.
+- 2026-12-30T08:56Z The launcher opened Cosmos and the address field had the full first URL. I saw Connection refused on screen and 127.0.0.1 on the tab. The test server uses system loopback. D454 gives apps their own network per account. Repeat the two launcher tests on the same disk with the server on the account’s loopback and the missing export folder for Software. Keep the browser’s permission checks unchanged.
+- 2026-12-30T08:59Z Another test issue showed up offline. The VM reported the address field as focused inside Cosmos, but the desktop still gave keys to the Emoji window. The empty address meant the zero requests could not prove anything. Check the desktop’s focus as well and click the address field before typing.
+- 2026-12-30T09:02Z The first arm64 run took 1,234 seconds. G7 failed six assertions. The other 19 groups passed. The Cosmos package also received the two GTK style files read-only through the global override. The app is missing from no-folders.list at 2017876251. Sent OS the measured rights and asked for the image correction. Keep the check for no files.
+- 2026-12-30T09:03Z In the shorter repeat another window covered the top of Cosmos. The press on the address field did not always give the browser the keyboard. The check detected this and sent no keys. Verify with the same free point calculation that the Files test uses.
+- 2026-12-30T09:13Z Focused arm64 repeat on the same 2017876251 disk. The server ran in the test account’s app network. When the window lacked focus I pressed a visible part and checked desktop focus before typing. With no change to the package, all three navigation checks passed.
+  - I saw the first article and its tab title, with 567,871 green pixels. The server counted one request. I saw a connection error offline with the second URL entered and zero requests for it. After re-enabling networking the second title appeared and the same URL received one request.
+  - Only the file grant check failed among 12 focused checks. The two global GTK files remain. I sent OS the test patch with the strict check intact. The 4 KiB VM is off. This trial did not check the Air or personal browsing.
+- 2026-12-30T09:13Z blocked: OS T2731 needs to remove the two inherited GTK file grants and rerun the installed checks on both processors. Verify 16 KiB on the Air, the clean installation on main and T2732 before personal use. The layout review is in T2058.
+- 2026-12-30T09:15Z OS reported that x86_64 also failed the same six G7 checks in run 52695461055. OS accepted the test corrections and will add Cosmos to the no-folder list for the next run. I confirmed that Cosmos needs no direct access to the person’s folders. The two read-only style files caused the single file grant failure on arm64.
+- 2026-12-30T09:17Z OS confirmed from the x86_64 result that the same two GTK style files accounted for the entire file grant failure there. Neither installed package had a personal folder.
