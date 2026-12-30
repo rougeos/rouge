@@ -810,6 +810,29 @@ fn an_engine_and_its_pages_fall_silent_in_one_go() {
     looks.join().unwrap();
 }
 
+/// The next engine uses the same page and question numbers. Nothing still on its way from the old one counts.
+#[test]
+fn an_old_answer_cannot_wake_a_new_engine() {
+    let mut both = Both::new();
+    let view = both.open();
+    let shared = both.app.0.clone();
+    let old = shared.lock().runs;
+    let page = page_of(&both, &view).unwrap();
+    both.stops();
+    both.starts();
+    view.reload();
+    assert_eq!(page_of(&both, &view), Some(page));
+    drop(shared.fall_silent(shared.lock()));
+    for late in [ToApp::Here { mark: 1 }, ToApp::Closed { page }] {
+        shared.take(old, late, vec![], &mut Room::default()).unwrap();
+    }
+    assert!(view.state().unwrap().standing == Standing::Silent);
+    both.engine_reads();
+    both.app_reads().unwrap();
+    assert!(view.state().unwrap().standing == Standing::Live);
+    assert!(shared.lock().run.as_ref().unwrap().asked.is_none());
+}
+
 /// An app whose engine's program is not there. It counts the starts that got as far as asking for a folder.
 fn counting() -> (Engine, Arc<AtomicU32>) {
     let starts: Arc<AtomicU32> = Arc::default();
