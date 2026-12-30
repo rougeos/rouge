@@ -1,0 +1,26 @@
+---
+id: T2700
+title: 32-bit programs: two outside reviews of the translator
+status: in-progress
+owner: os-coordinator
+area: os
+created: 2026-12-30
+updated: 2026-12-30T03:25Z
+parent: T1954
+---
+
+## Goal
+
+The owner chose on 2026-12-29 to carry on with the translator for 32-bit programs (T1954). Its first step is two outside reviews of the code.
+
+They ask one thing above all: can a hostile app do more with the translator than without it? If that is so and cannot be closed, the work stops.
+
+## Done when
+
+- [ ] Both outside readers have read each part of the translator
+- [ ] Every point is judged; what can harm more than the app itself is repaired, with a test seen red without the repair
+- [ ] The owner gets the result in a few plain sentences, or the reason to stop
+
+## Log
+
+- 2026-12-30T03:25Z started

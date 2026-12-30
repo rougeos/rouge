@@ -141,7 +141,7 @@ Beside the bricks. Each line is one state.
 - Network shares: in work, nothing on `main` (T104).
 - VPN apps: after the kernel's options (T1114).
 - Bus limits, and the caller check: queued (T2443, T2503).
-- 32-bit programs: a trial with our own translator; goes on only with the owner's answer (T1954, T2408).
+- 32-bit programs: our own translator goes on (D568). Next: two outside reviews (T2700), then free programs and Steam on the test PC (T2701).
 
 **Build, test and routine**
 
