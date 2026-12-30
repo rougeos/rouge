@@ -3,6 +3,7 @@ so as not to bury a title bar (T2589), one that the person moved just before the
 while before it. The end is told (the account service's call) or not (the compositor alone is stopped). The step
 aside is still not the person's place."""
 import os
+import select
 import socket
 import time
 
@@ -25,6 +26,12 @@ def step(hc, renderer, target, work):
         os.makedirs(d, 0o700)
     for who in (FILES, SETTINGS):
         open(os.path.join(entries, who + ".desktop"), "w").close()
+    # (The socket that an end is told on is there only for a unit of the session: it says it is ready.)
+    note = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+    note.bind(os.path.join(rt, "notify"))
+    with open(os.path.join(rt, "systemctl"), "w") as f:
+        f.write("#!/bin/sh\nexit 0\n")
+    os.chmod(os.path.join(rt, "systemctl"), 0o755)
     say = lambda ok, what: hc.check(bool(ok), f"{renderer}: window places: {what} (T2793)")
     now, apps, n = {}, [], [0]
 
@@ -33,7 +40,8 @@ def step(hc, renderer, target, work):
 
     def begin():
         n[0] += 1
-        env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_PLACES_MS": "100", "STATE_DIRECTORY": kept}
+        env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_PLACES_MS": "100", "STATE_DIRECTORY": kept,
+               "NOTIFY_SOCKET": note.getsockname(), "PATH": rt + ":" + os.environ.get("PATH", ""), "DBUS_SYSTEM_BUS_ADDRESS": f"unix:path={rt}/no-bus"}
         now["comp"], now["ctl"], now["env"], now["log"] = hc.start(renderer, target, rt, f"wayland-places-{n[0]}", env)
         name = ask("scale")["outputs"][0]["name"]
         ask("test_screen_set", output=name, width=2560, height=1440)
@@ -54,6 +62,9 @@ def step(hc, renderer, target, work):
             p.close()
         apps.clear()
         now.clear()
+        # (What it told who started it is read.)
+        while select.select([note], [], [], 0)[0]:
+            note.recv(4096)
 
     def windows():
         return [w for w in ask("windows")["windows"] if w["mapped"]]
@@ -153,3 +164,4 @@ def step(hc, renderer, target, work):
     finally:
         if now:
             end()
+        note.close()
