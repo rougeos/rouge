@@ -104,11 +104,13 @@ export interface Shot {
   readonly presses: readonly number[];
   readonly late: number;
   readonly isReduced: boolean;
+  /** The other size's picture takes over in one step as it comes, with no fade. */
+  readonly isSwapped: boolean;
 }
 
 /** What is drawn: the frames, bottom to top (one, but two while reduced motion crosses them). */
 export function draw(shot: Shot): readonly Frame[] {
-  const { way, isMaximizing, t, presses, late, isReduced } = shot;
+  const { way, isMaximizing, t, presses, late, isReduced, isSwapped } = shot;
   const start = isMaximizing ? SMALL : BIG, other = isMaximizing ? BIG : SMALL;
   const startKey = isMaximizing ? "small" : "big", otherKey = isMaximizing ? "big" : "small";
   const radius = (p: number) => (isMaximizing ? between(RADIUS, 0, p) : between(0, RADIUS, p));
@@ -117,10 +119,14 @@ export function draw(shot: Shot): readonly Frame[] {
   if (isReduced) {
     const { m } = at(t, presses, late, RESIZE, REDUCED);
     const a = Math.min(1, Math.max(0, m));
-    return [
-      ...(a < 1 ? [{ rect: start, radius: radius(0), opacity: 1 - a, layers: [whole(startKey, start)] }] : []),
-      ...(a > 0 ? [{ rect: other, radius: radius(1), opacity: a, layers: [whole(otherKey, other)] }] : []),
-    ];
+    // The smaller of the two stays whole underneath and only the larger fades, over it, so that
+    // nothing behind the window shows through on the way.
+    const smaller: Frame = { rect: SMALL, radius: RADIUS, opacity: 1, layers: [whole("small", SMALL)] };
+    const larger = isMaximizing ? a : 1 - a;
+    const full: Frame = { rect: BIG, radius: 0, opacity: larger, layers: [whole("big", BIG)] };
+    if (a <= 0) return isMaximizing ? [smaller] : [full];
+    if (larger <= 0) return [smaller];
+    return [smaller, full];
   }
 
   const moment = at(t, presses, late);
@@ -149,6 +155,6 @@ export function draw(shot: Shot): readonly Frame[] {
     const s = Math.max(rect.w / r.w, rect.h / r.h);
     return { key, w: r.w, h: r.h, sx: s, sy: s, dx: 0, dy: 0, opacity };
   };
-  const a = Math.min(1, Math.max(0, m));
+  const a = isSwapped ? (to === 1 && moment.hasAnswered ? 1 : 0) : Math.min(1, Math.max(0, m));
   return [{ rect, radius: radius(p), opacity: 1, layers: [...(a < 1 ? [layer(startKey, start, 1)] : []), ...(a > 0 ? [layer(otherKey, other, a)] : [])] }];
 }

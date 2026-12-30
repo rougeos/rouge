@@ -89,7 +89,7 @@ export const MaximizeDesk: FC<MaximizeDeskProps> = props => {
       {frames.map((frame, i) => (
         <Window key={i} style={{ abs: [frame.rect.x, frame.rect.y], w: frame.rect.w, h: frame.rect.h, radius: frame.radius, opacity: frame.opacity }}>
           {frame.layers.map((layer) => (
-            <view key={layer.key} style={{ abs: [layer.dx, layer.dy], w: layer.w, h: layer.h, opacity: layer.opacity, scaleX: layer.sx, scaleY: layer.sy, transformOrigin: "0% 0%" }}>
+            <view key={layer.key} style={{ abs: [layer.dx, layer.dy], w: layer.w, h: layer.h, opacity: layer.opacity, clip: true, scaleX: layer.sx, scaleY: layer.sy, transformOrigin: "0% 0%" }}>
               <Messages width={layer.w} height={layer.h} testID={`mx-${layer.key}`} onZoom={onZoom} />
             </view>
           ))}

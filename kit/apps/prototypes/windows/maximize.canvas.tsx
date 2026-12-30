@@ -7,7 +7,7 @@
 // the app "answers": `late` sets how long after the press that is.
 //
 // Knobs (for agents and checks): way, isMaximized (at rest, and where a play goes to), slow,
-// late (ms), isReduced, isTurnedBack (a second press half way), hold (null, or ms after the
+// late (ms), newPicture (fade or swap), isReduced, isTurnedBack (a second press half way), hold (null, or ms after the
 // press; the press then goes to `isMaximized`).
 import { useEffect, useRef, useState, type FC } from "react";
 import { entry, knob, setKnobs, useKnobs } from "@rouge-kit/canvas";
@@ -36,11 +36,13 @@ interface Play {
 
 const LATE = [{ value: "0", label: "at once" }, { value: "30", label: "30 ms" }, { value: "100", label: "100 ms" }, { value: "500", label: "half a second" }];
 
+const NEW_PICTURE = [{ value: "fade", label: "fades in" }, { value: "swap", label: "takes over at once" }];
+
 const NOTES: Record<Way, string> = {
-  stretch: "A  Stretch. The picture the window had is pulled to the frame, wider than it is tall, and the app's new picture fades in over it when it comes. Text is squashed on the way. Cost: two pictures drawn scaled. Turned round half way: it comes back from where it is, with the same pictures.",
-  zoom: "B  Zoom. Like A, but each picture keeps its shape: it grows the same both ways and the frame cuts off what is over. Text gets larger, never squashed. Cost: the same as A. Turned round half way: it comes back from where it is.",
-  reveal: "C  Reveal. Nothing is scaled. The frame grows over the old picture, plain ground fills the room, and the new picture fades in at its own size. Text never changes; the toolbar and the message field jump as the new picture comes. Cost: the least. Turned round half way: it comes back from where it is.",
-  redraw: "D  Redraw. The app lays itself out at every size on the way, as a Mac app can. Text is never scaled. But each picture must come within 8 ms to keep 120 a second: set “The app answers after” to 30 or 100 ms to see it trail the frame. The compositor cannot force this.",
+  stretch: "A  Stretch. The picture of the window is pulled to the frame. When the app has drawn the new size, its new picture is the one pulled. Text is a little narrower or wider on the way, sharp at both ends. 120 a second: one picture drawn scaled, the least work after C. Turned round half way: it goes back from where it is, at the speed it has.",
+  zoom: "B  Zoom. Like A, but the picture keeps its shape: it grows the same both ways and the frame cuts off what is over. Text is never squashed; the edges of the window are cut on the way. 120 a second: as A. Turned round half way: as A.",
+  reveal: "C  Reveal. Nothing is scaled. The frame grows over the picture, plain ground fills the room, and the new one comes in at its own size. Text never changes size. 120 a second: the least work. Turned round half way: as A.",
+  redraw: "D  Redraw. The app lays itself out at every size on the way, as a Mac app can. Text is never scaled. 120 a second only if the app draws each size within 8 ms: set “The app answers after” to 30 or 100 ms to see it trail the frame. The desktop cannot force this. Turned round half way: the app trails the other way.",
   today: "Today. The window is at its new place at once, with whatever the app last drew, until the app draws the new size.",
 };
 
@@ -82,16 +84,18 @@ const Spacer = tiwi.view`
 
 const Maximize: FC = () => {
   const k = useKnobs({
-    way: knob<Way>("zoom", WAYS.map((w) => w.value)),
+    way: knob<Way>("stretch", WAYS.map((w) => w.value)),
     isMaximized: knob<boolean>(false, [true, false]),
     late: knob<number>(30, [0, 30, 100, 500]),
     isReduced: knob<boolean>(false, [true, false]),
     isTurnedBack: knob<boolean>(false, [true, false]),
+    newPicture: knob<string>("swap", ["fade", "swap"]),
     slow: knob<number>(1, [1, 5]),
     hold: null as number | null,
   });
   const [play, setPlay] = useState<Play | null>(null);
   const [t, setT] = useState(0);
+  const last = useRef(true);
   const playing = useRef(play);
   playing.current = play;
   const late = k.late / 1000;
@@ -106,10 +110,14 @@ const Maximize: FC = () => {
     setKnobs({ isMaximized: target, hold: null });
   };
   const begin = (isMaximizing: boolean, slow: number) => {
+    last.current = isMaximizing;
     instantly(() => { setT(0); setPlay({ isMaximizing, presses: k.isTurnedBack ? [0, HALF] : [0], slow, began: Date.now() }); });
   };
-  // The last way once more; a turned one begins from where it rested.
-  const again = (slow: number) => begin(k.isTurnedBack ? !k.isMaximized : k.isMaximized, slow);
+  // The last way once more (at first, maximizing); a turned one begins from where it rested.
+  const again = (slow: number) => {
+    setKnobs({ isMaximized: last.current, hold: null });
+    begin(last.current, slow);
+  };
 
   useEffect(() => {
     if (!play) return;
@@ -135,12 +143,13 @@ const Maximize: FC = () => {
     presses: rest ? [0] : play ? play.presses : k.isTurnedBack ? [0, HALF] : [0],
     late: rest ? 0 : late,
     isReduced: k.isReduced,
+    isSwapped: k.newPicture === "swap",
   });
 
   return (
     <Page style={{ w: DESK_W }}>
       <Line>
-        <SegmentedControl options={[...WAYS]} value={k.way} onChange={(v) => setKnobs({ way: v, hold: null })} label="The way" hasEqualSegments testID="mx-way" />
+        <SegmentedControl options={[...WAYS]} value={k.way} onChange={(v) => setKnobs({ way: v, hold: null })} label="The way" testID="mx-way" />
         <Spacer />
         <Button onPress={() => press(1)} testID="mx-press">{k.isMaximized ? "Go back" : "Maximize"}</Button>
         <Button onPress={() => again(1)} testID="mx-again">Play again</Button>
@@ -149,6 +158,8 @@ const Maximize: FC = () => {
       <Line>
         <Label>The app answers after</Label>
         <SegmentedControl options={LATE} value={String(k.late)} onChange={(v) => setKnobs({ late: Number(v) })} label="The app answers after" size="small" testID="mx-late" />
+        <Label>The new picture</Label>
+        <SegmentedControl options={NEW_PICTURE} value={k.newPicture} onChange={(v) => setKnobs({ newPicture: v })} label="The new picture" size="small" isDisabled={k.way === "redraw" || k.way === "today" || k.isReduced} testID="mx-new" />
         <Spacer />
         <Switch isChecked={k.isTurnedBack} onChange={(v) => setKnobs({ isTurnedBack: v })} size="small" testID="mx-turn">Turn back half way</Switch>
         <Switch isChecked={k.isReduced} onChange={(v) => setKnobs({ isReduced: v })} size="small" testID="mx-reduce">Reduce motion</Switch>
