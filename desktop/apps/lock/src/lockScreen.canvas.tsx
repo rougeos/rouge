@@ -12,6 +12,7 @@ import type { Between, LockLayouts, LockState, PasswordSet } from "./lockLine.ts
 import { LockScreen } from "./lockScreen.tsx";
 import { SCREEN } from "./lockStatus.tsx";
 import { lockTimeAt } from "./lockTimeAt.ts";
+import { tiwi } from "@rouge-kit/style";
 import { useRecording } from "@rouge-kit/shell-menubar/useRecording";
 import { useBarKeys, type BarKeysController } from "./useBarKeys.ts";
 import { useBattery } from "./useBattery.ts";
@@ -93,22 +94,36 @@ interface ScreenProps {
   readonly networks?: KnownNetworksController;
   /** The menu of the keyboard layouts is open. */
   readonly isChoosingLayout?: boolean;
+  /** Given: in that appearance, whichever the canvas has. */
+  readonly appearance?: "light" | "dark";
 }
+
+//
+// Style.
+//
+
+const Look = tiwi.view`
+  w-full
+  h-full
+`;
 
 //
 // Component.
 //
 
 const Screen: FC<ScreenProps> = props => {
-  const { state, change, between, gone, isOther, networks, isChoosingLayout } = props;
+  const { state, change, between, gone, isOther, networks, isChoosingLayout, appearance } = props;
   const leaving = gone === undefined ? undefined : { ...SIGN_IN, at: gone, isFadedAround: true };
   const opened = networks ? [fake(useKnownNetworks, () => networks), fake(useBarKeys, () => useOpened("lock-network"))]
     : isChoosingLayout ? [fake(useBarKeys, () => useOpened("lock-layout"))] : [];
+  const recording = appearance ? [fake(useRecording, () => ({ state: "quiet" as const, recorders: [], spoken: undefined }))] : [];
 
   return (
-    <Fakes fakes={[...fakes, fake(useLevel, () => ({ change, isShown: change !== undefined })), fake(useLockMove, () => ({ leaving })), ...opened]}>
+    <Fakes fakes={[...fakes, fake(useLevel, () => ({ change, isShown: change !== undefined })), fake(useLockMove, () => ({ leaving })), ...opened, ...recording]}>
       <Preview>
-        <LockScreen w={W} h={H} state={{ ...LOCKED, ...state, between: between && { ...BETWEEN, ...between } }} isMain={!isOther} onSubmit={noop} onChoose={noop} />
+        <Look role="none" appearance={appearance}>
+          <LockScreen w={W} h={H} state={{ ...LOCKED, ...state, between: between && { ...BETWEEN, ...between } }} isMain={!isOther} onSubmit={noop} onChoose={noop} />
+        </Look>
       </Preview>
     </Fakes>
   );
@@ -121,6 +136,8 @@ const Screen: FC<ScreenProps> = props => {
 const OPTIONS = { group: GROUP, size: [W, H] as [number, number], padding: 0 };
 
 export const Locked = entry("Locked", () => <Screen />, OPTIONS);
+export const ControlsLight = entry("Lock screen controls: today, light", () => <Screen appearance="light" />, OPTIONS);
+export const ControlsDark = entry("Lock screen controls: today, dark", () => <Screen appearance="dark" />, OPTIONS);
 export const Typed = entry("Typed, with Caps Lock", () => <Screen state={{ typed: 7, isCapsLockOn: true }} />, OPTIONS);
 export const Checking = entry("Checking", () => <Screen state={{ typed: 13, check: "checking" }} />, OPTIONS);
 export const Incorrect = entry("Incorrect password", () => <Screen state={{ check: "wrong" }} />, OPTIONS);
