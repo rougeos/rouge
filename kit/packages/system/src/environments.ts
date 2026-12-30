@@ -31,8 +31,11 @@ export type LinkEnd =
   | { readonly kind: "notKnown" };
 
 export interface Environments {
-  /** Says what waits at once and at each change of the service's `requests` file. A call that does not
-   *  go through keeps what was said, and is made again after a pause. Returns the end of the watch. */
+  /** Says what waits, and what there is, at once and at each change of the service's `requests` file.
+   *  The service replaces the file at every change of the requests and of the links, an environment
+   *  renamed or removed included, so a change says nothing of a request: it is asked again. A call that
+   *  does not go through keeps what was said, and is made again after a pause. Returns the end of the
+   *  watch. */
   readonly watchRequests: (onRequests: (requests: LinkRequests) => void) => () => void;
   /** Links the app to this environment. */
   readonly link: (app: string, environment: string) => Promise<LinkEnd>;
@@ -74,11 +77,12 @@ export function environmentsAt({ file, socket }: EnvironmentsPlaces): Environmen
         clearTimeout(retry);
         const mine = ++turn;
         const asked = await callService(requests, {});
-        const listed = asked.kind === "done" && asked.value.length > 0 ? await callService(list, {}) : undefined;
+        // With no request too: a dialog that says a link was made still names an environment.
+        const listed = asked.kind === "done" ? await callService(list, {}) : undefined;
         if (isOver || mine !== turn) return;
-        if (asked.kind === "done" && (asked.value.length === 0 || listed?.kind === "done")) {
+        if (asked.kind === "done" && listed?.kind === "done") {
           pauseMs = FIRST_PAUSE_MS;
-          onRequests({ apps: asked.value, environments: listed?.kind === "done" ? listed.value : [] });
+          onRequests({ apps: asked.value, environments: listed.value });
         } else {
           retry = setTimeout(read, pauseMs);
           pauseMs = Math.min(LAST_PAUSE_MS, pauseMs * 2);

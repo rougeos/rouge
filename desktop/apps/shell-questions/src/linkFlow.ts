@@ -6,7 +6,7 @@
 // sight.
 //
 // - What the service lists as asking is the one way in. One dialog at a time, one for an app. A request
-//   that the service takes back takes its dialog with it.
+//   that the service takes back takes its dialog with it, and a renamed environment is named anew.
 // - It waits while another question of the system's stands: the compositor knows one at a time.
 // - "Link" and "Don't Link" answer. Escape and the close button are neither: the service is told that
 //   it was closed. A "Don't Link" or a close that could not be said closes all the same.
@@ -205,6 +205,16 @@ export function linkFlow(around: LinkSurroundings): LinkFlow {
       } else if (JSON.stringify(told.environments) !== JSON.stringify(item.environments)) {
         const chosen = told.environments.find(({ id }) => id === item!.chosen.id) ?? told.environments[0]!;
         item = { ...item, environments: told.environments, chosen };
+        restartWait();
+      }
+    }
+    // What is said of a made link follows its environment's name, and goes with the environment.
+    if (item?.stage === "linked") {
+      const chosen = told.environments.find(({ id }) => id === item!.chosen.id);
+      if (!chosen) {
+        clear();
+      } else if (chosen.name !== item.chosen.name) {
+        item = { ...item, chosen };
         restartWait();
       }
     }

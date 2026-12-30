@@ -654,7 +654,8 @@ The same piece asks whether an app that tried to run a command may be linked to 
 (T2357, D457): `desktop/apps/shell-questions`, `linkQuestion.tsx` and the rules in `linkFlow.ts`.
 
 - The service is the base's (`environments` of `@rouge-kit/system/environments`): the piece follows its
-  `requests` file and calls `Requests()`.
+  `requests` file and calls `Requests()` and `List()`. The file is replaced at every change of the links
+  too, so its change never means that there is a request.
 - It is put on the system's question's surface with the same words to the compositor, so it takes no
   keyboard by itself, is not drawn behind the lock, is reached by Control-Command-N and counts no press of
   the first half second. It waits while a question about permissions or a disk stands.

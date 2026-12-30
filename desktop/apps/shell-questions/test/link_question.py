@@ -9,7 +9,8 @@ under our compositor (T2357), over a stand-in for com.rougeos.Environments:
   dialog was closed;
 - with several environments the first is chosen, and what is chosen is named and linked;
 - nothing of it is there behind the lock, and it comes once the screen is open;
-- it goes when the service takes the request back; two apps are asked about one after the other;
+- it goes when the service takes the request back, and names a renamed environment anew; a change of the
+  file with nothing asking shows nothing; two apps are asked about one after the other;
 - with the service gone in the middle the dialog stands and says that nothing was saved, and works once
   the service is back; a refusal that the person can do nothing about closes it;
 - after a link it says what to do, and an app that is open is offered a new start: its window is asked to
@@ -47,6 +48,8 @@ class Environments:
         self.folder, self.path = folder, os.path.join(folder, "sessions.sock")
         os.makedirs(folder, mode=0o700)
         self.asking, self.environments, self.calls, self.written, self.listener = [], [WORK], [], 0, None
+        # How often Requests was called.
+        self.asked = 0
         # What the next Answer gets instead of done: a reason of Refused.
         self.refusal = None
         self.lock = threading.Lock()
@@ -85,6 +88,7 @@ class Environments:
         reply, after = {"parameters": {}}, None
         with self.lock:
             if method == "Requests":
+                self.asked += 1
                 reply = {"parameters": {"requests": [{"app": a, "instance": "1", "reason": "host_command"} for a in self.asking]}}
             elif method == "List":
                 reply = {"parameters": {"environments": [dict(e, folders=[], state="stopped", apps=[], sessions=[], ended=[]) for e in self.environments]}}
@@ -187,6 +191,12 @@ def the_dialog():
         check("link.no-service-shows-nothing", q.up and bool(mine) and q.surface() is None, {"up": q.up, "focused": mine})
 
         service = q.serve()
+        # The file is replaced at every change of the links too: with nothing asking, nothing comes.
+        service.changed()
+        time.sleep(1.5)
+        service.changed()
+        time.sleep(1.5)
+        check("link.a-change-with-nothing-asking-shows-nothing", q.surface() is None and service.asked > 0 and not service.calls, {"asked": service.asked, "calls": service.calls})
         service.ask(EDITOR)
         came = q.comes()
         q.press("link-confirm")
@@ -234,6 +244,15 @@ def the_dialog():
         ask_ok(q.d.ctl, {"cmd": "unlock"})
         came = q.comes()
         check("link.not-over-the-lock", unseen and came and not service.calls, {"unseen": unseen, "came": came})
+
+        # Renamed while it stands, and the request stays.
+        service.environments = [dict(WORK, name="office")]
+        service.changed()
+        renamed = q.says(SENTENCE.format(app="Editor", environment="office"))
+        service.environments = [WORK]
+        service.changed()
+        back = q.says(SENTENCE.format(app="Editor", environment="work"))
+        check("link.a-renamed-environment-has-its-new-name", renamed and back and not service.calls, {"renamed": renamed, "card": q.card()})
 
         # Taken back while it stands.
         service.ask()
