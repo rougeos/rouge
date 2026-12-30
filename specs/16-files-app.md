@@ -35,6 +35,8 @@ On an external volume (T2031), give the new window its own reader for the same o
 
 **Open Folder from the dock (T2760).** Open the requested folder in a new Files window, even when another window already shows it. Keep each existing window’s selection, search and history. With no browser open, show just the requested folder. Return the new window’s ID to the desktop. Other folder requests keep their current behavior.
 
+**Window size trial (T2769).** New Window copies the visible size of the browser that received the command. Open Folder from the dock takes the front browser’s size when the request arrives. Give the new window its own position. With no browser open, reuse the last closed window’s size and position (D245, T1490).
+
 ## Standard folders
 
 [D407](../decisions/D407-the-standard-folders-of-a-person.md) specifies Documents, Downloads and Projects for new accounts. Files and the Open and Save dialogs read all three locations from the account’s `user-dirs.dirs` through Kit (T660 and T689). Display translated labels and keep the exact on-disk names for navigation and file operations.

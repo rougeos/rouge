@@ -49,6 +49,7 @@ export async function startFiles(
     saved?: string;
     reserved?: UUID;
     earlySize?: WindowSize;
+    shownSize: { current: WindowSize | undefined };
     active?: Controller;
     source?: ContextType<typeof FolderCacheContext>;
     focused: number;
@@ -189,6 +190,7 @@ export async function startFiles(
         id: saved === undefined && !browsers.size ? windows.nextPlacement() ?? id : id,
         saved,
         reserved,
+        shownSize: { current: undefined },
         requests: [],
         offers: [],
         focused: 0,
@@ -230,6 +232,10 @@ export async function startFiles(
         retire(browser.active ?? browser.saved);
       }
       draw();
+    };
+    const currentSize = (browser: Browser) => {
+      const row = browser.active?.key ?? browser.saved;
+      return browser.shownSize.current ?? (row === undefined ? browser.earlySize : windows.size(row));
     };
     const keepSize = (browser: Browser, size: WindowSize) => {
       const row = browser.active?.key ?? browser.saved;
@@ -336,8 +342,12 @@ export async function startFiles(
           key={instance}
           id={id}
           initialSize={row === undefined ? undefined : windows.size(row)}
+          shownSize={browser.shownSize}
           onResizeEnd={size => {
-            if (current()) { keepSize(browser, size); }
+            if (current()) {
+              browser.shownSize.current = size;
+              keepSize(browser, size);
+            }
           }}
           onClose={() => close(browser, instance)}
         >
@@ -349,7 +359,7 @@ export async function startFiles(
                   disks={disks}
                   initialVolume={initialVolume}
                   testID="files"
-                  onNewWindow={location => newWindow(active, location)}
+                  onNewWindow={location => newWindow(browser, location)}
                   onVisit={deliver}
                   onSearch={() => cancelShow(browser)}
                 />
@@ -364,8 +374,8 @@ export async function startFiles(
       provisional = undefined;
       draw();
     };
-    const newWindow = (origin: Controller, location?: VolumeLocation) => {
-      if (finished || !origin.isOpen) {
+    const newWindow = (origin: Browser, location?: VolumeLocation) => {
+      if (finished || !origin.active?.isOpen) {
         return;
       }
       // The invoking window already holds this listing. Give its neighbor
@@ -373,8 +383,10 @@ export async function startFiles(
       let browser: Browser | undefined;
       let row: string | undefined;
       try {
-        row = windows.create(location ? "" : origin.get().path);
+        const size = currentSize(origin);
+        row = windows.create(location ? "" : origin.active.get().path);
         browser = reserve(row);
+        browser.earlySize = size;
         openBrowser(browser, row);
         show(browser, undefined, location);
       } catch {
@@ -634,7 +646,10 @@ export async function startFiles(
       // The dock's Open Folder gets its own request queue, even while a
       // previous window is still opening. The first launch claims Kit's window.
       const isInNewWindow = launch.kind === "open" && launch.isInNewWindow === true;
-      const browser = isInNewWindow && browsers.size ? reserve() : start(key);
+      const front = isInNewWindow && target();
+      const size = front ? currentSize(front) : undefined;
+      const browser = front ? reserve() : start(key);
+      if (front) browser.earlySize = size;
       key = undefined;
       if (finished || !browsers.has(browser)) {
         return false;

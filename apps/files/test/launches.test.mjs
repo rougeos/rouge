@@ -10,6 +10,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { serveFileRequests } from "@rouge-kit/apps";
 import { identifyEntries } from "@rouge-kit/fs";
 import { addonPath } from "@rouge-kit/react/addon";
+import { styleCompilerEsbuild } from "@rouge-kit/style/plugins";
 import { build } from "esbuild";
 import { Children, createElement, useLayoutEffect } from "react";
 import { act, create } from "react-test-renderer";
@@ -43,7 +44,7 @@ await build({
   bundle: true,
   external: ["react", "react/*", "bun:*", "@rouge-kit/react/platform"],
   banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
-  plugins: [{
+  plugins: [styleCompilerEsbuild(), {
     name: "files-launch",
     setup(b) {
       b.onResolve({ filter: /^(node:os|@rouge-kit\/apps)$/ }, ({ importer }) =>
@@ -71,6 +72,7 @@ await build({
           export const isWindowlessStart = () => host.windowless ?? false;
           export const render = element => host.render(element);
           export const log = message => host.log?.(message);
+          export const useViewSize = () => host.shownSize;
           export const Window = ({ id, children, initialSize, onResizeEnd, onClose, isShown = true }) => {
             const surface = useRef({}).current;
             useLayoutEffect(() => {
@@ -762,18 +764,68 @@ test("dock Open Folder cannot take a first window's place while it loads", { tim
   assert.deepEqual([...host.windows.keys()], [key, id]);
 });
 
-test("dock Open Folder can finish after the focused window closes", { timeout: 5000 }, async t => {
+for (const retired of [false, true]) {
+  test("New Window matches a desktop-fitted size without saving it over the original, retired " + retired, async t => {
+    const { session, windows, key, saved } = await sizeSession(t, { retired });
+    const fitted = { width: 1100, height: 665 };
+    host.shownSize = fitted;
+    t.after(() => { delete host.shownSize; });
+    await act(() => session.open(retired ? undefined : key));
+    const first = host.windows.get(key);
+    assert.deepEqual(first.initialSize, retired ? undefined : saved);
+    delete host.shownSize;
+    const second = await newWindow(first);
+    assert.deepEqual(second.initialSize, fitted);
+    assert.deepEqual(windows.size(second.window.key), fitted);
+    assert.deepEqual(windows.size(first.window.key), retired ? undefined : saved);
+  });
+}
+
+test("New Window copies the focused browser's size once and keeps a separate placement", { timeout: 5000 }, async t => {
+  const { session, windows, key, user } = await sizeSession(t);
+  await act(() => session.open(key));
+  const first = host.windows.get(key);
+  const wide = { width: 1160.5, height: 640 };
+  const tall = { width: 780, height: 810.25 };
+  first.window.activate();
+  first.resize(wide);
+  const second = await newWindow(first);
+  assert.notEqual(second.id, first.id);
+  assert.deepEqual(second.initialSize, wide);
+  second.window.activate();
+  second.resize(tall);
+  const third = await newWindow(second);
+  assert.deepEqual(third.initialSize, tall);
+  first.window.activate();
+  const fourth = await newWindow(first);
+  assert.deepEqual(fourth.initialSize, wide);
+  fourth.resize({ width: 705, height: 500 });
+  assert.deepEqual(windows.size(key), wide);
+  assert.deepEqual(windows.size(second.window.key), tall);
+
+  second.window.activate();
+  const ready = nextDraw(5);
+  const reply = host.launch({ kind: "open", paths: [user], isInNewWindow: true });
+  await act(async () => { await Promise.race([ready, reply]); });
+  assert.deepEqual(host.windows.get(await reply).initialSize, tall);
+});
+
+test("dock Open Folder keeps the size at dispatch after the focused window closes", { timeout: 5000 }, async t => {
   const { user, session, windows, key } = await sizeSession(t);
   await act(() => session.open(key));
   const first = host.windows.get(key);
+  const size = { width: 840, height: 550 };
+  first.resize(size);
   const release = holdRead(t, session, "prepareRequest");
   const reply = host.launch({ kind: "open", paths: [Buffer.from(join(user, "Work"))], isInNewWindow: true });
+  first.resize({ width: 900, height: 640 });
   await act(() => first.close());
   const ready = nextDraw();
   await act(async () => { release(); await Promise.race([ready, reply]); });
   const second = host.windows.get(await reply);
   assert.ok(second);
   assert.notEqual(second, first);
+  assert.deepEqual(second.initialSize, size);
   assert.deepEqual(windows.keys(), [second.window.key]);
   assert.equal(second.window.get().path, "Work");
 });
