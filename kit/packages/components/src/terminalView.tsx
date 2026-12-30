@@ -21,6 +21,8 @@ export interface TerminalViewProps {
   readonly onInputRefused: () => void;
   readonly onTitleChange: (title: string) => void;
   readonly onBell: () => void;
+  /** A link that the program printed was pressed with the shortcut key. The app decides what opens. */
+  readonly onOpenLink: (url: string) => void;
 }
 
 //
@@ -28,10 +30,10 @@ export interface TerminalViewProps {
 //
 
 export const TerminalView: FC<TerminalViewProps> = props => {
-  const { terminal, label, testID, onInput, onResize, onInputRefused, onTitleChange, onBell } = props;
+  const { terminal, label, testID, onInput, onResize, onInputRefused, onTitleChange, onBell, onOpenLink } = props;
   const session = sessions.get(terminal)!;
-  const listeners = useRef({ onInput, onResize, onInputRefused, onTitleChange, onBell });
-  listeners.current = { onInput, onResize, onInputRefused, onTitleChange, onBell };
+  const listeners = useRef({ onInput, onResize, onInputRefused, onTitleChange, onBell, onOpenLink });
+  listeners.current = { onInput, onResize, onInputRefused, onTitleChange, onBell, onOpenLink };
 
   useEffect(() => session.attach(() => ({ ...listeners.current, onCopy: text => void askCopy(text) })), [session]);
 

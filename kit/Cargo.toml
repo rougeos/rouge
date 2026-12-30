@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/core", "crates/autocorrect", "crates/intl", "crates/intl/data", "crates/backend-rune", "crates/node-host", "crates/style-resolve", "crates/kit-macros", "tests/tools/vinput", "crates/web", "crates/web-cef", "crates/video", "tests/tools/web-probe"]
+members = ["crates/core", "crates/autocorrect", "crates/intl", "crates/intl/data", "crates/backend-rune", "crates/node-host", "crates/terminal-engine", "crates/style-resolve", "crates/kit-macros", "tests/tools/vinput", "crates/web", "crates/web-cef", "crates/video", "tests/tools/web-probe"]
 default-members = ["crates/core", "crates/autocorrect", "crates/intl", "crates/style-resolve", "crates/kit-macros"]
 resolver = "3"
 
@@ -16,6 +16,7 @@ kit-style-resolve = { path = "crates/style-resolve" }
 kit-macros = { path = "crates/kit-macros" }
 kit-web = { path = "crates/web" }
 kit-video = { path = "crates/video" }
+kit-terminal-engine = { path = "crates/terminal-engine" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 

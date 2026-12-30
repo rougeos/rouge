@@ -88,6 +88,8 @@ pub struct Row {
     text: String,
     /// The line runs on into the next row.
     pub is_wrapped: bool,
+    /// The first and last selected column, both included.
+    pub selected: Option<(u16, u16)>,
 }
 
 impl Row {
@@ -95,6 +97,7 @@ impl Row {
         self.cells.clear();
         self.text.clear();
         self.is_wrapped = false;
+        self.selected = None;
     }
 
     /// The next column. `letter` is one letter as a person sees it, with its combining marks:
@@ -147,6 +150,8 @@ pub struct Modes {
     pub is_application_keypad: bool,
     pub is_focus_reporting: bool,
     pub is_mouse_reporting: bool,
+    /// On the alternate screen the wheel types arrows.
+    pub is_alternate_scroll: bool,
 }
 
 /// What bytes did besides changing the screen. Of [`Source::Replay`] only the title is set.
@@ -158,6 +163,94 @@ pub struct Effects {
     pub copy: Option<String>,
     pub title: Option<String>,
     pub has_bell: bool,
+}
+
+/// Modifier keys, as held. `meta` is the logo key (Command on a Mac).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct KeyMods {
+    pub shift: bool,
+    pub ctrl: bool,
+    pub alt: bool,
+    pub meta: bool,
+}
+
+/// A key that types no letter of its own, or a letter's key.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum KeyName {
+    /// The letter the key types with Shift as held, such as `a`, `A` or `%`.
+    Char(char),
+    Enter,
+    Tab,
+    Backspace,
+    Escape,
+    Delete,
+    Insert,
+    Home,
+    End,
+    PageUp,
+    PageDown,
+    Up,
+    Down,
+    Left,
+    Right,
+    /// F1 to F24.
+    Function(u8),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct KeyPress {
+    pub key: KeyName,
+    pub mods: KeyMods,
+    /// Held down and said again.
+    pub is_repeat: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Pointer {
+    Press,
+    Release,
+    Motion,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Button {
+    Left,
+    Middle,
+    Right,
+    WheelUp,
+    WheelDown,
+    WheelLeft,
+    WheelRight,
+}
+
+/// The pointer over a cell of the view.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MouseEvent {
+    pub action: Pointer,
+    /// The button that changed, or the one held while moving.
+    pub button: Option<Button>,
+    pub column: u16,
+    pub row: u16,
+    pub mods: KeyMods,
+}
+
+/// What a selection grows by.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Unit {
+    Cell,
+    Word,
+    Line,
+}
+
+/// A change of the selection. Columns and rows are of the view.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Select {
+    /// A new one begins here. With [`Unit::Cell`] nothing is selected until it is extended.
+    Start { column: u16, row: u16, unit: Unit },
+    /// Its other end moves here.
+    Extend { column: u16, row: u16 },
+    All,
+    Clear,
 }
 
 /// A terminal engine.
@@ -191,4 +284,40 @@ pub trait Engine: Send {
     /// The cursor in the view; not visible while the view is scrolled away from it.
     fn cursor(&self) -> CursorState;
     fn modes(&self) -> Modes;
+
+    // What a person does with it. An engine that is no terminal emulator (the stand-in) leaves
+    // these as they are: it sends nothing and selects nothing.
+
+    /// The bytes that a key sends to the program, as its modes ask; empty for none.
+    fn key(&mut self, _press: KeyPress) -> Vec<u8> {
+        Vec::new()
+    }
+    /// The bytes of a paste: marked where the program asked for that, and with nothing in it
+    /// that could end the mark or type a control key.
+    fn paste(&mut self, _text: &str) -> Vec<u8> {
+        Vec::new()
+    }
+    /// A mouse report; empty when the program asked for none of this kind.
+    fn mouse(&mut self, _event: MouseEvent) -> Vec<u8> {
+        Vec::new()
+    }
+    /// The keyboard came or went, if the program asked to hear.
+    fn focus(&mut self, _has_keyboard: bool) -> Vec<u8> {
+        Vec::new()
+    }
+    /// The changed rows are given by the next `read_changes`.
+    fn select(&mut self, _select: Select) {}
+    /// Whether anything is selected.
+    fn has_selection(&self) -> bool {
+        false
+    }
+    /// The selected text, wrapped lines joined; `None` with nothing selected or more than can
+    /// be held.
+    fn selected_text(&mut self) -> Option<String> {
+        None
+    }
+    /// The address of the link that the program put on this cell of the view.
+    fn link_at(&mut self, _column: u16, _row: u16) -> Option<String> {
+        None
+    }
 }

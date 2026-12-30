@@ -37,6 +37,7 @@ unit_first() {
   stage hosted-job "python3 tests/ci/unittest-lines.py ci.hosted-job tests/ci/hosted_job_test.py" || failed=1
   # The build machine makes room when its disk is too full for a run (tests/tools/remote, T2498).
   stage remote-disk "python3 tests/ci/unittest-lines.py ci.remote-disk tests/ci/remote_disk_test.py" || failed=1
+  stage terminal-engine-pull "python3 tests/ci/unittest-lines.py ci.terminal-engine-pull tests/ci/terminal_engine_pull_test.py" || failed=1
   # How the behaviour shards are evened, and what says that they are not (tests/ci/shards.py, T1127).
   stage shards "python3 tests/ci/unittest-lines.py ci.shards tests/ci/shards_test.py" || failed=1
   # Every picture check runs, whatever the one before it said (packages/components/test/snapshots.sh, T2415).
@@ -90,6 +91,14 @@ build)
   # built too: the scrolling tool is there from above, and the macOS window is nothing on Linux.
   stage backend-tests "cargo test --release --locked --no-fail-fast -p kit-node-host -p kit-backend-rune \
     --config profile.release.package.kit-backend-rune.opt-level=0" || failed=1
+  # The terminal control's engine and the view over it (T2721), against the library OS built from
+  # source for this tree (tests/ci/terminal-engine-pull.py, which says so when its tag is missing).
+  # Until OS's half is in the tree there is nothing to fetch, and the stage says that it judged nothing.
+  stage terminal-engine "if [ ! -e ../os/tools/libghostty-vt-tag ]; then echo 'UNJUDGED terminal-engine: os/tools/libghostty-vt-tag is not in this tree, so there is no library to fetch'; exit 0; fi
+    v=\$(python3 tests/ci/terminal-engine-pull.py) && eval \"\$v\" \
+    && cargo test --release --locked -p kit-terminal-engine --features linked \
+    && cargo test --release --locked -p kit-backend-rune --features terminal-engine \
+      --config profile.release.package.kit-backend-rune.opt-level=0 --lib terminal::" || failed=1
   wait "$helper" || failed=1
   cat "$KIT_CI_LOGS/system-helper.log"
   # What the unit-rust job's cargo needs, so that it runs offline (tests/ci/cargo-offline.sh).

@@ -49,9 +49,9 @@ import sys
 # that appears is a difference).
 FILES = ["kit/Cargo.lock", "kit/Cargo.toml", "kit/rust-toolchain.toml", "kit/crates/node-host/build-addon.sh",
          "kit/.cargo/config.toml", "kit/.cargo/config", ".cargo/config.toml", ".cargo/config",
-         "kit/design/theme.css"]
+         "kit/design/theme.css", "kit/tests/ci/terminal-engine.sh"]
 # The workspace's crates the module is made of, and what in them is never part of it.
-CRATES = ["autocorrect", "backend-rune", "core", "node-host"]
+CRATES = ["autocorrect", "backend-rune", "core", "node-host", "terminal-engine"]
 NOT_BUILT = ("tests/", "examples/", "benches/", "docs/")
 # In each crate: its features and dependencies, and a build script that may come to exist.
 IN_CRATE = ["Cargo.toml", "build.rs"]
@@ -148,6 +148,11 @@ def stamp(top, depinfo, module):
     set_ = sorted(k for k in os.environ if k.startswith(SETTINGS) and os.environ[k])
     if set_:
         sys.exit(f"addon-inputs: no stamp: {', '.join(set_)} is set, which the stamp does not see")
+    # Of libghostty-vt the stamp holds only the script that pins it (FILES). Our workflow builds with
+    # that script; a build elsewhere may have linked any library, so no other checkout may take it.
+    if "terminal-engine" in features().split(",") and os.environ.get("GITHUB_ACTIONS") != "true":
+        sys.exit("addon-inputs: no stamp: a module with terminal-engine built here may hold another libghostty-vt than "
+                 "tests/ci/terminal-engine.sh builds")
     top = os.path.realpath(top)
     read = set()
     for p in depinfo_paths(depinfo):

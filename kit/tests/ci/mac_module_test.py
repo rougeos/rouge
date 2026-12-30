@@ -22,6 +22,13 @@ if [ "$1" = workflow ]; then echo "$*" >> "$ANSWERS/started"; echo https://githu
 p=${2#repos/rougeos/rouge/}; p=${p%%\\?*}; echo "$p" >> "$ANSWERS/asked"
 echo "$HOME" >> "$ANSWERS/homes"
 f=$ANSWERS/$(tr / _ <<<"$p"); [ -f "$f" ] || { echo "HTTP 404: $2" >&2; exit 1; }
+# A list of artifacts by name holds those of that name alone, the query read as GitHub reads it: a form,
+# in which "+" is a space.
+[[ $p == actions/artifacts && $2 == *name=* ]] && exec python3 -c 'import json, sys, urllib.parse
+want = urllib.parse.parse_qs(urllib.parse.urlsplit(sys.argv[2]).query)["name"][0]
+listed = json.load(open(sys.argv[1]))
+listed["artifacts"] = [a for a in listed["artifacts"] if a["name"] == want]
+json.dump(listed, sys.stdout)' "$f" "$2"
 exec cat "$f"
 """
 FILES = {
@@ -172,6 +179,10 @@ class Stamp(Case):
         module, _ = self.module(os.path.join(self.dir, "m"), KIT_ADDON_FEATURES="test-hooks b")
         self.assertFalse(self.matches(module))
         self.assertTrue(self.matches(module, KIT_ADDON_FEATURES="b,test-hooks"))
+        # And the other way: a module built without them is not taken by who asks for some.
+        plain, _ = self.module(os.path.join(self.dir, "plain"))
+        self.assertTrue(self.matches(plain))
+        self.assertFalse(self.matches(plain, KIT_ADDON_FEATURES="terminal-engine"))
 
     def test_stamp_module_replaced(self):
         module, _ = self.module(os.path.join(self.dir, "m"))
@@ -200,6 +211,13 @@ class Stamp(Case):
         module, p = self.module(os.path.join(self.dir, "m"), read=READ + ["kit/crates/new/src/lib.rs"])
         self.assertIn("kit/crates/new/src/lib.rs", p.stderr)
         self.assertFalse(os.path.exists(module + ".inputs"))
+
+    def test_stamp_refuses_an_engine_linked_here(self):
+        module, p = self.module(os.path.join(self.dir, "vt"), KIT_ADDON_FEATURES="terminal-engine")
+        self.assertIn("another libghostty-vt", p.stderr)
+        self.assertFalse(os.path.exists(module + ".inputs"))
+        module, p = self.module(os.path.join(self.dir, "vt-run"), KIT_ADDON_FEATURES="terminal-engine", GITHUB_ACTIONS="true", GITHUB_RUN_ID="5")
+        self.assertTrue(os.path.exists(module + ".inputs"), p.stderr)
 
     def test_first_built_here(self):
         a, _ = self.module(os.path.join(self.dir, "a"), GITHUB_ACTIONS="true", GITHUB_RUN_ID="5")
@@ -318,6 +336,13 @@ class Fetch(Case):
         asked = len(self.asked())
         self.assertEqual(self.fetch().stdout.strip(), module)
         self.assertEqual(len(self.asked()), asked, "GitHub was asked again for a module kept here")
+
+    def test_fetch_takes_a_module_with_a_feature(self):
+        # Its name holds a "+".
+        self.env.update(KIT_ADDON_FEATURES="terminal-engine")
+        self.kept(artifact={"name": f"kit-mac-module-{self.key()}+terminal-engine"})
+        p = self.fetch()
+        self.assertEqual(p.returncode, 0, p.stderr)
 
     def test_fetch_takes_one_started_by_hand(self):
         self.kept(run={"event": "workflow_dispatch"})
@@ -617,6 +642,37 @@ class Branch(Case):
         self.assertIn("merge main into it", p.stderr)
         self.assertEqual(self.started(), [])
 
+    def test_name_says_the_features(self):
+        plain = self.run_("addon-prebuilt", "name", self.top).stdout.strip()
+        engine = self.run_("addon-prebuilt", "name", self.top, KIT_ADDON_FEATURES="terminal-engine").stdout.strip()
+        self.assertRegex(plain, r"^kit-mac-module-[0-9a-f]+$")
+        self.assertRegex(engine, r"^kit-mac-module-[0-9a-f]+\+terminal-engine$")
+        self.assertNotEqual(engine.split("+")[0], plain)
+
+    def test_ci_has_a_module_with_features_made(self):
+        self.workflow(open(WORKFLOW).read())
+        json.dump({"total_count": 0, "artifacts": []}, open(os.path.join(self.answers, "actions_artifacts"), "w"))
+        p = self.ci("module", "--branch", "kit/x", "--features", "terminal-engine")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(self.started(), ["workflow run kit-mac-module.yml --ref kit/x -f features=terminal-engine"])
+        self.assertNotEqual(self.ci("module", "--branch", "kit/x", "--features", "test-hooks").returncode, 0)
+
+    def test_an_entry_names_its_features(self):
+        self.write("apps/t/term.canvas.tsx", '// addon-features: terminal-engine\nexport const A = entry("Terminal window", () => null, { group: "Apps/T" });\n')
+        self.write("apps/t/other.canvas.tsx", 'export const B = entry("Plain", () => null);\n')
+        asked = lambda *e: self.run_("addon-features", self.top, *e)
+        self.assertEqual(asked("Terminal window").stdout, "terminal-engine\n")
+        self.assertEqual(asked("Plain", "Terminal window").stdout, "terminal-engine\n")
+        self.assertEqual(asked("Plain").stdout, "\n")
+        self.assertEqual(asked("Apps/T/Terminal window").stdout, "terminal-engine\n")
+        self.assertEqual(asked("src/term.canvas.tsx#A").stdout, "\n")
+        self.assertEqual(asked("t/term.canvas.tsx#A").stdout, "terminal-engine\n")
+        self.assertEqual(asked("Apps/Other/Terminal window").stdout, "\n")
+        self.write("apps/t/bad.canvas.tsx", '// addon-features: test-hooks\nexport const C = entry("Bad", () => null);\n')
+        self.assertNotEqual(asked("Bad").returncode, 0)
+        with open(os.path.join(DEV, "focus-mac")) as f:
+            self.assertIn('KIT_ADDON_FEATURES=$("$CANVAS_DEV/addon-features" "$top" "${entries[@]}")', f.read())
+
     def test_ci_takes_kit_branches_only(self):
         p = self.ci("module", "--branch", "main")
         self.assertEqual(p.returncode, 1)
@@ -845,7 +901,7 @@ class Workflow(unittest.TestCase):
                          "(github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/kit/'))) }}")
 
     def test_workflow_branch_never_holds_up_main(self):
-        self.assertIn("  group: kit-mac-module-${{ github.ref }}\n  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}\n", self.text)
+        self.assertIn("  group: kit-mac-module-${{ github.ref }}-${{ inputs.features }}\n  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}\n", self.text)
 
     def test_workflow_keeps_a_renderer_for_main_only(self):
         for step in ("Pack the renderer build for later runs", "Keep that too"):
@@ -856,6 +912,11 @@ class Workflow(unittest.TestCase):
         self.assertIn("BRANCH: ${{ github.ref != 'refs/heads/main' && github.ref_name || '' }}", self.text)
         self.assertIn('exists "$GITHUB_WORKSPACE" ${BRANCH:+--branch "$BRANCH"}', self.text)
         self.assertIn("fetch-depth: ${{ github.ref == 'refs/heads/main' && '1' || '0' }}", self.text)
+
+    def test_workflow_takes_only_known_features(self):
+        self.assertIn("options: [plain, terminal-engine]", self.text)
+        self.assertIn("KIT_ADDON_FEATURES: ${{ inputs.features == 'terminal-engine' && 'terminal-engine' || '' }}", self.text)
+        self.assertNotIn("env -u KIT_ADDON_FEATURES", self.text)
 
     def test_workflow_only_reads(self):
         rights = re.findall(r"^ +([\w-]+): (read|write|none)$", self.text, re.M)

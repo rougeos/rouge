@@ -15,7 +15,7 @@ export interface TerminalSize {
 export type Took = "written" | "full" | "over";
 
 export interface TerminalNews {
-  readonly is: "taken" | "input" | "resize" | "title" | "copy" | "bell" | "refused";
+  readonly is: "taken" | "input" | "resize" | "title" | "copy" | "bell" | "link" | "refused";
   /** The number of the reset it was made after. */
   readonly reset: number;
   readonly ticket?: number;
@@ -35,8 +35,12 @@ export interface TerminalHost {
   terminalGoLive(id: number): void;
   terminalSetSize(id: number, columns: number, rows: number): void;
   terminalAnswered(id: number, ticket: number, took: Took): void;
+  terminalAct(id: number, action: TerminalAction): void;
   terminalClose(id: number): void;
 }
+
+/** What a menu of the app asks of the view. */
+export type TerminalAction = "copy" | "paste" | "selectAll" | "clearHistory";
 
 /** What the view listens with. */
 export interface TerminalListeners {
@@ -46,6 +50,7 @@ export interface TerminalListeners {
   readonly onTitleChange: (title: string) => void;
   readonly onBell: () => void;
   readonly onCopy: (text: string) => void;
+  readonly onOpenLink: (url: string) => void;
 }
 
 export interface TerminalHandle {
@@ -57,6 +62,13 @@ export interface TerminalHandle {
   readonly write: (bytes: Uint8Array) => Promise<void>;
   /** A size the session says. */
   readonly setSize: (size: TerminalSize) => void;
+  /** The selection to the clipboard. */
+  readonly copy: () => void;
+  /** The clipboard to the program, as its keys would. */
+  readonly paste: () => void;
+  readonly selectAll: () => void;
+  /** Lets the older lines go; the screen stays. */
+  readonly clearHistory: () => void;
 }
 
 export interface TerminalSession {
@@ -112,6 +124,8 @@ export function makeTerminalSession(host: () => TerminalHost, source: string): T
       listeners?.().onCopy(text);
     } else if (is === "bell") {
       listeners?.().onBell();
+    } else if (is === "link") {
+      listeners?.().onOpenLink(text);
     } else {
       listeners?.().onInputRefused();
     }
@@ -127,7 +141,18 @@ export function makeTerminalSession(host: () => TerminalHost, source: string): T
     return id;
   };
 
+  const act = (action: TerminalAction) => () => {
+    const to = open();
+    if (to !== undefined) {
+      host().terminalAct(to, action);
+    }
+  };
+
   const handle: TerminalHandle = {
+    copy: act("copy"),
+    paste: act("paste"),
+    selectAll: act("selectAll"),
+    clearHistory: act("clearHistory"),
     reset: () => {
       const to = open();
       if (to !== undefined) {

@@ -893,6 +893,15 @@ kit/tests/tools/ci module --branch kit/NAME   # says the run
   branch's checkout takes it, and never the main checkout.
 - The branch needs this workflow in its own copy: merge `main` first.
 
+**A module with a feature** (T2721). Some entries need more than the module's defaults. The canvas file
+says so on a line of its own, `// addon-features: terminal-engine`, and Open Preview asks for that
+module (`dev/addon-features`). Its features are part of its key, its artifact's name and its stamp, so
+no other preview takes it. It is made only by hand, on the branch, and never compiled on the Mac:
+
+```sh
+kit/tests/tools/ci module --branch kit/NAME --features terminal-engine
+```
+
 ## The renderer's compile on a 16 GB runner
 
 Measured on 2026-12-17 (runs on branch `kit/t060-ci`), the renderer's compile fits a standard

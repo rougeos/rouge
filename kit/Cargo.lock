@@ -1208,6 +1208,7 @@ version = "0.0.1"
 dependencies = [
  "kit-autocorrect",
  "kit-core",
+ "kit-terminal-engine",
  "libc",
  "objc2",
  "objc2-core-foundation",
@@ -1333,6 +1334,14 @@ version = "0.0.1"
 dependencies = [
  "kit-core",
  "serde_json",
+]
+
+[[package]]
+name = "kit-terminal-engine"
+version = "0.0.1"
+dependencies = [
+ "cc",
+ "kit-core",
 ]
 
 [[package]]
