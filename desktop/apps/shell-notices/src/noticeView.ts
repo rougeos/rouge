@@ -91,6 +91,18 @@ function words(row: NoticeRow, appName: string): Pick<NoticeView, "title" | "bod
     }
     case "disk":
       return diskWords(dataOf(row));
+    case "fileDialog": {
+      const { dialog } = dataOf(row);
+      // Two sentences, each whole: the second stands under the first.
+      const body = t`Try again.`;
+      if (dialog === "choice") {
+        return { title: t`${appName} did not get the file you chose.`, body };
+      }
+      return {
+        title: dialog === "save" ? t`${appName} wanted to save a file, but Files is not responding.` : t`${appName} asked for a file, but Files is not responding.`,
+        body,
+      };
+    }
     case "joinFailed":
       return { title: t`Couldn’t Join ${name}`, body: "" };
     case "battery":

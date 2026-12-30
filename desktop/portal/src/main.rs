@@ -156,7 +156,7 @@ async fn serve(
         let (named, is_named) = oneshot::channel();
         let (awake, told) = (tokio::spawn(awake.run(is_named)), tokio::spawn(told));
         let links = tokio::spawn(Links::new(connection.clone(), link_gate, link_events, tell_links).run());
-        let dialogs = tokio::spawn(Dialogs::new(connection.clone(), gate, events, tell, tell_disks.clone()).await?.run());
+        let dialogs = tokio::spawn(Dialogs::new(connection.clone(), gate, events, tell, tell_disks.clone(), own("failed-dialog.json")).await?.run());
         // (Another program that has it is an error of this call's.)
         connection.request_name_with_flags(NAME, RequestNameFlags::DoNotQueue.into()).await?;
         // Only now: a second start of this program must not take the first one's socket away, nor say to the

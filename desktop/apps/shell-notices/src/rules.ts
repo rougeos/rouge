@@ -20,6 +20,10 @@
 // compositor offers it no longer. It says how many there are and never which, and is in memory alone:
 // the compositor keeps the offer. A person who clears it has said no to it.
 //
+// A file dialog for another app that failed (T2804), as the portal says it: one notice at a time, of the
+// app that asked, and none of the same app within a minute. An app that is not installed is not named, so
+// there is none for it.
+//
 // An app's (T1832) come from the portal's receiver (appNotices.ts), which has counted them, cut their
 // texts and asked whether the app may send any. One of an app that is not installed is not shown. One is
 // told from another by the app and the app's id for it: a second one of both takes the first one's place.
@@ -27,7 +31,7 @@
 // While a game has game mode (T1961), only the critical ones have a banner. The others are in the list
 // at once, and as the mode ends the newest of them have their banners, each once. Which ones wait is in the
 // file, so that a start of the program meanwhile loses none. The lock takes them as it takes a banner.
-import type { AppEnd, AppNoticeEntry, Battery, SessionNotices, StorageReport, StoredNotices } from "@rouge-kit/system";
+import type { AppEnd, AppNoticeEntry, Battery, FileDialogFailure, SessionNotices, StorageReport, StoredNotices } from "@rouge-kit/system";
 import type { Disk, DisksState } from "@rouge-kit/system/disks";
 import type { Row, Store, Table } from "@rouge-kit/shell-db";
 
@@ -35,7 +39,7 @@ import type { Row, Store, Table } from "@rouge-kit/shell-db";
 // Types.
 //
 
-export type NoticeKind = "appQuit" | "changesLost" | "spaceLow" | "spaceOut" | "battery" | "joinFailed" | "appsLeft" | "disk";
+export type NoticeKind = "appQuit" | "changesLost" | "spaceLow" | "spaceOut" | "battery" | "joinFailed" | "appsLeft" | "disk" | "fileDialog";
 
 /** What the notices keep, in a file that no backup has (the desktop's database, @rouge-kit/shell-db).
  *  A row of an app's notice has the app, the app's id for it, its title and its body; buttons and a
@@ -86,6 +90,8 @@ export interface NoticeData {
   readonly what?: "gone" | "fault" | "failed" | "slept";
   /** Of `slept`: a volume was opened since, so the advice to open it and eject it again is over. */
   readonly isReopened?: boolean;
+  /** Of a file dialog that failed: which of the three it was. */
+  readonly dialog?: FileDialogFailure["case"];
   /** Of an app's notice that is to be kept nowhere: it is a banner, gone with it, and in memory alone. */
   readonly isPassing?: boolean;
 }
@@ -98,6 +104,9 @@ export interface Notices {
   readonly storage: (report: StorageReport) => void;
   readonly battery: (battery: Battery) => void;
   readonly disks: (state: DisksState) => void;
+  /** A file dialog failed. `isInstalled` is undefined while the installed apps are not known; it is then
+   *  to be said again. */
+  readonly fileDialog: (failed: FileDialogFailure, isInstalled: ((id: string) => boolean) | undefined) => void;
   /** A join that was asked for failed. A banner alone, kept nowhere, since a network's name says where the
    *  computer is. While the column is open, or a game has game mode, it waits until that is over. */
   readonly joinFailed: (network: string) => void;
@@ -149,6 +158,8 @@ const GIB = 1024 ** 3;
 const MIB = 1024 ** 2;
 /** Above what one reading of the disks can hold, so that no event in it is told again. */
 const DISK_EVENTS_KEPT = 200;
+/** No second notice of a failed file dialog about one app within this. */
+export const ONE_DIALOG_IN_MS = 60_000;
 /** Space is free again only this much above where it was called little, so that a disk at the
  *  line does not tell it over and over. */
 const SPACE_BACK = 1.1;
@@ -475,6 +486,23 @@ export function createNotices(store: Store, now: () => number, answerOffer: (wor
 
   return {
     disks: whole(disks),
+    fileDialog: whole((failed, isInstalled) => {
+      const word = `${failed.run} ${failed.number}`;
+      // Read again, also by the next start of the program.
+      if (!isInstalled || store.get("told", "fileDialog")?.value === word) {
+        return;
+      }
+      store.put("told", { id: "fileDialog", value: word });
+      const key = `fileDialog ${failed.app}`;
+      const before = Number(store.get("told", key)?.value ?? Number.NEGATIVE_INFINITY);
+      // (A clock that was set back would else keep an app's notices away.)
+      if (!isInstalled(failed.app) || (now() >= before && now() - before < ONE_DIALOG_IN_MS)) {
+        return;
+      }
+      store.put("told", { id: key, value: `${now()}` });
+      remove("fileDialog");
+      post("fileDialog", failed.app, { dialog: failed.case });
+    }),
     runs: whole((ends, isInstalled) => {
       if (!isInstalled) {
         return;
