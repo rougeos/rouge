@@ -158,7 +158,9 @@ Image 30 stores each app’s permission to accept connections from other devices
 
 Desktop 69 includes the American English date fix and matching Software test (T2510). The Files branch brings all 18 Korean prompts into Kit’s formal style (T2519), including two added for startup failures. T2544 covers the two Task Manager questions. Keep the translations marked as drafts pending review.
 
-The owner approved Preview zoom in T643 iteration 10. On desktop 81 the original image tracked the pointer within a pixel in 76 samples during simulated pinches. The 64-point jump after release did not recur (T1118, T1120, T2749). Connect the same zoom control to the document reader and verify both Linux targets. For a PDF, size the initial window to the page, as in Peek. Check the fit on a small display and preserve a manual resize.
+The owner approved Preview zoom in T643 iteration 10. On desktop 81 the original image tracked the pointer within a pixel in 76 samples during simulated pinches. The 64-point jump after release did not recur (T1118, T1120, T2749). The document reader passed both Linux trials. Check the combined run before landing.
+
+Open PDFs at the size of the first page, filling the content area. Try continuous scrolling and an optional thumbnail sidebar shared with Peek (T643, T102, T2816). Keep the page shortcuts. Check the fit on a small display and preserve a manual resize.
 
 The catalog reader update landed at `f986f33465` (T2707). Both architectures passed the offline release tests and packaged all 13 crate licenses. The image 33 branch includes this change. Kit added the reader tests to CI (T2717). With Notes and Cosmos included, all 79 dependency references in the seven app manifests matched the desktop 82 lock file at `dfc6c7a9b1`. Recheck them on main after T2704 lands (T2696, D567).
 
@@ -208,7 +210,7 @@ Check Copy To and Move To for regular files in Home on both Linux architectures 
 
 Check that Cancel and a replaced destination leave the queue untouched (T1173). Keep moves between volumes disabled. Check stopping a copy, skipped conflicts, completed warnings and row motion. Only the transfer window requests animated resizing (T2779). Verify it while the queue changes. After a short pause, clear only successful rows and close the window when empty (D566). Review interrupted copies and moves in the same window (T1689). Keep both locations under Details and never repeat an operation with an unknown result.
 
-Keep shortcut menus and reordering together in T1690 with T2060. Open With stays in T644.
+Keep shortcut menus and reordering together in T1690 with T2060. For Open With, connect Files (T644) to the desktop’s shared dialog (T2658). Check that cancelling preserves the selection and a one-time choice leaves the default alone.
 
 ## Later work
 

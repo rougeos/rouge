@@ -5,9 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T22:23Z
-blocked: Waiting for review of the portrait and landscape opening sizes in iteration 11. T1120 continues with the approved zoom behavior. Installed image, PDF and unreadable-file checks remain.
-waiting: the owner
+updated: 2026-12-30T22:37Z
 parent: T103
 preview: canvas kit/t643-zoom81: Apps/Preview/Read a PDF; Apps/Preview/Read a landscape PDF; Apps/Preview/View a large image in Fit; Apps/Preview/View an image; Apps/Preview/View a small image
 priority: high
@@ -91,6 +89,10 @@ Keep the viewing path useful whatever the editing decision in T103. Reuse the im
 - 2026-12-30T22:22Z agent, iteration 11: Does the opening size feel right for both tall and wide pages?
   - Reopen the preview and compare Read a PDF with Read a landscape PDF. The first page sets the shape of each window. I used the same portrait page width as Peek and kept Preview’s margins.
   - Try Next Page in the landscape example. The second page is tall and should fit inside the same window. These are sample pages.
+- 2026-12-30T22:35Z owner: Why is there a padding between the window and the document? It could just fill the space, like images.
+  - And yes, these pages look good.
+  - Also, we should allow scrolling instead of next/previous buttons (but still allow shortcuts), and offer an optional sidebar to view page thumbails (re-use the same code from Peep feature).
+- 2026-12-30T22:36Z agent, state: I’d kept Preview’s old 20-point margin when sizing the window. I’ll remove it, keep the page shortcuts, and show scrolling with an optional thumbnail sidebar using Peek’s page strip.
 
 ## Done when
 
@@ -267,3 +269,10 @@ Keep the viewing path useful whatever the editing decision in T103. Reuse the im
   - The real viewer sends a first-page size hint. A late decode can miss the window’s initial size deadline. A clean install, work area limits and live page turns remain to be checked. T1120 covers bringing the approved zoom control to the document reader.
 - 2026-12-30T22:22Z preview: canvas kit/t643-zoom81: Apps/Preview/Read a PDF; Apps/Preview/Read a landscape PDF; Apps/Preview/View a large image in Fit; Apps/Preview/View an image; Apps/Preview/View a small image
 - 2026-12-30T22:23Z blocked: Waiting for review of the portrait and landscape opening sizes in iteration 11. T1120 continues with the approved zoom behavior. Installed image, PDF and unreadable-file checks remain.
+- 2026-12-30T22:36Z unblocked: The owner likes the page sizes and requested changes to how pages fill the window and how to move between them.
+- 2026-12-30T22:36Z The owner, 2026-12-30, on iteration 11
+  - “Why is there a padding between the window and the document? It could just fill the space, like images.
+  - And yes, these pages look good.
+  - Also, we should allow scrolling instead of next/previous buttons (but still allow shortcuts), and offer an optional sidebar to view page thumbails (re-use the same code from Peep feature).”
+- 2026-12-30T22:36Z started: Reuse the page strip from Peek, show pages edge to edge and replace the toolbar arrows with scrolling.
+- 2026-12-30T22:37Z T2816 asks Kit to expose the thumbnail control from T102 to both viewers and let a zoomed document move to a page without reopening. For the design I will use the T102 code with the generated pages and existing zoom positions.

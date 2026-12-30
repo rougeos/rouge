@@ -195,6 +195,8 @@ Animate zooming in and out with the toolbar and keyboard. A two-finger pinch zoo
 
 [Open another document in its own window](../decisions/D542-preview-document-windows.md) (T685). For a new PDF, fit the first page proportionally within a square maximum, allowing for the window controls and available work area. Try the limit with both portrait and landscape pages before picking a side length. A restored window uses its saved placement where it fits (D501).
 
+The first PDF page fills the content area without an extra margin. Scroll through the pages, keeping Page Up and Page Down available. Remove the page arrows from the toolbar. Offer an optional sidebar using the same page thumbnails as Peek (owner, T643, 2026-12-30).
+
 ## Terminal and development environments
 
 Open directly in a terminal. Start in the first session on a fresh open or restore the previous session and its workspace. Each development environment is a host in the dropdown, with its sessions listed underneath. A session starts with one tab and can have more. Each tab can be split into panes (owner, T507, December 30, 2026).

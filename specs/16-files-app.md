@@ -364,7 +364,7 @@ Before keeping a thumbnail (T524), Files also checks that the directory entry st
 
 [Files can change a default](../decisions/D506-choosing-default-apps.md) for a file type. Opening a document once with another app leaves the saved choice alone. Make changing the default a separate, explicit action. Files and Settings must agree on the current choice.
 
-T644 covers the Files interaction using Kit T625. The first read-only window opens folders only.
+The desktop owns the Open With dialog shared by Files and links from a web page (T2658). Files asks for a choice through Kit (T644, T625), keeps the folder and selection on cancellation or failure, and reports the outcome of opening separately from saving a default. The first read-only window opens folders only.
 
 A downloaded AppImage or executable cannot be launched from Files ([D413](../decisions/D413-nothing-runs-outside-the-sandbox-but-our-own.md)). Explain the restriction when someone tries to start one. Never offer Run Anyway. Opening a document in an installed app is a separate action. The base system tracks enforcement in T276.
 
