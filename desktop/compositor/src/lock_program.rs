@@ -328,8 +328,6 @@ struct Line {
     asks: Option<(u64, u64)>,
     /// The first with the keyboard layouts that there are now.
     lists: u64,
-    /// The first of the picture that a sign-in's desktop arrives with.
-    arrival: u64,
     /// When it was told the last.
     told_at: Option<Instant>,
     /// The states it is to draw and has not, the oldest first, and when it was told each. (Of a few
@@ -450,8 +448,9 @@ impl LockProgram {
 
     /// Whether the picture that a sign-in's desktop arrives with is there on that output.
     pub fn has_arrival(&self, output: &Output) -> bool {
-        let is_drawn = self.line.as_ref().is_some_and(|l| l.told.as_ref().is_some_and(|t| t.arriving) && l.drawn >= l.arrival);
-        is_drawn && self.shown(output, Stage::Opening).is_some()
+        // (Shown: what it drew is that state or a newer one, `lock_program_tell`.)
+        let is_told = self.line.as_ref().is_some_and(|l| l.told.as_ref().is_some_and(|t| t.arriving));
+        is_told && self.shown(output, Stage::Opening).is_some()
     }
 
     /// Its surface with the question of that number, once what it drew last is that one.
@@ -714,7 +713,7 @@ impl Comp {
             tracing::warn!("what the program that draws the locked screen says cannot be read ({e}): the cover is shown");
             return;
         }
-        self.lock_program.line = Some(Line { stream, generation, heard: Vec::new(), told: None, n: 0, said: 0, drawn: 0, fresh: 0, rest: 0, whose: 0, asks: None, lists: 0, arrival: 0, told_at: None, waits: VecDeque::new() });
+        self.lock_program.line = Some(Line { stream, generation, heard: Vec::new(), told: None, n: 0, said: 0, drawn: 0, fresh: 0, rest: 0, whose: 0, asks: None, lists: 0, told_at: None, waits: VecDeque::new() });
         self.lock_program.send(&json!({"lock": VERSION}));
     }
 
@@ -964,7 +963,7 @@ impl Comp {
         }
         // (Nothing older than that is shown for it.)
         if now.arriving && !l.told.as_ref().is_some_and(|t| t.arriving) {
-            (l.arrival, l.fresh) = (l.n, l.n);
+            l.fresh = l.n;
         }
         let whose = |t: &Told| t.who.as_ref().and_then(|who| who.chosen.clone());
         if l.told.as_ref().is_some_and(|t| whose(t) != whose(&now)) {
@@ -1375,7 +1374,7 @@ mod tests {
     /// One with a line, whose other end is given.
     fn program() -> (LockProgram, UnixStream) {
         let (stream, theirs) = UnixStream::pair().unwrap();
-        let line = Line { stream, generation: 1, heard: Vec::new(), told: None, n: 0, said: 0, drawn: 0, fresh: 0, rest: 0, whose: 0, asks: None, lists: 0, arrival: 0, told_at: None, waits: VecDeque::new() };
+        let line = Line { stream, generation: 1, heard: Vec::new(), told: None, n: 0, said: 0, drawn: 0, fresh: 0, rest: 0, whose: 0, asks: None, lists: 0, told_at: None, waits: VecDeque::new() };
         (LockProgram { line: Some(line), ..Default::default() }, theirs)
     }
 
