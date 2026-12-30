@@ -941,21 +941,6 @@ const settled = (text = "", isCapsLockOn = false, check: SecretCheck = "idle") =
 );
 const SETTLED = { group: GROUP, size: [W, H] as [number, number], padding: 0 };
 
-/** The approved look in one appearance, on a display with round corners, beside the program's own (T2743). */
-const Agreed = tiwi.view`
-  w-full
-  h-full
-`;
-const agreed = (appearance: "light" | "dark") => (
-  <Preview>
-    <Agreed role="none" appearance={appearance}>
-      <LockScreen design="d" users={usersOf(1)} w={W} h={H} background="gold" color={undefined} speed={1} density="medium" isFrozen cornerRadius={16} initialChosen={0} isInitiallyAtRest={false} sessionPlace="field" initialText="" isCapsLockOn={false} initialCheck="idle" />
-    </Agreed>
-  </Preview>
-);
-export const LockControlsAgreedLight = entry("Lock screen controls: as agreed, light", () => agreed("light"), SETTLED);
-export const LockControlsAgreedDark = entry("Lock screen controls: as agreed, dark", () => agreed("dark"), SETTLED);
-
 export const LockScreenSettled = entry("Lock screen: settled", () => settled(), SETTLED);
 export const LockScreenSettledTyped = entry("Lock screen: settled, typed with Caps Lock", () => settled("letmein", true), SETTLED);
 export const LockScreenSettledRefused = entry("Lock screen: settled, refused", () => settled("", false, "refused"), SETTLED);
