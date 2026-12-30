@@ -405,6 +405,26 @@ on 2026-12-23. Where one changes section 4, this section wins.
     macOS does, as measured"). Section 5 had proposed 0. It stays a setting: `gap` 0 makes them
     touch.
 
+## 10. Measured again, and changed (T2751, 2026-12-30)
+
+The owner, trying it on a laptop with a trackpad: "Only works at very slow speed, let's match
+macOS." and "Aligns too high with the dock (it should be the actual dock edge, not its shadow)."
+
+macOS 27.0.1 on the test machine (scale 1, 1472 by 920), with posted events at 30, 60 and 120 a
+second, one window dragged across another's edge and the screen's:
+
+- It held at up to 250 points a second (mixed at 120 events a second), held or not at 300, and
+  passed from 350. A fast drag did not touch the line first.
+- It held 31 to 34 points of the pointer's travel. The same from the right as from the left, and at
+  the screen's side.
+- Changing the events' delta fields (none, a tenth, five times) changed nothing: it goes by where
+  the pointer is and when.
+- Over the Dock a window lines up 1 to 2 points short of the Dock's drawn top.
+
+So `pass_speed` is 300 (was 250), and the dock's line is its drawn edge. Posted events cannot show
+what a real trackpad's acceleration does, on macOS or here: if a comfortable drag on a trackpad
+still passes, `pass_speed` is the value to raise.
+
 ## Sources
 
 - Apple, Mac User Guide, "Move and arrange app windows on Mac" (macOS 10.13 and 27 versions):

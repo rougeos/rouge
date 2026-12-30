@@ -56,10 +56,11 @@ pub struct Align {
 
 impl Align {
     /// The defaults (the owner, 2026-12-23: "as macOS does, as measured"):
-    /// macOS 27 held 33 to 34 points; it passed above somewhere between 150
-    /// and 300 points a second; it left 1 point between two windows that
+    /// macOS 27 held 33 to 34 points; it still held at 250 points a second,
+    /// held or not at 300, and passed from 350 (T2751: posted events at 30,
+    /// 60 and 120 a second); it left 1 point between two windows that
     /// meet, and none at the screen's side (the gap is only between windows).
-    pub const DEFAULT: Align = Align { hold: 32.0, pass_speed: 250.0, gap: 1 };
+    pub const DEFAULT: Align = Align { hold: 32.0, pass_speed: 300.0, gap: 1 };
     pub const HOLD_MAX: f64 = 200.0;
     pub const PASS_SPEED_MAX: f64 = 5000.0;
     pub const GAP_MAX: i32 = 4;
@@ -707,6 +708,21 @@ mod tests {
     }
 
     #[test]
+    fn the_default_speed_is_between_what_macos_holds_and_what_it_passes() {
+        let sc = scene(&[r(700, 120, 300, 260)]);
+        // Steps 40 ms apart, as a speed over time: 11 points is 275 a second.
+        let drag = |step: f64| {
+            let mut d = Drag::new(340, 150);
+            (0..12).map(|_| d.step(&sc, step, 0.0, 40).x).collect::<Vec<_>>()
+        };
+        let xs = drag(11.0);
+        assert!(xs.iter().filter(|&&x| x == 400).count() >= 2, "{xs:?}");
+        // 14 points is 350 a second: passes, never on the line.
+        let xs = drag(14.0);
+        assert!(!xs.contains(&400), "{xs:?}");
+    }
+
+    #[test]
     fn speeding_up_during_the_hold_lets_go_where_it_is() {
         let sc = scene(&[r(700, 120, 300, 260)]);
         let mut d = Drag::new(340, 150);
@@ -964,13 +980,13 @@ mod tests {
 
     #[test]
     fn values_from_the_control_socket() {
-        assert_eq!(Align::new(32.0, 250.0, 1.0), Ok(Align::DEFAULT));
-        assert_eq!(Align::new(32.0, 250.0, 0.0), Ok(GAP0));
-        assert!(Align::new(-1.0, 250.0, 0.0).is_err());
-        assert!(Align::new(201.0, 250.0, 0.0).is_err());
+        assert_eq!(Align::new(32.0, 300.0, 1.0), Ok(Align::DEFAULT));
+        assert_eq!(Align::new(32.0, 300.0, 0.0), Ok(GAP0));
+        assert!(Align::new(-1.0, 300.0, 0.0).is_err());
+        assert!(Align::new(201.0, 300.0, 0.0).is_err());
         assert!(Align::new(32.0, f64::NAN, 0.0).is_err());
-        assert!(Align::new(32.0, 250.0, 0.5).is_err());
-        assert!(Align::new(32.0, 250.0, 5.0).is_err());
+        assert!(Align::new(32.0, 300.0, 0.5).is_err());
+        assert!(Align::new(32.0, 300.0, 5.0).is_err());
     }
 
     // Resizing.
