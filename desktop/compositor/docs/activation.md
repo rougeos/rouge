@@ -494,8 +494,8 @@ and after a yes to its question, 60 s from the yes:
 
 - The app's first window takes the press, with a token or, from a sandbox, with none.
 - Once one has come forward, and that one has gone, the app's next window takes the keyboard from whatever has it,
-  also from a new sandbox of the app, and more than once. While one is up, the app's other connections open in front
-  of it, as the same connection would.
+  also from a new sandbox of the app, and more than once. While one is up, another connection of the app's opens
+  behind, as any second window.
 
 The next press or typing ends it at once, and so does the lock. Nothing else is changed: a token that an app asks
 for, a link or a file that an app opens, a start of an app that has a window, and a second window are as before, 10 s.
@@ -591,5 +591,5 @@ socket (`test_token`, headless only) and uses it. The cases below open theirs wi
 34. A window later than the short time, with its token and with none (as an X11 app's): in front. The same after a
     late yes to the question of the start. Behind: after a press elsewhere, after the lock, for another app, for an
     app's own token, for an app that had a window, and after a yes to a start that was not the desktop's.
-35. An app that starts itself anew: each next window of a new sandbox of it takes the place of the one that went, and
-    one opens in front beside the one that is up. Behind once the person has pressed.
+35. An app that starts itself anew: each next window of a new sandbox of it takes the place of the one that went.
+    Behind: one beside the window that is up, and one once the person has pressed.

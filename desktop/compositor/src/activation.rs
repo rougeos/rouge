@@ -186,10 +186,19 @@ pub struct Presses<C> {
     /// Nothing but spaces was pressed since a Tab.
     is_on_control: bool,
     closed: Option<Closed<C>>,
-    /// The press that started an app from the desktop, and the app.
-    start: Option<(u64, String)>,
+    /// The press that started an app from the desktop.
+    start: Option<Start>,
     /// How many asked for something: all but what is typed.
     commands: u64,
+}
+
+/// An app that a press started from the desktop.
+#[derive(Debug)]
+struct Start {
+    press: u64,
+    app: String,
+    /// A window of its has been given the keyboard for it.
+    has_come: bool,
 }
 
 /// A window that had the keyboard went: its app may open its next one in
@@ -387,18 +396,29 @@ impl<C: PartialEq> Presses<C> {
 
     /// The person's `press`, on the desktop, started `app`, which had no window.
     pub fn started(&mut self, press: u64, app: String) {
-        self.start = Some((press, app));
+        self.start = Some(Start { press, app, has_come: false });
     }
 
-    /// Whether the last press started `app` from the desktop, not long ago.
+    /// The start of `app`, if the last press made it, not long ago.
+    fn start_of(&self, app: &str, now: Instant) -> Option<&Start> {
+        let p = self.last.as_ref().filter(|p| now.saturating_duration_since(p.at) <= START_LIFE)?;
+        self.start.as_ref().filter(|s| s.press == p.number && s.app == app)
+    }
+
     pub fn is_start(&self, app: &str, now: Instant) -> bool {
-        let is_of = |p: &Press<C>| self.start.as_ref().is_some_and(|(n, a)| *n == p.number && a == app);
-        self.last.as_ref().is_some_and(|p| is_of(p) && now.saturating_duration_since(p.at) <= START_LIFE)
+        self.start_of(app, now).is_some()
     }
 
-    /// The same, and a window has come forward for that press already.
+    /// The same, and a window of its has come forward.
     pub fn is_started(&self, app: &str, now: Instant) -> bool {
-        self.is_start(app, now) && self.last.as_ref().is_some_and(|p| p.used)
+        self.start_of(app, now).is_some_and(|s| s.has_come)
+    }
+
+    /// A window of `app`'s is given the keyboard by itself.
+    pub fn came(&mut self, app: &str) {
+        if let Some(s) = self.start.as_mut().filter(|s| s.app == app) {
+            s.has_come = true;
+        }
     }
 
     /// Whether the person types: the last press was a plain key right after
@@ -882,8 +902,16 @@ impl Comp {
             return self.ask_attention(&w, Refusal::OutOfSight);
         }
         tracing::debug!("window {}: comes forward, asked for by the person's press {press}", win_id(&w));
+        self.note_came(&w);
         self.focus_window(&w);
         self.pointer_recheck = true;
+    }
+
+    /// The window is given the keyboard by itself: its app's start, if it is one's, has a window.
+    pub(crate) fn note_came(&mut self, w: &Window) {
+        if let Some(app) = w.toplevel().and_then(|t| self.app_of(t.wl_surface())) {
+            self.activation.presses.came(&app);
+        }
     }
 
     /// The person goes to an app whose window is out of sight: its front one of those in sight, if it
@@ -1033,15 +1061,14 @@ impl Comp {
         let client = client_id(window);
         let Activation { presses, life, .. } = &self.activation;
         let (now, is_others) = (Instant::now(), self.is_of_another_app(window));
-        // While an app starts, all its connections are as one: it may start itself anew.
+        // While an app starts, another connection of its may take over: it may start itself anew.
         let app = window.toplevel().and_then(|t| Some((t.wl_surface(), self.app_of(t.wl_surface())?)));
         let starts = app.as_ref().filter(|(_, a)| !is_others && presses.is_start(a, now));
-        let is_beside = |w: &Window| client_id(w) == client || starts.is_some() && w.toplevel().and_then(|t| self.app_of(t.wl_surface())).as_deref() == starts.map(|(_, a)| a.as_str());
         match self.keyboard_window() {
             Ok(None) => Some(InFront::Free),
             // The person waits for another app's (opening.rs).
             _ if self.is_opening() => None,
-            Ok(Some(w)) if is_beside(&w) && !is_others => Some(InFront::Free),
+            Ok(Some(w)) if client_id(&w) == client && !is_others => Some(InFront::Free),
             Ok(Some(w)) if parents(window).any(|p| p == w) && (client_id(&w) == client || !presses.is_typing(now)) => Some(InFront::Free),
             // The window that came forward has gone: the app's next one takes its place.
             Ok(Some(_)) if starts.is_some_and(|(s, a)| presses.is_started(a, now) && !self.has_window_beside(a, s)) => Some(InFront::Free),
@@ -1413,7 +1440,9 @@ mod tests {
         assert!(p.is_start("a.b", later(60)) && !p.is_start("a.b", later(61)) && !p.is_start("a.c", t));
         assert!(!p.is_started("a.b", t), "no window has come forward");
         assert_eq!(p.spend(Some(p.number()), later(30), LIFE), Err(Refusal::Old), "to all else it is as any press");
-        assert!(p.spend(Some(p.number()), later(30), START_LIFE).is_ok() && p.is_started("a.b", later(31)));
+        assert!(p.spend(Some(p.number()), later(30), START_LIFE).is_ok() && !p.is_started("a.b", later(31)), "whose window?");
+        p.came("a.b");
+        assert!(p.is_started("a.b", later(31)));
         press(&mut p, STRIP, 2, t);
         assert!(!p.is_start("a.b", later(31)), "the person pressed");
     }

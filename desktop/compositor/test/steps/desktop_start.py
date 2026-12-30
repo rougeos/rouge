@@ -221,7 +221,7 @@ def step(hc, renderer, target, work):
         splash, w = window()
         check(in_front(w), f"the next one, after that went too: in front: {w}")
         _, w = window()
-        check(in_front(w), f"one of another sandbox of it, while the one before is up: in front: {w}")
+        check(behind(w), f"one of another sandbox of it, while the one before is up: a second window, behind: {w}")
 
         clear()
         start()
