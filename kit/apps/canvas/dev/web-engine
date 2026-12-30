@@ -27,10 +27,10 @@ import shutil
 import subprocess
 import sys
 
-# What the engine's program is made of.
-SOURCES = ["kit/crates/web", "kit/crates/web-cef", "kit/crates/core", "kit/Cargo.lock", "kit/Cargo.toml",
-           "kit/rust-toolchain.toml"]
-NOT_BUILT = ("/tests/", "/examples/", "/benches/", "/docs/")
+# What the engine's program is compiled from, but for Markdown: the list that the workflow's engine
+# check holds against what rustc read (`engine()` in .github/workflows/kit.yml, T2689).
+SOURCES = ["kit/crates/web-cef", "kit/crates/web", "kit/crates/core", "kit/design/theme.css", "kit/Cargo.toml",
+           "kit/Cargo.lock", "kit/rust-toolchain.toml", "kit/.cargo"]
 PLATFORM = "macosarm64"
 NAME = "kit-web-engine"
 KEEP = 3
@@ -92,7 +92,7 @@ def shown(top, titles):
 
 def key(top):
     rels = [r for r in git(top, "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", *SOURCES).split("\0")
-            if r and not any(n in r for n in NOT_BUILT) and not r.endswith(".md")]
+            if r and not r.endswith(".md")]
     h = hashlib.sha256()
     for rel in sorted(rels):
         path = os.path.join(top, rel)
