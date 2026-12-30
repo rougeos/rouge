@@ -727,8 +727,9 @@ as before. The keys are posted through the system (`mac_input.py`). UNJUDGED, wi
 a key did not reach the window. About 15 s.
 
 Another, `os.mac.document-tab` (T791; `packages/components/test/document_tab_mac.py`), holds the keys of
-a document's editor: Tab types a tab there, Control-Tab goes on to the next control and Shift-Tab goes
-back, neither writing anything. The keys are posted through the system (`mac_input.py`). UNJUDGED, with
+a document's editor: Tab types a tab there, Control-Tab goes on to the field after it and Shift-Tab goes
+back to the one before, neither writing anything. Its neighbours are text fields: a Mac's Tab stops at
+buttons only with "Keyboard navigation" on. The keys are posted through the system (`mac_input.py`). UNJUDGED, with
 why, where a press or a key did not reach the window.
 
 Another, `os.mac.several` (T820; `packages/components/test/several_windows_mac.py`), opens two windows of
