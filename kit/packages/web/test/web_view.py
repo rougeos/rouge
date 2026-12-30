@@ -26,6 +26,7 @@ With pages that are objects (test/app/webPages.tsx):
 - `page.second`: of two views the newer shows the page, and gives it back;
 - `page.hidden`: a page that no view shows is told so and draws nothing, and draws again when shown;
 - `page.history`: an address, back and forward, and what the app is told of them;
+- `page.new`: a page that a page opens is refused unless the app takes it;
 - `page.closed`: a closed page is told once, is drawn nowhere and takes its engine's page along.
 
     python3 packages/web/test/web_view.py   # Linux, after building test/app/webView.tsx
@@ -401,6 +402,18 @@ def pages():
     check("web.page.history.back", back, history())
     a.inspect.act("forward")
     check("web.page.history.forward", wait_for(lambda: history() == ("stand-in:shown,next", "back -")), history())
+
+    # The stand-in's page opens another at a press.
+    a.inspect.act("opens")
+    wait_for(lambda: history() == ("stand-in:shown,opens", "back -"))
+    click(a, "in-left")
+    refused = wait_for(lambda: out(a, "offers") == "1")
+    time.sleep(0.5)
+    check("web.page.new.refused", refused and place(a, "opened") != (0, 0, 0) and find(a.tree(), "in-opened") is None, (out(a, "offers"), place(a, "opened")))
+    a.inspect.act("taking")
+    click(a, "in-left")
+    taken = wait_for(lambda: out(a, "offers") == "2" and find(a.tree(), "in-opened") is not None)
+    check("web.page.new.taken", taken and wait_for(lambda: place(a, "opened") == (0, 0, 0)), (out(a, "offers"), place(a, "opened")))
 
     pid = said_by_page(a)[0]
     a.inspect.act("close")

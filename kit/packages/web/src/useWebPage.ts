@@ -9,7 +9,9 @@ import { openWebPage, type WebPage, type WebPageOptions } from "./openWebPage.ts
 export function useWebPage(options: WebPageOptions): WebPage {
   const latest = useRef(options);
   latest.current = options;
-  const [page] = useState(() => openWebPage({ ...options, onClosed: () => latest.current.onClosed?.() }));
+  const [page] = useState(() =>
+    openWebPage({ ...options, onClosed: () => latest.current.onClosed?.(), onNewPage: (offer) => latest.current.onNewPage?.(offer) }),
+  );
   const asked = useRef(options.address);
 
   useEffect(() => () => page.close(), [page]);
