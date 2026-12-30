@@ -135,15 +135,13 @@ def shut_in(u, when):
 
 def framework_checks(u):
     """The framework's own checks (kit/crates/web/tests/walls.rs, all three),
-    run in the app's sandbox on the installed extension."""
-    u(f"flatpak run --user --command=sh {APP} -c 'cat > \"$XDG_DATA_HOME/walls\" && chmod 755 \"$XDG_DATA_HOME/walls\"' "
-      "< /run/apprepo/walls")
+    run in the TEST app's sandbox on the installed extension."""
     launcher = "/app/lib/web-engine/kit-web-engine"
     at = u(f"flatpak run --user --command=sed {APP} -n s/^d=//p {launcher}")[1].split()[-1]
 
     def passes(test, engine, settings=""):
         rc, out = u(f"timeout 200 flatpak run --user --env=KIT_WEB_ENGINE={engine} --env=KIT_WEB_ENGINE_ERRORS=1 {settings} "
-                    f"--command=sh {APP} -c 'exec \"$XDG_DATA_HOME/walls\" {test} --exact --ignored --test-threads=1 --nocapture' 2>&1",
+                    f"--command=/app/bin/walls {APP} {test} --exact --ignored --test-threads=1 --nocapture 2>&1",
                     timeout=240)
         note(f"{test} {settings} (rc {rc})", "\n".join(out.splitlines()[-30:]))
         return rc == 0 and "test result: ok. 1 passed" in out

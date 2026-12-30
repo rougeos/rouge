@@ -6,10 +6,11 @@
 #
 #   /web             the repository (ostree, archive mode)
 #   /web-refs.txt    each ref and its commit
-#   /walls           the framework's check that pages are shut in (DL7)
 #   /platform/usr/   the Platform's libraries that the engine links, for the
 #                    tests' stand-in for the Platform, which is made from the
 #                    image's own libraries and lacks some
+# The TEST app also has the framework's check that pages are shut in, at
+# /app/bin/walls (DL7).
 # License texts: none. It enters no image (a test of the delivery).
 kind: manual
 
@@ -38,7 +39,11 @@ config:
     mkdir bin
     printf '#!/bin/sh\necho "bwrap: No permissions to create a new namespace" >&2\nexit 1\n' > bin/bwrap
     chmod 755 bin/bwrap
-    for d in /delivery/web-engine /delivery/web-app; do
+    # The framework's check of shut-in pages goes with the TEST app's files:
+    # nothing in an app's data can be run.
+    cp -a /delivery/web-app web-app
+    install -Dm755 /delivery/web-engine/checks/walls web-app/files/bin/walls
+    for d in /delivery/web-engine "$PWD/web-app"; do
       PATH="$PWD/bin:$PATH" flatpak build-export --disable-sandbox --no-update-summary --arch=%{arch} --files=files \
         --timestamp=2011-11-11T11:11:11Z --subject="as built" web "$d" "$(cat "$d/branch")"
     done
@@ -55,7 +60,6 @@ config:
     rm -rf "%{install-root}/web/tmp" "%{install-root}/web/.lock"
     install -d "%{install-root}/web/tmp"
     install -Dm644 web-refs.txt "%{install-root}/web-refs.txt"
-    install -Dm755 /delivery/web-engine/checks/walls "%{install-root}/walls"
   - |
     set -eu
     for ld in /lib64/ld-linux-x86-64.so.2 /lib/ld-linux-aarch64.so.1; do [ -e "$ld" ] && break; done
