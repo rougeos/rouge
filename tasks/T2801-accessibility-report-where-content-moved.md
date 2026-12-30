@@ -5,7 +5,7 @@ status: queued
 owner: unassigned
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T17:24Z
+updated: 2026-12-30T17:30Z
 parent: T2792
 ---
 
@@ -21,3 +21,7 @@ Use the backend sample at b649bc64cb. Compare the offset inherited by the child 
 
 - [ ] On both architectures, compare the displayed position of a child and the position reported to accessibility during a scroll, during stretch and after release. Include a plain scroll area and one with role none.
 - [ ] Keep the presentational scroll area out of the accessibility tree while reporting the location of its children correctly. Check nested scroll areas so each offset applies once.
+
+## Log
+
+- 2026-12-30T17:30Z I checked the empty List and Table in arm64 run 52802049103. They moved 60.11 and 59.30 pt, then returned to rest. With role none the tree reported no movement. Without that role it reported 60.1 and 59.3 pt. Turning off stretch kept the List still in both readings.

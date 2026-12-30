@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T17:21Z
+updated: 2026-12-30T17:31Z
 blocked: Waiting for the installed image 33 trial on the Air. Check first paint, offline address correction, navigation and Back. Keep personal accounts out until T2732 and T2783 are verified together.
 parent: T118
 priority: high
@@ -303,3 +303,7 @@ Use Kit’s Chromium web view and plan for Linux, macOS and Windows (D69). Confi
 - 2026-12-30T16:35Z blocked: Waiting for the installed image 33 trial on the Air. Check first paint, offline address correction, navigation and Back. Keep personal accounts out until T2732 and T2783 are verified together.
 - 2026-12-30T17:20Z For T2796 I will check Cosmos on a local article with a slow image. Compare a responding engine with the same engine paused. Capture the page notice, the Reload and Stop controls, the requested address and the article after Reload. The installed Air check stays separate.
 - 2026-12-30T17:21Z Started the arm64 baseline gh-52801351541. The Cosmos and web sources on 5e2d34eae8 match the image 33 pin. The job uses that pin’s built module and a generated article. Check by 17:37 UTC.
+- 2026-12-30T17:27Z Started gh-52802385615 on arm64 against bbd9d9e9cf. Press the article with a slow image and press again when the engine is paused. Kit asks for an answer on input and leaves idle pages alone. Check by 17:46 UTC.
+- 2026-12-30T17:28Z In gh-52801351541 the article loaded after a 34-second wait with no false warning. I paused the engine without sending any input. After 12 seconds the idle window still had no notice. Repeating with a press on the article in gh-52802546865 so the engine has a request to answer. Check by 17:44 UTC.
+- 2026-12-30T17:28Z Started the same Cosmos and recovery check on x86_64 in gh-52802589392. Use the published engine and app module from bbd9d9e9cf, then inspect the restored article and confirm only one new engine. Check by 17:48 UTC.
+- 2026-12-30T17:31Z I will check T2799 together with T2796 in a temporary Linux checkout. When an app cancels an active transfer after the last page closes, a silent engine still needs to hear that request. Check that the app reports cancellation, removes the partial file and can download again.

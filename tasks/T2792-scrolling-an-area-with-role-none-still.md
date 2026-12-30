@@ -5,7 +5,8 @@ status: in-progress
 owner: apps-t2792
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T17:24Z
+updated: 2026-12-30T17:30Z
+blocked: Kit workflow 52802903494 is running on 44a2a843ac. The branch merges cleanly in a dry check with joint-82 at 771f99a111.
 ---
 
 ## Goal
@@ -16,8 +17,8 @@ Nothing shipped depends on it today; the empty list leaves the role out. An app'
 
 ## Done when
 
-- [ ] A scroll area with role="none" scrolls and stretches under a trackpad and a touch drag as one without a role does, or the type refuses that role on it and the scrolling page says why
-- [ ] A check covers it
+- [x] A scroll area with role="none" scrolls and stretches under a trackpad and a touch drag as one without a role does, or the type refuses that role on it and the scrolling page says why
+- [x] A check covers it
 
 ## Log
 
@@ -29,3 +30,13 @@ Nothing shipped depends on it today; the empty list leaves the role out. An app'
 - 2026-12-30T17:23Z blocked: Waiting on hosted probes 52801140259 and 52801221744 to confirm where the drag disappears.
 - 2026-12-30T17:23Z unblocked: Hosted 52801140259 confirmed that both inputs already work. With or without the role, a 100 pt drag moved long content 100 pt and stretched short content 46.48 pt. With role none the accessibility tree reported zero movement for both. Asked the coordinator to route the separate geometry fault to Kit.
 - 2026-12-30T17:24Z I compared the arm64 geometry with the accessibility tree and filed T2801 for the missed movement. Keep the direct scrolling check in T2792.
+- 2026-12-30T17:25Z Added checks for role omission, visible children and release in bcf43eb6ef. Started arm64 52801975311 and x86_64 52801975727, with a deliberate loss of bounce after the arm64 check.
+  - The empty-state probe showed movement but missed its peak by comparing the absolute clock with the sample duration. Repeating with the elapsed time.
+- 2026-12-30T17:25Z blocked: Waiting on the two hosted regression runs and the empty-state retest 52802049103 before the Kit workflow.
+- 2026-12-30T17:30Z unblocked: The regression passed on arm64 52801975311 and x86_64 52801975727. Disabling stretch only for role none in the arm64 trial then failed the check as intended.
+- 2026-12-30T17:30Z On the empty List and Table, arm64 52802049103 drew 60.11 pt and 59.30 pt of travel with or without the role and returned to rest. The control with bounce off stayed put.
+  - The accessibility tree saw 60.1 pt and 59.3 pt with the role omitted and 0 pt with role none. T2801 tracks that fault. Keeping the role off the empty state.
+- 2026-12-30T17:30Z checked: A scroll area with role="none" scrolls and stretches under a trackpad and a touch drag as one without a role does, or the type refuses that role on it and the scrolling page says why
+- 2026-12-30T17:30Z checked: A check covers it
+- 2026-12-30T17:30Z Pushed 44a2a843ac for the Kit workflow. Only a comment and the scrolling page and change note followed the two hosted runs. No API, product behavior or renderer pin changed.
+- 2026-12-30T17:30Z blocked: Kit workflow 52802903494 is running on 44a2a843ac. The branch merges cleanly in a dry check with joint-82 at 771f99a111.
