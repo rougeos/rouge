@@ -408,6 +408,8 @@ export interface ToldWindow {
   readonly isFullscreen: boolean;
   /** The pointer and the arrow keys move it now (`moveWindow`). */
   readonly isMoving: boolean;
+  /** It is on its way into the dock and still far from its place there: the dock draws no icon for it. */
+  readonly isComing: boolean;
   /** Of a minimized one: the width and height, in pixels, of the small picture that the compositor has of
    *  it and draws where the dock says (`WindowPicturePlace`, T2393). None: it has none. */
   readonly picture: readonly [number, number] | undefined;
@@ -897,9 +899,9 @@ function windowsOf(value: unknown): readonly ToldWindow[] | undefined {
     return undefined;
   }
   return value.flatMap((row: unknown) => {
-    const { window, id, program, title, front, minimized, fullscreen, moving, picture } = (row !== null && typeof row === "object" ? row : {}) as Record<string, unknown>;
+    const { window, id, program, title, front, minimized, fullscreen, moving, coming, picture } = (row !== null && typeof row === "object" ? row : {}) as Record<string, unknown>;
     const app = typeof id === "string" ? { id } : typeof program === "number" ? { program } : undefined;
-    return typeof window === "number" && app !== undefined ? [{ window, app, title: typeof title === "string" ? title : "", isInFront: front === true, isMinimized: minimized === true, isFullscreen: fullscreen === true, isMoving: moving === true, picture: sizeOf(picture) }] : [];
+    return typeof window === "number" && app !== undefined ? [{ window, app, title: typeof title === "string" ? title : "", isInFront: front === true, isMinimized: minimized === true, isFullscreen: fullscreen === true, isMoving: moving === true, isComing: coming === true, picture: sizeOf(picture) }] : [];
   });
 }
 

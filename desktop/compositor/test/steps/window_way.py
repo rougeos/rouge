@@ -86,6 +86,7 @@ def step(hc, renderer, target, work):
 
     run("way", SCREEN, 1, lambda d: paths(hc, d, say))
     run("way-else", SCREEN, 1, lambda d: otherwise(hc, d, say))
+    run("way-icon", SCREEN, 1, lambda d: icon(hc, d, say))
     if renderer == "pixman":
         home = os.path.join(rt, "home")
         os.makedirs(home, 0o700)
@@ -154,10 +155,11 @@ class Desk:
         busy = lambda: self.ways()["windows"] or self.ask(cmd="leaving")["leaving"]["windows"] or self.ask(cmd="entering")["entering"]["windows"]  # noqa: E731
         assert self.hc.wait_for(lambda: not busy(), 5), f"one is still on its way: {busy()}"
 
-    def slot(self, *places):
-        """The dock says where each window's picture belongs, on the screen: (window, x, y, w, h)."""
+    def slot(self, *places, front=(0, 0, 0, 0)):
+        """The dock says where each window's picture belongs, on the screen: (window, x, y, w, h). `front`: where
+        its own pixels are over each, from the place's corner, as at an app's icon."""
         top = self.screen[1] - HEIGHT
-        told = [v for i, x, y, w, h in places for v in (i >> 32, i & 0xFFFFFFFF, *(round(v * 256) for v in (x, y - top, w, h)), *[0] * 7)]
+        told = [v for i, x, y, w, h in places for v in (i >> 32, i & 0xFFFFFFFF, *(round(v * 256) for v in (x, y - top, w, h, 0, *front, 0, 0)))]
         self.dock(" ".join(["pictures", DOCK, "places", *map(str, told)]))
         self.dock(f"pictures {DOCK} commit")
 
@@ -364,6 +366,68 @@ def paths(hc, d, say):
     d.ask(cmd="unlock")
     d.hold()
     say(bool(before) and locked, f"the lock ends it: {before}")
+
+
+def icon(hc, d, say):
+    """The app's icon at a small picture's corner is the dock's: it is told to draw none while the window is
+    far, and what it has there comes over the window as it arrives."""
+    # to_dock.rs, ICON_COMES and ICON_WHOLE.
+    comes, whole = 2.5, 1.25
+    # A place, and what the dock has in front of it: partly past it, as an icon at its corner is.
+    slot, front = [700, 740, 48, 32], (28, 12, 26, 26)
+    # One point of that inside the place, and one past it.
+    points = ((slot[0] + 36, slot[1] + 20), (slot[0] + 51, slot[1] + 20))
+    # (Over its place in the dock from the start, so that the window is over those points all the way.)
+    p, i = d.app(900, 660, at=(280, 100))
+    home = d.place(i)
+    d.slot((i, *slot), front=front)
+
+    def told():
+        """What the dock was last told of the window."""
+        lines = [json.loads(line) for line in json.loads(d.dock("feed"))["lines"]]
+        last = next((line["windows"] for line in reversed(lines) if "windows" in line), [])
+        return next((w for w in last if w["window"] == i), {})
+
+    def covers(body, x, y):
+        return body[0] + 1 < x < body[0] + body[2] - 1 and body[1] + 1 < y < body[1] + body[3] - 1
+
+    size = lambda body: max(body[2] / slot[2], body[3] / slot[3])  # noqa: E731
+    # The first moment at which the window is so large as each of these at most, or larger still.
+    at = lambda want: next(ms for ms in range(0, 700) if size(path(home, slot, ms, True)) <= want)  # noqa: E731
+    looks = [("far", 0), ("still far", at(comes + 0.4)), ("coming", at((comes + whole) / 2)), ("near", at(whole - 0.1))]
+    seen = []
+    d.hold(0)
+    d.minimize(p, i)
+    for what, ms in looks:
+        d.hold(ms)
+        body = path(home, slot, ms, True)
+        strength = max(0, min(1, (comes - size(body)) / (comes - whole)))
+        want = tuple(round(strength * o + (1 - strength) * w) for o, w in zip(COLOR, WIDE))
+        coming = size(body) > comes
+        hc.wait_for(lambda: told().get("coming", False) == coming, 1)
+        see = d.see()
+        here = [see(x, y) for x, y in points if covers(body, x, y)]
+        w = d.on_way(i)
+        ok = bool(here) and told().get("minimized") and told().get("coming", False) == coming and all(hc.close(c, want, 8) for c in here)
+        seen.append(ok)
+        say(ok, f"{what}, {ms} ms on its way and {size(body):.2f} times its place: the dock is told coming {coming}, and its own pixels are over the window at {strength:.2f}: {told()}, {here}, {want} is meant, {w}")
+    d.hold()
+    d.still()
+    say(not told().get("coming") and hc.close(d.see()(*points[0]), COLOR, 4), f"there, it is not coming, and the dock's pixels are over its picture: {told()}")
+
+    # Called back while it is still far: the dock is never told that it may draw the icon.
+    d.bring(i)
+    d.still()
+    before = len(json.loads(d.dock("feed"))["lines"])
+    d.hold(looks[1][1])
+    d.minimize(p, i)
+    hc.wait_for(lambda: told().get("coming"), 1)
+    d.bring(i)
+    d.hold()
+    d.still()
+    time.sleep(0.4)
+    after = [w for line in json.loads(d.dock("feed"))["lines"][before:] for w in json.loads(line).get("windows", []) if w["window"] == i and w.get("minimized")]
+    say(bool(after) and all(w.get("coming") for w in after), f"called back while far, it was never told as minimized without coming: {after}")
 
 
 def otherwise(hc, d, say):

@@ -324,6 +324,10 @@ impl Comp {
 
     /// At each turn of the loop: whether the dock is there may be another matter than before.
     pub fn minimizing_follow(&mut self) {
+        // (A window that has come near its place in the dock: its icon.)
+        if self.ways.coming_changed() {
+            self.dock_changed_at_once();
+        }
         let is_on = self.dock_is_there();
         if is_on == self.minimizing.is_on {
             return;

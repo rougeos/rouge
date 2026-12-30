@@ -42,6 +42,8 @@ export interface DockWindow {
   readonly icon: AppIconFile | undefined;
   /** The size of the small picture that the compositor has of it, in pixels; none where it has none. */
   readonly picture: readonly [number, number] | undefined;
+  /** It is on its way here and still far: its icon is not drawn yet. */
+  readonly isComing: boolean;
 }
 
 //
@@ -101,8 +103,8 @@ export const canMove = ({ isMinimized, isFullscreen }: ToldWindow): boolean => !
 /** The minimized windows, for the row's end: the one that came last is last, and none changes its place
  *  while it is there. (None is used meanwhile, so their order by use stands.) */
 export function minimizedWindows(installed: AppNames, windows: readonly ToldWindow[]): DockWindow[] {
-  return windows.filter(({ isMinimized }) => isMinimized).reverse().map(({ window, title, app, picture }) => {
+  return windows.filter(({ isMinimized }) => isMinimized).reverse().map(({ window, title, app, picture, isComing }) => {
     const id = "id" in app ? app.id : undefined;
-    return { window, name: title.trim() || (id && installed.names.get(id)) || id || t.string`Window`, icon: id === undefined ? undefined : installed.icons.get(id), picture };
+    return { window, name: title.trim() || (id && installed.names.get(id)) || id || t.string`Window`, icon: id === undefined ? undefined : installed.icons.get(id), picture, isComing };
   });
 }
