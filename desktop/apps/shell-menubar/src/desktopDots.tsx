@@ -1,6 +1,7 @@
 // The desktops of the screen in the bar (T629), as in the prototype the owner tried
 // (apps/prototypes/several-desktops): a dot for each, the one shown brighter. With one desktop there
-// is nothing. A press on a dot goes there; the keyboard has its own keys for it.
+// is nothing. A press on a dot goes there, anywhere over the bar's height (T2768): the first and last
+// take the bar beside the row too. The keyboard has its own keys for it.
 //
 // The dots fade in and out, the row's and one dot's alike, and those that stay slide to their places
 // (T2756), with the standard set's motion; with Reduce Motion they fade where they land. The room is a
@@ -19,13 +20,12 @@ import { useDesktops } from "./useDesktops.ts";
 const Room = tiwi(Row)`
   items-center
   shrink-0
-  h-6
+  h-7
   motion-resize
 `;
 
 const Layout = tiwi(Row)`
   items-center
-  px-1
   enter-standard
   exit-standard
 `;
@@ -35,9 +35,20 @@ const DotPress = tiwi(Pressable)`
   items-center
   justify-center
   w-3
-  h-6
+  h-7
   enter-standard
   exit-standard
+
+  ${{
+    first: `
+      w-4
+      ps-1
+    `,
+    last: `
+      w-[18px]
+      pe-1.5
+    `,
+  }}
 `;
 
 const Dot = tiwi.view`
@@ -67,6 +78,8 @@ export const DesktopDots: FC = () => {
             return (
               <DotPress
                 key={desktop}
+                $first={i === 0}
+                $last={number === row.all.length}
                 label={t`Desktop ${number}`}
                 isSelected={desktop === row.inSight}
                 isFocusable={false}

@@ -30,7 +30,7 @@ import { useEffect, useRef, useState, type FC, type ReactNode } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { native } from "@rouge-kit/react";
 import { t, type Text } from "@rouge-kit/intl";
-import { Pressable } from "@rouge-kit/components";
+import { BarItem } from "./barItem.tsx";
 import type { BarShape } from "./barShape.ts";
 import { NowPlayingArtwork } from "./nowPlayingArtwork.tsx";
 import { NowPlayingExpanded } from "./nowPlayingExpanded.tsx";
@@ -138,26 +138,6 @@ const AwayFade = tiwi.view`
         duration-200
       `,
       still: ``,
-    },
-  }}
-`;
-
-const Item = tiwi(Pressable)`
-  flex
-  flex-row
-  items-center
-
-  ${{
-    place: {
-      bar: `
-        gap-2
-        h-[22px]
-        px-2
-        rounded-md
-        corner-continuous
-        active:bg-white/12
-      `,
-      housing: `px-2`,
     },
   }}
 `;
@@ -336,13 +316,12 @@ export const NowPlayingItem: FC<NowPlayingItemProps> = props => {
           <Place ref={place} measure role="none" $enter={hasBeenHidden ? "fade" : "none"} takesPointer testID={`${testID}-place`} onHoverChange={onPlaceHover}>
             <Away role="none" spring={isAnimated && !isStill ? NOW_PLAYING_SPRING : undefined} style={away}>
               <AwayFade role="none" $time={isAnimated ? "moving" : "still"} style={{ opacity: shown, blur: NOW_PLAYING_BLUR * (1 - shown) }}>
-                <Item
-                  $place={hasHousing ? "housing" : "bar"}
+                <BarItem
+                  look={hasHousing ? "housing" : "playing"}
                   label={labelOf(drawn)}
                   popup="dialog"
                   isOpen={isExpanded && !isReplaced}
                   testID={`${testID}-item`}
-                  style={hasHousing ? { h: height } : undefined}
                   onPress={onItemPress}
                 >
                   <NowPlayingArtwork cover={nowPlayingCover(drawn)} size={hasHousing ? art : 16} />
@@ -361,7 +340,7 @@ export const NowPlayingItem: FC<NowPlayingItemProps> = props => {
                   <LevelPlace role="none" $dim={!drawn.isPlaying} testID={`${testID}-level`} style={{ w: art }}>
                     <NowPlayingLevels isPlaying={drawn.isPlaying} isSeen={shown === 1} />
                   </LevelPlace>
-                </Item>
+                </BarItem>
               </AwayFade>
             </Away>
           </Place>

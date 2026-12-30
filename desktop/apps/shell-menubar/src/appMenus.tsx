@@ -12,10 +12,11 @@
 // another text. The compositor strips control characters and the bidirectional controls from an id (T431), the
 // system helper from a name. The app's titles are its own words, each in an element of its own too.
 import type { FC } from "react";
-import { appMenuEntries, appMenuRowOf, MenuBar, Pressable, Row, type MenuEntry } from "@rouge-kit/components";
+import { appMenuEntries, appMenuRowOf, MenuBar, Row, type MenuEntry } from "@rouge-kit/components";
 import { t } from "@rouge-kit/intl";
 import { menuNote } from "@rouge-kit/shell-controls/menuNote";
 import { tiwi } from "@rouge-kit/style";
+import { BarItem } from "./barItem.tsx";
 import { useAppMenus, type OpenAppMenu } from "./useAppMenus.ts";
 import { useAppName } from "./useAppName.ts";
 import { useAppNameMenu, type AppNameMenuController } from "./useAppNameMenu.ts";
@@ -47,21 +48,6 @@ interface AppMenusProps {
 const Titles = tiwi(Row)`
   items-center
   shrink-0
-  gap-0.5
-`;
-
-const TitleBox = tiwi(Pressable)`
-  flex
-  flex-row
-  items-center
-  h-6
-  px-2
-  max-w-[200px]
-  overflow-hidden
-  rounded-md
-  corner-continuous
-  active:bg-white/12
-  open:bg-white/12
 `;
 
 const Title = tiwi.text`
@@ -150,10 +136,11 @@ export const AppMenus: FC<AppMenusProps> = props => {
         menus={menus}
         defaultOpen={initiallyOpen}
         testID="menu-bar-app-menu"
+        anchorOf={(key) => `${key}-shape`}
         title={({ id: menu, title }) => (
-          <TitleBox label={title}>
+          <BarItem look="title" label={title}>
             {menu === NAME ? <Name>{title}</Name> : <Title>{title}</Title>}
-          </TitleBox>
+          </BarItem>
         )}
         onAction={onAction}
         onOpenChange={(menu) => onOpenChange(menu === undefined || menu === NAME ? undefined : Number(menu))}

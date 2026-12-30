@@ -36,7 +36,7 @@ Rune, `docs/backend.md`). What is not built is listed at the end.
 ```
 overlay: { anchor?: key, at?: [x, y], side?: "top"|"bottom"|"start"|"end",
            align?: "start"|"center"|"end", gap?: pt, margin?: pt (8), fit?: bool, within?: key,
-           modal?: bool, outside?: bool (true), restore?: bool (true), passive?: bool }
+           modal?: bool, outside?: bool (true), restore?: bool (true), opener?: key, passive?: bool }
 ```
 
 The node and its subtree are drawn in the window's overlay layer instead of in place; they keep
@@ -58,6 +58,8 @@ frame that draws it draws it in place.
   anchor (a dialog), a field that asks for the focus is brought into view in the area that scrolls
   around it. What is below cannot be pressed or focused. Escape sends `dismiss`; with `outside` (a menu), so does a press
   outside it. A dialog answers `dismiss` as its Cancel button.
+- `opener`: the key of the control that opened it, where the anchor is another element (the shape an
+  item of a bar draws inside what is pressed): focus goes back to it, not to the anchor.
 - `restore`: when it closes, focus goes back to the anchor (or, for a modal one, to the node
   that had it when it opened); a menu that opened over a text
   field gives it back to the field, whatever its anchor.

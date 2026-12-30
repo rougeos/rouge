@@ -3,8 +3,9 @@
 // system menu's mark, the focused app's name and its menus at the start, how the person types (for one who has
 // several ways), Bluetooth, Wi-Fi, sound, the battery and the clock at the end, in the dark appearance's primary
 // ink (white at 90%). Its first and last ink stand 16 pt from the screen's edges: the band's 8 pt of padding and each end item's own 8.
-// Each item's room is its pressed shape: between two of them there is bar, 4 pt in the status and 2 pt
-// between the titles (T2745). Before the status, a
+// Between two pressed shapes there is bar, 4 pt in the status and 2 pt between the titles (T2745), and
+// each item takes its half of it and the bar's whole height as its press target (barItem.tsx, T2768):
+// so the two rows stand against each other's targets, and reach out of the band's padding by one half. Before the status, a
 // dot for each desktop while there are several (T629).
 //
 // Only what is true is drawn: an app whose menus are not known has its name alone. The clock opens the Control
@@ -67,7 +68,6 @@ interface TopBarProps {
 const Band = tiwi(Row)`
   items-center
   px-2
-  gap-0.5
   bg-black
 `;
 
@@ -76,7 +76,7 @@ const Band = tiwi(Row)`
 const Start = tiwi(Row)`
   items-center
   shrink
-  gap-0.5
+  -mx-px
   overflow-hidden
 `;
 
@@ -88,7 +88,7 @@ const Spacer = tiwi.view`
 const End = tiwi(Row)`
   items-center
   shrink-0
-  gap-1
+  -mx-0.5
   text-white/90
 `;
 

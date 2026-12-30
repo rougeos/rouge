@@ -337,6 +337,8 @@ export interface OverlaySpec {
   outside?: boolean;
   /** Focus goes back to the anchor when it closes (default true). */
   restore?: boolean;
+  /** The key of the control that opened it, where that is not its anchor: focus goes back to it. */
+  opener?: string;
   /** Pointer and keyboard pass through it (a tooltip). */
   passive?: boolean;
 }

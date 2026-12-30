@@ -46,6 +46,7 @@ export const BluetoothStatus: FC<BluetoothStatusProps> = props => {
       isInitiallyOpen={isMenuInitiallyOpen}
       defaultSubmenu={initialSubmenu}
       testID="menu-bar-bluetooth"
+      anchor="menu-bar-bluetooth-shape"
       trigger={<StatusItem label={label} icon={isOn ? bluetooth : bluetoothOff} isFaint={false} testID="menu-bar-bluetooth-item" />}
       onAction={bluetoothPick(controller, settings)}
       onOpenChange={setIsMenuOpen}

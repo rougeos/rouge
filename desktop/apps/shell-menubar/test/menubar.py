@@ -64,7 +64,8 @@ window, test/app/shell.tsx in the components' tests):
   estimate, where no time is said; "Battery Settings…" is there only once Settings is installed, and
   starts it; the item goes with the service and comes back with it; there is none where the service
   says the computer has no battery, nor where there is no service;
-- no two boxes of what is pressed in the bar, which are their pressed shapes, overlap or touch (T2745);
+- what is lit of a pressed item leaves bar between it and its neighbors, and over and under (T2745);
+- every item takes a press on the top row and the lowest one, with no point between two of a row (T2768);
 - the desktops' dots fade as they come and go (T2756), read and pictured with the motions' clock slowed;
 - the sign that the microphone is in use (T110), over a stand-in of the permissions service
   (com.rougeos.Permissions, method Uses): none while nothing records, one that waits or was refused
@@ -88,7 +89,7 @@ headless session:
     python3 ../desktop/apps/shell-menubar/test/menubar.py     # after building the bar and test/app/shell.tsx
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import contextlib, errno, fcntl, json, os, re, select, shutil, socket, subprocess, sys, tempfile, threading, time, traceback
+import contextlib, errno, fcntl, json, math, os, re, select, shutil, socket, subprocess, sys, tempfile, threading, time, traceback
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", "..", "..", "kit"))
@@ -400,20 +401,6 @@ def recording_checks(bar, uses, image):
         walk(bar.tree(), False)
         return found
 
-    def boxes():
-        """The box of each thing in the bar that is pressed, the desktops' dots aside, which light nothing."""
-        found = []
-
-        def walk(node):
-            x, y, w, h = node.get("bounds") or (0, HEIGHT, 0, 0)
-            if node.get("role") == "button" and y < HEIGHT and not str(node.get("id", "")).startswith(("menu-bar-desktop", "bar-now-playing")):
-                found.append((x, x + w))
-            for child in node.get("children", []):
-                walk(child)
-
-        walk(bar.tree())
-        return sorted(found)
-
     def has_orange():
         x, y, w, h = find(bar.tree(), item)["bounds"]
         _, _, px = pixels((int(x), int(y), int(w), int(h)))
@@ -443,9 +430,6 @@ def recording_checks(bar, uses, image):
     others = buttons()
     check("menubar.recording-sign", shown == "Microphone in use" and has_orange() and dot and len(others) >= 2 and first["bounds"][0] == min(others),
           {"item": shown, "dot": dot, "at": first and first["bounds"], "the status items start at": others})
-    # A pressed shape is its item's box: between two of them there is bar (T2745).
-    held = boxes()
-    check("menubar.pressed-shapes-apart", len(held) >= 4 and all(after[0] - before[1] >= 1.5 for before, after in zip(held, held[1:])), {"boxes": held})
     spoken = said()
     check("menubar.recording-said", spoken == ["Recorder is using the microphone"], {"said": spoken})
 
@@ -540,6 +524,72 @@ def no_display_check():
     check("menubar.no-display",
           all(code == 69 and out == "" and len(said) == 1 and said[0].startswith("kit: no shell surface: ") for code, out, said in starts),
           starts)
+
+
+def full_height(bar, ours):
+    """Every item of the bar takes a press on the screen's top row and on the bar's lowest one, and no point
+    between two items of a row is none's (T2768)."""
+    def items():
+        found = []
+
+        def walk(node):
+            x, y, w, h = node.get("bounds") or (0, HEIGHT, 0, 0)
+            if node.get("role") == "button" and y < HEIGHT and not str(node.get("id", "")).startswith("bar-now-playing"):
+                found.append((x, y, w, h, str(node.get("id", ""))))
+            for child in node.get("children", []):
+                walk(child)
+
+        walk(bar.tree())
+        return sorted(found)
+
+    found = items()
+    short = [(id, y, h) for _, y, _, h, id in found if y > 0 or y + h < HEIGHT]
+    # Items that stand by each other (a row's): the next one starts where this one ends. Farther than a shape's
+    # own room is bar between two parts, which is nobody's.
+    holes = [(a[4], b[4], round(b[0] - a[0] - a[2], 2)) for a, b in zip(found, found[1:]) if 0.01 < b[0] - a[0] - a[2] <= 8]
+
+    def is_open(id):
+        return "expanded" in ((find(bar.tree(), id) or {}).get("states") or [])
+
+    def until(want):
+        end = time.monotonic() + 5
+        while not want() and time.monotonic() < end:
+            time.sleep(0.05)
+        return bool(want())
+
+    def desktop_asked():
+        asked, end = b"", time.monotonic() + 2
+        while b'"desktop"' not in asked and time.monotonic() < end:
+            if select.select([ours], [], [], 0.2)[0]:
+                asked += ours.recv(4096)
+        return b'"desktop"' in asked
+
+    missed, spilled = [], []
+    for x, _, w, _, id in found:
+        for y in (0, HEIGHT - 1):
+            pointer("move", int(x + w / 2), y)
+            time.sleep(0.1)
+            pointer("click")
+            if id.startswith("menu-bar-desktop-"):
+                if not desktop_asked():
+                    missed.append((id, y))
+                continue
+            if not until(lambda: is_open(id)):
+                missed.append((id, y))
+                continue
+            time.sleep(0.4)
+            # What is lit is the shape alone (T2745): the bar between two of them, and over and under, stays black.
+            points = [(int(x), HEIGHT // 2), (math.ceil(x + w) - 1, HEIGHT // 2), (int(x + w / 2), 0), (int(x + w / 2), HEIGHT - 1)]
+            colours = [colour_at(*point) for point in points]
+            if not all(near(colour, (0, 0, 0), 8) for colour in colours):
+                spilled.append((id, colours))
+            # A second press there closes it.
+            pointer("click")
+            if not until(lambda: not is_open(id)):
+                missed.append((id, y, "stayed open"))
+    check("menubar.full-height", len(found) >= 6 and not short and not holes and not missed,
+          {"items": [id for *_, id in found], "short": short, "holes": holes, "missed": missed})
+    check("menubar.pressed-shapes-apart", not spilled, {"lit past the shape": spilled})
 
 
 def main():
@@ -674,6 +724,12 @@ def main():
         said = [line for line in asked.decode().split("\n") if '"desktop"' in line]
         check("menubar.desktops", not alone and third == "Desktop 3" and chosen == [False, True, False] and said == ['{"desktop":9}'],
               {"with one": bool(alone), "the third of three": third, "shown": chosen, "pressed": said})
+        # A press anywhere over the bar's height is an item's (T2768), with all of them there.
+        send(ours, {"focus": {"app_id": "com.rougeos.Tasks", "title": "Tasks"}})
+        label_once(bar, "menu-bar-app-menu-name", "Tasks")
+        full_height(bar, ours)
+        send(ours, {"focus": None})
+        label_once(bar, "menu-bar-app-menu-name", None)
         # The Control Center's surface goes with the area. A tree read just then still names it, and fails.
         send(ours, {"focus": None, "area": None, "desktops": None})
         end = time.monotonic() + 5

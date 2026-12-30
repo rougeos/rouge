@@ -4,9 +4,10 @@
 // The date and the time are written by `formatDate` and `formatTime`: in the app's language, in the
 // region of the person's formats and on their 12- or 24-hour clock.
 //
-// With a press to run it is a control: its box is the prototype's menu title (24 pt high, 8 pt
+// With a press to run it is a control: its shape is the prototype's menu title (24 pt high, 8 pt
 // around the time), lit while it is pressed and while what it opens is open. It takes its own room
-// in the bar, so that its shape overlaps none beside it (T2745). It is named to assistive
+// in the bar, so that its shape overlaps none beside it (T2745), and is pressed over the bar's whole
+// height (barItem.tsx). It is named to assistive
 // technology by what it opens, with the time after. With nothing to open (a compositor that cannot
 // make room for the column) it is text, not a button that does nothing.
 // It keeps the room of the widest time with as many figures, its words at the start of that room: the
@@ -18,11 +19,12 @@
 // In the bar's row of menus it is a stop of its own (T1790): the arrows bring what it opens, and go on.
 import { useMemo, useRef, type FC } from "react";
 import { bellOff } from "@rouge-kit/icons";
-import { Column, Icon, Pressable, useMenuRowStop } from "@rouge-kit/components";
+import { Column, Icon, useMenuRowStop } from "@rouge-kit/components";
 import { formatDate, formatTime, t } from "@rouge-kit/intl";
 import type { HostNode } from "@rouge-kit/react";
 import type { BarRow } from "@rouge-kit/shell-controls/edge";
 import { tiwi } from "@rouge-kit/style";
+import { BarItem } from "./barItem.tsx";
 import { useClock } from "./useClock.ts";
 import { widestTimes } from "./widestTimes.ts";
 
@@ -48,18 +50,6 @@ interface ClockProps {
 //
 // Style.
 //
-
-const TimeBox = tiwi(Pressable)`
-  flex
-  flex-row
-  items-center
-  h-6
-  px-2
-  rounded-md
-  corner-continuous
-  active:bg-white/12
-  open:bg-white/12
-`;
 
 const Stop = tiwi.view``;
 
@@ -102,18 +92,19 @@ export const Clock: FC<ClockProps> = props => {
 
   return (
     <>
-      {isDoNotDisturb ? <Icon icon={bellOff} label={t`Do Not Disturb is on`} testID="menu-bar-do-not-disturb" className="ms-1" /> : null}
+      {isDoNotDisturb ? <Icon icon={bellOff} label={t`Do Not Disturb is on`} testID="menu-bar-do-not-disturb" className="ms-1.5 me-0.5" /> : null}
       {onPress ? (
         <Stop ref={box} measure role="none">
-          <TimeBox label={t`Controls and Notifications`} description={hasNewNotices ? t`${words}, new notifications` : words} isOpen={isOpen} popup="dialog" testID="menu-bar-clock" onPress={onPress}>
+          <BarItem look="clock" label={t`Controls and Notifications`} description={hasNewNotices ? t`${words}, new notifications` : words} isOpen={isOpen} popup="dialog" testID="menu-bar-clock" onPress={onPress}>
             <Words role="none">
               <Time>{words}</Time>
               {room}
             </Words>
-          </TimeBox>
+          </BarItem>
         </Stop>
       ) : (
-        <Words role="none">
+        // (The bar beside it that a pressed one takes, barItem.tsx.)
+        <Words role="none" className="mx-0.5">
           <Time testID="menu-bar-clock">{words}</Time>
           {room}
         </Words>

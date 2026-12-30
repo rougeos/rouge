@@ -62,6 +62,7 @@ export const WifiStatus: FC<WifiStatusProps> = props => {
         minWidth={DEVICE_MENU_WIDTH}
         isInitiallyOpen={isMenuInitiallyOpen}
         testID="menu-bar-wifi"
+      anchor="menu-bar-wifi-shape"
         trigger={
           <StatusItem label={label} icon={glyph} isFaint={isUnconnected} testID="menu-bar-wifi-item" />
         }
