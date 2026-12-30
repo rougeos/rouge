@@ -7,7 +7,7 @@ import { Tr, t } from "@rouge-kit/intl";
 import { native, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { AskedList } from "./askedList.tsx";
-import { plain } from "./plainText.ts";
+import { named, plain } from "./plainText.ts";
 import type { QuestionView } from "./questionFlow.ts";
 import { riskLines } from "./riskLines.ts";
 import { RiskWarning } from "./riskWarning.tsx";
@@ -172,7 +172,7 @@ export const QuestionCard: FC<QuestionCardProps> = props => {
     }
   }, [isAsked, reached]);
   const isUpdate = kind === "update";
-  const [name, source] = [plain(givenName), plain(givenSource)];
+  const [name, source] = [named(givenName), plain(givenSource)];
   // A package that the source made: one line names it, and no maker is called confirmed.
   const isPackaged = isPackagedBySource === true;
   const publisher = givenPublisher === undefined || isPackagedBySource === true ? undefined : plain(givenPublisher);

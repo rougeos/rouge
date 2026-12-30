@@ -2,6 +2,7 @@
 // (kit-system, T113) and the disk service's other people, made into one.
 import { cleaned, isolated, type AppIconFile } from "@rouge-kit/system";
 import type { DiskHolders } from "@rouge-kit/system/disk-holders";
+import { named } from "./plainText.ts";
 
 //
 // Types.
@@ -40,9 +41,10 @@ export function diskUsers(
   const ids = [...new Set(all.flatMap((who) => ("app" in who ? [who.app] : [])))];
   const apps = ids.map((id) => {
     const { name, icon } = appOf(id);
-    return { id, name: shown(name ?? id), icon };
+    // (An id is no name: it is drawn whole.)
+    return { id, name: name === undefined ? shown(id) : named(name), icon };
   });
-  const programs = [...new Set(all.flatMap((who) => ("program" in who ? [shown(who.program)] : [])))];
+  const programs = [...new Set(all.flatMap((who) => ("program" in who ? [named(who.program)] : [])))];
   const hasEnvironment = all.some((who) => !("app" in who) && "environment" in who);
   // With nothing named at all, the dialog says that it can't be told.
   const isNamed = apps.length + programs.length + people.length > 0 || hasEnvironment;

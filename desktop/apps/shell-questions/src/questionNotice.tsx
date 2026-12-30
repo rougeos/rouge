@@ -6,7 +6,7 @@ import { Tr, t } from "@rouge-kit/intl";
 import { native, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { apps, useSystemValue } from "@rouge-kit/system";
-import { plain, quoted } from "./plainText.ts";
+import { named, plain, quoted } from "./plainText.ts";
 import type { QuestionView } from "./questionFlow.ts";
 import { riskLines } from "./riskLines.ts";
 import { RiskWarning } from "./riskWarning.tsx";
@@ -90,7 +90,7 @@ export const QuestionNotice: FC<QuestionNoticeProps> = props => {
       void native.focusFirst(buttons.current);
     }
   }, [reached]);
-  const name = plain(givenName);
+  const name = named(givenName);
   const given = permissions[0]?.reason;
   const reason = given === undefined ? undefined : quoted(given);
   // (The flow asks alone about the microphone only.)
