@@ -36,7 +36,7 @@ export interface TextInputProps {
   readonly defaultValue?: string;
   readonly placeholder?: Text;
   /** `light`: a fill-2 field with no edge, turning surface-2 while focused (in toolbars). */
-  readonly variant?: "base" | "light";
+  readonly variant?: "base" | "light" | "glass" | "glassRing";
   /** The control scale (scale.ts). */
   readonly size?: ControlSize;
   /** Why the value cannot be used: "Enter an address with an @." The field turns red, and the reason is
@@ -140,6 +140,27 @@ const Field = tiwi.input`
         bg-fill-2
         border-transparent
         focus:bg-surface-2
+      `,
+      // On a pane that blurs what is behind it (the lock screen's, a design round, T2742): clear glass with
+      // a line round it, denser and its line solid with the focus, and no yellow ring. No caret, as the
+      // lock screen has none.
+      glass: `
+        bg-black/35
+        border-white/35
+        placeholder:text-white/80
+        caret-transparent
+        focus:bg-black/55
+        focus:border-white
+        ring-transparent
+      `,
+      // The same with the ring of every control.
+      glassRing: `
+        bg-black/35
+        border-white/35
+        placeholder:text-white/80
+        caret-transparent
+        focus:bg-black/55
+        focus:border-white
       `,
     },
     invalid: `

@@ -1,0 +1,163 @@
+// The password's field in clear glass, live (T2742): the library's own input over a pane that blurs what is
+// behind it, with the button for Return and the line under it. It takes the keys and the pointer, and checks
+// what is sent against the word below, so that the states can be gone through by hand.
+import { useEffect, useState, type FC } from "react";
+import { Preview, TextInput } from "@rouge-kit/components";
+import { arrowBigUpDash } from "@rouge-kit/icons";
+import { Icon } from "@rouge-kit/components";
+import { LockSubmit } from "@rouge-kit/lock-look";
+import { tiwi } from "@rouge-kit/style";
+import { strings } from "./strings.ts";
+
+//
+// Constants.
+//
+
+/** The one password that passes; anything else is refused. */
+export const PASSES = "open";
+const CHECK_MS = 1500;
+const PASSED_MS = 2000;
+
+//
+// Props.
+//
+
+export type LiveHint = "none" | "capsLock" | "howToType";
+export type LiveCheck = "ready" | "checking" | "refused" | "passed";
+
+interface LockLiveFieldProps {
+  readonly hint: LiveHint;
+  readonly hasRing: boolean;
+  /** Nothing can be typed now, as while a wait runs. */
+  readonly isClosed: boolean;
+  /** For pictures: drawn with the focus, with this typed, in this state. */
+  readonly still?: { readonly hasKeys: boolean; readonly typed: string; readonly check: LiveCheck };
+}
+
+//
+// Style.
+//
+
+const Layout = tiwi.view`
+  flex
+  flex-col
+  w-[248px]
+  items-center
+  gap-2
+`;
+
+const Place = tiwi.view`
+  relative
+  w-full
+`;
+
+// The blur behind the input, whose own tint and line change with the focus.
+const Blur = tiwi.view`
+  absolute
+  inset-0
+  rounded-[10px]
+  corner-continuous
+  backdrop-blur-xl
+`;
+
+const Line = tiwi.view`
+  flex
+  flex-row
+  h-5
+  justify-center
+`;
+
+const Pill = tiwi.view`
+  flex
+  flex-row
+  items-center
+  gap-1.5
+  h-5
+  px-2.5
+  rounded-full
+  bg-black/55
+  text-white
+`;
+
+const Said = tiwi.text`
+  text-xs
+  font-medium
+  text-white
+`;
+
+//
+// Component.
+//
+
+export const LockLiveField: FC<LockLiveFieldProps> = props => {
+  const { hint, hasRing, isClosed, still } = props;
+  const [typed, setTyped] = useState(still?.typed ?? "");
+  const [check, setCheck] = useState<LiveCheck>(still?.check ?? "ready");
+  const [sent, setSent] = useState("");
+  const isChecking = check === "checking";
+
+  useEffect(() => {
+    if (still || (check !== "checking" && check !== "passed")) {
+      return undefined;
+    }
+    const timer = setTimeout(() => {
+      setCheck(check === "passed" ? "ready" : sent === PASSES ? "passed" : "refused");
+      setTyped("");
+    }, check === "passed" ? PASSED_MS : CHECK_MS);
+    return () => clearTimeout(timer);
+  }, [check, sent, still]);
+
+  const send = () => {
+    if (typed !== "" && !isChecking) {
+      setSent(typed);
+      setCheck("checking");
+    }
+  };
+  const message = isClosed ? strings.tooMany(30)
+    : isChecking ? strings.checking
+    : check === "refused" ? strings.refused
+    : check === "passed" ? strings.unlocked("Ada")
+    : hint === "capsLock" ? strings.capsLock
+    : hint === "howToType" ? "Click or press Escape to enter your password."
+    : undefined;
+  const input = (
+    <TextInput
+      label={strings.passwordFor("Ada Brennan")}
+      placeholder={strings.password}
+      value={typed}
+      size="large"
+      variant={hasRing ? "glassRing" : "glass"}
+      isSecure
+      isInvalid={check === "refused"}
+      isDisabled={isClosed}
+      forceState={still?.hasKeys ? ["focus"] : undefined}
+      trailing={<LockSubmit label={strings.submit} size="small" canSubmit={typed !== "" && !isChecking && !isClosed} onSubmit={send} />}
+      testID="lock-live-field"
+      onChange={next => {
+        if (!isChecking) {
+          setTyped(next);
+          setCheck("ready");
+        }
+      }}
+      onSubmit={send}
+      onCancel={() => setTyped("")}
+    />
+  );
+
+  return (
+    <Layout role="none" appearance="dark">
+      <Place role="none">
+        <Blur role="none" />
+        {still ? <Preview>{input}</Preview> : input}
+      </Place>
+      <Line role="none">
+        {message === undefined ? undefined : (
+          <Pill role="none">
+            {message === strings.capsLock ? <Icon icon={arrowBigUpDash} size={14} stroke={2} /> : undefined}
+            <Said>{message}</Said>
+          </Pill>
+        )}
+      </Line>
+    </Layout>
+  );
+};

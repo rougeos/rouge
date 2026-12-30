@@ -1,12 +1,11 @@
 // What stands in the lock screen's bar. A status is a sign: it opens nothing, so it has no press, no
 // focus and no button's role; one without a text says its name in a tooltip.
-import { Fragment, useContext, type FC } from "react";
-import { Button, Icon, IconButton, Menu, Pressable, PressableContext, Row, Text, Tooltip, type MenuEntry } from "@rouge-kit/components";
+import { Fragment, type FC } from "react";
+import { Button, Icon, IconButton, Menu, PressableContext, Row, Text, Tooltip, type MenuEntry } from "@rouge-kit/components";
 import type { KeyDownEvent } from "@rouge-kit/react";
 import type { Icon as IconData } from "@rouge-kit/icons";
 import type { Text as Label } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
-import { BarLook } from "./barLook.ts";
 
 //
 // Types.
@@ -73,31 +72,12 @@ const Status = tiwi(Row)`
   text-primary
 `;
 
-// The softer looks' words (the keyboard's layout): the library's own button keeps a ground, and its one
-// without a ground writes in the secondary ink, which does not read on these.
-const Word = tiwi(Pressable)`
-  flex
-  items-center
-  h-6
-  px-2.5
-  rounded-full
-  text-primary
-  active:bg-fill-3
-  open:bg-fill-3
-  focus-visible:ring-2
-  ring-focus-ring
-`;
-
 //
 // Component.
 //
 
 export const LockBarItems: FC<LockBarItemsProps> = props => {
   const { items, keys, isResting } = props;
-  const { kind, pressed } = useContext(BarLook);
-  // The softer looks have no ground under a button until it is pressed.
-  const isBare = (kind !== "today" && kind !== "approved");
-  const forced = (testID: string) => (pressed === testID ? ["press" as const] : undefined);
 
   return (
     <>
@@ -117,16 +97,14 @@ export const LockBarItems: FC<LockBarItemsProps> = props => {
         if (item.kind === "button") {
           return (
             <PressableContext.Provider key={item.testID} value={{ hasKeys: keys?.stop === item.testID }}>
-              <IconButton icon={item.icon} label={item.label} isBare={isBare} isRound testID={item.testID} forceState={forced(item.testID)} onPress={item.onPress} />
+              <IconButton icon={item.icon} label={item.label} isRound testID={item.testID} onPress={item.onPress} />
             </PressableContext.Provider>
           );
         }
         const name = item.triggerLabel ?? item.label;
-        const trigger = typeof item.trigger !== "string"
-          ? <IconButton icon={item.trigger} label={name} isBare={isBare} isRound isDisabled={item.isDisabled} forceState={forced(item.testID)} />
-          : isBare
-            ? <Word label={name} isDisabled={item.isDisabled} forceState={forced(item.testID)}><Text role="none">{item.trigger}</Text></Word>
-            : <Button isPill label={name} isDisabled={item.isDisabled}>{item.trigger}</Button>;
+        const trigger = typeof item.trigger === "string"
+          ? <Button isPill label={name} isDisabled={item.isDisabled}>{item.trigger}</Button>
+          : <IconButton icon={item.trigger} label={name} isRound isDisabled={item.isDisabled} />;
         return isResting ? <Fragment key={item.testID}>{trigger}</Fragment> : (
           <Menu
             key={item.testID}

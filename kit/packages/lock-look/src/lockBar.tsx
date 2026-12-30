@@ -5,7 +5,6 @@ import { useContext, type FC, type ReactNode } from "react";
 import { Row } from "@rouge-kit/components";
 import type { Text } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
-import { BarLook, type BarLookKind } from "./barLook.ts";
 import { Frost } from "./frost.ts";
 import { LockBarItems, type LockBarItem, type LockBarKeys } from "./lockBarItems.tsx";
 
@@ -39,71 +38,20 @@ const Corner = tiwi(Row)`
 
 // The first item's own space is the bar's at its start: 12 pt before it (lockBarItems.tsx).
 const Bar = tiwi(Row)`
+  h-8
   items-center
   gap-1
   pe-1
   rounded-full
   corner-continuous
+  bg-material
+  border-hairline
+  border-line-1
 
   ${{
-    look: {
-      today: `
-        h-8
-        bg-material
-        border-hairline
-        border-line-1
-      `,
-      approved: `
-        h-8
-        bg-white/80
-        dark:bg-[#262626]/80
-        border-hairline
-        border-line-1
-        backdrop-blur-[30px]
-      `,
-      clear: `
-        h-8
-        bg-white/15
-      `,
-      smoke: `
-        h-8
-        bg-black/60
-      `,
-      plain: `
-        h-8
-        bg-material
-      `,
-      todayOpaque: `
-        h-8
-        bg-surface-2
-        border-hairline
-        border-line-1
-      `,
-      approvedOpaque: `
-        h-8
-        bg-surface-2
-        border-hairline
-        border-line-1
-      `,
-      clearOpaque: `
-        h-8
-        bg-[#404040]
-      `,
-      smokeOpaque: `
-        h-8
-        bg-[#1c1c1e]
-      `,
-      plainOpaque: `
-        h-8
-        bg-surface-2
-      `,
-    },
     frosted: "backdrop-material",
   }}
 `;
-
-// White signs on a pane that is dark in both appearances; the others follow the screen's.
-const APPEARANCE: Record<BarLookKind, "dark" | undefined> = { today: undefined, approved: undefined, clear: "dark", smoke: "dark", plain: undefined };
 
 //
 // Component.
@@ -111,15 +59,13 @@ const APPEARANCE: Record<BarLookKind, "dark" | undefined> = { today: undefined, 
 
 export const LockBar: FC<LockBarProps> = props => {
   const { label, testID, inset, items, keys, isResting, children } = props;
-  const { kind, isOpaque, people } = useContext(BarLook);
-  const isFrosted = useContext(Frost) && !isOpaque && kind !== "clear" && kind !== "approved";
+  const isFrosted = useContext(Frost);
 
   // `abs`: start, top, end, bottom.
   return (
     <Corner role="none" style={{ abs: [null, inset, inset, null] }}>
       {children}
-      {people}
-      <Bar key={isResting ? "resting" : "seen"} $look={isOpaque ? `${kind}Opaque` : kind} $frosted={isFrosted} appearance={APPEARANCE[kind]} takesPointer role="toolbar" aria-label={label} testID={testID}>
+      <Bar key={isResting ? "resting" : "seen"} $frosted={isFrosted} takesPointer role="toolbar" aria-label={label} testID={testID}>
         <LockBarItems items={items} keys={keys} isResting={isResting} />
       </Bar>
     </Corner>

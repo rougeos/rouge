@@ -1,7 +1,6 @@
 // The look of the lock screen as the owner settled it (T205, T232, T310, T1618; design/lock-screen.md):
 // its parts, where they stand, and the way from it into the desktop. It draws and tells; it holds no
 // words, reads nothing of the computer and never takes a password.
-export { BarLook, type BarLookKind, type BarLookValue } from "./barLook.ts";
 export { Avatar, type AvatarMeasure } from "./avatar.tsx";
 export { DesktopTransition, LOCKING, SIGN_IN } from "./desktopTransition.tsx";
 export { Frost } from "./frost.ts";

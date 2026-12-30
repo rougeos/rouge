@@ -1,0 +1,110 @@
+// The password's field on the lock screen in clear glass, live (T2742; the owner, 2026-12-30: "B clear glass
+// is nice, but let's see an interactive version so that I can see focus/not states."). Click into the field
+// and out of it, Tab to it and away, type, and send with Return or the button. "open" passes; anything else
+// is refused. The entry's controls choose the picture behind, the yellow ring, the hint, and the closed
+// state. The pictures are drawn for this; the shipped screen has the gold.
+import type { FC } from "react";
+import { entry, knob, useKnobs } from "@rouge-kit/canvas";
+import { Column, Preview } from "@rouge-kit/components";
+import { batteryMedium, power, wifi } from "@rouge-kit/icons";
+import { barInset, clockTop, dayTop, LockBar, LockClock, LockDay, LockPerson, PROMPT, promptTop, type LockBarItem } from "@rouge-kit/lock-look";
+import { tiwi } from "@rouge-kit/style";
+import { LockLiveField, PASSES, type LiveHint } from "./lockLiveField.tsx";
+import { LockLivePicture, PICTURES, type LivePicture } from "./lockLivePicture.tsx";
+import { LOCK_MINUTES, strings } from "./strings.ts";
+
+//
+// Constants.
+//
+
+const W = 1280;
+const H = 800;
+const TOP = promptTop(H, PROMPT.person + PROMPT.gap + PROMPT.field + PROMPT.message);
+const AVATAR = { d: 96, text: 36, line: 44 } as const;
+const HINTS: readonly LiveHint[] = ["none", "capsLock", "howToType"];
+const noop = () => undefined;
+const BAR: readonly LockBarItem[] = [
+  { kind: "status", testID: "battery", label: strings.battery, icon: batteryMedium, text: "82%" },
+  { kind: "menu", testID: "wifi", label: strings.wifi, trigger: wifi, entries: [{ value: "harbor", label: "Harbor" }], onAction: noop },
+  { kind: "menu", testID: "power", label: strings.power, trigger: power, entries: [{ value: "restart", label: "Restart" }], onAction: noop },
+];
+
+//
+// Style.
+//
+
+const Screen = tiwi.view`
+  relative
+  overflow-hidden
+`;
+
+// What a click beside the field lands on: it takes the focus from the field and draws nothing for it.
+const Away = tiwi.view`
+  absolute
+  inset-0
+  outline-none
+`;
+
+const Across = tiwi(Column)`
+  absolute
+  items-center
+`;
+
+const How = tiwi.text`
+  text-xs
+  text-white
+`;
+
+const Chip = tiwi.view`
+  absolute
+  px-3
+  py-1
+  rounded-full
+  bg-black/60
+`;
+
+//
+// Component.
+//
+
+const Live: FC = () => {
+  const k = useKnobs({
+    picture: knob<string>("gold", PICTURES),
+    yellowRing: knob<boolean>(false),
+    hint: knob<string>("none", HINTS),
+    closed: knob<boolean>(false),
+    veil: knob<boolean>(true),
+  });
+
+  // `abs`: start, top, end, bottom.
+  return (
+    <Screen role="none" style={{ w: W, h: H }}>
+      <LockLivePicture picture={k.picture as LivePicture} w={W} h={H} isVeiled={k.veil} />
+      <Away role="none" focusable takesPointer onPress={noop} />
+      <Across role="none" style={{ abs: [0, clockTop(H), 0, null] }}>
+        <LockClock label={strings.clock} timeID="live-time" minutes={LOCK_MINUTES} hasMoves={false} />
+      </Across>
+      <Across role="none" style={{ abs: [0, clockTop(H) + dayTop(false), 0, null] }}>
+        <LockDay date="Tuesday, March 3" isLarge={false} />
+      </Across>
+      <Across role="none" style={{ abs: [0, TOP, 0, null] }}>
+        <Preview>
+          <LockPerson name="Ada Brennan" color="#3b82c4" size={AVATAR} />
+        </Preview>
+      </Across>
+      <Across role="none" style={{ abs: [0, TOP + PROMPT.person + PROMPT.gap, 0, null] }}>
+        <LockLiveField hint={k.hint as LiveHint} hasRing={k.yellowRing} isClosed={k.closed} />
+      </Across>
+      <LockBar label={strings.controls} testID="live-bar" inset={barInset(16)} items={BAR} />
+      <Chip role="none" style={{ abs: [16, null, null, 16] }}>
+        <How>{`“${PASSES}” passes, anything else is refused. Click beside the field, or Tab, to leave it.`}</How>
+      </Chip>
+    </Screen>
+  );
+};
+
+//
+// Entries.
+//
+
+export const LiveField = entry("Lock field: clear glass, live", () => <Live />, { group: "Prototypes/Lock field (T2742)", size: [W, H], padding: 0 });
