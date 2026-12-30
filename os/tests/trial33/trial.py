@@ -32,5 +32,6 @@ def t_trial():
 
 
 integrity.TESTS["ZZ"] = t_trial
+integrity.selected = lambda only: ["ZZ"]
 sys.argv = ["integrity.py"] + sys.argv[1:]
 integrity.main()

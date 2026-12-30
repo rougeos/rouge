@@ -11,6 +11,7 @@ sudo chown -R "$(id -u)" out
 export KEYS="$keys"
 args=(--disk out/test.raw --dump out/seal-test/rootfs.dump.zst --uki-cmdline out/seal-test/uki-cmdline.txt --keys "$keys" --tools /var/tmp/seal-tools --kernel rouge)
 rc=0
+t fwvars; command -v virt-fw-vars >/dev/null || sudo apt-get install -y -qq python3-virt-firmware >/var/tmp/apt.log 2>&1 || { sudo apt-get update -qq && sudo apt-get install -y -qq python3-virt-firmware >/var/tmp/apt.log 2>&1; }
 t nw4; sudo env PATH="$PATH" python3 -B os/tests/integrity.py "${args[@]}" --out out/nw4 --only NW4 > out/nw4.log 2>&1 || rc=$?
 grep -E "^== |wrong:|right after the reply|results," out/nw4.log | cut -c1-600 || true
 grep -E "^file:|^addresses:" out/nw4.log | cut -c1-300 | head -60 || true; tail -30 out/nw4.log | cut -c1-400
