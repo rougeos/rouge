@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T21:24Z
+updated: 2026-12-30T02:57Z
 blocked: Built, read and in image 30's branch, which goes out after image 29. Then a real stick is pulled out on the test PC, and the cost in speed is measured there.
 parent: T2034
 ---
@@ -244,3 +244,4 @@ First a design with a trial, at most one page: when a drive at rest can honestly
   - Left: the full run of image 30, and a real stick.
 - 2026-12-29T19:44Z Coordinator: the sign that a drive may be pulled out is in image 30's branch, which is ready and waits for image 29. A real stick is tried on the test PC when image 30 is there.
 - 2026-12-29T21:24Z blocked: Built, read and in image 30's branch, which goes out after image 29. Then a real stick is pulled out on the test PC, and the cost in speed is measured there.
+- 2026-12-30T02:57Z Image 30: the slow ext4 row is the test waiting on a second notice that never comes; repaired on a branch, proof runs going

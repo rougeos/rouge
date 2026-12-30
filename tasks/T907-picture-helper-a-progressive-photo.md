@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-29T23:35Z
+updated: 2026-12-30T01:39Z
 parent: T675
 ---
 
@@ -38,3 +38,4 @@ To find out first: libjpeg-turbo smooths a picture whose finer passes are missin
 - 2026-12-29T23:35Z Read by the coordinator line by line, and accepted for image 31. A generated photo of 24 megapixels, saved as progressive, takes 73 ms at an eighth in place of 338 ms, with the same pixels to the last bit.
   - Nothing changes at a quarter and a half: there every pass is needed.
   - Left: the time on the test PC, and the tests on x86_64, which run when the image is built.
+- 2026-12-30T01:39Z Finished and merged into the branch of image 31. Nobody works on it now; it waits for that image's full run.

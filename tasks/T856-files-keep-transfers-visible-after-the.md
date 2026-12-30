@@ -5,7 +5,7 @@ status: in-progress
 owner: Files transfer design agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-28T06:07Z
+updated: 2026-12-30T03:17Z
 blocked: Waiting for T797 review before checking the shared transfer window and last browser handoff with the live queue.
 parent: T797
 ---
@@ -151,3 +151,5 @@ Use the existing queue. Keep the production lifecycle and the generated T797 des
 - 2026-12-28T03:32Z The fifteenth image adds a session end request to apps. Its desktop 45 Files queue stops at 609d4ebb6. Check Finish and external shutdown on an image that also includes T2258, T2259 and T2262.
 - 2026-12-28T06:07Z The sixteenth base merge 8277486f4 gives apps time to finish writes during restart. Its desktop 47 still predates T2258, T2259 and T2262. Verified that desktop 49 at daccc5323 includes all three.
   - On an image with those fixes, compare Finish with an external restart during the wait to save. Check the destination and saved result after sign-in and confirm the transfer does not restart.
+- 2026-12-30T03:17Z D566 refines the last-window check after T797 approval. A confirmed success stays briefly at the same height, then disappears. Close the transfer window only when no row remains, even if the browser has closed.
+  - Check that a stopped copy, a warning or an unanswered conflict stays visible beside a successful copy as it clears. Removing the row must leave the saved result and destination alone. The delay in the preview is provisional.

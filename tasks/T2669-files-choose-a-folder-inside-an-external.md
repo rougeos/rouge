@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-30
-updated: 2026-12-30T00:24Z
+updated: 2026-12-30T02:04Z
 blocked: Waiting for review of iteration 1. Before enabling app requests for folders, connect the external volume chooser in T2031 and the access choice in T659, then verify with the portal in T2668.
 waiting: the owner
 parent: T2668
@@ -45,3 +45,5 @@ Kit handles the corresponding rule in the desktop portal in T2668. Keep the curr
 - 2026-12-30T00:24Z Reviewed the Files changes at 449dafe43f. The type check passed and the dialog drew in light and dark. At the top of Travel the accessibility tree reports Choose disabled and gives the explanation with the button.
   - This is a local preview with sample folders. Keyboard and pointer checks and both installed architectures follow design approval.
 - 2026-12-30T00:24Z blocked: Waiting for review of iteration 1. Before enabling app requests for folders, connect the external volume chooser in T2031 and the access choice in T659, then verify with the portal in T2668.
+- 2026-12-30T02:04Z Read the Kit and portal change on kit/joint-78 at 7fba9ab6bb. Both reject the top of an external drive, even through another path. A folder inside it is eligible. Opening and saving individual files at the top are unchanged.
+  - Iteration 1 already explains that the person must choose a folder. It remains a preview. For the installed trial include a second path to the drive and a nested mount. A path alone cannot establish that the folder may be shared.
