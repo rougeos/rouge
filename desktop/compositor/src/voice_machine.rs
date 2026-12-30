@@ -213,7 +213,7 @@ pub struct Machine {
     target: bool,
     /// The target stays once it was wanted (the setup of a computer): another orders it too, on a connection
     /// of its own, so a stop of ours could arrive after that one's start.
-    pub keeps_target: bool,
+    keeps_target: bool,
     /// Where the reader was turned off: when the target and the connection go.
     stop_at: Option<Instant>,
     /// The target was started, and the voice has not answered since.
@@ -223,6 +223,12 @@ pub struct Machine {
 impl Machine {
     pub fn new(place: Place, now: Instant) -> Self {
         Machine { place, conn: Conn::None, job: None, until: now, is_on: false, target: false, stop_at: None, is_cold: false, keeps_target: false }
+    }
+
+    /// `keeps`: a target that was wanted stays.
+    pub fn keeping_target(mut self, keeps: bool) -> Self {
+        self.keeps_target = keeps;
+        self
     }
 
     /// When it wants a `Tick`, if nothing else happens.

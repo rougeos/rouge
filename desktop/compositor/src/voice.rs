@@ -295,7 +295,7 @@ fn start(is_nobodys: bool, stick: Option<PathBuf>, keeps_target: bool) -> Option
             units,
             is_unit_failing,
             is_told: false,
-            machine: Machine { keeps_target, ..Machine::new(place, now) },
+            machine: Machine::new(place, now).keeping_target(keeps_target),
             stream: None,
             read: Vec::new(),
             unsent: VecDeque::new(),
