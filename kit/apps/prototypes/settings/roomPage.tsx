@@ -52,10 +52,11 @@ export const RoomPage: FC<RoomPageProps> = props => {
   const system = useSystem();
   const shown = area.blocks.filter((b) => b.show !== "link");
   const links = area.blocks.filter((b) => b.show === "link");
-  // A page of several things names each, but not the one the page itself is named for.
+  // A page of several things names each, but not the one the page itself is named for, nor one
+  // at the end of another, whose own sections name it.
   const headingOf = (block: Block) => {
     const title = titleOf(block, battery);
-    return shown.length > 1 && title !== area.title ? title : undefined;
+    return shown.filter((b) => !b.isUnder).length > 1 && title !== area.title ? title : undefined;
   };
 
   return (

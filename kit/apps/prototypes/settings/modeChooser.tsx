@@ -20,9 +20,9 @@ const GAP = 12;
 const RING = 4;
 
 const MODES = [
+  { value: "auto", label: strings.automatic },
   { value: "light", label: strings.light },
   { value: "dark", label: strings.dark },
-  { value: "auto", label: strings.automatic },
 ] as const;
 
 //

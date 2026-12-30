@@ -10,7 +10,7 @@ So other systems are a reference here, not a model. The organization is chosen b
 
 The data behind every table is code, so the map, the canvas notes and the prototype cannot drift apart:
 
-- `catalog.ts`: every setting (167), grouped into 34 things (Wi-Fi, Display, Backup...).
+- `catalog.ts`: every setting (168), grouped into 34 things (Wi-Fi, Display, Backup...).
 - `structures.ts`: the candidate organizations, as lists of areas holding things.
 - `test-list.ts`: the 57 things people open Settings for, and the scoring.
 - `search.ts`: the index and the search.
@@ -36,13 +36,13 @@ How it came to this:
 "We could maybe try something where we it only says "Account", and Other users is the 3rd tab in there." (owner, 2026-12-29). In the sidebar it is a row like the others, with the person's picture where the tile is.
 
 - **You**: name, picture, password, how you sign in (password, fingerprint), asking for the password after sleep (Q65, spec 34 §6). The accounts service exists (os/accounts, spec 26). Automatic sign-in has no product spec; shown "Not Available". **Sync** is shown as "Coming Soon", with nothing to press (owner, 2026-12-28).
-- **Internet Accounts**: accounts that fill Mail, Calendar and Contacts (an Apple, Google or work account), and which of those each fills. D92, spec 17, D149, D150, Q148, Q208, Q209.
+- **Internet Accounts**: accounts that fill Mail, Calendar and Contacts (an Apple, Google or work account), and which of those each fills. A section at the end of You, with no tab of its own (owner, 2026-12-30: "Let's have internet accounts be at the end of You."). D92, spec 17, D149, D150, Q148, Q208, Q209.
 - **Other Users**: the other accounts on this computer and their kind (administrator, standard, with limits), and adding one. D111, D112, D128, D131, D158.
 
 ### Network
 
 - **Wi-Fi**: on or off, known networks, then the networks in range. No password can be shown for a known network, and nothing decides whether to ask before joining a new one: the system has neither (T898, T1919), so neither is offered. Today: system-wide network settings (D35, secrets hidden from users); the network stack is still to be settled (T197: systemd-networkd and NetworkManager disagree). Not yet settable.
-  - **Help With Public Wi-Fi** (T2159; "way too technical" as Check for Sign-In Pages, owner, 2026-12-29): on at first. One line says what it asks and what is left when it is off. Where the choice cannot be read, it is said to be unknown and the automatic checks wait; it never reads as Off (the entry "Settings: sign-in pages missing: cannot be read").
+  - **Help With Public Wi-Fi** (T2159; "way too technical" as Check for Sign-In Pages, owner, 2026-12-29): on at first. One short line says what it does (owner, 2026-12-30: the longer one was too long). That it asks a small server of ours (D453) is no longer said on the row. Where the choice cannot be read, it is said to be unknown and the automatic checks wait; it never reads as Off (the entry "Settings: sign-in pages missing: cannot be read").
 - **Other Connections**: the wired connection, proxy, then Remote Access: VPN (per user, D35) and **Reach Your Devices From Anywhere** (a mesh network such as Tailscale, so that your computers and phones reach each other wherever they are; it was "Private Networks"; not decided, Q151), then shared folders on the network (D169, Q164). None is built.
 
 ### Devices
@@ -68,11 +68,11 @@ How it came to this:
 
 ### Appearance
 
-- **Theme**: light, dark or automatic, as three pictures of this desktop that share the row's width and follow the wallpaper and the accent; the accent (D62: configurable); scroll bars; translucency. Apps read these through the settings portal (T340).
-- **Wallpaper**: the desktop and the lock screen side by side; the same picture on both or one each; the lock screen's blurred or not; a picture of one's own; then five collections (Landscapes, Sea and Sky, Cities, Up Close, Colors), each a row that scrolls sideways. D80.
+- **Theme**: automatic, light or dark, in that order (owner, 2026-12-30), as three pictures of this desktop that share the row's width and follow the wallpaper and the accent; the accent (D62: configurable); scroll bars; translucency. Apps read these through the settings portal (T340).
+- **Wallpaper**: the desktop and the lock screen side by side; the same picture on both or one each; the lock screen's blurred or not; a picture of one's own; then the photos, sorted by main color, and five drawn collections (Landscapes, Sea and Sky, Cities, Up Close, Colors), each a row that scrolls sideways and fades where there is more. D80.
   - The owner asked for real photos (2026-12-28: "Let's pull from Unsplash for actual photos (all 5k and then normalized size before bundling)."). The pictures in this round are drawn stand-ins: the site's rules for automated readers do not allow an agent to fetch from it, so where the photos come from is the owner's to say.
   - The site's license, as its page puts it: free to use, commercial use included, with no permission or credit needed; not to be sold unchanged, nor compiled into a similar or competing service. It says nothing of bundling with a system, so that is to be settled before any ships.
-  - The page shows files as soon as there are some in `build/wallpapers/<collection>/`, which is not in the repository.
+  - The page shows the photos that `build/wallpapers/manifest.json` lists, a folder that is not in the repository; with none it says "No photos yet".
 - **Dock & Windows**: the dock's size and place (D151, Q149), window snapping and tiling (D172, Q167), the menus (D202), hot corners. Not yet settable.
 
 ### Sound
@@ -87,7 +87,7 @@ How it came to this:
 
 - **Trackpad**, and **Mouse** on a tab of its own: tap to click, scroll direction, pointer and scroll speed, secondary click, tap and drag, gestures; the mouse its own set. D200, T369, T370, and the touchpad pipeline's list (T271, below).
 - **Keyboard**: shortcuts, key repeat, Caps Lock. Whether shortcuts take Command or Control follows the keyboard, with nothing to choose (owner, 2026-12-28: "By Keyboard should just be auto."; T094, D111).
-- **Typing**: autocorrect, capitals, learned words, dictation (D216, T343; D146, Q145; D147).
+- **Help While Typing**, on the Keyboard tab (owner, 2026-12-30: "let's integrate typing into keyboard. Only three tabs."): autocorrect, capitals, learned words, dictation (D216, T343; D146, Q145; D147).
 - **Languages You Type In**, each with its layout or its typing method (D262, D263, xkb, T332), is the last section of the Keyboard tab and of Language & Time's Language tab (owner, 2026-12-29: "let's just duplicate the "languages you type in section" in both "Keyboard" and "Language & Time", at the end in both cases."). One set of values; search finds it once, with the keyboard.
 - **Keyboard light** (D300, T601): no settings of its own. Its level is on the keyboard's keys and is remembered for each person; it goes off after 30 seconds without a key or a touch. It follows the room with the screen's brightness, under one switch in Screen, which search finds from "keyboard light".
 
@@ -121,6 +121,7 @@ Two tabs, and a third that is the owner's to choose (§3, "Agents' third tab"). 
 
 - Three tabs: **Usage** (the level now, the power mode, the level over time, what the last sleep used, and the apps last), **Health** (condition, capacity, cycles, the charge limit) and **Sleep** (owner, 2026-12-28: "I might have usage in the first screen, with the mode, and apps at the bottom, and have health in its own tab.").
 - **Battery**: level and time left; the battery over time; what used it; its health; a charge limit; the power mode. D119, D135, D165, D166, spec 22. The owner asked for the history and the health (2026-12-22: "on laptops, it would be cool to have a battery graph with usage over time, and maybe battery health for supported hardware").
+  - **Now**: drawn as Storage's bar is (owner, 2026-12-30: "The battery bar should look more like the storage bar."): the words, one bar of the charge and what is used up, and what each color is under it.
   - **Over time**, two ranges. The last 24 hours: the level every half hour, charging periods in a lighter green, low in amber, and the minutes the screen was on each hour under it. The last 10 days: the battery used each day (100% is one full charge) and the hours the screen was on. Pressing an hour or a day selects it in both charts.
   - **What used it**, for the range or the hour chosen: each app with its share and what it did (on screen, in the background, with the camera), then the share no app can be given, said plainly as "The Screen and the System". A footnote says these are estimates.
   - **Health**, where the hardware reports it: a plain condition first ("Normal", or "Service Recommended" below 80%), then the capacity now against when new, as a bar and in watt-hours, and the charge cycles.
@@ -247,15 +248,15 @@ From public descriptions of current releases, not re-checked on each system:
 | Reverse the scroll direction | 2 | 2 | 1 | 1 |
 | Make the pointer faster | 2 | 2 | 1 | 1, wrong first (Mouse) |
 | Add a keyboard layout | 1 | 1 | 2 | 1 |
-| Turn off autocorrect | 2 | 2 | 1 | 1 |
+| Turn off autocorrect | 1 | 1 | 2 | 1 |
 | Change a keyboard shortcut | 2 | 2 | 2 | 2 |
 | Change the system language | 1 | 1 | 2 | 2, no obvious place |
 | Use a 24-hour clock | 2 | 2 | 2 | 2, no obvious place |
 | Set the time zone | 2 | 2 | 2, no obvious place | 2, no obvious place |
 | Stop an app's notifications | 1 | 1 | 1 | 1 |
 | Do not disturb for an hour | 1 | 0 | 1 | 1 |
-| Add a Google account | 2 | 2 | 1 | 1 |
-| Choose what an account fills (mail, calendar) | 2 | 2 | 1 | 1 |
+| Add a Google account | 1 | 1 | 1 | 1 |
+| Choose what an account fills (mail, calendar) | 1 | 1 | 1 | 1 |
 | Change my password | 1 | 1 | 1 | 1, wrong first (Your Account) |
 | Change my name or picture | 1 | 1 | 1 | 1, wrong first (Your Account) |
 | Add a family member | 2 | 2 | 1 | 1 |
@@ -286,8 +287,8 @@ From public descriptions of current releases, not re-checked on each system:
 | Connect to a VPN | 3 | 3 | 2, no obvious place | 2 |
 | Erase the computer to sell it | 2, wrong first (Storage) | 2, wrong first (Storage) | 2, wrong first (Battery & Storage) | 2, wrong first (Privacy & Security) |
 | Save battery | 1 | 0 | 1 | 1 |
-| **Steps in all (mean)** | **86 (1.51)** | **79 (1.39)** | **78 (1.37)** | **79 (1.39)** |
-| **Within one step** | **30 of 57** | **31 of 57** | **36 of 57** | **38 of 57** |
+| **Steps in all (mean)** | **83 (1.46)** | **76 (1.33)** | **79 (1.39)** | **79 (1.39)** |
+| **Within one step** | **33 of 57** | **34 of 57** | **35 of 57** | **38 of 57** |
 | **Wrong first look** | **4** | **4** | **6** | **7** |
 | **No obvious place** | **5** | **0** | **5** | **12** |
 
@@ -372,9 +373,9 @@ The owner, 2026-12-27: "I'm not yet convinced that having the different sections
 
 | Way | One press away | Presses for all | For | Against |
 | --- | --- | --- | --- | --- |
-| **Tabs** (kept) | 30 | 86 | Short pages; one size of title; every part named and in sight; each part can end in a list | One more press for what is on another tab |
+| **Tabs** (kept) | 33 | 83 | Short pages; one size of title; every part named and in sight; each part can end in a list | One more press for what is on another tab |
 | **One page**, with bigger titles | 51 | 63 | Fewest presses | Nothing says what is below; two sizes of titles; Wi-Fi's networks come before other sections |
-| **In the sidebar**, under the open area | 30 | 86 | One list to look in | The rows below move when an area opens; a second level in the sidebar |
+| **In the sidebar**, under the open area | 33 | 83 | One list to look in | The rows below move when an area opens; a second level in the sidebar |
 | **Rows that go in** | 13 | 107 | The calmest first look; each row says how its part stands | One more press for everything; Back to change parts |
 
 - The first tab is what most people open the area for, so the most common things stay one press away.
@@ -402,8 +403,8 @@ The owner, 2026-12-29: "let's go for a mix of A and C. But it will reconfigure b
 - **Several screens**: the arrangement, with the main screen under it; then a list of the screens, each gone into for its size, position, rotation, what it shows, brightness, refresh rate and color; then what all of them share.
 - **One screen**: no arrangement and no main screen; its settings are on the page.
 - A screen's place is said by a screen that it touches ("Right of 27-inch Monitor"): the main one where it touches it. The list and Position say the same.
-- **The size** is five small pictures of the screen (fewer where it has fewer sizes).
-- The pictures and the arrangement show the wallpaper chosen in Appearance. Today that is a drawn stand-in, until there are photo files.
+- **The size** is five small pictures (fewer where it has fewer sizes), each the top left corner of a window with a few words, larger or smaller by the choice, cut by the picture's edge; upright where the screen is turned. They show no desktop, so that they are not taken for the theme's (owner, 2026-12-30).
+- The arrangement and the list of screens show the wallpaper chosen in Appearance. Today that is a drawn stand-in, until there are photo files.
 
 ### The candidates
 

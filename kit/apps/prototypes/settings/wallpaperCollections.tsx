@@ -2,9 +2,9 @@
 // scrolls sideways past the panel's edges. A press sets the picture at once.
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
-import { Pressable, Section } from "@rouge-kit/components";
+import { Pressable, Section, SectionRow } from "@rouge-kit/components";
 import { strings } from "./strings.ts";
-import { COLLECTIONS, HAS_STAND_INS } from "./wallpapers.ts";
+import { COLLECTIONS } from "./wallpapers.ts";
 import { WallpaperArt } from "./wallpaperArt.tsx";
 
 //
@@ -28,6 +28,7 @@ interface WallpaperCollectionsProps {
 //
 
 const Strip = tiwi.scroll`
+  scroll-fade
   w-full
   rounded-2xl
   corner-continuous
@@ -70,8 +71,8 @@ export const WallpaperCollections: FC<WallpaperCollectionsProps> = props => {
   const { chosen, testID, onChoose } = props;
 
   return COLLECTIONS.map((c, i) => (
-    <Section key={c.id} title={c.title} note={HAS_STAND_INS && i === COLLECTIONS.length - 1 ? strings.standIns : undefined} testID={`${testID}-${c.id}`}>
-      <Strip horizontal testID={`${testID}-${c.id}-strip`}>
+    <Section key={c.id} title={c.title} note={i === COLLECTIONS.length - 1 ? strings.standIns : undefined} testID={`${testID}-${c.id}`}>
+      {c.wallpapers.length === 0 ? <SectionRow label={strings.noPhotos} testID={`${testID}-${c.id}-none`} /> : <Strip horizontal testID={`${testID}-${c.id}-strip`}>
         <Pictures role="radiogroup" aria-label={c.title}>
           {c.wallpapers.map((p, n) => (
             <Choice key={p.id} label={strings.pictureNamed(c.title, n + 1)} $chosen={p.id === chosen} testID={`${testID}-${p.id}`} onPress={() => onChoose(p.id)}>
@@ -79,7 +80,7 @@ export const WallpaperCollections: FC<WallpaperCollectionsProps> = props => {
             </Choice>
           ))}
         </Pictures>
-      </Strip>
+      </Strip>}
     </Section>
   ));
 };

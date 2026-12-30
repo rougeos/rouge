@@ -2,12 +2,13 @@
 // sideways (owner, 2026-12-28: "Wallpaper options should have different collections to pick from,
 // and there should be enough options in each collection that they scroll horizontally.").
 //
-// A collection's photos are the files of `build/wallpapers/<collection id>/` (jpg or png), read once
-// when the canvas starts, in the order of their names. That folder is not in git: how photos ship,
-// and under which license, is not settled. A collection with no files shows drawn stand-ins
-// (wallpaperArt.tsx), so that the page can be judged before there are any.
-import { existsSync, readdirSync } from "node:fs";
+// Real photos come first, in a strip of their own: those that `build/wallpapers/manifest.json`
+// lists, read once when the canvas starts. The collections after it are drawn stand-ins
+// (wallpaperArt.tsx), so that the page can be judged without them.
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { ACCENTS } from "./accents.ts";
+import { strings } from "./strings.ts";
 
 //
 // Types.
@@ -105,25 +106,55 @@ const FOLDER = (() => {
   }
 })();
 
-const filesOf = (id: string): readonly string[] => {
-  const folder = FOLDER != null ? join(FOLDER, id) : undefined;
-  return folder != null && existsSync(folder) ? readdirSync(folder).filter((f) => /\.(jpe?g|png)$/i.test(f)).sort().map((f) => join(folder, f)) : [];
+/** What `manifest.json` there says of a photo, as far as this page reads it. */
+interface Listed {
+  readonly file?: string;
+  readonly color?: string;
+  readonly hex?: string;
+  readonly mainColor?: string;
+  readonly main_color?: string | { readonly hex?: string; readonly accent?: string };
+  readonly accent?: string;
+}
+
+/** Where a photo stands in the strip: by its accent, in the picker's order, then by its color's
+ *  hue. A color with hardly any hue is a gray, and grays are last. */
+const rankOf = (p: Listed): number => {
+  const main = typeof p.main_color === "object" ? p.main_color : undefined;
+  const hex = main?.hex ?? [p.color, p.hex, p.mainColor, p.main_color].find((c): c is string => typeof c === "string" && c.startsWith("#"));
+  const accent = (p.accent ?? main?.accent)?.toLowerCase();
+  const at = Object.keys(ACCENTS).findIndex((a) => a.toLowerCase() === accent || (a === "Violet" && accent === "purple") || (a === "Graphite" && accent === "gray"));
+  const [r = 0, g = 0, b = 0] = hex != null ? [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) : [];
+  const max = Math.max(r, g, b), spread = max - Math.min(r, g, b);
+  const hue = spread === 0 ? 0 : max === r ? ((g - b) / spread + 6) % 6 : max === g ? (b - r) / spread + 2 : (r - g) / spread + 4;
+  return (at < 0 ? (spread < 24 ? 9 : 8) : at) * 10 + hue;
 };
 
-export const COLLECTIONS: readonly Collection[] = DRAWN.map(({ id, title, drawings }) => {
-  const files = filesOf(id);
-  return {
-    id, title,
-    wallpapers: files.length > 0
-      ? files.map((file, i) => ({ id: `${id}-${i + 1}`, file, drawing: drawings[i % drawings.length]! }))
-      : drawings.map((drawing, i) => ({ id: `${id}-${i + 1}`, drawing })),
-  };
-});
+/** The photos listed there whose files are there, sorted by main color; none where there is no
+ *  list, or one that cannot be read (it may be half written). That folder is not in git: how photos
+ *  ship, and under which license, is not settled. */
+const photos = (): readonly Wallpaper[] => {
+  if (FOLDER == null) {
+    return [];
+  }
+  try {
+    const read = JSON.parse(readFileSync(join(FOLDER, "manifest.json"), "utf8")) as readonly Listed[] | { readonly photos?: readonly Listed[] };
+    const listed = (Array.isArray(read) ? read : (read as { readonly photos?: readonly Listed[] }).photos) ?? [];
+    return listed
+      .filter((p): p is Listed & { readonly file: string } => p.file != null && existsSync(join(FOLDER, p.file)))
+      .sort((a, b) => rankOf(a) - rankOf(b))
+      .map((p, i) => ({ id: `photos-${i + 1}`, file: join(FOLDER, p.file), drawing: DRAWN[0]!.drawings[0]! }));
+  } catch {
+    return [];
+  }
+};
 
-/** Whether any collection but the plain colors has no photos yet. */
-export const HAS_STAND_INS = COLLECTIONS.some((c) => c.id !== "colors" && c.wallpapers.every((w) => w.file == null));
+/** The photos first, in one strip (empty until there are some), then the drawn collections. */
+export const COLLECTIONS: readonly Collection[] = [
+  { id: "photos", title: strings.photos, wallpapers: photos() },
+  ...DRAWN.map(({ id, title, drawings }) => ({ id, title, wallpapers: drawings.map((drawing, i) => ({ id: `${id}-${i + 1}`, drawing })) })),
+];
 
-export const FIRST_WALLPAPER = COLLECTIONS[0]!.wallpapers[0]!.id;
+export const FIRST_WALLPAPER = COLLECTIONS[1]!.wallpapers[0]!.id;
 
 export const wallpaperOf = (id: string): Wallpaper =>
-  COLLECTIONS.flatMap((c) => c.wallpapers).find((w) => w.id === id) ?? COLLECTIONS[0]!.wallpapers[0]!;
+  COLLECTIONS.flatMap((c) => c.wallpapers).find((w) => w.id === id) ?? COLLECTIONS[1]!.wallpapers[0]!;

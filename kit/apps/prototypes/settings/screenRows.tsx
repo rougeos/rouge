@@ -51,7 +51,7 @@ export const ScreenRows: FC<ScreenRowsProps> = props => {
   return (
     <SectionRows>
       <SectionRow label={strings.displaySize} isWide isMarked={markedId === "display.scale"} testID={`${testID}-size`}>
-        <SizePictures screen={screen} wallpaper={wallpaper} accent={accent} isDark={isDark} testID={`${testID}-sizes`} onStep={(step) => screens.setStep(screen.id, step)} />
+        <SizePictures screen={screen} isDark={isDark} testID={`${testID}-sizes`} onStep={(step) => screens.setStep(screen.id, step)} />
       </SectionRow>
       {!isMain && (
         <SectionRow label={strings.position} isLabelOfControl testID={`${testID}-position`}>

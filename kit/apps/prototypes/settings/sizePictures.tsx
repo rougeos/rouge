@@ -1,11 +1,15 @@
 // How large things are on a screen: a picture for each size, side by side over the row's whole
-// width, from larger text to more space (T372). Each is this screen with one same window on it, as large
-// as that size makes it. No number anywhere (D208); the one that fits the screen's density says Default.
+// width, from larger text to more space (T372). Each is the top left corner of a window with a few
+// words in it, seen from far: the words and the window's buttons are as large as that size makes
+// them, and the picture's edge cuts the window off (owner, 2026-12-30: "the scale picker looks too
+// much like the theme picker. Let's have a zoomed out top left corner of a window maybe, with some
+// text visible inside?"). No desktop and no wallpaper, so that it is not read as a theme. A screen
+// turned on its side has upright pictures. No number anywhere (D208); the one that fits the
+// screen's density says Default.
 import { useRef, type FC } from "react";
 import type { HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { Column, Pressable, Row } from "@rouge-kit/components";
-import { ScreenPicture } from "./screenPicture.tsx";
 import { strings } from "./strings.ts";
 import { useRowWidth } from "./useRowWidth.ts";
 import type { ScreenInfo } from "./useScreens.ts";
@@ -16,14 +20,20 @@ import type { ScreenInfo } from "./useScreens.ts";
 
 const GAP = 6, RING = 4, MOST = 5;
 
+// The window's words at the default size, in points of the picture.
+const TEXT = 11;
+
+const LIGHT = { window: "#FFFFFF", line: "#00000024", title: "#000000E0", body: "#000000B0" } as const;
+const DARK = { window: "#1C1C1E", line: "#FFFFFF2E", title: "#FFFFFFEB", body: "#FFFFFFB8" } as const;
+const LIGHTS = ["#FF5F57", "#FEBC2E", "#28C840"] as const;
+
 //
 // Props.
 //
 
 interface SizePicturesProps {
   readonly screen: ScreenInfo;
-  readonly wallpaper: string;
-  readonly accent: string;
+  /** Undefined: as the window that shows the pictures is. */
   readonly isDark: boolean | undefined;
   readonly testID: string;
   readonly onStep: (step: number) => void;
@@ -55,7 +65,7 @@ const Choice = tiwi(Pressable)`
 
 const Frame = tiwi.view`
   p-0.5
-  rounded-[8px]
+  rounded-[10px]
   corner-continuous
   border-2
   border-transparent
@@ -63,6 +73,32 @@ const Frame = tiwi.view`
   ${{
     chosen: "border-accent",
   }}
+`;
+
+const Picture = tiwi.view`
+  relative
+  overflow-hidden
+  rounded-lg
+  corner-continuous
+  bg-fill-2
+`;
+
+const Window = tiwi.view`
+  absolute
+`;
+
+const Light = tiwi.view`
+  absolute
+  rounded-full
+`;
+
+const Line = tiwi.view`
+  absolute
+  h-px
+`;
+
+const Words = tiwi.text`
+  absolute
 `;
 
 const Name = tiwi.text`
@@ -79,27 +115,48 @@ const Name = tiwi.text`
 // Component.
 //
 
+const fill = (tone: keyof typeof LIGHT, isDark: boolean | undefined) => (isDark == null ? { fill: LIGHT[tone], dark: { fill: DARK[tone] } } : { fill: (isDark ? DARK : LIGHT)[tone] });
+const ink = (tone: keyof typeof LIGHT, isDark: boolean | undefined) => (isDark == null ? { color: LIGHT[tone], dark: { color: DARK[tone] } } : { color: (isDark ? DARK : LIGHT)[tone] });
+
 export const SizePictures: FC<SizePicturesProps> = props => {
-  const { screen, wallpaper, accent, isDark, testID, onStep } = props;
+  const { screen, isDark, testID, onStep } = props;
   const room = useRef<HostNode>(null);
   const width = useRowWidth(room) + 2 * RING;
-  const { sizes, defaultStep, step } = screen;
+  const { sizes, defaultStep, step, rotation } = screen;
   // A screen with fewer sizes has pictures as large as one with five, from the start of the row.
   const w = Math.floor((width - (MOST - 1) * GAP) / MOST) - 2 * RING;
+  const isTurned = rotation % 180 !== 0;
+  // A window's corner, not the screen: tall enough for a few lines, and upright where the screen is.
+  const h = Math.round(w * (isTurned ? 1.45 : 0.9));
   const last = sizes.length - 1;
   const nameOf = (i: number) => (i === defaultStep ? strings.sizeDefault : i === 0 ? strings.largerText : i === last ? strings.moreSpace : " ");
 
   return (
     <Room ref={room} role="none">
       <Layout role="radiogroup" aria-label={strings.displaySize} testID={testID}>
-        {sizes.map((size, i) => (
-          <Choice key={size.w} label={i === defaultStep ? strings.sizeDefault : strings.sizeStep(i + 1, sizes.length)} testID={`${testID}-${i}`} onPress={() => onStep(i)}>
-            <Frame role="none" $chosen={i === step}>
-              <ScreenPicture w={w} h={Math.round((w * size.h) / size.w)} points={size.w} wallpaper={wallpaper} accent={accent} isDark={isDark} hasWindows hasDock />
-            </Frame>
-            <Name $chosen={i === step}>{nameOf(i)}</Name>
-          </Choice>
-        ))}
+        {sizes.map((size, i) => {
+          // Softened from the screen's own ratio, so that the smallest words can still be read.
+          const k = (sizes[defaultStep]!.w / size.w) ** 0.7;
+          const x = 8, y = 8;
+          // Wider than the picture, so that no line wraps: the picture's edge cuts what is too long.
+          const wide = 3 * w;
+          return (
+            <Choice key={size.w} label={i === defaultStep ? strings.sizeDefault : strings.sizeStep(i + 1, sizes.length)} testID={`${testID}-${i}`} onPress={() => onStep(i)}>
+              <Frame role="none" $chosen={i === step}>
+                <Picture role="none" style={{ w, h }}>
+                  <Window role="none" style={{ abs: [x, y], w, h, radius: 7 * k, ...fill("window", isDark), bw: 0.5, bc: "#80808070", shadow: [[0, 2, 8, 0, "#00000033"]] }} />
+                  {LIGHTS.map((color, n) => <Light key={color} role="none" style={{ abs: [x + (7 + n * 9) * k, y + 6 * k], w: 6 * k, h: 6 * k, fill: color }} />)}
+                  <Words role="none" style={{ abs: [x + 7 * k, y + 17 * k], w: wide, size: TEXT * k * 1.15, lh: TEXT * k * 1.5, weight: 700, ...ink("title", isDark) }}>{strings.sampleTitle}</Words>
+                  <Line role="none" style={{ abs: [x + 7 * k, y + 17 * k + TEXT * k * 1.65], w, ...fill("line", isDark) }} />
+                  {strings.sampleLines.map((text, n) => (
+                    <Words key={text} role="none" style={{ abs: [x + 7 * k, y + 20 * k + TEXT * k * (1.65 + n * 1.35)], w: wide, size: TEXT * k, lh: TEXT * k * 1.35, ...ink("body", isDark) }}>{text}</Words>
+                  ))}
+                </Picture>
+              </Frame>
+              <Name $chosen={i === step}>{nameOf(i)}</Name>
+            </Choice>
+          );
+        })}
       </Layout>
     </Room>
   );

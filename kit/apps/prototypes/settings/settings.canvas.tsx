@@ -26,13 +26,13 @@ const GROUP = "Prototypes/Settings";
 // Two windows side by side: their width, their height, and a tall page's.
 const W = 880, H = 700, TALL = 900;
 
-const FAKE = "What is fake: every value starts from a made-up laptop and lives in memory; rows that go to a page not drawn yet (a network's details, keyboard shortcuts, learned words) do nothing; nothing is applied to the system.";
+const FAKE = "What is fake: every value starts from a made-up laptop and lives in memory. Rows that go to a page not drawn yet (a network's details, keyboard shortcuts, learned words) do nothing, and nothing is applied to the system.";
 
 const CAVEAT = "The look-words and the areas were written by the same agent, so a low count here is partly by construction: it needs a hallway test with people. The reference's steps are understated (our panes are flatter than its tabs and sheets).";
 
 const verdictText = (id: StructureId) => {
   const v = verdictOf(STRUCTURES[id]);
-  return `The test (AREAS.md): ${v.count} things people open Settings for, without search. Steps in all ${v.steps} (mean ${(v.steps / v.count).toFixed(2)}); within one step ${v.withinOne}; wrong first look ${v.wrong}; no obvious place ${v.none}. ${CAVEAT}`;
+  return `The test (AREAS.md): ${v.count} things people open Settings for, without search. Steps in all ${v.steps} (mean ${(v.steps / v.count).toFixed(2)}), within one step ${v.withinOne}, wrong first look ${v.wrong}, no obvious place ${v.none}. ${CAVEAT}`;
 };
 
 // An update ready to restart, and a backup that did not finish.
@@ -96,7 +96,7 @@ const Note = tiwi.text`
     width: {
       window: "w-[980px]",
       half: "w-[880px]",
-      apart: "w-[1856px]",
+      apart: "w-[1808px]",
       icons: "w-[900px]",
     },
   }}
@@ -184,7 +184,7 @@ const LAYOUTS: readonly { readonly layout: PageLayout; readonly caption: string;
 
 const layoutText = (layout: PageLayout) => {
   const v = verdictOf(STRUCTURES.rooms, layout);
-  return `Of the ${v.count} things people open Settings for, ${v.withinOne} are one press away; ${v.steps} presses for all of them.`;
+  return `Of the ${v.count} things people open Settings for, ${v.withinOne} are one press away, with ${v.steps} presses for all of them.`;
 };
 
 export const Layouts = entry("Settings: tabs, and three other ways (compare)", () => (
@@ -206,7 +206,7 @@ export const Rooms = entry("Settings: one subject an area", () => (
 ), OPTIONS);
 
 export const Home = entry("Settings: home first", () => (
-  <Candidate id="home" note="Home and search are one surface: the page opens on what is used every day, live, and what needs a look; typing anywhere turns it into results. The same areas below, as tiles to go into, with Back." />
+  <Candidate id="home" note="Home and search are one surface: the page opens on what is used every day, live, and what needs a look. Typing anywhere turns it into results. The same areas below, as tiles to go into, with Back." />
 ), OPTIONS);
 
 export const Intents = entry("Settings: by what you want to do", () => (
@@ -225,7 +225,7 @@ export const Search = entry("Settings: search", () => (
       <Labelled><Caption>3. Nothing found</Caption><Settings structure="rooms" initialQuery="fax" width={W} height={560} testID="settings-search-none" /></Labelled>
       <Labelled><Caption>4. A result opened (Scroll Direction of the mouse): its page, the setting marked</Caption><Settings structure="rooms" initialPlace={{ area: "input", thing: "mouse" }} initialMark="mouse.scroll" width={W} height={560} testID="settings-search-opened" /></Labelled>
     </Grid>
-    <Note $width="apart">{`Typing anywhere in the window goes into the field; Escape clears it; Return opens the first result. A switch turns in the result itself. ${FAKE}`}</Note>
+    <Note $width="apart">{`Typing anywhere in the window goes into the field. Escape clears it, and Return opens the first result. A switch turns in the result itself. ${FAKE}`}</Note>
   </Page>
 ), { group: GROUP, size: [1856, 1330], padding: 24, background: "sunken" });
 
@@ -238,7 +238,7 @@ export const Icons = entry("Settings: area icons (compare)", () => (
       <IconRow><RowLabel>B. Line glyph in the text color, no tile</RowLabel>{THINGS.map((t) => <Plain key={t.id} role="none"><Icon icon={t.icon} size={18} /></Plain>)}</IconRow>
       <IconRow><RowLabel>C. Line glyph in the area's color, no tile</RowLabel>{THINGS.map((t) => <Colored key={t.id} role="none" $hue={t.hue as Hue}><Icon icon={t.icon} size={18} /></Colored>)}</IconRow>
     </IconRows>
-    <Note $width="icons">Areas' icons. A: the app icons' chosen direction made small: a white solid glyph on a tile of the area's color, lit from above, the app icons' palette. Solid glyphs: Wi-Fi is the icon every app shares; thirteen drawn for this by an outside drawing agent (Bluetooth, display, keyboard, trackpad, hand, drive, accessibility, backup, update, appearance, accounts, printer, power), the rest the icon set's own filled twins; where neither exists the line glyph is used (VPN, Dock). B and C: the icon set's line glyphs, as GNOME and Windows draw theirs.</Note>
+    <Note $width="icons">Areas' icons. A: the app icons' chosen direction made small: a white solid glyph on a tile of the area's color, lit from above, the app icons' palette. Solid glyphs: Wi-Fi is the icon every app shares, thirteen drawn for this by an outside drawing agent (Bluetooth, display, keyboard, trackpad, hand, drive, accessibility, backup, update, appearance, accounts, printer, power), and the rest are the icon set's own filled twins. Where neither exists the line glyph is used (VPN, Dock). B and C: the icon set's line glyphs, as GNOME and Windows draw theirs.</Note>
   </Page>
 ), { group: GROUP, size: [960, 420], padding: 24, background: "window" });
 
@@ -263,9 +263,9 @@ const pair = (title: string, note: string, windows: readonly { readonly caption:
   </Page>
 ), { group: GROUP, size: [1856, (height + 60) * Math.ceil(windows.length / 2) + 90], padding: 24, background: "sunken" });
 
-export const Account = pair("Account", "One area for you and for who else uses the computer: your name, password and signing in; your internet accounts; the other users on the third tab.", [
-  { caption: "You", area: "you" }, { caption: "Internet Accounts", area: "you", thing: "accounts" }, { caption: "Other Users", area: "you", thing: "people" },
-]);
+export const Account = pair("Account", "One area for you and for who else uses the computer: your name, password, signing in and, at the end, your internet accounts. The other users are on the second tab.", [
+  { caption: "You, with Internet Accounts at the end", area: "you" }, { caption: "Other Users", area: "you", thing: "people" },
+], 780);
 export const Network = pair("Network", "Left: the row about sign-in pages is now “Help With Public Wi-Fi”. Right: the “private networks” row is now “Reach Your Devices From Anywhere” (not built, and not decided).", [
   { caption: "Wi-Fi", area: "network" }, { caption: "Other Connections", area: "network", thing: "network" },
 ]);
@@ -281,15 +281,15 @@ export const Wallpaper = entry("Settings: Wallpaper", () => (
         <Settings structure="rooms" initialPlace={{ area: "look", thing: "wallpaper" }} initialValues={{ "wallpaper.lock": false, "wallpaper.lockBlur": false, "wallpaper.lockPicker": "sea-and-sky-3" }} width={W} height={TALL} testID="settings-wallpaper-own" />
       </Labelled>
     </Apart>
-    <Note $width="apart">{`Five collections, each a row that scrolls sideways; a press sets the picture at once. With a picture of its own for the lock screen, press Desktop or Lock Screen above to say which one the collections set. The pictures are drawn stand-ins: photos take their place as soon as files are in the folder the page reads. ${FAKE}`}</Note>
+    <Note $width="apart">{`Photos first, sorted by main color, then five drawn collections. Each is a row that scrolls sideways and fades where there is more. A press sets the picture at once. With a picture of its own for the lock screen, press Desktop or Lock Screen above to say which one the collections set. ${FAKE}`}</Note>
   </Page>
 ), { group: GROUP, size: [1904, 1040], padding: 24, background: "sunken" });
-export const Sound = screen("Sound", "sound", "Where sound goes and how loud, then the same two for the microphone, in the same order; then the alerts. Each section has its title.");
+export const Sound = screen("Sound", "sound", "Where sound goes and how loud, then the same two for the microphone, in the same order, and then the alerts. Each section has its title.");
 export const Notifications = screen("Notifications", "notifications", "Do Not Disturb, what every app follows, then each app: the list without an end is last.");
 export const TypingPlaces = pair("Keyboard and Language & Time", "“Languages You Type In” is the last section of both pages: the same section, the same values.", [
   { caption: "Keyboard & Mouse, Keyboard", area: "input" }, { caption: "Language & Time, Language", area: "language" },
 ], TALL);
-export const Apps = screen("Apps", "apps", "The installed apps first, alone on their tab; the default apps, updating apps by themselves and what opens at sign-in are on Defaults.");
+export const Apps = screen("Apps", "apps", "The installed apps first, alone on their tab. The default apps, updating apps by themselves and what opens at sign-in are on Defaults.");
 export const Agents = screen("Agents", "agents", "What happens when you start one, then the accounts, with “Add” in their section. None of this is built yet.");
 // What Agents has beside its accounts and access, in place of the Work page (owner, 2026-12-29: "The
 // "Work" page doesn't really make sense. Let's go back to the drawing board on that.").
@@ -318,7 +318,7 @@ export const AppDetail = entry("Settings: an app's page", () => (
   </Page>
 ), OPTIONS);
 export const Maintenance = screen("Maintenance", "updates", "What was System & Updates. It opens on Updates, then Start Over, then About. Here with an update ready.", NEEDS_A_LOOK);
-export const Storage = screen("Storage", "storage", "Your files and where they are kept: the space left; and on its own tab the backup, as simple as Time Machine, with file history on this disk said plainly not to be a backup.", NEEDS_A_LOOK);
+export const Storage = screen("Storage", "storage", "Your files and where they are kept: the space left, and on its own tab the backup, as simple as Time Machine, with file history on this disk said plainly not to be a backup.", NEEDS_A_LOOK);
 export const Battery = screen("Battery", "battery", "How it stands now, the power mode, its level over the last 24 hours or 10 days with the time the screen was on, what the last sleep used, and the apps that used it at the end. Health and sleep each have a tab.");
 export const Accessibility = screen("Accessibility", "accessibility", "By what a person needs: seeing, hearing, moving.");
 
@@ -334,7 +334,7 @@ export const Screen = entry("Settings: Screen", () => (
         <Settings structure="rooms" initialPlace={{ area: "screen" }} width={W} height={TALL} testID="settings-screen-one" />
       </Labelled>
     </Apart>
-    <Note $width="apart">{`The menu bar is on every screen, so there is no row for it; the dock is on the main one. The pictures show the wallpaper chosen in Appearance (drawn for now, until there are photos). ${FAKE}`}</Note>
+    <Note $width="apart">{`The menu bar is on every screen, so there is no row for it. The dock is on the main one. The size pictures are the corner of a window with a few words. The arrangement shows the wallpaper chosen in Appearance. ${FAKE}`}</Note>
   </Page>
 ), { group: GROUP, size: [1904, 1040], padding: 24, background: "sunken" });
 export const ScreensInside = entry("Settings: Screen, gone into one of several", () => (
@@ -343,8 +343,8 @@ export const ScreensInside = entry("Settings: Screen, gone into one of several",
       <Labelled><Caption>The 27-inch monitor</Caption>
         <Fakes fakes={THREE}><Settings structure="rooms" initialPlace={{ area: "screen", screen: "desk" }} width={W} height={H} testID="settings-screen-desk" /></Fakes>
       </Labelled>
-      <Labelled><Caption>The same, with a wallpaper of another collection</Caption>
-        <Fakes fakes={THREE}><Settings structure="rooms" initialPlace={{ area: "screen", screen: "desk" }} initialValues={{ "wallpaper.picker": "sea-and-sky-1" }} width={W} height={H} testID="settings-screen-desk-sea" /></Fakes>
+      <Labelled><Caption>The 24-inch monitor, turned upright</Caption>
+        <Fakes fakes={THREE}><Settings structure="rooms" initialPlace={{ area: "screen", screen: "side" }} width={W} height={H} testID="settings-screen-side" /></Fakes>
       </Labelled>
     </Apart>
     <Note $width="apart">{`Back returns to the list. ${FAKE}`}</Note>
@@ -373,7 +373,6 @@ export const Smallest = entry("Settings: at its smallest", () => (
 const OTHER_TABS: readonly { readonly area: string; readonly thing: ThingId; readonly caption: string }[] = [
   { area: "devices", thing: "printers", caption: "Devices: Printers" },
   { area: "look", thing: "desktop", caption: "Appearance: Dock & Windows" },
-  { area: "input", thing: "typing", caption: "Keyboard & Mouse: Typing" },
   { area: "agents", thing: "agentAccess", caption: "Agents: Access" },
   { area: "input", thing: "trackpad", caption: "Keyboard & Mouse: Trackpad" },
   { area: "input", thing: "mouse", caption: "Keyboard & Mouse: Mouse" },
@@ -413,7 +412,7 @@ export const BatteryEverywhere = entry("Settings: battery in each organization",
       <Labelled><Caption>By what you want to do: Battery & Storage</Caption><Settings structure="intents" initialPlace={{ area: "power" }} width={W} height={H} testID="settings-battery-intents" /></Labelled>
       <Labelled><Caption>As macOS does it: Battery</Caption><Settings structure="reference" initialPlace={{ area: "battery" }} width={W} height={H} testID="settings-battery-reference" /></Labelled>
     </Apart>
-    <Note $width="apart">The battery's page is the same in every organization; only where it sits changes. The level is drawn every half hour, charging in a lighter green, low in amber; the screen-on minutes under it share its hours. Pressing an hour selects it in both charts, and the list of what used the battery follows. The charts are drawn with the framework's own elements: it has no chart component yet (AREAS.md says what one would need). {FAKE}</Note>
+    <Note $width="apart">The battery's page is the same in every organization; only where it sits changes. The level is drawn every half hour, charging in a lighter green, low in amber. The screen-on minutes under it share its hours. Pressing an hour selects it in both charts, and the list of what used the battery follows. The charts are drawn with the framework's own elements: it has no chart component yet (AREAS.md says what one would need). {FAKE}</Note>
   </Page>
 ), { group: GROUP, size: [1904, 1560], padding: 24, background: "sunken" });
 
@@ -458,7 +457,7 @@ export const BatteryNoService = missing("battery missing: cannot be read", 680, 
 export const BatteryPartial = entry("Settings: battery missing: single readings", () => (
   <Page>
     <Apart>
-      <Labelled><Caption>Charging, no time to full; charge cycles, no capacity</Caption>
+      <Labelled><Caption>Charging with no time to full, and charge cycles with no capacity</Caption>
         <Fakes fakes={[NOTHING_RECORDED, fake(useBatteryStatus, () => ({ ...LAPTOP_BATTERY, state: "charging", timeToEmpty: undefined, health: undefined }))]}>
           <Settings structure="rooms" initialPlace={{ area: "battery" }} width={W} height={H} testID="settings-partial-charging" />
         </Fakes>
@@ -543,6 +542,6 @@ export const AppUpdates = entry("Settings: updating apps automatically", () => (
         ))}
       </States>
     </Apart>
-    <Note $width="apart">{`The line under the title says what is going on, in the description's place, so the row never changes height. A switch is there only when there is a position to show: when the setting cannot be read it is not shown as Off, and either choice sets it again. Updating apps while you are away is part of it: that switch waits unless the first is known to be on, and keeps showing its own choice; it is a proposal, since the update service has only the first so far. A press that is taken answers, and the rows are as usual. It is with the apps, where every reviewer looked for it; the system's own updates are the separate switch in Updates. ${FAKE}`}</Note>
+    <Note $width="apart">{`The line under the title says what is going on, in the description's place, so the row never changes height. A switch is there only when there is a position to show: when the setting cannot be read it is not shown as Off, and either choice sets it again. Updating apps while you are away is part of it: that switch waits unless the first is known to be on, and keeps showing its own choice. It is a proposal, since the update service has only the first so far. A press that is taken answers, and the rows are as usual. It is with the apps, where every reviewer looked for it. The system's own updates are the separate switch in Updates. ${FAKE}`}</Note>
   </Page>
 ), { group: GROUP, size: [1904, 1140], padding: 24, background: "window" });

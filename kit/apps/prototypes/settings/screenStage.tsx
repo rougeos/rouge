@@ -128,7 +128,7 @@ export const ScreenStage: FC<ScreenStageProps> = props => {
         return (
           <Screen key={s.id} label={s.name} role="group" place={at} testID={`${testID}-${s.id}`} onDrag={onDrag(s.id)}
             style={{ w: w + 2 * RING, h: tall + 2 * RING, radius: Math.max(3, w * 0.03) + RING }}>
-            <ScreenPicture w={w} h={tall} points={b.w} wallpaper={wallpaper} accent={accent} isDark={isDark} hasWindows={false} hasDock={s.id === mainId} />
+            <ScreenPicture w={w} h={tall} points={b.w} wallpaper={wallpaper} accent={accent} isDark={isDark} hasDock={s.id === mainId} />
             <Name role="none" style={{ abs: [0, 0], w, h: tall }}><Tag role="none" style={{ max_w: w - 8 }}><TagText>{s.name}</TagText></Tag></Name>
           </Screen>
         );

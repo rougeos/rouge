@@ -15,7 +15,7 @@
 //   it, those lines are read next. "Right" if the setting is there (or a row there leads to it),
 //   "wrong" if not, "none" if no area shows any of the words, so they must read every area.
 import { placedOf } from "./catalog.ts";
-import { areasOf, contentsOf, partsOf, type Area, type PageLayout, type Structure } from "./structures.ts";
+import { areasOf, contentsOf, tabHolding, tabsOf, type Area, type PageLayout, type Structure } from "./structures.ts";
 
 //
 // Types.
@@ -131,8 +131,10 @@ export const homeOf = (s: Structure, target: string, layout: PageLayout = s.layo
   }
   // On one page only what is past the most used groups is a step further; under tabs or in the
   // sidebar the first part is open and any other is a step; as rows, every part is.
-  const parts = partsOf(best.area);
-  const isPastFirst = parts.indexOf(best.block) > 0 || (layout === "rows" && parts.length > 1);
+  // A part at the end of another has no tab of its own: it counts as the tab that holds it.
+  const tabs = tabsOf(best.area);
+  const tab = tabHolding(best.area, best.block.thing);
+  const isPastFirst = tabs.findIndex((b) => b.thing === tab) > 0 || (layout === "rows" && tabs.length > 1);
   const hidden = best.block.show === "link" || (layout === "page" ? best.block.show === "essentials" && group >= thing.essentials : isPastFirst);
   const extra = (hidden ? 1 : 0) + (setting.control.kind === "link" ? 1 : 0) + (setting.isDeeper ? 1 : 0);
   return { area: best.area, extra };

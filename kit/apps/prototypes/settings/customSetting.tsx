@@ -11,10 +11,11 @@ import type { SettingValue } from "./useSettingValues.ts";
 import { accentOf, batteryLine, isDarkIn } from "./shown.ts";
 import { useBatteryStatus } from "./useBatteryStatus.ts";
 import { useSystem } from "./useSystem.ts";
-import { accountsGlyph, backupGlyph, powerGlyph, updateGlyph } from "./glyphs.ts";
+import { accountsGlyph, backupGlyph, updateGlyph } from "./glyphs.ts";
 import { AccentChooser } from "./accentChooser.tsx";
 import { AgentAccountRows } from "./agentAccountRows.tsx";
 import { AreaTile } from "./areaTile.tsx";
+import { BatteryBar } from "./batteryBar.tsx";
 import { BatteryHealth } from "./batteryHealth.tsx";
 import { BatteryHistory } from "./batteryHistory.tsx";
 import { BatteryUsage } from "./batteryUsage.tsx";
@@ -88,7 +89,6 @@ export const CustomSetting: FC<CustomSettingProps> = props => {
   const get = (key: string, fallback: SettingValue) => values.get(key) ?? fallback;
   const set = (key: string) => (v: SettingValue) => onChange(key, v);
   const battery = useBatteryStatus();
-  const level = battery.status === "battery" ? battery.level : undefined;
   const lastFull = battery.status === "battery" ? system.batteryLastFull : undefined;
   const range = get("battery.range", "day") === "days" ? "days" : "day";
   const selectedValue = Number(get("battery.selected", -1));
@@ -241,8 +241,9 @@ export const CustomSetting: FC<CustomSettingProps> = props => {
       return <StartOverRow setting={setting} isMarked={isMarked} testID={testID} />;
     case "battery.status":
       return (
-        <StatusPanel icon={powerGlyph} hue="green" headline={batteryLine(battery)} meter={level != null ? level / 100 : undefined} action={undefined} isMarked={isMarked} testID={testID}
-          detail={battery.status === "noService" ? strings.batteryComesBack : lastFull != null ? strings.lastFull(lastFull) : undefined} />
+        <Part role="none" $first $marked={isMarked}>
+          <Inset role="none"><BatteryBar battery={battery} lastFull={lastFull} testID={testID} /></Inset>
+        </Part>
       );
     case "battery.history":
       return battery.status !== "battery" ? (

@@ -5,8 +5,8 @@
 // colors are this picture's own (fixed, as a chart's are), not tokens.
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
-import { Column, Row } from "@rouge-kit/components";
 import type { AccountSpace } from "./useSystem.ts";
+import { SplitBar } from "./splitBar.tsx";
 import { strings } from "./strings.ts";
 
 //
@@ -23,73 +23,11 @@ interface StorageBarProps {
 // Style.
 //
 
-const Layout = tiwi(Column)`
-  gap-2
-  w-full
-  py-3
-`;
-
-const Head = tiwi(Row)`
-  items-center
-  justify-between
-  gap-2
-`;
-
-const Headline = tiwi.text`
-  text-sm
-  font-semibold
-  text-primary
-`;
-
-const NoteText = tiwi.text`
+const More = tiwi.text`
   text-[12px]
   leading-[16px]
   text-secondary
   whitespace-normal
-`;
-
-const Bar = tiwi(Row)`
-  h-3
-  w-full
-  rounded-full
-  overflow-hidden
-`;
-
-const Part = tiwi.view`
-  h-full
-
-  ${{
-    tone: {
-      files: "bg-[#3d8ef7]",
-      apps: "bg-[#6f6cf0]",
-      rest: "bg-[#8b8d98]",
-      free: "bg-fill-3",
-    },
-  }}
-`;
-
-const Key = tiwi(Row)`
-  gap-4
-  flex-wrap
-`;
-
-const KeyItem = tiwi(Row)`
-  items-center
-  gap-1.5
-`;
-
-const Dot = tiwi.view`
-  size-2
-  rounded-full
-
-  ${{
-    tone: {
-      files: "bg-[#3d8ef7]",
-      apps: "bg-[#6f6cf0]",
-      rest: "bg-[#8b8d98]",
-      free: "bg-fill-3",
-    },
-  }}
 `;
 
 //
@@ -110,25 +48,10 @@ export const StorageBar: FC<StorageBarProps> = props => {
   const headline = growth != null ? strings.spaceAvailable(strings.size(free + growth)) : strings.spaceFree(strings.size(free));
 
   return (
-    <Layout role="group" aria-label={headline} testID={testID}>
-      <Head role="none">
-        <Headline>{headline}</Headline>
-        <NoteText>{strings.diskCapacity(strings.size(diskSize))}</NoteText>
-      </Head>
-      <NoteText>{growth != null ? strings.spaceGrowth(strings.size(free), strings.size(growth)) : strings.spaceGrowthUnknown}</NoteText>
-      <Headline>{strings.yourAccount(strings.size(capacity))}</Headline>
-      <Bar role="none">
-        {shown.map((p) => <Part key={p.tone} role="none" $tone={p.tone} style={{ w: `${(p.amount / capacity) * 100}%` }} />)}
-      </Bar>
-      <Key role="none">
-        {shown.map((p) => (
-          <KeyItem key={p.tone} role="none">
-            <Dot role="none" $tone={p.tone} />
-            <NoteText>{strings.spacePart(p.name, strings.size(p.amount))}</NoteText>
-          </KeyItem>
-        ))}
-      </Key>
-      {rest > 0 ? <NoteText>{strings.everythingElseNote}</NoteText> : null}
-    </Layout>
+    <SplitBar headline={headline} aside={strings.diskCapacity(strings.size(diskSize))} over={strings.yourAccount(strings.size(capacity))} testID={testID}
+      note={growth != null ? strings.spaceGrowth(strings.size(free), strings.size(growth)) : strings.spaceGrowthUnknown}
+      parts={shown.map((p) => ({ tone: p.tone, label: strings.spacePart(p.name, strings.size(p.amount)), share: p.amount / capacity }))}>
+      {rest > 0 ? <More>{strings.everythingElseNote}</More> : null}
+    </SplitBar>
   );
 };

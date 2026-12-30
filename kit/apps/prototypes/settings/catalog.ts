@@ -7,7 +7,7 @@
 //
 // What is fake: every value is a made-up starting value; nothing reads or writes the system.
 import type { Icon } from "@rouge-kit/icons";
-import { bell, bot, clock, globe, heartPulse, image, info, layoutGrid, moon, mouse, languages, network, panelBottom, rotateCcw, user, users, volume2, wifi } from "@rouge-kit/icons";
+import { bell, bot, clock, globe, heartPulse, image, info, layoutGrid, moon, mouse, network, panelBottom, rotateCcw, user, users, volume2, wifi } from "@rouge-kit/icons";
 import {
   accessibilityGlyph, accountsGlyph, appearanceGlyph, backupGlyph, bluetoothGlyph, displayGlyph, driveGlyph, handGlyph, keyboardGlyph,
   powerGlyph, printerGlyph, trackpadGlyph, updateGlyph,
@@ -20,7 +20,7 @@ import {
 export type ThingId =
   | "wifi" | "bluetooth" | "network" | "printers" | "display" | "appearance" | "wallpaper" | "desktop" | "sound" | "notifications"
   | "keyboard" | "trackpad" | "mouse" | "language" | "you" | "people" | "accounts" | "backup" | "updates" | "apps" | "privacy" | "agents"
-  | "battery" | "batteryHealth" | "sleep" | "storage" | "reset" | "accessibility" | "about" | "appDefaults" | "agentAccess" | "agentUsage" | "agentAway" | "typing" | "time";
+  | "battery" | "batteryHealth" | "sleep" | "storage" | "reset" | "accessibility" | "about" | "appDefaults" | "agentAccess" | "agentUsage" | "agentAway" | "time";
 
 /** A tile's color, after the app icons' palette (kit/design/app-icons.md on T224's branch). */
 export type Hue = "red" | "orange" | "amber" | "green" | "sea" | "cyan" | "sky" | "blue" | "indigo" | "violet" | "pink" | "silver" | "graphite";
@@ -95,7 +95,7 @@ export const THINGS: readonly Thing[] = [
       { items: [
         { id: "wifi.on", title: "Wi-Fi", control: on(), also: ["turn off wifi", "airplane"] },
         { id: "wifi.known", title: "Known Networks", control: link("6"), also: ["forget network", "saved networks"] },
-        { id: "net.signInPages", title: "Help With Public Wi-Fi", description: "Opens the sign-in page of a café or hotel network for you. It asks a small server of ours; when off, you sign in by hand.", control: on(), also: ["captive portal", "sign-in pages", "hotel wifi", "public wifi", "login page", "connectivity check"] },
+        { id: "net.signInPages", title: "Help With Public Wi-Fi", description: "Opens a café or hotel network’s sign-in page for you.", control: on(), also: ["captive portal", "sign-in pages", "hotel wifi", "public wifi", "login page", "connectivity check"] },
       ] },
       { title: "Networks in Range", items: [
         { id: "wifi.networks", title: "Networks", control: custom, also: ["connect to wifi", "join network", "hotspot", "no internet", "wifi password"] },
@@ -244,25 +244,20 @@ export const THINGS: readonly Thing[] = [
     ],
   },
   {
-    id: "keyboard", title: "Keyboard", icon: keyboardGlyph, hue: "graphite", summary: "Shortcuts, key repeat", essentials: 1, also: ["keys"],
+    id: "keyboard", title: "Keyboard", icon: keyboardGlyph, hue: "graphite", summary: "Shortcuts, key repeat, spelling", essentials: 1, also: ["keys", "typing"],
     groups: [
       { items: [
         { id: "kb.shortcuts", title: "Shortcuts", control: link(), also: ["hotkeys", "key combination", "change a shortcut", "command or control", "ctrl", "cmd", "copy paste key"] },
         { id: "kb.repeat", title: "Key Repeat", control: slider(0.6, ["Slower", "Faster"]) },
         { id: "kb.caps", title: "Caps Lock Key", control: select("Caps Lock", ["Caps Lock", "Next Language", "Escape"]) },
       ] },
-      TYPING_LANGUAGES,
-    ],
-  },
-  {
-    id: "typing", title: "Typing", icon: languages, hue: "graphite", summary: "Spelling, dictation", essentials: 1, also: ["keyboard language", "input"],
-    groups: [
       { title: "Help While Typing", items: [
         { id: "kb.autocorrect", title: "Correct Spelling Automatically", control: on(), also: ["autocorrect", "spell check", "spelling"] },
         { id: "kb.capitalize", title: "Capitalize Sentences", control: on() },
         { id: "kb.learned", title: "Learned Words", control: link("14"), also: ["dictionary", "forget word"] },
         { id: "kb.dictation", title: "Dictation", control: off(), also: ["voice typing", "speech to text", "talk to type"] },
       ] },
+      TYPING_LANGUAGES,
     ],
   },
   {
@@ -348,10 +343,8 @@ export const THINGS: readonly Thing[] = [
   {
     id: "accounts", title: "Internet Accounts", icon: accountsGlyph, hue: "sky", summary: "Google, Mail", essentials: 2, also: ["online accounts", "email"],
     groups: [
-      { items: [
+      { title: "Internet Accounts", items: [
         { id: "accounts.add", title: "Add an Account", control: button("Add…"), also: ["add google account", "add email", "add mail account", "sign in to google"] },
-      ] },
-      { title: "Your Accounts", items: [
         { id: "accounts.list", title: "Accounts", control: custom, also: ["google", "gmail", "icloud", "apple account", "exchange", "imap", "email account", "calendar account", "contacts"] },
       ] },
     ],

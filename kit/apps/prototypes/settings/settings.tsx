@@ -19,7 +19,7 @@ import { chevronLeft } from "@rouge-kit/icons";
 import { barMetrics, Row, IconButton, SearchField, SegmentedControl, Toolbar, ToolbarSpace, ToolbarTitle, TOOLBAR_INSET, useMetrics, WindowContent, WindowFrame } from "@rouge-kit/components";
 import { placedOf, thingOf, type ThingId } from "./catalog.ts";
 import { searchSettings, searchThings } from "./search.ts";
-import { areasOf, contentsOf, partsOf, STRUCTURES, type Area, type Block, type PageLayout, type Structure, type StructureId } from "./structures.ts";
+import { areasOf, contentsOf, pagePartsOf, partsOf, STRUCTURES, tabHolding, tabsOf, type Area, type Block, type PageLayout, type Structure, type StructureId } from "./structures.ts";
 import { homeOf } from "./test-list.ts";
 import { useSettingValues, type SettingValue } from "./useSettingValues.ts";
 import { hasShown, isShown, summaryOf, titleOf } from "./shown.ts";
@@ -255,9 +255,10 @@ export const Settings: FC<SettingsProps> = props => {
   const area: Area | undefined = areas.find((a) => a.id === place.area);
   // An area of several parts shows one at a time, unless it is one page: the one chosen, or the
   // first (as rows, none until one is gone into).
-  const isSplit = (a: Area) => layout !== "page" && partsOf(a).length > 1;
-  const parts = area != null && isSplit(area) ? partsOf(area) : [];
-  const part = parts.find((b) => b.thing === place.thing) ?? (place.thing == null && layout !== "rows" ? parts[0] : undefined);
+  const isSplit = (a: Area) => layout !== "page" && tabsOf(a).length > 1;
+  const parts = area != null && isSplit(area) ? tabsOf(area) : [];
+  const tab = area != null && place.thing != null ? tabHolding(area, place.thing) : undefined;
+  const part = parts.find((b) => b.thing === tab) ?? (place.thing == null && layout !== "rows" ? parts[0] : undefined);
   // One of several screens, gone into from the list of them.
   const screenIn = area?.id === "screen" && place.app == null && screens.screens.length > 1 ? screens.screens.find((s) => s.id === place.screen) : undefined;
   const isInside = (place.app == null && place.thing != null && (part == null || layout === "rows")) || screenIn != null;
@@ -288,7 +289,7 @@ export const Settings: FC<SettingsProps> = props => {
     if (block != null && layout !== "page" && !isSplit(holder)) {
       return holder.title;
     }
-    const inside = block != null && isSplit(holder) ? tabOf(block) : thing.title;
+    const inside = block != null && isSplit(holder) && !block.isUnder ? tabOf(block) : thing.title;
     return inside === holder.title ? holder.title : `${holder.title} › ${inside}`;
   };
 
@@ -345,13 +346,14 @@ export const Settings: FC<SettingsProps> = props => {
   const pageOf = (a: Area): Area => {
     if (part != null) {
       const links = part === parts[0] ? a.blocks.filter((b) => b.show === "link") : [];
-      return { ...a, id: part.thing, title: layout === "tabs" ? a.title : titleOf(part, battery), blocks: [{ ...part, show: "full" }, ...links] };
+      const blocks = pagePartsOf(a, part.thing).map((b) => ({ ...b, show: "full" as const }));
+      return { ...a, id: part.thing, title: layout === "tabs" ? a.title : titleOf(part, battery), blocks: [...blocks, ...links] };
     }
     if (place.thing != null) {
       const { id, title, icon, hue } = thingOf(place.thing);
       return { id, title, icon, hue, blocks: [{ thing: id, show: "full" }] };
     }
-    return parts.length > 0 ? { ...a, blocks: a.blocks.map((b) => ({ ...b, show: "link" })) } : a;
+    return parts.length > 0 ? { ...a, blocks: a.blocks.filter((b) => !b.isUnder).map((b) => ({ ...b, show: "link" })) } : a;
   };
   const page = area != null ? pageOf(area) : undefined;
   const hasBack = place.app != null || isInside || (isHome && place.area != null);

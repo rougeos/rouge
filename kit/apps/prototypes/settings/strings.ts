@@ -31,6 +31,9 @@ export const strings = {
   moreSpace: "More Space",
   sizeDefault: "Default",
   sizeStep: (n: number, of: number) => `Size ${n} of ${of}`,
+  // The words in a size's picture of a window.
+  sampleTitle: "Saturday",
+  sampleLines: ["Buy tomatoes,", "basil and bread", "at the market.", "Call Sam at noon.", "Book the train", "for next week.", "Water the plants.", "Return the books."],
   arrangement: "Arrangement",
   arrangementNote: "Drag a screen to where it stands on your desk. Each is remembered, with its place and its size.",
   screens: "Screens",
@@ -60,7 +63,9 @@ export const strings = {
   lockScreen: "Lock Screen",
   chooseFor: "Choose a Picture For",
   addPicture: "Add…",
-  standIns: "These pictures are drawn, to show the layout. Photos take their place.",
+  standIns: "These pictures are drawn, to show the layout.",
+  photos: "Photos",
+  noPhotos: "No photos yet",
   pictureNamed: (collection: string, n: number) => `${collection}, picture ${n}`,
   // You and people.
   changePicture: "Edit…",
@@ -140,6 +145,8 @@ export const strings = {
     return minutes < 60 ? `about ${minutes} minutes` : `about ${hours} ${hours === 1 ? "hour" : "hours"}`;
   },
   historyEmpty: "Nothing is recorded yet. The graph fills as the computer is used.",
+  charge: "Charge",
+  usedUp: "Used",
   lastSleep: "Last Sleep",
   lastSleepUsed: (pct: number) => `${pct}% used`,
   lastFull: (when: string) => `Last charged to 100% ${when}.`,

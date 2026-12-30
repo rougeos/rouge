@@ -36,6 +36,8 @@ export interface Block {
   readonly title?: string;
   /** Its name on a tab, where the whole one is too long or repeats the area's. */
   readonly tab?: string;
+  /** It has no tab of its own: it is at the end of the part before it. */
+  readonly isUnder?: boolean;
 }
 
 export interface Area {
@@ -78,6 +80,7 @@ export interface Structure {
 
 const full = (thing: ThingId, title?: string, tab?: string): Block => ({ thing, show: "full", title, tab });
 const most = (thing: ThingId): Block => ({ thing, show: "essentials" });
+const under = (thing: ThingId): Block => ({ thing, show: "full", isUnder: true });
 const link = (thing: ThingId, title?: string): Block => ({ thing, show: "link", title });
 
 /** An area that is one thing, drawn with the thing's own icon and color. */
@@ -94,7 +97,7 @@ const THIRD: Record<AgentsThird, readonly Block[]> = { none: [], usage: [full("a
 
 const roomsOf = (third: AgentsThird): readonly AreaGroup[] => [
   { areas: [
-    { id: "you", title: "Account", icon: user, hue: "silver", blocks: [full("you"), full("accounts"), full("people")], line: "Password, Other Users", isOwnAccount: true },
+    { id: "you", title: "Account", icon: user, hue: "silver", blocks: [full("you"), under("accounts"), full("people")], line: "Password, Other Users", isOwnAccount: true },
   ] },
   { areas: [
     { id: "network", title: "Network", icon: wifi, hue: "blue", blocks: [full("wifi"), full("network", "Other Connections")], line: "Wi-Fi, VPN" },
@@ -105,7 +108,7 @@ const roomsOf = (third: AgentsThird): readonly AreaGroup[] => [
     { id: "look", title: "Appearance", icon: appearanceGlyph, hue: "graphite", blocks: [full("appearance", undefined, "Theme"), full("wallpaper"), full("desktop")], line: "Wallpaper, Dock, Windows" },
     { ...single("sound"), line: "Volume, Microphone" },
     { ...single("notifications"), line: "Do Not Disturb, Each App" },
-    { id: "input", title: "Keyboard & Mouse", icon: keyboardGlyph, hue: "graphite", blocks: [full("keyboard"), full("typing"), full("trackpad"), full("mouse")], line: "Trackpad, Shortcuts" },
+    { id: "input", title: "Keyboard & Mouse", icon: keyboardGlyph, hue: "graphite", blocks: [full("keyboard"), full("trackpad"), full("mouse")], line: "Trackpad, Shortcuts" },
   ] },
   { areas: [
     { id: "apps", title: "Apps", icon: layoutGrid, hue: "indigo", blocks: [full("apps", undefined, "Installed"), full("appDefaults")], line: "Default Apps, Uninstall" },
@@ -146,7 +149,7 @@ export const STRUCTURES: Record<StructureId, Structure> = {
     groups: [{ areas: [
       { id: "connect", title: "Connect", icon: plug, hue: "blue", blocks: [most("wifi"), full("bluetooth"), most("network"), most("printers"), link("display")], line: "Wi-Fi, Bluetooth, Printers" },
       { id: "see-hear", title: "See & Hear", icon: appearanceGlyph, hue: "indigo", blocks: [most("display"), most("appearance"), most("sound"), link("wallpaper"), link("desktop")], line: "Display, Sound, Wallpaper" },
-      { id: "type-point", title: "Type & Point", icon: keyboardGlyph, hue: "graphite", blocks: [full("typing"), most("keyboard"), most("trackpad"), most("mouse"), link("language"), link("time")], line: "Keyboard, Trackpad, Language" },
+      { id: "type-point", title: "Type & Point", icon: keyboardGlyph, hue: "graphite", blocks: [most("keyboard"), most("trackpad"), most("mouse"), link("language"), link("time")], line: "Keyboard, Trackpad, Language" },
       { id: "notifications", title: "Notifications", icon: bell, hue: "red", blocks: [full("notifications")], line: "Do Not Disturb, Each App" },
       { id: "safe", title: "Keep Safe", icon: handGlyph, hue: "green", blocks: [most("backup"), most("updates"), most("privacy"), link("you", "Password & Screen Lock"), link("about"), link("reset")], line: "Backup, Updates, Privacy" },
       { id: "apps-agents", title: "Apps & Agents", icon: layoutGrid, hue: "indigo", blocks: [full("apps"), most("appDefaults"), most("agents"), most("agentAccess")], line: "Permissions, Each App" },
@@ -172,7 +175,7 @@ export const STRUCTURES: Record<StructureId, Structure> = {
         { id: "privacy", title: "Privacy & Security", icon: handGlyph, hue: "blue", blocks: [full("privacy"), link("agents"), link("agentAccess")] },
         single("people", "Users & Groups"),
       ] },
-      { areas: [{ ...single("keyboard"), blocks: [full("keyboard"), full("typing")] }, single("trackpad"), single("mouse"), single("printers", "Printers & Scanners")] },
+      { areas: [{ ...single("keyboard"), blocks: [full("keyboard")] }, single("trackpad"), single("mouse"), single("printers", "Printers & Scanners")] },
     ],
   },
 };
@@ -195,3 +198,16 @@ export const areasOf = (s: Structure): readonly Area[] => s.groups.flatMap((g) =
 
 /** What an area holds itself, without the rows that only lead elsewhere. */
 export const partsOf = (area: Area): readonly Block[] => area.blocks.filter((b) => b.show !== "link");
+
+/** The parts that have a tab of their own. */
+export const tabsOf = (area: Area): readonly Block[] => partsOf(area).filter((b) => !b.isUnder);
+
+/** The thing on whose tab another is: itself, or the part that it is at the end of. */
+export const tabHolding = (area: Area, thing: ThingId): ThingId | undefined => {
+  const parts = partsOf(area);
+  const at = parts.findIndex((b) => b.thing === thing);
+  return at < 0 ? undefined : parts.slice(0, at + 1).findLast((b) => !b.isUnder)?.thing;
+};
+
+/** A part and what is at its end. */
+export const pagePartsOf = (area: Area, thing: ThingId): readonly Block[] => partsOf(area).filter((b) => tabHolding(area, b.thing) === thing);
