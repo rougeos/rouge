@@ -214,20 +214,23 @@ def t_disk_swap():
         step("control: a plain swap there shows the pattern", figure(p, "pswpout") > 16000 and figure(f, "found") > 0, p + f)
         run(f"swapoff {part}")
 
+        # The partition's first MiB, read past the cache: what is written
+        # through the mapping does not show in the partition's own pages.
+        first = f"dd if={part} bs=1M count=1 iflag=direct status=none | sha256sum"
         run(f"mkfs.ext4 -qF {part}; sync")
-        held = run(f"blkid -p -o value -s UUID {part}")
+        held = run(first)
         start(True)
-        s, now = state(), run(f"blkid -p -o value -s UUID {part}")
+        s, now = state(), run(first)
         step("a partition that holds something: zram, one line, untouched",
-             zram_only(s) and "not empty (ext4)" in s and held.split()[-1] in now, s + now)
+             zram_only(s) and "not empty (ext4)" in s and held.split()[-2] in now, s + now)
 
         # Two file systems' signatures: blkid cannot choose, says nothing and
         # ends as for an empty partition.
         a = run(f"truncate -s 64M /run/m2/fat && mkfs.vfat /run/m2/fat >/dev/null && dd if=/run/m2/fat of={part} bs=512 "
                 f"count=1 conv=notrunc status=none; sync; blkid -p -u filesystem,raid,crypto -o value -s TYPE {part}; echo blkid=$?; "
-                f"head -c 1M {part} | sha256sum")
+                f"{first}")
         start(True)
-        s, now = state(), run(f"head -c 1M {part} | sha256sum")
+        s, now = state(), run(first)
         step("two signatures at once: zram, untouched",
              "blkid=2" in a and zram_only(s) and "not empty" in s and a.split()[-2] in now, a + s + now)
 
