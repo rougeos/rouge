@@ -12,7 +12,7 @@ import { profile } from "../src/profile.ts";
 
 // The server lives on another thread. It can serve B and C even while the app holds A's offer of B.
 function serve() {
-  const { flag, first } = workerData;
+  const { flag, first, isComplete } = workerData;
   let file;
   let hasChild = false;
   const server = createServer(async (req, res) => {
@@ -64,6 +64,9 @@ function serve() {
           }
         });
         file = res;
+        if (isComplete) {
+          file.end("the end\n");
+        }
         return;
       case "/sent":
         while (!file) { await sleep(10); }
@@ -94,7 +97,8 @@ async function until(what, test, trace = []) {
 
 async function trial(folder, first, action) {
   const flag = new Int32Array(new SharedArrayBuffer(8));
-  const server = new Worker(new URL(import.meta.url), { workerData: { flag, first } });
+  const isComplete = action === "small";
+  const server = new Worker(new URL(import.meta.url), { workerData: { flag, first, isComplete } });
   const base = await new Promise((resolve) => server.once("message", resolve));
   const personal = profile("personal");
   let selected = personal;
@@ -155,16 +159,16 @@ async function trial(folder, first, action) {
     }
     if (["cancel", "decline", "absent"].includes(action)) {
       await until("the engine to close the unfinished response", () => Atomics.load(flag, 1), trace);
-    } else {
+    } else if (!isComplete) {
       server.postMessage("finish");
     }
     if (action !== "absent") {
       await until("result", () => result, trace);
-      const want = action === "save" ? "saved" : action === "occupied" ? "failed" : "canceled";
+      const want = action === "save" || isComplete ? "saved" : action === "occupied" ? "failed" : "canceled";
       assert.equal(result, want);
     }
-    if (action === "save" || action === "occupied") {
-      assert.equal(await readFile(file, "utf8"), action === "save" ? "file from who=personal\nthe end\n" : "already here");
+    if (result === "saved" || action === "occupied") {
+      assert.equal(await readFile(file, "utf8"), result === "saved" ? "file from who=personal\nthe end\n" : "already here");
       await rm(file);
     }
     assert.deepEqual(await readdir(folder), []);
@@ -185,7 +189,15 @@ if (isMainThread) {
   process.env.KIT_WEB_FLAGS = "--ozone-platform=headless --disable-popup-blocking --disable-background-timer-throttling";
   const folder = await mkdtemp(join(tmpdir(), "kit-test-download-"));
   try {
-    for (const [first, action] of [[true, "save"], [false, "save"], [true, "cancel"], [false, "decline"], [true, "absent"], [false, "occupied"]]) {
+    for (const [first, action] of [
+      [true, "save"],
+      [false, "save"],
+      [true, "cancel"],
+      [false, "decline"],
+      [true, "absent"],
+      [false, "occupied"],
+      [true, "small"],
+    ]) {
       await trial(folder, first, action);
     }
   } finally {

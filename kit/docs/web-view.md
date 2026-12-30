@@ -542,7 +542,8 @@ not cancel the download.
 
 With the native module built for web and `KIT_WEB_ENGINE` set to the pinned engine,
 `node packages/web/test/download.mjs` in `kit/` runs a loopback server and checks both event orders.
-The server withholds the end of the file until the source tab has closed.
+One response finishes before the app accepts the page. For the others the server withholds the end
+of the file until the source tab has closed, and checks for a disconnect on cancellation or refusal.
 
 ### A view with an address
 
