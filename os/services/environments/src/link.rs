@@ -487,9 +487,9 @@ mod tests {
     fn files_written_at_once_each_have_a_name_that_is_no_app() {
         let (top, _) = person_at("names");
         std::thread::scope(|scope| {
-            for _ in 0..4 {
+            for _ in 0..16 {
                 scope.spawn(|| {
-                    for _ in 0..200 {
+                    for _ in 0..2000 {
                         write_new(&top.join("org.a.b"), b"x").unwrap();
                         write_new(&top.join("org.a.c"), b"y").unwrap();
                     }
