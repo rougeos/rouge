@@ -1164,6 +1164,23 @@ A result says first whether the service may have acted:
 switch for updates (`setUpdates`). `appsServiceError` turns a result's `error` into one of its own names. A field that the service could
 not give is a `Given`: its value, or the reason there is none.
 
+**No catalogue yet.** A source's `catalogueFetch` says why its catalogue is not here, or is not a newer
+one: `fetching`, `offline`, `failed` (tried again later), `metered` (the connection costs: not fetched by
+itself) or `not-known` (a later word). It can stand beside an old catalogue, which is still shown.
+`undefined` says nothing, as an older service does. `list` starts the fetch itself and answers at once;
+when the word changes, `watch` says another `sourcesMark`. Call `refresh` on a `metered` source only
+when the person asks, since it fetches all the same.
+
+**What Software may call** (from image 32): `list`, `watch`, `look`, `access`, `refresh`, `install`,
+`update`, `updateAll`, `remove`, `cancel`, the text and the pictures. `read`, `about` and `setUpdates`
+answer `NotAllowed`, as do the service's `Links` and `Settings`.
+
+- `cancel` stops only a job that Software asked for, else `NotAllowed`.
+- With ten of its jobs not ended, another one is `Busy`. A job fails with `NoRoom` when space is short.
+- `install` takes `id`, `source` and `commit` as `look` answered them. On `Changed`, `look` again.
+- A `refresh` of a source within 5 minutes of the last one answers as that one did.
+- `access` does not tell Software what the person answered: see below.
+
 **Installed apps and kept ones.** `list` answers the installed apps in `apps`, and in `kept` those that were
 removed with their data kept. Unknown is never empty, and never "no":
 
@@ -1218,6 +1235,9 @@ if (holds(id)) show(reading); // Else it was on its way while the app changed: a
   skip questions, and an image that never asks always gives false.
 - `asks` lists the permission names declared for that question, in order. An empty list means none.
   An older service can leave either new reading unknown.
+- **Software** is not told: `isFirstStart` is always `not-known` to it, which is neither a yes nor a no,
+  and `access` is what the build gets before any answer. Do not show a refusal there of something under
+  `asks` as refused by the person.
 
 Show a pending question only for a known true `isFirstStart` and a known, nonempty `asks`. While
 the reading is pending or unknown, keep earlier answers out of the switches. When `watch` prompts a new `list`
