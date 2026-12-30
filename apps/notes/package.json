@@ -1,0 +1,47 @@
+{
+  "name": "@rouge-apps/notes",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "license": "GPL-3.0-only",
+  "description": "Write and reopen notes in a local library",
+  "kit": {
+    "id": "com.rougeos.Notes",
+    "name": "Notes",
+    "summary": "Write and reopen notes in a local library",
+    "description": "Keep notes and checklists on this device. Notes saves edits as you type and reopens the last note you selected.",
+    "icon": "icon.svg",
+    "hasWindow": true,
+    "minSize": [
+      600,
+      390
+    ],
+    "size": [
+      860,
+      550
+    ],
+    "titleBar": "hidden"
+  },
+  "scripts": {
+    "dev": "kit-react dev",
+    "build": "kit-react build",
+    "start": "kit-react start --bundle dist/app.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@rouge-kit/canvas": "workspace:*",
+    "@rouge-kit/commands": "workspace:*",
+    "@rouge-kit/components": "workspace:*",
+    "@rouge-kit/icons": "workspace:*",
+    "@rouge-kit/intl": "workspace:*",
+    "@rouge-kit/live-query": "workspace:*",
+    "@rouge-kit/react": "workspace:*",
+    "@rouge-kit/style": "workspace:*",
+    "@rouge-kit/system": "workspace:*"
+  },
+  "devDependencies": {
+    "@rouge-kit/cli": "workspace:*",
+    "react": "19.3.1",
+    "react-test-renderer": "19.3.1"
+  }
+}
