@@ -1,8 +1,9 @@
 // Three designs of one banner inside an app's window, to choose between (T2784). A first round: a
-// prototype over fake data, not the component. The knobs choose the design, what happened, how long
-// the words are, the window's size, and whether the banner is there (to see it come and go).
-import type { FC } from "react";
-import { entry, knob, useKnobs } from "@rouge-kit/canvas";
+// prototype over fake data, not the component. The controls over the window choose the design, what
+// happened, how long the words are, the window's size, and whether the banner is there (to see it
+// come and go).
+import { useState, type FC } from "react";
+import { entry } from "@rouge-kit/canvas";
 import { panelLeft, squarePen, triangleAlert } from "@rouge-kit/icons";
 import { tiwi } from "@rouge-kit/style";
 import { Button } from "./button.tsx";
@@ -11,6 +12,9 @@ import { Icon } from "./icon.tsx";
 import { IconButton } from "./iconButton.tsx";
 import { List } from "./list.tsx";
 import { Row } from "./row.tsx";
+import { SegmentedControl, type SegmentOption } from "./segmentedControl.tsx";
+import { Switch } from "./switch.tsx";
+import { Text } from "./text.tsx";
 import { Toolbar, ToolbarSpace, ToolbarTitle } from "./toolbar.tsx";
 import { WindowContent } from "./windowContent.tsx";
 import { WindowFrame } from "./windowFrame.tsx";
@@ -63,6 +67,27 @@ const PARAGRAPHS = [
   "Ask the neighbors to water the plants and take in the mail until Monday evening.",
   "The key is in the box by the back door. Turn the water off before leaving and close the shutters upstairs.",
   "Call the garage about the spare tire before Thursday.",
+];
+
+const DESIGNS: SegmentOption<Design>[] = [
+  { value: "A: Top", label: "A: Top" },
+  { value: "B: Floating", label: "B: Floating" },
+  { value: "C: Bottom line", label: "C: Bottom line" },
+];
+
+const CHANGES: SegmentOption<Change>[] = [
+  { value: "Not saved", label: "Not saved" },
+  { value: "Changed elsewhere", label: "Changed elsewhere" },
+];
+
+const LENGTHS: SegmentOption<Words>[] = [
+  { value: "Short", label: "Short" },
+  { value: "Long", label: "Long" },
+];
+
+const SIZES: SegmentOption<WindowSize>[] = [
+  { value: "Small", label: "Small" },
+  { value: "Wide", label: "Wide" },
 ];
 
 //
@@ -205,6 +230,16 @@ const Paragraph = tiwi.text`
   whitespace-normal
 `;
 
+const Board = tiwi(Column)`
+  items-center
+  gap-4
+`;
+
+const Controls = tiwi(Row)`
+  items-center
+  gap-2
+`;
+
 //
 // Component.
 //
@@ -292,15 +327,25 @@ const SampleWindow: FC<SampleWindowProps> = props => {
 };
 
 const Compare: FC = () => {
-  const { design, change, words, windowSize, isShown } = useKnobs({
-    design: knob<Design>("A: Top", ["A: Top", "B: Floating", "C: Bottom line"]),
-    change: knob<Change>("Not saved", ["Not saved", "Changed elsewhere"]),
-    words: knob<Words>("Short", ["Short", "Long"]),
-    windowSize: knob<WindowSize>("Small", ["Small", "Wide"]),
-    isShown: true,
-  });
+  const [design, setDesign] = useState<Design>("A: Top");
+  const [change, setChange] = useState<Change>("Not saved");
+  const [words, setWords] = useState<Words>("Short");
+  const [windowSize, setWindowSize] = useState<WindowSize>("Small");
+  const [isShown, setShown] = useState(true);
 
-  return <SampleWindow design={design} change={change} words={words} windowSize={windowSize} isShown={isShown} />;
+  return (
+    <Board role="none">
+      <Controls role="none">
+        <SegmentedControl label="Design" options={DESIGNS} value={design} onChange={setDesign} />
+        <SegmentedControl label="What happened" options={CHANGES} value={change} onChange={setChange} />
+        <SegmentedControl label="Words" options={LENGTHS} value={words} onChange={setWords} />
+        <SegmentedControl label="Window" options={SIZES} value={windowSize} onChange={setWindowSize} />
+        <Text>Banner</Text>
+        <Switch label="Banner" isChecked={isShown} onChange={setShown} />
+      </Controls>
+      <SampleWindow design={design} change={change} words={words} windowSize={windowSize} isShown={isShown} />
+    </Board>
+  );
 };
 
-export const BannerCompare = entry("Banner: compare", () => <Compare />, { group: "Components/Banner", size: [920, 620], center: true });
+export const BannerCompare = entry("Banner: compare", () => <Compare />, { group: "Components/Banner", size: [920, 660], center: true });
