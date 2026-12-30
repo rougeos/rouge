@@ -241,7 +241,9 @@ mod stand_in {
                 if let Some(p) = self.pages.get_mut(&page) {
                     p.is_refused = true;
                 }
-                for loading in [true, false, true, false] {
+                // Apart in time, so that the app hears of each.
+                for (after, loading) in [(0, true), (0, false), (700, true), (300, false)] {
+                    std::thread::sleep(Duration::from_millis(after));
                     self.state(page, None, Life::Live, loading);
                 }
                 return self.draw(page);

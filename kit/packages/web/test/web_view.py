@@ -513,7 +513,7 @@ def pages():
     at_next = ("stand-in:shown,next", "stand-in:refuses", "-")
     a.inspect.act("refused")
     told = wait_for(lambda: failed() == at_next)
-    a.inspect.idle(5)
+    time.sleep(2.0)
     check("web.page.error.stays", told and failed() == at_next, failed())
     a.inspect.act("move")
     a.inspect.act("away")
