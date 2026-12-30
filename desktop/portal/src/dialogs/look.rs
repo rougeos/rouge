@@ -566,47 +566,27 @@ mod tests {
             fs::create_dir_all(place).expect("a folder to mount on");
             assert!(Command::new("mount").args(arguments).arg(place).status().is_ok_and(|status| status.success()), "mount {arguments:?} {place:?}");
         };
-        let new = ["-t", "tmpfs", "none"];
         let account = Folder::new("disks");
         let home = account.0.join("user");
         fs::create_dir(&home).expect("Home");
-        // Over the system's own, in this namespace alone.
-        mount(&new, Path::new("/run"));
-        mount(&new, Path::new("/var"));
+        let at = |place: &str| place.strip_prefix("~/").map_or_else(|| PathBuf::from(place), |rest| home.join(rest));
+        let mut asked = 0;
+        for line in include_str!("../../../../kit/crates/core/src/file_requests/disk-folders.txt").lines().filter(|line| !line.is_empty() && !line.starts_with('#')) {
+            match line.split(' ').collect::<Vec<_>>()[..] {
+                ["tmpfs", place] => mount(&["-t", "tmpfs", "none"], &at(place)),
+                ["dir", place] => fs::create_dir(at(place)).expect("a folder"),
+                ["bind", from, to] => mount(&["--bind", from], &at(to)),
+                [word @ ("yes" | "no"), place] => {
+                    assert_eq!(is_given(&at(place), &home), word == "yes", "{place}");
+                    asked += 1;
+                }
+                _ => panic!("{line}"),
+            }
+        }
+        assert!(asked > 10);
         let stick = Path::new("/run/media/anna/STICK");
-        mount(&new, stick);
         let file = stick.join("file");
         fs::write(&file, "file").expect("a file");
-        fs::create_dir(stick.join("DCIM")).expect("a folder");
-        fs::create_dir(Path::new("/run/media/anna/not mounted")).expect("a folder");
-        mount(&new, &stick.join("another disk"));
-        let bind = |from: &str, to: &Path| mount(&["--bind", from], to);
-        // The second person's view of it, a second way to it in Home, and one to a folder on it.
-        bind("/run/media/anna/STICK", Path::new("/run/media/bob/v1"));
-        bind("/run/media/anna/STICK", &home.join("Stick"));
-        bind("/run/media/anna/STICK/DCIM", &home.join("DCIM"));
-        bind("/run/media/anna/STICK", Path::new("/var/mnt/stick"));
-        // What is mounted and is no external disk.
-        mount(&new, &home.join("Share"));
-        mount(&new, Path::new("/var/mnt/nas"));
-
-        for (folder, expected) in [
-            (stick.to_owned(), false),
-            (stick.join("DCIM"), true),
-            (stick.join("another disk"), false),
-            (PathBuf::from("/run/media/anna/not mounted"), false),
-            (PathBuf::from("/run/media/bob/v1"), false),
-            (PathBuf::from("/run/media/bob/v1/DCIM"), true),
-            (home.join("Stick"), false),
-            (home.join("Stick/DCIM"), true),
-            (home.join("DCIM"), true),
-            (home.join("Share"), true),
-            (PathBuf::from("/var/mnt/stick"), false),
-            (PathBuf::from("/var/mnt/stick/DCIM"), true),
-            (PathBuf::from("/var/mnt/nas"), true),
-        ] {
-            assert_eq!(is_given(&folder, &home), expected, "{folder:?}");
-        }
 
         // The whole look: the folder is refused, and a file at the top is opened and saved as before.
         let look = |kind, name: &[u8], there| {
