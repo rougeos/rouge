@@ -53,6 +53,8 @@ export type { AnswersList } from "./answersList.ts";
 export type {
   Answers, AnswerState, AnswersRead, AnswersRefusal, AnswersSave, AnswersService, AnswerWord, AnswerWordName, AppAnswers,
 } from "./answersService.ts";
+export { fileDialogFailure } from "./fileDialogFailure.ts";
+export type { FileDialogFailure } from "./fileDialogFailure.ts";
 export { takeAppNotices } from "./appNoticesService.ts";
 export type { AppNotice, AppNoticeEntry, AppNoticesTaken, StoredNotices } from "./appNoticesService.ts";
 export { catalogueOf, readCatalogueArt, readCatalogueText, readInstalledArt } from "./appsCatalogue.ts";

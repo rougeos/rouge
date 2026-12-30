@@ -378,6 +378,8 @@ The service keeps one record for each request, in one place, changed by one task
 
 **Both halves together, with no display** (`test/dialogs.py --files`, the step `framework`): one file and several, a save under a new name and over a file, a folder whose name is no text, a filter, a cancel and a `Close`. A folder asked for, which Files does not serve. A file replaced after `pinChoice` has compared it and before the look. The service ends with two dialogs open and is started again. Files stands still and goes on, and Files is killed. Folders, one and two; Home and a hidden folder, which are refused while the dialog is open; and an app in a sandbox, with the choice left at saving and at reading only. A second step, `framework_before`, has a Files that knows neither folders nor the choice. Both run on arm64 and x86_64 in the `kit` workflow's part `portal-dialogs`, which has the framework's built module; run without `--files`, the check says `UNJUDGED` for each.
 
+**The notice** (`desktop/apps/shell-notices/test/file_dialog.py`, the part `file-dialog-notice`): the real program and the desktop's, with this check's stand-in: a Files that ends, hangs, does not start and hands over what is not there; a cancel, a `Close` and what is not served, which say nothing. Its rules have unit tests in `rules.test.mjs`.
+
 **Not covered yet:** a disk in `/run/media` with the front end and Files (its rule has unit tests, one with mounts in a namespace of its own; a btrfs subvolume is not in it); several names, which are not served; a second choice in one dialog and a changed item, which are `pinChoice`'s; FAT itself (the stand-in's disk has no lasting numbers either). By hand and not in the check: a file the person may use only through a group, and the flood within the unit's limits.
 
 **With the front end in between, in a Linux machine** (tried by hand, 2026-12-23, with xdg-desktop-portal 1.22.1, the image's version, and 1.22.2). The two files of `units/` with `FileChooser` named in both, the real document portal, both halves, and the stand-alone Files of the step `framework`:
@@ -445,7 +447,7 @@ Not covered by this trial: the image, whose Flatpak has patches of ours and a pe
 
 So a picked folder may be read and saved into, but never Home as a whole. In an Open, for files and for folders, the person may choose reading only. This refines D239.
 
-**What is there:** this service's half of folders and of the choice, and the framework's (T1718). Not built: what Files draws, and the notice on the screen.
+**What is there:** this service's half of folders and of the choice, the framework's (T1718), and the notice on the screen (T2804). Not built: what Files draws.
 
 ### What an app can ask for
 
@@ -499,13 +501,15 @@ What is marked as tried here was seen on 2026-12-26 in a Linux machine: the real
 
 ### The notice
 
-- **A condition of T935** (the kit coordinator): no image offers the dialogs before "Files is not responding" can be on the screen, unless the owner says so.
-- **What carries it:** the desktop's notifications (T1599). **Until they exist: a line in the journal, with the app and the reason, and nothing on the screen.** Nothing on the desktop is made to show a sentence today: the menu bar's center has Caps Lock and levels, and the launcher's notice is inside its own panel (read).
-- **The service sends the case and the app's id, not a sentence.** The shell finds the app's name and writes the text in the person's language.
-- **Files hangs, crashes or does not start:** "Firefox asked for a file, but Files is not responding. Try again." This text is the owner's.
+- **A condition of T935** (the kit coordinator): no image offers the dialogs before "Files is not responding" can be on the screen, unless the owner says so. It can be now.
+- **What carries it:** the desktop's own notices (T1599): a banner, and a row in the column, under the app's name and icon. A press brings the app forward. It waits and is held back as any notice that is not critical (the lock, Do Not Disturb, a game).
+- **The service sends the case and the app's id, not a sentence.** It writes them to `$XDG_RUNTIME_DIR/rouge-portal/failed-dialog.json`, the last one alone, replaced whole: `{"version":1,"run":"…","number":N,"app":"…","case":"open"|"save"|"choice"}`. The folder is the person's alone and out of a sandbox's reach, and an app's own notices can never be of this kind. The desktop finds the app's name in its desktop entry and writes the text in the person's language.
+- **The desktop holds the rules of how often:** one such notice at a time, the newer in the older's place, and none about an app within a minute of the last one about it. An app with no id, or one that is not installed, has no name here: nothing is shown.
+- **What is silent** (beside the table's first and last row): an app's own `Close`, a front end that goes, `NotSupported` from Files, and `Ending` from a Files that the person quits with the dialog up.
+- **Files hangs, crashes or does not start** (`open`): "Firefox asked for a file, but Files is not responding. Try again." This text is the owner's. The first sentence is the notice's title, "Try again." stands under it.
 - **Two more, where that one would not be true.** They are the kit coordinator's until the owner has seen them, with the dialog's choice (T659):
-  - "Firefox wanted to save a file, but Files is not responding. Try again."
-  - "Firefox did not get the file you chose. Try again.", for a chosen file that could not be handed over.
+  - `save`: "Firefox wanted to save a file, but Files is not responding. Try again."
+  - `choice`: "Firefox did not get the file you chose. Try again.", once the person had confirmed: a choice that could not be handed over, a disk that did not answer, or a Files that failed after it said it was handing over.
 
 ### What Files' code is given, and what it answers
 
