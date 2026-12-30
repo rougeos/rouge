@@ -200,10 +200,13 @@ def crash(user):
     checks["and the app stays, with its window"] = before is not None and inside() is not None and shown(u)
     # In the record whether DL7 passes or not, for both of its halves: a page
     # that went by itself in `draws` is said here too (T2435).
-    # The first line of each entry alone: a dump's stack lines would push the rest out of the record.
-    said = sh("journalctl -b -o short-monotonic --no-pager | grep '^\\[' | grep -E 'kit: |kit-web|libcef|segfault|trap |"
-              "dumped core|Out of memory|oom-kill' | cut -c1-200 | tail -12")[1]
-    note("what the system's log says of the engine's processes", said or "nothing")
+    # The view's own lines apart, so that the dumps of several processes cannot push them out of the
+    # record; of each entry the first line alone, so that a dump's stack cannot.
+    log = "journalctl -b -o short-monotonic --no-pager | grep '^\\[' | cut -c1-200 | "
+    said = sh(log + "grep -F 'kit: ' | tail -8")[1]
+    note("what the view and the framework said", said or "nothing")
+    note("what else the system's log says of the engine's processes",
+         sh(log + "grep -E 'kit-web|libcef|segfault|trap |dumped core|Out of memory|oom-kill' | tail -10")[1] or "nothing")
     checks["the journal says how the page's process ended"] = "kit: a web page's process ended: " in said
 
 
