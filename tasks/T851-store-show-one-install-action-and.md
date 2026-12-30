@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T15:17Z
-blocked: Waiting for the Software run and two focused checks against desktop 81. Run the combined Apps workflow after desktop 81 lands, before sending OS the image 33 revision.
+updated: 2026-12-30T15:20Z
+blocked: Waiting for the Software branch verdict and desktop 81 on main. Start the joint Apps run once main has uploaded its native module and compositor for both architectures. Pushing sooner duplicates the full Kit build.
 parent: T508
 ---
 
@@ -248,3 +248,5 @@ Show when an update is installed while the earlier version is still running. Kee
 - 2026-12-30T15:17Z Combined branch kit/t851-apps-81 at 7f552a6cd3 matches both reviewed trees. Started focused checks of Software and Cosmos against desktop 81 on arm64 (52778933121) and x86_64 (52778960953). The two jobs need no native compilation. Review by 15:31 UTC.
   - The branch run on 80 is separate. The final Apps check on 81 must cover both architectures before handing OS a common commit on main.
 - 2026-12-30T15:17Z blocked: Waiting for the Software run and two focused checks against desktop 81. Run the combined Apps workflow after desktop 81 lands, before sending OS the image 33 revision.
+- 2026-12-30T15:20Z I read the arm64 and x86_64 results on 7f552a6cd3. Both apps passed TypeScript checks and built without bundle warnings. Software passed all 278 tests on each processor, with none skipped. The commands took 7 and 9 seconds after 53 and 54 seconds of setup. The Apps workflow and installed launcher checks are still open.
+- 2026-12-30T15:20Z blocked: Waiting for the Software branch verdict and desktop 81 on main. Start the joint Apps run once main has uploaded its native module and compositor for both architectures. Pushing sooner duplicates the full Kit build.

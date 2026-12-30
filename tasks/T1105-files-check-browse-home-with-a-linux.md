@@ -2,11 +2,11 @@
 id: T1105
 title: Files — Check Browse Home with a Linux assistive client
 status: in-progress
-owner: apps-t1105-hosted
+owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T15:17Z
-blocked: Waiting for the hosted keyboard and reader trial 52778827846. The installed image needs a separate walk.
+updated: 2026-12-30T15:21Z
+blocked: Waiting for desktop 81 and the next Files group with T659 and T797. Include 58b5e71b2e and repeat on the installed reader. Keep the separate Large Icons count in T2797.
 parent: T118
 ---
 
@@ -168,3 +168,10 @@ Use an isolated Linux desktop, a private session bus and generated Home. Leave t
 - 2026-12-30T15:17Z Linux arm64 job 52778827846 started at 15:17 UTC on 58b5e71b2e. The tool found matching modules from 52751277648. Review by 15:30 UTC.
   - The check sends End, then uses Down to reach Echo since End only scrolls. It also checks the five Files test files, Large Icons and whether Search keeps focus through a folder refresh.
 - 2026-12-30T15:17Z blocked: Waiting for the hosted keyboard and reader trial 52778827846. The installed image needs a separate walk.
+- 2026-12-30T15:20Z unblocked: Hosted arm64 52778827846 completed on 58b5e71b2e. The runner took matching modules from 52733309240. All 90 Files tests passed, including both regressions and the three Linux-only cases.
+- 2026-12-30T15:20Z Across 32 observations, toolbar Back kept focus and restored Study or Change. Ctrl+O without Tab then focused the table with nothing selected. AT-SPI focused Marker or Alpha and reported one or five rows and four columns, just as when opening from the table.
+  - Orca 50.3 requested the first item twice and three rows on all four opens. The public counts were correct. This job captured speech requests with no audio device. Repeat on the installed reader with the T2423 fix.
+  - In Large Icons, Ctrl+O from Back focused the Study list with nothing selected. Right selected Marker and Orca requested its name. After a click on Search, it kept focus when the folder gained and lost a file.
+- 2026-12-30T15:21Z assigned: apps-coordinator
+- 2026-12-30T15:21Z I compared all four List opens in the hosted recording. Direct Open and Ctrl+O from Back now agree on focus, selection and row count over AT-SPI. The hosted Orca 50.3 count is stale for both routes. The installed 51.2 reader on image 31 had the correct direct count before this change. Repeat the two routes on that reader with the fix.
+- 2026-12-30T15:21Z blocked: Waiting for desktop 81 and the next Files group with T659 and T797. Include 58b5e71b2e and repeat on the installed reader. Keep the separate Large Icons count in T2797.
