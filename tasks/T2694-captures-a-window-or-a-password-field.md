@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T04:28Z
+updated: 2026-12-30T05:08Z
 parent: T1139
 ---
 
@@ -31,3 +31,5 @@ This is step 1 of kit/docs/proposals/hidden-from-captures.md, as the owner chose
 - 2026-12-30T04:28Z checked: The compositor keeps the mark for a window or a part of one, from its next frame, menus and dialogs included
 - 2026-12-30T04:28Z checked: One function of the compositor's answers what a capture shows of a window, so that no later capture can forget the mark; checks seen red
 - 2026-12-30T04:28Z Handover to a fresh agent: head a5b5abe51c on kit/t2694-hidden-mark. Compositor green (desktop run 52675537351), step and unit test seen red with faults. The framework's part is not finished; what is left is in the note, build/handoff-kit/T2694.md.
+- 2026-12-30T04:54Z Merged the 79th (head 1960644515). The captures check now judges a popover drawn in its window and one in a surface of its own apart; running both on hosted runners, one with a fault put in.
+- 2026-12-30T05:08Z Captures check seen red with a fault (popups not marked): captures.popup and captures.popup.told FAIL, run gh-52683664828. Kit run 52682617923 and desktop run 52682621913 on 1960644515 are going.

@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T04:46Z
-blocked: Waiting for OS to report the G7 launcher result from T2397 and provide the catalog fetch states in T516. The first signed catalog import still needs both architectures.
+updated: 2026-12-30T06:38Z
+blocked: Kit’s catalog types are available at b7c3830df. The installed check still needs OS T2397’s G7 launcher result and signed catalog imports on both architectures. The management path needs an explicit choice before a metered download.
 parent: T118
 preview: canvas kit/t508-software-design: Apps/Software/App catalog; Apps/Software/Education; Apps/Software/Narrow app catalog; Apps/Software/Large app catalog; Apps/Software/Featured app; Apps/Software/Library; Apps/Software/Updates; Apps/Software/Automatic update
 ---
@@ -481,3 +481,10 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
   - G7 fetches a test catalog before opening Software. It checks the mapped app ID, the Aardvark Reader icon, sandbox access and cleanup. This cannot establish that a new account receives a catalog on its own. Update the installed check in the app README after the run.
   - The packaged app only reads. It already rereads List when Watch reports a different sources mark. OS plans to fetch missing or day-old catalogs in T516. Check first use without the test source and distinguish loading, offline and failed reads when the service reports them.
 - 2026-12-30T04:46Z blocked: Waiting for OS to report the G7 launcher result from T2397 and provide the catalog fetch states in T516. The first signed catalog import still needs both architectures.
+- 2026-12-30T05:39Z OS supplied the image 32 catalog states at 302b262c42. Kit T2729 will expose fetching, offline, failed and metered. The system fetches on List and tells Watch when to read again.
+  - Keep an older catalog visible when offline or after failure. First use on a metered connection needs an explicit choice before fetching. Access can withhold a person’s answers.
+- 2026-12-30T05:39Z blocked: Waiting for the G7 Software launcher result from T2397 and the four catalog states in Kit T2729. The first installed import needs both architectures.
+- 2026-12-30T06:04Z Reviewing the image 32 handoff against Kit b7c3830df, I found that useStoreRefresh starts Refresh when the catalog is missing in management mode. Refresh can authorize a metered download. The current packaged app uses browse mode, which still makes no such call.
+  - Before enabling management, let List start the fetch. When catalogueFetch is metered, wait for Load Anyway. Check that rereading List, Watch updates and a second window cannot authorize a download. An older catalog should stay visible during an outage.
+- 2026-12-30T06:04Z blocked: Kit’s catalog types are available at b7c3830df. The installed check still needs OS T2397’s G7 launcher result and signed catalog imports on both architectures. The management path needs an explicit choice before a metered download.
+- 2026-12-30T06:38Z OS moved the installed Software check in T2397 into the same two-processor image run as Cosmos, 52695461055. Check the launcher result there. A launch alone leaves the signed catalog and management checks open.

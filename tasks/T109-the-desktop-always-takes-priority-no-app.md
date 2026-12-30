@@ -1,11 +1,11 @@
 ---
 id: T109
 title: The desktop always takes priority: no app can crash, stall or take over the shell (D86)
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-29T07:44Z
+updated: 2026-12-30T05:33Z
 ---
 
 ## Goal
@@ -102,3 +102,8 @@ Each guarantee ends as a check that tries to break it.
 - 2026-12-29T06:04Z On main in 74d797e860 (the 69th joint branch); it comes to the test computer with the base's image 25.
 - 2026-12-29T06:04Z checked: Checked by the coordinator and on main.
 - 2026-12-29T07:44Z assigned: kit-coordinator
+- 2026-12-30T05:33Z done
+
+## Result
+
+No app slows the desktop for the others: each gets turns and a share, with bounds on what it may ask for. On main with the 69th build (74d797e860).

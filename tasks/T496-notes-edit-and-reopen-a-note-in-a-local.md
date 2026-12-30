@@ -5,9 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T04:37Z
-blocked: Waiting for the owner’s review of the toolbar placement in iteration 4. The conversion trial is finished. The stored format remains open.
-waiting: the owner
+updated: 2026-12-30T06:47Z
+blocked: Waiting for the shared editor’s scrollbar and a matching preview build in Kit T2738. The toolbar is approved. Check Long note while scrolling before posting the next iteration.
 parent: T118
 preview: canvas kit/t496-editor-preview: Apps/Notes/Local library; Apps/Notes/Local library at minimum size; Apps/Notes/Long note; Apps/Notes/Unsaved changes at minimum size
 priority: high
@@ -39,6 +38,10 @@ Start with durable notes in one local library. Preserve library identity so a se
 - 2026-12-30T04:36Z agent, iteration 4: Search and the New Note pencil are now at the top right of the window. The sidebar starts with the first note.
   - Reopen the preview and compare Local library with Local library at minimum size. Does the toolbar placement work in both?
   - the canvas around it is older than main's
+- 2026-12-30T06:31Z owner: Yeah that looks good.
+  - We're missing a scrollbar in the content though. Make sure to use our standard tokens to fit the rounded corners.
+- 2026-12-30T06:33Z agent, state: I’ll keep Search and New Note in the toolbar and check how the editor’s scrollbar fits the rounded corners.
+- 2026-12-30T06:36Z agent, state: I found why the bar is missing. The editor scrolls the note itself but never draws the standard scrollbar. I’ve asked Kit to add it with the same corner spacing as other panels. I’ll post the next preview when it’s in.
 
 ## Done when
 
@@ -137,3 +140,16 @@ Start with durable notes in one local library. Preserve library identity so a se
   - Compared with af1b0c1da3, the three canvas files differ only in the toolbar subtitle color token used by this older branch. Posting with the older canvas notice.
 - 2026-12-30T04:36Z blocked: Waiting for the owner’s review of the toolbar in iteration 4. Stored library conversion remains separate in T2241.
 - 2026-12-30T04:37Z blocked: Waiting for the owner’s review of the toolbar placement in iteration 4. The conversion trial is finished. The stored format remains open.
+- 2026-12-30T06:33Z unblocked: The toolbar placement is settled. Checking the editor’s scrollbar and the standard corner insets in the long note.
+- 2026-12-30T06:33Z The owner, 30 December 2026 UTC
+  - “Yeah that looks good.
+  - We're missing a scrollbar in the content though. Make sure to use our standard tokens to fit the rounded corners.”
+- 2026-12-30T06:36Z I traced the long note at 5b29fb0772. DocumentEditor fills WindowContent. Kit creates its multiline scrolling box after deciding which controls get the standard scrollbar, so the box never gets one. The preview also predates T2336, which makes scrollbars follow the corners of their frame.
+  - Asked Kit for T2738 on the editor’s own scrolling box. Once its native preview is available, check the bar during scrolling at both ends of the long note, with the sidebar visible and hidden.
+- 2026-12-30T06:36Z blocked: Waiting for the shared editor’s scrollbar and a matching preview build in Kit T2738. The toolbar is approved. Check Long note while scrolling before posting the next iteration.
+- 2026-12-30T06:38Z Kit is preparing kit/t2738-notes from T791 with the shared corner handling and a matching Mac module. A direct merge of T791 with Kit build 79 would need 12 conflicts resolved. The four native files for T2336 apply cleanly to the editor in a dry run.
+  - Keep iteration 4 available until the new module is ready. Bring the editor fix into the existing Notes preview so the approved toolbar and sidebar stay intact.
+- 2026-12-30T06:44Z Kit’s preview revision 20281f561b adds the bar to the existing multiline viewport. The trial merge with iteration 4 is clean. I found that the older editor branch can’t build a preview module on a hosted Mac yet. Kit is bringing in the branch build support from T2087 and will send the checked revision.
+  - Iteration 4 remains available on its original branch while that runs. No change to saved notes.
+- 2026-12-30T06:45Z Off-screen on iteration 4, I set the existing editor’s scroll position to the end of Repair café in a temporary copy of the preview. At 600 × 390 the last line was visible, the first paragraph had scrolled away and the right edge showed no scrollbar. I’ll repeat this view with the new Kit build.
+- 2026-12-30T06:47Z Kit published b756bb6826 with hosted preview support. The dry merge with iteration 4 is clean. Native module run 52697467580 and the separate scrollbar checks in 52696396722 are in progress. Waiting for Kit to confirm the matching module before changing the open preview.

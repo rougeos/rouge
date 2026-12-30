@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-28
-updated: 2026-12-30T04:21Z
+updated: 2026-12-30T05:44Z
 blocked: Requires the Terminal shell and text selection in T507. Check both shortcut configurations with a running foreground program. The behavior after copying a selection and forwarding a literal Control-V remain open.
 priority: high
 ---
@@ -32,3 +32,5 @@ Worth settling on the way: whether a copy takes the selection away, so that the 
 - 2026-12-28T10:13Z blocked: Requires the Terminal shell and text selection in T507. Check both shortcut configurations with a running foreground program. The behavior after copying a selection and forwarding a literal Control-V remain open.
 - 2026-12-30T04:21Z priority: high
 - 2026-12-30T04:21Z Kit owns selection and keyboard handling in T2721. Check both shortcut settings with the first installed shell in T507. This is part of the M1 Air trial requested by the lead coordinator.
+- 2026-12-30T05:39Z T507 now marks replay and suppresses input until live output. Asked Kit for the T2721 control interface, including selection and keyboard handling. The service trial has no window, so it cannot prove either shortcut setting.
+- 2026-12-30T05:44Z Reviewed the T2721 proposal at 2549886bed. The selection and paste rules in T1796 apply in both settings. Four choices remain open in Kit, including what happens after a copy, alternate Command shortcuts, Control-W and Control-Q and a literal Control-V. No keys were tested in a window.

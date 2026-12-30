@@ -2,10 +2,10 @@
 id: T2397
 title: Image: Software is an app of the image, started from the launcher
 status: in-progress
-owner: t2397-software
+owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-30T04:32Z
+updated: 2026-12-30T04:45Z
 blocked: Waits for T515 (the image's own app installation) and T516 (the apps service and its grant).
 parent: T508
 ---
@@ -51,3 +51,7 @@ Software asks the service for everything. It opens no source's folder by itself.
 - 2026-12-30T04:31Z started
 - 2026-12-30T04:31Z The image's own app installation has been in the test image for a while, with a sample app; nothing keeps Software out of it. Begun, for image 32. The first version reads the catalogue; installing comes with T516.
 - 2026-12-30T04:32Z Started: element for Software on the image pins, in the image's own app installation, on base/software-app.
+- 2026-12-30T04:44Z Built on base/software-app (2dd7487d81): delivery/app-store.bst, in the image's own installation of the test and development images, and checks of Software in G7. Image run 52681183929 is going; no result yet. Image 31's pins are enough.
+- 2026-12-30T04:44Z Seen while building: nothing asks a source for its catalogue yet, so a person's Software shows none. It needs the service or Software to fetch it; G7 fetches a source of its own.
+- 2026-12-30T04:45Z assigned: os-coordinator
+- 2026-12-30T04:45Z Software is packaged into the test image on a branch, with only its window, the graphics card and the apps service. Its first run on an image goes now; nothing is shown yet. Found: nobody fetches the list of apps for it. The apps service will do so by itself (T516).

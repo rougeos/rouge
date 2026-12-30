@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-30
-updated: 2026-12-30T04:01Z
+updated: 2026-12-30T05:57Z
 parent: T2670
 ---
 
@@ -31,3 +31,13 @@ This is the trial that answers it: a design and a small prototype, in a virtual 
 - 2026-12-30T03:57Z The owner said go. Also to be found out: how much room an image takes beside swap that is in use.
 - 2026-12-30T03:58Z The change to Linux is written. Added to the trial: figures on how much disk room hibernation needs.
 - 2026-12-30T04:01Z Waiting for the one build slot; the tests are written meanwhile.
+- 2026-12-30T05:06Z In the virtual machine: hibernation and resume work under lockdown, twice in a row; a used image is refused. Testing the attacks now.
+- 2026-12-30T05:46Z Trial ended: it works in a virtual machine; changed, copied and old images are refused. Design and figures written; outside readers not yet asked.
+- 2026-12-30T05:46Z Disk room: a partition as large as memory does not always fit the image when swap is in use; a refusal leaves the computer running.
+- 2026-12-30T05:47Z assigned: os-coordinator
+- 2026-12-30T05:47Z The trial works, in a virtual machine: the computer went to sleep on the disk and came back twice in a row with its program intact. A changed, copied or older image was refused, and so was every try of the running system to get the key.
+  - The change to Linux is about 400 lines, against 1,700 and 3,200 of the two public ones.
+  - Not shown: a PC's processor, real hardware, our signed start, the M1. Two outside readers have it now.
+- 2026-12-30T05:55Z One outside reading is in, the other reader declined the task. The reading holds the idea to be sound and has points on the trial's order of steps and its error paths. They are being repaired and tried again before the owner is asked.
+- 2026-12-30T05:55Z To be exact about the entry before: the reader found the encryption itself solid and gave a repair for each point. That the idea as a whole holds is the coordinator's own view, until the repairs have been tried.
+- 2026-12-30T05:57Z An outside reading is in; judging its points and repairing the design and the prototype.

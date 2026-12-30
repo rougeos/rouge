@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-30T04:22Z
+updated: 2026-12-30T05:32Z
 blocked: Built, read and in image 30's branch, which goes out after image 29. Then a real stick is pulled out on the test PC, and the cost in speed is measured there.
 parent: T2034
 ---
@@ -247,3 +247,6 @@ First a design with a trial, at most one page: when a drive at rest can honestly
 - 2026-12-30T02:57Z Image 30: the slow ext4 row is the test waiting on a second notice that never comes; repaired on a branch, proof runs going
 - 2026-12-30T03:44Z A freshly formatted stick is sometimes shown as not readable until it is plugged in again: 3 of 6 whole test runs, never in 144 short ones. Not known yet whether the test or our disk service is at fault. Four runs that write down everything at that moment are started.
 - 2026-12-30T04:22Z On main with image 30: a few seconds after the last write a drive can be pulled out, and the service says so. Left: the stick that sometimes is not seen after formatting, the cost in speed, and a real stick.
+- 2026-12-30T05:32Z The stick that sometimes was not seen: the test's fault, not the system's. It formatted a stick before the system had finished noticing it, and nothing looked again.
+  - Repaired in the test: 0 of 60 blank sticks failed with it, 15 of 240 without. A stick formatted elsewhere is read normally.
+  - Left: a real stick at the test PC, and the cost in speed.

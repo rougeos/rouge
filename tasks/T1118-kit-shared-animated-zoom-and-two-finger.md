@@ -5,7 +5,7 @@ status: in-progress
 owner: t1118-zoom
 area: kit
 created: 2026-12-23
-updated: 2026-12-30T04:17Z
+updated: 2026-12-30T05:03Z
 parent: T643
 preview: canvas kit/t1118-zoom-view: Zoom view: a large picture; Zoom view: a page; Zoom view: a small picture
 ---
@@ -336,3 +336,11 @@ Give apps a shared Kit primitive using T1025 and T134. Keep zoom about the gestu
   - A third finding: on macOS the lift carries the last step of the pinch (-0.6 after -0.23 in the owner's recording), and we dropped it, so a quick pinch stopped short. It is taken now.
   - The renderer's own fault has a proposed patch and a test. Still running: the Linux checks at scales 1, 1.5 and 2, and the module with the shorter glide.
 - 2026-12-30T04:17Z Handed over at a seam: everything is committed and pushed on kit/t1118-round4 (f578cc776e). The Linux checks have given no result yet, and the last commit (the shorter glide) has not been run anywhere.
+- 2026-12-30T05:00Z Round 4, proof on the macOS test machine with the module of f578cc776e, by pixels:
+  - the owner's sequence and in-and-out runs keep the pinched point within 1 px in every frame; 24 of 24 single gestures are painted where told (within 1 px).
+  - A scroll, Fit, Actual Size and Zoom In given during the glide after a lift take over without a jump (first time tried). An arrow key did nothing there, on content that fits.
+- 2026-12-30T05:03Z Round 4, the three hosted jobs that had ended, read line by line:
+  - A: red before the repairs and with the paint repair, but only on the pinch rule. No 'painted off by' line is red on Linux, with or without the paint repair: that fault has so far shown only on macOS.
+  - B: 28 core tests green; zoom-pixels red in one line (at scale 1.5 a fitted picture sits one pixel left); zoom-jump 2 of 200 random sequences red.
+  - C: the renderer patch's own test is red with the patch.
+  - Merged the 79th joint branch (d16e3253e9), brought docs/zoom.md in line (eaa1478900), repaired the pixel to the left (1921cc8894). Two jobs run on that head.

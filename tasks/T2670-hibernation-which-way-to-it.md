@@ -5,7 +5,7 @@ status: queued
 owner: os-coordinator
 area: os
 created: 2026-12-30
-updated: 2026-12-30T03:57Z
+updated: 2026-12-30T05:47Z
 parent: T086
 priority: high
 ---
@@ -58,6 +58,13 @@ Lean: 1
   - **Why one space serves both.** Hibernation does not save the whole memory. Linux first lets go of what it can read from the disk again, and saves at most half of the memory. On a computer with 16 GB it aims at about 6 GB, and packs that smaller still. The rest of the 16 GB is there for swap.
   - **When it can get tight.** If swap is already very full when the computer wants to hibernate, there may be no room. Then the computer has to turn itself off cleanly instead. The trial measures how often that would happen; if it is often, we limit how much of the space swap may take, and still reserve no more.
   - The trial has begun. You hear from me with its figures.
+- 2026-12-30T05:47Z agent: The first result of the trial, and a correction of what I told you about the space.
+  - **It works, in a virtual machine.** The computer saved its memory to the disk, turned off and came back twice in a row with its program intact. Changed, copied or older images were refused.
+  - **The change to Linux is small:** about 400 lines, where the two public ones have 1,700 and 3,200.
+  - **I was wrong that one space is always enough.** It is enough in ordinary use. On a very full computer it is not: with all memory in use, and data that packs badly, the saved image did not fit once swap held a quarter of the space. The computer then stays on and loses nothing, but it does not hibernate, and it would have to turn itself off cleanly when the battery ends.
+  - **So there will be a choice for you:** accept that rare case, or reserve more room on the disk. I bring it with figures.
+  - **Not known yet:** real computers, and whether it works on the M1 at all. The trial used the kind of security chip that PCs have.
+  - Two outside reviewers read it now. After that you get the question again, with everything in it.
 
 ## Done when
 

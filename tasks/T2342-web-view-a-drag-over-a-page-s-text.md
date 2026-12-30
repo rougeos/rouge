@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-28
-updated: 2026-12-30T04:53Z
+updated: 2026-12-30T05:05Z
 parent: T2054
 ---
 
@@ -19,9 +19,9 @@ For the link there is only a guess: the engine may refuse to go to a data: addre
 
 ## Done when
 
-- [ ] A drag over text in a page selects it, and Copy takes it, on Linux and on macOS
-- [ ] A link to a place in the same page is followed on a page from a server; what holds for a data: page is known and written down
-- [ ] A check with the real engine that is seen red without the repair
+- [x] A drag over text in a page selects it, and Copy takes it, on Linux and on macOS
+- [x] A link to a place in the same page is followed on a page from a server; what holds for a data: page is known and written down
+- [x] A check with the real engine that is seen red without the repair
 
 ## Log
 
@@ -50,3 +50,7 @@ For the link there is only a guess: the engine may refuse to go to a data: addre
 - 2026-12-30T03:59Z macOS green on hosted (52673561355): select, copy, cut, paste, passwords, link. The earlier misses there were a dialog of the runner's over part of the page. First full kit run (52671772128): all behaviour shards, pictures and conformance green; a lint finding of mine (repaired) and a disk test that joint-78's newer head already repairs. joint-78 joined; full run 52675169660 in progress.
 - 2026-12-30T04:21Z Handing over at head 2425c2148a (pushed). Real-page check 0 failed on Linux arm64 (52675229786) and x86_64 (52675255106) at head, macOS 52673561355. Full run 52675169660: finished arm64 jobs green, six behaviour shards and x86_64 still to be read.
 - 2026-12-30T04:53Z The four pieces of the web view (T2342, T2685, T2686, T2692) are being joined into one branch, kit/engine-line, on top of the 79th build. They are checked and landed together.
+- 2026-12-30T05:04Z Run 52675169660 read job by job: 40 jobs on arm64, x86_64 and macOS, no failure.
+- 2026-12-30T05:05Z checked: A drag over text in a page selects it, and Copy takes it, on Linux and on macOS
+- 2026-12-30T05:05Z checked: A link to a place in the same page is followed on a page from a server; what holds for a data: page is known and written down
+- 2026-12-30T05:05Z checked: A check with the real engine that is seen red without the repair

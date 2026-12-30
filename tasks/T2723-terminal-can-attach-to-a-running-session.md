@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T04:54Z
+updated: 2026-12-30T05:12Z
 parent: T507
 ---
 
@@ -34,3 +34,5 @@ Use the Attach method in os/services/environments/com.rougeos.Environments.varli
   - Only the image's own Terminal is answered. For development: a client outside a sandbox on image 31 or later.
 - 2026-12-30T04:52Z started
 - 2026-12-30T04:54Z started
+- 2026-12-30T05:01Z Built on kit/t2723-stream: openServiceStream (bytes both ways after an upgraded call) and the kit.usesEnvironmentSessions field, Terminal only. Package checks pass locally. Hosted arm64 and x86_64 jobs started.
+- 2026-12-30T05:12Z Hosted jobs on arm64 and x86_64 (gh-52684119675, gh-52684156575) passed: the stream's 14 checks ten times over, serviceCall and the packaging tests; each of 12 pieces taken out turns a check red. Head 44c3ed93cc. The kit workflow with x86_64 is running (52684731250).
