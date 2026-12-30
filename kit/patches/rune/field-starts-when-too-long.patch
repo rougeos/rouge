@@ -1,5 +1,4 @@
-Subject: [PATCH] field: a one-line field wider than its room starts at its
- start
+Subject: [PATCH] field: a one-line field wider than its room starts at its start
 
 A field whose text ends or centres at its end drew a line that did not fit
 with its start cut off, and the scroll to the caret, counted from the start
@@ -8,98 +7,74 @@ now aligned at its start. With truncate_fade it also fades at its end while
 the field rests; with the keyboard it scrolls to the caret as before.
 
 A line that fits, a field aligned at its start and plain text are unchanged.
----
- crates/rune-el/src/el/isolates.rs             |  2 ++
- crates/rune-el/src/el/text/wrap.rs            |  1 +
- crates/rune-el/src/el/text_spec.rs            |  6 ++++
- crates/rune-el/src/memo/verify/diff.rs        |  1 +
- .../src/runtime/paint/content/clip.rs         | 29 +++++++++++++++++++
- .../src/runtime/paint/content/text/field.rs   |  2 ++
- .../src/runtime/commit/text_layout.rs         |  9 ++++--
- 7 files changed, 47 insertions(+), 3 deletions(-)
 
+---
 diff --git a/crates/rune-el/src/el/isolates.rs b/crates/rune-el/src/el/isolates.rs
-index c846bedf6d..304b8e10d7 100644
+index c846bedf6d..745a2e5d1d 100644
 --- a/crates/rune-el/src/el/isolates.rs
 +++ b/crates/rune-el/src/el/isolates.rs
-@@ -582,6 +582,7 @@ impl TextSpec {
-             exact_lines,
-             by_line,
-             reveal_unit,
+@@ -539,6 +539,7 @@ impl TextSpec {
+             secure_concealed,
+             no_drag_selection,
+             ring_one_shape,
 +            one_line_field,
-         } = self;
-         let mut next_flags = *flags;
-         next_flags.set(TextFlags::SHAPE_KEYED, false);
-@@ -609,6 +610,7 @@ impl TextSpec {
-             exact_lines: *exact_lines,
-             by_line: *by_line,
-             reveal_unit: *reveal_unit,
+             wrap_style,
+             lang,
+             isolates: _,
+@@ -557,6 +558,7 @@ impl TextSpec {
+             secure_concealed: *secure_concealed,
+             no_drag_selection: *no_drag_selection,
+             ring_one_shape: *ring_one_shape,
 +            one_line_field: *one_line_field,
-         };
-         next.remap_byte_ranges(
-             |start, end| marked.range(start, end),
+             wrap_style: *wrap_style,
+             lang: *lang,
+             isolates: None,
 diff --git a/crates/rune-el/src/el/text/wrap.rs b/crates/rune-el/src/el/text/wrap.rs
-index bcd012c9a0..94393fef95 100644
+index bcd012c9a0..4983781cfd 100644
 --- a/crates/rune-el/src/el/text/wrap.rs
 +++ b/crates/rune-el/src/el/text/wrap.rs
 @@ -536,6 +536,7 @@ impl El {
              dropped.extend(i.line_widgets.drain(..).map(|w| w.child as usize));
              if let Some(t) = &mut self.text {
                  t.wrap = false;
-+                t.one_line_field = true;
++                t.cold.one_line_field = true;
                  t.set_wrap_anywhere(false);
                  if !t.cold.line_widgets.is_empty() {
                      t.cold.line_widgets.clear();
-diff --git a/crates/rune-el/src/el/text_spec.rs b/crates/rune-el/src/el/text_spec.rs
-index 7ccbfc45e6..f0ada7f0c1 100644
---- a/crates/rune-el/src/el/text_spec.rs
-+++ b/crates/rune-el/src/el/text_spec.rs
-@@ -97,6 +97,9 @@ pub struct TextSpec {
-     #[doc(hidden)] pub by_line: bool,
-     /// What streaming reveal schedules fade starts for (default: [`RevealUnit::Word`]).
-     #[doc(hidden)] pub reveal_unit: RevealUnit,
+diff --git a/crates/rune-el/src/el/text_spec/storage.rs b/crates/rune-el/src/el/text_spec/storage.rs
+index eb6ed8ca4e..218d09b27f 100644
+--- a/crates/rune-el/src/el/text_spec/storage.rs
++++ b/crates/rune-el/src/el/text_spec/storage.rs
+@@ -54,6 +54,9 @@ use super::{LineFill, TextShadow, TextSpec, TextStroke};
+     #[doc(hidden)] pub no_drag_selection: bool,
+     /// See [`El::ring_one_shape`](crate::El::ring_one_shape).
+     #[doc(hidden)] pub ring_one_shape: bool,
 +    /// A one-line field's text ([`El::single_line`](crate::El::single_line)): wider than its room
 +    /// it starts at its start, whatever its alignment.
 +    #[doc(hidden)] pub one_line_field: bool,
- }
- 
- impl std::ops::Deref for TextSpec {
-@@ -140,6 +143,7 @@ impl TextSpec {
-             exact_lines: true,
-             by_line: false,
-             reveal_unit: RevealUnit::Word,
-+            one_line_field: false,
-         }
-     }
- 
-@@ -752,6 +756,7 @@ impl TextSpec {
-             exact_lines,
-             by_line,
-             reveal_unit,
-+            one_line_field,
-         } = self;
-         *spans = SharedSpans::EMPTY;
-         *style_ref = StyleRef::NONE;
-@@ -772,6 +777,7 @@ impl TextSpec {
-         *exact_lines = true;
-         *by_line = false;
-         *reveal_unit = RevealUnit::Word;
-+        *one_line_field = false;
-     }
- 
-     /// Resets every field to match [`TextSpec::new`]`(TextStr::EMPTY)`, dropping owned string,
+     /// See [`El::wrap_pretty`](crate::El::wrap_pretty) and [`El::wrap_balanced`](crate::El::wrap_balanced).
+     #[doc(hidden)] pub wrap_style: super::WrapStyle,
+     /// Resolved non-secure content language stamped during flatten (`El::lang`).
+@@ -207,6 +210,7 @@ impl Empty for TextCold {
+         secure_concealed: false,
+         no_drag_selection: false,
+         ring_one_shape: false,
++        one_line_field: false,
+         wrap_style: super::WrapStyle::App,
+         lang: None,
+         isolates: None,
 diff --git a/crates/rune-el/src/memo/verify/diff.rs b/crates/rune-el/src/memo/verify/diff.rs
-index e6d5d004a5..b085560343 100644
+index e6d5d004a5..cbb2318c20 100644
 --- a/crates/rune-el/src/memo/verify/diff.rs
 +++ b/crates/rune-el/src/memo/verify/diff.rs
-@@ -394,6 +394,7 @@ fn diff_text(a: &El, b: &El, secure: bool, flow: Option<Flow>, path: &str) -> Op
-         || ta.exact_lines != tb.exact_lines
-         || ta.by_line != tb.by_line
-         || ta.reveal_unit != tb.reveal_unit
-+        || ta.one_line_field != tb.one_line_field
-     {
-         return Some(diff(path, "text options", None));
-     }
+@@ -417,6 +417,7 @@ fn same_text_cold(ta: &TextSpec, tb: &TextSpec) -> bool {
+         || a.secure_concealed != b.secure_concealed
+         || a.no_drag_selection != b.no_drag_selection
+         || a.ring_one_shape != b.ring_one_shape
++        || a.one_line_field != b.one_line_field
+         || a.wrap_style != b.wrap_style
+         || a.lang != b.lang
+         || a.isolates_slice() != b.isolates_slice()
 diff --git a/crates/rune-runtime-paint/src/runtime/paint/content/clip.rs b/crates/rune-runtime-paint/src/runtime/paint/content/clip.rs
 index 559c31c54d..dba09bb737 100644
 --- a/crates/rune-runtime-paint/src/runtime/paint/content/clip.rs
@@ -167,8 +142,29 @@ index 795a9e1e3d..dc8fc5dd64 100644
                  match (spec_align, pl_flow) {
                      (Align::Start, crate::el::Flow::Ltr) | (Align::End, crate::el::Flow::Rtl) => ix0,
                      (Align::Center, _) => ix0 + (ix1 - ix0 - w) * 0.5,
+diff --git a/crates/rune-runtime/src/runtime/commit/apply/keep_epoch/text_eq.rs b/crates/rune-runtime/src/runtime/commit/apply/keep_epoch/text_eq.rs
+index a5c3f5e43f..aac5ca629b 100644
+--- a/crates/rune-runtime/src/runtime/commit/apply/keep_epoch/text_eq.rs
++++ b/crates/rune-runtime/src/runtime/commit/apply/keep_epoch/text_eq.rs
+@@ -193,7 +193,7 @@ fn same_text_cold(a: &crate::cold::Cold<crate::el::TextCold>, b: &crate::cold::C
+     let crate::el::TextCold {
+         rare, selection, copy_prefix, span_radius, text_indent, fade_em,
+         copy_breaks, align_y, mono_tab_columns, secure_revealed, secure_concealed,
+-        no_drag_selection, ring_one_shape, wrap_style, lang, isolates,
++        no_drag_selection, ring_one_shape, one_line_field, wrap_style, lang, isolates,
+     } = &**b;
+     a.selection == *selection
+         && a.copy_prefix == *copy_prefix
+@@ -207,6 +207,7 @@ fn same_text_cold(a: &crate::cold::Cold<crate::el::TextCold>, b: &crate::cold::C
+         && a.secure_concealed == *secure_concealed
+         && a.no_drag_selection == *no_drag_selection
+         && a.ring_one_shape == *ring_one_shape
++        && a.one_line_field == *one_line_field
+         && a.wrap_style == *wrap_style
+         && a.lang == *lang
+         && a.isolates_slice() == isolates.as_deref().map_or(&[][..], Vec::as_slice)
 diff --git a/crates/rune-runtime/src/runtime/commit/text_layout.rs b/crates/rune-runtime/src/runtime/commit/text_layout.rs
-index 0a54169b67..8bd4990d8a 100644
+index 0a54169b67..17e5a4a38d 100644
 --- a/crates/rune-runtime/src/runtime/commit/text_layout.rs
 +++ b/crates/rune-runtime/src/runtime/commit/text_layout.rs
 @@ -159,7 +159,9 @@ fn layout_wrap_width(flow: TextFlow<'_>) -> Option<f32> {
@@ -186,7 +182,7 @@ index 0a54169b67..8bd4990d8a 100644
      if line_alignment(spec) != crate::text::Alignment::Start || (flow == Flow::Rtl && spec.wrap) {
          return x0;
      }
-+    let align = if spec.one_line_field && width > x1 - x0 { Align::Start } else { spec.align };
++    let align = if spec.cold.one_line_field && width > x1 - x0 { Align::Start } else { spec.align };
      // `content` is read directly: a plain field's is empty, its text being the edit's.
      if flow == Flow::Rtl && spec.dir() == crate::el::TextDir::Auto && !spec.content.contains('\n') {
 -        match spec.align {

@@ -417,7 +417,7 @@ Patches added after this base, with the checks their authors named (not reverted
 | A task is a third kind of list item, whose box is pressed (`task-items.patch`, `61a4d0fc`, in the pin from `7070a906`); Return in an empty nested item goes up one level | behaviour `document-lists`: `a-press-…`, `return-goes-up-a-level` | T791 |
 | A task in a text field is a checkbox for assistive clients (`task-items-accessible.patch`, `d44cdcf4`, in the pin from `7070a906`) | behaviour `document-lists`: `a-task-is-a-checkbox`, `a-reader-presses-…` | T791 |
 | A numbered list starts at any number, and keeps it when its first item goes (`list-numbers.patch`, `7070a906`, in the pin from `7070a906`); two lists that meet go on from the upper | behaviour `document-lists`: `another-number…`, `the-first-…`, `two-lists-meet`, `numbers-pasted…` | T791 |
-| A one-line field wider than its room starts at its start when it is aligned at its end or centered, and with a fade it fades at its end at rest (`field-starts-when-too-long.patch`, `bf341249`, in the pin from `bf341249`) | the row field's check: a password and a long value in `TextInput variant="row"` | T2791 |
+| A one-line field wider than its room starts at its start when it is aligned at its end or centered, and with a fade it fades at its end at rest (`field-starts-when-too-long.patch`, `0fb25114`, in the pin from `0fb25114`) | the row field's check: a password and a long value in `TextInput variant="row"` | T2791 |
 | A clamp with a kept tail fills the lines before its last (`middle-tail-clamp-last-line.patch`, `e5120854`, in the pin from `f17fb003`): a long name over two lines is cut in the second | behaviour `truncate-middle`, its cases of two lines: the first line whole, the cut in the second | T861 |
 | A clamp with a kept tail breaks its earlier lines at words (`middle-tail-clamp-breaks-at-words.patch`, `59caf08a`, in the pin from `59caf08a`): the cut is on the last line | behaviour `truncate-middle` (`tm.*.words.*`), red without it | T1603 |
 | A text color moves on its element's own spring (`text-color-on-its-own-spring.patch`, `04443baa`, in the pin from `04443baa`) | behaviour `color-motion`, red without it | T2346 |
@@ -569,7 +569,7 @@ This is the renderer's part of the running list of patches that their own projec
 | A task is a third kind of list item (`task-items.patch`, `61a4d0fc`) | yes | beside bullets and numbers, as every notes app has it |
 | A task in a text field is a checkbox for assistive clients (`task-items-accessible.patch`, `d44cdcf4`) | yes, with the one before it | without it only a pointer turns a task |
 | A numbered list starts at any number (`list-numbers.patch`, `7070a906`) | yes | an ordered list has a start in HTML and in Markdown, and the editor loses it |
-| A one-line field wider than its room starts at its start (`field-starts-when-too-long.patch`, `bf341249`) | yes | a right-aligned field hid its caret and its beginning |
+| A one-line field wider than its room starts at its start (`field-starts-when-too-long.patch`, `0fb25114`) | yes | a right-aligned field hid its caret and its beginning |
 | A clamp with a kept tail fills the lines before its last (`middle-tail-clamp-last-line.patch`, `e5120854`) | yes | a search that takes for granted what does not hold; no change of interface |
 | A clamp with a kept tail breaks its earlier lines at words (`middle-tail-clamp-breaks-at-words.patch`, `59caf08a`) | yes | the longest beginning can end a line with the ellipsis; no change of interface |
 | A text color moves on its element's own spring (`text-color-on-its-own-spring.patch`, `04443baa`) | yes, with the rule stated | its half duration is meant for theme crossfades and caught every change |
@@ -3890,4 +3890,4 @@ checked by `basis_auto_tests` in `crates/backend-rune/src/paint.rs`.
 - **To take it out**: a password typed past a settings row's field is drawn with its caret out of sight.
 - **Tests**: none in the renderer.
 - **Upstream**: a candidate, not reported.
-- **In the pin**: `bf341249` (tag `pin-2026-12-30c`), on `7070a906`.
+- **In the pin**: `0fb25114` (tag `pin-2026-12-30d`), on `7070a906`.
