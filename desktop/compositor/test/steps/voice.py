@@ -12,7 +12,8 @@ And the volume keys there (T2675, volume.rs), with a stand-in for the sound serv
 Faults put back and seen there: the keys taken with the reader off, or in a person's session; no floor; the mute key
 muting; the tool given our environment, or a descriptor of ours, or on the stick not the voice's folder; no repeat of a
 held key; no limit of time; a failure's status unread; a line for every failure; a tool that outlives the compositor;
-no figure said; the keys left to the app."""
+no figure said; the keys left to the app; a key that waits for the
+tool's run."""
 
 import json
 import os
