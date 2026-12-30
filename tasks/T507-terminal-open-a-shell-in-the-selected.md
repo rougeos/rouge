@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T22:49Z
-blocked: Waiting for review of the two-line menu in iteration 4. Kit is preparing standard panel colors in T2815 and animated tabs in T2814. Installed checks need T2811.
+updated: 2026-12-30T22:52Z
+blocked: Waiting for native module 52856544257 for the new panel colors. Verify the rendering and button height at 1× and 2× before posting another preview. Check the run by 23:05 UTC.
 parent: T118
 preview: canvas kit/t507-terminal: Apps/Terminal/First shell; Apps/Terminal/Restored session; Apps/Terminal/Switch sessions
 priority: high
@@ -46,6 +46,7 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
   - Does the title feel right at this size?
 - 2026-12-30T22:49Z owner: No, the dropdown button needs to match the tab height. Try with smaller text for the title, and less gap.
   - The terminal background is still not the right color. Please check your work before asking for feedback.
+- 2026-12-30T22:50Z agent, state: I asked too early while the old charcoal background was still showing. I’ll wait for the new renderer and check the actual panel colors in both appearances. The dropdown will match the tabs’ height with smaller text and a tighter gap.
 
 ## Done when
 
@@ -214,3 +215,12 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
 - 2026-12-30T22:42Z blocked: Waiting for review of the two-line menu in iteration 4. Kit is preparing standard panel colors in T2815 and animated tabs in T2814. Installed checks need T2811.
 - 2026-12-30T22:47Z Kit confirmed the new background needs no app setting. Its macOS module is tied to a branch. I will keep iteration 4 available while preparing a separate integration preview with T2814 and T2815. Only scripted terminal output is in scope.
 - 2026-12-30T22:48Z The integration draft replaces the local tab strip with Kit Tabs at a9cbbecc9c and uses T2815 at 061b80ceed. It passed the Terminal type check against desktop 82. I kept the draft separate from iteration 4. A drawing needs the branch’s own module with the terminal engine. Waiting for Kit to confirm the native revision.
+- 2026-12-30T22:50Z unblocked: The owner wants the dropdown to match the tabs’ height and the actual panel colors verified before the next review.
+- 2026-12-30T22:50Z started: Check the 28 pt dropdown and smaller title against the tabs. Hold the next preview until the new terminal surface is measured in both appearances.
+- 2026-12-30T22:50Z The owner, 2026-12-30, on iteration 4
+  - “No, the dropdown button needs to match the tab height. Try with smaller text for the title, and less gap.
+  - The terminal background is still not the right color. Please check your work before asking for feedback.”
+- 2026-12-30T22:51Z Kit confirmed the native revision 061b80ceed. Module run 52856544257 on kit/t507-panels includes the terminal engine. The current draft uses 11 pt and 10 pt text on two 12 pt lines within the same 28 pt height as the tabs. I will verify the dropdown bounds and sample the areas painted by each terminal before posting it. Check the run by 23:05 UTC.
+- 2026-12-30T22:52Z I measured the old rendering first. The dropdown was 38 pt next to 28 pt tabs. All three dark panes used #16171b. The same comparison now checks each pane against white and #040404 with contrasting text, and compares the button height and vertical position with the tabs.
+  - Local draft 667f107789 includes Kit Tabs from b0d3524fee. The type check passed. It is still a sample with scripted output.
+- 2026-12-30T22:52Z blocked: Waiting for native module 52856544257 for the new panel colors. Verify the rendering and button height at 1× and 2× before posting another preview. Check the run by 23:05 UTC.

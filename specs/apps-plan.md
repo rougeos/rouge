@@ -28,7 +28,7 @@ OS is testing the changes from images 32 and 33 together. The first image 33 bui
 
 1. **Open Terminal in a development environment (T507, T2349).** The trial client reattached to the same shell and recovered 120 lines in a test sandbox on x86_64 (T826, T2354, T2722). Desktop 80 includes Kit’s two-way stream (T2723). If a reconnect reply goes missing, the client checks the session list before retrying once with the same session.
 
-   Open directly in a terminal (T507). List sessions under each environment in the dropdown. Each session starts with one tab and each tab can split into panes. Restore the previous location on reopening. Try Files’ two-line title in the dropdown. Adopt Kit’s animated tabs (T2814) and match each terminal to the standard panel in both appearances (T2815).
+   Open directly in a terminal (T507). List sessions under each environment in the dropdown. Each session starts with one tab and each tab can split into panes. Restore the previous location on reopening. Fit the two-line dropdown to the height of Kit’s animated tabs (T2814). Verify the terminal matches the standard panel in both appearances (T2815).
 
    The preview uses sample data with Ghostty’s text engine (D483). All four arm64 input checks passed (T2721). Desktop 82 has the control. Image 33 has the library recipe (T2734), but its framework still omits the engine. OS needs to link it into the module that apps receive (T2811). Without it the control sends no keystrokes.
 
