@@ -284,18 +284,25 @@ When a run of `main` is red on a test that its change does not touch (a flake), 
 - Seen on base run 50711155166 (base/delivery-install, 2026-12-21): the first attempt failed in one integrity group; the second ran that group (its matrix entry built again from the plan job's output, kept from the first attempt), the integrity verdict, which read the call's result as `success`, and the job `lab tag`, since removed (skipped there because a branch has no lab job). Nothing needed changing.
 - A second attempt long after the first moves the tags only if no newer commit holds them (the rule never moves them backwards).
 
-## The native module from a branch's run
+## What main takes from a branch's run
 
-A new desktop build moves `kit/node-host.bst`, and main's cache has no entry for it, though the branch compiled it: a run cannot read another branch's cache, but it can read another run's artifact (task T1491).
+A new desktop build moves `kit/node-host.bst` and a kernel change moves `kernel/linux.bst`. Main's cache has no entry for either, though the branch compiled it: a run cannot read another branch's cache, but it can read another run's artifact (the module: task T1491; the kernel: task T2679). `os/tools/from-branch` does both.
 
-- A branch's image job that **compiled** the module uploads it as `module-<KIT_KEY>` (5 days). One that restored it from a cache never does: an earlier commit could have filled that cache.
-- A branch's image job restores the module only under its exact key, never an older entry by prefix: it compiles whenever the key moved, so that it has a module to hand on (task T2107: a key moved by `project.conf` alone found the module in an older entry, and `main` compiled it).
-- On `main`, when the cache has no exact entry, `os/tools/kit-module take` uses it only if: the run is this repository's `base.yml`, started by a push or by hand; main holds its commit, and `base.yml`, `os/tools`, `os/plugins` and the module's key inputs are the same there and at the commit main builds (task T2107: a joint branch compiles the module in an early run and restores it later); the key and the file's checksum match; the image job that made it succeeded. Anything else, an API failure included, compiles it. `cache-ARCH.txt` says which (`kit_module=`, `kit_before_build=`).
-- The check draws the line at what was read and merged, no further: whoever can fill a branch's cache with a tampered build input can also push a branch that gets merged, and whoever may push a branch here may push main.
-- `base.yml`, a tool, a plugin or the module changed after the run that compiled it: main compiles.
-- So a joint branch that changes a tool after its module was compiled leaves main to compile: the pin and the tools go in first.
-- A taken module is compared by the reproducibility check up to a day later, after it is published: main saves it to its cache, and the group `rust` builds it again.
-- A difference shows as `kit/node-host.bst: DIFFERENT` in that job's `report.txt`.
+- A branch's image job that **compiled** the element uploads it as `module-<KIT_KEY>` or `kernel-<KERNEL_KEY>` (5 days). One that restored it from a cache never does: an earlier commit could have filled that cache.
+- The kernel goes with its relink kit, both compiled in that job, or not at all. A partial entry is never handed on.
+- A branch's image job restores the module only under its exact key, never an older entry by prefix: it compiles whenever the key moved, so that it has a module to hand on (task T2107: a key moved by `project.conf` alone found the module in an older entry, and `main` compiled it). The kernel is still restored by prefix on a branch.
+- On `main`, when the cache has no exact entry, what was uploaded is used only if: the run is this repository's `base.yml`, started by a push or by hand; main holds its commit, and `base.yml`, `os/tools`, `os/plugins` and the element's key inputs are the same there and at the commit main builds (task T2107: a joint branch compiles in an early run and restores later; for the kernel, all of `os/include` counts); the key and the file's checksum match, and the file holds every element; the image job that made it succeeded. Anything else, an API failure included, compiles it. `cache-ARCH.txt` says which (`kit_module=` and `kit_before_build=`, `kernel_handed=` and `kernel_before_build=`).
+
+**What the check shows.** The file was uploaded by a run of this repository's own workflow, at a commit that main holds, with the same workflow, tools and key inputs as main's; it arrived as it was written; BuildStream uses it only under the key it computes itself on main.
+
+**What it does not show.** That the bytes are what the sources compile to. That rests on the branch's run, its runner and what that job had restored from its caches, as main's own compile rests on main's run. The checksum is written by the job that made the file. The line is drawn at what was read and merged: whoever may push a branch here may push main.
+
+The kernel is what gets signed and what Secure Boot measures: main's sealing signs from the relink kit it holds, whether it compiled that kit or took it.
+
+- `base.yml`, a tool, a plugin or a key input changed after the run that compiled it: main compiles.
+- So a joint branch that changes a tool after its module or kernel was compiled leaves main to compile: the pin and the tools go in first.
+- The reproducibility check compares what was taken up to a day later, after it is published: main saves it to its cache, and the group `rust` (the module) or `kernel` (the kernel and its relink kit) builds it again.
+- A difference shows as `kit/node-host.bst: DIFFERENT` or `kernel/linux.bst: DIFFERENT` in that job's `report.txt`.
 
 ## GitHub's cache: the families
 

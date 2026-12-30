@@ -435,7 +435,7 @@ jobs:
           fdsdk-all-${{ matrix.arch }}-
     # The module of a new desktop build is compiled by the branch that made
     # it: main, whose cache cannot read the branch's, takes it from that
-    # run's artifact when the four conditions of os/tools/kit-module hold,
+    # run's artifact when the four conditions of os/tools/from-branch hold,
     # and compiles it otherwise (task T1491).
     - name: Take the framework's native module from a branch's run
       if: env.OWN_CACHE == 'true' && github.ref == 'refs/heads/main' && steps.kit-cache.outputs.cache-hit != 'true'
@@ -447,7 +447,17 @@ jobs:
         # The history and its folders, without files: which heads main merged,
         # and what each commit of theirs had.
         git fetch -q --no-tags --filter=blob:none --depth=300 origin "${GITHUB_SHA}" || true
-        os/tools/kit-module take ${{ matrix.arch }} "${KIT_KEY}" own-cache-kit | tee out/kit-module.txt
+        os/tools/from-branch take module ${{ matrix.arch }} "${KIT_KEY}" own-cache-kit | tee out/kit-module.txt
+    # Our kernel the same way (task T2679), with its relink kit.
+    - name: Take our kernel from a branch's run
+      if: env.OWN_CACHE == 'true' && env.KERNEL == 'rouge' && github.ref == 'refs/heads/main' && steps.kernel-cache.outputs.cache-hit != 'true'
+      continue-on-error: true
+      timeout-minutes: 6
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        git fetch -q --no-tags --filter=blob:none --depth=300 origin "${GITHUB_SHA}" || true
+        os/tools/from-branch take kernel ${{ matrix.arch }} "${KERNEL_KEY}" own-cache-kernel | tee out/kernel-handed.txt
     - name: Import the cache
       if: env.OWN_CACHE == 'true'
       run: |
@@ -467,6 +477,7 @@ jobs:
         echo "node_cache_hit=${{ steps.node-cache.outputs.cache-matched-key || 'none' }}" | tee -a out/cache-${{ matrix.arch }}.txt
         echo "kit_cache_hit=${{ steps.kit-cache.outputs.cache-matched-key || 'none' }}" | tee -a out/cache-${{ matrix.arch }}.txt
         cat out/kit-module.txt >> out/cache-${{ matrix.arch }}.txt 2>/dev/null || true
+        cat out/kernel-handed.txt >> out/cache-${{ matrix.arch }}.txt 2>/dev/null || true
         echo "kitbuild_cache_hit=${{ steps.kitbuild-cache.outputs.cache-matched-key || 'none' }}" | tee -a out/cache-${{ matrix.arch }}.txt
         echo "own_cache_hit=${{ steps.own-cache.outputs.cache-matched-key || 'none' }}" | tee -a out/cache-${{ matrix.arch }}.txt
         echo "blobs_cache_hit=${{ steps.blobs-cache.outputs.cache-matched-key || 'none' }}" | tee -a out/cache-${{ matrix.arch }}.txt
@@ -547,14 +558,14 @@ jobs:
         os/tools/ci-has-artifacts SAVE_KIT own-cache-kit
         { du -sh own-cache-kit 2>/dev/null || true; } | tee -a out/cache-${{ matrix.arch }}.txt
         echo "kit_entry_bytes=$(du -sb own-cache-kit 2>/dev/null | cut -f1)" | tee -a out/cache-${{ matrix.arch }}.txt
-    # For main to take after the merge (os/tools/kit-module; task T1491):
+    # For main to take after the merge (os/tools/from-branch; task T1491):
     # only from a branch, and only what this job compiled itself, never what
     # it restored. A failure here costs main a compile, not this run.
     - name: Pack the framework's native module for main
       if: success() && env.OWN_CACHE_SAVE == 'true' && env.SAVE_KIT == 'true' && github.ref != 'refs/heads/main' && steps.kit-cache.outputs.cache-hit != 'true'
       continue-on-error: true
       run: |
-        os/tools/kit-module pack own-cache-kit module-out "${KIT_KEY}" "${KIT_WAS}" | tee -a out/cache-${{ matrix.arch }}.txt
+        os/tools/from-branch pack module own-cache-kit module-out "${KIT_KEY}" "${KIT_WAS}" | tee -a out/cache-${{ matrix.arch }}.txt
         if [ -f module-out/module.tar ]; then echo "KIT_PACKED=true" >> "$GITHUB_ENV"; fi
     - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       if: success() && env.KIT_PACKED == 'true'
@@ -616,8 +627,21 @@ jobs:
     - name: Build
       id: build
       timeout-minutes: ${{ fromJSON(env.BUILD_MINUTES) }}
+      env:
+        KERNEL_HIT: ${{ steps.kernel-cache.outputs.cache-hit }}
       run: |
         t0=$(date +%s)
+        # Whether this run compiles the kernel and its relink kit: only then
+        # does a branch hand them on (os/tools/from-branch).
+        if [ "${KERNEL}" = rouge ]; then
+          if [ "${KERNEL_HIT}" = true ]; then
+            was='exact entry'
+          else
+            was=$(sudo -E $BST show --deps none --format '%{state}' kernel/linux.bst kernel/relink-kit.bst | tail -n 2 | paste -sd, -) || was=unknown
+          fi
+          echo "KERNEL_WAS=${was}" >> "$GITHUB_ENV"
+          echo "kernel_before_build=${was}" | tee -a out/cache-${{ matrix.arch }}.txt
+        fi
         # Two elements at once (T592): on a first build of a branch, with all
         # of our services to compile, 1001 s instead of 1157 on x86_64 and 955
         # instead of 1132 on aarch64 (runs 51845616253 and 51850416736, the
@@ -764,6 +788,23 @@ jobs:
       with:
         path: own-cache-kernel
         key: ${{ steps.own-export.outputs.kernel_key }}
+    # For main to take after the merge, as the framework's module (task
+    # T2679): only from a branch, only what this job compiled itself, and only
+    # the whole. A failure here costs main a compile, not this run.
+    - name: Pack our kernel for main
+      if: success() && env.OWN_CACHE_SAVE == 'true' && env.KERNEL == 'rouge' && env.SAVE_KERNEL == 'true' && github.ref != 'refs/heads/main' && steps.kernel-cache.outputs.cache-hit != 'true'
+      continue-on-error: true
+      run: |
+        os/tools/from-branch pack kernel own-cache-kernel kernel-out "${KERNEL_KEY}" "${KERNEL_WAS}" | tee -a out/cache-${{ matrix.arch }}.txt
+        if [ -f kernel-out/kernel.tar ]; then echo "KERNEL_PACKED=true" >> "$GITHUB_ENV"; fi
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      if: success() && env.KERNEL_PACKED == 'true'
+      continue-on-error: true
+      with:
+        name: kernel-${{ env.KERNEL_KEY }}
+        path: kernel-out/
+        retention-days: 5
+        overwrite: true
     # Named after its run, and holding what was restored as well as what
     # this run built (the step "Measure" above): never taken for more than it
     # is, so it is saved after any step that built, whatever its outcome.
