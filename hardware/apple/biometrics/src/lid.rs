@@ -6,13 +6,20 @@
 //! `os/services/power/src/sensor.rs`:
 //! - Connects to `/run/dbus/system_bus_socket` on a single `tokio`
 //!   `current_thread` runtime (one OS thread, zero `async-io` threads,
-//!   zero busy-spin).
+//!   zero busy-spin) with bounded exponential-backoff reconnection.
 //! - Subscribes to `NameOwnerChanged` (`org.freedesktop.login1`) and
-//!   `PropertiesChanged` (`/org/freedesktop/login1`) BEFORE querying
-//!   `GetNameOwner` so startup and restart transitions cannot race.
+//!   `PropertiesChanged` (`/org/freedesktop/login1`,
+//!   `arg0='org.freedesktop.login1.Manager'`) BEFORE querying `GetNameOwner`
+//!   so startup and restart transitions cannot race.
+//! - Sends `AddMatch`, `GetNameOwner`, and `Properties.Get` directly and
+//!   consumes all `MethodReturn`, `Error`, and `Signal` messages from one
+//!   ordered `MessageStream` so signals are continuously drained while calls
+//!   are in flight and stale buffered `PropertiesChanged(LidClosed=false)`
+//!   signals predating a newer `Closed`/`Unknown` read can never overwrite it.
 //! - Verifies every `PropertiesChanged` signal's `sender` against the tracked
 //!   unique bus owner (rejecting broadcast and unicast spoofs from any other
-//!   peer) and verifies `NameOwnerChanged` comes from `org.freedesktop.DBus`.
+//!   peer) and verifies `NameOwnerChanged` comes from `org.freedesktop.DBus`
+//!   at `/org/freedesktop/DBus`.
 //! - Fails closed (`LidState::Unknown`) at startup before the first
 //!   authoritative read, when `org.freedesktop.login1` is absent or restarts,
 //!   when the system bus is unavailable or disconnects, or on any malformed or
@@ -20,12 +27,14 @@
 //!   lid is closed or its state is unknown.
 
 use std::collections::HashMap;
+use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc as std_mpsc;
-use std::sync::Arc;
+use std::sync::{Arc, Condvar, Mutex};
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
+use futures_lite::future::poll_once;
 use futures_lite::StreamExt;
 use tokio::sync::{mpsc, watch};
 use zbus::message::Type as MessageType;
@@ -49,10 +58,19 @@ const OWNER_MATCH_RULE: &str = "type='signal',sender='org.freedesktop.DBus',\
 interface='org.freedesktop.DBus',member='NameOwnerChanged',arg0='org.freedesktop.login1'";
 const PROPS_MATCH_RULE: &str = "type='signal',sender='org.freedesktop.login1',\
 path='/org/freedesktop/login1',interface='org.freedesktop.DBus.Properties',\
-member='PropertiesChanged'";
+member='PropertiesChanged',arg0='org.freedesktop.login1.Manager'";
 
 /// Upper bound on any single D-Bus connect, subscribe, or property call.
 pub const CALL_TIMEOUT: Duration = Duration::from_secs(3);
+
+/// Initial and maximum backoff for system D-Bus reconnection.
+const RECONNECT_BACKOFF_INITIAL: Duration = Duration::from_millis(250);
+const RECONNECT_BACKOFF_MAX: Duration = Duration::from_secs(5);
+
+/// Initial and maximum backoff for retrying a failed/timed-out `Properties.Get`
+/// while `org.freedesktop.login1` has a live owner.
+const RETRY_BACKOFF_INITIAL: Duration = Duration::from_millis(250);
+const RETRY_BACKOFF_MAX: Duration = Duration::from_secs(5);
 
 /// Fail-closed laptop lid state reported by `org.freedesktop.login1.Manager.LidClosed`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -149,6 +167,9 @@ pub enum LidPropertyUpdate {
 }
 
 /// Extract a `Manager.LidClosed` update from a D-Bus `PropertiesChanged` body.
+///
+/// `invalidated` is checked BEFORE `changed` so a signal listing `"LidClosed"`
+/// in both arrays fails closed as `LidPropertyUpdate::Invalidated`.
 pub fn extract_lid_update(
     iface: &str,
     changed: &HashMap<String, OwnedValue>,
@@ -157,28 +178,87 @@ pub fn extract_lid_update(
     if iface != LOGIND_MANAGER_IFACE {
         return LidPropertyUpdate::Unrelated;
     }
+    if invalidated.iter().any(|k| k == "LidClosed") {
+        return LidPropertyUpdate::Invalidated;
+    }
     if let Some(val) = changed.get("LidClosed") {
         return match &**val {
             Value::Bool(closed) => LidPropertyUpdate::Value(*closed),
             _ => LidPropertyUpdate::Invalidated,
         };
     }
-    if invalidated.iter().any(|k| k == "LidClosed") {
-        return LidPropertyUpdate::Invalidated;
-    }
     LidPropertyUpdate::Unrelated
 }
 
-/// Synchronous callback used right before reporting a `Verify` match to
-/// re-verify `LidClosed` live against `org.freedesktop.login1`.
+/// Synchronous callback used right before committing a `Verify` match or
+/// `Enroll` completion to re-verify `LidClosed` live against
+/// `org.freedesktop.login1`.
 pub type LidRefresher = Arc<dyn Fn() -> LidState + Send + Sync>;
+
+struct InitialProbeInner {
+    result: Option<LidState>,
+    shutdown: bool,
+}
+
+struct InitialProbeState {
+    inner: Mutex<InitialProbeInner>,
+    cv: Condvar,
+}
+
+impl InitialProbeState {
+    fn new() -> Self {
+        Self {
+            inner: Mutex::new(InitialProbeInner {
+                result: None,
+                shutdown: false,
+            }),
+            cv: Condvar::new(),
+        }
+    }
+
+    fn complete(&self, state: LidState) {
+        let mut g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        if g.result.is_none() {
+            g.result = Some(state);
+            self.cv.notify_all();
+        }
+    }
+
+    fn notify_shutdown(&self) {
+        let mut g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        g.shutdown = true;
+        self.cv.notify_all();
+    }
+
+    fn is_done(&self) -> bool {
+        let g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        g.result.is_some() || g.shutdown
+    }
+
+    fn wait(&self, timeout: Duration) -> LidState {
+        let deadline = Instant::now() + timeout;
+        let mut g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        while g.result.is_none() && !g.shutdown {
+            let rem = deadline.saturating_duration_since(Instant::now());
+            if rem.is_zero() {
+                break;
+            }
+            let (ng, _) = self
+                .cv
+                .wait_timeout(g, rem)
+                .unwrap_or_else(|e| e.into_inner());
+            g = ng;
+        }
+        g.result.unwrap_or(LidState::Unknown)
+    }
+}
 
 /// Running handle for the dedicated `lid-watch` OS thread.
 pub struct LidWatcherHandle {
     shutdown_tx: watch::Sender<bool>,
     refresh_tx: mpsc::Sender<std_mpsc::SyncSender<LidState>>,
-    initial_rx: std::sync::Mutex<Option<std_mpsc::Receiver<LidState>>>,
-    thread: std::sync::Mutex<Option<JoinHandle<()>>>,
+    initial_probe: Arc<InitialProbeState>,
+    thread: Mutex<Option<JoinHandle<()>>>,
 }
 
 impl LidWatcherHandle {
@@ -196,23 +276,23 @@ impl LidWatcherHandle {
         })
     }
 
-    /// Waits up to `timeout` for the initial `logind` probe to complete so the
-    /// first socket-activated request sees the current lid state without racing
-    /// startup. Returns `LidState::Unknown` on timeout.
-    pub fn wait_initial(&self, timeout: Duration) -> LidState {
-        let rx = self
-            .initial_rx
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .take();
-        match rx {
-            Some(r) => r.recv_timeout(timeout).unwrap_or(LidState::Unknown),
-            None => LidState::Unknown,
-        }
+    /// Returns `true` once the initial `logind` probe has completed (or
+    /// shutdown was requested).
+    pub fn is_initial_done(&self) -> bool {
+        self.initial_probe.is_done()
     }
 
-    /// Signals the watcher task to exit cleanly.
+    /// Waits up to `timeout` for the initial `logind` probe to complete (or
+    /// returns immediately on shutdown). Returns `LidState::Unknown` on timeout
+    /// or shutdown before completion.
+    pub fn wait_initial(&self, timeout: Duration) -> LidState {
+        self.initial_probe.wait(timeout)
+    }
+
+    /// Signals the watcher task to exit cleanly and wakes any waiter on the
+    /// initial probe.
     pub fn request_shutdown(&self) {
+        self.initial_probe.notify_shutdown();
         let _ = self.shutdown_tx.send(true);
     }
 
@@ -242,7 +322,8 @@ where
 }
 
 /// Spawns the dedicated single-threaded `lid-watch` runtime connected to a
-/// Unix-domain D-Bus socket at `socket_path`.
+/// Unix-domain D-Bus socket at `socket_path` with bounded exponential-backoff
+/// reconnection.
 pub fn spawn_socket_lid_watcher<F, L>(
     socket_path: &Path,
     on_state: F,
@@ -253,9 +334,10 @@ where
     L: Fn(&str) + Send + Sync + 'static,
 {
     let path: PathBuf = socket_path.to_path_buf();
-    let (shutdown_tx, shutdown_rx) = watch::channel(false);
-    let (refresh_tx, refresh_rx) = mpsc::channel::<std_mpsc::SyncSender<LidState>>(8);
-    let (init_tx, init_rx) = std_mpsc::sync_channel::<LidState>(1);
+    let (shutdown_tx, mut shutdown_rx) = watch::channel(false);
+    let (refresh_tx, mut refresh_rx) = mpsc::channel::<std_mpsc::SyncSender<LidState>>(8);
+    let initial_probe = Arc::new(InitialProbeState::new());
+    let init_bg = Arc::clone(&initial_probe);
 
     let handle = thread::Builder::new()
         .name("lid-watch".into())
@@ -272,77 +354,204 @@ where
                         "rouge-apple-biometrics: lid watcher runtime failed ({e}); failing closed"
                     ));
                     on_state(LidState::Unknown);
-                    let _ = init_tx.send(LidState::Unknown);
+                    init_bg.complete(LidState::Unknown);
                     return;
                 }
             };
 
             rt.block_on(async move {
-                // Connect UnixStream directly on tokio so zbus does not spawn a
-                // background thread.
-                let stream = match tokio::time::timeout(
-                    CALL_TIMEOUT,
-                    tokio::net::UnixStream::connect(&path),
-                )
-                .await
-                {
-                    Ok(Ok(s)) => s,
-                    Ok(Err(e)) => {
-                        log(&format!(
-                            "rouge-apple-biometrics: system bus unavailable ({e}); lid state unknown, refusing Verify/Enroll"
-                        ));
-                        on_state(LidState::Unknown);
-                        let _ = init_tx.send(LidState::Unknown);
-                        return;
-                    }
-                    Err(_) => {
-                        log(
-                            "rouge-apple-biometrics: system bus connect timed out; lid state unknown, refusing Verify/Enroll",
-                        );
-                        on_state(LidState::Unknown);
-                        let _ = init_tx.send(LidState::Unknown);
-                        return;
-                    }
-                };
+                let mut backoff = RECONNECT_BACKOFF_INITIAL;
+                let mut refresh_closed = false;
+                let mut initial_done = Some(init_bg);
+                let mut logged_disconnect = false;
 
-                let conn = match tokio::time::timeout(
-                    CALL_TIMEOUT,
-                    zbus::connection::Builder::unix_stream(stream).build(),
-                )
-                .await
-                {
-                    Ok(Ok(c)) => c,
-                    Ok(Err(e)) => {
-                        log(&format!(
-                            "rouge-apple-biometrics: system bus handshake failed ({e}); lid state unknown, refusing Verify/Enroll"
-                        ));
-                        on_state(LidState::Unknown);
-                        let _ = init_tx.send(LidState::Unknown);
-                        return;
+                loop {
+                    if *shutdown_rx.borrow() {
+                        break;
                     }
-                    Err(_) => {
-                        log(
-                            "rouge-apple-biometrics: system bus handshake timed out; lid state unknown, refusing Verify/Enroll",
-                        );
-                        on_state(LidState::Unknown);
-                        let _ = init_tx.send(LidState::Unknown);
-                        return;
-                    }
-                };
+                    on_state(LidState::Unknown);
+                    drain_refresh_unknown(&mut refresh_rx);
 
-                if let Err(e) = run_lid_watcher_with_conn(
-                    conn,
-                    on_state,
-                    refresh_rx,
-                    shutdown_rx,
-                    Some(init_tx),
-                    &log,
-                )
-                .await
-                {
-                    log(&format!(
-                        "rouge-apple-biometrics: lid watcher stopped ({e}); lid state unknown"
-                    ));
+                    // Connect UnixStream directly on tokio so zbus does not spawn
+                    // a background thread; select on shutdown_rx and drain refresh
+                    // requests fail-closed while connecting.
+                    let stream = match select_shutdown_timeout_with_refresh(
+                        tokio::net::UnixStream::connect(&path),
+                        CALL_TIMEOUT,
+                        &mut refresh_rx,
+                        &mut refresh_closed,
+                        &mut shutdown_rx,
+                    )
+                    .await
+                    {
+                        StepOutcome::Shutdown => break,
+                        StepOutcome::Ready(Ok(s)) => s,
+                        StepOutcome::Ready(Err(e)) => {
+                            if !logged_disconnect {
+                                log(&format!(
+                                    "rouge-apple-biometrics: system bus unavailable ({e}); lid state unknown, refusing Verify/Enroll"
+                                ));
+                                logged_disconnect = true;
+                            }
+                            if let Some(p) = initial_done.take() {
+                                p.complete(LidState::Unknown);
+                            }
+                            if sleep_backoff_with_refresh(
+                                backoff,
+                                &mut refresh_rx,
+                                &mut refresh_closed,
+                                &mut shutdown_rx,
+                            )
+                            .await
+                            {
+                                break;
+                            }
+                            backoff = (backoff * 2).min(RECONNECT_BACKOFF_MAX);
+                            continue;
+                        }
+                        StepOutcome::Timeout => {
+                            if !logged_disconnect {
+                                log(
+                                    "rouge-apple-biometrics: system bus connect timed out; lid state unknown, refusing Verify/Enroll",
+                                );
+                                logged_disconnect = true;
+                            }
+                            if let Some(p) = initial_done.take() {
+                                p.complete(LidState::Unknown);
+                            }
+                            if sleep_backoff_with_refresh(
+                                backoff,
+                                &mut refresh_rx,
+                                &mut refresh_closed,
+                                &mut shutdown_rx,
+                            )
+                            .await
+                            {
+                                break;
+                            }
+                            backoff = (backoff * 2).min(RECONNECT_BACKOFF_MAX);
+                            continue;
+                        }
+                    };
+
+                    let conn = match select_shutdown_timeout_with_refresh(
+                        zbus::connection::Builder::unix_stream(stream).build(),
+                        CALL_TIMEOUT,
+                        &mut refresh_rx,
+                        &mut refresh_closed,
+                        &mut shutdown_rx,
+                    )
+                    .await
+                    {
+                        StepOutcome::Shutdown => break,
+                        StepOutcome::Ready(Ok(c)) => c,
+                        StepOutcome::Ready(Err(e)) => {
+                            if !logged_disconnect {
+                                log(&format!(
+                                    "rouge-apple-biometrics: system bus handshake failed ({e}); lid state unknown, refusing Verify/Enroll"
+                                ));
+                                logged_disconnect = true;
+                            }
+                            if let Some(p) = initial_done.take() {
+                                p.complete(LidState::Unknown);
+                            }
+                            if sleep_backoff_with_refresh(
+                                backoff,
+                                &mut refresh_rx,
+                                &mut refresh_closed,
+                                &mut shutdown_rx,
+                            )
+                            .await
+                            {
+                                break;
+                            }
+                            backoff = (backoff * 2).min(RECONNECT_BACKOFF_MAX);
+                            continue;
+                        }
+                        StepOutcome::Timeout => {
+                            if !logged_disconnect {
+                                log(
+                                    "rouge-apple-biometrics: system bus handshake timed out; lid state unknown, refusing Verify/Enroll",
+                                );
+                                logged_disconnect = true;
+                            }
+                            if let Some(p) = initial_done.take() {
+                                p.complete(LidState::Unknown);
+                            }
+                            if sleep_backoff_with_refresh(
+                                backoff,
+                                &mut refresh_rx,
+                                &mut refresh_closed,
+                                &mut shutdown_rx,
+                            )
+                            .await
+                            {
+                                break;
+                            }
+                            backoff = (backoff * 2).min(RECONNECT_BACKOFF_MAX);
+                            continue;
+                        }
+                    };
+
+                    let mut established = false;
+                    let session_res = run_lid_watcher_session(
+                        conn,
+                        &on_state,
+                        &mut refresh_rx,
+                        &mut refresh_closed,
+                        &mut shutdown_rx,
+                        &mut |st| {
+                            if let Some(p) = initial_done.take() {
+                                p.complete(st);
+                            }
+                        },
+                        &mut || {
+                            established = true;
+                            logged_disconnect = false;
+                        },
+                        &log,
+                        CALL_TIMEOUT,
+                        RETRY_BACKOFF_INITIAL,
+                    )
+                    .await;
+
+                    on_state(LidState::Unknown);
+                    drain_refresh_unknown(&mut refresh_rx);
+                    if let Some(p) = initial_done.take() {
+                        p.complete(LidState::Unknown);
+                    }
+
+                    match session_res {
+                        Ok(()) => break,
+                        Err(e) => {
+                            if established {
+                                backoff = RECONNECT_BACKOFF_INITIAL;
+                            }
+                            if !logged_disconnect {
+                                log(&format!(
+                                    "rouge-apple-biometrics: lid watcher disconnected ({e}); lid state unknown, reconnecting"
+                                ));
+                                logged_disconnect = true;
+                            }
+                            if sleep_backoff_with_refresh(
+                                backoff,
+                                &mut refresh_rx,
+                                &mut refresh_closed,
+                                &mut shutdown_rx,
+                            )
+                            .await
+                            {
+                                break;
+                            }
+                            backoff = (backoff * 2).min(RECONNECT_BACKOFF_MAX);
+                        }
+                    }
+                }
+
+                on_state(LidState::Unknown);
+                drain_refresh_unknown(&mut refresh_rx);
+                if let Some(p) = initial_done.take() {
+                    p.complete(LidState::Unknown);
                 }
             });
         })?;
@@ -350,13 +559,13 @@ where
     Ok(LidWatcherHandle {
         shutdown_tx,
         refresh_tx,
-        initial_rx: std::sync::Mutex::new(Some(init_rx)),
-        thread: std::sync::Mutex::new(Some(handle)),
+        initial_probe,
+        thread: Mutex::new(Some(handle)),
     })
 }
 
 /// Runs the fail-closed `org.freedesktop.login1.Manager.LidClosed` watcher over
-/// an existing D-Bus `Connection` (used by both production and mock-bus tests).
+/// an existing D-Bus `Connection` (used by mock-bus tests).
 pub async fn run_lid_watcher_with_conn<F, L>(
     conn: Connection,
     on_state: F,
@@ -369,167 +578,940 @@ where
     F: Fn(LidState),
     L: Fn(&str),
 {
+    let mut refresh_closed = false;
+    let res = run_lid_watcher_session(
+        conn,
+        &on_state,
+        &mut refresh_rx,
+        &mut refresh_closed,
+        &mut shutdown_rx,
+        &mut |st| {
+            if let Some(tx) = initial_done.take() {
+                let _ = tx.send(st);
+            }
+        },
+        &mut || {},
+        log,
+        CALL_TIMEOUT,
+        RETRY_BACKOFF_INITIAL,
+    )
+    .await;
+    if let Some(tx) = initial_done.take() {
+        let _ = tx.send(LidState::Unknown);
+    }
+    res
+}
+
+enum StepOutcome<T> {
+    Ready(T),
+    Timeout,
+    Shutdown,
+}
+
+enum CallStepError {
+    Shutdown,
+    Timeout,
+    Failed(String),
+}
+
+struct PendingGet {
+    serial: NonZeroU32,
+    owner: OwnedUniqueName,
+    deadline: tokio::time::Instant,
+    waiter: Option<std_mpsc::SyncSender<LidState>>,
+    is_initial: bool,
+    saw_close: bool,
+    saw_invalidated: bool,
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn run_lid_watcher_session<F, I, E, L>(
+    conn: Connection,
+    on_state: &F,
+    refresh_rx: &mut mpsc::Receiver<std_mpsc::SyncSender<LidState>>,
+    refresh_closed: &mut bool,
+    shutdown_rx: &mut watch::Receiver<bool>,
+    on_initial: &mut I,
+    on_established: &mut E,
+    log: &L,
+    call_timeout: Duration,
+    retry_backoff_initial: Duration,
+) -> Result<(), String>
+where
+    F: Fn(LidState),
+    I: FnMut(LidState),
+    E: FnMut(),
+    L: Fn(&str),
+{
     on_state(LidState::Unknown);
 
-    // Create the ordered message stream and register match rules BEFORE
-    // querying GetNameOwner so startup and restart transitions cannot race.
-    let mut stream = MessageStream::from(&conn);
-    if let Err(e) = add_match(&conn, OWNER_MATCH_RULE).await {
-        on_state(LidState::Unknown);
-        if let Some(tx) = initial_done.take() {
-            let _ = tx.send(LidState::Unknown);
-        }
-        return Err(format!("subscribe NameOwnerChanged: {e}"));
-    }
-    if let Err(e) = add_match(&conn, PROPS_MATCH_RULE).await {
-        on_state(LidState::Unknown);
-        if let Some(tx) = initial_done.take() {
-            let _ = tx.send(LidState::Unknown);
-        }
-        return Err(format!("subscribe PropertiesChanged: {e}"));
+    if *shutdown_rx.borrow() {
+        on_initial(LidState::Unknown);
+        return Ok(());
     }
 
-    let mut current_owner = query_name_owner(&conn).await;
-    let initial_state = if let Some(ref owner) = current_owner {
-        read_lid_state_cancellable(&conn, owner, &mut shutdown_rx).await
+    // Create the single ordered message stream and register match rules BEFORE
+    // querying GetNameOwner so startup and restart transitions cannot race.
+    let mut stream = MessageStream::from(&conn);
+
+    for (label, rule) in [
+        ("NameOwnerChanged", OWNER_MATCH_RULE),
+        ("PropertiesChanged", PROPS_MATCH_RULE),
+    ] {
+        let serial = match send_method_call(
+            &conn,
+            DBUS_SERVICE,
+            DBUS_PATH,
+            DBUS_IFACE,
+            "AddMatch",
+            &(rule,),
+            call_timeout,
+            shutdown_rx,
+        )
+        .await
+        {
+            Ok(s) => s,
+            Err(CallStepError::Shutdown) => {
+                on_initial(LidState::Unknown);
+                return Ok(());
+            }
+            Err(CallStepError::Timeout) => {
+                on_state(LidState::Unknown);
+                on_initial(LidState::Unknown);
+                return Err(format!("subscribe {label}: timed out"));
+            }
+            Err(CallStepError::Failed(e)) => {
+                on_state(LidState::Unknown);
+                on_initial(LidState::Unknown);
+                return Err(format!("subscribe {label}: {e}"));
+            }
+        };
+        match wait_for_reply_startup(&conn, &mut stream, serial, call_timeout, shutdown_rx).await {
+            Ok(reply) if reply.message_type() == MessageType::MethodReturn => {}
+            Ok(_) => {
+                on_state(LidState::Unknown);
+                on_initial(LidState::Unknown);
+                return Err(format!("subscribe {label}: broker returned error"));
+            }
+            Err(CallStepError::Shutdown) => {
+                on_initial(LidState::Unknown);
+                return Ok(());
+            }
+            Err(CallStepError::Timeout) => {
+                on_state(LidState::Unknown);
+                on_initial(LidState::Unknown);
+                return Err(format!("subscribe {label}: reply timed out"));
+            }
+            Err(CallStepError::Failed(e)) => {
+                on_state(LidState::Unknown);
+                on_initial(LidState::Unknown);
+                return Err(format!("subscribe {label}: {e}"));
+            }
+        }
+    }
+
+    let owner_serial = match send_method_call(
+        &conn,
+        DBUS_SERVICE,
+        DBUS_PATH,
+        DBUS_IFACE,
+        "GetNameOwner",
+        &(LOGIND_SERVICE,),
+        call_timeout,
+        shutdown_rx,
+    )
+    .await
+    {
+        Ok(s) => s,
+        Err(CallStepError::Shutdown) => {
+            on_initial(LidState::Unknown);
+            return Ok(());
+        }
+        Err(CallStepError::Timeout) => {
+            on_state(LidState::Unknown);
+            on_initial(LidState::Unknown);
+            return Err("GetNameOwner send timed out".to_string());
+        }
+        Err(CallStepError::Failed(e)) => {
+            on_state(LidState::Unknown);
+            on_initial(LidState::Unknown);
+            return Err(format!("GetNameOwner send: {e}"));
+        }
+    };
+
+    let mut current_owner = match wait_for_reply_startup(
+        &conn,
+        &mut stream,
+        owner_serial,
+        call_timeout,
+        shutdown_rx,
+    )
+    .await
+    {
+        Ok(reply) if reply.message_type() == MessageType::MethodReturn => reply
+            .body()
+            .deserialize::<String>()
+            .ok()
+            .and_then(|s| OwnedUniqueName::try_from(s).ok()),
+        Ok(_) => None, // NameHasNoOwner / bus error: logind absent
+        Err(CallStepError::Shutdown) => {
+            on_initial(LidState::Unknown);
+            return Ok(());
+        }
+        Err(CallStepError::Timeout) => {
+            on_state(LidState::Unknown);
+            on_initial(LidState::Unknown);
+            return Err("GetNameOwner timed out".to_string());
+        }
+        Err(CallStepError::Failed(e)) => {
+            on_state(LidState::Unknown);
+            on_initial(LidState::Unknown);
+            return Err(format!("GetNameOwner: {e}"));
+        }
+    };
+
+    on_established();
+
+    let mut pending_get: Option<PendingGet> = None;
+    let mut retry_at: Option<tokio::time::Instant> = None;
+    let mut retry_backoff = retry_backoff_initial;
+
+    if let Some(owner) = current_owner.clone() {
+        match start_properties_get(&conn, owner, None, true, call_timeout, shutdown_rx).await {
+            Ok(pending) => {
+                pending_get = Some(pending);
+            }
+            Err(CallStepError::Shutdown) => {
+                on_initial(LidState::Unknown);
+                return Ok(());
+            }
+            Err(CallStepError::Timeout) => {
+                on_state(LidState::Unknown);
+                on_initial(LidState::Unknown);
+                return Err("initial Properties.Get send timed out".to_string());
+            }
+            Err(CallStepError::Failed(e)) => {
+                on_state(LidState::Unknown);
+                on_initial(LidState::Unknown);
+                return Err(format!("initial Properties.Get send: {e}"));
+            }
+        }
     } else {
         log(
             "rouge-apple-biometrics: org.freedesktop.login1 not present at startup; watching NameOwnerChanged",
         );
-        LidState::Unknown
-    };
-    on_state(initial_state);
-    if let Some(tx) = initial_done.take() {
-        let _ = tx.send(initial_state);
-    }
-
-    if *shutdown_rx.borrow() {
-        return Ok(());
+        on_state(LidState::Unknown);
+        on_initial(LidState::Unknown);
     }
 
     loop {
+        let pending_deadline = pending_get.as_ref().map(|p| p.deadline);
+        let has_pending = pending_get.is_some();
+        let has_retry = !has_pending && retry_at.is_some() && current_owner.is_some();
+
         // Biased order:
-        // 1. Prompt shutdown
+        // 1. Prompt shutdown (handles both `true` and dropped `shutdown_tx`)
         // 2. Prompt fail-closed on bus disconnect
-        // 3. Drain queued NameOwnerChanged / PropertiesChanged signals BEFORE
-        //    answering a live refresh request so a queued lid-close or owner-loss
-        //    signal always latches first
-        // 4. Live Properties.Get re-check before reporting a Verify match
+        // 3. Continuous single-stream draining of MethodReturn/Error/Signal in
+        //    wire order (never stalled while Properties.Get is in flight)
+        // 4. Pending Properties.Get deadline
+        // 5. Live refresh requests (guarded by `!refresh_closed` and no in-flight Get)
+        // 6. Bounded backoff retry after transient Properties.Get failure
         tokio::select! {
             biased;
-            _ = shutdown_rx.changed() => {
-                if *shutdown_rx.borrow() {
-                    return Ok(());
-                }
+            () = wait_for_shutdown(shutdown_rx) => {
+                fail_pending_unknown(&mut pending_get, on_initial);
+                return Ok(());
             }
             () = conn.closed() => {
                 on_state(LidState::Unknown);
-                drain_refresh_unknown(&mut refresh_rx);
+                fail_pending_unknown(&mut pending_get, on_initial);
+                drain_refresh_unknown(refresh_rx);
                 return Err("system bus disconnected".to_string());
             }
             maybe_msg = stream.next() => {
                 let Some(Ok(msg)) = maybe_msg else {
                     on_state(LidState::Unknown);
-                    drain_refresh_unknown(&mut refresh_rx);
+                    fail_pending_unknown(&mut pending_get, on_initial);
+                    drain_refresh_unknown(refresh_rx);
                     return Err("system bus stream ended".to_string());
                 };
-                if msg.message_type() != MessageType::Signal {
-                    continue;
-                }
-                let header = msg.header();
-                let sender = header.sender().map(|s| s.as_str());
-                let iface = header.interface().map(|i| i.as_str());
-                let member = header.member().map(|m| m.as_str());
-                let path = header.path().map(|p| p.as_str());
-
-                if sender == Some(DBUS_SERVICE)
-                    && iface == Some(DBUS_IFACE)
-                    && member == Some("NameOwnerChanged")
+                if let Err(err) = handle_stream_message(
+                    msg,
+                    &conn,
+                    &mut current_owner,
+                    &mut pending_get,
+                    &mut retry_at,
+                    &mut retry_backoff,
+                    on_state,
+                    on_initial,
+                    shutdown_rx,
+                    call_timeout,
+                    retry_backoff_initial,
+                )
+                .await
                 {
-                    if let Ok((name, _old, new_owner)) =
-                        msg.body().deserialize::<(String, String, String)>()
-                    {
-                        if name == LOGIND_SERVICE {
-                            match apply_owner_change(&mut current_owner, &new_owner) {
-                                OwnerChange::Unchanged => {}
-                                OwnerChange::Lost => {
-                                    on_state(LidState::Unknown);
-                                }
-                                OwnerChange::Appeared => {
-                                    // Fail closed immediately until the new owner's
-                                    // LidClosed property has been authoritatively read.
-                                    on_state(LidState::Unknown);
-                                    if let Some(ref owner) = current_owner {
-                                        let st = read_lid_state_cancellable(
-                                            &conn,
-                                            owner,
-                                            &mut shutdown_rx,
-                                        )
-                                        .await;
-                                        if *shutdown_rx.borrow() {
-                                            return Ok(());
-                                        }
-                                        on_state(st);
-                                    }
-                                }
-                            }
+                    match err {
+                        CallStepError::Shutdown => {
+                            fail_pending_unknown(&mut pending_get, on_initial);
+                            return Ok(());
                         }
-                    }
-                    continue;
-                }
-
-                if iface == Some(DBUS_PROPS_IFACE)
-                    && member == Some("PropertiesChanged")
-                    && path == Some(LOGIND_MANAGER_PATH)
-                {
-                    if !sender_matches_owner(sender, current_owner.as_ref()) {
-                        continue;
-                    }
-                    if let Ok((prop_iface, changed, invalidated)) = msg
-                        .body()
-                        .deserialize::<(String, HashMap<String, OwnedValue>, Vec<String>)>()
-                    {
-                        match extract_lid_update(&prop_iface, &changed, &invalidated) {
-                            LidPropertyUpdate::Unrelated => {}
-                            LidPropertyUpdate::Value(closed) => {
-                                on_state(LidState::from_lid_closed(closed));
-                            }
-                            LidPropertyUpdate::Invalidated => {
-                                on_state(LidState::Unknown);
-                                if let Some(ref owner) = current_owner {
-                                    let st = read_lid_state_cancellable(
-                                        &conn,
-                                        owner,
-                                        &mut shutdown_rx,
-                                    )
-                                    .await;
-                                    if *shutdown_rx.borrow() {
-                                        return Ok(());
-                                    }
-                                    on_state(st);
-                                }
-                            }
+                        CallStepError::Timeout => {
+                            on_state(LidState::Unknown);
+                            fail_pending_unknown(&mut pending_get, on_initial);
+                            drain_refresh_unknown(refresh_rx);
+                            return Err("Properties.Get send timed out".to_string());
+                        }
+                        CallStepError::Failed(e) => {
+                            on_state(LidState::Unknown);
+                            fail_pending_unknown(&mut pending_get, on_initial);
+                            drain_refresh_unknown(refresh_rx);
+                            return Err(e);
                         }
                     }
                 }
             }
-            maybe_req = refresh_rx.recv() => {
+            () = sleep_until_opt(pending_deadline), if has_pending => {
+                // Before failing the timed-out Properties.Get, non-blockingly drain
+                // any already-buffered messages in `stream` while `pending_get` is
+                // still active so stale `PropertiesChanged(false)` signals are
+                // discarded while `NameOwnerChanged` (or an arriving reply) is honored.
+                loop {
+                    let Some(maybe_msg) = poll_once(stream.next()).await else {
+                        break;
+                    };
+                    let Some(Ok(msg)) = maybe_msg else {
+                        on_state(LidState::Unknown);
+                        fail_pending_unknown(&mut pending_get, on_initial);
+                        drain_refresh_unknown(refresh_rx);
+                        return Err("system bus stream ended".to_string());
+                    };
+                    if let Err(err) = handle_stream_message(
+                        msg,
+                        &conn,
+                        &mut current_owner,
+                        &mut pending_get,
+                        &mut retry_at,
+                        &mut retry_backoff,
+                        on_state,
+                        on_initial,
+                        shutdown_rx,
+                        call_timeout,
+                        retry_backoff_initial,
+                    )
+                    .await
+                    {
+                        match err {
+                            CallStepError::Shutdown => {
+                                fail_pending_unknown(&mut pending_get, on_initial);
+                                return Ok(());
+                            }
+                            CallStepError::Timeout => {
+                                on_state(LidState::Unknown);
+                                fail_pending_unknown(&mut pending_get, on_initial);
+                                drain_refresh_unknown(refresh_rx);
+                                return Err("Properties.Get send timed out".to_string());
+                            }
+                            CallStepError::Failed(e) => {
+                                on_state(LidState::Unknown);
+                                fail_pending_unknown(&mut pending_get, on_initial);
+                                drain_refresh_unknown(refresh_rx);
+                                return Err(e);
+                            }
+                        }
+                    }
+                    if pending_get.is_none() {
+                        break;
+                    }
+                }
+
+                if let Some(p) = pending_get.take() {
+                    on_state(LidState::Unknown);
+                    if p.is_initial {
+                        on_initial(LidState::Unknown);
+                    }
+                    if let Some(w) = p.waiter {
+                        let _ = w.send(LidState::Unknown);
+                    }
+                    if current_owner.is_some() {
+                        retry_at = Some(tokio::time::Instant::now() + retry_backoff);
+                        retry_backoff = (retry_backoff * 2).min(RETRY_BACKOFF_MAX);
+                    }
+                }
+            }
+            maybe_req = refresh_rx.recv(), if !*refresh_closed && !has_pending => {
                 let Some(reply_tx) = maybe_req else {
+                    *refresh_closed = true;
                     continue;
                 };
-                let fresh = match current_owner.as_ref() {
+                match current_owner.clone() {
                     Some(owner) => {
-                        read_lid_state_cancellable(&conn, owner, &mut shutdown_rx).await
+                        retry_at = None;
+                        match start_properties_get(
+                            &conn,
+                            owner,
+                            Some(reply_tx),
+                            false,
+                            call_timeout,
+                            shutdown_rx,
+                        )
+                        .await
+                        {
+                            Ok(pending) => {
+                                pending_get = Some(pending);
+                            }
+                            Err(CallStepError::Shutdown) => {
+                                return Ok(());
+                            }
+                            Err(CallStepError::Timeout) => {
+                                on_state(LidState::Unknown);
+                                drain_refresh_unknown(refresh_rx);
+                                return Err("refresh Properties.Get send timed out".to_string());
+                            }
+                            Err(CallStepError::Failed(e)) => {
+                                on_state(LidState::Unknown);
+                                drain_refresh_unknown(refresh_rx);
+                                return Err(e);
+                            }
+                        }
                     }
-                    None => LidState::Unknown,
-                };
-                if *shutdown_rx.borrow() {
-                    let _ = reply_tx.send(LidState::Unknown);
+                    None => {
+                        on_state(LidState::Unknown);
+                        let _ = reply_tx.send(LidState::Unknown);
+                    }
+                }
+            }
+            () = sleep_until_opt(retry_at), if has_retry => {
+                retry_at = None;
+                if let Some(owner) = current_owner.clone() {
+                    match start_properties_get(
+                        &conn,
+                        owner,
+                        None,
+                        false,
+                        call_timeout,
+                        shutdown_rx,
+                    )
+                    .await
+                    {
+                        Ok(pending) => {
+                            pending_get = Some(pending);
+                        }
+                        Err(CallStepError::Shutdown) => {
+                            return Ok(());
+                        }
+                        Err(CallStepError::Timeout) => {
+                            on_state(LidState::Unknown);
+                            drain_refresh_unknown(refresh_rx);
+                            return Err("retry Properties.Get send timed out".to_string());
+                        }
+                        Err(CallStepError::Failed(e)) => {
+                            on_state(LidState::Unknown);
+                            drain_refresh_unknown(refresh_rx);
+                            return Err(e);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn handle_stream_message<F, I>(
+    msg: zbus::Message,
+    conn: &Connection,
+    current_owner: &mut Option<OwnedUniqueName>,
+    pending_get: &mut Option<PendingGet>,
+    retry_at: &mut Option<tokio::time::Instant>,
+    retry_backoff: &mut Duration,
+    on_state: &F,
+    on_initial: &mut I,
+    shutdown_rx: &mut watch::Receiver<bool>,
+    call_timeout: Duration,
+    retry_backoff_initial: Duration,
+) -> Result<(), CallStepError>
+where
+    F: Fn(LidState),
+    I: FnMut(LidState),
+{
+    match msg.message_type() {
+        MessageType::MethodReturn | MessageType::Error => {
+            let matches_pending = pending_get
+                .as_ref()
+                .is_some_and(|p| msg.header().reply_serial() == Some(p.serial));
+            if !matches_pending {
+                return Ok(());
+            }
+            if msg.message_type() == MessageType::MethodReturn {
+                if let (Some(sender), Some(p)) = (msg.header().sender(), pending_get.as_ref()) {
+                    if sender.as_str() != p.owner.as_str() {
+                        return Ok(());
+                    }
+                }
+            }
+
+            let p = pending_get.take().unwrap();
+            let parsed = if msg.message_type() == MessageType::MethodReturn {
+                msg.body()
+                    .deserialize::<OwnedValue>()
+                    .ok()
+                    .and_then(|val| match &*val {
+                        Value::Bool(closed) => Some(LidState::from_lid_closed(*closed)),
+                        _ => None,
+                    })
+            } else {
+                None
+            };
+
+            if p.saw_invalidated {
+                if parsed == Some(LidState::Closed) {
+                    on_state(LidState::Closed);
+                } else {
+                    on_state(LidState::Unknown);
+                }
+                if let Some(w) = p.waiter {
+                    let _ = w.send(LidState::Unknown);
+                }
+                if let Some(owner) = current_owner.clone() {
+                    *retry_at = None;
+                    let next = start_properties_get(
+                        conn,
+                        owner,
+                        None,
+                        p.is_initial,
+                        call_timeout,
+                        shutdown_rx,
+                    )
+                    .await?;
+                    *pending_get = Some(next);
+                } else if p.is_initial {
+                    on_initial(LidState::Unknown);
+                }
+                return Ok(());
+            }
+
+            if p.saw_close && parsed == Some(LidState::Open) {
+                // Saw a LidClosed=true signal while this Get was in flight:
+                // keep Closed and issue one fresh Get to confirm.
+                on_state(LidState::Closed);
+                if let Some(w) = p.waiter {
+                    let _ = w.send(LidState::Closed);
+                }
+                if let Some(owner) = current_owner.clone() {
+                    *retry_at = None;
+                    let next = start_properties_get(
+                        conn,
+                        owner,
+                        None,
+                        p.is_initial,
+                        call_timeout,
+                        shutdown_rx,
+                    )
+                    .await?;
+                    *pending_get = Some(next);
+                } else if p.is_initial {
+                    on_initial(LidState::Closed);
+                }
+                return Ok(());
+            }
+
+            match parsed {
+                Some(state) => {
+                    *retry_at = None;
+                    *retry_backoff = retry_backoff_initial;
+                    on_state(state);
+                    if p.is_initial {
+                        on_initial(state);
+                    }
+                    if let Some(w) = p.waiter {
+                        let _ = w.send(state);
+                    }
+                }
+                None => {
+                    on_state(LidState::Unknown);
+                    if p.is_initial {
+                        on_initial(LidState::Unknown);
+                    }
+                    if let Some(w) = p.waiter {
+                        let _ = w.send(LidState::Unknown);
+                    }
+                    if current_owner.is_some() {
+                        *retry_at = Some(tokio::time::Instant::now() + *retry_backoff);
+                        *retry_backoff = (*retry_backoff * 2).min(RETRY_BACKOFF_MAX);
+                    }
+                }
+            }
+            Ok(())
+        }
+        MessageType::Signal => {
+            let header = msg.header();
+            let sender = header.sender().map(|s| s.as_str());
+            let iface = header.interface().map(|i| i.as_str());
+            let member = header.member().map(|m| m.as_str());
+            let path = header.path().map(|p| p.as_str());
+
+            if sender == Some(DBUS_SERVICE)
+                && path == Some(DBUS_PATH)
+                && iface == Some(DBUS_IFACE)
+                && member == Some("NameOwnerChanged")
+            {
+                if let Ok((name, _old, new_owner)) =
+                    msg.body().deserialize::<(String, String, String)>()
+                {
+                    if name == LOGIND_SERVICE {
+                        match apply_owner_change(current_owner, &new_owner) {
+                            OwnerChange::Unchanged => {}
+                            OwnerChange::Lost => {
+                                *retry_at = None;
+                                *retry_backoff = retry_backoff_initial;
+                                fail_pending_unknown(pending_get, on_initial);
+                                on_state(LidState::Unknown);
+                            }
+                            OwnerChange::Appeared => {
+                                *retry_at = None;
+                                *retry_backoff = retry_backoff_initial;
+                                let carry_initial = if let Some(p) = pending_get.take() {
+                                    if let Some(w) = p.waiter {
+                                        let _ = w.send(LidState::Unknown);
+                                    }
+                                    p.is_initial
+                                } else {
+                                    false
+                                };
+                                // Fail closed immediately until the new owner's
+                                // LidClosed property has been authoritatively read.
+                                on_state(LidState::Unknown);
+                                if let Some(owner) = current_owner.clone() {
+                                    let next = start_properties_get(
+                                        conn,
+                                        owner,
+                                        None,
+                                        carry_initial,
+                                        call_timeout,
+                                        shutdown_rx,
+                                    )
+                                    .await?;
+                                    *pending_get = Some(next);
+                                }
+                            }
+                        }
+                    }
+                }
+                return Ok(());
+            }
+
+            if iface == Some(DBUS_PROPS_IFACE)
+                && member == Some("PropertiesChanged")
+                && path == Some(LOGIND_MANAGER_PATH)
+            {
+                if !sender_matches_owner(sender, current_owner.as_ref()) {
                     return Ok(());
                 }
-                on_state(fresh);
-                let _ = reply_tx.send(fresh);
+                match msg
+                    .body()
+                    .deserialize::<(String, HashMap<String, OwnedValue>, Vec<String>)>()
+                {
+                    Ok((prop_iface, changed, invalidated)) => {
+                        match extract_lid_update(&prop_iface, &changed, &invalidated) {
+                            LidPropertyUpdate::Unrelated => {}
+                            LidPropertyUpdate::Value(false) => {
+                                // While an authoritative Properties.Get is in flight,
+                                // any PropertiesChanged(LidClosed=false) arriving
+                                // before its reply is older on the wire and must NOT
+                                // flip state to Open.
+                                if pending_get.is_none() {
+                                    *retry_at = None;
+                                    *retry_backoff = retry_backoff_initial;
+                                    on_state(LidState::Open);
+                                }
+                            }
+                            LidPropertyUpdate::Value(true) => {
+                                *retry_at = None;
+                                *retry_backoff = retry_backoff_initial;
+                                on_state(LidState::Closed);
+                                if let Some(ref mut p) = pending_get {
+                                    p.saw_close = true;
+                                    if let Some(w) = p.waiter.take() {
+                                        let _ = w.send(LidState::Closed);
+                                    }
+                                }
+                            }
+                            LidPropertyUpdate::Invalidated => {
+                                handle_property_invalidation(
+                                    conn,
+                                    current_owner,
+                                    pending_get,
+                                    retry_at,
+                                    on_state,
+                                    shutdown_rx,
+                                    call_timeout,
+                                )
+                                .await?;
+                            }
+                        }
+                    }
+                    Err(_) => {
+                        // Malformed PropertiesChanged from the tracked owner:
+                        // fail closed immediately and trigger a live re-read.
+                        handle_property_invalidation(
+                            conn,
+                            current_owner,
+                            pending_get,
+                            retry_at,
+                            on_state,
+                            shutdown_rx,
+                            call_timeout,
+                        )
+                        .await?;
+                    }
+                }
             }
+            Ok(())
+        }
+        _ => Ok(()),
+    }
+}
+
+async fn handle_property_invalidation<F>(
+    conn: &Connection,
+    current_owner: &Option<OwnedUniqueName>,
+    pending_get: &mut Option<PendingGet>,
+    retry_at: &mut Option<tokio::time::Instant>,
+    on_state: &F,
+    shutdown_rx: &mut watch::Receiver<bool>,
+    call_timeout: Duration,
+) -> Result<(), CallStepError>
+where
+    F: Fn(LidState),
+{
+    on_state(LidState::Unknown);
+    if let Some(ref mut p) = pending_get {
+        p.saw_invalidated = true;
+        if let Some(w) = p.waiter.take() {
+            let _ = w.send(LidState::Unknown);
+        }
+    } else if let Some(owner) = current_owner.clone() {
+        *retry_at = None;
+        let next =
+            start_properties_get(conn, owner, None, false, call_timeout, shutdown_rx).await?;
+        *pending_get = Some(next);
+    }
+    Ok(())
+}
+
+async fn start_properties_get(
+    conn: &Connection,
+    owner: OwnedUniqueName,
+    mut waiter: Option<std_mpsc::SyncSender<LidState>>,
+    is_initial: bool,
+    call_timeout: Duration,
+    shutdown_rx: &mut watch::Receiver<bool>,
+) -> Result<PendingGet, CallStepError> {
+    let res = send_method_call(
+        conn,
+        owner.as_str(),
+        LOGIND_MANAGER_PATH,
+        DBUS_PROPS_IFACE,
+        "Get",
+        &(LOGIND_MANAGER_IFACE, "LidClosed"),
+        call_timeout,
+        shutdown_rx,
+    )
+    .await;
+    match res {
+        Ok(serial) => Ok(PendingGet {
+            serial,
+            owner,
+            deadline: tokio::time::Instant::now() + call_timeout,
+            waiter,
+            is_initial,
+            saw_close: false,
+            saw_invalidated: false,
+        }),
+        Err(e) => {
+            if let Some(w) = waiter.take() {
+                let _ = w.send(LidState::Unknown);
+            }
+            Err(e)
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn send_method_call<B>(
+    conn: &Connection,
+    destination: &str,
+    path: &str,
+    interface: &str,
+    member: &str,
+    body: &B,
+    timeout: Duration,
+    shutdown_rx: &mut watch::Receiver<bool>,
+) -> Result<NonZeroU32, CallStepError>
+where
+    B: serde::Serialize + zbus::zvariant::DynamicType,
+{
+    let mut builder = zbus::Message::method_call(path, member)
+        .map_err(|e| CallStepError::Failed(e.to_string()))?
+        .destination(destination)
+        .map_err(|e| CallStepError::Failed(e.to_string()))?
+        .interface(interface)
+        .map_err(|e| CallStepError::Failed(e.to_string()))?;
+    if let Some(unique) = conn.unique_name() {
+        builder = builder
+            .sender(unique)
+            .map_err(|e| CallStepError::Failed(e.to_string()))?;
+    }
+    let msg = builder
+        .build(body)
+        .map_err(|e| CallStepError::Failed(e.to_string()))?;
+    let serial = msg.primary_header().serial_num();
+
+    tokio::select! {
+        biased;
+        () = wait_for_shutdown(shutdown_rx) => Err(CallStepError::Shutdown),
+        res = tokio::time::timeout(timeout, conn.send(&msg)) => match res {
+            Ok(Ok(())) => Ok(serial),
+            Ok(Err(e)) => Err(CallStepError::Failed(e.to_string())),
+            Err(_) => Err(CallStepError::Timeout),
+        },
+    }
+}
+
+async fn wait_for_reply_startup(
+    conn: &Connection,
+    stream: &mut MessageStream,
+    serial: NonZeroU32,
+    timeout: Duration,
+    shutdown_rx: &mut watch::Receiver<bool>,
+) -> Result<zbus::Message, CallStepError> {
+    let deadline = tokio::time::Instant::now() + timeout;
+    loop {
+        tokio::select! {
+            biased;
+            () = wait_for_shutdown(shutdown_rx) => {
+                return Err(CallStepError::Shutdown);
+            }
+            () = conn.closed() => {
+                return Err(CallStepError::Failed("system bus disconnected".to_string()));
+            }
+            maybe_msg = stream.next() => {
+                let Some(Ok(msg)) = maybe_msg else {
+                    return Err(CallStepError::Failed("system bus stream ended".to_string()));
+                };
+                if matches!(msg.message_type(), MessageType::MethodReturn | MessageType::Error)
+                    && msg.header().reply_serial() == Some(serial)
+                {
+                    return Ok(msg);
+                }
+                // Discard any signals predating the AddMatch / GetNameOwner reply
+                // so stale buffered signals never replay after startup resolves.
+            }
+            () = tokio::time::sleep_until(deadline) => {
+                return Err(CallStepError::Timeout);
+            }
+        }
+    }
+}
+
+async fn wait_for_shutdown(shutdown_rx: &mut watch::Receiver<bool>) {
+    if *shutdown_rx.borrow_and_update() {
+        return;
+    }
+    loop {
+        match shutdown_rx.changed().await {
+            Ok(()) => {
+                if *shutdown_rx.borrow_and_update() {
+                    return;
+                }
+            }
+            Err(_) => {
+                // Sender dropped: exit cleanly without spinning.
+                return;
+            }
+        }
+    }
+}
+
+async fn sleep_until_opt(deadline: Option<tokio::time::Instant>) {
+    match deadline {
+        Some(d) => tokio::time::sleep_until(d).await,
+        None => std::future::pending().await,
+    }
+}
+
+async fn select_shutdown_timeout_with_refresh<F, T>(
+    fut: F,
+    timeout: Duration,
+    refresh_rx: &mut mpsc::Receiver<std_mpsc::SyncSender<LidState>>,
+    refresh_closed: &mut bool,
+    shutdown_rx: &mut watch::Receiver<bool>,
+) -> StepOutcome<T>
+where
+    F: std::future::Future<Output = T>,
+{
+    tokio::pin!(fut);
+    let deadline = tokio::time::Instant::now() + timeout;
+    loop {
+        tokio::select! {
+            biased;
+            () = wait_for_shutdown(shutdown_rx) => return StepOutcome::Shutdown,
+            res = &mut fut => return StepOutcome::Ready(res),
+            maybe_req = refresh_rx.recv(), if !*refresh_closed => {
+                match maybe_req {
+                    Some(tx) => {
+                        let _ = tx.send(LidState::Unknown);
+                    }
+                    None => {
+                        *refresh_closed = true;
+                    }
+                }
+            }
+            () = tokio::time::sleep_until(deadline) => return StepOutcome::Timeout,
+        }
+    }
+}
+
+/// Sleeps for `delay` while answering any incoming `refresh_rx` requests
+/// immediately with `LidState::Unknown`. Returns `true` if shutdown was
+/// requested (or `shutdown_tx` was dropped).
+async fn sleep_backoff_with_refresh(
+    delay: Duration,
+    refresh_rx: &mut mpsc::Receiver<std_mpsc::SyncSender<LidState>>,
+    refresh_closed: &mut bool,
+    shutdown_rx: &mut watch::Receiver<bool>,
+) -> bool {
+    let deadline = tokio::time::Instant::now() + delay;
+    loop {
+        tokio::select! {
+            biased;
+            () = wait_for_shutdown(shutdown_rx) => return true,
+            maybe_req = refresh_rx.recv(), if !*refresh_closed => {
+                match maybe_req {
+                    Some(tx) => {
+                        let _ = tx.send(LidState::Unknown);
+                    }
+                    None => {
+                        *refresh_closed = true;
+                    }
+                }
+            }
+            () = tokio::time::sleep_until(deadline) => return false,
+        }
+    }
+}
+
+fn fail_pending_unknown<I: FnMut(LidState)>(
+    pending_get: &mut Option<PendingGet>,
+    on_initial: &mut I,
+) {
+    if let Some(p) = pending_get.take() {
+        if p.is_initial {
+            on_initial(LidState::Unknown);
+        }
+        if let Some(w) = p.waiter {
+            let _ = w.send(LidState::Unknown);
         }
     }
 }
@@ -540,81 +1522,9 @@ fn drain_refresh_unknown(refresh_rx: &mut mpsc::Receiver<std_mpsc::SyncSender<Li
     }
 }
 
-async fn add_match(conn: &Connection, rule: &str) -> Result<(), String> {
-    tokio::time::timeout(
-        CALL_TIMEOUT,
-        conn.call_method(
-            Some(DBUS_SERVICE),
-            DBUS_PATH,
-            Some(DBUS_IFACE),
-            "AddMatch",
-            &(rule,),
-        ),
-    )
-    .await
-    .map_err(|_| "AddMatch timed out".to_string())?
-    .map_err(|e| e.to_string())?;
-    Ok(())
-}
-
-async fn query_name_owner(conn: &Connection) -> Option<OwnedUniqueName> {
-    let reply = tokio::time::timeout(
-        CALL_TIMEOUT,
-        conn.call_method(
-            Some(DBUS_SERVICE),
-            DBUS_PATH,
-            Some(DBUS_IFACE),
-            "GetNameOwner",
-            &(LOGIND_SERVICE,),
-        ),
-    )
-    .await
-    .ok()?
-    .ok()?;
-    let owner_str: String = reply.body().deserialize().ok()?;
-    OwnedUniqueName::try_from(owner_str).ok()
-}
-
-async fn read_lid_closed(conn: &Connection, owner: &OwnedUniqueName) -> Option<bool> {
-    let reply = tokio::time::timeout(
-        CALL_TIMEOUT,
-        conn.call_method(
-            Some(owner.as_str()),
-            LOGIND_MANAGER_PATH,
-            Some(DBUS_PROPS_IFACE),
-            "Get",
-            &(LOGIND_MANAGER_IFACE, "LidClosed"),
-        ),
-    )
-    .await
-    .ok()?
-    .ok()?;
-    let val: OwnedValue = reply.body().deserialize().ok()?;
-    match &*val {
-        Value::Bool(b) => Some(*b),
-        _ => None,
-    }
-}
-
-async fn read_lid_state_cancellable(
-    conn: &Connection,
-    owner: &OwnedUniqueName,
-    shutdown_rx: &mut watch::Receiver<bool>,
-) -> LidState {
-    tokio::select! {
-        biased;
-        _ = shutdown_rx.changed() => LidState::Unknown,
-        res = read_lid_closed(conn, owner) => match res {
-            Some(closed) => LidState::from_lid_closed(closed),
-            None => LidState::Unknown,
-        },
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::Mutex;
 
     #[test]
     fn owner_change_and_sender_verification_fail_closed() {
@@ -677,6 +1587,24 @@ mod tests {
         assert_eq!(
             extract_lid_update(LOGIND_MANAGER_IFACE, &empty, &["IdleHint".to_string()]),
             LidPropertyUpdate::Unrelated
+        );
+    }
+
+    #[test]
+    fn extract_lid_update_invalidated_takes_precedence_over_changed() {
+        let mut map = HashMap::new();
+        map.insert("LidClosed".to_string(), OwnedValue::from(false));
+        assert_eq!(
+            extract_lid_update(LOGIND_MANAGER_IFACE, &map, &["LidClosed".to_string()]),
+            LidPropertyUpdate::Invalidated
+        );
+    }
+
+    #[test]
+    fn props_match_rule_filters_arg0_manager() {
+        assert!(
+            PROPS_MATCH_RULE.contains("arg0='org.freedesktop.login1.Manager'"),
+            "PROPS_MATCH_RULE missing arg0 filter: {PROPS_MATCH_RULE}"
         );
     }
 
@@ -916,6 +1844,699 @@ mod tests {
             let _ = shut_tx.send(true);
             let _ = task.await;
         });
+    }
+
+    #[test]
+    fn dropped_shutdown_tx_exits_cleanly_without_spinning() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_io()
+            .enable_time()
+            .build()
+            .unwrap();
+        rt.block_on(async {
+            let (client, _server, _state) = start_p2p_mock_bus(MockBusState {
+                owner: Some(":1.10".into()),
+                lid_closed: Some(false),
+            })
+            .await;
+            let (_refresh_tx, refresh_rx) = mpsc::channel(8);
+            let (shut_tx, shut_rx) = watch::channel(false);
+            let (init_tx, init_rx) = std_mpsc::sync_channel(1);
+
+            let task = tokio::spawn(async move {
+                run_lid_watcher_with_conn(
+                    client,
+                    |_| {},
+                    refresh_rx,
+                    shut_rx,
+                    Some(init_tx),
+                    &|_| {},
+                )
+                .await
+            });
+
+            assert_eq!(recv_sync_async(&init_rx).await, LidState::Open);
+            drop(shut_tx);
+            let res = tokio::time::timeout(Duration::from_millis(500), task)
+                .await
+                .expect("watcher must exit cleanly when shutdown_tx is dropped")
+                .unwrap();
+            assert!(res.is_ok());
+        });
+    }
+
+    #[test]
+    fn dropped_refresh_tx_does_not_busy_spin() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_io()
+            .enable_time()
+            .build()
+            .unwrap();
+        rt.block_on(async {
+            let (client, server, _state) = start_p2p_mock_bus(MockBusState {
+                owner: Some(":1.10".into()),
+                lid_closed: Some(false),
+            })
+            .await;
+            let states: Arc<Mutex<Vec<LidState>>> = Arc::new(Mutex::new(Vec::new()));
+            let states_cb = Arc::clone(&states);
+            let (refresh_tx, refresh_rx) = mpsc::channel(8);
+            let (shut_tx, shut_rx) = watch::channel(false);
+            let (init_tx, init_rx) = std_mpsc::sync_channel(1);
+
+            let task = tokio::spawn(async move {
+                run_lid_watcher_with_conn(
+                    client,
+                    move |s| states_cb.lock().unwrap().push(s),
+                    refresh_rx,
+                    shut_rx,
+                    Some(init_tx),
+                    &|_| {},
+                )
+                .await
+            });
+
+            assert_eq!(recv_sync_async(&init_rx).await, LidState::Open);
+            // Drop refresh_tx: watcher must NOT spin on closed channel and must
+            // remain responsive to D-Bus signals and shutdown.
+            drop(refresh_tx);
+
+            let cpu_before = thread_cpu_time_ns();
+            tokio::time::sleep(Duration::from_millis(120)).await;
+            let cpu_delta = thread_cpu_time_ns().saturating_sub(cpu_before);
+            assert!(
+                cpu_delta < 50_000_000,
+                "dropped refresh_tx caused busy spin: cpu_delta={}ms",
+                cpu_delta / 1_000_000
+            );
+
+            emit_lid_changed(&server, ":1.10", true).await;
+            wait_for_state(&states, LidState::Closed).await;
+
+            let _ = shut_tx.send(true);
+            let res = tokio::time::timeout(Duration::from_millis(500), task)
+                .await
+                .unwrap()
+                .unwrap();
+            assert!(res.is_ok());
+        });
+    }
+
+    #[test]
+    fn stale_buffered_properties_changed_open_never_overwrites_newer_closed_or_error_or_timeout() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_io()
+            .enable_time()
+            .build()
+            .unwrap();
+        rt.block_on(async {
+            let (client_sock, server_sock) = tokio::net::UnixStream::pair().unwrap();
+            let server_fut = zbus::connection::Builder::unix_stream(server_sock)
+                .server(zbus::Guid::generate())
+                .unwrap()
+                .p2p()
+                .build();
+            let client_fut = zbus::connection::Builder::unix_stream(client_sock)
+                .p2p()
+                .build();
+            let (server, client) = tokio::join!(server_fut, client_fut);
+            let (server, client) = (server.unwrap(), client.unwrap());
+
+            let srv = server.clone();
+            let srv_task = tokio::spawn(async move {
+                let mut incoming = MessageStream::from(&srv);
+                let mut get_count = 0usize;
+                while let Some(Ok(msg)) = incoming.next().await {
+                    if msg.message_type() != MessageType::MethodCall {
+                        continue;
+                    }
+                    let header = msg.header();
+                    let member = header.member().map(|m| m.as_str()).unwrap_or("");
+                    match member {
+                        "AddMatch" => {
+                            let _ = srv.reply(&header, &()).await;
+                        }
+                        "GetNameOwner" => {
+                            // Inject stale Open signal BEFORE GetNameOwner reply too!
+                            emit_lid_changed(&srv, ":1.10", false).await;
+                            let _ = srv.reply(&header, &":1.10").await;
+                        }
+                        "Get" => {
+                            get_count += 1;
+                            // Inject stale PropertiesChanged(LidClosed=false) BEFORE each reply/timeout!
+                            emit_lid_changed(&srv, ":1.10", false).await;
+                            match get_count {
+                                1 => {
+                                    let _ = srv.reply(&header, &Value::Bool(true)).await;
+                                }
+                                2 => {
+                                    let _ = srv
+                                        .reply_error(
+                                            &header,
+                                            "org.freedesktop.DBus.Error.Failed",
+                                            &"transient error",
+                                        )
+                                        .await;
+                                }
+                                _ => {
+                                    // 3rd Get: intentionally never reply (timeout!).
+                                }
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+            });
+
+            let states: Arc<Mutex<Vec<LidState>>> = Arc::new(Mutex::new(Vec::new()));
+            let states_cb = Arc::clone(&states);
+            let (refresh_tx, mut refresh_rx) = mpsc::channel(8);
+            let (shut_tx, mut shut_rx) = watch::channel(false);
+            let (init_tx, init_rx) = std_mpsc::sync_channel(1);
+
+            let task = tokio::spawn(async move {
+                let mut refresh_closed = false;
+                let mut init_tx = Some(init_tx);
+                let _ = run_lid_watcher_session(
+                    client,
+                    &move |s| states_cb.lock().unwrap().push(s),
+                    &mut refresh_rx,
+                    &mut refresh_closed,
+                    &mut shut_rx,
+                    &mut |st| {
+                        if let Some(tx) = init_tx.take() {
+                            let _ = tx.send(st);
+                        }
+                    },
+                    &mut || {},
+                    &|_| {},
+                    Duration::from_millis(120),
+                    Duration::from_secs(60),
+                )
+                .await;
+            });
+
+            // 1. Initial Get returns Closed despite stale PropertiesChanged(false) -> NEVER Open!
+            assert_eq!(recv_sync_async(&init_rx).await, LidState::Closed);
+            tokio::time::sleep(Duration::from_millis(40)).await;
+            assert!(
+                !states.lock().unwrap().contains(&LidState::Open),
+                "stale buffered PropertiesChanged(false) flipped startup Closed -> Open: {:?}",
+                *states.lock().unwrap()
+            );
+
+            // 2. Refresh Get errors after stale PropertiesChanged(false) -> Unknown, NEVER Open!
+            let (rtx, rrx) = std_mpsc::sync_channel(1);
+            refresh_tx.send(rtx).await.unwrap();
+            assert_eq!(recv_sync_async(&rrx).await, LidState::Unknown);
+            tokio::time::sleep(Duration::from_millis(40)).await;
+            assert!(
+                !states.lock().unwrap().contains(&LidState::Open),
+                "stale buffered PropertiesChanged(false) flipped error Unknown -> Open: {:?}",
+                *states.lock().unwrap()
+            );
+
+            // 3. Refresh Get times out after stale PropertiesChanged(false) -> Unknown, NEVER Open!
+            let (rtx2, rrx2) = std_mpsc::sync_channel(1);
+            refresh_tx.send(rtx2).await.unwrap();
+            assert_eq!(recv_sync_async(&rrx2).await, LidState::Unknown);
+            tokio::time::sleep(Duration::from_millis(40)).await;
+            assert!(
+                !states.lock().unwrap().contains(&LidState::Open),
+                "stale buffered PropertiesChanged(false) flipped timeout Unknown -> Open: {:?}",
+                *states.lock().unwrap()
+            );
+
+            let _ = shut_tx.send(true);
+            let _ = task.await;
+            srv_task.abort();
+        });
+    }
+
+    #[test]
+    fn malformed_properties_changed_from_tracked_owner_fails_closed_and_rereads() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_io()
+            .enable_time()
+            .build()
+            .unwrap();
+        rt.block_on(async {
+            let (client, server, bus_state) = start_p2p_mock_bus(MockBusState {
+                owner: Some(":1.10".into()),
+                lid_closed: Some(false),
+            })
+            .await;
+
+            let states: Arc<Mutex<Vec<LidState>>> = Arc::new(Mutex::new(Vec::new()));
+            let states_cb = Arc::clone(&states);
+            let (_refresh_tx, refresh_rx) = mpsc::channel(8);
+            let (shut_tx, shut_rx) = watch::channel(false);
+            let (init_tx, init_rx) = std_mpsc::sync_channel(1);
+
+            let task = tokio::spawn(async move {
+                let _ = run_lid_watcher_with_conn(
+                    client,
+                    move |s| states_cb.lock().unwrap().push(s),
+                    refresh_rx,
+                    shut_rx,
+                    Some(init_tx),
+                    &|_| {},
+                )
+                .await;
+            });
+
+            assert_eq!(recv_sync_async(&init_rx).await, LidState::Open);
+
+            // Set live property to Closed (true) and send malformed PropertiesChanged from :1.10.
+            bus_state.lock().unwrap().lid_closed = Some(true);
+            let bad_msg = zbus::Message::signal(
+                LOGIND_MANAGER_PATH,
+                DBUS_PROPS_IFACE,
+                "PropertiesChanged",
+            )
+            .unwrap()
+            .sender(":1.10")
+            .unwrap()
+            .build(&(42u32,))
+            .unwrap();
+            server.send(&bad_msg).await.unwrap();
+
+            wait_for_state(&states, LidState::Closed).await;
+            assert!(
+                states.lock().unwrap().contains(&LidState::Unknown),
+                "malformed PropertiesChanged must fail closed to Unknown before re-read"
+            );
+
+            let _ = shut_tx.send(true);
+            let _ = task.await;
+        });
+    }
+
+    #[test]
+    fn name_owner_changed_wrong_path_is_ignored() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_io()
+            .enable_time()
+            .build()
+            .unwrap();
+        rt.block_on(async {
+            let (client, server, bus_state) = start_p2p_mock_bus(MockBusState {
+                owner: None,
+                lid_closed: None,
+            })
+            .await;
+
+            let states: Arc<Mutex<Vec<LidState>>> = Arc::new(Mutex::new(Vec::new()));
+            let states_cb = Arc::clone(&states);
+            let (_refresh_tx, refresh_rx) = mpsc::channel(8);
+            let (shut_tx, shut_rx) = watch::channel(false);
+            let (init_tx, init_rx) = std_mpsc::sync_channel(1);
+
+            let task = tokio::spawn(async move {
+                let _ = run_lid_watcher_with_conn(
+                    client,
+                    move |s| states_cb.lock().unwrap().push(s),
+                    refresh_rx,
+                    shut_rx,
+                    Some(init_tx),
+                    &|_| {},
+                )
+                .await;
+            });
+
+            assert_eq!(recv_sync_async(&init_rx).await, LidState::Unknown);
+
+            {
+                let mut g = bus_state.lock().unwrap();
+                g.owner = Some(":1.10".into());
+                g.lid_closed = Some(false);
+            }
+            let bad_path = zbus::Message::signal("/wrong/path", DBUS_IFACE, "NameOwnerChanged")
+                .unwrap()
+                .sender(DBUS_SERVICE)
+                .unwrap()
+                .build(&(LOGIND_SERVICE, "", ":1.10"))
+                .unwrap();
+            server.send(&bad_path).await.unwrap();
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            assert_eq!(*states.lock().unwrap().last().unwrap(), LidState::Unknown);
+
+            let _ = shut_tx.send(true);
+            let _ = task.await;
+        });
+    }
+
+    #[test]
+    fn in_flight_properties_get_does_not_stall_signal_draining() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_io()
+            .enable_time()
+            .build()
+            .unwrap();
+        rt.block_on(async {
+            let (client_sock, server_sock) = tokio::net::UnixStream::pair().unwrap();
+            let server_fut = zbus::connection::Builder::unix_stream(server_sock)
+                .server(zbus::Guid::generate())
+                .unwrap()
+                .p2p()
+                .build();
+            let client_fut = zbus::connection::Builder::unix_stream(client_sock)
+                .p2p()
+                .build();
+            let (server, client) = tokio::join!(server_fut, client_fut);
+            let (server, client) = (server.unwrap(), client.unwrap());
+
+            let (get_seen_tx, get_seen_rx) = tokio::sync::oneshot::channel::<()>();
+            let srv = server.clone();
+            let srv_task = tokio::spawn(async move {
+                let mut incoming = MessageStream::from(&srv);
+                let mut get_count = 0usize;
+                let mut notify = Some(get_seen_tx);
+                while let Some(Ok(msg)) = incoming.next().await {
+                    if msg.message_type() != MessageType::MethodCall {
+                        continue;
+                    }
+                    let header = msg.header();
+                    let member = header.member().map(|m| m.as_str()).unwrap_or("");
+                    match member {
+                        "AddMatch" => {
+                            let _ = srv.reply(&header, &()).await;
+                        }
+                        "GetNameOwner" => {
+                            let _ = srv.reply(&header, &":1.10").await;
+                        }
+                        "Get" => {
+                            get_count += 1;
+                            if get_count == 1 {
+                                let _ = srv.reply(&header, &Value::Bool(false)).await;
+                            } else {
+                                // Intentionally stall the 2nd Get without replying!
+                                if let Some(tx) = notify.take() {
+                                    let _ = tx.send(());
+                                }
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+            });
+
+            let states: Arc<Mutex<Vec<LidState>>> = Arc::new(Mutex::new(Vec::new()));
+            let states_cb = Arc::clone(&states);
+            let (refresh_tx, refresh_rx) = mpsc::channel(8);
+            let (shut_tx, shut_rx) = watch::channel(false);
+            let (init_tx, init_rx) = std_mpsc::sync_channel(1);
+
+            let task = tokio::spawn(async move {
+                let _ = run_lid_watcher_with_conn(
+                    client,
+                    move |s| states_cb.lock().unwrap().push(s),
+                    refresh_rx,
+                    shut_rx,
+                    Some(init_tx),
+                    &|_| {},
+                )
+                .await;
+            });
+
+            assert_eq!(recv_sync_async(&init_rx).await, LidState::Open);
+
+            // Start a stalled refresh Properties.Get.
+            let (rtx, rrx) = std_mpsc::sync_channel(1);
+            refresh_tx.send(rtx).await.unwrap();
+            get_seen_rx.await.unwrap();
+
+            // While Properties.Get is stalled (3s timeout), emit PropertiesChanged(Closed).
+            // Watcher must drain it and fail closed immediately (<300ms)!
+            let t0 = Instant::now();
+            emit_lid_changed(&server, ":1.10", true).await;
+            wait_for_state(&states, LidState::Closed).await;
+            assert_eq!(recv_sync_async(&rrx).await, LidState::Closed);
+            assert!(
+                t0.elapsed() < Duration::from_millis(500),
+                "signal draining stalled behind in-flight Properties.Get ({:?})",
+                t0.elapsed()
+            );
+
+            let _ = shut_tx.send(true);
+            let _ = task.await;
+            srv_task.abort();
+        });
+    }
+
+    #[test]
+    fn transient_properties_get_failure_recovers_via_backoff_retry() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_io()
+            .enable_time()
+            .build()
+            .unwrap();
+        rt.block_on(async {
+            let (client, _server, bus_state) = start_p2p_mock_bus(MockBusState {
+                owner: Some(":1.10".into()),
+                lid_closed: None, // Initial Properties.Get returns D-Bus Error!
+            })
+            .await;
+
+            let states: Arc<Mutex<Vec<LidState>>> = Arc::new(Mutex::new(Vec::new()));
+            let states_cb = Arc::clone(&states);
+            let (_refresh_tx, mut refresh_rx) = mpsc::channel(8);
+            let (shut_tx, mut shut_rx) = watch::channel(false);
+            let (init_tx, init_rx) = std_mpsc::sync_channel(1);
+
+            let task = tokio::spawn(async move {
+                let mut refresh_closed = false;
+                let mut init_tx = Some(init_tx);
+                let _ = run_lid_watcher_session(
+                    client,
+                    &move |s| states_cb.lock().unwrap().push(s),
+                    &mut refresh_rx,
+                    &mut refresh_closed,
+                    &mut shut_rx,
+                    &mut |st| {
+                        if let Some(tx) = init_tx.take() {
+                            let _ = tx.send(st);
+                        }
+                    },
+                    &mut || {},
+                    &|_| {},
+                    Duration::from_millis(500),
+                    Duration::from_millis(60),
+                )
+                .await;
+            });
+
+            assert_eq!(recv_sync_async(&init_rx).await, LidState::Unknown);
+
+            // Now logind recovers without emitting any signal -> backoff retry recovers Open!
+            bus_state.lock().unwrap().lid_closed = Some(false);
+            wait_for_state(&states, LidState::Open).await;
+
+            let _ = shut_tx.send(true);
+            let _ = task.await;
+        });
+    }
+
+    #[test]
+    fn startup_shutdown_interrupts_hung_handshake_promptly() {
+        let dir = std::env::temp_dir().join(format!(
+            "rouge-bio-hung-bus-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let sock_path = dir.join("bus");
+
+        let listener = std::os::unix::net::UnixListener::bind(&sock_path).unwrap();
+        let accepted = Arc::new((Mutex::new(false), Condvar::new()));
+        let acc_bg = Arc::clone(&accepted);
+        let server_thread = thread::spawn(move || {
+            // Accept connection and never reply so SASL handshake hangs.
+            let _conn = listener.accept().ok();
+            {
+                let mut g = acc_bg.0.lock().unwrap();
+                *g = true;
+                acc_bg.1.notify_all();
+            }
+            thread::sleep(Duration::from_secs(2));
+        });
+
+        let handle = spawn_socket_lid_watcher(&sock_path, |_| {}, |_| {}).unwrap();
+        {
+            let mut g = accepted.0.lock().unwrap();
+            let deadline = Instant::now() + Duration::from_secs(2);
+            while !*g && Instant::now() < deadline {
+                let (ng, _) = accepted
+                    .1
+                    .wait_timeout(g, Duration::from_millis(50))
+                    .unwrap();
+                g = ng;
+            }
+            assert!(*g, "watcher did not connect to hung test socket");
+        }
+
+        let t0 = Instant::now();
+        handle.shutdown_and_join();
+        assert!(
+            t0.elapsed() < Duration::from_millis(500),
+            "shutdown_and_join hung on startup handshake ({:?})",
+            t0.elapsed()
+        );
+
+        let _ = server_thread.join();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn unix_socket_reconnect_recovers_after_disconnect_and_answers_refresh_unknown_while_down() {
+        let dir = std::env::temp_dir().join(format!(
+            "rouge-bio-reconnect-bus-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let sock_path = dir.join("bus");
+
+        let spawn_mock_unix_dbus_server = |path: PathBuf, lid_closed: bool| {
+            let (stop_tx, mut stop_rx) = tokio::sync::oneshot::channel::<()>();
+            let (bound_tx, bound_rx) = std_mpsc::sync_channel::<()>(1);
+            let t = thread::spawn(move || {
+                let rt = tokio::runtime::Builder::new_current_thread()
+                    .enable_io()
+                    .enable_time()
+                    .build()
+                    .unwrap();
+                rt.block_on(async move {
+                    let _ = std::fs::remove_file(&path);
+                    let listener = tokio::net::UnixListener::bind(&path).unwrap();
+                    let _ = bound_tx.send(());
+                    let Ok((sock, _)) = listener.accept().await else {
+                        return;
+                    };
+                    let server = zbus::connection::Builder::unix_stream(sock)
+                        .server(zbus::Guid::generate())
+                        .unwrap()
+                        .p2p()
+                        .build()
+                        .await
+                        .unwrap();
+                    let mut incoming = MessageStream::from(&server);
+                    loop {
+                        tokio::select! {
+                            _ = &mut stop_rx => break,
+                            maybe_msg = incoming.next() => {
+                                let Some(Ok(msg)) = maybe_msg else { break };
+                                if msg.message_type() != MessageType::MethodCall {
+                                    continue;
+                                }
+                                let header = msg.header();
+                                let member = header.member().map(|m| m.as_str()).unwrap_or("");
+                                match member {
+                                    "Hello" => {
+                                        let _ = server.reply(&header, &":1.42").await;
+                                    }
+                                    "AddMatch" => {
+                                        let _ = server.reply(&header, &()).await;
+                                    }
+                                    "GetNameOwner" => {
+                                        let _ = server.reply(&header, &":1.10").await;
+                                    }
+                                    "Get" => {
+                                        let _ = server.reply(&header, &Value::Bool(lid_closed)).await;
+                                    }
+                                    _ => {
+                                        let _ = server
+                                            .reply_error(
+                                                &header,
+                                                "org.freedesktop.DBus.Error.UnknownMethod",
+                                                &member,
+                                            )
+                                            .await;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    drop(incoming);
+                    let _ = server.close().await;
+                    drop(listener);
+                    let _ = std::fs::remove_file(&path);
+                });
+            });
+            bound_rx.recv_timeout(Duration::from_secs(2)).unwrap();
+            (stop_tx, t)
+        };
+
+        // Server #1 serves LidClosed = false -> watcher reaches Open.
+        let (stop1, srv1) = spawn_mock_unix_dbus_server(sock_path.clone(), false);
+        let latest = Arc::new(Mutex::new(LidState::Unknown));
+        let latest_cb = Arc::clone(&latest);
+        let handle = spawn_socket_lid_watcher(
+            &sock_path,
+            move |st| *latest_cb.lock().unwrap() = st,
+            |_| {},
+        )
+        .unwrap();
+        let refresher = handle.refresher();
+        assert_eq!(handle.wait_initial(Duration::from_secs(3)), LidState::Open);
+        assert_eq!(*latest.lock().unwrap(), LidState::Open);
+
+        // Server #1 disconnects -> state drops to Unknown and refresher returns
+        // Unknown immediately without hanging!
+        let _ = stop1.send(());
+        srv1.join().unwrap();
+
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while *latest.lock().unwrap() != LidState::Unknown && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(*latest.lock().unwrap(), LidState::Unknown);
+
+        let t_ref = Instant::now();
+        assert_eq!(refresher(), LidState::Unknown);
+        assert!(
+            t_ref.elapsed() < Duration::from_millis(500),
+            "refresher hung while bus was disconnected ({:?})",
+            t_ref.elapsed()
+        );
+
+        // Server #2 binds the same socket path and serves LidClosed = false ->
+        // automatic reconnect recovers Open without restarting the watcher!
+        let (stop2, srv2) = spawn_mock_unix_dbus_server(sock_path.clone(), false);
+        let deadline = Instant::now() + Duration::from_secs(4);
+        while *latest.lock().unwrap() != LidState::Open && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(20));
+        }
+        assert_eq!(
+            *latest.lock().unwrap(),
+            LidState::Open,
+            "watcher failed to reconnect automatically after server #2 bound the socket"
+        );
+        assert_eq!(refresher(), LidState::Open);
+
+        handle.shutdown_and_join();
+        let _ = stop2.send(());
+        let _ = srv2.join();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn thread_cpu_time_ns() -> u64 {
+        let mut ts = libc::timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        };
+        #[cfg(target_os = "linux")]
+        let clock = libc::CLOCK_THREAD_CPUTIME_ID;
+        #[cfg(not(target_os = "linux"))]
+        let clock = libc::CLOCK_MONOTONIC;
+        // SAFETY: valid timespec pointer.
+        if unsafe { libc::clock_gettime(clock, &mut ts) } == 0 {
+            (ts.tv_sec as u64)
+                .saturating_mul(1_000_000_000)
+                .saturating_add(ts.tv_nsec as u64)
+        } else {
+            0
+        }
     }
 
     async fn recv_sync_async(rx: &std_mpsc::Receiver<LidState>) -> LidState {

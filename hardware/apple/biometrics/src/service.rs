@@ -58,7 +58,7 @@ pub const NO_SENSOR_IDLE_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// `Slots::new(SLOTS_PER_UID, SLOTS_TOTAL)` where both are equal (root-only
 /// service): `8 + 8 = 16` serving threads (+ 1 accept + 1 sig-watch + 1 capture
-/// worker + 1 lid-watch = 20 <= `TasksMax=24`).
+/// worker + 1 lid-watch + up to 1 tokio blocking thread = up to 21 <= `TasksMax=24`).
 pub const SLOTS_PER_UID: usize = 8;
 pub const SLOTS_TOTAL: usize = 8;
 
@@ -295,7 +295,7 @@ pub struct Service {
     worker: Mutex<Option<JoinHandle<()>>>,
     log: LogFn,
     lid_refresher: Arc<Mutex<Option<LidRefresher>>>,
-    lid_watcher: Mutex<Option<LidWatcherHandle>>,
+    lid_watcher: Mutex<Option<Arc<LidWatcherHandle>>>,
     #[cfg(any(test, feature = "mock"))]
     before_commit_hook: CommitHookSlot,
 }
@@ -396,12 +396,21 @@ impl Service {
     }
 
     /// Installs or clears the synchronous live lid-state re-check callback
-    /// invoked right before reporting a `Verify` match.
+    /// invoked right before committing a `Verify` match or `Enroll` completion.
     pub fn set_lid_refresher(&self, refresher: Option<LidRefresher>) {
         *self
             .lid_refresher
             .lock()
             .unwrap_or_else(|e| e.into_inner()) = refresher;
+    }
+
+    /// Test helper: sets lid state to `Open` and installs a matching mock
+    /// live refresher so unit/e2e tests that do not exercise the D-Bus watcher
+    /// pass the fail-closed live refresher check.
+    #[cfg(any(test, feature = "mock"))]
+    pub fn set_open_lid_for_test(&self) {
+        self.set_lid_state(LidState::Open);
+        self.set_lid_refresher(Some(Arc::new(|| LidState::Open)));
     }
 
     /// Attaches a running `LidWatcherHandle`, wiring its live refresher and
@@ -412,8 +421,27 @@ impl Service {
             .lid_watcher
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .replace(handle);
+            .replace(Arc::new(handle));
         drop(old);
+    }
+
+    fn wait_for_initial_lid_probe(&self) {
+        {
+            let st = self.state.lock().unwrap_or_else(|e| e.into_inner());
+            if st.shutdown || st.lid_state.is_open() {
+                return;
+            }
+        }
+        let watcher = self
+            .lid_watcher
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
+        if let Some(handle) = watcher {
+            if !handle.is_initial_done() {
+                let _ = handle.wait_initial(crate::lid::CALL_TIMEOUT);
+            }
+        }
     }
 
     #[cfg(any(test, feature = "mock"))]
@@ -732,6 +760,44 @@ impl Service {
             }
         }
 
+        let (uid, op_name) = match &kind {
+            CaptureKind::Verify { uid } => (*uid, "verify"),
+            CaptureKind::Enroll { uid, .. } => (*uid, "enroll"),
+        };
+
+        // If an attached lid watcher's initial probe is still in progress, wait
+        // briefly (bounded by CALL_TIMEOUT, interruptible by shutdown) without
+        // delaying non-capture calls like Status/ListEnrolled/Delete.
+        self.wait_for_initial_lid_probe();
+
+        // Fast-path check BEFORE allocating the 2 pipes (4 FDs): refuse
+        // shutdown, closed/unknown lid, or Busy without spending FDs.
+        let fast_refusal: Option<(&'static str, Option<&'static str>)> = {
+            let st = self.state.lock().unwrap_or_else(|e| e.into_inner());
+            if st.shutdown {
+                Some(("Internal", None))
+            } else if !st.lid_state.is_open() {
+                Some((LID_REFUSED_ERROR, Some(lid_refusal_status(st.lid_state))))
+            } else if st.active.is_some() {
+                Some(("Busy", None))
+            } else {
+                None
+            }
+        };
+        if let Some((err_name, log_status)) = fast_refusal {
+            if let Some(status) = log_status {
+                (self.log)(&format!(
+                    "rouge-apple-biometrics: {op_name} uid={uid} status={status}"
+                ));
+            }
+            let _ = write_message(
+                stream,
+                protocol::error_json(err_name).as_bytes(),
+                WRITE_TIME,
+            );
+            return;
+        }
+
         let (cancel_rx, cancel_tx) = match create_nonblocking_pipe() {
             Ok(p) => p,
             Err(_) => {
@@ -763,13 +829,8 @@ impl Service {
         });
         let reply_done = Arc::new(ReplyDone::new());
 
-        let (uid, op_name) = match &kind {
-            CaptureKind::Verify { uid } => (*uid, "verify"),
-            CaptureKind::Enroll { uid, .. } => (*uid, "enroll"),
-        };
-
-        // Claim the single exclusive slot under Mutex<CaptureState>, failing
-        // closed whenever the lid is closed or its state is unknown.
+        // Claim the single exclusive slot atomically under Mutex<CaptureState>,
+        // re-checking shutdown, lid state, and active slot.
         let pre_refusal: Option<(&'static str, Option<&'static str>)> = {
             let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
             if st.shutdown {
@@ -1091,12 +1152,17 @@ fn run_capture_job(
         }))
     };
 
-    // Re-check lid state live right before reporting a Verify match so a match
-    // at the same moment as lid close is always refused (fail-closed).
-    let fresh_lid: Option<LidState> = if matches!(
+    // Re-check lid state live right before committing a Verify match or an
+    // Enroll completion so a simultaneous lid close is always refused
+    // (fail-closed) and aborted enrollments are cleaned up.
+    let needs_live_lid_check = matches!(
         caught,
         Ok(CaptureOutcome::Verify(Ok(ref done))) if done.status == "matched"
-    ) {
+    ) || matches!(
+        caught,
+        Ok(CaptureOutcome::Enroll(Ok(ref done))) if done.status == "completed"
+    );
+    let fresh_lid: Option<LidState> = if needs_live_lid_check {
         let already_blocked = {
             let st = state.lock().unwrap_or_else(|e| e.into_inner());
             st.shutdown
@@ -1116,7 +1182,12 @@ fn run_capture_job(
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
                 .clone();
-            refresher.map(|f| f())
+            // Defense-in-depth fail-closed: if no live refresher is installed,
+            // never silently skip the live check.
+            Some(match refresher {
+                Some(f) => f(),
+                None => LidState::Unknown,
+            })
         }
     } else {
         None
@@ -1137,9 +1208,21 @@ fn run_capture_job(
     let started = sensor_started.load(Ordering::SeqCst);
     let started_tag = enroll_tag.lock().unwrap_or_else(|e| e.into_inner()).take();
 
-    // SINGLE DECISION POINT under Mutex<CaptureState> (A2, #3, #8, item 3):
-    let (msg, op_name, terminal_status, unsupported_verify_account) = {
+    // SINGLE DECISION POINT under Mutex<CaptureState> (A2, #3, #8):
+    // Read cancel/lid flags, latch any non-open fresh_lid into st.lid_state,
+    // mark committed = true, and DROP st BEFORE any blocking `/dev/sep-bio` I/O
+    // (`backend.cancel()`, `backend.invalidate()`, `cleanup_aborted_enroll()`).
+    // `st.active` stays `Some(ActiveOp::Capture(...))` until after cleanup and
+    // reply delivery so no concurrent capture or short op can race.
+    let (lid_blocked, lid_reason, cancelled, latched_transition) = {
         let mut st = state.lock().unwrap_or_else(|e| e.into_inner());
+        let mut latched_transition: Option<(LidState, LidState)> = None;
+        if let Some(s) = fresh_lid {
+            if !s.is_open() && st.lid_state.is_open() {
+                latched_transition = Some((st.lid_state, s));
+                st.lid_state = s;
+            }
+        }
         let st_lid = st.lid_state;
         let active_lid_reason = match st.active {
             Some(ActiveOp::Capture(ref a)) => a.lid_refused,
@@ -1162,207 +1245,226 @@ fn run_capture_job(
                 Some(ActiveOp::Capture(ref a))
                     if a.cancel_requested || a.cancel_flag.load(Ordering::SeqCst)
             );
-
-        let op_name = if is_verify { "verify" } else { "enroll" };
-        let mut unsupported_verify_account = false;
-
-        // First determine the raw outcome (error vs terminal status) and run IOC_CANCEL if needed.
-        enum FinalKind {
-            VarlinkError(String),
-            LidRefused(&'static str),
-            Verify {
-                status: String,
-                id: String,
-                guidance: String,
-            },
-            Enroll {
-                status: String,
-                id: String,
-            },
-        }
-
-        let mut final_kind = match caught {
-            Err(_) => {
-                // Worker panic (#8): run IOC_CANCEL if sensor started.
-                if started && backend.cancel().is_err() {
-                    backend.invalidate();
-                }
-                if is_verify {
-                    FinalKind::Verify {
-                        status: "failed".to_string(),
-                        id: String::new(),
-                        guidance: "none".to_string(),
-                    }
-                } else {
-                    FinalKind::Enroll {
-                        status: "failed".to_string(),
-                        id: String::new(),
-                    }
-                }
-            }
-            Ok(CaptureOutcome::PreLidRefused) => FinalKind::LidRefused(lid_reason),
-            Ok(_) if lid_blocked => {
-                if started && backend.cancel().is_err() {
-                    backend.invalidate();
-                }
-                FinalKind::LidRefused(lid_reason)
-            }
-            Ok(CaptureOutcome::PreCancelled) => {
-                if is_verify {
-                    FinalKind::Verify {
-                        status: "cancelled".to_string(),
-                        id: String::new(),
-                        guidance: "none".to_string(),
-                    }
-                } else {
-                    FinalKind::Enroll {
-                        status: "cancelled".to_string(),
-                        id: String::new(),
-                    }
-                }
-            }
-            Ok(CaptureOutcome::Verify(Err(ref e))) if !started => {
-                if matches!(e, BackendError::UnsupportedVerifyAccount) {
-                    unsupported_verify_account = true;
-                }
-                if matches!(e, BackendError::Lockout) {
-                    FinalKind::Verify {
-                        status: "locked_out".to_string(),
-                        id: String::new(),
-                        guidance: "none".to_string(),
-                    }
-                } else {
-                    FinalKind::VarlinkError(backend_error_to_varlink(e))
-                }
-            }
-            Ok(CaptureOutcome::Enroll(Err(ref e))) if !started => {
-                if matches!(e, BackendError::CapacityFull) {
-                    FinalKind::Enroll {
-                        status: "full".to_string(),
-                        id: String::new(),
-                    }
-                } else {
-                    FinalKind::VarlinkError(backend_error_to_varlink(e))
-                }
-            }
-            Ok(_) if cancelled => {
-                if started && backend.cancel().is_err() {
-                    backend.invalidate();
-                }
-                if is_verify {
-                    FinalKind::Verify {
-                        status: "cancelled".to_string(),
-                        id: String::new(),
-                        guidance: "none".to_string(),
-                    }
-                } else {
-                    FinalKind::Enroll {
-                        status: "cancelled".to_string(),
-                        id: String::new(),
-                    }
-                }
-            }
-            Ok(CaptureOutcome::Verify(Ok(done))) => FinalKind::Verify {
-                status: done.status,
-                id: done.id,
-                guidance: done.guidance,
-            },
-            Ok(CaptureOutcome::Enroll(Ok(done))) => FinalKind::Enroll {
-                status: done.status,
-                id: done.id,
-            },
-            Ok(CaptureOutcome::Verify(Err(e))) => {
-                if started && backend.cancel().is_err() {
-                    backend.invalidate();
-                }
-                let status = if matches!(e, BackendError::NoSensor) {
-                    "disconnected"
-                } else {
-                    "failed"
-                };
-                FinalKind::Verify {
-                    status: status.to_string(),
-                    id: String::new(),
-                    guidance: "none".to_string(),
-                }
-            }
-            Ok(CaptureOutcome::Enroll(Err(e))) => {
-                if started && backend.cancel().is_err() {
-                    backend.invalidate();
-                }
-                let status = if matches!(e, BackendError::NoSensor) {
-                    "disconnected"
-                } else {
-                    "failed"
-                };
-                FinalKind::Enroll {
-                    status: status.to_string(),
-                    id: String::new(),
-                }
-            }
-        };
-
-        // Item 3 (#5768): BEFORE building the final Varlink reply, clean up any
-        // leftover print for any non-"completed" Enroll that started on the sensor
-        // (including lid-refused aborts). If cleanup fails, report "status":
-        // "leftover" to the caller (never "cancelled" or "Unavailable").
-        let enroll_needs_cleanup = match &final_kind {
-            FinalKind::Enroll { status, .. } => status != "completed",
-            FinalKind::LidRefused(_) => !is_verify,
-            _ => false,
-        };
-        if enroll_needs_cleanup {
-            if let Some(ref tag) = started_tag {
-                if backend.cleanup_aborted_enroll(uid, tag).is_err() {
-                    final_kind = FinalKind::Enroll {
-                        status: "leftover".to_string(),
-                        id: String::new(),
-                    };
-                }
-            }
-        }
-
-        let (msg, terminal_status) = match final_kind {
-            FinalKind::VarlinkError(err_json) => {
-                (WorkerMsg::Error(err_json.into_bytes()), "error".to_string())
-            }
-            FinalKind::LidRefused(reason) => (
-                WorkerMsg::Error(protocol::error_json(LID_REFUSED_ERROR).into_bytes()),
-                reason.to_string(),
-            ),
-            FinalKind::Verify {
-                status,
-                id,
-                guidance,
-            } => {
-                let frame = serde_json::to_vec(&VerifyDoneReply {
-                    parameters: VerifyDoneParams {
-                        uid,
-                        status: status.clone(),
-                        id,
-                        guidance,
-                    },
-                })
-                .expect("verify done");
-                (WorkerMsg::Final(frame), status)
-            }
-            FinalKind::Enroll { status, id } => {
-                let frame = serde_json::to_vec(&EnrollDoneReply {
-                    parameters: EnrollDoneParams {
-                        uid,
-                        status: status.clone(),
-                        id,
-                    },
-                })
-                .expect("enroll done");
-                (WorkerMsg::Final(frame), status)
-            }
-        };
-
         if let Some(ActiveOp::Capture(ref mut act)) = st.active {
             act.committed = true;
         }
-        (msg, op_name, terminal_status, unsupported_verify_account)
+        (lid_blocked, lid_reason, cancelled, latched_transition)
+    };
+
+    if let Some((prev, next)) = latched_transition {
+        (log)(&format!(
+            "rouge-apple-biometrics: lid state {} -> {}",
+            prev.as_str(),
+            next.as_str()
+        ));
+    }
+
+    let op_name = if is_verify { "verify" } else { "enroll" };
+    let mut unsupported_verify_account = false;
+
+    // Skip redundant IOC_CANCEL when Verify or Enroll already returned Ok with
+    // a non-cancelled terminal status (the kernel ioctl already ended cleanly).
+    let ioctl_already_ended = matches!(
+        caught,
+        Ok(CaptureOutcome::Verify(Ok(ref done))) if done.status != "cancelled"
+    ) || matches!(
+        caught,
+        Ok(CaptureOutcome::Enroll(Ok(ref done))) if done.status != "cancelled"
+    );
+    let needs_cancel = started && !ioctl_already_ended;
+
+    // Determine the raw outcome (error vs terminal status) and run blocking
+    // backend I/O outside `Mutex<CaptureState>`.
+    enum FinalKind {
+        VarlinkError(String),
+        LidRefused(&'static str),
+        Verify {
+            status: String,
+            id: String,
+            guidance: String,
+        },
+        Enroll {
+            status: String,
+            id: String,
+        },
+    }
+
+    let mut final_kind = match caught {
+        Err(_) => {
+            // Worker panic (#8): run IOC_CANCEL if sensor started.
+            if started && backend.cancel().is_err() {
+                backend.invalidate();
+            }
+            if is_verify {
+                FinalKind::Verify {
+                    status: "failed".to_string(),
+                    id: String::new(),
+                    guidance: "none".to_string(),
+                }
+            } else {
+                FinalKind::Enroll {
+                    status: "failed".to_string(),
+                    id: String::new(),
+                }
+            }
+        }
+        Ok(CaptureOutcome::PreLidRefused) => FinalKind::LidRefused(lid_reason),
+        Ok(_) if lid_blocked => {
+            if needs_cancel && backend.cancel().is_err() {
+                backend.invalidate();
+            }
+            FinalKind::LidRefused(lid_reason)
+        }
+        Ok(CaptureOutcome::PreCancelled) => {
+            if is_verify {
+                FinalKind::Verify {
+                    status: "cancelled".to_string(),
+                    id: String::new(),
+                    guidance: "none".to_string(),
+                }
+            } else {
+                FinalKind::Enroll {
+                    status: "cancelled".to_string(),
+                    id: String::new(),
+                }
+            }
+        }
+        Ok(CaptureOutcome::Verify(Err(ref e))) if !started => {
+            if matches!(e, BackendError::UnsupportedVerifyAccount) {
+                unsupported_verify_account = true;
+            }
+            if matches!(e, BackendError::Lockout) {
+                FinalKind::Verify {
+                    status: "locked_out".to_string(),
+                    id: String::new(),
+                    guidance: "none".to_string(),
+                }
+            } else {
+                FinalKind::VarlinkError(backend_error_to_varlink(e))
+            }
+        }
+        Ok(CaptureOutcome::Enroll(Err(ref e))) if !started => {
+            if matches!(e, BackendError::CapacityFull) {
+                FinalKind::Enroll {
+                    status: "full".to_string(),
+                    id: String::new(),
+                }
+            } else {
+                FinalKind::VarlinkError(backend_error_to_varlink(e))
+            }
+        }
+        Ok(_) if cancelled => {
+            if needs_cancel && backend.cancel().is_err() {
+                backend.invalidate();
+            }
+            if is_verify {
+                FinalKind::Verify {
+                    status: "cancelled".to_string(),
+                    id: String::new(),
+                    guidance: "none".to_string(),
+                }
+            } else {
+                FinalKind::Enroll {
+                    status: "cancelled".to_string(),
+                    id: String::new(),
+                }
+            }
+        }
+        Ok(CaptureOutcome::Verify(Ok(done))) => FinalKind::Verify {
+            status: done.status,
+            id: done.id,
+            guidance: done.guidance,
+        },
+        Ok(CaptureOutcome::Enroll(Ok(done))) => FinalKind::Enroll {
+            status: done.status,
+            id: done.id,
+        },
+        Ok(CaptureOutcome::Verify(Err(e))) => {
+            if started && backend.cancel().is_err() {
+                backend.invalidate();
+            }
+            let status = if matches!(e, BackendError::NoSensor) {
+                "disconnected"
+            } else {
+                "failed"
+            };
+            FinalKind::Verify {
+                status: status.to_string(),
+                id: String::new(),
+                guidance: "none".to_string(),
+            }
+        }
+        Ok(CaptureOutcome::Enroll(Err(e))) => {
+            if started && backend.cancel().is_err() {
+                backend.invalidate();
+            }
+            let status = if matches!(e, BackendError::NoSensor) {
+                "disconnected"
+            } else {
+                "failed"
+            };
+            FinalKind::Enroll {
+                status: status.to_string(),
+                id: String::new(),
+            }
+        }
+    };
+
+    // Item 3 (#5768): BEFORE building the final Varlink reply, clean up any
+    // leftover print for any non-"completed" Enroll that started on the sensor
+    // (including lid-refused aborts). If cleanup fails, report "status":
+    // "leftover" to the caller (never "cancelled" or "Unavailable").
+    let enroll_needs_cleanup = match &final_kind {
+        FinalKind::Enroll { status, .. } => status != "completed",
+        FinalKind::LidRefused(_) => !is_verify,
+        _ => false,
+    };
+    if enroll_needs_cleanup {
+        if let Some(ref tag) = started_tag {
+            if backend.cleanup_aborted_enroll(uid, tag).is_err() {
+                final_kind = FinalKind::Enroll {
+                    status: "leftover".to_string(),
+                    id: String::new(),
+                };
+            }
+        }
+    }
+
+    let (msg, terminal_status) = match final_kind {
+        FinalKind::VarlinkError(err_json) => {
+            (WorkerMsg::Error(err_json.into_bytes()), "error".to_string())
+        }
+        FinalKind::LidRefused(reason) => (
+            WorkerMsg::Error(protocol::error_json(LID_REFUSED_ERROR).into_bytes()),
+            reason.to_string(),
+        ),
+        FinalKind::Verify {
+            status,
+            id,
+            guidance,
+        } => {
+            let frame = serde_json::to_vec(&VerifyDoneReply {
+                parameters: VerifyDoneParams {
+                    uid,
+                    status: status.clone(),
+                    id,
+                    guidance,
+                },
+            })
+            .expect("verify done");
+            (WorkerMsg::Final(frame), status)
+        }
+        FinalKind::Enroll { status, id } => {
+            let frame = serde_json::to_vec(&EnrollDoneReply {
+                parameters: EnrollDoneParams {
+                    uid,
+                    status: status.clone(),
+                    id,
+                },
+            })
+            .expect("enroll done");
+            (WorkerMsg::Final(frame), status)
+        }
     };
 
     // Log hygiene (#4414 #4): ONLY numeric uid and terminal status — NEVER finger ID or label.
