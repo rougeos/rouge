@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-30
-updated: 2026-12-30T04:26Z
+updated: 2026-12-30T04:31Z
 blocked: Waiting for Kit to land the exact workspace pins in T2696 and the TypeScript updates in T2704. Check all five app manifests and the final lock file together.
 ---
 
@@ -43,3 +43,5 @@ Owner request (2026-12-29): audit and update apps/app-store/catalog-reader/Cargo
 - 2026-12-30T04:00Z blocked: Waiting for Kit to land the exact workspace pins in T2696 and the TypeScript updates in T2704. Check all five app manifests and the final lock file together.
 - 2026-12-30T04:26Z Read the full main run 52675251284 on f986f33465. All 39 jobs that ran passed, including the judged result, both Linux architectures and macOS. Three jobs were skipped. The separate macOS 27 observation was still running.
   - The reader’s own release cases remain the separate evidence from the two hosted jobs. Waiting for the final TypeScript workspace revisions from Kit.
+- 2026-12-30T04:31Z Rechecked the Yarn handoff at e85cb6250f. All 60 references in the five Apps manifests match the lock file, with 51 workspace links and nine exact external versions. The manifests, root package, Yarn configuration and lock file are unchanged from 362d521736.
+  - Kit still has the Vite+ setup in T2696 and the TypeScript upgrades in T2704. Repeat at the final revision.

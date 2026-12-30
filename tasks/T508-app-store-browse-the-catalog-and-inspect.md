@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T04:29Z
+updated: 2026-12-30T04:32Z
 blocked: Needs OS to package Software from apps/app-store in the image (T2397, T515). Check the installed catalog on arm64 and x86_64 with T2069. Installation and removal need T516 in T851.
 parent: T118
 preview: canvas kit/t508-software-design: Apps/Software/App catalog; Apps/Software/Education; Apps/Software/Narrow app catalog; Apps/Software/Large app catalog; Apps/Software/Featured app; Apps/Software/Library; Apps/Software/Updates; Apps/Software/Automatic update
@@ -476,3 +476,4 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
 - 2026-12-29T20:47Z Checked the T1331 change to running status. Software uses matching, current marks from List and Watch before giving restart advice. No production Apps caller treats an unknown running status as false. The package continues to use its four permitted calls.
 - 2026-12-30T04:29Z T515 waits for a first app and T2397 waits for T515. Sent OS the existing Software source, package declaration and helper reference to break that wait. The read grant is on main at c679471ad. OS has resumed the separate write grant in T516 for image 32.
 - 2026-12-30T04:29Z blocked: Needs OS to package Software from apps/app-store in the image (T2397, T515). Check the installed catalog on arm64 and x86_64 with T2069. Installation and removal need T516 in T851.
+- 2026-12-30T04:32Z OS confirmed that Software is now the first real app for T515. T2397 is packaging it for image 32 and checking launch in G7. OS needs no further Apps input at present. The separate installation grant is still in T516.
