@@ -19,7 +19,8 @@ import { Column } from "./column.tsx";
 import { OnMaterial } from "./material-context.ts";
 import { useInPreview } from "./preview.tsx";
 import { QuickLookContent } from "./quickLookContent.tsx";
-import { FIRST_VIEW, type QuickLookPagesView } from "./quickLookPages.tsx";
+import { FIRST_VIEW } from "./quickLookPages.tsx";
+import type { PagesInView } from "./pageLayout.ts";
 import { QuickLookPagesReading } from "./quickLookPagesReading.tsx";
 import { QuickLookReading } from "./quickLookReading.tsx";
 import { quickLookPagesSizes, quickLookSizes, type QuickLookLook } from "./quickLookSize.ts";
@@ -237,7 +238,7 @@ export const QuickLook: FC<QuickLookProps> = props => {
   const [last, setLast] = useState<QuickLookShown | undefined>(item.thumbnail && { item, result: { picture: undefined, failure: undefined } });
   const [slowId, setSlowId] = useState<string>();
   // Of the PDF with this id; any other is at its start, also one come back to.
-  const [viewOf, setViewOf] = useState<{ readonly id: string; readonly inView: QuickLookPagesView; readonly thumbnailsInView: QuickLookPageRange | undefined }>();
+  const [viewOf, setViewOf] = useState<{ readonly id: string; readonly inView: PagesInView; readonly thumbnailsInView: QuickLookPageRange | undefined }>();
   const roomRef = useRef<HostNode>(null);
   const acrossRef = useRef<HostNode>(null);
   const inPlace = useViewSize(roomRef);
@@ -318,7 +319,6 @@ export const QuickLook: FC<QuickLookProps> = props => {
                   size={sizes.picture}
                   tops={pagesSizes?.tops ?? NO_PAGES}
                   inView={inViewOf(shown.item.id).inView}
-                  thumbnailsInView={inViewOf(shown.item.id).thumbnailsInView}
                   isSlow={isSlow}
                   testID={testID}
                   onLook={inView => setViewOf(was => ({ id: shown.item.id, inView, thumbnailsInView: was?.id === shown.item.id ? was.thumbnailsInView : undefined }))}

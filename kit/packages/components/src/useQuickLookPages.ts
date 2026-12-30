@@ -10,7 +10,8 @@ import { readPicture, type PictureResult } from "@rouge-kit/pictures";
 import { controller, useDisplayScale, type DecodedImage, type ImageErrorKind } from "@rouge-kit/react";
 import { useEffect, useRef, useState } from "react";
 import type { QuickLookItem } from "./quickLook.tsx";
-import { LARGEST_PAGE, LARGEST_THUMBNAIL } from "./quickLookSize.ts";
+import { LARGEST_THUMBNAIL } from "./pageLayout.ts";
+import { LARGEST_PAGE } from "./quickLookSize.ts";
 import { FAILURES, isUnchanged, statOf, type PictureSize } from "./useQuickLookPicture.ts";
 
 //

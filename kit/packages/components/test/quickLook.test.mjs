@@ -27,8 +27,8 @@ await build({
       export { usePictureReadBy, useQuickLookPicture } from "./src/useQuickLookPicture.ts";
       export { quickLookSizes } from "./src/quickLookSize.ts";
       export { usePagesReadBy, useQuickLookPages } from "./src/useQuickLookPages.ts";
-      export { pagesInView } from "./src/quickLookPages.tsx";
-      export { keptPlace, quickLookPagesSizes } from "./src/quickLookSize.ts";
+      export { pagesInView, keptPlace } from "./src/pageLayout.ts";
+      export { quickLookPagesSizes } from "./src/quickLookSize.ts";
       export { readWith } from "../pictures/src/readPicture.ts";
       export { fake, Fakes, useViewSize } from "@rouge-kit/react";
       export { CloseQuickLook, CommandPlaceContext, CommandRegistry, defineShortcuts, NextPage, PreviousPage } from "@rouge-kit/commands";`,

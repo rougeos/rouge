@@ -8,11 +8,12 @@ import { tiwi } from "@rouge-kit/style";
 import { useRef, useState, type FC } from "react";
 import { Column } from "./column.tsx";
 import { Icon } from "./icon.tsx";
+import type { PagesInView } from "./pageLayout.ts";
 import { Pressable } from "./pressable.tsx";
 import type { QuickLookShown } from "./quickLook.tsx";
-import { QuickLookPages, type QuickLookPagesView } from "./quickLookPages.tsx";
+import { QuickLookPages } from "./quickLookPages.tsx";
 import { BAR_HEIGHT, type QuickLookLook, type Size } from "./quickLookSize.ts";
-import { QuickLookThumbnails } from "./quickLookThumbnails.tsx";
+import { PageThumbnails } from "./pageThumbnails.tsx";
 import { Row } from "./row.tsx";
 import type { QuickLookPageRange } from "./useQuickLookPages.ts";
 import { WindowControl } from "./windowControl.tsx";
@@ -31,12 +32,11 @@ interface QuickLookContentProps {
   readonly size: Size;
   /** Where each of a PDF's pages starts (`QuickLookPagesSizes`). */
   readonly tops: readonly number[];
-  readonly inView: QuickLookPagesView;
-  readonly thumbnailsInView: QuickLookPageRange | undefined;
+  readonly inView: PagesInView;
   /** The picture waited for, this item's or the next one's, is taking long. */
   readonly isSlow: boolean;
   readonly testID: string | undefined;
-  readonly onLook: (inView: QuickLookPagesView) => void;
+  readonly onLook: (inView: PagesInView) => void;
   readonly onThumbnailsLook: (inView: QuickLookPageRange) => void;
   readonly onThumbnailsChange: (areShown: boolean) => void;
   readonly onClose: () => void;
@@ -160,6 +160,16 @@ const Stage = tiwi(Column)`
   }}
 `;
 
+const Thumbnails = tiwi(PageThumbnails)`
+  ${{
+    look: {
+      // The panel is as white as the paper there.
+      flush: "bg-surface-3",
+      inset: "",
+    },
+  }}
+`;
+
 const Picture = tiwi(Image)`
   shrink-0
 `;
@@ -174,7 +184,7 @@ const Reason = tiwi.text`
 //
 
 export const QuickLookContent: FC<QuickLookContentProps> = props => {
-  const { shown, look, areThumbnailsShown, size, tops, inView, thumbnailsInView, isSlow, testID, onLook, onThumbnailsLook, onThumbnailsChange, onClose } = props;
+  const { shown, look, areThumbnailsShown, size, tops, inView, isSlow, testID, onLook, onThumbnailsLook, onThumbnailsChange, onClose } = props;
   const { name, kind, thumbnail } = shown.item;
   const { picture, failure } = shown.result;
   const { pages } = shown;
@@ -218,16 +228,18 @@ export const QuickLookContent: FC<QuickLookContentProps> = props => {
       </Header>
       <Body role="none">
         {areThumbnailsShown && pages ? (
-          <QuickLookThumbnails
+          <Thumbnails
             key={shown.item.id}
-            look={look}
-            pages={pages}
+            $look={look}
+            count={pages.count ?? 0}
+            shapes={pages.shapes}
+            thumbnails={new Map([...pages.thumbnails].map(([page, pixels]) => [page, { pixels }]))}
             page={inView.page}
-            inView={thumbnailsInView}
+            label={t`Thumbnails`}
             height={size.height}
             testID={testID}
-            onLook={onThumbnailsLook}
             onChoose={showPage}
+            onLook={onThumbnailsLook}
           />
         ) : undefined}
         <Stage $look={look} $beside={areThumbnailsShown && pages !== undefined} role="none">

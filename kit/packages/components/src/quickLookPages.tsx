@@ -9,53 +9,20 @@ import { Image, native, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { useEffect, useLayoutEffect, useRef, useState, type FC, type RefObject } from "react";
 import { Column } from "./column.tsx";
-import { keptPlace, PAGE_GAP, pageAt } from "./quickLookSize.ts";
-import type { QuickLookPageFailure, QuickLookPageRange, QuickLookPagesController } from "./useQuickLookPages.ts";
-
-//
-// Types.
-//
-
-/** What is in view. */
-export interface QuickLookPagesView extends QuickLookPageRange {
-  /** The page the title bar names: the one most in view. */
-  readonly page: number;
-}
+import { keptPlace, PAGE_GAP, pageAt, pagesInView, type PagesInView } from "./pageLayout.ts";
+import type { QuickLookPageFailure, QuickLookPagesController } from "./useQuickLookPages.ts";
 
 //
 // Constants.
 //
 
-export const FIRST_VIEW: QuickLookPagesView = { first: 1, last: 1, page: 1 };
+export const FIRST_VIEW: PagesInView = { first: 1, last: 1, page: 1 };
 
 /** Pages mounted before and after those in view, so that a quick scroll meets sheets and no gap. */
 const MOUNTED_AROUND = 3;
 
 /** How long a page in view is waited for before it says that it is loading. */
 const SLOW_MS = 500;
-
-//
-// Functions.
-//
-
-/** What is in view of pages that start at `tops` (`QuickLookPagesSizes`), at `y` points from the
- *  column's start in a view `height` tall. The one named is that of which the largest part is seen: of
- *  pages seen as much the first, but at the column's end the last, so that each one can be. */
-export function pagesInView(y: number, height: number, tops: readonly number[]): QuickLookPagesView {
-  const count = tops.length - 1;
-  const [first, last] = [pageAt(tops, y), pageAt(tops, y + height)];
-  const own = (page: number) => tops[page]! - tops[page - 1]! - PAGE_GAP;
-  const seen = (page: number) => Math.min(y + height, tops[page]! - PAGE_GAP) - Math.max(y, tops[page - 1]!);
-  let page = first;
-  for (let each = first + 1; each <= last; each++) {
-    // By a point at least, which a place between two points does not make.
-    if (seen(each) / own(each) >= (seen(page) + 1) / own(page)) {
-      page = each;
-    }
-  }
-  const isAtEnd = y > 0 && y + height >= tops[count]! - PAGE_GAP - 1;
-  return { first, last, page: isAtEnd ? count : page };
-}
 
 //
 // Props.
@@ -69,11 +36,11 @@ interface QuickLookPagesProps {
   readonly width: number;
   readonly tops: readonly number[];
   readonly height: number;
-  readonly inView: QuickLookPagesView;
+  readonly inView: PagesInView;
   /** The column: a page chosen elsewhere scrolls it. */
   readonly columnRef: RefObject<HostNode | null>;
   readonly testID: string | undefined;
-  readonly onLook: (inView: QuickLookPagesView) => void;
+  readonly onLook: (inView: PagesInView) => void;
 }
 
 //

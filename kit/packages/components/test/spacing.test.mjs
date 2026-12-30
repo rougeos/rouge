@@ -53,7 +53,6 @@ const NOT_MOVED = {
   // The window controls on the corner's diagonal; a title a point lower.
   // Quick Look's header is a window's, with its control on the same diagonal (T650).
   "packages/components/src/quickLookContent.tsx": { "ps-[13px]": 1 },
-  "packages/components/src/quickLookThumbnails.tsx": { "p-[3px]": 1 },
   "packages/components/src/windowFrame.tsx": { "ps-[13px]": 1, "pe-[13px]": 1, "pt-px": 1 },
   // A ruler a point wider than what it measures, so that places which fit exactly are counted.
   // Places on a whole screen, and not spaces between things.
