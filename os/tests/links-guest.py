@@ -54,7 +54,8 @@ printf '%s\\t%s\\t%s\\t%s\\t%s\\n' "$1" "$2" "$token" "$sandbox" "$group" >> {OP
 # [method, argument] of its argument it says "yes"/"no" (SchemeSupported), "error NAME", or "response N", the
 # portal's answer to the request ("response none": none came). "Leave" asks to open a link as the runtime's xdg-open
 # does: on a connection of its own, which ends as soon as the request has been taken ("left"). "Crowd" is N such
-# callers, one after the other ("left N"). "Close" asks, stays and closes the request ("closed").
+# callers, one after the other ("left N"). "Bolt" leaves without waiting to hear that the request was taken ("gone").
+# "Close" asks, stays and closes the request at once ("closed", or "not closed" where it was over by then).
 ASKS = r'''
 import json, os, socket, struct, sys, time
 DESKTOP, PATH = "org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop"
@@ -107,7 +108,7 @@ def opens(method, argument):
     none = struct.pack("<I", 0)
     if method == "SchemeSupported":
         return "sa{sv}", pad(pad(text(argument), 4) + none, 8), None
-    if method in ("OpenURI", "Leave", "Close"):
+    if method in ("OpenURI", "Leave", "Bolt", "Close"):
         return "ssa{sv}", pad(pad(pad(text(""), 4) + text(argument), 4) + none, 8), None
     fd = os.open(argument, os.O_RDONLY)
     return "sha{sv}", pad(pad(text(""), 4) + struct.pack("<I", 0) + none, 8), fd
@@ -166,8 +167,12 @@ def main(asked, quiet=False):
             said.append(f"left {left}")
             continue
         sig, body, fd = opens(method, argument)
-        member = "OpenURI" if method in ("Leave", "Close") else method
-        got = reply(call(DESKTOP, PATH, "org.freedesktop.portal.OpenURI", member, sig, body, fd))
+        member = "OpenURI" if method in ("Leave", "Bolt", "Close") else method
+        sent = call(DESKTOP, PATH, "org.freedesktop.portal.OpenURI", member, sig, body, fd)
+        if method == "Bolt":
+            said.append("gone")
+            break
+        got = reply(sent)
         if got is None:
             said.append("no reply")
         elif got[0] == 3:
@@ -330,7 +335,9 @@ class Person:
         except (IndexError, ValueError):
             raise RuntimeError(f"the app could not ask: {r.returncode}: {(r.stdout + r.stderr)[-800:]}") from None
         # A browser that is started writes a moment after the answer; where none is due, the moment is given all the same.
-        due = sum(answer == "response 0" or answer.startswith("left") for answer in answers)
+        due = sum(answer in ("response 0", "gone") or answer.startswith("left") for answer in answers)
+        # A link that was closed is given the same time to open all the same.
+        due = due or any(answer.endswith("closed") for answer in answers)
         end = time.monotonic() + (10 if due else 1)
         while (due == 0 or len(self.opened()) - before < due) and time.monotonic() < end:
             time.sleep(0.2)

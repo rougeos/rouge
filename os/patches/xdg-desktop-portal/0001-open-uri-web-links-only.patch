@@ -22,7 +22,8 @@ request, and the front end:
    from a caller that is there ends it as before, and so does the leaving of
    the caller of every other request;
 6. ends a link's question with the app that asked: a request that is over
-   before its thread has it is not put to the backend.
+   before its thread has it is not put to the backend, and one that is over
+   when the backend's answer is dealt with starts nothing and writes nothing.
 
 A refusal is org.freedesktop.portal.Error.NotAllowed, as for a system that
 has application handlers disabled.
@@ -30,7 +31,7 @@ has application handlers disabled.
 is_allowed_uri() is the one place where the kind of a link is judged.
 
 diff --git a/src/open-uri.c b/src/open-uri.c
-index 79e36f7..462dbd4 100644
+index 79e36f7..f64fd93 100644
 --- a/src/open-uri.c
 +++ b/src/open-uri.c
 @@ -212,6 +212,78 @@ get_app_id (GAppInfo *info)
@@ -112,7 +113,19 @@ index 79e36f7..462dbd4 100644
  static gboolean
  is_file_uri (const char *uri)
  {
-@@ -845,6 +917,9 @@ handle_open_in_thread_func (GTask *task,
+@@ -357,7 +429,10 @@ send_response_in_thread_func (GTask *task,
+   response = GPOINTER_TO_INT (g_object_get_data (G_OBJECT (request), "response"));
+   options = (GVariant *)g_object_get_data (G_OBJECT (request), "options");
+ 
+-  if (response != 0)
++  /* Rouge: a request that was ended after the backend's answer starts nothing
++   * and writes nothing.
++   */
++  if (response != 0 || !request->exported)
+     goto out;
+ 
+   if (g_variant_lookup (options, "choice", "&s", &choice))
+@@ -845,6 +920,9 @@ handle_open_in_thread_func (GTask *task,
  
    g_debug ("%s", reason);
  
@@ -122,7 +135,7 @@ index 79e36f7..462dbd4 100644
    if (skip_app_chooser)
      {
        const char *app = NULL;
-@@ -895,6 +970,12 @@ handle_open_in_thread_func (GTask *task,
+@@ -895,6 +973,12 @@ handle_open_in_thread_func (GTask *task,
    if (activation_token)
      g_variant_builder_add (&opts_builder, "{sv}", "activation_token", g_variant_new_string (activation_token));
  
@@ -135,7 +148,7 @@ index 79e36f7..462dbd4 100644
    impl_request =
      xdp_dbus_impl_request_proxy_new_sync (g_dbus_proxy_get_connection (G_DBUS_PROXY (open_uri->impl)),
                                            G_DBUS_PROXY_FLAGS_DO_NOT_LOAD_PROPERTIES,
-@@ -938,7 +1019,11 @@ handle_scheme_supported (XdpDbusOpenURI *object,
+@@ -938,7 +1022,11 @@ handle_scheme_supported (XdpDbusOpenURI *object,
        return G_DBUS_METHOD_INVOCATION_HANDLED;
      }
  
@@ -148,7 +161,7 @@ index 79e36f7..462dbd4 100644
  
    g_debug ("Handler for scheme: %s%s found.", arg_scheme, app_info ? "" : " not");
    g_dbus_method_invocation_return_value (invocation, g_variant_new ("(b)", app_info != NULL));
-@@ -970,6 +1055,10 @@ handle_open_uri (XdpDbusOpenURI *object,
+@@ -970,6 +1058,10 @@ handle_open_uri (XdpDbusOpenURI *object,
        return G_DBUS_METHOD_INVOCATION_HANDLED;
      }
  
@@ -159,10 +172,11 @@ index 79e36f7..462dbd4 100644
    if (!g_variant_lookup (arg_options, "writable", "b", &writable))
      writable = FALSE;
  
-@@ -987,6 +1076,13 @@ handle_open_uri (XdpDbusOpenURI *object,
+@@ -987,7 +1079,21 @@ handle_open_uri (XdpDbusOpenURI *object,
    if (activation_token)
      g_object_set_data_full (G_OBJECT (request), "activation-token", g_strdup (activation_token), g_free);
  
+-  xdp_request_export (request, g_dbus_method_invocation_get_connection (invocation));
 +  /* Rouge: a web link is opened though its caller has left the bus: xdg-open
 +   * ends as soon as it has asked. An app's own kind of link (D473) still ends
 +   * with its caller. Read in xdp-request.c, on_peer_disconnect.
@@ -170,10 +184,18 @@ index 79e36f7..462dbd4 100644
 +  if (g_str_has_prefix (arg_uri, "http://") || g_str_has_prefix (arg_uri, "https://"))
 +    g_object_set_data (G_OBJECT (request), "outlives-caller", GINT_TO_POINTER (TRUE));
 +
-   xdp_request_export (request, g_dbus_method_invocation_get_connection (invocation));
++  /* Rouge: a Close that is there as soon as the object is waits until the
++   * request says that it is exported. (Not in xdp_request_export: some portals
++   * hold the lock as they call it.)
++   */
++  {
++    REQUEST_AUTOLOCK (request);
++    xdp_request_export (request, g_dbus_method_invocation_get_connection (invocation));
++  }
    xdp_dbus_open_uri_complete_open_uri (object, invocation, request->id);
  
-@@ -1006,6 +1102,9 @@ handle_open_file (XdpDbusOpenURI *object,
+   task = g_task_new (open_uri, NULL, NULL, NULL);
+@@ -1006,6 +1112,9 @@ handle_open_file (XdpDbusOpenURI *object,
                   GVariant *arg_fd,
                   GVariant *arg_options)
  {
@@ -183,7 +205,7 @@ index 79e36f7..462dbd4 100644
    OpenURI *open_uri = (OpenURI *) object;
    XdpRequest *request = xdp_request_from_invocation (invocation);
    g_autoptr(GTask) task = NULL;
-@@ -1067,6 +1166,9 @@ handle_open_directory (XdpDbusOpenURI *object,
+@@ -1067,6 +1176,9 @@ handle_open_directory (XdpDbusOpenURI *object,
                         GVariant *arg_fd,
                         GVariant *arg_options)
  {
@@ -194,10 +216,10 @@ index 79e36f7..462dbd4 100644
    XdpRequest *request = xdp_request_from_invocation (invocation);
    g_autoptr(GTask) task = NULL;
 diff --git a/src/xdp-request.c b/src/xdp-request.c
-index 34e5d41..ac737c3 100644
+index 34e5d41..84bd7cd 100644
 --- a/src/xdp-request.c
 +++ b/src/xdp-request.c
-@@ -205,6 +205,12 @@ on_peer_disconnect (XdpContext *context,
+@@ -205,8 +205,18 @@ on_peer_disconnect (XdpContext *context,
  {
    XdpRequest *request = XDP_REQUEST (user_data);
  
@@ -209,4 +231,10 @@ index 34e5d41..ac737c3 100644
 +
    REQUEST_AUTOLOCK (request);
  
++  /* Rouge: again, since the mark may have been set while this waited. */
++  if (g_object_get_data (G_OBJECT (request), "outlives-caller"))
++    return;
++
    if (g_strcmp0 (request->sender, peer) != 0)
+     return;
+ 

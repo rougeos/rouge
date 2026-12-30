@@ -37,7 +37,9 @@ crit46 = ("os/tests/integrity_links.py and links-guest.py, in the signed-in user
           "xdg-open does (a stand-in in the sandbox that leaves the bus once the request is taken): with no press "
           "nothing starts; right after a press the browser gets the link, with a token; two such callers after one "
           "press start one browser; after 200 that leave without a press the front end holds no request, no more "
-          "descriptors than before and less than 16 MiB more memory, and the next link after a press opens. With the "
+          "descriptors than before and less than 16 MiB more memory, and the next link after a press opens. After a press, "
+          "200 requests each closed as soon as it is taken: nothing opens; after a press, a caller that leaves without "
+          "waiting for its reply: the browser gets the link. With the "
           "stand-in in the desktop's place and answers held back: a web link's request stays when its caller ends, an "
           "app's own link's goes with it, and a caller that stays can close its request. With no browser: answered 1, nothing hangs. An app's own kind of "
           "link (D473, T2597), declared by two more of the tests' Flatpak apps: the apps service names both with source, "
@@ -210,6 +212,17 @@ def g46_links(v, qsock, user, checks, ev):
         ev.append(f"the front end before and after: {json.dumps([before, after])}")
         press_in("app", "other")
         leaving("and the next link after a press opens", SECOND)
+        time.sleep(1)
+        press_in("app", "other")
+        got = guest("ask", json.dumps([["Close", LINK.format(len(checks))]] * 200))
+        checks["after a press, 200 requests each closed at once: nothing opens"] = (
+            got["opened"] == [] and len(got["answers"]) == 200 and "closed" in got["answers"])
+        ev.append(f"closed at once: {got['answers'].count('closed')} of {len(got['answers'])} closed, opened {json.dumps(got['opened'])}")
+        time.sleep(1)
+        press_in("app", "other")
+        link = LINK.format(len(checks))
+        row("after a press, a caller that does not wait for its reply: the browser gets the link", [["Bolt", link]],
+            ["gone"], SECOND, link)
         own_links(guest, press_in, row, checks, ev)
         ev.append(f"browsers: {json.dumps(guest('browsers', 'off'))}")
         press_in("app", "other")
