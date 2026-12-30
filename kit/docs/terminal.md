@@ -44,14 +44,20 @@ The panel keeps its corners and its edge.
 
 - **`write` resolves when more can be taken.** Await it before reading the stream again. The control
   parses on a thread of its own and holds about 1 MiB; it draws once a frame whatever arrived.
+- **The hook owns the terminal; a view only shows it.** While the component of `useTerminal` is mounted
+  the terminal stays, with a `TerminalView` or without one: the screen, the scroll position, the
+  selection, and what is written meanwhile, which is parsed as it comes. A view that comes shows all of
+  it. When the hook's component goes, the terminal and its thread end, also for a handle that no view
+  ever showed; there is no call to make. Ending it never ends the shell: the session is the app's.
 - **A pending `write` always settles.** It never rejects and never hangs, so an app's detach can finish.
-  At `reset()`, and when the view goes away, every pending `write` resolves at once, and its bytes that
-  were not yet parsed are dropped. A `write` after the view is gone resolves at once and does nothing.
-- **A call that is out is forgotten the same way.** If `onInput` or `onResize` has not answered at
-  `reset()`, or when the view goes, its answer is ignored.
-- **Nothing from before a reset is heard after it.** A call or a copy that was still on its way to the
-  app at `reset()`, or when the view went, is dropped: no old keys, size or clipboard text reach a new
-  session.
+  Without a view it resolves as with one, when there is room. At `reset()`, and when the hook goes, every
+  pending `write` resolves at once, and its bytes that were not yet parsed are dropped. A `write` after
+  the hook is gone resolves at once and does nothing.
+- **When the view goes**, the focus is taken, typed input that waits is dropped, and a call that is out
+  is forgotten: its answer is ignored. Nothing goes out until a view is there again ("Without a view").
+- **Nothing from before a reset is heard after it**, and nothing said to a view that is gone is heard by
+  the next one. A call or a copy that was still on its way to the app is dropped: no old keys, size or
+  clipboard text reach a new session.
 - **Replay is by order, not by time.** A new control, and one after `reset()`, is replaying until
   `goLive()`. A `write` made before `goLive()` is replay even when it is parsed after `goLive()` was
   called: the last output and the end of the history often arrive together. The replay lasts until the
@@ -73,6 +79,32 @@ The panel keeps its corners and its edge.
   cut to 256 characters.
 - **Clipboard** (D435; the engine's answers: "Copy from a program", below). A program may copy. It never
   reads what was copied, and what it copies presses no key and is pasted by nobody but the person.
+
+## Without a view
+
+A tab that is not in front, or a split that is being rearranged: the terminal runs, and there is nobody
+to call, since `onInput`, `onResize` and the rest are the view's.
+
+| A program | Without a view |
+| --- | --- |
+| prints | parsed; the next view shows it |
+| asks a question (the cursor's place, what the terminal is) | the answer waits, at most 64 KiB of answers, and goes to the next view's `onInput`; a `reset()` drops it |
+| sets the title | the last one is kept and given to the next view's `onTitleChange` |
+| rings the bell | nothing, then or later |
+| copies (OSC 52) | dropped: nothing reaches the clipboard |
+
+A program that waits for an answer therefore waits until the terminal is shown. No size is told, and
+never a size of nothing: the terminal keeps the size it had, `setSize` changes it, and the next view
+tells its own if it differs (or if the latest was not yet answered). A menu's action (`copy`, `paste`,
+`selectAll`, `clearHistory`) does nothing.
+
+One handle in two views at once is not supported: the view that came last listens, the two draw one
+screen badly, and when that one goes nobody listens although the other is still there.
+
+A part that React hides with `<Activity>` has its effects ended: its terminal ends then, and it has a
+new, empty one when it is shown again. Keep the hook in a component that stays mounted. A handle's
+calls made while a component renders, before it is mounted, can open a terminal that nothing ends:
+call them from effects and events.
 
 ## Copy from a program
 

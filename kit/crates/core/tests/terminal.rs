@@ -969,3 +969,58 @@ fn a_new_session_rings_at_once() {
         assert_eq!(heard.recv_timeout(Duration::from_secs(2)), Ok(News::Bell));
     }
 }
+
+// A terminal that no view shows.
+
+#[test]
+fn output_is_parsed_without_a_view_and_every_write_settles() {
+    let (t, heard) = terminal(20, 5);
+    t.go_live();
+    t.set_view(false);
+    let ticket = t.write(flood(HELD + 1000)).expect("more than is held");
+    loop {
+        if heard.recv_timeout(WAIT).expect("the write") == News::Taken(ticket) {
+            break;
+        }
+    }
+    shows(&t, "done");
+}
+
+#[test]
+fn nothing_goes_out_without_a_view_and_answers_wait_for_one() {
+    let (t, heard) = terminal(20, 5);
+    t.focus(true);
+    t.go_live();
+    t.window_holds(size(20, 5));
+    let (resize, _) = call(&heard);
+    t.answered(resize, Took::Written);
+    t.input(b"typed");
+    let (out, _) = call(&heard);
+    t.input(b"waits");
+    t.set_view(false);
+    // The call that was out is forgotten, and what waited is dropped.
+    t.answered(out, Took::Written);
+    t.input(b"nobody typed this");
+    t.write(b"y secret\nb\nt hidden\nq\n".to_vec());
+    // The title is told; no copy, no bell, no call.
+    assert_eq!(heard.recv_timeout(WAIT).expect("the title"), News::Title("hidden".into()));
+    quiet(&heard);
+    t.set_view(true);
+    assert!(matches!(call(&heard).1, Call::Input(bytes) if bytes == b"answer\n"));
+}
+
+#[test]
+fn a_size_that_was_not_told_is_told_to_the_next_view() {
+    let (t, heard) = terminal(20, 5);
+    t.go_live();
+    t.window_holds(size(30, 7));
+    let (out, _) = call(&heard);
+    let latest = t.set_view(false);
+    assert!(out <= latest);
+    t.answered(out, Took::Full);
+    quiet(&heard);
+    t.set_view(true);
+    let (ticket, told) = call(&heard);
+    assert!(ticket > latest);
+    assert_eq!(told, Call::Resize(size(30, 7)));
+}

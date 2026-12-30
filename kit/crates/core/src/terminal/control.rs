@@ -18,6 +18,9 @@
 //! **Back to the program.** Input, answers and sizes go out one call at a time ([`News::Call`]),
 //! each answered with [`Terminal::answered`]. An answer to a call that a `reset` or a `close` has
 //! taken back is ignored.
+//!
+//! **Without a view** ([`Terminal::set_view`]) output is parsed as before and nothing goes out: no
+//! call, copy or bell. Answers to a program's questions wait for the next view; typed input does not.
 
 use std::collections::VecDeque;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -116,6 +119,8 @@ struct Queue {
     /// The history is parsed: what is typed and the size go to the program.
     is_live: bool,
     is_closed: bool,
+    /// A view shows this terminal, so there is somebody to call.
+    has_view: bool,
     /// This terminal has the keyboard, in the window that has it ([`Terminal::focus`]).
     has_keyboard: bool,
 
@@ -137,7 +142,7 @@ struct Queue {
 impl Queue {
     /// The next call to make, if none is out.
     fn next_call(&mut self) -> Option<News> {
-        if self.out.is_some() || self.is_over || self.is_closed || !self.is_live {
+        if self.out.is_some() || self.is_over || self.is_closed || !self.is_live || !self.has_view {
             return None;
         }
         let call = match self.resize.take() {
@@ -451,10 +456,10 @@ impl Inner {
             queue.queue_input(&effects.replies, true);
         }
         // From any other terminal, or a window behind, a program's copy is dropped.
-        if let Some(copy) = effects.copy.filter(|c| may_copy && queue.has_keyboard && c.len() <= COPY) {
+        if let Some(copy) = effects.copy.filter(|c| may_copy && queue.has_view && queue.has_keyboard && c.len() <= COPY) {
             news.push(News::Copy(copy));
         }
-        if effects.has_bell {
+        if effects.has_bell && queue.has_view {
             let mut last = lock(&self.last_bell);
             if last.is_none_or(|at| at.elapsed() >= BELL_EVERY) {
                 *last = Some(Instant::now());
@@ -476,6 +481,7 @@ impl Terminal {
             epoch: 0,
             is_history: true,
             is_live: false,
+            has_view: true,
             has_keyboard: false,
             is_closed: false,
             input: VecDeque::new(),
@@ -512,6 +518,34 @@ impl Terminal {
         *lock(&self.inner.wake) = Some(wake);
     }
 
+    /// Whether a view shows the terminal; a new one counts as shown. When the view goes, typed
+    /// input that waits is dropped, the call that is out is forgotten and nothing more goes out.
+    /// Answers to the program's questions wait for the next view, and so does the size if the
+    /// latest one was not told. Gives the number of the latest call or write: a call with a number
+    /// no higher than this one, given when the view went, is of the view that is gone.
+    pub fn set_view(&self, has_view: bool) -> u64 {
+        let (reset, news, latest) = {
+            let mut queue = lock(&self.inner.queue);
+            if queue.is_closed {
+                return queue.next;
+            }
+            queue.has_view = has_view;
+            if !has_view {
+                if queue.resize.is_some() || matches!(queue.out, Some((_, Call::Resize(_)))) {
+                    queue.resize = queue.window;
+                }
+                queue.input.retain(|(_, is_reply)| *is_reply);
+                queue.input_bytes = queue.replies;
+                queue.out = None;
+                queue.again = None;
+            }
+            let news = queue.next_call();
+            (queue.epoch, news, queue.next)
+        };
+        self.inner.say(reset, news);
+        latest
+    }
+
     /// Queues output. `None`: more can be written at once. `Some(n)`: wait for `News::Taken(n)`.
     /// After [`Terminal::close`] it does nothing.
     pub fn write(&self, bytes: Vec<u8>) -> Option<u64> {
@@ -525,7 +559,7 @@ impl Terminal {
         } else {
             Source::Live
         };
-        let may_copy = queue.has_keyboard;
+        let may_copy = queue.has_view && queue.has_keyboard;
         queue.commands.push_back(Command::Output {
             bytes,
             at: 0,
@@ -650,7 +684,7 @@ impl Terminal {
     fn input_of(&self, reset: u64, bytes: &[u8]) {
         let news = {
             let mut queue = lock(&self.inner.queue);
-            if queue.is_closed || queue.epoch != reset || !queue.is_live || queue.is_over || bytes.is_empty() {
+            if queue.is_closed || queue.epoch != reset || !queue.is_live || !queue.has_view || queue.is_over || bytes.is_empty() {
                 return;
             }
             if queue.queue_input(bytes, false) {

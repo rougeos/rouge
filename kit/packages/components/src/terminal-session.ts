@@ -1,9 +1,12 @@
 // What a TerminalHandle does, apart from React: the native terminal it opens, the writes that wait,
 // and the calls back to the program (docs/terminal.md).
 //
-// Every pending write settles: at `reset` and when the view goes away they resolve at once. A call of
-// `onInput` or `onResize` that is out then is answered to nothing: its number is no more. And what the
-// terminal said before the latest reset, and is only now delivered, is heard by nobody.
+// The terminal lasts as long as its hook (`hold`); a view only shows it (`attach`).
+//
+// Every pending write settles: as room comes, at `reset` and when the hook goes. A call of `onInput`
+// or `onResize` that is out at a reset or when the view goes is answered to nothing. And what the
+// terminal said before the latest reset or to a view that is gone, and is only now delivered, is
+// heard by nobody.
 
 /** Columns and rows, by name: what a session calls with them may take them in either order. */
 export interface TerminalSize {
@@ -15,7 +18,7 @@ export interface TerminalSize {
 export type Took = "written" | "full" | "over";
 
 export interface TerminalNews {
-  readonly is: "taken" | "input" | "resize" | "title" | "copy" | "bell" | "link" | "refused";
+  readonly is: "taken" | "input" | "resize" | "title" | "copy" | "bell" | "link" | "refused" | "left";
   /** The number of the reset it was made after. */
   readonly reset: number;
   readonly ticket?: number;
@@ -28,6 +31,9 @@ export interface TerminalNews {
 /** The native module's calls. */
 export interface TerminalHost {
   terminalOpen(source: string, onNews: (news: TerminalNews) => void): number;
+  /** Whether a view shows it (none does when opened). Gives the number of the latest call: when the
+   *  view goes, calls up to it are its own, and `left` is told after all that was said to it. */
+  terminalShown(id: number, isShown: boolean): number;
   /** A number to be told back (`taken`) when more can be written; nothing when it can be at once. */
   terminalWrite(id: number, bytes: Uint8Array): number | null | undefined;
   /** Gives the number of this reset. */
@@ -76,15 +82,27 @@ export interface TerminalSession {
   readonly handle: TerminalHandle;
   /** The view is there, with what it listens with. Returns what takes it away again. */
   readonly attach: (listeners: () => TerminalListeners) => () => void;
+  /** The hook is there. Returns what ends the terminal, unless the hook is back in the same turn,
+   *  as when React runs its effects a second time. */
+  readonly hold: () => () => void;
 }
 
 export function makeTerminalSession(host: () => TerminalHost, source: string): TerminalSession {
   const pending = new Map<number, () => void>();
   let id: number | undefined;
-  let isGone = false;
+  /** The hook is gone: nothing is opened any more. */
+  let isEnded = false;
+  /** The hook's cleanup ran, and it has not come back. */
+  let isEnding = false;
   /** The number of the latest reset: news of an earlier one is dropped. */
   let reset = 0;
   let listeners: (() => TerminalListeners) | undefined;
+  /** Calls up to this number were made to a view that is gone. */
+  let gone = 0;
+  /** Views that went and whose `left` has not come: what arrives meanwhile was said to them. */
+  let leaving = 0;
+  /** A title that no view has heard. */
+  let title: string | undefined;
 
   const settle = () => {
     for (const resolve of pending.values()) {
@@ -95,12 +113,12 @@ export function makeTerminalSession(host: () => TerminalHost, source: string): T
 
   const call = (from: number, ticket: number, made: (to: TerminalListeners) => Promise<Took>) => {
     const answer = (took: Took) => {
-      if (id === from) {
+      if (id === from && ticket > gone) {
         host().terminalAnswered(from, ticket, took);
       }
     };
-    if (!listeners) {
-      answer("full");
+    // Of a view that is gone.
+    if (!listeners || ticket <= gone) {
       return;
     }
     // A call that throws is over, as one whose promise is rejected.
@@ -123,33 +141,56 @@ export function makeTerminalSession(host: () => TerminalHost, source: string): T
       call(from, ticket, to => to.onInput(bytes!));
     } else if (is === "resize") {
       call(from, ticket, to => to.onResize({ columns, rows }));
+    } else if (is === "left") {
+      leaving--;
     } else if (is === "title") {
-      listeners?.().onTitleChange(text);
+      if (listeners) {
+        listeners().onTitleChange(text);
+      } else {
+        title = text;
+      }
+    } else if (leaving > 0 || !listeners) {
+      return;
     } else if (is === "copy") {
-      listeners?.().onCopy(text);
+      listeners().onCopy(text);
     } else if (is === "bell") {
-      listeners?.().onBell();
+      listeners().onBell();
     } else if (is === "link") {
-      listeners?.().onOpenLink(text);
+      listeners().onOpenLink(text);
     } else {
-      listeners?.().onInputRefused();
+      listeners().onInputRefused();
     }
   };
 
-  /** The native terminal, opened at the first need of it; none once the view is gone. */
+  /** The native terminal, opened at the first need of it; none once the hook is gone. */
   const open = (): number | undefined => {
-    if (id === undefined && !isGone) {
+    if (id === undefined && !isEnded) {
       reset = 0;
+      gone = 0;
+      leaving = 0;
       const opened: number = host().terminalOpen(source, news => hear(opened, news));
       id = opened;
     }
     return id;
   };
 
-  const act = (action: TerminalAction) => () => {
+  /** A view is there, and the terminal for it: what waited for one goes to it. */
+  const show = () => {
     const to = open();
-    if (to !== undefined) {
-      host().terminalAct(to, action);
+    if (to === undefined) {
+      return;
+    }
+    host().terminalShown(to, true);
+    if (title !== undefined) {
+      listeners!().onTitleChange(title);
+      title = undefined;
+    }
+  };
+
+  /** A menu's action is the view's to do. */
+  const act = (action: TerminalAction) => () => {
+    if (listeners && id !== undefined) {
+      host().terminalAct(id, action);
     }
   };
 
@@ -162,6 +203,7 @@ export function makeTerminalSession(host: () => TerminalHost, source: string): T
       const to = open();
       if (to !== undefined) {
         reset = host().terminalReset(to);
+        title = undefined;
         settle();
       }
     },
@@ -185,20 +227,51 @@ export function makeTerminalSession(host: () => TerminalHost, source: string): T
   };
 
   const attach = (listen: () => TerminalListeners) => {
-    isGone = false;
     listeners = listen;
-    open();
+    show();
     return () => {
-      isGone = true;
+      // Another view listens since.
+      if (listeners !== listen) {
+        return;
+      }
       listeners = undefined;
-      const was = id;
-      id = undefined;
-      settle();
-      if (was !== undefined) {
-        host().terminalClose(was);
+      if (id !== undefined) {
+        leaving++;
+        gone = host().terminalShown(id, false);
       }
     };
   };
 
-  return { source, handle, attach };
+  const end = () => {
+    isEnded = true;
+    title = undefined;
+    const was = id;
+    id = undefined;
+    settle();
+    if (was !== undefined) {
+      host().terminalClose(was);
+    }
+  };
+
+  const hold = () => {
+    isEnding = false;
+    // Back after its end, as a part that React hid and shows again: a new, empty terminal.
+    if (isEnded) {
+      isEnded = false;
+      if (listeners) {
+        show();
+      }
+    }
+    return () => {
+      isEnding = true;
+      queueMicrotask(() => {
+        if (isEnding) {
+          isEnding = false;
+          end();
+        }
+      });
+    };
+  };
+
+  return { source, handle, attach, hold };
 }

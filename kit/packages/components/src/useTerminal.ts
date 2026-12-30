@@ -1,5 +1,6 @@
-// The handle of one TerminalView: what an app writes to and resets (docs/terminal.md).
-import { useState } from "react";
+// The handle of one terminal: what an app writes to and resets. The terminal lasts as long as the
+// component of this hook, with or without a TerminalView (docs/terminal.md).
+import { useEffect, useState } from "react";
 import { loadHost } from "@rouge-kit/react/platform";
 import { makeTerminalSession, type TerminalHandle, type TerminalHost, type TerminalSession } from "./terminal-session.ts";
 
@@ -9,10 +10,11 @@ let next = 1;
 export const sessions = new WeakMap<TerminalHandle, TerminalSession>();
 
 export function useTerminal(): TerminalHandle {
-  const [handle] = useState(() => {
-    const session = makeTerminalSession(() => loadHost() as unknown as TerminalHost, `terminal-${process.pid}-${next++}`);
-    sessions.set(session.handle, session);
-    return session.handle;
+  const [session] = useState(() => {
+    const made = makeTerminalSession(() => loadHost() as unknown as TerminalHost, `terminal-${process.pid}-${next++}`);
+    sessions.set(made.handle, made);
+    return made;
   });
-  return handle;
+  useEffect(() => session.hold(), [session]);
+  return session.handle;
 }
