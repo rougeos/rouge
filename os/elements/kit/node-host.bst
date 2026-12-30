@@ -110,7 +110,7 @@ variables:
   # the first lever).
   kit-jobs: '${MAXJOBS}'
   # What is compiled, for the build and for the licence step alike.
-  kit-features: hunspell,overlay-surfaces,web,terminal-engine
+  kit-features: hunspell,overlay-surfaces,web
 
 environment:
   MAXJOBS: '%{max-jobs}'
