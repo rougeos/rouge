@@ -367,3 +367,17 @@ test("after the end nothing is read or told", async (t) => {
   await pause(QUIET_MS);
   assert.deepEqual([told, reads()], [[41], 1]);
 });
+
+test("a watch that ends during a reading settles that reading's refresh", async (t) => {
+  const { fake, state, reads, settled, stop } = await watched(t);
+  await settled();
+  // Held open: the call is never answered.
+  state.end = () => {};
+  const before = reads();
+  let isOver = false;
+  void fake.answers.refresh().then(() => { isOver = true; });
+  await until(() => reads() > before, "the reading");
+  stop();
+  await pause(500);
+  assert.equal(isOver, true);
+});

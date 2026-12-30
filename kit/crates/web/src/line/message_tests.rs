@@ -17,8 +17,12 @@ fn to_engine() -> Vec<(ToEngine, &'static str)> {
         (ToEngine::Hello { number: 1, can: vec!["offers".into()], folder: "/f".into(), is_new: true, software: false, again: false }, r#"{"is":"hello","number":1,"can":["offers"],"folder":"/f","is_new":true}"#),
         (ToEngine::Hello { number: 1, can: vec![], folder: "/f".into(), is_new: false, software: true, again: true }, r#"{"is":"hello","number":1,"can":[],"folder":"/f","is_new":false,"software":true,"again":true}"#),
         (
-            ToEngine::NewPage { page: 1, address: "https://a.example/".into(), transparent: true, rate: 60, size },
+            ToEngine::NewPage { page: 1, address: "https://a.example/".into(), transparent: true, rate: 60, size, profile: Profile::default() },
             r#"{"is":"new-page","page":1,"address":"https://a.example/","transparent":true,"rate":60,"size":{"width":640.0,"height":480.5,"scale":2.0}}"#,
+        ),
+        (
+            ToEngine::NewPage { page: 3, address: String::new(), transparent: false, rate: 0, size, profile: Profile::parse(":2").unwrap() },
+            r#"{"is":"new-page","page":3,"address":"","transparent":false,"rate":0,"size":{"width":640.0,"height":480.5,"scale":2.0},"profile":":2"}"#,
         ),
         (ToEngine::Adopt { page: 2, size }, r#"{"is":"adopt","page":2,"size":{"width":640.0,"height":480.5,"scale":2.0}}"#),
         (ToEngine::Close { page: 2 }, r#"{"is":"close","page":2}"#),
@@ -30,6 +34,12 @@ fn to_engine() -> Vec<(ToEngine, &'static str)> {
         (ToEngine::Answer { question: 3, answer: Answer::Refuse }, r#"{"is":"answer","question":3,"answer":"refuse"}"#),
         (ToEngine::Heard { page: 1, count: 2 }, r#"{"is":"heard","page":1,"count":2}"#),
         (ToEngine::StillThere { mark: 4 }, r#"{"is":"still-there","mark":4}"#),
+        (ToEngine::Edit { page: 1, edit: Editing::Copy { ticket: 5 } }, r#"{"is":"edit","page":1,"edit":{"do":"copy","ticket":5}}"#),
+        (ToEngine::Edit { page: 1, edit: Editing::Cut { ticket: 6 } }, r#"{"is":"edit","page":1,"edit":{"do":"cut","ticket":6}}"#),
+        (ToEngine::Edit { page: 1, edit: Editing::Delete { ticket: 6 } }, r#"{"is":"edit","page":1,"edit":{"do":"delete","ticket":6}}"#),
+        (ToEngine::Edit { page: 1, edit: Editing::SelectAll }, r#"{"is":"edit","page":1,"edit":{"do":"select-all"}}"#),
+        (ToEngine::Edit { page: 1, edit: Editing::Undo }, r#"{"is":"edit","page":1,"edit":{"do":"undo"}}"#),
+        (ToEngine::Edit { page: 1, edit: Editing::Redo }, r#"{"is":"edit","page":1,"edit":{"do":"redo"}}"#),
         (ToEngine::End, r#"{"is":"end"}"#),
         input(Input::PointerMove { x: 1.5, y: -2.0, mods }, format!(r#"{{"pointer-move":{{"x":1.5,"y":-2.0,{MODS}}}}}"#)),
         input(Input::PointerLeave, r#""pointer-leave""#.into()),
@@ -100,6 +110,8 @@ fn to_app() -> Vec<(ToApp, &'static str)> {
         (ToApp::Visit { page: 1, address: address() }, r#"{"is":"visit","page":1,"address":"https://a.example/"}"#),
         (ToApp::Download { page: 1, download: 1, address: address(), name: "n".into() }, r#"{"is":"download","page":1,"download":1,"address":"https://a.example/","name":"n"}"#),
         (ToApp::Closed { page: 1 }, r#"{"is":"closed","page":1}"#),
+        (ToApp::Copied { page: 1, ticket: 5, text: "a".into(), more: false, too_long: false }, r#"{"is":"copied","page":1,"ticket":5,"text":"a"}"#),
+        (ToApp::Copied { page: 1, ticket: 5, text: "".into(), more: true, too_long: true }, r#"{"is":"copied","page":1,"ticket":5,"text":"","more":true,"too_long":true}"#),
     ]
 }
 
@@ -133,6 +145,29 @@ fn what_is_not_known_is_ignored() {
 }
 
 #[test]
+fn a_profile_is_a_plain_name_or_a_number() {
+    let longest = "x".repeat(PROFILE);
+    for name in ["default", "work", "a", "0", "a-b_c", &longest] {
+        assert_eq!(Profile::parse(name).and_then(|p| p.name().map(String::from)).as_deref(), Some(name));
+    }
+    assert!(Profile::parse(":0").is_some_and(|p| p.name().is_none()) && Profile::parse(":4294967295").is_some());
+    let longer = "x".repeat(PROFILE + 1);
+    let refused = [
+        "", &longer, ".", "..", "a.b", "a/b", "../a", "/a", "a\\b", "-a", "_a", "a b", "a\n", "a\0", "\u{e9}", "Work", "wORK", ":", ":a", ":-1", ":+1", ":01", ":4294967296", "a:1",
+    ];
+    let size = SurfaceSize { width: 1.0, height: 1.0, scale: 1.0 };
+    let page = ToEngine::NewPage { page: 1, address: String::new(), transparent: false, rate: 0, size, profile: Profile::parse("work").unwrap() };
+    let said = String::from_utf8(write(&page, 0).unwrap()).unwrap();
+    assert!(read::<ToEngine>(said.as_bytes(), 0).is_ok());
+    for name in refused {
+        assert!(Profile::parse(name).is_none(), "{name:?}");
+        // Nor off the line, where it would end it.
+        let hostile = said.replace("\"work\"", &serde_json::to_string(name).unwrap());
+        assert_eq!(read::<ToEngine>(hostile.as_bytes(), 0).err(), Some(End::Broken("not a message")), "{name:?}");
+    }
+}
+
+#[test]
 fn every_limit_holds() {
     let long = |n: usize| "x".repeat(n + 1);
     let state = |address: String, title: String| ToApp::State { page: 1, life: Life::Live, address: Some(address), title, loading: false, can_back: false, can_forward: false, ended: None };
@@ -158,6 +193,7 @@ fn every_limit_holds() {
         ("top", ask(1, String::new(), long(WORDS))),
         ("offer", ToApp::Offered { page: 2, opener: 1, address: long(ADDRESS), from_press: true }),
         ("visit", ToApp::Visit { page: 1, address: long(ADDRESS) }),
+        ("copied", ToApp::Copied { page: 1, ticket: 1, text: long(TYPED), more: false, too_long: false }),
         ("an address of quotes", state("\"".repeat(ADDRESS / 2 + 1), String::new())),
         ("download's name", download(&long(NAME))),
         ("a name that turns around", download("a\u{202e}gpj.exe")),

@@ -18,6 +18,9 @@ use super::{End, MESSAGE_BYTES, PAGES, Picture, WAITING, WAITING_BYTES};
 pub const ADDRESS: usize = 32 * 1024;
 /// The longest text that a person types or an input method gives at once.
 pub const TYPED: usize = 16 * 1024;
+/// The most that is copied out of a page, or pasted into one, at once, as the line writes it. Its parts of
+/// [`TYPED`] are fewer than the most of one text.
+pub const CLIPPED: usize = 1_000_000;
 /// The longest title, origin and reason.
 pub const WORDS: usize = 1024;
 /// The longest name of a file, in bytes as they are: what a file system takes.
@@ -28,7 +31,67 @@ pub const LIST: usize = 64;
 const FAR: f32 = 1_000_000.0;
 /// The longest side of a view, in points.
 const SIDE: f32 = 32_768.0;
+/// The longest name of a profile, in bytes.
+pub const PROFILE: usize = 64;
 const MISCOUNTED: End = End::Broken("a number of descriptors that the message does not say");
+
+/// Which of the app's stores of cookies and site data a page uses: one with a name, which the engine keeps on
+/// the disk under that name, or a private one, in memory only. Two profiles share nothing.
+///
+/// A name becomes a part of a path, so it is 1 to [`PROFILE`] bytes of `a` to `z`, `0` to `9`, `-` and `_`, and
+/// begins with a letter or a digit. No capital letter: a file system may take two names that differ only by
+/// that for one folder. A private one is `:` and a number of the app's, which no name can be.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[serde(try_from = "String", into = "String")]
+pub struct Profile(String);
+
+impl Profile {
+    /// `None` for what is neither a name nor a private one.
+    pub fn parse(said: &str) -> Option<Profile> {
+        let is_ok = match said.strip_prefix(':') {
+            // In one form only, so that one number is one store.
+            Some(number) => number.parse::<u32>().is_ok_and(|n| n.to_string() == number),
+            None => {
+                let plain = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit();
+                said.len() <= PROFILE && said.bytes().next().is_some_and(plain) && said.bytes().all(|b| plain(b) || b == b'-' || b == b'_')
+            }
+        };
+        is_ok.then(|| Profile(said.into()))
+    }
+
+    /// The name of its folder; `None` for a private one, which has none.
+    pub fn name(&self) -> Option<&str> {
+        (!self.0.starts_with(':')).then_some(&self.0)
+    }
+
+    /// As it goes on the line.
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+
+    fn is_default(&self) -> bool {
+        self.0 == "default"
+    }
+}
+
+impl Default for Profile {
+    fn default() -> Profile {
+        Profile("default".into())
+    }
+}
+
+impl TryFrom<String> for Profile {
+    type Error = &'static str;
+    fn try_from(said: String) -> Result<Profile, &'static str> {
+        Profile::parse(&said).ok_or("no profile")
+    }
+}
+
+impl From<Profile> for String {
+    fn from(profile: Profile) -> String {
+        profile.0
+    }
+}
 
 /// From the framework to the engine.
 #[derive(Serialize, Deserialize, Clone, PartialEq)]
@@ -52,7 +115,16 @@ pub enum ToEngine {
         again: bool,
     },
     /// `rate`: the pictures a second at most, 0 for the engine's own.
-    NewPage { page: u32, address: String, transparent: bool, rate: u32, size: SurfaceSize },
+    NewPage {
+        page: u32,
+        address: String,
+        transparent: bool,
+        rate: u32,
+        size: SurfaceSize,
+        /// The page's for its life. A page that it opens has the same.
+        #[serde(default, skip_serializing_if = "Profile::is_default")]
+        profile: Profile,
+    },
     /// Takes a page that was offered. What it did meanwhile is told after this, in order.
     Adopt { page: u32, size: SurfaceSize },
     /// Ends a page, or refuses an offered one. Answered by `closed`.
@@ -62,16 +134,27 @@ pub enum ToEngine {
     /// Runs a script in the page: tests and measurements.
     Script { page: u32, script: String },
     Resize { page: u32, size: SurfaceSize },
+    /// Whether a view shows the page. One that no view shows keeps running and draws nothing. A new page
+    /// is shown.
+    Show { page: u32, on: bool },
     Input { page: u32, input: Input },
     /// The picture is the engine's again.
     PictureDone { page: u32, picture: u64 },
     Answer { question: u64, answer: Answer },
+    /// What the person asked of the page's text, by a key or from a menu. Paste is not here: its text comes as
+    /// input.
+    Edit { page: u32, edit: Editing },
     /// The app has heard so many more of the page's events ([`ToApp::is_event`]).
     Heard { page: u32, count: u32 },
     /// Answered with `here` by the thread that does the engine's work, not by the one that reads.
     StillThere { mark: u64 },
     /// The program is to end by itself.
     End,
+    /// From now on, say whether the page has a use for the strokes that it is asked about.
+    Watch { page: u32 },
+    /// The first movement of a sideways stroke: given to the page as an [`Input`], and answered with
+    /// [`ToApp::Stroke`] once it is known whether anything there can use the stroke, or not at all.
+    Stroke { page: u32, stroke: u32, input: Input },
     #[serde(other, skip_serializing)]
     Unknown,
 }
@@ -92,6 +175,24 @@ pub enum Command {
 pub enum Answer {
     Allow,
     Refuse,
+}
+
+/// Of [`ToEngine::Edit`].
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(test, derive(Debug))]
+#[serde(tag = "do", rename_all = "kebab-case")]
+pub enum Editing {
+    /// Answered with `copied` of this ticket, or not at all.
+    Copy { ticket: u64 },
+    /// The same, of text that can be removed only.
+    Cut { ticket: u64 },
+    /// Removes what the cut of this ticket gave: the clipboard has it now.
+    Delete { ticket: u64 },
+    SelectAll,
+    Undo,
+    Redo,
+    #[serde(other, skip_serializing)]
+    Unknown,
 }
 
 /// From the engine to the framework.
@@ -125,6 +226,17 @@ pub enum ToApp {
     /// Where the page's own list lies, in points: left, top, width, height.
     Popup { page: u32, place: Option<[f32; 4]> },
     Cursor { page: u32, cursor: Cursor },
+    /// What the page had selected, for the copy or cut of this ticket, in parts: `more` says that another
+    /// follows. `too_long`: it is more than [`CLIPPED`], and none of it comes.
+    Copied {
+        page: u32,
+        ticket: u64,
+        text: String,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        more: bool,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        too_long: bool,
+    },
     /// Where text goes now, for an input method's list. No place while nothing in the page takes text.
     Caret {
         page: u32,
@@ -144,6 +256,9 @@ pub enum ToApp {
     Visit { page: u32, address: String },
     /// A download has a life of its own: it goes on when its page closes.
     Download { page: u32, download: u64, address: String, name: String },
+    /// The answer to [`ToEngine::Stroke`]. `free`: nothing in the page can use the stroke, and it does not handle
+    /// the wheel itself. One that is late, or that nobody waits for, is left alone.
+    Stroke { page: u32, stroke: u32, free: bool },
     /// The last word of a page, once, whoever closed it.
     Closed { page: u32 },
     #[serde(other, skip_serializing)]
@@ -156,8 +271,10 @@ impl ToApp {
         match self {
             ToApp::State { page, .. } | ToApp::LoadFailed { page, .. } | ToApp::Popup { page, .. } | ToApp::Cursor { page, .. } => Some(*page),
             ToApp::Caret { page, .. } | ToApp::FocusLeaves { page, .. } | ToApp::Question { page, .. } => Some(*page),
+            ToApp::Copied { page, .. } => Some(*page),
             ToApp::Visit { page, .. } | ToApp::Download { page, .. } | ToApp::Closed { page } => Some(*page),
             ToApp::Offered { opener, .. } => Some(*opener),
+            ToApp::Stroke { page, .. } => Some(*page),
             ToApp::Picture(p) => Some(p.page),
             ToApp::Hello { .. } | ToApp::Here { .. } | ToApp::Unknown => None,
         }
@@ -380,8 +497,9 @@ impl Message for ToEngine {
             ToEngine::NewPage { address, size: s, .. } => text(address, ADDRESS).and(size(s)),
             ToEngine::Adopt { size: s, .. } | ToEngine::Resize { size: s, .. } => size(s),
             ToEngine::Go { address: t, .. } | ToEngine::Script { script: t, .. } => text(t, ADDRESS),
-            ToEngine::Input { input: i, .. } => input(i),
-            ToEngine::Close { .. } | ToEngine::Do { .. } | ToEngine::PictureDone { .. } => Ok(()),
+            ToEngine::Input { input: i, .. } | ToEngine::Stroke { input: i, .. } => input(i),
+            ToEngine::Watch { .. } => Ok(()),
+            ToEngine::Close { .. } | ToEngine::Do { .. } | ToEngine::Edit { .. } | ToEngine::PictureDone { .. } | ToEngine::Show { .. } => Ok(()),
             ToEngine::Answer { .. } | ToEngine::Heard { .. } | ToEngine::StillThere { .. } | ToEngine::End | ToEngine::Unknown => Ok(()),
         }
     }
@@ -435,8 +553,9 @@ impl Message for ToApp {
             ToApp::Question { asks: Asks::Permission { wants, origin, top }, .. } => list(wants).and(text(origin, WORDS)).and(text(top, WORDS)),
             ToApp::Offered { address, .. } | ToApp::Visit { address, .. } => text(address, ADDRESS),
             ToApp::Download { address, name, .. } => text(address, ADDRESS).and(file_name(name)),
+            ToApp::Copied { text: t, .. } => text(t, TYPED),
             ToApp::Question { asks: Asks::Unknown, .. } | ToApp::Here { .. } | ToApp::Cursor { .. } => Ok(()),
-            ToApp::FocusLeaves { .. } | ToApp::Closed { .. } | ToApp::Unknown => Ok(()),
+            ToApp::FocusLeaves { .. } | ToApp::Stroke { .. } | ToApp::Closed { .. } | ToApp::Unknown => Ok(()),
         }
     }
 

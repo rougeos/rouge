@@ -1241,7 +1241,7 @@ const HEARD_MAX = 512;
 const QUIT_MOST = 64;
 
 /** What gives an order to quit: none takes back another's. */
-export type QuitSender = "disk" | "dock" | "bar";
+export type QuitSender = "disk" | "dock" | "bar" | "link";
 
 /** Has the compositor ask every window of these apps to close, at a press of the person's on this
  *  program; with none, takes back every order of `by`. It takes the place of one of `by` for the same apps, and

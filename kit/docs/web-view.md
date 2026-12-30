@@ -94,6 +94,8 @@ scrolls itself. Tab is the page's while it has focus; when the page gives focus 
 (`focus_next`), focus moves to our next or previous element, unless it is somewhere else by then. The page's
 cursor is shown over the element.
 
+**Copy, cut and paste** are the app's, not the engine's ([below](#copy-cut-and-paste)).
+
 **Input methods** (accents, Japanese, Chinese, a panel of emoji). The engine tells the app where text goes in the
 page, or that it goes nowhere, and whether the field is a password's. While it goes somewhere and the view has the
 keyboard, the page gets what an input method makes: the text that is being composed, with its parts and the one that
@@ -121,6 +123,32 @@ with it (`present(layer, frame, lent)`). It is dropped when nothing reads the pi
 a newer frame took its place and the graphics card is done with it, or at once for a frame that is
 copied or cannot be shown. Without one the pixels are the producer's again when the call returns,
 as with the Embedded Framework today, and what the renderer reads later may have changed.
+
+### Copy, cut and paste
+
+For the person's Copy, Cut and Paste the app, and not the engine, writes to the clipboard and reads from
+it. Plain text only: formatted text and pictures are left out.
+
+- **The press is known to the app itself.** The surface element takes the person's Copy, Cut and Paste (the
+  renderer's own idea of those keys, `KeyEvent::edit_command`, so Control or Command as the person chose),
+  and the same from an Edit menu (`SurfaceClient::edit` and `paste`). The page gets no key press for them.
+  Select All, Undo and Redo go to the page as keys, or as commands from a menu.
+- **Copy and cut** ask the engine what the page has selected (`edit`, with a ticket) and take one answer
+  (`copied`, in parts): for that ticket, from that page, within 2 s. A newer press replaces the older one.
+  An answer that nobody asked for, a second one, a late one, or one from another page is left. A cut takes
+  the text from the page only once the clipboard has it (`delete`), so a failed cut loses nothing. The page's
+  process then removes it only if that same text is still what is selected there; otherwise it stays.
+- **A password's field gives nothing**: the engine's side reads nothing from one, and the app takes nothing
+  while the caret it was told of is a password's.
+- **Paste** reads the clipboard at the press, and gives the page the text as typed text (`commit`). So a
+  page's `paste` event does not fire, and a page that draws its own editor with no field gets nothing.
+- **At most 1,000,000 bytes**, as the line writes them (a quote and a line break count twice). Of more,
+  nothing is copied, cut or pasted, and the app's journal says so: never a part.
+- **What this leaves out**: a page's own `copy` and `cut` handlers do not run, so a page that puts
+  something else than its selection on the clipboard does not. A page that gives these keys a meaning of
+  its own (a terminal's Control+C) does not get them. **A page's own "Copy" button** (a script's
+  `writeText` at a press) reaches nothing on the desktop on Linux. On macOS, where the engine has the system's
+  pasteboard, it is not checked.
 
 ## The engine in a program of its own
 
@@ -187,11 +215,14 @@ download's name is counted in its own bytes, as a folder does.
 | A download's name | one that is no name in a folder: with `/` or a control character, empty, `.`, `..`, or more than 255 bytes; and one with a character that cannot be seen or turns the direction of writing, as those make an ending look like another | `/` and control characters become `_`, what cannot be seen is left out, and of a long name the ending stays when it is 63 bytes or less | the same two |
 | Questions of a page without an answer | 17 | the ninth is refused unasked | `a_page_at_its_limits_takes_no_other_along` |
 | Pages on offer that a page opened | 17 | the ninth is not opened | the same |
+| Profiles that have pages at once | 65; an app has 32 | | `an_app_with_too_many_profiles_ends_the_line`, `there_is_an_end_to_profiles_that_are_open_at_once` |
+| A profile | one that is neither a name (above, "Profiles") nor a private one | it sends none | `a_profile_is_a_plain_name_or_a_number` |
 | Pages at once | 1,025; an app opens 512 | with 512 no page opens another | `there_is_an_end_to_pages_and_offers`; the engine's 512 has none |
 | Events of a page that the app has not heard | 65, or 8 MiB of all pages together | after 32, or 4 MiB of all pages, only the newest visit and the newest failure wait; questions, offers and downloads are refused | `a_page_at_its_limits_takes_no_other_along` |
 | Messages that wait for an engine that does not read | 4,097 or 8 MiB | | `the_message_after_the_most_that_wait_ends_the_line` |
 | Messages that wait for an app that does not read | (its engine ends the line) 32,769 or 64 MiB | that is room for the newest state of 512 pages and as much again; how a page is now (state, cursor, caret, list) waits once a page, whatever is said between | `an_engine_has_room_for_how_all_its_pages_are` |
 | What a person does while a page holds the engine's thread | (its engine ends the line) 4,097 messages, whatever their length | what is more than 2,048 messages ahead is lost, but for what lets go of a key or button | `a_page_at_its_limits_takes_no_other_along` |
+| A copy or a cut | an answer of more than 1,000,000 bytes in all, or a part of more than 16 KiB; an answer that was not asked for is left | it sends none of a longer one, and says so | `more_than_the_most_goes_neither_way`, `a_page_gives_one_answer_to_one_press` |
 | A picture | 16,384 pixels a side, 48 Mi pixels in all, or 64 more a side than its view | it has the size that the app gave. Both sides ask one rule for it (`within` in `line/picture.rs`): at least a pixel to the point, and fewer only for a view that would need more than that | `what_no_engine_may_do_ends_it_and_not_the_app`, `a_size_is_one_that_a_picture_can_have` |
 | The page's own list | 4,096 pixels a side | a larger one is not shown | `a_page_lends_no_more_than_is_taken` |
 | Pictures of one layer that the app holds | a fourth | none is made until one is back; then the page as it is now | `a_picture_is_the_apps_until_it_gives_it_back` |
@@ -235,7 +266,8 @@ download's name is counted in its own bytes, as a folder does.
 - **One engine an app**, whatever number of windows it has. The first page starts it. It ends 10 s after
   the last page of all windows closed; asked to end, it has 3 s, and then it is killed with all that it
   started.
-- **The app never waits for the engine**, at quit neither. Its drawing thread takes one lock that other
+- **The app never waits for the engine**, at quit neither, but once a sideways stroke and for at most 100 ms, over
+  a view that asked for free strokes ([A sideways stroke](#a-sideways-stroke)). Its drawing thread takes one lock that other
   threads take too, and nobody waits, starts a program or calls an app's code while they hold it. What does
   wait has a thread of its own: one reads the line and hands pictures to the graphics card, one starts and ends
   the program, and one more removes a folder.
@@ -275,17 +307,61 @@ its library and resources beside itself.
 
 ### Where the engine keeps its files
 
-In `web` in the app's own cache folder (`~/apps/<id>/cache`), which only the person can open. It is not
-used when it is a link or somebody else's. Two apps never share a folder.
+In `web` in the app's own data folder (`~/apps/<id>/data`), which only the person can open. It is not
+used when it is a link or somebody else's. Two apps never share a folder. It is in the app's data and not in
+its cache, as a named profile holds what the person has there: it goes with the app, and follows the app's
+data into a backup. The engine takes no profile's folder that is not directly in its own, so what Chromium
+can make again (each profile's cache of what servers sent) lies there too.
 
 Where an app has no folders, as in a checkout, each start of the engine makes a new one in the system's
-folder for files of the moment, and it goes with the engine. The engine removes it at its end. When that was
+folder for files of the moment, and it goes with the engine: there a named profile lasts as long as the
+engine does. The engine removes it at its end. When that was
 killed the app does, on a thread that nobody waits for. Neither follows a link, or goes deeper than 64 folders:
 what is below stays. When both are killed, or the app is and its engine hangs, files may be left there too;
 nothing of ours removes them later. `KIT_WEB_DATA` names another place. The variables that say where are read
 once, when the app opens its first page.
 
-Nothing of a page lasts yet: cookies and storage are in memory, and gone when the engine ends.
+### Profiles
+
+A profile is one set of cookies, local storage, indexed databases, caches and service workers. Two share
+nothing of these. One engine an app holds them all (D255).
+
+```tsx
+import { privateProfile, profile, WebView } from "@rouge-kit/web";
+
+const work = profile("work");                 // kept: there again after the app restarts
+const [own] = useState(privateProfile);       // in memory only, gone with its last page
+
+<WebView src={address} />                     // profile("default")
+<WebView src={address} profile={work} />
+<WebView src={address} profile={own} />
+```
+
+- **A name** is 1 to 64 of `a` to `z`, `0` to `9`, `-` and `_`, and begins with a letter or a digit: it is a part
+  of a path (`profile-NAME` in the folder above). No capital letter, as a file system may take two names that
+  differ only by that for one folder. An app that lets a person name profiles keeps those names itself, and
+  gives the engine an id of its own.
+- **A private one** is the object that `privateProfile()` gave: pages that are given it share it. When the last of
+  them closes it is gone, and a page that is given the object again finds it empty. Its pages' cookies and
+  stored values are not written to disk. Swap, a crash dump and a graphics driver's caches are outside that.
+- **A page's profile is fixed** when it is opened, and a page that it opens has the same, in a later engine too. A
+  `<WebView>` that is given another throws, and so does `useWebPage`; give the element another `key`. A page
+  object takes `profile` in its options: `openWebPage({ address, profile: work })`.
+- **At most 32 profiles have pages at once** in an app. A page of one more says that it did not load. The engine
+  ends the line at twice as many. A named profile that was open stays loaded in the engine until the engine
+  ends.
+- **What a named profile holds** is protected by the folder's permissions and the app's sandbox, and by nothing
+  else: its cookies are not encrypted with a secret of the person's (Q180).
+- **A cookie without an end** goes with the engine, as in a browser that does not restore a session. What a
+  page stored in the last seconds before the engine was killed may be lost.
+
+The default profile is kept now. Before profiles all pages shared one store in memory, so nothing that was
+on a disk had to be moved.
+
+Not built: a list of profiles, removing one, and removing by kind. Nothing is in their way: a named profile
+is one folder whose name is the profile's, and clearing by kind is a new message to the engine.
+
+The checks with a real engine are `crates/web/tests/profiles.rs`.
 
 ### What a hostile page or app can still do
 
@@ -310,23 +386,134 @@ Nothing of a page lasts yet: cookies and storage are in memory, and gone when th
   no wall: what holds the engine and all that it starts is the walls' task.
 - Keep the app as busy as the limits above allow, or end the line. The app goes on.
 
+**A page or its engine, about a sideways stroke**, can only say that a stroke over itself does or does not go
+on to what is around the view. A page that is slow to answer holds the drawing thread for up to 100 ms, once a
+stroke, over a view with `hasFreeStrokes`.
+
 **An app** sees all that a person does in the pages it shows, runs scripts in them, and can read the
 engine's files, which are its own. Nothing here guards a page from the app that shows it. So signing in with
 somebody else's account belongs in the person's browser. Another app's pages are out of its reach, as each
 app has an engine and a folder of its own.
 
-What today's engine does not do yet, so nobody builds on it: a window that a page opens is the next page of the
-same view (the messages carry an offer that the app answers), for a person's press and an `http` or `https`
-address only, and neither visits, downloads nor questions are told.
+What today's engine does not do yet, so nobody builds on it: neither visits, downloads nor questions are told.
+
+## A sideways stroke
+
+A stroke of two fingers over a page goes to the engine, as every wheel does. A view with `hasFreeStrokes` hands a
+sideways stroke that the page has no use for to the elements round it, as an ordinary wheel stroke from its first
+movement: a swipe back and forward works over the page as beside it
+([proposals/back-swipe.md](proposals/back-swipe.md), "Scroll or swipe"). The page gets no more of that stroke than
+a start and an end that move nothing. There is no event of its own.
+
+**It is decided once, at the first movement.** A stroke that begins by scrolling reaches the end and stays there.
+Only a new stroke that begins with nothing left to scroll is free. A stroke is sideways when its first movement is
+more across than up or down. An upright one goes to the page at once. Momentum goes where its stroke went.
+
+**The engine does not tell it.** CEF 158 off screen reports where the main page is scrolled, and has no callback and no
+developer-tools message for a wheel that moved nothing. Chromium has that inside (what its own back swipe reads),
+and the framework does not pass it on. So a script of ours looks (`crates/web-cef/src/stroke.js`), in a world of
+its own in every frame, where the page can neither reach it nor change what it reads. At a sideways wheel event it
+looks, before anything scrolls, from what is under the pointer up through its frames:
+
+| What is there | The stroke | Chromium |
+| --- | --- | --- |
+| A scroller, or a text field, with room that way, in either direction of writing | stays | the same |
+| Such a scroller at its end that way, with nothing around it that has room | is free | the same |
+| A scroller with `overscroll-behavior-x: contain` or `none`, at its end too | stays | the same |
+| `overscroll-behavior-x` on the root element | stays | the same |
+| A page that calls `preventDefault` on the wheel | stays | the same |
+| A zoomed page that can still pan | stays | the same |
+| A frame of another site, one level down | as if it were of one site | the same |
+| A frame of another site in a frame of another site | stays, with no look | is free when nothing has room |
+| A scroller in a closed shadow root | is not seen: may be free though it has room | stays |
+| A fixed element over a page that has room | stays | is free |
+
+The script also needs the page's process to answer. It is asked of the drawing thread, which waits: that is how the
+first movement, and what follows it, reach the elements round the view with their own times. With no answer in
+100 ms (`STROKE`, `engine.rs`) the stroke is the page's, and no further one is waited for until the page has
+answered one, however late, or has a new document. A page that is busy costs one wait, not one a stroke. While a view asks for free strokes, its page's wheel
+listener is one that may refuse the wheel, so the engine scrolls that page after the page's own thread has seen each
+movement. A view without the prop is as before in all of this.
+
+Measured with the real engine on hosted Linux runners with no display, arm64 and x86_64, 30 strokes each way
+(medians):
+
+| From the first movement to the first picture | Without the prop | With it |
+| --- | --- | --- |
+| Sideways | 1.9 to 2.3 ms | 9.7 to 10.1 ms |
+| Upright | 1.8 to 2.5 ms | 8.6 to 8.9 ms |
+
+The answer itself takes 0.7 to 1.5 ms (p99 under 5 ms). The rest is the page scrolling after its own thread,
+and an upright stroke pays that too. A frame of another site has taken up to 90 ms for its first answer on a
+loaded machine, and one page's first answer after its load took over the limit once: that stroke stays the page's.
+On a hosted Mac
+(macOS, arm64) every case is right too; the answer took 1.7 ms (p90 9 ms, p99 81 ms). Its pictures come too
+unevenly to price the prop there (p90 47 to 90 ms without it), one or two of 30 answers took over the limit
+in the timing run, and a wait of 100 ms lasted 120 to 190 ms on that machine.
+
+**Checks.** `crates/web-cef/tests/strokes.rs` runs the cases above with the real engine; it needs
+`KIT_WEB_ENGINE`, and no workflow runs it yet. The behaviour part `web-view` runs `packages/web/test/web_strokes.py`
+with the stand-in engine, and `engine_tests.rs` holds what a hostile answer can do: one that nobody asked for, a
+late one, a second one, another page's, and a flood.
 
 ## In React
 
-`<WebView>` (`@rouge-kit/web`, `packages/web/src/webView.tsx`) takes these props and no others:
+A page is an object, and a view shows it (`@rouge-kit/web`; the design is
+[proposals/web-view-component.md](proposals/web-view-component.md), of which this is a first part).
+
+```tsx
+// Outside the layouts that show it: a store of tabs, or the component above them.
+const page = openWebPage({ address: "https://example.org/", onClosed: () => remove(tab), onNewPage: offer });
+
+const { address, title, pending, canGoBack } = useWebState(page);
+<IconButton icon={arrowLeft} label={t`Back`} isDisabled={!canGoBack} onPress={() => page.back()} />
+// The same live page in either place: history, scroll place and a half-written form go along.
+return isSideways ? <SideTabs><WebView page={page} label={title} /></SideTabs>
+  : <TopTabs><WebView page={page} label={title} /></TopTabs>;
+```
+
+| Name | What it is |
+| --- | --- |
+| `openWebPage(options)` | A page that lives until `close()`. Options: `address`, `profile` ("Profiles"), `isTransparent`, `onNewPage`, `onClosed`. |
+| `useWebPage(options)` | The same, closed when the component goes away; a changed `address` navigates. |
+| `useWebState(page)`, `page.state` | The page's state, the first redrawn on change. |
+| `<WebView page={page} label={…}/>` | Shows the page. It also takes `hasFreeStrokes` (below), `className`, `style` and `testID`. |
+| `page` | `go(address)`, `back()`, `forward()`, `reload()`, `stop()`, `close()`. |
+| `fakeWebPage(state)` | A page with made-up state and no engine; a view of it shows an empty place. |
+
+The state: `address` (the document on screen; the one asked for until the first), `pending` (what `go` asked for
+that is not there yet, `{ address, isFromPerson }`), `title`, `isLoading`, `canGoBack`, `canGoForward`,
+`error` (`{ address, reason }`: the page itself failed to load), `life` (`live`, `crashed`, `closed`) and
+`isAnswering`.
+
+- **`pending` ends** when the page shows another address, when a loading ends, when a load fails, and when the
+  app asks for something else. An address that a later `go` replaced on its way, arriving or failing, does not
+  end the later one's. It is only ever the app's own words, so a bar that shows it shows nothing of
+  the page's.
+- **One page is in one view at a time.** Of two views of a page the newer shows it, and when that one goes the
+  one before shows it again. The other is an empty box meanwhile.
+- **A page that no view shows** keeps running and draws nothing: the engine is told that it is hidden, so it
+  stops its animation frames and slows its timers as a browser does for a hidden tab. It has no keyboard, and
+  loses an open list. Its last picture stays until it is shown again. A move from one view to another in one
+  turn does not hide it.
+- **`close()` is for good.** A page that closed itself is the same: `life` is `closed`, `onClosed` is called
+  once, and nothing that is asked of it is done. Its views are empty.
+- **What a page opens** comes to `onNewPage` as an offer: `address`, `isFromPress` (the engine's word),
+  `accept(handlers)` and `decline()`. It is answered inside the handler: a handler that returns without an
+  answer, and no handler, refuse the new page. A second answer throws. Until it is taken the page is held: it
+  loads, keeps its opener (`window.opener`), is not drawn, and opens no page itself. Offered are `http`,
+  `https` and `about:blank`. One that closed itself meanwhile is accepted closed.
+
+`<WebView src>` is the older form: a view with a page of its own.
+
+`<WebView>` (`@rouge-kit/web`, `packages/web/src/webView.tsx`) takes, for `src`, these props and no others:
 
 | Prop | What it is |
 | --- | --- |
 | `src` | The first address, not the present one (below). Changing it navigates. |
+| `profile` | Where the page keeps cookies and site data ("Profiles"). Default `profile("default")`. It cannot change. |
 | `isTransparent` | The page's own background shows through where it is transparent. |
+| `hasFreeStrokes` | A sideways stroke that the page has no use for goes on to what is around the view ([A sideways stroke](#a-sideways-stroke)). |
 | `label` | The accessible name. Default "Web page", in the person's language. |
 | `className`, `style` | The look of the box around the page. By default it fills its parent (`w-full h-full`): put it in a box of the size wanted. |
 | `testID` | |
@@ -359,17 +546,21 @@ stopped." or "This page is not answering.", and a Reload button, over the last p
 proposal. The rest of the window goes on, and the keyboard is the app's again, so Tab goes from the page to
 Reload. The notice of a page that answers again goes by itself.
 
+A site that a person's press opens is the next page of the same view in the `src` form.
+
 What the page says is asked for by JavaScript when it gets to it (`webHear`), so an app that is busy is not
 sent more than the limits above.
 
 **A `data:` page follows no link to a place in itself**: with the real engine on Linux the press reaches the
 page and nothing moves. The same page from a server goes there. An app that shows such links serves the page.
 
-**On Linux, Control+C in a page does not reach the desktop's clipboard.** A drag selects the text, and after
-Control+C the clipboard holds nothing. `packages/web/test/web_page.py` shows it; it needs the real engine, so
-it is no part of the workflow.
+`packages/web/test/web_page.py` checks a real page: selecting by a drag, copy, cut and paste, what may not
+reach the clipboard, and a link in the page. It needs the real engine, so it is no part of the workflow.
 
-The part `web-view` checks all of this with real input (`packages/web/test/web_view.py`).
+The part `web-view` checks this with real input (`packages/web/test/web_view.py`), over the stand-in engine,
+and `packages/web/test/page.test.mjs` the object alone. With the real engine, which no run of the workflow
+has, `packages/web/test/web_real.py` checks that history, scroll place and a typed form survive a move, and
+that a hidden page draws nothing and runs on.
 
 ## Threads and processes
 
@@ -460,8 +651,12 @@ machine. A check that takes a picture waits for the picture: the demo writes "fi
 - **Focus leaving the page.** Tab cycles inside the page: the Embedded Framework's off-screen
   mode did not ask us to take focus back in our tests.
 - **Accessibility.** The page's accessibility tree is not delivered to ours.
-- **Drag and drop, context menus, file choosers, dialogs (`alert`), permissions, downloads,
-  new windows** (one that a person's press opens is the same view's next page for now).
+- **Profiles** cannot be listed or removed, and nothing of one can be cleared.
+- **Drag and drop, context menus, file choosers, dialogs (`alert`), permissions, downloads.**
+- **Of the design's page object** (section 8, first version): the lists of the visits back and forward and
+  `back(steps)`; `icon`, `progress`, `origin`, `security`; a `pending` address for what the page itself starts;
+  `refused`, `stays`, `endsAt`; `onVisit`, `onDownload`; questions; `offer.profile`; a still picture for
+  `fakeWebPage`; the Rust form. `src`'s `eval` is still there.
 - **Input methods.** Text that is written already is not taken back to be composed again (T2303). A script in a page
   sees the composition and the input, and no key press for them, where a browser tells it of one.
 - **Frame pacing.** The engine draws at the rate we set (60 by default), not in step with our

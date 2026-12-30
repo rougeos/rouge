@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T06:49Z
+updated: 2026-12-30T10:05Z
 parent: T1662
 ---
 
@@ -38,3 +38,12 @@ The stricter form, with no network in that place and file rules for each page, c
   - with its protection switched on and nothing else, it refuses to start, so no page is shown
   - with zypak, the first failure is only a missing variable that the framework clears
   - A hosted x86_64 run of the same trial is going (gh-52697766647).
+- 2026-12-30T07:24Z The answer is yes: our ready-made engine, unpatched, runs with its own protection on in a Flatpak app with no permission added, by way of zypak (or a small helper of our own).
+  - Seen from outside on arm64 (build machine, Flatpak 1.18.6) and x86_64 and arm64 (hosted, 1.14.6): each page's process has two filters, no new privileges, and sits in a smaller sandbox without network; the engine reports itself adequately sandboxed.
+  - With no helper the engine refuses to start, so no page is shown.
+  - A first page takes about 0.2 s longer; further pages and memory are about the same.
+  - Not tried: 16 KiB pages, our image, a graphics card.
+  - No dependency added; the choice of helper is with the coordinator.
+  - Second piece, on kit/t-engine-sandbox (27a596a854): protection on by default on Linux; a package with no helper shows no page and says why. Its checks were seen red without the code. The workflow run is going (52702579981).
+- 2026-12-30T10:04Z Decided by the coordinator: the helper that lets the engine shut its pages in inside a package is zypak, at a pinned commit and built from source, in the engine's own extension. A helper of our own would do the same work with more code to keep safe. If zypak fails on 16 KiB pages or on our image, that is looked at again.
+- 2026-12-30T10:05Z Taken over by the next agent. Read the workflow run 52702579981: red only on the four strokes checks on x86_64, a known test correction that this branch lacks. Next: join the Build 81 branch, then the trial on each system.

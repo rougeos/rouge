@@ -5,7 +5,7 @@ status: in-progress
 owner: t1118-zoom
 area: kit
 created: 2026-12-23
-updated: 2026-12-30T06:45Z
+updated: 2026-12-30T07:18Z
 parent: T643
 preview: canvas kit/t1118-zoom-view: Zoom view: a large picture; Zoom view: a page; Zoom view: a small picture
 ---
@@ -356,3 +356,8 @@ Give apps a shared Kit primitive using T1025 and T134. Keep zoom about the gestu
   - Not tried on macOS since the merge and the last two repairs.
 - 2026-12-30T06:40Z The coordinator looked at the frames from the macOS test machine: the point holds under the fingers and the picture settles in the middle. One repair before the owner tries it: no scroll bar where the whole picture fits. Then the final head once on macOS, and it goes to Apps for T643.
 - 2026-12-30T06:45Z Zoom view: no scroll bar along a side whose content is all in view, with a line in zoom-pixels for it (766072a32). The hosted check and the branch's module are running.
+- 2026-12-30T07:16Z Round 4, the head for the owner is 9051bece7 on kit/t1118-round4 (code as 766072a32).
+  - No scroll bar where the content fits: red without the repair and green with it (gh-52696955198, zoom-pixels, zoom-jump 200 and 250 sequences).
+  - On the macOS test machine: posted pinches, scroll and Fit in the glide are as expected, and no bar in any frame where the content fits.
+  - Found there too, also with main's module: after some posted pointer moves a zoom view's picture is not painted until the next pinch. Not seen with moves within one posting process; not tried with a real pointer.
+- 2026-12-30T07:18Z Round 4 accepted at 9051bece7e: read by the coordinator, its frames looked at. A side whose content fits has no scroll bar any more. It goes to Apps for the owner's look at Preview (T643) once it is known whether a real pointer can bring the blank picture (T2749), which main shows too.

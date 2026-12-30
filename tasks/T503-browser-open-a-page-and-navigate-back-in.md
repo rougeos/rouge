@@ -5,8 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T09:31Z
-blocked: OS T2731 needs to remove the two inherited GTK file grants and rerun the installed checks on both processors. Verify 16 KiB on the Air, the clean installation on main and T2732 before personal use. The layout review is in T2058.
+updated: 2026-12-30T10:09Z
 parent: T118
 priority: high
 ---
@@ -230,3 +229,8 @@ Use Kit’s Chromium web view and plan for Linux, macOS and Windows (D69). Confi
 - 2026-12-30T09:15Z OS reported that x86_64 also failed the same six G7 checks in run 52695461055. OS accepted the test corrections and will add Cosmos to the no-folder list for the next run. I confirmed that Cosmos needs no direct access to the person’s folders. The two read-only style files caused the single file grant failure on arm64.
 - 2026-12-30T09:17Z OS confirmed from the x86_64 result that the same two GTK style files accounted for the entire file grant failure there. Neither installed package had a personal folder.
 - 2026-12-30T09:31Z I compared the second trial at 3661e3d20b with the arm64 repeat. It puts Cosmos on the no-folder list, runs the article server on the test account’s network and checks keyboard focus before typing. Both image builds were in progress in run 52719733925 at 09:29 UTC.
+- 2026-12-30T09:36Z The T2732 run 52702579981 passed its two web engine jobs, but four gesture checks failed in the x86_64 behavior job. That branch predates Kit’s fix to the gesture test at 4fb0ef731b. I confirmed the desktop 80 branch includes the fix and asked Kit to check the combined result. Page isolation on the installed image is still open.
+- 2026-12-30T10:04Z unblocked: Both images built in 52719733925. The account and launcher checks in the hosted run use x86_64. Preparing the same installed check on arm64, with the two GTK grants removed.
+- 2026-12-30T10:08Z On main with the 80th build of the desktop (2ccd649152). The full runs were green on both processors.
+- 2026-12-30T10:08Z Desktop 80 landed with Cosmos at 2ccd649152. I compared the Apps, Kit, desktop and Yarn files to c1ffffbc48. They match. The image 33 package still needs a check after installation. The arm64 test disk for the earlier trial at 3661e3d20b is downloading.
+- 2026-12-30T10:09Z OS confirmed Apps is taking the arm64 launch check. The second trial image is 3.79 GB. After three and a half minutes about 2 GiB had arrived. The VM build uses the shared lock and starts from a separate disk.

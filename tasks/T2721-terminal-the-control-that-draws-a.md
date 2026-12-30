@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T06:56Z
+updated: 2026-12-30T09:54Z
 priority: high
 ---
 
@@ -88,3 +88,11 @@ Lean: 1
   - Both rules asked for by the Terminal app's authors hold and have checks: a pending write always settles, and the replay ends by order, not by time.
   - Not built: keys and typing, selection and copy, scrolling back in the view, the key table. Full run 52697905553 is going.
 - 2026-12-30T06:56Z Apps connects the Terminal to the control (c9d95738a7) and found one fault: what was typed or copied before a reset could still arrive after it. Being repaired, with a check for each kind.
+- 2026-12-30T07:18Z Control: new head 935ad07676 on kit/t2721-control. Nothing sent before a reset is heard after it, with checks that fail without the repair. Sizes now go by name, columns and rows. First run: every arm64 job passed with no FAIL line. The new head's run 52701665339 is going.
+- 2026-12-30T07:18Z New head 935ad07676: what was typed, copied or resized before a reset is dropped before anyone hears it, with checks that were red without it. Sizes go by name now ({ columns, rows }), so they can not be mixed up with the Terminal's stream. Apps connected the Terminal to it, 36 checks passed. Run 52701665339 is going.
+- 2026-12-30T07:22Z The base's answer: Ghostty's engine builds from source on the M1's kind of processor too (T2734).
+- 2026-12-30T07:24Z The base's coordinator built Ghostty's engine from source on the laptop's processor type, with no ready-made compiler and no network (T2734): 77 of our 79 cases, as with the release's build. So the Terminal stays on it (D483); the fallback is not needed.
+  - Not shown yet: with 16 KiB pages, and on x86_64 with the same patch.
+- 2026-12-30T09:54Z Terminal engine, branch kit/t2721-ghostty (16eaae716c, not landed): libghostty-vt 1.1.0 is behind the control's trait, with keys, pointer, wheel, paste, selection, links.
+  - In a hosted arm64 job the library built from the release archives with Zig 0.17.1; 11 of 14 engine cases passed, 3 to fix (graphemes, Control-[, one wrong expectation).
+  - 50 MB of output through the control: 0.10 s plain, 0.21 s colored. 10,000 lines back: about 17 MiB.

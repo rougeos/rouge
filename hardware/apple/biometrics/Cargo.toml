@@ -13,9 +13,17 @@ mock = []
 
 [dependencies]
 rouge-peer = { path = "../../../os/peer" }
+futures-lite = "2"
 libc = "0.2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+tokio = { version = "1", default-features = false, features = ["macros", "net", "rt", "sync", "time"] }
+# Always tokio, never default async-io (avoids extra threads / 2 wakeups/s timer).
+zbus = { version = "5", default-features = false, features = ["tokio"] }
+
+[dev-dependencies]
+# In-process mock D-Bus server for lid-state tests without an external bus daemon.
+zbus = { version = "5", default-features = false, features = ["p2p", "tokio"] }
 
 [lib]
 name = "rouge_biometrics_apple"

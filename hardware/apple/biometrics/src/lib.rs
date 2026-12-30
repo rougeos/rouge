@@ -4,6 +4,7 @@
 //! ioctl interface and `rouge-peer`.
 
 pub mod backend;
+pub mod lid;
 pub mod protocol;
 pub mod service;
 pub mod uapi;
