@@ -10,7 +10,7 @@ use cef::*;
 use kit_core::surface::{self as ks, Alpha, Caret, Frame as Picture, FrameHandle, Input, Layer, SurfaceSize};
 use kit_web::ViewOptions;
 use kit_web::focus::{Ask, Focus};
-use kit_web::line::message::{Cause, Command as Do, Editing, Ended, Profile};
+use kit_web::line::message::{ADDRESS, Cause, Command as Do, Editing, Ended, Profile, written};
 use kit_web::line::within;
 
 use crate::{Sent, keys, offered_view, page, say_offered, string, stroke};
@@ -184,10 +184,13 @@ impl CefView {
         let Some(said) = message.argument_list() else { return };
         let (id, focus) = (string(&frame.identifier()), said.int(0) as u32);
         if string(&message.name()) == "selected" {
-            let (ticket, text) = page::selected(&said);
+            let ticket = page::ticket(&said);
             // Only the frame that was asked, once: another's process may be a hostile page's.
             let was_asked = self.copying.lock().unwrap().take_if(|(f, t)| *f == id && *t == ticket).is_some();
-            if was_asked && !self.focus.lock().unwrap().0.is_secret(&id) {
+            if was_asked
+                && !self.focus.lock().unwrap().0.is_secret(&id)
+                && let Some(text) = page::selected(&said)
+            {
                 if let Some(cut) = self.cutting.lock().unwrap().as_mut().filter(|c| c.0 == id && c.1 == ticket) {
                     cut.2.clone_from(&text);
                 }
@@ -426,14 +429,18 @@ wrap_life_span_handler! {
             // Here already for a view that we closed; still there for a page that closed itself.
             BROWSERS.with(|b| b.borrow_mut().remove(&self.view.surface.page));
             stroke::closed(self.view.surface.page);
+            crate::opener_closed(self.view.surface.page);
             (self.view.events)(Event::Closed)
+        }
+        fn on_before_popup_aborted(&self, _browser: Option<&mut Browser>, popup_id: ::std::os::raw::c_int) {
+            crate::will_not_come(self.view.surface.page, Some(popup_id));
         }
         #[allow(clippy::too_many_arguments)]
         fn on_before_popup(
             &self,
             _browser: Option<&mut Browser>,
             _frame: Option<&mut Frame>,
-            _popup_id: ::std::os::raw::c_int,
+            popup_id: ::std::os::raw::c_int,
             target_url: Option<&CefString>,
             _target_frame_name: Option<&CefString>,
             _disposition: WindowOpenDisposition,
@@ -448,15 +455,23 @@ wrap_life_span_handler! {
             // Offered to the app, for a site or an empty page that its opener writes. A page that nobody has
             // taken opens none, as nothing but its state may be said of it.
             let address = text(target_url);
-            let is_site = address == "about:blank" || ["http://", "https://"].iter().any(|scheme| address.starts_with(scheme));
+            let is_site = written(&address) <= ADDRESS && (address == "about:blank" || ["http://", "https://"].iter().any(|scheme| address.starts_with(scheme)));
             let (true, false, Some(info), Some(client), Some(settings)) = (is_site, self.view.is_offered(), window_info, client, settings) else { return 1 };
+            let opener = self.view.surface.page;
+            if !crate::may_open(opener) {
+                return 1;
+            }
             *info = window();
             settings.windowless_frame_rate = 60;
             settings.background_color = 0xFFFF_FFFF;
             settings.javascript_access_clipboard = NO_CLIPBOARD;
             settings.javascript_dom_paste = NO_CLIPBOARD;
             let size = *self.view.size.lock().unwrap();
-            *client = Some(offered_view(size, self.view.surface.page, self.view.profile.clone(), address, user_gesture == 1).client());
+            let popup = offered_view(size, opener, self.view.profile.clone(), address, user_gesture == 1);
+            if !crate::is_coming(popup.page(), opener, popup_id, &self.view.profile) {
+                return 1;
+            }
+            *client = Some(popup.client());
             0
         }
     }
@@ -523,6 +538,11 @@ impl CefView {
 
     fn is_offered(&self) -> bool {
         self.offer.as_ref().is_some_and(|offer| offer.is_open.load(Ordering::Relaxed))
+    }
+
+    /// Whether this is one that `opener` opened and nobody has taken.
+    pub fn waits_for(&self, opener: u32) -> bool {
+        self.is_offered() && self.offer.as_ref().is_some_and(|offer| offer.opener == opener)
     }
 
     /// The app takes the page: it is drawn from now on, and what was held is said.

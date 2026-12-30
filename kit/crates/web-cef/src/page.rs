@@ -134,9 +134,20 @@ fn takes_text(node: &Domnode) -> bool {
     node.is_editable() == 1 && !is_read_only
 }
 
-/// The ticket and the text of `selected`.
-pub fn selected(list: &ListValue) -> (u64, String) {
-    (string(&list.string(1)).parse().unwrap_or(0), string(&list.string(2)))
+/// The ticket of `selected`.
+pub fn ticket(list: &ListValue) -> u64 {
+    bounded(&list.string(1), 20).and_then(|t| t.parse().ok()).unwrap_or(0)
+}
+
+/// The text of `selected`. `None` for more than [`selection`] sends, which is then no process of ours.
+pub fn selected(list: &ListValue) -> Option<String> {
+    bounded(&list.string(2), CLIPPED + 4)
+}
+
+/// The text, if it has at most `most` units: looked at before it is made one of ours.
+fn bounded(text: &CefStringUserfree, most: usize) -> Option<String> {
+    let text = CefString::from(text);
+    (text.as_slice().map_or(0, |units| units.len()) <= most).then(|| text.to_string())
 }
 
 fn write(list: &ListValue, frame: &Frame, node: Option<&Domnode>) {

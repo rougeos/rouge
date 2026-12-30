@@ -89,14 +89,19 @@ pub fn join(profile: &Profile, page: u32) {
     }
 }
 
-/// Counts in a page that Chromium made by itself, in its opener's store: one that a page opened. The opener
-/// may have closed meanwhile and taken the count with it; the store is then `context`, the new page's own.
-pub fn count(profile: &Profile, context: Option<RequestContext>) {
+/// Counts in a page that one of its pages is about to open, from the moment that it may. False with no store,
+/// which is no profile of a page that is there.
+pub fn count(profile: &Profile) -> bool {
+    STORES.with(|s| s.borrow_mut().get_mut(profile).map(|store| store.pages += 1).is_some())
+}
+
+/// Counts in one that was counted back before it came: in the store that is there by now, else in its own.
+pub fn count_again(profile: &Profile, context: RequestContext) {
     STORES.with(|s| {
         let mut stores = s.borrow_mut();
         let store = stores.entry(profile.clone()).or_insert_with(|| {
             let serial = SERIAL.with(|s| s.replace(s.get() + 1));
-            Store { serial, context, is_ready: true, pages: 0, waiting: Vec::new() }
+            Store { serial, context: Some(context), is_ready: true, pages: 0, waiting: Vec::new() }
         });
         store.pages += 1;
     });

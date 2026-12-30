@@ -20,6 +20,8 @@ const WORLD: &str = "kit-stroke";
 const BINDING: &str = "kitStroke";
 /// The most that the script says at once: it is our own words, so more is not ours.
 const SAID: usize = 256;
+/// The longest message of the browser's that is read. What it says of a page's frames grows with the page.
+const MESSAGE: usize = 64 * 1024;
 
 thread_local! {
     /// By the number of their page. Never borrowed during a call into Chromium, which may call back.
@@ -86,7 +88,10 @@ fn prepare(page: u32, session: Option<&str>) {
     send(page, session, "Runtime.addBinding", json!({ "name": BINDING, "executionContextName": WORLD }));
     send(page, session, "Page.addScriptToEvaluateOnNewDocument", json!({ "source": format!("{SCRIPT}(null)"), "worldName": WORLD, "runImmediately": true }));
     // A frame of another site is a session of its own. It is not held until it is prepared: it never came back.
-    send(page, session, "Target.setAutoAttach", json!({ "autoAttach": true, "waitForDebuggerOnStart": false, "flatten": true, "filter": [{ "type": "iframe" }] }));
+    // Only those right under the page: one farther down is not asked ([`told`]).
+    if session.is_none() {
+        send(page, session, "Target.setAutoAttach", json!({ "autoAttach": true, "waitForDebuggerOnStart": false, "flatten": true, "filter": [{ "type": "iframe" }] }));
+    }
 }
 
 /// The message's number.
@@ -113,11 +118,22 @@ fn heard(page: u32, message: &[u8]) {
     if !is_ours.iter().any(|start| message.starts_with(start)) {
         return;
     }
+    if message.len() > MESSAGE {
+        // When it is the answer that a stroke waits for, the stroke is the page's.
+        let digits = message.strip_prefix(br#"{"id":"#).map(|rest| rest.iter().take_while(|b| b.is_ascii_digit()).map(|b| *b as char).collect::<String>());
+        if let Some(id) = digits.and_then(|d| d.parse::<i32>().ok()) {
+            let is_awaited = WATCHED.with_borrow(|w| w.get(&page).and_then(|w| w.asked?.step).is_some_and(|(sent, _)| sent == id));
+            if is_awaited {
+                answer(page, false);
+            }
+        }
+        return;
+    }
     let Ok(message) = serde_json::from_slice::<Value>(message) else { return };
     let params = &message["params"];
     match message["method"].as_str() {
         Some("Target.attachedToTarget") => {
-            if let Some(session) = params["sessionId"].as_str() {
+            if let Some(session) = params["sessionId"].as_str().filter(|_| message["sessionId"].is_null()) {
                 prepare(page, Some(session));
             }
         }
@@ -174,7 +190,7 @@ fn answered(page: u32, id: i32, result: &Value) {
     match what {
         Step::Tree => {
             let Some(frame) = result["frameTree"]["frame"]["id"].as_str() else { return answer(page, false) };
-            let id = send(page, None, "Page.createIsolatedWorld", json!({ "frameId": frame }));
+            let id = send(page, None, "Page.createIsolatedWorld", json!({ "frameId": frame, "worldName": WORLD }));
             step(page, asked.stroke, id, Step::World);
         }
         Step::World => {

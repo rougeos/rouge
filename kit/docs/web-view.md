@@ -126,8 +126,8 @@ as with the Embedded Framework today, and what the renderer reads later may have
 
 ### Copy, cut and paste
 
-The app, and not the engine, writes to the clipboard and reads from it. Plain text only: formatted text
-and pictures are left out.
+For the person's Copy, Cut and Paste the app, and not the engine, writes to the clipboard and reads from
+it. Plain text only: formatted text and pictures are left out.
 
 - **The press is known to the app itself.** The surface element takes the person's Copy, Cut and Paste (the
   renderer's own idea of those keys, `KeyEvent::edit_command`, so Control or Command as the person chose),
@@ -147,7 +147,8 @@ and pictures are left out.
 - **What this leaves out**: a page's own `copy` and `cut` handlers do not run, so a page that puts
   something else than its selection on the clipboard does not. A page that gives these keys a meaning of
   its own (a terminal's Control+C) does not get them. **A page's own "Copy" button** (a script's
-  `writeText` at a press) reaches nothing on the desktop on Linux.
+  `writeText` at a press) reaches nothing on the desktop on Linux. On macOS, where the engine has the system's
+  pasteboard, it is not checked.
 
 ## The engine in a program of its own
 

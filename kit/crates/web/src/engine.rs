@@ -612,6 +612,7 @@ impl View {
                 }
             }
             self.shared.settle(s);
+            self.shared.answered.notify_all();
             after.gone.push(slot);
         });
         // By its client, as the hold is gone with a page that stopped. The surface may be taken right now for a page
@@ -1052,6 +1053,7 @@ impl Shared {
     fn stop(&self, s: &mut State, why: End, after: &mut After) {
         let Some(run) = s.run.take() else { return };
         run.line.end(why);
+        self.answered.notify_all();
         for id in run.shown_by.values() {
             if let Some(slot) = s.views.get_mut(id) {
                 slot.leave(after);
@@ -1407,6 +1409,7 @@ impl State {
             }
             ToApp::Closed { .. } => {
                 run.forget(page);
+                shared.answered.notify_all();
                 // One that nobody has taken yet is on offer no more.
                 run.offers.retain(|_, o| o.page != page);
                 if let Some(slot) = slot {

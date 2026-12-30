@@ -301,7 +301,12 @@ function pageOf(host: WebHost, options: WebPageOptions, open: (source: string, o
       settle();
       tell();
       return () => {
-        viewers.splice(viewers.lastIndexOf(viewer), 1);
+        // Once: with nothing of it there, `splice` would take the newest of the others.
+        const at = viewers.lastIndexOf(viewer);
+        if (at < 0) {
+          return;
+        }
+        viewers.splice(at, 1);
         tell();
         setTimeout(settle, 0);
       };
