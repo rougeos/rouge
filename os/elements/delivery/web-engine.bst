@@ -30,7 +30,7 @@ sources:
   ref: 11c5c92626d0d3909abc5a941be7e29646f1d5a2
 - kind: cargo-vendor
   manifest: kit/Cargo.toml
-  ref: 76817513e34932ce81260de133c1749ee2e0e9ecd7b8e6e55e0292ce72ad1a84
+  ref: c4ec0da9eb6741a472db1e96c0a494edbdafced1d4c2467559c4697af544ba44
 - kind: local
   path: files/web-engine
   directory: os-web

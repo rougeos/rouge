@@ -76,7 +76,7 @@ sources:
   ref: 11c5c92626d0d3909abc5a941be7e29646f1d5a2
 - kind: cargo-vendor
   manifest: desktop/system/Cargo.toml
-  ref: 5f501f5b9201bc9f3d6c5c0afedcbe93aa55f01d41761f6c3f213f5e2f9f796f
+  ref: 8cf70dee7f7dd69cccc4c13f8f14c8a45a88b33bc8b18797496f7e105ae29b7b
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-rust.bst
