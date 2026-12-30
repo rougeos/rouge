@@ -30,11 +30,14 @@ RestartSteps=3
 RestartMaxDelaySec=5
 TimeoutStartSec=30
 # Root, for the sleep folder of the machine area, where the setting is kept, and
-# to order the sleep; no capability. It writes there and in /run/rouge/sleep
-# alone (os/docs/service.md).
+# to order the sleep and the turning off. It writes there and in /run/rouge/sleep
+# alone (os/docs/service.md). One capability: CAP_WAKE_ALARM, for the timer that
+# wakes a sleeping computer to look at its battery. ProtectClock= would take it
+# (so it is not set); setting a clock stays refused, by CAP_SYS_TIME's absence
+# and the call filter.
 StateDirectory=rouge/area/services/sleep
 StateDirectoryMode=0700
-CapabilityBoundingSet=
+CapabilityBoundingSet=CAP_WAKE_ALARM
 AmbientCapabilities=
 NoNewPrivileges=yes
 ProtectSystem=strict
@@ -56,7 +59,6 @@ ProtectKernelTunables=yes
 ProtectKernelModules=yes
 ProtectKernelLogs=yes
 ProtectControlGroups=yes
-ProtectClock=yes
 ProtectHostname=yes
 # Not ProtectProc=invisible: the caller check reads /proc (rouge-peer).
 ProcSubset=pid

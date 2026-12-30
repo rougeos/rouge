@@ -28,6 +28,15 @@ method SetTimes(battery: ?int, plugged: ?int) -> ()
 # sending side open: closing it, or sending more, ends the watch.
 method Watch() -> (battery: int, plugged: int, may_set: bool)
 
+# The battery, for anyone: whether the computer runs on it, its charge in
+# percent and the minutes left (each absent where it is not known), whether it
+# is time to warn (low), and the percent at which the computer turns itself off.
+method GetCharge() -> (on_battery: bool, percent: ?int, minutes: ?int, low: bool, off_percent: int)
+
+# The same now, then again when it changes (must be called with more: true). It
+# counts among the eight watchers.
+method WatchCharge() -> (on_battery: bool, percent: ?int, minutes: ?int, low: bool, off_percent: int)
+
 error NotAllowed ()
 
 # Not one message of this interface's, or one over 4096 bytes.

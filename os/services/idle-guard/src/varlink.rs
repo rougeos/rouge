@@ -17,6 +17,7 @@ use serde::Deserialize;
 use serde_json::{Map, Value};
 use tokio::sync::Notify;
 
+use crate::battery::{self, Charge};
 use crate::choice::{self, Choice};
 use crate::rule::{self, Stored, Times};
 
@@ -36,10 +37,12 @@ pub struct Shared {
     defaults: PathBuf,
     /// A caller set the times: the main loop looks. One notice waits at most.
     set: Arc<Notify>,
-    /// A pipe to each watcher: a byte says that the times have changed.
+    /// A pipe to each watcher: a byte says that the times or the charge have changed.
     watchers: Mutex<Vec<UnixStream>>,
     choice_watchers: Mutex<Vec<UnixStream>>,
     saving: Mutex<()>,
+    /// Whether it is on battery, and its charge in whole percent and minutes.
+    charge: Mutex<(bool, Option<(u64, Option<u64>, bool)>)>,
     choice: Choice,
 }
 
@@ -69,6 +72,7 @@ struct Parameters {
 pub enum Answer {
     Reply(String),
     Watch,
+    WatchCharge,
     WatchChoice,
     /// A save that may or may not be on the disk: start again.
     Restart,
@@ -84,14 +88,39 @@ fn times(t: Times, may_set: bool, more: bool) -> String {
     format!(r#"{{"parameters":{{"battery":{battery},"plugged":{plugged},"may_set":{may_set}}}{continues}}}"#)
 }
 
+fn charged((on_battery, charge): (bool, Option<(u64, Option<u64>, bool)>), more: bool) -> String {
+    let mut all = serde_json::json!({"on_battery": on_battery, "low": false, "off_percent": battery::OFF as u64});
+    if let Some((percent, minutes, low)) = charge {
+        all["percent"] = percent.into();
+        all["low"] = low.into();
+        if let Some(minutes) = minutes {
+            all["minutes"] = minutes.into();
+        }
+    }
+    let continues = if more { r#","continues":true"# } else { "" };
+    format!(r#"{{"parameters":{all}{continues}}}"#)
+}
+
 impl Shared {
     pub fn new(folder: &Path, defaults: &Path, set: Arc<Notify>) -> Shared {
-        Shared { folder: folder.into(), defaults: defaults.into(), set, watchers: Mutex::new(Vec::new()), choice_watchers: Mutex::new(Vec::new()), saving: Mutex::new(()), choice: Choice::new() }
+        Shared { folder: folder.into(), defaults: defaults.into(), set, watchers: Mutex::new(Vec::new()), choice_watchers: Mutex::new(Vec::new()), saving: Mutex::new(()), charge: Mutex::default(), choice: Choice::new() }
     }
 
     /// Tells the watchers to read the times again.
     pub fn changed(&self) {
         Shared::wake(&self.watchers);
+    }
+
+    /// What the main loop read of the battery.
+    pub fn charged(&self, on_battery: bool, charge: Option<Charge>) {
+        let new = (on_battery, charge.map(|c| (c.percent.round() as u64, c.minutes, c.is_low())));
+        if std::mem::replace(&mut *lock(&self.charge), new) != new {
+            self.changed();
+        }
+    }
+
+    fn charge(&self) -> (bool, Option<(u64, Option<u64>, bool)>) {
+        *lock(&self.charge)
     }
 
     fn wake(watchers: &Mutex<Vec<UnixStream>>) {
@@ -150,6 +179,8 @@ impl Shared {
         match call.method.as_str() {
             "com.rougeos.Sleep.GetTimes" if bare && !call.more => Answer::Reply(times(self.read(), may_set(), false)),
             "com.rougeos.Sleep.Watch" if bare && call.more => Answer::Watch,
+            "com.rougeos.Sleep.GetCharge" if bare && !call.more => Answer::Reply(charged(self.charge(), false)),
+            "com.rougeos.Sleep.WatchCharge" if bare && call.more => Answer::WatchCharge,
             "com.rougeos.Sleep.SetTimes" => {
                 if !may_set() {
                     return error("NotAllowed");
@@ -159,7 +190,7 @@ impl Shared {
                     _ => error("InvalidParameter"),
                 }
             }
-            "com.rougeos.Sleep.GetTimes" | "com.rougeos.Sleep.Watch" => error("InvalidParameter"),
+            "com.rougeos.Sleep.GetTimes" | "com.rougeos.Sleep.Watch" | "com.rougeos.Sleep.GetCharge" | "com.rougeos.Sleep.WatchCharge" => error("InvalidParameter"),
             _ => Answer::Reply(r#"{"error":"org.varlink.service.MethodNotFound","parameters":{}}"#.into()),
         }
     }
@@ -168,6 +199,12 @@ impl Shared {
     fn watch(&self, stream: &mut UnixStream, may_set: &dyn Fn() -> bool) {
         let full = || error("TooManyWatchers");
         self.follow(&self.watchers, stream, full, None, || self.read(), |t| (times(*t, may_set(), true), false));
+    }
+
+    /// The charge now and at each change, until the caller goes.
+    fn watch_charge(&self, stream: &mut UnixStream) {
+        let full = || error("TooManyWatchers");
+        self.follow(&self.watchers, stream, full, None, || self.charge(), |c| (charged(*c, true), false));
     }
 
     /// What `now` reads, as `say` words it, at once and at each change: a
@@ -268,6 +305,7 @@ fn handle(shared: &Shared, mut stream: UnixStream, caller: Caller, interface: &s
             let _ = write_message(&mut stream, reply.as_bytes(), WRITE_TIME);
         }
         Answer::Watch => shared.watch(&mut stream, &may),
+        Answer::WatchCharge => shared.watch_charge(&mut stream),
         Answer::WatchChoice => {
             let full = || choice::error("TooManyWatchers");
             // A watch that would not see a disk go is none.
@@ -320,6 +358,11 @@ mod tests {
         assert_eq!(call(get, true), reply(r#"{"parameters":{"battery":600,"plugged":0,"may_set":true}}"#));
         assert_eq!(call(&put(r#"{"battery":300}"#), true), reply(r#"{"parameters":{}}"#));
         assert_eq!(call(get, true), reply(r#"{"parameters":{"battery":300,"plugged":0,"may_set":true}}"#));
+        let charge = r#"{"method":"com.rougeos.Sleep.GetCharge"}"#;
+        assert_eq!(call(charge, false), reply(r#"{"parameters":{"low":false,"off_percent":3,"on_battery":false}}"#));
+        shared.charged(true, Some(Charge { percent: 8.4, minutes: Some(20) }));
+        assert_eq!(call(charge, false), reply(r#"{"parameters":{"low":true,"minutes":20,"off_percent":3,"on_battery":true,"percent":8}}"#));
+        assert_eq!(call(r#"{"method":"com.rougeos.Sleep.WatchCharge","more":true}"#, false), Answer::WatchCharge);
         for bad in [put("{}"), put(r#"{"battery":0}"#), put(r#"{"battery":600,"plugged":1}"#),
                     r#"{"method":"com.rougeos.Sleep.Watch"}"#.into(),
                     r#"{"method":"com.rougeos.Sleep.GetTimes","parameters":{"battery":1}}"#.into()] {
