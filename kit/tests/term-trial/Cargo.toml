@@ -1,0 +1,31 @@
+# A trial of terminal engines (T2721, Q150). This branch never merges.
+[package]
+name = "term-trial"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[features]
+alacritty = ["dep:alacritty_terminal"]
+wezterm = ["dep:wezterm-term", "dep:termwiz", "dep:anyhow"]
+rio = ["dep:rio-vt"]
+ghostty = ["dep:cc"]
+
+[dependencies]
+libc = "0.2"
+alacritty_terminal = { version = "=0.26.0", optional = true }
+wezterm-term = { git = "https://github.com/wezterm/wezterm", rev = "5bd1a6af071cb65279e1bd0bd2aa2b455adb0050", optional = true }
+termwiz = { git = "https://github.com/wezterm/wezterm", rev = "5bd1a6af071cb65279e1bd0bd2aa2b455adb0050", optional = true }
+anyhow = { version = "1", optional = true }
+rio-vt = { version = "=0.6.1", default-features = false, optional = true }
+
+[build-dependencies]
+cc = { version = "1", optional = true }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
