@@ -24,11 +24,10 @@ pub const STALL_ROOM: u64 = 2048 * MIB;
 pub const SWAP_KEPT: f64 = 0.10;
 /// Swap on a disk (task T086) is not room as zram is: what goes there takes
 /// seconds to come back, and a computer with much of it stops answering long
-/// before it is full (trials of 2026-12-25). So of its free part no more than
-/// this is counted, about one password check (512 MiB): apps are paused when
-/// less than the other half of `PAUSE_ROOM` is really available, and the disk
-/// is the room that the freeze takes to hold. Chosen to ask early (spec 32
-/// section 2.2), not measured.
+/// before it is full (trials of 2026-12-25). What zswap in front of it can
+/// still compress in memory is counted as zram's is; of the disk itself no
+/// more than this, about one password check (512 MiB), halved with the other
+/// limits after "go on".
 pub const DISK_ROOM_MOST: u64 = 512 * MIB;
 /// The share of swap on a disk that is not counted at all: more than the 10 %
 /// at which systemd-oomd ends programs as shipped.
@@ -91,11 +90,15 @@ pub struct Reading {
     pub swap_total: u64,
     pub swap_free: u64,
     /// What zram holds and what that costs (mm_stat's orig_data_size and
-    /// mem_used_total); None without swap, or with a swap that is not zram.
+    /// mem_used_total); None without zram, or beside a swap that is neither
+    /// zram nor our disk's.
     pub zram: Option<(u64, u64)>,
+    /// Our swap on the disk (T086); None without it. `swap_total` and
+    /// `swap_free` count it too.
+    pub disk: Option<Disk>,
     /// Since the machine started: what was swapped out, and what of zram's
-    /// pages did not compress, in bytes; None without zram. With swap on a
-    /// disk too (T086) the first counts what goes there as well.
+    /// pages did not compress, in bytes; None without zram. With the disk as
+    /// the swap: what went into zswap, and 0.
     pub swapped: Option<(u64, u64)>,
     /// Active and inactive anonymous memory: all that swap could take.
     pub anon: u64,
@@ -104,8 +107,29 @@ pub struct Reading {
     pub full_us: Option<u64>,
 }
 
+/// Our swap on the disk and zswap in front of it, in bytes.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Disk {
+    pub total: u64,
+    pub free: u64,
+    /// What zswap holds, and the memory that takes (meminfo's Zswapped and
+    /// Zswap).
+    pub stored: u64,
+    pub pool: u64,
+    /// The most memory its pool takes; 0 where zswap is off.
+    pub limit: u64,
+}
+
+impl Reading {
+    /// What the compressed copy in memory holds and what that costs: zram's,
+    /// or with the disk as the swap zswap's.
+    pub fn compressed(&self) -> Option<(u64, u64)> {
+        self.zram.or(self.disk.map(|d| (d.stored, d.pool)))
+    }
+}
+
 /// The price of the moment: the bytes of memory that a byte going into zram
-/// costs now, from 0 to 1.
+/// (or zswap) costs now, from 0 to 1.
 #[derive(Default, Clone)]
 pub struct Price {
     /// `Reading::swapped` and zram's memory at earlier looks.
@@ -131,24 +155,37 @@ impl Price {
     }
 }
 
-/// What can still be had: what is available, and with swap on a disk a little
-/// of what is free there (`DISK_ROOM_MOST`); with zram, what moving memory into
-/// it would give back, at the worse of its average price and `now`, the
-/// price of the moment. Free swap that there is no memory to move into (the
+/// What can still be had: what is available, and what moving memory into its
+/// compressed copy (zram, or zswap's pool in front of the disk) would give
+/// back, at the worse of its average price and `now`, the price of the moment;
+/// and behind zswap a little of what is free on the disk (`DISK_ROOM_MOST`,
+/// halved where `halved`). Free swap that there is no memory to move into (the
 /// rest is a driver's, the kernel's or locked) is not room.
-pub fn room(r: &Reading, now: f64) -> u64 {
-    let Some((orig, used)) = r.zram else {
-        // No swap, or swap that is not zram.
-        let free = r.swap_free.saturating_sub((r.swap_total as f64 * DISK_SWAP_KEPT) as u64);
-        return r.available + free.min(r.anon).min(DISK_ROOM_MOST);
-    };
+pub fn room(r: &Reading, now: f64, halved: bool) -> u64 {
+    // No swap, or a swap that is neither zram nor our disk.
+    let Some((orig, used)) = r.compressed() else { return r.available };
     let ratio = if orig >= RATIO_FROM && used > 0 {
         (orig as f64 / used as f64).clamp(1.0, RATIO_MOST)
     } else {
         RATIO_UNKNOWN
     };
-    let usable = r.swap_free.saturating_sub((r.swap_total as f64 * SWAP_KEPT) as u64).min(r.anon);
-    r.available + (usable as f64 * (1.0 - now.max(1.0 / ratio))) as u64
+    let gain = 1.0 - now.max(1.0 / ratio);
+    let kept = |total: u64, free: u64, share: f64| free.saturating_sub((total as f64 * share) as u64);
+    let Some(d) = r.disk else {
+        return r.available + (kept(r.swap_total, r.swap_free, SWAP_KEPT).min(r.anon) as f64 * gain) as u64;
+    };
+    let disk = kept(d.total, d.free, DISK_SWAP_KEPT);
+    // zram still beside the disk (only while one takes over from the other):
+    // its own free part; else what the rest of zswap's pool takes in.
+    let into = match r.zram {
+        Some(_) => kept(r.swap_total.saturating_sub(d.total), r.swap_free.saturating_sub(d.free), SWAP_KEPT),
+        None => ((d.limit.saturating_sub(d.pool) as f64 * ratio) as u64).min(disk),
+    }
+    .min(r.anon);
+    // What went into zswap holds a place on the disk, and is not there twice.
+    let behind = if r.zram.is_none() { disk - into } else { disk };
+    let most = DISK_ROOM_MOST / if halved { 2 } else { 1 };
+    r.available + (into as f64 * gain) as u64 + behind.min(r.anon - into).min(most)
 }
 
 /// Whether apps may be paused on a computer with `total` bytes of memory;
@@ -282,7 +319,7 @@ impl Judge {
             self.next = at + if self.listens(at) { next } else { next.min(self.deaf_until - at) };
             return None;
         };
-        let room = room(r, self.price.take(at, r.swapped, r.zram));
+        let room = room(r, self.price.take(at, r.swapped, r.compressed()), at < self.cool_until);
         let next = interval(room);
         self.next = at + if self.listens(at) { next } else { next.min(DEAF_LOOK) };
         let stall = r.full_us.map(|total| self.stall.share(at, total));

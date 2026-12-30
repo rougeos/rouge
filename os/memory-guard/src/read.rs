@@ -1,6 +1,6 @@
 //! The kernel's figures.
 
-use crate::rule::{Reading, MIB};
+use crate::rule::{Disk, Reading, MIB};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -28,19 +28,27 @@ pub(crate) fn full_total(text: &str) -> Option<u64> {
     line.rsplit_once("total=")?.1.trim().parse().ok()
 }
 
-/// The names of the zram devices that are all the swap there is; None
-/// without swap or with any other.
-fn zram_swaps(swaps: &str) -> Option<Vec<String>> {
-    let names: Option<Vec<String>> = swaps
-        .lines()
-        .skip(1)
-        .map(|l| {
-            let name = l.split_whitespace().next()?.strip_prefix("/dev/")?;
-            let n = name.strip_prefix("zram")?;
-            (!n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())).then(|| name.to_string())
-        })
-        .collect();
-    names.filter(|n| !n.is_empty())
+/// The mapping rouge-disk-swap makes (files/memory).
+const DISK_NAME: &str = "rouge-swap";
+
+/// The zram devices that are swap, and our swap on the disk's size and free
+/// part where it is; None without swap or with any other.
+fn swaps(text: &str, sys: &Path) -> Option<(Vec<String>, Option<(u64, u64)>)> {
+    let (mut zram, mut disk) = (Vec::new(), None);
+    for l in text.lines().skip(1) {
+        let f: Vec<&str> = l.split_whitespace().collect();
+        let name = f.first()?.strip_prefix("/dev/")?;
+        if name.strip_prefix("zram").is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())) {
+            zram.push(name.to_string());
+        } else if fs::read_to_string(sys.join("block").join(name).join("dm/name")).is_ok_and(|n| n.trim() == DISK_NAME) {
+            let kib = |i: usize| f.get(i)?.parse::<u64>().ok();
+            let (size, used) = (kib(2)?, kib(3)?);
+            disk = Some((size * 1024, size.saturating_sub(used) * 1024));
+        } else {
+            return None;
+        }
+    }
+    (!zram.is_empty() || disk.is_some()).then_some((zram, disk))
 }
 
 fn read(path: &Path) -> io::Result<String> {
@@ -65,6 +73,7 @@ impl Sources {
             swap_total: get("SwapTotal")?,
             swap_free: get("SwapFree")?,
             zram: None,
+            disk: None,
             swapped: None,
             anon: get("Active(anon)")?.saturating_add(get("Inactive(anon)")?),
             // Without the kernel's pressure figures the rule goes by room.
@@ -72,7 +81,20 @@ impl Sources {
         };
         // Figures that cannot be read make no reading: without them the room
         // would look small, and the rule would act on what it does not know.
-        if let Some(names) = zram_swaps(&read(&self.proc.join("swaps"))?) {
+        let Some((names, disk)) = swaps(&read(&self.proc.join("swaps"))?, &self.sys) else { return Ok(r) };
+        // SAFETY: no pointers.
+        let page = unsafe { libc::sysconf(libc::_SC_PAGESIZE) } as u64;
+        let v = read(&self.proc.join("vmstat"))?;
+        let count = |n: &str| v.lines().find_map(|l| l.strip_prefix(n)?.strip_prefix(' ')?.trim().parse::<u64>().ok()).ok_or_else(|| bad("vmstat"));
+        if let Some((total, free)) = disk {
+            let param = |n: &str| read(&self.sys.join("module/zswap/parameters").join(n));
+            let percent: u64 = param("max_pool_percent")?.trim().parse().map_err(|_| bad("max_pool_percent"))?;
+            let limit = if param("enabled")?.trim() == "Y" { get("MemTotal")? / 100 * percent } else { 0 };
+            r.disk = Some(Disk { total, free, stored: get("Zswapped")?, pool: get("Zswap")?, limit });
+        }
+        if names.is_empty() {
+            r.swapped = Some((count("zswpout")? * page, 0));
+        } else {
             let mut sum = (0, 0);
             let mut huge = 0;
             for n in names {
@@ -84,11 +106,7 @@ impl Sources {
                 huge += since;
             }
             r.zram = Some(sum);
-            let v = read(&self.proc.join("vmstat"))?;
-            let out: u64 = v.lines().find_map(|l| l.strip_prefix("pswpout ")?.trim().parse().ok()).ok_or_else(|| bad("vmstat"))?;
-            // SAFETY: no pointers.
-            let page = unsafe { libc::sysconf(libc::_SC_PAGESIZE) } as u64;
-            r.swapped = Some((out * page, huge * page));
+            r.swapped = Some((count("pswpout")? * page, huge * page));
         }
         Ok(r)
     }
@@ -124,6 +142,23 @@ mod tests {
         assert_eq!(s.reading().unwrap().zram, None);
         fs::write(s.proc.join("swaps"), "Filename\n").unwrap();
         assert_eq!(s.reading().unwrap().zram, None);
+        // Ours on the disk, told by the mapping's name, with zswap's figures.
+        fs::create_dir_all(s.sys.join("block/dm-3/dm")).unwrap();
+        fs::create_dir_all(s.sys.join("module/zswap/parameters")).unwrap();
+        fs::write(s.sys.join("block/dm-3/dm/name"), "rouge-swap\n").unwrap();
+        fs::write(s.sys.join("module/zswap/parameters/max_pool_percent"), "40\n").unwrap();
+        fs::write(s.sys.join("module/zswap/parameters/enabled"), "Y\n").unwrap();
+        fs::write(s.proc.join("meminfo"), "MemTotal: 1000 kB\nMemAvailable: 100 kB\nSwapTotal: 2000 kB\nSwapFree: 1500 kB\nActive(anon): 30 kB\nInactive(anon): 12 kB\nZswap: 7 kB\nZswapped: 21 kB\n").unwrap();
+        fs::write(s.proc.join("vmstat"), "pswpout 100\nzswpout 3\n").unwrap();
+        fs::write(s.proc.join("swaps"), "Filename\n/dev/dm-3 partition 2000 500 100\n").unwrap();
+        let r = s.reading().unwrap();
+        let disk = Disk { total: 2000 * 1024, free: 1500 * 1024, stored: 21 * 1024, pool: 7 * 1024, limit: 400 * 1024 };
+        assert_eq!((r.zram, r.disk), (None, Some(disk)));
+        assert_eq!(r.swapped.unwrap().1, 0);
+        // Another mapping is another's swap.
+        fs::write(s.sys.join("block/dm-3/dm/name"), "cryptswap\n").unwrap();
+        assert_eq!(s.reading().unwrap().disk, None);
+
         fs::write(s.proc.join("swaps"), "Filename\n/dev/zram0 partition 1 0 100\n").unwrap();
         fs::remove_file(s.sys.join("block/zram0/mm_stat")).unwrap();
         assert!(s.reading().is_err(), "not a reading with no room");

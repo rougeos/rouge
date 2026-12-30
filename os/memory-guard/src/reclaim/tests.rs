@@ -1,4 +1,5 @@
 use super::*;
+use crate::rule::Disk;
 use std::cell::{Cell, RefCell};
 
 #[test]
@@ -32,7 +33,7 @@ struct Fake {
     /// No swap to spare.
     full: Cell<bool>,
     step_takes: u64,
-    /// The swap is on a disk: no figures of compressed memory.
+    /// The swap is on a disk: the compressed copy is zswap's.
     disk: bool,
 }
 
@@ -44,7 +45,7 @@ impl Machine for Fake {
         self.time.set(self.time.get() + time.as_millis() as u64);
     }
     fn reading(&self) -> Option<Reading> {
-        Some(Reading { available: self.available.get() * MIB, swap_total: 1 << 40, swap_free: if self.full.get() { 0 } else { 1 << 40 }, zram: (!self.disk).then(|| (0, self.zram.get())), ..Reading::default() })
+        Some(Reading { available: self.available.get() * MIB, swap_total: 1 << 40, swap_free: if self.full.get() { 0 } else { 1 << 40 }, zram: (!self.disk).then(|| (0, self.zram.get())), disk: self.disk.then(|| Disk { pool: self.zram.get(), ..Disk::default() }), ..Reading::default() })
     }
     fn front(&self) -> Option<u32> {
         None
@@ -222,8 +223,8 @@ fn units_with_nothing_left_in_memory_give_nothing() {
 }
 
 #[test]
-fn with_swap_on_a_disk_a_unit_is_pushed_until_it_has_no_more() {
+fn with_swap_on_a_disk_zswaps_pool_is_the_compressed_copy() {
     let m = Fake { disk: true, ..machine() };
-    assert_eq!(walk(&[unit(1000, 1, 48)], &m, &|| false), End::Done);
-    assert_eq!(*m.pushed.borrow(), [1, 1, 1]);
+    assert_eq!(walk(&[unit(1000, 100, 512), unit(1000, 101, 512)], &m, &|| false), End::Useless);
+    assert_eq!(*m.pushed.borrow(), [100, 101]);
 }

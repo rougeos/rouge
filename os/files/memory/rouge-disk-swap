@@ -80,7 +80,7 @@ disk=${disk##*/}
 
 # The table on the disk, read once, has to be the one the kernel works from:
 # what is written to is the kernel's partition.
-table=$(partx --show --raw --noheadings --output NR,START,SECTORS,TYPE "/dev/$disk") ||
+table=$(partx --show --noheadings --output NR,START,SECTORS,TYPE "/dev/$disk") ||
   no "the partition table of $disk cannot be read"
 kernel=$(for p in "/sys/class/block/$disk/$disk"*; do
   [ ! -e "$p/partition" ] || echo "$(cat "$p/partition") $(cat "$p/start") $(cat "$p/size")"
@@ -167,10 +167,10 @@ done <<<"$running"
 
 # zswap in front: pages are compressed in memory and written to the disk oldest
 # first; those that do not compress go on to the disk (design of 2026-12-25; the
-# pool's share is chosen to hold about what zram holds, not measured on real
-# disks). Without it there is no swap on the disk: the memory guard's rule and
+# pool's share is chosen so that a computer with 4 GiB still has room to be
+# calm in with the pool full, rule.rs; not measured on real disks). Without it there is no swap on the disk: the memory guard's rule and
 # every measurement rest on it.
-for s in compressor=zstd max_pool_percent=40 shrinker_enabled=Y enabled=Y; do
+for s in compressor=zstd max_pool_percent=30 shrinker_enabled=Y enabled=Y; do
   echo "${s#*=}" >"$ZSWAP/${s%%=*}" && [ "$(cat "$ZSWAP/${s%%=*}")" = "${s#*=}" ] ||
     no "zswap ${s%%=*} could not be set"
 done

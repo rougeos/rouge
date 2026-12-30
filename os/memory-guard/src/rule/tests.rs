@@ -21,7 +21,7 @@ fn replay(text: &str, halved: bool) -> Option<(f64, Why)> {
             anon: u64::MAX,
             full_us: None,
         };
-        judge(room(&r, price.take(Duration::from_secs_f64(f[0]), r.zram.map(|z| (z.0, 0)), r.zram)), Some(stall), halved).map(|w| (f[0], w))
+        judge(room(&r, price.take(Duration::from_secs_f64(f[0]), r.zram.map(|z| (z.0, 0)), r.zram), false), Some(stall), halved).map(|w| (f[0], w))
     })
 }
 
@@ -66,36 +66,76 @@ fn machine(gib: u64, available: u64, used: u64) -> Reading {
 #[test]
 fn larger_machines_act_later_in_proportion() {
     for (gib, last_fine) in [(8, 5000), (16, 13000), (32, 13000)] {
-        assert_eq!(judge(room(&machine(gib, 100, last_fine), 0.0), Some(0.0), false), None, "{gib} GiB");
+        assert_eq!(judge(room(&machine(gib, 100, last_fine), 0.0, false), Some(0.0), false), None, "{gib} GiB");
     }
     // Swap but for the tenth oomd keeps: only what is available is left.
-    assert_eq!(judge(room(&machine(8, 100, 7500), 0.0), Some(0.0), false), Some(Why::Room));
-    assert_eq!(judge(room(&machine(16, 100, 14800), 0.0), Some(0.0), false), Some(Why::Room));
-    assert_eq!(judge(room(&machine(32, 100, 14800), 0.0), Some(0.0), false), Some(Why::Room));
+    assert_eq!(judge(room(&machine(8, 100, 7500), 0.0, false), Some(0.0), false), Some(Why::Room));
+    assert_eq!(judge(room(&machine(16, 100, 14800), 0.0, false), Some(0.0), false), Some(Why::Room));
+    assert_eq!(judge(room(&machine(32, 100, 14800), 0.0, false), Some(0.0), false), Some(Why::Room));
 }
 
 #[test]
 fn room_without_swap_is_what_is_available() {
     let mut r = machine(8, 900, 0);
     (r.zram, r.swap_total, r.swap_free) = (None, 0, 0);
-    assert_eq!(room(&r, 0.0), 900 * MIB);
+    assert_eq!(room(&r, 0.0, false), 900 * MIB);
+}
+
+/// rouge-disk-swap's max_pool_percent.
+const POOL_PERCENT: u64 = 30;
+
+/// `total` MiB of memory with our 8 GiB of swap on the disk and zswap's pool
+/// at `POOL_PERCENT` of memory, `pool` MiB of it taken by 2.5 times as much.
+fn on_disk(total: u64, available: u64, pool: u64) -> Reading {
+    let disk = Disk {
+        total: 8192 * MIB,
+        free: (8192 - pool * 5 / 2) * MIB,
+        stored: pool * 5 / 2 * MIB,
+        pool: pool * MIB,
+        limit: total * MIB / 100 * POOL_PERCENT,
+    };
+    Reading { available: available * MIB, swap_total: disk.total, swap_free: disk.free, disk: Some(disk), anon: u64::MAX, ..Reading::default() }
 }
 
 #[test]
-fn swap_on_a_disk_is_not_room_as_zram_is() {
-    // 8 GiB of memory with 8 GiB of swap on the disk, none of it used.
-    let disk = |available| Reading { zram: None, ..machine(8, available, 0) };
-    // zram would leave this computer alone; with the disk it is short.
-    assert_eq!(judge(room(&machine(8, 300, 0), 0.0), Some(0.0), false), None);
-    assert_eq!(judge(room(&disk(300), 0.0), Some(0.0), false), Some(Why::Room));
-    assert_eq!(room(&disk(300), 0.0), 812 * MIB);
-    assert_eq!(judge(room(&disk(600), 0.0), Some(0.0), false), None);
-    // Of swap that is nearly full nothing is counted, and of less free than
-    // the cap only that; nor more than there is to move there.
-    let r = Reading { swap_total: 1000 * MIB, swap_free: 150 * MIB, ..disk(300) };
-    assert_eq!(room(&r, 0.0), 300 * MIB);
-    assert_eq!(room(&Reading { swap_free: 250 * MIB, ..r }, 0.0), 400 * MIB);
-    assert_eq!(room(&Reading { anon: 40 * MIB, ..disk(300) }, 0.0), 340 * MIB);
+fn zswaps_free_pool_counts_as_zrams_and_the_disk_a_little() {
+    // An empty pool of 1200 MiB takes in twice as much while the ratio is not
+    // known, which gives half of it back; the disk adds its 512.
+    assert_eq!(room(&on_disk(4000, 300, 0), 0.0, false), (300 + 1200 + 512) * MIB);
+    // Full: what is available and the disk's share.
+    let full = on_disk(4000, 300, 1200);
+    assert_eq!(room(&full, 0.0, false), 812 * MIB);
+    assert_eq!(judge(room(&full, 0.0, false), Some(0.0), false), Some(Why::Room));
+    // No more than there is to move.
+    assert_eq!(room(&Reading { anon: 40 * MIB, ..on_disk(4000, 300, 0) }, 0.0, false), 320 * MIB);
+    assert_eq!(room(&Reading { anon: 40 * MIB, ..full }, 0.0, false), 340 * MIB);
+    // Of a disk nearly full nothing.
+    let d = full.disk.unwrap();
+    assert_eq!(room(&Reading { disk: Some(Disk { free: d.total / 10, ..d }), ..full }, 0.0, false), 300 * MIB);
+    // A swap that is neither is no room.
+    assert_eq!(room(&Reading { disk: None, ..full }, 0.0, false), 300 * MIB);
+}
+
+#[test]
+fn after_go_on_the_disks_share_is_halved_with_the_limit() {
+    let none = on_disk(4000, 0, 1200);
+    assert_eq!(room(&none, 0.0, true), 256 * MIB);
+    let mut j = Judge::default();
+    j.went_on(ms(25_000));
+    let (room, stall) = j.look(ms(25_100), Some(&none)).unwrap();
+    assert_eq!(j.why(ms(25_100), room, stall), Some(Why::Room));
+}
+
+#[test]
+fn it_is_over_is_reached_on_a_small_computer_with_the_pool_full() {
+    // 3885 MiB (a computer sold with 4 GiB), about PAUSE_ROOM held by the
+    // system, the pool full and nothing else taken: what is available then.
+    let total = 3885;
+    let pool = total * POOL_PERCENT / 100;
+    let available = total - PAUSE_ROOM / MIB - pool;
+    let r = on_disk(total, available, pool);
+    let r = Reading { disk: r.disk.map(|d| Disk { limit: d.pool, ..d }), ..r };
+    assert!(room(&r, 0.0, false) >= GO_ROOM, "{} MiB", room(&r, 0.0, false) / MIB);
 }
 
 #[test]
@@ -103,13 +143,13 @@ fn zram_ratio_is_held_and_unknown_while_it_holds_little() {
     let mut r = machine(8, 0, 0);
     r.swap_total = 1000 * MIB;
     r.swap_free = 600 * MIB;
-    let at = |orig: u64, used: u64| room(&Reading { zram: Some((orig * MIB, used * MIB)), ..r }, 0.0) / MIB;
+    let at = |orig: u64, used: u64| room(&Reading { zram: Some((orig * MIB, used * MIB)), ..r }, 0.0, false) / MIB;
     assert_eq!(at(63, 1), 250, "too little stored: 2");
     assert_eq!(at(400, 100), 333, "4 is held to 3");
     assert_eq!(at(100, 200), 0, "under 1 is held to 1");
     assert_eq!(at(400, 200), 250);
     r.swap_free = 50 * MIB;
-    assert_eq!(room(&r, 0.0) / MIB, 0, "under the tenth oomd keeps");
+    assert_eq!(room(&r, 0.0, false) / MIB, 0, "under the tenth oomd keeps");
 }
 
 #[test]
@@ -163,8 +203,8 @@ fn free_swap_that_nothing_can_move_into_is_not_room() {
     // A driver's or the kernel's memory fills the machine, and zram is empty.
     let mut r = machine(8, 50, 0);
     r.anon = 100 * MIB;
-    assert_eq!(room(&r, 0.0), 100 * MIB);
-    assert_eq!(judge(room(&r, 0.0), Some(0.0), false), Some(Why::Room));
+    assert_eq!(room(&r, 0.0, false), 100 * MIB);
+    assert_eq!(judge(room(&r, 0.0, false), Some(0.0), false), Some(Why::Room));
 }
 
 #[test]
@@ -221,10 +261,10 @@ fn what_goes_in_now_is_priced_apart_from_the_average() {
     assert_eq!(p.take(s(21), None, None), 0.0);
     // The room counts the free swap at the worse of the two.
     let r = Reading { available: 100 * MIB, swap_total: 8000 * MIB, swap_free: 4800 * MIB, zram: zram(3000, 500), anon: u64::MAX, full_us: None, swapped: None };
-    assert_eq!(room(&r, 0.0) / MIB, 100 + 4000 * 2 / 3);
-    assert_eq!(room(&r, 0.2) / MIB, 100 + 4000 * 2 / 3);
-    assert_eq!(room(&r, 0.75) / MIB, 1100);
-    assert_eq!(room(&r, 1.0) / MIB, 100);
+    assert_eq!(room(&r, 0.0, false) / MIB, 100 + 4000 * 2 / 3);
+    assert_eq!(room(&r, 0.2, false) / MIB, 100 + 4000 * 2 / 3);
+    assert_eq!(room(&r, 0.75, false) / MIB, 1100);
+    assert_eq!(room(&r, 1.0, false) / MIB, 100);
 }
 
 #[test]
@@ -346,7 +386,7 @@ fn rooms(text: &str) -> Vec<(f64, u64, u64)> {
                 full_us: None,
             };
             let now = price.take(Duration::from_secs_f64(f[0]), r.swapped, r.zram);
-            (f[0], room(&r, now), room(&r, 0.0))
+            (f[0], room(&r, now, false), room(&r, 0.0, false))
         })
         .collect()
 }
