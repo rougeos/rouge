@@ -44,10 +44,10 @@ const Try: FC = () => {
   return (
     <Layout>
       <SegmentedControl label="Shape" options={SHAPES} value={k.shape} onChange={shape => setKnobs({ shape })} testID="swipe-shape" />
-      <BrowserWindow arrowShape={k.shape} width={900} height={640} />
+      <BrowserWindow arrowShape={k.shape} width={900} height={560} />
       <Note>{HOW}</Note>
     </Layout>
   );
 };
 
-export const WebSwipe = entry("A web page: swipe back and forward", () => <Try />, { group: "Prototypes/Back and forward", size: [940, 760], padding: 16, keywords: ["swipe", "gesture", "touchpad", "browser"] });
+export const WebSwipe = entry("A web page: swipe back and forward", () => <Try />, { group: "Prototypes/Back and forward", size: [940, 680], padding: 16, keywords: ["swipe", "gesture", "touchpad", "browser"] });
