@@ -1,11 +1,11 @@
 ---
 id: T1602
 title: Text: lines broken to about equal length, and no lone short last word
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-26
-updated: 2026-12-29T06:30Z
+updated: 2026-12-30T05:33Z
 parent: T951
 ---
 
@@ -88,3 +88,8 @@ First users: the empty state (T951), dialogs and tooltips. Until this exists, th
 - 2026-12-29T05:22Z The two ways of breaking lines are in the desktop's 70th build, with the renderer's version of the 29th. The joint trial with dragging out of a window was green (gh-52452247384, 235 behavior lines).
 - 2026-12-29T06:30Z assigned: kit-coordinator
 - 2026-12-29T06:30Z Joined into kit/joint-70. What is left is the whole runs of that branch and its landing.
+- 2026-12-30T05:33Z done
+
+## Result
+
+A text can ask for lines of about equal length, or for no short last line. On main with the 70th build (2296d1e764).

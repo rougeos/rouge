@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T04:28Z
+updated: 2026-12-30T05:49Z
 ---
 
 ## Goal
@@ -34,3 +34,7 @@ Migrate the root TypeScript/JavaScript workspace (kit/, desktop/, apps/, tools/,
 - 2026-12-30T03:46Z Owner (2026-12-29): keep Yarn 4.19.0's default npmMinimalAgeGate ('1d' / 24h) — do NOT set npmMinimalAgeGate: 0.
 - 2026-12-30T03:58Z Yarn part pushed on kit/t2696-yarn (281cfa9a91), with kit/joint-79 and main (web's Yarn move) merged in. Versions: the same 126 name@version as package-lock.json (fsevents now by tarball address, so that Yarn adds no node-gyp); installed files equal to npm's but for esbuild's bin shim and Yarn's built-in macOS patch of fsevents. yarn-install.sh seen red on a planted peer warning. setup-vp's commit, the same as web's: 4cbb64a53e7dfdd97c7d96a8ba859a70b38ed060 (v1.23.3).
 - 2026-12-30T04:28Z Handoff (session rotated): head e85cb6250f pushed. Kit run 52675204766 arm64 green but behaviour-6 (shell-dock dock.py force-quit), its failed jobs rerun; desktop run 52679029154 going after the cursor theme was re-rendered (same bytes). Vite+ not started. Note for the next agent in build/handoff-kit/T2696.md.
+- 2026-12-30T05:04Z Read the two runs. Desktop 52679029154 was red from a race in the check's fake service manager (reader_switch, two threads dropping the same closed connection; from main, not from this branch): repaired on the branch.
+  - Kit 52675204766's dock failure after Force Quit is judged a timing flake: the branch changes only the dock's package.json, the same head passed on the rerun, and no other kept log shows it.
+  - Vite+ 1.12.0, .node-version 26.15.1 and a small workspace job are pushed (337f9d8ab0); runs are going.
+- 2026-12-30T05:49Z Desktop and workspace are green on 337f9d8ab0. Kit failed one check there, a window-size timing check in behaviour-9 (content-size.late-short.gpu.1x), which had passed on the head before. Its failed jobs are running again; the coordinator reads the result.

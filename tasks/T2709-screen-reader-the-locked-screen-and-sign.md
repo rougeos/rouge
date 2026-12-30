@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T04:23Z
+updated: 2026-12-30T05:56Z
 parent: T2603
 ---
 
@@ -31,3 +31,5 @@ Sign-in also remembers that the reader was on, so that it speaks by itself after
   - It is read from a file under /run that is there before the first picture; no file means off. Told by a method that takes on or off. Path and method come from the base (T2712).
 - 2026-12-30T03:46Z Built on kit/t2709-screen-speaks: say on the lock's line, typing marks, the cover's name under a hung program, the reader kept for sign-in (read from a file named by the environment; told by a stand-in until the account service has its method). Hosted checks next.
 - 2026-12-30T04:23Z Handing over to a fresh agent: head abe55a74f4, hosted gh-52675658727 still running (unit, clippy, the new step and the lock and voice steps). The secret checks are written and not yet seen red; workflows and outside review still to do.
+- 2026-12-30T04:58Z Built the remembered choice against the base's interface (sign-in and first setup on their own connection, a person's session on the lock's line); repaired the clippy error and step expectations; merged kit/joint-79; head c01b86d944. Hosted checks running.
+- 2026-12-30T05:56Z Desktop run 52689106896 green on arm64 and x86_64 (head 6dde90a7cb). All 16 put-back faults seen red. Kit run 52685513222: arm64 green, x86_64 still running.
