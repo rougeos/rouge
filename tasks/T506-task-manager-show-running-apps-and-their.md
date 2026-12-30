@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T10:01Z
-blocked: Waiting for Kit to include 75a85dac38 after desktop 81. Verify Quit with two Files windows, then none. The clean image 31 launch and sorting checks on both processors remain open.
+updated: 2026-12-30T17:18Z
+blocked: Waiting for desktop 82 to land and reach an installed image. Verify Quit with two Files windows and then none. Verify clean launch and sorting on both processors.
 parent: T118
 preview: canvas kit/t506-disclosure: Apps/Task Manager/Running apps
 ---
@@ -386,3 +386,5 @@ Use T464 and Q503 to agree on which processes appear. Reuse desktop activity inf
 - 2026-12-30T09:56Z Published 75a85dac38 on kit/t506-windowless-quit, based on f4e0c39230. The focused Linux jobs 52725321670 on arm64 and 52725340831 on x86_64 passed the type check, all 33 tests, both catalogs and the 383 KiB bundle with no warnings. Each took four seconds to run after setup. Sent Kit the commit for the next group after 81.
 - 2026-12-30T09:56Z blocked: Waiting for Kit to include 75a85dac38 after desktop 81. Verify Quit with two Files windows, then none. The clean image 31 launch and sorting checks on both processors remain open.
 - 2026-12-30T10:01Z Kit confirmed the Task Manager change is scheduled for the desktop 82 group.
+- 2026-12-30T17:18Z I verified that Kit joined 75a85dac38 in desktop 82 at 75c0f1113a. The Task Manager tree at 771f99a111 still matches that branch. Image 33 carries desktop 81, so it cannot verify the new Quit status.
+- 2026-12-30T17:18Z blocked: Waiting for desktop 82 to land and reach an installed image. Verify Quit with two Files windows and then none. Verify clean launch and sorting on both processors.

@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T16:35Z
+updated: 2026-12-30T17:21Z
 blocked: Waiting for the installed image 33 trial on the Air. Check first paint, offline address correction, navigation and Back. Keep personal accounts out until T2732 and T2783 are verified together.
 parent: T118
 priority: high
@@ -301,3 +301,5 @@ Use Kit’s Chromium web view and plan for Linux, macOS and Windows (D69). Confi
 - 2026-12-30T16:27Z The full run on f148979be1 was still running at 16:26 UTC. Both web engine jobs passed. T851 tracks the next check by 16:37 UTC.
 - 2026-12-30T16:35Z The full main run 52785374414 passed on f148979be1. Both engine jobs and both Linux unit and screen suites passed. The six unjudged checks per processor cover GTK drag, app launches and external disks (T2800, T2668). The installed app still needs testing on the Air.
 - 2026-12-30T16:35Z blocked: Waiting for the installed image 33 trial on the Air. Check first paint, offline address correction, navigation and Back. Keep personal accounts out until T2732 and T2783 are verified together.
+- 2026-12-30T17:20Z For T2796 I will check Cosmos on a local article with a slow image. Compare a responding engine with the same engine paused. Capture the page notice, the Reload and Stop controls, the requested address and the article after Reload. The installed Air check stays separate.
+- 2026-12-30T17:21Z Started the arm64 baseline gh-52801351541. The Cosmos and web sources on 5e2d34eae8 match the image 33 pin. The job uses that pin’s built module and a generated article. Check by 17:37 UTC.
