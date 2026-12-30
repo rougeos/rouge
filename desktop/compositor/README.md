@@ -708,10 +708,9 @@ shares no build with the renderer.
   - **Before a sleep** (T2204; `src/login.rs`, `Comp::sleep_coming`) it is locked at once, with no move. The
     compositor holds a "delay" line on sleep at the login service all the time, and lets it go once every lit screen
     has shown the cover alone (at once with no screen lit, or with another session in front), after 2 s at the most.
-    Past that limit the state is locked all the same: only the cover is drawn, and until the screen takes a frame an
-    old picture may show at waking. With the line gone and the cover shown nothing is drawn, until the login service
-    says that the machine is awake or a device is used, whichever comes first; who asked for a frame hears once a
-    second that it may draw. A right password after a sleep opens once the next line is held, after 1 s at the most;
+    The screens are put out before the line is let go ("A sleep and a wake", below), shown or not. Nothing is drawn
+    then, until the login service says that the machine is awake or, once it has slept, a device is used; who asked
+    for a frame hears once a second that it may draw. A right password after a sleep opens once the next line is held, after 1 s at the most;
     an order to lock that comes meanwhile takes it back.
     A refused line is asked for again every 5 s.
     A session that started open (`--start open`) is locked by a sleep where the password can be checked then, and
@@ -914,7 +913,7 @@ shares no build with the renderer.
     on one card with one HDMI screen (T2205).
   - **The first input on a dark screen only lights it**: a button or a touchpad's scroll or gesture
     reaches nobody, the pointer stays. A key reaches no app either; on a locked screen it is typed
-    into the password's field. A lid, a new screen, a wake and the session's return light it too.
+    into the password's field. A lid, a new screen, a wake and the session's return light it too (for a sleep, below, only the person does).
   - **A screen that leaves while dark** (T2261; `src/held_screens.rs`) is kept with its windows, for monitors that
     leave the bus when their signal stops. Lit, it has 10 s to come back, or until the lock opens; then it
     goes as an unplugged one. A monitor back under another connector number counts as new.
@@ -922,6 +921,23 @@ shares no build with the renderer.
     from before the dark is shown. All CRTCs go dark in one commit.
   - **A monitor that leaves the bus when dark** (DisplayPort) reads as a pulled cable: with more than
     one screen, today's code moves its windows to the main one. Not handled yet.
+- **A sleep and a wake** (T2683; `src/unused.rs`, `src/lock.rs`, `src/login.rs`). A computer asleep on its battery
+  wakes by itself about once a day to look at the battery, and nobody asked for the screen then.
+  - **Before a sleep** every screen is made dark, as above, once the cover is what is on it and before the line that
+    holds the sleep is let go (after 2 s all the same). The kernel wakes the screens as they were.
+  - **What woke it** is in `/run/rouge/sleep/woke-by`, which the base system writes before the login service says
+    that the sleep is over: the one line `{"woke_by":"clock"}`. No file, one that cannot be read, or anything else in
+    it, is a person's wake.
+  - **A person's wake**, and a sleep that was called off, light the screens at that word, or at an input read before
+    it, once the computer has slept.
+  - **A wake by the clock** lights nothing. Only the person does: a key, the pointer, a finger, the lid opened. The
+    first of them only lights, as on any dark screen. An app, a notice or a sound does not, nor a screen that
+    comes: a monitor plugged meanwhile is set up once the person is back. The locked screen's program stays at rest.
+  - **An input on the way to sleep**, with the screens out and the computer not yet asleep, lights nothing for 10 s:
+    lit then, the screen would wake lit.
+  - **Not known without a laptop**: how long after its own resume the login service says that the sleep is over (the
+    screen is dark until then, where the lid or a key did not say it first), and whether a firmware reports a lid
+    that was opened while asleep. The login service's `LidClosed` comes from the same switch and is not asked.
 - **The shell's processes.** The desktop's own pieces (background, menu bar, dock, overlays,
   notifications, the launcher) are separate processes drawing layer-shell surfaces, so that none
   of them can take the compositor down. The compositor starts each one itself: `--shell
@@ -1973,6 +1989,8 @@ shares no build with the renderer.
   - No such file, or another word in it, is `never`, with a line in the log.
   - After a wake that nobody follows it says so at once, also with `never` and while a film is on, so that the
     2 minutes count from the wake. A sleep that was called off is no wake.
+  - After a wake by the computer's own clock ("A sleep and a wake") it says at once that nobody is there, and not
+    first that somebody is: the base system reads this as its look at the battery ends, and sleeps again.
   - While another session is in front it says at once, and at a start there, that nobody is there, whatever keeps
     the screen on: the one in front speaks for the person (T2314). Back in front it says that somebody may be, before any
     input, and the time counts from then.

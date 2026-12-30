@@ -7,6 +7,11 @@
 //! - **Dark** is every screen off with its place on the card kept (`light::inactive`), once the
 //!   cover is what is on it, or the picture without the time of the program that draws the locked
 //!   screen, which rests from then on (lock_program.rs). Nothing is drawn meanwhile.
+//! - **For a sleep** the screens are put out before it (lock.rs, `sleep_turn`): the kernel wakes
+//!   them as they were, and a wake by the computer's own clock is to show nothing (T2683). A
+//!   person's wake, and a sleep that was called off, light them at the login service's word, or at
+//!   the person's input if that is read first. Until then only the person lights them: a screen
+//!   that comes is put out with the others.
 //! - **The first input on a dark screen only lights it** (`Unused::only_lights`, asked by each
 //!   way an input takes). But a key at the lock is typed into the password's field as well.
 //!
@@ -44,6 +49,10 @@ const FADE: Duration = Duration::from_secs(1);
 const DIM: f32 = 0.5;
 /// How long the screen waits for what may stay on it (`Lock::is_calm`) before it goes dark all the same.
 const DARK_AT_MOST: Duration = Duration::from_secs(2);
+/// How long after the screens went out for a sleep an input lights nothing while the machine has
+/// not slept yet: lit then, it would wake lit, at a wake by its clock too. The login service gives
+/// the others 5 s; a word that a sleep was called off lights them at once.
+const GOING: Duration = Duration::from_secs(10);
 
 pub struct Unused {
     /// The person's choice; None: never.
@@ -55,6 +64,10 @@ pub struct Unused {
     dim_since: Option<Instant>,
     dim: Dim,
     is_off: bool,
+    /// Dark for a sleep, and since when: only the person lights it.
+    for_sleep: Option<Instant>,
+    /// The screens were lit as the last sleep was told.
+    was_lit: bool,
     /// Dark is due, and what is on the screens may not stay there yet.
     wait: Option<RegistrationToken>,
     /// The input at hand found the screen dark: it lights it, and reaches nothing.
@@ -81,6 +94,8 @@ impl Unused {
             dim_since: None,
             dim: Dim { id: Id::new(), commit: CommitCounter::default(), strength: 0.0 },
             is_off: false,
+            for_sleep: None,
+            was_lit: false,
             wait: None,
             only_lights: false,
             is_scroll_swallowed: false,
@@ -94,6 +109,10 @@ impl Unused {
 
     pub fn is_off(&self) -> bool {
         self.is_off
+    }
+
+    pub fn is_for_sleep(&self) -> bool {
+        self.for_sleep.is_some()
     }
 
     /// Whether nobody sees the screen, or soon will not.
@@ -291,8 +310,40 @@ impl Comp {
         self.unused_times(false);
     }
 
+    /// Every screen out, for a sleep that comes or a wake that nobody asked for. (Behind another
+    /// session the screens are not ours.) A card that refused is asked again.
+    pub fn unused_for_sleep(&mut self) {
+        if self.is_behind() {
+            return;
+        }
+        self.stop_waiting();
+        self.unused.for_sleep = Some(Instant::now());
+        if self.unused.is_off {
+            self.backend.set_screens_on(false);
+        } else {
+            self.screens_dark();
+        }
+    }
+
+    pub fn unused_sleep_told(&mut self) {
+        self.unused.was_lit = !self.unused.is_off;
+    }
+
+    /// No word comes of how the sleep ends: what was lit before it is lit again, and what was
+    /// dark stays so until the person does something.
+    pub fn unused_sleep_unheard(&mut self) {
+        if self.unused.was_lit && self.unused.for_sleep.is_some() {
+            self.unused_wake();
+        }
+        self.unused.for_sleep = None;
+    }
+
     fn screens_lit(&mut self) {
         self.stop_waiting();
+        // (A monitor that was plugged while they were dark for a sleep has waited.)
+        if self.unused.for_sleep.take().is_some() {
+            self.soon(|state| state.sync_screens(false));
+        }
         self.lock_program_is_back();
         if !std::mem::take(&mut self.unused.is_off) {
             return self.memory_waits();
@@ -309,11 +360,23 @@ impl Comp {
     pub fn unused_input(&mut self) {
         self.unused.only_lights = self.unused.is_off;
         let was_off = self.unused.is_off;
+        if was_off && self.unused.for_sleep.is_some_and(|since| since.elapsed() < GOING) && !self.away.has_slept(self.start.elapsed()) {
+            return;
+        }
         self.screens_lit();
         if was_off {
             self.unused_times(true);
         }
         self.stop_waiting();
+    }
+
+    /// A screen came: lit with the others, unless they are dark for a sleep, which it joins.
+    pub fn unused_screen_came(&mut self) {
+        if self.unused.is_for_sleep() {
+            self.backend.set_screens_on(false);
+        } else {
+            self.unused_wake();
+        }
     }
 
     /// Lit, with no input: the machine woke, a screen came, the session is in front again. The
@@ -327,7 +390,7 @@ impl Comp {
     /// The session goes behind: what the screens show is no longer ours to say.
     pub fn unused_away(&mut self) {
         self.stop_waiting();
-        self.unused.is_off = false;
+        (self.unused.is_off, self.unused.for_sleep) = (false, None);
         self.undim();
         self.held_drop();
     }

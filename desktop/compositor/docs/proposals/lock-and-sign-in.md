@@ -429,11 +429,12 @@ gives no new tries. [OS]
    the cover, with the lock program's surface over it if it has one ready.
 3. When every lit screen **has shown** that frame, the compositor waits up to 1 s for the lock program's own first
    frame, then stops drawing and lets the machine sleep.
-4. It draws again at the word that the machine is awake or at the first input, whichever comes first, so a sleep that
-   was called off leaves no still picture. The first frame is the locked one, and sleep is held again.
+4. It draws again at the word that the machine is awake or, once it has slept, at the first input, whichever comes
+   first, so a sleep that was called off leaves no still picture. The first frame is the locked one, and sleep is held
+   again.
 
-The line is let go after 2 s at the most, though the frame has not been shown; the compositor goes on trying, and
-stops drawing only once the cover was seen. A session that started open (`--start open`: test images, and the first
+The screens are put out before the line is let go (T2683; [the README](../../README.md), "A sleep and a wake"). The
+line is let go after 2 s at the most, though the frame has not been shown. A session that started open (`--start open`: test images, and the first
 setup) is locked by a sleep where the password can be checked then; else it stays open, and the log says so. Step 6
 is built without the wait for the lock program's frame, which comes with step 5.
 
