@@ -15,6 +15,7 @@ const Layout = tiwi(Row)`
   shrink
   gap-2
   px-2
+  motion-resize
 `;
 
 const Message = tiwi.text`

@@ -3,7 +3,9 @@
 // is nothing. A press on a dot goes there; the keyboard has its own keys for it.
 //
 // The dots fade in and out, the row's and one dot's alike, and those that stay slide to their places
-// (T2756), with the standard set's motion; with Reduce Motion they fade where they land.
+// (T2756), with the standard set's motion; with Reduce Motion they fade where they land. The room is a
+// box that stays and takes its new width on the spring, carrying what is in it; what comes and goes in
+// it has the entrance and the exit (docs/motion.md, "One spring per element").
 import type { FC } from "react";
 import { Pressable, Row } from "@rouge-kit/components";
 import { t } from "@rouge-kit/intl";
@@ -14,11 +16,16 @@ import { useDesktops } from "./useDesktops.ts";
 // Style.
 //
 
-const Layout = tiwi(Row)`
+const Room = tiwi(Row)`
   items-center
   shrink-0
-  px-1
+  h-6
   motion-resize
+`;
+
+const Layout = tiwi(Row)`
+  items-center
+  px-1
   enter-standard
   exit-standard
 `;
@@ -29,7 +36,6 @@ const DotPress = tiwi(Pressable)`
   justify-center
   w-3
   h-6
-  motion-resize
   enter-standard
   exit-standard
 `;
@@ -52,23 +58,27 @@ const Dot = tiwi.view`
 export const DesktopDots: FC = () => {
   const { row, go } = useDesktops();
 
-  return row === undefined || row.all.length < 2 ? undefined : (
-    <Layout role="group" aria-label={t`Desktops`} testID="menu-bar-desktops">
-      {row.all.map((desktop, i) => {
-        const number = i + 1;
-        return (
-          <DotPress
-            key={desktop}
-            label={t`Desktop ${number}`}
-            isSelected={desktop === row.inSight}
-            isFocusable={false}
-            testID={`menu-bar-desktop-${number}`}
-            onPress={() => go(desktop)}
-          >
-            <Dot role="none" $inSight={desktop === row.inSight} />
-          </DotPress>
-        );
-      })}
-    </Layout>
+  return (
+    <Room role="none">
+      {row === undefined || row.all.length < 2 ? undefined : (
+        <Layout role="group" aria-label={t`Desktops`} testID="menu-bar-desktops">
+          {row.all.map((desktop, i) => {
+            const number = i + 1;
+            return (
+              <DotPress
+                key={desktop}
+                label={t`Desktop ${number}`}
+                isSelected={desktop === row.inSight}
+                isFocusable={false}
+                testID={`menu-bar-desktop-${number}`}
+                onPress={() => go(desktop)}
+              >
+                <Dot role="none" $inSight={desktop === row.inSight} />
+              </DotPress>
+            );
+          })}
+        </Layout>
+      )}
+    </Room>
   );
 };
