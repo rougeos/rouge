@@ -10,13 +10,13 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@rouge-kit/components": "*",
-    "@rouge-kit/intl": "*",
-    "@rouge-kit/react": "*",
-    "@rouge-kit/style": "*"
+    "@rouge-kit/components": "workspace:*",
+    "@rouge-kit/intl": "workspace:*",
+    "@rouge-kit/react": "workspace:*",
+    "@rouge-kit/style": "workspace:*"
   },
   "devDependencies": {
-    "@rouge-kit/canvas": "*",
-    "@rouge-kit/cli": "*"
+    "@rouge-kit/canvas": "workspace:*",
+    "@rouge-kit/cli": "workspace:*"
   }
 }
