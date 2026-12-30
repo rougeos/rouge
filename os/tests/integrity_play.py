@@ -1307,7 +1307,9 @@ def t_play():
             "tests end themselves (G14's, and at the end Files, whose report must then hold a stack with a frame in node and "
             "one in kit_node_host.node, and whose core is beside the results; os/tests/crash-guest.py). While Files and a GTK window "
             "are up, a change of scale to 1.5 moves or resizes what no longer fits, and back at the screen's own scale every "
-            "window is where and as large as it was (T361). `rouge-session start USER` succeeds; within 120 s our control socket lists a window of com.rougeos.Tasks and "
+            "window is where and as large as it was (T361). The development strip, which the image does not start (T2744), is brought "
+            "back by a copy of /usr/share/rouge/dev/dev-strip.shell in /etc/rouge/shell.d, made before the session. "
+            "`rouge-session start USER` succeeds; within 120 s our control socket lists a window of com.rougeos.Tasks and "
             "one of com.rougeos.Demo, each with its picture and run by an app-<its id>@<hex>.service of the user's manager in app.slice, and "
             "rouge-dev-apps.service has ended with result success; once ours' journal says the usable area is less than the "
             "whole output at both its top and its bottom (the menu bar's zone and the strip's are in, within 60 s) and the two windows have stayed still for 2 s, both their bottoms are at or above the "
@@ -1795,7 +1797,7 @@ def t_play():
         v.start()
         v.login(300)
         rc, out = v.run(f"command -v rouge-session && ls -l {ours} {opener} /usr/lib/rouge/dev/apps.list "
-                        f"/usr/share/rouge/shell.d/dev-strip.shell /usr/share/rouge/shell.d/painter.shell")
+                        f"/usr/share/rouge/dev/dev-strip.shell /usr/share/rouge/shell.d/painter.shell")
         if rc != 0:
             v.poweroff()
             record("G7", title, crit, False, f"the TEST image lacks the play set or the painter:\n{out}")
@@ -1903,12 +1905,13 @@ def t_play():
                f"HOME=/home/{u} XDG_RUNTIME_DIR=/run/user/{uid} DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/{uid}/bus "
                f"LANG=en_US.UTF-8")
 
-        # The strip started with KIT_SHELL_TRACE=1, so that its surface's
-        # start (renderer, layout, paint) is read on the image: the machine's
-        # folder holds the image's piece file with the command prefixed by
-        # env (a later folder's file of the same name replaces the piece).
+        # The image starts no strip (T2744; G3 sees that): a copy of its
+        # piece file in the machine's folder, made before the session, brings
+        # it back. In the copy the command is prefixed by env with
+        # KIT_SHELL_TRACE=1, so that the start of its surface (renderer,
+        # layout, paint) is read on the image.
         v.run("mkdir -p /etc/rouge/shell.d && chmod 755 /etc/rouge /etc/rouge/shell.d && "
-              "sed 's|^command = |command = /usr/bin/env KIT_SHELL_TRACE=1 |' /usr/share/rouge/shell.d/dev-strip.shell "
+              "sed 's|^command = |command = /usr/bin/env KIT_SHELL_TRACE=1 |' /usr/share/rouge/dev/dev-strip.shell "
               "> /etc/rouge/shell.d/dev-strip.shell && chmod 644 /etc/rouge/shell.d/dev-strip.shell", check=True)
         # Signed in and the session started in one, timed to the desktop on
         # the screen (T1136): the first session of this boot.
@@ -2208,7 +2211,7 @@ def t_play():
         # Exactly one piece reserves space along the top, so that two bars
         # never ship (T809). A piece's file says that it reserves space and
         # not at which edge; ours' line for its zone gives the usable area.
-        _, o = v.run("grep -l '^reserves = yes$' /usr/share/rouge/shell.d/*.shell | sed 's,.*/,,; s,[.]shell$,,'", timeout=30)
+        _, o = v.run("grep -l '^reserves = yes$' /usr/share/rouge/shell.d/*.shell /etc/rouge/shell.d/*.shell | sed 's,.*/,,; s,[.]shell$,,'", timeout=30)
         _, zones = v.run(f"journalctl -b _UID={uid} --no-pager -o cat | grep -a 'usable area' | cut -c1-300 | head -40", timeout=60)
         reserving, zoned = set(o.split()), zones_at_top(zones)
         checks["exactly one piece of the shell reserves space along the top"] = (
@@ -2217,7 +2220,7 @@ def t_play():
                   f"whose zone came, and whether it is along the top: {zoned}\n{zones}")
         ev.append(f"--- the menu bar: {bar}; its bottom at row {bar_bottom} (the first row at x {bar_x} that is not "
                   f"black); the first windows' tops {tops}, bottoms {bottoms}")
-        _, strip_file = v.run("cat /usr/share/rouge/shell.d/dev-strip.shell 2>&1 | cut -c1-300", timeout=30)
+        _, strip_file = v.run("cat /etc/rouge/shell.d/dev-strip.shell 2>&1 | cut -c1-300", timeout=30)
         _, ready = v.run(f"journalctl -b _UID={uid} --no-pager -o cat | grep -a -E "
                          "'session: (READY=1|shell process .* is in)' | cut -c1-300 | head -6", timeout=60)
         # The strip's start, in the journal's monotonic seconds beside ours'

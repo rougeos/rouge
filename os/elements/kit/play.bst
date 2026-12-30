@@ -1,5 +1,5 @@
 # The dev/TEST image's play set (task T299): apps of ours to open windows
-# with, and a strip to open them from. TEST and dev images only:
+# with, and a strip to open them from, which is not started (T2744). TEST and dev images only:
 # os/files/product-absent names this element.
 #
 #   /usr/lib/rouge/apps/<name>/              each app: package.json (its declaration), dist/app.mjs and
@@ -13,8 +13,10 @@
 #                                            element of its own: the same sources, packages and tools, and
 #                                            already a TEST element
 #   /usr/share/rouge/dev/tasks-sample/       the task files Tasks shows (tools/tasks/fixture)
-#   /usr/share/rouge/shell.d/dev-strip.shell the development strip, a piece of the shell that
-#                                            reserves space (reserves = yes; T351)
+#   /usr/share/rouge/dev/dev-strip.shell     the development strip's piece file, which reserves space
+#                                            (reserves = yes; T351). Not in shell.d, so no session
+#                                            starts it (T2744): a copy in /etc/rouge/shell.d/ brings
+#                                            it back on one computer, as G7 does
 #   /usr/lib/systemd/user/rouge-dev-apps.service
 #                                            Tasks and the demo at the start of a graphical session
 #
@@ -116,9 +118,10 @@ config:
     node ../../packages/cli/node/cli.mjs shell-piece --name dev-strip --installed "%{appsdir}/dev-strip" \
       --order 90 --reserves --out ../../../dev-strip.shell
     cat ../../../dev-strip.shell
-    # The strip keeps its space from windows, and says so: the compositor
-    # holds the session's READY=1 until that space counts, so that Tasks and
-    # the demo, opened at READY, are placed above the strip (T351).
+    # Where the strip is brought back, it keeps its space from windows, and
+    # says so: the compositor holds the session's READY=1 until that space
+    # counts, so that Tasks and the demo, opened at READY, are placed above
+    # the strip (T351).
     grep -qx 'reserves = yes' ../../../dev-strip.shell
 
   install-commands:
@@ -145,7 +148,7 @@ config:
     for f in tools/tasks/fixture/*; do
       [ -f "$f" ] && install -m644 "$f" "%{install-root}%{datadir}/rouge/dev/tasks-sample/"
     done
-  - install -Dm644 dev-strip.shell "%{install-root}%{datadir}/rouge/shell.d/dev-strip.shell"
+  - install -Dm644 dev-strip.shell "%{install-root}%{datadir}/rouge/dev/dev-strip.shell"
   - |
     set -eu
     u="%{install-root}%{prefix}/lib/systemd/user"

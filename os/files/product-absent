@@ -107,7 +107,6 @@ rouge/translate-32.bst  # the translator for 32-bit programs (T2408), a trial: T
 /usr/lib/*50-rouge-dev*
 /usr/lib/rouge/dev
 /usr/share/rouge/dev
-/usr/share/rouge/shell.d/dev-strip.shell
 /usr/share/rouge/flatpak/confirmed
 /usr/share/rouge/flatpak/grants/com.rougeos.Videos
 /usr/share/rouge/flatpak/overrides/com.rougeos.Videos

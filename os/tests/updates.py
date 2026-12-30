@@ -5308,12 +5308,15 @@ def t_stick():
                          "switched off", "closed: a mount fails",
                          "closed: no list",
                          *(f"voice: {k}" for k in (
+                             "the screen is up",
                              "before the ask nothing of sound runs", "the same user is refused every unit and verb",
-                             "another user cannot reach the voice", "the first line starts it",
-                             "a line is heard from the output", "outputs only at 60 percent",
-                             "the sound server's tool reads the level", "only what may run",
+                             "another user cannot reach the voice or the sound", "the first line starts it",
+                             "a line is heard from a card", "outputs only at 60 percent",
+                             "the volume tool reads the level from the screen's environment", "only what may run",
+                             "the folders are root's and the sockets the screen's alone", "one limit holds all four together",
+                             *(f"when the {p} program dies the voice ends and comes back" for p in ("wireplumber", "pulse", "pipewire")),
                              "when the compositor dies nothing of sound stays", "from nothing with cold caches",
-                             "a line asked while it ends is answered", "nothing is left once nobody speaks",
+                             "nothing is left once nobody speaks",
                              "installed with no voice on 1 gib", "installed while the voice speaks on 1 gib",
                              "switched off with the voice gone"))]})
     sets = ("m1", "m2", "l1", "l2", "l3", "b1", "b2")
