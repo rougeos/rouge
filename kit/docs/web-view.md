@@ -342,13 +342,58 @@ engine's files, which are its own. Nothing here guards a page from the app that 
 somebody else's account belongs in the person's browser. Another app's pages are out of its reach, as each
 app has an engine and a folder of its own.
 
-What today's engine does not do yet, so nobody builds on it: a window that a page opens is the next page of the
-same view (the messages carry an offer that the app answers), for a person's press and an `http` or `https`
-address only, and neither visits, downloads nor questions are told.
+What today's engine does not do yet, so nobody builds on it: neither visits, downloads nor questions are told.
 
 ## In React
 
-`<WebView>` (`@rouge-kit/web`, `packages/web/src/webView.tsx`) takes these props and no others:
+A page is an object, and a view shows it (`@rouge-kit/web`; the design is
+[proposals/web-view-component.md](proposals/web-view-component.md), of which this is a first part).
+
+```tsx
+// Outside the layouts that show it: a store of tabs, or the component above them.
+const page = openWebPage({ address: "https://example.org/", onClosed: () => remove(tab), onNewPage: offer });
+
+const { address, title, pending, canGoBack } = useWebState(page);
+<IconButton icon={arrowLeft} label={t`Back`} isDisabled={!canGoBack} onPress={() => page.back()} />
+// The same live page in either place: history, scroll place and a half-written form go along.
+return isSideways ? <SideTabs><WebView page={page} label={title} /></SideTabs>
+  : <TopTabs><WebView page={page} label={title} /></TopTabs>;
+```
+
+| Name | What it is |
+| --- | --- |
+| `openWebPage(options)` | A page that lives until `close()`. Options: `address`, `isTransparent`, `onNewPage`, `onClosed`. |
+| `useWebPage(options)` | The same, closed when the component goes away; a changed `address` navigates. |
+| `useWebState(page)`, `page.state` | The page's state, the first redrawn on change. |
+| `<WebView page={page} label={…}/>` | Shows the page. |
+| `page` | `go(address)`, `back()`, `forward()`, `reload()`, `stop()`, `close()`. |
+| `fakeWebPage(state)` | A page with made-up state and no engine; a view of it shows an empty place. |
+
+The state: `address` (the document on screen; the one asked for until the first), `pending` (what `go` asked for
+that is not there yet, `{ address, isFromPerson }`), `title`, `isLoading`, `canGoBack`, `canGoForward`,
+`error` (`{ address, reason }`: the page itself failed to load), `life` (`live`, `crashed`, `closed`) and
+`isAnswering`.
+
+- **`pending` ends** when the page shows another address, when a loading ends, when a load fails, and when the
+  app asks for something else. It is only ever the app's own words, so a bar that shows it shows nothing of
+  the page's.
+- **One page is in one view at a time.** Of two views of a page the newer shows it, and when that one goes the
+  one before shows it again. The other is an empty box meanwhile.
+- **A page that no view shows** keeps running and draws nothing: the engine is told that it is hidden, so it
+  stops its animation frames and slows its timers as a browser does for a hidden tab. It has no keyboard, and
+  loses an open list. Its last picture stays until it is shown again. A move from one view to another in one
+  redraw does not hide it.
+- **`close()` is for good.** A page that closed itself is the same: `life` is `closed`, `onClosed` is called
+  once, and nothing that is asked of it is done. Its views are empty.
+- **What a page opens** comes to `onNewPage` as an offer: `address`, `isFromPress` (the engine's word),
+  `accept(handlers)` and `decline()`. It is answered inside the handler: a handler that returns without an
+  answer, and no handler, refuse the new page. A second answer throws. Until it is taken the page is held: it
+  loads, keeps its opener (`window.opener`), is not drawn, and opens no page itself. Offered are `http`,
+  `https` and `about:blank`. One that closed itself meanwhile is accepted closed.
+
+`<WebView src>` is the older form: a view with a page of its own.
+
+`<WebView>` (`@rouge-kit/web`, `packages/web/src/webView.tsx`) takes, for `src`, these props and no others:
 
 | Prop | What it is |
 | --- | --- |
@@ -386,6 +431,8 @@ stopped." or "This page is not answering.", and a Reload button, over the last p
 proposal. The rest of the window goes on, and the keyboard is the app's again, so Tab goes from the page to
 Reload. The notice of a page that answers again goes by itself.
 
+A site that a person's press opens is the next page of the same view in the `src` form.
+
 What the page says is asked for by JavaScript when it gets to it (`webHear`), so an app that is busy is not
 sent more than the limits above.
 
@@ -395,7 +442,10 @@ page and nothing moves. The same page from a server goes there. An app that show
 `packages/web/test/web_page.py` checks a real page: selecting by a drag, copy, cut and paste, what may not
 reach the clipboard, and a link in the page. It needs the real engine, so it is no part of the workflow.
 
-The part `web-view` checks all of this with real input (`packages/web/test/web_view.py`).
+The part `web-view` checks this with real input (`packages/web/test/web_view.py`), over the stand-in engine,
+and `packages/web/test/page.test.mjs` the object alone. With the real engine, which no run of the workflow
+has, `packages/web/test/web_real.py` checks that history, scroll place and a typed form survive a move, and
+that a hidden page draws nothing and runs on.
 
 ## Threads and processes
 
@@ -486,8 +536,11 @@ machine. A check that takes a picture waits for the picture: the demo writes "fi
 - **Focus leaving the page.** Tab cycles inside the page: the Embedded Framework's off-screen
   mode did not ask us to take focus back in our tests.
 - **Accessibility.** The page's accessibility tree is not delivered to ours.
-- **Drag and drop, context menus, file choosers, dialogs (`alert`), permissions, downloads,
-  new windows** (one that a person's press opens is the same view's next page for now).
+- **Drag and drop, context menus, file choosers, dialogs (`alert`), permissions, downloads.**
+- **Of the design's page object** (section 8, first version): the lists of the visits back and forward and
+  `back(steps)`; `icon`, `progress`, `origin`, `security`; a `pending` address for what the page itself starts;
+  `refused`, `stays`, `endsAt`; profiles (their own task); `onVisit`, `onDownload`; questions; `offer.profile`;
+  a still picture for `fakeWebPage`; the Rust form. `src`'s `eval` is still there.
 - **Input methods.** Text that is written already is not taken back to be composed again (T2303). A script in a page
   sees the composition and the input, and no key press for them, where a browser tells it of one.
 - **Frame pacing.** The engine draws at the rate we set (60 by default), not in step with our

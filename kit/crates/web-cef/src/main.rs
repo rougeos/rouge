@@ -27,7 +27,7 @@ mod view;
 
 use std::cell::RefCell;
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use cef::*;
@@ -51,6 +51,8 @@ thread_local! {
 static SERVED: OnceLock<Arc<Served>> = OnceLock::new();
 /// A task that hears what came is posted and has not begun.
 static IS_POSTED: AtomicBool = AtomicBool::new(false);
+/// The newest number of a page that a page opened: the engine's are even.
+static OFFERED: AtomicU32 = AtomicU32::new(0);
 static IS_ENDING: AtomicBool = AtomicBool::new(false);
 
 fn main() {
@@ -190,13 +192,40 @@ fn take(message: ToEngine) {
         ToEngine::Do { page, what } => _ = on(page).map(|v| v.command(what)),
         ToEngine::Edit { page, edit } => _ = on(page).map(|v| v.edit(edit)),
         ToEngine::PictureDone { page, picture } => _ = on(page).map(|v| v.done(picture)),
-        // It asks no questions and offers no pages yet.
-        ToEngine::Hello { .. } | ToEngine::Adopt { .. } | ToEngine::Answer { .. } | ToEngine::Heard { .. } | ToEngine::Unknown => {}
+        ToEngine::Show { page, on: is_shown } => _ = on(page).map(|v| v.show(is_shown)),
+        ToEngine::Adopt { page, size } => _ = on(page).map(|v| v.adopt(size)),
+        // It asks no questions yet.
+        ToEngine::Hello { .. } | ToEngine::Answer { .. } | ToEngine::Heard { .. } | ToEngine::Unknown => {}
     }
 }
 
+fn view(page: u32, size: SurfaceSize) -> CefView {
+    CefView::new(Sent { page, is_held: AtomicBool::new(false), lender: Mutex::default(), blocks: Mutex::default() }, size, events(page))
+}
+
+/// The view of a page that `opener` is about to open, under a number of the engine's own.
+fn offered_view(size: SurfaceSize, opener: u32, address: String, from_press: bool) -> Arc<CefView> {
+    let page = OFFERED.fetch_add(2, Ordering::Relaxed) + 2;
+    Arc::new(view(page, size).offered(opener, address, from_press))
+}
+
+/// The page is there, and the app is asked whether it takes it. False when it may not be: it is then closed.
+fn say_offered(view: Arc<CefView>, opener: u32, address: &str, from_press: bool) -> bool {
+    let page = view.page();
+    let Some(served) = SERVED.get() else { return false };
+    PAGES.with(|p| p.borrow_mut().insert(page, view));
+    let is_said = served.say(ToApp::Offered { page, opener, address: address.into(), from_press }, vec![]);
+    if is_said {
+        say(ToApp::State { page, life: Life::Live, address: None, title: String::new(), loading: true, can_back: false, can_forward: false, ended: None });
+    } else {
+        // Nothing was said of it, so nothing is when it has closed.
+        PAGES.with(|p| p.borrow_mut().remove(&page));
+    }
+    is_said
+}
+
 fn open(page: u32, size: SurfaceSize, options: &ViewOptions) {
-    let view = Arc::new(CefView::new(Sent { page, lender: Mutex::default(), blocks: Mutex::default() }, size, events(page)));
+    let view = Arc::new(view(page, size));
     PAGES.with(|p| p.borrow_mut().insert(page, view.clone()));
     if !view.open(options) {
         closed(page);
@@ -264,6 +293,8 @@ fn events(page: u32) -> Events {
 /// A view's surface: the app's, over the line.
 struct Sent {
     page: u32,
+    /// Nothing but its state may be said of a page that nobody has taken.
+    is_held: AtomicBool,
     lender: Mutex<Lender>,
     /// Without a graphics card: the memory that pictures go in, and which picture is in it now.
     blocks: Mutex<Vec<Block>>,
@@ -277,7 +308,7 @@ struct Block {
 
 impl Sent {
     fn present(&self, layer: Layer, frame: Picture<'_>) {
-        let Some(served) = SERVED.get() else { return };
+        let Some(served) = SERVED.get().filter(|_| !self.is_held()) else { return };
         let mut number = None;
         let size = (frame.width, frame.height);
         let is_sent = self.lender.lock().unwrap().send(served, self.page, layer, size, |picture| {
@@ -294,19 +325,31 @@ impl Sent {
     }
 
     fn popup(&self, place: Option<[f32; 4]>) {
-        say(ToApp::Popup { page: self.page, place });
+        if !self.is_held() {
+            say(ToApp::Popup { page: self.page, place });
+        }
     }
 
     fn cursor(&self, cursor: Cursor) {
-        say(ToApp::Cursor { page: self.page, cursor });
+        if !self.is_held() {
+            say(ToApp::Cursor { page: self.page, cursor });
+        }
     }
 
     fn focus_next(&self, forward: bool) {
-        say(ToApp::FocusLeaves { page: self.page, forward });
+        if !self.is_held() {
+            say(ToApp::FocusLeaves { page: self.page, forward });
+        }
     }
 
     fn caret(&self, caret: Option<Caret>) {
-        say(ToApp::Caret { page: self.page, place: caret.map(|c| c.place), is_secret: caret.is_some_and(|c| c.is_secret) });
+        if !self.is_held() {
+            say(ToApp::Caret { page: self.page, place: caret.map(|c| c.place), is_secret: caret.is_some_and(|c| c.is_secret) });
+        }
+    }
+
+    fn is_held(&self) -> bool {
+        self.is_held.load(Ordering::Relaxed)
     }
 
     /// What the page had selected, for a copy or a cut.

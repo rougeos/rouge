@@ -1,7 +1,19 @@
 # @rouge-kit/web
 
-A web page as an element of an app: `<WebView src="https://…"/>`. It is laid out, clipped, faded and
-animated like any other element, with the app's own elements above it.
+A web page in an app. It is laid out, clipped, faded and animated like any other element, with the app's own
+elements above it.
+
+A page is an object that lives apart from the view that shows it, so a tab keeps its history and forms while
+the interface around it changes:
+
+```tsx
+const page = openWebPage({ address: "https://example.org/", onNewPage: (offer) => open(offer.accept()) });
+const { title, canGoBack } = useWebState(page);
+<WebView page={page} label={title} />
+```
+
+`useWebPage` is the same for one page of a screen, and `fakeWebPage(state)` one without an engine. For an
+address alone there is `<WebView src="https://…"/>`.
 
 `src` is the first address, not the present one. The page goes on by itself, and `onStateChange` tells where
 it is: show that, and never give it back as `src`, or each step of the page is visited again. The app's own
@@ -15,7 +27,6 @@ visits are calls:
 The page is drawn by an engine in a program of its own on Linux, so a page that crashes or hangs takes
 nothing of the app with it. The view then shows a notice with a Reload button over the last picture.
 
-The props, the design and its limits are in [docs/web-view.md](../../docs/web-view.md). What a developer
-will write is proposed in [docs/proposals/web-view-component.md](../../docs/proposals/web-view-component.md).
+The props, the design and its limits are in [docs/web-view.md](../../docs/web-view.md). The whole design, of which a first part is built, is in [docs/proposals/web-view-component.md](../../docs/proposals/web-view-component.md).
 
 The native module needs its `web` feature (`crates/node-host`).

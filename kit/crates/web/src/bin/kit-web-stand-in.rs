@@ -10,6 +10,8 @@
 //!   one back when the next has come.
 //! - `asks`, `asks-9`: asks for the camera, once or so many times. Every answer stays in the title, after
 //!   the steps.
+//! - Each address that is opened is a visit of its history, which back and forward walk.
+//! - `shown`: the title ends in `shown` or `hidden`, as the page was last told. A hidden page draws nothing.
 //! - `itself`: the title is what the program got from the app, and `folder`: where its files are.
 //! - `opens`, `opens-9`: a press opens a page, or so many. `schedule-0` to `schedule-4`: a press opens a page that opens one more
 //!   and closes at once, told in each order that the browser's tabs were proved with.
@@ -75,6 +77,10 @@ mod stand_in {
         composed: String,
         /// Whether the last press was in the password's field.
         is_secret: bool,
+        is_hidden: bool,
+        /// The addresses it went to, and where in them it is.
+        history: Vec<String>,
+        at: usize,
         lender: Lender,
         /// What an offered page did before anyone took it.
         later: Option<VecDeque<Later>>,
@@ -120,9 +126,26 @@ mod stand_in {
                 ToEngine::StillThere { mark } => _ = self.say(ToApp::Here { mark }),
                 ToEngine::NewPage { page, address, size, .. } => {
                     self.pages.insert(page, Page::new(String::new(), size, None));
-                    self.load(page, address);
+                    self.visit(page, address);
                 }
-                ToEngine::Go { page, address } => self.load(page, address),
+                ToEngine::Go { page, address } => self.visit(page, address),
+                ToEngine::Do { page, what: what @ (Command::Back | Command::Forward) } => {
+                    let Some(p) = self.pages.get_mut(&page) else { return };
+                    let to = if what == Command::Back { p.at.checked_sub(1) } else { Some(p.at + 1) };
+                    if let Some(address) = to.and_then(|at| p.history.get(at).cloned()) {
+                        p.at = to.unwrap_or_default();
+                        self.load(page, address);
+                    }
+                }
+                ToEngine::Show { page, on } => {
+                    if let Some(p) = self.pages.get_mut(&page) {
+                        p.is_hidden = !on;
+                        if p.has("shown") {
+                            self.state(page, None, Life::Live, false);
+                        }
+                        self.draw(page);
+                    }
+                }
                 ToEngine::Do { page, what: Command::Reload } => {
                     if let Some(address) = self.pages.get(&page).map(|p| p.address.clone()) {
                         self.load(page, address);
@@ -168,6 +191,16 @@ mod stand_in {
                 p.answers = format!("{} {words}", p.answers);
                 self.state(page, None, Life::Live, false);
             }
+        }
+
+        /// Opens an address: what lay ahead in the history is gone.
+        fn visit(&mut self, page: u32, address: String) {
+            if let Some(p) = self.pages.get_mut(&page) {
+                p.history.truncate(p.at + 1);
+                p.history.push(address.clone());
+                p.at = p.history.len() - 1;
+            }
+            self.load(page, address);
         }
 
         fn load(&mut self, page: u32, address: String) {
@@ -234,9 +267,11 @@ mod stand_in {
         fn state(&mut self, page: u32, title: Option<String>, life: Life, loading: bool) {
             let Some(p) = self.pages.get_mut(&page) else { return };
             let text = if p.has("writes") { format!(" [{}|{}]", p.written, p.composed) } else { String::new() };
-            p.title = title.unwrap_or_else(|| format!("{} {}{}{text}", std::process::id(), p.steps, p.answers));
+            let shown = if !p.has("shown") { "" } else if p.is_hidden { " hidden" } else { " shown" };
+            p.title = title.unwrap_or_else(|| format!("{} {}{}{text}{shown}", std::process::id(), p.steps, p.answers));
             let ended = (life == Life::Crashed).then_some(Ended { cause: Cause::Crashed, code: 11 });
-            let state = ToApp::State { page, life, address: Some(p.address.clone()), title: p.title.clone(), loading, can_back: false, can_forward: false, ended };
+            let (can_back, can_forward) = (p.at > 0, p.at + 1 < p.history.len());
+            let state = ToApp::State { page, life, address: Some(p.address.clone()), title: p.title.clone(), loading, can_back, can_forward, ended };
             self.say(state);
         }
 
@@ -249,7 +284,7 @@ mod stand_in {
         }
 
         fn draw(&mut self, page: u32) {
-            let Some(p) = self.pages.get_mut(&page) else { return };
+            let Some(p) = self.pages.get_mut(&page).filter(|p| !p.is_hidden) else { return };
             let (size, blue) = (p.size.pixels(), p.steps as u8);
             p.lender.send(&self.served, page, Layer::Main, size, |_| Some(plain(size, blue)));
         }
@@ -384,7 +419,7 @@ mod stand_in {
                 if p.later.as_ref().is_some_and(VecDeque::is_empty) {
                     p.later = None;
                     let address = p.address.clone();
-                    return self.load(page, address);
+                    return self.visit(page, address);
                 }
             }
             // Whoever waited for this page goes on, and this page's own list begins.
@@ -423,7 +458,8 @@ mod stand_in {
 
     impl Page {
         fn new(address: String, size: SurfaceSize, later: Option<VecDeque<Later>>) -> Page {
-            Page { words: vec![], address, title: String::new(), size, steps: 0, answers: String::new(), written: String::new(), composed: String::new(), is_secret: false, lender: Lender::default(), later }
+            let (history, at, is_hidden) = (Vec::new(), 0, false);
+            Page { words: vec![], address, title: String::new(), size, steps: 0, answers: String::new(), written: String::new(), composed: String::new(), is_secret: false, is_hidden, history, at, lender: Lender::default(), later }
         }
 
         fn has(&self, word: &str) -> bool {

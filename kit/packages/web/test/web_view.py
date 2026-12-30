@@ -22,6 +22,15 @@ number of steps it took, and its page is black.
   this run, which goes with it, whatever the app writes into its variables later;
 - `none`: without an engine a page has stopped, and the app is there.
 
+With pages that are objects (test/app/webPages.tsx):
+
+- `page.move`: a page goes from one view to another and is the same: its engine, its steps, its input;
+- `page.second`: of two views the newer shows the page, and gives it back;
+- `page.hidden`: a page that no view shows is told so and draws nothing, and draws again when shown;
+- `page.history`: an address, back and forward, and what the app is told of them;
+- `page.new`: a page that a page opens is refused unless the app takes it;
+- `page.closed`: a closed page is told once, is drawn nowhere and takes its engine's page along.
+
     python3 packages/web/test/web_view.py   # Linux, after building test/app/webView.tsx
 
 Exit status: the number of failures."""
@@ -37,6 +46,7 @@ from png import read  # noqa: E402
 from reading import focused, out, walk  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "webView.mjs")
+PAGES = os.path.join(HERE, "app", "dist", "webPages.mjs")
 ENGINE = os.environ.get("KIT_WEB_ENGINE") or os.path.join(KIT, "target", "release", "kit-web-stand-in")
 OUT = tempfile.mkdtemp(prefix="web-view-", dir=os.path.join(KIT, "tests", "run") if os.path.isdir(os.path.join(KIT, "tests", "run")) else None)
 STOPPED = "This page stopped."
@@ -122,8 +132,9 @@ def shows(a):
     pid = loaded(a)
     check("web.loads", bool(pid) and pid[1] == 0 and (out(a, "address"), out(a, "loading")) == ("stand-in:", "no") and notice(a) is None,
           (pid, out(a, "address"), out(a, "loading"), notice(a)))
-    color = middle(a)
-    check("web.draws", is_page(color), color)
+    # The picture comes after the title that the page told while it loaded.
+    drawn = wait_for(lambda: is_page(middle(a)))
+    check("web.draws", drawn, middle(a))
     click(a, "page")
     pressed = wait_for(lambda: (t := title(a)) and t[1] == 1)
     typed("x")
@@ -429,6 +440,90 @@ def none():
     a.stop()
 
 
+def said_by_page(a):
+    """The stand-in's pid, steps and whether it was last told that it is shown."""
+    words = (out(a, "title") or "").split(" ")
+    return (int(words[0]), int(words[1]), words[2]) if len(words) == 3 and words[0].isdigit() else None
+
+
+def place(a, id):
+    """The color in the middle of a place, whether or not a page is there."""
+    return middle(a, id)
+
+
+def pages():
+    a = App(bundle=PAGES, size="760x780", n=7, painter="shipped", env={"KIT_WEB_ENGINE": ENGINE, "KIT_WEB_DATA": None, "WEB_START": None, "WEB_NEXT": None})
+    a.wait_first_frame()
+    a.wait_sockets()
+    first = within(10, lambda: said_by_page(a))[0]
+    click(a, "in-left")
+    typed("x")
+    stepped = wait_for(lambda: (t := said_by_page(a)) and t[1] == 2 and t)
+    blue = lambda id: (c := place(a, id))[0] == c[1] == 0 and c[2] == 2
+    check("web.page.move.before", bool(stepped) and blue("left") and not blue("right"), (stepped, place(a, "left"), place(a, "right")))
+    a.inspect.act("move")
+    moved = wait_for(lambda: blue("right"))
+    there = said_by_page(a)
+    check("web.page.move.same-page", moved and there == stepped and not blue("left"), (moved, stepped, there, place(a, "left"), place(a, "right")))
+    click(a, "in-right")
+    again = wait_for(lambda: (t := said_by_page(a)) and t[1] == 3 and t)
+    check("web.page.move.input", bool(again) and again[0] == first[0], (again, first))
+    a.inspect.act("second")
+    took = wait_for(lambda: (c := place(a, "other"))[2] == 3 and c[0] == 0)
+    check("web.page.second.takes-it", took and place(a, "right")[2] != 3, (place(a, "other"), place(a, "right")))
+    a.inspect.act("second")
+    check("web.page.second.gives-it-back", wait_for(lambda: place(a, "right") == (0, 0, 3)), place(a, "right"))
+
+    a.inspect.act("away")
+    hidden = wait_for(lambda: (t := said_by_page(a)) and t[2] == "hidden" and t)
+    check("web.page.hidden.told", bool(hidden) and hidden[:2] == again[:2] and not blue("left") and place(a, "right")[2] != 3, (hidden, out(a, "title")))
+    a.inspect.act("away")
+    shown = wait_for(lambda: (t := said_by_page(a)) and t[2] == "shown" and t)
+    check("web.page.hidden.draws-again", bool(shown) and shown[:2] == again[:2] and wait_for(lambda: place(a, "left") == (0, 0, 3)), (shown, place(a, "left")))
+
+    history = lambda: (out(a, "address"), out(a, "history"))
+    start = history()
+    a.inspect.act("go")
+    went = wait_for(lambda: history() == ("stand-in:shown,next", "back -") and history())
+    check("web.page.history.go", start == ("stand-in:shown", "- -") and bool(went) and out(a, "pending") == "-", (start, history(), out(a, "pending")))
+    a.inspect.act("back")
+    back = wait_for(lambda: history() == ("stand-in:shown", "- forward"))
+    check("web.page.history.back", back, history())
+    a.inspect.act("forward")
+    check("web.page.history.forward", wait_for(lambda: history() == ("stand-in:shown,next", "back -")), history())
+
+    # The stand-in's page opens another at a press.
+    a.inspect.act("opens")
+    wait_for(lambda: history() == ("stand-in:shown,opens", "back -"))
+    click(a, "in-left")
+    refused = wait_for(lambda: out(a, "offers") == "1")
+    time.sleep(0.5)
+    check("web.page.new.refused", refused and place(a, "opened") != (0, 0, 0) and find(a.tree(), "in-opened") is None and history()[0] == "stand-in:shown,opens", (out(a, "offers"), place(a, "opened"), history()))
+    a.inspect.act("taking")
+    click(a, "in-left")
+    taken = wait_for(lambda: out(a, "offers") == "2" and find(a.tree(), "in-opened") is not None)
+    check("web.page.new.taken", taken and wait_for(lambda: place(a, "opened") == (0, 0, 0)), (out(a, "offers"), place(a, "opened")))
+
+    # A page that a component opens with `useWebPage` is the component's own.
+    a.inspect.act("own")
+    own = wait_for(lambda: out(a, "own") == "stand-in:own" and find(a.tree(), "in-own") is not None)
+    check("web.page.use.opens", own, out(a, "own"))
+    a.inspect.act("own-next")
+    check("web.page.use.follows", wait_for(lambda: out(a, "own") == "stand-in:own,next"), out(a, "own"))
+    a.inspect.act("own")
+    check("web.page.use.closed-with-it", wait_for(lambda: out(a, "own-closings") == "1"), out(a, "own-closings"))
+
+    pid = said_by_page(a)[0]
+    a.inspect.act("close")
+    closed = wait_for(lambda: out(a, "life") == "closed")
+    a.inspect.idle(5)
+    check("web.page.closed.said-once", closed and out(a, "closings") == "1" and find(a.tree(), "in-left") is None, (out(a, "life"), out(a, "closings")))
+    # The engine ends a while after its last page.
+    gone_after = is_gone_within(pid, 15)
+    check("web.page.closed.the-engine-lets-go", gone_after[0], gone_after)
+    a.stop()
+
+
 def main():
     if not os.access(ENGINE, os.X_OK):
         check("web.engine", False, f"no stand-in engine at {ENGINE}: cargo build --release -p kit-web --bin kit-web-stand-in")
@@ -448,6 +543,7 @@ def main():
         gone(start(), how)
     folder()
     none()
+    pages()
     shutil.rmtree(OUT)
 
 

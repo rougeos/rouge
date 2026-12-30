@@ -248,6 +248,8 @@ struct Slot {
     has_focus: bool,
     /// The page's caret is in a password's field, as the engine last said.
     is_secret: bool,
+    /// Whether a view shows it.
+    is_shown: bool,
     state: PageState,
     opened: Instant,
     has_picture: bool,
@@ -590,6 +592,28 @@ impl View {
         place.host.leave(&*place.client);
     }
 
+    /// Whether a view shows the page now. A page that none shows keeps running, draws nothing and has no
+    /// keyboard; its surface keeps the last picture, and loses the list, cursor and caret it had there.
+    pub fn show(&self, on: bool) {
+        let hold = self.shared.with(|s, _| {
+            let slot = s.views.get_mut(&self.id).filter(|slot| slot.is_shown != on)?;
+            slot.is_shown = on;
+            let had_focus = !on && replace(&mut slot.has_focus, false);
+            let (page, hold) = (slot.page?, slot.hold.clone());
+            if had_focus {
+                self.shared.say(s, ToEngine::Input { page, input: Input::Focus { on: false } });
+            }
+            self.shared.say(s, ToEngine::Show { page, on });
+            hold.filter(|_| !on)
+        });
+        // With nothing held, as the surface gives pictures back.
+        if let Some(hold) = hold {
+            hold.popup(None);
+            hold.cursor(Cursor::Default);
+            hold.caret(None);
+        }
+    }
+
     fn command(&self, what: Do) {
         self.to_page(|page| ToEngine::Do { page, what });
     }
@@ -760,6 +784,7 @@ impl Slot {
             largest: UNSEEN.pixels(),
             has_focus: false,
             is_secret: false,
+            is_shown: true,
             state,
             opened: Instant::now(),
             has_picture: false,
@@ -902,8 +927,11 @@ impl Shared {
         if run.is_silent && slot.state.standing == Standing::Live {
             slot.stand(Standing::Silent, after);
         }
-        let has_focus = slot.has_focus;
+        let (has_focus, is_shown) = (slot.has_focus, slot.is_shown);
         self.say(s, message);
+        if !is_shown {
+            self.say(s, ToEngine::Show { page, on: false });
+        }
         if has_focus {
             self.say(s, ToEngine::Input { page, input: Input::Focus { on: true } });
         }

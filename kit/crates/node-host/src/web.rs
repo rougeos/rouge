@@ -13,6 +13,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 
 use kit_core::backend::Backend;
+use kit_core::surface::SurfaceHost;
 use kit_web::ViewOptions;
 use kit_web::engine::View;
 use napi::bindgen_prelude::*;
@@ -51,7 +52,6 @@ fn folder() -> impl Fn() -> Option<String> {
 mod engine {
     use std::sync::OnceLock;
 
-    use kit_core::surface::SurfaceHost;
     use kit_web::engine::{Engine, Event, Standing, Wake};
     use kit_web::line::message::Answer;
 
@@ -65,6 +65,14 @@ mod engine {
 
     pub fn open(host: Arc<dyn SurfaceHost>, options: ViewOptions, wake: Wake) -> View {
         engine().open(host, options, wake)
+    }
+
+    pub fn take(offer: u64, host: Arc<dyn SurfaceHost>, wake: Wake) -> Option<View> {
+        engine().take(offer, host, wake)
+    }
+
+    pub fn refuse(offer: u64) {
+        engine().refuse(offer);
     }
 
     pub fn hear(page: &View) -> Vec<Value> {
@@ -90,27 +98,53 @@ mod engine {
                 page.answer(question, Answer::Refuse);
                 None
             }
-            Event::Offered { offer, .. } => {
-                engine().refuse(offer);
-                None
-            }
+            Event::Offered { offer, address, from_press } => Some(json!({ "is": "offered", "offer": offer, "url": address, "isFromPress": from_press })),
             Event::Visit { .. } | Event::Download { .. } | Event::Closed => None,
         }
     }
 }
 
-/// Opens a web view drawing into the surface `source`. `on_said` is called when it has something to say.
-#[napi]
-pub fn web_open(source: String, url: String, transparent: bool, on_said: Function<(), ()>) -> Result<u32> {
+/// What a view draws on and how it says that it has something to say.
+fn draws(source: &str, on_said: Function<(), ()>) -> Result<(Arc<dyn SurfaceHost>, Arc<dyn Fn() + Send + Sync>)> {
     let tell: ThreadsafeFunction<(), (), (), Status, false> = on_said.build_threadsafe_function().callee_handled::<false>().build()?;
-    let host = backend().surface(&source).map_err(Error::from_reason)?;
+    let host = backend().surface(source).map_err(Error::from_reason)?;
     let wake = Arc::new(move || {
         tell.call((), ThreadsafeFunctionCallMode::NonBlocking);
     });
-    let page = engine::open(host, ViewOptions { url, transparent, frame_rate: 0 }, wake);
+    Ok((host, wake))
+}
+
+fn keep(source: String, page: View) -> u32 {
     let id = NEXT.fetch_add(1, Ordering::Relaxed);
     VIEWS.lock().unwrap().insert(id, Arc::new(Shown { source, page }));
-    Ok(id)
+    id
+}
+
+/// Opens a web view drawing into the surface `source`. `on_said` is called when it has something to say.
+#[napi]
+pub fn web_open(source: String, url: String, transparent: bool, on_said: Function<(), ()>) -> Result<u32> {
+    let (host, wake) = draws(&source, on_said)?;
+    let page = engine::open(host, ViewOptions { url, transparent, frame_rate: 0 }, wake);
+    Ok(keep(source, page))
+}
+
+/// Takes a page that a view said was offered, as `web_open` opens one. 0 when it is not on offer any more:
+/// it has closed meanwhile.
+#[napi]
+pub fn web_take(offer: f64, source: String, on_said: Function<(), ()>) -> Result<u32> {
+    let (host, wake) = draws(&source, on_said)?;
+    Ok(match engine::take(offer as u64, host, wake) {
+        Some(page) => keep(source, page),
+        None => {
+            backend().drop_surface(&source);
+            0
+        }
+    })
+}
+
+#[napi]
+pub fn web_refuse(offer: f64) {
+    engine::refuse(offer as u64);
 }
 
 /// What the view has said since the last call, a list as JSON. Nothing for one that was closed.
@@ -136,6 +170,13 @@ pub fn web_command(id: u32, command: String) -> Result<()> {
         "stop" => page.stop(),
         _ => return Err(Error::from_reason("unknown web view command")),
     }
+    Ok(())
+}
+
+/// Whether an element shows the view's page now.
+#[napi]
+pub fn web_show(id: u32, on: bool) -> Result<()> {
+    shown(id)?.page.show(on);
     Ok(())
 }
 
