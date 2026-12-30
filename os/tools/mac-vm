@@ -889,8 +889,8 @@ GUEST_SCRIPTS = ("os/tools/app-publish", "os/tools/app-catalogue", "os/tests/app
                  # The checks of --stock-platform, and the framework's call for pictures, which every run uses.
                  "os/tests/stock-platform.py", "kit/packages/pictures/src/helper.ts")
 # With --web, beside them.
-WEB_SCRIPT = "os/tests/web-delivery-guest.py"
-DELIVERY_SCRIPTS = GUEST_SCRIPTS + (WEB_SCRIPT, "os/tests/integrity.py", "os/tests/integrity_lib.py", "os/tests/integrity_memory.py", 
+WEB_SCRIPTS = ("os/tests/web-delivery-guest.py", "os/tests/web-walls.py")
+DELIVERY_SCRIPTS = GUEST_SCRIPTS + WEB_SCRIPTS + ("os/tests/integrity.py", "os/tests/integrity_lib.py", "os/tests/integrity_memory.py", 
                                    "os/tools/vmtest.py", "os/tools/mac-vm")
 
 
@@ -1058,7 +1058,8 @@ def linux_app_disk(dl, out, web=None):
         size = "4G"
         if web:
             subprocess.run(["sh", "-c", f"zstd -q -d -c '{web}/web-repo-aarch64.tar.zst' | tar -C '{work}/files' -xf -"], check=True)
-            shutil.copy(os.path.join(CHECKOUT, WEB_SCRIPT), work + "/files/")
+            for script in WEB_SCRIPTS:
+                shutil.copy(os.path.join(CHECKOUT, script), work + "/files/")
             size = "8G"
         subprocess.run(["mkfs.ext4", "-q", "-L", "apprepo", "-d", work + "/files", work + "/apprepo.raw", size], check=True)
         # Not cp --sparse: over OrbStack's share it left 2 KB of the file and

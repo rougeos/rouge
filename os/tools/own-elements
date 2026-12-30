@@ -494,6 +494,10 @@ END
     # Software's catalog reader (T2068): a small Rust build for its app's
     # package (delivery/app-store.bst).
     delivery/app-store-catalog-reader.bst
+
+    # The helper that shuts the web engine's pages in (T2783): small, from
+    # pinned sources.
+    delivery/zypak.bst
 END
   if nvidia; then
     list <<'END'

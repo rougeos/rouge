@@ -3953,6 +3953,14 @@ def t_play():
                 break
             time.sleep(3)
         first = asked()
+        # T2783: the page on the screen is shut in. A file of the person's in the
+        # app's own folder, which the app sees and a page's process may not.
+        push_file(v, os.path.join(here, "web-walls.py"), "/run/g7/web-walls.py")
+        _, o_k = rcrun(f"""{mgr} systemd-run --user --quiet --collect --pipe --wait --expand-environment=no flatpak run --command=sh {browser} -c 'echo the person > "$XDG_DATA_HOME/g7-canary" && echo "kept=$XDG_DATA_HOME/g7-canary"'""", timeout=90, lines=5)
+        kept = re.search(r"^kept=(/\S+)", o_k, re.M)
+        rc_w, o_w = rcrun(f"python3 -I /run/g7/web-walls.py {browser} {kept.group(1) if kept else '/nowhere'}", timeout=120, lines=25)
+        checks["the page that Cosmos shows is shut in: no file of the person's, no network of its own, no bus, no other process"] = rc_w == 0
+        ev.append(f"--- Cosmos's page, from outside its sandbox (rc {rc_w})\n{o_w}")
         checks["the typed address brings the test's page: its title on Cosmos's tab, its color on the screen (G7-cosmos.png)"] = (
             rc_v == 0 and "Rouge article one" in (tab or "") and green_before < 500 and shown >= 20000 and first.get("first.html", 0) >= 1)
         rc_i, o_i = rcrun(f"{mgr} systemd-run --user --quiet --collect --pipe --wait --expand-environment=no "

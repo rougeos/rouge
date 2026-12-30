@@ -63,7 +63,9 @@ config:
       to="%{install-root}/platform$(readlink -f "$(dirname "$1")")/$(basename "$1")"
       [ -e "$to" ] || install -Dm755 "$(readlink -f "$1")" "$to"
     }
-    for b in "$e/kit-web-engine" "$e/libcef.so"; do
+    # The engine's folder has its build's name; the helper's programs and
+    # libraries are in it.
+    for b in "$e"/*/kit-web-engine "$e"/*/libcef.so "$e"/*/zypak/*; do
       "$ld" --list "$b" > linked
       while read -r n _ at _; do
         # The loader stays the image's. Everything else is here, libc's own

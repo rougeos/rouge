@@ -1,0 +1,11 @@
+#!/bin/sh
+# The web engine's launcher (T2783; os/elements/delivery/web-engine.bst writes
+# the folder's name in). It starts the engine through the helper that shuts
+# pages in. Without Flatpak's bus there is no helper, and the engine then shows
+# no page and says why.
+d=/app/lib/web-engine/@BUILD@
+export PATH=/usr/bin DBUS_SESSION_BUS_ADDRESS=unix:path=/run/flatpak/bus
+[ -S /run/flatpak/bus ] || exec $d/kit-web-engine
+export ZYPAK_BIN=$d/zypak ZYPAK_LIB=$d/zypak ZYPAK_CEF_LIBRARY_PATH=$d/libcef.so
+unset ZYPAK_DISABLE_SANDBOX ZYPAK_SPAWN_LATEST_ON_REEXEC
+exec $d/zypak/zypak-helper host - $d/kit-web-engine

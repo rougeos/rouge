@@ -1,0 +1,165 @@
+#!/bin/bash
+# The web engine's extension as an app gets it, on a hosted runner (T2783;
+# os/docs/web-engine-delivery.md): builds delivery/zypak.bst and
+# delivery/web-engine.bst, each twice, installs the extension with a small app
+# of the framework's own check (kit/crates/web/tests/walls.rs) by the runner's
+# Flatpak on the stock Platform, and reads from outside what a page's process
+# reaches (web-walls.py). Then the two cases that have to be red: an extension
+# whose launcher starts the engine with no helper, and one whose helper runs
+# pages open. Last, an update under the open app.
+#
+#     os/tools/hosted start --both --task T2783 BRANCH -- 'bash os/tests/web-walls-hosted'
+#
+# A trial and not a check: nothing lands on it.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+top=$PWD
+work=$top/build/web-walls
+app=com.rougeos.TestWalls
+ext=com.rougeos.Platform.Web
+mkdir -p "$work"
+arch=$(uname -m)
+failed=0
+start=$SECONDS
+note() { echo; echo "=== $* (at $((SECONDS - start)) s)"; }
+expect() { # expect pass|fail WHAT COMMAND...
+  local want=$1 what=$2 got=pass; shift 2
+  "$@" || got=fail
+  if [ "$got" = "$want" ]; then echo "AS EXPECTED ($got): $what"; else echo "WRONG ($got, not $want): $what"; failed=1; fi
+}
+
+note "the elements"
+GITHUB_ENV=$work/env CLEANUP=now MIN_FREE_GB=40 bash os/tools/ci-prepare > "$work/prepare.log" 2>&1 || { tail -30 "$work/prepare.log"; exit 1; }
+. "$work/env"
+bst() { sudo BST_CACHE="$BST_CACHE" os/tools/bst-fetch-retry os/tools/bst --option arch "$arch" --option kernel rouge "$@"; }
+bst build delivery/web-engine.bst
+bst artifact log delivery/zypak.bst | tail -25
+bst artifact log delivery/web-engine.bst | grep -E "engine's folder|^[0-9]+\s" || true
+bst artifact checkout --deps none --directory /src/.web delivery/web-engine.bst
+sudo mv os/.web "$work/engine"
+sudo chown -R "$(id -u):$(id -g)" "$work/engine"
+build=$(sed -n 's,^d=/app/lib/web-engine/,,p' "$work/engine/files/kit-web-engine")
+branch=$(cat "$work/engine/branch")
+platform=${branch#*-}
+[ -n "$build" ] || { echo "the launcher names no folder"; exit 1; }
+echo "folder $build, branch $branch"
+du -sb "$work/engine/files" "$work/engine/files/$build/zypak" "$work/engine/files/$build/libcef.so"
+find "$work/engine/files/$build/zypak" "$work/engine/files/share/licenses/zypak" -type f -printf '%m %s %P\n'
+file "$work/engine/files/$build/zypak/zypak-helper"
+# No path of the build in what the helper is made of.
+expect fail "the helper's files name the build's folder" grep -rl -e /buildstream "$work/engine/files/$build/zypak"
+
+note "both built once more and compared"
+expect pass "zypak and the engine's extension come out the same twice" \
+  sudo BST_CACHE="$BST_CACHE" os/tools/build-again twice "$work/twice" "$arch" delivery/zypak.bst delivery/web-engine.bst
+sudo tail -15 "$work/twice/report.txt" 2>/dev/null || true
+
+note "Flatpak, the stock Platform and the framework's check"
+os/tools/ci-apt-install flatpak > "$work/apt.log" 2>&1 || { tail "$work/apt.log"; exit 1; }
+flatpak --version
+flatpak --user remote-add --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
+flatpak --user install -y --noninteractive flathub "org.freedesktop.Platform/$arch/$platform" > "$work/platform.log" 2>&1 || { tail "$work/platform.log"; exit 1; }
+# The framework's own check, at the commit the engine is built from, with one
+# test more that holds a page open for the look from outside.
+pin=$(sed -n '/url: github:rougeos\/rouge\.git/,/ref:/s/^ *ref: //p' os/elements/delivery/web-engine.bst)
+git fetch -q --depth 1 origin "$pin"
+mkdir -p "$work/src"
+git archive "$pin" kit | tar -x -C "$work/src"
+cat os/tests/web-walls-held.rs >> "$work/src/kit/crates/web/tests/walls.rs"
+(cd "$work/src/kit" && rm -f rust-toolchain.toml && cargo test --locked -p kit-web --test walls --no-run > "$work/cargo.log" 2>&1) ||
+  { tail -30 "$work/cargo.log"; exit 1; }
+tests=$(find "$work/src/kit/target/debug/deps" -maxdepth 1 -type f -executable -name 'walls-*' | head -1)
+
+mkdir -p "$work/app/files/bin" "$work/app/files/lib/web-engine"
+cp "$tests" "$work/app/files/bin/walls"
+printf '[Application]\nname=%s\nruntime=org.freedesktop.Platform/%s/%s\nsdk=org.freedesktop.Sdk/%s/%s\n\n[Extension %s]\ndirectory=lib/web-engine\nversion=%s\nno-autodownload=false\nautodelete=false\n' \
+  "$app" "$arch" "$platform" "$arch" "$platform" "$ext" "$branch" > "$work/app/metadata"
+flatpak build-finish --command=walls --share=network "$work/app" > /dev/null
+export_engine() { # export_engine FOLDER
+  cp "$work/engine/metadata" "$1/metadata"
+  flatpak build-export --runtime --files=files "$work/repo" "$1" "$branch" > /dev/null
+}
+flatpak build-export "$work/repo" "$work/app" stable > /dev/null
+export_engine "$work/engine"
+flatpak --user remote-add --no-gpg-verify trial "$work/repo"
+flatpak --user install -y --noninteractive trial "$app" "runtime/$ext/$arch/$branch" > "$work/install.log" 2>&1 || { tail "$work/install.log"; exit 1; }
+
+run_test() { # run_test NAME: one test of the framework's, in the app's sandbox
+  timeout 200 flatpak run --user --env=KIT_WEB_ENGINE=/app/lib/web-engine/kit-web-engine "$app" \
+    "$1" --exact --ignored --test-threads=1 --nocapture
+}
+canary=$(flatpak run --user --command=sh "$app" -c 'echo the person > "$XDG_DATA_HOME/canary" && echo "$XDG_DATA_HOME/canary"')
+held() { # held NAME: an app left open with its page; its output in NAME.log
+  run_test held > "$work/$1.log" 2>&1 &
+  for _ in $(seq 60); do
+    grep -qE '^(HELD|NO PAGE)' "$work/$1.log" && break
+    sleep 1
+  done
+  sleep 2
+  grep -E '^(HELD|NO PAGE)' "$work/$1.log" || { echo "nothing was said"; tail -20 "$work/$1.log"; }
+}
+close() { flatpak kill "$app" 2>/dev/null || true; wait; sleep 2; }
+look() { sudo python3 -I "$top/os/tests/web-walls.py" "$app" "$canary" | grep -v '^{'; }
+
+note "with the helper: a page is shut in"
+expect pass "the framework's check a_pages_process_is_shut_in" run_test a_pages_process_is_shut_in
+held green
+expect pass "the look from outside" look
+close
+
+note "an update under the open app"
+held before
+second=$work/second
+cp -a "$work/engine" "$second"
+next=$(printf '%s 2' "$build" | sha256sum | cut -c1-32)
+mv "$second/files/$build" "$second/files/$next"
+sed -i "s/$build/$next/" "$second/files/kit-web-engine"
+export_engine "$second"
+flatpak --user update -y --noninteractive "runtime/$ext/$arch/$branch" > "$work/update.log" 2>&1 || { tail "$work/update.log"; failed=1; }
+main=$(pgrep -f "^/app/lib/web-engine/$build/kit-web-engine\$" | head -1 || true)
+expect pass "the open app has its own folder still, and not the new one" \
+  sudo sh -c "test -s /proc/$main/root/app/lib/web-engine/$build/libcef.so && test ! -e /proc/$main/root/app/lib/web-engine/$next"
+expect pass "and sees that a newer engine is there" sudo test -e "/proc/$main/root/app/lib/web-engine/.updated"
+touch "$(dirname "$canary")/again"
+for _ in $(seq 40); do grep -qE '^SECOND' "$work/before.log" && break; sleep 1; done
+grep -E '^SECOND' "$work/before.log" || echo "SECOND: nothing was said"
+expect pass "a page opened after the update, in the engine that runs, is drawn" grep -q '^SECOND HELD' "$work/before.log"
+expect pass "and the pages are still shut in" look
+close
+rm -f "$(dirname "$canary")/again"
+held after
+expect pass "an app started after the update runs the new folder" \
+  pgrep -f "^/app/lib/web-engine/$next/kit-web-engine\$"
+expect pass "with its page shut in" look
+close
+
+red() { # red NAME: the extension with another launcher, in place of the installed one
+  cp -a "$work/engine" "$work/$1"
+  cat > "$work/$1/files/kit-web-engine"
+  chmod 755 "$work/$1/files/kit-web-engine"
+  export_engine "$work/$1"
+  flatpak --user update -y --noninteractive "runtime/$ext/$arch/$branch" > "$work/update.log" 2>&1 || { tail "$work/update.log"; failed=1; }
+}
+
+note "red 1: no helper"
+red without-helper <<END
+#!/bin/sh
+exec /app/lib/web-engine/$build/kit-web-engine
+END
+expect fail "a_pages_process_is_shut_in" run_test a_pages_process_is_shut_in
+expect pass "a_package_with_no_way_shows_no_page" run_test a_package_with_no_way_shows_no_page
+held red1
+expect fail "the look from outside" look
+close
+
+note "red 2: a helper that runs pages open"
+sed 's/^unset ZYPAK_DISABLE_SANDBOX /export ZYPAK_DISABLE_SANDBOX=1; unset /' "$work/engine/files/kit-web-engine" > "$work/open-launcher"
+grep -q '^export ZYPAK_DISABLE_SANDBOX=1' "$work/open-launcher" || { echo "the launcher was not changed"; exit 1; }
+red open < "$work/open-launcher"
+expect fail "a_pages_process_is_shut_in" run_test a_pages_process_is_shut_in
+held red2
+expect fail "the look from outside" look
+close
+
+note "end: $([ "$failed" = 0 ] && echo "all as expected" || echo "NOT all as expected")"
+exit "$failed"
