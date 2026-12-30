@@ -81,7 +81,7 @@ const Raised = tiwi.view`
 `;
 
 const Words = tiwi.text`
-  text-ink-1
+  font-semibold
 `;
 
 //
