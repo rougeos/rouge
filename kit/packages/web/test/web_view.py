@@ -15,6 +15,8 @@ number of steps it took, and its page is black.
 - `list`: a page that ends with its list open, by itself or with its engine, takes the list along;
 - `writes`: what an input method of the session composes is in the page's field, and is gone
   when it is given up;
+- `clipboard`: what the person copies or cuts in a page is on the clipboard and what is pasted is in the page, by
+  keys and from the Edit menu; a password's field gives nothing, and neither does a page that nobody asked;
 - `gone`: no engine is left when the app quits or is killed;
 - `folder`: two apps have two folders, each in the app's own cache; an app without folders has one for
   this run, which goes with it, whatever the app writes into its variables later;
@@ -274,6 +276,92 @@ def writes():
         a.stop()
 
 
+def clipboard():
+    """Copy, cut and paste between a page and the app's field, by keys and from the Edit menu. The stand-in's page
+    copies what is written in it, and answers for a password's field too: the app is to refuse that."""
+    a = start(7, WEB_START="stand-in:writes", WEB_MENU="1")
+    text = lambda: (out(a, "title") or "").partition(" [")[2].partition("|")[0]
+    is_text = lambda wanted: within(5, lambda: text() == wanted)[0]
+
+    def press(half="upper"):
+        # The upper half is a field, the lower one a password's.
+        x, y = centre(a, "page")
+        h = find(a.tree(), "page")["bounds"][3]
+        pointer("move", int(x), int(y - h / 4 if half == "upper" else y + h / 4))
+        pointer("click")
+        time.sleep(0.6)
+
+    def in_field(words):
+        click(a, "field")
+        key("ctrl+a")
+        typed(words)
+        key("ctrl+a")
+
+    def on_clipboard(wanted):
+        """What the app's own field pastes."""
+        time.sleep(0.5)
+        in_field("other")
+        key("ctrl+v")
+        within(3, lambda: out(a, "field") == wanted)
+        return out(a, "field")
+
+    def hold(words):
+        in_field(words)
+        key("ctrl+c")
+
+    def menu(edit):
+        click(a, "bar-edit")
+        within(3, lambda: find(a.tree(), "bar-edit-menu"))
+        row = find(a.tree(), f"bar-edit-menu-edit.{edit}")
+        is_on = row is not None and "disabled" not in (row.get("states") or [])
+        click(a, f"bar-edit-menu-edit.{edit}")
+        within(3, lambda: find(a.tree(), "bar-edit-menu") is None)
+        time.sleep(0.5)
+        return is_on
+
+    try:
+        within(10, lambda: "[" in (out(a, "title") or ""))
+        hold("before")
+        press()
+        typed("abc")
+        is_text("abc")
+        key("ctrl+c")
+        got = on_clipboard("abc")
+        check("web.clipboard.copy", got == "abc" and text() == "abc", (got, text()))
+        hold("before")
+        press()
+        key("ctrl+x")
+        cut = is_text("")
+        got = on_clipboard("abc")
+        check("web.clipboard.cut", cut and got == "abc", (cut, got))
+        hold("from the app")
+        press()
+        key("ctrl+v")
+        check("web.clipboard.paste", is_text("from the app"), text())
+        hold("sentinel")
+        press("lower")
+        key("ctrl+c")
+        key("ctrl+x")
+        got = on_clipboard("sentinel")
+        check("web.clipboard.password", got == "sentinel" and text() == "from the app", (got, text()))
+        hold("before")
+        press()
+        is_on = menu("copy")
+        got = on_clipboard("from the app")
+        check("web.clipboard.menu-copy", is_on and got == "from the app", (is_on, got))
+        hold("+menu")
+        press()
+        is_on = menu("paste")
+        check("web.clipboard.menu-paste", is_on and is_text("from the app+menu"), (is_on, text()))
+        hold("sentinel")
+        click(a, "unasked")
+        within(10, lambda: "[" not in (out(a, "title") or "["))
+        got = on_clipboard("sentinel")
+        check("web.clipboard.unasked", got == "sentinel", got)
+    finally:
+        a.stop()
+
+
 def gone(a, how):
     pid = loaded(a)[0]
     begun = time.time()
@@ -353,6 +441,7 @@ def main():
     closed(a)
     lists()
     writes()
+    clipboard()
     flood(a)
     gone(a, "quits")
     for how in ("killed", "quits-while-silent"):
