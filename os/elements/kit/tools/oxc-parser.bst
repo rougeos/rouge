@@ -2,7 +2,7 @@
 # compiler uses (packages/style: oxc-parser), as Node loads it while an
 # app's bundle is made in the build sandbox. Its N-API binding is built here
 # from oxc's source at the tag of the version kit's lock file names
-# (oxc-parser 0.163.0, oxc's tag crates_v0.163.0), not taken from the npm
+# (oxc-parser 0.164.0, oxc's tag crates_v0.164.0), not taken from the npm
 # registry, where it is a prebuilt binary per platform (D179). Its
 # JavaScript is taken from the same tag (napi/parser/src-js, all committed
 # there and identical to the published files), not from the npm tarball,
@@ -20,11 +20,11 @@ kind: manual
 sources:
 - kind: git_repo
   url: github:oxc-project/oxc.git
-  track: crates_v0.163.0
-  ref: crates_v0.163.0-0-gfb1f146b8c52beeda053eca28fc0cf0fb48b7c9d
+  track: crates_v0.164.0
+  ref: crates_v0.164.0-0-g949033f39bff1314a434fd988df05c039f16fd1a
 - kind: cargo-vendor
   manifest: napi/parser/Cargo.toml
-  ref: 1c255e827e7916456255e2070f37c78af97db45040910c78c1615086554af6a9
+  ref: abff254e6bcf80ef88ada0c2d6d3bd7bbab6185195812cc8a2b4b7d97d274316
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-rust.bst
