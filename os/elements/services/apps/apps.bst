@@ -14,6 +14,10 @@ sources:
 - kind: local
   path: peer
   directory: peer
+# The page: a test compares its table of Links with the answers.
+- kind: local
+  path: docs/apps-service.md
+  directory: docs
 - kind: cargo-vendor
   manifest: services/apps/Cargo.toml
   ref: a45887327adaf03a38a862ef23adcf0060aa74416ebe6371bd1203a89709d732
