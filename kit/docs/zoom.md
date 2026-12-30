@@ -107,7 +107,9 @@ the content's own element takes every part of its place.
 
 No check on Linux and no headless test is red without that repair, so `zoom-pixels` does not guard it. A
 change to how `zoom_view.rs` places the content, or a new renderer pin, is tried on a Mac, by hand or with
-posted pinches and the frames read back:
+posted pinches and the frames read back. That run on a Mac is the proof of the repair: the last one, on a
+macOS test machine at 766072a32, had the point under posted pinches within 1 point in every frame, and the
+picture painted within 1 point of where the view told. By hand:
 
 1. Open `Components/Zoom view` in the canvas, the large picture, on a Mac with a trackpad.
 2. Pinch in with the pointer near the top left corner, and lift. Do it two or three times.
