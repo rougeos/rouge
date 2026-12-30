@@ -13,13 +13,19 @@ OUT = os.environ["KIT_JOB_FILES"]
 SIZE = (1280, 800)
 
 
-def shot(name, is_greeter, people=1, others=False, scheme=None):
+def shot(name, is_greeter, people=1, others=False, listed=None):
     work = tempfile.mkdtemp(prefix="t2743-", dir="/tmp")
     state = {"version": 1, "kept": True, "saved": 1, "internet": "unknown", "cable": "unplugged", "wifi": {"on": True, "joined": {
         "name": {"text": "Home", "bytes": base64.b64encode(b"Home").decode()}, "security": "password", "bars": 3, "network": "7f3a90c2"}}}
     with open(os.path.join(work, "state.json"), "w") as f:
         json.dump(state, f)
-    built = open(signIn.BUNDLE).read().replace(lock.NETWORK, os.path.join(work, "state.json"))
+    lists = os.path.join(work, "lists")
+    os.mkdir(lists, 0o700)
+    if listed:
+        rows = [{"account": n, "revision": 1, "name": n, "administrator": i == 0, "own": i == 0, "may": []} for i, n in enumerate(listed)]
+        with open(os.path.join(lists, f"{os.getuid()}.json"), "w") as f:
+            json.dump({"version": 1, "complete": True, "accounts": rows}, f)
+    built = open(signIn.BUNDLE).read().replace(lock.NETWORK, os.path.join(work, "state.json")).replace("/run/rouge/accounts-list/", lists + "/")
     bundle = os.path.join(signIn.APP, "dist", "shot.mjs")
     with open(bundle, "w") as f:
         f.write(built)
@@ -65,7 +71,7 @@ def shot(name, is_greeter, people=1, others=False, scheme=None):
         shutil.copy(log_path, os.path.join(OUT, f"{name}.log"))
 
 
-for args in (("sign-in-one", True, 1), ("sign-in-three", True, 3), ("locked-one", False, 1, False), ("locked-others", False, 1, True)):
+for args in (("sign-in-one", True, 1), ("sign-in-three", True, 3), ("locked-one-account", False, 1, True, ("annwyl",)), ("locked-two-accounts", False, 1, True, ("annwyl", "meifang"))):
     try:
         shot(*args)
     except Exception as e:  # noqa: BLE001
