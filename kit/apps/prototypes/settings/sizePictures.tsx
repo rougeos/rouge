@@ -25,7 +25,8 @@ const TEXT = 11;
 
 const LIGHT = { window: "#FFFFFF", line: "#00000024", title: "#000000E0", body: "#000000B0" } as const;
 const DARK = { window: "#1C1C1E", line: "#FFFFFF2E", title: "#FFFFFFEB", body: "#FFFFFFB8" } as const;
-const LIGHTS = ["#FF5F57", "#FEBC2E", "#28C840"] as const;
+// Our window's three controls: the accent, each a step lower in brightness (windowControl.tsx).
+const CONTROL_SHADES = ["#00000000", "#0000002E", "#00000057"] as const;
 
 //
 // Props.
@@ -87,8 +88,15 @@ const Window = tiwi.view`
   absolute
 `;
 
-const Light = tiwi.view`
+const Control = tiwi.view`
   absolute
+  rounded-full
+  bg-accent
+`;
+
+const Shade = tiwi.view`
+  absolute
+  inset-0
   rounded-full
 `;
 
@@ -145,7 +153,11 @@ export const SizePictures: FC<SizePicturesProps> = props => {
               <Frame role="none" $chosen={i === step}>
                 <Picture role="none" style={{ w, h }}>
                   <Window role="none" style={{ abs: [x, y], w, h, radius: 7 * k, ...fill("window", isDark), bw: 0.5, bc: "#80808070", shadow: [[0, 2, 8, 0, "#00000033"]] }} />
-                  {LIGHTS.map((color, n) => <Light key={color} role="none" style={{ abs: [x + (7 + n * 9) * k, y + 6 * k], w: 6 * k, h: 6 * k, fill: color }} />)}
+                  {CONTROL_SHADES.map((shade, n) => (
+                    <Control key={shade} role="none" style={{ abs: [x + (7 + n * 9) * k, y + 6 * k], w: 6 * k, h: 6 * k }}>
+                      <Shade role="none" style={{ fill: shade }} />
+                    </Control>
+                  ))}
                   <Words role="none" style={{ abs: [x + 7 * k, y + 17 * k], w: wide, size: TEXT * k * 1.15, lh: TEXT * k * 1.5, weight: 700, ...ink("title", isDark) }}>{strings.sampleTitle}</Words>
                   <Line role="none" style={{ abs: [x + 7 * k, y + 17 * k + TEXT * k * 1.65], w, ...fill("line", isDark) }} />
                   {strings.sampleLines.map((text, n) => (

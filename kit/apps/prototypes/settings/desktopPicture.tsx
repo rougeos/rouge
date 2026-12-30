@@ -15,7 +15,8 @@ import { WallpaperArt } from "./wallpaperArt.tsx";
 
 const LIGHT = { window: "#FFFFFF", side: "#EFEFF1", line: "#0000002E", strong: "#000000A6", bar: "#FFFFFFB8", dock: "#FFFFFF80" } as const;
 const DARK = { window: "#1C1C1E", side: "#2B2B2E", line: "#FFFFFF38", strong: "#FFFFFFC4", bar: "#1C1C1EB8", dock: "#1C1C1E80" } as const;
-const LIGHTS = ["#FF5F57", "#FEBC2E", "#28C840"] as const;
+// Our window's three controls: the accent, each a step lower in brightness (windowControl.tsx).
+const CONTROL_SHADES = ["#00000000", "#0000002E", "#00000057"] as const;
 const DOCK_APPS = ["#509CFE", "#81E281", "#FEB75E", "#FF92C9", "#828FFE", "#B9C0C8"] as const;
 
 type Tone = keyof typeof LIGHT;
@@ -82,7 +83,11 @@ const WindowPicture: FC<WindowPictureProps> = props => {
   return (
     <Frame role="none" style={{ abs: [x, y], w, h, radius: 5 * u, ...fill("window", isDark), bw: 0.5, bc: "#80808059", shadow: [[0, 2 * u, 8 * u, 0, "#00000040"]] }}>
       <Shape role="none" style={{ abs: [0, 0], w: side, h, ...fill("side", isDark) }} />
-      {LIGHTS.map((color, i) => <Round key={color} role="none" style={{ abs: [(5 + i * 5) * u, 5 * u], w: 3 * u, h: 3 * u, fill: color }} />)}
+      {CONTROL_SHADES.map((shade, i) => (
+        <Round key={shade} role="none" style={{ abs: [(5 + i * 5) * u, 5 * u], w: 3 * u, h: 3 * u, fill: accent }}>
+          <Round role="none" style={{ abs: [0, 0], w: 3 * u, h: 3 * u, fill: shade }} />
+        </Round>
+      ))}
       <Shape role="none" style={{ abs: [4 * u, 14 * u], w: side - 8 * u, h: 7 * u, radius: 2 * u, fill: accent }} />
       {[0, 1, 2, 3].map((i) => <Round key={i} role="none" style={{ abs: [7 * u, (25.5 + i * 7) * u], w: side * (i % 2 === 0 ? 0.55 : 0.42), h: line, ...fill("line", isDark) }} />)}
       <Round role="none" style={{ abs: [side + 8 * u, 11 * u], w: w * 0.3, h: line * 1.6, ...fill("strong", isDark) }} />
