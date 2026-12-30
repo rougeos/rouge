@@ -10,6 +10,10 @@ checks of `helper` this file plays that compositor (`greeter`) and a person's
 stand-in session says `shown N` as the compositor itself does on a screen
 (T1934). `ask` is one request by whoever runs it.
 
+`reader` and `reader-back` are the screen reader's word (T2712): said on each
+socket by who may, refused to who may not, and found again after the power was
+cut. `ask-reader` is one such try by whoever runs it.
+
 `people`, `wrong`, `first`, `left` and `second` are what the guest sees of
 sign-ins with the machine's keyboard (integrity_play.py presses it), all of it
 the image's own: the sign-in screen, the service and a session's compositor as
@@ -525,6 +529,123 @@ def helper():
     print(out("journalctl -b -u rouge-accounts -o cat --no-pager | grep -i 'greet' | tail -20"))
 
 
+# --- the screen reader's word ------------------------------------------------
+
+KEPT = "/run/rouge-computer/screen-reader"
+
+
+def kept():
+    try:
+        with open(KEPT) as f:
+            return f.read()
+    except FileNotFoundError:
+        return None
+
+
+def greeter_says(on):
+    command({"op": "reader", "on": on})
+    wait(lambda: "end" in lines(), 20)
+    return lines()[:-1]
+
+
+def session_says(on):
+    for name in ("reader-said", "reader-say"):
+        try:
+            os.unlink(f"{RUN}/{name}")
+        except FileNotFoundError:
+            pass
+    with open(f"{RUN}/reader-say.new", "w") as f:
+        f.write("true" if on else "false")
+    os.replace(f"{RUN}/reader-say.new", f"{RUN}/reader-say")
+    wait(lambda: os.path.exists(f"{RUN}/reader-said"), 20)
+    try:
+        with open(f"{RUN}/reader-said") as f:
+            return f.read()
+    except FileNotFoundError:
+        return None
+
+
+def reader():
+    os.makedirs(RUN, exist_ok=True)
+    os.chmod(RUN, 0o777)
+    me = os.path.abspath(__file__)
+    for unit, role in (("rouge-greeter.service", "greeter"), ("rouge-session@.service", "session")):
+        drop_in(unit, "g20-reader", f"[Service]\nExecStart=\nExecStart=/usr/bin/python3 {me} {role}\n")
+    sh("systemctl restart rouge-greeter")
+    wait(greeter_front, 20)
+    done, refused = '{"answer":"done"}', '{"answer":"unavailable","reason":"screen"}'
+
+    check("on a computer on which it was never on, there is no word", kept() is None, kept())
+    got = greeter_says(True)
+    check("the sign-in screen says that the reader is on", got == [done] and wait(lambda: kept() == "on\n", 10), f"{got} {kept()!r}")
+    got = greeter_says(False)
+    check("and that it is off", got == [done] and wait(lambda: kept() is None, 10), f"{got} {kept()!r}")
+
+    a = try_password(PASSWORD)
+    here = a == {"answer": "done"} and wait(lambda: front() == "tty8" and not active("rouge-greeter"), 10)
+    said_ = session_says(True)
+    check("the person in front says that it is on", here and said_ == done and wait(lambda: kept() == "on\n", 10),
+          f"{a} {said_} {kept()!r} {state()}")
+    sh("chvt 9")
+    wait(lambda: front() == "tty9", 10)
+    said_ = session_says(False)
+    time.sleep(2)
+    check("a session that is not at the screen is refused", said_ == refused and kept() == "on\n", f"{said_} {kept()!r}")
+    sh("chvt 8")
+    wait(lambda: front() == "tty8", 10)
+
+    uid, gid = out(f"id -u {USER}"), out(f"id -g {USER}")
+    lock = out("getent group rouge-lock | cut -d: -f3")
+    ask = f"python3 {me} ask-reader"
+    person = f"setpriv --reuid={uid} --regid={gid}"
+    for who, cmd, socket_, want in (
+            ("root", ask, "accounts-check", "closed"),
+            ("a program of the person's that is not their compositor", f"{person} --clear-groups {ask}", "accounts-check", "PermissionError"),
+            ("one that holds the compositor's group", f"{person} --groups={lock} {ask}", "accounts-check", "closed"),
+            ("a person's program as the sign-in screen", f"{person} --clear-groups {ask}", "greet", "PermissionError"),
+            ("a person's program as the setup", f"{person} --clear-groups {ask}", "first-account", "PermissionError")):
+        got = sh(f"{cmd} {socket_} 2>&1")[1]
+        check(f"{who} is not heard", got == want and kept() == "on\n", f"{got} {kept()!r}")
+
+    sh(f"rouge-accounts signout {USER}")
+    wait(greeter_front, 20)
+    for unit in ("rouge-greeter.service", "rouge-session@.service"):
+        undo(unit, "g20-reader")
+    sh("systemctl restart rouge-greeter")
+    check("the word outlives the session that said it", wait(greeter_front, 20) and kept() == "on\n", f"{kept()!r} {state()}")
+
+
+def reader_back():
+    """After the power was cut and the computer started again."""
+    got = wait(greeter_front, 60)
+    # When the program that writes the word first ended well, and when the screen was first started.
+    def first_of(unit, *match):
+        said_ = out(f"journalctl -b -o json --no-pager UNIT={unit} {' '.join(match)}").splitlines()
+        return int(json.loads(said_[0])["__MONOTONIC_TIMESTAMP"]) if said_ else None
+
+    written = first_of("rouge-computer.service", "JOB_TYPE=start", "JOB_RESULT=done")
+    started = first_of("rouge-greeter.service", "MESSAGE_ID=7d4958e842da4a758f6c1cdc7b36dcc5")
+    check("after a power cut the sign-in screen finds the word, written before it started",
+          got and kept() == "on\n" and written is not None and started is not None and written < started,
+          f"{kept()!r} written={written} screen={started}")
+
+
+def ask_reader():
+    """"off" said on the socket named: closed, its answer, or cannot connect."""
+    s = socket.socket(socket.AF_UNIX)
+    s.settimeout(5)
+    try:
+        s.connect(f"/run/rouge/{sys.argv[2]}")
+    except PermissionError:
+        print("PermissionError")
+        return
+    try:
+        s.sendall(b'{"op":"reader","on":false}\n')
+        print(s.recv(100).decode().strip() or "closed")
+    except (ConnectionResetError, BrokenPipeError):
+        print("closed")
+
+
 # --- sign-ins with the keyboard ---------------------------------------------
 
 def said():
@@ -680,6 +801,11 @@ def stand_greeter():
             say("not told ready")
             say("end")
             continue
+        if c["op"] == "reader":
+            s.sendall(json.dumps(c, separators=(",", ":")).encode() + b"\n")
+            say(s.makefile().readline().strip())
+            say("end")
+            continue
         if c["op"] == "list":
             s.sendall(b'{"op":"list"}\n')
             s.setblocking(False)
@@ -704,6 +830,24 @@ def stand_greeter():
         signal.signal(signal.SIGTERM, signal.SIG_DFL)
         if '"done"' in "".join(lines()):
             return
+
+
+def stand_reader():
+    """What RUN/reader-say names, said as the lock's connection is used."""
+    with open(f"{RUN}/reader-say") as f:
+        on = f.read()
+    os.unlink(f"{RUN}/reader-say")
+    with socket.socket(socket.AF_UNIX) as s:
+        s.settimeout(10)
+        s.connect("/run/rouge/accounts-check")
+        if told_ready(s):
+            s.sendall(f'{{"op":"reader","on":{on}}}\n'.encode())
+            said_ = s.recv(100).decode().strip()
+        else:
+            said_ = "not told ready"
+    with open(f"{RUN}/reader-said.new", "w") as f:
+        f.write(said_)
+    os.replace(f"{RUN}/reader-said.new", f"{RUN}/reader-said")
 
 
 def stand_session():
@@ -734,10 +878,13 @@ def stand_session():
             n += 1
             notify(f"STATUS=shown {n}")
         was = here
+        if os.path.exists(f"{RUN}/reader-say"):
+            stand_reader()
         time.sleep(0.05)
 
 
 if __name__ == "__main__":
     {"start": start, "kills": kills, "leaving": leaving, "failing": failing, "helper": helper,
      "people": people, "wrong": wrong, "first": first, "left": left, "second": second,
-     "greeter": stand_greeter, "session": stand_session, "ask": ask, "remove": remove}[sys.argv[1]]()
+     "greeter": stand_greeter, "session": stand_session, "ask": ask, "remove": remove,
+     "reader": reader, "reader-back": reader_back, "ask-reader": ask_reader}[sys.argv[1]]()

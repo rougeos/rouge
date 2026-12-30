@@ -19,6 +19,7 @@ mod client;
 mod mounts;
 mod procs;
 mod question;
+mod reader;
 mod reauth;
 mod reauth_agent;
 mod slow;

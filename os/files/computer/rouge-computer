@@ -18,7 +18,9 @@ folder changes (rouge-computer.path):
 - it points /etc/localtime, in memory, at the zone that is kept;
 - it gives the running system the name that is kept;
 - it writes the list of the questions already answered, with what is kept, and
-  the language once more for the sign-in screen's unit.
+  the language once more for the sign-in screen's unit;
+- it says in /run whether the screen reader was last on, which the account
+  service keeps in the same folder (task T2712).
 
 The copy goes one way only: nothing is ever written from /etc to the area.
 
@@ -48,6 +50,10 @@ ANSWERED = "/run/rouge-computer/answered.json"
 # For the sign-in screen's unit (EnvironmentFile=): the checked LANG and nothing
 # else, where locale.conf may have more. Not there without one.
 LANGUAGE = "/run/rouge-computer/language.env"
+# Whether the screen reader was last on, for the sign-in screen: the account
+# service keeps it in FOLDER (there for yes) and this says it again, "on\n" or
+# no file.
+READER = "/run/rouge-computer/screen-reader"
 # There once this has run since the computer started.
 STARTED = "/run/rouge-computer/started"
 LOCALTIME = "/etc/localtime"
@@ -424,12 +430,29 @@ def write_whole(path, data):
     os.rename(tmp, path)
 
 
-def write_language(language):
-    if language:
-        write_whole(LANGUAGE, f"LANG={language}\n".encode())
+def write_or_remove(path, data):
+    """`data` at `path`; no file for None."""
+    if data is not None:
+        write_whole(path, data)
     else:
         with contextlib.suppress(FileNotFoundError):
-            os.unlink(LANGUAGE)
+            os.unlink(path)
+
+
+def write_language(language):
+    write_or_remove(LANGUAGE, f"LANG={language}\n".encode() if language else None)
+
+
+def write_reader(folder):
+    """Off for anything but the account service's own "on": also for a file
+    that cannot be read."""
+    try:
+        with folder.file("screen-reader", folder.fd) as f:
+            is_on = f is not None and f.value(False) == "on\n"
+    except (Refused, OSError) as e:
+        log(f"the screen reader's word is not used: {e}", 4)
+        is_on = False
+    write_or_remove(READER, b"on\n" if is_on else None)
 
 
 def apply_zone(zone):
@@ -547,6 +570,7 @@ def run():
             looked = time.clock_gettime_ns(time.CLOCK_MONOTONIC) // 1000
             before = folder.look()
             kept = once(folder)
+            write_reader(folder)
             # What comes from here on starts this again. But whoever waits for
             # the end of this run reads its list, so that is written before the
             # last look.

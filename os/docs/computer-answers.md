@@ -35,6 +35,7 @@ In the machine area, in `/var/lib/rouge/area/shared/computer/`, which is root's 
 - writes the good files through to the disk;
 - points `/etc/localtime` at the zone, and gives the running system the name;
 - writes the list of answered questions, with what is kept for each;
+- says whether the screen reader was last on (below);
 - writes the language once more, alone, for the sign-in screen's unit: `LANG=fr_CH.UTF-8` in `/run/rouge-computer/language.env`. This file is ours and no interface for apps, which read the list. It is there only while the computer has a language of its own. The screen reads it when it starts, so a change made while it is up shows the next time it comes.
 
 The three services wait for it at a start, so they never read a file it has not checked.
@@ -85,6 +86,24 @@ The three services wait for it at a start, so they never read a file it has not 
 - **After an answer that never came** (T1820): the permission check is all that can hold a change back, and it ends after 25 seconds at the most, then with a refusal. So nothing of an earlier time can still come once the service has no owner on the bus, or 27 seconds after the change was sent. A program that has just started asks once whether there is an owner (`NameHasOwner`); to wait for the end it listens for `NameOwnerChanged` and neither calls the service nor reads its properties, which would keep it alive. A person's new choice need not wait: it is sent at once, and it is kept for good when `kept` still has it after that time. Read in the source of systemd 261.5.
 - **Trying the same value again** after it was not kept counts only once the service has lost its owner, about half a minute after the last call to it. Until then localed and hostnamed may say yes to it without writing it, even when the disk has room again, and the outcome is "not known" (seen with localed 259; 261.5 and hostnamed read in the source).
 - **By hand or in a test**, without waiting by the clock: restart `rouge-computer.service`, wait for the job's end, and read the list. Restart and not start: a start would join a run that may already have had its last look.
+
+## Whether the screen reader was last on
+
+One yes or no of the computer's own (T2712), so that the sign-in screen speaks by itself after a restart. Only the last word counts, whoever said it. No name or time is kept with it, and nothing is said when a session starts or ends.
+
+**To say it,** one line on the connection the caller has already: `{"op":"reader","on":true}` or `false`.
+
+| Who | Socket |
+| --- | --- |
+| The sign-in screen's compositor | `/run/rouge/greet` |
+| First setup | `/run/rouge/first-account` |
+| The compositor of the person at the screen | `/run/rouge/accounts-check`, its lock connection |
+
+The answer is one line: `{"answer":"done"}`, or `{"answer":"unavailable","reason":R}` where `R` is `screen` (a session that is not in front) or `error` (it could not be kept). No app and no other program can say it: none of them is let onto these sockets.
+
+**Kept** by the account service in `screen-reader` in the folder above: there for yes, written whole, synced and renamed; removed for no. The same word again writes nothing.
+
+**Read** in `/run/rouge-computer/screen-reader`, which our program writes: `on` and a line end, or no file. Anything else there, no file and a file that cannot be read all mean off. The program has run before the sign-in screen starts; with a machine area that did not open there is no file. Anyone may read it (0644): it holds no name, and the sign-in screen says aloud to whoever is there what it says. A sandboxed app has a `/run` of its own.
 
 ## What the image can offer
 

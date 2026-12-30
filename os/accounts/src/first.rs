@@ -10,6 +10,9 @@
 //!   asks. The answer is `{"answer":"key","recovery_key":…}`, and there is no
 //!   account yet.
 //!
+//! A third request, `{"op":"reader","on":B}`, says that the screen reader was
+//! turned on or off (reader.rs); its answer is `done` or `unavailable`.
+//!
 //! `{"op":"confirm"}` on the same connection publishes it: `done`, it is there;
 //! `again`, it certainly is not, since something came between; `unavailable`, it
 //! cannot be told, and a new connection's `state` says. A closed connection, the
@@ -32,6 +35,7 @@ use crate::form;
 use crate::between::Sessions;
 use crate::greet::{self, line, send, turn, uid_of, ARRIVE, TURN};
 use crate::own;
+use crate::reader;
 use crate::record::{self, Record};
 use crate::signin;
 use crate::steps::{self, Created, NewAccount, NotDone, RecoveryKey};
@@ -249,6 +253,10 @@ fn serve(mut s: UnixStream, leader: OwnedFd, busy: &Mutex<()>) {
     if req["op"] == "create" {
         return create(&mut s, leader.as_raw_fd(), &req, busy);
     }
+    if req["op"] == "reader" && req["on"].is_boolean() {
+        send(&mut s, &reader::said(req["on"] == true));
+        return;
+    }
     let answer = if req == json!({"op": "state"}) {
         let fd = s.as_raw_fd();
         // No turn in time: closed, and asked again.
@@ -434,6 +442,22 @@ pub(crate) mod tests {
             go.send(()).unwrap();
             assert_eq!(asked.join().unwrap(), Some(json!({"answer": "not-new"})));
         });
+    }
+
+    /// Task T2712. "off": nothing of this machine is written by it.
+    #[test]
+    fn the_screen_readers_word_is_taken_on_the_setups_socket() {
+        use std::io::Read;
+        let (mut near, far) = UnixStream::pair().unwrap();
+        near.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        // This process stands for the setup.
+        // SAFETY: a system call with two integers; a new descriptor.
+        let leader = unsafe { <OwnedFd as std::os::fd::FromRawFd>::from_raw_fd(libc::syscall(libc::SYS_pidfd_open, std::process::id(), 0) as i32) };
+        near.write_all(b"{\"op\":\"reader\",\"on\":false}\n").unwrap();
+        serve(far, leader, &Mutex::new(()));
+        let mut said = String::new();
+        near.read_to_string(&mut said).unwrap();
+        assert_eq!(said, "{\"answer\":\"ready\"}\n{\"answer\":\"done\"}\n");
     }
 
     /// first-account.jsonl, every line this socket can say, which the setup

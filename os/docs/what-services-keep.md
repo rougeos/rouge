@@ -37,6 +37,7 @@ Backups are not built yet. The backup column is what the plan says: it takes eac
 | **Memory guard** (`rouge-memory`) | Pauses apps when memory runs out | The list of what it paused; forgotten at restart | 512 apps | The service | No |
 | **Light sensor's setup** (Mac only, `rouge-apple-fwextract-als`) | Gets the Mac's light sensor ready at each start | The Mac's own factory calibration, one file | 64 KB | Put there once by hand by an administrator; the service only reads it | No |
 | **Computer name, language, keyboard, time zone** (systemd's, not ours; we check the files) | Remembers the four answers | One small file each, and a last good copy | 4 KB a file | An administrator, or first setup | No |
+| **Screen reader last on** (`rouge-accounts`) | So that the sign-in screen speaks by itself after a restart | One yes or no for the computer: a small file that is there for yes. No name and no time of a person with it. A factory reset removes it | One word | The sign-in screen, first setup, and the compositor of the person at the screen; no app | No |
 | **Sleep times** (`rouge-idle-guard`) | Puts an unused computer to sleep | Minutes of no use before sleep, on battery and on mains power | 4 KB | An administrator | No |
 | **Which system starts** (`rouge-idle-guard` with `rouge-update`; only where Windows is there too) | Settings' choice of what starts when nobody presses a key. **Not in the system yet** | The chosen system, and how long the list of systems stays, kept with the computer's start-up settings | Two settings | An administrator | No |
 | **Sleep history** (`rouge-sleep-record`) | Notes each sleep and wake | One line per sleep: when, how full the battery was, what woke the computer | 100 lines | The system only; every program may read it | No |
@@ -115,6 +116,7 @@ This is looked at again when a service needs a search or thousands of entries.
 | `rouge-apple-fwextract-als` | `area/services/rouge-apple-fwextract/` | the vendor's file | `rouge-apple-fwextract` |
 | BlueZ | `area/shared/bluetooth/` | its own files | root |
 | Computer answers | `area/shared/computer/` (`locale.conf`, `vconsole.conf`, `localtime`, `hostname`, `kept/`) | plain text and one link | systemd's services; `rouge-computer` as root |
+| Screen reader last on | `area/shared/computer/screen-reader`; said again in `/run/rouge-computer/screen-reader` | `on` and a line end | written by `rouge-accounts`, read by `rouge-computer` |
 | `rouge-idle-guard` | `area/services/sleep/times` | `name=value` lines | root |
 | start choice (not in the system yet) | start-up variables; `/run/rouge/start-choice/state.json` | firmware variables, JSON | root (`rouge-update`) |
 | `rouge-sleep-record` | `area/services/sleep/history`, `mark` | `name=value` lines | root |

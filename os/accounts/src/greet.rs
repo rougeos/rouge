@@ -13,6 +13,8 @@
 //!   stopped. A line for each step (`checking`, `starting`, `showing`), then
 //!   the answer. Closed before the session is brought forward, the try is
 //!   taken back; from then on it goes on to its end.
+//! - `{"op":"reader","on":B}`: the screen reader was turned on or off
+//!   (reader.rs); one line back.
 //! - `{"op":"people",...}`, only where changes between people are made
 //!   (between.rs), which the first line says: the words of a change, for as long
 //!   as the connection lasts.
@@ -33,6 +35,7 @@
 use crate::between::{Opening, Sessions};
 use crate::check;
 use crate::own;
+use crate::reader;
 use crate::room;
 use crate::signin::{self, Password};
 use crate::terminal;
@@ -732,6 +735,9 @@ fn serve(mut s: UnixStream, leader: OwnedFd, session: &str, sessions: &Arc<Sessi
     match req["op"].as_str() {
         Some("list") => list(&mut s, &leader, sessions),
         Some("people") if sessions.makes_changes() => check::words(&mut s, leader.as_raw_fd(), ARRIVE, sessions, session, &req),
+        Some("reader") if req["on"].is_boolean() => {
+            send(&mut s, &reader::said(req["on"] == true));
+        }
         Some("signin") => {
             let user = req["user"].as_str().unwrap_or_default();
             let length = req["length"].as_u64().and_then(|l| usize::try_from(l).ok()).unwrap_or(0);
@@ -1453,6 +1459,26 @@ mod tests {
         near.read_to_string(&mut rest).unwrap();
         assert_eq!(rest, "{\"answer\":\"unavailable\",\"reason\":\"request\"}\n");
         t.join().unwrap();
+    }
+
+    /// Task T2712. "off": nothing of this machine is written by it.
+    #[test]
+    fn the_screen_readers_word_is_taken_on_the_sign_in_screens_socket() {
+        use std::io::Read;
+        for (request, answer) in [("{\"op\":\"reader\",\"on\":false}", "{\"answer\":\"done\"}"),
+                                  ("{\"op\":\"reader\",\"on\":1}", "{\"answer\":\"unavailable\",\"reason\":\"request\"}")] {
+            let (mut near, far) = UnixStream::pair().unwrap();
+            near.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+            // This process stands for the leader.
+            // SAFETY: a system call with two integers; a new descriptor.
+            let leader = unsafe { <OwnedFd as std::os::fd::FromRawFd>::from_raw_fd(libc::syscall(libc::SYS_pidfd_open, std::process::id(), 0) as i32) };
+            let t = std::thread::spawn(move || serve(far, leader, "7", &Arc::default()));
+            near.write_all(format!("{request}\n").as_bytes()).unwrap();
+            let mut said = String::new();
+            near.read_to_string(&mut said).unwrap();
+            assert_eq!(said, format!("{{\"answer\":\"ready\"}}\n{answer}\n"), "{request}");
+            t.join().unwrap();
+        }
     }
 
     #[test]

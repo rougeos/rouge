@@ -111,6 +111,7 @@ class Computer(unittest.TestCase):
         m = self.m
         m.FOLDER, m.ANSWERED, m.STARTED = self.folder, f"{r}/run/answered.json", f"{r}/run/started"
         m.LANGUAGE = f"{r}/run/language.env"
+        m.READER = f"{r}/run/screen-reader"
         m.LOCALTIME, m.HOSTNAME = f"{r}/etc/localtime", f"{r}/hostname"
         m.SYMBOLS = f"{r}/symbols"
         # The machine that runs this test has languages of its own.
@@ -121,7 +122,7 @@ class Computer(unittest.TestCase):
 
     def restart(self):
         """The computer starts again: /run is new."""
-        for path in (self.m.STARTED, self.m.ANSWERED, self.m.LANGUAGE):
+        for path in (self.m.STARTED, self.m.ANSWERED, self.m.LANGUAGE, self.m.READER):
             with contextlib.suppress(FileNotFoundError):
                 os.unlink(path)
 
@@ -212,6 +213,46 @@ class Computer(unittest.TestCase):
         self.assertEqual(given(), "LANG=hi_IN.UTF-8\n")
         os.unlink(f"{self.folder}/locale.conf")
         self.assertIsNone(given())
+
+    def reader(self):
+        """What the sign-in screen finds after a run."""
+        self.run_it()
+        try:
+            with open(self.m.READER) as f:
+                return f.read()
+        except FileNotFoundError:
+            return None
+
+    def test_the_screen_readers_word_is_said_again_after_a_restart(self):
+        self.assertIsNone(self.reader())
+        self.put("screen-reader", "on\n")
+        self.assertEqual(self.reader(), "on\n")
+        self.assertEqual(stat.S_IMODE(os.stat(self.m.READER).st_mode), 0o644)
+        self.restart()
+        self.assertEqual(self.reader(), "on\n")
+        os.unlink(f"{self.folder}/screen-reader")
+        self.assertIsNone(self.reader())
+
+    def test_a_damaged_word_of_the_screen_reader_is_off(self):
+        path = f"{self.folder}/screen-reader"
+        self.run_it()
+        for what, make in (("empty", lambda: self.put("screen-reader", b"")), ("cut", lambda: self.put("screen-reader", "on")),
+                           ("no", lambda: self.put("screen-reader", "off\n")), ("bytes", lambda: self.put("screen-reader", b"\xff\n")),
+                           ("large", lambda: self.put("screen-reader", "on\n" * 4000)),
+                           ("a link", lambda: os.symlink(f"{self.root}/hostname", path)), ("a folder", lambda: os.mkdir(path)),
+                           ("a pipe", lambda: os.mkfifo(path))):
+            with self.subTest(what):
+                # Said before, so that it is seen to be taken back.
+                with open(self.m.READER, "w") as f:
+                    f.write("on\n")
+                make()
+                self.assertIsNone(self.reader())
+                # The other answers are not touched.
+                self.assertTrue(os.path.lexists(path))
+                if os.path.isdir(path) and not os.path.islink(path):
+                    os.rmdir(path)
+                else:
+                    os.unlink(path)
 
     def test_a_second_answer_to_each_question_is_in_the_list(self):
         self.put_all()

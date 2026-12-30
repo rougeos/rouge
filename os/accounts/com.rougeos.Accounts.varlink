@@ -59,6 +59,10 @@
 #
 # It is built in stages, and each call names its own. One of a later stage is
 # NotYet until it is there.
+# Whether the screen reader was last on is not asked here, where every program of
+# a person is heard. The sign-in screen, first setup and the compositor of the
+# person at the screen say it on their own sockets, as a line
+# {"op":"reader","on":true} (os/docs/computer-answers.md).
 interface com.rougeos.Accounts
 
 

@@ -70,7 +70,9 @@ def t_greeter():
             "alone, signs in up to a shown frame, and leaves no folder, session or permission where it fails. "
             "With the keyboard, the image's own sign-in screen on its plain cover, service and session: the chosen person's name stands "
             "over the field; a wrong password is told; the right one brings that person's desktop, in a session that starts "
-            "locked and is opened by the sign-in; Right chooses the next person, who signs in too.")
+            "locked and is opened by the sign-in; Right chooses the next person, who signs in too. The screen reader's word "
+            "(T2712) is taken from the sign-in screen and from the person at the screen, refused to a session that is not there "
+            "and to any other program, and found by the sign-in screen after a power cut.")
     qsock = os.path.join(tempfile.mkdtemp(prefix="g20-"), "qmp.sock")
     guest = os.path.join(os.path.dirname(os.path.abspath(__file__)), "greeter-guest.py")
     qmp = ["-qmp", f"unix:{qsock},server=on,wait=off"]
@@ -127,7 +129,7 @@ def t_greeter():
         v.run("chmod 644 /run/g20/greeter-guest.py", check=True)
         phase(v, "start")
         checks["the screen shows it"] = cover("G20-start", 10)
-        for name in ("kills", "leaving", "failing", "helper"):
+        for name in ("kills", "leaving", "failing", "helper", "reader"):
             phase(v, name)
         ev.append("--- the word `shown N` of the helper's checks is played: the session there is a stand-in "
                   "(greeter-guest.py), no compositor runs it")
@@ -173,6 +175,15 @@ def t_greeter():
         typed("g20-trial-12345")
         press_key(qsock, "ret")
         phase(v, "second")
+
+        # The screen reader's word, said "on" in `reader`, after a power cut (T2712).
+        v.stop()
+        v = vm(d, "G20-cut", extra_args=["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800"] + qmp + plain)
+        v.start()
+        v.login(300)
+        v.run("mkdir -p /run/g20 && chmod 755 /run/g20", check=True)
+        push_file(v, guest, "/run/g20/greeter-guest.py")
+        phase(v, "reader-back")
         v.poweroff()
 
         # A computer whose card has no driver: the firmware's framebuffer.
