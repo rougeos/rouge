@@ -87,11 +87,11 @@ const Notice = tiwi(Row)`
   me-2
   mb-2
   items-center
-  gap-3
-  p-3
+  gap-2
+  p-2
   bg-notice-fill
-  border
-  border-notice-line
+  ring-[0.5px]
+  ring-notice-line
   rounded-window-card
   corner-continuous
   text-warning
@@ -261,7 +261,7 @@ export const Notes: FC<NotesProps> = props => {
                 <Icon icon={circleAlert} size={18} />
                 <Warning>
                   {failure === "save" ? <Tr>Couldn’t save. Keep Notes open.</Tr>
-                    : failure === "conflict" ? <Tr>This note changed. Save your edits as a copy.</Tr>
+                    : failure === "conflict" ? <Tr>This note changed elsewhere.</Tr>
                     : failure === "create" ? <Tr>Couldn’t create a note. Try again.</Tr>
                     : <Tr>Couldn’t open that note. Try again.</Tr>}
                 </Warning>
