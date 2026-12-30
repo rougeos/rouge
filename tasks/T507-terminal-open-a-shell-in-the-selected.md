@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T14:21Z
-blocked: Kit confirmed that the empty run cannot clear the preview. Waiting for both hosted pictures of Terminal using module 52766145712, plus the separate Terminal branch module. No owner review has been requested.
+updated: 2026-12-30T14:25Z
+blocked: Waiting for the shared fetch fix and the hosted Mac draw in T2721. Repeat the fetch with the reviewed loader and inspect the two Terminal entries before opening the design round.
 parent: T118
 priority: high
 ---
@@ -133,3 +133,6 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
 - 2026-12-30T14:16Z Kit module 52766145712 passed on f9dbcf616b. The hosted window and the module for the Terminal app’s own branch are still pending.
 - 2026-12-30T14:21Z The hosted Mac run 52766441383 exited successfully but drew zero entries. It searched apps/canvas and the Terminal sample lives under packages/components. It also built its own module. Asked Kit for a hosted draw from the correct folder with the feature module. Holding Open Preview.
 - 2026-12-30T14:21Z blocked: Kit confirmed that the empty run cannot clear the preview. Waiting for both hosted pictures of Terminal using module 52766145712, plus the separate Terminal branch module. No owner review has been requested.
+- 2026-12-30T14:24Z unblocked: The Terminal feature module built in 14 min 25 s in 52766591615. Fetch failed because the loader puts a literal plus sign into the artifact query. The same query with the plus encoded returned both modules. Reproducing the corrected fetch on the preview branch. Kit has the two results for T2721.
+- 2026-12-30T14:25Z With only the artifact name percent-encoded in a scratch copy of the loader, a clean fetch selected 52766591615 at 3d7e8968ad. The original source, feature and branch checks passed. The same module failed the default feature check as intended. Sent the reproduction and successful trial to Kit.
+- 2026-12-30T14:25Z blocked: Waiting for the shared fetch fix and the hosted Mac draw in T2721. Repeat the fetch with the reviewed loader and inspect the two Terminal entries before opening the design round.

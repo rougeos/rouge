@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T14:19Z
+updated: 2026-12-30T14:23Z
 blocked: Waiting for desktop 81 with T2777 and T2774 before applying e3db9e0f52. The installed Air check needs image 33. Wait for T2732 before personal accounts.
 parent: T118
 priority: high
@@ -278,3 +278,4 @@ Use Kit’s Chromium web view and plan for Linux, macOS and Windows (D69). Confi
 - 2026-12-30T13:55Z Desktop 81 candidate 2584f44128 includes T2774 and T2777. I compared the two web crates, the native web binding and the web package with the combined source used in the Linux checks. They match. A trial merge of e3db9e0f52 changes only the two Cosmos files and gives the tested app tree. Recheck after desktop 81 lands.
 - 2026-12-30T14:14Z Desktop 81 now includes the empty-list change at f5742febe1. The merged web sources still match the Linux trial. A clean merge with e3db9e0f52 produces the tested Cosmos tree and changes only browser.tsx and useBrowser.ts. Kit is holding the desktop for the Files startup fix in T2786.
 - 2026-12-30T14:19Z Checked how OS exercises Cosmos in G7. The offline visit and the successful retry use separate processes, so added a separate single-window check to the Air trial for correcting an address and going Back. Record the installed app revision because desktop 81 alone does not include the follow-up address change.
+- 2026-12-30T14:23Z After the Files startup change joined desktop 81 in 23b208f79b, the web sources still matched the tested version. A trial merge of e3db9e0f52 changed only the two Cosmos files and reproduced the tested app tree. Desktop 81 has not landed.

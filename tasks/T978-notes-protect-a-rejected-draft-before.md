@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T14:12Z
+updated: 2026-12-30T14:25Z
 blocked: Reviewed the app change and its failing and passing check. Kept the two-file patch separate from 7d28a2974a because that branch’s editor lacks the new option. Apply with the tested T791 editor for desktop 82, then check Close, Quit and crash recovery on both Linux targets.
 parent: T496
 ---
@@ -103,3 +103,4 @@ T977 is separate. Add no new storage, closing action, visual change or registrat
   - The rendered editor, short list and empty results all received vertical bounce. This checks what the app sends. Native gestures and both Linux targets await desktop 82 and T791.
   - Two uncommitted Notes files on kit/t496-package at 7d28a2974a are ready for Apps review. Whitespace passed. No change to Retry, Kit or the preview.
 - 2026-12-30T14:12Z blocked: Reviewed the app change and its failing and passing check. Kept the two-file patch separate from 7d28a2974a because that branch’s editor lacks the new option. Apply with the tested T791 editor for desktop 82, then check Close, Quit and crash recovery on both Linux targets.
+- 2026-12-30T14:25Z T496 now has the arm64 gesture check for the Notes window with the shared editor and list changes. All six swipes returned to rest and preserved the note in 52768223959. Reuse that evidence for the requested scrolling behavior. The shipping editor and native Close and Quit checks remain open.
