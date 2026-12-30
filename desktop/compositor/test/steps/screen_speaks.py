@@ -269,6 +269,8 @@ def person(hc, renderer, target, work, say):
             is_marked = s.marked(since, ["tick"])
             say(is_marked, f"a program that does not answer changes nothing of the marks: {s.texts(since)}, {d.told()}, {hc.lock_state(c.ctl)}")
             s.key(hc.ESCAPE)
+            # (The mark of the emptying is waited for, so that it is not counted below.)
+            s.marked(since, ["tick", "tock"])
 
             # What ends the program: a line too long, and a word of a state that it was not told.
             for what, line in (("too long", {"say": {"of": 1, "lang": "de", "text": "a" * 5000}}), ("of a state to come", None)):
