@@ -88,9 +88,24 @@ def t_disk_swap():
             if v.wait([vmtest.LOGIN], 600, since=mark)[0] is None:
                 raise RuntimeError("no login after the restart:\n" + tail(v))
             v.login(300)
+            tools()
 
         def switch(on):
-            run(f"mkdir -p /etc/rouge && echo DISK_SWAP={'yes' if on else 'no'} > /etc/rouge/zram.conf; sync")
+            # The TEST image's own way (test/memory-tests.bst): /etc is new at
+            # every start.
+            run(("touch" if on else "rm -f") + " /var/lib/rouge/machine/rouge-test-disk-swap; sync")
+
+        def tools():
+            run("mkdir -p /run/m2")
+            for name, body in (("press", PRESS), ("search", SEARCH)):
+                local = os.path.join(A.work, f"m2-{name}.py")
+                with open(local, "w") as f:
+                    f.write(body)
+                push_file(v, local, f"/run/m2/{name}.py")
+            # The same pattern over every start: the search after one looks
+            # for what was written before it.
+            run("test -s /var/lib/rouge/machine/m2-mark || head -c 48 /dev/urandom | base64 -w0 | head -c 64 "
+                "> /var/lib/rouge/machine/m2-mark")
 
         def state():
             return run("echo SWAPS; tail -n +2 /proc/swaps; echo ZSWAP=$(cat /sys/module/zswap/parameters/enabled); "
@@ -103,23 +118,17 @@ def t_disk_swap():
 
         def press():
             return run("sysctl -qw vm.swappiness=200; systemd-run -q --scope -p MemorySwapMax=infinity "
-                       "python3 -I /var/lib/m2/press.py /var/lib/m2/mark; sysctl -qw vm.swappiness=100")
+                       "python3 -I /run/m2/press.py /var/lib/rouge/machine/m2-mark; sysctl -qw vm.swappiness=100")
 
         def search():
-            return run(f"sync; python3 -I /var/lib/m2/search.py {part} /var/lib/m2/mark")
+            return run(f"sync; python3 -I /run/m2/search.py {part} /var/lib/rouge/machine/m2-mark")
 
         def figure(text, name):
             found = re.findall(rf"{name}=(\d+)", text)
             return int(found[-1]) if found else -1
 
         v.login(300)
-        run("mkdir -p /var/lib/m2")  # /var/tmp does not outlive a start here
-        for name, body in (("press", PRESS), ("search", SEARCH)):
-            local = os.path.join(A.work, f"m2-{name}.py")
-            with open(local, "w") as f:
-                f.write(body)
-            push_file(v, local, f"/var/lib/m2/{name}.py")
-        run("head -c 48 /dev/urandom | base64 -w0 | head -c 64 > /var/lib/m2/mark")
+        tools()
         out = run("r=$(readlink -f $(findmnt -nvo SOURCE /sysroot)); disk=/dev/$(lsblk -ndo PKNAME $r); "
                   f"sfdisk --relocate gpt-bak-std $disk >/dev/null 2>&1; echo ',,{TYPE}' | sfdisk -q --append --no-reread --force $disk; "
                   "partx -u $disk; udevadm settle; echo DISK=$disk; "
