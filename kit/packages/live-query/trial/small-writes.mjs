@@ -8,7 +8,8 @@
 // Ways: plain (LiveDb.open as it is), short-log (the log written into the file at 64 pages), pages
 // (what the windows' database does, in data/), pages-nocow (the same, the folder not copied on
 // write), room-1 and room-4 (a file of 1 or 4 MiB in reserved/, removed when a write says full),
-// room-1-long (the same with SQLite's own log length), room-1-data (the file in data/).
+// room-1-long (the same with SQLite's own log length), room-1-data (the file in data/), room-1-late
+// (the log's own length, made short when the room is removed).
 // One line of JSON a case, then tables. Nothing is judged: it measures.
 import { execFileSync, spawn } from "node:child_process";
 import { closeSync, existsSync, fsyncSync, mkdirSync, mkdtempSync, openSync, readdirSync, rmSync, statfsSync, writeFileSync, writeSync } from "node:fs";
@@ -31,6 +32,7 @@ const WAYS = {
   "room-4": { room: 4, log: 64 },
   "room-1-long": { room: 1 },
   "room-1-data": { room: 1, log: 64, roomIn: "data" },
+  "room-1-late": { room: 1, late: 64 },
 };
 
 /** Words, so that the text compresses about as a person's does. */
@@ -95,7 +97,7 @@ async function app(bundle) {
     },
     /** `count` edits of the first note, each a whole new body with a little more at its end. */
     edit({ count }) {
-      const said = { ok: 0, first: null, released: 0, retried: 0, errors: {}, ms: 0 };
+      const said = { ok: 0, first: null, released: 0, errors: {}, ms: 0 };
       const began = performance.now();
       const write = () => db.run("UPDATE notes SET body = ?, revision = ? WHERE id = 1", [`${note} Sentence ${revision + 1}.`, revision + 1], ["notes"]);
       for (let i = 1; i <= count; i++) {
@@ -106,13 +108,9 @@ async function app(bundle) {
             if (!isDiskFull(error) || !roomPath || !existsSync(roomPath)) throw error;
             rmSync(roomPath);
             said.released = i;
-            try {
-              write();
-            } catch {
-              said.retried++;
-              Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
-              write();
-            }
+            // SQLite's long log until now, a short one from here on.
+            if (way.late) db.raw.exec(`PRAGMA wal_autocheckpoint = ${way.late}`);
+            write();
           }
           revision++;
           said.ok++;
