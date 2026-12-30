@@ -7,6 +7,7 @@ import { openWebPage } from "../src/openWebPage.ts";
 let asked;
 let said;
 let wake;
+let taken;
 
 globalThis.__kitHost = {
   webOpen: (source, url, isTransparent, onSaid) => {
@@ -20,6 +21,15 @@ globalThis.__kitHost = {
   webShow: (id, isShown) => asked.push(isShown ? "show" : "hide"),
   webEval: () => asked.push("eval"),
   webClose: () => asked.push("close"),
+  webTake: (offer, source, onSaid) => {
+    asked.push(`take ${offer}`);
+    if (offer === 9) {
+      return 0;
+    }
+    taken = onSaid;
+    return 2;
+  },
+  webRefuse: (offer) => asked.push(`refuse ${offer}`),
 };
 
 beforeEach(() => {
@@ -134,4 +144,71 @@ test("a made-up page has the state it was given, loads nothing and closes", () =
   assert.equal(page.state.life, "closed");
   assert.equal(page.state.pending, undefined);
   assert.deepEqual(asked, []);
+});
+
+const offered = (offer) => ({ is: "offered", offer, url: "a:new", isFromPress: true });
+
+for (const [how, onNewPage] of [
+  ["no handler", undefined],
+  ["a handler that does not answer", () => {}],
+  ["a handler that declines", (offer) => offer.decline()],
+]) {
+  test(`a new page is refused with ${how}`, () => {
+    openWebPage({ address: "a:1", onNewPage });
+    hear(offered(7));
+    assert.deepEqual(asked.slice(2), ["refuse 7"]);
+  });
+}
+
+test("a new page is refused when its handler throws", () => {
+  openWebPage({ address: "a:1", onNewPage: () => { throw new Error("no"); } });
+  assert.throws(() => hear(offered(7)));
+  assert.deepEqual(asked.slice(2), ["refuse 7"]);
+});
+
+test("an accepted page has handlers of its own, also for what it opens", () => {
+  let offer;
+  let child;
+  const heard = [];
+  openWebPage({
+    address: "a:1",
+    onNewPage: (it) => {
+      offer = it;
+      child = it.accept({ onNewPage: (next) => heard.push(next.address), onClosed: () => heard.push("closed") });
+    },
+  });
+  hear(offered(7));
+  assert.deepEqual(asked.slice(2), ["take 7", "hide"]);
+  assert.equal(child.state.address, "a:new");
+  assert.throws(() => offer.accept(), /once/);
+  assert.throws(() => offer.decline(), /once/);
+  said.push(offered(8));
+  taken();
+  child.close();
+  assert.deepEqual(heard, ["a:new", "closed"]);
+});
+
+test("a new page that has closed meanwhile is accepted closed, and said to be so after the handler", async () => {
+  const order = [];
+  let child;
+  openWebPage({
+    address: "a:1",
+    onNewPage: (offer) => {
+      child = offer.accept({ onClosed: () => order.push("closed") });
+      order.push(child.state.life);
+    },
+  });
+  hear(offered(9));
+  await breath();
+  assert.deepEqual(order, ["closed", "closed"]);
+  child.close();
+  child.go("a:2");
+  assert.deepEqual(asked.slice(2), ["take 9"]);
+});
+
+test("what a page opened is offered also when the page was closed meanwhile", () => {
+  const page = openWebPage({ address: "a:1", onNewPage: (offer) => offer.decline() });
+  page.close();
+  hear(offered(7));
+  assert.equal(asked.at(-1), "refuse 7");
 });

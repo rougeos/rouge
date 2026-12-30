@@ -120,6 +120,12 @@ const AddressView: FC<AddressViewProps> = props => {
   useEffect(() => {
     const options: OwnWebPageOptions = {
       address: asked.current,
+      // As this form always did: a site that a press opens is the next page of the same view.
+      onNewPage: ({ address, isFromPress }) => {
+        if (isFromPress && /^https?:/.test(address)) {
+          opened.go(address);
+        }
+      },
       isTransparent,
       onFirstFrame: (ms) => handlers.current.onFirstFrame?.(ms),
       onLoadError: (url, message) => handlers.current.onLoadError?.(url, message),
