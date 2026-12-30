@@ -3,12 +3,33 @@
 The system's half of idle sleep (D166, D430; spec 22 section 12.8). The desktop's compositor says when nobody is at a graphical session; this program:
 
 - writes `/run/rouge/sleep/idle-after`, the wait the desktop keeps, from the two times and whether the computer is on battery, and again at SIGHUP; always a number, 1680 where no sleep follows, as open apps are updated once nobody is there;
+- turns the computer off at an empty battery, also out of a sleep (below);
 - orders the sleep (logind's `Suspend`) once all of this has held for `IdleActionSec` without a break: the desktop's word, somebody at a graphical session and nowhere else, no `idle` or `sleep` inhibitor, weak ones counted. With a time of `never`, only after a wake that nobody follows; with `IdleActionSec=infinity` (TEST images), never. logind's own idle action is off, so where this is not running nothing sleeps the computer;
 - reads and sets the two times for who asks: `com.rougeos.Sleep` (`com.rougeos.Sleep.varlink`) on `/run/rouge-idle-guard/socket`.
 
 The times: the image's file of `/usr/lib/rouge/idle-times.d` that sorts last (`battery=600`, `plugged=1800`, or `never`), with what has been set (`services/sleep/times` in the machine area) in its place. A setting that cannot be read or makes no sense is never on both.
 
 Units, udev rule and logind settings: `os/files/idle-guard`. Element: `rouge/idle-guard.bst`. Tests: `cargo test`, and integrity test G23 on a running image.
+
+## The empty battery (spec 22, P6; T2671)
+
+The guard turns a computer off before its battery is empty (`src/battery.rs`). The numbers are a first proposal.
+
+| Name | When | What happens |
+| --- | --- | --- |
+| warn | 10 % or less, or 15 minutes left at 30 % or less | `GetCharge`/`WatchCharge` say `low`; the words are the desktop's |
+| turn off | 3 % or less, or 3 minutes left at 10 % or less, twice 10 s apart | logind's `PowerOff`, as a person's |
+| too low to stay asleep | 5 % or less at a wake with the lid closed, or at a wake by our alarm with nobody there | the same |
+
+**What is read** (`/sys/class/power_supply`): batteries of type `Battery` that are present, not charging or full. A supply with `scope=Device` (a mouse) or of type `UPS` is not the computer's. A battery's percent is the higher of `capacity` and `energy_now/energy_full` (or `charge_…`), so one that lies low turns nothing off; one that lies high ends as today. Two are weighed by what each holds. Minutes come from `power_now` (or `current_now`), absent where they are 0. `capacity_level` and `alarm` decide nothing. **One battery that cannot be read, or a charger online: nothing is done**, and without a battery nothing ever is.
+
+**Inhibitors.** Delays are waited for, as logind does (a few seconds). A full (`block`) line on `shutdown` held by the system's own (root: firmware being written) holds the turning off for as long as it is there. Every other line, a person's full one and apps' `block-weak` ones, is passed over (`SD_LOGIND_SKIP_INHIBITORS`).
+
+**Asleep.** On battery a timer of the clock (`CLOCK_BOOTTIME_ALARM`, `CAP_WAKE_ALARM`) is always set; the kernel programs the RTC with it as the computer sleeps. It is half the time to 5 % at the drain that the last sleep of 30 minutes or more showed (5 % an hour before one did, never below 0.3), and 10 minutes to 24 hours: from full, one wake after 9.5 hours, then about one a day at P3's drain; near the end a handful. A wake by it with enough left sleeps again after 10 s. A wake of the kernel's own (firmware's low battery, where it has one) is judged like any wake.
+
+**Not done.** The screen is not held dark at such a wake: that is the compositor's. A computer whose clock cannot wake it only has the awake rule.
+
+**Elsewhere** (from memory, not checked for this page): UPower's own defaults call 5 % critical and act at 2 %, below ours; systemd's suspend-then-hibernate wakes to hibernate at 5 %; Windows warns at 10 % and acts near 5 %; ChromeOS shuts down at a few percent, asleep too.
 
 ## Which system starts (T2351, D463)
 
@@ -32,7 +53,7 @@ Not said yet: that a computer does not do as it was set, for example where it st
 - **Who reaches it:** every local process may connect. Each caller is checked (rouge-peer) before a byte is read; one message of 4 KiB at most, in 10 s; 4 connections a user and 16 in all, and root's own 4 besides; 8 of them may watch, on threads that do nothing else.
 - **Who may set:** root, and an administrator outside a sandbox. Who is an administrator is asked anew at each call, and for each message to a watcher (`Caller::is_administrator`, rouge-peer). Where the answer does not come in 2 s it is no, and the same person's calls alone wait for it. Any such program of an administrator may, without a password (D413: nothing but our own runs outside a sandbox).
 - **What the worst caller gets:** the watchers' places, or its user's four connections. It cannot delay the sleep or the file.
-- **What it can do:** suspend the computer, write its two files in `/run/rouge/sleep`, save the setting, and start the units above (as root it may ask systemd for any; it asks for these).
+- **What it can do:** suspend the computer, turn it off (on the battery's word, which root's drivers give), wake it by the clock, write its two files in `/run/rouge/sleep`, save the setting, and start the units above (as root it may ask systemd for any; it asks for these).
 - **The start-up choice:** read by anyone, set as the times are. No text of a caller's goes into a unit's name but an id that equals one of the loader's list, of a fixed shape. A disk's name is the drive's own word: cut to 64 printable characters.
 - **What it reads that others control:** logind's sessions, idle hint and inhibitors, and `/sys/class/power_supply`.
 - **Where it cannot tell:** it orders no sleep.
