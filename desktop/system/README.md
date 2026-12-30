@@ -459,7 +459,8 @@ looks the focused window's id up in it. The design and the coordinator's rulings
 Its value is `{"apps":[<row>, …],"iconFolders":["<folder>", …],"isWhole":<yes or no>}`, a row for each id:
 `["<id>","<name>",<what it is>]`, and three more where it has an icon: the number of its folder in
 `iconFolders`, its file's name there, and a stamp. What an id is, added up: 1 for an app's own id, and
-not only one its windows have; 2 for an app of the image; 4 for one that a list of apps to start has.
+not only one its windows have; 2 for an app of the image; 4 for one that a list of apps to start has; 8 for one of ours that stays running with no window
+(`kit.runsWithoutWindow`).
 `isWhole` says that every folder was read since the helper started. Until then an id that is not there
 may be installed all the same.
 
@@ -633,6 +634,12 @@ A unit that waits to be started again runs no longer, and its next start is anot
 2. What is left 2 s after it took that word is killed. Nothing is killed that it was not first told to stop: it
    would start some units again.
 3. What is still there 3 s after that is given up.
+
+With `"gently":true` the app is asked and no more: each process of its unit is sent SIGTERM, but the sandbox's own
+(`bwrap`, `xdg-dbus-proxy`: one of them ending takes the app with it at once), and nothing is stopped or killed. So
+it is not the manager's `Kill`, which reaches every process of the unit. The group is the unit's `ControlGroup`,
+under `/sys/fs/cgroup` (`KIT_SYSTEM_CGROUP` for the checks). It is `done` once over, and `refused` with "it goes on"
+after 10 s. A write without it for the same start takes its place.
 
 It is answered `done` once the start is over: its run ends, the list lacks it, or the manager says that it knows no
 such start (also if it was over already). `refused` has the manager's words, or that it does not answer, or that the
@@ -948,7 +955,7 @@ cd desktop/system
 cargo build --release --locked              # target/release/kit-system, and the stand-in
 cargo test --release --locked               # the value's rules (helper/src/power.rs)
 python3 tests/power.py target/release       # the family against the stand-in, on a private bus
-                                            # (and an app's side: needs `npm ci` at the root)
+                                            # (and an app's side: needs `tools/yarn install` at the root)
 python3 tests/sound.py target/release       # the sound family against stand-ins of its tools
 python3 tests/levels.py target/release      # its levels, with sounds made in the check
 python3 tests/units.py target/release       # the units family against a stand-in manager
@@ -972,7 +979,7 @@ share no bus, path or process name with another.
   its own, an answer that does not come in time, a helper that stood still meanwhile, the bus going, no bus
   at all, a bus that comes, answers or takes the subscription only later, the input closed; and at
   rest no line and not one wakeup of any of the helper's threads in 10 seconds. Then an app's side
-  (`tests/app.mjs`: Node with the package, after `npm ci` at the repository's root): the app
+  (`tests/app.mjs`: Node with the package, after `tools/yarn install` at the repository's root): the app
   starts its helper, sees a change, and neither wakes in 10 seconds at rest; the app's end ends
   its helper; and an app that imports the package and watches nothing starts no process and does
   not wake. The 10 seconds begin once every process has been still for 3 seconds: Node's runtime

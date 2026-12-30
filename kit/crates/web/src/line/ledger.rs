@@ -16,6 +16,8 @@ use super::{End, NUMBER};
 
 /// The most pages at once that either side opens. As both may be opening some, twice as many end the line.
 pub const PAGES: usize = 512;
+/// The most profiles that the app has pages of at once. Twice as many end the line.
+pub const PROFILES: usize = 32;
 /// The most offers of one page at once that nobody has answered.
 pub const OFFERS: usize = 16;
 /// The most questions of one page at once that nobody has answered.

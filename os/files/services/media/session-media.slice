@@ -1,0 +1,8 @@
+# All streams of rouge-media together: 2 GB at the most (rouge-media@.service
+# runs in the slice below this one, which has the quarter of the memory).
+[Unit]
+Description=Video and sound decoders
+
+[Slice]
+MemoryMax=2G
+CPUWeight=100

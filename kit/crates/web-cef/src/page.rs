@@ -1,13 +1,15 @@
 //! What runs in the process of a page, which Chromium starts from this program too: it says which element has the
 //! focus there, and answers what the engine asks of it (`kit_web::focus`). It puts no script into a page.
 //!
-//! The messages, as the framework's lists. To the engine: `takes` and `is` with an [`Element`], `leaves`, and `holds`
-//! with the frames of a document. From it: `element` and `frames`. The first value of each is the focus that is meant.
+//! The messages, as the framework's lists. To the engine: `takes` and `is` with an [`Element`], `leaves`, `holds`
+//! with the frames of a document, and `selected` with what is selected, for a copy or a cut. From it: `element`,
+//! `frames`, `selection` and `remove` (of a cut). The first value of each is the focus that is meant.
 
 use std::rc::Rc;
 
 use cef::*;
 use kit_web::focus::{Element, Held};
+use kit_web::line::message::CLIPPED;
 
 use crate::string;
 
@@ -40,7 +42,28 @@ wrap_render_process_handler! {
             let (Some(frame), Some(message)) = (frame, message) else { return 0 };
             let Some(asked) = message.argument_list() else { return 0 };
             let (focus, of, here) = (asked.int(0) as u32, asked.string(1), frame.clone());
-            let is_element = string(&message.name()) == "element";
+            let name = string(&message.name());
+            if name == "selection" {
+                let (ticket, is_cut) = (string(&asked.string(1)), asked.bool(2) == 1);
+                frame.visit_dom(Some(&mut Visit::new(Rc::new(move |document| {
+                    let text = selection(document, is_cut);
+                    send(&here, ProcessId::BROWSER, "selected", 0, |list| {
+                        list.set_string(1, Some(&CefString::from(ticket.as_str())));
+                        list.set_string(2, Some(&CefString::from(text.as_str())));
+                    });
+                }))));
+                return 1;
+            }
+            if name == "remove" {
+                let text = string(&of);
+                frame.visit_dom(Some(&mut Visit::new(Rc::new(move |document| {
+                    if !text.is_empty() && selection(document, true) == text {
+                        here.del();
+                    }
+                }))));
+                return 1;
+            }
+            let is_element = name == "element";
             frame.visit_dom(Some(&mut Visit::new(Rc::new(move |document| {
                 if is_element {
                     send(&here, ProcessId::BROWSER, "is", focus, |list| write(list, &here, document.focused_node().as_ref()));
@@ -89,14 +112,50 @@ fn within(frame: &Frame) -> CefString {
     if top.is_main() == 1 { CefString::default() } else { CefString::from(&top.identifier()) }
 }
 
-fn write(list: &ListValue, frame: &Frame, node: Option<&Domnode>) {
-    let Some(node) = node else { return };
+/// What is selected in this document. Nothing from a password's field, and nothing for a cut of what cannot be
+/// removed. Of more than the app takes, only enough to show that it is so.
+fn selection(document: &Domdocument, is_cut: bool) -> String {
+    let node = document.focused_node();
+    if node.as_ref().is_some_and(is_password) || is_cut && !node.as_ref().is_some_and(takes_text) {
+        return String::new();
+    }
+    let mut text = string(&document.selection_as_text());
+    text.truncate(text.floor_char_boundary(CLIPPED + 4));
+    text
+}
+
+fn is_password(node: &Domnode) -> bool {
+    node.form_control_element_type() == DomFormControlType::INPUT_PASSWORD
+}
+
+fn takes_text(node: &Domnode) -> bool {
     // One that is only read is said to be editable.
     let is_read_only = node.is_form_control_element() == 1 && node.has_element_attribute(Some(&"readonly".into())) == 1;
+    node.is_editable() == 1 && !is_read_only
+}
+
+/// The ticket of `selected`.
+pub fn ticket(list: &ListValue) -> u64 {
+    bounded(&list.string(1), 20).and_then(|t| t.parse().ok()).unwrap_or(0)
+}
+
+/// The text of `selected`. `None` for more than [`selection`] sends, which is then no process of ours.
+pub fn selected(list: &ListValue) -> Option<String> {
+    bounded(&list.string(2), CLIPPED + 4)
+}
+
+/// The text, if it has at most `most` units: looked at before it is made one of ours.
+fn bounded(text: &CefStringUserfree, most: usize) -> Option<String> {
+    let text = CefString::from(text);
+    (text.as_slice().map_or(0, |units| units.len()) <= most).then(|| text.to_string())
+}
+
+fn write(list: &ListValue, frame: &Frame, node: Option<&Domnode>) {
+    let Some(node) = node else { return };
     let bounds = node.element_bounds();
     list.set_bool(1, 1);
-    list.set_bool(2, (node.is_editable() == 1 && !is_read_only) as i32);
-    list.set_bool(3, (node.form_control_element_type() == DomFormControlType::INPUT_PASSWORD) as i32);
+    list.set_bool(2, takes_text(node) as i32);
+    list.set_bool(3, is_password(node) as i32);
     list.set_int(4, bounds.x);
     list.set_int(5, bounds.y.saturating_add(bounds.height));
     list.set_string(6, Some(&within(frame)));

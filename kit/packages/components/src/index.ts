@@ -92,4 +92,7 @@ export { ROW_INKS, rowInk, SelectionLookContext, selectionFamily, useSelectionLo
 export { contrast, luminance, over } from "./contrast.ts";
 export { ZoomView, type ZoomViewHandle, type ZoomViewPlace, type ZoomViewProps, type ZoomViewState } from "./zoomView.tsx";
 export { CodeView, COPIED_MS, type CodeViewProps } from "./codeView.tsx";
+export { TerminalView, type TerminalViewProps } from "./terminalView.tsx";
+export { useTerminal } from "./useTerminal.ts";
+export type { TerminalHandle, TerminalSize, Took } from "./terminal-session.ts";
 export { drawnRuns, tokenize, type SyntaxLanguage, type TokenKind, type Token, type TokenLines } from "./syntax.ts";

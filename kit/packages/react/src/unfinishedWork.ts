@@ -24,6 +24,10 @@ export interface WindowActions {
   readonly quit: () => void;
   /** Closes the window, as its close control does. */
   readonly close: () => void;
+  /** The app runs without a window (`kit.runsWithoutWindow`): its Quit only closes its windows, and
+   *  Command-Q asks for that though the app's shortcut table has no Quit (T2754). Not in a dialog
+   *  over another program's window. */
+  readonly isQuitByClose: boolean;
 }
 
 // One value for the process's JavaScript thread, whichever copy of this module sets it (as
@@ -72,4 +76,8 @@ export const closeWindow = (root?: number): void => void send({ op: "closeWindow
 export const WindowActionsContext = createContext<WindowActions | undefined>({
   quit: () => send({ op: "quit", asks: true }),
   close: () => closeWindow(),
+  // (Read at each use: the launcher sets it, from the declaration.)
+  get isQuitByClose() {
+    return process.env.KIT_RUNS_WITHOUT_WINDOW === "1";
+  },
 });

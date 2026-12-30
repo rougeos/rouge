@@ -22,6 +22,27 @@ const RUNTIME: [&str; 2] = ["/usr", "/etc/ld.so.cache"];
 /// And for a picture that can hold text, the system's fonts, which Flatpak puts under `/run/host`.
 const FONTS: [&str; 4] = ["/etc/fonts", "/run/host/fonts", "/run/host/fonts-cache", "/run/host/font-dirs.xml"];
 
+/// Poppler's two commands, which the decoder of a PDF starts. In the image they are in `/usr/bin`.
+/// In a Flatpak the framework's extension carries them in a folder beside the decoders', with
+/// `libpoppler`, which is for these two alone.
+#[derive(PartialEq, Debug)]
+pub struct Poppler {
+    pub pdfinfo: String,
+    pub pdftoppm: String,
+    /// The library path of the two, in a Flatpak.
+    pub libraries: Option<String>,
+}
+
+impl Poppler {
+    fn at(decoders: &str, flatpak: bool) -> Poppler {
+        let (bin, libraries) = match decoders.rsplit_once('/') {
+            Some((beside, _)) if flatpak => (format!("{beside}/poppler/bin"), Some(format!("{beside}/poppler/lib"))),
+            _ => ("/usr/bin".into(), None),
+        };
+        Poppler { pdfinfo: format!("{bin}/pdfinfo"), pdftoppm: format!("{bin}/pdftoppm"), libraries }
+    }
+}
+
 pub struct Job {
     pub ask: Ask,
     pub page: u32,
@@ -80,7 +101,12 @@ impl Job {
             confine::limit()?;
             if job.landlock {
                 let fonts = if job.kind.is_vector() { &FONTS[..] } else { &[] };
-                let readable = [&RUNTIME[..], fonts, &[&job.folder]].concat();
+                let mut readable = [&RUNTIME[..], fonts, &[&job.folder]].concat();
+                let poppler = job.poppler();
+                // These alone of what the extension carries for a PDF: not the folder they are in.
+                if let (Kind::Pdf, Some(libraries)) = (job.kind, &poppler.libraries) {
+                    readable.extend([poppler.pdfinfo.as_str(), &poppler.pdftoppm, libraries]);
+                }
                 confine::landlock(&readable, allow == Allow::Processes)?;
             }
             confine::filter(allow)
@@ -92,6 +118,10 @@ impl Job {
         }
         send(&[Record::CONFINED]);
         job
+    }
+
+    pub fn poppler(&self) -> Poppler {
+        Poppler::at(&self.folder, self.landlock)
     }
 
     /// The plan for a picture whose size is now known, or the end when it has no such page, is too
@@ -172,4 +202,20 @@ pub fn room(bytes: usize) -> Vec<u8> {
     }
     room.resize(bytes, 0);
     room
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn popplers_commands_are_the_images_or_the_extensions_own() {
+        let folder = "/app/lib/kit/libexec/rouge/picture-decoders";
+        let image = Poppler::at(folder, false);
+        assert_eq!((image.pdfinfo.as_str(), image.pdftoppm.as_str(), image.libraries), ("/usr/bin/pdfinfo", "/usr/bin/pdftoppm", None));
+        let extension = Poppler::at(folder, true);
+        assert_eq!(extension.pdfinfo, "/app/lib/kit/libexec/rouge/poppler/bin/pdfinfo");
+        assert_eq!(extension.pdftoppm, "/app/lib/kit/libexec/rouge/poppler/bin/pdftoppm");
+        assert_eq!(extension.libraries.as_deref(), Some("/app/lib/kit/libexec/rouge/poppler/lib"));
+    }
 }

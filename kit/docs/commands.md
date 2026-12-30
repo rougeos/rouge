@@ -272,6 +272,8 @@ are the field's, from a menu as from their keys (T1094). An app registers nothin
   Copy with something selected, Select All with some text, Paste always, whatever the clipboard holds.
   A secure field gives no Copy and no Cut, and keeps no step to undo. When the field cannot, the item
   is disabled: the app's own handler does not run in its place.
+- **A web page** with the focus is such a field too (docs/web-view.md, "Copy, cut and paste"): all six
+  are enabled, as what it has selected is not known to the app.
 - **The focus.** A menu has it while it is open, and the field the menu opened over keeps its edits.
   The field has the focus again when the menu closes, with its caret and its selection, unless the
   command moved the focus. A press on what opens a menu, or in a submenu, does not take the focus.
@@ -399,7 +401,9 @@ nothing and reports a `missing-input` error, which the inspect report lists.
   a role.
 - **Quit and Close Window** do what the platform does (T858): `role("quit")` asks the app to quit and
   `role("close")` closes its window, from a menu, and by their keys where the window's menu bar has the
-  role. So an app that should have no Quit leaves the role out, and has no key for it. In the canvas
+  role. So an app that should have no Quit leaves the role out, and has no key for it. In an app that
+  runs without a window, `role("quit")` closes its windows and the app stays, and Command-Q does so though
+  the shortcut table has no Quit (T2754). In the canvas
   they stay disabled: the window there is the canvas's.
 
 ## The platforms

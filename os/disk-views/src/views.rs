@@ -135,6 +135,61 @@ fn put(
     Ok(Answer::Done)
 }
 
+/// The caller of a writing out, round by round.
+pub trait Rounds {
+    /// A round is about to begin: whether the caller has taken note of that. False: it has said
+    /// everything, and nothing more is written out.
+    fn begin(&mut self) -> bool;
+    /// The round has ended well. Then the wait for the next one: whether the caller has had
+    /// enough by the end of it.
+    fn ended(&mut self) -> bool;
+}
+
+/// Writes out what is written to the volume, round after round, the first at once. The volume is
+/// held only while a round is under way, so nothing else is kept from closing it in between; and
+/// each time it is looked at anew. With nothing written, nothing is written. Each round is told
+/// to the caller before it begins: a writing that failed is said by the kernel once, so whoever
+/// asked has to know that it may have been said.
+pub fn write_out(places: &Places, people: &impl People, ask: &Ask, rounds: &mut dyn Rounds) -> Answer {
+    // The top folder of the volume in the first mount through which it can be reached.
+    let reach = || -> Result<OwnedFd, End> {
+        let all = places.kept_written(ask)?;
+        let media = sys::top(&places.media).map_err(at("the folder for media"))?;
+        let mut why = No::Changed;
+        let folder = all.iter().find_map(|o| {
+            let top = top(media.as_fd(), &format!("{}/{}", o.person, o.folder), o.id)?;
+            let Some(uid) = people.number(&o.person) else {
+                why = No::Person;
+                return None;
+            };
+            // Not an error of the volume, if it cannot be opened: then nothing was asked of it.
+            sys::folder_as(top.as_fd(), uid)
+                .inspect_err(|e| {
+                    rouge_peer::log!("rouge-disk-views: opening the volume: {e}");
+                    why = No::NotKnown;
+                })
+                .ok()
+        });
+        folder.ok_or(why.into())
+    };
+    loop {
+        let folder = match reach() {
+            Ok(folder) => folder,
+            Err(end) => return answer(Err(end)),
+        };
+        if !rounds.begin() {
+            return Answer::Done;
+        }
+        if let Err(e) = sys::write_out(folder.as_fd()) {
+            return answer(Err(at("writing it out")(e)));
+        }
+        drop(folder);
+        if rounds.ended() {
+            return Answer::Done;
+        }
+    }
+}
+
 pub fn take_away(places: &Places, ask: &Ask, step: &mut dyn FnMut(Step)) -> Answer {
     answer(try_take_away(places, ask, step))
 }

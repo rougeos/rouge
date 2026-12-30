@@ -1,6 +1,6 @@
 // What the sound menu, its bar item and its tile draw from the sound server's word: which glyph,
 // and the rows of a list of devices.
-import { volume, volume1, volume2, volumeX, type Icon } from "@rouge-kit/icons";
+import { volume, volume1, volume2, volumeX, type FilledIcon } from "@rouge-kit/icons";
 import type { SoundDevice } from "@rouge-kit/system";
 
 //
@@ -24,7 +24,7 @@ const LOW = 6 / 16;
 //
 
 /** The speaker's glyph for what is heard: crossed while muted or with nothing to play on. */
-export function soundGlyph(level: number | undefined, isMuted: boolean): Icon {
+export function soundGlyph(level: number | undefined, isMuted: boolean): FilledIcon {
   if (isMuted || level === undefined) return volumeX;
   return level === 0 ? volume : level <= LOW ? volume1 : volume2;
 }

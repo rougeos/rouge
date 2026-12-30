@@ -5,6 +5,7 @@
 
 use std::collections::BTreeSet;
 
+use tokio::sync::oneshot;
 use tokio::time::Instant;
 
 use crate::asleep::Sleep;
@@ -99,6 +100,13 @@ impl Volume {
     /// Discs allow no other owner of the files, and the rest has not been tried.)
     pub fn can_be_shared(&self) -> bool {
         matches!(self.file_system.as_deref(), Some("vfat" | "exfat" | "ntfs" | "ext2" | "ext3" | "ext4" | "btrfs"))
+    }
+
+    /// Whether what is written to it is written out every few seconds while it is open for
+    /// writing: FAT and exFAT, which the sticks and cards have. (The others stay as the kernel
+    /// has them.)
+    pub fn is_kept_written(&self) -> bool {
+        matches!(self.file_system.as_deref(), Some("vfat" | "exfat"))
     }
 
     pub fn is_ntfs(&self) -> bool {
@@ -200,6 +208,12 @@ pub trait Base: 'static {
     /// `view`: the folder, if it is not the one that udisks made. With the last of a
     /// volume's, it writes out first, for as long as that takes.
     async fn close(&self, volume: &Volume, view: Option<&str>) -> Result<(), Fault>;
+    /// Has what is written to this volume written out every few seconds, until `stop` is sent
+    /// or its sender goes, or the volume is not open any more. It comes back once nothing of
+    /// that holds the volume. `round(true)` before each writing out, which keeps a record that
+    /// one is under way before it begins; `round(false)` once it has ended well. `Lost`:
+    /// something may not have been written.
+    async fn keep_written(&self, seq: u64, place: u32, stop: oneshot::Receiver<()>, round: &dyn Fn(bool)) -> Result<(), Fault>;
     /// Has the views of disks that have gone taken away. `listed`: the disks that udisks has.
     /// False: something may be left, and it is worth another try.
     async fn clear(&self, listed: &BTreeSet<u64>) -> bool;

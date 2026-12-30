@@ -27,6 +27,10 @@
 #                                      of a picture (T1017, os/docs/picture-helper.md).
 #                                      The framework starts it at this path, below where
 #                                      the app mounts the extension
+#   /files/libexec/rouge/poppler/      delivery/poppler.bst: pdfinfo, pdftoppm and
+#                                      libpoppler, which `page` starts for a PDF
+#                                      (T2647). GPL, with its own NOTICE and license
+#                                      texts, and linked by nothing else here
 #   /files/lib/kit/.ref                empty: with it an update leaves an open app
 #                                      its old files (os/docs/web-engine-delivery.md)
 #   /files/share/licenses/             the licences of all of it (Node's file holds c-ares's too)
@@ -43,16 +47,14 @@
 #
 # Left out: kit-system (kit/system.bst), the helper for system values. It
 # reads the system bus and runs two of the image's own programs, and a
-# sandboxed app has neither. And the picture helper's `page`, which reads a
-# PDF: it starts two programs of Poppler's, which the stock Platform does not
-# have, and the helper refuses a PDF in a Flatpak before it would start it.
+# sandboxed app has neither.
 kind: manual
 
 sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: c921faf3daea42bca26aa81d0b2dd05a87380d6c
+  ref: 904a450a45fefdf8e063ed8cdb88d721a6c29b6c
 - kind: local
   path: files/delivery
   directory: os-delivery
@@ -64,6 +66,9 @@ build-depends:
 - kit/node-host.bst
 - kit/launcher.bst
 - rouge/picture-helper.bst
+- filename: delivery/poppler.bst
+  config:
+    location: /delivery/poppler
 
 (@):
 - include/delivery.yml
@@ -88,6 +93,7 @@ config:
   # Every library Node, the module and the picture helper's programs link is
   # in the stock Platform (platform-libraries, by name), brought by one that
   # is, or carried here. A new one stops the build: an app would not start.
+  # And none of them links libpoppler, which is GPL.
   - |
     set -eu
     for ld in /lib64/ld-linux-x86-64.so.2 /lib/ld-linux-aarch64.so.1; do [ -e "$ld" ] && break; done
@@ -95,7 +101,6 @@ config:
     while read -r n _; do case "$n" in ''|'#'*) ;; *) known="$known$n " ;; esac; done < os-delivery/platform-libraries
     bad=0
     for b in %{bindir}/node %{kitdir}/kit_node_host.node %{helperdir}/picture-helper %{helperdir}/picture-decoders/*; do
-      [ "${b##*/}" != page ] || continue
       "$ld" --list "$b" > linked
       # What the Platform's own libraries link is in the Platform with them.
       brought=" "
@@ -105,7 +110,10 @@ config:
       while read -r n _; do
         n=${n##*/}
         # The file itself, the kernel's page and the loader.
-        case "$n" in '('*|linux-vdso.so.*|ld-linux*) continue ;; esac
+        case "$n" in
+        '('*|linux-vdso.so.*|ld-linux*) continue ;;
+        libpoppler*) echo "$b links $n: Poppler is GPL, and only pdfinfo and pdftoppm load it"; bad=1; continue ;;
+        esac
         case "$known$brought" in *" $n "*) ;; *) echo "$b links $n, which is not in platform-libraries"; bad=1 ;; esac
       done < linked
     done
@@ -131,14 +139,19 @@ config:
     for f in %{datadir}/rouge-kit/autocorrect/*; do copy 644 "$f" "share/autocorrect/${f##*/}"; done
     copy 755 os-delivery/kit-run bin/kit-run
     copy 755 %{helperdir}/picture-helper libexec/rouge/picture-helper
-    for f in jpeg library loader processors.so; do copy 755 "%{helperdir}/picture-decoders/$f" "libexec/rouge/picture-decoders/$f"; done
-    # A decoder that is new there is taken or left out by name, never missed.
+    for f in jpeg library loader page processors.so; do copy 755 "%{helperdir}/picture-decoders/$f" "libexec/rouge/picture-decoders/$f"; done
+    # Poppler, whole and as it is. A decoder that is new there is taken or left out by name, never missed.
+    cp -R /delivery/poppler/poppler "%{out}/libexec/rouge/poppler"
     [ "$(ls %{helperdir}/picture-decoders | tr '\n' ' ')" = "jpeg library loader page processors.so " ] || { ls %{helperdir}/picture-decoders; exit 1; }
-    echo "the picture helper and its decoders: $(du -sb "%{out}/libexec/rouge" | cut -f1) bytes"
+    echo "the picture helper, its decoders and Poppler: $(du -sb "%{out}/libexec/rouge" | cut -f1) bytes"
     install -d "%{out}/share/licenses"
     cp -R %{datadir}/licenses/rouge-kit "%{out}/share/licenses/rouge-kit"
     cp -R %{datadir}/licenses/rouge-picture-helper "%{out}/share/licenses/rouge-picture-helper"
     copy 644 %{datadir}/licenses/rouge/nodejs/LICENSE share/licenses/nodejs/LICENSE
+    # No link under files/: what it points at would not be in the stock Platform.
+    shopt -s globstar dotglob
+    for f in "%{out}"/**; do [ ! -L "$f" ] || { echo "a link: $f"; exit 1; }; done
+    shopt -u globstar dotglob
   - |
     set -eu
     # kit-run looks for the web engine beside where the framework is mounted.

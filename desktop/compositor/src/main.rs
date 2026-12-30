@@ -121,6 +121,7 @@ mod blur;
 #[path = "../../../os/picture-helper/src/calls.rs"]
 mod calls;
 mod card_times;
+mod capture;
 mod carried;
 mod fill;
 mod leaving;
@@ -142,6 +143,7 @@ mod swipe;
 mod switcher;
 mod switcher_row;
 mod text_input;
+mod theme_cursor;
 mod typing;
 mod test_hooks;
 mod small_method;
@@ -576,6 +578,7 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     }
     state.start_way(state.main_screen(), args.way);
     state.pictures = recognize::Pictures::start(args.cursor_theme.as_deref());
+    state.cursor_theme = theme_cursor::Theme::new(args.cursor_theme.clone());
     // The shell's pieces: the folders' first (in their order), then --shell.
     state.shell = match &args.shell_folders {
         None => pieces::read(&pieces::DEFAULT_FOLDERS.map(PathBuf::from), true),

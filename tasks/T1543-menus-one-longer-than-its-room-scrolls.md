@@ -5,10 +5,10 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-25
-updated: 2026-12-30T00:54Z
+updated: 2026-12-30T10:55Z
 waiting: the owner
 parent: T535
-preview: canvas kit/t1543-long-menus: Menu: long; Select: long
+preview: canvas kit/t1543-arrow-blur: Menu: long, blur or fade
 priority: high
 ---
 
@@ -71,6 +71,31 @@ Lean: 1
   - The arrow areas have one fixed height: 28 pt where it was 24. It is one row plus the menu's own 4 pt edge; with 24, one end of the list would always cut a row by 4 pt.
   - Not in yet: menus with separators or headings, which are shorter than a row. The long menu here has none; you will get two ways to choose from next.
   - Does the glide feel right?
+- 2026-12-30T03:08Z owner: Ok behavior is good. Just two more things:
+  - Can we use progressing blur behind the arrows instead of opaque.
+  - Can we fade the arrow (and the blur) in as the scroll progresses (over a single item height).
+- 2026-12-30T03:18Z agent: Read: a progressive blur behind the arrows instead of the opaque strip, and the arrow and its blur fade in over one item's height as the list moves. Being built now; I post here when there is something to look at.
+- 2026-12-30T04:36Z agent, iteration 3: The rows now go on under the arrows, blurred more toward the menu's end, and the arrow and blur come in as you scroll the first item's height. Close the preview if it is open, then press Open Preview again (Menu: long, Select: long); it may build for several minutes first.
+  - your turn: is the blur strong enough, or should the arrow stand out more?
+  - the canvas around it is older than main's
+- 2026-12-30T06:49Z owner: Perfect, you've nailed it. Can I see a quick side by side with a scrollfade insteaed of the progressive blur to compare?
+- 2026-12-30T07:01Z agent, state: Putting the two side by side; I post here when it is ready
+- 2026-12-30T07:33Z agent, state: Built; being looked over before I post it
+- 2026-12-30T07:34Z agent, iteration 4: Blur and scroll fade side by side.
+  - Close the preview if it is open, then press Open Preview: "Menu: long, blur or fade".
+  - Scroll each menu. Only the row under the arrow differs; size, arrow and movement are the same.
+  - We would keep the blur: the arrow stands on a soft ground, while with the fade the row beside it can still be read, and the arrow looks like a part of it.
+  - Your turn: keep the blur, or take the fade?
+  - the canvas around it is older than main's
+- 2026-12-30T10:52Z owner: - We need longer text so that we can see how it interacts when under the chevron.
+  - We need scrollfade to be darker so that it actually hide the first element almost entirely (don't change core component for that).
+- 2026-12-30T10:53Z agent, state: Longer row texts, and a darker fade that nearly hides the row under the arrow. I post here when it is ready.
+- 2026-12-30T10:55Z agent, iteration 5: Both menus have long names now, so text passes under the arrow. The fade nearly hides the row under it.
+  - Close the preview if it is open, then press Open Preview again: "Menu: long, blur or fade".
+  - Scroll each menu a few rows and look at the arrow.
+  - With long names I would now take the fade: the arrow stands alone, while with the blur it stands on smeared letters.
+  - Your turn: the blur or the fade?
+  - the canvas around it is older than main's
 
 ## Done when
 
@@ -271,3 +296,22 @@ Lean: 1
   - Not checked: a real trackpad, the Mac, menus with separators (next iteration). The behavior checks are not updated yet.
 - 2026-12-27T05:04Z Iteration 2 posted in the thread, on 9a976d7dd (the canvas's task pages taken from main, which the post asked for). The Mac module was built from 4a6318fd4, and Menu: long and Select: long were drawn off-screen and looked at: whole rows, arrow areas 28 pt. The scrolling itself was not tried on the Mac. Waiting for the owner.
 - 2026-12-30T00:54Z priority: high
+- 2026-12-30T03:18Z The owner in the thread, 2026-12-30: "Ok behavior is good. Just two more things: Can we use progressing blur behind the arrows instead of opaque. Can we fade the arrow (and the blur) in as the scroll progresses (over a single item height)."
+  - Settled by it: the way the list scrolls and rests on whole rows.
+- 2026-12-30T03:20Z Iteration 3 started on branch kit/t1543-arrow-blur: progressive blur behind the arrows from the renderer's own scroll-fade blur (no change to the renderer), fading in over one row of scroll.
+- 2026-12-30T04:25Z Iteration 3 built: kit/t1543-arrow-blur bd9e3cc8c. The renderer's scroll-fade blur, sigma 8 at the menu's end, over one row of scroll; reduced transparency, increased contrast or no blur: the hard cut as before, faded the same way. No renderer change. A row's press goes to the row until its arrow is half there. Seen off-screen at scales 1, 1.5 and 2 in light and dark.
+- 2026-12-30T04:25Z preview: canvas kit/t1543-arrow-blur: Menu: long; Select: long
+- 2026-12-30T04:37Z Iteration 3 posted on kit/t1543-arrow-blur d459eedca; the merge onto kit/joint-79 is not made. Handoff note in build/handoff-kit/T1543.md.
+- 2026-12-30T07:01Z started
+- 2026-12-30T07:01Z The owner, 2026-12-30T06:49Z, settles the progressive blur, and the arrow and blur coming in over a row of scroll:
+  - "Perfect, you've nailed it. Can I see a quick side by side with a scrollfade insteaed of the progressive blur to compare?"
+  - Now: a throwaway comparison entry on the branch.
+- 2026-12-30T07:14Z preview: canvas kit/t1543-arrow-blur: Menu: long, blur or fade
+- 2026-12-30T07:33Z Comparison built: canvas entry "Menu: long, blur or fade" (41da63c607, pushed to kit/t1543-arrow-blur; no workflow run, no checks).
+  - The fade is the library's scroll fade, over the arrow's row, coming in over a row of scroll. The blur side is unchanged.
+  - Looked at off-screen in light and dark: at rest, half a row, the middle and the end. The preview is set to the entry and its native module is current.
+  - Not posted to the owner yet.
+- 2026-12-30T10:55Z The owner, 2026-12-30T10:52Z, of the comparison:
+  - "We need longer text so that we can see how it interacts when under the chevron."
+  - "We need scrollfade to be darker so that it actually hide the first element almost entirely (don't change core component for that)."
+  - Done in the comparison alone; the library's fade is as it was.

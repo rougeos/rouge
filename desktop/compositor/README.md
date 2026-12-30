@@ -208,9 +208,9 @@ shares no build with the renderer.
     - A lift too slow to glide gets its stop 300 ms after the last movement too, or the toolkit might
       glide by rules of its own.
   - Two fingers from a touchpad's right edge (T2550; `src/edge_swipe.rs`, where the rule is): going
-    in, they open the column beside the desktop (Notification Center); with it in, two going back to
-    the right close it, over the column or from the edge. Such a scroll reaches no app. Every other
-    two-finger movement is a scroll as ever. No setting yet.
+    in, they open the column beside the desktop (Notification Center). With it in, two going to the
+    right close it, wherever the pointer is and wherever on the touchpad they began (T2761). Such a
+    scroll reaches no app. Every other two-finger movement is a scroll as ever. No setting yet.
   - Fingers resting on a touchpad (T449; `src/scroll.rs`, `Holds`): libinput's hold gesture
     (fingers down without moving, which it reports about 40 ms after they land) is forwarded as
     the pointer-gestures protocol's hold (`zwp_pointer_gestures_v1`, version 3, Smithay's), begin
@@ -689,6 +689,13 @@ shares no build with the renderer.
     - Where the screen locks with no move, no picture that the program drew for one is seen: the cover is, until the
       program has drawn itself in its place (`lock_program_in_place`). A sleep and the dark wait 0.3 s for that at the
       most, once for both, and then for no other frame: the cover that is on the screen stays.
+    - **As somebody signs in** (T2765) the desktop arrives the same way. Where a session is behind and will open as
+      it comes to the front (the account service's `open`, or a permission to open that is still good), the lock's
+      program is told `arriving` and draws the sign-in screen's last picture: the gold, the time, the person, an empty
+      field and "Signing in…", with no dot of the password. `will_open` waits for that picture 0.3 s at most. At the
+      front the opening starts from it. With no picture the session opens at once, as before. Until the move is over no
+      key is an app's; the key that locks and a sleep turn it round or end it, as in any opening. It starts from nowhere
+      else: a front with no `open` and no permission stays locked.
     - What takes a picture of the screen may have the whole cover, from the order on until the screen is open again
       (`Lock::cover_captured`). Nothing but the test tool can take one today.
     - What a frame of it costs: `test/blur-trial.py --headless --move`.
@@ -867,6 +874,9 @@ shares no build with the renderer.
     as at the lock, whatever the person was writing in. A person with several is told beside the field which one is on,
     and Control-Space goes to the next.
   - **Keys and presses count half a second after it is on the screen.** No picture of it within 1.5 s, and it is declined.
+  - **Where the card has the keys by itself, the first key that counts comes a pause of 0.7 s after the key before
+    it,** wherever that one went: the rest of a word that was being typed is nobody's. A press on the card ends the
+    wait at once. The card is drawn without waiting.
   - **It goes at once** at a lock, a sleep, another session in front, or as its picture, its screen or its connection
     goes. Nothing is left of what was typed. A password that is being checked is given up with its connection.
   - **The apps have their input again** as it goes. After an end that is not the person's own yes or no, keys are
@@ -891,7 +901,8 @@ shares no build with the renderer.
     way, and what would switch, close, minimize or hide reaches no window and does nothing. The keys that change
     the keyboard layout (Control-Space, 한/영) are typing, and go where the typing goes.
   - **A press on the card takes the keys at once, also before the question counts them:** they are nobody's until it
-    does.
+    does. Where a surface of the shell's had them, the window beneath it has them after the card, also where that
+    surface closed or another took them alone meanwhile.
   - **A key counts for a question only where that question has the keys.** After one that had them ends by itself,
     keys are nobody's until a pause of 0.7 s in them or a press. A question that comes meanwhile without the keys
     leaves that as it is.
@@ -915,8 +926,11 @@ shares no build with the renderer.
     is what is on it, or the lock program's picture without the time. Nothing is drawn meanwhile. Making a CRTC inactive and active again was tried
     on one card with one HDMI screen (T2205).
   - **The first input on a dark screen only lights it**: a button or a touchpad's scroll or gesture
-    reaches nobody, the pointer stays. A key reaches no app either; on a locked screen it is typed
-    into the password's field. A lid, a new screen, a wake and the session's return light it too (for a sleep, below, only the person does).
+    reaches nobody, the pointer stays. A key reaches no app either, and on a locked screen it is not
+    typed (T2772): nothing of its press, its repeat or its release. Only the first: every key after it
+    is typed, also before the picture is there. A modifier alone is a key: it uses up the first one, so
+    a letter typed with Shift held is a capital and is not lost. What something else lit (the pointer,
+    a button, the lid) takes the next key. A lid, a new screen, a wake and the session's return light it too (for a sleep, below, only the person does).
   - **A screen that leaves while dark** (T2261; `src/held_screens.rs`) is kept with its windows, for monitors that
     leave the bus when their signal stops. Lit, it has 10 s to come back, or until the lock opens; then it
     goes as an unplugged one. A monitor back under another connector number counts as new.
@@ -933,6 +947,10 @@ shares no build with the renderer.
     it, is a person's wake.
   - **A person's wake**, and a sleep that was called off, light the screens at that word, or at an input read before
     it, once the computer has slept.
+  - **The key that woke it is not typed** (T2772), whichever is read first. Read before the word, it finds the screen
+    dark. Read after it, it is told by the time it was pressed: before the first picture was on a screen, or less than
+    0.2 s after it, which is sooner than a person sees a picture and presses. After a sleep in which nothing of the
+    person's was read the first key is so judged; pressed later, it is typed.
   - **A wake by the clock** lights nothing. Only the person does: a key, the pointer, a finger, the lid opened. The
     first of them only lights, as on any dark screen. An app, a notice or a sound does not, nor a screen that
     comes: a monitor plugged meanwhile is set up once the person is back. The locked screen's program stays at rest.
@@ -1231,7 +1249,8 @@ shares no build with the renderer.
   spinner cursors turning at the display's rate from the painter's spinner sheet; at scale 1, 1.5
   and 2, each checked; a client's own surface
   cursor as it is, unless it is a picture from our cursor theme, which is drawn as our cursor of
-  that kind (T106, D218, `--cursor-theme`); and without a painter, the built-in arrow.
+  that kind (T106, D218, `--cursor-theme`); while the painter has none to give (no painter, a dead
+  one, one still asked), ours from that theme, and the built-in arrow where it cannot be read (T2741).
 - **A window handled without its app** (task T120, D202, [docs/window-frames.md](docs/window-frames.md)).
   A window is moved from its frame, and from the drag region its app declared, which the
   compositor handles itself, so both work on a window whose app reads nothing. There is no key
@@ -1407,6 +1426,15 @@ shares no build with the renderer.
     the dock's. The lock, a change of desktop, and a screen that goes or has another scale end it at once.
   - *Its cost:* of a picture that gets small, the smallest of its halves with enough pixels is drawn, so that a pass
     reads about as many pixels as it shows.
+- **What stays out of captures** (T1139, T2694; `rouge_capture_v1` in
+  [protocols/rouge-capture-v1.xml](protocols/rouge-capture-v1.xml), all of its handling in `src/capture.rs`; the design
+  is [hidden-from-captures.md](../../kit/docs/proposals/hidden-from-captures.md)). An app says of a surface that a
+  region of it, or the whole, stays out of captures, from that surface's next commit. A window's mark is that of its
+  surfaces, subsurfaces and popups; a dialog follows its window; what has closed and is still seen leaving keeps it.
+  **Every capture asks `Comp::capture_of` (or `capture::shown`) what to show of a window**: nothing captures yet, so
+  the control socket's `windows` and `leaving` and the tests alone do. Offered to every client, since it only takes
+  away; at most 256 objects a client and 64 rectangles a region. Ours and passing: a public protocol replaces it.
+  Check: `test/steps/captures.py`.
 - **A window's shape** (task T120, stage 4, the compositor's half; `rouge_window_shape_v1` in
   [protocols/rouge-window-shape-v1.xml](protocols/rouge-window-shape-v1.xml), all of its handling
   in `src/shape.rs`). Offered to every client, it describes only the client's own window: its
@@ -1653,7 +1681,9 @@ shares no build with the renderer.
     short of it), another window's same-side edge only when the two already touch, and the edges
     of the usable area and of the screen. The frames count, bar included, never the shadow. An edge
     covered by a window above it does not count; a maximized or fullscreen window gives no lines
-    but covers. An output's edge where another output joins it is not a line.
+    but covers. Beside and over the dock, at whichever edge it is, the line is the dock's own drawn
+    edge (what it takes the pointer on), `gap` short as with a window, not the end of the strip it
+    keeps, which includes its shadow's room. An output's edge where another output joins it is not a line.
   - No pull: a window is only stopped when a step would land on or cross a line, never moved
     toward one. A drag that starts on a line does not hold there, and a window that a fast drag
     left exactly on a line goes on freely; a pointer that arrives slowly, stops on the line and
@@ -1676,7 +1706,7 @@ shares no build with the renderer.
     | Value | Default | Where it comes from |
     | --- | --- | --- |
     | `hold` | 32 points of the pointer's travel (0: off) | macOS 27.0.1, measured in the macOS test VM: 33 to 34 |
-    | `pass_speed` | 250 points a second (0: speed never passes) | macOS always held at about 100 points a second, passed at 500; in between it varied |
+    | `pass_speed` | 300 points a second (0: speed never passes) | macOS 27.0.1 held at 250, held or not at 300, passed from 350 (posted events, T2751) |
     | `gap` | 1 point between two windows that meet (none at the screen's or the usable area's edges) | macOS 27.0.1, measured: 1 between windows, 0 at the screen's side |
 
   - To try them, in a terminal of the session (the control socket must be on, as in the test
@@ -1698,7 +1728,7 @@ shares no build with the renderer.
     # Whether a quick drag passes: throw a window across the same edge.
     align '{"cmd":"set_alignment","pass_speed":400}'     # only a faster drag passes
     align '{"cmd":"set_alignment","pass_speed":0}'       # no speed passes, only Alt
-    align '{"cmd":"set_alignment","pass_speed":250}'     # the default
+    align '{"cmd":"set_alignment","pass_speed":300}'     # the default
 
     # The space between two windows that meet: rest one against the other.
     align '{"cmd":"set_alignment","gap":0}'              # they touch
@@ -2198,7 +2228,7 @@ shares no build with the renderer.
   | `{"cmd":"grips"}` | where a window's frame resizes it (above, "Where a window resizes"): `out`, `inside`, `corner_inside`, `corner_reach` (points, or `"curve"`), `corner_min`, all in points, the `default` of each, and whether they are tinted (`show`) |
   | `{"cmd":"set_grips","out":4,"inside":3,"corner_inside":6,"corner_reach":"curve","corner_min":12}` | any of them set now for every window, the others kept: `out` from 0 to 16, `inside` from 0 to 12, `corner_inside` from 0 to 24, `corner_reach` from 0 to 64 or `"curve"`, `corner_min` from 0 to 64; or `"default":true` without them for the defaults. `"show":true` (with either, or alone) tints every window's grips where a press resizes it, the edges blue and the corners' diagonal orange, each pixel asked of the rule; `"show":false` takes it away; off at every start. The cursor over a still pointer follows at once; held until the session ends, not saved. Answers as `grips`; anything else is refused with `ok: false` and changes nothing |
   | `{"cmd":"alignment"}` | how a dragged window resists where it lines up (above, "A dragged window resists where it lines up"): `hold` (points of the pointer's travel), `pass_speed` (points a second), `gap` (points), the `default` of each, and a note on the units |
-  | `{"cmd":"set_alignment","hold":32,"pass_speed":250,"gap":1}` | any of them set now, the others kept: `hold` from 0 to 200 (0: off), `pass_speed` from 0 to 5000 (0: speed never passes), `gap` a whole number from 0 to 4; or `"default":true` alone for the defaults. A drag in progress takes them at its next motion; held until the session ends, not saved. Answers as `alignment`; anything else is refused with `ok: false` and changes nothing |
+  | `{"cmd":"set_alignment","hold":32,"pass_speed":300,"gap":1}` | any of them set now, the others kept: `hold` from 0 to 200 (0: off), `pass_speed` from 0 to 5000 (0: speed never passes), `gap` a whole number from 0 to 4; or `"default":true` alone for the defaults. A drag in progress takes them at its next motion; held until the session ends, not saved. Answers as `alignment`; anything else is refused with `ok: false` and changes nothing |
   | `{"cmd":"desktop_corners"}` | the desktop's rounded corners: `radius` in points (0: off), `corners` (`all` or `top`), the `area` they round (x, y, width, height in points), whether they are `drawn` now (false when off or under a full-screen window), `square_px` (each round corner's square, a side in the output's pixels at its scale, to crop a picture of exactly them), `made` (how many times their pictures were made), `scale` and `radius_max` |
   | `{"cmd":"wallpaper"}` | what is behind everything (above, "The wallpaper"): `shows` (`picture`, `gradient` or `none`), its mean `color` (null with none), its `size` in pixels on the first screen, how many gradients the frames made since the start (`makes`) and what the last took (`made_ms`); of a chosen picture, the sizes held (`pictures`), how many came (`loads`, the last made in `load_ms`) or did not (`failures`), and in how many `parts` the renderer was given them, the longest in `part_ms` |
   | `{"cmd":"feed"}` | the focused window's feed: `built`, the state lines built so far, and the `pieces` that have one (never a line's text) |
@@ -3416,20 +3446,61 @@ there with other rights, of another owner, or as a link, is not used: a line in 
 Nested and headless, nothing is kept without `STATE_DIRECTORY`. `ROUGE_COMPOSITOR_RENDERER=gles|pixman`
 overrides the renderer's choice (a drop-in's `Environment=`); the session never sets it.
 
-On the dev image, until the element exists (as root; `dev` is signed in):
+### On a TEST machine
+
+`os/tools/desktop-loop` puts builds of the desktop's programs on a running Mac VM of the TEST image and
+restarts `dev`'s session with them, with no image built. It is a trial on your own machine, not a check.
 
 ```sh
-# copy the stripped binary (built with --features test-hooks, for --control) to
-# /home/dev/user/rouge-compositor, then:
-mkdir -p /run/systemd/system/rouge-session@dev.service.d
-cat > /run/systemd/system/rouge-session@dev.service.d/60-mine.conf <<'EOF'
-[Service]
-ExecStart=
-ExecStart=/home/dev/user/rouge-compositor --control --start open
-EOF
-systemctl daemon-reload
-rouge-session start dev
+os/tools/mac-vm make RUN_ID && os/tools/mac-vm start   # once (os/docs/mac-vm.md)
+os/tools/desktop-loop --branch kit/NAME                # what CI kept of the branch, and shell and lock of that commit
+os/tools/desktop-loop --checkout DIR                   # shell and lock built from DIR as it is, unpushed work too
+os/tools/desktop-loop --checkout DIR --app task-manager  # and another app of the image; --app may be repeated
+os/tools/desktop-loop --run RUN_ID                     # or a `desktop` or `kit` run's (give --run twice for both)
+os/tools/desktop-loop PATH...                          # or local ones, together
+os/tools/desktop-loop --undo                           # the image's again; a restart does it too
 ```
+
+| Program | Local PATH, by its name | CI keeps it as |
+| --- | --- | --- |
+| the compositor | `rouge-compositor` | `desktop-bin-arm64`, 3 days |
+| the system helper | `kit-system` | `kit-bin-ARM64`, 7 days |
+| the framework's native module | `kit_node_host.node` | `kit-bin-ARM64`, 7 days |
+| the menus reader | `rouge-menus` | `kit-bin-ARM64`, 7 days |
+| the menu bar, Dock, launcher and the rest | `desktop/apps/shell`, built | not kept: built here |
+| the lock's program | `desktop/apps/lock`, built | not kept: built here |
+
+- It says `UP` and exits 0 when each program given runs from that very file, still running 5 s after it was seen, and
+  the session did not restart. Otherwise it shows the journal, puts everything of the image back and exits 1.
+  `rouge-menus` starts only for a focused window with menus: until then it says `IN PLACE, NOT JUDGED` of it.
+  The helper is several processes: one that fails to start while the others run is not seen.
+  A step that fails between stopping the session and starting it starts the image's own again.
+- The shell and lock load the native module at start, so with it they must come up and stay, given or not; an app
+  opened later loads it too. CI builds it with the behaviour checks' `test-hooks` feature, which the image's has
+  not: a trial's module, not the one that ships. A Flatpak app has the framework extension's copy, not this one.
+- `--checkout` with `--branch` or `--run` takes the compositor, helper and module from there and the apps from DIR.
+- An app is built on the Mac with `node`, as its image element builds it, with no install step: a checkout with
+  no `node_modules` borrows a clone of the main checkout's for the build. A build that fails (a new string with
+  no translation fails it) leaves the machine as it was. A build runs that code on your Mac: `--branch` fetches
+  only this repository's own branches; give `--checkout` only a folder you trust.
+- `--app NAME` is an app in `apps/` or `desktop/apps/` that the image has. One that nothing has opened yet is
+  `IN PLACE, NOT JUDGED`, and the tool says how to open it.
+- A branch that changes apps alone has no `kit-bin-ARM64`: `--branch` builds the apps of its newest commit and
+  the image's helper and module stay. For that branch's, the `plan` job's summary names the matching `main` runs
+  (`kit/docs/ci.md`, "A change to our apps alone"); give one with `--run` beside `--checkout`.
+- What is not given is the image's. Each use starts from the image again, so give all you want in one command.
+- What passes between the programs changes together: give the ones of one commit. A helper of another commit
+  or module than the apps is told of. `kit-artwork` and the picture helper are not replaced.
+- A local program is aarch64 Linux, with libraries no newer than the image's (above); the compositor built with
+  `--features test-hooks` for the control socket.
+- The compositor runs from `/run/desktop-loop/`. The others are mounted read-only over the image's own paths,
+  so their user and sandbox are the image's. An app already open keeps the helper it started with.
+- With 2048 MB and the windows the session opens, the "Out of Memory" window may come up; the VM's default
+  is 4096.
+- Measured on 2026-12-29 (2048 MB VM): compositor, helper and menus reader of a branch, about 30 s from the
+  command to `UP`, half of it the download; the helper and both apps from local files, 11 s; `--undo` 4 s. One
+  that cannot work takes about 80 s to be refused: 60 of them are the wait for it to start. An app builds in
+  about 1 s; `--checkout` to `UP` took 15 s, `--branch` with everything 42 s.
 
 ## Troubleshooting
 

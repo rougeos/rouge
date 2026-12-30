@@ -11,7 +11,8 @@ D228; the study is [docs/proposals/system-values.md](../../docs/proposals/system
 
 Plain calls are here too: `appFolders()`, [the app's own folders](#the-apps-own-folders), `appHelper()`,
 the path of [the app's own compiled program](../../docs/app-helper.md), and
-`callService` and `followService`, [calls to the system's own services](#calling-a-service-of-the-systems).
+`callService` and `followService`, [calls to the system's own services](#calling-a-service-of-the-systems), and
+`openServiceStream`, [a call that becomes a stream](#a-call-that-becomes-a-stream).
 
 ```ts
 // src/useBatteryStatus.ts
@@ -276,8 +277,9 @@ const name = installed.kind === "value" ? installed.value.names.get(window.appId
   it, `file`, and a `stamp` that is another when the file is. An app with no icon is not in it. Draw it
   with `<AppIcon>` of `@rouge-kit/components`. The file comes from the app: nothing else may open it
   but by `openRegularFile`, or decode it but by `readPicture`.
-- `apps` has each app once, by its own id: `isSystem` for one of the image, and `isUnlisted` for one
-  that a list of apps to start leaves out. The two maps above have the other ids of its windows too, so never make a list of
+- `apps` has each app once, by its own id: `isSystem` for one of the image, `isUnlisted` for one
+  that a list of apps to start leaves out, and `staysWithoutWindow` for one of ours that declares
+  `kit.runsWithoutWindow`. The two maps above have the other ids of its windows too, so never make a list of
   them.
 - An app installed, renamed or removed while yours runs is a new value, a moment later.
 - An id that is not there has no name to show. Show the whole id: a part of it could read as another
@@ -945,6 +947,32 @@ The service is not on any image yet.
   `@rouge-kit/system/testing` puts the same behind a real file and socket.
 - On a built system: `test/bluetoothTrial.mjs`.
 
+## Apps linked to development environments (`@rouge-kit/system/environments`)
+
+The client of the base's environments service (T2357, spec 43), for Settings and Software, and for the
+desktop's question. The service answers the person's programs outside a sandbox; dev mode is per
+account.
+
+- `environmentLinks.list` (`useSystemValue`): `{ kind: "read", apps, environments }`, or
+  `{ kind: "refused", reason }` (`notInDevMode`, `notAllowed`, `failed`, `other`). `noService` and
+  `unknown` are the source's own. **None of the three is "nothing is linked".** Each app has its `id`,
+  `isRefused` (the person said "Don't Link") and its `environments` in the order linked: the first is
+  where its commands run. An environment is its stable `id` and the `name` the person sees. It is read
+  again at each change, also one made elsewhere; `environmentLinks.refresh()` reads it at a press of
+  "Try Again".
+- `environmentLinksService.link(app, environment)` and `unlink(app, environment?)`: each ends as
+  `done`, `refused` (certainly not done; `notInstalled`, `noEnvironment`, `notInDevMode`, `notAllowed`,
+  `failed`, `noService`, `notSent`, `other`) or `notKnown`. Nothing is sent again by itself. Draw what
+  the list says, never what a call said: it has been read again when the call ends.
+- `unlink` ends what the app started in that environment, and nothing new begins there. What a program
+  left inside the environment stays there: promise no more than this in your text. Without an
+  environment it takes all of the app's links away and forgets a "Don't Link". The app has the folders
+  until it closes, and a new link's folders from its next start: say so.
+- Take the app's name and icon from `apps.names`, never from the app.
+- A test plays the service with `startFakeEnvironments()` of `@rouge-kit/system/testing`; a canvas
+  entry fakes the controller with `fakeEnvironmentLinks`.
+- `environments` (`watchRequests`, `link`, `refuse`, `dismiss`) is the desktop's question alone.
+
 ## What the computer remembers
 
 For setup and Settings (T1780): the computer's own keyboard, language and time zone, `computer.keyboard`,
@@ -1164,6 +1192,23 @@ A result says first whether the service may have acted:
 switch for updates (`setUpdates`). `appsServiceError` turns a result's `error` into one of its own names. A field that the service could
 not give is a `Given`: its value, or the reason there is none.
 
+**No catalogue yet.** A source's `catalogueFetch` says why its catalogue is not here, or is not a newer
+one: `fetching`, `offline`, `failed` (tried again later), `metered` (the connection costs: not fetched by
+itself) or `not-known` (a later word). It can stand beside an old catalogue, which is still shown.
+`undefined` says nothing, as an older service does. `list` starts the fetch itself and answers at once;
+when the word changes, `watch` says another `sourcesMark`. Call `refresh` on a `metered` source only
+when the person asks, since it fetches all the same.
+
+**What Software may call** (from image 32): `list`, `watch`, `look`, `access`, `refresh`, `install`,
+`update`, `updateAll`, `remove`, `cancel`, the text and the pictures. `read`, `about` and `setUpdates`
+answer `NotAllowed`, as do the service's `Links` and `Settings`.
+
+- `cancel` stops only a job that Software asked for, else `NotAllowed`.
+- With ten of its jobs not ended, another one is `Busy`. A job fails with `NoRoom` when space is short.
+- `install` takes `id`, `source` and `commit` as `look` answered them. On `Changed`, `look` again.
+- A `refresh` of a source within 5 minutes of the last one answers as that one did.
+- `access` does not tell Software what the person answered: see below.
+
 **Installed apps and kept ones.** `list` answers the installed apps in `apps`, and in `kept` those that were
 removed with their data kept. Unknown is never empty, and never "no":
 
@@ -1218,6 +1263,9 @@ if (holds(id)) show(reading); // Else it was on its way while the app changed: a
   skip questions, and an image that never asks always gives false.
 - `asks` lists the permission names declared for that question, in order. An empty list means none.
   An older service can leave either new reading unknown.
+- **Software** is not told: `isFirstStart` is always `not-known` to it, which is neither a yes nor a no,
+  and `access` is what the build gets before any answer. Do not show a refusal there of something under
+  `asks` as refused by the person.
 
 Show a pending question only for a known true `isFirstStart` and a known, nonempty `asks`. While
 the reading is pending or unknown, keep earlier answers out of the switches. When `watch` prompts a new `list`
@@ -1287,7 +1335,8 @@ answers, with `imageApps: "not-known"`. `known` with no such app is a system tha
 Look goes by what the machine says when it is asked, so a page keeps no answer of `list` beside it. A
 service older than the field gives `not-known` for every machine, as it cannot say that it saw them all.
 
-**What the person said each app may do** (today, notifications) is `answers.list`, read with
+**What the person said each app may do** (notifications, the microphone, confirming that it is you,
+and being reached from another device at home: `AnswerWordName`) is `answers.list`, read with
 `useSystemValue` and kept current, and `answersService`, which saves. Both are for Settings and the
 desktop alone: the list names every app with an answer, so put it in no log. A switch, in a
 controller:
@@ -1453,6 +1502,96 @@ each person, start the app under test with the fake's `folder` as `XDG_RUNTIME_D
 `unreadableImage` there has the apps service's answers for a system whose own apps cannot be read.
 `startFakeAnswers` there stands in for the answers service (`answers` and `service` are `answers` and
 `answersService` asked of it; `forget` and `restart` are changes made elsewhere), and `fakeAnswers` has what it answers, for the fake controller of a canvas entry.
+
+## A call that becomes a stream
+
+Some methods of a service turn the connection into a stream of bytes both ways (Varlink's `upgrade`):
+`openServiceStream(method, parameters, { signal })` (T2723). The method is declared as for `callService`,
+and the answer is a call's: `failed`, `notSent` and `unknown` as above, or `open`, with `value` (the reply's
+parameters) and `stream`.
+
+| `stream` | |
+| --- | --- |
+| `read()` | waits for the next bytes: `{ kind: "bytes", bytes }`, a `Uint8Array` cut wherever the connection cut it, the ones that came with the reply first. Then the end, each time it is asked: `ended`, `lost` or `closed`. One read at a time |
+| `write(bytes)` | `written`: the system has taken a copy, which does not say that the service has read it. `full`: none of it was taken, since 1 MiB waits already. `over`: the stream has ended, and how much got there is not known |
+| `close()` | closes at once. What was not written or not read is dropped |
+
+- **What the bytes mean is the app's.** A read may hold half a message, or several.
+- **The end.** `ended`: the service closed the connection, and all it sent has been read. A service that
+  was killed can look the same, so only the protocol's own last message says that something finished as
+  it should. `lost`: the connection broke. `closed`: you closed it, or `signal` was aborted.
+- **Read to keep it moving.** About 256 KiB is read ahead of you; after that the service is held back
+  until you read. A service may drop a reader that stays behind for long.
+- **Await each `write` of much data** (a paste, a file), so that it goes at the service's pace. Short
+  ones, such as keys, need no wait; `full` then means that the service has stopped reading.
+- **A service that refuses** answers with its error and closes: `openServiceStream` gives `failed`.
+- **The reply has the call's limits** (`timeoutMs`, `maxBytes`); the stream has none of time.
+
+### Example: a session of a development environment (Terminal)
+
+The method is `Attach` of `com.rougeos.Environments`, and the frames are Terminal's own to read and write
+(`sessionFrames.ts`, T507). The packaged app also declares
+[`usesEnvironmentSessions`](../../docs/making-an-app.md#terminal-and-the-environments-sessions).
+
+```ts
+// src/attachSession.ts
+import { openServiceStream, type ServiceMethod } from "@rouge-kit/system";
+import { inputFrames, resizeFrame, sessionReader, type SessionEvent } from "./sessionFrames.ts";
+
+interface AttachParameters {
+  readonly environment: string;
+  readonly session: string;
+  readonly rows: number;
+  readonly columns: number;
+}
+
+const attach: ServiceMethod<AttachParameters, undefined> = {
+  service: { interface: "com.rougeos.Environments", socket: { perPerson: "rouge-environments/sessions.sock" } },
+  method: "Attach",
+  read: () => undefined,
+};
+
+export async function attachSession(parameters: AttachParameters, onEvent: (event: SessionEvent) => void, signal: AbortSignal) {
+  const result = await openServiceStream(attach, parameters, { signal });
+  if (result.kind !== "open") return result;
+  const { stream } = result;
+  const frames = sessionReader(onEvent);
+  void (async () => {
+    for (;;) {
+      const read = await stream.read();
+      if (read.kind === "bytes") {
+        frames.push(read.bytes);
+        continue;
+      }
+      // Nothing to say of a window that closed it itself. After the frame of the program's end this does
+      // nothing; without that frame, the session may still run.
+      if (read.kind !== "closed") frames.disconnect();
+      return stream.close();
+    }
+  })();
+  return {
+    kind: "open" as const,
+    type: async (input: Uint8Array) => {
+      for (const frame of inputFrames(input)) {
+        if ((await stream.write(frame)) !== "written") return false;
+      }
+      return true;
+    },
+    resize: (rows: number, columns: number) => stream.write(resizeFrame(rows, columns)),
+    /** Closing the window: the session goes on. */
+    detach: stream.close,
+  };
+}
+```
+
+- **The replay** is everything up to the frame that says it is over (`replayed`): the control draws it and
+  answers nothing, and from then on acts as usual.
+- **Exit or lost.** Only the frame of the program's end (`ended`) says that the program ended. A stream that
+  stops without it is `disconnected`: list the sessions again and attach the same pair if it is there. Do
+  not start a new one by itself.
+- **A refusal** is `failed`, with `error` `com.rougeos.Environments.Refused` and `parameters.reason`
+  (`not_allowed`, `no_session`, ...).
+- **Before Terminal is signed**, run it outside a sandbox (`kit-react dev`) on an image that has the service.
 
 ## The end of a session, and sleep
 
@@ -1691,7 +1830,7 @@ standard error says why, once.
 
 ## Checks
 
-`npm test -w @rouge-kit/system`: first the package's typecheck (the node tests run with type
+`tools/yarn workspace @rouge-kit/system run test`: first the package's typecheck (the node tests run with type
 stripping, which checks no type), then the helper's processes as the package runs them, with a stand-in
 helper (`test/fakeHelper.mjs`), and the values read from its lines; then the standard folders over
 accounts made for the test, on Linux, and the app's own folders; then the running apps over a tree of

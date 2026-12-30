@@ -1,0 +1,6 @@
+# A quarter of the memory, where that is less than session-media.slice's 2 GB.
+[Unit]
+Description=Video and sound decoders' streams
+
+[Slice]
+MemoryMax=25%

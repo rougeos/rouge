@@ -7,6 +7,7 @@ takes, so a loaded machine makes a check looser, never wrong.
 Used by tests/conformance/run.py (`--only scroll-bar`)."""
 import math, os, re, signal, subprocess, time
 
+from driving import chord, typed, wait_for
 from kitapp import NODE, line_call, pointer, run_folder, window_rect
 
 KIT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
@@ -483,6 +484,159 @@ def frames(c, check):
         time.sleep(1.5)
 
 
+def fields(c, check, hold, fade):
+    """`scroll-bar.field.*` (T2738): on the "Scroll bar: fields" entry, a multi-line field that
+    scrolls by itself has the bar of a scroll area. A page filling a card of 16 point corners
+    ends its knob 10.5 points from each end, a bordered text area 3. With a character selected,
+    the knob is dragged and the track pressed: the text moves under it, and what is typed next
+    replaces the selection, so neither moved it nor took the focus. The bar of a list beside the
+    field still takes the focus from it. A selection dragged past the edge still
+    scrolls. A short text, a growing field that fits and a single-line field have no bar."""
+    c.open("Scroll bar: fields", ["box-page", "box-area", "field-short", "field-grow", "field-one", "bar-outside"])
+    time.sleep(0.5)
+    # A field's own bounds are its whole text's, so the box it shows through is read from around it.
+    boxes = {id: c.node(f"box-{id[6:]}")["bounds"] for id in ("field-page", "field-area")}
+
+    def shot(b, floor=0.1):
+        t0, t1, a, s = c.strip(b, darker_only=True)
+        kn = knob(a, s, floor=floor)
+        # (Only what has a knob's width and place: a text's ink and a selection reach the strip too.)
+        if not kn or not 4 <= kn["width"] <= 12 or kn["gap"] > 5:
+            return None
+        return {**kn, "from_bottom": round(len(a) / s - kn["top"] - kn["len"], 2)}
+
+    def wheel(b, *steps):
+        pointer("move", *c.screen(b, b[2] / 2, b[3] / 2))
+        time.sleep(0.15)
+        for step in steps:
+            pointer("scroll", step)
+            time.sleep(0.1)
+        time.sleep(0.2)
+        return shot(b)
+
+    for id, clear in (("field-page", 10.5), ("field-area", 3.0)):
+        b = boxes[id]
+        rest = shot(b)
+        top = wheel(b, 15, -20000)
+        end = wheel(b, 20000)
+        ok = rest is None and top and end and abs(top["top"] - clear) <= 1.0 and abs(end["from_bottom"] - clear) <= 1.0 and top["from_bottom"] > 50
+        check(f"scroll-bar.field.ends.{id}", bool(ok), {"clearance": clear, "at_rest": rest, "at_top": top, "at_end": end})
+        time.sleep(hold + fade + 0.3)
+
+        # The bar is laid over the text: left of its strip, the same pixels with it and without.
+        def text():
+            p = os.path.join(c.run, "field-text.png")
+            c.call("snapshot", path=p, rect=[b[0], b[1], b[2] - STRIP, b[3]])
+            return read_png(p)[2]
+
+        wheel(b, -15)  # (back from the end: a wheel past it moves nothing and shows no bar)
+        shown, with_bar = shot(b), text()
+        time.sleep(hold + fade + 0.3)
+        gone, without = shot(b), text()
+        check(f"scroll-bar.field.text-unmoved.{id}", bool(shown and gone is None and with_bar == without), {"knob": shown, "after": gone, "same": with_bar == without})
+
+    for id in ("field-short", "field-grow", "field-one"):
+        b = c.node(id)["bounds"]
+        kn = wheel(b, 30)
+        check(f"scroll-bar.field.none.{id}", kn is None, kn)
+
+    b = boxes["field-page"]
+    value = lambda: c.node("field-page")["value"]
+    wheel(b, -20000)
+    time.sleep(hold + fade + 0.3)
+    pointer("move", *c.screen(b, b[2] / 2, 20))
+    time.sleep(0.15)
+    pointer("click")
+    time.sleep(0.6)
+    typed("A")
+    wait_for(lambda: "A" in value())
+    line = next((row for row in value().split("\n") if "A" in row), "")
+    at = value().index("A") if "A" in value() else 0
+
+    def grab():
+        """The bar shown at the list's top, and its knob."""
+        return wheel(b, 15, -20000)
+
+    kn = grab()
+    if not kn:
+        check("scroll-bar.field.drag", False, "no knob")
+        check("scroll-bar.field.track-press", False, "no knob")
+    else:
+        x = b[2] - kn["gap"] - kn["width"] / 2
+        chord("shift", "Left")
+        gx, gy = c.screen(b, x, kn["top"] + kn["len"] / 2)
+        pointer("move", gx, gy)
+        time.sleep(0.15)
+        pointer("down")
+        for i in range(1, 11):
+            pointer("move", gx, gy + 10 * i)
+            time.sleep(0.03)
+        pointer("up")
+        time.sleep(0.2)
+        moved = shot(b)
+        typed("B")
+        wait_for(lambda: "B" in value())
+        got = value()[at:at + 2]
+        check("scroll-bar.field.drag", bool(moved and moved["top"] - kn["top"] > 80 and got[:1] == "B" and "A" not in value()),
+              {"knob": kn, "after_drag": moved, "typed_after": got, "line": line})
+
+        chord("shift", "Left")
+        kn = grab()
+        pointer("move", *c.screen(b, x, min(b[3] - 20, kn["top"] + kn["len"] + 60) if kn else b[3] - 20))
+        time.sleep(0.15)
+        pointer("click")
+        time.sleep(0.6)
+        moved = shot(b)
+        typed("C")
+        wait_for(lambda: "C" in value())
+        got = value()[at:at + 2]
+        check("scroll-bar.field.track-press", bool(kn and moved and moved["top"] > kn["top"] + 10 and got[:1] == "C" and "B" not in value()),
+              {"knob": kn, "after_press": moved, "typed_after": got})
+
+    # The bar of a scroll area beside the field does what it always did: the field loses the
+    # focus, and what is typed next does not reach it.
+    o = c.node("bar-outside")["bounds"]
+    out = {}
+    for how, key, lost in (("press", "D", "E"), ("drag", "F", "G")):
+        pointer("move", *c.screen(b, b[2] / 2, 20))
+        time.sleep(0.15)
+        pointer("click")
+        time.sleep(0.6)
+        typed(key)
+        wait_for(lambda: key in value())
+        kn = wheel(o, 15, -20000)
+        if kn:
+            gx, gy = c.screen(o, o[2] - kn["gap"] - kn["width"] / 2, kn["top"] + kn["len"] / 2)
+            if how == "press":
+                pointer("move", gx, gy + kn["len"] / 2 + 60)
+                time.sleep(0.15)
+                pointer("click")
+            else:
+                pointer("move", gx, gy)
+                time.sleep(0.15)
+                pointer("down")
+                pointer("move", gx, gy + 60)
+                pointer("up")
+            time.sleep(0.6)
+        typed(lost)
+        time.sleep(0.6)
+        out[how] = {"knob": kn, "typed_in_field": key in value(), "typed_after_reached_it": lost in value()}
+    check("scroll-bar.field.outside", all(x["knob"] and x["typed_in_field"] and not x["typed_after_reached_it"] for x in out.values()), out)
+
+    # A selection dragged past the bottom edge scrolls the text, as before.
+    kn = grab()
+    pointer("move", *c.screen(b, b[2] / 2, 20))
+    time.sleep(0.15)
+    pointer("down")
+    for y in (b[3] / 2, b[3] + 30, b[3] + 40, b[3] + 30, b[3] + 40):
+        pointer("move", *c.screen(b, b[2] / 2, y))
+        time.sleep(0.15)
+    moved = shot(b)
+    pointer("up")
+    check("scroll-bar.field.selection-scrolls", bool(kn and moved and moved["top"] > kn["top"] + 3), {"before": kn, "after": moved})
+    time.sleep(hold + fade + 0.3)
+
+
 def bounces(c, check, hold, fade, entry="Bounce when it fits", on=("bounce-on",), off=("bounce-off",), long="bounce-long", name="bounce.always"):
     """`bounce.always`: on the "Bounce when it fits" entry, two fingers drag 960 points (8 moves
     of 120, 16 ms apart), rest 0.3 s and lift, down and then up, over a 5 row list with
@@ -795,6 +949,7 @@ def run(check, not_judged):
         insets(c, check, inset, hold, fade)
         corners(c, check)
         frames(c, check)
+        fields(c, check, hold, fade)
         bounces(c, check, hold, fade)
         bounces(c, check, hold, fade, "Bounce when it fits: lists", ("bl-on", "bt-on"), ("bl-off", "bt-off"), "bl-long", "bounce.always.lists")
         panning(c, check, hold, fade)

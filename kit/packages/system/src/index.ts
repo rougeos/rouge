@@ -1,7 +1,7 @@
 // @rouge-kit/system: system values for a TSX app (D228; the study is
 // docs/proposals/system-values.md, the helper desktop/system/README.md), the app's own folders, and calls
 // to the system's own services (T817).
-export { cleaned, isolated } from "./strangerName.ts";
+export { cleaned, foreignName, isolated, unquoted } from "./strangerName.ts";
 export { appFolders } from "./appFolders.ts";
 export type { AppFolders } from "./appFolders.ts";
 export { appHelper } from "./appHelper.ts";
@@ -9,7 +9,7 @@ export { readAppMenuRows } from "./appMenuRows.ts";
 export type { AppMenuRow } from "./appMenuRows.ts";
 export { startMenusReader } from "./menusReader.ts";
 export type { MenusReader, MenusReaderOptions } from "./menusReader.ts";
-export { forceQuit } from "./forceQuit.ts";
+export { askToEnd, forceQuit } from "./forceQuit.ts";
 export { quit } from "./quit.ts";
 export type { QuitAnswer, QuitAnswering } from "./quit.ts";
 export { openStatusMenu } from "./statusMenu.ts";
@@ -40,6 +40,8 @@ export { callService, followService, isClosed } from "./serviceCall.ts";
 export type {
   CallOptions, FollowOptions, NotSentReason, ServiceAddress, ServiceMethod, ServiceResult, ServiceSocket, UnknownReason,
 } from "./serviceCall.ts";
+export { openServiceStream } from "./serviceStream.ts";
+export type { ServiceStream, StreamEnd, StreamRead, StreamResult, StreamWrite } from "./serviceStream.ts";
 export { permissionQuestions } from "./permissionQuestions.ts";
 export { deviceUses } from "./deviceUses.ts";
 export type { DeviceUse } from "./deviceUses.ts";
@@ -60,7 +62,7 @@ export { followAppChanges } from "./appChanges.ts";
 export type { AppChanges } from "./appChanges.ts";
 export type {
   AppAbout, AppBranch, AppCatalogue, AppExtra, AppGap, AppJob, AppJobs, AppPermission, AppPermissions, AppReading, AppReason, AppsServiceError, AppSource,
-  CatalogueRefresh, FoundApp, Given, GivenPermission, InstalledAccess, InstalledApp, InstalledApps, KeptApp, KeptBranch, OfferedApp, OpenBuild,
+  CatalogueFetch, CatalogueRefresh, FoundApp, Given, GivenPermission, InstalledAccess, InstalledApp, InstalledApps, KeptApp, KeptBranch, OfferedApp, OpenBuild,
   RefusedPermission,
 } from "./appsService.ts";
 export { accounts, accountsAt } from "./accountsList.ts";

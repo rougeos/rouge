@@ -2,10 +2,10 @@
 id: T907
 title: Picture helper: a progressive photo without the passes that are not shown
 status: in-progress
-owner: coordinator
+owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-30T01:39Z
+updated: 2026-12-30T04:53Z
 parent: T675
 ---
 
@@ -39,3 +39,5 @@ To find out first: libjpeg-turbo smooths a picture whose finer passes are missin
   - Nothing changes at a quarter and a half: there every pass is needed.
   - Left: the time on the test PC, and the tests on x86_64, which run when the image is built.
 - 2026-12-30T01:39Z Finished and merged into the branch of image 31. Nobody works on it now; it waits for that image's full run.
+- 2026-12-30T04:53Z assigned: os-coordinator
+- 2026-12-30T04:53Z In image 31, whose full run goes since 04:35Z. Nobody works on it meanwhile.

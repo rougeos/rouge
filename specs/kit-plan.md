@@ -32,11 +32,22 @@ What goes to `main` goes together in one tree that has had its whole run.
 - **The seventieth, on `main` (321a7949e8):** what the owner met on the test computer comes first: a Settings row in every status menu (T2533), Quit and Force Quit in the dock (T2501, T2541) and for Task Manager (T1151), the menu under every app's name (T2537), our corners and window controls on Chrome and Firefox (T2535), the first dialog's look and moving (T2540), no mark of a crash after a normal close (T2545), web links from apps in a sandbox (T625, with the base's T2055). Then a file dragged out of a window (T1627), a faster first press (T2515), a game in front (T1961), late menus (T2516), a row's own menu in lists (T2539), KDE's apps in our colors (T2534), lines of equal length (T1602).
 - **The seventy-first, on `main` (7fa4482bd6):** a selection that goes from one text into the next (T2575, T2561); a dialog's buttons that wrap (T1677); Calc and Writer under their own icons (T2549); the sidebar's ring on its first row (T2560); the saved answer about the microphone (T2569); the installer's pages (T2445).
 - **The seventy-second, next:** an app's database kept before its shape changes (T2554), Files' disks (T2032), no microphone sign where nobody is signed in (T2588), a new window that covers no title bar (T2589), and what is ready of T2571, T2572, T2580 and T111. The move of the desktop out of `kit/` (T2570) goes before it, alone.
+- **The seventy-eighth, on `main` (4a6fe5f21b).** The builds between are in the day's reports.
+- **The seventy-ninth, being put together:** T2683, T2689, T2675, reopening apps after a sign-in (T1806), newer Rust dependencies (T2704), the avatar's border (T2594) and the check of the store's catalog reader (T2717). The move to Yarn (T2696) lands alone, last.
 - **Later:** menus that a package declares (T2542); a dialog with no default button (T2538); the overview of every window (T801).
 - **Shipped before the design is settled (the owner, 2026-12-28: "I can provide feedback on the tasks later, shouldn't prevent from shipping something."):** a working version goes to `main` with the choice that the task leans to; the design task stays open for the owner.
 - **How trees are put together from now on (the lead coordinator, 2026-12-27):** three to five pieces, started when three are ready or the oldest has waited an hour; a red piece leaves at once. What unblocks the owner's or another part's work goes before polish, and no new design round starts while the owner's inbox is as full as it is.
 
 ## Next, in order
+
+**What everything is judged by now (the lead coordinator, for the owner, 2026-12-29): daily work on an M1 MacBook Air that runs Rouge.** Polish waits. In this order:
+
+1. **The web view, for the browser:** copy and paste in a page (T2342), pages that open and close (T2685), profiles (T2686), a sideways stroke that a page has no use for (T2692), landed together. Then downloads, and tabs and popups.
+2. **A terminal in an app:** the control (T2721; the owner chooses its engine, Q150), and a service call that becomes a stream (T2723). The Terminal app (T507) waits for both.
+3. **What Files and Software need:** ejecting a drive (T2031), and the dialogs of T935.
+4. **Stability and speed on the M1** (T1566, T2683).
+
+What was in order before this comes after it:
 
 1. **What the test computer shows** (now T2472, T2474 and T2475): a fault that a person meets there goes before new work.
 2. **The lock, whole:** its menus (T2219), its moves (T2220) and Restart and Shut Down at the sign-in screen (T2455) are there; the base's half of the last one comes with an image.

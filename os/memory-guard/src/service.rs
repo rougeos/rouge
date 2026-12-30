@@ -5,7 +5,8 @@ use crate::guard::Guard;
 use crate::journal::{self, Journal};
 use crate::read::Sources;
 use crate::reclaim::Reclaim;
-use crate::rule::{Judge, Reading, Watch};
+use crate::read::mib;
+use crate::rule::{may_pause, Judge, Reading, Watch, PAUSE_MEMORY};
 use crate::server::{self, Server};
 use crate::session;
 use crate::sys;
@@ -87,6 +88,18 @@ pub fn run(pause: bool) -> std::io::Result<()> {
         sys::lock_memory();
     }
     let sources = Sources::default();
+    // Asked once: a computer's memory does not change while it runs.
+    if let Some(p) = &mut p {
+        let total = sources.total_memory();
+        if !may_pause(total) {
+            rouge_peer::log!(
+                "only watching, no app is paused: this computer has {} MiB of memory, and the limits for pausing are for {} MiB or more",
+                mib(total.unwrap_or_default()),
+                mib(PAUSE_MEMORY)
+            );
+            p.core.only_watches = Some(Watch::default());
+        }
+    }
     let tree = Tree::default();
     let trigger = sys::pressure_trigger().map_err(|e| rouge_peer::log!("no pressure trigger: {e}")).ok();
     let (mut judge, mut watch, mut journal) = (Judge::default(), Watch::default(), Journal::default());

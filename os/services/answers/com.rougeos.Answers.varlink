@@ -4,8 +4,11 @@
 # os/services/answers/README.md explains them. The service's tests hold its code
 # to this file.
 #
-# Every call is about the caller's own answers: the kernel says who calls, and
-# no call names a person. New fields, words and errors may come: ignore a field
+# Beside them, the app that the person chose for a kind of link (the calls with
+# `Link`): no `revision` counts them, and no file in /run says that they changed.
+#
+# Every call but Said is about the caller's own answers: the kernel says who
+# calls, and no other call names a person. New fields, words and errors may come: ignore a field
 # or a word you do not know, and take an error you do not know for "no".
 #
 # Changes: /run/rouge/answers/<user number>.json says {"version":1,"revision":N},
@@ -31,7 +34,8 @@ type State (yes, no, unanswered)
 # What the person said about one thing an app may do.
 type Kept (
   # One of the image's words. Today: notifications, files, microphone,
-  # reauthentication.
+  # reauthentication, reached (another device at home may reach a server inside
+  # the app).
   word: string,
   state: State,
   # The question about this word alone may still be put to the person. False once
@@ -93,11 +97,48 @@ method Read(app: ?string) -> (apps: []App, revision: int)
 # must not answer for its next install.
 method Save(app: string, origin: Origin, answers: []Answer, revision: ?int, asked: ?Asked) -> (app: App, revision: int)
 
-# Forgets all answers for one app, for whoever installs and removes apps. An app
+# Forgets all answers for one app, and every kind of link that leads to it, for
+# whoever installs and removes apps. An app
 # that has none is no error, and raises the revision all the same.
 method Forget(app: string) -> ()
 
-# The caller is a sandboxed app, a service, or root.
+# The app that the person chose for one kind of link of an app's own (D473): at
+# most one a kind, and only a yes is ever kept. `scheme` is in small letters,
+# without the colon; `id`, `source` and `installation` are as `Links` of
+# com.rougeos.Apps names the app. The copy that comes with the system has no
+# `installation`.
+#
+# The reader compares all three with what `Links` says now: with another one the
+# choice counts for nothing, and one with no `installation` counts for a copy
+# with `place` image alone. Which kinds are the system's own is not judged here.
+type Link (
+  scheme: string,
+  id: string,
+  source: string,
+  installation: ?string
+)
+
+# Without `link`: nothing was chosen for this kind.
+method ReadLink(scheme: string) -> (link: ?Link)
+
+# The person chose this app for this kind, in the place of any other. Full: they
+# have chosen for as many kinds as can be kept, so ask each time.
+method SaveLink(scheme: string, id: string, source: string, installation: ?string) -> (link: Link)
+
+# The next link of this kind is asked about. A kind with no choice is no error.
+method ForgetLink(scheme: string) -> ()
+
+# Every choice, by kind, for Settings.
+method ListLinks() -> (links: []Link)
+
+# For root alone: what the person with the number `user` says now about one word
+# of one app. The account service asks it each time the app asks whether it is
+# the person, and takes anything but yes for no.
+method Said(user: int, app: string, word: string) -> (state: State)
+
+# The caller is a sandboxed app, a service of the system (system.slice), or
+# root with any call but Said. A unit in the person's own session is the person,
+# and is let in.
 error NotAllowed ()
 
 # The call is not written as above, or `app` is not an app's id.

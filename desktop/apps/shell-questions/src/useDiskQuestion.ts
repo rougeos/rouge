@@ -9,9 +9,10 @@ import type { InputBegan } from "@rouge-kit/react/platform";
 import { quitApps, watchApps, watchLocked, watchQuit, type ToldApps } from "@rouge-kit/shell-feed";
 import { accounts, apps, useSystemValue } from "@rouge-kit/system";
 import { diskHoldersOf } from "@rouge-kit/system/disk-holders";
-import { diskName, disks, disksAt } from "@rouge-kit/system/disks";
+import { disks, disksAt } from "@rouge-kit/system/disks";
 import { diskFlow, type DiskFlow } from "./diskFlow.ts";
-import { diskUsers, type DiskApp, type DiskUsers } from "./diskHolders.ts";
+import { diskSaid, diskUsers, type DiskApp, type DiskUsers } from "./diskHolders.ts";
+import { asker } from "./plainText.ts";
 
 //
 // Types.
@@ -64,6 +65,10 @@ function theFlow(): DiskFlow {
   }));
 }
 
+/** For what waits while the disk's dialog or its notice stands (useLinkQuestion.ts). */
+export const diskQuestionStands = (): boolean => theFlow().view() !== undefined;
+export const watchDiskQuestion = (listener: () => void): void => void theFlow().subscribe(listener);
+
 //
 // Controller.
 //
@@ -81,13 +86,13 @@ export const useDiskQuestion = controller(function useDiskQuestion(): DiskQuesti
     (list.kind === "value" ? list.value.others.find((other) => other.signInName === signInName)?.displayName : undefined) ?? signInName;
 
   const stage = view?.stage;
-  const disk = view && diskName(view.item.disk);
+  const disk = view && diskSaid(view.item.disk);
 
   return {
     question: view && stage && stage.kind !== "waiting"
       ? { disk: disk!, users: diskUsers(stage.holders, view.item.heldBy.map(personOf), appOf), openCount: stage.openIds.length, isStillOpen: stage.kind === "stillOpen", hasLetGo: stage.hasLetGo }
       : undefined,
-    waiting: stage?.kind === "waiting" ? { disk: disk!, apps: stage.appIds.map((id) => appOf(id).name ?? id) } : undefined,
+    waiting: stage?.kind === "waiting" ? { disk: disk!, apps: stage.appIds.map((id) => asker(appOf(id).name, id).name) } : undefined,
     drawing: view?.drawing,
     drawn,
     show: (app) => {

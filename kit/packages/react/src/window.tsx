@@ -79,6 +79,14 @@ export interface WindowProps {
    *  False for one that belongs to a moment: a chooser, a Quick Look, a transfer. It opens as a new
    *  one each time, and no place is kept for it. Nor is one for a window with a `parent`. */
   readonly isRestorable?: boolean;
+  /** Whether the window stays out of captures, from its first frame on; default false. A recording
+   *  or a shared screen then shows a flat shape in its place, its menus and dialogs with it, it
+   *  cannot be shared by itself, and no picture of it is kept for a restart. The person's own
+   *  screenshot of this one window still shows it. A password field says this by itself, for the
+   *  field alone, so an app says it only for a window whose whole content is private. It is no lock: a
+   *  phone can photograph the screen. Our desktop alone heeds it; elsewhere, macOS included, it
+   *  does nothing, and the desktop captures nothing yet. */
+  readonly isHiddenFromCaptures?: boolean;
   /** Whether the person may close the window; default true. False for a window that has to stay
    *  while it is the one place to see work under way: its close control is disabled, a close by a
    *  key or a menu does nothing, and `onClose` is not called. The app says true again, or removes
@@ -163,7 +171,7 @@ export interface WindowProps {
 
 export const Window: FC<WindowProps> = props => {
   const {
-    id, title, parent, isModal = false, isRestorable = true, isClosable = true, isMinimizable = true, isShown = true, isLoading = false,
+    id, title, parent, isModal = false, isRestorable = true, isHiddenFromCaptures = false, isClosable = true, isMinimizable = true, isShown = true, isLoading = false,
     initialContentSize, initialSize, size, minSize, onClose, onShown, onResizeEnd, children,
   } = props;
 
@@ -214,11 +222,14 @@ export const Window: FC<WindowProps> = props => {
   useLayoutEffect(() => (isDrawn && element.current ? mountSurface(element.current.id, surface) : undefined), [isDrawn, surface]);
   useLayoutEffect(() => (isDrawn ? addWindowSignalListener(({ kind }) => { if (kind === "shown") latest.current.onShown?.(); }, surface) : undefined), [isDrawn, surface]);
   const around = useContext(WindowActionsContext);
-  const actions = useMemo(() => around && { ...around, close: () => closeWindow(element.current?.id) }, [around]);
+  // (A dialog over another program's window is no place to quit this one from: Command-Q there would
+  // close other windows than the one in front.)
+  const isOthersDialog = parent !== undefined;
+  const actions = useMemo(() => around && { ...around, close: () => closeWindow(element.current?.id), isQuitByClose: !isOthersDialog && around.isQuitByClose }, [around, isOthersDialog]);
 
   if (!isDrawn) return null;
   return (
-    <window ref={element} window={{ id, title, isClosable, isMinimizable, isLoading, initialSize, size, initialContentSize, minSize, parent, isModal, isRestorable }}>
+    <window ref={element} window={{ id, title, isClosable, isMinimizable, isLoading, initialSize, size, initialContentSize, minSize, parent, isModal, isRestorable, isHiddenFromCaptures }}>
       <SurfaceContext value={surface}>
         <WindowActionsContext value={actions}>{children}</WindowActionsContext>
       </SurfaceContext>

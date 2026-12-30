@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-30T02:47Z
+updated: 2026-12-30T06:38Z
 parent: T1901
 ---
 
@@ -128,3 +128,7 @@ Whoever builds it has not read NetworkManager's code (D411).
   - Every image keeps today's manager as its default.
   - Left: a run on an image that was built with it, then the test PC, sleep during the ten minutes, and USB modems.
 - 2026-12-30T02:47Z The first stage is written and reviewed, and waits for image 32, whose run holds its tests on an image. Nobody is at work on it until then.
+- 2026-12-30T03:19Z Built and accepted; it waits for image 32, the one after next.
+- 2026-12-30T04:58Z assigned: os-coordinator
+- 2026-12-30T04:58Z Finished as far as it goes now. Nobody works on it; it waits for the image after the M1 laptop's needs (specs/os-plan.md).
+- 2026-12-30T06:38Z The branch is finished and waits for the thirty-third image, behind the work for the first M1 laptop. Nobody works on it meanwhile.

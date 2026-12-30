@@ -48,10 +48,10 @@ impl Node {
     }
 
     /// Whether the element itself can take the keyboard's focus: what its props say
-    /// ([`Props::focusable`]), else a field, a range control or a surface. Never a disabled one.
+    /// ([`Props::focusable`]), else a field, a range control, a surface or a terminal. Never a disabled one.
     pub fn takes_focus(&self) -> bool {
         !self.props.disabled
-            && self.props.focusable().unwrap_or(matches!(self.kind, Kind::Input | Kind::Surface) || self.props.listens(crate::protocol::listen::ADJUST))
+            && self.props.focusable().unwrap_or(matches!(self.kind, Kind::Input | Kind::Surface | Kind::Terminal) || self.props.listens(crate::protocol::listen::ADJUST))
     }
 }
 
@@ -973,13 +973,14 @@ impl Tree {
 
     /// Whether this node takes the person's edits: an input, not one that is disabled.
     pub fn takes_edits(&self, id: NodeId) -> bool {
-        self.nodes.get(&id).is_some_and(|n| n.kind == Kind::Input) && !self.is_disabled_within(id)
+        // A surface: a web page. Its backend knows whether whoever draws on it takes any.
+        self.nodes.get(&id).is_some_and(|n| matches!(n.kind, Kind::Input | Kind::Surface)) && !self.is_disabled_within(id)
     }
 
     /// Whether the app may insert text in this node: one that takes edits, and not a secure one,
     /// which the app reads and writes as a whole only.
     pub fn takes_insert(&self, id: NodeId) -> bool {
-        self.takes_edits(id) && !self.nodes[&id].props.secure
+        self.takes_edits(id) && self.nodes[&id].kind == Kind::Input && !self.nodes[&id].props.secure
     }
 
     /// The keys of virtual list `list`'s rows, as its children are now. Rows that went since they

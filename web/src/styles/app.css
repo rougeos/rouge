@@ -4,7 +4,7 @@
 @import "@fontsource-variable/fira-code";
 
 /* Web design tokens sourced from kit/design/theme.css and kit/design/tokens.md.
-   `kit/design/theme.css` is the source of truth; `npm run check:tokens` verifies
+   `kit/design/theme.css` is the source of truth; `./yarn check:tokens` verifies
    that every shared token below matches it exactly. */
 @theme {
   /* ------------------------------------------------------------------ surfaces */

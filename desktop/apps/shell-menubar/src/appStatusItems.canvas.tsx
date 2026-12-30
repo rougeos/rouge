@@ -14,7 +14,7 @@ import { pictureOnBlack } from "./pictureOnBlack.ts";
 import { AppStatusItem } from "./appStatusItem.tsx";
 import { AppStatusRest } from "./appStatusRest.tsx";
 import { useAppStatusIcons, type AppStatusIcon } from "./useAppStatusIcons.ts";
-import { useAppStatusMenu, type AppStatusMenuController } from "./useAppStatusMenu.ts";
+import { useAppStatusMenu, type AppStatusMenuController, type AppStatusQuitRow } from "./useAppStatusMenu.ts";
 
 //
 // Constants.
@@ -76,12 +76,14 @@ const ROWS: App = {
     { id: 3, title: "Status", isMenu: true, items: [{ id: 4, title: "Available", isMarked: true }, { id: 5, title: "Away" }] },
     { id: 6, title: "Mute Notifications", isMarked: true },
     { id: 7, title: "Check for Updates", isDisabled: true },
-    { id: 8, title: "Quit Harbor Chat", shortcut: ["Control", "q"] },
   ]),
 };
 
-const menuFixture = (app: App, hasWindow = false, hasQuitFailed = false): AppStatusMenuController =>
-  ({ app, isReady: true, hasWindow, hasQuitFailed, onMenuOpenChange: () => undefined, open: () => undefined, quit: () => undefined, press: () => undefined });
+// (As the case above, and a last row that quits it: the bar then has no Quit of its own.)
+const OWN_QUIT: App = { state: "ready", rows: [...ROWS.rows, ...readAppMenuRows([{ id: 8, title: "Quit Harbor Chat", shortcut: ["Control", "q"] }])] };
+
+const menuFixture = (app: App, quitRow: AppStatusQuitRow = "quit", hasQuitFailed = false): AppStatusMenuController =>
+  ({ app, isReady: true, quitRow, hasQuitFailed, onMenuOpenChange: () => undefined, open: () => undefined, quit: () => undefined, forceQuit: () => undefined, press: () => undefined });
 
 const many = () => Array.from({ length: 11 }, (_, i) => icon(20 - i, `App ${20 - i}`, drawn("disc", i % 2 ? GREEN : BLUE)));
 
@@ -95,7 +97,7 @@ interface CaseProps {
 
 interface MenuCaseProps {
   readonly app: App;
-  readonly hasWindow?: boolean;
+  readonly quitRow?: AppStatusQuitRow;
   readonly hasQuitFailed?: boolean;
 }
 
@@ -135,11 +137,11 @@ const Case: FC<CaseProps> = props => {
 };
 
 const MenuCase: FC<MenuCaseProps> = props => {
-  const { app, hasWindow, hasQuitFailed } = props;
+  const { app, quitRow, hasQuitFailed } = props;
   const [chat] = useState(() => every()[0]!);
   return (
     <Preview>
-      <Fakes fakes={[fake(useAppStatusMenu, () => menuFixture(app, hasWindow, hasQuitFailed))]}>
+      <Fakes fakes={[fake(useAppStatusMenu, () => menuFixture(app, quitRow, hasQuitFailed))]}>
         <Bar role="none" appearance="dark">
           <AppStatusItem icon={chat} isMenuInitiallyOpen testID="menu-bar-app" />
         </Bar>
@@ -177,12 +179,14 @@ const MENU = { ...OPTIONS, size: [468, 360] as [number, number] };
 
 export const OwnRows = entry("Menu: ours, and the app's rows", () => <MenuCase app={ROWS} />, MENU);
 
+export const OwnQuit = entry("Menu: an app with a Quit of its own", () => <MenuCase app={OWN_QUIT} quitRow="none" />, MENU);
+
 export const NoRows = entry("Menu: an app with none", () => <MenuCase app={NO_ROWS} />, MENU);
 
-export const Silent = entry("Menu: an app that is not answering", () => <MenuCase app={{ state: "silent", rows: [] }} />, MENU);
+export const Silent = entry("Menu: an app that is not answering", () => <MenuCase app={{ state: "silent", rows: [] }} quitRow="quitByForce" />, MENU);
 
-export const WithWindow = entry("Menu: an app with a window", () => <MenuCase app={NO_ROWS} hasWindow />, MENU);
+export const Hangs = entry("Menu: an app that hangs, or stayed after a Quit", () => <MenuCase app={OWN_QUIT} quitRow="quitByForce" />, MENU);
 
-export const QuitFailed = entry("Menu: an app that goes on", () => <MenuCase app={NO_ROWS} hasQuitFailed />, MENU);
+export const QuitFailed = entry("Menu: an app that could not be ended", () => <MenuCase app={NO_ROWS} quitRow="quitByForce" hasQuitFailed />, MENU);
 
 export const Rest = entry("Menu: those with no place", () => <RestCase />, MENU);

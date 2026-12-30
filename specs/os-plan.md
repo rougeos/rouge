@@ -26,20 +26,35 @@ One test decides what comes next: **does it unblock someone who builds on top of
 
 ## Next, in order
 
+Brought up to 2026-12-30. What each image holds is in its task's list.
+
+**First: an M1 laptop with Rouge as the machine on which Rouge is developed** (owner, 2026-12-29, through the lead coordinator). It needs the desktop, the browser, Files, Software, Terminal and development environments, on aarch64 with memory pages of 16 KiB. What is not on that way waits behind it.
+
 | # | What | What it unblocks or repairs |
 | --- | --- | --- |
-| 1 | The twenty-fifth joint branch, with the desktop's sixty-ninth version | Which app holds a disk (T113), our colors in GTK apps (T482), a full memory asks instead of ending an app (T1622), the newest copy of a core app runs (T515), an administrator's password (T878), changing between two people (T1940), and our boot loader beside another system (T2351, T1619, D463; offered to nobody before a trial on a real PC). |
-| 2 | The twenty-sixth, with the desktop's seventieth | A password or a fingerprint for apps in a sandbox (T2530, D475), one folder for temporary files on the disk (T2546, D474), a disk that is still in use is not ejected (T2321), outputs with names that people know (T2477). |
-| 3 | The twenty-seventh, with the desktop's seventy-first | The installer's own screens (T2512). |
-| 4 | New keys for the development image (T2294, D476) | Trust in what a test machine follows. Then the names (T2577; owner, 2026-12-29: "Naming is a problem here clearly. Please clean that up."): "dev" for what makes and signs the development version, "lab" for the test bench alone. Then the drill below, which also moves the keys to their new place at GitHub. |
-| 5 | A web link from a sandboxed app opens in the browser, right after a press (T2055, D255) | Signing in through the browser, in every app from a store. In the twenty-fifth; left is a trial with a real app. |
-| 6 | Folders on a server (T104) | Files on a NAS. |
+| 1 | The thirtieth image (T2637): on `main` since 2026-12-30, then on the test PC | Start-up keys beside Windows (T2625), devices at home for apps (T2334), external disks safer to pull out (T2305). |
+| 2 | The Mac's image with the new keys (T2294); the test PC has them since 2026-12-29 | The laptop gets its updates over the network. |
+| 3 | The thirty-first: its full run goes since 2026-12-30 | Terminal sessions that go on without their window (T2354), the web engine updated with its app (T2378), X11 apps (T919), a voice before sign-in (T2650), limits on the message bus (T2619). |
+| 4 | The web engine for aarch64 (T1662), and web pages shut in on pages of 16 KiB (T1674) | The browser on the laptop. |
+| 5 | The thirty-second, kept to this way | Software as an app of the image (T2397, T515) with the right to install (T516); the installed Terminal at its sessions (T2722); our services' libraries (T2706). |
+| 6 | The thirty-third, first of all for this way | The browser on the image (T2731, D570) with the web engine; pages shut in before anybody signs in with it (T2732); editors linked to an environment (T2356). |
+| 7 | Copy and paste in an environment's terminal (T1031), and two real editors from start to end (T2358) | Daily work in an environment. |
+| 8 | Hibernation: the trial of our own (T2713), then the owner's choice (T2670, Q115) | A laptop that loses nothing in a week in a bag. |
+
+Behind it, in this order:
+
+| What | What it unblocks or repairs |
+| --- | --- |
+| One sitting at the test PC | What only real hardware shows: a stick pulled out, sound levels, a graphics card, X11 apps, Steam (T2701). |
+| 32-bit programs (D568): the translator's repairs (T2700), then Steam | Games. |
+| With the thirty-third image, if ready | The screen reader in setup, in the installer and remembered (T2711, T2712), an empty battery (T2671), what a network lacks (T2345, T2329), changing between two people (T1940), swap on the disk, switched off (T086). |
+| Folders on a server (T104) | Files on a NAS. Waits for one answer of the owner. |
 
 ## Before the first release
 
 What has to have happened once, for real, before anybody outside installs the system. The coordinator ticks a line with the run or the task that shows it.
 
-- [ ] The development image has moved to its new keys, and the old ones are gone (T2294).
+- [x] The development image has moved to its new keys, and the old ones are gone (T2294, 2026-12-29, on the test PC; the Mac follows).
 - [ ] **A change of the signing keys, from the first generation to the second, on the test PC** (T2576; owner, 2026-12-29: "Add to pre-release tasks: do a key rotation test."). It updates and starts under Secure Boot with its accounts and data, and what the old key signed is refused.
   - After T2294, and not in the same days as another change to how the computer starts.
   - The owner has one step: the root that issues new keys is in their password manager only.
@@ -141,7 +156,7 @@ Beside the bricks. Each line is one state.
 - Network shares: in work, nothing on `main` (T104).
 - VPN apps: after the kernel's options (T1114).
 - Bus limits, and the caller check: queued (T2443, T2503).
-- 32-bit programs: a trial with our own translator; goes on only with the owner's answer (T1954, T2408).
+- 32-bit programs: our own translator goes on (D568). Next: two outside reviews (T2700), then free programs and Steam on the test PC (T2701).
 
 **Build, test and routine**
 

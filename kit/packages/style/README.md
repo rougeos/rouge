@@ -298,5 +298,5 @@ package, and how to check the copy against upstream.
 
 ## Tests
 
-`npm test`: the resolver and compiler tests, Tiwi's own tests ported to our elements, and the type
+`yarn test`: the resolver and compiler tests, Tiwi's own tests ported to our elements, and the type
 tests (including the wrong-variant errors).

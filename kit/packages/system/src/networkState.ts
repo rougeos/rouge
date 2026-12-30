@@ -6,7 +6,7 @@
 // no network".
 //
 // The file says which networks are near the computer: nothing of it is ever written to a log.
-import { countOf, fieldsOf, textOf, truthOf, type Fields } from "./serviceRead.ts";
+import { countOf, fieldsOf, listOf, textOf, truthOf, type Fields } from "./serviceRead.ts";
 import { followStateFile, readStateOnce, type FollowedState, type StateFile, type StateReading } from "./stateFile.ts";
 
 export type { FollowedState };
@@ -31,6 +31,10 @@ export interface JoinedNetwork {
   readonly bars: NetworkBars;
   /** Of a saved one: what stays with it until it is forgotten. */
   readonly savedId: string | undefined;
+  /** The addresses the computer has on it now, as plain text: IPv4 first, then IPv6, and none that works on
+   *  this network's own link alone. Empty for a moment while there is none, and with an older service. They
+   *  say where the computer is: show them, never log them. */
+  readonly addresses: readonly string[];
 }
 
 export interface JoiningNetwork {
@@ -101,7 +105,10 @@ export function readBars(v: unknown): NetworkBars {
 
 function readJoined(v: unknown): JoinedNetwork {
   const o = fieldsOf(v);
-  return { name: readName(o.name), security: readSecurity(o.security), bars: readBars(o.bars), savedId: optional(o.network, textOf) };
+  return {
+    name: readName(o.name), security: readSecurity(o.security), bars: readBars(o.bars), savedId: optional(o.network, textOf),
+    addresses: optional(o.addresses, (addresses) => listOf(addresses, textOf)) ?? [],
+  };
 }
 
 function readJoining(v: unknown): JoiningNetwork {

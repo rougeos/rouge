@@ -53,8 +53,8 @@ const Picture = tiwi(Image)`
 export const AppStatusItem: FC<AppStatusItemProps> = props => {
   const { icon, isMenuInitiallyOpen, testID } = props;
   const { id, appId, name, appIcon, picture, title, wantsAttention } = icon;
-  const controller = useAppStatusMenu(appId, id);
-  const { isReady, onMenuOpenChange, open, quit, press } = controller;
+  const controller = useAppStatusMenu(appId, name, id);
+  const { isReady, onMenuOpenChange, open, quit, forceQuit, press } = controller;
   const description = !wantsAttention ? title : title ? t`${title}, wants attention` : t`Wants attention`;
 
   const onAction = (value: string) => {
@@ -62,8 +62,9 @@ export const AppStatusItem: FC<AppStatusItemProps> = props => {
       case "open":
         return open();
       case "quit":
-      case "quitByForce":
         return quit();
+      case "quitByForce":
+        return forceQuit();
     }
     const row = appMenuRowOf(value);
     if (row !== undefined) {

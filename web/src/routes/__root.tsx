@@ -1,4 +1,3 @@
-import type { FC, ReactNode } from 'react'
 import {
   HeadContent,
   Link,
@@ -6,12 +5,13 @@ import {
   Scripts,
   createRootRoute,
   useRouterState,
-} from '@tanstack/react-router'
-import tiwi from 'tiwi'
-import { BRAND } from '../brand'
-import { Eyebrow } from '../components/eyebrow'
-import { SectionContainer } from '../components/sectionContainer'
-import { SiteShell } from '../components/siteShell'
+} from "@tanstack/react-router";
+import type {FC, ReactNode} from "react";
+import tiwi from "tiwi";
+import {BRAND} from "../brand";
+import {Eyebrow} from "../components/eyebrow";
+import {SectionContainer} from "../components/sectionContainer";
+import {SiteShell} from "../components/siteShell";
 import {
   DEFAULT_LOCALE,
   LOCALE_INFO,
@@ -19,18 +19,18 @@ import {
   resolveLocaleFromPath,
   translate,
   useLocale,
-} from '../i18n'
-import type { Locale } from '../i18n'
-import { APPEARANCE_INIT_SCRIPT } from '../lib/appearance'
-import appCss from '../styles/app.css?url'
+} from "../i18n";
+import type {Locale} from "../i18n";
+import {APPEARANCE_INIT_SCRIPT} from "../lib/appearance";
+import appCss from "../styles/app.css?url";
 
 //
 // Props.
 //
 
 interface RootDocumentProps {
-  readonly locale: Locale
-  readonly children: ReactNode
+  readonly locale: Locale;
+  readonly children: ReactNode;
 }
 
 //
@@ -38,57 +38,57 @@ interface RootDocumentProps {
 //
 
 const Body = tiwi.body`
-  min-h-screen
   bg-surface-1
   text-primary
+  min-h-screen
   antialiased
-`
+`;
 
 const NotFoundStack = tiwi.div`
   space-y-5
-`
+`;
 
 const NotFoundTitle = tiwi.h1`
+  text-primary
   text-3xl
   font-semibold
-  text-primary
   sm:text-4xl
-`
+`;
 
 const NotFoundDescription = tiwi.p`
+  text-secondary
   max-w-lg
   text-base
   leading-relaxed
-  text-secondary
-`
+`;
 
 const BackLink = tiwi(Link)`
+  bg-inverse
+  text-on-inverse
+  focus-visible:ring-focus-ring
   inline-flex
   min-h-11
   items-center
   rounded-lg
-  bg-inverse
   px-4
   py-2.5
   text-sm
   font-medium
-  text-on-inverse
   transition-opacity
   hover:opacity-85
-  sm:min-h-0
 
-  focus-visible:outline-none
   focus-visible:ring-2
-  focus-visible:ring-focus-ring
-`
+  focus-visible:outline-none
+  sm:min-h-0
+`;
 
 //
 // Component.
 //
 
 const RootDocument: FC<RootDocumentProps> = props => {
-  const { locale, children } = props
-  const { dir } = LOCALE_INFO[locale]
+  const {locale, children} = props;
+  const {dir} = LOCALE_INFO[locale];
 
   return (
     <html lang={locale} dir={dir} suppressHydrationWarning>
@@ -100,33 +100,33 @@ const RootDocument: FC<RootDocumentProps> = props => {
         <Scripts />
       </Body>
     </html>
-  )
-}
+  );
+};
 
 const NotFoundView: FC = () => {
-  const { t, localize } = useLocale()
+  const {t, localize} = useLocale();
 
   return (
     <SectionContainer width="narrow" spacing="hero">
       <NotFoundStack>
-        <Eyebrow>{t('notFound.eyebrow')}</Eyebrow>
-        <NotFoundTitle>{t('notFound.title')}</NotFoundTitle>
+        <Eyebrow>{t("notFound.eyebrow")}</Eyebrow>
+        <NotFoundTitle>{t("notFound.title")}</NotFoundTitle>
         <NotFoundDescription>
-          {t('notFound.description', { brand: BRAND.name })}
+          {t("notFound.description", {brand: BRAND.name})}
         </NotFoundDescription>
         <div>
-          <BackLink to={localize('/')}>{t('notFound.backHome')}</BackLink>
+          <BackLink to={localize("/")}>{t("notFound.backHome")}</BackLink>
         </div>
       </NotFoundStack>
     </SectionContainer>
-  )
-}
+  );
+};
 
 const RootComponent: FC = () => {
   const pathname = useRouterState({
     select: state => state.location.pathname,
-  })
-  const locale = resolveLocaleFromPath(pathname)
+  });
+  const locale = resolveLocaleFromPath(pathname);
 
   return (
     <RootDocument locale={locale}>
@@ -136,27 +136,27 @@ const RootComponent: FC = () => {
         </SiteShell>
       </LocaleProvider>
     </RootDocument>
-  )
-}
+  );
+};
 
 export const Route = createRootRoute({
   head: () => {
-    const description = translate(DEFAULT_LOCALE, 'brand.description')
+    const description = translate(DEFAULT_LOCALE, "brand.description");
 
     return {
       meta: [
-        { charSet: 'utf-8' },
-        { name: 'viewport', content: 'width=device-width, initial-scale=1' },
-        { title: BRAND.pageTitle() },
-        { name: 'description', content: description },
-        { property: 'og:title', content: BRAND.pageTitle() },
-        { property: 'og:description', content: description },
-        { property: 'og:type', content: 'website' },
+        {charSet: "utf-8"},
+        {name: "viewport", content: "width=device-width, initial-scale=1"},
+        {title: BRAND.pageTitle()},
+        {name: "description", content: description},
+        {property: "og:title", content: BRAND.pageTitle()},
+        {property: "og:description", content: description},
+        {property: "og:type", content: "website"},
       ],
-      links: [{ rel: 'stylesheet', href: appCss }],
-      scripts: [{ children: APPEARANCE_INIT_SCRIPT }],
-    }
+      links: [{rel: "stylesheet", href: appCss}],
+      scripts: [{children: APPEARANCE_INIT_SCRIPT}],
+    };
   },
   component: RootComponent,
   notFoundComponent: NotFoundView,
-})
+});

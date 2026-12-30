@@ -152,6 +152,11 @@ impl Focus {
         None
     }
 
+    /// Whether what has the focus in the frame `focused` is, or was, a password's field: nothing of it is copied.
+    pub fn is_secret(&self, focused: &str) -> bool {
+        self.holder.as_ref().is_some_and(|h| h.frame == focused && h.is_secret)
+    }
+
     /// An input method's text is in the page and not yet written, or no more.
     pub fn composes(&mut self, on: bool) {
         self.is_composing = on;

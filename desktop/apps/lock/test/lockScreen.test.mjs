@@ -62,7 +62,7 @@ await build({
 });
 const m = await import(pathToFileURL(join(dir, "lock.mjs")).href);
 
-const LOCKED = { number: 1, stage: "locked", isResting: false, hasMoves: false, screens: ["eDP-1"], typed: 0, typings: 0, isCapsLockOn: false, layout: "German", layouts: undefined, check: "ready", until: undefined, passwordSet: undefined, leave: undefined, join: undefined, signIn: undefined, between: undefined };
+const LOCKED = { number: 1, stage: "locked", isResting: false, hasMoves: false, isArriving: false, screens: ["eDP-1"], typed: 0, typings: 0, isCapsLockOn: false, layout: "German", layouts: undefined, check: "ready", until: undefined, passwordSet: undefined, leave: undefined, join: undefined, signIn: undefined, between: undefined };
 const row = (name, savedId, more) => ({ key: name, name: { text: name, bytes: name }, security: "password", bars: 2, savedId, hasWrongPassword: false, isJoined: false, isGone: false, ...more });
 
 /** What is done as a picture is drawn, once: no later work of the program's has run by then. */
@@ -572,6 +572,22 @@ test("a network that is being joined is said by the sign, and one that was not i
   assert.deepEqual([s.host("lock-join"), s.words().includes("Open apps will be closed.")], [undefined, true]);
 });
 
+test("as a sign-in hands over, both screens have one picture: an empty field, \"Signing in…\" and no bar (T2765)", t => {
+  const who = { user: "ada", name: "Ada", isNameShared: false, isSignedIn: true, isSigningOut: false, hasUnsaved: false };
+  const signIn = { people: [who], isNobodyIn: false, chosen: "ada", hasField: true, canContinue: false, isStarting: true, isBusy: true, why: undefined };
+  const picture = state => {
+    const s = screen(t, { state });
+    return { bar: s.host("lock-controls"), dots: s.words().includes("•"), line: String(s.host("lock-message")["aria-label"]), signedIn: s.words().includes("Signed in") };
+  };
+  const want = { bar: undefined, dots: false, line: "Signing in…", signedIn: false };
+  // The sign-in screen's last picture, and the first of the desktop that it brings.
+  assert.deepEqual(picture({ signIn, typed: 8, check: "checking" }), want);
+  assert.deepEqual(picture({ isArriving: true }), want);
+  // Before that it is the screen as ever, with what was typed.
+  const before = picture({ signIn: { ...signIn, isStarting: false }, typed: 8 });
+  assert.deepEqual([before.bar !== undefined, before.dots], [true, true]);
+});
+
 test("the figures of the time roll where the screen has moves, and change at once where it has none", t => {
   const figures = hasMoves => screen(t, { state: { hasMoves } }).host("lock-time-number");
   // Cells either way, so that the time lies at the same pixels; only the moving ones are told to roll.
@@ -600,13 +616,19 @@ test("a network's or a device's name is one short line that cannot close our quo
 });
 
 test("every language quotes a foreign name in marks that the name cannot have (T2641)", () => {
-  const folder = new URL("../locales/", import.meta.url);
   const texts = value => (typeof value !== "object" || value === null ? [] : [value, ...Object.values(value).flatMap(texts)]);
-  for (const file of readdirSync(folder)) {
-    const quoted = texts(JSON.parse(readFileSync(new URL(file, folder), "utf8"))).filter(one => typeof one.translation === "string" && /“\{\$/.test(one.source));
-    assert.equal(quoted.length, 8, file);
-    for (const { translation } of quoted) {
-      assert.match(translation, /["“”„‟«»「」『』]\s*\{\$(name|thing|appName)\}\s*["“”„‟«»「」『』]/, `${file}: ${translation}`);
+  // Also the desktop's own questions, which quote names by the same rule. Korean may use its single marks there.
+  for (const [locales, others] of [["../locales/", {}], ["../../shell-questions/locales/", { "ko.json": "‘’" }]]) {
+    const folder = new URL(locales, import.meta.url);
+    for (const file of readdirSync(folder)) {
+      const marks = `["“”„‟«»「」『』${others[file] ?? ""}]`;
+      const quoted = texts(JSON.parse(readFileSync(new URL(file, folder), "utf8"))).filter(one => typeof one.translation === "string" && /“\{\$/.test(one.source));
+      assert.ok(quoted.length >= 8, `${locales}${file}: ${quoted.length}`);
+      for (const { source, translation } of quoted) {
+        for (const [, name] of source.matchAll(/“\{\$(\w+)\}”/g)) {
+          assert.match(translation, new RegExp(`${marks}\\s*\\{\\$${name}\\}\\s*${marks}`), `${locales}${file}: ${translation}`);
+        }
+      }
     }
   }
 });

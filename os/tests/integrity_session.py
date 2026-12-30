@@ -1021,7 +1021,9 @@ except (ValueError, KeyError, TypeError):
               "each with more than 0.1 s more or less sound than the English; twelve short lines in a row are each "
               "spoken to the end. The server is in session.slice, its network namespace holds the loopback alone, the person's "
               "folder is empty for it, and its only modules are the image's eSpeak NG. With the units stopped, spd-say "
-              "starts no server of its own")
+              "starts no server of its own. A sandboxed app that asks for the voice's folder in the runtime folder, the whole "
+              "host and the session bus finds no socket of the voice and gets no answer from the manager over the bus, while "
+              "the same look outside a sandbox finds the socket")
     ev47, checks47 = [], {}
     title48 = "The screen reader speaks a window through the speech service, again after the speech service or the reader was restarted, and the reader ends whole when killed"
     crit48 = ("os/tests/reader-guest.py, as root in the person's session (task T2423). Another program calls itself orca, and the "
@@ -2019,7 +2021,7 @@ except (ValueError, KeyError, TypeError):
     record("G36", title36, crit36, ok36, f"checks: {checks36}\n" + "\n".join(ev36))
     ok39 = verdict(checks39, lost and len(checks39) < 36) if lost else all(checks39.values()) and len(checks39) == 36
     record("G39", title39, crit39, ok39, f"checks: {checks39}\n" + "\n".join(ev39))
-    ok47 = verdict(checks47, lost and len(checks47) < 12) if lost else all(checks47.values()) and len(checks47) == 12
+    ok47 = verdict(checks47, lost and len(checks47) < 15) if lost else all(checks47.values()) and len(checks47) == 15
     record("G47", title47, crit47, ok47, f"checks: {checks47}\n" + "\n".join(ev47))
     ok48 = verdict(checks48, lost and len(checks48) < 15) if lost else all(checks48.values()) and len(checks48) == 15
     record("G48", title48, crit48, ok48, f"checks: {checks48}\n" + "\n".join(ev48))
@@ -2027,6 +2029,62 @@ except (ValueError, KeyError, TypeError):
     record("G24", title24, crit24, ok24, f"checks: {checks24}\n" + "\n".join(ev24))
     ok31 = verdict(checks31, lost and len(checks31) < 13) if lost else all(checks31.values()) and len(checks31) == 13
     record("G31", title31, crit31, ok31, f"checks: {checks31}\n" + "\n".join(ev31))
+
+
+def t_screen_voice():
+    """G50 (task T2650): sound and voice at first setup and at the sign-in screen,
+    only while asked (os/tests/screen-voice-guest.py)."""
+    title = "Before sign-in there is sound and a voice only while the compositor asks"
+    crit = ("A new computer starts into its setup; then, with an account made, the sign-in screen. At each, as its user: "
+            "no program of sound runs and no socket of it listens, also after a start of any part by hand; "
+            "rouge-voice.target brings the sockets and the session manager; a sentence said through the voice is in the "
+            "recording of the default output's monitor; no source is listed but monitors, no camera or Bluetooth library "
+            "is loaded; every output starts at 60 % and not muted, and wpctl sets and mutes it; a stop in the middle of a "
+            "sentence is over within 2 s and leaves nothing; asked for "
+            "and spoken to as the compositor does it, the first sentence is taken within 1 s, also with cold caches, and "
+            "the voice says when each line is over; a start right after a stop wins, and speaks; the compositor "
+            "killed while the voice speaks, nothing of sound stays; with the user's manager stopped, the screen killed is started again within 4 s, the sign-in screen is ready within 5 s, and the voice is ended once the manager answers again. Then a person signs in on the same machine: their sound starts by itself as "
+            "before, with a source to record from and the camera's library loaded")
+    here = os.path.dirname(os.path.abspath(__file__))
+    args = ["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800", *smbios_cred("rouge.test.greeter", "1"),
+            "-audiodev", "none,id=g50", "-device", "intel-hda,id=g50", "-device", "hda-duplex,bus=g50.0,audiodev=g50"]
+    ev, checks = [], {}
+    t0 = time.time()
+    v = vm(overlay("G50"), "G50", extra_args=args)
+
+    def guest(label, *words):
+        _, o = v.run(f"python3 -I /run/g50/screen-voice-guest.py {' '.join(words)} 2>&1 | tail -1", timeout=400)
+        try:
+            r = json.loads(o.strip().splitlines()[-1])
+            checks.update({f"{label}: {k}": x is True for k, x in r["checks"].items()})
+            ev.append(f"--- {label}  [{time.time() - t0:.0f} s]\n" + json.dumps(r["seen"])[:8000])
+        except (ValueError, IndexError, KeyError, TypeError, AttributeError):
+            checks[f"{label}: the guest ran to its end"] = False
+            ev.append(f"--- {label}: no result from the guest:\n{o[-3000:]}")
+
+    try:
+        v.start()
+        v.login(300)
+        if v.run("test -e /usr/lib/systemd/user/rouge-voice.target")[0] != 0:
+            v.poweroff()
+            record("G50", title, crit, "recorded", "this image has no sound before sign-in")
+            return
+        v.run("mkdir -p /run/g50 && chmod 755 /run/g50", check=True)
+        push_file(v, os.path.join(here, "screen-voice-guest.py"), "/run/g50/screen-voice-guest.py")
+        guest("first setup", "screen", "rouge-setup", "rouge-setup-first.service")
+        v.run("NEWPASSWORD='g50-trial-12345' rouge-accounts create g50 --size 1G", check=True, timeout=300)
+        v.run("systemctl stop rouge-setup-first.service && systemctl start rouge-greeter.service", check=True, timeout=120)
+        guest("sign-in screen", "screen", "rouge-greeter", "rouge-greeter.service")
+        v.run("PASSWORD='g50-trial-12345' rouge-accounts signin g50 && rouge-session start g50", check=True, timeout=300)
+        guest("a person", "person", "g50")
+        v.poweroff()
+    except (vmtest.Timeout, RuntimeError) as e:
+        ev.append(f"--- the test ended early: {type(e).__name__}: {e}\n{tail(v)}")
+        checks["ran to its end"] = False
+    finally:
+        v.stop()
+    ok = len(checks) >= 43 and all(checks.values())
+    record("G50", title, crit, ok, f"took {time.time() - t0:.0f} s\nchecks: {checks}\n" + "\n".join(ev))
 
 
 def t_desktop_watch():
@@ -2706,7 +2764,10 @@ def t_external_disks():
             "two held, an eject is `busy` and that volume stays as it was. Who lets go at `closing` is waited for; a slow disk is "
             "written out whole before `done`, and is whole with the disk pulled out at once; a copy to it lasts until it is there, but for 16 MiB; whether the whole disk can be taken out is said "
             "for it in a word, which is taken back before anything on it is opened, and is not `safe` after an eject or an opening that failed, nor while an environment has a mount of its own; a volume that nobody uses is closed when the desktop agrees, "
-            "never while something holds it, and the disk is whole when it is pulled out then; a disk that fails to write is never `done`, nor is one "
+            "never while something holds it, and the disk is whole when it is pulled out then; "
+            "a file is written to a FAT, exFAT, ext4 and NTFS stick and the person does nothing more: once the desktop has agreed, the disk is said to be safe within seconds, "
+            "and pulled out at that moment each file system is clean and the file whole; a FAT or exFAT stick that a program holds open is asked nothing "
+            "while nothing is written, and a file saved and closed ten seconds before it is pulled out is whole on it; a disk that fails to write is never `done`, nor is one "
             "that counts an error for another reason right after a writing, and after a sleep the file says that this may be why; "
             "a question that a disk does not know, asked while nothing is written, changes nothing where the disk has no memory of its own; "
             "one that is pulled out meanwhile is `gone`. A call for a disk that has gone never reaches the next one, also after a sleep. "
@@ -2730,7 +2791,9 @@ def t_external_disks():
                         "a": "label: dos\ntype=c\n", "b": "label: dos\ntype=c\n",
                         "odd": "label: dos\nsize=64MiB, type=7\ntype=83\n", "bad": "label: dos\ntype=7\n",
                         "in": f"label: gpt\ntype={data}\n", "card": "label: dos\ntype=c\n", "plain": "",
-                        "ntfs": "label: dos\nstart=2048, type=7\n", "asleep": "label: dos\nstart=2048, type=7\n"}.items():
+                        "ntfs": "label: dos\nstart=2048, type=7\n", "asleep": "label: dos\nstart=2048, type=7\n",
+                        "alone-vfat": "label: dos\ntype=c\n", "alone-exfat": "label: dos\ntype=7\n",
+                        "alone-ext4": "label: dos\ntype=83\n", "alone-ntfs": "label: dos\nstart=2048, type=7\n"}.items():
         img[name] = os.path.join(A.work, f"g29-{name}.img")
         with open(img[name], "wb") as f:
             f.truncate((3 << 30) if name == "two" else (128 << 20))
@@ -2738,13 +2801,14 @@ def t_external_disks():
             sh("sfdisk", "-q", img[name], input=table)
     ntfs = lzma.open(os.path.join(os.path.dirname(guest), "fixtures/ntfs-names/volume.img.xz")).read()
     # The first has a hibernation file that is used up, as most disks of Windows computers do.
-    for name, volume in (("ntfs", ntfs), ("asleep", ntfs.replace(b"wake\0", b"hibr\0"))):
+    for name, volume in (("ntfs", ntfs), ("asleep", ntfs.replace(b"wake\0", b"hibr\0")), ("alone-ntfs", ntfs)):
         with open(img[name], "r+b") as f:
             f.seek(2048 * 512)
             f.write(volume)
     img["disc"] = os.path.join(A.work, "g29-disc.img")
     disc_image(img["disc"], "FILM", "who.txt", "DSC01-1\n")
-    serial = {"two": "TWO01", "a": "AAA01", "b": "BBB01", "odd": "ODD01", "bad": "BAD01", "plain": "PLN01", "disc": "DSC01", "ntfs": "NTF01", "asleep": "WIN01"}
+    serial = {"two": "TWO01", "a": "AAA01", "b": "BBB01", "odd": "ODD01", "bad": "BAD01", "plain": "PLN01", "disc": "DSC01", "ntfs": "NTF01", "asleep": "WIN01",
+              "alone-vfat": "LFT01", "alone-exfat": "LFT02", "alone-ext4": "LFT03", "alone-ntfs": "LFT04"}
     said, order, t0 = {}, [], time.time()
     v = vm(overlay("G29"), "G29", usb=True, extra_args=[
         "-drive", f"file={img['in']},if=none,format=raw,id=inside", "-device", "virtio-blk-pci,drive=inside,serial=IN01",
@@ -2943,6 +3007,26 @@ def t_external_disks():
         asleep(lambda: (v.unplug("a"), plug("b", serial=serial["a"])))
         g("slept swap")
         v.unplug("b")
+        # Left to itself on each kind of file system: a file is written and the person
+        # does nothing more. The stick is pulled out as soon as it is said to be safe.
+        for kind in ("vfat", "exfat", "ext4", "ntfs"):
+            name = f"alone-{kind}"
+            plug(name)
+            g(f"alone-make {kind} {serial[name]}")
+            g(f"alone {kind} {serial[name]}")
+            v.unplug(name)
+            plug(name)
+            g(f"alone-after {kind} {serial[name]}")
+            v.unplug(name)
+        # Held open by a program, so it does not rest: what was saved ten seconds ago is on it.
+        for kind in ("vfat", "exfat"):
+            name = f"alone-{kind}"
+            plug(name)
+            g(f"held {kind} {serial[name]}")
+            v.unplug(name)
+            plug(name)
+            g(f"held-after {kind} {serial[name]}")
+            v.unplug(name)
         g("after-all")
         v.poweroff()
     except (vmtest.Timeout, RuntimeError) as e:
@@ -3085,6 +3169,11 @@ def t_external_disks():
         **{f"{x}-eject{y}-file": done for x, y in (("back", ""), ("same", "-a"), ("same", "-b"), ("stale", "-b"), ("readonly", ""), ("odd", ""),
                                                    ("plain", ""), ("signout-bob", ""), ("sleep", ""), ("swap", ""))},
         "killed-again-file": r"failed, asked by person, power -; " + unsure + r"p1 DATA \d+ vfat closed; p2 MORE \d+ exfat closed", "killed-anew-eject-file": done, "handed-with-file": done, "disc-eject-file": r"done, asked by person, power on; .*",
+        **{f"alone-{kind}-{k}": w for kind in ("vfat", "exfat", "ext4", "ntfs") for k, w in {
+            "word": r'\["ok", \{"is_soon": true\}\]', "safe": "safe, not mounted", "after": r"([4-9]|[12]\d)\.\d", "check": "0 ?",
+            "whole": r"(\d+) of \1 MB whole.*", "eject": off}.items()},
+        **{f"held-{kind}-{k}": w for kind in ("vfat", "exfat") for k, w in {
+            "idle": "nothing", "kept": "1", "whole": r"1 of 1 MB whole.*", "eject": off}.items()},
         "end-unit": "active, started again 4 times", "end-views": "0 running, 0 failed", "end-memory": r"\d+ [1-3]?\d", "end-names": "0",
     }
     wrong = [f"{k}: {said.get(k)!r}, not {w}" for k, w in want.items() if not re.fullmatch(w, said.get(k) or "", re.S)]
@@ -3170,6 +3259,62 @@ def t_two_people():
     record("G27", title, crit, bool(checks) and all(checks.values()), f"checks: {checks}\n" + "\n".join(head + ev))
 
 
+def t_reauth():
+    """G49 (task T2530, D475): "is it really you?" from a sandboxed app to the
+    person's desktop and back (os/tests/reauth-guest.py), with a stand-in for
+    the desktop: it says what that does not show."""
+    title = "A sandboxed app asks whether it is you: the person's desktop is asked, and the app hears yes or no"
+    crit = ("A person is signed in; polkit's agent of theirs stands, with no capability. An app in its sandbox, which "
+            "the person allowed to ask, calls CheckAuthorization on itself: the desktop is asked for the person's own "
+            "password and is told the app's id; the right one gives the app yes, once; a no, and a name that the list "
+            "keeps for another app, give no; a wrong password gives nothing until the right one; an app that goes away "
+            "takes its question with it; a no given in Settings while the app runs counts for its next question; an "
+            "administrator's question ends the app's, which the desktop hears first, but waits for a yes that is on its "
+            "way; a person's program registers no agent; polkit starting again takes a standing question back and the "
+            "next one works; a call taken back at once leaves none; many calls at once, and a second person's behind, "
+            "do not stop the person's in front; signed out and in again, the agent stands for the new session; with the image's own desktop, which does not know the question, the app hears a plain no at once and nothing is drawn, and an administrator's question is shown there, lets the caller through on the right password, and not on a cancel or a lock; the agent ends with the session; the "
+            "password is in no line of the journal. PLAYED BY THE TEST: the desktop, so nothing here shows what the "
+            "prompt looks like, and the dialog that asks for the permission")
+    here = os.path.dirname(os.path.abspath(__file__))
+    args = ["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800", *smbios_cred("rouge.test.greeter", "1")]
+    for unit in ("rouge-screen.service", "rouge-screen@.service", "rouge-screen-late.service",
+                 "rouge-screen-ended.service"):
+        args += smbios_cred(f"systemd.unit-dropin.{unit}~90-g49", "[Service]\nEnvironment=ROUGE_SETUP_UNLESS=/usr\n")
+    ev, checks = [], {}
+    t0 = time.time()
+    v = vm(overlay("G49"), "G49", memory=6144, extra_args=args)
+    try:
+        v.start()
+        v.login(300)
+        v.run("mkdir -p /run/g27 && chmod 755 /run/g27", check=True)
+        for name in ("reauth-guest.py", "change-guest.py", "two-people-guest.py", "greeter-guest.py", "system-menu-guest.py", "flatpak-repo.sh"):
+            push_file(v, os.path.join(here, name), f"/run/g27/{name}")
+        v.run("chmod 644 /run/g27/*.py /run/g27/flatpak-repo.sh", check=True)
+        rc, out = v.run("python3 -I /run/g27/reauth-guest.py run 2>&1", timeout=1500)
+        out = out.replace("\r", "")
+        for n, ok in re.findall(r"^check (.+?): (True|False)", out, re.M):
+            checks[n] = ok == "True" and checks.get(n, True)
+        checks["the guest ran to its end"] = rc == 0 and bool(re.search(r"^end run$", out, re.M))
+        import base64
+        for name in re.findall(r"^fact reauth: picture (g49-[a-z-]+)\.png", out, re.M):
+            _, png = v.run(f"base64 -w 1000 /run/g27/{name}.png", timeout=120)
+            with contextlib.suppress(ValueError):
+                data = base64.b64decode("".join(re.findall(r"^[A-Za-z0-9+/]+={0,2}\r?$", png, re.M)).replace("\r", ""), validate=True)
+                if data.startswith(b"\x89PNG"):
+                    with open(os.path.join(A.out, f"G49-{name[4:]}.png"), "wb") as f:
+                        f.write(data)
+        ev.append(out[-12000:])
+        print(ev[-1], flush=True)
+        v.poweroff()
+    except (vmtest.Timeout, RuntimeError, IndexError) as e:
+        ev.append(f"--- the test ended early: {type(e).__name__}: {e}\n{tail(v)}")
+        checks["the guest ran to its end"] = False
+    finally:
+        v.stop()
+    head = [f"--- G49 took {time.time() - t0:.0f} s"]
+    record("G49", title, crit, bool(checks) and all(checks.values()), f"checks: {checks}\n" + "\n".join(head + ev))
+
+
 def person_net_parts(v, parts, checks, ev):
     """Runs parts of person-net-guest.py in the guest (G35, G41)."""
     t0 = time.time()
@@ -3237,7 +3382,9 @@ def t_home_devices():
             "question and reaches no app. A question that is open when the network goes gets no answer, and the next "
             "one does. A question from an address that the app's network got later is asked too. Of 60 questions at once "
             "40 leave, and the journal says how many were dropped and nothing of who asked. The helper started anew, "
-            "or ended by itself, starts another relay, which finds the device; a relay that ends is back by itself")
+            "or ended by itself, starts another relay, which finds the device; a relay that ends is back by itself. "
+            "A server in an app is reached from the device only after the person's yes for that app, sees the device's "
+            "address, and no other app or person is reached by it; turned off, the open connection ends (T2334)")
     here = os.path.dirname(os.path.abspath(__file__))
     wire = [x for end in "ab" for x in ("-netdev", f"hubport,id=g41{end},hubid=41",
                                         "-device", f"virtio-net-pci,netdev=g41{end},mac=52:54:00:41:00:0{end}")]
@@ -3251,7 +3398,7 @@ def t_home_devices():
                             ("flatpak-repo.sh",) * 2, ("flatpak-guest.py", "fg.py")):  # as in G35
             push_file(v, os.path.join(here, name), f"/run/g35/{there}")
         v.run("chmod 644 /run/g35/*.py /run/g35/*.sh", check=True)
-        person_net_parts(v, ("setup", "home"), checks, ev)
+        person_net_parts(v, ("setup", "home", "reached"), checks, ev)
         v.poweroff()
     except (vmtest.Timeout, RuntimeError, IndexError) as e:
         ev.append(f"--- the test ended early: {type(e).__name__}: {e}\n{tail(v)}")

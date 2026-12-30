@@ -182,8 +182,8 @@ jobs:
           kit/tests/ci/box.sh start --card --rust
           { echo "BOX=kit-box"; echo "BOX_USER=ci"; echo "BOX_DIR=/src/kit"; } >> "$GITHUB_ENV"
           # The workspace's packages, unless the command installs them itself.
-          if [[ "$COMMAND" != *"npm ci"* ]]; then
-            docker exec -u ci -w /src kit-box bash -lc 'npm ci --no-audit --no-fund' || echo "::warning::npm ci failed: the command runs without the workspace's packages"
+          if [[ "$COMMAND" != *"yarn install"* ]]; then
+            docker exec -u ci -w /src kit-box bash -lc 'tools/yarn install --immutable' || echo "::warning::yarn install failed: the command runs without the workspace's packages"
           fi ;;
         *) echo "::error::no container named $CONTAINER"; exit 2 ;;
         esac

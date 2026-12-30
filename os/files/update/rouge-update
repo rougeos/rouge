@@ -1163,7 +1163,150 @@ def readable_entry(path):
             t = f.read(65536).decode()
     except (OSError, UnicodeDecodeError):
         return False
-    return all(re.search(rf"^(?:{k})[ \t]+\S", t, re.M) for k in ("version", "uki|efi|linux"))
+    # bootc takes a space, and only a space, between a key and its value.
+    return all(re.search(rf"^[ \t]*(?:{k}) +\S", t, re.M) for k in ("version", "uki|efi|linux"))
+
+
+# A file in the loader's entries that is not one of this system's stops bootc
+# from saying anything: no update, no going back. It is moved, never deleted,
+# to a folder beside them that neither the loader nor bootc reads (bootc
+# removes what else lies in the entries' own folder when it writes new ones).
+ASIDE = "entries.aside"
+# Set while the lock is held by a run that changes versions: bootc_status()
+# may then move such a file. `status` writes nothing.
+MAY_MOVE = False
+
+
+def odd_entries(folder):
+    """[(name, ours)] of the .conf files in `folder` that are not ours, or are
+    ours and cannot be read. "Ours", when in doubt: bootc's name for its
+    entries, a mention of composefs, or a content that cannot be looked at."""
+    try:
+        names = sorted(n for n in os.listdir(folder) if n.endswith(".conf"))
+    except OSError:
+        return []
+    out = []
+    for name in names:
+        path = os.path.join(folder, name)
+        data = b""
+        try:
+            if stat.S_ISREG(os.lstat(path).st_mode):
+                with open(path, "rb") as f:
+                    data = f.read(65536)
+            regular = True
+        except OSError:
+            regular = False
+        ours = (name.lower().startswith("bootc_") or b"composefs" in data.lower() or not regular
+                or len(data) == 65536)
+        if not ours or os.path.isdir(path) or not readable_entry(path):
+            out.append((name, ours))
+    return out
+
+
+def empty_and_spare(folder, name):
+    """Whether our entry `name` of the loader's folder holds nothing and may
+    go: another entry of ours names the version that runs. An empty file
+    starts nothing and says nothing, so nothing is lost with it, even where it
+    was the kept version's (what a power cut can leave); left there, no update
+    and no going back would come until a person stepped in."""
+    if folder != ENTRIES:
+        return False  # a staged one goes at the next start
+    try:
+        st = os.lstat(os.path.join(folder, name))
+        if not stat.S_ISREG(st.st_mode) or st.st_size:
+            return False
+        named = {e["files"] for e in boot_entries(folder)}
+        running = running_files()
+    except (OSError, ValueError):
+        return False
+    return running in named
+
+
+NO_KEPT = ("The start entry of the previous version was empty and was moved aside: going back is not possible until "
+           "the next update has come.")
+
+
+def no_kept_note():
+    """NO_KEPT where an empty entry of ours lies aside and the loader's
+    entries name no second version any more, else None."""
+    aside = os.path.join(os.path.dirname(ENTRIES), ASIDE)
+    try:
+        empty = any(n.lower().startswith("bootc_") and not os.path.getsize(os.path.join(aside, n))
+                    for n in os.listdir(aside))
+        if not empty or len({e["files"] for e in boot_entries(ENTRIES)}) >= 2:
+            return None
+    except OSError:
+        return None
+    return NO_KEPT
+
+
+def set_aside_entries():
+    """Move out of the loader's folders the entries that are not ours, and ours
+    that are empty and spare. True when one was moved."""
+    moved = False
+    for folder in (ENTRIES, STAGED_ENTRIES):
+        for name, ours in odd_entries(folder):
+            if ours and not empty_and_spare(folder, name):
+                continue
+            loader = os.path.dirname(folder)
+            aside = os.path.join(loader, ASIDE)
+            try:
+                fd = os.open(loader, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+                try:
+                    os.makedirs(aside, exist_ok=True)
+                    to, n = os.path.join(aside, name), 0
+                    while os.path.lexists(to):
+                        n += 1
+                        to = os.path.join(aside, f"{name}.{n}")
+                    os.rename(os.path.join(folder, name), to)
+                    moved = True
+                    sync_folder(fd)
+                finally:
+                    os.close(fd)
+            except OSError as e:
+                say(4, f"a start entry cannot be moved aside ({str(e)[:TEXT_MAX]})")
+                continue
+            what = "an empty start entry" if ours else "not a start entry of this system"
+            say(4, f"{text(name)} in {folder} is {what} and kept the system's state from being read; it was moved "
+                   f"to {aside}, nothing was deleted")
+    note = moved and no_kept_note()
+    if note:
+        say(4, note)
+    return moved
+
+
+def aside_line():
+    """What `status` says of the entries moved aside, or None."""
+    folder = os.path.join(os.path.dirname(ENTRIES), ASIDE)
+    try:
+        names = sorted(os.listdir(folder))
+    except OSError:
+        return None
+    if not names:
+        return None
+    shown = ", ".join(text(n, 80) or "?" for n in names[:10])
+    more = f" and {len(names) - 10} more" if len(names) > 10 else ""
+    return f"Start entries moved out of the start list, kept in {folder}: {shown}{more}"
+
+
+def entry_notes():
+    """What a person can do about the entries bootc may have failed on, a line
+    each, to follow its own words."""
+    out = []
+    for folder in (ENTRIES, STAGED_ENTRIES):
+        for name, ours in odd_entries(folder):
+            path = os.path.join(folder, text(name) or "?")
+            if ours and empty_and_spare(folder, name):
+                out.append(f"The start entry {path} is empty and may be the reason: the next update or "
+                           f"`rouge-update back` moves it aside.")
+            elif ours:
+                out.append(f"The start entry {path} is damaged. It is left as it is, as this computer may need it to "
+                           f"start. If it has no line that begins with 'version ', add the line 'version 1'; if it is "
+                           f"empty, move it out of that folder.")
+            else:
+                out.append(f"The start entry {path} is not one of this system's and may be the reason: the next "
+                           f"update or `rouge-update back` moves it aside.")
+    return "".join("\n" + line for line in out)
 
 
 def drop_broken_staged(folder=STAGED_ENTRIES, staged_mark="/run/composefs/staged-deployment", broken=False):
@@ -1995,8 +2138,11 @@ def step_good(c):
 def bootc_status():
     """bootc's status as an object."""
     r, out, err = bounded([BOOTC, "status", "--format", "json"])
+    if r and MAY_MOVE and set_aside_entries():
+        r, out, err = bounded([BOOTC, "status", "--format", "json"])
     if r:
-        raise Stop(1, f"Cannot read the system's state: {tail(err) or tail(out.decode(errors='replace'))}")
+        raise Stop(1, f"Cannot read the system's state: {tail(err) or tail(out.decode(errors='replace'))}"
+                      f"{entry_notes()}")
     try:
         return json_object(out, "the system's state")
     except SHAPE_ERRORS as e:
@@ -2647,6 +2793,14 @@ REFUSED = re.compile(
     r"|Signature for digest \S+ does not match"
     # A signature that cannot be read.
     r"|base64 decoding: illegal base64 data"
+    # A certificate that is not there, cannot be read, or that our roots do
+    # not vouch for: the words of a policy that asks for one (containers/image
+    # 5.42, signature/pki_cert.go and fulcio_cert.go; the spelling is theirs).
+    r"|missing dev\.sigstore\.cosign/certificate annotation"
+    r"|(?:loading certificate chain|parsing leaf certificate|veryfing leaf certificate failed"
+    r"|Unexpected subject hostname): "
+    r"|(?:no certificate found|unexpected multiple certificates present) in signature certificate data"
+    r'|Required email "[^"\n]*" not found \(got '
     r"|missing dev\.cosignproject\.cosign/signature annotation"
     r"|parsing manifest \S+:sha256-[0-9a-f]{64}\.sig: )")
 # What is kept of bootc's error output, however much it writes: its end, and
@@ -3169,11 +3323,14 @@ def run_then(records=None, sleep=time.sleep, lock=None, update=None, current=Non
 
 @contextlib.contextmanager
 def held_lock():
+    global MAY_MOVE
     fd = open_lock(LOCK)
     try:
         fcntl.flock(fd, fcntl.LOCK_EX)
+        MAY_MOVE = True
         yield
     finally:
+        MAY_MOVE = False
         os.close(fd)
 
 
@@ -3267,7 +3424,8 @@ def run_back(records=None):
         rec, unwritten = None, str(e)[:TEXT_MAX]
     said = decide_back(dep, queued, rec["set_aside"] if rec else None, rec.get("also_set_aside", ()) if rec else ())
     if said:
-        raise Stop(*said)
+        note = dep["kept"] is None and no_kept_note()
+        raise Stop(said[0], f"{said[1]}\n{note}" if note else said[1])
     r, s, k = dep["running"], dep["staged"], dep["kept"]
     ready_bundle(k)
     if rec is not None:
@@ -3593,6 +3751,10 @@ def run_status(as_json, busy, records=None):
                     boot=boot_bundle(),
                     withdrawal=withdrawal_shown((dep["running"] or {}).get("files")))
     print(json.dumps(v, indent=1, sort_keys=True) if as_json else status_text(v), flush=True)
+    if not as_json:
+        for line in (aside_line(), no_kept_note()):
+            if line:
+                print(line, flush=True)
 
 
 def lock_busy(path):
@@ -3656,6 +3818,7 @@ def open_lock(path):
 
 
 def main():
+    global MAY_MOVE
     parsed = parse_args(sys.argv[1:])
     if parsed is None:
         print(__doc__.split("\n\n")[1], file=sys.stderr)
@@ -3700,6 +3863,7 @@ def main():
         lock = open_lock(LOCK)
         if what == "boot":
             fcntl.flock(lock, fcntl.LOCK_EX)
+            MAY_MOVE = True
             drop_broken_staged()
             fallback_once_good(lock)
             return 0
@@ -3710,6 +3874,7 @@ def main():
                 code, message = when_busy(what)
                 print(message, file=sys.stderr if code else sys.stdout)
                 return code
+        MAY_MOVE = True
         if what == "back":
             run_back()
         elif what == "again":

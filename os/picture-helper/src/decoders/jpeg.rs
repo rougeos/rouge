@@ -4,6 +4,7 @@
 // Only the library needs the colors of video formats.
 #[allow(dead_code)]
 mod color;
+mod passes;
 
 use std::ffi::{c_char, c_int, c_void, CStr};
 
@@ -49,7 +50,7 @@ fn main() {
         let jpeg = tj3Init(DECOMPRESS);
         let why = || CStr::from_ptr(tj3GetErrorStr(jpeg)).to_string_lossy();
         // A progressive JPEG can hold thousands of passes over nothing.
-        tj3Set(jpeg, SCAN_LIMIT, 500);
+        tj3Set(jpeg, SCAN_LIMIT, passes::SCAN_LIMIT as c_int);
         let read = tj3DecompressHeader(jpeg, file.as_ptr(), file.len());
         if tj3Get(jpeg, WIDTH) <= 0 || read != 0 && tj3GetErrorCode(jpeg) != WARNING {
             fail(Status::Damaged, &why());
@@ -75,7 +76,10 @@ fn main() {
         if tj3SetScalingFactor(jpeg, scale) != 0 {
             fail(Status::Failed, &why());
         }
-        if tj3Decompress8(jpeg, file.as_ptr(), file.len(), decoded.as_mut_ptr(), dw as c_int * 4, RGBA) != 0 {
+        // At an eighth, most of a progressive file is passes that change nothing.
+        let shorter = if eighths == 1 { passes::for_an_eighth(file) } else { None };
+        let data = shorter.as_deref().unwrap_or(file);
+        if tj3Decompress8(jpeg, data.as_ptr(), data.len(), decoded.as_mut_ptr(), dw as c_int * 4, RGBA) != 0 {
             // Small faults leave a picture that every viewer shows. A file that is cut short is not one.
             let why = why();
             if tj3GetErrorCode(jpeg) != WARNING || why.contains("Premature end of JPEG file") {

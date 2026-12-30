@@ -159,6 +159,8 @@ static void counters(void)
 
     int watch = inotify_init1(IN_NONBLOCK);
     char events[200];
+    /* A sandbox keeps what an earlier run left. */
+    unlink("watched/new");
     mkdir("watched", 0700);
     WORKS(inotify_add_watch(watch, "watched", IN_CREATE));
     close(open("watched/new", O_CREAT, 0600));

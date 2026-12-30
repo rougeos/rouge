@@ -136,7 +136,7 @@ uses. Two ways:
    then needs no `node_modules`. The catch: esbuild itself and the style compiler run in Node with
    npm packages, so bundling *inside* the sandbox needs those packages there.
 2. **npm packages as sources.** freedesktop-sdk builds no Node programs, so there is no precedent
-   there. Each package of `package-lock.json` can be a `remote` or `tar` source pinned by its
+   there. Each package of the lock file (`yarn.lock` since D567) can be a `remote` or `tar` source pinned by its
    integrity hash (as flatpak-builder's npm generator does), with `npm ci --offline` in the build.
    140 entries in kit's lock today (16 of them not development-only), and native ones (esbuild's
    binary, the style compiler's) per architecture.

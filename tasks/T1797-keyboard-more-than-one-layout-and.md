@@ -1,11 +1,11 @@
 ---
 id: T1797
 title: Keyboard: more than one layout, and shortcuts where a layout has no Latin letters
-status: in-progress
+status: done
 owner: t2395-grid-frame
 area: kit
 created: 2026-12-26
-updated: 2026-12-29T04:31Z
+updated: 2026-12-30T05:33Z
 ---
 
 ## Goal
@@ -69,3 +69,8 @@ With such a layout alone, a shortcut that names a Latin letter finds none. Contr
 - 2026-12-29T03:14Z The first item is on main with the desktop's 68th build (T2485: Control-Space, the menu bar's item, the locked screen).
   - The sign-in screen does not offer an account's layouts, by decision: it keeps the computer's layout for everyone, since an account's own would tell something of the person before the password (D421, T1776; settled in T2485).
 - 2026-12-29T04:31Z Nobody works on it at the moment: what is left waits for the owner, an image or a later build, and the coordinator holds it.
+- 2026-12-30T05:33Z done
+
+## Result
+
+Several keyboard layouts with a key between them, and shortcuts that go by the key's place on keyboards without Latin letters. On main with the 67th and the 68th build.

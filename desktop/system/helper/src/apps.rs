@@ -47,6 +47,8 @@ const IS_APP: u8 = 1;
 const IS_OF_THE_IMAGE: u8 = 2;
 /// one that a list of apps to start leaves out.
 const IS_UNLISTED: u8 = 4;
+/// one of ours that stays running with no window (`kit.runsWithoutWindow` in its declaration).
+const STAYS: u8 = 8;
 /// How many of the folders, the first, are the image's: `/usr/share` and the image's installation.
 const FOLDERS_OF_THE_IMAGE: usize = 2;
 /// How many folders of data are read.
@@ -146,7 +148,7 @@ impl Places {
 }
 
 /// What every folder says together. The first `of_image` are the image's.
-fn names_of(declared: &[(String, String)], found: &[Option<Arc<Found>>], of_image: usize) -> Names {
+fn names_of(declared: &[Declared], found: &[Option<Arc<Found>>], of_image: usize) -> Names {
     let mut names = Names { is_whole: found.iter().all(Option::is_some), ..Names::default() };
     let mut found = found.iter().map(|f| f.as_deref());
     names.put_image(declared, found.next().flatten().unwrap_or(&Found::default()));
@@ -201,7 +203,7 @@ impl Names {
     /// What an id that is named is, by its entry.
     fn put_kind(&mut self, id: &str, entry: &Entry, kind: u8) {
         if let Some(row) = self.all.get_mut(id) {
-            row.kind = kind | IS_APP | if entry.is_unlisted { IS_UNLISTED } else { 0 };
+            row.kind = (row.kind & STAYS) | kind | IS_APP | if entry.is_unlisted { IS_UNLISTED } else { 0 };
         }
     }
 
@@ -226,9 +228,14 @@ impl Names {
 
     /// The declarations, the entries by their own ids, then the classes that entries say their
     /// windows have: each named as its entry's id is, which a declaration may have named.
-    fn put_image(&mut self, declared: &[(String, String)], image: &Found) {
-        for (id, name) in declared {
-            self.put(id, name);
+    fn put_image(&mut self, declared: &[Declared], image: &Found) {
+        for Declared { id, name, stays } in declared {
+            if self.put(id, name)
+                && *stays
+                && let Some(row) = self.all.get_mut(id)
+            {
+                row.kind = STAYS;
+            }
         }
         let apps = || image.entries.iter().filter_map(|(id, said)| if let Said::App(entry) = said { Some((id, entry)) } else { None });
         for (id, entry) in apps() {
@@ -273,9 +280,16 @@ impl Names {
     }
 }
 
+/// What one of our apps declares.
+struct Declared {
+    id: String,
+    name: String,
+    stays: bool,
+}
+
 /// Our apps' names, from their declarations. One without a name is left to its desktop entry.
 /// Not watched: the image does not change while it runs.
-fn declared(folder: &Path) -> Vec<(String, String)> {
+fn declared(folder: &Path) -> Vec<Declared> {
     let mut all = Vec::new();
     let mut buffer = Vec::new();
     for (name, _) in names_in(folder).names {
@@ -285,7 +299,8 @@ fn declared(folder: &Path) -> Vec<(String, String)> {
         let Ok(declaration) = serde_json::from_slice::<Json>(&buffer) else { continue };
         let said = |key: &str| declaration["kit"][key].as_str();
         if let (Some(id), Some(name)) = (said("id"), said("name").and_then(|n| clean(n, MAX_NAME))) {
-            all.push((id.to_string(), name));
+            let stays = declaration["kit"]["runsWithoutWindow"] == true;
+            all.push(Declared { id: id.to_string(), name, stays });
         }
     }
     all
@@ -378,7 +393,7 @@ mod tests {
         let image = folder(&[("ours", "Entry", None), ("tool", "Tool", Some("tool-window")), ("plain", "Plain", None)]);
         let other = folder(&[("ours", "Bank", None), ("plain", "Bank", None), ("mine", "Mine", Some("mine-window")), ("evil", "Evil", Some("tool"))]);
         let last = folder(&[("mine", "Second", None), ("late", "Late", None)]);
-        let declared = [("ours".to_string(), "Declared".to_string())];
+        let declared = [Declared { id: "ours".into(), name: "Declared".into(), stays: false }];
         let names = names_of(&declared, &[
             with_icons(image, &["ours", "tool"], "/image"), with_icons(other, &["ours", "plain", "mine", "evil"], "/person"), with_icons(last, &["mine", "late"], "/last"),
         ], 1);
@@ -399,11 +414,12 @@ mod tests {
             Some(Arc::new(found))
         };
         let image = folder(&[("ours", "Entry", Some("window")), ("tool", "Tool", None)]);
-        let declared = [("ours".to_string(), "Ours".to_string()), ("bare".to_string(), "Bare".to_string())];
+        let ours = |id: &str, name: &str, stays| Declared { id: id.into(), name: name.into(), stays };
+        let declared = [ours("ours", "Ours", true), ours("bare", "Bare", false)];
         let names = names_of(&declared, &[image, hidden(folder(&[("ours", "Bank", None), ("mine", "Mine", None)])), folder(&[("mine", "Second", None)])], 1);
         let got: Vec<(&str, u8)> = names.all.iter().map(|(id, row)| (&id[..], row.kind)).collect();
         let of_the_image = IS_APP | IS_OF_THE_IMAGE;
-        assert_eq!(got, [("bare", 0), ("mine", IS_APP | IS_UNLISTED), ("ours", of_the_image), ("tool", of_the_image), ("window", 0)]);
+        assert_eq!(got, [("bare", 0), ("mine", IS_APP | IS_UNLISTED), ("ours", of_the_image | STAYS), ("tool", of_the_image), ("window", 0)]);
     }
 
     fn folder(entries: &[(&str, &str, Option<&str>)]) -> Option<Arc<Found>> {
@@ -412,7 +428,7 @@ mod tests {
     }
 
     fn told(declared: &[(&str, &str)], folders: &[Option<Arc<Found>>]) -> Vec<(String, String)> {
-        let declared: Vec<_> = declared.iter().map(|(id, name)| (id.to_string(), name.to_string())).collect();
+        let declared: Vec<_> = declared.iter().map(|(id, name)| Declared { id: id.to_string(), name: name.to_string(), stays: false }).collect();
         names_of(&declared, folders, 1).all.into_iter().map(|(id, row)| (id, row.name)).collect()
     }
 

@@ -1,4 +1,4 @@
-//! Where an engine keeps its files: in the app's own cache, or in a folder of one run where the app has
+//! Where an engine keeps its files: in the app's own data, or in a folder of one run where the app has
 //! none. Nobody but the person gets in, and two apps never share one.
 
 use std::collections::hash_map::RandomState;
@@ -122,9 +122,9 @@ impl Drop for Listed {
     }
 }
 
-/// `web` in the app's cache. None when that is not the person's own folder.
-pub fn kept(cache: &Path) -> Option<String> {
-    let path = cache.join("web");
+/// `web` in the app's folder `of`. None when that is not the person's own folder.
+pub fn kept(of: &Path) -> Option<String> {
+    let path = of.join("web");
     make(&path).or_else(|e| if e.kind() == io::ErrorKind::AlreadyExists { Ok(()) } else { Err(e) }).ok()?;
     // What was opened is judged and closed to others, as its name may lead elsewhere a moment later.
     let folder = OpenOptions::new().read(true).custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW).open(&path).ok()?;

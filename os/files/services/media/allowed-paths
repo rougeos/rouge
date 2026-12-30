@@ -1,0 +1,7 @@
+# Where the elements of the service rouge-media may install files, checked by
+# os/tools/service-check within its own outer bound.
+usr/libexec/rouge-media/**
+usr/lib/systemd/user/rouge-media.socket
+usr/lib/systemd/user/rouge-media@.service
+usr/lib/systemd/user/default.target.wants/rouge-media.socket
+usr/share/licenses/rouge-media/**
