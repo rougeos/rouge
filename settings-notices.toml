@@ -188,6 +188,7 @@ name = "zypak, with nickle"
 license = "BSD-3-Clause"
 used = "the web engine's extension, on the development image: the helper that shuts its pages in"
 keeper = "os"
+text = ["os/patches/zypak/NOTICE", "os/patches/zypak/COPYING"]
 elsewhere = "the extension's share/licenses/zypak"
 
 [[notice]]

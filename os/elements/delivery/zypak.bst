@@ -6,8 +6,10 @@
 #
 # Built from its source at a pinned commit, with nickle, the one header library
 # it takes as a submodule, pinned beside it at the commit the submodule names.
-# No change of ours. Its Makefile asks git for the release's name: a sandbox has
-# neither git nor the history, so the build gives the name of the pin.
+# Its Makefile asks git for the release's name: a sandbox has
+# neither git nor the history, so the build gives the name of the pin. Patches
+# of ours (patches/zypak, with its NOTICE) are applied in the order of their
+# names.
 #
 #   %{libdir}/rouge-zypak/   zypak-helper, zypak-sandbox and the libraries they
 #                            preload, stripped, in one folder
@@ -25,10 +27,14 @@ sources:
   track: master
   ref: 0ac7f5dbf659caa8d1d45cb57e942f2bc565da1e
   directory: nickle
+- kind: local
+  path: patches/zypak
+  directory: .rouge-patches
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-make.bst
 - freedesktop-sdk.bst:components/dbus.bst
+- freedesktop-sdk.bst:components/patch.bst
 - freedesktop-sdk.bst:components/pkg-config.bst
 - freedesktop-sdk.bst:components/systemd-libs.bst
 
@@ -46,6 +52,12 @@ environment-nocache:
 - MAXJOBS
 
 config:
+  configure-commands:
+  - |
+    set -eu
+    shopt -s nullglob
+    for p in .rouge-patches/*.patch; do patch -p1 --fuzz=0 --no-backup-if-mismatch < "$p"; done
+
   build-commands:
   - |
     set -eu
@@ -66,4 +78,6 @@ config:
     done
     install -Dm644 LICENSE "%{install-root}%{licensedir}/LICENSE"
     install -Dm644 nickle/LICENSE "%{install-root}%{licensedir}/nickle-LICENSE"
+    # What says that it is changed, and under which licence.
+    install -Dm644 .rouge-patches/NOTICE "%{install-root}%{licensedir}/NOTICE.rouge"
     du -sb "$out"
