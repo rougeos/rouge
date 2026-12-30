@@ -11,17 +11,107 @@ Each of these is a fault that was put back and seen here:
 5. an input lighting them before the computer has slept;
 6. a sleep that was called off taken for a wake by the clock;
 7. left lit where the locked screen was not shown in time;
-8. what keeps the screen on taken for somebody being there."""
+8. what keeps the screen on taken for somebody being there.
+
+And the key that wakes it is not typed (T2772), whichever of it and the word is read first."""
 
 import os
 import select
 import time
 import types
 
-SECONDS = (23, 0)
+SECONDS = (40, 0)
 
 # (A second or two more than the compositor's own limit on the line.)
 HELD = (1.9, 3.5)
+
+
+def wake_keys(hc, renderer, target, scene, Machine):
+    """T2772: the key that woke the computer only lights the screen, and only that one."""
+    say = lambda ok, what: hc.check(ok, f"{renderer}: {what} (T2772)")
+    rt, bus, note, env, woke = scene("keys")
+    now = lambda: time.clock_gettime_ns(time.CLOCK_MONOTONIC) // 1000
+    with note, hc.lock_draws(renderer, target, rt, "wayland-wake-keys", "right", env) as (c, born):
+        m = Machine(c, bus, woke)
+        d = born()
+        assert hc.wait_for(lambda: d.answers().get("stage") == "open", 5), d.told()
+        d.up()
+
+        def key(state=None, at=None):
+            """A key, a made-up letter; `at`: pressed then, in µs."""
+            more = ({"state": state} if state else {}) | ({"time_us": at} if at else {})
+            hc.told_to(c.ctl, {"cmd": "test_key", "code": hc.KEYS["q"], **more})
+
+        def typed():
+            time.sleep(0.3)
+            return d.answers()["typed"]
+
+        def asleep():
+            m.sleeps()
+            m.slept()
+            assert hc.wait_for(lambda: d.answers()["rests"], 3), d.told()
+
+        # The word is read first; the key was pressed before the computer had a picture to show, and is read late.
+        asleep()
+        then = now()
+        m.wakes(False)
+        time.sleep(0.5)
+        key("press", then)
+        time.sleep(1)
+        held = typed()
+        key("release")
+        none = typed()
+        key()
+        say((held, none, typed()) == (0, 0, 1), f"the word first: the key that woke it is not typed, held or let go, and the next is: {held}, {none}, {d.told()['typed']}")
+
+        # The key is read first.
+        asleep()
+        key()
+        first = typed()
+        m.wakes(False)
+        key()
+        say((first, typed()) == (0, 1), f"the key first: it is not typed, and the one after the word is: {first}, {d.told()['typed']}")
+
+        # No picture yet: the first key is not typed, the second is, at once.
+        asleep()
+        hc.told_to(c.ctl, {"cmd": "test_fail_renders", "n": 1000000})
+        m.wakes(False)
+        time.sleep(0.5)
+        key()
+        first = typed()
+        key()
+        second = typed()
+        hc.told_to(c.ctl, {"cmd": "test_fail_renders", "n": 0})
+        say((first, second) == (0, 1), f"before the picture is there only the first key is not typed: {first}, {second}")
+
+        # A key pressed once the picture has been seen, after a wake that no key made.
+        asleep()
+        m.wakes(False)
+        time.sleep(0.5)
+        key()
+        say(typed() == 1, f"a key pressed once the picture is up is typed: {d.told()['typed']}")
+
+        # Something else woke it: the pointer, read after the word and before it.
+        for before in (False, True):
+            asleep()
+            then = now()
+            if before:
+                m.move(300)
+            m.wakes(False)
+            if not before:
+                m.move(320)
+            key(at=then)
+            say(typed() == 1, f"lit by the pointer ({'before' if before else 'after'} the word), the first key is typed: {d.told()['typed']}")
+
+        # The pointer still moved as the computer went to sleep.
+        m.sleeps()
+        m.move(340)
+        m.slept()
+        assert hc.wait_for(lambda: d.answers()["rests"], 3), d.told()
+        then = now()
+        m.wakes(False)
+        key(at=then)
+        say(typed() == 0, f"a pointer that moved on the way to sleep leaves the key that wakes it untyped: {d.told()['typed']}")
 
 
 def step(hc, renderer, target, work):
@@ -81,6 +171,8 @@ def step(hc, renderer, target, work):
             assert hc.wait_for(lambda: len(self.bus.sleep_lines) > n, 3), "no new line"
             # (What it says is on the bus by then, or follows at once.)
             time.sleep(0.4)
+
+    wake_keys(hc, renderer, target, scene, Machine)
 
     rt, bus, note, env, woke = scene("locked")
     with note, hc.lock_draws(renderer, target, rt, "wayland-dark", "right", env) as (c, born):

@@ -1132,6 +1132,9 @@ impl Comp {
             self.idle_system_stays();
         } else {
             self.unused_wake();
+            if self.away.is_unattended(self.start.elapsed()) {
+                self.unused_owes_key();
+            }
             self.away_woke();
         }
     }

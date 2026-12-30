@@ -919,8 +919,11 @@ shares no build with the renderer.
     is what is on it, or the lock program's picture without the time. Nothing is drawn meanwhile. Making a CRTC inactive and active again was tried
     on one card with one HDMI screen (T2205).
   - **The first input on a dark screen only lights it**: a button or a touchpad's scroll or gesture
-    reaches nobody, the pointer stays. A key reaches no app either; on a locked screen it is typed
-    into the password's field. A lid, a new screen, a wake and the session's return light it too (for a sleep, below, only the person does).
+    reaches nobody, the pointer stays. A key reaches no app either, and on a locked screen it is not
+    typed (T2772): nothing of its press, its repeat or its release. Only the first: every key after it
+    is typed, also before the picture is there. A modifier alone is a key: it uses up the first one, so
+    a letter typed with Shift held is a capital and is not lost. What something else lit (the pointer,
+    a button, the lid) takes the next key. A lid, a new screen, a wake and the session's return light it too (for a sleep, below, only the person does).
   - **A screen that leaves while dark** (T2261; `src/held_screens.rs`) is kept with its windows, for monitors that
     leave the bus when their signal stops. Lit, it has 10 s to come back, or until the lock opens; then it
     goes as an unplugged one. A monitor back under another connector number counts as new.
@@ -937,6 +940,10 @@ shares no build with the renderer.
     it, is a person's wake.
   - **A person's wake**, and a sleep that was called off, light the screens at that word, or at an input read before
     it, once the computer has slept.
+  - **The key that woke it is not typed** (T2772), whichever is read first. Read before the word, it finds the screen
+    dark. Read after it, it is told by the time it was pressed: before the first picture was on a screen, or less than
+    0.2 s after it, which is sooner than a person sees a picture and presses. After a sleep in which nothing of the
+    person's was read the first key is so judged; pressed later, it is typed.
   - **A wake by the clock** lights nothing. Only the person does: a key, the pointer, a finger, the lid opened. The
     first of them only lights, as on any dark screen. An app, a notice or a sound does not, nor a screen that
     comes: a monitor plugged meanwhile is set up once the person is back. The locked screen's program stays at rest.
