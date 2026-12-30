@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T17:59Z
-blocked: Kit to review and land kit/t2796-web-recovery at c96bab200f in desktop 82. Workflow 52803008761 passed. Both combined trials passed with the T2732 correction.
+updated: 2026-12-30T18:54Z
+blocked: Kit joined c96bab200f in desktop 82 at 8797f56395. Waiting for the full build checks and landing. Verify the startup failure path again when T2732 is included.
 ---
 
 ## Goal
@@ -56,3 +56,5 @@ Seen in a trial, not in daily use.
 - 2026-12-30T17:58Z blocked: Kit to review and land kit/t2796-web-recovery at c96bab200f in desktop 82. Kit workflow 52803008761 passed. Apps is following the extra x86_64 trial of the combined web sources in 52806312812, due by 18:11 UTC.
 - 2026-12-30T17:59Z The x86_64 repeat 52806312812 passed the same 127 enabled tests, the refusal check and the separate development recovery trial. The slow page took 32.01 seconds. Both targets warned at 5 seconds and stopped at 30. The correction is for Kit to include when joining T2732. No branch changes.
 - 2026-12-30T17:59Z blocked: Kit to review and land kit/t2796-web-recovery at c96bab200f in desktop 82. Workflow 52803008761 passed. Both combined trials passed with the T2732 correction.
+- 2026-12-30T18:54Z blocked: Kit joined c96bab200f in desktop 82 at 8797f56395. Waiting for the full build checks and landing. Verify the startup failure path again when T2732 is included.
+- 2026-12-30T18:54Z Read and accepted by the framework's coordinator; joined into the branch of the desktop's 82nd build (7748660cf8). Its early full runs on both processors go now: 52817658088, 52817662387.

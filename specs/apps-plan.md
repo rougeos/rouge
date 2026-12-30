@@ -2,9 +2,9 @@
 
 **First goal (December 29).** Develop Rouge on an M1 MacBook Air running Rouge. On an installed arm64 system with 16 KiB pages, open a shell in the chosen development environment, browse in Cosmos, work with project files in Files and install an app through Software. Check the same workflows on x86_64. Defer unrelated polish.
 
-**Kit review for desktop 82 (December 30).** Three branches passed their workflows and await Kit review and integration. On both Linux architectures the web view kept a download with its original profile after the tab closed (T2799). It could cancel with no tabs open. Saving needs a writable folder with hard-link support. Cosmos recovered a stalled page on Reload and let a slow page finish (T2796). Touch and trackpad dragging already worked with the scroll area’s role set to none (T2792). T2801 tracks stale child positions reported to accessibility.
+**Kit review for desktop 82 (December 30).** Kit joined the scrolling, web recovery, download and Notes changes in the desktop 82 branch. The full build checks and landing remain open. On both Linux architectures the web view kept a download with its original profile after the tab closed (T2799). It could cancel with no tabs open. Saving needs a writable folder with hard-link support. Cosmos recovered a stalled page on Reload and let a slow page finish (T2796). Touch and trackpad dragging already worked with the scroll area’s role set to none (T2792). T2801 tracks stale child positions reported to accessibility.
 
-When Kit joins the branches, repeat live downloads and recovery with T2732. Its startup failure needs the error-page field from desktop 81. Verify the installed package with T2783 before using personal accounts.
+Repeat live downloads and recovery when Kit adds T2732 to the build. Its startup failure needs the error-page field from desktop 81. The download test in the build branch now keeps the settings used in the successful trials. Verify the installed package with T2783 before using personal accounts.
 
 **Installed on image 23.** Files lets people [rename an item](16-files-app.md#new-folder-and-rename) in Large Icons, List and Columns without leaving the view (T634, T775). Two overlapping windows returned in order after sign-in (T1709). Settings let a person without administrator rights change their own password (T2446).
 
@@ -156,7 +156,7 @@ Desktop 69 includes the American English date fix and matching Software test (T2
 
 The owner reproduced both Preview zoom problems in T643 iteration 9. On desktop 81 the original image tracked the pointer within a pixel in 76 samples during simulated pinches. The 64-point jump after release did not recur (T1118, T1120, T2749). Check iteration 10 on a physical trackpad. Keep zoom continuous through 100%.
 
-The catalog reader update landed at `f986f33465` (T2707). Both architectures passed the offline release tests and packaged all 13 crate licenses. The image 33 branch includes this change. Kit added the reader tests to CI (T2717). Recheck all six app manifests against the final workspace versions after T2704 on the new Yarn workspace (T2696, D567).
+The catalog reader update landed at `f986f33465` (T2707). Both architectures passed the offline release tests and packaged all 13 crate licenses. The image 33 branch includes this change. Kit added the reader tests to CI (T2717). With Notes and Cosmos included, all 79 dependency references in the seven app manifests matched the desktop 82 lock file at `dfc6c7a9b1`. Recheck them on main after T2704 lands (T2696, D567).
 
 For a new install, follow the system’s source order ([D459](../decisions/D459-three-sources-of-apps-in-one-order.md), T1600, T851). On consumer machines that means Rouge, Flatport, then Flathub. Keep updates on the installed source. Refresh the catalog and verify the chosen source before installing. Carry the Flatport hardware test details through the reader and search index. Check them against the matching system catalog and bundle on both architectures (T2069).
 

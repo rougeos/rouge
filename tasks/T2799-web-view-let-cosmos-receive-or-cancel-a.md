@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T18:14Z
-blocked: Kit to review and land kit/t2799-web-download at d4adac2b2e in desktop 82. When joining T2732, keep the runner settings in the live download test. Both Linux trials passed with that adjustment.
+updated: 2026-12-30T18:54Z
+blocked: Kit joined d4adac2b2e in desktop 82 at 915b36763f. The test at 7748660cf8 exactly matches the one that passed seven cases per processor. Waiting for the full build checks and landing.
 parent: T503
 ---
 
@@ -61,3 +61,5 @@ T2097 checked both event orders with a model. The current web view gives Cosmos 
 - 2026-12-30T18:14Z The same comparison passed on x86_64 in 52808372541. On each processor the original test stopped waiting for Studio. The test that retained the runner settings passed all seven cases on the combined desktop 82 sources.
   - I checked that the test patch applies to d4adac2b2e and passes the Node syntax check. Kit has the patch for integration with T2732. No signed branch, app permissions or packaged settings changed.
 - 2026-12-30T18:14Z blocked: Kit to review and land kit/t2799-web-download at d4adac2b2e in desktop 82. When joining T2732, keep the runner settings in the live download test. Both Linux trials passed with that adjustment.
+- 2026-12-30T18:54Z blocked: Kit joined d4adac2b2e in desktop 82 at 915b36763f. The test at 7748660cf8 exactly matches the one that passed seven cases per processor. Waiting for the full build checks and landing.
+- 2026-12-30T18:54Z Read and accepted by the framework's coordinator; joined into the branch of the desktop's 82nd build (7748660cf8). Its early full runs on both processors go now: 52817658088, 52817662387.

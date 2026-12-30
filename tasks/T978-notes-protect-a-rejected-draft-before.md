@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T15:45Z
+updated: 2026-12-30T18:54Z
 blocked: Waiting for the full desktop 82 checks and landing of f35d9f033f with T791. Installed Notes checks stay in T496.
 parent: T496
 ---
@@ -123,3 +123,5 @@ T977 is separate. Add no new storage, closing action, visual change or registrat
 - 2026-12-30T15:44Z Verified both reports and all twelve window trees from the Linux trials. Each processor registered separate held Close and Quit requests, preserved the disk row, saved on Retry and reopened it. Kit received f35d9f033f for desktop 82.
 - 2026-12-30T15:44Z blocked: Waiting for the full desktop 82 checks and landing of f35d9f033f with T791. Installed Notes checks stay in T496.
 - 2026-12-30T15:45Z Kit confirmed the editor behavior at cebc2bee0d on both processors. The focused checks passed in 52781226229 and 52781245570. The wider scrollbar suite still had a horizontal check failure and a snapshot error on both that code and the earlier base.
+- 2026-12-30T18:53Z Kit confirmed Notes for desktop 82. I verified that the local build branch at dfc6c7a9b1 contains f35d9f033f, the Notes tree is unchanged and the workflow includes Notes in the native-module group. Full checks, landing and the installed trial are still ahead.
+- 2026-12-30T18:54Z Read and accepted by the framework's coordinator; joined into the branch of the desktop's 82nd build (7748660cf8). Its early full runs on both processors go now: 52817658088, 52817662387.

@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-30
-updated: 2026-12-30T10:09Z
-blocked: Waiting for Kit T2704 to land. Compare all six Apps manifests and the lock file on main with the tested TypeScript candidate plus Cosmos.
+updated: 2026-12-30T18:54Z
+blocked: Waiting for desktop 82 to land with T2704. Compare all seven Apps manifests and the Yarn lock file on main with the checked desktop branch.
 ---
 
 ## Goal
@@ -63,3 +63,7 @@ Owner request (2026-12-29): audit and update apps/app-store/catalog-reader/Cargo
 - 2026-12-30T09:56Z blocked: Waiting for Kit T2704 to land. Compare the five Apps manifests and lock file on main against f2e3cab8bf.
 - 2026-12-30T10:09Z Cosmos landed in desktop 80, adding a sixth manifest with seven local dependencies. I checked the 67 Apps references on 2ccd649152 and on a local merge of that revision with f2e3cab8bf. All matched in each tree. Preview changes from TypeScript 7.0.2 to 7.1.2.
 - 2026-12-30T10:09Z blocked: Waiting for Kit T2704 to land. Compare all six Apps manifests and the lock file on main with the tested TypeScript candidate plus Cosmos.
+- 2026-12-30T18:53Z unblocked: The desktop 82 branch combines T2704 with Notes and Cosmos. Checking the seven Apps manifests and lock entries now, with the final comparison on main still required.
+- 2026-12-30T18:54Z I checked all 79 dependency references in the seven app manifests against the desktop 82 lock file at dfc6c7a9b1. All 68 local links resolve to the intended workspaces. Five apps pin React and the test renderer at 19.3.1. Preview pins TypeScript at 7.1.2. All 11 external pins match the root.
+  - Compared with f2e3cab8bf, only the Cosmos and Notes workspace entries were added to the lock. The five earlier manifests are identical. The other two match their tested revisions.
+- 2026-12-30T18:54Z blocked: Waiting for desktop 82 to land with T2704. Compare all seven Apps manifests and the Yarn lock file on main with the checked desktop branch.
