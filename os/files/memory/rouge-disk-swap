@@ -25,7 +25,9 @@ disk=$(readlink -f "/sys/class/block/$root") && disk=${disk%/*} && disk=${disk##
 found=()
 for p in "/sys/class/block/$disk/$disk"*; do
   [ -e "$p/partition" ] || continue
-  t=$(blkid -p -o value -s PART_ENTRY_TYPE "/dev/${p##*/}" 2>/dev/null)
+  # From the table itself: blkid says nothing of a partition whose contents it
+  # cannot tell apart, its type included.
+  t=$(partx --show --noheadings --output TYPE --nr "$(cat "$p/partition")" "/dev/$disk" 2>/dev/null)
   [ "${t,,}" != "$TYPE" ] || found+=("${p##*/}")
 done
 [ "${#found[@]}" = 1 ] || no "${#found[@]} swap partitions of ours on $disk; one is needed"
