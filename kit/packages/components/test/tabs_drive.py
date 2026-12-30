@@ -412,7 +412,7 @@ def close_then_add():
     for label, wait in (("100 ms", 0.1), ("250 ms", 0.25)):
         last = tab_ids()[-1]
         click(last, 0.6)
-        view = node("tabs-scroller")["bounds"]
+        view = a.inspect.call("drawn", ids=["tabs-scroller"])["tabs-scroller"]["bounds"]
 
         def act():
             click(last + "-close", wait)
@@ -457,9 +457,13 @@ try:
     settle(1)
     state("at start")
     shot("start")
-    steps = (("keyboard narrow", lambda: keyboard_narrow("-1x")),) if os.environ.get("TABS_ONLY_VIEW") else (("add three", add_three), ("add and close", one_add_one_close), ("states", states),
+    if os.environ.get("TABS_ONLY_QUICK"):
+        ONLY = (("close then add", close_then_add),)
+    else:
+        ONLY = None
+    steps = ONLY or ((("keyboard narrow", lambda: keyboard_narrow("-1x")),) if os.environ.get("TABS_ONLY_VIEW") else (("add three", add_three), ("add and close", one_add_one_close), ("states", states),
                       ("keyboard", keyboard), ("sessions", sessions), ("strips", strips),
-                      ("reduced", reduced), ("narrow", narrow), ("keyboard narrow", keyboard_narrow), ("close then add", close_then_add))
+                      ("reduced", reduced), ("narrow", narrow), ("keyboard narrow", keyboard_narrow), ("close then add", close_then_add)))
     for name, run in steps:
         step(name, run)
 finally:
