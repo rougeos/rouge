@@ -18,7 +18,7 @@ The [lead coordinator](../agents/coordinators.md#lead-coordinator) has the owner
 
 1. **Check Files on the installed desktop with OS.** Both close orders passed on desktop 64 (T1490, T1706). Check which window receives commands from the menu bar (T2369) and whether a new window hides another completely (T2589). Compare saved records after manual launch, session restore, explicit Close and crash recovery (T1678). Check thumbnail reuse across sign-out, the cache limit and eviction order (T1735). Verify access and storage before enabling Trash and Put Back (T1451).
 
-   **Closing Files under memory pressure (T2680, OS T518).** Before the memory guard ends Files after its last window closes, check every outstanding operation against the login service’s work list. Check whether an exit can lose saved state. Keep Files out of the trial if either check fails.
+   **Closing Files under memory pressure (T2680, OS T518).** Keep Files out of the trial. Rename and New Folder can still be writing after the last window closes, with no entry in the login service’s work list. Before reconsidering, check that Files can refuse new work and confirm that all writes have finished.
 
    **Next Files change after desktop 72 (T2370).** Someone with a full disk may need Files to make room. If the requested folder is readable but the window can’t be saved, offer [a temporary window or Retry](16-files-app.md#window-state). Review both choices, then check that reopening can save again without repeating any file operation. A newer database still requires a compatible version of Files.
 
