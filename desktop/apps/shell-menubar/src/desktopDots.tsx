@@ -4,9 +4,10 @@
 // take the bar beside the row too. The keyboard has its own keys for it.
 //
 // The dots fade in and out, the row's and one dot's alike (T2756), with the standard set's motion;
-// with Reduce Motion they fade where they are. They take their places at once: a box on the resize
-// spring here had the status items' own widths, the clock's with them, settle over many seconds.
-import { useContext, type FC } from "react";
+// with Reduce Motion they fade where they are. They take their places at once, and the room they stand
+// in never narrows: a row that goes has its place to fade in, against the status. (A box on the resize
+// spring here had the status items' own widths, the clock's with them, settle over many seconds.)
+import { useContext, useState, type FC } from "react";
 import { Pressable, Row } from "@rouge-kit/components";
 import { t } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
@@ -19,6 +20,7 @@ import { useDesktops } from "./useDesktops.ts";
 
 const Room = tiwi(Row)`
   items-center
+  justify-end
   shrink-0
 `;
 
@@ -66,9 +68,14 @@ const Dot = tiwi.view`
 export const DesktopDots: FC = () => {
   const { row, go } = useDesktops();
   const height = useContext(BarHeightContext);
+  const count = row?.all.length ?? 0;
+  const [most, setMost] = useState(0);
+  if (count > 1 && count > most) {
+    setMost(count);
+  }
 
   return (
-    <Room role="none" style={{ h: height }}>
+    <Room role="none" style={{ h: height, min_w: most > 1 ? most * 12 + 10 : 0 }}>
       {row === undefined || row.all.length < 2 ? undefined : (
         <Layout role="group" aria-label={t`Desktops`} testID="menu-bar-desktops">
           {row.all.map((desktop, i) => {
