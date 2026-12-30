@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-30
-updated: 2026-12-30T02:23Z
+updated: 2026-12-30T03:03Z
 parent: T086
 ---
 
@@ -35,3 +35,7 @@ It is needed whether or not hibernation comes, and it is the first step of it.
   - Left: the screen may light up at such a wake, and it has not been tried on a real laptop. Then both outside readings; meant for image 32.
 - 2026-12-30T02:20Z Review points repaired, and a wake by the clock is now said for the desktop (with T2683); cargo tests and EB1 pass on a hosted runner
 - 2026-12-30T02:23Z The review points on the battery rule are repaired and the test passes in a virtual machine. Two outside readings are under way.
+- 2026-12-30T03:03Z Review points repaired; cargo tests and EB1 pass on a hosted runner
+- 2026-12-30T03:03Z Ready for image 32: the points of both outside readings are repaired, read and accepted, and the test in a virtual machine passes.
+  - Before every sleep on battery the clock's alarm is set and the lid is read. No single wrong reading turns a computer off.
+  - Left: the screen stays dark at a wake by the clock (T2683, the desktop's), and a real laptop.

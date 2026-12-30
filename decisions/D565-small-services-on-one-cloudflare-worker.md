@@ -44,8 +44,8 @@ The owner gave no reasons. What follows from the choice: there is no computer of
 ## What it costs
 
 - **Cloudflare sees what we see.** The address of the person's network and the time, for both services; for the place also the numbers of the Wi-Fi boxes around them, while a request is answered. We keep nothing of a single request, but what Cloudflare keeps is its own to say. The words at the first start have to be true of this too.
-- **One company.** If it is away, computers may say less than they could, or wrongly that there is no internet.
-- **The asking program changes.** It was written for servers at fixed addresses, with certificates from a root of our own. A Worker has a name, shares its addresses with others and has a public certificate. How the program then tells a right answer from a hotel's is the coordinator's to work out.
+- **The menu cannot say "No internet".** That takes two servers at two companies that are both silent ([D453](D453-a-small-server-says-whether-a-computer-is-online.md)); one may be away itself. With a dead line behind the router the menu goes on saying "Connected". A hotel's sign-in page is still found. A second server elsewhere brings it back.
+- **The asking program changes.** It was written for servers at fixed addresses, with certificates from a root of our own. A Worker has a name, shares its addresses with others and has a public certificate. So the program looks the name up, and trusts the few authorities that Cloudflare uses, listed in our file. The system can no longer hold it to two addresses: a fault in it could reach the internet and the local network, though not this computer's own services.
 - "For now": a later move must not need a new version of the system. So the name has to be one that we own.
 
 ## Still open

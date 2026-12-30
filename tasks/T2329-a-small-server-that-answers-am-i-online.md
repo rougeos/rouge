@@ -5,7 +5,9 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-30T02:59Z
+updated: 2026-12-30T03:07Z
+blocked: waiting for the owner's answer
+waiting: the owner
 parent: T751
 priority: high
 ---
@@ -20,34 +22,21 @@ The program that asks comes first and is tried against a server that the test ma
 
 ## Choice
 
-Two small services of ours need a computer on the internet to run on. Where, and under which name?
+Under which name do computers reach our Cloudflare Worker?
 
-You decided on both on 28 December:
-- "Am I online?" When a computer joins a network, it asks us one question. If no answer comes, the network menu in the menu bar says "No internet" instead of "Connected".
-- "Where am I?" When an app that you allowed asks for your place, our service works out roughly where you are.
-Both keep only how many questions came in each hour, and nothing about any single one.
+The Worker is written and tested on our side. To put it on the internet I need a Cloudflare account that belongs to you, and a name.
 
-a) Where they run.
-- Recommended: two small rented computers, at two different companies, about 5 to 8 euros a month each. Two, because if a single one failed, every computer of ours would wrongly say "No internet". By our estimate they are enough for 100,000 computers and carry both services.
-- The other way: two computers for each service, so four. That costs 10 to 16 euros a month more. Somebody who breaks into one service is then not on the computer of the other.
-You would open the accounts at the two companies and pay for them. We set up the rest. If one of them closes or gets too expensive, we move, but we have to keep the old address for two years, because older versions of the system still ask there.
-If you say yes, I come back with the names of two companies.
+The network a computer is on, a hotel's for example, can read this name. A name of its own does not tell it which system the computer runs. Buy it outside Cloudflare, so that we can move later without a new version of the system.
 
-b) The name.
-Every question carries the name of the server, and whoever runs the Wi-Fi in a hotel can read it. They cannot read what was asked or answered about your place.
-- Recommended: a plain name, such as connection-check.example. It does not tell which system you use.
-- The other way: a name with the project's name in it. Somebody who looks at their network recognizes it, and the hotel can tell what you run.
+Cost: free up to about 3,000 computers. After that from 5 dollars a month, and about 30 at 100,000 computers. The name is a few dollars a year.
 
-1. Two rented computers for both services, and a plain name
-2. Two rented computers for both services, and a name with the project's name in it
-3. Four computers, two for each service; I say which name
-4. Later
+With a single Worker the menu cannot say 'No internet' when the line is dead; it goes on saying 'Connected'. A second small server elsewhere would bring that back, whenever you want it.
+
+1. A plain name of its own, that does not say which system it is. You buy it, or ask me for three proposals first
+2. A name under the project's own domain, like the website's
+3. Later: computers go on without it, as today
 
 Lean: 1
-
-## Answer
-
-- 2026-12-30T02:58Z wrote: We're doing none of this, we're going to use a single cloudflare worker for now.
 
 ## Done when
 
@@ -69,3 +58,9 @@ Lean: 1
   - Next: the Worker with its tests, run on our side only, and the change to the program that asks. It was written for servers at fixed addresses with certificates of our own; a Worker has neither.
   - Putting it on the internet needs the account and a name of ours. That is asked when the rest is ready.
 - 2026-12-30T02:59Z Started: reading what Cloudflare's own documents say a Worker does, before the design.
+- 2026-12-30T03:07Z Built on branch base/online-worker, not deployed: the Worker and a way for the asking program to use a server by its name. Tried on this computer alone; 35 program tests and 6 Worker tests pass.
+  - With one Worker the computer cannot honestly say "No internet"; account and name go to the owner through the coordinator.
+- 2026-12-30T03:07Z The Worker and the change to the program that asks are written (base/online-worker) and tested on our side: tried together without the internet, the answer was 'online'. Nothing is on the internet, and nothing changes in an image until a file there names the server.
+  - One thing is lost with a single Worker: the menu cannot say 'No internet'. One silent server may be away itself, so the menu goes on saying 'Connected'. A hotel's sign-in page is still found.
+  - Next: two outside readings of the change.
+- 2026-12-30T03:07Z asked: Under which name do computers reach our Cloudflare Worker? The Worker is written and tested on our side. To put it on the internet I need a Cloudflare account that belongs to you, and a name. The network a computer is on, a hotel's for example, can read this name. A name of its own does not tell it which system the computer runs. Buy it outside Cloudflare, so that we can move later without a new version of the system. Cost: free up to about 3,000 computers. After that from 5 dollars a month, and about 30 at 100,000 computers. The name is a few dollars a year. With a single Worker the menu cannot say 'No internet' when the line is dead; it goes on saying 'Connected'. A second small server elsewhere would bring that back, whenever you want it. (1: A plain name of its own, that does not say which system it is. You buy it, or ask me for three proposals first; 2: A name under the project's own domain, like the website's; 3: Later: computers go on without it, as today)
