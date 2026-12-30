@@ -442,9 +442,10 @@ class Test:
             "--why=mg1", "sleep", "600")
         # The line's process is the one that took it: moved into Files' unit, as
         # root can, to stand for work of Files' own.
-        holder = self.wait(lambda: run("pgrep", "-f", "^systemd-inhibit .*--why=mg1")[1], 10)
+        holder = self.wait(lambda: run("systemctl", "show", "-P", "MainPID", "mg1-line")[1].strip("0"), 10)
+        time.sleep(1)
         with open(f"{self.group(FILES)}/cgroup.procs", "w") as f:
-            f.write(holder.split()[0])
+            f.write(run("systemctl", "show", "-P", "MainPID", "mg1-line")[1])
         since = int(time.time())
         units = self.fill_to_the_limit(since)
         got = self.wait(lambda: self.paused_with(FILES), 20)
