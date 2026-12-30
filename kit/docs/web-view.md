@@ -395,6 +395,24 @@ app has an engine and a folder of its own.
 
 What today's engine does not do yet, so nobody builds on it: neither visits, downloads nor questions are told.
 
+## What shuts a page in
+
+On Linux, Chromium shuts each page's process in twice: a place of its own, and a filter on what it may ask of
+the kernel. The engine runs with both on (`crates/web-cef/src/walls.rs`).
+
+| Where it runs | What a page's process gets |
+| --- | --- |
+| Outside a package, on a system that lets a program make namespaces | Chromium's own, both |
+| Outside a package, on a system that does not, or as root, or with `--no-sandbox` in `KIT_WEB_FLAGS` | Nothing. The app's output says that pages are not shut in |
+| In a package, with a helper beside the engine where Chromium looks for its own (`chrome-sandbox`) | Whatever the helper gives |
+| In a package without one | No page. Its `error` says why, and the page counts as stopped |
+
+Flatpak lets nothing inside it make a namespace, so in a package the first wall needs a helper that asks
+Flatpak's portal for a smaller sandbox. **We ship none yet** (T2732), so a packaged app shows no page. A
+package does not read `KIT_WEB_FLAGS`. On macOS nothing is shut in yet.
+
+The checks are `crates/web/tests/walls.rs`, run by hand or in a job.
+
 ## A sideways stroke
 
 A stroke of two fingers over a page goes to the engine, as every wheel does. A view with `hasFreeStrokes` hands a

@@ -36,6 +36,7 @@ use crate::line::{Arrived, End, Ledger, Line, NUMBER, PROFILES, Picture, Room, U
 #[cfg(target_os = "linux")]
 use crate::line::{Opened, Pixels};
 use crate::program::{Far, How, Program, way};
+use crate::serve::OPEN_PAGES;
 
 /// How long the engine may take to answer.
 pub const ANSWER: Duration = Duration::from_secs(5);
@@ -1286,6 +1287,9 @@ impl State {
         let Some(run) = self.run.as_mut().filter(|r| r.number == number) else { return Ok(None) };
         if run.ledger.take(&message)? == Verdict::Leave {
             return Ok(None);
+        }
+        if matches!(&message, ToApp::Hello { can, .. } if can.iter().any(|c| c == OPEN_PAGES)) {
+            eprintln!("kit: web pages are not shut in here: this system gives the engine no way (docs/web-view.md)");
         }
         if matches!(message, ToApp::Hello { .. } | ToApp::Here { .. }) {
             run.has_greeted = true;

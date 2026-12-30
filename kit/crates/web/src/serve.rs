@@ -29,6 +29,9 @@ pub const UNHEARD: usize = 32;
 pub const UNHEARD_BYTES: usize = WAITING_BYTES / 2;
 
 /// The engine's end of the line.
+/// What an engine puts in its hello when its pages run with no walls around them.
+pub const OPEN_PAGES: &str = "open-pages";
+
 pub struct Served {
     /// Past every limit of a page's: for an engine that is to break one (the stand-in).
     pub line: Line<ToApp, ToEngine>,
