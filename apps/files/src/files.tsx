@@ -3,6 +3,7 @@ import type { SidebarAction, SidebarSection } from "@rouge-kit/components";
 import { download, eject, fileText, hardDrive, house, lock, monitor } from "@rouge-kit/icons";
 import { t } from "@rouge-kit/intl";
 import type { Disks } from "@rouge-kit/system/disks";
+import { DiskProblemDialog } from "./diskProblemDialog.tsx";
 import { FilesBrowser } from "./filesBrowser.tsx";
 import { useExternalDisks, type ExternalDisk, type VolumeLocation } from "./useExternalDisks.ts";
 import { FolderCacheContext, useFolder } from "./useFolder.ts";
@@ -113,6 +114,8 @@ export const Files: FC<FilesProps> = props => {
   const volume = drive?.volumes.find(part => part.id === active?.volume);
   const root = active?.folders ?? home;
   const opening = root && "volumeOpening" in root ? root.volumeOpening : undefined;
+  const problem = external?.problem;
+  const troubled = problem && locations?.find(disk => disk.id === problem.id || disk.volumes.some(part => part.id === problem.id));
 
   return (
     <FolderCacheContext value={root}>
@@ -142,7 +145,17 @@ export const Files: FC<FilesProps> = props => {
           const target = targets.get(id);
           if (target && target.status !== "ejecting") external?.eject(target.id);
         }}
-      />
+      >
+        {external && problem && troubled ? (
+          <DiskProblemDialog
+            disk={troubled}
+            kind={problem.kind}
+            testID={`${testID}-disk-problem`}
+            onTryAgain={external.retryProblem}
+            onCancel={external.dismissProblem}
+          />
+        ) : undefined}
+      </FilesBrowser>
     </FolderCacheContext>
   );
 };

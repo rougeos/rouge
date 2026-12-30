@@ -123,6 +123,8 @@ const TWO_DRIVES: readonly ExternalDisk[] = [
 ];
 const IN_USE = TWO_DRIVES[0];
 
+const FAILING = TWO_DRIVES[1];
+
 // Long enough to see the eject button at work.
 const EJECT_TIME = 1500;
 
@@ -215,6 +217,11 @@ interface SampleFilesProps {
 
 interface DiskPreviewProps {
   readonly initial: "ready" | "busy" | "matching";
+}
+
+interface EjectPreviewProps {
+  /** Travel has already failed to eject, and fails again at each try. */
+  readonly isFailing?: boolean;
 }
 
 //
@@ -393,6 +400,8 @@ const DiskPreview: FC<DiskPreviewProps> = props => {
         beginEject(id);
       }
     },
+    dismissProblem: () => {},
+    retryProblem: () => {},
   }));
   const app = t.string`Photos`;
   const device = DISKS[0].name;
@@ -444,8 +453,10 @@ const DiskPreview: FC<DiskPreviewProps> = props => {
 
 // Each press of Eject ends after a moment: the drive leaves the sidebar, or the
 // system says that an app still uses it.
-const EjectPreview: FC = () => {
+const EjectPreview: FC<EjectPreviewProps> = props => {
+  const { isFailing } = props;
   const [drives, setDrives] = useState(TWO_DRIVES);
+  const [hasFailed, setFailed] = useState(isFailing);
   const [selected, setSelected] = useState<string>();
   const [ejecting, setEjecting] = useState<string>();
   const [isRefused, setRefused] = useState(false);
@@ -460,6 +471,10 @@ const EjectPreview: FC = () => {
         setRefused(true);
         return;
       }
+      if (isFailing && ejecting === FAILING.id) {
+        setFailed(true);
+        return;
+      }
       setDrives(current => current.filter(drive => drive.id !== ejecting));
       setSelected(volume => drives.some(drive => drive.id === ejecting && drive.volumes.some(part => part.id === volume))
         ? undefined : volume);
@@ -472,13 +487,24 @@ const EjectPreview: FC = () => {
     open: setSelected,
     leave: () => setSelected(undefined),
     eject: setEjecting,
+    problem: hasFailed ? { id: FAILING.id, kind: "write" } : undefined,
+    dismissProblem: () => setFailed(false),
+    retryProblem: () => {
+      setFailed(false);
+      setEjecting(FAILING.id);
+    },
   }));
   const app = t.string`Preview`;
   const disk = IN_USE.name;
 
   return (
     <Scene role="none">
-      <SampleFiles initial={HOME} locations={locations} />
+      {/* A dialog of Files' own draws over its window only inside a preview. */}
+      {isFailing ? (
+        <Preview>
+          <SampleFiles initial={HOME} locations={locations} />
+        </Preview>
+      ) : <SampleFiles initial={HOME} locations={locations} />}
       {/* The system's dialog, in the words the desktop's own has (T111). */}
       {isRefused ? (
         <SystemOverlay role="none">
@@ -554,6 +580,7 @@ export const Search = entry("No matches", () => (
 ), COMPACT);
 
 export const EjectDrive = entry("Eject a drive", () => <EjectPreview />, DISK_STAGE);
+export const EjectFails = entry("Eject fails", () => <EjectPreview isFailing />, DISK_STAGE);
 export const Browse = entry("Browse and eject", () => <DiskPreview initial="ready" />, DISK_STAGE);
 export const Busy = entry("Disk in use", () => <DiskPreview initial="busy" />, DISK_STAGE);
 export const Matching = entry("Matching disks", () => <DiskPreview initial="matching" />, DISK_STAGE);

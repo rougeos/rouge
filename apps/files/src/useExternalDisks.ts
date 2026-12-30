@@ -44,6 +44,9 @@ export interface ExternalDisksController {
   readonly open: (volume: string) => void;
   readonly leave: () => void;
   readonly eject: (attachment: string) => void;
+  readonly dismissProblem: () => void;
+  /** Asks again for what the problem is about. */
+  readonly retryProblem: () => void;
 }
 
 interface Visit {
@@ -270,6 +273,20 @@ export const useExternalDisks = controller(function useExternalDisks(
           const disk = disks.find(item => item.id === id);
           if (shown === next && disk && disk.status !== "ejecting") {
             void eject(state, id);
+          }
+        },
+        dismissProblem: () => {
+          if (shown === next) {
+            latest = undefined;
+            problem = undefined;
+            refresh();
+          }
+        },
+        retryProblem: () => {
+          if (next.problem?.kind === "open") {
+            next.open(next.problem.id);
+          } else if (next.problem) {
+            next.eject(next.problem.id);
           }
         },
       };
