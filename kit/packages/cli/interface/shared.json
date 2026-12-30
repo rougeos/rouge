@@ -70,6 +70,7 @@
       "giveUp": "giveUp(): AppsAnswer[]",
       "press": "press?(press: NativePress): void",
       "withoutPress": "withoutPress?(): void",
+      "inNewWindow": "inNewWindow?(): void",
       "runsAlready": "runsAlready?(): void"
     },
     "AppsAnswer": {
