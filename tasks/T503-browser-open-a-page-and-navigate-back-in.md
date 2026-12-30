@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T17:31Z
+updated: 2026-12-30T17:38Z
 blocked: Waiting for the installed image 33 trial on the Air. Check first paint, offline address correction, navigation and Back. Keep personal accounts out until T2732 and T2783 are verified together.
 parent: T118
 priority: high
@@ -307,3 +307,8 @@ Use Kit’s Chromium web view and plan for Linux, macOS and Windows (D69). Confi
 - 2026-12-30T17:28Z In gh-52801351541 the article loaded after a 34-second wait with no false warning. I paused the engine without sending any input. After 12 seconds the idle window still had no notice. Repeating with a press on the article in gh-52802546865 so the engine has a request to answer. Check by 17:44 UTC.
 - 2026-12-30T17:28Z Started the same Cosmos and recovery check on x86_64 in gh-52802589392. Use the published engine and app module from bbd9d9e9cf, then inspect the restored article and confirm only one new engine. Check by 17:48 UTC.
 - 2026-12-30T17:31Z I will check T2799 together with T2796 in a temporary Linux checkout. When an app cancels an active transfer after the last page closes, a silent engine still needs to hear that request. Check that the app reports cancellation, removes the partial file and can download again.
+- 2026-12-30T17:35Z The combined transfer trial is running on arm64 in 52803837581 and x86_64 in 52803889380. It uses 9d4ac19858 with the engine recovery changes from c96bab200f. It checks Cancel after the only tab closes, partial file cleanup and a full download to that path in a fresh engine. Check by 17:57 UTC.
+- 2026-12-30T17:36Z Compared the arm64 Cosmos window, accessibility tree and request log before and after T2796. Both visits with a slow image finished after 34 seconds without warning. After a press on a paused engine the old build (52802546865) still showed the warning and Stop at 40 seconds.
+  - With bbd9d9e9cf (52802385615) the warning appeared after 5.13 seconds. At 29.74 seconds the page said it stopped and the toolbar changed to Reload. The address stayed put. Only pressing Reload made a third visit, in the same tab with one new engine. This trial built the engine and native module from source using the pinned Chromium binary. The old build reused the matching native module.
+- 2026-12-30T17:38Z I checked the x86_64 Cosmos window, log and accessibility trees from 52802589392. The slow image loaded after 34 seconds with no warning. The paused engine produced the warning after 5.02 seconds and stopped after 29.82. Reload restored Harbor 3 at the same address in the same tab, with exactly one new engine.
+  - Like arm64, this run built the native module and engine from bbd9d9e9cf using the pinned Chromium binary. Only tests have changed since. These are development windows. The installed Air check is still open.

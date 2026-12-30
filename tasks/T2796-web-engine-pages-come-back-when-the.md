@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t2796
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T17:32Z
+updated: 2026-12-30T17:38Z
 ---
 
 ## Goal
@@ -34,3 +34,7 @@ Seen in a trial, not in daily use.
 - 2026-12-30T17:30Z Pushed c96bab200f with the process and late-message regressions. Production code and the real engine check are unchanged from bbd9d9e9cf. The Kit workflow is next.
 - 2026-12-30T17:32Z Live arm64 passed in 52801768870. The page took 32.02 seconds with no engine restart. Holding the engine made both pages warn at 5 seconds and stop at 30. Reload restored the last document on the interrupted page, then the other page in the same fresh process. Both web engine jobs have passed on Kit run 52803008761. The remaining jobs are running.
 - 2026-12-30T17:32Z checked: A check covers it on both processors
+- 2026-12-30T17:36Z The three-way comparison against download work at 9d4ac19858 is clean. Its pending save keeps an engine without a page alive. Cancel asks for an answer, so a missing answer follows the same 30-second limit. The combined behavior is under test by Apps.
+- 2026-12-30T17:36Z Apps checked the live Cosmos window on arm64 against desktop 81. In 52802546865 the warning was still up at 40 seconds. In 52802385615 Stop changed to Reload after 30 seconds. The original address stayed visible. Pressing Reload restored the article with one new engine. See T503 for timings.
+- 2026-12-30T17:38Z Apps verified the same recovery in the x86_64 Cosmos window in 52802589392. Both Linux targets kept the address and only revisited the page on Reload. I checked that the production sources on c96bab200f match both window trials.
+- 2026-12-30T17:38Z Apps reports the Cosmos window, accessibility trees and visit count passed the arm64 trial on bbd9d9e9cf (52802385615). The same trial on desktop 81 stalled (52802546865).
