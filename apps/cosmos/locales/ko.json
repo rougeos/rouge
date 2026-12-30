@@ -1,0 +1,77 @@
+{
+  "language": "ko",
+  "messages": {
+    "fZDV3v9N": {
+      "source": "Cosmos",
+      "where": [
+        "src/browser.tsx:56"
+      ],
+      "state": "draft",
+      "translation": "Cosmos"
+    },
+    "UxKoFfFM": {
+      "source": "Navigation",
+      "where": [
+        "src/browser.tsx:80"
+      ],
+      "state": "draft",
+      "translation": "탐색"
+    },
+    "iH8pglOJ": {
+      "source": "Back",
+      "where": [
+        "src/browser.tsx:81"
+      ],
+      "state": "draft",
+      "translation": "뒤로"
+    },
+    "rxWGWXIN": {
+      "source": "Forward",
+      "where": [
+        "src/browser.tsx:82"
+      ],
+      "state": "draft",
+      "translation": "앞으로"
+    },
+    "ygCKqBxk": {
+      "source": "Stop",
+      "where": [
+        "src/browser.tsx:85"
+      ],
+      "state": "draft",
+      "translation": "중단"
+    },
+    "HpK_8ddU": {
+      "source": "Reload",
+      "where": [
+        "src/browser.tsx:85"
+      ],
+      "state": "draft",
+      "translation": "새로고침"
+    },
+    "Du6bPwWp": {
+      "source": "Address",
+      "where": [
+        "src/browser.tsx:92"
+      ],
+      "state": "draft",
+      "translation": "주소"
+    },
+    "gaGxUHpN": {
+      "source": "Enter a web address",
+      "where": [
+        "src/browser.tsx:94"
+      ],
+      "state": "draft",
+      "translation": "웹 주소 입력"
+    },
+    "Aj2bxBA5": {
+      "source": "Enter an HTTP or HTTPS address without a username or password.",
+      "where": [
+        "src/browser.tsx:96"
+      ],
+      "state": "draft",
+      "translation": "사용자 이름과 암호를 제외한 HTTP 또는 HTTPS 주소를 입력하십시오."
+    }
+  }
+}
