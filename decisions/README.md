@@ -217,7 +217,7 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D562](D562-usb-writer-hosts.md) | Prepare a PC installer on Windows, Linux and macOS | decided | 2026-12-28 |
 | [D563](D563-files-drag-between-disks.md) | Copy by default when dragging between disks | decided | 2026-12-28 |
 | [D566](D566-files-finished-transfers.md) | Clear successful Files transfers after a short pause | decided | 2026-12-29 |
-| [D567](D567-yarn-package-manager.md) | TypeScript workspaces use Yarn 4 in node_modules mode with exact versions and zero warnings | decided | 2026-12-29 |
+| [D567](D567-yarn-package-manager.md) | TypeScript workspaces use Vite+ (vp) over Yarn 4 in node_modules mode with exact versions, zero warnings, lint/format, and Vitest | decided | 2026-12-29 |
 
 ### Apps
 
