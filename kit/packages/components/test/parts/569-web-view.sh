@@ -1,5 +1,8 @@
 # A web view whose engine is a program of its own, with the stand-in engine: it stops, does not answer,
 # comes back, and nothing of it is left behind (T2054).
 part web-view 6
-build() { (cd "$kit/packages/web/test/app" && timeout 120 node "$cli" build --entry webView.tsx --css app.css --out dist/webView.mjs); }
+build() {
+  (cd "$kit/packages/web/test/app" && timeout 120 node "$cli" build --entry webView.tsx --css app.css --out dist/webView.mjs &&
+    timeout 120 node "$cli" build --entry webPages.tsx --css app.css --out dist/webPages.mjs)
+}
 run() { timeout 300 python3 packages/web/test/web_view.py; }
