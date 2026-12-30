@@ -1,11 +1,11 @@
 ---
 id: T2354
 title: Dev environments: the Terminal shows every one, and its sessions keep running
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-30T07:03Z
+updated: 2026-12-30T14:39Z
 parent: T826
 ---
 
@@ -66,3 +66,8 @@ It waits for the environments, and for the answer whether we build zmx, which ne
 - 2026-12-30T06:20Z Session test timing repaired on base/session-timing (0fb89a35c3): the causes were in the tests, not the holder; on hosted arm64 the two tests fail 0 of 200 under load, the forced cases pass, and the whole file passes 6 of 6 on one processor (two further tests of the same kind repaired).
 - 2026-12-30T06:20Z Four session tests repaired, each shown to fail before and to pass after on a slow machine; the program that holds the sessions is unchanged. In image 32.
 - 2026-12-30T07:03Z In image 31 after all: one of the four repaired tests failed again in an early build of the old code on arm64. Image 31's run has the repair.
+- 2026-12-30T14:39Z done
+
+## Result
+
+On main with image 31 (302c7af90c); every test of its full run is green (52733309392).

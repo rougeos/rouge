@@ -2,10 +2,10 @@
 id: T2787
 title: TextInput — Edit a value directly in a settings row
 status: in-progress
-owner: Kit design agent (row field)
+owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T13:52Z
+updated: 2026-12-30T15:41Z
 parent: T497
 ---
 
@@ -36,3 +36,5 @@ The smallest example is a SectionRow labeled Full name with a regular TextInput,
 - 2026-12-30T13:52Z Read by the coordinator at 5f542bb492, with its pictures: no border, no fill, text and placeholder at the row's end. Given to Apps for the Setup preview (T497).
   - Left after the owner's word: checks, component pages, the change note.
   - Not for passwords yet: a long right-aligned secret would hide its caret.
+- 2026-12-30T15:41Z assigned: kit-coordinator
+- 2026-12-30T15:41Z Finished and accepted; joined into the branch of the desktop's 82nd build (771f99a111). Nobody works on it now: it waits for that build's full run.

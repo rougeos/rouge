@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-30
-updated: 2026-12-30T10:03Z
-blocked: Waiting for desktop 81 with T2754 and T2760. Check the menu, shortcut, dock and last closed placement on installed Linux on both architectures and the Air.
+updated: 2026-12-30T16:36Z
+blocked: Waiting for image 33 with desktop 81 installed. Compare New Window from the menu, shortcut and dock with two differently sized windows. Check both close orders and restoration on both architectures, including the Air.
 parent: T1709
 ---
 
@@ -44,3 +44,6 @@ The Mac coordinator reported this on the M1 Air with image 28. A person who resi
 - 2026-12-30T09:58Z blocked: Waiting for desktop 81 with T2754 and T2760. Check the menu, shortcut, dock and last closed placement on installed Linux on both architectures and the Air.
 - 2026-12-30T10:01Z Kit confirmed 94093cef32 is in the published desktop 81 branch. I verified the ancestry.
 - 2026-12-30T10:03Z Verified 94093cef32 is in the published desktop 81 branch at 5dd3f7df38.
+- 2026-12-30T15:33Z What is built of this is on main with the desktop's 81st build (c0b80c9d85) and reaches a computer with image 33. Open until its last points are seen there.
+- 2026-12-30T16:36Z The window state code and launch tests from 94093cef32 match f148979be1. Run 52785374414 showed a 980 by 600 initial Files window on both processors. That measurement covers the default size only.
+- 2026-12-30T16:36Z blocked: Waiting for image 33 with desktop 81 installed. Compare New Window from the menu, shortcut and dock with two differently sized windows. Check both close orders and restoration on both architectures, including the Air.

@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T11:06Z
+updated: 2026-12-30T15:19Z
 parent: T2294
 ---
 
@@ -44,3 +44,8 @@ Clean up the naming consistently across workflows, environments, scripts (`os/to
 - 2026-12-29T10:59Z Renamed on a local branch: dev-seal (workflow, job, tools), dev-tag, and the public certificates now beside the image's. What GitHub, the registry or an installed computer knows by name keeps it. Waiting on the coordinator's reading.
 - 2026-12-29T10:59Z dev-keys next now renews the module key too; the rehearsal checks it, and the full signing check passed with throwaway keys.
 - 2026-12-29T11:06Z Renamed on a local branch, and read next. It lands after the new keys (T2294).
+- 2026-12-30T11:47Z The owner, 2026-12-30, on T2676: "Let me know when we've proceeded with the rename. Don't let it wait too long." It goes on main as soon as the test PC runs with the new keys (T2294), and does not wait for the whole rotation drill.
+- 2026-12-30T11:48Z State corrected by the coordinator: the rename of the workflow, its job, the tools and the certificates is on main since image 29, and the four old secrets are gone from GitHub. What is left is the environment's name, lab-signing. It changes with the second generation of keys (T2576), so that the keys are put in once. That step is being prepared now.
+- 2026-12-30T13:45Z The last rename (lab-signing to dev-boot-signing) is ready on the same local branch; it lands with the second generation of keys.
+- 2026-12-30T13:46Z The new environment dev-boot-signing is made at GitHub, empty, with the same rule as the old one (runs of main and base/ branches only). Nothing on main names it yet.
+- 2026-12-30T15:19Z The last rename is on the pushed branch; its rehearsal run is green. It lands after the next keys are in.

@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-30T10:47Z
+updated: 2026-12-30T14:54Z
 blocked: Waits for T515 (the image's own app installation) and T516 (the apps service and its grant).
 parent: T508
 ---
@@ -58,3 +58,4 @@ Software asks the service for everything. It opens no source's folder by itself.
 - 2026-12-30T06:33Z Software's first image run is part of the browser's trial now, on both processors: its own run would have stopped at a test of another service.
 - 2026-12-30T09:14Z The trial run with Software in the image, x86_64: Software's own checks in G7 failed because the test's stand-in catalogue could not be built. The apps team's repair of the test is taken into the next run (T2731).
 - 2026-12-30T10:47Z Software's red check in the full desktop test was the test's own fault, found by the apps' team: an earlier check had added another source with the same name, and Software was given that one's list. The test source has a name of its own now, and a name that exists already is an error.
+- 2026-12-30T14:54Z In image 32, whose full run goes since 14:56Z (52774644614).

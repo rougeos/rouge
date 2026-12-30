@@ -5,7 +5,7 @@ status: queued
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T09:32Z
+updated: 2026-12-30T15:33Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -49,3 +49,4 @@ Three things still differ:
   - The bar's place and size are those of the agreed look.
   - Still different from it: no accessibility button (there is no menu for it yet), and the keyboard layout is shown only where there is more than one.
 - 2026-12-30T09:32Z asked: The controls at the top right of the locked screen: what still looked wrong to you? We compared the real screen with the look you agreed to. The button for other people is now gone when the computer has one account; that comes with the next build but one. The bar's size and place are as agreed. Three things still differ: - There is no accessibility button, because there is no menu behind it yet. - The keyboard layout is shown only when you have more than one. - The bar and the password field are light, because the laptop is in the light appearance. The design was drawn in both. (1: Those are fine: it was the extra button; 2: The bar should be dark, also in the light appearance; 3: Show the keyboard layout always; 4: Something else (I write it))
+- 2026-12-30T15:33Z What is built of this is on main with the desktop's 81st build (c0b80c9d85) and reaches a computer with image 33. Open until its last points are seen there.

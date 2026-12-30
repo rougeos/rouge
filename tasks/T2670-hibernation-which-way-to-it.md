@@ -5,8 +5,7 @@ status: queued
 owner: os-coordinator
 area: os
 created: 2026-12-30
-updated: 2026-12-30T11:26Z
-waiting: the owner
+updated: 2026-12-30T14:13Z
 parent: T086
 priority: high
 ---
@@ -114,6 +113,25 @@ Lean: 1
   - Then we measure it with many idle apps on a real SSD, against the partition we have now.
   - **What to expect:** the virtual machine shows whether the idea is sound. Real computers come after that, and devices that do not wake up properly after hibernation are the part nobody can predict. What your M1 needs to become your main computer still goes first.
   - You hear from me when the hibernation trial has a result.
+- 2026-12-30T11:31Z owner: Nice. Good luck!
+- 2026-12-30T11:32Z agent: Thank you! Nothing is needed from you for now. The next message here is the trial's result.
+- 2026-12-30T13:55Z agent: **The first result: hibernation into a file on the main partition works.** Tried today in a virtual machine with 2 GB of memory, also with the memory page size your M1 uses.
+  - **It saves and comes back,** twice in a row, with the memory full and swap in use at the same time. Nothing was damaged.
+  - **The file exists only while it is needed.** It is made just before hibernating and removed afterwards. Making one of 16 GB took under a hundredth of a second.
+  - **It takes about half the memory's size:** about 8.5 GB for a computer with 16 GB.
+  - **When something goes wrong, nothing is lost.** With too little disk space it stays on. When the power was cut in the middle of saving, it started normally and cleaned up. A changed or older file was refused.
+  - **It took about 4 seconds** to turn off and 4 to come back there. That says little about a real computer.
+  - **One case where it says no:** with memory full and swap three quarters full, there was no room to put the rest, and the computer stayed on. That is exactly what swap files that grow will solve, so the two halves belong together. Their design is being written now.
+  - **Not shown yet:** a real computer, a PC's processor, and that nobody changed the disk while the computer slept. The last one still needs an idea.
+  - Nothing is needed from you.
+- 2026-12-30T14:13Z agent: **The design of the swap files is ready, and a first rough version ran.** Swapped memory came back right, also with 16 KiB memory pages as on your M1, and nothing readable was left on the disk.
+  - **How it will work**
+  - Swap files of 1 to 8 GB on the main partition, made when room gets short and removed when they are no longer needed.
+  - Always some free space left for you and for updates. Nothing is set aside, and no new installation is needed.
+  - Linux encrypts everything on its way to the disk, with a key that is never stored.
+  - Apps you have not looked at for a while go to the disk while the computer has time.
+  - **One correction.** I said Linux can write compressed blocks to the disk since this year. That is not so for files, and even where it can, it saves no room. So for the same memory we would write about two to three times as much as macOS. That is more work for the disk, not a danger to your data, and there will be a daily limit. We can look at closing that gap after the measurements.
+  - **Next:** a proper prototype with hard tests, then the measurement with many idle apps. Nothing is needed from you.
 
 ## Done when
 

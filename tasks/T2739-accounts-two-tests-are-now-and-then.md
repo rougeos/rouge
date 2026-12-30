@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-30
-updated: 2026-12-30T09:43Z
+updated: 2026-12-30T14:54Z
 ---
 
 ## Goal
@@ -37,3 +37,4 @@ Both stop at the same place: a folder that the test has just made cannot be open
   - That is short of the letter of 100 in a row, as each job stops at its time limit: the longest single series was 17. Before the repair the failure came 5 times of 5 with the moment widened, and after it never.
   - Two root tests that fail on that runner fail the same way without the repair.
   - The image's own build is the last proof: it runs these tests on both processors.
+- 2026-12-30T14:54Z In image 32, whose full run goes since 14:56Z (52774644614).

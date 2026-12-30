@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-30
-updated: 2026-12-30T15:05Z
+updated: 2026-12-30T16:00Z
 blocked: Waiting for the owner’s review of the Environments page in iteration 1. The installed editor check needs T2356 and T2357.
 waiting: the owner
 parent: T498
@@ -74,3 +74,4 @@ Kit owns the automatic offer in T2357. Software’s offer after installation sta
 - 2026-12-30T14:20Z Reviewed c78e2eead5 on kit/t2726-data. I ran Settings type checking and all five controller tests with Kit’s local test service and a sample installation list. All passed. The controller preserves unknown running state and checks the selected installation before writing. The page and its owner review have not changed.
 - 2026-12-30T15:05Z OS accepted the link service for image 33 after the x86_64 check in run 52765347155. The separate arm64 VM check is pending. The desktop interface and link prompt are in desktop 80.
   - Use image 33 for the editor trial. If Settings still shows no live page, record the VS Code and Zed behavior separately and repeat unlinking from Settings in the first image that includes it. Iteration 1 still uses sample links.
+- 2026-12-30T16:00Z OS included environment links in image 33 at 231cdf883a. Keep the Settings page in review and verify the installed editor workflow with T2356 and T2357.

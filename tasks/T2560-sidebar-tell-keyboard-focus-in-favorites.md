@@ -5,7 +5,7 @@ status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T10:59Z
+updated: 2026-12-30T14:26Z
 parent: T776
 ---
 
@@ -34,6 +34,7 @@ Check Sidebar beside SplitView with no matching selection. Keep this in the shar
 - 2026-12-29T10:37Z Joined into the 71st build (kit/joint-71). Its author's session has ended. Left: the coordinator's look at the canvas entry, the kit run 52498517696, and the landing.
 - 2026-12-29T10:37Z assigned: kit-coordinator
 - 2026-12-29T10:59Z done
+- 2026-12-30T14:26Z Seen on the test PC with image 31 (desktop 77): this part of the visit list passes. What is left open went to the apps coordinator.
 
 ## Result
 

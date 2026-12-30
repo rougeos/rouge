@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T14:25Z
-blocked: Reviewed the app change and its failing and passing check. Kept the two-file patch separate from 7d28a2974a because that branch’s editor lacks the new option. Apply with the tested T791 editor for desktop 82, then check Close, Quit and crash recovery on both Linux targets.
+updated: 2026-12-30T15:45Z
+blocked: Waiting for the full desktop 82 checks and landing of f35d9f033f with T791. Installed Notes checks stay in T496.
 parent: T496
 ---
 
@@ -104,3 +104,22 @@ T977 is separate. Add no new storage, closing action, visual change or registrat
   - Two uncommitted Notes files on kit/t496-package at 7d28a2974a are ready for Apps review. Whitespace passed. No change to Retry, Kit or the preview.
 - 2026-12-30T14:12Z blocked: Reviewed the app change and its failing and passing check. Kept the two-file patch separate from 7d28a2974a because that branch’s editor lacks the new option. Apply with the tested T791 editor for desktop 82, then check Close, Quit and crash recovery on both Linux targets.
 - 2026-12-30T14:25Z T496 now has the arm64 gesture check for the Notes window with the shared editor and list changes. All six swipes returned to rest and preserved the note in 52768223959. Reuse that evidence for the requested scrolling behavior. The shipping editor and native Close and Quit checks remain open.
+- 2026-12-30T15:29Z unblocked: Kit provided the tested arm64 editor head 208d2966ea for desktop 82. Check Notes with that editor and the SQLite extension now. The editor half of T2778 still needs joining before applying Notes’ scroll option.
+- 2026-12-30T15:29Z I compared DocumentEditor on 208d2966ea with the earlier T2778 branch. List has the option. The editor has the new secondary placeholder color and lacks shouldBounce. Asked Kit for its joined head. Preserve the current color and the approved app preview.
+- 2026-12-30T15:29Z assigned: apps-t978-editor
+- 2026-12-30T15:30Z started: Confirmed the staged package matches 7d28a2974a on Kit editor 208d2966ea. Checking this exact combination, without the pending editor scroll option.
+- 2026-12-30T15:31Z Node 26.15.1 and the Notes type check passed. Used main’s packages with the earlier Notes worktree’s matching Yarn cache for the offline immutable install.
+  - The SQLite test script references an expired local cache entry. Kit’s newer T791 module from 52770560518 is present. Verifying its hashes and the extension source before checking crash recovery.
+- 2026-12-30T15:32Z All 34 Notes tests passed with no skips in 1.07 s, including reopening two libraries after an abrupt process exit. The seven sources passed component, controller and translation checks. The workflow selector assigns 32 packages before the native build and six after it, including Notes, with no overlap.
+  - The cached T791 module was scoped to its own branch. I used the unscoped SQLite extension from run 52698076433 as in the earlier package trial. The module stamp, digest and SQLite source match. Only the cache location and module hash changed in the test command.
+- 2026-12-30T15:33Z The editor’s parent key pairs the library and note IDs. Notes stores the full document string and compares the original value and revision before updating. A rejected edit keeps that editor mounted. Cancel and a stale Retry preserve the latest draft. A successful Retry saves it without quitting.
+  - The Close and Quit tests exercise the command registry with a controlled host. The crash test reopens real SQLite data. Native Linux windows, both targets and the pending editor scroll option remain open.
+- 2026-12-30T15:34Z assigned: apps-coordinator
+- 2026-12-30T15:34Z Reviewed the 34 passes and library recovery on 208d2966ea. Kit has since joined T2778 at cebc2bee0d. The only editor difference from the approved scroll trial is the current secondary placeholder color. Apply the two Notes files and repeat with the verified SQLite extension.
+- 2026-12-30T15:35Z T978 and T496 are on kit/t978-notes-82 as f35d9f033f on cebc2bee0d. With shouldBounce enabled the seven source checks, Notes types and 34 tests passed with no skips. The bundle is 343 KiB with no build warnings. The verified SQLite extension came from 52698076433. The native Linux check builds the matching editor separately.
+- 2026-12-30T15:36Z blocked: Waiting for both native Notes runs in T496 to check rejected drafts, Close, Quit, Retry and reopening on f35d9f033f. Desktop 82 still needs its full workflow.
+- 2026-12-30T15:37Z Kit approved the workflow selector and lock entry and confirmed the editor interface. Requested inclusion in the full desktop 82 run if both Linux window checks pass in time. Otherwise integrate after 82.
+- 2026-12-30T15:42Z The arm64 window trial passed the rejected-save path. The native log records two held requests, one clean Close and a clean Quit in the next process. Crash recovery passed with the real SQLite extension. Waiting for the x86_64 trial.
+- 2026-12-30T15:44Z Verified both reports and all twelve window trees from the Linux trials. Each processor registered separate held Close and Quit requests, preserved the disk row, saved on Retry and reopened it. Kit received f35d9f033f for desktop 82.
+- 2026-12-30T15:44Z blocked: Waiting for the full desktop 82 checks and landing of f35d9f033f with T791. Installed Notes checks stay in T496.
+- 2026-12-30T15:45Z Kit confirmed the editor behavior at cebc2bee0d on both processors. The focused checks passed in 52781226229 and 52781245570. The wider scrollbar suite still had a horizontal check failure and a snapshot error on both that code and the earlier base.

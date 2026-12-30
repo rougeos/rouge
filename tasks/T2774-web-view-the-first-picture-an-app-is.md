@@ -1,12 +1,11 @@
 ---
 id: T2774
 title: Web view: the first picture an app is told of is one of the page, not a blank one
-status: in-progress
+status: done
 owner: apps-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T13:54Z
-blocked: Waiting for Kit to review and land kit/t2774-webview-first-frame at ae99123bdf. Kit 52753690082 passed on the same commit after the arm64 repeat.
+updated: 2026-12-30T15:33Z
 ---
 
 ## Goal
@@ -72,3 +71,8 @@ To find out first: whether a person sees a white or black flash as a page opens,
 - 2026-12-30T13:39Z I checked the final 42 successful jobs, the attention result on the repeat, the unchanged list of 12 unjudged cases outside the web checks, and the Mac pictures on both sides of the transition. The branch merges cleanly in separate trials with joint-81 at 61bede27ca and T2777 at 44f6048bc1. Sent to Kit for review and landing.
 - 2026-12-30T13:39Z blocked: Waiting for Kit to review and land kit/t2774-webview-first-frame at ae99123bdf. Kit 52753690082 passed on the same commit after the arm64 repeat.
 - 2026-12-30T13:54Z Read by the Kit coordinator and joined to Build 81 (kit/joint-81 at 2584f44128). It lands with that build's full runs.
+- 2026-12-30T15:33Z done
+
+## Result
+
+On main with the desktop's 81st build (c0b80c9d85). It reaches a computer with image 33.

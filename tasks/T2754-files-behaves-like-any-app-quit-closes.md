@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T09:46Z
+updated: 2026-12-30T15:33Z
 ---
 
 ## Goal
@@ -31,3 +31,4 @@ This changes one point of D225, by which Files has no Quit. Its program still st
 - 2026-12-30T09:46Z Read by the coordinator at 1e07ae92b3: right. In Build 81, with the decision recorded (D485).
   - Command-Q closes Files' windows and the process stays; with no window there is no dot.
   - Not yet tried on an installed system: Quit in the menu bar and in the dock, a press on the icon with no window, and a restart.
+- 2026-12-30T15:33Z What is built of this is on main with the desktop's 81st build (c0b80c9d85) and reaches a computer with image 33. Open until its last points are seen there.

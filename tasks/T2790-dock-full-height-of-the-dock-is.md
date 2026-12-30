@@ -1,12 +1,11 @@
 ---
 id: T2790
 title: Dock: full height of the dock is clickable for the item at that position
-status: in-progress
+status: done
 owner: apps-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T13:54Z
-blocked: Kit to review and land kit/t2790-dock-full-height at 82a3af3226. Full Kit 52751277648 passed.
+updated: 2026-12-30T15:33Z
 parent: T780
 ---
 
@@ -51,3 +50,8 @@ Make the entire vertical height of the dock clickable (primary click and right c
 - 2026-12-30T13:05Z I verified the published head, full Kit verdict and both behavior logs. The change applies cleanly to joint-81 at 61bede27ca. Sent the branch and evidence to Kit for review and landing in the desktop.
 - 2026-12-30T13:05Z blocked: Kit to review and land kit/t2790-dock-full-height at 82a3af3226. Full Kit 52751277648 passed.
 - 2026-12-30T13:54Z Read by the Kit coordinator and joined to Build 81 (kit/joint-81 at 2584f44128). It lands with that build's full runs.
+- 2026-12-30T15:33Z done
+
+## Result
+
+On main with the desktop's 81st build (c0b80c9d85). It reaches a computer with image 33.

@@ -1,11 +1,11 @@
 ---
 id: T907
 title: Picture helper: a progressive photo without the passes that are not shown
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-30T04:53Z
+updated: 2026-12-30T14:39Z
 parent: T675
 ---
 
@@ -23,9 +23,9 @@ To find out first: libjpeg-turbo smooths a picture whose finer passes are missin
 
 ## Done when
 
-- [ ] At an eighth of each side, a progressive photo of 24 megapixels takes less than 100 ms on the lab PC
-- [ ] The picture differs from today's by no more than a person can see: the largest difference is measured and written down
-- [ ] Files cut short and files with thousands of passes end as they do today
+- [x] At an eighth of each side, a progressive photo of 24 megapixels takes less than 100 ms on the lab PC
+- [x] The picture differs from today's by no more than a person can see: the largest difference is measured and written down
+- [x] Files cut short and files with thousands of passes end as they do today
 
 ## Log
 
@@ -41,3 +41,11 @@ To find out first: libjpeg-turbo smooths a picture whose finer passes are missin
 - 2026-12-30T01:39Z Finished and merged into the branch of image 31. Nobody works on it now; it waits for that image's full run.
 - 2026-12-30T04:53Z assigned: os-coordinator
 - 2026-12-30T04:53Z In image 31, whose full run goes since 04:35Z. Nobody works on it meanwhile.
+- 2026-12-30T14:38Z checked: At an eighth of each side, a progressive photo of 24 megapixels takes less than 100 ms on the lab PC
+- 2026-12-30T14:39Z checked: The picture differs from today's by no more than a person can see: the largest difference is measured and written down
+- 2026-12-30T14:39Z checked: Files cut short and files with thousands of passes end as they do today
+- 2026-12-30T14:39Z done
+
+## Result
+
+On main with image 31 (302c7af90c); every test of its full run is green (52733309392). On the test PC a progressive photo of 24 megapixels takes 60 ms at an eighth (middle of 12), before 236 to 242 ms, with the same pixels.

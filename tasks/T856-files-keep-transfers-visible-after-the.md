@@ -2,11 +2,11 @@
 id: T856
 title: Files — Keep transfers visible after the last browser closes
 status: in-progress
-owner: Files transfer design agent
+owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T11:50Z
-blocked: The approved transfer window is integrated locally. The native last-browser, Quit and session-end checks need the T797 launcher and an installed build with T2779.
+updated: 2026-12-30T16:12Z
+blocked: Both Linux trials kept the group open after the last browser closed. Waiting for the T797 conflict correction and an installed session. Verify explicit Quit and sign-out independently from Ctrl+Q.
 parent: T797
 ---
 
@@ -158,3 +158,10 @@ Use the existing queue. Keep the production lifecycle and the generated T797 des
 - 2026-12-30T11:50Z Ten local checks passed using the Files queue on main, Kit LiveDb e8398000ee and real SQLite. I injected a disk-full error just before commit while adding, claiming or recording the result of a Copy or Move. Each successful retry produced one saved result. A second connection saw the claim before the controlled producer ran, once.
   - Two refusals or a real lock from the second writer after rollback left a single pending row and no producer calls, even past the 100 ms delay. This exercises the retry logic without filling a real disk or transferring a user file.
 - 2026-12-30T11:50Z blocked: The approved transfer window is integrated locally. The native last-browser, Quit and session-end checks need the T797 launcher and an installed build with T2779.
+- 2026-12-30T15:47Z assigned: apps-coordinator
+- 2026-12-30T15:47Z T2779 is on main and the Files bundle with transfer commands is on b82ccd1fc3. T797 is preparing the Linux window trial. Check that closing the last browser keeps pending transfers visible, that the Quit choices work and that a saved result remains after its success row disappears.
+- 2026-12-30T15:47Z blocked: Waiting for the native window trial in T797. Keep the installed session-end check separate and verify that an interrupted transfer is never repeated automatically.
+- 2026-12-30T16:05Z In gh-52787034386 the collapsed group came back when the last browser closed. Ctrl+W and Ctrl+Q kept both pending rows. After SIGTERM the destination and source remained intact, the saved move said Stopped, and Files did not retry it. Explicit Quit and installed sign-out are still separate.
+- 2026-12-30T16:06Z The x86_64 comparison is in gh-52787810558. Check the last browser, both close shortcuts, the stopped row and the bytes after relaunch.
+- 2026-12-30T16:09Z The x86_64 run matched arm64. Closing the last browser restored the group, both shortcuts kept unresolved rows visible, and relaunch showed the stopped move with the original intact. The saved copy and move results remained after their successful rows disappeared. Explicit Quit and installed sign-out remain open.
+- 2026-12-30T16:12Z blocked: Both Linux trials kept the group open after the last browser closed. Waiting for the T797 conflict correction and an installed session. Verify explicit Quit and sign-out independently from Ctrl+Q.

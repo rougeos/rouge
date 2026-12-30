@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T10:01Z
+updated: 2026-12-30T15:33Z
 ---
 
 ## Goal
@@ -36,3 +36,4 @@ It is built in desktop/compositor/src/align.rs (T451). A drag faster than 250 po
 - 2026-12-30T10:01Z Read by the coordinator at aee7f8a917: right, and in Build 81.
   - Beside the dock, a window lines up with the dock's own edge.
   - The speed at which a drag passes is 300 points a second, as measured on macOS (it was 250). That is a small change. Whether it is enough on the laptop's trackpad only a try there can say; the value can be changed there while the desktop runs.
+- 2026-12-30T15:33Z What is built of this is on main with the desktop's 81st build (c0b80c9d85) and reaches a computer with image 33. Open until its last points are seen there.

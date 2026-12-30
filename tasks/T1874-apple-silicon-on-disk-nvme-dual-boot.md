@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-27
-updated: 2026-12-30T08:49Z
+updated: 2026-12-30T13:15Z
 ---
 
 ## Goal
@@ -72,3 +72,4 @@ Build and verify the Apple Silicon on-disk UEFI boot chain and dual-boot NVMe in
   - Verified rev9 first-boot SEP keybag provisioning succeeded cleanly, all 5 SEP device nodes online, rouge-machine-area and rouge-accounts active, graphical sign-in working, Wi-Fi persisted across reboots, T601 auto-brightness live, T474 offline Recovery auto-mode verified, T600 Phase 2 DSP active at -30.00 dB, and rootless Podman initialized on 16 KiB arm64 pages.
   - Remaining on T1874: live rouge-update to the next signed image and rouge-update back verification once the owner is hands-off on the laptop.
 - 2026-12-30T08:49Z Published signed Image 30 Apple dev image ghcr.io/rougeos/rouge-apple-dev:1.20261230.9839 / :latest (sha256:cd3ffebfc5fc8d21509dd82946050b05a6e300c091861b445bf11283a1cec2f3, CI run 52710163387 100% green in 30.6 min) and staged it on the M1 laptop via plain zero-argument rouge-update in 13 s (verified against baked-in D476 policy, zero overrides). Ready for reboot + rouge-update back verification once the owner gives the OK.
+- 2026-12-30T13:15Z Published signed Image 31 + rev10 + T2766 + T2767 Apple dev image ghcr.io/rougeos/rouge-apple-dev:1.20261230.10080 / :latest (sha256:2159d04150ecfc14dec72fa0c893177dc90d6219038360a997a62d6952e08a6a, CI run 52733453107 100% green in 148.8 min) and staging on the M1 laptop via plain rouge-update; cleaned up merged mac/kernel-rev10-ane branch/worktree/caches.
