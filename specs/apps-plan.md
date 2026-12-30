@@ -112,6 +112,8 @@ In Software, describe the question about letting the computer confirm it’s you
 
 On image 28, compare “Ask you to confirm it’s you” at first launch and in Settings (T2558, T2559, D475). Change the permission, reopen the app and verify the saved choice after an update. Keep an unanswered question distinct from a refusal. Testing an actual identity check awaits the desktop password prompt (T2530).
 
+Image 30 stores each app’s permission to accept connections from other devices at home (T2334, D454). Once Kit exposes `reached`, review the desktop question and the Settings switch together (T2719, T498). Try a game that uses UDP and gets no prompt. Check that a person can allow connections from the game’s page in Settings, reopen the page and withdraw permission.
+
 Desktop 69 includes the American English date fix and matching Software test (T2510). At the next Korean catalog edit, align the 16 Files prompts with Kit’s formal style (T2519). T2544 covers the two Task Manager questions. Keep the translations marked as drafts pending review.
 
 The owner reproduced both zoom problems in T643 iteration 9. On the test Mac the picture shifted sideways by 64 points about 50 ms after the fingers lifted. Its reported position stayed correct. Check the painted picture against the pointer during a pinch, after release and as scrolling begins (T1118, T1120). Keep zoom continuous through 100%.

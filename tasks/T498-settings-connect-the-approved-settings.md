@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T01:46Z
+updated: 2026-12-30T05:03Z
 blocked: Waiting for the x86_64 test PC to confirm the saved answers and sound hardware. T372 remains the Settings design review. The image 30 arm64 service checks are recorded here.
 parent: T118
 ---
@@ -402,3 +402,6 @@ Kit is designing the layout in T372. Start with one real setting or status, such
 - 2026-12-30T01:36Z blocked: Waiting for the x86_64 test PC to confirm the saved answers and sound hardware. T372 remains the Settings design review. The image 30 arm64 service checks are recorded here.
 - 2026-12-30T01:42Z OS expects the desktop visit only after the separate signed update from image 24 to 29 and then an ordinary update to 30. The arm64 trial used image 30. The permission and hardware checks can run on either 29 or 30.
 - 2026-12-30T01:46Z Prepared a short test PC checklist and offline samples for OS. The visit needs no new account access for Apps. OS holds the lab slot. The 4 GiB guest is stopped and its 5.2 GiB disposable disk was removed.
+- 2026-12-30T05:03Z Image 30 includes the answer for letting devices at home reach an app (T2334). Kit tracks the question and switch together in T2719.
+  - The Kit reader still omits `reached` from its list of permissions. Asked Kit to expose it for Settings.
+  - A game that uses UDP may never trigger a question. Check that a person can make the first choice from the app’s page and later withdraw it.
