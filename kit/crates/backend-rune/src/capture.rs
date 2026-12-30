@@ -15,7 +15,7 @@
 //! such moment: it is told after the frame, and one more is asked for.
 
 use std::cell::{Cell, RefCell};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 use kit_core::NodeId;
 use kit_core::protocol::Kind;
@@ -434,6 +434,8 @@ mod wl {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashMap;
+
     use super::*;
 
     #[test]

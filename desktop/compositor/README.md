@@ -1388,6 +1388,15 @@ shares no build with the renderer.
     the dock's. The lock, a change of desktop, and a screen that goes or has another scale end it at once.
   - *Its cost:* of a picture that gets small, the smallest of its halves with enough pixels is drawn, so that a pass
     reads about as many pixels as it shows.
+- **What stays out of captures** (T1139, T2694; `rouge_capture_v1` in
+  [protocols/rouge-capture-v1.xml](protocols/rouge-capture-v1.xml), all of its handling in `src/capture.rs`; the design
+  is [hidden-from-captures.md](../../kit/docs/proposals/hidden-from-captures.md)). An app says of a surface that a
+  region of it, or the whole, stays out of captures, from that surface's next commit. A window's mark is that of its
+  surfaces, subsurfaces and popups; a dialog follows its window; what has closed and is still seen leaving keeps it.
+  **Every capture asks `Comp::capture_of` (or `capture::shown`) what to show of a window**: nothing captures yet, so
+  the control socket's `windows` and `leaving` and the tests alone do. Offered to every client, since it only takes
+  away; at most 256 objects a client and 64 rectangles a region. Ours and passing: a public protocol replaces it.
+  Check: `test/steps/captures.py`.
 - **A window's shape** (task T120, stage 4, the compositor's half; `rouge_window_shape_v1` in
   [protocols/rouge-window-shape-v1.xml](protocols/rouge-window-shape-v1.xml), all of its handling
   in `src/shape.rs`). Offered to every client, it describes only the client's own window: its
