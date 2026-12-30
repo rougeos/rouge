@@ -370,7 +370,9 @@ fn restore(thread: &Thread, buffer: &mut StateBuffer) {
         if parts == 0 {
             _fxrstor64(state);
         } else {
-            asm!("xrstor64 ({})", in(reg) state, in("eax") parts, in("edx") 0, options(att_syntax, nostack));
+            // It writes the vector registers, which the compiler has to know.
+            asm!("xrstor64 ({})", in(reg) state, in("eax") parts, in("edx") 0, clobber_abi("sysv64"),
+                options(att_syntax, nostack));
         }
     }
     let mut vectors = NO_VECTORS;
