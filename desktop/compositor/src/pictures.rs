@@ -301,24 +301,35 @@ impl WindowPictures {
     }
 
     /// What is over the pixels of `surface`, front to back, whose corner is at `at` in the pass's pixels.
-    /// Nothing for one that is not the dock, and of a window that is on its way.
-    pub fn elements<R>(&self, r: &mut R, ways: &Ways, surface: &WlSurface, size: Size<i32, Logical>, at: Point<i32, Physical>, scale: f64) -> Vec<OutElem<R>>
+    /// Nothing for one that is not the dock. Of a window that is on its way only the second: what goes over
+    /// the window too, near the end of the way there (to_dock.rs).
+    pub fn elements<R>(&self, r: &mut R, ways: &Ways, surface: &WlSurface, size: Size<i32, Logical>, at: Point<i32, Physical>, scale: f64) -> (Vec<OutElem<R>>, Vec<OutElem<R>>)
     where
         R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
         R::TextureId: Clone + Texture + Send + 'static,
     {
-        let mut out = Vec::new();
-        if self.held.is_empty() || self.dock.as_ref().is_none_or(|l| l.wl_surface() != surface) {
-            return out;
+        let (mut out, mut over_way) = (Vec::new(), Vec::new());
+        if self.dock.as_ref().is_none_or(|l| l.wl_surface() != surface) {
+            return (out, over_way);
         }
         let px = |r: Points| -> Rect {
             let edge = |v: f64| (v * scale).round() as i32;
             let (x0, y0, x1, y1) = (edge(r.loc.x), edge(r.loc.y), edge(r.loc.x + r.size.w), edge(r.loc.y + r.size.h));
             Rectangle::new((at.x.saturating_add(x0), at.y.saturating_add(y0)).into(), (x1 - x0, y1 - y0).into())
         };
-        let mut fronts = Vec::new();
+        let (mut fronts, mut coming) = (Vec::new(), Vec::new());
+        // What the surface has in front of a place: its whole, and its corners.
+        let front_of = |place: &Place| place.front.map(|(f, radius)| {
+            let whole = px(Rectangle::new(place.at.loc + f.loc, f.size));
+            (whole, RoundClip { rect: whole, radius: radius * scale, corners: [true; 4], dim: 0.0 })
+        });
         for place in places_of(surface) {
-            let Some(small) = self.held.get(&place.window).filter(|_| !ways.has(place.window)) else { continue };
+            if ways.has(place.window) {
+                // (Past the place too: over the window all of it is wanted.)
+                coming.extend(ways.front_strength(place.window).and_then(|s| Some((front_of(&place)?, s as f32))));
+                continue;
+            }
+            let Some(small) = self.held.get(&place.window) else { continue };
             if !Rectangle::from_size(size.to_f64()).contains_rect(place.at) {
                 continue;
             }
@@ -330,21 +341,17 @@ impl WindowPictures {
                 out.extend(dark_layer(r, &self.black, (1, 1).into(), rect, clip, None));
             }
             out.push(OutElems::WindowPicture(Rounded::new(picture, clip)));
-            fronts.extend(place.front.and_then(|(f, radius)| {
-                let whole = px(Rectangle::new(place.at.loc + f.loc, f.size));
-                Some((whole.intersection(rect)?, RoundClip { rect: whole, radius: radius * scale, corners: [true; 4], dim: 0.0 }))
-            }));
+            fronts.extend(front_of(&place).and_then(|(whole, clip)| Some((whole.intersection(rect)?, clip))));
         }
-        if !fronts.is_empty() {
-            let app = App::of(surface);
-            let front = |r: &mut R, cut: Rect, clip: RoundClip| -> Vec<OutElem<R>> {
-                let own: Vec<AppSurface<R>> = render_elements_from_surface_tree(r, surface, at, scale, 1.0, Kind::Unspecified);
-                own.into_iter().filter_map(|e| CropRenderElement::from_element(e, scale, cut)).map(|e| OutElems::Rounded(Counted::new(app, Rounded::new(e, clip)))).collect()
-            };
-            let before: Vec<OutElem<R>> = fronts.into_iter().flat_map(|(cut, clip)| front(r, cut, clip)).collect();
-            out.splice(0..0, before);
-        }
-        out
+        let app = App::of(surface);
+        let front = |r: &mut R, cut: Rect, clip: RoundClip, strength: f32| -> Vec<OutElem<R>> {
+            let own: Vec<AppSurface<R>> = render_elements_from_surface_tree(r, surface, at, scale, strength, Kind::Unspecified);
+            own.into_iter().filter_map(|e| CropRenderElement::from_element(e, scale, cut)).map(|e| OutElems::Rounded(Counted::new(app, Rounded::new(e, clip)))).collect()
+        };
+        let before: Vec<OutElem<R>> = fronts.into_iter().flat_map(|(cut, clip)| front(r, cut, clip, 1.0)).collect();
+        out.splice(0..0, before);
+        over_way.extend(coming.into_iter().flat_map(|((cut, clip), strength)| front(r, cut, clip, strength)));
+        (out, over_way)
     }
 }
 

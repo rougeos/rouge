@@ -5,7 +5,7 @@ status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T14:08Z
+updated: 2026-12-30T14:39Z
 ---
 
 ## Goal
@@ -39,6 +39,7 @@ Where no session is in front, there is no sign. On the locked screen of a signed
   - With several people, the sign stays as soon as one of them may still be signed in. To be seen on the test PC.
 - 2026-12-29T12:01Z assigned: kit-coordinator
 - 2026-12-29T14:08Z done
+- 2026-12-30T14:39Z Test computer, image 31: the gray sign stands at the sign-in screen there. As decided: that test image signs a user in by itself in the background, and the sign stays while somebody may be signed in. The locked screen had none.
 
 ## Result
 

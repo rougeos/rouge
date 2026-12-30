@@ -337,6 +337,8 @@ export interface OverlaySpec {
   outside?: boolean;
   /** Focus goes back to the anchor when it closes (default true). */
   restore?: boolean;
+  /** The key of the control that opened it, where that is not its anchor: focus goes back to it. */
+  opener?: string;
   /** Pointer and keyboard pass through it (a tooltip). */
   passive?: boolean;
 }
@@ -646,7 +648,7 @@ export interface ShellSurfaceElementProps extends BaseProps {
 /** A window of the app (window.tsx): at the top of the tree. `window` is what the app says of it, as
  *  `<Window>` has it. */
 export interface WindowElementProps extends BaseProps {
-  window?: Partial<Pick<WindowProps, "id" | "title" | "isClosable" | "isMinimizable" | "isLoading" | "initialSize" | "size" | "initialContentSize" | "minSize" | "parent" | "isModal" | "isRestorable">>;
+  window?: Partial<Pick<WindowProps, "id" | "title" | "isClosable" | "isMinimizable" | "isLoading" | "initialSize" | "size" | "shouldAnimateResize" | "initialContentSize" | "minSize" | "parent" | "isModal" | "isRestorable" | "isHiddenFromCaptures">>;
 }
 
 /** A picture fitted to its box (image.tsx): `image` on the wire as docs/protocol.md gives it,

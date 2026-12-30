@@ -228,6 +228,11 @@ download's name is counted in its own bytes, as a folder does.
 | Pictures of one layer that the app holds | a fourth | none is made until one is back; then the page as it is now | `a_picture_is_the_apps_until_it_gives_it_back` |
 
 - **After a page's address was too long, a reload in a new engine opens only whose it was.**
+- **A failure and its page are told apart.** The engine tells of a failure (`load-failed`), and the page's state
+  says whether its own page about the newest one is shown (`shows_error`): from when that page has loaded until a
+  document starts. With the real engine on Linux a refused address is told in this order: the loading starts, the
+  failure, the title (the host), the end of the engine's page (no start of a load, no new address), the end of the
+  loading. About a second later the engine's page loads once more and gives that up.
 - **A page has an address once it has shown a document.** Until then the engine says that there is none,
   and the app shows the one that it asked for.
 - **Nothing is taken that was not asked for** (`line/ledger.rs`): a page that nobody opened, an
@@ -514,9 +519,20 @@ return isSideways ? <SideTabs><WebView page={page} label={title} /></SideTabs>
 
 The state: `address` (the document on screen; the one asked for until the first), `pending` (what `go` asked for
 that is not there yet, `{ address, isFromPerson }`), `title`, `isLoading`, `canGoBack`, `canGoForward`,
-`error` (`{ address, reason }`: the page itself failed to load), `life` (`live`, `crashed`, `closed`) and
-`isAnswering`.
+`error` (`{ address, reason }`: the page itself failed to load, below), `life` (`live`, `crashed`, `closed`)
+and `isAnswering`.
 
+- **`error` is there for as long as the engine's page about the failure is what the page shows**, also after it
+  is hidden, moved to another view or taken from an offer. `address` stays the last document's meanwhile (a
+  first address that failed: `about:blank`, or the one that the page was opened at), so an address bar shows
+  `pending?.address ?? error?.address ?? address`.
+  - A page that was never opened, because it may not be or the engine did not start, has it too, with nothing on
+    screen.
+  - It ends when another document is there. A newer failure takes its place.
+  - `back`, `forward`, `reload` and `stop` leave it until then. It is undefined while a `go` is on its way, and
+    there again if that comes to nothing and the engine's page is still shown.
+  - A failure that the engine shows no page about sets none: the document stays what it was.
+  - An address that is too long, or a profile too many, was never opened: `error.address` is empty.
 - **`pending` ends** when the page shows another address, when a loading ends, when a load fails, and when the
   app asks for something else. An address that a later `go` replaced on its way, arriving or failing, does not
   end the later one's. It is only ever the app's own words, so a bar that shows it shows nothing of
@@ -550,8 +566,19 @@ that is not there yet, `{ address, isFromPerson }`), `title`, `isLoading`, `canG
 | `testID` | |
 | `ref` | A `WebViewHandle`: `navigate`, `back`, `forward`, `reload`, `stop`, `eval`. |
 | `onStateChange` | The address, title, whether it is loading, and whether it can go back or forward (`WebViewState`). |
-| `onFirstFrame` | The milliseconds to the page's first frame. |
+| `onFirstFrame` | Milliseconds from opening the view to the first picture of the page given to its surface. |
 | `onLoadError` | An address that failed to load, and why. |
+
+**The first picture.** The app’s own background shows until the page paints. The engine can send an
+empty canvas before that, even after it has reported the title. The view passes over those pictures.
+A page that paints only white or black, or leaves its background transparent, counts just the same.
+The callback fires once per view, when its surface has received the page’s first main picture. A popup
+cannot trigger it. A page can still be loading when it first paints.
+
+In the main document the engine asks for two successive animation callbacks in its own script context.
+The browser can draw between them. The engine then asks for a fresh picture, even on a still page.
+If the document or a reply never arrives, it asks for the picture a second after loading ends. A new
+document cancels that recovery.
 
 **`src` is the first address, not the present one.** A page goes on by itself: by a link, a redirect, a
 script. Show the address that the view reports, and never give it back as `src`: each step of the page would
@@ -616,6 +643,7 @@ cargo build --release -p kit-web-cef -p web-probe
 cp target/release/kit-web-engine "$CEF_PATH/Release/"     # it finds the engine's files beside itself
 export KIT_WEB_ENGINE=$CEF_PATH/Release/kit-web-engine    # how an app finds the engine's program
 target/release/web-probe show         # the browser-like scene; `measure` runs the measurements
+cargo test --release -p kit-web --test first_picture -- --ignored --nocapture
 ```
 
 The probe itself needs no engine to be built. The React demo (`apps/web-demo`) needs the native module built

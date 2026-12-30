@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-30
-updated: 2026-12-30T08:21Z
-blocked: Waiting for Kit’s desktop 81 group with T2754 and T2760. Check New Window from the menu and shortcut, dock Open Folder and the last closed placement on installed Linux on both architectures and the Air.
+updated: 2026-12-30T16:36Z
+blocked: Waiting for image 33 with desktop 81 installed. Compare New Window from the menu, shortcut and dock with two differently sized windows. Check both close orders and restoration on both architectures, including the Air.
 parent: T1709
 ---
 
@@ -31,3 +31,19 @@ The Mac coordinator reported this on the M1 Air with image 28. A person who resi
   - Files type checking passed. Launch, window, transfer, file dialog and first row tests passed 189 cases. The Mac skipped 20 platform cases. The launch tests simulate the desktop.
 - 2026-12-30T08:21Z checked: Check New Window after resizing two browsers differently, then switch focus and repeat. Keep the other window’s position, selection and history intact.
 - 2026-12-30T08:21Z blocked: Waiting for Kit’s desktop 81 group with T2754 and T2760. Check New Window from the menu and shortcut, dock Open Folder and the last closed placement on installed Linux on both architectures and the Air.
+- 2026-12-30T09:06Z unblocked: Kit requested both Files commits. Repeat the checks on its latest desktop 80 base and recorded dock interface.
+- 2026-12-30T09:08Z Published a7f6a3ffd7 after 9e22721e09 as Kit requested. On the merge with desktop 80, the size and launch cases passed. One file dialog case timed out in the combined check. See T2760 for the repeat.
+- 2026-12-30T09:15Z Verified a7f6a3ffd7 with T2754, T2760 and c1ffffbc48 in f38dc50502. The immutable Yarn install and Files type check passed. After the VM shut down, all 201 runnable tests passed in 6.70 s, including the chooser with its original timeout. The Mac skipped 20 platform cases.
+- 2026-12-30T09:15Z blocked: Waiting for desktop 81 with T2754 and T2760. Check the menu, shortcut, dock and last closed placement on installed Linux on both architectures and the Air.
+- 2026-12-30T09:47Z I confirmed both a7f6a3ffd7 and Kit’s 1e07ae92b3 are in the local desktop 81 candidate faf5ad2119. The window launch code and regression tests match the published Files pair. The combined branch and installed checks are still pending.
+- 2026-12-30T09:52Z unblocked: Kit found two more Files tests whose stand-in for the window lacked useViewSize. I read the two added lines at 75c480771c and will run the entire Files suite with the published desktop 81 candidate.
+- 2026-12-30T09:53Z The local integration branch now matches f4e0c39230 exactly. Both repaired fixtures built. A full Files run with two workers on the Mac took 15.64 s. It passed 780, skipped 100 and timed out waiting for the pending selection on Quit. The next restore expected three windows and found two. I’ll trace the earlier timeout before repeating the suite.
+- 2026-12-30T09:57Z Traced the timeout on macOS. The directory watch reported creation of the test file after the first listing was visible. Files correctly refused to check a selection while that listing was stale, so the test waited for a callback that would never start. It happened once in 135 cases on Quit and once in 225 on navigation.
+  - I will use the existing test setup that isolates controlled identity reads from these late macOS events. Keep the Linux watches, time limits and application behavior unchanged.
+- 2026-12-30T09:58Z Published 94093cef32 on kit/t2769-selection-check over desktop 81 at f4e0c39230 and sent it to Kit. All 450 repetitions passed on macOS. The full run then passed 782, skipped 100 and finished in 13.95 seconds. The test of restoring two windows passed. No time limits changed.
+- 2026-12-30T09:58Z blocked: Waiting for desktop 81 with T2754 and T2760. Check the menu, shortcut, dock and last closed placement on installed Linux on both architectures and the Air.
+- 2026-12-30T10:01Z Kit confirmed 94093cef32 is in the published desktop 81 branch. I verified the ancestry.
+- 2026-12-30T10:03Z Verified 94093cef32 is in the published desktop 81 branch at 5dd3f7df38.
+- 2026-12-30T15:33Z What is built of this is on main with the desktop's 81st build (c0b80c9d85) and reaches a computer with image 33. Open until its last points are seen there.
+- 2026-12-30T16:36Z The window state code and launch tests from 94093cef32 match f148979be1. Run 52785374414 showed a 980 by 600 initial Files window on both processors. That measurement covers the default size only.
+- 2026-12-30T16:36Z blocked: Waiting for image 33 with desktop 81 installed. Compare New Window from the menu, shortcut and dock with two differently sized windows. Check both close orders and restoration on both architectures, including the Air.

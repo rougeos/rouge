@@ -6,7 +6,7 @@
 // AppKit list the size of the long one beside it (kit/apps/canvas/README.md, "Glide and stretch").
 import { memo, useEffect, type FC, type ReactNode } from "react";
 import { entry, knob, setKnobs, useKnobs } from "@rouge-kit/canvas";
-import { List as KitList, RadioGroup, TextArea, TextInput } from "@rouge-kit/components";
+import { List as KitList, RadioGroup, Table, TextArea, TextInput } from "@rouge-kit/components";
 import { request, TemplateList } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 
@@ -38,6 +38,7 @@ const LINES = LONG.map((i) => `Line ${i + 1}`).join("\n");
 
 const FEW = Array.from({ length: 5 }, (_, i) => i);
 const FEW_ITEMS = FEW.map((i) => ({ id: String(i), title: `Row ${i + 1}` }));
+const NAME_COLUMNS = [{ id: "name", title: "Name", value: (row: { readonly id: string }) => row.id }];
 const FEW_RECORDS: ShortRecord[] = FEW.map((i) => ({ key: String(i), name: `Row ${i + 1}` }));
 
 // How fast a flick's glide starts, for the whole window (T080): as a native list launches it
@@ -705,6 +706,28 @@ export const BounceLists = entry("Bounce when it fits: lists", () => (
     </Pane>
     <Pane title="100 rows">
       <Tall testID="bl-long">{LONG.map((i) => <Row key={i} i={i} />)}</Tall>
+    </Pane>
+  </Strip>
+), { group: "Lab/Scrolling" });
+
+// Lists and tables with no rows: with `shouldBounce` their empty state stretches under a drag
+// and springs back, as their rows would; without, it stays.
+export const BounceEmpty = entry("Bounce when it fits: empty", () => (
+  <Strip>
+    <Pane title="Empty List, bounce">
+      <ListBox><KitList label="No rows" items={[]} shouldBounce testID="el-on" /></ListBox>
+    </Pane>
+    <Pane title="Empty List">
+      <ListBox><KitList label="No rows" items={[]} testID="el-off" /></ListBox>
+    </Pane>
+    <Pane title="Empty Table, bounce">
+      <ListBox><Table label="No rows" columns={NAME_COLUMNS} rows={[]} rowKey={(row) => row.id} shouldBounce testID="et-on" /></ListBox>
+    </Pane>
+    <Pane title="Empty Table">
+      <ListBox><Table label="No rows" columns={NAME_COLUMNS} rows={[]} rowKey={(row) => row.id} testID="et-off" /></ListBox>
+    </Pane>
+    <Pane title="100 rows">
+      <Tall testID="el-long">{LONG.map((i) => <Row key={i} i={i} />)}</Tall>
     </Pane>
   </Strip>
 ), { group: "Lab/Scrolling" });

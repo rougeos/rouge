@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T07:32Z
-blocked: Waiting for a clean image 31 installation on both architectures. Repeat the five launches, selection and sorting with the shipped desktop and memory guard.
+updated: 2026-12-30T17:18Z
+blocked: Waiting for desktop 82 to land and reach an installed image. Verify Quit with two Files windows and then none. Verify clean launch and sorting on both processors.
 parent: T118
 preview: canvas kit/t506-disclosure: Apps/Task Manager/Running apps
 ---
@@ -378,3 +378,13 @@ Use T464 and Q503 to agree on which processes appear. Reuse desktop activity inf
   - The earlier arm64 trial replaced desktop files on image 28. The installed test still needs both architectures.
 - 2026-12-30T00:35Z blocked: Waiting for a clean image 31 installation on both architectures. Repeat the five launches, selection and sorting with the shipped desktop and memory guard.
 - 2026-12-30T07:32Z Kit reproduced Quit doing nothing to Tasks on desktop 72. With the fix from desktop 76 on x86_64, the same request closes Tasks in both launch modes. On the Air, repeat this after image 31. Files’ handling of Quit is separate in T2754.
+- 2026-12-30T09:48Z unblocked: The desktop 81 branch now reports which apps stay ready after closing all windows. Correct the existing Quit status for that case. The image 31 checks for launch and sorting remain open.
+- 2026-12-30T09:50Z The local desktop 81 candidate at faf5ad2119 includes the app declaration from T2754. I checked Kit’s replies. A request can be accepted while a save question is open. The selected installation matters because an older copy may share the current app’s name.
+  - Before the change two regression cases failed on the existing Task Manager. Both showed a generic Quit message for a current copy that closes its windows and stays ready. The mixed reply and the other 23 cases passed.
+- 2026-12-30T09:52Z Task Manager now explains a request to close windows and why the app stays ready in the background. With no windows, it says there are none to close. It uses the declaration only for copies of the installed version, as of the press. The approved buttons, Force Quit confirmation, mixed answers and unresponsive warnings stay unchanged.
+  - On the Mac the app passed its type check, 33 tests and the six structure checks. The bundle built with zero warnings. Both translation catalogs have 50 draft messages with none missing, broken or stale.
+- 2026-12-30T09:56Z Published 75a85dac38 on kit/t506-windowless-quit, based on f4e0c39230. The focused Linux jobs 52725321670 on arm64 and 52725340831 on x86_64 passed the type check, all 33 tests, both catalogs and the 383 KiB bundle with no warnings. Each took four seconds to run after setup. Sent Kit the commit for the next group after 81.
+- 2026-12-30T09:56Z blocked: Waiting for Kit to include 75a85dac38 after desktop 81. Verify Quit with two Files windows, then none. The clean image 31 launch and sorting checks on both processors remain open.
+- 2026-12-30T10:01Z Kit confirmed the Task Manager change is scheduled for the desktop 82 group.
+- 2026-12-30T17:18Z I verified that Kit joined 75a85dac38 in desktop 82 at 75c0f1113a. The Task Manager tree at 771f99a111 still matches that branch. Image 33 carries desktop 81, so it cannot verify the new Quit status.
+- 2026-12-30T17:18Z blocked: Waiting for desktop 82 to land and reach an installed image. Verify Quit with two Files windows and then none. Verify clean launch and sorting on both processors.

@@ -289,4 +289,5 @@ the default of a knob of three (0.5, 0.7, 1 s); the window page's values are its
 | Window open and close, five kinds | `apps/prototypes/windows/motion.ts` | open 0.3 s / 0.1, close 0.24 s / 0; fades 90 to 216 ms; other kinds 0.16 to 0.32 s | listed by the coordinator as settled; not changed here |
 | The launcher, the app grid | `launcherPanel.tsx`, `combinedLauncher.tsx` | no motion | Appear, if ever |
 | Our compositor's windows | `desktop/compositor` | the standard Appear, from 96% and transparent; reduced motion a fade in 0.15 s | settled (D254, T1116) |
+| The icon at a minimized window's small picture | `desktop/compositor` (`to_dock.rs`), `desktop/apps/shell-dock` (`windowPicture.tsx`) | the standard Appear, from when the window is 2.5 times its place in the dock; on the way back it goes at once with its item | on the set: Appear (the owner: "only at the end, when the window is already pretty small", T1941) |
 | A screen's row of desktops | `desktop/compositor` (`row.rs`) | 0.3 s, no bounce, from the place and the speed it has; with reduced motion a fade in place, 0.18 s | on the set: Follow |

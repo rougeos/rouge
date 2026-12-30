@@ -13,7 +13,11 @@
 //!   the person's input if that is read first. Until then only the person lights them: a screen
 //!   that comes is put out with the others.
 //! - **The first input on a dark screen only lights it** (`Unused::only_lights`, asked by each
-//!   way an input takes). But a key at the lock is typed into the password's field as well.
+//!   way an input takes), at the lock too (T2772): the key is not typed. Only the first: the keys
+//!   after it are typed, also before the picture is there.
+//! - **The key that woke the computer** may be read after the login service's word has lit the
+//!   screens (`Unused::takes_wake_key`): it is told by the time it was pressed, which is before
+//!   anybody had seen the picture.
 //!
 //! All three times are askers of the one timer (idle.rs). The log says "dark" and "lit", never how
 //! long the person was away (D184).
@@ -53,6 +57,10 @@ const DARK_AT_MOST: Duration = Duration::from_secs(2);
 /// not slept yet: lit then, it would wake lit, at a wake by its clock too. The login service gives
 /// the others 5 s; a word that a sleep was called off lights them at once.
 const GOING: Duration = Duration::from_secs(10);
+/// A key pressed sooner than this after the first picture was on a screen was not pressed because
+/// the picture was seen: a person takes about that long to see and to press. It is the key that woke
+/// the computer, or one as blind as that.
+const SEEN: Duration = Duration::from_millis(200);
 
 pub struct Unused {
     /// The person's choice; None: never.
@@ -68,6 +76,11 @@ pub struct Unused {
     for_sleep: Option<Instant>,
     /// The screens were lit as the last sleep was told.
     was_lit: bool,
+    /// The screens were dark, and since then no key was pressed and nothing else of the person's
+    /// lit them: the next key's press may be the one that only lights.
+    is_key_owed: bool,
+    /// When a picture was first on a screen since they were lit, in µs on the input events' clock.
+    shown: Option<u64>,
     /// Dark is due, and what is on the screens may not stay there yet.
     wait: Option<RegistrationToken>,
     /// The input at hand found the screen dark: it lights it, and reaches nothing.
@@ -96,6 +109,8 @@ impl Unused {
             is_off: false,
             for_sleep: None,
             was_lit: false,
+            is_key_owed: false,
+            shown: None,
             wait: None,
             only_lights: false,
             is_scroll_swallowed: false,
@@ -113,6 +128,14 @@ impl Unused {
 
     pub fn is_for_sleep(&self) -> bool {
         self.for_sleep.is_some()
+    }
+
+    /// Whether this key press is the one that only lights the screen, and so reaches nothing:
+    /// it found the screen dark (`only_lights`), or was pressed (`at`, µs) before the picture had
+    /// been seen. Asked once of each press; after the first it is no.
+    pub fn takes_wake_key(&mut self, at: u64) -> bool {
+        let seen = SEEN.as_micros() as u64;
+        std::mem::take(&mut self.is_key_owed) && (self.only_lights || self.shown.is_none_or(|shown| at < shown.saturating_add(seen)))
     }
 
     /// Whether nobody sees the screen, or soon will not.
@@ -287,6 +310,9 @@ impl Comp {
 
     /// A frame is on a screen (the backends), or was not needed (render.rs).
     pub fn unused_shown(&mut self) {
+        if !self.unused.is_off && self.unused.is_key_owed && self.unused.shown.is_none() {
+            self.unused.shown = Some(Duration::from(self.clock.now()).as_micros() as u64);
+        }
         if self.unused.is_due() && self.lock.is_said() && self.lock.is_calm() {
             self.stop_waiting();
             self.screens_dark();
@@ -303,6 +329,7 @@ impl Comp {
         self.switcher_cancel();
         self.undim();
         self.unused.is_off = true;
+        self.unused.is_key_owed = true;
         self.memory_rests();
         tracing::info!("dark");
         self.held_dark();
@@ -318,6 +345,7 @@ impl Comp {
         }
         self.stop_waiting();
         self.unused.for_sleep = Some(Instant::now());
+        self.unused.is_key_owed = true;
         if self.unused.is_off {
             self.backend.set_screens_on(false);
         } else {
@@ -349,6 +377,7 @@ impl Comp {
             return self.memory_waits();
         }
         tracing::info!("lit");
+        self.unused.shown = None;
         self.backend.set_screens_on(true);
         self.backend.redraw_all();
         self.schedule_redraw();
@@ -356,9 +385,17 @@ impl Comp {
         self.memory_waits();
     }
 
-    /// The person did something (idle.rs, `person_input`).
-    pub fn unused_input(&mut self) {
+    /// The computer is awake after a sleep and nothing of the person's was read since: the key
+    /// that woke it may still come. (Also where the pointer moved on the way to sleep.)
+    pub fn unused_owes_key(&mut self) {
+        self.unused.is_key_owed = true;
+    }
+
+    /// The person did something (idle.rs, `person_input`). `is_key`: with a keyboard; anything else
+    /// that lights the screens leaves the next key to be typed.
+    pub fn unused_input(&mut self, is_key: bool) {
         self.unused.only_lights = self.unused.is_off;
+        self.unused.is_key_owed &= is_key;
         let was_off = self.unused.is_off;
         if was_off && self.unused.for_sleep.is_some_and(|since| since.elapsed() < GOING) && !self.away.has_slept(self.start.elapsed()) {
             return;
@@ -390,7 +427,7 @@ impl Comp {
     /// The session goes behind: what the screens show is no longer ours to say.
     pub fn unused_away(&mut self) {
         self.stop_waiting();
-        (self.unused.is_off, self.unused.for_sleep) = (false, None);
+        (self.unused.is_off, self.unused.for_sleep, self.unused.is_key_owed) = (false, None, false);
         self.undim();
         self.held_drop();
     }

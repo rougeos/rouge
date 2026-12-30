@@ -1,11 +1,11 @@
 ---
 id: T321
 title: CI: cache entries named from their own inputs
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-30T04:53Z
+updated: 2026-12-30T14:39Z
 ---
 
 ## Goal
@@ -18,7 +18,7 @@ The exact form proposed: the name from bst show's full key of the element, not f
 
 ## Done when
 
-- [ ] The kernel's, Node's and the desktop module's entry names move only when their own inputs do, shown over the commits of a week freedesktop-sdk's entry is named from its own pin alone Every element of ours that is slow to build is in the cache list, and the lint job says when one is not
+- [x] The kernel's, Node's and the desktop module's entry names move only when their own inputs do, shown over the commits of a week freedesktop-sdk's entry is named from its own pin alone Every element of ours that is slow to build is in the cache list, and the lint job says when one is not
 
 ## Log
 
@@ -31,3 +31,9 @@ The exact form proposed: the name from bst show's full key of the element, not f
   - Expected: 3 GB less in the cache at once and about 4.5 GB a week fewer uploads.
 - 2026-12-30T04:53Z assigned: os-coordinator
 - 2026-12-30T04:53Z In image 31, whose full run goes since 04:35Z. Nobody works on it meanwhile.
+- 2026-12-30T14:39Z checked: The kernel's, Node's and the desktop module's entry names move only when their own inputs do, shown over the commits of a week freedesktop-sdk's entry is named from its own pin alone Every element of ours that is slow to build is in the cache list, and the lint job says when one is not
+- 2026-12-30T14:39Z done
+
+## Result
+
+On main with image 31 (302c7af90c); every test of its full run is green (52733309392). The kernel's cache name moves with 7 commits of a week in place of 25.

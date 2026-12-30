@@ -2,6 +2,7 @@
 // color, edge to edge, and both change in one commit, so that a frame with one form's color at
 // another's size is seen for what it is. It is the app's only window.
 //
+// ROWS: compact and error instead take the sizes of one and two transfers in Files (T2779).
 // PARENT: the handle of the window it belongs to, or nothing. APP_OUT: a line for each thing it hears.
 // FORM: the form it opens in, `compact` without it; `nofit` asks for a content's height with no `<WindowFit>`.
 //
@@ -19,8 +20,9 @@ import { TextInput, WindowFit } from "../../src/index.ts";
 
 const PARENT = process.env.PARENT || undefined;
 const OUT = process.env.APP_OUT ?? "";
-const COMPACT: WindowSize = { width: 440, height: 175 };
-const WITH_ERROR: WindowSize = { width: 440, height: 197 };
+const showsRows = process.env.ROWS === "1";
+const COMPACT: WindowSize = showsRows ? { width: 428, height: 108 } : { width: 440, height: 175 };
+const WITH_ERROR: WindowSize = showsRows ? { width: 428, height: 182 } : { width: 440, height: 197 };
 const BROWSE: WindowSize = { width: 680, height: 480 };
 const SCREEN: WindowSize = { width: 9000, height: 9000 };
 const BY_CONTENT: ContentHeightSize = { width: 440, height: "content" };
@@ -112,6 +114,8 @@ const App: FC = () => {
 
   const isFit = form === "fit" || form === "more" || form === "nofit";
   const size: WindowSize | ContentHeightSize = given ?? { compact: COMPACT, error: WITH_ERROR, browse, fit: BY_CONTENT, more: BY_CONTENT, nofit: BY_CONTENT }[form];
+  const minSize = form === "browse" ? { width: 600, height: 360 }
+    : showsRows ? { width: 428, height: form === "compact" ? 108 : 110 } : { width: 440, height: 120 };
   const show = (next: Form) => {
     setForm(next);
     setGiven(undefined);
@@ -147,7 +151,7 @@ const App: FC = () => {
 
   return (
     <Window parent={PARENT ? { handle: PARENT } : undefined} isModal={PARENT !== undefined} isRestorable={false}
-      title={isRenamed ? "Renamed" : "Sizes"} size={isGiven ? size : undefined} minSize={form === "browse" ? { width: 600, height: 360 } : { width: 440, height: 120 }}
+      title={isRenamed ? "Renamed" : "Sizes"} size={isGiven ? size : undefined} shouldAnimateResize={showsRows} minSize={minSize}
       onClose={() => process.exit(0)} onResizeEnd={keep}>
       <Page testID="as-page" $form={form}>
         <Bar $fit={isFit} />

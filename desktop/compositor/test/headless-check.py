@@ -2071,7 +2071,7 @@ EVERYONE = {
     "wl_compositor", "wl_subcompositor", "wl_shm", "wl_seat", "xdg_wm_base", "rouge_material_manager_v1",
     "xdg_activation_v1", "wl_data_device_manager", "zwp_pointer_gestures_v1", "wp_presentation", "wl_output", "zxdg_output_manager_v1",
     "wp_fractional_scale_manager_v1", "wp_viewporter", "wp_cursor_shape_manager_v1",
-    "zxdg_decoration_manager_v1", "org_kde_kwin_server_decoration_manager", "rouge_window_shape_manager_v1",
+    "zxdg_decoration_manager_v1", "org_kde_kwin_server_decoration_manager", "rouge_window_shape_manager_v1", "rouge_capture_manager_v1",
     "zwp_idle_inhibit_manager_v1", "xdg_wm_dialog_v1", "zxdg_exporter_v2", "xdg_session_manager_v1",
     "rouge_popup_exit_manager_v1"}
 NOT_APPS = {"org_kde_kwin_appmenu_manager", "wp_security_context_manager_v1", "zxdg_importer_v2", "rouge_awake_manager_v1", "rouge_restore_manager_v1"}
@@ -28767,12 +28767,32 @@ def screen_unused(renderer, target, work):
             say(passes() == n and screen()["is_off"], f"dark, nothing is drawn: {passes() - n} passes")
             c.menu("unmap")
 
-            told_to(c.ctl, {"cmd": "test_key", "code": KEYS["a"]})
-            t0 = time.monotonic()
+            def key(code, state=None):
+                told_to(c.ctl, {"cmd": "test_key", "code": code, **({"state": state} if state else {})})
+
+            # Held for longer than a key takes to repeat.
+            key(KEYS["a"], "press")
             lit = not screen()["is_off"]
-            say(lit and c.shows((1, None)) and c.stage() == "locked", f"at the lock the first key lights it and is typed: {lit}, {c.seen()}")
+            time.sleep(1)
+            held = c.seen()
+            key(KEYS["a"], "release")
+            say(lit and held == (0, None) and c.shows((0, None)) and c.stage() == "locked",
+                f"at the lock the first key only lights it: nothing is typed, held or let go: {lit}, {held}, {c.seen()} (T2772)")
             c.type("a")
-            say(c.shows((2, None)), f"and the next one after it: {c.seen()}")
+            say(c.shows((1, None)), f"and the next one is typed: {c.seen()} (T2772)")
+            t0 = time.monotonic()
+            assert until(lambda s: s["is_off"], t0) is not None
+            # Return as the first key asks nothing of the service: what is in the field stays.
+            key(ENTER)
+            time.sleep(0.3)
+            say(not screen()["is_off"] and c.shows((1, None)), f"Return as the first key is not Return: {c.seen()} (T2772)")
+            t0 = time.monotonic()
+            assert until(lambda s: s["is_off"], t0) is not None
+            # Shift lights it, and the letter typed with it held is not lost.
+            key(SHIFT, "press")
+            key(KEYS["a"])
+            key(SHIFT, "release")
+            say(c.shows((2, None)), f"Shift alone is the first key, and the letter with it is typed: {c.seen()} (T2772)")
             t0 = time.monotonic()
             took = until(lambda s: s["is_off"], t0)
             say(took is not None and 5.7 <= took <= 7.5, f"a locked screen goes dark after its minute, not the person's time: {took}")
@@ -28891,8 +28911,12 @@ def screen_unused(renderer, target, work):
             while time.monotonic() < end:
                 old += its()
             say(old == 0 and not c.program()["late"], f"lit, its picture of before is at no moment shown: {old}, {c.program()}")
-            ok = bool(wait_for(lambda: (t := d.answers())["typed"] == 1 and not t["rests"], 3))
-            say(ok and wait_for(its, 2) and not screen()["is_off"], f"the key that lights it is typed, and the program is there again: {d.told()}, {seen()}")
+            ok = bool(wait_for(lambda: not d.answers()["rests"], 3))
+            time.sleep(0.3)
+            none = d.answers()["typed"]
+            say(ok and none == 0 and wait_for(its, 2) and not screen()["is_off"], f"the key that lights it is not typed, and the program is there again: {d.told()}, {seen()} (T2772)")
+            press(c.ctl, KEYS["a"])
+            say(bool(wait_for(lambda: d.answers()["typed"] == 1, 3)), f"the next one is: {d.told()} (T2772)")
 
             # What was open on it goes as the dark comes, so that a key that lights it finds nothing (T2219).
             def click():
@@ -28935,9 +28959,11 @@ def screen_unused(renderer, target, work):
             time.sleep(0.2)
             say(screen()["is_off"] and d.told()["rests"], f"no word that the sleep is over lights it: {screen()}, {d.told()}")
             told_to(c.ctl, {"cmd": "test_key", "code": KEYS["a"]})
-            # (The sleep emptied the field.)
-            ok = bool(wait_for(lambda: (t := d.answers())["typed"] == 1 and not t["rests"], 3))
+            ok = bool(wait_for(lambda: not d.answers()["rests"], 3))
             say(ok and wait_for(its, 2), f"and a key does, with the program there: {d.told()}, {seen()}")
+            # (The sleep emptied the field.)
+            press(c.ctl, KEYS["a"])
+            say(bool(wait_for(lambda: d.answers()["typed"] == 1, 3)), f"and only the first is not typed: {d.told()} (T2772)")
     finally:
         with contextlib.suppress(Exception):
             bus.goes()

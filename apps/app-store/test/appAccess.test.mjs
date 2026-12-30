@@ -22,7 +22,7 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 const id = "org.example.Studio";
 const offer = { source: "store", commit: "new" };
-const installed = { id, source: "previous", branch: "stable", commit: "old", place: "account" };
+const installed = { id, source: "previous", branch: "stable", commit: "old", place: "account", first_start: false };
 const selected = { id, offer, installed };
 const listing = { id, ...offer, branch: "beta", name: "Studio", version: "1", can: "OtherSource", disk: 400, download: 120, brings: [] };
 
@@ -1877,7 +1877,7 @@ test("a source or installation refusal withdraws Update until a local reread", a
 });
 
 test("a replaced branch, lost Update or failed job needs a fresh local reading and deliberate retry", async t => {
-  for (const outcome of ["Changed", "unknown", "failed", "unchanged"]) {
+  for (const outcome of ["Changed", "unknown", "Offline", "NoRoom", "unchanged"]) {
     const s = await installedPage(t, currentList);
     const old = s.current.update;
     await act(old);
@@ -1889,7 +1889,7 @@ test("a replaced branch, lost Update or failed job needs a fresh local reading a
       assert.equal(s.current.update, undefined);
       await s.calls.at(-1).answer(snapshot());
     } else {
-      const result = outcome === "failed" ? { step: "failed", error: "Offline" } : { step: "done", changed: false, restart: false };
+      const result = outcome === "unchanged" ? { step: "done", changed: false, restart: false } : { step: "failed", error: outcome };
       await s.calls[1].progress(snapshot({ ...updating, ...result }));
       await write.answer({ job: updating.job });
     }
@@ -1897,7 +1897,9 @@ test("a replaced branch, lost Update or failed job needs a fresh local reading a
     const replaced = { ...updatable, others: [{ ...beta, installation: "replacement" }] };
     await s.calls.at(-1).answer({ ...available, apps: [replaced] });
     await act(old);
-    if (outcome === "failed") assert.equal(s.current.job.error, "Offline");
+    if (outcome === "Offline" || outcome === "NoRoom") {
+      assert.equal(s.current.job.error, outcome);
+    }
     if (outcome === "unchanged") assert.equal(s.current.job.hasChanged, false);
     if (outcome === "unknown") assert.equal(s.current.request.reply.kind, "unknown");
     if (outcome === "Changed") assert.equal(s.current.request.reply.error, "com.rougeos.Apps.Changed");
@@ -1937,7 +1939,7 @@ test("partial coverage keeps account access, retires both older reports and leav
   const { List, Look } = unreadableImage;
   const [app] = List.apps;
   const offer = { source: app.source };
-  const account = { ...app, branch: "stable", access: empty };
+  const account = { ...app, branch: "stable", first_start: false, access: empty };
   await s.select({ id: app.id, offer });
   await s.calls[0].answer({ ...List, image_apps: "known", apps: [{ ...app, in_image: true }] });
   assert.equal(s.current.page.installed.isInImage, true);

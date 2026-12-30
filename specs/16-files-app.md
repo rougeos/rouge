@@ -417,7 +417,7 @@ Keep the speed visible in the summary. Preserve the source, destination, progres
 
 **Decided in [D566](../decisions/D566-files-finished-transfers.md) (T797).** On success, show Finished briefly at the same row height, then remove the row. Close the transfer window or clear the sidebar summary when the last row goes away. Leave the files and saved results intact. Keep stopped copies, conflicts, warnings, failures and uncertain outcomes visible.
 
-**Under review in T797.** The preview allows three seconds to read Finished. The owner chose a plain chevron in the sidebar summary and accepted the round Stop button and the grouped layout. The single transfer now shows the name below the window controls, directly above the bar.
+**Approved in T797 on December 30, 2026.** Show Finished for three seconds. Use 13 pt text throughout the window and sidebar, a plain chevron in the sidebar summary and a round Stop button. For a single transfer, show the name below the window controls, directly above the bar.
 
 T798 measures the rate from completed bytes over elapsed time. Count each transfer once. Distinguish measuring, stalled and finished. A full byte count can precede finalization. While the destination is finishing, show indeterminate progress and omit the rate and time remaining. Other active copies still contribute to the combined rate. Keep the total unknown while Files is still discovering items. Kit T804 covers the progress bar.
 

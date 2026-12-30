@@ -163,7 +163,7 @@ pub fn refuse(served: &Served, why: &str) {
             };
             let Some(address) = addresses.get(&page) else { continue };
             let ended = Some(Ended { cause: Cause::DidNotStart, code: 0 });
-            served.say(ToApp::State { page, life: Life::Crashed, address: None, title: String::new(), loading: false, can_back: false, can_forward: false, ended }, vec![]);
+            served.say(ToApp::State { page, life: Life::Crashed, address: None, title: String::new(), loading: false, can_back: false, can_forward: false, ended, shows_error: true }, vec![]);
             served.say(ToApp::LoadFailed { page, address: address.clone(), reason: why.into() }, vec![]);
         }
         thread::park();

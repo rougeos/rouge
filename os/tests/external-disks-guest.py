@@ -935,9 +935,6 @@ def alone_make(kind, serial):
     first openings and hold up the rest."""
     d = disk_of(serial)
     wait(lambda: os.path.exists(f"/dev/{d}1"))
-    # udev has done with the new disk before it is written: it looks again when a
-    # writer closes a disk that it watches, and it watches only from then on.
-    sh("udevadm settle")
     label = ALONE[kind][0]
     mkfs = {"vfat": f"mkfs.vfat -n {label}", "exfat": f"mkfs.exfat -L {label}",
             "ext4": f"mkfs.ext4 -q -L {label} -E root_owner={uid(ANN)}:{pwd.getpwnam(ANN).pw_gid},lazy_itable_init=0,lazy_journal_init=0"}.get(kind)

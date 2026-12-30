@@ -2,11 +2,11 @@
 id: T1120
 title: Preview — Animate zoom commands and follow two-finger gestures with Kit
 status: in-progress
-owner: Preview interaction agent
+owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T03:50Z
-blocked: Waiting for T1118 to reproduce and repair the issue seen in T643 iteration 9 before the next Preview round.
+updated: 2026-12-30T16:26Z
+blocked: Waiting for feedback on the physical trackpad in T643 iteration 10. After approval, verify both Linux targets, motion interruption, reduced motion, zoom and pan at the edges, keyboard commands and document reads.
 parent: T643
 ---
 
@@ -112,3 +112,8 @@ Keep this design round on T643. The first window and launch checks can continue 
   - Kit is comparing real pixels and pointer positions in T1118. Keep the shared movement there and retest the same Preview sample.
 - 2026-12-30T03:32Z blocked: Waiting for T1118 to reproduce and repair the issue seen in T643 iteration 9 before the next Preview round.
 - 2026-12-30T03:50Z T1118 matched 24 of 24 gestures by inspecting pixels. A fractional offset left the picture drawn inside the unscaled width after release. The next pinch picked up that shifted picture. Check image landmarks after lift and again at the next pinch. Outer bounds alone miss both failures.
+- 2026-12-30T16:26Z assigned: apps-coordinator
+- 2026-12-30T16:26Z unblocked: Desktop 81 includes the Kit zoom repair and T2749. The original lighthouse sample is back in T643 for iteration 10.
+- 2026-12-30T16:26Z I checked the 347 captured frames from the macOS VM. During 76 pinch samples the sun stayed within 0.56 pixels per axis of the predicted position. It moved less than 0.6 pixels after release at both measured scales. Three pointer moves after idle left the image visible and unchanged.
+  - The gestures were simulated. Fit used the inspection command. The physical trackpad, keyboard shortcuts and installed Linux checks remain open.
+- 2026-12-30T16:26Z blocked: Waiting for feedback on the physical trackpad in T643 iteration 10. After approval, verify both Linux targets, motion interruption, reduced motion, zoom and pan at the edges, keyboard commands and document reads.

@@ -154,6 +154,15 @@ fn sources(person: &Person, record: &Record) -> Res<Sources> {
         _ => {}
     }
     make_dir(&run)?;
+    // The sockets of the sessions' holders. Whatever user an image has may
+    // make one; from outside, the runtime folder above keeps others out.
+    let holders = run.join("sessions");
+    make_dir(&holders)?;
+    std::fs::set_permissions(
+        &holders,
+        std::os::unix::fs::PermissionsExt::from_mode(0o1777),
+    )
+    .map_err(|e| format!("{}: {e}", holders.display()))?;
     let opened = |path: &Path| open_directory(path).map_err(|e| format!("{}: {e}", path.display()));
     let held = opened(&store)?;
     let tmp = by_fd(&held).join("tmp");

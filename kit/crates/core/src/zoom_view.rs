@@ -5,21 +5,19 @@
 //! content's place is where its top left corner is, from the view's. Along a side where all of the
 //! content fits, insets included, it is centered; along another it is held so that no more than the
 //! inset shows past its edge.
+//!
+//! Not so while fingers pinch it: then the point that they took stays under them, whatever shows past
+//! an edge and however small the content becomes, and it goes to its place when they let go. A pinch
+//! that begins beside the content is about its middle. The Mac's Preview does the same, frame for
+//! frame (T1118).
 
 use serde::{Deserialize, Serialize};
 
-/// How far past a limit of the scale a pinch goes at most, as a share of the limit.
-const MOST_PAST: f32 = 0.25;
-/// How fast it gets there: a pinch this far past the limit (as a natural logarithm) has gone half.
-const HALF_PAST: f32 = 0.7;
 /// A pinch that began in Fit and changes the scale by less than this, relative, leaves it in Fit:
 /// fingers that only rested on it are no choice of another scale.
 const STILL: f32 = 0.01;
 /// Two scales closer than this, relative, are one: what an app is told comes back rounded.
 const SAME: f32 = 1e-4;
-/// What a pinch had out of bounds when it took the content wears off as the scale changes: all of
-/// it is gone once the scale has changed this much (as a natural logarithm, about a quarter).
-const WEAR: f32 = 0.22;
 
 #[derive(Deserialize, Serialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Fit {
@@ -95,14 +93,11 @@ pub struct Shown {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Pinch {
-    /// The scale the fingers ask for, limits aside.
-    asked: f32,
-    /// Where they are in the view, and the content's point under them.
+    /// Where they are in the view, and the content's point under them; the content's middle, and
+    /// where it was, for a pinch that began beside it.
     place: [f32; 2],
     point: [f32; 2],
-    /// How far out of its bounds the content is: what of it was when they took it is left, and
-    /// what they scrolled past an edge since.
-    slack: [f32; 2],
+    is_beside: bool,
     /// It took a view that was in Fit.
     was_fit: bool,
 }
@@ -218,7 +213,9 @@ impl View {
     /// centered, so that content at its own size is as sharp there as anywhere.
     fn held(&self, scale: f32, at: [f32; 2]) -> [f32; 2] {
         let at = self.bounded(scale, at);
-        [0, 1].map(|axis| if self.fits(axis, scale) { (at[axis] / self.pixel).floor() * self.pixel } else { at[axis] })
+        // A hundredth of a pixel short of a whole one is that one: content as wide as the view comes out
+        // a hair left of 0 where `port / size * size` rounds up.
+        [0, 1].map(|axis| if self.fits(axis, scale) { (at[axis] / self.pixel + 0.01).floor() * self.pixel } else { at[axis] })
     }
 
     /// The place nearest to `at` that content at `scale` may have.
@@ -242,7 +239,8 @@ impl View {
     /// What the bars show of content at `scale` whose corner is at `at`: how far it is scrolled, and
     /// how far it can be. Nothing along a side where all of it is in view.
     pub fn scroll(&self, scale: f32, at: [f32; 2]) -> ([f32; 2], [f32; 2]) {
-        let max = [0, 1].map(|axis| (self.length(axis, scale) - self.port[axis]).max(0.0));
+        // As `fits` has it: a rounding's overhang is nothing to scroll.
+        let max = [0, 1].map(|axis| if self.fits(axis, scale) { 0.0 } else { self.length(axis, scale) - self.port[axis] });
         ([0, 1].map(|axis| if max[axis] > 0.0 { self.is.inset - at[axis] } else { 0.0 }), max)
     }
 
@@ -293,7 +291,7 @@ impl View {
             }
         };
         if let Some(p) = &mut self.pinch {
-            (p.asked, p.point, p.slack) = (self.scale, View::point(p.place, self.scale, self.at), [0.0; 2]);
+            p.point = View::point(p.place, self.scale, self.at);
         }
         true
     }
@@ -333,7 +331,7 @@ impl View {
     /// back from an end (`is_return`) only brings back what is past an edge; it begins with the way
     /// out, which a glide that runs into the end still makes.
     pub fn scrolled(&mut self, went: [f32; 2], past: [f32; 2], is_return: bool) -> [f32; 2] {
-        let slack = self.pinch.map_or([0.0; 2], |p| p.slack);
+        let slack = if self.is_pinched() { self.out(self.scale, self.at) } else { [0.0; 2] };
         let moved = [0, 1].map(|axis| {
             if self.fits(axis, self.scale) {
                 return 0.0;
@@ -359,12 +357,14 @@ impl View {
             let way = self.way.as_mut().unwrap();
             way.within = [0, 1].map(|axis| way.within[axis] + within[axis] - was[axis]);
         }
-        let out = self.out(self.scale, self.at);
         if let Some(p) = &mut self.pinch {
-            // From where it is drawn, also where an edge held it back from the fingers.
-            let point = View::point(p.place, self.scale, self.at);
-            p.point = [0, 1].map(|axis| if moved[axis] != 0.0 { point[axis] } else { p.point[axis] });
-            p.slack = out;
+            if p.is_beside {
+                // It stays about the content's middle, wherever a pan takes that.
+                p.place = [0, 1].map(|axis| p.place[axis] - moved[axis]);
+            } else {
+                let point = View::point(p.place, self.scale, self.at);
+                p.point = [0, 1].map(|axis| if moved[axis] != 0.0 { point[axis] } else { p.point[axis] });
+            }
         }
         moved
     }
@@ -381,80 +381,44 @@ impl View {
 
     /// Two fingers took the content at `place` of the view, where it was drawn `scale` large at `at`.
     pub fn pinch(&mut self, place: [f32; 2], scale: f32, at: [f32; 2]) {
-        let slack = self.out(scale, at);
         (self.scale, self.at, self.way) = (scale, at, None);
+        let size = self.is.size.map(|l| l * scale);
+        let is_beside = (0..2).any(|axis| place[axis] < at[axis] || place[axis] > at[axis] + size[axis]);
+        let place = if is_beside { [0, 1].map(|axis| at[axis] + size[axis] / 2.0) } else { place };
         self.pinch = Some(Pinch {
-            asked: self.asked(scale),
             place,
             point: View::point(place, scale, at),
-            slack,
+            is_beside,
             was_fit: self.zoom == Zoom::FIT,
         });
     }
 
-    /// They spread or closed by `by`, and are at `place`.
+    /// They spread or closed by `by`, and are at `place`. At a limit of the scale it stops, and turns
+    /// around with them at once.
     pub fn pinched(&mut self, by: f32, place: [f32; 2]) {
         let Some(mut p) = self.pinch else { return };
-        (p.asked, p.place) = ((p.asked * by).clamp(1e-3, 1e4), place);
-        let scale = self.stretched(p.asked);
-        let keep = (1.0 - (scale / self.scale).ln().abs() / WEAR).max(0.0);
-        // Less than a pixel is what rounding to whole ones left, and stays: the point under the
-        // fingers does not move for it.
-        p.slack = p.slack.map(|slack| if slack.abs() <= self.pixel { slack } else { slack * keep });
-        self.scale = scale;
-        let free = View::with_point(p.point, place, self.scale);
-        let held = self.bounded(self.scale, [0, 1].map(|axis| free[axis] - p.slack[axis]));
-        self.at = [0, 1].map(|axis| held[axis] + p.slack[axis]);
-        // What they brought back within the bounds does not go out again.
-        p.slack = self.out(self.scale, self.at);
+        if !p.is_beside {
+            p.place = place;
+        }
+        let (min, max) = self.limits();
+        self.scale = (self.scale * by).clamp(min, max);
+        self.at = View::with_point(p.point, p.place, self.scale);
         self.pinch = Some(p);
         self.zoom = Zoom::Scale(self.scale);
     }
 
-    /// They let go, at `place`: it comes back within its limits and its bounds. At the scale that
+    /// They let go, at `place`: it comes back within its bounds. At the scale that
     /// fits, or under it where nothing is smaller, it fits again; and it still does when they hardly
     /// moved.
     pub fn let_go(&mut self, place: [f32; 2]) {
         let Some(p) = self.pinch.take() else { return };
-        let (min, max) = self.limits();
-        let fit = self.fit();
-        self.scale = p.asked.clamp(min, max);
+        let (min, fit) = (self.limits().0, self.fit());
         let is_fit = p.was_fit && (self.scale / fit - 1.0).abs() < STILL;
         let is_smallest = min >= fit && self.scale <= fit * (1.0 + SAME);
         self.zoom = if is_fit || is_smallest { Zoom::FIT } else { Zoom::Scale(self.scale) };
         self.scale = self.resolve(self.zoom);
+        let place = if p.is_beside { p.place } else { place };
         self.at = self.held(self.scale, View::with_point(p.point, place, self.scale));
-    }
-
-    /// The scale drawn for the one the fingers ask for: itself within the limits, and ever less
-    /// more past them.
-    fn stretched(&self, asked: f32) -> f32 {
-        let (min, max) = self.limits();
-        let past = |x: f32| MOST_PAST * x / (x + HALF_PAST);
-        if asked > max {
-            max * (1.0 + past((asked / max).ln()))
-        } else if asked < min {
-            min / (1.0 + past((min / asked).ln()))
-        } else {
-            asked
-        }
-    }
-
-    /// The scale fingers ask for when `scale` is drawn: a pinch that takes over the way back from
-    /// past a limit starts with nothing moved.
-    fn asked(&self, scale: f32) -> f32 {
-        let (min, max) = self.limits();
-        let far = |share: f32| {
-            let share = share.min(MOST_PAST * 0.98);
-            (HALF_PAST * share / (MOST_PAST - share)).exp()
-        };
-        if scale > max {
-            max * far(scale / max - 1.0)
-        } else if scale < min {
-            min / far(min / scale - 1.0)
-        } else {
-            scale
-        }
     }
 
     pub fn shown(&self) -> Shown {
@@ -607,10 +571,8 @@ mod tests {
             v.pinched(1.02, [486.0, 225.0]);
             assert!(v.scale() > last);
             last = v.scale();
-            // Up and down it is centered until it is taller than the view, on no whole pixel: that
-            // would shake it by half of one.
-            let under = View::with_point([648.0, 270.0 + 2.0 / 3.0], v.at(), -v.scale());
-            assert!((under[0] - 486.0).abs() < 0.01 && (under[1] - 225.0).abs() < 0.15, "{under:?}");
+            // Up and down too, where it still fits.
+            near(&View::with_point([648.0, 270.0 + 2.0 / 3.0], v.at(), -v.scale()), &[486.0, 225.0]);
         }
         v.pinched(1.5 / v.scale(), [486.0, 225.0]);
         v.let_go([486.0, 225.0]);
@@ -623,7 +585,7 @@ mod tests {
     }
 
     #[test]
-    fn taken_past_an_edge_and_made_small_it_is_centered() {
+    fn made_small_it_stays_under_the_fingers_and_is_centered_when_they_let_go() {
         let mut v = view([1440.0, 960.0], Zoom::Scale(2.0), [648.0, 450.0]);
         v.pinch([300.0, 200.0], 2.0, [100.0, 70.0]);
         v.pinched(1.0, [300.0, 200.0]);
@@ -631,7 +593,44 @@ mod tests {
         for _ in 0..8 {
             v.pinched(0.75, [300.0, 200.0]);
         }
-        near(&v.at(), &[(648.0 - 1440.0 * v.scale()) / 2.0, (450.0 - 960.0 * v.scale()) / 2.0]);
+        near(&View::point([300.0, 200.0], v.scale(), v.at()), &[100.0, 65.0]);
+        v.let_go([300.0, 200.0]);
+        let middle = [(648.0 - 1440.0 * v.scale()) / 2.0, (450.0 - 960.0 * v.scale()) / 2.0];
+        near(&v.at(), &middle.map(f32::floor));
+    }
+
+    #[test]
+    fn a_pinch_beside_the_content_stays_about_its_middle_after_a_pan() {
+        // Larger than the view, with a gap before it, and the pointer in that gap.
+        let mut v = view([1440.0, 960.0], Zoom::Scale(1.0), [648.0, 450.0]);
+        v.pinch([20.0, 30.0], 1.0, [100.0, 70.0]);
+        near(&v.scrolled([0.0, 30.0], [0.0; 2], false), &[0.0, 30.0]);
+        v.pinched(0.5, [20.0, 30.0]);
+        near(&[v.at()[0] + 360.0, v.at()[1] + 240.0], &[820.0, 520.0]);
+    }
+
+    #[test]
+    fn content_as_wide_as_the_view_is_not_a_pixel_beside_it() {
+        // 1440 * (469.69684 / 1440) is a hair more than 469.69684 in f32.
+        let mut v = view([1440.0, 900.0], Zoom::FIT, [469.69684, 339.6979]);
+        for pixel in [1.0, 2.0 / 3.0, 0.5] {
+            v.sized([469.69684, 339.6979], pixel);
+            near(&[v.at()[0]], &[0.0]);
+        }
+    }
+
+    #[test]
+    fn a_pinch_that_begins_beside_the_content_is_about_its_middle() {
+        // 200 by 100 in the middle of 800 by 600, and a pointer in a corner of the view, which moves.
+        let mut v = view([400.0, 200.0], Zoom::Scale(0.5), [800.0, 600.0]);
+        near(&v.at(), &[300.0, 250.0]);
+        v.pinch([20.0, 30.0], v.scale(), v.at());
+        for i in 0..8 {
+            v.pinched(1.2, [20.0 + i as f32, 30.0]);
+            near(&View::point([400.0, 300.0], v.scale(), v.at()), &[200.0, 100.0]);
+        }
+        v.let_go([20.0, 30.0]);
+        near(&View::point([400.0, 300.0], v.scale(), v.at()), &[200.0, 100.0]);
     }
 
     #[test]
@@ -647,20 +646,30 @@ mod tests {
     }
 
     #[test]
-    fn past_a_limit_it_gives_a_little_and_comes_back() {
+    fn a_pinch_stops_at_a_limit_and_turns_around_at_once() {
         let mut v = view([864.0, 540.0], Zoom::Scale(2.9), [648.0, 450.0]);
         v.pinch([100.0, 100.0], v.scale(), v.at());
-        v.pinched(4.0, [100.0, 100.0]);
-        assert!(v.scale() > 3.1 && v.scale() < 3.0 * 1.25, "{}", v.scale());
-        // Taken again on its way back: nothing moves.
-        let (scale, at) = (v.scale(), v.at());
-        v.let_go([100.0, 100.0]);
-        near(&[v.scale()], &[3.0]);
-        v.pinch([300.0, 100.0], scale, at);
-        v.pinched(1.0, [300.0, 100.0]);
+        let point = View::point([100.0, 100.0], v.scale(), v.at());
+        for (by, scale) in [(4.0, 3.0), (4.0, 3.0), (0.5, 1.5), (1e-6, 0.1), (2.0, 0.2)] {
+            v.pinched(by, [100.0, 100.0]);
+            near(&[v.scale()], &[scale]);
+            near(&View::point([100.0, 100.0], v.scale(), v.at()), &point);
+        }
+    }
+
+    #[test]
+    fn taken_on_its_way_back_it_goes_on_from_where_it_is_drawn() {
+        let mut v = view([1440.0, 960.0], Zoom::Scale(1.0), [648.0, 450.0]);
+        v.pinch([500.0, 300.0], v.scale(), v.at());
+        v.pinched(0.3, [500.0, 300.0]);
+        let drawn = v.drawn(0.0);
+        v.let_go([500.0, 300.0]);
+        v.set_off(drawn);
+        let (scale, at) = v.drawn(0.6);
+        assert!(at[0] > v.at()[0] + 50.0, "{at:?}");
+        v.pinch([480.0, 260.0], scale, at);
+        v.pinched(1.0, [480.0, 260.0]);
         near(&[v.scale(), v.at()[0], v.at()[1]], &[scale, at[0], at[1]]);
-        v.pinched(1e-6, [300.0, 100.0]);
-        assert!(v.scale() < 0.1 && v.scale() > 0.1 / 1.25, "{}", v.scale());
     }
 
     #[test]
@@ -846,17 +855,6 @@ mod tests {
     }
 
     #[test]
-    fn what_a_pinch_had_past_an_edge_does_not_come_back() {
-        // Taken 80 past the near edge, scrolled back within it, and the fingers move out again.
-        let mut v = view([1440.0, 960.0], Zoom::Scale(2.0), [648.0, 450.0]);
-        v.pinch([300.0, 200.0], 2.0, [80.0, -100.0]);
-        v.scrolled([90.0, 0.0], [0.0; 2], false);
-        near(&v.at(), &[-10.0, -100.0]);
-        v.pinched(1.0, [360.0, 200.0]);
-        near(&v.at(), &[0.0, -100.0]);
-    }
-
-    #[test]
     fn a_glide_that_runs_into_an_edge_stretches_past_it_as_far_as_what_scrolls() {
         // The renderer names the way out past the edge and the way back alike.
         let (mut v, mut s) = scrolled_to([1000.0, 40.0]);
@@ -919,6 +917,10 @@ mod tests {
         assert_eq!(v.scroll(1.5, [-648.0, -360.0]), ([648.0, 360.0], [648.0, 360.0]));
         near(&v.scroll(0.8, [-43.2, 9.0]).1, &[43.2, 0.0]);
         assert_eq!(v.scroll(0.75, [0.0, 22.0]), ([0.0; 2], [0.0; 2]));
+        // Wider than the view by a rounding only, as `port / size * size` can come out: no bar.
+        let over = 648.0001 / 864.0;
+        assert!(864.0 * over > 648.0);
+        assert_eq!(v.scroll(over, [0.0, 22.0]), ([0.0; 2], [0.0; 2]));
     }
 
     #[test]
@@ -961,7 +963,7 @@ mod tests {
     }
 
     /// The backend's part, frame by frame: a way is stepped, and each frame is judged by the rule
-    /// of packages/components/test/zoom_jump.py.
+    /// of packages/components/test/zoom_jump.py. Under fingers that pinch, that is their point's.
     struct Drawn {
         view: View,
         left: f32,
@@ -1017,7 +1019,7 @@ mod tests {
                 let is_more_out = out[i] > (was_out + pushed[i]).max(band) + 1.5;
                 let is_away = matches!((off[i], self.was.1[i]), (Some(now), Some(was)) if now > was + pushed[i] + 1.5);
                 assert!(
-                    !is_more_out && !is_away,
+                    v.is_pinched() || !is_more_out && !is_away,
                     "axis {i}: out {} after {}, off center {:?} after {:?}, drawn {:?} of {:?}, {} left, after {:#?}",
                     out[i], self.was.0[i], off[i], self.was.1[i], self.view.drawn(self.left), self.view, self.left, self.did
                 );
@@ -1051,8 +1053,7 @@ mod tests {
             self.go(from);
         }
 
-        /// NSEvent's magnify: began, changed, and ended or cancelled, each with its magnification;
-        /// ours ignores what the last one carries.
+        /// NSEvent's magnify: began, changed, and ended or cancelled, each with its magnification.
         fn magnify(&mut self, delta: f32, place: [f32; 2], phase: &str) {
             self.did.push(format!("magnify {phase} {delta} at {place:?}"));
             if !self.view.is_pinched() {
@@ -1063,10 +1064,16 @@ mod tests {
                 self.left = 0.0;
                 self.view.pinch(place, scale, at);
             }
-            if phase != "ended" {
+            if phase != "ended" || delta != 0.0 {
+                let taken = self.view.pinch.unwrap();
                 self.view.pinched(1.0 + delta, place);
+                let place = if taken.is_beside { taken.place } else { place };
+                let point = View::point(place, self.view.scale(), self.view.at());
+                let far = [0, 1].map(|i| (point[i] - taken.point[i]).abs() * self.view.scale());
+                assert!(far.iter().all(|far| *far < 0.05), "{far:?} from under the fingers, after {:#?}", self.did);
                 self.frame([0.0; 2]);
-            } else {
+            }
+            if phase == "ended" {
                 let from = self.view.drawn(0.0);
                 self.view.let_go(place);
                 self.go(from);
@@ -1109,7 +1116,7 @@ mod tests {
     }
 
     /// The fingers of a trackpad on macOS: a scroll may begin before the pinch and end in it, and
-    /// an ended or cancelled one of no magnification follows. The system's momentum never comes
+    /// an ended or cancelled one follows, with the last of the magnification. The system's momentum never comes
     /// (platform.rs).
     #[test]
     fn in_the_order_macos_sends_a_pinch_nothing_jumps() {

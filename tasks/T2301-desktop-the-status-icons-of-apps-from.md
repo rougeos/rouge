@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-28
-updated: 2026-12-30T07:04Z
+updated: 2026-12-30T15:33Z
 ---
 
 ## Goal
@@ -225,3 +225,22 @@ It belongs to the rule that no app runs in the background unseen (D85), and to t
   - Missing: Quit asks an app with a window first instead of ending it; no second Quit where the app has its own; Force Quit only when the app does not respond.
 - 2026-12-30T07:04Z started
 - 2026-12-30T07:04Z A quit in every icon menu: begun on kit/t2301-quit from main 1aee2b5fa9.
+- 2026-12-30T07:10Z A quit in every icon menu is written (kit/t2301-quit 705716d9ba): Quit asks a window to close or ends a windowless app; an app's own Quit row means none of ours; Force Quit when it hangs or stays. 52 menu bar tests pass here, faults each seen red. Hosted job gh-52700607820 runs.
+- 2026-12-30T07:26Z A quit in every icon menu: kit/t2301-quit b75941b7b6, not joined.
+  - Types, 52 menu bar tests and app-icons pass on arm64 (gh-52701334317); apps-left 8/0 and translations clean at 705716d9ba (gh-52700607820).
+  - Four faults put in are each caught by app-icons (gh-52701770275).
+  - Not proven: a real store app on the image, x86_64.
+- 2026-12-30T07:31Z Both follow-ups written (kit/t2301-quit): after our Quit an app that only hides in its icon is asked to end (SIGTERM, never a kill); a cancelled question keeps Quit.
+  - Hosted jobs run on arm64 (gh-52703681565) and x86_64 (gh-52703705975).
+- 2026-12-30T09:10Z A quit in every icon menu: took over kit/t2301-quit at 699b992621. Both cases are written. Both jobs were red for three faults of the checks: clippy named a package that does not exist, one unit test of the helper no longer compiled, and units.py asked to end an app before the helper had heard of it.
+  - Repaired, with unit tests for the gentle end and the menu bar's README, at 22eaaf3148. The menu bar's 57 tests pass here, and each case's tests are red without it. Hosted jobs run: gh-52718299281 (arm64), gh-52718333708 (x86_64).
+- 2026-12-30T09:59Z A quit in every icon menu: kit/t2301-quit 90de1f763a, ready to join, not joined.
+  - app-icons 28 passed, 0 failed on arm64 (gh-52724177037) and x86_64 (gh-52724199189), both cases among them.
+  - The helper on both, at 22eaaf3148 (gh-52719894678, gh-52719919068): clippy, unit tests and units.py pass; three faults put in are each caught.
+  - Each case's menu bar tests are red without it.
+  - Not proven: a real app from the store on the image.
+- 2026-12-30T10:00Z Read by the coordinator at 90de1f763a: right, and in Build 81.
+  - Quit in an icon's menu closes the app's windows first. One that then goes on in its icon alone is asked to end, and never killed for it.
+  - A question answered with Cancel leaves Quit as it is. Force Quit takes its place only where the app hangs, its menu is silent, or it could not be ended.
+  - Still to be seen: a real chat app and a sync app from the store, on an installed system.
+- 2026-12-30T15:33Z What is built of this is on main with the desktop's 81st build (c0b80c9d85) and reaches a computer with image 33. Open until its last points are seen there.

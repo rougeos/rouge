@@ -1,11 +1,11 @@
 ---
 id: T2692
 title: Web view: a sideways stroke that a page has no use for reaches the app
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T06:34Z
+updated: 2026-12-30T10:08Z
 parent: T2691
 ---
 
@@ -72,3 +72,8 @@ Today a page takes every stroke, and the app never learns whether it was used.
 - 2026-12-30T06:23Z The joined web view line (T2342, T2685, T2686, T2692) is with both outside readers now. One of its questions is what a person sees with a page that is busy for seconds: the wait for its answer costs up to 100 ms at each stroke.
 - 2026-12-30T06:26Z First outside reading of the joined line: eight points, six to repair before it lands. The two a person would notice: a busy page may hold the window up at one stroke only and not at each, and Cut never removes text other than what it copied.
 - 2026-12-30T06:34Z Second outside reading done. It confirms the first and adds small repairs of the same kind; they are with the agent, and the full run follows them.
+- 2026-12-30T10:08Z done
+
+## Result
+
+A sideways stroke that a page has no use for reaches the app, so that it can go back and forward. On main with the 80th build of the desktop (2ccd649152).

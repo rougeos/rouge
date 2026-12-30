@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T06:56Z
+updated: 2026-12-30T15:38Z
 priority: high
 ---
 
@@ -88,3 +88,37 @@ Lean: 1
   - Both rules asked for by the Terminal app's authors hold and have checks: a pending write always settles, and the replay ends by order, not by time.
   - Not built: keys and typing, selection and copy, scrolling back in the view, the key table. Full run 52697905553 is going.
 - 2026-12-30T06:56Z Apps connects the Terminal to the control (c9d95738a7) and found one fault: what was typed or copied before a reset could still arrive after it. Being repaired, with a check for each kind.
+- 2026-12-30T07:18Z Control: new head 935ad07676 on kit/t2721-control. Nothing sent before a reset is heard after it, with checks that fail without the repair. Sizes now go by name, columns and rows. First run: every arm64 job passed with no FAIL line. The new head's run 52701665339 is going.
+- 2026-12-30T07:18Z New head 935ad07676: what was typed, copied or resized before a reset is dropped before anyone hears it, with checks that were red without it. Sizes go by name now ({ columns, rows }), so they can not be mixed up with the Terminal's stream. Apps connected the Terminal to it, 36 checks passed. Run 52701665339 is going.
+- 2026-12-30T07:22Z The base's answer: Ghostty's engine builds from source on the M1's kind of processor too (T2734).
+- 2026-12-30T07:24Z The base's coordinator built Ghostty's engine from source on the laptop's processor type, with no ready-made compiler and no network (T2734): 77 of our 79 cases, as with the release's build. So the Terminal stays on it (D483); the fallback is not needed.
+  - Not shown yet: with 16 KiB pages, and on x86_64 with the same patch.
+- 2026-12-30T09:54Z Terminal engine, branch kit/t2721-ghostty (16eaae716c, not landed): libghostty-vt 1.1.0 is behind the control's trait, with keys, pointer, wheel, paste, selection, links.
+  - In a hosted arm64 job the library built from the release archives with Zig 0.17.1; 11 of 14 engine cases passed, 3 to fix (graphemes, Control-[, one wrong expectation).
+  - 50 MB of output through the control: 0.10 s plain, 0.21 s colored. 10,000 lines back: about 17 MiB.
+- 2026-12-30T10:09Z Two parts are left before the owner can open a preview with the new engine: an entry that names the features its module needs, and the workflow for the Mac's module taking them. They are the engine agent's next step, after the engine's remaining red cases.
+- 2026-12-30T10:21Z Terminal engine, branch kit/t2721-ghostty (f8c32da452, not landed): on kit-coordinator's request, a canvas entry's app can now name the module's features for Open Preview, and kit-mac-module takes a features input (the list is in the module's name and stamp).
+  - The macOS module checks pass locally (90 run, 9 skipped). The workflow itself and Open Preview with a feature are not run yet.
+  - Waiting on a hosted macOS build for the first off-screen look (T507) and a hosted arm64 run of the engine and view checks.
+- 2026-12-30T11:24Z The library's preparing in the workflow is repaired on kit/t2721-ghostty (268b2cffe5): my own step to mark the library's stack failed there; it is gone, and the module's link refuses an executable stack instead (checked in a hosted arm64 job: GNU_STACK RW).
+  - Still red: 3 of 4 view checks. After output is drawn, the check's keys and pointer reach nothing; keys sent with a frame after each do. A run is going to see whether it is the check or the control.
+- 2026-12-30T14:05Z The three red view checks were the check, not the control: it drew no frame after a key, and its window never had the keyboard, so each press was the one that brings a window forward, which the control ignores (D213).
+  - All 4 view checks pass in a hosted arm64 job (52764042289). Key to the frame with its echo: median 1.0 ms, on 22 rows of 78 columns.
+- 2026-12-30T14:06Z The coordinator has read how the Terminal preview gets its module: accepted at f9dbcf616b. Once the module's run is green, Apps may show the preview (T507).
+- 2026-12-30T14:07Z The framework's side of fetching the engine from the base is on kit/t2721-ghostty (b087178155): the base's script will say the library's tag, the build job pulls that image and runs the engine's and the view's checks with it, and a missing tag is said in one sentence.
+  - Until the base's script is in the tree, that stage prints UNJUDGED.
+  - Tried against a stand-in registry only (4 checks); no real pull yet.
+- 2026-12-30T14:29Z Seen: the engine draws a program's output, light and dark, with the very module a preview fetches (hosted Mac, 52769731521; module of run 52766145712, its stamp matched).
+  - Found on the way: the fetch could not find a module with a feature in its name (repaired at f0c4f3cb14, with a test), a canvas snapshot that drew nothing passed (now fails), and a module built by hand with the engine could be taken for the workflow's (now not stamped).
+  - Which library: the one tests/ci/terminal-engine.sh builds, not the base's.
+- 2026-12-30T14:29Z The coordinator looked at the pictures drawn off screen with the module that the preview fetches, light and dark: right. Apps shows the preview to the owner in T507.
+  - For later: lines of drawn boxes are a touch brighter where two cells overlap.
+- 2026-12-30T14:51Z The base's build of the engine is pulled by its tag and used, on arm64 (52771071906) and x86_64 (52771099898): the engine's 16 checks and the view's 4 pass, the native module links with no executable stack, and the library has the same 211 public names as our own build.
+  - A missing tag ends in one sentence that names it.
+  - The tool and the base's files were taken from the base's branch in the job only; they reach main with image 33, and the kit workflow's stage stays UNJUDGED until then.
+- 2026-12-30T15:25Z Apps, T507 and T1031. OS measured a 10 s stall in Neovim 0.11 when Terminal stays silent on a clipboard read. At 07d43c380f the engine test only rejects the known payload, so silence passes. The device attributes callback lists color alone.
+  - Require an immediate, empty OSC 52 reply to a live read, no replay effect, and text copies with either c or an empty selector as sent by tmux. Check that DA1 includes 52 and XTGETTCAP answers Ms. Apps will check the installed editor and tmux.
+- 2026-12-30T15:38Z A program's copy (OSC 52) now reaches the clipboard from the terminal that has the keyboard, in the window that has it, and from nowhere else; a read gets the empty form at once; DA1 lists 52.
+  - The library already did the decoding, the empty answer and the answer for Ms. It did not hold to the selection letter or to how the sequence ended: the framework does, from the library's own parser.
+  - Checks on arm64: engine 19, hostile 2, control 24. Five of them are red without the change.
+  - Main at Build 81 (c0b80c9d85) is joined into the branch (512baa0917); hosted checks on both processors and a full kit run are under way.

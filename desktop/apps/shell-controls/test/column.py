@@ -11,6 +11,7 @@ file as `kit-react shell-piece` writes it. How the compositor moves the edge is 
 - Dark Mode, and Reduce Motion by the Accessibility tile's menu, are written to the appearance file,
   one key each, and read back; Escape with the menu open closes the menu alone; the compositor is
   told of the motion, and from then on the edge is in or away with nothing between;
+- the arrow of a tile that has one reaches the tile's top, bottom and end edge (T2746);
 - the Keep Awake tile (T868): a press is the person's hour, told until when, and ends by itself; a window that
   asks is named as the launcher names its app, two are "2 apps", a press stops them and the next allows them,
   the menu stops one; a covered window and one that has quit are not named; no line of the log names an app;
@@ -417,6 +418,12 @@ def keep_awake():
         ok = bool(wait_for(lambda: label() == words and kept() == awake, timeout, 0.05))
         return ok, (label(), kept())
 
+    def group(node):
+        """The tile's own box: the group of its name."""
+        if node.get("role") == "group" and node.get("label") == "Keep Awake":
+            return node.get("bounds")
+        return next((found for child in node.get("children") or [] if (found := group(child))), None)
+
     def keys(*codes):
         for code in codes:
             c.d.key(code)
@@ -454,6 +461,10 @@ def keep_awake():
         apps.append(film)
         ok, r = says("Keep Awake, Film", True)
         check("column.keep-awake-names-the-app", ok and chevron() == "Keep Awake Options for Film", {"tile": r, "chevron": chevron()})
+        # What is pressed of the arrow reaches the tile's own edge: no rim of the tile is left round it (T2746).
+        tile, arrow = group(c.d.tree()), (c.d.node(f"{AWAKE}-detail") or {}).get("bounds")
+        flush = bool(tile and arrow) and all(abs(a - b) < 0.5 for a, b in ((arrow[1], tile[1]), (arrow[3], tile[3]), (arrow[0] + arrow[2], tile[0] + tile[2])))
+        check("column.the-arrow-fills-its-end-of-the-tile", flush, {"tile": tile, "arrow": arrow})
         c.press(AWAKE)
         ok, r = says("Keep Awake", False)
         stopped = ask(c.d.ctl, {"cmd": "test_idle"})["stops"]

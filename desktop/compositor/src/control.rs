@@ -142,7 +142,7 @@
 //!                       (cursor.rs, docs/cursors.md "Seeing a miss");
 //!                       answers what it is now
 //!
-//! Test input only (the check's): `test_click`, `test_drag`, `test_key`,
+//! Test input only (the check's): `test_click`, `test_drag`, `test_key` (with `time_us`, pressed then),
 //! `test_motion` (to a place, or by an amount as a touchpad moves the
 //! pointer), `test_button`,
 //! `test_scroll` (a scroll as a device reports it, through scroll.rs),
@@ -382,7 +382,7 @@ enum Request {
     /// The card never has a window's first rows (top_edge.rs), or has them again.
     TestTopHeld { on: bool },
     /// A key pressed and released, or only pressed or released (`state`).
-    TestKey { code: u32, state: Option<String> },
+    TestKey { code: u32, state: Option<String>, time_us: Option<u64> },
     /// A scroll where the pointer stands, as a device reports it
     /// (scroll.rs): `source` finger, continuous, wheel or wheel_tilt; the
     /// amount on each axis (`dx`, `dy`; a finger's 0 is its stop); a
@@ -889,7 +889,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 | Request::TestSwipe { .. }
         )
     {
-        state.person_input();
+        state.person_input(matches!(req, Request::TestKey { .. }));
     }
     let answer = match req {
         Request::Info => {
@@ -1465,7 +1465,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             };
             json!({"ok": true, "cursor": cursor, "client": client, "edges": edges})
         }
-        Request::TestKey { code, state: which } => {
+        Request::TestKey { code, state: which, time_us } => {
             use smithay::backend::input::{InputTime, KeyState};
             // An evdev code; XKB's are 8 more.
             let key = smithay::input::keyboard::Keycode::new(code.saturating_add(8));
@@ -1476,7 +1476,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 Some(_) => return (json!({"ok": false, "error": "state is press or release"}), None),
             };
             if press {
-                state.key_input(key, KeyState::Pressed, InputTime::now());
+                state.key_input(key, KeyState::Pressed, time_us.map_or_else(InputTime::now, InputTime::from_micros));
             }
             if release {
                 state.key_input(key, KeyState::Released, InputTime::now());
@@ -1940,6 +1940,8 @@ fn windows(state: &Comp) -> Vec<Value> {
                 "framed": state.frame_draws.contains_key(&win_id(w)),
                 "decorated": crate::decorations::decorated(tl),
                 "shape": state.shape_report(w),
+                // What each kind of capture shows of it (capture.rs).
+                "capture": crate::capture::Capture::ALL.iter().map(|&(c, name)| (name.to_string(), state.capture_of(w, c).report())).collect::<serde_json::Map<_, _>>(),
                 // Light or dark by its picture (top_edge.rs).
                 "top": state.top_report(w),
                 "frame": state.frame_rect(w).map(|f| json!({"x": f.loc.x, "y": f.loc.y, "width": f.size.w, "height": f.size.h})),

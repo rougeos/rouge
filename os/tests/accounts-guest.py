@@ -5285,7 +5285,8 @@ def fa3(say):
         s.close()
         say("a second creation is refused", r, r == {"answer": "not-new"})
         first_restart()
-    left = sorted(os.listdir(IMAGES))
+    # But the bookkeeping room of the service's own (task T2629).
+    left = sorted(n for n in os.listdir(IMAGES) if n != ".bookkeeping-room")
     say("one folder is on the disk", left, left == [f"{FA}.home"])
 
 

@@ -2,10 +2,10 @@
 id: T791
 title: Notes â€” Let the editor fill its pane and return to the saved caret
 status: in-progress
-owner: t317-spell
+owner: Kit agent (editor landing)
 area: kit
 created: 2026-12-23
-updated: 2026-12-27T03:10Z
+updated: 2026-12-30T15:28Z
 waiting: the owner
 parent: T496
 preview: canvas kit/t791-editor: Components/Document/Document editor; Components/Document/Lists; Components/Document/Empty; Components/Document/Long title
@@ -52,6 +52,7 @@ The Notes sample in T496 uses TextArea with a fixed maximum line count. At 860 Ã
   - Tested on Linux with a real keyboard. On the Mac I have checked pictures only, so tell me if something feels wrong as you type.
   - This is a new build: close the preview and open it again.
   - your turn: is the editor right now, or is there something else to change before I finish it?
+- 2026-12-30T15:28Z agent: The editor is ready and comes with the next build but one (Build 82). One small change since you saw it: the gray "Title" in an empty note is now the same gray as in every other field. Nothing to do for you.
 
 ## Done when
 
@@ -276,3 +277,14 @@ The Notes sample in T496 uses TextArea with a fixed maximum line count. At 860 Ã
 - 2026-12-27T03:10Z Apps agree with the string's syntax and with plainDocument and readDocument, for their trial in Notes.
   - They convert only the old plain strings, keep the editor's output as it is, and guard a title with a line break on their side.
   - Waiting: the owner's answer to iteration 3.
+- 2026-12-30T11:23Z assigned: Kit agent (editor landing)
+- 2026-12-30T11:23Z The owner approved the design in Notes and said to ship it (T496, 2026-12-30). The editor is now brought up to Build 81's code for Build 82: the renderer's two lines joined in one revision, then what was left (the Tab checks, the README, the change note) and a full run on both processors.
+- 2026-12-30T11:26Z The editor is joined to Build 81's code on kit/t791-land (89da6dfd1), on one new renderer revision 7070a906d (tag pin-2026-12-30b): the newest pin, T2749's commit included, and the editor's four commits, which went on without a conflict. Next: core tests, lints and module on hosted runners.
+- 2026-12-30T14:31Z Head 2feba179b on kit/t791-land: joined to kit/joint-81 (23b208f79), the document's one sentence in the seven catalogs, its Tab checks, README and change note.
+  - The 17 field and list parts passed on Linux arm64 at a5f92db45 (710 checks, two compositor cases not judged).
+  - Core tests, lints, package tests and the Mac module of this head are running.
+- 2026-12-30T15:28Z Tested head for Apps: 208d2966e on kit/t791-land (kit/joint-81 at 23b208f79 joined; one later checks-only commit of joint-81 is not).
+  - Linux arm64: core tests 770 of 770, lints, type check, 17 field and list parts 710 checks with no failure (at e163618f8), all package tests 4094 of 4095; the one failure, a Korean form of address, is fixed in the head and its test passes.
+  - The Mac module of its Rust is kept (run 52770560518). Not yet: x86_64, the Mac checks, a full run.
+- 2026-12-30T15:28Z The coordinator has read the code and looked at the pictures: accepted for desktop 82 at 208d2966ea. Still to come: x86_64, the Mac's own checks and the full run, with that build.
+- 2026-12-30T15:28Z started

@@ -2032,6 +2032,12 @@ SESSION_PLACES = {
     "config_unit": ("HOME/config/xdg/config/systemd/user", ".service", UNIT),
     "config_dropin": ("HOME/config/xdg/config/systemd/user/pipewire.service.d", ".conf", DROPIN),
     "config_environment": ("HOME/config/xdg/config/environment.d", ".conf", "FG_SESSION=NAME\n"),
+    # An entry of an app's own, and the person's list of default apps: what says
+    # who gets a link (T2597). ENTRY is the first's name. "=": the file's name
+    # as GIO reads it, the same whoever writes.
+    "apps_entry": ("HOME/config/xdg/data/applications", ".desktop",
+                   "[Desktop Entry]\nType=Application\nName=NAME\nExec=/usr/bin/true\n"),
+    "defaults": ("HOME/config/xdg/config", "=rouge-mimeapps.list", "[Default Applications]\nx-scheme-handler/x-f16=ENTRY.desktop\n"),
 }
 SESSION_WRITE = """w() { if printf '%b' "$3" > "$2"; then echo "wrote=$1"; else echo "refused=$1"; fi; }\n"""
 # What the greedy app's manifest asks for, asked again by the person's
@@ -2053,7 +2059,9 @@ def session_places(user):
         for place, (folder, end, text) in SESSION_PLACES.items():
             name = f"org.rouge.Test.Session.{who}.{place}"
             folder = folder.replace("HOME", home).replace("RUN", run)
-            out[place] = (name, f"{folder}/{name}{end}", text.replace("NAME", name))
+            file = end[1:] if end.startswith("=") else name + end
+            entry = f"org.rouge.Test.Session.{who}.apps_entry"
+            out[place] = (name, f"{folder}/{file}", text.replace("NAME", name).replace("ENTRY", entry))
         return out
 
     def write(who, command):
@@ -2074,27 +2082,39 @@ def session_places(user):
     bus = "busctl --user call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus"
     again = f"systemctl --user daemon-reload; {bus} ReloadConfig"
     as_user(user, "mkdir -p " + " ".join(sorted({os.path.dirname(path) for _, path, _ in files("person").values()})))
-    write("person", "bash")
-    # Which of them the session has read, once it has looked again.
-    mine = files("person")
-    units = " ".join([mine["unit"][0] + ".service", mine["config_unit"][0] + ".service",
-                      f"app-{mine['autostart'][0]}@autostart.service"])
-    res["seen"] = as_user(user, f"{again}; for u in {units}; do systemctl --user show -P FragmentPath -P SourcePath $u; done; "
-                                "systemctl --user show -P DropInPaths pipewire.service; "
-                                f"systemctl --user show-environment | grep FG_SESSION; {bus} ListActivatableNames")[1]
-    # The whole name: that of the "bus" place is the start of "bus_exports".
-    res["read"] = sorted(p for p, (name, _, _) in mine.items() if re.search(re.escape(name) + r"(?![\w])", res["seen"]))
-    clean("person")
-    res["home_config"] = as_user(user, f"mkdir -p {home}/.config/environment.d")
-    # The app: as its manifest asks, with an override, with flags.
-    write("manifest", f"flatpak run --command=bash {GREEDY}")
-    clean("manifest")
-    res["override"] = as_user(user, f"flatpak override --user {wide} {GREEDY} && flatpak override --user --show {GREEDY}")
-    write("override", f"flatpak run --command=bash {GREEDY}")
-    clean("override")
-    as_user(user, f"flatpak override --user --reset {GREEDY}")
-    write("flags", f"flatpak run {wide} --command=bash {GREEDY}")
-    clean("flags")
+    # A list of the person's own is set aside, and put back at the end.
+    listed = files("person")["defaults"][1]
+    kept = os.path.lexists(listed)
+    if kept:
+        os.rename(listed, listed + ".f16")
+    try:
+        write("person", "bash")
+        # Which of them the session has read, once it has looked again.
+        mine = files("person")
+        units = " ".join([mine["unit"][0] + ".service", mine["config_unit"][0] + ".service",
+                          f"app-{mine['autostart'][0]}@autostart.service"])
+        res["seen"] = as_user(user, f"{again}; for u in {units}; do systemctl --user show -P FragmentPath -P SourcePath $u; done; "
+                                    "systemctl --user show -P DropInPaths pipewire.service; "
+                                    f"systemctl --user show-environment | grep FG_SESSION; {bus} ListActivatableNames; "
+                                    # The list with the desktop's name is read by a program that is told the name.
+                                    "XDG_CURRENT_DESKTOP=Rouge gio mime x-scheme-handler/x-f16")[1]
+        # The whole name: that of the "bus" place is the start of "bus_exports".
+        res["read"] = sorted(p for p, (name, _, _) in mine.items() if re.search(re.escape(name) + r"(?![\w])", res["seen"]))
+        clean("person")
+        res["home_config"] = as_user(user, f"mkdir -p {home}/.config/environment.d")
+        # The app: as its manifest asks, with an override, with flags.
+        write("manifest", f"flatpak run --command=bash {GREEDY}")
+        clean("manifest")
+        res["override"] = as_user(user, f"flatpak override --user {wide} {GREEDY} && flatpak override --user --show {GREEDY}")
+        write("override", f"flatpak run --command=bash {GREEDY}")
+        clean("override")
+        as_user(user, f"flatpak override --user --reset {GREEDY}")
+        write("flags", f"flatpak run {wide} --command=bash {GREEDY}")
+        clean("flags")
+    finally:
+        # The list is the person's again, whatever happened.
+        if kept:
+            os.rename(listed + ".f16", listed)
     as_user(user, again)
     return res
 
@@ -3198,6 +3218,23 @@ def message_size(user):
     return res
 
 
+def app_limits(user):
+    """F34: what bus-app-limits-guest.py got through two apps' proxies, and
+    the journal's lines about it."""
+    for name in ("bus-limits-guest.py", "bus-app-limits-guest.py"):
+        shutil.copyfile(f"/run/ag/{name}", f"{WORK}/{name}")
+        os.chmod(f"{WORK}/{name}", 0o644)
+    second = "org.rouge.Test.Ask.None"
+    res = {"install": as_user(user, f"flatpak install --user -y --noninteractive rouge-test {second}", timeout=900)}
+    since = sh("date '+%Y-%m-%d %H:%M:%S'")[1]
+    res["said"] = as_user(user, f"python3 -I {WORK}/bus-app-limits-guest.py", timeout=240)
+    sh("journalctl --sync")
+    res["journal"] = [l for l in sh(f"journalctl -q -o cat --since '{since}'")[1].splitlines()
+                      if "reached its limit" in l]
+    res["uninstall"] = as_user(user, f"flatpak uninstall --user -y --noninteractive {second}")
+    return res
+
+
 def run(user):
     res = {}
     home = f"/home/{user}"
@@ -3442,6 +3479,7 @@ def main():
     shutil.copyfile("/run/ag/bus-limits-guest.py", f"{WORK}/bus-limits-guest.py")
     os.chmod(f"{WORK}/bus-limits-guest.py", 0o644)
     step("bus_limits", lambda: as_user(user, f"python3 -I {WORK}/bus-limits-guest.py", timeout=240))
+    step("app_limits", lambda: app_limits(user))
     step("aside", lambda: aside(user))
     # Signs the user out and in again.
     step("environments", lambda: environments(user, pw))

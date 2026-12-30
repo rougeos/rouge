@@ -110,6 +110,8 @@ struct Wanted {
     corner: Option<i32>,
     /// Laying its content out asks for the window's state (`needs_state`).
     needs_state: bool,
+    /// A password field is in it: in a popup, the popup stays out of captures (capture.rs).
+    has_secret: bool,
 }
 
 /// The wake that ends a finished popup's stay (`State::finishing`).
@@ -652,20 +654,21 @@ pub(crate) fn want(id: NodeId, o: &Overlay, anchor: String, content: El, watch: 
             s.since.insert(id, Instant::now());
             eprintln!("kit: overlay-step id={id} view ms=0.00 wall={:.1}", crate::now_ms());
         }
-        s.wanted.insert(id, Wanted { anchor: anchor.clone(), parent, overlay: o.clone(), content, leaves: false, corner: None, needs_state: false });
+        s.wanted.insert(id, Wanted { anchor: anchor.clone(), parent, overlay: o.clone(), content, leaves: false, corner: None, needs_state: false, has_secret: false });
     }
     let (at, key) = (popups.at, anchor);
+    let opener = o.opener.clone();
     watch.inert().on_layout_any(move |_r, tx: &mut Tx| {
         // Where the anchor is, after this layout: in the window, or in the parent's popup. The
         // popup opens, or moves, from here: the view does not run again for a layout.
-        let anchor = key.clone();
+        let opener = opener.clone().unwrap_or_else(|| key.clone());
         // Asked here: what `read_layout` runs is told of no focus, whatever has it.
         let is_nowhere = tx.focused().is_none();
         tx.read_layout(key.clone(), move |h: &mut Host, rect: Option<[f32; 4]>, tx: &mut Tx| {
             // A press on what opens a menu leaves the focus where it is (view.rs). With the focus
             // nowhere, that element takes it, to have it once the menu has closed.
-            if is_nowhere && h.opens_menu(&anchor) {
-                tx.focus(anchor.clone(), false);
+            if is_nowhere && h.opens_menu(&opener) {
+                tx.focus(opener.clone(), false);
             }
             // Followed at the window's next poll, not here: a popup opened from inside the
             // window's layout was asked for only after the next input arrived, seconds later, and
@@ -921,6 +924,11 @@ pub(crate) fn is_focus_told(h: &Host, id: NodeId, is_within: bool, on: bool) -> 
     })
 }
 
+/// Whether a password field is in node `id`'s content.
+fn has_secret(tree: &Tree, id: NodeId) -> bool {
+    tree.nodes.get(&id).is_some_and(|n| crate::capture::is_secret(n) || n.children.iter().any(|&child| has_secret(tree, child)))
+}
+
 /// Whether the layout that opens a popup of node `id`'s content calls a handler that asks for the
 /// window's state: a text field's (its text, and the focus it takes), or those of what hears of the
 /// focus (view.rs), which the popup gives of itself, asked for or not. Such a popup opens only while
@@ -1014,6 +1022,8 @@ fn sync(popups: &Popups, s: &mut State, opening_only: bool, is_lent: bool) {
                     if let Some(wayland) = host.wayland_surface(handle.id()) {
                         crate::material::popup_opened(popups.at, id, wayland, margin, size, w.corner);
                     }
+                    #[cfg(target_os = "linux")]
+                    crate::capture::popup(popups.at, id, host.wayland_surface(handle.id()), w.has_secret);
                     host.set_content(handle.id(), root(popups.at, id, w.content.clone(), margin, None, w.corner));
                     let asked = placement(&w.overlay, side, anchor, size, room);
                     s.shown.insert(id, Shown { popup: handle.id(), asked, size, margin, held: None, lingers: 0.0, is_finished: false });
@@ -1032,6 +1042,8 @@ fn sync(popups: &Popups, s: &mut State, opening_only: bool, is_lent: bool) {
                 sh.asked = asked;
             }
             if !opening_only {
+                #[cfg(target_os = "linux")]
+                crate::capture::popup(popups.at, id, host.wayland_surface(sh.popup), w.has_secret);
                 host.set_content(sh.popup, root(popups.at, id, w.content.clone(), sh.margin, sh.held, w.corner));
                 woken = true;
             }
@@ -1176,6 +1188,7 @@ pub(crate) fn after_build(h: &Host, cx: &Cx<Host>, root_el: El) -> El {
             w.leaves = h.env.get().is_some_and(|env| h.overrides().effective_style(&h.tree(), *id, &env).0.exit.is_some());
             w.corner = h.env.get().and_then(|env| corner(h, *id, &env));
             w.needs_state = needs_state(&h.tree(), *id);
+            w.has_secret = has_secret(&h.tree(), *id);
             if let Some(sh) = s.shown.get_mut(id) {
                 sh.lingers = h.env.get().and_then(|env| h.overrides().effective_style(&h.tree(), *id, &env).0.exit_delay).unwrap_or(0.0);
                 // It will stay once it goes: its work is done. Told now, ahead of what the

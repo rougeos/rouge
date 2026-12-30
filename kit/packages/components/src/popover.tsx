@@ -21,6 +21,8 @@ export interface PopoverProps {
   readonly label: Text;
   /** The key (test id) of the element it opens from. */
   readonly anchor: string;
+  /** The control that asked for it, where that is not the anchor: focus goes back to it. */
+  readonly opener?: string;
   readonly side?: "top" | "bottom" | "start" | "end";
   readonly align?: "start" | "center" | "end";
   /** The desktop's own, that holds a toolbar with a list under it: on the material, with a window's
@@ -75,10 +77,10 @@ const Surface = tiwi.view`
 /** Content beside the element it opens from, closed by a press outside or Escape. Render it
  *  while open. Focus goes inside, and back to the element when it closes. */
 export const Popover: FC<PopoverProps> = props => {
-  const { label, anchor, side = "bottom", align = "center", isPanel = false, testID, children, onClose } = props;
+  const { label, anchor, opener, side = "bottom", align = "center", isPanel = false, testID, children, onClose } = props;
   const isPreview = useInPreview();
   return (
-    <Surface $look={isPanel ? "panel" : "popover"} overlay={{ anchor, side, align, gap: isPanel ? 4 : 2, modal: !isPreview, fit: isPanel }} onDismiss={isPreview ? undefined : onClose} role="dialog" aria-label={label} testID={testID}>
+    <Surface $look={isPanel ? "panel" : "popover"} overlay={{ anchor, opener, side, align, gap: isPanel ? 4 : 2, modal: !isPreview, fit: isPanel }} onDismiss={isPreview ? undefined : onClose} role="dialog" aria-label={label} testID={testID}>
       {/* An opaque one, opened from a control on the material, is not on it (material-context.ts). */}
       <OnMaterial.Provider value={isPanel}>
         <ControlSizeContext.Provider value={DEFAULT_SIZE}>{children}</ControlSizeContext.Provider>

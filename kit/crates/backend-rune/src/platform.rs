@@ -90,6 +90,7 @@ pub(crate) fn apply(mut app: App<Host>, p: PlatformBehavior, slot: Slot) -> App<
             crate::rows::frame_drawn(rt);
             crate::shape::frame_drawn(slot);
             crate::material::frame_drawn(slot);
+            crate::capture::frame_drawn(slot);
             #[cfg(target_os = "linux")]
             {
                 crate::window_names::frame_drawn(slot);
@@ -106,6 +107,7 @@ pub(crate) fn apply(mut app: App<Host>, p: PlatformBehavior, slot: Slot) -> App<
             crate::surface::frame_stage(e);
             if e.stage() == rune::FrameStage::Present && e.boundary() == rune::StageBoundary::Begin {
                 crate::shape::frame_ready(slot);
+                crate::capture::frame_ready(slot);
             }
         });
     }

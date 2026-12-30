@@ -110,6 +110,17 @@ class blurred:
         return False
 
 
+def answers(path):
+    """Whether somebody listens at a Unix socket. Its file is there a moment before that, and a
+    connection made in between is refused."""
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+        try:
+            s.connect(path)
+        except OSError:
+            return False
+    return True
+
+
 def line_call(path, req, timeout=30):
     """One JSON line out, one JSON line back, on a Unix socket."""
     s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
@@ -247,7 +258,9 @@ class App:
         is not there in time is an error: nothing could be asked of the app (T419)."""
         wanted = [self.insp_path] + ([self.prob] if self.has_probe else [])
         end = time.time() + timeout
-        while missing := [os.path.basename(p) for p in wanted if not os.path.exists(p)]:
+        while missing := [os.path.basename(p) for p in wanted if not answers(p)]:
+            if self.p.poll() is not None:
+                raise RuntimeError(f"the app exited ({self.p.returncode}): " + open(self.err_path).read()[-2000:])
             if time.time() >= end:
                 raise RuntimeError(f"the app opened no {' and no '.join(missing)} in {timeout} s: " + open(self.err_path).read()[-2000:])
             time.sleep(0.01)

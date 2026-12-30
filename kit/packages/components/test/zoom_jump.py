@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""In no drawn frame is a zoom view's content out of the view, or far from where it just was (T1118).
+"""In no drawn frame does a zoom view's content jump, or go out of the view but under a pinch (T1118).
 
 Under our compositor, headless with its test input, the fingers of test/app/zoomJump.tsx pinch,
 scroll, fling and rest, and keys ask for zooms, make the view smaller and give the content another
@@ -8,7 +8,8 @@ each axis, in every frame:
 
 - content no longer than the view is within it, one longer leaves no gap inside an edge. What is
   out by more than that only gets smaller, but for what the fingers scroll past an edge: that is
-  the stretch of any scroll area, and no more;
+  the stretch of any scroll area, and no more. A pinch is free of this and the next rule: its point
+  stays under the fingers until they lift, as in the Mac's Preview (zoom_pixels.py has that point);
 - content that fits is centered, or nearer the center than in the frame before;
 - content moves no further than a zoom about some point of the view takes it, and what the
   fingers scrolled, or their glide;
@@ -55,6 +56,8 @@ WAY_FRAMES = 8
 WAY_SHARE = 0.5
 # How much of what is left of a way a second of it goes at most: a fifth or so in a frame.
 WAY_FASTEST = 15.0
+# How long the way back after a pinch takes, at most.
+WAY_BACK_S = 0.5
 # How long the content has not moved when it is at rest: a way that is due begins sooner.
 STILL_S = 0.3
 KEYS = {"f": 33, "1": 2, "2": 3, "5": 6, "3": 4, "r": 19, "p": 25, "o": 24}
@@ -263,6 +266,8 @@ def judge(frames, is_at_rest=True, is_pointed=False):
     fastest, glide, let_go = [0.0, 0.0], [0.0, 0.0], [0.0, 0.0]
     # How far the fingers went since they came down, until what they stretched is back.
     went, is_down = [0.0, 0.0], False
+    # When fingers that pinched last lifted: what they left is on its way back for a while.
+    lifted = -math.inf
     for n, frame in enumerate(frames):
         if frame["view"] is None or frame["content"][2] <= 0:
             continue
@@ -280,6 +285,8 @@ def judge(frames, is_at_rest=True, is_pointed=False):
             # Where it was going until this frame, and where it goes from now on.
             goals = [f["at"] for f, is_goal in ((before, not before["pinched"]), (frame, not frame["pinched"] and (is_taken or before["pinched"]))) if is_goal]
             is_down = "ended" not in frame["phases"] and (is_down or "began" in frame["phases"])
+            if before["pinched"] and not frame["pinched"]:
+                lifted = frame["t"]
         for i in (0, 1):
             if not was:
                 continue
@@ -293,15 +300,21 @@ def judge(frames, is_at_rest=True, is_pointed=False):
             past = let_go[i] + GLIDE_PAST * glide[i] / GLIDE_MOST if glide[i] else 0.0
             went[i] = went[i] + frame["wheel"][i] if is_down or frame["phases"] or frame["source"] == "EdgeReturn" else 0.0
             # What they stretch during a way is seen as far as the way has come.
-            is_on_way = not frame["pinched"] and not before["pinched"] and frame["content"][2] != before["content"][2]
+            # A way to another size, or back to its place after a pinch, which may only move it.
+            is_on_way = not frame["pinched"] and not before["pinched"] and (frame["content"][2] != before["content"][2] or frame["t"] - lifted < WAY_BACK_S)
             most = max(max(was_out[i], was_off[i] or 0.0, past) + STRETCH * fingers, STRETCH * went[i] if is_on_way else 0.0)
             # A pinch takes a way where it has come by then.
+            is_pinch = frame["pinched"] or before["pinched"] or frame["pinches"] > before["pinches"]
             starts = [(was_at[i], before["content"][2 + i])]
             if frame["pinched"] and frame["pinches"] > before["pinches"]:
                 goal = (before["at"][i], before["scale"] * frame["content"][2 + i] / frame["scale"])
                 share = min(WAY_FASTEST * after, 1.0)
                 starts += [tuple(a + share * k / 8 * (b - a) for a, b in zip(starts[0], goal)) for k in range(1, 9)]
-            moved = min(beyond_a_zoom(at[i], frame["content"][2 + i], *start, port) for start in starts)
+            size = frame["content"][2 + i]
+            moved = min(beyond_a_zoom(at[i], size, *start, port) for start in starts)
+            if is_pinch:
+                # One that began beside the content is about its middle, which may be out of the view.
+                moved = min(moved, *(abs(start[0] + start[1] / 2 - at[i] - size / 2) for start in starts))
             on_its_way = min(WAY_FASTEST * after, 1.0) * max((abs(to[i] - was_at[i]) for to in goals), default=0.0)
             if is_on_way:
                 # It goes straight there, which is no zoom about a point of the view after a command
@@ -310,9 +323,9 @@ def judge(frames, is_at_rest=True, is_pointed=False):
                 straight = min((off_the_line(at[i], was_at[i], was_at[i] + share * (to[i] - was_at[i])) for to in goals), default=math.inf)
                 moved = min(moved, straight + on_its_way)
             explained = 1.05 * fingers + abs(out[i] - was_out[i]) + 2 * glide[i] * after + on_its_way
-            if out[i] > most + EPS:
+            if out[i] > most + EPS and not is_pinch:
                 said = "out of the view"
-            elif off[i] is not None and was_off[i] is not None and off[i] > max(was_off[i], past) + fingers + EPS:
+            elif off[i] is not None and was_off[i] is not None and not is_pinch and off[i] > max(was_off[i], past) + fingers + EPS:
                 said = "away from the center"
             elif not is_anew and moved > explained + STRAY:
                 said = "jumped"
@@ -326,7 +339,7 @@ def judge(frames, is_at_rest=True, is_pointed=False):
                 yield {"why": said, "frame": n, "of": len(frames), "axis": "xy"[i], "out": round(out[i], 1), "before": round(was_out[i], 1), "most": round(most, 1),
                        "jumped": round(moved, 1), "explained": round(explained, 1), "fingers": round(fingers, 1), "from": [round(v, 1) for v in was_at], "at": [round(v, 1) for v in at],
                        "size": [round(v) for v in frame["content"][2:]], "view": [round(v) for v in frame["view"][2:]], "offset": [round(v) for v in frame["offset"]],
-                       "fix": [round(v) for v in frame["fix"]], "pinched": frame["pinched"], "source": frame["source"], "t": round(frame["t"], 3)}
+                       "pinched": frame["pinched"], "source": frame["source"], "t": round(frame["t"], 3)}
         was = (frame, out, off, at)
     if is_at_rest and was:
         _, out, off, at = was

@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-30
-updated: 2026-12-30T06:54Z
+updated: 2026-12-30T13:55Z
 parent: T2670
 ---
 
@@ -17,10 +17,10 @@ This is the trial that answers it: a design and a small prototype, in a virtual 
 
 ## Done when
 
-- [ ] A design of our own is written down: who holds the key at each moment, what stops a changed, copied or old image, and what it leaves out against the two public series
-- [ ] In a virtual machine with a virtual security chip and the protection of the start on, a computer hibernates and comes back with its running work
-- [ ] A changed image, a copied disk and a second use of the same image are refused, and the computer starts normally
-- [ ] The size of the change to Linux is counted
+- [x] A design of our own is written down: who holds the key at each moment, what stops a changed, copied or old image, and what it leaves out against the two public series
+- [x] In a virtual machine with a virtual security chip and the protection of the start on, a computer hibernates and comes back with its running work
+- [x] A changed image, a copied disk and a second use of the same image are refused, and the computer starts normally
+- [x] The size of the change to Linux is counted
 - [ ] Both outside readers have read the design
 
 ## Log
@@ -45,3 +45,11 @@ This is the trial that answers it: a design and a small prototype, in a virtual 
   - We can still do it ourselves. The saved memory can be protected; the rest of the disk while the computer sleeps cannot, yet.
 - 2026-12-30T06:43Z Second round ended: the points of the reading are repaired and each has a test. The answer stays: we can do it ourselves. The owner has the question again on T2670. Nothing goes on until the answer.
 - 2026-12-30T06:54Z One more short trial: keeping the saved memory in a file on the main partition, made just before hibernating.
+- 2026-12-30T11:26Z The owner, 2026-12-30, on T2670: "Go for custom system implementation then, matching macOS. You can do some testing in VM of course." So the trial with a file on the main partition runs now.
+- 2026-12-30T11:27Z Start: a trial in a virtual machine.
+- 2026-12-30T13:55Z End: the trial in a virtual machine is done. Kept locally.
+- 2026-12-30T13:55Z checked: A design of our own is written down: who holds the key at each moment, what stops a changed, copied or old image, and what it leaves out against the two public series
+- 2026-12-30T13:55Z checked: In a virtual machine with a virtual security chip and the protection of the start on, a computer hibernates and comes back with its running work
+- 2026-12-30T13:55Z checked: A changed image, a copied disk and a second use of the same image are refused, and the computer starts normally
+- 2026-12-30T13:55Z checked: The size of the change to Linux is counted
+- 2026-12-30T13:55Z Read by the coordinator: a file on the main partition works in a virtual machine, with 4 KiB and 16 KiB pages. The outside readers have not read the repaired version and the file; that comes with the swap half's design (T2785), as the two depend on each other.

@@ -711,9 +711,33 @@ pub mod fixed {
     }
 }
 
+/// A new folder for a test, in one folder of this run that goes when the run
+/// ends. What a run that was stopped left is removed by the next: on a machine
+/// whose /tmp is in memory they had filled 8 GB of it.
 #[cfg(test)]
 pub fn temp_dir(tag: &str) -> PathBuf {
-    let p = std::env::temp_dir().join(format!("rouge-accounts-test-{tag}-{}-{}", std::process::id(), crate::util::now_ns()));
+    use std::sync::OnceLock;
+    static ROOT: OnceLock<PathBuf> = OnceLock::new();
+    const NAME: &str = "rouge-accounts-test-";
+    let root = ROOT.get_or_init(|| {
+        let all = std::env::temp_dir();
+        for entry in fs::read_dir(&all).into_iter().flatten().flatten() {
+            let name = entry.file_name();
+            let of = name.to_str().and_then(|n| n.strip_prefix(NAME)).and_then(|n| n.parse::<u32>().ok());
+            if of.is_some_and(|run| !PathBuf::from(format!("/proc/{run}")).exists()) {
+                let _ = fs::remove_dir_all(entry.path());
+            }
+        }
+        extern "C" fn clear() {
+            if let Some(root) = ROOT.get() {
+                let _ = fs::remove_dir_all(root);
+            }
+        }
+        // SAFETY: a function that takes and returns nothing.
+        unsafe { libc::atexit(clear) };
+        all.join(format!("{NAME}{}", std::process::id()))
+    });
+    let p = root.join(format!("{tag}-{}", crate::util::now_ns()));
     fs::create_dir_all(&p).unwrap();
     p
 }

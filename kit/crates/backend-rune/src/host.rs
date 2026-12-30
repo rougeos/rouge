@@ -462,6 +462,7 @@ impl Host {
                 #[cfg(feature = "overlay-surfaces")]
                 crate::popups::surface_closing(self);
                 crate::material::forget(self.slot);
+                crate::capture::forget(self.slot);
                 #[cfg(target_os = "linux")]
                 crate::window_pictures::forget(self.slot);
                 o.close();

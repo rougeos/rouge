@@ -1,11 +1,11 @@
 ---
 id: T919
 title: X11 apps: a server of its own for each, the base's half
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-30T04:53Z
+updated: 2026-12-30T14:39Z
 parent: T346
 ---
 
@@ -23,7 +23,7 @@ It starts once the ids kept for our own apps are on main (T527), since both chan
 
 - [x] The program is an element of the image, pinned, with its licence and the few patches the owner allowed (D423); its size and what it links are written
 - [x] A socket and a service for each app's start, which end with the app's scope, and refuse to start without the compositor's security context
-- [ ] Our Flatpak gives an app that may use X11 its own server's socket and no other; an app that may not gets none
+- [x] Our Flatpak gives an app that may use X11 its own server's socket and no other; an app that may not gets none
 - [x] Tested on the image: two X11 apps at once see neither each other's windows nor keys, and a killed app leaves no server behind
 - [x] Memory and start time of one server measured on the lab PC
 - [x] Read by both outside harnesses before it merges
@@ -92,3 +92,9 @@ It starts once the ids kept for our own apps are on main (T527), since both chan
 - 2026-12-30T03:13Z Nothing left to build: it is in image 31, which goes out for its full run once image 30 is on main.
 - 2026-12-30T04:53Z assigned: os-coordinator
 - 2026-12-30T04:53Z In image 31, whose full run goes since 04:35Z. Nobody works on it meanwhile.
+- 2026-12-30T14:39Z checked: Our Flatpak gives an app that may use X11 its own server's socket and no other; an app that may not gets none
+- 2026-12-30T14:39Z done
+
+## Result
+
+On main with image 31 (302c7af90c); every test of its full run is green (52733309392). Seen on the test PC: Affinity, which needs X11, opens and is drawn; Minecraft, whose package does not ask for X11, gets no X11 server.

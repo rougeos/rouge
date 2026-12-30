@@ -298,7 +298,10 @@ fn with_no_way_no_page_is_shown() {
         assert!(page.news.recv_timeout(end.saturating_duration_since(Instant::now())).is_ok(), "nothing was told within {LIMIT:?}");
     };
     assert!(why.contains(&want), "{why}");
-    assert!(page.view.state().is_some_and(|s| s.standing == Standing::Stopped));
+    let state = page.view.state().expect("the page's state");
+    assert!(state.standing == Standing::Stopped);
+    // The state says which address was refused, and why.
+    assert_eq!(state.error.map(|e| (e.address, e.reason)), Some((address, why)));
     assert_eq!(page_processes(), Vec::<u32>::new());
     engine.quit();
 }

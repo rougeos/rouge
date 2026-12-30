@@ -577,7 +577,7 @@ def t_delivery():
 
 
 def t_web_delivery():
-    """DL6 to DL8 (task T1662; os/docs/web-engine-delivery.md): the web engine as an extension of its own, from
+    """DL6 to DL8 (task T1662) and DL10 (task T2378; os/docs/web-engine-delivery.md): the web engine as an extension of its own, from
     the same signed source as t_delivery's. The machine's side is os/tests/web-delivery-guest.py, on the disk
     with both repositories. The engine's files are not our build: for tests only."""
     import random
@@ -598,6 +598,10 @@ def t_web_delivery():
                 "no app is replaced; the open app still reads the old program and library and finds .updated beside them; "
                 "the next start reads the new program and draws the page; after the next operation nothing waits to be "
                 "removed. Recorded: the disk that each of two accounts takes"),
+        "DL10": ("The apps service updates the web engine by itself",
+                 "A newer engine is published in the source and no command of Flatpak's asks for it. With the app open "
+                 "and somebody at the computer the service's own round puts it off (D540); once nobody is there the service "
+                 "fetches it, the app still open with its old files; no app is replaced, and the next start has the new engine"),
     }
     user, other, pw = "dl", "dl2", f"dl-{random.getrandbits(32):08x}"
     qsock = os.path.join(tempfile.mkdtemp(prefix="dl-"), "qmp.sock")
@@ -678,6 +682,16 @@ def t_web_delivery():
         checks.update(c2)
         ev += f"\n=== a second account\n{e}\n{e2}\n" + phase(f"sizes {user} {other}", 600)[1]
         judge("DL8", checks, ev)
+        # The first person again, for the service of theirs.
+        c, e = {}, ""
+        for title, cmd in (("the second person's session ends", f"rouge-session stop {other}"),
+                           ("and the first is signed in", f"PASSWORD='{pw}' rouge-accounts signin {user}"),
+                           ("with a session", f"rouge-session start {user}")):
+            c[title] = v.run(f"{cmd} > /run/dl.cmd 2>&1", timeout=300)[0] == 0
+            if not c[title]:
+                e += f"\n--- {title}\n" + v.run("tail -5 /run/dl.cmd")[1]
+        c2, e2 = phase(f"itself {user}", 1800)
+        judge("DL10", {**c, **c2}, e + "\n" + e2)
         v.poweroff()
     finally:
         with contextlib.suppress(Exception):
@@ -706,6 +720,8 @@ F1_SCRIPTS = {"ar": ("627", "Noto Sans Arabic", "Noto Naskh Arabic"),
 # fontconfig's own 65-nonlatin.conf puts the Korean variant first; T251),
 # and an emoji with no family.
 F1_RECORDED = [":charset=76f4", ":charset=1f600"]
+# The sans families with a SemiBold file of their own (rouge/noto-semibold.bst, T374).
+F1_SEMIBOLD = 52
 F1_CONF = "/etc/fonts/conf.d/52-rouge-fonts.conf"
 F1_FILE = "/usr/share/fontconfig/conf.avail/52-rouge-fonts.conf"
 
@@ -758,6 +774,7 @@ def t_fonts():
             "one font has every character of a text in each language of the first release (D262), Traditional Chinese "
             "and Japanese, for sans-serif, serif and monospace, with the language's own Han shapes, and the C library "
             "has each language's regions (T172); "
+            "at weight 600 fc-match gives each of the sans families' own SemiBold files (T374); "
             "no line of this boot's journal names fontconfig. A family the file names that the image lacks is "
             "listed")
     d = overlay("F1")
@@ -858,6 +875,11 @@ def f1_verdict(out, cases, families):
     for name, good in checks.items():
         ok &= good
         ev.append(f"{'ok ' if good else 'BAD'} {name}")
+    semi = next((r[1:] for r in rows if r[0] == "semibold" and len(r) > 2), ["0", "0"])
+    good = semi[0] == semi[1] == str(F1_SEMIBOLD)
+    ok &= good
+    ev.append(f"{'ok ' if good else 'BAD'} fc-match gives the SemiBold file at 600 for {semi[1]} of {semi[0]} "
+              f"sans families, want {F1_SEMIBOLD}" + "".join(f"; not: {n.strip()}" for n in semi[2:3] if n.strip()))
     emoji = next((tuple(r[1:]) for r in rows if r[0] == "emoji"), ())
     good = emoji == (EMOJI_FILE, EMOJI_VERSION, emoji_sum())
     ok &= good

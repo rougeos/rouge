@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T07:02Z
+updated: 2026-12-30T13:56Z
 parent: T2603
 ---
 
@@ -40,3 +40,16 @@ Sign-in also remembers that the reader was on, so that it speaks by itself after
 - 2026-12-30T06:28Z Both outside readings are done. One list of repairs is with the agent; the first is that keeping the reader's setting never stands in the way of a password check. It lands after that, with or after T2712.
 - 2026-12-30T07:02Z The repairs from the reading are written and pushed (1b51c5ee54), the reader's word now as T2712's account service takes it, with its example lines in the check. Hosted jobs are running.
 - 2026-12-30T07:02Z Our half and the base's use the same lines now, checked against the base's examples. The two together, on a real sign-in, are tried in image 33.
+- 2026-12-30T09:13Z Taking over (a second agent). The last plain hosted check failed one unit test: it still asked sign-in's connection to give up after its limit, which the last change ended on purpose. The test now tries the session's connection. The fault run passed, but two of its faults were only red on this same stale test, so they are run again.
+- 2026-12-30T09:17Z Joined with T2710 and the 80th build on kit/reader-82. The join needed one repair beyond the conflicts: sign-in's kept 'on' ran before the keys were the compositor's, so its voice would not have started. Targeted checks are running on both processors.
+- 2026-12-30T09:53Z Targeted checks on the joined tree are green on both processors (unit 793, clippy, the lock, voice, reader and speech steps). One expectation changed: the reader coming on is now said in the screen's language. The one full kit and desktop run, both processors, is started.
+- 2026-12-30T10:04Z Correction to the last but one line: the wrong order at the join would not have kept the voice from starting, only put its start off until the first sentence. A check for it is being run.
+- 2026-12-30T10:48Z Full runs on kit/reader-82 at 57d414396d, both processors.
+  - Kit 52725094936: every job passed, macOS too.
+  - Desktop 52725090478: every job passed after one rerun of x86_64 compositor part 5, which failed once on an app-menu step.
+  - The head a5a56a4b37 adds one check only, run alone on arm64 (gh-52727056780): green, and red with the wrong order put back.
+  - The material for the two outside readings is written and not sent.
+- 2026-12-30T10:50Z Joined with T2710 on kit/reader-82 (a5a56a4b37); the full kit and desktop runs are green on both processors. The outside readings have begun. For Build 82.
+- 2026-12-30T13:52Z Same head for this task: ea402944d3 on kit/reader-82, hosted arm64 checks pass.
+- 2026-12-30T13:55Z The round of ten repairs is in, kit/reader-82 at ea402944d3. Hosted arm64: 800 unit tests, clippy and six steps green; with each old behaviour put back, its own check goes red (one of the ten has no such check). Next: the coordinator reads the round, then it joins desktop 82.
+- 2026-12-30T13:56Z The coordinator has read the round of repairs: accepted for desktop 82.

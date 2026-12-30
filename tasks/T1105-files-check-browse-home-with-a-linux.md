@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T01:47Z
-blocked: Waiting for image 31 with desktop 76 or newer. Check returning to a multiple selection, the first arrow and Ctrl+O while Back keeps focus. The six original count checks passed on image 30.
+updated: 2026-12-30T16:09Z
+blocked: Awaiting the Files integration under T797 and the installed reader check with the updated Open behavior. Test the one-row and five-row cases without pressing Tab.
 parent: T118
 ---
 
@@ -125,3 +125,58 @@ Use an isolated Linux desktop, a private session bus and generated Home. Leave t
 - 2026-12-30T01:43Z checked: Check the spoken or braille output with an actual reader if available. If the environment lacks one, identify the remaining verification and keep it open. Distinguish a fixture, the public bus, the screen reader and the installed image.
 - 2026-12-30T01:46Z blocked: The original six spoken counts and selection trial passed. On image 31 with desktop 76 or newer, verify T2644 including returning to a multi-selection, the first arrow and opening a folder while the Back button retains focus.
 - 2026-12-30T01:47Z blocked: Waiting for image 31 with desktop 76 or newer. Check returning to a multiple selection, the first arrow and Ctrl+O while Back keeps focus. The six original count checks passed on image 30.
+- 2026-12-30T14:29Z The image 31 PC visit covered keyboard navigation without a screen reader. No speech result from that visit. The six folder counts on arm64 image 30 still stand.
+- 2026-12-30T14:29Z blocked: Repeat with the installed reader on desktop 76 or later. Check returning to a multiple selection, the first arrow and Ctrl+O with focus on Back.
+- 2026-12-30T14:38Z started: Image 31 with desktop 77 is on main. Use a fresh arm64 TEST guest for the remaining Files checks with the installed reader and generated folders.
+- 2026-12-30T14:38Z unblocked: The full image run passed. Check the Back button, the first arrow and returning to a multiple selection with the installed reader.
+- 2026-12-30T14:39Z The arm64 TEST disk for run 52733309392 was absent from the shared cache. Started the download for a fresh headless guest with its own disk and audio capture.
+- 2026-12-30T14:40Z The desktop 77 pin 904a450a45 includes T2644. Its first-arrow change applies when the reader is already on the first row. The keyboard return change applies to both the table and Large Icons.
+  - Use Shift+Tab then Tab before the first Down and again after extending the selection. Check Ctrl+O from Back against the same shortcut from the table, with one and five rows.
+- 2026-12-30T14:42Z After three minutes about 1.5 GiB of the TEST image has arrived. The walk is ready to compare the installed reader’s output with Files, AT-SPI and recordings from the virtual output monitor.
+- 2026-12-30T14:47Z The download and checksum check took 415 seconds. Run 52733309392 is at 302c7af90c on main and pins Files to 904a450a45. The shared build lock is preparing the disk.
+- 2026-12-30T14:52Z The sealed disk is ready for reuse. Starting the isolated TEST guest and checking its desktop version before opening Files.
+- 2026-12-30T14:52Z Another guest already holds 1.5 GiB of the shared 4 GiB. Starting this one with the tool’s suggested 2 GiB and checking its available memory.
+- 2026-12-30T14:53Z The guest reports aarch64 TEST and desktop 904a450a45, with 508 MiB available after the desktop opened. Starting the installed reader’s user unit in this session only.
+- 2026-12-30T14:55Z With no selection, Shift+Tab then Tab put AT-SPI focus on Change. The first Down selected Change in Files and on the bus. The guest recording says “one chosen” exactly once.
+- 2026-12-30T14:56Z Shift+Tab then Tab restored each two-item selection. The recordings say “two chosen” once in List and once in Large Icons. Files and AT-SPI agree about the selected names.
+  - Large Icons also says “List with 1 available item” on both entries despite three visible items. In the installed Orca, that phrase counts sensitive children. Checking what the bus exposes for these three icons.
+- 2026-12-30T14:57Z The one-row control read “table with 1 row 4 columns” and Marker. Clicking Back restored Study selected. Ctrl+O reopened it with Back still focused in both Files and AT-SPI.
+  - Only “Study” played over 10.36 seconds, with no row count or file name. Repeating for the five-item folder.
+- 2026-12-30T14:59Z Confirmed the five-row case. Ctrl+O from the table gave five rows and Alpha. After toolbar Back, Ctrl+O reopened the same five rows with focus on Back and the voice said only “Change” in 10.42 seconds.
+  - In both folders it took six Tab presses to reach the table and hear the count and first item. The main walk took five minutes. All seven generated documents kept their names.
+- 2026-12-30T14:59Z Orca 51.2 counts sensitive direct children of the list box for “available”. AT-SPI reports setsize 3 and one direct child, a sensitive panel containing three sensitive list items.
+  - This explains “one available item” independently of the correct selection count. The installed reader checks this in speech_generator.py at line 786 and ax_utilities.py at line 1292.
+- 2026-12-30T15:00Z I compared the installed speech log with the public accessibility trees. Both Ctrl+O cases left focus on Back. The sixth Tab restored Marker or Alpha and the correct count. I will keep the Files focus work here.
+  - Kit has T2797 for the extra panel in Large Icons. The repeated reports of one available item are independent of the correct “2 chosen”.
+- 2026-12-30T15:00Z Repeated with one and two icons selected. The voice always said “one available item”. Right still selected and spoke Readme.txt, the third item.
+  - Both reader stops succeeded. The isolated guest is stopped and its 5.2 GiB clone removed. Retained the recordings, AT-SPI snapshots and screenshots for Apps review. This covers virtual output only, without physical audio or braille.
+- 2026-12-30T15:00Z assigned: apps-coordinator
+- 2026-12-30T15:01Z The Open command in FilesTable and FilesIcons calls the same folder handler as opening an item. FilesBrowser changes folders there without requesting focus. Next check a targeted keyboard fix with one and five rows, while preserving toolbar navigation and avoiding stale counts.
+- 2026-12-30T15:05Z started: Check the smallest Files change that sends keyboard focus to the newly opened folder after Ctrl+O from Back. Compare with opening from the table. Keep Back and normal sidebar navigation unchanged.
+- 2026-12-30T15:07Z The one-row and five-row recordings agree with AT-SPI. Back kept focus on each reopen, and the sixth Tab reached Marker or Alpha.
+  - List and Large Icons use startup autofocus, which leaves Back focused. Columns already requests focus for an accepted visit. Kit can move focus in the same update as Open.
+- 2026-12-30T15:09Z Added a component test that enters two nested folders, presses toolbar Back and invokes Open while the listing’s command scope is still current. Before the fix, both List and Large Icons opened the child without sending Kit a focus request.
+- 2026-12-30T15:10Z Open now requests focus in List and Large Icons only when navigation accepts the command. A direct item action still follows its original path, and Columns keeps its own focus handling.
+  - The two new component checks and Files type check pass locally. The installed reader still needs a repeat on Linux.
+- 2026-12-30T15:11Z Files type checking, the structure rules for the four changed sources and the diff check passed. Of 90 local checks for navigation, editing and the three views, 87 passed and three Linux byte-name checks were skipped.
+  - The patch applies cleanly to main at 962fbd1edc and desktop 81 at 9ee16c6053. Sent to Apps for review. The component tests record the focus request. Actual Linux focus and speech need another installed walk.
+- 2026-12-30T15:12Z assigned: apps-coordinator
+- 2026-12-30T15:13Z I reviewed the focus change and repeated the Files type check and 90 navigation and view checks. Both regressions passed. Three Linux-only byte-name checks skipped, with 87 passes. Signed and pushed 58b5e71b2e on kit/t1105-focus for a focused Linux reader check.
+  - The hosted reader may differ from the installed version. Check the keyboard target on the public accessibility bus as well as the spoken count, then repeat on the installed system. Group the change with the Files integration for landing.
+- 2026-12-30T15:13Z started: Compare Ctrl+O from Back and the table with the actual Files branch and a Linux reader. Test one and five rows. Record where focus lands separately from the count the reader announces.
+- 2026-12-30T15:14Z Confirmed 58b5e71b2e on the pushed branch. The hosted environment can use the earlier private Wayland session with generated folders and Orca text output. I will compare each shortcut with its public focus and selection.
+- 2026-12-30T15:17Z Linux arm64 job 52778827846 started at 15:17 UTC on 58b5e71b2e. The tool found matching modules from 52751277648. Review by 15:30 UTC.
+  - The check sends End, then uses Down to reach Echo since End only scrolls. It also checks the five Files test files, Large Icons and whether Search keeps focus through a folder refresh.
+- 2026-12-30T15:17Z blocked: Waiting for the hosted keyboard and reader trial 52778827846. The installed image needs a separate walk.
+- 2026-12-30T15:20Z unblocked: Hosted arm64 52778827846 completed on 58b5e71b2e. The runner took matching modules from 52733309240. All 90 Files tests passed, including both regressions and the three Linux-only cases.
+- 2026-12-30T15:20Z Across 32 observations, toolbar Back kept focus and restored Study or Change. Ctrl+O without Tab then focused the table with nothing selected. AT-SPI focused Marker or Alpha and reported one or five rows and four columns, just as when opening from the table.
+  - Orca 50.3 requested the first item twice and three rows on all four opens. The public counts were correct. This job captured speech requests with no audio device. Repeat on the installed reader with the T2423 fix.
+  - In Large Icons, Ctrl+O from Back focused the Study list with nothing selected. Right selected Marker and Orca requested its name. After a click on Search, it kept focus when the folder gained and lost a file.
+- 2026-12-30T15:21Z assigned: apps-coordinator
+- 2026-12-30T15:21Z I compared all four List opens in the hosted recording. Direct Open and Ctrl+O from Back now agree on focus, selection and row count over AT-SPI. The hosted Orca 50.3 count is stale for both routes. The installed 51.2 reader on image 31 had the correct direct count before this change. Repeat the two routes on that reader with the fix.
+- 2026-12-30T15:21Z blocked: Waiting for desktop 81 and the next Files group with T659 and T797. Include 58b5e71b2e and repeat on the installed reader. Keep the separate Large Icons count in T2797.
+- 2026-12-30T15:37Z unblocked: Include 58b5e71b2e in the Files integration on desktop 81. Keep the installed reader check separate from the hosted keyboard result.
+- 2026-12-30T15:37Z The focus change merged with the updated FilesBrowser and shortcut tests on the desktop 81 tree. Verify the integrated command paths with the four related navigation suites.
+- 2026-12-30T15:40Z Both Open-from-Back tests passed on the integrated desktop 81 Files sources, in List and Large Icons. The same run kept the selection on Back and allowed a direct open without selecting a child.
+- 2026-12-30T15:40Z blocked: Awaiting the Files integration under T797 and the installed reader check with the updated Open behavior. Test the one-row and five-row cases without pressing Tab.
+- 2026-12-30T16:09Z Confirmed both Linux runs at b82ccd1fc3 passed Open from toolbar Back in List and Large Icons. Each of the four checks focused the new folder once. This covers the command handler. The installed screen reader still needs the one-row and five-row visits after integration.
