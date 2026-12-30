@@ -1851,7 +1851,8 @@ mod tests {
     #[test]
     fn a_write_names_one_start() {
         let line = |value: Json| json!({ "write": SOURCE, "id": 7, "value": value }).to_string().into_bytes();
-        assert_eq!(parse(&line(json!({ "end": hex(3) }))), Ok((7, hex(3))));
+        assert_eq!(parse(&line(json!({ "end": hex(3) }))), Ok((7, hex(3), Word::Stop)));
+        assert_eq!(parse(&line(json!({ "end": hex(3), "gently": true }))), Ok((7, hex(3), Word::Ask)));
         for bad in [json!({}), json!({ "end": "org.example.Photos" }), json!({ "end": hex(3).to_uppercase().replace('0', "A") }), json!({ "end": "" }), json!(null)] {
             assert!(matches!(parse(&line(bad)), Err((Some(7), _))));
         }
@@ -1894,6 +1895,64 @@ mod tests {
         endings.settle(&mut m.model);
         assert!(endings.is_empty() && m.model.ours.is_empty());
         assert_eq!((m.runs(), m.ends()), (vec![], vec![]));
+    }
+
+    fn asks_gently(id: u64, start: u8) -> Vec<u8> {
+        json!({ "write": SOURCE, "id": id, "value": { "end": hex(start), "gently": true } }).to_string().into_bytes()
+    }
+
+    #[test]
+    fn one_asked_gently_is_never_killed() {
+        let mut m = Manager::default();
+        m.starts(PHOTOS);
+        let mut endings = Endings::default();
+        let ask = write(&asks_gently(7, 1), &mut m.model, &mut endings).unwrap();
+        assert_eq!(ask, word(1, 1, Word::Ask));
+        let now = Instant::now();
+        assert_eq!(endings.told(ask, Answer::Taken, &mut m.model, now), None);
+        assert!(endings.due(now + TO_HEED - Duration::from_millis(1)).is_empty() && !endings.is_empty());
+        assert!(endings.due(now + TO_HEED).is_empty(), "nothing is said of it any more");
+        assert!(endings.is_empty());
+    }
+
+    #[test]
+    fn the_persons_own_word_takes_the_place_of_the_gentle_one() {
+        let mut m = Manager::default();
+        m.starts(PHOTOS);
+        let mut endings = Endings::default();
+        write(&asks_gently(7, 1), &mut m.model, &mut endings);
+        assert_eq!(write(&asks(8, 1), &mut m.model, &mut endings), Some(word(1, 2, Word::Stop)));
+        assert_eq!(endings.all[&hex(1)].writes, [8, 7]);
+        // A gentle one after it takes nothing back.
+        assert_eq!(write(&asks_gently(9, 1), &mut m.model, &mut endings), None);
+        assert_eq!(endings.all[&hex(1)].word, Word::Stop);
+    }
+
+    #[test]
+    fn the_gentle_signal_is_for_the_app_and_not_its_sandbox() {
+        use std::os::unix::process::ExitStatusExt;
+        let computer = Computer::new("gently");
+        let programs = computer.programs();
+        let mut processes: Vec<_> = ["app", "bwrap", "xdg-dbus-proxy", "another"]
+            .map(|name| (name, std::process::Command::new("sleep").arg("60").spawn().unwrap()))
+            .into();
+        for (name, process) in &processes {
+            let folder = programs.proc.join(process.id().to_string());
+            std::fs::create_dir_all(&folder).unwrap();
+            std::fs::write(folder.join("comm"), format!("{name}\n")).unwrap();
+        }
+        // (The last is in another group.)
+        std::fs::create_dir_all(programs.cgroup.join("chat")).unwrap();
+        let group: String = processes[..3].iter().map(|(_, process)| format!("{}\n", process.id())).collect();
+        std::fs::write(programs.cgroup.join("chat/cgroup.procs"), group).unwrap();
+        assert_eq!((ask_processes(&programs, ""), ask_processes(&programs, "/../cgroup/chat")), (0, 0));
+        assert_eq!(ask_processes(&programs, "/chat"), 1);
+        assert_eq!(processes[0].1.wait().unwrap().signal(), Some(15));
+        for (name, process) in &mut processes[1..] {
+            assert!(process.try_wait().unwrap().is_none(), "{name}");
+            process.kill().unwrap();
+            process.wait().unwrap();
+        }
     }
 
     #[test]

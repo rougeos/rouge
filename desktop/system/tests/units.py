@@ -504,6 +504,8 @@ try:
         with open(os.path.join(group, "cgroup.procs"), "w") as f:
             f.writelines(f"{p.pid}\n" for p in processes)
         manager.step(dict(unit=scope, active="active", sub="running", start=start_of, group="/chat"))
+        # The helper has heard of it: of one that it has not, a write says that it is over.
+        helper.until(lambda: ("Chat", start_of[0], "running") in (helper.now() or ([], []))[0])
         manager.called.clear()
         return processes
 

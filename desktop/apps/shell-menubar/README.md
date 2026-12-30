@@ -79,15 +79,20 @@ app. Open starts it, as the dock does. Quit asks an app that has a window to clo
 that it can still ask about what is not saved; one with no window is ended: the service manager stops every
 start of it, and kills what is left after 2 s. Force Quit is its row while Option is held.
 
+Some apps only close their windows at that and go on in their icon. So once every window of one that was
+asked has gone, with no question open, and it still runs 5 s later, it is asked to end as a program is
+(SIGTERM) and never killed for it. Where the compositor says that a window stays (the person said no to the
+app's question, say), or one comes back, or the person chooses Open, that is given up.
+
 Where a row at the top of the app's own menu says that it quits (`Quit`, `Exit`, `Quit <name>` and so on, whole,
 in the languages we ship), there is no Quit of ours. In doubt ours stays.
 
 Force Quit takes Quit's place, so that no app can keep a person from ending it:
 
 - the compositor says that the app hangs, or its menu is silent (at this opening, or the last);
-- a Quit was chosen, ours or the app's own, 5 s have passed, the app runs, and it has no more windows than
-  it had then (one more is its question);
-- the service manager could not end it, which the heading says.
+- it was asked to end and goes on 10 s later, or the service manager could not end it, which the heading says.
+
+A Quit of the app's own that was chosen and has not ended it 5 s later is not relied on again: ours is there.
 
 The row is decided as the menu is first drawn and stays until it closes: rows that come later move and take
 away nothing.
