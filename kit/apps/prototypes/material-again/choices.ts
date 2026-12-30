@@ -32,9 +32,9 @@ export interface Choice {
 
 export const CHOICES: readonly Choice[] = [
   { id: "A", name: t`A: today`, figures: t`Light #f2f2f2 at 84%, dark #1b1b1b at 85%, 30% of the wallpaper's color.`, l: ["#f2f2f2", 0.84], d: ["#1b1b1b", 0.85], share: STRENGTH.strong },
-  { id: "B", name: t`B: more see-through`, figures: t`Light #f2f2f2 at 72%, dark #1b1b1b at 74%, 30% of the wallpaper's color.`, l: ["#f2f2f2", 0.72], d: ["#1b1b1b", 0.74], share: STRENGTH.strong },
+  { id: "B", name: t`B: more color`, figures: t`Light #f2f2f2 at 74%, dark #1b1b1b at 76%, 60% of the wallpaper's color.`, l: ["#f2f2f2", 0.74], d: ["#1b1b1b", 0.76], share: 0.6 },
   { id: "C", name: t`C: more solid`, figures: t`Light #f2f2f2 at 93%, dark #1b1b1b at 93%, 30% of the wallpaper's color.`, l: ["#f2f2f2", 0.93], d: ["#1b1b1b", 0.93], share: STRENGTH.strong },
-  { id: "D", name: t`D: lighter, more color`, figures: t`Light #f7f7f7 at 86%, dark #1f1f1f at 86%, 60% of the wallpaper's color.`, l: ["#f7f7f7", 0.86], d: ["#1f1f1f", 0.86], share: 0.6 },
+  { id: "D", name: t`D: lighter`, figures: t`Light #fcfcfc at 90%, dark #2e2e2e at 86%, 30% of the wallpaper's color.`, l: ["#fcfcfc", 0.9], d: ["#2e2e2e", 0.86], share: STRENGTH.strong },
 ];
 
 export const WALLPAPER_CHOICES: { value: WallpaperChoice; label: Text }[] = [
