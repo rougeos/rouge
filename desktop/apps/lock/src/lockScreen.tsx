@@ -61,14 +61,6 @@ const Across = tiwi(Column)`
   }}
 `;
 
-// The bar and everybody's pictures, which the desktop that a sign-in brings does not have: they go as it starts.
-const Extras = tiwi.view`
-  absolute
-  inset-0
-  exit-fade
-  duration-200
-`;
-
 //
 // Component.
 //
@@ -108,11 +100,8 @@ export const LockScreen: FC<LockScreenProps> = props => {
             {leave?.is === "begun" ? <LockGoing what={leave.what} top={promptTop(h, PROMPT_HEIGHT) + PROMPT.person + PROMPT.gap} /> : (
               <>
                 {person ? <LockPassword person={person} top={promptTop(h, PROMPT_HEIGHT)} state={state} onSubmit={onSubmit} /> : undefined}
-                {isHandOver ? undefined : (
-                  <Extras role="none">
-                    <LockStatus inset={barInset(CORNERS)} battery={battery} state={state} onChoose={onChoose} />
-                  </Extras>
-                )}
+                {/* The bar and everybody's pictures, which the desktop that a sign-in brings does not have. */}
+                {isHandOver ? undefined : <LockStatus inset={barInset(CORNERS)} battery={battery} state={state} onChoose={onChoose} />}
                 <LockLeave inset={barInset(CORNERS)} leave={leave} hasJoinFailed={join === "failed"} isSignIn={signIn !== undefined} />
                 <LockLevel w={w} h={h} isResting={isResting} />
               </>
