@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-28T12:40Z
-blocked: Waiting for the signed Software package and T516 access to Look, Access and changes after the read-only stage. Confirm one request, recovery and staged updates from a clean installation.
+updated: 2026-12-30T04:29Z
+blocked: OS has restarted T516 for installation, updates and removal in image 32. Waiting for that grant and the signed Software package in T2397. T807 covered the original reads and has finished.
 parent: T508
 ---
 
@@ -19,7 +19,7 @@ Show when an update is installed while the earlier version is still running. Kee
 ## Done when
 
 - [x] Review the app page, pending and refused installs, removal with data retained and an update ready on the next start. No Install button in a search result.
-- [ ] Check one activation per request, reconcile a lost reply and confirm the installed behavior from main with T807 and Kit.
+- [ ] Check one activation per request, reconcile a lost reply and confirm the installed behavior from main with the signed Software package (T2397), the changing calls (T516) and Kit.
 
 ## Log
 
@@ -151,3 +151,54 @@ Show when an update is installed while the earlier version is still running. Kee
 - 2026-12-28T12:40Z The installed Library, app page, job progress, pending changes and update history are connected locally in ea971145b. Watch supplies retained jobs without completion times. Software shows recent confirmed updates without inventing dates.
   - The read-only service test showed no Install action after Look was denied. A signed installation, lost-reply check and both Linux targets remain open.
 - 2026-12-28T12:40Z blocked: Waiting for the signed Software package and T516 access to Look, Access and changes after the read-only stage. Confirm one request, recovery and staged updates from a clean installation.
+- 2026-12-28T12:55Z Compared the published FlatPort fields with the local Software integration at ea971145b. The native reader and CatalogEntry carry icon declarations but omit the seven FlatPort fields. The hardware test information cannot yet reach the app page.
+  - Include these fields in the catalog import and check them through T2069 against the matching system source and bundle. The arm64 catalog currently reports x86_64 tests. Resolve Studio has no hardware result to show.
+- 2026-12-28T13:33Z unblocked: The OS team has the FlatPort source in progress. Connect its published validation fields to the reader and index while the signed install checks wait for T516.
+- 2026-12-28T13:36Z The reader and index now agree on an optional FlatPort record attached to a single Flatpak bundle.
+  - A component with several Flatpak bundles keeps every listing but cannot identify one tested build. The reader will withhold the record in that case.
+- 2026-12-28T13:37Z Checked the T1600 and T516 source contracts. List uses image sources. Refresh checks FlatPort’s address and keys. Text checks the supplier and catalog marks before and after reading.
+  - Keep the exact source and bundle on import. If List ever admits sources added by the user, Kit will need to distinguish them explicitly.
+- 2026-12-28T13:39Z Three new reader checks failed against the previous binary. It returned the ordinary listings with no FlatPort record, even for a complete example.
+- 2026-12-28T13:40Z All 12 native checks passed on macOS. The reader keeps x86_64 evidence on an arm64 listing and omits incomplete, repeated, oversized or ambiguous records.
+  - The compiler could not strip symbols on the first build. Repeating the check with the compiler library path supplied directly.
+- 2026-12-28T13:41Z The Software importer now binds FlatPort details to the marked Text reply and its bundle. Each rating stays with the tested version, architectures and date.
+  - The scoped type check passed. FlatPort gets a new cache version so an older completed import cannot hide the new fields.
+- 2026-12-28T13:43Z The stripped Mac reader built without warnings and passed all 12 checks under the shared lock. Two generated Kit Text transfers then passed through the reader and Software’s resolver.
+  - The arm64 listing retained the x86_64 test only under FlatPort. An untested app had no rating. Conflicting or invalid fields and a changed catalog lost the details while ordinary names and icons survived.
+  - The signed package, published catalogs and installed Linux checks stay with T2069.
+- 2026-12-28T13:44Z The catalog reader README now describes the optional fields and their limits. Rust formatting and the reader whitespace check passed. The temporary Node cache was removed.
+- 2026-12-28T13:45Z All 18 Software catalog reader tests and 21 index tests passed with generated inputs.
+  - SQLite kept the x86_64 result on the Arm listing and selected the exact branch returned by Look after restart.
+  - A new source mark, a stale catalog or a duplicate source withdrew the row. Disputed tests left the preferred offer in place without a rating.
+- 2026-12-28T13:46Z Final Software type check and all 248 tests passed under the shared Mac lock. The source and bundle checks also rejected an unstamped test and an unsupported platform.
+  - This uses generated catalogs and the T2377 Kit overlay. Published records and the installed display on both architectures still need verification.
+- 2026-12-28T13:56Z Reviewed and signed the native and SQLite import together in 2a9bfecca. The Kit T2377 overlay is separate. The app page still needs to display the result for the selected offer.
+- 2026-12-28T13:57Z Next, check the catalog choice against the ordered sources in T1600. Keep the default unset if a higher source is unavailable. On the product page, show any past FlatPort test separately from the install prompt and permissions.
+- 2026-12-28T13:58Z The product page can present the last FlatPort rating with its version, architecture and date. The reader already withholds the result if the evidence is incomplete.
+  - A separate section keeps FlatPort’s disclosures distinct from package permissions and publisher information.
+- 2026-12-28T13:59Z For a new install the service order must be checked before choosing a search result. A completed empty catalog permits trying the next source. A missing catalog or disputed copy does not.
+  - The app page will keep the selected supplier mark through a refresh and check the indexed branch again before allowing Install.
+- 2026-12-28T14:01Z Software now saves one source choice per app ID with each complete catalog. A disputed preferred branch gets its own record so it cannot look like an absent app.
+  - Search can now count and page one row per app with the first supplier in List order, including matches from another source. The page reads the exact branch returned by Look.
+- 2026-12-28T14:01Z Three focused rendering cases passed for the FlatPort report. A January 1 test stayed on January 1 in Pacific time, selecting another offer removed the old result, and all disclosure labels changed in Kit’s pseudo-language.
+  - The component passed the structure and localization checks. A later app typecheck sees the source chooser wiring still underway.
+- 2026-12-28T14:02Z After the source chooser was connected, the Software typecheck passed. All three FlatPort rendering checks passed again, including suppression for an empty architecture list. Kit extracted 15 messages without diagnostics.
+  - These checks used generated reports. Installed display on both architectures and comparison with published results remain for integration.
+- 2026-12-28T14:03Z TypeScript and all 25 index tests passed. The same app on two sources appeared once, including a search by the second name.
+  - An unavailable earlier source left the choice unset. A selected Flathub copy survived refresh. After its branch disappeared, an earlier Install action sent no request even before rendering the change.
+  - An installed copy opened its own Access only. These are generated service replies.
+- 2026-12-28T14:06Z 14 market tests passed. When another window installs the app from a different source, the open page now shows the actual installed copy and drops the old offer and its Install action. A refused request no longer prevents trying a different source.
+- 2026-12-28T14:07Z All 259 Software tests and the scoped type check passed. A disagreement between windows withheld the default and retired the prior Install action. The other source remained available by explicit choice.
+  - The SQLite trial returned 3,500 distinct IDs for 10,500 generated listings. The query plan reads full payloads only for the requested page. Older catalogs need one new import to account for disputed copies.
+  - The real service order and installed behavior on both targets still need checking.
+- 2026-12-28T14:10Z Reviewed the signed change 5076026b2 on kit/t508-integration. All 259 Software tests, types, structure and localization passed with a fresh offline dependency install. The app built to 499 KiB without warnings.
+  - Read the offscreen app page with two sample sources. With one chosen it shows a single Install and the report above permissions. With the first missing, it names the unavailable source and shows no Install until a choice.
+  - The real List order, live package actions and installed display are still open. T2377 remains outside the Apps commits.
+- 2026-12-28T14:11Z OS confirmed the apps service reads the reserved names. Software receives no file. Show a single reason for a Reserved reply before or during installation. A failed job can also name a system component required by the app.
+- 2026-12-28T14:13Z Signed 613e8f9d1 locally. A system app has a plain explanation instead of Install or a source chooser. If a job reports a reserved component, the message includes that possibility. There is no private copy of the system list.
+  - The initial test held three copies of a shared Watch at once. Splitting the cases gave each a clean start. All 262 tests passed, plus TypeScript, structure, localization and a 500 KiB build.
+- 2026-12-28T14:13Z blocked: Waiting for T516 and T2377 to check the real catalog on both architectures with T2069, and for T807 to exercise installation and removal on the installed system. The design round stays separate on T508.
+- 2026-12-28T14:34Z unblocked
+- 2026-12-28T14:34Z blocked: The Kit client is on main. T2069 still needs the installed package and the service grant on both Linux architectures. T516 stage C permits only List, Watch, Text and Art. T807 follows later for installation and removal.
+- 2026-12-30T04:29Z reworded item 2 of 'Done when'; it was: Check one activation per request, reconcile a lost reply and confirm the installed behavior from main with T807 and Kit.
+- 2026-12-30T04:29Z blocked: OS has restarted T516 for installation, updates and removal in image 32. Waiting for that grant and the signed Software package in T2397. T807 covered the original reads and has finished.

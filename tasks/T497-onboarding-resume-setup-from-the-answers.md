@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-29T19:31Z
-blocked: Waiting for the owner’s review of iteration 5. T2594 and T2595 compare the shared avatar and lock screen controls separately.
+updated: 2026-12-30T04:24Z
+blocked: Waiting for feedback on the empty account fields and appearance choices in iteration 6. The shared list design is in T2720.
 waiting: the owner
 parent: T118
 preview: canvas kit/t497-round5: Apps/Onboarding/Welcome to Rouge; Apps/Onboarding/Wi-Fi; Apps/Onboarding/Choose a time zone; Apps/Onboarding/Personal setup
@@ -75,6 +75,15 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
   - Search for San Francisco and select it. Continue to see the account page without the notice and the centered recovery checkbox.
   - In Personal setup, compare Light, Dark and Auto. The wallpaper you pick stays on the desktop. Turn off Match Wallpaper to choose a color. The avatar and softer lock screen options are in T2594 and T2595.
   - How do the city list and the spacing in Personal setup feel now?
+- 2026-12-30T04:12Z owner: - Weird place to cut the text on the first page.
+  - The style of lists is still weird. Is there another agent working on this standard component or should we decide the actual style here?
+  - The "You'll be the admin of X-PC" text is not a bad idea, but the problem is that it'll move as people type their name. Don't prefill the name so we can actually test that interaction.
+  - Theme: The light/dark picker doesn't show the actual wallpaper. Also, these previous are too squished. Also, why is auto right? Also, why do they bounce on press, we don't have any control like that.
+- 2026-12-30T04:15Z agent, state: I’ll start with a blank name so you can try typing, keep the admin line steady and fix the Welcome text break. I’ll put Auto first and try taller previews with the wallpaper you selected. I’ll also remove the bounce. I’m checking which list decisions Kit is already working on.
+- 2026-12-30T04:16Z agent, state: Kit has opened T2720 for the shared list design. It will use the city, language and Wi-Fi lists from setup. Let’s decide their style there. The next setup preview keeps the lists as they are and changes the other items you raised.
+- 2026-12-30T04:24Z agent, iteration 6: Reopen the preview and start at Choose a time zone. Pick a city and continue. Type a made-up name, then edit the suggested account name. Does the separate Computer name row work for you? The administrator line stays still. The password dots are just a sample.
+  - Welcome has one shorter line. In Personal setup, try switching wallpapers. Auto comes first, the previews are taller and all three use the selected wallpaper. The controls no longer bounce.
+  - Kit has the shared list options in T2720. This preview leaves the lists unchanged.
 
 ## Done when
 
@@ -302,3 +311,14 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
 - 2026-12-29T11:44Z preview: canvas kit/t497-round5: Apps/Onboarding/Welcome to Rouge; Apps/Onboarding/Wi-Fi; Apps/Onboarding/Choose a time zone; Apps/Onboarding/Personal setup
 - 2026-12-29T11:44Z blocked: Waiting for the owner’s review of iteration 5. T2594 and T2595 compare the shared avatar and lock screen controls separately.
 - 2026-12-29T19:31Z Kit corrected the screen-reader shortcut coverage for desktop 74. Command-F5 and Command-Option-S work in an existing session and at the lock screen. A real setup before sign-in must wait for separate desktop support. Iteration 5 stays unchanged.
+- 2026-12-30T04:15Z unblocked: The owner requested changes to the first page, account typing and appearance previews and asked who owns the list style.
+- 2026-12-30T04:16Z Owner, December 29, 2026
+  - “Weird place to cut the text on the first page.”
+  - “The style of lists is still weird. Is there another agent working on this standard component or should we decide the actual style here?”
+  - “The "You'll be the admin of X-PC" text is not a bad idea, but the problem is that it'll move as people type their name. Don't prefill the name so we can actually test that interaction.”
+  - “Theme: The light/dark picker doesn't show the actual wallpaper. Also, these previous are too squished. Also, why is auto right? Also, why do they bounce on press, we don't have any control like that.”
+  - Kit took the shared list style in T2720.
+- 2026-12-30T04:24Z Iteration 6 shortens Welcome and starts with two empty name fields. The administrator line stays in place and the computer name appears on its own row. Auto is first and the taller previews use the selected wallpaper. Removed the press scaling.
+  - The style compiler rejected the initial opacity change. The final version has no scaling or opacity change on press. Its type check and all four entries passed at both scales, as did nine extra views at both scales. I compared the blank and filled account screens and the Sunset and Glacier previews.
+  - The password dots are still samples. Kit has the shared list choices in T2720.
+- 2026-12-30T04:24Z blocked: Waiting for feedback on the empty account fields and appearance choices in iteration 6. The shared list design is in T2720.
