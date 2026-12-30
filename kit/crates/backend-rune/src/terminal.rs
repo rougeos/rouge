@@ -30,8 +30,10 @@ use crate::HANDLE;
 use crate::paint::color;
 use crate::view::Host;
 
-/// The font's size before it is fitted to whole pixels, in points.
+/// The font's size before it is fitted to whole pixels, in points, where the view says none.
 const TEXT: f32 = 13.0;
+/// The sizes that a view takes; one outside is held to the nearer end.
+const TEXT_SIZES: std::ops::RangeInclusive<f32> = 9.0..=24.0;
 /// The room around the grid, in points.
 const INSET: f32 = 6.0;
 
@@ -305,13 +307,26 @@ struct Metrics {
     text: TextStyle,
 }
 
-fn metrics(scale: f32) -> Metrics {
-    let style = |size: f32| TextStyle::new(size, 400.0).mono();
-    let advance = rune::text::measure("0000000000", &[], style(TEXT), None).0 / 10.0;
+/// The size that a view asks for.
+fn text_size(asked: Option<f32>) -> f32 {
+    asked.filter(|s| s.is_finite()).map_or(TEXT, |s| s.clamp(*TEXT_SIZES.start(), *TEXT_SIZES.end()))
+}
+
+/// The cell's width and height in points and the font's size, for a font whose letter at `asked`
+/// points is `advance` wide: the width is the nearest whole number of device pixels, the font's
+/// size is the one with exactly that advance, and the height follows that size.
+fn fit(asked: f32, advance: f32, scale: f32) -> (f32, f32, f32) {
     let pixels = (advance * scale).round().max(1.0);
-    let size = if advance > 0.0 { TEXT * pixels / (advance * scale) } else { TEXT };
-    let height = (size * 1.35 * scale).round().max(1.0) / scale;
-    Metrics { width: pixels / scale, height, text: style(size) }
+    let size = if advance > 0.0 { asked * pixels / (advance * scale) } else { asked };
+    (pixels / scale, (size * 1.35 * scale).round().max(1.0) / scale, size)
+}
+
+fn metrics(scale: f32, asked: Option<f32>) -> Metrics {
+    let style = |size: f32| TextStyle::new(size, 400.0).mono();
+    let asked = text_size(asked);
+    let advance = rune::text::measure("0000000000", &[], style(asked), None).0 / 10.0;
+    let (width, height, size) = fit(asked, advance, scale);
+    Metrics { width, height, text: style(size) }
 }
 
 /// Whether a cell may be part of its row's one line: a single letter that the monospace font has.
@@ -476,7 +491,7 @@ pub(crate) fn window_left(h: &Host) {
 
 /// The element of node `id`, showing the terminal that `source` names, in a window that has the
 /// keyboard or not.
-pub fn element(id: NodeId, node_key: &str, source: &str, is_dark: bool, in_front: bool) -> El {
+pub fn element(id: NodeId, node_key: &str, source: &str, asked_size: Option<f32>, is_dark: bool, in_front: bool) -> El {
     let outer = el().fill(color(palette::background(is_dark))).clip_x().clip_y().focusable(true).autofocus().cursor(rune::Cursor::Text);
     let terminal = kit_core::terminal::get(source);
     DRAWN.with_borrow_mut(|all| {
@@ -519,13 +534,13 @@ pub fn element(id: NodeId, node_key: &str, source: &str, is_dark: bool, in_front
             drawn.place.lock().unwrap().told = has_the_keyboard;
             terminal.focus(has_the_keyboard);
         }
-        let m = metrics(place.scale);
+        let m = metrics(place.scale, asked_size);
         if place.size != [0.0; 2] {
             let cells = |room: f32, cell: f32| ((room - 2.0 * INSET) / cell).floor().clamp(0.0, 1000.0) as u16;
             terminal.window_holds(Size { columns: cells(place.size[0], m.width), rows: cells(place.size[1], m.height) });
         }
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
-        (is_dark, m.width.to_bits(), m.height.to_bits(), place.scale.to_bits(), place.has_keyboard).hash(&mut hasher);
+        (is_dark, m.width.to_bits(), m.height.to_bits(), m.text.size.to_bits(), place.scale.to_bits(), place.has_keyboard).hash(&mut hasher);
         let shown = drawn.screen.draw(&terminal, hasher.finish(), |r, cursor| row(r, cursor, m, is_dark, place.has_keyboard));
         outer = input(outer, &terminal, &drawn.place, source, m, shown.size);
         let mut cells = grid(shown.size.columns, m.width, m.height, shown.rows).color(color(palette::text(is_dark)));
@@ -651,6 +666,43 @@ fn input(outer: El, terminal: &Arc<Terminal>, place: &Arc<Mutex<Place>>, source:
     })
 }
 
+/// The arithmetic of a cell at the sizes a view may ask for.
+#[cfg(test)]
+mod cells {
+    use super::*;
+
+    #[test]
+    fn a_size_is_13_unless_said_and_is_held_to_its_range() {
+        assert_eq!(text_size(None), 13.0);
+        assert_eq!(text_size(Some(f32::NAN)), 13.0);
+        assert_eq!(text_size(Some(11.5)), 11.5);
+        assert_eq!((text_size(Some(1.0)), text_size(Some(100.0))), (9.0, 24.0));
+    }
+
+    /// For a font whose letter is 0.6 of its size wide.
+    #[test]
+    fn a_cell_is_whole_device_pixels_and_follows_the_size() {
+        let cell = |size: f32, scale: f32| {
+            let (width, height, fitted) = fit(size, size * 0.6, scale);
+            for long in [width, height] {
+                assert!((long * scale - (long * scale).round()).abs() < 1e-3, "{size} at {scale}: {long}");
+            }
+            // The font's letter is exactly as wide as the cell.
+            assert!((fitted * 0.6 - width).abs() < 1e-3);
+            ((width * scale).round() as u32, (height * scale).round() as u32)
+        };
+        assert_eq!(cell(13.0, 2.0), (16, 36));
+        assert_eq!(cell(12.0, 2.0).0, 14);
+        assert_eq!(cell(11.0, 2.0), (13, 29));
+        assert_eq!(cell(12.0, 1.0), (7, 16));
+        // Two sizes may come to one cell, and then to one size of font.
+        assert_eq!(cell(11.0, 1.0), cell(12.0, 1.0));
+        for scale in [1.0, 1.5, 2.0] {
+            (18..=48).for_each(|half| _ = cell(half as f32 / 2.0, scale));
+        }
+    }
+}
+
 /// The view over the built engine, in a window that is never shown: what keys, typed text and the
 /// pointer send, what is copied, and what a key costs up to the frame's drawing list.
 #[cfg(all(test, feature = "terminal-engine"))]
@@ -749,6 +801,61 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// The sizes that the program is told until it is told nothing more for a while.
+    fn sizes(w: &Window) -> Vec<Size> {
+        let mut sizes = Vec::new();
+        while let Ok(news) = w.heard.recv_timeout(Duration::from_millis(300)) {
+            if let News::Call { ticket, call } = news {
+                w.terminal.answered(ticket, Took::Written);
+                if let Call::Resize(size) = call {
+                    sizes.push(size);
+                }
+            }
+        }
+        sizes
+    }
+
+    #[test]
+    fn another_text_size_tells_one_new_size_and_keeps_the_text_and_the_selection() {
+        rune::credentials::scoped_headless(|| {
+            let mut w = Window::open("sizes");
+            let grid = |m: Metrics| Size { columns: ((640.0 - 2.0 * INSET) / m.width).floor() as u16, rows: ((400.0 - 2.0 * INSET) / m.height).floor() as u16 };
+            assert_eq!(sizes(&w), [grid(metrics(SCALE, None))]);
+            w.shows("kept text", "kept text");
+            w.terminal.select(Select::All);
+            let selected = w.terminal.selected_text();
+            let large = grid(metrics(SCALE, Some(20.0)));
+            assert_ne!(large, grid(metrics(SCALE, None)));
+            patch(&mut w, r#"["u",2,{"text_size":20}]"#);
+            assert_eq!(sizes(&w), [large]);
+            assert_eq!(w.terminal.size(), large);
+            assert!(w.terminal.screen_text().ends_with("kept text"));
+            assert_eq!(w.terminal.selected_text(), selected);
+            patch(&mut w, r#"["u",2,{"text_size":null}]"#);
+            assert_eq!(sizes(&w), [grid(metrics(SCALE, None))]);
+        });
+    }
+
+    #[test]
+    fn the_pointer_finds_the_cell_of_the_text_size() {
+        rune::credentials::scoped_headless(|| {
+            let mut w = Window::open("sized-pointer");
+            w.shows("\x1b[?1000h\x1b[?1006hready", "ready");
+            patch(&mut w, r#"["u",2,{"text_size":20}]"#);
+            sizes(&w);
+            let m = metrics(SCALE, Some(20.0));
+            let (x, y) = (inset(SCALE) + 30.5 * m.width, inset(SCALE) + 10.5 * m.height);
+            assert_ne!(cell_at(x, y, SCALE, metrics(SCALE, None), w.terminal.size()), (30, 10));
+            w.rt.pointer_move(x, y);
+            w.draw();
+            w.rt.pointer_down(x, y);
+            w.draw();
+            assert_eq!(w.sent(), b"\x1b[<0;31;11M");
+            w.rt.pointer_up(x, y);
+            w.draw();
+        });
     }
 
     fn held(ctrl: bool) -> Mods {
@@ -898,7 +1005,7 @@ mod tests {
         rune::credentials::scoped_headless(|| {
             let mut w = Window::open("selects");
             w.shows("hello world", "hello world");
-            let m = metrics(SCALE);
+            let m = metrics(SCALE, None);
             let at = |column: f32| (inset(SCALE) + column * m.width + 1.0, inset(SCALE) + m.height / 2.0);
             let ((x0, y0), (x1, y1)) = (at(0.0), at(4.0));
             w.rt.pointer_move(x0, y0);
@@ -929,7 +1036,7 @@ mod tests {
         rune::credentials::scoped_headless(|| {
             let mut w = Window::open("mouse");
             w.shows("\x1b[?1000h\x1b[?1006hready", "ready");
-            let m = metrics(SCALE);
+            let m = metrics(SCALE, None);
             let (x, y) = (inset(SCALE) + 2.5 * m.width, inset(SCALE) + 1.5 * m.height);
             // The press that brings the window forward is not the program's.
             w.rt.window_focus(false);

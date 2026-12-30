@@ -15,6 +15,9 @@ export interface TerminalViewProps {
   /** For the screen reader. */
   readonly label: string;
   readonly testID?: string;
+  /** In points: 13 without it, held within 9 to 24 (docs/terminal.md, "Text size"). For the design
+   *  round of T507, not settled. */
+  readonly textSize?: number;
   readonly onResize: (size: TerminalSize) => Promise<Took>;
   /** More input than is held: none of it is sent. */
   readonly onInputRefused: () => void;
@@ -27,7 +30,7 @@ export interface TerminalViewProps {
 //
 
 export const TerminalView: FC<TerminalViewProps> = props => {
-  const { terminal, label, testID, onResize, onInputRefused, onOpenLink } = props;
+  const { terminal, label, testID, textSize, onResize, onInputRefused, onOpenLink } = props;
   const session = sessions.get(terminal)!;
   const listeners = useRef({ onResize, onInputRefused, onOpenLink });
   listeners.current = { onResize, onInputRefused, onOpenLink };
@@ -35,5 +38,5 @@ export const TerminalView: FC<TerminalViewProps> = props => {
   useEffect(() => session.attach(() => ({ ...listeners.current, onCopy: text => void askCopy(text) })), [session]);
 
   // It takes the focus by itself, and shows it by its cursor: filled with the keyboard, an outline without.
-  return <terminal source={session.source} aria-label={label} testID={testID} style={{ w: "full", h: "full" }} />;
+  return <terminal source={session.source} textSize={textSize} aria-label={label} testID={testID} style={{ w: "full", h: "full" }} />;
 };
