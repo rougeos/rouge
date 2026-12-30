@@ -303,7 +303,7 @@ def asleep(user, other):
     pid = change_begins(user)
     try:
         came = p.wait(lambda: os.path.exists("/run/rouge/accounts/changing"), 20)
-        p.sh("systemctl start --no-block systemd-suspend.service")
+        p.sh("loginctl suspend")
         woke = p.wait(lambda: sleeps_done() > before, 90)
     finally:
         os.kill(pid, signal.SIGCONT)
