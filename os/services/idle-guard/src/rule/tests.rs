@@ -101,6 +101,13 @@ fn the_times() {
 }
 
 #[test]
+fn a_wake_by_the_clock_starts_the_wait() {
+    // The desktop says "nobody" alone there, so logind's idle time is old; the
+    // wait still runs from the wake, after the battery was judged (10 s).
+    assert_eq!(due(5_000_000, 900_000_000, 120_000_000), 1_020_000_000);
+}
+
+#[test]
 fn the_compositors_line() {
     let t = Times { battery: Some(600), plugged: None };
     assert_eq!(line(t.in_force(true), 120_000_000), "480\n");

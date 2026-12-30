@@ -249,10 +249,11 @@ impl Rule {
             if t < SETTLE {
                 return Step::Stay(SETTLE - t);
             }
-            self.woke = None;
+            // Said until the sleep begins, or somebody is there.
             if woke.ours && nobody {
                 return Step::Sleep;
             }
+            self.woke = None;
         }
         Step::Stay(if charge.percent <= 15.0 { 60_000_000 } else { 300_000_000 })
     }

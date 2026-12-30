@@ -153,6 +153,8 @@ fn asleep() {
     r.woke(0, true, false);
     assert_eq!(r.step(at(40.0), 0, true, false), Step::Stay(10 * S));
     assert_eq!(r.step(at(40.0), 10 * S, true, false), Step::Sleep);
+    assert_eq!(r.step(at(40.0), 90 * S, true, false), Step::Sleep, "the order came to nothing: again");
+    assert_eq!(r.step(at(5.0), 91 * S, true, false), Step::Stay(10 * S), "awake by refusal: still too low to sleep");
     r.woke(0, true, false);
     assert_eq!(r.step(at(40.0), 10 * S, false, false), Step::Stay(300 * S), "somebody is there");
     r.woke(0, false, false);

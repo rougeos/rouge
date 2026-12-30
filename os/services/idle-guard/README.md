@@ -28,9 +28,11 @@ The guard turns a computer off before its battery is empty (`src/battery.rs`). T
 
 **Inhibitors.** Delays are waited for, as logind does (a few seconds). A full (`block`) line on `shutdown` held by the system's own (root: firmware being written) holds the turning off for as long as it is there. Every other line, a person's full one and apps' `block-weak` ones, is passed over (`SD_LOGIND_SKIP_INHIBITORS`).
 
-**Asleep.** On battery a timer of the clock (`CLOCK_BOOTTIME_ALARM`, `CAP_WAKE_ALARM`) is always set; the kernel programs the RTC with it as the computer sleeps. It is half the time to 5 % at the drain that the last sleep of 30 minutes or more showed (5 % an hour before one did, never below 0.3), and 10 minutes to 24 hours: from full, one wake after 9.5 hours, then about one a day at P3's drain; near the end a handful. A wake by it with enough left sleeps again after 10 s, unless the lid was closed and has been opened. A wake of the kernel's own (firmware's low battery, where it has one) is judged like any wake.
+**Asleep.** On battery a timer of the clock (`CLOCK_BOOTTIME_ALARM`, `CAP_WAKE_ALARM`) is always set; the kernel programs the RTC with it as the computer sleeps. It is half the time to 5 % at the drain that the last sleep of 30 minutes or more showed (5 % an hour before one did, never below 0.3), and 10 minutes to 24 hours: from full, one wake after 9.5 hours, then about one a day at P3's drain; near the end a handful. A wake by it with enough left sleeps again after 10 s (asked again until a sleep begins), unless the lid was closed and has been opened, or something was touched.
 
-**Not done.** The screen is not held dark at such a wake: that is the compositor's. A computer whose clock cannot wake it only has the awake rule.
+**Whose wake.** `systemd-suspend.service` runs `woke-by` around the sleep (`files/idle-guard/rouge-woke-by`): where the guard's alarm was due, `/run/rouge/sleep/woke-by` holds `{"woke_by":"clock"}` before logind says `PrepareForSleep(false)`; else there is no such file. The desktop keeps the screen dark by it; the guard takes it too. A wake of the kernel's own (firmware's low battery, where it has one) is judged like any wake.
+
+**Not done.** The screen is dark at such a wake only once the compositor reads that file. A computer whose clock cannot wake it only has the awake rule.
 
 **Elsewhere** (from memory, not checked for this page): UPower's own defaults call 5 % critical and act at 2 %, below ours; systemd's suspend-then-hibernate wakes to hibernate at 5 %; Windows warns at 10 % and acts near 5 %; ChromeOS shuts down at a few percent, asleep too.
 

@@ -23,7 +23,7 @@ Environment=MALLOC_ARENA_MAX=1
 ExecStart=/usr/libexec/rouge-idle-guard/rouge-idle-guard
 # A charger came or went (our udev rule), or the setting changed.
 ExecReload=/usr/bin/kill -HUP $MAINPID
-ExecStopPost=-/usr/bin/rm -f /run/rouge/sleep/idle-after /run/rouge/sleep/why
+ExecStopPost=-/usr/bin/rm -f /run/rouge/sleep/idle-after /run/rouge/sleep/why /run/rouge/sleep/alarm
 Restart=always
 RestartSec=1
 RestartSteps=3

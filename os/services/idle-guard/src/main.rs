@@ -52,6 +52,11 @@ const SETTINGS: &str = "/var/lib/rouge/area/services/sleep";
 const DEFAULTS: &str = "/usr/lib/rouge/idle-times.d";
 const WAIT: &str = "/run/rouge/sleep/idle-after";
 const WHY: &str = "/run/rouge/sleep/why";
+/// The alarm's due time, in seconds of the boot clock, for the step of the
+/// sleep that says whether the clock ended it (files/idle-guard/rouge-woke-by),
+/// and that step's word.
+const DUE: &str = "/run/rouge/sleep/alarm";
+const WOKE_BY: &str = "/run/rouge/sleep/woke-by";
 /// How many sleeps have succeeded: the record's sign of one that failed.
 const SUCCESSES: &str = "/sys/power/suspend_stats/success";
 /// SuspendWithFlags: a weak inhibitor holds against root too.
@@ -166,8 +171,6 @@ fn boottime() -> u64 {
 #[derive(Default)]
 struct Alarm {
     timer: Option<OwnedFd>,
-    /// On the boot clock; 0 is not set.
-    due: u64,
     failed: bool,
 }
 
@@ -188,7 +191,9 @@ impl Alarm {
             unsafe { libc::timerfd_settime(timer.as_raw_fd(), libc::TFD_TIMER_ABSTIME, &spec, std::ptr::null_mut()) == 0 }
         });
         if set {
-            self.due = due;
+            if let Err(e) = publish(Path::new(DUE), &format!("{}\n", due / 1_000_000)) {
+                rouge_peer::log!("rouge-idle-guard: the alarm's time is not said: {e}");
+            }
         } else if !std::mem::replace(&mut self.failed, true) {
             rouge_peer::log!("rouge-idle-guard: a sleep is not woken for the battery: {}", std::io::Error::last_os_error());
         }
@@ -196,7 +201,7 @@ impl Alarm {
 
     fn stop(&mut self) {
         self.timer = None;
-        self.due = 0;
+        let _ = std::fs::remove_file(DUE);
     }
 }
 
@@ -293,13 +298,18 @@ impl Guard {
             battery::Step::Stay(wait) => Some(monotonic() + wait),
             battery::Step::Sleep => {
                 self.battery.waits = false;
+                // Asked again until a sleep begins: an order under way, or one
+                // that came to nothing, waits its turn.
+                if monotonic() < self.held_until {
+                    return Some(self.held_until);
+                }
                 rouge_peer::log!("rouge-idle-guard: battery at {:.0} %: asleep again", charge.percent);
                 let _ = publish(Path::new(WHY), "nobody");
                 match call(&self.bus, PATH, MANAGER, "SuspendWithFlags", &CHECK_INHIBITORS).await {
                     Ok(_) => (self.ours, self.ordered, self.held_until) = (true, true, monotonic() + BEGINS.as_micros() as u64),
                     Err(e) => self.came_to_nothing(&e.to_string()),
                 }
-                Some(monotonic() + 60_000_000)
+                Some(self.held_until)
             }
             battery::Step::PowerOff => {
                 if let Err(e) = self.power_off(charge).await {
@@ -511,20 +521,19 @@ impl Guard {
 
     fn woke(&mut self) {
         let now = monotonic();
-        let closed = self.battery.closed.take().unwrap_or(false);
-        if let Some((percent, slept)) = self.battery.before.take() {
-            let boot = boottime();
-            if let Some(after) = battery::charge(Path::new(SUPPLIES), false) {
-                let seconds = boot.saturating_sub(slept) / 1_000_000;
-                self.battery.rule.drain = battery::drain(percent, after.percent, seconds).unwrap_or(self.battery.rule.drain);
-            }
-            // The alarm may fire a little early.
-            let ours = self.battery.alarm.due != 0 && boot + 5_000_000 >= self.battery.alarm.due;
-            self.battery.rule.woke(now, ours, closed);
-        }
         let count = successes();
         // As the record tells it: the count of sleeps that succeeded stands.
         let failed = count.is_some() && count == self.successes;
+        let closed = self.battery.closed.take().unwrap_or(false);
+        // A sleep that failed is no wake: what an earlier one began goes on.
+        if let Some((percent, slept)) = self.battery.before.take().filter(|_| !failed) {
+            if let Some(after) = battery::charge(Path::new(SUPPLIES), false) {
+                let seconds = boottime().saturating_sub(slept) / 1_000_000;
+                self.battery.rule.drain = battery::drain(percent, after.percent, seconds).unwrap_or(self.battery.rule.drain);
+            }
+            // Written before logind said that the computer is awake.
+            self.battery.rule.woke(now, Path::new(WOKE_BY).exists(), closed);
+        }
         self.successes = count;
         self.quiet = None;
         let _ = std::fs::remove_file(WHY);

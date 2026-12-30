@@ -1,0 +1,41 @@
+#!/bin/sh
+# Says that the clock ended a sleep, for the desktop to keep the screen dark
+# (T2683; rouge-idle-guard's alarm for the battery):
+#
+#   woke-by before|after
+#
+# Run by systemd-suspend.service itself, around the sleep: its start job, and so
+# suspend.target's, ends only after `after`, and logind sends
+# PrepareForSleep(false) when that job ends. So the file is there, whole, before
+# anyone hears of the wake. At any other wake, and during a sleep, there is none.
+# When in doubt, none: that is a person's wake.
+set -u
+d=/run/rouge/sleep
+file=$d/woke-by
+
+# Sets v to the number that a file's first word is, or fails.
+number() {
+    v=
+    { read -r v _ <"$1"; } 2>/dev/null || return 1
+    v=${v%.*}
+    case $v in '' | *[!0-9]*) return 1 ;; esac
+}
+
+case ${1-} in
+before)
+    rm -f "$file" "$file.new" "$d/slept-at"
+    # Seconds since the start, sleeps included.
+    number /proc/uptime && echo "$v" >"$d/slept-at"
+    ;;
+after)
+    # The guard's alarm, on the same clock.
+    number "$d/alarm" || exit 0
+    due=$v
+    number "$d/slept-at" || exit 0
+    from=$v
+    number /proc/uptime || exit 0
+    [ "$due" -gt "$from" ] && [ "$v" -ge $((due - 5)) ] || exit 0
+    umask 022
+    echo '{"woke_by":"clock"}' >"$file.new" && mv -f "$file.new" "$file"
+    ;;
+esac

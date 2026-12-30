@@ -26,6 +26,8 @@ import time
 DIR = "/run/eb1"
 SUPPLIES = "/sys/class/power_supply"
 LID = f"{DIR}/lid"
+WOKE_BY = "/run/rouge/sleep/woke-by"
+SUCCESS = "/sys/power/suspend_stats/success"
 SELF = os.path.abspath(__file__)
 
 
@@ -61,10 +63,24 @@ def lid():
         time.sleep(0.2)
 
 
+def uptime():
+    with open("/proc/uptime") as f:
+        return float(f.read().split()[0])
+
+
 def asleep():
-    time.sleep(3)
+    with open(f"{DIR}/seen", "a") as f:
+        f.write("woke-by\n" if os.path.exists(WOKE_BY) else "none\n")
     with open(f"{DIR}/during") as f:
         during = json.load(f)
+    # The clock ends this sleep: the alarm's time, as the guard says it, is now.
+    if during.pop("clock", False):
+        write("/run/rouge/sleep/alarm", f"{int(uptime()) + 2}\n")
+        write(f"{DIR}/during", json.dumps(during))
+    time.sleep(3)
+    with open(SUCCESS) as f:
+        count = int(f.read())
+    write(SUCCESS, f"{count + 1}\n")
     for name, files in during.items():
         supply(name, **files)
     with open(f"{DIR}/slept", "a") as f:
@@ -156,6 +172,10 @@ def steps():
     write(f"{DIR}/result", "")
     write(f"{DIR}/slept", "")
     must("mount", "-t", "tmpfs", "-o", "mode=0755", "eb1", SUPPLIES)
+    # The kernel's count of sleeps that succeeded, for the stand-in to raise.
+    write(f"{DIR}/success", "0\n")
+    write(f"{DIR}/seen", "")
+    must("mount", "--bind", f"{DIR}/success", SUCCESS)
     supply("AC", type="Mains", online=0)
     battery(50)
     must("modprobe", "uinput")
@@ -213,6 +233,24 @@ def steps():
     look()
 
     check("lid", lid_is(True))
+    # A wake by the clock: its word is there before logind says awake, and with
+    # the lid closed and enough charge it sleeps again.
+    n = os.path.getsize(f"{DIR}/slept")
+    check("clock_slept", sleep_by_hand({"clock": True}))
+    there = until(lambda: os.path.exists(WOKE_BY), 10)
+    said = open(WOKE_BY).read() if there else ""
+    st = os.stat(WOKE_BY) if there else None
+    check("woke_by_said", said == '{"woke_by":"clock"}\n' and st.st_uid == 0 and st.st_mode & 0o777 == 0o644, said)
+    journal = run("journalctl", "-b", "--no-pager", "-o", "json", "-u", "systemd-logind").stdout.splitlines()
+    finished = [int(e["__REALTIME_TIMESTAMP"]) / 1e6 for e in map(json.loads, journal)
+                if str(e.get("MESSAGE", "")).startswith("Operation 'suspend' finished")]
+    check("woke_by_before_signal", there and finished and st.st_mtime <= finished[-1], (st and st.st_mtime, finished[-1:]))
+    check("sleeps_again", until(lambda: os.path.getsize(f"{DIR}/slept") >= n + 2, 45), log()[-300:])
+    time.sleep(8)
+    check("by_hand_no_word", not os.path.exists(WOKE_BY) and open(f"{DIR}/seen").read().split() == ["none", "none"],
+          open(f"{DIR}/seen").read())
+    time.sleep(12)
+    check("sleeps_once", os.path.getsize(f"{DIR}/slept") == n + 2)
     # A charger comes while it sleeps, at an empty battery.
     refused = lambda: log().count("not turned off")
     before = refused()
