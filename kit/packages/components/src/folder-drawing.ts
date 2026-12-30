@@ -104,7 +104,7 @@ export const clip = (id: string, d: string) => `<clipPath id="${id}"><path d="${
 export const picture = (definitions: readonly string[], parts: readonly string[]) =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="${SIDE_LENGTH}" height="${SIDE_LENGTH}" viewBox="${CORNER} ${CORNER} ${SIDE_LENGTH} ${SIDE_LENGTH}"><defs>${definitions.join("")}</defs>${parts.join("")}</svg>`;
 
-export function folderSvg(drawing: FolderDrawing, accent: string, colors?: ReturnType<typeof folderColors>): string {
+export function folderSvg(drawing: FolderDrawing, accent: string, colors?: ReturnType<typeof folderColors> & { readonly smallSign?: string }): string {
   const { kind, isSmall, isOnAccent, hasBar } = drawing;
   const c = colors ?? (isOnAccent ? selectedFolderColors(accent) : folderColors(accent));
   const cover = front(0, 0), sole = front(SIDE, 2);
@@ -133,7 +133,7 @@ export function folderSvg(drawing: FolderDrawing, accent: string, colors?: Retur
     `<path d="${sole}" fill="${c.side}"/>`,
     `<g clip-path="url(#in-front)"><rect ${WHOLE} fill="url(#front)"/><rect ${WHOLE} fill="${c.rim}" mask="url(#front-edge)"/></g>`,
     // At 16 a wall would be a quarter of a pixel and only gray the sign, so its floor is deeper instead.
-    kind && isSmall ? floor(isOnAccent ? c.floorTop : c.side) : "",
+    kind && isSmall ? floor(colors?.smallSign ?? (isOnAccent ? c.floorTop : c.side)) : "",
     kind && !isSmall ? `${sign(GLINT, c.lower)}${floor("url(#floor)")}<rect ${WHOLE} fill="${c.wall}" mask="url(#in-wall)"/>` : "",
   ]);
 }

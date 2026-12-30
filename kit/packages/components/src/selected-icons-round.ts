@@ -22,9 +22,12 @@ function shift(hex: string, step: number): string {
   return toHex([Math.min(0.97, Math.max(0.12, l + step)), c, h > 40 && h < 110 ? h - 16 : h]);
 }
 
-function deeperColors(accent: string): FolderColors {
+function deeperColors(accent: string): FolderColors & { readonly smallSign: string } {
   const own = folderColors(accent);
-  return Object.fromEntries(Object.entries(own).map(([name, hex]) => [name, name === "paperFoot" ? hex : shift(hex as string, -0.21)])) as unknown as FolderColors;
+  const deep = Object.fromEntries(Object.entries(own).map(([name, hex]) => [name, name === "paperFoot" ? hex : shift(hex as string, -0.21)])) as unknown as FolderColors;
+  // The sign is pale: a deeper one is lost on the deeper front.
+  const [, c, h] = toLch(accent);
+  return { ...deep, smallSign: toHex([0.95, c * 0.3, h]) };
 }
 
 // One ink, on the tile's grid of 16 cells: the shape, with its sign and its fold cut out of it.
