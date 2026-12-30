@@ -124,6 +124,7 @@ const Start = tiwi(Row)`
 
 const Labels = tiwi(Column)`
   flex-1
+  gap-px
 `;
 
 const Label = tiwi.text`
