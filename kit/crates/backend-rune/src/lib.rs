@@ -48,6 +48,7 @@ mod group_focus;
 mod group_press;
 mod caret;
 mod carried;
+mod document;
 mod host;
 #[cfg(target_os = "linux")]
 mod hung;
