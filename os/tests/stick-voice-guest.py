@@ -394,8 +394,8 @@ def reader_on():
 
 
 def reader_rows():
-    say("reader: before the ask it does not run", reader_gone() and active("rouge-reader.socket")
-        and states(("rouge-reader-bus.service",))["rouge-reader-bus.service"] == "inactive",
+    # The bus may be up: the compositor calls on it as it starts.
+    say("reader: before the ask it does not run", reader_gone() and active("rouge-reader.socket"),
         f"{states(READER_UNITS)}; {reader_processes()}")
     log_the_voice()
     before = memory()
@@ -446,7 +446,7 @@ def reader_rows():
     order("focus secret")
     time.sleep(5)
     lines = heard_lines()[since:]
-    say("reader: a form is read, its field, list and password's field by name", named and listed and secret, f"{lines[-12:]}")
+    say("reader: a form is read: field list and password's field by name", named and listed and secret, f"{lines[-12:]}")
     said = [l for l in lines if MARKER in l.lower() or l.strip().lower() in set(MARKER)]
     journal = sh("journalctl", "-b", "--no-pager", "-o", "cat").stdout
     say("reader: nothing of the password is said or in the journal", secret and not said and MARKER not in journal
@@ -485,7 +485,7 @@ def reader_rows():
     line.end()
     ended = until(reader_gone, 15)
     voice = until(nothing, 30)
-    say("reader: closing the connection ends it, and the voice after it", ended is not None and voice is not None,
+    say("reader: closing the connection ends it and the voice after it", ended is not None and voice is not None,
         f"reader gone after {ended} s, the voice {voice} s after that; {states(READER_UNITS)}")
 
     os.unlink(dropin)
@@ -519,7 +519,7 @@ def reader_rows():
     line.end()  # the kernel closes the compositor's connection with its process
     gone = until(lambda: reader_gone() and nothing(), 30)
     back = until(lambda: active(SCREEN) and int(shown(SCREEN, "MainPID") or 0) not in (0, pid), 60)
-    say("reader: when the compositor dies, neither reader nor voice stays", pid > 1 and gone is not None and back is not None,
+    say("reader: when the compositor dies neither reader nor voice stays", pid > 1 and gone is not None and back is not None,
         f"gone after {gone} s; a new compositor after {back} s; {states(READER_UNITS)}")
 
 

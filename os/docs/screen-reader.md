@@ -101,7 +101,7 @@ the other end closes                        # the reader is gone
 
 Nothing is sent on the connection. One is held at a time; a second is closed at once. Each connection gets a reader started anew.
 
-The stick also has a message bus of its own for the screen's session, `/run/rouge-reader/bus`, started by its first connection. The screen's unit names it in `DBUS_SESSION_BUS_ADDRESS`, and the reader's socket in `ROUGE_READER_SOCKET`. Only its own user may connect, and the one service it can start is the accessibility bus. The compositor serves the reader's keys on it, and the setup's program finds the accessibility bus there.
+The stick also has a message bus of its own for the screen's session, `/run/rouge-reader/bus`, started by its first connection, which the compositor makes as it starts. The screen's unit names it in `DBUS_SESSION_BUS_ADDRESS`, and the reader's socket in `ROUGE_READER_SOCKET`. Only its own user may connect, and the one service it can start is the accessibility bus. The compositor serves the reader's keys on it, and the setup's program finds the accessibility bus there.
 
 With no user manager, the compositor knows the reader by the system unit: the system manager's `MainPID` for `rouge-screen-reader.service`. The screen's Wayland socket has a fixed name, `wayland-rouge`, which the reader's unit names.
 
