@@ -115,7 +115,7 @@ Two tabs, no third (§3, "Agents' third tab"). Nothing of this area is built. Sp
 
 ### Privacy
 
-- What apps can use, by kind: the same permissions as on each app's page (camera, microphone, screen recording, location, files, background): one truth, two ways in. The camera and microphone light, which cannot be turned off (D85, D173). Signing in with apps (D173: off by default). The system's integrity (D102, D103, spec 21 §6.9: four states). Reports (D138, Q129).
+- What apps can use, by kind: the same permissions as on each app's page (camera, microphone, screen recording, location, files): one truth, two ways in. The camera and microphone light, which cannot be turned off (D85, D173). Signing in with apps (D173: off by default). The system's integrity (D102, D103, spec 21 §6.9: four states). Reports (D138, Q129).
 - **Your files and passwords**: your folder's encryption and recovery key (D22, D28, D120), saved passwords (Q180, D196). They were under You; all three reviewers put them here.
 
 ### Battery

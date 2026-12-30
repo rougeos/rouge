@@ -55,7 +55,6 @@ export interface InstalledApp {
   readonly camera?: boolean;
   readonly microphone?: boolean;
   readonly opensAtSignIn?: boolean;
-  readonly isBackground?: boolean;
   readonly batteryShare?: number;
 }
 
@@ -198,7 +197,7 @@ export const COMPUTER: SystemController = {
   apps: [
     { id: "browser", name: "Browser", size: "412 MB", camera: true, microphone: true, batteryShare: 31 },
     { id: "calls", name: "Video Calls", size: "286 MB", camera: true, microphone: true, opensAtSignIn: true, batteryShare: 22 },
-    { id: "music", name: "Music Player", size: "198 MB", microphone: true, isBackground: true, batteryShare: 9 },
+    { id: "music", name: "Music Player", size: "198 MB", microphone: true, batteryShare: 9 },
     { id: "notes", name: "Notes", size: "54 MB", batteryShare: 3 },
     { id: "photos", name: "Photo Editor", size: "1.2 GB", batteryShare: 6 },
     { id: "chat", name: "Team Chat", size: "340 MB", opensAtSignIn: true, batteryShare: 12 },

@@ -115,7 +115,7 @@ export const strings = {
   uses: (what: string) => what,
   noApps: "No apps",
   // Privacy.
-  kinds: ["Camera", "Microphone", "Screen Recording", "Location", "Files Outside Your Folder", "Background"],
+  kinds: ["Camera", "Microphone", "Screen Recording", "Location", "Files Outside Your Folder"],
   // Agents.
   agentDetail: (address: string, usage: string) => `${address}, ${usage}`,
   agentUsed: (pct: number, when: string) => `${pct}% used until ${when}`,

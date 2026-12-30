@@ -4,7 +4,7 @@
 // reads what it shows from the system's controller and its value from the window's.
 import { useState, type FC } from "react";
 import { tiwi } from "@rouge-kit/style";
-import { appWindow, camera, folderOpen, headphones, keyboard as keyboardIcon, layers, mapPin, mic, printer, screenShare, speaker, wifi, wifiHigh, wifiLow, wifiZero, laptop } from "@rouge-kit/icons";
+import { appWindow, camera, folderOpen, headphones, keyboard as keyboardIcon, mapPin, mic, printer, screenShare, speaker, wifi, wifiHigh, wifiLow, wifiZero, laptop } from "@rouge-kit/icons";
 import { Button, Column, Dialog, SectionRow, SectionRows, Select } from "@rouge-kit/components";
 import type { Hue, Setting } from "./catalog.ts";
 import type { SettingValue } from "./useSettingValues.ts";
@@ -69,7 +69,7 @@ const Inset = tiwi(Column)`
 
 const DEVICE_ICONS = { headphones, keyboard: keyboardIcon, mouse: keyboardIcon, speaker } as const;
 const SIGNAL_ICONS = [wifiZero, wifiLow, wifiHigh, wifi] as const;
-const KIND_ICONS = [camera, mic, screenShare, mapPin, folderOpen, layers] as const;
+const KIND_ICONS = [camera, mic, screenShare, mapPin, folderOpen] as const;
 const ACCOUNT_HUES: readonly Hue[] = ["red", "sky", "silver"];
 // The same as this page would name them in English, as Languages You Type In does.
 const ENGLISH: Readonly<Record<string, string>> = { Deutsch: "German", Español: "Spanish", Français: "French", Italiano: "Italian", "Português (Brasil)": "Portuguese (Brazil)", 한국어: "Korean", 简体中文: "Chinese (Simplified)" };
@@ -211,7 +211,7 @@ export const CustomSetting: FC<CustomSettingProps> = props => {
     case "privacy.kinds":
       return (
         <ItemRows testID={testID} isMarked={isMarked} items={strings.kinds.map((kind, i) => {
-          const users = system.apps.filter((a) => (i === 0 && a.camera) || (i === 1 && a.microphone) || (i === 5 && a.isBackground)).map((a) => a.name);
+          const users = system.apps.filter((a) => (i === 0 && a.camera) || (i === 1 && a.microphone)).map((a) => a.name);
           return { id: kind, title: kind, glyph: KIND_ICONS[i]!, detail: users.length > 0 ? users.join(", ") : "No apps", goesIn: true };
         })} />
       );
