@@ -5,7 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T13:03Z
+updated: 2026-12-30T13:39Z
+blocked: Waiting for Kit to review and land kit/t2774-webview-first-frame at ae99123bdf. Kit 52753690082 passed on the same commit after the arm64 repeat.
 ---
 
 ## Goal
@@ -17,7 +18,7 @@ To find out first: whether a person sees a white or black flash as a page opens,
 ## Done when
 
 - [x] It is known, from pictures frame by frame, what a view shows before the page's first paint, light and dark, on Linux and macOS
-- [ ] A page that opens shows no flash of another color; until it has painted, the app's own background stays
+- [x] A page that opens shows no flash of another color; until it has painted, the app's own background stays
 - [x] onFirstFrame tells of the page's own first picture, with a check that is red without it
 
 ## Log
@@ -57,3 +58,16 @@ To find out first: whether a person sees a white or black flash as a page opens,
 - 2026-12-30T13:02Z Both full Cosmos windows passed with ae99123bdf, T2777 at 44f6048bc1 and T503 at e3db9e0f52. Linux arm64 gh-52753745976 and x86_64 gh-52753773435 showed no intermediate white sample in dark mode. Both kept the failed address through a profile switch and recovered after correction.
 - 2026-12-30T13:02Z The real arm64 engine passed first_picture, all seven profile tests and strokes in gh-52753790434 at ae99123bdf. The 88 measured stroke answers took a median 0.7 ms and at most 2.7 ms.
 - 2026-12-30T13:03Z Matching real-engine checks passed on Linux x86_64 in gh-52753763440. All seven profile tests and the stroke suite passed, with 88 answers in at most 3.8 ms. The first picture was the requested color at each opening.
+- 2026-12-30T13:09Z macOS gh-52754889400 on ae99123bdf passed first_picture and all six profile checks. One stroke timing exceeded its 200 ms allowance at 220 ms on the deliberately busy page. The next two took 25 and 18 microseconds and all other stroke cases passed. Repeating the full stroke suite and inspecting four windows starting dark in gh-52756639266.
+- 2026-12-30T13:14Z The Kit workflow has 29 successful jobs so far, including macOS and both picture suites. The remaining Linux jobs are under the original 31 minute limit. The hosted macOS stroke repeat and window capture are still under way.
+- 2026-12-30T13:16Z Kit 52753690082 has a red arm64 behaviour-2 check, launch-token.bare. A separate system-focus fixture expected an attention flag after another window kept focus. The x86_64 copy passed. Checking this failure and the policy for repeating the failed jobs.
+- 2026-12-30T13:19Z Run 52753690082 attempt 1 completed with judged green and both architectures green except arm64 behaviour-2 and its collector. T2694 recorded the same launch-token.bare failure in run 52682617923. Started one rerun of failed jobs on unchanged head ae99123bdf, limited to 29 minutes.
+- 2026-12-30T13:20Z Read the jobs of attempt 1. Both unit-rust jobs ran and passed the new popup order regression and the existing load-and-input check. Both shard 6 jobs report 65 web passes. The judged job 163291791116 lists 12 unjudged checks for disks, drag and drop, and launch isolation. None are web checks. The real-engine test is explicit and ran separately.
+- 2026-12-30T13:23Z macOS gh-52756639266 passed the whole unchanged stroke suite. The busy-page wait was 183 ms. In four app openings starting dark, all seven surfaces sampled teal before presentation. The cold app’s callback said 2,337 ms after a teal surface at 2,332 ms, while the window kept its dark background through frame 113 and composited teal at 115. Window composition can follow the surface callback.
+- 2026-12-30T13:23Z All 168 macOS window captures in the final trial contained exactly the app background or the page color throughout the view. The four transitions came at frames 115, 47, 65 and 48. All three completion items are verified. Only Kit’s repeat of the unrelated launch test is outstanding.
+- 2026-12-30T13:23Z checked: A page that opens shows no flash of another color; until it has painted, the app's own background stays
+- 2026-12-30T13:32Z GitHub’s shared API budget ran out during the Kit failed-job rerun. The last answer at 13:29 UTC was still running. No further query before the 13:38:34 UTC reset. The existing bounded wait continues.
+- 2026-12-30T13:39Z Kit 52753690082 passed on unchanged ae99123bdf. Rerun 163292433706 passed launch-token.bare with attention true. The collector and judged 163302581552 passed, with the same 12 unrelated checks unjudged. Both Linux architectures and macOS are green. Branch ready for Kit review and landing.
+- 2026-12-30T13:39Z Handed the branch and evidence to Apps for Kit review. The callback measures the first page picture received by the app. A newly started window may composite it later. Tested with software rendering on Linux and off-screen surfaces on macOS. Releasing the temporary listeners and mailbox.
+- 2026-12-30T13:39Z I checked the final 42 successful jobs, the attention result on the repeat, the unchanged list of 12 unjudged cases outside the web checks, and the Mac pictures on both sides of the transition. The branch merges cleanly in separate trials with joint-81 at 61bede27ca and T2777 at 44f6048bc1. Sent to Kit for review and landing.
+- 2026-12-30T13:39Z blocked: Waiting for Kit to review and land kit/t2774-webview-first-frame at ae99123bdf. Kit 52753690082 passed on the same commit after the arm64 repeat.

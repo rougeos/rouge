@@ -5,7 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T13:04Z
+updated: 2026-12-30T13:40Z
+blocked: Kit to review and land kit/t2779-window-resize-anim at fad0ac7724. Kit 52756788690 passed. Keep the window capture option when merging.
 parent: T797
 ---
 
@@ -57,3 +58,16 @@ In Files, change a transfer window from one row at 108 points tall to two at 182
 - 2026-12-30T13:00Z 52754316014 with the two drag guards deliberately removed failed only the drag check, violating 600 × 360 and changing 513 × 216 to 428 × 182. Hosted 52754771814 passed with both guards. The visible inactive window took 19 distinct heights each way with the other app still focused. Median intervals were 16.7 ms on our compositor and 16.1 ms on Sway.
 - 2026-12-30T13:01Z Hosted x86_64 52755343814 repeats the revised rows test three times with the matching module to check the timing margin while the first official run finishes.
 - 2026-12-30T13:04Z All 21 rows assertions in 52755343814 passed across three x86_64 repeats, including each grab, reversal, anchor and reduced motion case. macOS compile and both conformance suites in 52752379020 passed. The current workflow is still running, so the next push waits.
+- 2026-12-30T13:09Z 52752379020 shows the original drag assertion failure on both CPUs and a separate shell-surface memory result of 5.1 MB against 5 MB on arm64. 52756669608 repeats that shell test three times without changing its budget.
+- 2026-12-30T13:10Z After the final verdict on 52752379020, signed push fad0ac7724 changes only the verified drag test in app_size.py. Requested both architectures together with the same production sources.
+- 2026-12-30T13:10Z I checked the published diff from 173a7d9831 to fad0ac7724. Only the drag test changed. It now checks a user size between the two limits, keeps it through a new app request and releases without injecting a second movement. The two Files trials still cover the same production code.
+- 2026-12-30T13:11Z Kit run 52756788690 is in progress on fad0ac7724 on both architectures.
+- 2026-12-30T13:11Z 52756669608 missed the helper window bundle and did not measure memory. Hosted 52756976900 builds both fixtures and runs the original memory assertions three times on the official module at the suite scale.
+- 2026-12-30T13:14Z 52756976900 passed all six memory assertions. The PSS increases after 80 shell surfaces were 3.0, 1.2 and 3.0 MiB against 5 MiB. The original overage did not recur. No memory code, threshold or shell test was changed.
+- 2026-12-30T13:17Z Seven minutes into 52756788690 the Kit arm64 build, the debug checks, both compositor builds and both web engine jobs passed. The remaining suites are running. No product code has changed since the verified Files trials.
+- 2026-12-30T13:35Z The shared GitHub budget was spent. The existing bounded Kit wait is backing off until 13:38:34 UTC. Last successful job report at 13:27:20 showed both native builds and compositors, both conformance suites on each CPU, debug, unit-first and arm64 unit green. The final verdict remains unknown.
+- 2026-12-30T13:39Z Final Kit run 52756788690 passed at fad0ac7724 after the API reset. All 42 active jobs passed, including both architecture suites, both compositor builds, macOS compilation and judged. Both drag and shell-memory shards passed on each processor. No desktop workflow paths changed.
+- 2026-12-30T13:39Z Both official app-size logs contain all 59 passes in 41 s, including open, drag at 513 × 216 and reduced motion. Shell memory grew by 3.1 and 3.5 MiB. The judged log lists 12 unrelated unjudged results, identical to the last five main runs, for external disk, GTK drag-out and launch isolation. None concerns T2779.
+- 2026-12-30T13:40Z Handed the clean branch at fad0ac7724 and final logs to Apps. Kit review and landing remain. The joint-81 merge must retain the capture and resize options together and regenerate the interface to 343 fields across 14 kinds. No Mac UI trial.
+- 2026-12-30T13:40Z I read the final job results and checked both processors’ drag, memory and focus evidence. I repeated the merge trial with joint-81 at 61bede27ca. The combined React files match the Files trial, and the interface needs regeneration for 343 fields. Sent the branch, evidence and merge instructions to Kit.
+- 2026-12-30T13:40Z blocked: Kit to review and land kit/t2779-window-resize-anim at fad0ac7724. Kit 52756788690 passed. Keep the window capture option when merging.

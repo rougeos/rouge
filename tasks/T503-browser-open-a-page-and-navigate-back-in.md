@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T13:03Z
+updated: 2026-12-30T13:40Z
 blocked: Waiting for the desktop 82 group with T2777 and e3db9e0f52. The installed image 33 check on the Air and T2732 before personal accounts remain separate.
 parent: T118
 priority: high
@@ -271,3 +271,5 @@ Use Kit’s Chromium web view and plan for Linux, macOS and Windows (D69). Confi
 - 2026-12-30T13:00Z Combined arm64 trial gh-52753745976 passed in 426 seconds including preparation. I checked the dark window, error and corrected-page pictures. Dark frame 27 still showed the app background and 30 showed the page. Light went straight to the page color as well. Personal kept the failed address after switching to Studio and back. The corrected page, link and Back all worked.
 - 2026-12-30T13:02Z Combined x86_64 trial gh-52753773435 passed in 516 seconds including preparation. I read the pictures. The dark pane stayed at the app background until teal, with no white sample. Light also reached the page directly. The error kept its address across profile changes and the corrected page, link and Back all worked. No personal accounts or installed image were involved.
 - 2026-12-30T13:03Z Checked the full 1,040 by 580 pixel interior of each captured page. The original 22 pictures include the white flash in dark mode. Across the 45 pictures after the change, every sample was either the app’s background or the requested page color. The saved window trees confirm the failed and corrected addresses on both processors.
+- 2026-12-30T13:24Z I checked the macOS Kit test window in gh-52756639266. The view received teal before the first-frame notification. The dark window still displayed its background at frame 113 and showed teal at 115. The light window changed directly at 47. Cosmos at e3db9e0f52 does not use this notification to decide when to show its page. The installed Air check is still open.
+- 2026-12-30T13:40Z Kit 52753690082 passed on ae99123bdf. Both processors passed 65 web checks each, and the failed-visit change in T2777 combined cleanly with this branch. Sent the first-picture branch to Kit for review. The hosted checks do not replace the clean installation on the Air.
