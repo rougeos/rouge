@@ -53,8 +53,6 @@ const WAY: Duration = Duration::from_millis(480);
 const LET_GO: f32 = 0.26;
 /// How far a way has gone in its first frame, the one that begins it.
 const FIRST: Duration = Duration::from_millis(8);
-/// How far content has to go past the view for a bar to be drawn (the renderer's).
-const LEAST: f32 = 0.5;
 
 struct Element {
     declared: Zoomable,
@@ -84,15 +82,8 @@ struct Element {
     since: Option<Instant>,
     spring: f32,
     left: f32,
-    thumbs: Thumbs,
-}
-
-/// What the bars were last told, and until when each stays for content that has come to fit (the
-/// runtime's clock; 0 for one that does not).
-#[derive(Default)]
-struct Thumbs {
+    /// What the bars were last told.
     told: Option<ScrollPos>,
-    stay_until: [f64; 2],
 }
 
 impl Element {
@@ -116,7 +107,7 @@ impl Element {
             since: None,
             spring: 0.0,
             left: 0.0,
-            thumbs: Thumbs::default(),
+            told: None,
         }
     }
 
@@ -178,27 +169,13 @@ impl Element {
         self.since.is_some() || self.view.is_pinched()
     }
 
-    /// What the bars show at `now`: the content as it is drawn, on its way as the last frame drew it.
-    /// One that comes to fit keeps a thumb as long as its track until that has faded.
-    fn shows(&mut self, now: f64) -> Option<(ScrollPos, bool)> {
+    /// What the bars show: the content as it is drawn, on its way as the last frame drew it. A side
+    /// that fits at that scale has nothing to scroll, and so no bar, at once.
+    fn shows(&self) -> Option<(ScrollPos, bool)> {
         let mut pos = self.pos?;
         let zooms = self.zooms();
         let (scale, at) = self.now();
         (pos.offset, pos.max) = self.view.scroll(scale, at);
-        let bar = kit_core::theme::scroll_bar();
-        for i in 0..2 {
-            let had_one = self.thumbs.told.is_some_and(|told| told.max[i] > LEAST);
-            let stays = &mut self.thumbs.stay_until[i];
-            if zooms && (pos.max[i] > LEAST || had_one) {
-                *stays = now + f64::from(bar.hold + bar.fade_out);
-            }
-            if pos.max[i] <= LEAST {
-                (pos.offset[i], pos.max[i]) = (0.0, if now < *stays { LEAST * 1.02 } else { 0.0 });
-            }
-            if now >= *stays {
-                *stays = 0.0;
-            }
-        }
         if zooms {
             pos.source = ScrollSource::Direct;
         }
@@ -550,13 +527,13 @@ impl Bars {
         let (pos, zooms) = {
             let mut all = elements();
             let Some(e) = all.get_mut(&self.k) else { return false };
-            // At rest there is nothing to follow, but for a bar that has faded.
-            let is_due = e.since.is_some() || e.view.is_pinched() || e.thumbs.stay_until.iter().any(|until| *until > 0.0 && now >= *until);
+            // At rest there is nothing to follow, but for a way's end that the bars have not heard of.
+            let is_due = e.since.is_some() || e.view.is_pinched() || e.told.is_some_and(|told| told.max != e.view.scroll(e.view.scale(), e.view.at()).1);
             if told.is_none() && !is_due {
                 return false;
             }
-            let Some((pos, zooms)) = e.shows(now) else { return false };
-            let is_new = e.thumbs.told.replace(pos).is_none_or(|was| was.offset != pos.offset || was.max != pos.max);
+            let Some((pos, zooms)) = e.shows() else { return false };
+            let is_new = e.told.replace(pos).is_none_or(|was| was.offset != pos.offset || was.max != pos.max);
             if told.is_none() && !is_new {
                 return false;
             }
@@ -579,7 +556,7 @@ impl ScrollChromeDriver for Bars {
     }
 
     fn project_kept_scroll(&self, _: ScrollPos) -> bool {
-        let pos = elements().get(&self.k).and_then(|e| e.thumbs.told);
+        let pos = elements().get(&self.k).and_then(|e| e.told);
         pos.is_some_and(|pos| self.bars.project_kept_scroll(pos))
     }
 

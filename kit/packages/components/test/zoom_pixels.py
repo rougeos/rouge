@@ -65,6 +65,8 @@ class Stand:
             cwd=KIT, env=env, stdout=self.log, stderr=subprocess.STDOUT)
         self.ctl, self.app = os.path.join(rt, self.name + ".control"), None
         self.record, self.read_to, self.last, self.frames = os.path.join(rt, "record.jsonl"), 0, None, []
+        # Every frame there was: `frames` begins anew with a pinch.
+        self.drawn = []
         if not wait_for(lambda: os.path.exists(self.ctl), 15):
             raise RuntimeError("the compositor did not start: " + open(self.log_path, errors="replace").read()[-2000:])
         self.app = App(bundle=BUNDLE, size=WINDOW, n=0, painter="cpu", cwd=KIT,
@@ -91,6 +93,7 @@ class Stand:
         new = [dict(r["view"], t=r["t"]) for r in map(json.loads, data.splitlines()) if r["k"] == "zoom"]
         self.last = new[-1] if new else self.last
         self.frames += new
+        self.drawn += new
         return bool(new)
 
     def settle(self):
@@ -170,6 +173,12 @@ class Stand:
         except subprocess.TimeoutExpired:
             self.comp.kill()
         self.log.close()
+
+
+def has_bar(frame, axis):
+    """Whether a thumb is drawn that scrolls along `axis`: the one down the side is for the second."""
+    thumb = frame["bars"][1 - axis]
+    return bool(thumb) and thumb[1] > 0.02 and min(thumb[0][2], thumb[0][3]) > 0
 
 
 def crossings(colors, axis):
@@ -296,6 +305,16 @@ def judge(s):
     check(f"zoom.pixels.{s.scale}.with reduced motion it is there at once", len(places) == 1, {"places": sorted(places)})
 
 
+def bars(s):
+    """No frame has a bar along a side all of whose content is in view; where one is not, it may."""
+    frames = [f for f in s.drawn if f["view"]]
+    stray = [f for f in frames for a in (0, 1) if f["content"][2 + a] <= f["view"][2 + a] + 0.5 and has_bar(f, a)]
+    seen = sum(has_bar(f, a) for f in frames for a in (0, 1))
+    first = stray[0] if stray else {}
+    check(f"zoom.pixels.{s.scale}.no scroll bar where the content fits", not stray and seen > 0,
+          {"frames with one": len(stray), "with a bar anywhere": seen, "first": {k: first.get(k) for k in ("content", "view", "bars", "pinched")}})
+
+
 def main():
     if not os.access(COMPOSITOR, os.X_OK):
         where = os.path.relpath(COMPOSITOR, KIT)
@@ -315,6 +334,7 @@ def main():
             s = Stand(work, scale)
             try:
                 judge(s)
+                bars(s)
                 check(f"zoom.pixels.{scale}.app-alive", s.app.p.poll() is None and "panicked" not in open(s.app.err_path, errors="replace").read(), {})
             finally:
                 for path in (s.record, s.app and s.app.err_path, s.log_path):

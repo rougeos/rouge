@@ -47,7 +47,9 @@ Size, Zoom to Fit) are its own commands, and call `zoomTo`.
   where it is drawn.
 - **Control with the wheel** zooms a step at a time, about the pointer.
 - **Two fingers that move** pan in any direction, with the glide, the stretch at an edge and the bars of
-  any scroll area ([scrolling.md](scrolling.md)). The bars follow what is drawn.
+  any scroll area ([scrolling.md](scrolling.md)). The bars follow what is drawn. A side whose content is
+  all in view has no bar: not under a pinch, not on the way back, and one that shows goes when it comes to
+  fit.
 - **A command** takes the standard Resize ([motion.md](motion.md)); with Reduce Motion it is there at
   once. Fingers take over a command, a glide or a return where it is drawn.
 - **A side that fits is centered** and does not pan. A larger one leaves no gap inside an edge. Both
@@ -95,6 +97,24 @@ ZOOM_SEQUENCES=250 ZOOM_SEED=7 python3 packages/components/test/zoom_jump.py
 
 `ZOOM_ONLY=59` runs one sequence again. The timing of a run is never quite the same, so a red one may
 need a few tries.
+
+## The paint fault that shows only on macOS
+
+After a pinch, a picture could be painted to the right of where the view said it was, by half of what the
+scale took off (64 points at 91 %, 200 at 72 %), at the lift of one pinch and in the next one out. It takes
+a box around the content that is drawn off its place by a part of a pixel, which the view no longer has:
+the content's own element takes every part of its place.
+
+No check on Linux and no headless test is red without that repair, so `zoom-pixels` does not guard it. A
+change to how `zoom_view.rs` places the content, or a new renderer pin, is tried on a Mac, by hand or with
+posted pinches and the frames read back:
+
+1. Open `Components/Zoom view` in the canvas, the large picture, on a Mac with a trackpad.
+2. Pinch in with the pointer near the top left corner, and lift. Do it two or three times.
+3. Pinch out past Fit, lift, and pinch in again.
+
+The point under the pointer stays there while fingers pinch, the picture does not move sideways at a
+lift, and when it is smaller than the view it comes to rest in the middle.
 
 ## Known
 
