@@ -127,6 +127,8 @@ pub struct Put<'a> {
     pub marked: Option<Range<usize>>,
     /// It is what the person's own keys type, and nobody else's: a hidden field takes it.
     pub is_typed: bool,
+    /// T2693, a trial: this many bytes before the caret go first.
+    pub delete_before: u32,
 }
 
 impl Put<'_> {
@@ -330,6 +332,9 @@ impl Comp {
         let Some((_, input, commits, _)) = self.text_in_use().filter(|(.., now)| now.number == field && (put.is_typed || !now.kind.is_secret) && put.is_sound()) else {
             return false;
         };
+        if put.delete_before > 0 {
+            input.delete_surrounding_text(put.delete_before, 0);
+        }
         if !put.finished.is_empty() {
             input.commit_string(Some(put.finished.into()));
         }
@@ -497,7 +502,7 @@ mod tests {
 
     #[test]
     fn a_text_that_the_protocol_cannot_carry_is_refused() {
-        let put = |finished, unfinished, marked| Put { finished, unfinished, marked, is_typed: false }.is_sound();
+        let put = |finished, unfinished, marked| Put { finished, unfinished, marked, ..Put::default() }.is_sound();
         assert!(put("한", "글", Some(0..3)) && put("", "", None) && put("", "글", Some(3..3)));
         assert!(!put("a\0", "", None) && !put("", "\0", None));
         assert!(!put("", "글", Some(1..3)) && !put("", "글", Some(0..4)));

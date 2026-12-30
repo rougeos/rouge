@@ -320,7 +320,14 @@ impl Reads {
                 Some((Waits::Client(client), _)) => state.toolkit_is(&client, marks.toolkit(), Some(took)),
                 Some((Waits::Coming(Some(coming)), _)) => {
                     let (stream, data) = *coming;
-                    let (takes_text, leaves_accents) = (marks.takes_text(), marks.leaves_accents());
+                    let (mut takes_text, mut leaves_accents) = (marks.takes_text(), marks.leaves_accents());
+                    // T2693, a trial: `all` makes the accents here in every app that takes text, `any` offers
+                    // it to every app too.
+                    match crate::test_hooks::var(crate::test_hooks::Hook::Offer).as_deref() {
+                        Some("all") => leaves_accents = takes_text,
+                        Some("any") => (takes_text, leaves_accents) = (true, true),
+                        _ => {}
+                    }
                     tracing::debug!("{:?} connects: text {} be put in its fields, read in {:.2} ms", data.process.and_then(Process::pid), if takes_text { "can" } else { "can't" }, took.as_secs_f64() * 1000.0);
                     state.let_in(stream, ClientState { takes_text, leaves_accents, ..data });
                 }

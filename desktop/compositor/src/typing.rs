@@ -123,7 +123,7 @@ impl Answer {
     /// Whether an app can be sent it, and either text with the letter of the key besides (`typing_writes`).
     fn is_sound(&self) -> bool {
         let has_room = |text: &str| text.len() + char::MAX.len_utf8() <= TEXT_MAX;
-        has_room(&self.finished) && has_room(&self.unfinished) && Put { finished: &self.finished, unfinished: &self.unfinished, marked: self.marked.clone(), is_typed: false }.is_sound()
+        has_room(&self.finished) && has_room(&self.unfinished) && Put { finished: &self.finished, unfinished: &self.unfinished, marked: self.marked.clone(), ..Put::default() }.is_sound()
     }
 }
 
@@ -865,7 +865,7 @@ impl Comp {
                 self.typing.forgets();
             }
         }
-        let put = Put { finished: &answer.finished, unfinished: &answer.unfinished, marked: answer.marked, is_typed: false };
+        let put = Put { finished: &answer.finished, unfinished: &answer.unfinished, marked: answer.marked, ..Put::default() };
         self.typing_writes(put, Some(key), answer.is_taken);
         // (The app may not have shown it.)
         self.typing.words = if self.typing.shown.is_empty() { Words::default() } else { answer.words };

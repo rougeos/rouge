@@ -62,6 +62,8 @@ hooks! {
     MenuKeyMs = "ROUGE_COMPOSITOR_TEST_MENU_KEY_MS",
     LockStartsMs = "ROUGE_COMPOSITOR_TEST_LOCK_STARTS_MS",
     NoRoundProgram = "ROUGE_COMPOSITOR_TEST_NO_ROUND_PROGRAM",
+    // T2693, a trial: whom text input is offered to and whose accents are made here (toolkit.rs).
+    Offer = "ROUGE_COMPOSITOR_TEST_OFFER",
     OpeningMs = "ROUGE_COMPOSITOR_TEST_OPENING_MS",
     PasteMs = "ROUGE_COMPOSITOR_TEST_PASTE_MS",
     HeavyMb = "ROUGE_COMPOSITOR_TEST_HEAVY_MB",
