@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-28
-updated: 2026-12-30T10:24Z
-blocked: Requires the Terminal shell and text selection in T507. Check both shortcut configurations with a running foreground program. The behavior after copying a selection and forwarding a literal Control-V remain open.
+updated: 2026-12-30T14:14Z
+blocked: Waiting for T507 with working keyboard and selection. Repeat with both shortcut settings and check Command-C and Command-V. Selection clearing and passing a literal Control-V remain open.
 priority: high
 ---
 
@@ -38,3 +38,8 @@ Worth settling on the way: whether a copy takes the selection away, so that the 
 - 2026-12-30T08:11Z T2721’s reset and named dimensions passed on both architectures at 935ad07676. I checked the run against T507. The installed keyboard and selection cases remain open in both shortcut settings.
 - 2026-12-30T09:59Z Read the shortcut table and key tests in Kit’s 51b9cae9b8. Both settings send Control-C without a selection to the program, copy if selected and paste on Control-V. The proposal clears the selection after a copy and reserves Control-V for paste. These last two choices are still open. The real keyboard check needs the packaged control.
 - 2026-12-30T10:24Z Read Kit arm64 run 52727929156 at 60ae05d2de. The 14 engine cases passed. The control failed three of four cases. A drag over “hello” produced no selection, so the copy, clear, interrupt and paste checks in that case were never reached. The two other failures waited ten seconds for input. Sent the results to Kit.
+- 2026-12-30T12:08Z unblocked: Include selection, paste and an interrupt in the installed Terminal check. The first control and its preview are still under review.
+- 2026-12-30T12:09Z The installed check now uses a foreground process that requires the exact selected line. I checked the commands with lines 060 and 061. A different line and trailing space both failed as intended. Record the process ID during copy and paste. With nothing selected, check that Control-C stops a second process and the parent shell survives.
+- 2026-12-30T12:09Z blocked: Waiting for T507 with working keyboard and selection. Repeat with both shortcut settings and check Command-C and Command-V. Selection clearing and passing a literal Control-V remain open.
+- 2026-12-30T14:06Z Kit reports four passing view checks on arm64 in 52764042289. The test window now has keyboard focus and draws between presses. The installed checks with both shortcut settings remain open.
+- 2026-12-30T14:14Z Read f9dbcf616b and the arm64 output from 52764042289. The control copied exactly “hello” into its in-memory clipboard, cleared the selection, sent byte 3 on the next Control-C and pasted “hello” on Control-V. The test runs in one configuration and reads bytes. A foreground program and both desktop shortcut settings are still needed.

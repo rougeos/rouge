@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T11:35Z
-blocked: Waiting for Kit T2721 to verify the preview module selection and correct the control’s input failures. Then check the two entries again and post the design round. The installed shell and 16 KiB check still need T2734.
+updated: 2026-12-30T14:21Z
+blocked: Kit confirmed that the empty run cannot clear the preview. Waiting for both hosted pictures of Terminal using module 52766145712, plus the separate Terminal branch module. No owner review has been requested.
 parent: T118
 priority: high
 ---
@@ -123,3 +123,13 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
 - 2026-12-30T11:04Z Kit’s next arm64 check, 52734880094 at b151b09d3f, stopped while preparing the Ghostty library. The native module did not build, so this gives no new input result. The earlier preview stays offscreen.
 - 2026-12-30T11:34Z Kit repaired library preparation at 268b2cffe5. Three of four view checks still fail. OS supplied libghostty-vt from base/zig in hosted jobs 52732448861 and 52732454609. Sent both to Kit for the engine check. Leave Open Preview off until the real input check and module fetch pass.
 - 2026-12-30T11:35Z Kit will compare the OS library with its own build after the input checks. The Apps plan now covers one installed check in a disposable environment. Print 120 numbered lines, verify the new size, scroll back and copy one line, then reattach to a program that was waiting for input when the window closed.
+- 2026-12-30T12:08Z unblocked: Preparing the commands for the installed window check with the tools that the session test environment actually supplies. The module and package checks remain with Kit and OS.
+- 2026-12-30T12:09Z Prepared one installed Terminal check for both processors. The session fixture supplies sh and stty. The commands produced rows 001 through 120 and checked the foreground child’s ID before and after input. The clipboard check distinguishes a prompt empty reply from silence. No window or installed engine was exercised here.
+- 2026-12-30T12:09Z blocked: Waiting for Kit T2721 to check input and preview module loading. Installed testing needs T2722, T2734 and a desktop package. Keep the preview closed until Kit confirms.
+- 2026-12-30T14:06Z unblocked: All four input checks passed on arm64. Kit accepted the module loader at f9dbcf616b. Preparing the application on that revision. Wait for the hosted macOS module check before sharing the design.
+- 2026-12-30T14:07Z Merged Kit f9dbcf616b into the local Terminal preview at 3d7e8968ad. Both entries select the engine, the control entry outside Terminal does not, and the Kit files exactly match the reviewed revision. App type checking and all 33 tests passed. Awaiting the hosted module and its offscreen check.
+- 2026-12-30T14:09Z Started 52766591615 for the Terminal preview at 3d7e8968ad. The macOS module stamp must match this branch and include terminal-engine. Kit’s hosted window check is separate.
+- 2026-12-30T14:15Z blocked: Waiting for the Terminal module on kit/t507-terminal in 52766591615 and Kit’s hosted window check in T2721. Inspect the two offscreen entries before opening the design round. Installed input still needs the OS grant and engine package.
+- 2026-12-30T14:16Z Kit module 52766145712 passed on f9dbcf616b. The hosted window and the module for the Terminal app’s own branch are still pending.
+- 2026-12-30T14:21Z The hosted Mac run 52766441383 exited successfully but drew zero entries. It searched apps/canvas and the Terminal sample lives under packages/components. It also built its own module. Asked Kit for a hosted draw from the correct folder with the feature module. Holding Open Preview.
+- 2026-12-30T14:21Z blocked: Kit confirmed that the empty run cannot clear the preview. Waiting for both hosted pictures of Terminal using module 52766145712, plus the separate Terminal branch module. No owner review has been requested.
