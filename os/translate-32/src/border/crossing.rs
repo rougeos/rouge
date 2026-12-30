@@ -242,9 +242,14 @@ translate32_go_back:
     cmpl $0, {go_back_whole}(%r15)
     jne 2f
 # The comparisons above changed the program's flags; a request leaves them as they were.
+# Overflow comes back by an addition, the other five by `sahf`; `popfq` would cost much more.
     mov {eflags}(%r15), %eax
-    push %rax
-    popfq
+    mov %eax, %ecx
+    shr $11, %eax
+    and $1, %al
+    mov %cl, %ah
+    add $0x7f, %al
+    sahf
     mov {ebx}(%r15), %ebx
     mov {ecx}(%r15), %ecx
     mov {edx}(%r15), %edx

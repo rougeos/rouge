@@ -64,6 +64,12 @@ static void flags_after_a_request(void)
                  : "+a"(answer), "=q"(carry), "=q"(zero) : "r"(entry) : "cc", "memory");
     NUMBER("carry after a request", carry);
     NUMBER("zero after a request", zero);
+    unsigned char overflow, sign;
+    answer = SYS_getpid;
+    asm volatile("movl $0x7fffffff, %%edx\n addl $1, %%edx\n call *%3\n seto %1\n sets %2"
+                 : "+a"(answer), "=q"(overflow), "=q"(sign) : "r"(entry) : "edx", "cc", "memory");
+    NUMBER("overflow after a request", overflow);
+    NUMBER("sign after a request", sign);
 }
 
 static void *leaving_a_bad_list(void *unused)
