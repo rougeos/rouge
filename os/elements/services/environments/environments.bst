@@ -52,7 +52,9 @@ variables:
 config:
   build-commands:
   - cargo build --release --frozen --offline --manifest-path services/environments/Cargo.toml --jobs "${MAXJOBS}"
-  - cargo test --release --frozen --offline --manifest-path services/environments/Cargo.toml --jobs "${MAXJOBS}"
+  # tests/session.rs starts real programs and watches the time: it has a machine
+  # of its own (.github/workflows/environments.yml).
+  - cargo test --release --frozen --offline --manifest-path services/environments/Cargo.toml --jobs "${MAXJOBS}" --bins
   # The holder of a session runs inside whatever image an environment is of, so
   # it needs nothing of it: built static, apart from the rest, and checked to
   # ask for no loader.
