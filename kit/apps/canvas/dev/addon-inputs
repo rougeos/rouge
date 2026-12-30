@@ -65,7 +65,8 @@ THEME = "kit/design/theme.css"
 # when it was built (a check compares the two). What one of them takes by var() is read too.
 THEME_READS = """
     caret-extent caret-fade-in caret-fade-out caret-fade-steps caret-ink caret-off caret-on caret-radius caret-width
-    color-selection color-window-content color-window-rim corner-smoothing-bar-pill
+    color-accent color-fill-3 color-line-2 color-on-accent color-selection color-surface-1 color-window-content
+    color-window-rim corner-smoothing-bar-pill
     scroll-bar-edge scroll-bar-fade-out scroll-bar-hold scroll-bar-hold-glide scroll-bar-hold-leave scroll-bar-inset
     scroll-bar-min-length scroll-bar-page scroll-bar-page-glide scroll-bar-thumb scroll-bar-track-hover
     scroll-bar-widen scroll-bar-width scroll-bar-width-hover
