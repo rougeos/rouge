@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T04:36Z
-blocked: Waiting for the owner’s review of the toolbar in iteration 4. Stored library conversion remains separate in T2241.
+updated: 2026-12-30T04:37Z
+blocked: Waiting for the owner’s review of the toolbar placement in iteration 4. The conversion trial is finished. The stored format remains open.
 waiting: the owner
 parent: T118
 preview: canvas kit/t496-editor-preview: Apps/Notes/Local library; Apps/Notes/Local library at minimum size; Apps/Notes/Long note; Apps/Notes/Unsaved changes at minimum size
@@ -136,3 +136,4 @@ Start with durable notes in one local library. Preserve library identity so a se
 - 2026-12-30T04:36Z The board flags the older T1616 change after applying the T2557 tabs. Compared the files. The 720 × 400 minimum and close handling are intact. Only one line of the T1616 comment changed.
   - Compared with af1b0c1da3, the three canvas files differ only in the toolbar subtitle color token used by this older branch. Posting with the older canvas notice.
 - 2026-12-30T04:36Z blocked: Waiting for the owner’s review of the toolbar in iteration 4. Stored library conversion remains separate in T2241.
+- 2026-12-30T04:37Z blocked: Waiting for the owner’s review of the toolbar placement in iteration 4. The conversion trial is finished. The stored format remains open.
