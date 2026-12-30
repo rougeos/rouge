@@ -60,7 +60,8 @@ delivery/framework.bst  # the framework as a Flatpak extension (T245): in no ima
 delivery/poppler.bst    # Poppler's two commands for that extension (T2647): in no image by itself
 delivery/test-app.bst   # a TEST app on it (T245): in no image, never published
 delivery/files-trial.bst  # Files under a trial's id (T1240): in no image, never published, for one test
-delivery/app-store-catalog-reader.bst  # Software's catalog reader (T2068): in no image, its app's package carries it
+delivery/app-store-catalog-reader.bst  # Software's catalog reader (T2068): in an image only inside Software's package
+delivery/app-store.bst  # Software (T2397): in the image's own app installation, TEST/dev image only, as long as the framework is
 delivery/repo.bst       # these in repositories, not signed (T245): in no image
 delivery/core.bst       # the image's own app installation (T515): TEST/dev image only, as long as the framework is
 delivery/core-files.bst # what that element runs and reads: in no image

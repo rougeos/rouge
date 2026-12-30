@@ -184,6 +184,7 @@ if [ "${1:-}" = check ]; then
   # delivery/repo.bst are in it (framework.bst's own, poppler.bst, too).
   neither=(-e '^freedesktop-sdk\.bst$' -e '^plugins/' -e '^variants/' -e '^test/cargo-vendor\.bst$'
     -e '^test/build-again-plant\.bst$' -e '^delivery/framework\.bst$' -e '^delivery/test-app\.bst$'
+    -e '^delivery/app-store\.bst$'
     -e '^delivery/files-trial\.bst$' -e '^delivery/poppler\.bst$'
     # The web engine for tests (T1662): built by web-engine.yml alone, from
     # sources it downloads, and too large to keep. Not our build of Chromium,
@@ -490,8 +491,8 @@ END
     # are copies of files kept elsewhere, needed again only to make it again.
     delivery/repo.bst
 
-    # Software's catalog reader (T2068), in no image: a small Rust build for
-    # its app's package.
+    # Software's catalog reader (T2068): a small Rust build for its app's
+    # package (delivery/app-store.bst).
     delivery/app-store-catalog-reader.bst
 END
   if nvidia; then
