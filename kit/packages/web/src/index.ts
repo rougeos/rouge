@@ -3,4 +3,5 @@ export { fakeWebPage } from "./fakeWebPage.ts";
 export { openWebPage, type WebError, type WebOffer, type WebPage, type WebPageHandlers, type WebPageOptions, type WebState } from "./openWebPage.ts";
 export { useWebPage } from "./useWebPage.ts";
 export { useWebState } from "./useWebState.ts";
-export { WebView, type WebViewHandle, type WebViewProps, type WebViewState } from "./webView.tsx";
+export type { WebViewHandle, WebViewState } from "./addressView.tsx";
+export { WebView, type WebViewProps } from "./webView.tsx";
