@@ -2096,7 +2096,8 @@ def session_places(user):
         res["seen"] = as_user(user, f"{again}; for u in {units}; do systemctl --user show -P FragmentPath -P SourcePath $u; done; "
                                     "systemctl --user show -P DropInPaths pipewire.service; "
                                     f"systemctl --user show-environment | grep FG_SESSION; {bus} ListActivatableNames; "
-                                    "gio mime x-scheme-handler/x-f16")[1]
+                                    # The list with the desktop's name is read by a program that is told the name.
+                                    "XDG_CURRENT_DESKTOP=Rouge gio mime x-scheme-handler/x-f16")[1]
         # The whole name: that of the "bus" place is the start of "bus_exports".
         res["read"] = sorted(p for p, (name, _, _) in mine.items() if re.search(re.escape(name) + r"(?![\w])", res["seen"]))
         clean("person")
