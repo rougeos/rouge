@@ -100,6 +100,7 @@ TESTS = {"B0": t_baseline, "S1": t_startup, "P0": t_product, "PN": t_product_nvi
          "SL1": t_sleep_normal, "SL2": t_sleep_stuck, "SL3": t_sleep_hang_power_cut,
          "SR1": t_sleep_record,
          "G23": t_idle_sleep,
+         "EB1": t_empty_battery,
          "G25": t_own_language,
          "M1": t_memory, "MG1": t_memory_guard, "MG2": t_memory_question}
 TESTS["G1"] = t_graphics  # graphics in the TEST image (task T069); records G1 and G2

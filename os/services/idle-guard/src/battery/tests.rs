@@ -80,18 +80,18 @@ fn two_batteries() {
 #[test]
 fn awake() {
     let mut r = Rule::default();
-    assert_eq!(r.step(at(50.0), 0, false), Step::Stay(300 * S));
-    assert_eq!(r.step(at(3.0), 100 * S, false), Step::Stay(10 * S), "once is not enough");
-    assert_eq!(r.step(at(3.0), 110 * S, false), Step::PowerOff);
-    assert_eq!(r.step(at(4.0), 111 * S, false), Step::Stay(60 * S));
-    assert_eq!(r.step(at(3.0), 112 * S, false), Step::Stay(10 * S), "the reading starts again");
+    assert_eq!(r.step(at(50.0), 0, false, false), Step::Stay(300 * S));
+    assert_eq!(r.step(at(3.0), 100 * S, false, false), Step::Stay(10 * S), "once is not enough");
+    assert_eq!(r.step(at(3.0), 110 * S, false, false), Step::PowerOff);
+    assert_eq!(r.step(at(4.0), 111 * S, false, false), Step::Stay(60 * S));
+    assert_eq!(r.step(at(3.0), 112 * S, false, false), Step::Stay(10 * S), "the reading starts again");
     r.forget();
-    assert_eq!(r.step(at(1.0), 200 * S, false), Step::Stay(10 * S), "the charger was there");
+    assert_eq!(r.step(at(1.0), 200 * S, false, false), Step::Stay(10 * S), "the charger was there");
     let soon = Charge { percent: 8.0, minutes: Some(2) };
     let mut r = Rule::default();
-    r.step(soon, 0, false);
-    assert_eq!(r.step(soon, 10 * S, false), Step::PowerOff);
-    assert_eq!(r.step(Charge { percent: 40.0, minutes: Some(2) }, 11 * S, false), Step::Stay(300 * S), "a wild current");
+    r.step(soon, 0, false, false);
+    assert_eq!(r.step(soon, 10 * S, false, false), Step::PowerOff);
+    assert_eq!(r.step(Charge { percent: 40.0, minutes: Some(2) }, 11 * S, false, false), Step::Stay(300 * S), "a wild current");
     assert!(at(10.0).is_low() && !at(11.0).is_low());
 }
 
@@ -99,19 +99,26 @@ fn awake() {
 fn asleep() {
     let mut r = Rule::default();
     r.woke(0, true);
-    assert_eq!(r.step(at(40.0), 0, true), Step::Stay(10 * S));
-    assert_eq!(r.step(at(40.0), 10 * S, true), Step::Sleep);
+    assert_eq!(r.step(at(40.0), 0, true, false), Step::Stay(10 * S));
+    assert_eq!(r.step(at(40.0), 10 * S, true, false), Step::Sleep);
     r.woke(0, true);
-    assert_eq!(r.step(at(40.0), 10 * S, false), Step::Stay(300 * S), "somebody is there");
+    assert_eq!(r.step(at(40.0), 10 * S, false, false), Step::Stay(300 * S), "somebody is there");
     r.woke(0, false);
-    assert_eq!(r.step(at(40.0), 10 * S, true), Step::Stay(300 * S), "not our wake");
+    assert_eq!(r.step(at(40.0), 10 * S, true, false), Step::Stay(300 * S), "not our wake");
     r.woke(0, false);
-    r.step(at(5.0), 0, true);
-    assert_eq!(r.step(at(5.0), 10 * S, true), Step::PowerOff, "too low to stay asleep");
+    r.step(at(5.0), 0, true, false);
+    assert_eq!(r.step(at(5.0), 10 * S, true, false), Step::PowerOff, "the lid is closed: too low to stay asleep");
     let mut r = Rule::default();
     r.woke(0, false);
-    r.step(at(5.0), 0, false);
-    assert_eq!(r.step(at(5.0), 10 * S, false), Step::Stay(60 * S), "somebody opened it at 5 %");
+    r.step(at(5.0), 0, false, true);
+    assert_eq!(r.step(at(5.0), 10 * S, false, true), Step::Stay(60 * S), "opened by hand: the desktop's idle is no word yet");
+    r.woke(0, true);
+    r.step(at(5.0), 0, false, true);
+    assert_eq!(r.step(at(5.0), 10 * S, false, true), Step::PowerOff, "our alarm, nobody touched it");
+    let mut r = Rule::default();
+    r.woke(0, false);
+    r.step(at(5.0), 0, false, false);
+    assert_eq!(r.step(at(5.0), 10 * S, false, false), Step::Stay(60 * S), "somebody opened it at 5 %");
 }
 
 #[test]

@@ -161,8 +161,11 @@ impl Rule {
         self.woke = None;
     }
 
-    /// `nobody`: the lid is closed, or the desktop says nobody is there.
-    pub fn step(&mut self, charge: Charge, now: u64, nobody: bool) -> Step {
+    /// `closed`: the lid. `idle`: the desktop says nobody is there, which it
+    /// also says at a wake by hand until something is touched, so it counts
+    /// only at a wake by our own alarm.
+    pub fn step(&mut self, charge: Charge, now: u64, closed: bool, idle: bool) -> Step {
+        let nobody = closed || idle && self.woke.is_some_and(|w| w.ours);
         let dark = self.woke.is_some() && nobody;
         if charge.is_empty(if dark { ASLEEP_OFF } else { OFF }) {
             let since = *self.empty_since.get_or_insert(now);

@@ -32,6 +32,9 @@ const WATCHERS: usize = 8;
 const SLEEP: &str = "com.rougeos.Sleep";
 const CHOICE: &str = "com.rougeos.StartChoice";
 
+/// The charge in whole percent, the minutes left, and whether to warn.
+type Said = (u64, Option<u64>, bool);
+
 pub struct Shared {
     folder: PathBuf,
     defaults: PathBuf,
@@ -42,7 +45,7 @@ pub struct Shared {
     choice_watchers: Mutex<Vec<UnixStream>>,
     saving: Mutex<()>,
     /// Whether it is on battery, and its charge in whole percent and minutes.
-    charge: Mutex<(bool, Option<(u64, Option<u64>, bool)>)>,
+    charge: Mutex<(bool, Option<Said>)>,
     choice: Choice,
 }
 
@@ -88,7 +91,7 @@ fn times(t: Times, may_set: bool, more: bool) -> String {
     format!(r#"{{"parameters":{{"battery":{battery},"plugged":{plugged},"may_set":{may_set}}}{continues}}}"#)
 }
 
-fn charged((on_battery, charge): (bool, Option<(u64, Option<u64>, bool)>), more: bool) -> String {
+fn charged((on_battery, charge): (bool, Option<Said>), more: bool) -> String {
     let mut all = serde_json::json!({"on_battery": on_battery, "low": false, "off_percent": battery::OFF as u64});
     if let Some((percent, minutes, low)) = charge {
         all["percent"] = percent.into();
@@ -119,7 +122,7 @@ impl Shared {
         }
     }
 
-    fn charge(&self) -> (bool, Option<(u64, Option<u64>, bool)>) {
+    fn charge(&self) -> (bool, Option<Said>) {
         *lock(&self.charge)
     }
 

@@ -198,7 +198,9 @@ impl Alarm {
 struct Battery {
     rule: battery::Rule,
     alarm: Alarm,
-    /// The charge and the boot clock as the sleep under way began.
+    /// The charge and the boot clock at the last look, and as the sleep under
+    /// way began. Not read at the word of the sleep: it may be heard late.
+    last: Option<(f64, u64)>,
     before: Option<(f64, u64)>,
     /// Said once that a system's inhibitor is waited for.
     waits: bool,
@@ -251,8 +253,10 @@ impl Guard {
         let on_battery = rule::on_battery(Path::new(SUPPLIES)).unwrap_or(false);
         let charge = if on_battery { battery::charge(Path::new(SUPPLIES)) } else { None };
         self.shared.charged(on_battery, charge);
+        self.battery.last = charge.map(|c| (c.percent, boottime()));
         let Some(charge) = charge else {
             self.battery.rule.forget();
+            self.battery.waits = false;
             self.battery.alarm.set(0);
             // One that cannot be read may be again; a charger is heard of.
             return on_battery.then(|| monotonic() + 300_000_000);
@@ -262,9 +266,10 @@ impl Guard {
         // What cannot be asked is somebody there.
         let closed: bool = manager(&self.bus, "LidClosed").await.unwrap_or(false);
         let idle: bool = manager(&self.bus, "IdleHint").await.unwrap_or(false);
-        match self.battery.rule.step(charge, monotonic(), closed || idle) {
+        match self.battery.rule.step(charge, monotonic(), closed, idle) {
             battery::Step::Stay(wait) => Some(monotonic() + wait),
             battery::Step::Sleep => {
+                self.battery.waits = false;
                 rouge_peer::log!("rouge-idle-guard: battery at {:.0} %: asleep again", charge.percent);
                 let _ = publish(Path::new(WHY), "nobody");
                 match call(&self.bus, PATH, MANAGER, "SuspendWithFlags", &CHECK_INHIBITORS).await {
@@ -440,7 +445,7 @@ impl Guard {
                 match signal.body().deserialize::<bool>() {
                     Ok(true) => {
                         self.preparing = Some(monotonic());
-                        self.battery.before = battery::charge(Path::new(SUPPLIES)).map(|c| (c.percent, boottime()));
+                        self.battery.before = self.battery.last;
                         if !std::mem::take(&mut self.ordered) {
                             // Somebody else's sleep: no word of ours in it.
                             self.ours = false;
@@ -584,7 +589,7 @@ async fn run(listeners: Vec<UnixListener>) -> Result<()> {
         tries: 0,
         retry_at: 0,
         misreads: 0,
-        battery: Battery { rule: battery::Rule::default(), alarm: Alarm::new(), before: None, waits: false },
+        battery: Battery { rule: battery::Rule::default(), alarm: Alarm::new(), last: None, before: None, waits: false },
     };
     let mut told = false;
     loop {

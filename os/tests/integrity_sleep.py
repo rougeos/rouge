@@ -708,3 +708,43 @@ def t_idle_sleep():
     got = dict(l.split("=", 1) for l in result.splitlines() if re.match(r"^[a-z_]+=(ok|fail)\s*$", l))
     record("G23", "Idle sleep: who is asked, and when", crit,
            all(got.get(c, "").strip() == "ok" for c in checks), f"{result}\n{log}")
+
+
+def t_empty_battery():
+    """EB1: the empty battery (spec 22, P6), in empty-battery-guest.py. The
+    battery, the lid and the suspend are stand-ins; the turning off is real."""
+    checks = ["charge_said", "alarm_set", "low_said", "system_line_holds", "charger_stops", "lid", "slept",
+              "charger_in_sleep_stops", "slept_again", "too_low_to_sleep", "lid_open", "awake_at_4_stays"]
+    crit = ("With a made-up battery in the kernel's shape: the guard says the charge, holds an alarm that would wake a "
+            "sleeping computer, warns at 8 %, turns nothing off at 2 % while a block of the system's own is held, and "
+            "forgets all at a charger; after a sleep with the lid closed it does nothing with a charger come, and "
+            "at 4 % goes to turn off; opened and awake at 4 % it stays on; at 2 % it turns the computer off over a "
+            "person's full block")
+    d = overlay("EB1")
+    v = vm(d, "EB1")
+    v.start()
+    result, off = "", False
+    try:
+        v.login(300)
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "empty-battery-guest.py"), "/run/eb1.py")
+        v.run("systemctl is-system-running --wait >/dev/null; true", timeout=120)
+        v.run("mkdir -p /run/eb1", check=True)
+        mark = v.mark()
+        v.run("systemd-run --collect --unit=eb1 -p StandardOutput=file:/run/eb1/log -p StandardError=inherit "
+              "python3 /run/eb1.py", check=True)
+        p, _ = v.wait([r"eb1: emptying", r"eb1: still on"], 420, since=mark)
+        if p is None:
+            _, result = v.run("cat /run/eb1/result; tail -n 60 /run/eb1/log", timeout=60)
+        else:
+            result = grep(v, r"eb1: results")
+            end = time.time() + 120
+            while time.time() < end and v.alive():
+                p, _ = v.wait([r"eb1: still on"], 2, since=mark)
+                if p:
+                    break
+            off = not v.alive()
+    finally:
+        v.stop()
+    got = dict(re.findall(r"([a-z_0-9]+)=(ok|fail)", result))
+    record("EB1", "An empty battery turns the computer off", crit,
+           off and all(got.get(c) == "ok" for c in checks), f"off={off}\n{result}\n{tail(v)}")
