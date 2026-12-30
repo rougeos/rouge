@@ -12,7 +12,9 @@ what has the input, what counts and what is said to the account service; this on
   a character typed after the first puts nothing on it (T2610);
 - the question whether it is the person (T2530) says who asks, with the app's installed name, and that it needs a
   press where its app is not in front, which a press beside its card is not;
-- a name of many marks and joiners draws nothing over the app's id or the line under them.
+- a name of many marks and joiners draws nothing over the app's id or the line under them;
+- the accessibility tree, read as a screen reader reads it, holds the locked screen while it is locked, nothing of
+  it while the desktop is open, a question alone while one stands there, and nothing of a question once it locks.
 
 The account service is a stand-in, with the words of desktop/compositor/test/administrator-lines.jsonl. Our
 compositor's binary as for the locked screen's check (lock.py). Linux:
@@ -26,11 +28,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", "..", "..", "kit"))
 APP = os.path.join(KIT, "..", "desktop", "apps", "lock")
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
-from atspi import bus_address  # noqa: E402
+from atspi import Client, bus_address  # noqa: E402
 from checks import check, failures  # noqa: E402
 from compositor import COMPOSITOR, ask, start, stop, wait_for  # noqa: E402
 from kitapp import Inspect, InspectError, find, inspect_path  # noqa: E402
 from pixels import png_rows  # noqa: E402
+from signIn import child_that_draws  # noqa: E402
 
 BUNDLE = os.path.join(APP, "dist", "app.mjs")
 CLI = os.path.join(KIT, "packages", "cli", "node", "cli.mjs")
@@ -227,6 +230,42 @@ def run(work, bus):
     def counts():
         assert wait_for(stands, 5, 0.02), f"no key counts: {told(cmd='lock_state')}"
 
+    reader = None
+
+    def objects(is_right):
+        """The program's objects on the accessibility bus, once `is_right` of them or in the end."""
+        nonlocal reader
+        reader = reader or Client(child_that_draws(comp.pid))
+        found = []
+
+        def look_again():
+            nonlocal found
+            found = reader.walk()
+            return is_right(found)
+        return bool(wait_for(look_again, 5, 0.1)), found
+
+    # Under the application and its windows. (A mark that nobody hears is no name.)
+    names_in = lambda found: [n["name"] for n in found if n["depth"] > 1 and n["name"].replace("\\u200b", "")]
+    # (The role's number where the bus gives no name for it.)
+    dialogs = lambda found: [n["name"] for n in found if n["role"] in ("dialog", "16")]
+
+    def is_locked_screen(found):
+        return "Power" in names_in(found) and any(name.startswith("Password for ") for name in names_in(found))
+
+    def outside(found):
+        """What has a name in a window that has no question."""
+        windows = []
+        for n in found:
+            if n["depth"] == 1:
+                windows.append([])
+            if windows:
+                windows[-1].append(n)
+        return [name for window in windows if not dialogs(window) for name in names_in(window)]
+
+    def is_question_alone(title):
+        ok, found = objects(lambda found: dialogs(found) == [title] and not outside(found))
+        return ok, {"outside the question's window": outside(found), "dialogs": dialogs(found)}
+
     def is_gone():
         return bool(wait_for(lambda: not stands("stands") and is_drawn() and find(inspect.tree(), "question-panel") is None, 5, 0.03))
 
@@ -243,6 +282,8 @@ def run(work, bus):
             return
         # (One that starts open has no password, and is asked nothing.)
         hears = {"the lock's field": bool(wait_for(lambda: any("Password for " in said for said in bus.announced(0)), SOON, 0.05))}
+        ok, found = objects(is_locked_screen)
+        check("question.the-locked-screen-is-in-the-tree", ok, names_in(found))
         keys("v")
         time.sleep(1)
         second = bus.mark()
@@ -254,6 +295,8 @@ def run(work, bus):
             check("question.opens", False, told(cmd="lock_state"))
             return
         accounts.passwords.clear()
+        ok, found = objects(lambda found: not names_in(found))
+        check("question.the-open-desktop-has-nothing-of-the-locked-screen", ok, names_in(found))
 
         first = bus.mark()
         began = time.monotonic()
@@ -268,6 +311,8 @@ def run(work, bus):
             print("without it there is nothing to answer: the rest is not run", flush=True)
             return
 
+        ok, saw = is_question_alone("Restart the Computer?")
+        check("question.an-administrators-question-is-alone-in-the-tree", ok, saw)
         hears["what it asks"] = bus.hears(first, "Restart the Computer?")
         hears["whose password"] = bus.hears(first, "Password for Ada Brennan")
         counts()
@@ -388,6 +433,8 @@ def run(work, bus):
         keys("v", "w")
         ok, saw = says(line="", dots=2, can=True)
         check("question.a-press-on-the-card-gives-it-the-keys", took and ok and saw["spoken dots"] == 0, saw)
+        alone, saw = is_question_alone("Is It Really You?")
+        check("question.the-persons-own-question-is-alone-in-the-tree", alone, saw)
         heard["the field"] = bus.hears(mark, "Your password")
         check("question.a-reader-hears-who-asks-and-what-is-wanted", all(heard.values()) and "\u2022" not in bus.since(0), {what: was for what, was in heard.items() if not was} or bus.announced(mark)[:4])
         n = len(accounts.passwords)
@@ -464,6 +511,17 @@ def run(work, bus):
         changed = [sum(a != b for a, b in zip(one, other)) + abs(len(one) - len(other)) for one, other in zip(plain, piled)]
         check("question.a-name-draws-over-no-other-line", ok and named and changed == [0, 0, 0], {"rows changed above, of the id and of the line": changed, "says": saw.get("drawn")})
         cancels()
+
+        # Locked while a question stands.
+        accounts.puts(**restart)
+        accounts.says("asked")
+        counts()
+        told(cmd="lock")
+
+        def has_no_question(found):
+            return is_locked_screen(found) and not dialogs(found) and "Restart the Computer?" not in names_in(found)
+        ok, found = objects(has_no_question)
+        check("question.locked-again-the-tree-has-the-screen-and-no-question", ok, names_in(found))
     finally:
         stop(comp, log, log_path, "question.log")
 
