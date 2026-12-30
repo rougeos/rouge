@@ -16,7 +16,7 @@ specs:
 
 The service that answers "am I online?" and the one that works out roughly where a computer is run on a single Cloudflare Worker for now. We rent no computers for them.
 
-**Status:** decided on 2026-12-29 by the owner, answering task T2329. Not built. The name is still open.
+**Status:** decided on 2026-12-29 by the owner, answering task T2329. Not deployed yet. The name is a subdomain of the project's domain, for now.
 
 ## Context
 
@@ -37,6 +37,10 @@ A ready service for web pages had been looked at on the page before the question
 
 > We're doing none of this, we're going to use a single cloudflare worker for now.
 
+On the name, the same day:
+
+> We'll probably use a rougeos subdomain for now.
+
 ## Why
 
 The owner gave no reasons. What follows from the choice: there is no computer of ours to keep up to date, and no second company to pay.
@@ -44,13 +48,12 @@ The owner gave no reasons. What follows from the choice: there is no computer of
 ## What it costs
 
 - **Cloudflare sees what we see.** The address of the person's network and the time, for both services; for the place also the numbers of the Wi-Fi boxes around them, while a request is answered. We keep nothing of a single request, but what Cloudflare keeps is its own to say. The words at the first start have to be true of this too.
-- **The menu cannot say "No internet".** That takes two servers at two companies that are both silent ([D453](D453-a-small-server-says-whether-a-computer-is-online.md)); one may be away itself. With a dead line behind the router the menu goes on saying "Connected". A hotel's sign-in page is still found. A second server elsewhere brings it back.
+- **"No internet" rests on one server.** [D453](D453-a-small-server-says-whether-a-computer-is-online.md) had asked for two, since a single rented computer that failed would make every computer say it wrongly. A Worker runs in all of Cloudflare's places, so one is enough. It is wrong while Cloudflare as a whole is away, and on a network that blocks Cloudflare.
 - **The asking program changes.** It was written for servers at fixed addresses, with certificates from a root of our own. A Worker has a name, shares its addresses with others and has a public certificate. So the program looks the name up, and trusts the few authorities that Cloudflare uses, listed in our file. The system can no longer hold it to two addresses: a fault in it could reach the internet and the local network, though not this computer's own services.
-- "For now": a later move must not need a new version of the system. So the name has to be one that we own.
+- "For now": a later move must not need a new version of the system. So the name has to be one that we own. A name with the project's in it tells the network that a computer is on which system it runs; accepted for now.
 
 ## Still open
 
-- The name (question Q403).
 - Whether Google's service is a source for the place ([D467](D467-finding-where-the-computer-is.md)).
 
 ## Supersedes and superseded by

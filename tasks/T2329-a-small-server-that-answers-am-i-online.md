@@ -5,8 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-30T03:07Z
-blocked: waiting for the owner's answer
+updated: 2026-12-30T03:13Z
 waiting: the owner
 parent: T751
 priority: high
@@ -38,6 +37,21 @@ With a single Worker the menu cannot say 'No internet' when the line is dead; it
 
 Lean: 1
 
+## Answer
+
+- 2026-12-30T03:12Z wrote: We'll probably use a rougeos subdomain for now. No idea what you mean with the single worker vs two worker thing. You really need to explain all that better. Also, why the 3000 computers limit? Where does that even come from?
+
+## Thread
+
+- 2026-12-30T03:13Z agent: A subdomain it is. I will use online.rougeos.com unless you prefer another word. And one Worker is enough: forget the part about two.
+  - What this is for. When your computer joins a network, it asks our Worker one tiny question. There are three outcomes:
+  - The Worker answers: you are online.
+  - Something else answers in its place: that is a hotel's sign-in page, and we offer to open it.
+  - Nobody answers: the menu says 'No internet'.
+  - Why I talked about two. The third outcome has a catch: if our own server were broken, every computer would wrongly say 'No internet'. With small rented computers that happens, so the old plan had two of them. A Worker runs in all of Cloudflare's data centers at once, so that reason is mostly gone. I had kept the old rule by mistake. I am changing it, so that 'No internet' works with the one Worker. It would be wrong only while Cloudflare itself is down, or on a network that blocks Cloudflare.
+  - Where 3,000 comes from. It is not a limit of ours. Cloudflare's free plan answers 100,000 questions a day. I guessed that a computer asks about 30 times a day, each time it joins a network or wakes up. 100,000 divided by 30 is about 3,000 computers. The 30 is a guess, not a measurement. Past that, the plan at 5 dollars a month is enough for about 11,000 computers, and it grows slowly from there. Today the free plan is plenty.
+  - The one thing I need from you: is rougeos.com already in a Cloudflare account of yours? If yes, I will write down the few clicks to put the Worker there. If not, that is the first step, and the website will need it too.
+
 ## Done when
 
 - [x] A short page: two or three places it could run, with the cost of each, what happens when it is away, and what its operator can see
@@ -64,3 +78,6 @@ Lean: 1
   - One thing is lost with a single Worker: the menu cannot say 'No internet'. One silent server may be away itself, so the menu goes on saying 'Connected'. A hotel's sign-in page is still found.
   - Next: two outside readings of the change.
 - 2026-12-30T03:07Z asked: Under which name do computers reach our Cloudflare Worker? The Worker is written and tested on our side. To put it on the internet I need a Cloudflare account that belongs to you, and a name. The network a computer is on, a hotel's for example, can read this name. A name of its own does not tell it which system the computer runs. Buy it outside Cloudflare, so that we can move later without a new version of the system. Cost: free up to about 3,000 computers. After that from 5 dollars a month, and about 30 at 100,000 computers. The name is a few dollars a year. With a single Worker the menu cannot say 'No internet' when the line is dead; it goes on saying 'Connected'. A second small server elsewhere would bring that back, whenever you want it. (1: A plain name of its own, that does not say which system it is. You buy it, or ask me for three proposals first; 2: A name under the project's own domain, like the website's; 3: Later: computers go on without it, as today)
+- 2026-12-30T03:12Z answered: We'll probably use a rougeos subdomain for now. No idea what you mean with the single worker vs two worker thing. You really need to explain all that better. Also, why the 3000 computers limit? Where does that even come from?
+- 2026-12-30T03:13Z The owner (2026-12-30): "We'll probably use a rougeos subdomain for now. No idea what you mean with the single worker vs two worker thing. You really need to explain all that better. Also, why the 3000 computers limit? Where does that even come from?"
+  - So the name is a subdomain of the project's domain, for now.
