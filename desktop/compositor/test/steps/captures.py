@@ -23,7 +23,7 @@ def of_whole(*rects):
 def step(hc, renderer, target, work):
     rt = os.path.join(work, f"{renderer}-captures")
     os.mkdir(rt, 0o700)
-    comp, ctl, cenv, log = hc.start(renderer, target, rt, "captures")
+    comp, ctl, cenv, log = hc.start(renderer, target, rt, "captures", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"})
     probes = [hc.Probe(target, cenv)]
     p = probes[0]
     try:
