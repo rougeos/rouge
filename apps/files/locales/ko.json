@@ -1243,6 +1243,25 @@
       "state": "draft",
       "translation": "둘러보기…"
     },
+    "5uCI9Ucn": {
+      "source": {
+        "match": [
+          "count"
+        ],
+        "one": "Saving {$count} change",
+        "other": "Saving {$count} changes"
+      },
+      "where": [
+        "src/transferQueue.ts:381"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "count"
+        ],
+        "other": "변경 사항 {$count}개 저장 중"
+      }
+    },
     "eymLqdQU": {
       "source": {
         "match": [
@@ -1252,7 +1271,7 @@
         "other": "Copying {$count} items"
       },
       "where": [
-        "src/transferQueue.ts:347"
+        "src/transferQueue.ts:382"
       ],
       "state": "draft",
       "translation": {
@@ -1271,7 +1290,7 @@
         "other": "Moving {$count} items"
       },
       "where": [
-        "src/transferQueue.ts:348"
+        "src/transferQueue.ts:383"
       ],
       "state": "draft",
       "translation": {
@@ -1290,7 +1309,7 @@
         "other": "Transferring {$count} items"
       },
       "where": [
-        "src/transferQueue.ts:349"
+        "src/transferQueue.ts:384"
       ],
       "state": "draft",
       "translation": {

@@ -155,7 +155,7 @@ export class FilesWindows {
   // Bind once at startup, outside a write transaction. Only an explicit key
   // restores an existing window. A fresh launch never borrows another key.
   open(
-    key = this.create(), observe?: ObserveSelection, folders?: Pick<FolderCache, "deferUntilReadable">,
+    key = this.create(), observe?: ObserveSelection, folders?: Pick<FolderCache, "deferUntilReadable" | "transfers">,
     onActivate?: () => void,
   ) {
     const id = this.placement(key);
@@ -356,10 +356,13 @@ export class FilesWindows {
           if (submitting) throw Object.assign(new Error(), { code: "ESTALE" });
           submitting = true;
           try {
-            const apply = await prepared;
-            if (signal.aborted) throw Object.assign(new Error(), { code: "ESTALE" });
-            const status = await apply(name);
-            return status === "confirmed" ? select(name) : status;
+            const write = async () => {
+              const apply = await prepared;
+              if (signal.aborted) throw Object.assign(new Error(), { code: "ESTALE" });
+              const status = await apply(name);
+              return status === "confirmed" ? select(name) : status;
+            };
+            return await (folders ? folders.transfers.runEdit(write) : write());
           } catch (error) {
             // A corrected name uses the original capture, never a new one.
             const code = (error as NodeJS.ErrnoException).code;
