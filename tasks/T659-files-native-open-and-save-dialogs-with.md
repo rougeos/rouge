@@ -5,11 +5,11 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T03:23Z
-blocked: Waiting for the owner’s review of iteration 9 and an installed caller trial with a tall Quick Look footer. Sandboxed callers also need T1701 and T935. The production listener stays off.
+updated: 2026-12-30T04:24Z
+blocked: Waiting for feedback on iteration 11. The system dialog and restoring the earlier selection need Kit T935.
 waiting: the owner
 parent: T651
-preview: canvas kit/t659-save-layout: Desktop notifications; Open with Access; Open with Read Only; Open a Read-Only Selection; Save in Downloads; Simple Save; Attach a Picture; Save with Quick Look; Save in Nested Folders; Save a Long Name; Save in a Byte Folder; Save in a Literal Folder; Save in Mixed Scripts; Save a Picture
+preview: canvas kit/t659-save-layout: Save with File Type; Save with Name Above; Save in Downloads; Simple Save with File Type; Save Dialog Unavailable; File Not Delivered; Open a Mixed Selection; Open an Editable File; Simple Save; Attach a Picture; Save with Quick Look; Save in Nested Folders; Save a Long Name; Save in a Byte Folder; Save in a Literal Folder; Save in Mixed Scripts; Save a Picture
 priority: high
 ---
 
@@ -76,6 +76,23 @@ A person should be able to attach a picture in another app, try several pictures
 - 2026-12-30T03:22Z agent, iteration 9: Do the two messages make clear what went wrong? Please close the preview and use Open Preview again. The first tab, Desktop notifications, shows two separate examples under the clock. I’ve held them on screen for comparison.
   - On the left, Firefox asked to save a file and the Save dialog never opened. On the right, you chose a file and pressed Open, but Firefox didn’t get it. Firefox can treat both errors like Cancel, so the desktop explains what happened. Cancel itself shows neither message.
   - The next three tabs simulate the case where an app needs permission to change the original. Open uses the setting shown. Read and Save lets the app edit the original. Read Only lets it view the file. The ordinary Attach and Save examples are unchanged.
+- 2026-12-30T03:54Z owner: - Saying Access Read Only and just after saying A selected file is read-only makes no sense. What does that even mean. This whole thing has been utterly confusing. Can an app even request a readonly folder? Is that a thing?
+  - Instead of notifications, we might want to just show modal dialogs above the app's window so it's very clear what's happening.
+- 2026-12-30T03:55Z owner: Let's also try another version of this dialog where there's another content black card above the files content, and that's where we put the input with the name.
+  - Also, some apps will want to have the user pick a file type at the same type when saving. We need to account for that. Are there other things that apps can display here?
+- 2026-12-30T04:04Z agent, state: No. An app using the current system dialog can ask you to choose a folder, but it can’t ask for read-only access on that request. I was wrong to say the app chose that setting. You can limit an editor to reading. A viewer gets read-only access automatically.
+  - In the confusing example, one file couldn’t be changed, so the app could only read the whole selection. I’ll replace the disabled menu and repeated warning with one explanation.
+  - For Save, an app can suggest a name, folder, file types, title and button label. It can also send menus and checkboxes, but our current service returns their defaults without showing them. The app chooses the actual file format.
+  - I’ll show a second Save layout with the name in its own black card above the files, a file type menu, and both errors as dialogs over the app that asked.
+- 2026-12-30T04:11Z agent, iteration 10: Does the name work better above the files or below them? Close the preview and use Open Preview again. Compare Save with Name Above and Save in Downloads.
+  - In Save with File Type, switch SVG to PNG. Cover.svg becomes Cover.png. Simple Save has the same menu when an app offers it.
+  - The two Mail examples show one error over the window that asked. Should those replace the banners? In Open a Mixed Selection, one sentence explains why both pictures open for viewing only. These are samples.
+- 2026-12-30T04:14Z owner: Let's change the order in the small dialog to be name > type > where. This way we can try keeping the control one on top of the other in the black card.
+  - In the dialogs, offer cancel or retry. I don't like pure Ok dialogs. An ok dialog should be a notification.
+- 2026-12-30T04:15Z agent, state: I’ll stack Save As, File Type and Where in that order in the small dialog. In the larger one I’ll put File Type under the name in the card. Both errors will offer Cancel and Retry. I’ll check what Retry can preserve when you’ve already chosen a file.
+- 2026-12-30T04:24Z agent, iteration 11: In Open Preview, try Simple Save with File Type, then Save with File Type. The small dialog stacks Save As, File Type and Where. The large one puts the first two in the card above the files.
+  - In Save Dialog Unavailable or File Not Delivered, try Retry. You can cancel while Files opens. You’ll get to confirm again before anything happens. Cancel takes you back to the draft.
+  - The sample remembers the picture you tried to attach. The system dialog still needs work to restore that selection. These examples don’t write files.
 
 ## Done when
 
@@ -434,3 +451,26 @@ A person should be able to attach a picture in another app, try several pictures
   - All 14 examples rendered. The 26 pictures of the earlier dialogs match iteration 8 byte for byte. Focused type checking passed. Preview tabs use the current canvas with a local link to the earlier Tasks location in 29f21eaf7e.
   - Simulated only. No app received a file or a permission. No live notification, workflow or installed change.
 - 2026-12-30T03:23Z blocked: Waiting for the owner’s review of iteration 9 and an installed caller trial with a tall Quick Look footer. Sandboxed callers also need T1701 and T935. The production listener stays off.
+- 2026-12-30T04:03Z unblocked: The owner replied to iteration 9 about the read-only choice, errors above the requesting window and Save with a separate name card and file type.
+- 2026-12-30T04:03Z started: Check what an app can request, explain the conflicting read-only example, then show a second Save layout and failures over the requesting app. Keep the production listener off.
+- 2026-12-30T04:05Z Owner, December 29, 2026, on iteration 9
+  - “Saying Access Read Only and just after saying A selected file is read-only makes no sense. What does that even mean. This whole thing has been utterly confusing. Can an app even request a readonly folder? Is that a thing?”
+  - “Instead of notifications, we might want to just show modal dialogs above the app's window so it's very clear what's happening.”
+  - “Let's also try another version of this dialog where there's another content black card above the files content, and that's where we put the input with the name.”
+  - “Also, some apps will want to have the user pick a file type at the same type when saving. We need to account for that. Are there other things that apps can display here?”
+- 2026-12-30T04:05Z The current Open request has no per-request read-only flag, including for folders. I corrected my previous answer. Viewers get reading only. When permissions can be limited, an editor starts with reading and saving. An item that cannot be changed limits the entire selection.
+  - The app can supply a title, button label, location, name and filters. Its extra menus and checkboxes currently keep their defaults. Try the two modal failures and the name above the list before changing any live route.
+- 2026-12-30T04:11Z Iteration 10 is on kit/t659-save-layout at 240a9c7e6. The extra card holds the name and, when offered, the file type. The compact dialog keeps the same menu. Each sample type has one extension. Changing the menu updates the suggested extension and leaves a custom ending alone.
+  - An editor shows one checkbox. If any selected file cannot be changed, one sentence names it and describes the result for all the files. Each Mail failure has one OK button over the requesting window. Kit’s standard dialog in this branch needs two buttons, so these are sample panels.
+  - All 18 entries rendered in both themes at 1× and 2×. I read the images and positions. In the compact dialog all three fields start at the same point and span 324 pt. The name and type in the card are both 28 pt high, on the same line. All 20 earlier Save and Attach pictures matched at 1×. Focused types passed. No live grants, window routing or file writes.
+- 2026-12-30T04:11Z preview: canvas kit/t659-save-layout: Save with File Type; Save with Name Above; Save in Downloads; Simple Save with File Type; Save Dialog Unavailable; File Not Delivered; Open a Mixed Selection; Open an Editable File; Simple Save; Attach a Picture; Save with Quick Look; Save in Nested Folders; Save a Long Name; Save in a Byte Folder; Save in a Literal Folder; Save in Mixed Scripts; Save a Picture
+- 2026-12-30T04:12Z blocked: Waiting for review of iteration 10. The two errors are sample windows. Kit needs approval before replacing notifications. Caller and file delivery checks still need T1701 and T935.
+- 2026-12-30T04:15Z unblocked: The owner wants the fields stacked in a different order and both errors to offer Cancel or Retry.
+- 2026-12-30T04:16Z Owner, December 29, 2026
+  - “Let's change the order in the small dialog to be name > type > where. This way we can try keeping the control one on top of the other in the black card.”
+  - “In the dialogs, offer cancel or retry. I don't like pure Ok dialogs. An ok dialog should be a notification.”
+  - Kit confirmed it can keep the request open while the message is up. Retry asks Files to open again. Choosing the same file in Open needs a new field from Kit. The person confirms any choice and replacement again.
+- 2026-12-30T04:24Z Iteration 11 stacks Save As, File Type and Where in the small chooser. The large one puts File Type below Save As. Both failures offer Cancel and Retry over the requesting window.
+  - The preview passed its type check. All 18 entries drew at both scales in light and dark. I also inspected a sample paused while Files responds. Cancel stays available, and Retry waits.
+  - A fresh request needs confirmation. Restoring the attempted selection in the real dialog needs Kit support in T935. This sample performs no write.
+- 2026-12-30T04:24Z blocked: Waiting for feedback on iteration 11. The system dialog and restoring the earlier selection need Kit T935.

@@ -331,7 +331,7 @@ Legend: **U** = in a user's folder; **S** = shared config; **C** = account cards
 
 - Wi-Fi belongs to the machine (D35): a connection survives any user signing out, and every user sees every saved network.
 - VPN and DNS: see the VPN row in section 5.
-- An external disk can be used by two people at once, each after opening it at the computer ([D456](../decisions/D456-two-people-use-an-external-disk-together.md)). Until that is built, whoever opened it has it alone.
+- An external disk can be used by two people at once, each after opening it at the computer ([D456](../decisions/D456-two-people-use-an-external-disk-together.md)). A drive asks each person once and then opens by itself ([D569](../decisions/D569-an-external-drive-asks-once-and-then-opens-by-itself.md); not built yet). Until that is built, whoever opened it has it alone.
 
 ### 6.3 Shared hardware
 

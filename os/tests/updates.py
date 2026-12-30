@@ -4945,6 +4945,81 @@ def t_trial_no_entry():
            "marked good", "pass" if ok else "fail", "\n".join(ev))
 
 
+def t_trial_odd_entry():
+    """G10 (task T2626): bootc cannot be asked while a start entry is one it
+    cannot read. The updater moves aside what is not this system's, and our
+    own empty entry where it is surely neither version's; a damaged one of
+    ours stays and is named."""
+    tid = "G10"
+    ev, ok = [], False
+    m = Machine(tid, overlay(tid))
+    v = m.start()
+    entries, aside = "/boot/loader/entries", "/boot/loader/entries.aside"
+    foreign = {"other-valid.conf": "title Another system\\nversion 7\\nefi /EFI/other.efi\\n",
+               "other-noversion.conf": "title Another system\\nefi /EFI/other.efi\\n", "other-empty.conf": ""}
+
+    def put(files):
+        v.run("ls /boot >/dev/null; " + "; ".join(f"printf '{t}' >{entries}/{n}" for n, t in files.items())
+              + "; sync", check=True)
+
+    def refused(what, names):
+        rc = v.run("bootc status >/dev/null 2>&1")[0]
+        rs, said = v.run("rouge-update status 2>&1", timeout=300)
+        there = entry_names(v)
+        ev.append(f"{what}: bootc status {rc}; rouge-update status {rs}, entries {there}:\n{said}")
+        return rc != 0 and rs != 0 and all(n in said for n in names) and set(names) <= set(there)
+
+    def moved(names):
+        _, said = v.run("rouge-update status 2>&1", timeout=300)
+        kept_aside = v.run(f"ls {aside}")[1].split()
+        lines = [l for l in said.splitlines() if aside in l]
+        ev.append(f"aside {kept_aside}; status says: {lines}")
+        return (set(names) <= set(kept_aside) and not set(names) & set(entry_names(v))
+                and len(lines) == 1 and all(n in lines[0] for n in names))
+
+    try:
+        v.login(300)
+        v.run(INSECURE)
+        a, verity = image_digest(v), booted_digest(v)
+        put(foreign)
+        ok = refused("a valid foreign entry, one without a version line, an empty one", list(foreign))
+        x = first_version(v, ev)
+        ok &= moved(list(foreign))
+
+        own = {"bootc_rouge-0-9.conf": ""}
+        put(own)
+        put({"other-again.conf": foreign["other-valid.conf"]})
+        ok &= refused("our own empty entry and a foreign one", [*own, "other-again.conf"])
+        rc, said = v.run("rouge-update back 2>&1", timeout=900)
+        ev.append(f"rouge-update back {rc}:\n{said}")
+        ok &= rc == 0 and moved([*own, "other-again.conf"])
+        ok &= reboot_until_login(v)[0] and uncounted(v)[0] and image_digest(v) == a
+
+        kept = v.run(f"ls /boot >/dev/null; grep -L {verity} {entries}/bootc_*.conf")[1].strip().splitlines()[-1]
+        v.run(f"sed -i '/^version /d' {kept} && sync", check=True)
+        before = v.run(f"sha256sum {kept}")[1].strip()
+        rc, said = v.run("rouge-update --again 2>&1", timeout=900)
+        ev.append(f"our kept entry without its version line: rouge-update --again {rc}:\n{said}")
+        ok &= rc != 0 and "is damaged" in said and before == v.run(f"sha256sum {kept}")[1].strip()
+        v.run(f"echo 'version 1' >>{kept} && sync", check=True)
+        rc, said = v.run("rouge-update --again 2>&1", timeout=900)
+        ran = reboot_until_login(v)[0] and uncounted(v)[0]
+        now = image_digest(v) if ran else None
+        ev.append(f"the line added: rouge-update --again {rc}; after the restart runs {now} (first {a}, then {x}); "
+                  f"entries {entry_names(v)}:\n{said}")
+        ok &= rc == 0 and now == x
+        v.poweroff()
+    except Exception as e:  # noqa: BLE001
+        ok = False
+        ev.append(f"harness error: {e!r}")
+    finally:
+        m.stop()
+    record(tid, "A start entry that bootc cannot read does not stop updates or going back",
+           "`status` names it and writes nothing; an update and `back` move aside what is not ours and our spare empty "
+           "entry, delete none, and `status` then names them; our damaged entry stays as it is and is named; with its "
+           "line added, the computer changes version again", "pass" if ok else "fail", "\n".join(ev))
+
+
 def t_trial_never():
     """G3: a version that comes up and never gets good (multi-user.target is
     never reached; the deadline cut to 60 s in this image) is left after three
@@ -5403,7 +5478,7 @@ TABLE = [
     Part("ST", ("--between", "between,newest,later"), numbered("ST", 1, 3)),
     # A version on trial, and signatures (task T1546), in a part with room
     # that every run has.
-    Part("G", ("--trial", "good", "--signature", "two"), ("G1", "G8") + numbered("TS", 1, 4)),
+    Part("G", ("--trial", "good", "--signature", "two"), ("G1", "G8", "G10") + numbered("TS", 1, 4)),
     Part("GF", ("--trial", "failed"), numbered("G", 4, 7) + ("G9",)),
     Part("GP", ("--trial", "panic"), ("G2",)),
     Part("GN", ("--trial", "never"), ("G3",)),
@@ -5623,6 +5698,7 @@ def main():
         if A.trial == "good":
             t_trial_good()
             t_trial_no_entry()
+            t_trial_odd_entry()
         if A.trial == "failed":
             t_trial_failed()
             t_trial_failed("G5", "D")

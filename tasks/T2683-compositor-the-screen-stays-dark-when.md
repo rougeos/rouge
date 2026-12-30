@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T01:55Z
+updated: 2026-12-30T02:45Z
 parent: T2671
 ---
 
@@ -24,3 +24,11 @@ Asleep on its battery, the computer wakes by itself about once a day, looks at t
 
 - 2026-12-30T01:46Z started
 - 2026-12-30T01:55Z Built on kit/t2683-dark-wake: screens put out before the line on a sleep is let go, woke-by read on the login thread, a clock wake keeps them dark and says nobody; step dark_wake. Running hosted checks.
+- 2026-12-30T02:45Z kit/t2683-dark-wake at c3f333305b: hosted unit tests, clippy and the sleep, lock and screen steps pass on both processors (at 30854341ec; the two later commits change the new step only).
+  - The card path passes on a virtual card (desktop run 52661574008, at an earlier commit).
+  - The check that an app keeping the screen on does not say 'somebody' at a clock wake was seen red, then green.
+  - No desktop workflow run is green on the head yet, and nothing is tried on a laptop.
+- 2026-12-30T02:45Z Read by the coordinator at c3f333305b: accepted, it goes into the 79th build.
+  - The screens go out before the computer sleeps, and a wake by its own clock lights nothing and says that nobody is there, also while an app keeps the screen on.
+  - Tests are green on both processors (gh-52663107654, gh-52663120366); a whole desktop run comes with the build.
+  - Left for a laptop: how long the panel takes from the lid opening to the locked screen, and a wake by the clock seen by a person.

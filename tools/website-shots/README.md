@@ -12,7 +12,7 @@ renders them directly.
 From `web/`:
 
 ```sh
-npm run shots:generate
+./yarn shots:generate
 ```
 
 That runs `kit/apps/canvas/dev/snapshot-mac tools/website-shots --scale 2` (or `kit-canvas snapshot`
@@ -22,7 +22,7 @@ on Linux), converts the light and dark Retina renders into optimized assets unde
 To verify all manifest entries and asset dimensions without re-rendering:
 
 ```sh
-npm run check:shots
+./yarn check:shots
 ```
 
 ## Adding a new marketing shot
@@ -35,5 +35,5 @@ npm run check:shots
    land under T1655). Never use real personal names, third-party trademarks, or external image files.
 4. Give the entry `group: "Website"` and a clean sentence-case title matching the desired shot ID
    (for example `"Files"` -> `files`, `"Preview"` -> `preview`).
-5. Run `npm run shots:generate` and `npm run check:shots` from `web/`, then inspect both the light
+5. Run `./yarn shots:generate` and `./yarn check:shots` from `web/`, then inspect both the light
    and dark renders before committing.

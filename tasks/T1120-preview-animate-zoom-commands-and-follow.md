@@ -5,8 +5,8 @@ status: in-progress
 owner: Preview interaction agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-28T16:28Z
-blocked: Waiting for feedback on the physical gesture in T643 iteration 9 and the final Kit T1118 revision. Motion checks in the app follow approval.
+updated: 2026-12-30T03:50Z
+blocked: Waiting for T1118 to reproduce and repair the issue seen in T643 iteration 9 before the next Preview round.
 parent: T643
 ---
 
@@ -107,3 +107,8 @@ Keep this design round on T643. The first window and launch checks can continue 
 - 2026-12-28T16:17Z Kit supplied the combined T1118 and T2336 branch at ddc09b941. Kit reports 67,522 frames checked across three seeds. The four existing Preview examples passed types at efbef34e1. The matching Mac module build is 52335006824.
 - 2026-12-28T16:28Z T643 iteration 9 uses efbef34e1 with T1118 at ddc09b941. The four examples and their View menus passed offscreen review in light and dark at 1× and 2×. Zoom crosses 100% freely. J saves the last frames locally in this trial if the picture jumps.
 - 2026-12-28T16:28Z blocked: Waiting for feedback on the physical gesture in T643 iteration 9 and the final Kit T1118 revision. Motion checks in the app follow approval.
+- 2026-12-30T03:32Z unblocked: The owner reproduced the jump and reported zoom-in moving away from the pointer in T643 iteration 9.
+- 2026-12-30T03:32Z T643 has the physical recording and the image source details. The large SVG stays fixed through all nine pinches. The existing bounds check misses a 384 pt change in the detail under the pointer when zooming out along the left edge.
+  - Kit is comparing real pixels and pointer positions in T1118. Keep the shared movement there and retest the same Preview sample.
+- 2026-12-30T03:32Z blocked: Waiting for T1118 to reproduce and repair the issue seen in T643 iteration 9 before the next Preview round.
+- 2026-12-30T03:50Z T1118 matched 24 of 24 gestures by inspecting pixels. A fractional offset left the picture drawn inside the unscaled width after release. The next pinch picked up that shifted picture. Check image landmarks after lift and again at the next pinch. Outer bounds alone miss both failures.

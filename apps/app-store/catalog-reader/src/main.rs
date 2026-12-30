@@ -191,18 +191,18 @@ fn read() -> Result<()> {
                     let attr = attr?;
                     let value = attr.normalized_value(quick_xml::XmlVersion::Implicit1_0)?;
                     match attr.key.as_ref() {
-                        b"type" => kind = value.into_owned(),
-                        b"key" if is_in_custom && depth == 4 => key = flatport_key(&value),
-                        b"xml:lang" => is_translated = !value.is_empty(),
-                        b"width" => width = value.parse::<u16>().ok(),
-                        b"height" => height = value.parse::<u16>().ok(),
-                        b"scale" => scale = value.parse::<u16>().ok(),
+                        "type" => kind = value.into_owned(),
+                        "key" if is_in_custom && depth == 4 => key = flatport_key(&value),
+                        "xml:lang" => is_translated = !value.is_empty(),
+                        "width" => width = value.parse::<u16>().ok(),
+                        "height" => height = value.parse::<u16>().ok(),
+                        "scale" => scale = value.parse::<u16>().ok(),
                         _ => {}
                     }
                 }
                 match (depth, element.name().as_ref()) {
-                    (1, b"components") if !has_root => has_root = true,
-                    (2, b"component") => {
+                    (1, "components") if !has_root => has_root = true,
+                    (2, "component") => {
                         components += 1;
                         if components > 20_000 {
                             return Err("component limit".into());
@@ -213,12 +213,12 @@ fn read() -> Result<()> {
                         flatport = None;
                     }
                     (1 | 2, _) => return Err("structure".into()),
-                    (3, b"custom") if is_desktop => {
+                    (3, "custom") if is_desktop => {
                         is_in_custom = true;
                         flatport = (!has_custom && !is_translated).then(Map::new);
                         has_custom = true;
                     }
-                    (4, b"value") => {
+                    (4, "value") => {
                         if let (Some(key), Some(fields)) = (key, &flatport) {
                             if is_translated || fields.contains_key(key) {
                                 flatport = None;
@@ -227,16 +227,14 @@ fn read() -> Result<()> {
                             }
                         }
                     }
-                    (3, b"bundle") if is_desktop && kind == "flatpak" => {
-                        field = Some(Field::Bundle)
-                    }
-                    (3, b"name") if is_desktop && !is_translated => {
+                    (3, "bundle") if is_desktop && kind == "flatpak" => field = Some(Field::Bundle),
+                    (3, "name") if is_desktop && !is_translated => {
                         field = Some(Field::Label("name"))
                     }
-                    (3, b"summary") if is_desktop && !is_translated => {
+                    (3, "summary") if is_desktop && !is_translated => {
                         field = Some(Field::Label("summary"))
                     }
-                    (3, b"icon")
+                    (3, "icon")
                         if is_desktop
                             && kind == "cached"
                             && scale == Some(1)
@@ -249,16 +247,13 @@ fn read() -> Result<()> {
                     _ => {}
                 }
             }
-            Event::Text(t) => append(&t.decode()?)?,
-            Event::CData(t) if depth >= 3 => append(&t.decode()?)?,
+            Event::Text(t) => append(&t)?,
+            Event::CData(t) if depth >= 3 => append(&t)?,
             Event::GeneralRef(r) if depth >= 3 => {
                 if let Some(c) = r.resolve_char_ref()? {
                     append(&c.to_string())?;
                 } else {
-                    append(
-                        quick_xml::escape::resolve_predefined_entity(&r.decode()?)
-                            .ok_or("entity")?,
-                    )?;
+                    append(quick_xml::escape::resolve_predefined_entity(&r).ok_or("entity")?)?;
                 }
             }
             Event::End(_) => {
