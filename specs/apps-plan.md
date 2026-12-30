@@ -107,7 +107,9 @@ On image 28, compare “Ask you to confirm it’s you” at first launch and in 
 
 Desktop 69 includes the American English date fix and matching Software test (T2510). At the next Korean catalog edit, align the 16 Files prompts with Kit’s formal style (T2519). T2544 covers the two Task Manager questions. Keep the translations marked as drafts pending review.
 
-Check Preview’s transition from pinching to scrolling on a trackpad in T643 iteration 9. Keep zoom continuous through 100%. Compare any jump with the recorded frames before bringing the shared control into the installed viewer (T1118, T1120).
+The owner reproduced both zoom problems in T643 iteration 9. Check the painted image against the pointer during a pinch and as scrolling begins (T1118, T1120). A picture can stay inside the window while the detail under the pointer moves. Keep zoom continuous through 100%.
+
+Review the catalog reader’s Rust dependencies and licenses (T2707). Check the five app manifests against the exact versions in Kit’s workspace migration (D567, T2696, T2704). Run the reader tests and notice checks before taking the update.
 
 For a new install, follow the system’s source order ([D459](../decisions/D459-three-sources-of-apps-in-one-order.md), T1600, T851). On consumer machines that means Rouge, Flatport, then Flathub. Keep updates on the installed source. Refresh the catalog and verify the chosen source before installing. Carry the Flatport hardware test details through the reader and search index. Check them against the matching system catalog and bundle on both architectures (T2069).
 
