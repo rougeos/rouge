@@ -15,6 +15,10 @@
 # The library's own tests run here, in Debug. Left out: the compilation of
 # <ghostty/vt.h> as C11, C23 and C++17, which Zig's own C compiler does; the
 # same three are done below with clang (patches/ghostty/0002).
+# And one assertion of one test (lib.tinyio, dirRealPathFile with a small
+# buffer), which holds only where libc is linked, as it is not without SIMD
+# (patches/ghostty/0003). The tests that the project itself skips in this
+# build (kitty graphics among them) stay skipped.
 kind: manual
 
 sources:

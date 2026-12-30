@@ -8,5 +8,6 @@ What each patch changes, and why, is written at its head. In short:
 
   0001  the shared library is linked without LLD, which our Zig does not have
   0002  the check of the public headers is left to the system's clang
+  0003  one check of one test is skipped where libc is not linked
 
 They are applied when the library is built (os/elements/rouge/libghostty-vt.bst).
