@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T11:08Z
-blocked: Waiting for the owner’s view on the Open examples. Save is approved. Installed use still needs T935 and T1701.
+updated: 2026-12-30T11:13Z
+blocked: Waiting for the owner’s view on keeping Open read-only under Options for files or limiting the choice to folders. Save remains approved.
 waiting: the owner
 parent: T651
 preview: canvas kit/t659-save-layout: Save with File Type; Save with Name Above; Save in Downloads; Simple Save with File Type; Save Dialog Unavailable; File Not Delivered; Open a Mixed Selection; Open an Editable File; Simple Save; Attach a Picture; Save with Quick Look; Save in Nested Folders; Save a Long Name; Save in a Byte Folder; Save in a Literal Folder; Save in Mixed Scripts; Save a Picture
@@ -130,6 +130,14 @@ A person should be able to attach a picture in another app, try several pictures
   - The box only makes sense when the editor needs your permission to change the original. A viewer only gets to read. An app that can already write there can ignore the box. Neither gets one. The app can’t request this checkbox or set it for a particular Open.
   - In the mixed example you own Dawn, but someone shared Last light with you for reading only. The system gives the editor one permission for the whole batch. Open both together and it can’t save over either one. Open Dawn separately and it can. The message is there because losing the ability to save over Dawn is surprising.
   - I’d keep the choice where it works and show the message only when adding a file changes what you can do. For example, “You can’t save over Last light. Open Dawn separately to save changes to it.” These are sample files. Save stays as approved.
+- 2026-12-30T11:11Z owner: 1. Do all OSes support readonly files like this? I guess it would only be the case on removable drives, I don't think rouge itself should support readonly files in the user's documents.
+  - 2. Do other OSes ever give that sort of readonly permission thing? I think it's confusing, it's a pattern users are not used to. Is there prior art of this?
+- 2026-12-30T11:12Z agent, state: I’ll check how macOS, Windows and Linux handle a locked document and whether people actually see a choice in Open. Those are two separate questions.
+- 2026-12-30T11:13Z agent: Yes on the three desktops I checked, even for a file on your own laptop. [macOS lets you lock a document](https://support.apple.com/guide/mac-help/lock-a-document-on-mac-mchlp1342/mac), [Windows has a read-only file setting](https://learn.microsoft.com/en-us/windows/win32/fileio/file-attribute-constants), and [GNOME lets you remove your own write permission](https://help.gnome.org/gnome-help/nautilus-file-properties-permissions.html). We can leave a lock setting out of Files. We still need to handle a file you can’t change, for example on a shared folder where you can only read.
+  - The separate question is whether to let one app overwrite a file you CAN change. Imagine opening your editable original in two apps. You want the photo editor to save over it, but the app making a contact sheet only needs to read it. The original stays editable either way.
+  - There is a direct precedent. [GTK’s Linux file picker](https://github.com/flatpak/xdg-desktop-portal-gtk/blob/main/src/filechooser.c) shows “Open files read-only”. [Windows Forms](https://learn.microsoft.com/en-us/dotnet/api/system.windows.forms.openfiledialog.showreadonly) offers a checkbox, hidden by default, that the app must honor. [On macOS](https://developer.apple.com/documentation/security/accessing-files-from-the-macos-app-sandbox) the developer declares what the app needs. People don’t have to decide each time.
+  - I’d put “Open read-only” under Options for files, off by default. That keeps ordinary Open simple and still lets someone protect the original. For a whole folder I’d keep the choice visible because it covers every file inside. I’d only explain a mixed selection if it takes away the ability to save over another file you picked.
+  - Would you keep the file option tucked away, or drop it for files and offer the choice only for folders?
 
 ## Done when
 
@@ -556,3 +564,8 @@ A person should be able to attach a picture in another app, try several pictures
   - “Yep. That's good. No need to change more to the save flows.”
   - “Now explain the open flows. Why do we need that message in mixed selection? Why do we need that checkbox to allow editable? When does that happen? Please actually explain the core thing we're trying to solve here.”
 - 2026-12-30T11:08Z blocked: Waiting for the owner’s view on the Open examples. Save is approved. Installed use still needs T935 and T1701.
+- 2026-12-30T11:12Z unblocked: The owner asked which systems have read-only documents and which show a choice in Open.
+- 2026-12-30T11:12Z The owner, December 30, 2026 UTC
+  - “1. Do all OSes support readonly files like this? I guess it would only be the case on removable drives, I don't think rouge itself should support readonly files in the user's documents.”
+  - “2. Do other OSes ever give that sort of readonly permission thing? I think it's confusing, it's a pattern users are not used to. Is there prior art of this?”
+- 2026-12-30T11:13Z blocked: Waiting for the owner’s view on keeping Open read-only under Options for files or limiting the choice to folders. Save remains approved.

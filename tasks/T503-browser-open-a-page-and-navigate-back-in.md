@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T10:54Z
+updated: 2026-12-30T11:13Z
 blocked: Waiting for the T2777 revision to repeat the refused first visit and correction on both Linux processors. The installed check needs image 33 on the Air and 16 KiB pages. T2732 precedes use of personal accounts.
 parent: T118
 priority: high
@@ -251,3 +251,4 @@ Use Kit’s Chromium web view and plan for Linux, macOS and Windows (D69). Confi
 - 2026-12-30T10:54Z Kit confirmed that the page error will stay while its error page shows. Local e3db9e0f52 on kit/t503-failed-address uses that address after applying the same rules as for typed addresses. A current edit and a newer visit take priority.
   - Strict types passed. Eleven controller readings with supplied page events covered a failed request, changing profiles and coming back, correcting the URL, rejected addresses and Back. The real engine still needs T2777 to retain the error. No change has landed.
 - 2026-12-30T10:54Z blocked: Waiting for the T2777 revision to repeat the refused first visit and correction on both Linux processors. The installed check needs image 33 on the Air and 16 KiB pages. T2732 precedes use of personal accounts.
+- 2026-12-30T11:13Z Kit T2732 reports the packaged engine passed its isolation, refusal and update checks in a 16 KiB VM on image run 52660840838. That trial used a packaged test app. Cosmos still needs image 33 on the Air. T2777 reproduced the failed address disappearing when the error page retries about a second later.

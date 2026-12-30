@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-29
-updated: 2026-12-30T10:48Z
+updated: 2026-12-30T11:13Z
 blocked: Waiting for the installed arm64 report in T2776. The x86_64 run passed.
 parent: T851
 ---
@@ -48,3 +48,5 @@ Have the disposable F14 trial wait for that action before pressing it once. Keep
 - 2026-12-30T10:47Z blocked: Waiting for OS to run the accounts test on the arm64 image from 52733309392. The x86_64 run passed.
 - 2026-12-30T10:48Z OS assigned T2776 for the whole arm64 F14 test. Its installed result goes here.
 - 2026-12-30T10:48Z blocked: Waiting for the installed arm64 report in T2776. The x86_64 run passed.
+- 2026-12-30T11:11Z The arm64 disk from run 52700542398 is built. At 11:10 UTC the F14 test had waited five minutes for all 4,096 MB of VM space. The Cosmos engine trial held 3,072 MB. Asked Kit and OS to coordinate the next slot.
+- 2026-12-30T11:13Z The Cosmos trial released the VM at 11:12 UTC. F14 has started on arm64. The result is still outstanding.
