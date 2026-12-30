@@ -35,6 +35,8 @@ process.on("exit", () => rmSync(dir, { recursive: true, force: true }));
 
 const native = createRequire(import.meta.url)(addonPath());
 let open = 0;
+/** How often a view has gone. */
+let gone = 0;
 globalThis.__kitHost = {
   connect() {},
   apply() {},
@@ -42,7 +44,8 @@ globalThis.__kitHost = {
   dropBytes() {},
   terminalOpen: (source, onNews) => (open++, native.terminalOpen(source, onNews)),
   terminalClose: id => (open--, native.terminalClose(id)),
-  ...Object.fromEntries(["terminalShown", "terminalWrite", "terminalReset", "terminalGoLive", "terminalSetSize", "terminalAnswered", "terminalAct"].map(name => [name, (...given) => native[name](...given)])),
+  terminalShown: (id, isShown) => ((gone += isShown ? 0 : 1), native.terminalShown(id, isShown)),
+  ...Object.fromEntries(["terminalWrite", "terminalReset", "terminalGoLive", "terminalSetSize", "terminalAnswered", "terminalAct"].map(name => [name, (...given) => native[name](...given)])),
 };
 const { render, useTerminal, TerminalView } = await import(pathToFileURL(join(dir, "terminal.mjs")).href);
 
@@ -81,10 +84,13 @@ const App = ({ isShown }) => {
 // A case that failed leaves nothing mounted for the next.
 afterEach(() => render(null));
 
-for (const [mode, wrap] of [["as it ships", app => app], ["with React's second run of effects", app => h(StrictMode, null, app)]]) {
+for (const [mode, wrap, again] of [["as it ships", app => app, 0], ["with React's second run of effects", app => h(StrictMode, null, app), 1]]) {
   test(`a terminal lives as long as its hook, ${mode}`, async () => {
+    const before = gone;
     render(wrap(h(App, { isShown: true })));
     await terminals(1);
+    // That React did take the view and the hook away once and bring them back.
+    assert.equal(gone - before, again);
     render(wrap(h(App, { isShown: false })));
     // Long enough for an end that was put off.
     await new Promise(resolve => setTimeout(resolve, 20));
