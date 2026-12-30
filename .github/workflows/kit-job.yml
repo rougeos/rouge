@@ -161,6 +161,24 @@ jobs:
         RUN: ${{ steps.built.outputs.run }}
       run: os/tools/ci-get-artifact kit-compositor-${{ runner.arch }} kit/target/compositor --run "$RUN"
 
+    # For a command that compiles nothing on a Mac: the module that a preview of this branch would
+    # take, fetched and checked as the preview does it (apps/canvas/dev/addon-prebuilt), in a worktree
+    # of the branch at build/worktrees/preview, where `dev/snapshot-mac` then finds it kept. The
+    # command itself gets no token.
+    - name: Get the Mac module a preview of this branch would take
+      if: inputs.arch == 'macos' && !inputs.rust
+      env:
+        GH_TOKEN: ${{ github.token }}
+        BRANCH: ${{ github.ref_name }}
+      run: |
+        git fetch -q --unshallow origin "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH" "+refs/heads/main:refs/remotes/origin/main"
+        git checkout -q --detach
+        git worktree add -q build/worktrees/preview "$BRANCH"
+        for f in '' terminal-engine; do
+          KIT_ADDON_FEATURES=$f KIT_MAC_BUILD="$PWD/build/kit-mac" build/worktrees/preview/kit/apps/canvas/dev/addon-prebuilt fetch "$PWD/build/worktrees/preview" \
+            || echo "no module kept${f:+ with $f}"
+        done
+
     - name: The toolchain of kit/rust-toolchain.toml, on a Mac
       if: inputs.arch == 'macos'
       working-directory: kit
