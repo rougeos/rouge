@@ -145,6 +145,6 @@ The Terminal is an app of this image and runs in a sandbox as every app does (T2
 
 - `os/tests/environment-engine.py`, on a Linux machine with real rootless Podman and `sudo` (not part of the image suite yet): `sudo python3 -I os/tests/environment-engine.py FOLDER`, where `FOLDER` holds `rouge-env`, `rouge-person-net` and `rouge-session` built for it (`rouge-session` static: `cargo rustc --release --bin rouge-session -- -C target-feature=+crt-static`). EE29 to EE35, EE38 and EE39 are the sessions.
 
-- `cargo test` here: the copies and the watch, what counts as an answer on the socket; what is replayed, who sets the size, the holder run with a real shell (`tests/session.rs`), and what the service passes on.
+- `cargo test` here: the copies and the watch, what counts as an answer on the socket; what is replayed, who sets the size, the holder run with a real shell (`tests/session.rs`: in `.github/workflows/environments.yml`, not in the image's build), and what the service passes on.
 - `os/tools/service-check`: it alone may install the bus file of `org.freedesktop.Flatpak`, and every image is checked for who is named there.
 - F32, in the image (`os/tests/flatpak-guest.py`, `environments`).
