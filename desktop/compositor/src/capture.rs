@@ -10,7 +10,9 @@
 //!   hidden as a whole when its own surface is, or that of a window it is a dialog of. A dialog's
 //!   mark goes for no window above it.
 //! - **A picture of what has gone** (leaving.rs) carries the mark its window had as it went.
-//! - **Layer surfaces** are no windows: what captures the screen asks `mark_of_tree` for them.
+//! - **Layer surfaces** are no windows. A mark on one is kept as any surface's, and nothing reads it
+//!   yet: what comes to capture the screen reads theirs too, through `mark_of_popup` with the
+//!   layer's place.
 //! - **Bounds.** One object a surface, `OBJECTS_MAX` a client, `RECTS_MAX` rectangles a region.
 
 use std::{
@@ -201,15 +203,8 @@ fn parts_of_tree(root: &WlSurface, at: Point<i32, Logical>, parts: &mut Vec<Rect
     parts.extend(whole.into_iter().map(|(surface, at)| bbox_from_surface_tree(&surface, at)));
 }
 
-/// What is hidden of a surface tree that is no window (a layer surface), from its own origin.
-pub fn mark_of_tree(root: &WlSurface) -> Mark {
-    let mut mark = Mark { is_whole: committed(root).is_whole, parts: Vec::new() };
-    parts_of_tree(root, Point::default(), &mut mark.parts);
-    mark
-}
-
-/// The hidden parts of a popup's surfaces and whether it is hidden as a whole, `at` its surface's
-/// place from the window geometry's corner.
+/// What is hidden of a popup, `at` its surface's place from the window geometry's corner: its
+/// surfaces' parts, and all of it when it says that it is hidden as a whole.
 pub fn mark_of_popup(surface: &WlSurface, at: Point<i32, Logical>) -> Mark {
     let mut mark = Mark::default();
     if committed(surface).is_whole {
@@ -245,10 +240,7 @@ impl Comp {
         for (popup, offset) in PopupManager::popups_for_surface(root) {
             let PopupKind::Xdg(ref xdg) = popup else { continue };
             let at = crate::render::popup_from(w, &popup, offset);
-            if committed(xdg.wl_surface()).is_whole {
-                parts.push(bbox_from_surface_tree(xdg.wl_surface(), at));
-            }
-            parts_of_tree(xdg.wl_surface(), at, &mut parts);
+            parts.extend(mark_of_popup(xdg.wl_surface(), at).parts);
         }
         let (k, geometry) = (crate::app_scale::of_window(w), crate::app_scale::own(w).loc);
         mark.parts = parts
