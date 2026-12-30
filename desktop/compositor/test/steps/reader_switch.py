@@ -295,7 +295,7 @@ def nobody(hc, renderer, target, work, say):
             time.sleep(0.3)
             after = state()["lock"]
             types(SECRET[6:])
-            say(after["stage"] == before["stage"] and (drawer is None or typed() == len(SECRET)),
+            say(after["stage"] == before["stage"] and (drawer is None or bool(hc.wait_for(lambda: typed() == len(SECRET)))),
                 f"{name}: many presses leave the field as it was and open nothing: {drawer and typed()}, {before['stage']} then {after['stage']}")
             if drawer:
                 hc.press(ctl, hc.ENTER)
