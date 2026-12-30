@@ -239,10 +239,8 @@ fn a_replay_draws_only() {
     t.input(b"typed");
     t.write(ASKING.to_vec());
     shows(&t, "old");
-    assert_eq!(
-        heard.try_iter().collect::<Vec<_>>(),
-        [News::Title("Title".into())]
-    );
+    // (Told just after the screen shows it.)
+    assert_eq!(heard.recv_timeout(WAIT), Ok(News::Title("Title".into())));
     t.window_holds(size(20, 3));
     quiet(&heard);
     t.go_live();
