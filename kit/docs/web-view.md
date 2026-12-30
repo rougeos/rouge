@@ -361,8 +361,18 @@ first movement, and what follows it, reach the elements round the view with thei
 listener is one that may refuse the wheel, so the engine scrolls that page after the page's own thread has seen each
 movement. A view without the prop is as before in all of this.
 
-Measured with the engine on Linux arm64 with no display: an answer in 1 to 4 ms for a page of one site; up to 90 ms
-for the first one of a frame of another site on a loaded machine.
+Measured with the real engine on hosted Linux runners with no display, arm64 and x86_64, 30 strokes each way
+(medians):
+
+| From the first movement to the first picture | Without the prop | With it |
+| --- | --- | --- |
+| Sideways | 1.9 to 2.3 ms | 9.7 to 10.1 ms |
+| Upright | 1.8 to 2.5 ms | 8.6 to 8.9 ms |
+
+The answer itself takes 0.7 to 1.5 ms (p99 under 5 ms). The rest is the page scrolling after its own thread,
+and an upright stroke pays that too. A frame of another site has taken up to 90 ms for its first answer on a
+loaded machine, and one page's first answer after its load took over the limit once: that stroke stays the page's.
+macOS is not measured.
 
 **Checks.** `crates/web-cef/tests/strokes.rs` runs the cases above with the real engine; it needs
 `KIT_WEB_ENGINE`, and no workflow runs it yet. The behaviour part `web-view` runs `packages/web/test/web_strokes.py`
