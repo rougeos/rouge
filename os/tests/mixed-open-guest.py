@@ -59,8 +59,8 @@ def standin(answer):
 # What the app does, after links-guest.py's messages (`a`): it asks to open, waits for the answer, and tries what it
 # was given. Its argument is "files" or "folders".
 APP_SIDE = r'''
+# (The lent Python has few modules: no urllib.)
 import errno, json, os, re, socket, struct, sys
-from urllib.parse import unquote
 pad, text, parse, message = a["pad"], a["text"], a["parse"], a["message"]
 
 def ask(directory):
@@ -122,7 +122,7 @@ folders = sys.argv[1] == "folders"
 code, uris = ask(folders)
 given = {}
 for uri in uris:
-    path = unquote(uri[len("file://"):])
+    path = re.sub("%([0-9A-Fa-f]{2})", lambda m: chr(int(m[1], 16)), uri[len("file://"):])
     name = os.path.basename(path)
     if folders:
         given[name] = tried(os.path.join(path, "inside.txt"))
