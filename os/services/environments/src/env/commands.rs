@@ -379,6 +379,12 @@ fn ready(line: &mut Line, environment: &str) -> Result<Vec<PathBuf>, i32> {
     serde_json::from_str(&said).ok().filter(|_| status.success()).ok_or(NOT_RUN)
 }
 
+/// Whether a client of Podman ended by a signal or by an error of its own,
+/// which says nothing of the command.
+fn is_cut_off(status: std::process::ExitStatus) -> bool {
+    status.signal().is_some() || status.code() == Some(125)
+}
+
 /// How the wait for a command to begin ended.
 #[derive(Debug, PartialEq)]
 enum Begun {
@@ -394,20 +400,27 @@ enum Begun {
 /// Waits until `is_seen` for a command whose client `exited` is of, `taking`
 /// long at most, whatever is heard meanwhile: the links' lock is held.
 fn until_begun(line: &mut Line, exited: &OwnedFd, mut is_seen: impl FnMut() -> bool, taking: Duration) -> Begun {
-    let (began, mut pause) = (Instant::now(), SOON);
-    while !is_seen() {
-        if began.elapsed() > taking {
+    let (end, mut pause) = (Instant::now() + taking, SOON);
+    // The next look, which no signal brings nearer.
+    let mut look = Instant::now();
+    loop {
+        if Instant::now() >= look {
+            if is_seen() {
+                return Begun::Seen;
+            }
+            look = Instant::now() + pause;
+            pause = (pause * 2).min(LATE);
+        }
+        if Instant::now() >= end {
             return Begun::Late;
         }
-        match line.wait(exited, Some(Instant::now() + pause)) {
+        match line.wait(exited, Some(look.min(end))) {
             Event::Exited => return Begun::Exited,
             Event::Signal(signal, _) if ENDS.contains(&signal) => return Begun::End(signal),
-            Event::Signal(..) => {}
             Event::Closed => return Begun::End(libc::SIGKILL),
-            Event::Time => pause = (pause * 2).min(LATE),
+            Event::Signal(..) | Event::Time => {}
         }
     }
-    Begun::Seen
 }
 
 /// Runs `command` to its end, in a process group of its own, so that what it
@@ -510,10 +523,17 @@ fn run(person: &Person, line: &mut Line, taken: Taken) -> Result<i32, i32> {
         link::kill(&groups, std::slice::from_ref(&mark));
     };
     let mut has_exited = false;
-    let is_seen = || link::signal(&group, is_mine, 0, Reach::Leader) > 0;
+    let is_seen = || !link::signal(&group, is_mine, 0, Reach::Leader).is_empty();
     match until_begun(line, &program.exited, is_seen, TAKING) {
         Begun::Seen => {}
-        Begun::Exited => has_exited = true,
+        Begun::Exited => {
+            has_exited = true;
+            // A client that was cut off may have left the engine asked for the
+            // command: ended as one that did not begin, the lock still held.
+            if is_cut_off(program.child.wait().map_err(failed)?) {
+                end(&program);
+            }
+        }
         Begun::End(signal) => {
             end(&program);
             return Ok(signal);
@@ -532,7 +552,7 @@ fn run(person: &Person, line: &mut Line, taken: Taken) -> Result<i32, i32> {
             // And what is not in the environment is the client alone.
             Event::Signal(signal, to_group) => {
                 let to = if to_group { Reach::Program } else { Reach::Leader };
-                if signal == libc::SIGWINCH || link::signal(&group, is_mine, signal, to) == 0 {
+                if signal == libc::SIGWINCH || link::signal(&group, is_mine, signal, to).is_empty() {
                     program.send(signal);
                 }
             }
@@ -625,10 +645,16 @@ mod tests {
             let mut line = Line { conn, said: Vec::new() };
             // Never readable while its other end is open.
             let (never, _open) = UnixStream::pair().unwrap();
-            let begun = until_begun(&mut line, &OwnedFd::from(never), || false, Duration::from_millis(200));
-            let _ = done.send(begun);
+            let mut looks = 0;
+            let look = || {
+                looks += 1;
+                false
+            };
+            let begun = until_begun(&mut line, &OwnedFd::from(never), look, Duration::from_millis(200));
+            // No more looks for the signals.
+            let _ = done.send((begun, looks < 20));
         });
-        assert_eq!(heard.recv_timeout(Duration::from_secs(10)), Ok(Begun::Late));
+        assert_eq!(heard.recv_timeout(Duration::from_secs(10)), Ok((Begun::Late, true)));
     }
 
     #[test]
@@ -654,6 +680,15 @@ mod tests {
         let runs = std::fs::read_to_string(format!("/proc/{child}/cmdline")).is_ok_and(|c| !c.is_empty());
         std::fs::remove_file(file).unwrap();
         assert!(!runs);
+    }
+
+    #[test]
+    fn a_client_that_was_cut_off_says_nothing_of_the_command() {
+        let status = |script: &str| Command::new("/usr/bin/sh").args(["-c", script]).status().unwrap();
+        assert!(is_cut_off(status("kill -KILL $$")));
+        assert!(is_cut_off(status("exit 125")));
+        assert!(!is_cut_off(status("exit 0")));
+        assert!(!is_cut_off(status("exit 1")));
     }
 
     #[test]

@@ -606,10 +606,11 @@ fn run(program: &OsStr, words: impl Iterator<Item = OsString>) -> u8 {
     // What a child of the command's leaves behind stays below this one.
     // SAFETY: no conditions.
     unsafe { libc::prctl(libc::PR_SET_CHILD_SUBREAPER, 1) };
-    // A terminal's signals are the program's; the service sends the app's to it.
-    const PASSED: [i32; 6] =
-        [libc::SIGHUP, libc::SIGINT, libc::SIGQUIT, libc::SIGTERM, libc::SIGUSR1, libc::SIGUSR2];
-    for signal in PASSED {
+    // What a terminal or the program's group is sent is the program's: the
+    // service sends the app's to it. All that can be ignored is, but the one
+    // that tells of children.
+    let ignorable = || (1..=64).filter(|&s| ![libc::SIGKILL, libc::SIGSTOP, libc::SIGCHLD].contains(&s));
+    for signal in ignorable() {
         // SAFETY: no handler of ours.
         unsafe { libc::signal(signal, libc::SIG_IGN) };
     }
@@ -617,8 +618,8 @@ fn run(program: &OsStr, words: impl Iterator<Item = OsString>) -> u8 {
     command.args(words);
     // SAFETY: only calls that may be made between fork and exec.
     unsafe {
-        command.pre_exec(|| {
-            for signal in PASSED {
+        command.pre_exec(move || {
+            for signal in ignorable() {
                 libc::signal(signal, libc::SIG_DFL);
             }
             Ok(())

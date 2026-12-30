@@ -83,6 +83,10 @@ fn written(call: &Call) -> Option<Vec<u8>> {
     Some(into.0)
 }
 
+/// What a word or a variable is charged on top of its bytes, as each costs
+/// about that much more here: a million empty ones are too long early.
+const EACH: usize = 64;
+
 fn too_long<E: de::Error>() -> E {
     E::custom("the command is too long")
 }
@@ -106,7 +110,7 @@ impl<'de> Deserialize<'de> for Words {
             fn visit_seq<S: de::SeqAccess<'de>>(self, mut seq: S) -> Result<Words, S::Error> {
                 let (mut words, mut length) = (Vec::new(), 0);
                 while let Some(word) = seq.next_element::<Vec<u8>>()? {
-                    length += word.len() + 1;
+                    length += word.len() + EACH;
                     if length > command::MOST {
                         return Err(too_long());
                     }
@@ -130,7 +134,7 @@ impl<'de> Deserialize<'de> for Variables {
             fn visit_map<M: de::MapAccess<'de>>(self, mut map: M) -> Result<Variables, M::Error> {
                 let (mut variables, mut length) = (HashMap::new(), 0);
                 while let Some((name, value)) = map.next_entry::<String, String>()? {
-                    length += name.len() + value.len() + 2;
+                    length += name.len() + value.len() + EACH;
                     if length > command::MOST {
                         return Err(too_long());
                     }
@@ -198,15 +202,13 @@ pub struct Development {
     socket: PathBuf,
     running: Commands,
     calls: Calls,
-    /// And by the caller's process.
-    apps: Calls,
     /// The last number that a caller was given: never one of two commands.
     last: Mutex<u32>,
 }
 
 impl Development {
     pub fn new(socket: PathBuf) -> Development {
-        Development { socket, running: Commands::default(), calls: Calls::default(), apps: Calls::default(), last: Mutex::new(0) }
+        Development { socket, running: Commands::default(), calls: Calls::default(), last: Mutex::new(0) }
     }
 }
 
@@ -367,8 +369,6 @@ impl Development {
             return Err(Error::InvalidArgs("a flag that is not known".into()));
         }
         let sender = header.sender().ok_or_else(denied)?.to_string();
-        let _answering = Answering::of(&self.calls, &sender)
-            .ok_or_else(|| Error::LimitsExceeded("too many calls at once".into()))?;
 
         // `rouge-env` and Podman take words that are text.
         let text = || Error::InvalidArgs("a command is text".into());
@@ -381,12 +381,10 @@ impl Development {
         call.push(0);
 
         // One app has several names at the bus, all of one process: its proxy.
-        let caller = tokio::time::timeout(ANSWER, process_of(bus, &sender))
-            .await
-            .ok()
-            .flatten()
-            .ok_or_else(denied)?;
-        let _of_app = Answering::of(&self.apps, &pid_of(&caller).ok_or_else(denied)?)
+        // Counted by that, so that its names never fill the places of all.
+        let by = tokio::time::Instant::now() + ANSWER;
+        let caller = tokio::time::timeout_at(by, process_of(bus, &sender)).await.ok().flatten().ok_or_else(denied)?;
+        let _answering = Answering::of(&self.calls, &pid_of(&caller).ok_or_else(denied)?)
             .ok_or_else(|| Error::LimitsExceeded("too many calls at once".into()))?;
 
         let taken = async {
@@ -394,7 +392,7 @@ impl Development {
             passed(&self.socket, call, fds).await
         };
         // Given up, the line is closed, and a command on it is ended.
-        let to = tokio::time::timeout(ANSWER, taken)
+        let to = tokio::time::timeout_at(by, taken)
             .await
             .map_err(|_| Error::Failed("the environments' service did not answer".into()))??;
         let number = {
@@ -453,7 +451,7 @@ mod tests {
         };
         assert_eq!(read(vec![b"true".to_vec()]).unwrap(), 1);
         // Empty words count too: each costs far more than in the message.
-        assert!(read(vec![Vec::new(); command::MOST + 1]).is_err());
+        assert!(read(vec![Vec::new(); command::MOST / EACH + 1]).is_err());
     }
 
     #[test]
