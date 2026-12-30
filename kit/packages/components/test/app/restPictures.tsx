@@ -1,6 +1,7 @@
 // What a window still shows after it has rested (test/rest_pictures.py, T2749): a column that scrolls,
-// with pictures, an icon, text, a blur and a shadow, and a picture just below what is in view. Room
-// is left on the right for a pointer that changes nothing.
+// with pictures, an icon, text and a shadow, and a picture just below what is in view. Room
+// is left on the right for a pointer that changes nothing. No backdrop blur: with one on screen the
+// renderer paints every frame whole, and the fault cannot show.
 import type { FC } from "react";
 import { file } from "@rouge-kit/icons";
 import { Image, render } from "@rouge-kit/react";
@@ -23,6 +24,13 @@ const SMALL = picture(96, 60);
 //
 // Style.
 //
+
+// Around the column: the window's own scroll alone does not take the renderer's path (T2749).
+const Frame = tiwi.view`
+  w-full
+  h-full
+  flex-row
+`;
 
 const Page = tiwi.scroll`
   flex-col
@@ -53,26 +61,6 @@ const Small = tiwi(Image)`
   h-[60px]
 `;
 
-const Under = tiwi.view`
-  w-[120px]
-  h-[60px]
-`;
-
-const Stripe = tiwi.view`
-  absolute
-  w-[60px]
-  h-[60px]
-  bg-[#1e8449]
-`;
-
-const Blurred = tiwi.view`
-  absolute
-  left-[30px]
-  w-[60px]
-  h-[60px]
-  backdrop-blur-[8px]
-`;
-
 const Mark = tiwi.view`
   w-[40px]
   h-[40px]
@@ -97,28 +85,26 @@ const Words = tiwi.text`
 //
 
 const App: FC = () => (
-  <Page>
-    <Line>
-      <Large testID="large" source={LARGE} label="Large" />
-      <Small testID="small" source={SMALL} label="Small" />
-    </Line>
-    <Line>
-      <Mark testID="icon">
-        <Icon icon={file} />
-      </Mark>
-      <Words testID="words">A line of text that stays</Words>
-      <Under testID="blur">
-        <Stripe />
-        <Blurred />
-      </Under>
-      <Raised testID="shadow" />
-    </Line>
-    <Gap />
-    <Line>
-      <Large testID="below" source={LARGE} label="Below" />
-    </Line>
-    <Gap />
-    <Gap />
-  </Page>
+  <Frame>
+    <Page>
+      <Line>
+        <Large testID="large" source={LARGE} label="Large" />
+        <Small testID="small" source={SMALL} label="Small" />
+      </Line>
+      <Line>
+        <Mark testID="icon">
+          <Icon icon={file} />
+        </Mark>
+        <Words testID="words">A line of text that stays</Words>
+          <Raised testID="shadow" />
+      </Line>
+      <Gap />
+      <Line>
+        <Large testID="below" source={LARGE} label="Below" />
+      </Line>
+      <Gap />
+      <Gap />
+    </Page>
+  </Frame>
 );
 render(<App />);

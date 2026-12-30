@@ -23,6 +23,7 @@ mod keys;
 #[cfg(target_os = "macos")]
 mod mac;
 mod page;
+mod paint;
 mod profile;
 mod stroke;
 mod view;
@@ -282,7 +283,7 @@ fn say_offered(view: Arc<CefView>, context: Option<RequestContext>, opener: u32,
     // The line takes nothing more of one whose offer it did not take.
     let is_said = SERVED.get().is_some_and(|served| served.say(ToApp::Offered { page, opener, address: address.into(), from_press }, vec![]));
     if is_said {
-        say(ToApp::State { page, life: Life::Live, address: None, title: String::new(), loading: true, can_back: false, can_forward: false, ended: None });
+        say(ToApp::State { page, life: Life::Live, address: None, title: String::new(), loading: true, can_back: false, can_forward: false, ended: None, shows_error: false });
     }
     is_said
 }
@@ -330,6 +331,7 @@ fn events(page: u32) -> Events {
         address: Option<String>,
         title: String,
         loading: [bool; 3],
+        shows_error: bool,
         /// Why the process is gone, while `life` says that it is.
         ended: Option<Ended>,
     }
@@ -338,8 +340,11 @@ fn events(page: u32) -> Events {
         shorten(&mut address);
         address
     };
-    let now = Mutex::new(Now { life: Life::Live, address: None, title: String::new(), loading: [true, false, false], ended: None });
+    let now = Mutex::new(Now { life: Life::Live, address: None, title: String::new(), loading: [true, false, false], shows_error: false, ended: None });
     Box::new(move |event| {
+        if matches!(event, Event::Loading { loading: false, .. }) {
+            paint::loaded(page);
+        }
         let mut n = now.lock().unwrap();
         match event {
             Event::Address(address) => n.address = Some(short(address)),
@@ -351,12 +356,17 @@ fn events(page: u32) -> Events {
                 }
             }
             Event::Crashed(ended) => (n.life, n.ended) = (Life::Crashed, Some(ended)),
+            Event::ErrorPage(shows) => {
+                if std::mem::replace(&mut n.shows_error, shows) == shows {
+                    return;
+                }
+            }
             Event::LoadFailed { address, reason } => return say(ToApp::LoadFailed { page, address, reason }),
             Event::Closed => return closed(page),
         }
         let [loading, can_back, can_forward] = n.loading;
         let ended = n.ended.filter(|_| n.life == Life::Crashed);
-        say(ToApp::State { page, life: n.life, address: n.address.clone(), title: n.title.clone(), loading, can_back, can_forward, ended });
+        say(ToApp::State { page, life: n.life, address: n.address.clone(), title: n.title.clone(), loading, can_back, can_forward, ended, shows_error: n.shows_error });
     })
 }
 

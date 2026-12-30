@@ -461,7 +461,7 @@ Patches added after this base, with the checks their authors named (not reverted
 | A window can launch another app with a token that names it (`window-launch-token.patch`, `bb6af1ef`, in the pin from `be2f9afa`) | behaviour `launch-token`, `system-menu-key` (from a menu of the bar), `packages/apps/test/openFile.test.mjs`. Without the patch kit does not build (`launches.rs`) | T1191 |
 | A list box on Linux says the size of its set, also with few rows built (`linux-list-box-size.patch`, `be3eb972`, in the pin from `be2f9afa`) | behaviour `assistive` (`assistive.rows.list`), which fails without it; heard with Orca | T1213 |
 | A box that only arranges is a generic container, which readers skip (`generic-boxes.patch`, `ecfb01a3`) | behaviour `assistive` (`assistive.boxes.unnamed`, the stored trees) and conformance `a11y.tree-unchanged` | T2612 |
-| A frame that paints nothing keeps what is shown (`shown-through-a-reused-frame.patch`, `2d3ca9f3`): a picture stays after a rest | behaviour `rest-pictures` (our compositor) and `os.mac.rest-pictures`, which fails without it on macOS; on Linux the fault has not been made to show | T2749 |
+| A frame that paints nothing keeps what is shown (`shown-through-a-reused-frame.patch`, `2d3ca9f3`): a picture stays after a rest | behaviour `rest-pictures` (our compositor): without it `rest-pictures.shipped.hovered-after-a-scroll` shows one color (hosted run 52742496171) | T2749 |
 | The caret's blink wakes only for a change that shows (`caret-blink-unchanged-wakes.patch`, `b034f397`, in the pin from `be2f9afa`) | behaviour `main` (`caret.frames-a-cycle`), which fails without it | T520 |
 | VoiceOver says a column header that takes a press as a sort button (`voiceover-sort-button-macos.patch`, `39db39f1`, in the pin from `be2f9afa`) | `os.mac.reader-rows` (`.table.rows`), which fails without it | T1213 |
 | A table on Linux says when its row count changes, so a screen reader asks for it again (`linux-table-row-count.patch`, `657d2fc3`, in the pin from `be2f9afa`) | behaviour `assistive` (`assistive.table.count`), which fails without it; heard with Orca | T1226 |
@@ -3849,11 +3849,15 @@ checked by `basis_auto_tests` in `crates/backend-rune/src/paint.rs`.
   of view (read from the source; no check shows that case).
 - **Why**: the frame's end took every image's slot for unused, the rest (2 s without a frame) freed
   them, and the next such frame drew without them. In a window with something that scrolls, a pointer
-  moved over bare room was enough. `RUNE_SPATIAL_NODES=0` also removed it, at a cost to scrolling.
+  moved over bare room was enough on macOS. `RUNE_SPATIAL_NODES=0` also removed it there, at a cost to
+  scrolling. A backdrop blur on screen keeps a window off the path.
+- **On Linux**: seen only with the window as it ships (the CPU first), after a scroll and a move. Not
+  with the GPU painter, and not from moves over bare room alone; why is not known.
 - **What it costs**: the rest no longer frees images that are on the screen, which it was not meant to;
   the first scroll or move after a rest paints the window anew.
 - **To take it out**: pictures vanish on macOS after a move, a rest and a move.
-- **Tests**: none run in the renderer. In the framework: `rest-pictures` and `os.mac.rest-pictures`.
+- **Tests**: none run in the renderer. In the framework: `rest-pictures`. On macOS it was shown by
+  hand in the test VM; a check on the hosted runner passed without the repair too, and is not kept.
 - **Upstream**: a candidate, not reported.
 - **In the pin** since 2026-12-30: `2d3ca9f3` (tag `pin-2026-12-30a`), on `ecfb01a3`.
 

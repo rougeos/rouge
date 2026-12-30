@@ -8,6 +8,9 @@ hold, the focus, its top edge and horizontal middle, and every frame it commits 
 buffers): each is the old size in the old color or the new size in the new one. Then near the screen's
 edge, after a person's resize, and maximized (a window with no parent).
 
+With shouldAnimateResize the two sizes in Files have intermediate frames and can turn back
+before settling. With reduced motion those same sizes change in one step.
+
 On macOS: the sizes, the focus, the top edge and middle, and that nothing is told. The frames are
 not looked at there.
 
@@ -159,7 +162,7 @@ def on_linux(folder):
         return
     os.environ["ROUGE_COMPOSITOR_TEST_INPUT"] = "1"
     # Each in a compositor of its own: nothing one leaves is the other's.
-    for part in (dialog, maximized, opens, no_fit):
+    for part in (dialog, maximized, opens, no_fit, rows):
         own = os.path.join(folder, part.__name__)
         os.mkdir(own)
         session = Session(own, 1)
@@ -324,6 +327,94 @@ def dialog(folder, session):
         w.stop()
         proxy.close()
         asker.sock.close()
+
+
+def rows(folder, session):
+    """One transfer, two, one. Read real committed buffers, including when a row leaves mid-growth."""
+    w, proxy = app_of(folder, session, "rows", {"ROWS": "1"})
+
+    def window():
+        return next(x for x in told_to(session, cmd="windows")["windows"] if x["mapped"])
+
+    def anchor(x):
+        return x["id"], x["x"], x["y"], x["width"], x["focused"]
+
+    try:
+        first = w.settled((428, 108))
+        start = window()
+        check("app-size.rows.first", first == (428, 108) and start["focused"] and w.is_focused()
+              and all(size == first for size, _ in proxy.frames), {"window": first, "frames": proxy.frames[:6]})
+
+        for name, to in (("add", 182), ("remove", 108), ("reverse", 108), ("reduced-add", 182), ("reduced-remove", 108)):
+            reduced = name.startswith("reduced")
+            if name == "reduced-add":
+                w.a.inspect.call("reduced_motion", on=True)
+            if name == "reverse":
+                w.a.inspect.call("motion_scale", scale=0.3)
+            seen, started = len(proxy.frames), time.monotonic()
+            places = set()
+
+            def reached(goal):
+                x = window()
+                places.add(anchor(x))
+                return x["height"] == goal if goal else x["height"] >= 120
+
+            w.press("error" if to == 182 or name == "reverse" else "compact")
+            if name == "reverse":
+                wait_for(lambda: reached(None), timeout=2, step=0.005)
+                w.press("compact")
+            wait_for(lambda: reached(to), timeout=3, step=0.01)
+            elapsed = round((time.monotonic() - started) * 1000)
+            got = w.settled((428, to))
+            now = window()
+            frames = proxy.frames[seen:]
+            heights = [h for (_, h), _ in frames]
+            middle = {h for h in heights if 108 < h < 182}
+            if name == "reverse":
+                motion = bool(middle) and max(heights) < 182
+            else:
+                motion = (not middle if reduced else len(middle) >= 2) and heights == sorted(heights, reverse=to == 108)
+            check(f"app-size.rows.{name}", motion and got == (428, to) and now["height"] == to
+                  and heights[-1:] == [to] and all(width == 428 and 108 <= h <= 182 for (width, h), _ in frames)
+                  and places == {anchor(start)} and anchor(now) == anchor(start) and w.is_focused()
+                  and len(w.said("mounted")) == 1 and not w.told(),
+                  {"heights": list(dict.fromkeys(heights)), "frames": len(heights), "ms": elapsed,
+                   "end": got, "anchors": sorted(places), "told": w.told()})
+
+        # Take hold before a larger minimum is reached. The minimum applies right away, but
+        # another app request during the drag must leave the person's own size alone.
+        w.a.inspect.call("reduced_motion", on=False)
+        w.a.inspect.call("motion_scale", scale=0.1)
+        w.press("browse")
+        wait_for(lambda: window()["height"] > 115, timeout=2, step=0.005)
+        edge = window()
+        x, y = edge["x"] + edge["width"] - 4, edge["y"] + edge["height"] - 4
+        for code in (CTRL, LOGO):
+            told_to(session, cmd="test_key", code=code, state="press")
+        told_to(session, cmd="test_button", x=x, y=y, state="press")
+        told_to(session, cmd="test_motion", x=x + 10, y=y + 10)
+        wait_for(lambda: w.size() == (600, 360), timeout=2)
+        told_to(session, cmd="test_motion", x=x - 15, y=y - 15)
+        held = w.settled()
+        w.press("compact")
+        still = w.settled()
+        # The compact form lowered the minimum. Move again, well inside both limits and away
+        # from either target. Release without test_button synthesizing one more pointer motion.
+        told_to(session, cmd="test_motion", x=x + 80, y=y + 100)
+        dragged = w.settled()
+        w.press("error")
+        kept = w.settled()
+        told_to(session, cmd="test_button", x=x + 80, y=y + 100, state="release", still=True)
+        for code in (CTRL, LOGO):
+            told_to(session, cmd="test_key", code=code, state="release")
+        end = w.settled()
+        check("app-size.rows.held", edge["height"] < 360 and held == (600, 360) and still == held
+              and 428 < dragged[0] < 600 and 182 < dragged[1] < 360 and kept == dragged == end
+              and w.told() == [end], {"edge": edge["height"], "held": held, "still": still,
+                                     "dragged": dragged, "kept": kept, "end": end, "told": w.told()})
+    finally:
+        w.stop()
+        proxy.close()
 
 
 def maximized(folder, session):

@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T11:40Z
-blocked: Waiting for Kit’s tested T791 editor revision to bring the application onto the desktop 82 branch with T978. The temporary warning remains until T2784.
+updated: 2026-12-30T14:22Z
+blocked: All 32 macOS pictures match. Waiting for the Linux swipe result in 52768223959 before handing the scroll change to T978 for desktop 82.
 parent: T118
 preview: canvas kit/t2738-notes: Apps/Notes/Local library; Apps/Notes/Empty library; Apps/Notes/Empty library at minimum size; Apps/Notes/Local library at minimum size; Apps/Notes/Long note; Apps/Notes/Long note at minimum size; Apps/Notes/Unsaved changes at minimum size
 priority: high
@@ -263,3 +263,14 @@ Start with durable notes in one local library. Preserve library identity so a se
 - 2026-12-30T11:24Z Kit confirmed that T791 is being prepared for desktop 82, with the same document interface plus T2778 bounce. T978 integration starts from 3a58d3cc2c on kit/t496-notes-integrate. Kit assigned T2784 to a different designer.
 - 2026-12-30T11:40Z The local Notes application and the approved examples now share the editor in b0143c6194. The 32 checks included recovery after a failed save, checkbox changes and refusing an old library without converting it. Native Close and Quit and the installed app still need checking.
 - 2026-12-30T11:40Z blocked: Waiting for Kit’s tested T791 editor revision to bring the application onto the desktop 82 branch with T978. The temporary warning remains until T2784.
+- 2026-12-30T11:50Z Kit accepted T2781 for desktop 82. Its trial on a full btrfs volume saved 300 of 300 edits after a snapshot with 1 MiB set aside per app. A competing writer left room for only four. Notes must retain a rejected draft for Retry. The new-note transaction creates its ID before the retried work. Neither Notes transaction changes anything outside the database.
+- 2026-12-30T12:02Z The draft at b0143c6194 already uses the app’s private data folder and the repository license. Preparing the Yarn manifest, lock and database open handling on the current workspace in T978. No change to the temporary warning or owner preview.
+- 2026-12-30T12:10Z The package on kit/t496-package now includes the current workspace dependencies and a version check before opening a library. The 34 local tests passed with Kit’s native SQLite extension, including recovery of an edit and selection after a crash. Newer libraries and their backups stayed byte-for-byte unchanged. Unsupported prototypes retained their contents and schema, although SQLite can change journal bookkeeping.
+- 2026-12-30T14:04Z unblocked: Kit supplied the checked T2778 branch and macOS module. Verify short-note and empty-list scrolling in the approved Notes window. Keep the accepted layout and leave the design round closed.
+- 2026-12-30T14:09Z Applied the approved scrolling behavior at 97717b29cc on the Notes preview branch. The supplied module matches every source file but is restricted to Kit’s branch. Requested a Notes build in 52766663865. No new design round.
+- 2026-12-30T14:11Z Started the Notes window trial on hosted arm64 in 52766862668. It sends vertical swipes in both directions to the editor, the short list and the empty list. Check the distance the content moves and whether it returns to the starting point.
+- 2026-12-30T14:15Z blocked: Waiting for the branch module in 52766663865 and the Notes window swipe trial on arm64 in 52766862668. The approved design round stays closed.
+- 2026-12-30T14:17Z The first Linux trial showed the Notes window, then stopped before the first gesture. The pane used as a reference has no entry in the window tree. Use the window itself and a named note row as the reference points. The build took 314 seconds.
+- 2026-12-30T14:17Z blocked: Repeating the swipe check in 52768223959 on arm64 with the corrected window references. Still need the Mac module and offscreen pictures on this branch.
+- 2026-12-30T14:18Z The Notes branch module from 52766663865 passed its source, feature and branch checks. Notes and the focused canvas passed type checking. All 32 light and dark pictures at 1× and 2× are byte-for-byte identical to the approved layout. Checked the local library and compact empty window by eye.
+- 2026-12-30T14:22Z blocked: All 32 macOS pictures match. Waiting for the Linux swipe result in 52768223959 before handing the scroll change to T978 for desktop 82.

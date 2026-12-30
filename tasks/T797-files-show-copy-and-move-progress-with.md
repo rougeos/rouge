@@ -5,7 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T11:43Z
+updated: 2026-12-30T13:55Z
+blocked: Waiting for desktop 81 to land before merging translations and checking the native Files window. The installed run must verify both commands on Linux, closing the last browser, Quit and T2779 resize behavior.
 parent: T117
 preview: canvas kit/t797-rows: Apps/Files/Copy and move; Apps/Files/Copy and move — sidebar; Apps/Files/Copy and move — last browser closed; Apps/Files/Copy and move — folder
 priority: high
@@ -335,3 +336,22 @@ In iteration 7 the owner chose one window for all transfers (D550). Show the sam
   - The browser still needs a local destination picker and Copy To and Move To commands. Linux checks on both architectures, installed restoration from Minimize and native size changes remain open. T2779 covers native motion.
 - 2026-12-30T11:43Z Reviewed 41307684de. The session keeps one transfer reader after the last browser closes. Confirmed successes have separate deadlines, so a new job does not extend another job’s three seconds. The German and Korean drafts are separate at d95e17d91c for integration after desktop 81.
   - Next connect Copy To and Move To for regular files in Home using the existing local folder request and selection checks. Keep the system dialog listener off. Verify cancellation and replacement of the source or destination before admission.
+- 2026-12-30T11:43Z started: Connecting Home file selections to the local folder chooser and the shared copy and move queue. Keeping the system dialog listener off.
+- 2026-12-30T11:45Z The chooser already records a folder identity, but its primary button always opens the folder. Keep double-click for navigation and require a separate confirmation for the selected folder.
+- 2026-12-30T11:47Z In 5690d2afb5, Choose Folder confirms one real directory. Double-click still navigates, a link can only navigate and files are disabled in this mode.
+  - Files types passed. Navigation, dialog and preview checks passed 112 with 17 platform skips.
+- 2026-12-30T11:49Z Added browser File menu commands and a session destination chooser on the work branch. Only Home provides the transfer handler. Files type checking passed.
+  - Checking the actual menu events and chooser button with generated folders and a controlled producer.
+- 2026-12-30T11:53Z The simulated window host opened both commands through Kit’s actual File menu. The List row shown as Report reached the queue as Report.pdf.
+  - Replacing the selected file or destination stopped confirmation, as did Cancel and changing the selection. Closing the last browser left both accepted jobs running. The controlled producer returned conflicts and both files stayed intact.
+- 2026-12-30T11:54Z Signed 6b3eee31eb after the separate chooser change 5690d2afb5 on kit/t797-ship. A duplicate request cannot reopen a chooser. The system listener remains off.
+  - Files types, component structure and whitespace passed. Of 503 focused checks, 439 passed and 64 skipped on the Mac. The host check used generated folders, controlled admission and a controlled producer.
+  - No push or CI. Both Linux architectures, the installed app and translation updates remain for integration.
+- 2026-12-30T11:55Z Reviewed 5690d2afb5 and 6b3eee31eb. Only regular files in Home can start the commands. The picker chooses a child folder. Home itself is not offered as a destination. Joining the two chooser changes locally without the translation drafts. The portal listener stays off.
+- 2026-12-30T11:57Z The transfer picker, window and sidebar are joined with the T659 chooser locally in 6573c9eb49. Copy To and Move To use the shared folder picker. Local and external requests with the same ID can be canceled separately. The 15 focused suites passed 433 checks with 86 skips, then the request suite passed the added case. The local branch leaves the shared catalogs unchanged.
+- 2026-12-30T11:57Z blocked: Waiting for desktop 81 to land before merging translations and checking the native Files window. The installed run must verify both commands on Linux, closing the last browser, Quit and T2779 resize behavior.
+- 2026-12-30T12:30Z Prepared the transfer window opt-in for T2779 in an isolated copy of 6573c9eb49 with Kit’s 189c65eba0 React changes and desktop 81’s window capture option. The new assertion failed before the opt-in. With it, Files types and both window tests passed. The same window requested 182 to 108 to 182 points, and the browser did not request motion. The actual desktop still needs testing.
+- 2026-12-30T12:50Z The native transfer window trial started on both processors with Kit 173a7d9831. It uses the window and queue from 6573c9eb49, opts into resizing and lets the second row finish after a controlled copy. The ordinary three-second delay removes that row. This checks motion independently of the installed file service.
+- 2026-12-30T12:54Z The Files transfer window passed its five desktop motion checks per processor with the T2779 branch. With two controlled producers the second row entered and retired after three seconds. The same window stayed focused and its top edge did not move. Reduced motion went directly to each height. The installed Copy To and Move To commands remain separate.
+- 2026-12-30T13:40Z Kit 52756788690 passed on fad0ac7724. Both processors kept the user’s dragged size through release. The Files trial still covers this code. The opt-in stays separate until Kit lands the resize option and desktop 81 releases the Files paths. Installed Copy To and Move To remain to check.
+- 2026-12-30T13:55Z Desktop 81 candidate 2584f44128 has the same React window files as the two Files trials. The interface has 344 fields across 14 kinds, including capture and resize. The extra field since the earlier merge trial is the menu opener. Kit is fixing a blank first frame in Files in T2786. Leave the Files window unchanged until desktop 81 lands.

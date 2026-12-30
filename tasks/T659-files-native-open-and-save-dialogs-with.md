@@ -5,7 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T11:40Z
+updated: 2026-12-30T11:57Z
+blocked: Waiting for desktop 81 before refreshing the shared Files catalogs and checking the native module. The installed dialog trial still needs T1701 and T935.
 parent: T651
 preview: canvas kit/t659-save-layout: Save with File Type; Save with Name Above; Save in Downloads; Simple Save with File Type; Save Dialog Unavailable; File Not Delivered; Open a Mixed Selection; Open an Editable File; Simple Save; Attach a Picture; Save with Quick Look; Save in Nested Folders; Save a Long Name; Save in a Byte Folder; Save in a Literal Folder; Save in Mixed Scripts; Save a Picture
 priority: high
@@ -605,3 +606,22 @@ A person should be able to attach a picture in another app, try several pictures
 - 2026-12-30T11:40Z The T1746 Linux trial confirms the existing public regular-file reader is enough. I’ll check W_OK only while its descriptor is held and discard stale results. No new Kit call needed for local files.
 - 2026-12-30T11:40Z Reviewed 2443492ae2. Both Save layouts share File Type and forward the typed filename. The compact window reserves space for the filter from its first frame. The native check still needs a matching module.
   - OS found the same 14 results with and without its proposed portal patch in T2782. The remaining check is on the image. For Open I supplied T1746’s Linux measurement with four readers. Check the held files, withdraw stale results, and leave actual permissions to the portal.
+- 2026-12-30T11:45Z The Open dialog now holds the access choice per request. It keeps every selected item for the portal and never substitutes a new selection when access changes.
+  - The checkbox follows the approved sample for an empty or entirely read-only selection. The list checks batches of 64 with four readers and clears stale marks on a watch event.
+- 2026-12-30T11:46Z Checked Kit’s corrected notes at 731eb2a937 for T935. The existing portal delivers all chosen files. With changes allowed, the filesystem refuses a save to a read-only file. No base patch is planned. OS is checking this on the image in T2782. Desktop 82 and the installed chooser still need verification.
+- 2026-12-30T11:46Z OS confirmed that T935 can land independently of the base. F39 is the mixed-file check in T2782. F38 checks editor links.
+- 2026-12-30T11:48Z The recording host passed the mixed selection and both access defaults. It also checks the disabled checkbox with no selection, returning from an entirely read-only choice and sending both filenames in either mode.
+  - The first test attempt looked at a row from the preceding window. The check now waits for the new table. The focused request and launch pass ran 72 cases, 67 passed with five Linux-only cases skipped on macOS.
+- 2026-12-30T11:48Z The Linux arm64 test passed under an unprivileged account with generated files and the earlier prebuilt Kit reader from T1182. Byte FF and the literal escape kept different answers. A link and an unreadable file stayed unknown.
+  - A chmod event refreshed the same listing, cancellation and replacement withdrew the answer, and all returned handles closed. No write opens, active portal or installed caller.
+- 2026-12-30T11:50Z The final Files checks on macOS passed 118 chooser, cache and Quick Look cases and 36 focused launch cases. There were 39 platform skips. The Linux-only held-file case also passed separately on arm64.
+  - Files types and the component rules passed. The recording host covered permission refresh while an older answer was pending, then Cancel. All 334 read-only files were identified in four trials of 1,000 warm, generated Linux files, taking 63–131 ms.
+- 2026-12-30T11:51Z Signed local commit 6ad97a0023 on kit/t659-ship follows the Save changes at 2443492ae2. The worktree is clean. The checkbox uses a localized plural, and both the text transform and recorded dialog passed again.
+  - The installed listener remains off. No push, workflow, locale updates or grant changes. Native pictures, installed delivery and x86_64 still need verification.
+- 2026-12-30T11:51Z Reviewed 6ad97a0023. The checkbox appears only when an Open file request offers the choice. It preserves the selection and its evidence. Four readers share one queue across dialogs. Unknown files remain unmarked. Slow folders may delay the Read Only column until the scan ends.
+  - Reconcile folder confirmation from T797 commit 5690d2afb5 when joining the Files changes. Refresh translations from desktop 81 and check the native window and both Linux targets together.
+- 2026-12-30T11:51Z blocked: Waiting for desktop 81 and the T797 picker to join the Files changes. Verify installed delivery with T935 and T1701 before enabling the system listener.
+- 2026-12-30T11:55Z unblocked: The T797 picker is ready. Both signed candidates share the same Files base as the current desktop 81 branch. I can join and check them locally now without changing the paths Kit is landing.
+- 2026-12-30T11:57Z Joined Open, Save and the local transfer picker at signed 6573c9eb49 on kit/t659-t797-files. The Files tree in 1bbf95e972 matches the one in Kit’s 61bede27ca. The reserved desktop 81 paths are unchanged. The desktop listener is off.
+  - Types and component structure passed. Across 15 focused suites 433 passed and 86 skipped on the Mac. A new case canceled the transfer picker while an external Open used the same ID. The external request kept its access setting. The rerun passed 62 request cases with six skips.
+- 2026-12-30T11:57Z blocked: Waiting for desktop 81 before refreshing the shared Files catalogs and checking the native module. The installed dialog trial still needs T1701 and T935.

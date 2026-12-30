@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T10:21Z
+updated: 2026-12-30T11:24Z
 priority: high
 ---
 
@@ -100,3 +100,5 @@ Lean: 1
 - 2026-12-30T10:21Z Terminal engine, branch kit/t2721-ghostty (f8c32da452, not landed): on kit-coordinator's request, a canvas entry's app can now name the module's features for Open Preview, and kit-mac-module takes a features input (the list is in the module's name and stamp).
   - The macOS module checks pass locally (90 run, 9 skipped). The workflow itself and Open Preview with a feature are not run yet.
   - Waiting on a hosted macOS build for the first off-screen look (T507) and a hosted arm64 run of the engine and view checks.
+- 2026-12-30T11:24Z The library's preparing in the workflow is repaired on kit/t2721-ghostty (268b2cffe5): my own step to mark the library's stack failed there; it is gone, and the module's link refuses an executable stack instead (checked in a hosted arm64 job: GNU_STACK RW).
+  - Still red: 3 of 4 view checks. After output is drawn, the check's keys and pointer reach nothing; keys sent with a frame after each do. A run is going to see whether it is the check or the control.

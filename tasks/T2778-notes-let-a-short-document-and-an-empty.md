@@ -5,7 +5,7 @@ status: in-progress
 owner: Kit agent (short bounce)
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T10:58Z
+updated: 2026-12-30T13:52Z
 parent: T496
 ---
 
@@ -25,3 +25,9 @@ Open a one-line note with DocumentEditor, drag vertically and release. The edito
 - 2026-12-30T10:57Z assigned: Kit agent (short bounce)
 - 2026-12-30T10:58Z started
 - 2026-12-30T10:58Z Started on kit/t2778-short-bounce. List first: the empty state goes around the scrolling area, so shouldBounce does nothing there; Table has the same path. Then DocumentEditor.
+- 2026-12-30T11:43Z DocumentEditor shouldBounce works on the branch (d22b8e15a7): a one-line note stretches like the long list, red without it, selection by drag and the long note's bar unchanged (hosted run 52740262529).
+  - The empty List and Table do not stretch yet: my check caught it, looking for why. The first pushed List commit is not ready to take.
+- 2026-12-30T13:52Z Both halves are green on hosted runs, each red without the change.
+  - List part alone, for kit/joint-81: commit f0de9b5632 (local in the shared repository, patch in the worktree's build folder), on kit/joint-81 at 61bede27ca. A last run on that head is going (52763862188).
+  - Both halves, for the Notes preview: kit/t2778-short-bounce at 979c6ec5f9 (run 52744138291).
+  - Mac module for that branch: run 52739581701, built at d22b8e15a7; no Rust changed since.

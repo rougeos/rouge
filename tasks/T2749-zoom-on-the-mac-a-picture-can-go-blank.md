@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T10:28Z
+updated: 2026-12-30T13:53Z
 ---
 
 ## Goal
@@ -37,3 +37,4 @@ Nobody has seen it with a real pointer yet.
   - A repair is written; being proved on Linux and macOS.
 - 2026-12-30T10:28Z Cause proven on macOS: while a window has something that scrolls, the renderer can reuse the last frame, and then does not count that frame's pictures as in use. After about 2 s of rest it frees them, and the next small change under the pointer shows them blank.
   - In the renderer since its version of 2026-12-21, so image 28 on the laptop has the code too. The earlier no for Linux came from a trial without a scrolling element; it is being tried again. The repair is being written, for Build 81.
+- 2026-12-30T13:53Z Repair in kit/joint-81 (renderer pin-2026-12-30a). The check rest-pictures is red without it on Linux as shipped (after a scroll and a move), so Linux blanks too; why the GPU painter and moves alone do not is not known. The macOS check passed without the repair as well and is taken out.

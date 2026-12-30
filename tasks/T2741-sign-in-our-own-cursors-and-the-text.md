@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T10:31Z
+updated: 2026-12-30T11:13Z
 ---
 
 ## Goal
@@ -35,3 +35,4 @@ Our cursors are also on the image as an ordinary cursor theme. The compositor ca
   - Where nothing paints our cursors, the compositor takes them from the theme on the image.
   - The text cursor is over the password field, at sign-in and on the locked screen. Its button keeps the arrow.
   - Left: the laptop itself, and first setup once its program is on the image.
+- 2026-12-30T11:13Z The full desktop run of Build 81 was red in the cursor check on both processors: the check ended every painter on the machine, also those of the steps beside it, and then counted three. It now ends its own alone (44c54048c3). The cursors themselves were right.

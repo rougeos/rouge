@@ -145,6 +145,7 @@ pub const TEXTS: &[(&str, &[&str])] = &[
     ("drag::Drives.name", &[]),
     ("image::Source.path", &[]),
     ("overlay::Overlay.anchor", &[]),
+    ("overlay::Overlay.opener", &[]),
     ("overlay::Overlay.within", &[]),
     ("props::AssistiveRefusal.with_keyboard", &[]),
     ("props::AssistiveRefusal.without", &[]),

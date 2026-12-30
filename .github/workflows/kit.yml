@@ -356,7 +356,6 @@ jobs:
             kit/packages/components/test/reader_rows_mac.py|kit/packages/components/test/macrows.swift|kit/packages/components/test/app/focusring.tsx|kit/packages/components/test/app/longLists.tsx|kit/packages/components/test/app/chosenResult.tsx|\
             kit/packages/components/test/edit_menu.py|kit/packages/components/test/app/editMenu.tsx|\
             kit/packages/components/test/first_click.py|kit/packages/components/test/app/firstClick.tsx|\
-            kit/packages/components/test/rest_pictures_mac.py|kit/packages/components/test/app/restPictures.tsx|\
             tools/tasks/test/macpointer.swift) return 0 ;;
           esac
           return 1
