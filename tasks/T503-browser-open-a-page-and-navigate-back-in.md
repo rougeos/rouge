@@ -5,8 +5,8 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T11:13Z
-blocked: Waiting for the T2777 revision to repeat the refused first visit and correction on both Linux processors. The installed check needs image 33 on the Air and 16 KiB pages. T2732 precedes use of personal accounts.
+updated: 2026-12-30T11:18Z
+blocked: Waiting for both hosted Cosmos checks of T2777. The installed check still needs image 33 on the Air.
 parent: T118
 priority: high
 ---
@@ -252,3 +252,7 @@ Use Kit’s Chromium web view and plan for Linux, macOS and Windows (D69). Confi
   - Strict types passed. Eleven controller readings with supplied page events covered a failed request, changing profiles and coming back, correcting the URL, rejected addresses and Back. The real engine still needs T2777 to retain the error. No change has landed.
 - 2026-12-30T10:54Z blocked: Waiting for the T2777 revision to repeat the refused first visit and correction on both Linux processors. The installed check needs image 33 on the Air and 16 KiB pages. T2732 precedes use of personal accounts.
 - 2026-12-30T11:13Z Kit T2732 reports the packaged engine passed its isolation, refusal and update checks in a 16 KiB VM on image run 52660840838. That trial used a packaged test app. Cosmos still needs image 33 on the Air. T2777 reproduced the failed address disappearing when the error page retries about a second later.
+- 2026-12-30T11:17Z unblocked: Kit pushed 44a0e124a9 for T2777. Check the combined Cosmos and engine changes on both Linux processors.
+- 2026-12-30T11:17Z I checked the T2777 change to WebState.error at 44a0e124a9. The error stays through an error page redraw and Back until another document is showing. A new typed address takes priority. The Cosmos code on that branch matches the parent of e3db9e0f52. Starting real engine checks while Kit tests its own interface.
+- 2026-12-30T11:18Z Launched Cosmos with the real engine on Kit 44a0e124a9 plus Apps e3db9e0f52 in hosted trials gh-52738852012 (arm64) and gh-52738885674 (x86_64). Compare the address after refusal, switching profiles and returning, correction and Back. Earlier arm64 trial took 309 seconds. Both waits end by 11:34 UTC.
+- 2026-12-30T11:18Z blocked: Waiting for both hosted Cosmos checks of T2777. The installed check still needs image 33 on the Air.

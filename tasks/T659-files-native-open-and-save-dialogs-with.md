@@ -5,9 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T11:13Z
-blocked: Waiting for the owner’s view on keeping Open read-only under Options for files or limiting the choice to folders. Save remains approved.
-waiting: the owner
+updated: 2026-12-30T11:19Z
 parent: T651
 preview: canvas kit/t659-save-layout: Save with File Type; Save with Name Above; Save in Downloads; Simple Save with File Type; Save Dialog Unavailable; File Not Delivered; Open a Mixed Selection; Open an Editable File; Simple Save; Attach a Picture; Save with Quick Look; Save in Nested Folders; Save a Long Name; Save in a Byte Folder; Save in a Literal Folder; Save in Mixed Scripts; Save a Picture
 priority: high
@@ -138,6 +136,10 @@ A person should be able to attach a picture in another app, try several pictures
   - There is a direct precedent. [GTK’s Linux file picker](https://github.com/flatpak/xdg-desktop-portal-gtk/blob/main/src/filechooser.c) shows “Open files read-only”. [Windows Forms](https://learn.microsoft.com/en-us/dotnet/api/system.windows.forms.openfiledialog.showreadonly) offers a checkbox, hidden by default, that the app must honor. [On macOS](https://developer.apple.com/documentation/security/accessing-files-from-the-macos-app-sandbox) the developer declares what the app needs. People don’t have to decide each time.
   - I’d put “Open read-only” under Options for files, off by default. That keeps ordinary Open simple and still lets someone protect the original. For a whole folder I’d keep the choice visible because it covers every file inside. I’d only explain a mixed selection if it takes away the ability to save over another file you picked.
   - Would you keep the file option tucked away, or drop it for files and offer the choice only for folders?
+- 2026-12-30T11:18Z owner: Ok you can keep the checkbox as it is with "Allow changes to the original file". Checked by default.
+  - But then the mixed case makes no sense to me... if one file is readonly, you open all of them as readonly? The is the trickiest UX I've ever seen. Even that message with the actual file names is convoluted. I would just maybe show it in the list: add a readonly column when at least one file is readonly (only in this dialog) this way the user knowns, and the app can display an error when it tries to save.
+- 2026-12-30T11:18Z owner: And where were you thinking of adding "options" to this dialog anyway?
+- 2026-12-30T11:18Z agent, state: I’ll keep “Allow changes to the original file” checked by default. I’ll try a Read Only column in Open that appears when the folder contains a read-only file, and remove the mixed message. Today the desktop gives one answer for the whole selection. I’ll check with Kit and OS how to let each file keep its own permission.
 
 ## Done when
 
@@ -569,3 +571,8 @@ A person should be able to attach a picture in another app, try several pictures
   - “1. Do all OSes support readonly files like this? I guess it would only be the case on removable drives, I don't think rouge itself should support readonly files in the user's documents.”
   - “2. Do other OSes ever give that sort of readonly permission thing? I think it's confusing, it's a pattern users are not used to. Is there prior art of this?”
 - 2026-12-30T11:13Z blocked: Waiting for the owner’s view on keeping Open read-only under Options for files or limiting the choice to folders. Save remains approved.
+- 2026-12-30T11:18Z unblocked: The owner approved the checked box and proposed a conditional Read Only column in Open.
+- 2026-12-30T11:19Z The owner, December 30, 2026 UTC
+  - “Ok you can keep the checkbox as it is with "Allow changes to the original file". Checked by default.”
+  - “But then the mixed case makes no sense to me... if one file is readonly, you open all of them as readonly? The is the trickiest UX I've ever seen. Even that message with the actual file names is convoluted. I would just maybe show it in the list: add a readonly column when at least one file is readonly (only in this dialog) this way the user knowns, and the app can display an error when it tries to save.”
+- 2026-12-30T11:19Z The T1718 interface sends one answer for a selection. Asked Kit and OS whether the writable files can keep their individual permissions. Trying the column with sample files only. Live access stays unchanged.
