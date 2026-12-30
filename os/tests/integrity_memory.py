@@ -650,10 +650,23 @@ def t_web_delivery():
         c, e2 = phase(f"install {user}", 1800)
         judge("DL6", {**checks, **c}, ev + e + "\n" + e2)
 
-        checks, ev = phase(f"draws {user}", 600)
-        _, page = of_the_page("DL7-page")
-        drawn = len(page)
-        checks["the screen shows the page's colour"] = drawn > 50000
+        # On this branch alone (T2435): the page's start, 20 times, each judged by what is on the screen
+        # a few seconds after it was drawn and by the view's own lines in the journal.
+        rows, bad = [], []
+        for i in range(1, 21):
+            checks, ev = phase(f"draws {user}", 600)
+            _, page = of_the_page("DL7-page")
+            drawn = len(page)
+            checks["the screen shows the page's colour"] = drawn > 50000
+            failed = [n for n, ok in checks.items() if not ok]
+            rows.append(f"PAGE start {i}: {'drawn, did not stop' if not failed else 'NOT OK'}, {drawn} pixels of the page's colour")
+            print(rows[-1], *failed, sep="; ", flush=True)
+            if failed:
+                bad.append(f"start {i}: {failed}\n{ev}")
+                print(ev, flush=True)
+        checks[f"all of {len(rows)} starts drawn and none stopped by itself"] = not bad
+        ev = "\n".join(rows + bad + [ev])
+        print(f"PAGE total: {len(rows)} starts, {len(rows) - len(bad)} drawn and not stopped, {len(bad)} not OK", flush=True)
         c, e = phase(f"crash {user}", 600)
         rgb, at = of_the_page("DL7-stopped")
         stopped = len(at)
