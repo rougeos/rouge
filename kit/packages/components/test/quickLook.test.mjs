@@ -25,9 +25,13 @@ await build({
     contents: `
       export { QuickLook } from "./src/quickLook.tsx";
       export { usePictureReadBy, useQuickLookPicture } from "./src/useQuickLookPicture.ts";
+      export { quickLookSizes } from "./src/quickLookSize.ts";
+      export { usePagesReadBy, useQuickLookPages } from "./src/useQuickLookPages.ts";
+      export { pagesInView } from "./src/quickLookPages.tsx";
+      export { keptPlace, quickLookPagesSizes } from "./src/quickLookSize.ts";
       export { readWith } from "../pictures/src/readPicture.ts";
-      export { fake, Fakes } from "@rouge-kit/react";
-      export { CloseQuickLook, CommandPlaceContext, CommandRegistry, defineShortcuts } from "@rouge-kit/commands";`,
+      export { fake, Fakes, useViewSize } from "@rouge-kit/react";
+      export { CloseQuickLook, CommandPlaceContext, CommandRegistry, defineShortcuts, NextPage, PreviousPage } from "@rouge-kit/commands";`,
     resolveDir: pkg,
     loader: "ts",
   },
@@ -45,9 +49,10 @@ await build({
 });
 const m = await import(pathToFileURL(join(dir, "quickLook.mjs")).href);
 
-const KEYMAP = m.defineShortcuts([m.CloseQuickLook], { "file.closeQuickLook": "Escape" });
+const KEYMAP = m.defineShortcuts([m.CloseQuickLook, m.PreviousPage, m.NextPage], { "file.closeQuickLook": "Escape", "go.previousPage": "PageUp", "go.nextPage": "PageDown" });
 // Decoded pixels are only named by the panel: any object stands for them here.
 const THUMBNAIL = { width: 1, height: 1 };
+const ROOM = { width: 900, height: 600 };
 const STAND_IN = fileURLToPath(new URL("../../pictures/test/standIn.mjs", import.meta.url));
 let written = 0;
 
@@ -111,17 +116,29 @@ function files() {
  *  read with `read`, or with the system's own reader for `null`. */
 function shown(item, read = reader().read, { hasOpen = true } = {}) {
   const said = [];
+  let areThumbnailsShown = false;
   const registry = new m.CommandRegistry({ keymap: KEYMAP, onError: (e) => { throw new Error(e.message); } });
-  const fakes = read ? [m.fake(m.useQuickLookPicture, (it) => m.usePictureReadBy(it, read))] : [];
+  // No host lays the panel out here: the room it has is given.
+  const fakes = [m.fake(m.useViewSize, () => ROOM), ...(read ? [m.fake(m.useQuickLookPicture, (it) => m.usePictureReadBy(it, read)), m.fake(m.useQuickLookPages, (it, inView, small) => m.usePagesReadBy(it, inView, small, read))] : [])];
   const tree = (it) => h(m.CommandPlaceContext.Provider, { value: { registry, scope: registry.root } }, h(m.Fakes, { fakes }, it && h(m.QuickLook, {
     item: it, testID: "ql", onStep: (by) => said.push(by), onOpen: hasOpen ? () => said.push(`open ${it.id}`) : undefined, onClose: () => said.push("close"),
+    areThumbnailsShown, onThumbnailsChange: (areShown) => { areThumbnailsShown = areShown; said.push(areShown ? "thumbnails" : "no thumbnails"); },
   })));
   let r;
   act(() => { r = create(tree(item)); });
-  const part = (id) => r.root.findAll((n) => typeof n.type === "string" && n.props.testID === `ql-${id}`)[0];
+  // One element draws the thumbnail and then the picture: only the picture is named.
+  const drawn = (id) => r.root.findAll((n) => typeof n.type === "string" && n.props.testID === `ql-${id}`)[0];
+  const part = (id) => {
+    if (id !== "picture" && id !== "thumbnail") return drawn(id);
+    const n = drawn("picture");
+    return n && (n.props["aria-label"] !== undefined) === (id === "picture") ? n : undefined;
+  };
+  const words = (id) => part(id).findAll((n) => n.children.some((c) => typeof c === "string")).at(-1).children.join("");
   return {
     said,
     part,
+    /** How far down its own box is, of a page's place. */
+    placeOf: (id) => { let n = part(id); while (n && !n.props.style?.abs) n = n.parent; return n?.props.style.abs[1]; },
     /** The names of the panel's controls, as a screen reader hears them. */
     controls: () => r.root.findAll((n) => typeof n.type === "string" && n.props.testID?.startsWith("ql-") && n.props.onPress).map((n) => n.props["aria-label"].message),
     key: (key, held = {}) => act(() => { registry.key({ key, shift: false, cmd: false, alt: false, ctrl: false, ...held }); }),
@@ -132,15 +149,15 @@ function shown(item, read = reader().read, { hasOpen = true } = {}) {
     escape: () => act(() => { registry.key({ key: "Escape", shift: false, cmd: false, alt: false, ctrl: false }); }),
     /** Escape pressed twice before the panel is drawn again, heard as an overlay's and as the command's. */
     escapeInAHurry: () => act(() => {
-      const overlay = r.root.findAll((n) => typeof n.type === "string" && n.props.onDismiss)[0];
-      overlay.props.onDismiss();
-      overlay.props.onDismiss();
+      const panel = r.root.findAll((n) => typeof n.type === "string" && n.props.onDismiss)[0];
+      panel.props.onDismiss();
+      panel.props.onDismiss();
       registry.key({ key: "Escape", shift: false, cmd: false, alt: false, ctrl: false });
     }),
     /** The text that the picture drawn stands for, or undefined while none is. */
     picture: () => part("picture")?.props.image.source.pixels.text,
-    name: () => part("name").children.join(""),
-    text: (id) => part(id).findAll((n) => n.children.some((c) => typeof c === "string")).at(-1).children.join(""),
+    name: () => words("name"),
+    text: words,
     isEmpty: () => r.toJSON() === null,
     unmount: () => act(() => r.unmount()),
   };
@@ -149,7 +166,7 @@ function shown(item, read = reader().read, { hasOpen = true } = {}) {
 test("without onOpen there is no Open button, none of the keys that open a file does anything, and the other controls stay", () => {
   const p = shown(files().item("a"), reader().read, { hasOpen: false });
   assert.ok(!p.has("open"));
-  assert.deepEqual(p.controls(), ["Close Quick Look", "Previous", "Next"]);
+  assert.deepEqual(p.controls(), ["Close Quick Look"]);
   p.key("Enter");
   p.key("o", { cmd: true });
   p.key("ArrowDown", { cmd: true });
@@ -178,13 +195,13 @@ test("the first frame has the name and the thumbnail; the picture takes its plac
   p.unmount();
 });
 
-test("what is asked of the reader: the panel's picture area, pictures alone, and no background", async () => {
+test("what is asked of the reader: the largest a picture is drawn, pictures alone, and no background", async () => {
   const f = files();
   const r = reader();
   const p = shown(f.item("a"), r.read);
   await f.asked[0].opens("A");
   const { size, fit, formats, isBackground } = r.asked[0];
-  assert.deepEqual({ size, fit, isBackground }, { size: { width: 520, height: 325 }, fit: "contain", isBackground: false });
+  assert.deepEqual({ size, fit, isBackground }, { size: { width: 520, height: 400 }, fit: "contain", isBackground: false });
   assert.ok(formats.includes("jpeg") && formats.includes("svg") && !formats.includes("pdf"));
   p.unmount();
 });
@@ -205,24 +222,103 @@ test("rule 1: a late picture never replaces a newer item", async () => {
   const f = files();
   const p = shown(f.item("a"));
   p.show(f.item("b"));
-  assert.equal(p.name(), "b.png");
   await f.asked[1].opens("B");
   await f.asked[0].opens("A");
-  assert.equal(p.picture(), "B");
+  assert.deepEqual([p.name(), p.picture()], ["b.png", "B"]);
   assert.equal(f.held, 0);
   p.unmount();
 });
 
-test("rule 1: a picture on screen goes with its item, before the next one's is there", async () => {
+test("a step keeps the whole last item until the next one's picture is there, then changes all of it at once", async () => {
   const f = files();
   const p = shown(f.item("a"));
   await f.asked[0].opens("A");
-  assert.ok(p.has("size"));
-  p.show(f.item("b", { thumbnail: undefined }));
-  assert.equal(p.name(), "b.png");
-  assert.equal(p.picture(), undefined);
-  assert.ok(!p.has("size"));
+  const before = p.part("picture").props.image.source.pixels;
+  p.show({ ...f.item("b"), thumbnail: undefined });
+  assert.deepEqual([p.name(), p.picture(), p.has("size")], ["a.png", "A", true]);
+  assert.ok(before.isHeld, "its pixels are not let go while it is on screen");
+  await f.asked[1].opens("B");
+  assert.deepEqual([p.name(), p.picture(), p.has("size")], ["b.png", "B", true]);
+  assert.ok(!before.isHeld);
   p.unmount();
+});
+
+test("a step to a file that cannot be shown keeps the last item until that is known", async () => {
+  const f = files();
+  const p = shown(f.item("a"));
+  await f.asked[0].opens("A");
+  p.show(f.item("b"));
+  assert.ok(!p.has("failure"));
+  await f.asked[1].fails("EIO");
+  assert.deepEqual([p.name(), p.has("failure"), p.has("picture"), p.has("size")], ["b.png", true, false, false]);
+  p.show(f.item("c"));
+  assert.ok(p.has("failure"), "a failure stands as a picture does");
+  await f.asked[2].opens("C");
+  assert.deepEqual([p.name(), p.picture(), p.has("failure")], ["c.png", "C", false]);
+  p.unmount();
+});
+
+test("a choice that is passed over is never shown, and one that comes back to the item on screen reads nothing", async () => {
+  const f = files();
+  const a = f.item("a");
+  const p = shown(a);
+  await f.asked[0].opens("A");
+  p.show(f.item("b"));
+  p.show(f.item("c"));
+  assert.ok(f.asked[1].signal.aborted);
+  await f.asked[1].opens("B");
+  assert.deepEqual([p.name(), p.picture()], ["a.png", "A"]);
+  p.show(a);
+  assert.ok(f.asked[2].signal.aborted);
+  assert.equal(f.asked.length, 3);
+  await f.asked[2].opens("C");
+  assert.deepEqual([p.name(), p.picture()], ["a.png", "A"]);
+  p.unmount();
+});
+
+test("a slow picture is waited for with a word beside the last one's name, which goes with the picture", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const f = files();
+  const p = shown(f.item("a"));
+  await f.asked[0].opens("A");
+  p.show(f.item("b"));
+  act(() => t.mock.timers.tick(499));
+  assert.ok(!p.has("loading"));
+  act(() => t.mock.timers.tick(1));
+  assert.ok(p.has("loading") && !p.has("size"));
+  assert.deepEqual([p.name(), p.picture()], ["a.png", "A"]);
+  await f.asked[1].opens("B");
+  assert.ok(!p.has("loading") && p.has("size"));
+  p.unmount();
+});
+
+test("the first item with no thumbnail: nothing at first, a small panel with a word if it is slow, then the picture", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const f = files();
+  const p = shown({ ...f.item("a"), thumbnail: undefined });
+  assert.ok(!p.has("name") && !p.has("waiting"));
+  act(() => t.mock.timers.tick(500));
+  assert.ok(p.has("waiting") && !p.has("name"));
+  await f.asked[0].opens("A");
+  assert.ok(!p.has("waiting"));
+  assert.deepEqual([p.name(), p.picture()], ["a.png", "A"]);
+  p.unmount();
+});
+
+test("the sizes: the picture's shape in the largest area and in the room, never enlarged, with a narrowest panel", () => {
+  const large = { width: 1200, height: 900 };
+  const of = (look, shape, { room = large, isWhole = true } = {}) => {
+    const { panel, picture } = m.quickLookSizes(look, room, shape, isWhole);
+    return [panel.width, panel.height, picture.width, picture.height];
+  };
+  assert.deepEqual(of("flush", { width: 1600, height: 1000 }), [520, 363, 520, 325]);
+  assert.deepEqual(of("inset", { width: 1600, height: 1000 }), [536, 371, 520, 325]);
+  assert.deepEqual(of("flush", { width: 1000, height: 1500 }), [267, 438, 267, 400]);
+  assert.deepEqual(of("flush", { width: 400, height: 3200 }), [260, 438, 50, 400], "very tall: shown whole");
+  assert.deepEqual(of("flush", { width: 160, height: 120 }), [260, 158, 160, 120], "small: its own size");
+  assert.deepEqual(of("flush", { width: 64, height: 40 }, { isWhole: false }), [520, 363, 520, 325], "a thumbnail gives the shape alone");
+  assert.deepEqual(of("flush", { width: 1600, height: 1000 }, { room: { width: 300, height: 900 } }), [300, 226, 300, 188]);
+  assert.deepEqual(of("flush", undefined), [360, 238, 360, 200], "no picture");
 });
 
 test("rule 1: A, then B, then A again is a third showing; the first A's file, arriving last, goes nowhere", async () => {
@@ -364,7 +460,8 @@ test("an open that stops because of the signal shows nothing and logs nothing", 
   p.unmount();
 });
 
-test("rule 3: a press meant for one item never acts on the next", () => {
+// The round's panel draws no buttons but the close control (T650, iteration 7).
+test("rule 3: a press meant for one item never acts on the next", { skip: "the panel of the round (T650) has no such buttons" }, () => {
   const f = files();
   const p = shown(f.item("a"));
   const [open, next] = [p.part("open"), p.part("next")];
@@ -385,16 +482,13 @@ test("rule 6: reading that fails, or never ends, leaves the panel and its caller
   await f.asked[0].fails("EIO");
   assert.ok(p.has("failure"));
   assert.equal(p.name(), "a.png");
-  p.press("next");
   p.show(f.item("b"));
-  assert.ok(!p.has("failure"), "a failure is its item's own");
   await f.asked[1].opens("B", { isBroken: true });
-  assert.ok(p.has("failure"));
+  assert.deepEqual([p.name(), p.has("failure")], ["b.png", true]);
   assert.equal(f.held, 0);
   p.show(f.item("c")); // never opens
-  p.press("next");
   p.escape();
-  assert.deepEqual(p.said, [1, 1, "close"]);
+  assert.deepEqual(p.said, ["close"]);
   p.unmount();
 });
 
@@ -488,8 +582,9 @@ test("a picture is released when its showing ends, stepped away from or dismisse
   p.show(f.item("a", { thumbnail }));
   assert.ok(drawn.isHeld, "a render of the same item keeps it");
   p.show(f.item("b", { thumbnail }));
-  assert.ok(!drawn.isHeld);
+  assert.ok(drawn.isHeld, "it stands until the next one's is there");
   await f.asked[1].opens("B");
+  assert.ok(!drawn.isHeld);
   assert.equal(r.held, 1);
   p.escape();
   assert.equal(r.held, 0);
@@ -582,8 +677,161 @@ test("twenty quick changes: never two helpers that both go on, and the last item
 
 test("none of the panel's controls takes the focus", () => {
   const p = shown(files().item("a"));
-  for (const id of ["close", "previous", "next", "open"]) {
+  for (const id of ["close"]) {
     assert.equal(p.part(id).props.focusable, false, id);
   }
   p.unmount();
 });
+
+const LETTER = { width: 612, height: 792, unit: "points" };
+
+/** A reader of a PDF of 12 pages; `other(page)` answers in a page's place. */
+const pagesReader = (other = () => {}) => async (request) => other(request.page) ?? ({
+  kind: "picture", image: { width: 10, height: 10, page: request.page, release() {} }, format: "pdf", original: LETTER, page: request.page, pages: 12,
+});
+/** The file is looked at and the pages near the view are read, none of it in the test's hands. */
+const read = () => act(async () => { for (let i = 0; i < 12; i++) await new Promise((done) => setTimeout(done, 2)); });
+
+test("a PDF: the last item stays until its first page is there, then its pages and where one is", async () => {
+  const f = files();
+  const pdf = f.item("report", { name: "Report.pdf", kind: "application/pdf", thumbnail: undefined });
+  const pictures = reader().read;
+  const pages = pagesReader();
+  const p = shown(f.item("a"), (request) => (request.formats.includes("pdf") ? pages : pictures)(request));
+  await f.asked[0].opens("A");
+  p.show(pdf);
+  assert.deepEqual([p.name(), p.picture()], ["a.png", "A"]);
+  await f.asked[1].opens("PDF", { isLong: true });
+  await read();
+  assert.equal(p.name(), "Report.pdf");
+  assert.equal(p.part("page-1").props["aria-label"], "Report.pdf, page 1 of 12");
+  assert.match(p.text("size"), /^Page 1 of 12$/);
+  // `abs` is the core's name (crates/core/src/style.rs): one it does not know is ignored without a
+  // word, and the pages then lie on one another.
+  const tops = [1, 2, 3].map((n) => p.placeOf(`page-${n}`));
+  const { tops: [, next] } = m.quickLookPagesSizes("flush", ROOM, LETTER, 12, false, new Map());
+  assert.deepEqual(tops, [0, next, 2 * next]);
+  // The view is moved to the third page.
+  act(() => p.part("pages").props.onScroll({ x: 0, y: 2 * next }));
+  await read();
+  assert.match(p.text("size"), /^Page 3 of 12$/);
+  assert.ok(p.has("page-3"));
+  assert.ok(!p.has("page-12"), "far from the view, not mounted");
+  // Another item, and back: at the start again, from a file opened again.
+  p.show(f.item("b"));
+  assert.equal(p.name(), "Report.pdf");
+  await f.asked[2].opens("B");
+  assert.deepEqual([p.name(), p.picture()], ["b.png", "B"]);
+  await read();
+  assert.equal(f.held, 0, "the PDF is closed");
+  p.show(pdf);
+  await f.asked[3].opens("PDF", { isLong: true });
+  await read();
+  assert.equal(p.name(), "Report.pdf");
+  assert.match(p.text("size"), /^Page 1 of 12$/);
+  assert.ok(p.has("page-1"));
+  assert.equal(p.part("pages").props.initialScroll, "start");
+  p.unmount();
+});
+
+test("a PDF's thumbnails: a button that says it to the caller, the page in view marked, and none for a file without pages", async () => {
+  const f = files();
+  const pages = pagesReader();
+  const pdf = f.item("report", { name: "Report.pdf", kind: "application/pdf", thumbnail: undefined });
+  const p = shown(pdf, (request) => pages(request));
+  await f.asked[0].opens("PDF", { isLong: true });
+  await read();
+  assert.ok(!p.has("thumbnails"));
+  assert.equal(p.part("thumbnails-button").props.focusable, false);
+  act(() => p.part("thumbnails-button").props.onPress());
+  assert.deepEqual(p.said, ["thumbnails"]);
+  p.show(pdf);
+  await read();
+  assert.ok(p.has("thumbnails"));
+  assert.equal(p.part("thumbnail-1").props["aria-selected"], true);
+  const { tops: [, next] } = m.quickLookPagesSizes("flush", ROOM, LETTER, 12, true, new Map());
+  act(() => p.part("pages").props.onScroll({ x: 0, y: 2 * next }));
+  assert.deepEqual([1, 3].map((n) => p.part(`thumbnail-${n}`).props["aria-selected"]), [false, true]);
+  p.show(f.item("locked", { kind: "application/pdf", thumbnail: undefined }));
+  p.unmount();
+  const picture = shown(f.item("a"));
+  assert.ok(!picture.has("thumbnails-button"));
+  picture.unmount();
+});
+
+test("a PDF that needs a password, and a page that is damaged", async () => {
+  const f = files();
+  const locked = shown(f.item("locked", { kind: "application/pdf", thumbnail: undefined }), pagesReader(() => ({ kind: "locked" })));
+  await f.asked[0].opens("PDF");
+  await read();
+  assert.match(locked.text("failure"), /password/);
+  assert.equal(f.held, 0);
+  locked.unmount();
+  // A file that is no good at all is called a PDF, and not a picture.
+  for (const [kind, says] of [["damaged", /This PDF is damaged/], ["tooLarge", /This PDF is too large/]]) {
+    const bad = shown(f.item(kind, { kind: "application/pdf", thumbnail: undefined }), pagesReader(() => ({ kind })));
+    await f.asked.at(-1).opens("PDF");
+    await read();
+    assert.match(bad.text("failure"), says);
+    bad.unmount();
+  }
+  const p = shown(f.item("torn", { kind: "application/pdf", thumbnail: undefined }), pagesReader((page) => page === 2 ? { kind: "damaged" } : undefined));
+  await f.asked.at(-1).opens("PDF", { isLong: true });
+  await read();
+  assert.match(p.text("page-2"), /damaged/);
+  assert.ok(!p.has("failure"), "the others are shown");
+  p.unmount();
+  await read();
+  assert.equal(f.held, 0);
+});
+
+test("the pages: which are in view, and the panel's size", () => {
+  // Pages of 104 points with a gap of 8 after each, in a view of 200.
+  const even = count => Array.from({ length: count + 1 }, (_, n) => n * 112);
+  const at = (y, count = 12, height = 200) => Object.values(m.pagesInView(y, height, even(count)));
+  assert.deepEqual(at(0), [1, 2, 1]);
+  assert.deepEqual(at(112), [2, 3, 2]);
+  assert.deepEqual(at(130), [2, 3, 3], "the one most in view");
+  assert.deepEqual(at(0, 3, 230), [1, 3, 1], "two whole ones: the first");
+  assert.deepEqual(at(98, 3, 230), [1, 3, 3], "and at the end the last");
+  assert.deepEqual(at(5000), [12, 12, 12], "past the end, as a scroll that springs back");
+  assert.deepEqual(at(-40), [1, 2, 1]);
+  // A wide page seen whole is named before a tall one after it, of which more points but less are seen.
+  assert.equal(m.pagesInView(0, 900, [0, 398, 1099, 1800]).page, 1);
+  const large = { width: 1200, height: 900 };
+  const sizes = (look, room, count, hasThumbnails, shapes = new Map()) => m.quickLookPagesSizes(look, room, LETTER, count, hasThumbnails, shapes);
+  const one = sizes("flush", large, 12, false);
+  assert.deepEqual([one.width, one.tops[1], one.height, one.panel], [520, 681, 862, { width: 520, height: 900 }]);
+  assert.deepEqual(sizes("flush", large, 12, true).panel, { width: 624, height: 900 });
+  assert.deepEqual(sizes("inset", large, 12, true).panel, { width: 632, height: 900 });
+  assert.deepEqual(sizes("inset", large, 1, false), { width: 520, tops: [0, 681], height: 673, panel: { width: 536, height: 719 } }, "one page: no taller than it");
+  assert.deepEqual(sizes("flush", { width: 300, height: 328 }, 12, false).panel, { width: 300, height: 328 });
+  // A wide page fills the width and is as high as its own shape, with the same gap after it.
+  const wide = { width: 792, height: 612 };
+  assert.deepEqual(sizes("flush", large, 3, false, new Map([[2, wide]])).tops, [0, 681, 681 + 410, 681 + 410 + 681]);
+  assert.equal(sizes("flush", { width: 1200, height: 1400 }, 2, false, new Map([[2, wide]])).height, 673 + 8 + 402, "no room is left under short pages");
+  // The view keeps its place in its page when a page above gets its own shape.
+  assert.equal(m.keptPlace([0, 681, 1362, 2043], [0, 681, 1091, 1772], 1362 + 100), 1091 + 100);
+});
+
+test("a wide page among upright ones: its own height, and the next one 8 points under it", async () => {
+  const f = files();
+  const wide = { width: 792, height: 612, unit: "points" };
+  const pages = pagesReader((page) => page === 2 ? { kind: "picture", image: { width: 10, height: 8, release() {} }, format: "pdf", original: wide, page, pages: 12 } : undefined);
+  const item = f.item("report", { name: "Report.pdf", kind: "application/pdf", thumbnail: undefined });
+  const p = shown(item, pages);
+  await f.asked[0].opens("PDF", { isLong: true });
+  await read();
+  const { width, tops } = m.quickLookPagesSizes("flush", ROOM, LETTER, 12, false, new Map([[2, wide]]));
+  assert.deepEqual([1, 2, 3].map((n) => p.placeOf(`page-${n}`)), tops.slice(0, 3));
+  assert.deepEqual([p.part("page-2").props.style.w, p.part("page-2").props.style.h], [width, tops[2] - tops[1] - 8]);
+  // Its thumbnail too: as wide as the others, and the next one the same way under it.
+  act(() => p.part("thumbnails-button").props.onPress());
+  p.show(item);
+  await read();
+  const places = [1, 2, 3].map((n) => p.placeOf(`thumbnail-${n}`));
+  // 72 by 93 points and 72 by 56, each with its mark, number and gap (32).
+  assert.deepEqual(places, [0, 93 + 32, 93 + 56 + 64]);
+  p.unmount();
+});
+
