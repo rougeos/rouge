@@ -26,6 +26,13 @@ pub use crate::keys::on_key;
 use crate::keys::key_name;
 use crate::multiline::{multiline_box, multiline_split};
 
+/// A long menu's ends: the rows under the arrow are blurred, this much (the Gaussian's standard
+/// deviation, in points) at the menu's end, falling to nothing where the strip meets the list.
+const MENU_END_BLUR: f32 = 8.0;
+/// How much of those rows shows, from the end of the menu (nothing, so there is no edge) to the
+/// list (all of it): (depth into the strip, alpha). It keeps the arrow readable over them.
+const MENU_END_ALPHA: &[(f32, f32)] = &[(0.25, 0.3), (0.55, 0.55), (0.8, 0.85)];
+
 fn role(r: Role) -> &'static str {
     // Rune's role names are ARIA's, as ours are; `image` is `image` there too.
     r.name()
@@ -203,9 +210,16 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             let mut s = reports_scroll(s.min_h(0.0), id, p);
             if let Some(strip) = p.end_strips {
                 // A menu's list: nothing bounces or goes on to what is under it, and at an end with
-                // more the strip's room is clear, cut hard, by the offset of the frame drawn.
-                let clip = rune::ScrollFade::strength(strip).full_at(0.5).stops(&[(0.999, 0.0)]);
-                s = s.overscroll_behavior(rune::OverscrollBehavior::None).scroll_fade(clip).scroll_margin(strip);
+                // more the rows in the strip's room are blurred, by the offset of the frame drawn:
+                // not at all at the end, fully once the list is a row from it.
+                let ends = rune::ScrollFade::strength(strip).full_at(strip);
+                let ends = if h.are_menu_ends_solid.get() {
+                    // The strip's room is clear, cut hard.
+                    ends.stops(&[(0.999, 0.0)])
+                } else {
+                    ends.stops(MENU_END_ALPHA).blur(MENU_END_BLUR)
+                };
+                s = s.overscroll_behavior(rune::OverscrollBehavior::None).scroll_fade(ends).scroll_margin(strip);
                 // At rest both ends stand on a whole row.
                 let snap = rune::ScrollSnapType::Mandatory(rune::ScrollSnapAxis::Y);
                 s = s.scroll_snap_type(snap).scroll_padding_sides([strip, 0.0, strip, 0.0]);
@@ -942,6 +956,7 @@ fn content(h: &Host, mut parent: El, env: Env) -> El {
 pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     // Before the time of the view is counted: the app may answer here (docs/threads.md).
     crate::display_scale::seen(h, cx.env().scale);
+    h.are_menu_ends_solid.set(!cx.blur_allowed() || cx.system_reduced_transparency() || cx.system_increased_contrast());
     let t0 = Instant::now();
     h.built.set(0);
     let (width, height) = cx.window_size();

@@ -13,8 +13,8 @@
 // and back to the trigger when it closes.
 //
 // A menu longer than the room it has scrolls (docs/overlays.md, "A menu longer than its room"). An
-// end with more shows a mark in a strip of its own, a row high, and the menu scrolls on while the
-// pointer rests there; a press or a release on a strip chooses nothing. The wheel scrolls it, and
+// end with more shows a mark in a strip a row high, over rows blurred under it, and the menu
+// scrolls on while the pointer rests there; a press or a release on a strip chooses nothing. The wheel scrolls it, and
 // every key that moves the highlight brings its row into view, clear of the strips. The core owns
 // the position; what is here only asks it (`endStrips`).
 //
@@ -204,8 +204,9 @@ const Rows = tiwi.scroll`
   min-h-0
 `;
 
-// An end with more: the mark in the strip's room, where no row is drawn. It shows by the offset
-// alone, and the pointer goes through it, to the menu that decides (`stripAt`).
+// An end with more: the mark in the strip's room, over the rows that go on under it, blurred by
+// the backend (`endStrips`). Both come in with the offset alone, over a row's height, and the
+// pointer goes through the mark, to the menu that decides (`stripAt`).
 const Strip = tiwi.view`
   absolute
   start-0
@@ -367,16 +368,18 @@ export const MenuList: FC<MenuListProps> = props => {
   const list = useRef<any>(null);
   const pointer = useRef<Pt | null>(null);
   const restingDir = useRef(0);
-  // The strip at `p`: only at an end that has more, which the core says, as it draws the mark by it.
-  // However little more: a strip drawn at all scrolls, or a fling stopped within the last half
-  // point leaves the list there, with a row hidden and no way on.
+  // The strip at `p`: only at an end whose mark is at least half there, which is half a row from
+  // the end (the mark fades in over a row, by what the core says is hidden). Before that the row
+  // showing there is the pointer's. A scroll already on its way goes on to the end itself, or a
+  // fling stopped just short of it would leave the list there.
   const stripAt = (p: Pt | null) => {
     if (!p || !own.current || !list.current) return 0;
     const view = native.rect(list.current);
     if (!view || !isInside(native.rect(own.current), p)) return 0;
-    if (p[1] < view[1] + m.height) return (native.value(`${lk}-rows.above`) ?? 0) > 0 ? -1 : 0;
-    if (p[1] >= view[1] + view[3] - m.height) return (native.value(`${lk}-rows.below`) ?? 0) > 0 ? 1 : 0;
-    return 0;
+    const dir = p[1] < view[1] + m.height ? -1 : p[1] >= view[1] + view[3] - m.height ? 1 : 0;
+    if (!dir) return 0;
+    const hidden = native.value(`${lk}-rows.${dir < 0 ? "above" : "below"}`) ?? 0;
+    return hidden > (restingDir.current === dir ? 0 : m.height / 2) ? dir : 0;
   };
   // A pointer's press on a strip lands on the row hidden under it, which the pointer then rests
   // on: a press a screen reader makes on any other row chooses it.
@@ -670,10 +673,10 @@ export const MenuList: FC<MenuListProps> = props => {
           })}
         </IconContext.Provider>
       </Rows>
-      <Strip $end="top" inert role="none" style={{ h: m.height + EDGE }} bind={[{ p: "opacity", src: `${lk}-rows.above`, i: [0, 0.5], o: [0, 1] }]} testID={`${lk}-more-above`}>
+      <Strip $end="top" inert role="none" style={{ h: m.height + EDGE }} bind={[{ p: "opacity", src: `${lk}-rows.above`, i: [0, m.height], o: [0, 1] }]} testID={`${lk}-more-above`}>
         <Icon icon={chevronUp} size={m.icon} stroke={ICON_STROKE} />
       </Strip>
-      <Strip $end="bottom" inert role="none" style={{ h: m.height + EDGE }} bind={[{ p: "opacity", src: `${lk}-rows.below`, i: [0, 0.5], o: [0, 1] }]} testID={`${lk}-more-below`}>
+      <Strip $end="bottom" inert role="none" style={{ h: m.height + EDGE }} bind={[{ p: "opacity", src: `${lk}-rows.below`, i: [0, m.height], o: [0, 1] }]} testID={`${lk}-more-below`}>
         <Icon icon={chevronDown} size={m.icon} stroke={ICON_STROKE} />
       </Strip>
       </Frame>
