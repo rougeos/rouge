@@ -13,6 +13,7 @@ import { RecoveryKey } from "@rouge-kit/react/recovery-key";
 import { listAt, type Accounts } from "./accountsList.ts";
 import { accountsServiceOver, type AccountsService } from "./accountsService.ts";
 import { networkAt, type Network } from "./network.ts";
+import { ENVIRONMENTS_SOCKET, environmentsAt, type AppLink, type Environment, type EnvironmentLinks, type EnvironmentLinksService, type Environments, type LinkChange, type LinksRead } from "./environments.ts";
 import { disksAt, type Disks, type DisksPlaces } from "./disks.ts";
 import { answersAt, type Answers, type AnswerState, type AnswersRead, type AnswersSave, type AnswersService } from "./answersService.ts";
 import { bluetoothAt, type Bluetooth } from "./bluetooth.ts";
@@ -319,6 +320,125 @@ export const fakeAnswers: {
   changed: { kind: "refused", reason: "changed" },
   notKnown: { kind: "notKnown" },
   noService: { kind: "noService" },
+};
+
+export interface FakeEnvironmentsStart {
+  /** Each with its stable id and its name. */
+  readonly environments?: readonly Environment[];
+  /** An app's id to the environments' ids, in the order linked; an empty list is a "Don't Link". */
+  readonly links?: Readonly<Record<string, readonly string[]>>;
+  /** The apps that wait for an answer. */
+  readonly requests?: readonly string[];
+}
+
+export interface FakeEnvironments {
+  /** XDG_RUNTIME_DIR for an app under test. */
+  readonly folder: string;
+  /** The service's socket and its `requests` file. */
+  readonly path: string;
+  readonly file: string;
+  readonly links: EnvironmentLinks;
+  readonly linksService: EnvironmentLinksService;
+  /** The desktop's question. */
+  readonly environments: Environments;
+  /** The methods called, in order. */
+  readonly calls: readonly string[];
+  /** A change made elsewhere: what is given takes the place of what was, and the file is replaced. */
+  readonly set: (changes: FakeEnvironmentsStart) => void;
+  readonly stop: () => Promise<void>;
+}
+
+/** A stand-in for the environments service: it keeps the links and the requests, and replaces the
+ *  `requests` file at each change, as the service does. It refuses a link to an environment that it has
+ *  not. A test that wants another end of a call takes it in `onCall` (`call.fail("Refused", { reason:
+ *  "not_installed" })`, `call.close()`), and calls `serve` for the usual one. */
+export async function startFakeEnvironments(
+  start: FakeEnvironmentsStart = {},
+  onCall: (call: FakeCall, serve: () => void) => void = (_, serve) => serve(),
+): Promise<FakeEnvironments> {
+  let environments = start.environments ?? [];
+  const links = new Map(Object.entries(start.links ?? {}).map(([app, ids]) => [app, { ids: [...ids], isRefused: ids.length === 0 }]));
+  let requests = [...(start.requests ?? [])];
+  let written = 0;
+  let file = "";
+  const changed = () => {
+    writeFileSync(`${file}.new`, String(++written));
+    renameSync(`${file}.new`, file);
+  };
+  const serve = (call: FakeCall) => {
+    const { app = "", environment } = call.parameters as { app?: string; environment?: string };
+    const done = () => {
+      changed();
+      call.answer({});
+    };
+    switch (call.method) {
+      case "List":
+        return call.answer({ environments: environments.map((one) => ({ ...one, folders: [], state: "stopped", apps: [], sessions: [], ended: [] })) });
+      case "Links":
+        return call.answer({ links: [...links].sort(([a], [b]) => (a < b ? -1 : 1)).map(([id, { ids, isRefused }]) => ({ app: id, environments: ids, refused: isRefused })) });
+      case "Requests":
+        return call.answer({ requests: requests.map((id) => ({ app: id, instance: "1", reason: "host_command" })) });
+      case "Dismiss":
+        requests = requests.filter((id) => id !== app);
+        return done();
+      case "Link":
+      case "Answer": {
+        if (environment !== undefined && !environments.some(({ id }) => id === environment)) return call.fail("Refused", { reason: "no_environment" });
+        const had = links.get(app)?.ids ?? [];
+        const ids = environment === undefined || had.includes(environment) ? had : [...had, environment];
+        links.set(app, { ids, isRefused: ids.length === 0 });
+        requests = requests.filter((id) => id !== app);
+        return done();
+      }
+      case "Unlink": {
+        const had = links.get(app);
+        const ids = environment === undefined ? [] : (had?.ids ?? []).filter((id) => id !== environment);
+        const isRefused = environment !== undefined && !!had?.isRefused;
+        if (ids.length === 0 && !isRefused) links.delete(app);
+        else links.set(app, { ids, isRefused });
+        return done();
+      }
+      default:
+        return call.fail("BadRequest");
+    }
+  };
+  const fake = await startFakeService({ interface: "com.rougeos.Environments", socket: { perPerson: ENVIRONMENTS_SOCKET } }, (call) => onCall(call, () => serve(call)));
+  const path = join(fake.folder, ENVIRONMENTS_SOCKET);
+  file = join(dirname(path), "requests");
+  changed();
+  const own = environmentsAt({ file, socket: { path } });
+  return {
+    folder: fake.folder, path, file, calls: fake.calls, stop: fake.stop,
+    links: own.links, linksService: own.linksService, environments: own,
+    set: (changes) => {
+      environments = changes.environments ?? environments;
+      if (changes.links) {
+        links.clear();
+        for (const [app, ids] of Object.entries(changes.links)) links.set(app, { ids: [...ids], isRefused: ids.length === 0 });
+      }
+      requests = changes.requests ? [...changes.requests] : requests;
+      changed();
+    },
+  };
+}
+
+const FAKE_WORK: Environment = { id: "0123456789ab", name: "work" };
+const FAKE_HOME: Environment = { id: "ba9876543210", name: "home-server" };
+const FAKE_EDITOR: AppLink = { id: "org.example.Editor", environments: [FAKE_WORK, FAKE_HOME], isRefused: false };
+
+/** What `environmentLinksService` answers, for the fake controller of a canvas entry. */
+export const fakeEnvironmentLinks: {
+  readonly list: LinksRead;
+  readonly refused: LinksRead;
+  readonly noService: LinksRead;
+  readonly notInstalled: LinkChange;
+  readonly notKnown: LinkChange;
+} = {
+  list: { kind: "read", environments: [FAKE_WORK, FAKE_HOME], apps: [FAKE_EDITOR, { id: "org.example.Ide", environments: [], isRefused: true }] },
+  refused: { kind: "refused", reason: "notInDevMode" },
+  noService: { kind: "noService" },
+  notInstalled: { kind: "refused", reason: "notInstalled" },
+  notKnown: { kind: "notKnown" },
 };
 
 export interface FakeComputerStart {

@@ -945,6 +945,31 @@ The service is not on any image yet.
   `@rouge-kit/system/testing` puts the same behind a real file and socket.
 - On a built system: `test/bluetoothTrial.mjs`.
 
+## Apps linked to development environments (`@rouge-kit/system/environments`)
+
+The client of the base's environments service (T2357, spec 43), for Settings and Software, and for the
+desktop's question. The service answers the person's programs outside a sandbox; dev mode is per
+account.
+
+- `environmentLinks.list` (`useSystemValue`): `{ kind: "read", apps, environments }`, or
+  `{ kind: "refused", reason }` (`notInDevMode`, `notAllowed`, `failed`, `other`). `noService` and
+  `unknown` are the source's own. **None of the three is "nothing is linked".** Each app has its `id`,
+  `isRefused` (the person said "Don't Link") and its `environments` in the order linked: the first is
+  where its commands run. An environment is its stable `id` and the `name` the person sees. It is read
+  again at each change, also one made elsewhere; `environmentLinks.refresh()` reads it at a press of
+  "Try Again".
+- `environmentLinksService.link(app, environment)` and `unlink(app, environment?)`: each ends as
+  `done`, `refused` (certainly not done; `notInstalled`, `noEnvironment`, `notInDevMode`, `notAllowed`,
+  `failed`, `noService`, `notSent`, `other`) or `notKnown`. Nothing is sent again by itself. Draw what
+  the list says, never what a call said: it has been read again when the call ends.
+- `unlink` ends the app's commands in that environment. Without an environment it takes all of them
+  away and forgets a "Don't Link". The app has the folders until it closes, and a new link's folders
+  from its next start: say so.
+- Take the app's name and icon from `apps.names`, never from the app.
+- A test plays the service with `startFakeEnvironments()` of `@rouge-kit/system/testing`; a canvas
+  entry fakes the controller with `fakeEnvironmentLinks`.
+- `environments` (`watchRequests`, `link`, `refuse`, `dismiss`) is the desktop's question alone.
+
 ## What the computer remembers
 
 For setup and Settings (T1780): the computer's own keyboard, language and time zone, `computer.keyboard`,
