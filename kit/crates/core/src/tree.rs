@@ -100,6 +100,7 @@ pub enum Effect {
     InsertText(NodeId, String),
     /// Zoom this zoomable scroll area, about a place of it or its middle.
     ZoomTo(NodeId, crate::zoom_view::Zoom, Option<[f32; 2]>),
+    ZoomMove(NodeId, Option<f32>, f32, bool),
     /// Do this edit in an input, as its key does.
     Edit(NodeId, FieldEdit),
     /// Empty this password field.
@@ -670,6 +671,17 @@ impl Tree {
                 let is_zoomable = self.nodes.get(&id).is_some_and(|n| n.props.zoomable.is_some());
                 if is_zoomable {
                     self.ask(id, Effect::ZoomTo(id, zoom, about));
+                    // What is scrolled is laid out again.
+                    if let Some(top) = self.top_of(id) {
+                        self.touch(top);
+                    }
+                }
+                Ok(is_zoomable)
+            }
+            Op::ZoomMove { id, x, y, animated } => {
+                let is_zoomable = self.nodes.get(&id).is_some_and(|n| n.props.zoomable.is_some());
+                if is_zoomable {
+                    self.ask(id, Effect::ZoomMove(id, x, y, animated));
                     // What is scrolled is laid out again.
                     if let Some(top) = self.top_of(id) {
                         self.touch(top);
