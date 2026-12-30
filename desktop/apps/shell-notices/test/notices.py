@@ -709,7 +709,8 @@ def checks_of_apps(n):
         # But for the time, which may be another minute by then.
         for row in range(BAR_HEIGHT, y + h + 40):
             for column in range(x - 8, x + w - 80):
-                if pixel(plain, column, row) != pixel(stacked, column, row):
+                # The banner's fill over the blur is a level off here and there from one picture to the next.
+                if not near(pixel(plain, column, row), pixel(stacked, column, row)):
                     (within if row in lines else beside).add((column, row))
     check("notices.stacked-accents-cover-nothing-beside-them", bool(within) and not beside, {"within": len(within), "over": sum(row < lines[0] for _, row in beside), "under": sum(row > lines[-1] for _, row in beside)})
 
