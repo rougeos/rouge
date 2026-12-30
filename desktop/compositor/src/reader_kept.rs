@@ -139,7 +139,7 @@ impl Comp {
     /// or another session is in front: a press made elsewhere since then would be undone.
     pub fn reader_kept_turn(&mut self) {
         let Some(is_on) = self.reader_kept.waits else { return };
-        let line_of = &self.check.line;
+        let line_of = self.check.line();
         if !self.lock.is_in_front() || line_of.is_lost() || !line_of.has_service() {
             self.reader_kept.waits = None;
             return not_kept(is_on, "no service, or not in front");
@@ -166,7 +166,7 @@ impl Comp {
     /// Whether this line on the lock's connection is the answer to a word of ours.
     pub fn reader_kept_answers(&mut self, said: &[u8]) -> bool {
         let (number, left) = self.reader_kept.owed;
-        if left == 0 || number != self.check.line.number() {
+        if left == 0 || number != self.check.line().number() {
             return false;
         }
         let Ok(reply) = serde_json::from_slice::<Reply>(said) else { return false };

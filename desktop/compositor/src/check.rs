@@ -147,6 +147,11 @@ pub struct Checks {
 }
 
 impl Checks {
+    /// The lock's connection (reader_kept.rs says a word on it too).
+    pub fn line(&self) -> &AccountsLine {
+        &self.line
+    }
+
     /// Whether a password can be checked now.
     pub fn is_ready(&self) -> bool {
         self.line.is_ready()

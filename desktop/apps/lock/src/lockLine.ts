@@ -499,7 +499,7 @@ export const sayDrawn = (number: number): void => say({ drawn: number });
 
 /** What is there to hear of the state `of`, in the language `lang`: the compositor has it said, while the screen
  *  reader is on, at the lock and at the sign-in screen (spoken.rs). */
-export const sayAloud = (of: number, lang: string, text: string): void => say({ say: { of, lang, text: text.slice(0, SAID_MOST).toWellFormed() } });
+export const sayAloud = (of: number, lang: string, text: string): void => say({ say: { of, lang, text: text.slice(0, SAID_MOST).replace(/\p{Surrogate}/gu, "") } });
 
 /** Return, by the pointer, at the lock or at a question for an administrator: it counts once for a press on this program that the compositor saw. */
 export const askForCheck = (): void => say({ submit: "now" });
