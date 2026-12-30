@@ -7,9 +7,9 @@ import type { Text } from "@rouge-kit/intl";
 import { controller, log } from "@rouge-kit/react";
 import type { InputBegan } from "@rouge-kit/react/platform";
 import { quitApps, watchApps, watchLocked, watchQuit, type ToldApps } from "@rouge-kit/shell-feed";
-import { accounts, apps, foreignName, StrangerName, useSystemValue } from "@rouge-kit/system";
+import { accounts, apps, foreignName, useSystemValue } from "@rouge-kit/system";
 import { diskHoldersOf } from "@rouge-kit/system/disk-holders";
-import { diskName, disks, disksAt } from "@rouge-kit/system/disks";
+import { diskName, disks, disksAt, DiskText } from "@rouge-kit/system/disks";
 import { diskFlow, type DiskFlow } from "./diskFlow.ts";
 import { diskUsers, type DiskApp, type DiskUsers } from "./diskHolders.ts";
 import { named } from "./plainText.ts";
@@ -83,8 +83,9 @@ export const useDiskQuestion = controller(function useDiskQuestion(): DiskQuesti
 
   const stage = view?.stage;
   // The disk's name is whoever named it's: as every foreign name in a question is drawn.
-  const said = view?.item.disk.name && foreignName(view.item.disk.name.text);
-  const disk = view && diskName({ ...view.item.disk, name: said === undefined ? undefined : new StrangerName(said) });
+  const written = view?.item.disk.name;
+  const said = written && foreignName(written.text);
+  const disk = view && diskName({ ...view.item.disk, name: written && said !== undefined ? new DiskText(said, written.isExact) : undefined });
 
   return {
     question: view && stage && stage.kind !== "waiting"
