@@ -230,7 +230,11 @@ test("reject a missing, incomplete or inconsistent final record", () => {
 const large = gzipSync(`<components>${component.repeat(15000)}</components>`);
 
 test("malformed XML, truncated gzip and oversize fields fail the entire read", async () => {
+  const invalidText = Buffer.from(`<components>${component}</components>`);
+  invalidText[invalidText.indexOf("Maps")] = 0xff;
   for (const input of [
+    gzipSync(invalidText),
+    gzipSync(`<components>${component.replace("&amp;", "&unknown;")}</components>`),
     gzipSync(`<components>${component}</wrong>`),
     gzipSync(`<components>${component}`),
     gzipSync(`<components>${component.replace("Maps", "x".repeat(16385))}</components>`),

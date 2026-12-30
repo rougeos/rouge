@@ -1,3 +1,3 @@
-import type { Plugin } from 'vite'
+import type {Plugin} from "vite";
 
-export declare function rfdsPlugin(): Plugin
+export declare function rfdsPlugin(): Plugin;

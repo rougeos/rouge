@@ -224,7 +224,7 @@ runtime=org.freedesktop.Platform/${arch}/${framework.platform}
 sdk=org.freedesktop.Sdk/${arch}/${framework.platform}
 command=start
 
-[Context]
+[Context]${app.usesNetwork ? "\nshared=network;" : ""}
 sockets=wayland;${app.playsSound ? "pulseaudio;" : ""}
 devices=dri;
 ${app.usesAppsService ? `filesystems=${APPS_SERVICE};\n` : ""}

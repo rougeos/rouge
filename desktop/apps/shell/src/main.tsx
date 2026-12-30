@@ -20,6 +20,7 @@ import { joinAtLock } from "./joinAtLock.ts";
 import { onLauncherWanted } from "./onLauncherWanted.ts";
 import { pauseMusicBehind } from "./pauseMusicBehind.ts";
 import { startAppsAgain } from "./startAppsAgain.ts";
+import { tellReopening } from "./tellReopening.ts";
 import { watchLeftApps } from "./watchLeftApps.ts";
 
 render(
@@ -37,6 +38,8 @@ render(
 );
 // The apps of the last session, which the compositor says to start (T426). It draws nothing.
 startAppsAgain();
+// The setting that turns that off, which the compositor is told (T1806). It draws nothing.
+tellReopening();
 // What plays, as somebody else's desktop comes to the front (T2489). It draws nothing.
 pauseMusicBehind();
 // Those with neither a window nor an icon (T486). It draws nothing, and for now it only says which.

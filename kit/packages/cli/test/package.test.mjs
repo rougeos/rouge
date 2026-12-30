@@ -488,6 +488,38 @@ test("kit.playsSound asks for the sound server's socket, and only then", async (
   assert.throws(() => checkPackage({ dir: SAMPLE, out: spoiled, framework: SAID, arch: "x86_64" }), /metadata|package\.json/);
 });
 
+test("kit.usesNetwork shares the network, in Flatpak's own place; false changes no byte", async () => {
+  const context = (out) => /\[Context\]\n([^[]*)\n\n/.exec(read(out, "metadata"))[1];
+  assert.equal(context(PACKAGE), "sockets=wayland;\ndevices=dri;");
+  const dir = app((pkg) => { pkg.kit.usesNetwork = true; });
+  const out = await packaged(dir);
+  // Flatpak writes [Context] as shared, sockets, devices, features, filesystems.
+  assert.equal(context(out), "shared=network;\nsockets=wayland;\ndevices=dri;");
+  checkPackage({ dir, out, framework: SAID, arch: "x86_64" });
+
+  // The check holds the line to the declaration, both ways.
+  const refused = (of, dirOf, from, to, what) => {
+    const spoiled = fresh("spoiled");
+    cpSync(of, spoiled, { recursive: true });
+    const metadata = read(spoiled, "metadata");
+    assert.ok(metadata.includes(from), from);
+    writeFileSync(join(spoiled, "metadata"), metadata.replace(from, to));
+    assert.throws(() => checkPackage({ dir: dirOf, out: spoiled, framework: SAID, arch: "x86_64" }), /metadata is not what the declaration gives/, what);
+  };
+  refused(PACKAGE, SAMPLE, "[Context]\n", "[Context]\nshared=network;\n", "shared by an app that does not declare it");
+  refused(out, dir, "shared=network;\n", "", "not shared by one that does");
+
+  // All that false changes is the app's own package.json, which the package carries as it is.
+  const off = await packaged(app((pkg) => { pkg.kit.usesNetwork = false; }));
+  const but = (of) => Object.entries(contents(of)).filter(([path]) => path !== "files/lib/app/package.json");
+  assert.deepEqual(but(off), but(PACKAGE));
+
+  // The network is every app's to declare (D190), so a trial build under another id keeps it.
+  const trial = fresh("out");
+  await packageApp({ dir, out: trial, framework: FRAMEWORK, arch: "x86_64", id: "org.example.SampleTrial" });
+  assert.equal(context(trial), "shared=network;\nsockets=wayland;\ndevices=dri;");
+});
+
 test("code with no license stops the packaging: npm's own folder is not looked past", () => {
   const dir = join(fresh("npm"), "node_modules", "bare");
   mkdirSync(dir, { recursive: true });

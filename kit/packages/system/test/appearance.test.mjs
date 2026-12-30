@@ -25,6 +25,9 @@ writeFileSync(process.env.FAKE_HELPER_PLAN, JSON.stringify({ appearance: {
 }, wallpaper: {
   lines: [{ protocol: 1, family: "wallpaper" }, { source: "wallpaper.settings", state: "value", value: { picture: "/home/ann/config/desktop/wallpapers/18a5" } }],
   then: "wait",
+}, reopen: {
+  lines: [{ protocol: 1, family: "reopen" }, { source: "reopen.settings", state: "value", value: { isReopeningApps: "no" } }],
+  then: "wait",
 }, network: {
   lines: [{ protocol: 1, family: "network" },
     { source: "network.settings", state: "value", value: { isSignInCheckOn: false } },
@@ -34,7 +37,7 @@ writeFileSync(process.env.FAKE_HELPER_PLAN, JSON.stringify({ appearance: {
 } }));
 
 const { current, watch, write } = await import("../src/family.ts");
-const { appearance, keyboard, networkSettings, wallpaper } = await import("../src/sources.ts");
+const { appearance, appReopening, keyboard, networkSettings, wallpaper } = await import("../src/sources.ts");
 
 test("what is not set is undefined, and a write names one key, with null for the default", async (t) => {
   const stop = watch(appearance.settings, () => {});
@@ -72,6 +75,22 @@ test("the key for shortcuts: a word not understood is not set, and undefined goe
   assert.deepEqual(written, ['keyboard write {"shortcutKey":"control"}', 'keyboard write {"shortcutKey":null}', 'keyboard write {"methods":[{"typing":"korean"}]}']);
   stop();
   while (!readFileSync(process.env.FAKE_HELPER_LOG, "utf8").includes("keyboard ended\n") && Date.now() < end) await sleep(10);
+});
+
+test("opening apps again: a value not understood is not set, and undefined goes as null", async (t) => {
+  const stop = watch(appReopening.settings, () => {});
+  t.after(stop);
+  const end = Date.now() + 60_000;
+  while (current(appReopening.settings).kind !== "value" && Date.now() < end) await sleep(10);
+  assert.deepEqual(current(appReopening.settings).value, { isReopeningApps: undefined });
+  assert.deepEqual(await write(appReopening.settings, { isReopeningApps: false }), { kind: "done" });
+  while (current(appReopening.settings).value.isReopeningApps !== false && Date.now() < end) await sleep(10);
+  assert.deepEqual(current(appReopening.settings).value, { isReopeningApps: false });
+  assert.deepEqual(await write(appReopening.settings, { isReopeningApps: undefined }), { kind: "done" });
+  const written = readFileSync(process.env.FAKE_HELPER_LOG, "utf8").split("\n").filter((line) => line.startsWith("reopen write "));
+  assert.deepEqual(written, ['reopen write {"isReopeningApps":false}', 'reopen write {"isReopeningApps":null}']);
+  stop();
+  while (!readFileSync(process.env.FAKE_HELPER_LOG, "utf8").includes("reopen ended\n") && Date.now() < end) await sleep(10);
 });
 
 test("the wallpaper: a path goes as text or as its bytes, and undefined as null", async (t) => {

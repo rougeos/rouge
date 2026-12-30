@@ -79,6 +79,22 @@ pub fn open_beneath(dir: RawFd, name: &str, flags: libc::c_int, how: Beneath) ->
     Ok(unsafe { OwnedFd::from_raw_fd(r as RawFd) })
 }
 
+/// A path opened without following a symbolic link in any part of it: O_PATH,
+/// so that nothing is opened of what is there (a last part that is a link gives
+/// the link).
+pub fn open_no_links(path: &std::path::Path) -> std::io::Result<OwnedFd> {
+    use std::os::unix::ffi::OsStrExt;
+    let p = CString::new(path.as_os_str().as_bytes()).map_err(|_| std::io::Error::from_raw_os_error(libc::EINVAL))?;
+    let h = OpenHow { flags: (libc::O_PATH | libc::O_CLOEXEC | libc::O_NOFOLLOW) as u64, mode: 0, resolve: RESOLVE_NO_SYMLINKS };
+    // SAFETY: openat2 with a valid path and an open_how of the size given.
+    let r = unsafe { libc::syscall(SYS_OPENAT2, libc::AT_FDCWD, p.as_ptr(), &h as *const OpenHow, std::mem::size_of::<OpenHow>()) };
+    if r < 0 {
+        return Err(last_err());
+    }
+    // SAFETY: a new descriptor that nothing else owns.
+    Ok(unsafe { OwnedFd::from_raw_fd(r as RawFd) })
+}
+
 /// Open an absolute path the OS made (not one on the users' partition),
 /// refusing a symbolic link as its last part.
 pub fn open_dir(path: &str) -> Res<OwnedFd> {

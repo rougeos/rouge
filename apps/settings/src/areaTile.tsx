@@ -1,6 +1,6 @@
 import type { FC } from "react";
 import { Column, Icon } from "@rouge-kit/components";
-import { batteryCharging, bluetooth, keyboard, keyRound, power, shieldCheck, volume2, wifi } from "@rouge-kit/icons";
+import { batteryCharging, bluetooth, keyboard, keyRound, power, settings, shieldCheck, volume2, wifi } from "@rouge-kit/icons";
 import { tiwi } from "@rouge-kit/style";
 import type { Area } from "./useSettingsWindow.ts";
 
@@ -38,6 +38,10 @@ const Tile = tiwi(Column)`
       `,
     },
     area: {
+      general: `
+        from-[#A7ADB7]
+        to-[#6B7280]
+      `,
       battery: `
         from-[#81E281]
         to-[#07A75D]
@@ -73,7 +77,7 @@ const Tile = tiwi(Column)`
 export const AreaTile: FC<AreaTileProps> = props => {
   const { area, hasNoBattery, isLarge } = props;
   const size = isLarge ? 26 : 14;
-  const icons = { battery: hasNoBattery ? power : batteryCharging, wifi, bluetooth, keyboard, permissions: shieldCheck };
+  const icons = { general: settings, battery: hasNoBattery ? power : batteryCharging, wifi, bluetooth, keyboard, permissions: shieldCheck };
 
   return (
     <Tile role="none" $size={isLarge ? "large" : "small"} $area={area === "wifi" || area === "bluetooth" ? "wireless" : area}>

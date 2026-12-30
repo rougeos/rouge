@@ -80,8 +80,9 @@ def oid(text):
 SHA_256 = S.der(0x30, oid("608648016503040201"), S.der(0x05))
 
 
-def sign(d, data, signer):
-    """`data` with a signature by `signer`, in the form sbsign writes."""
+def sign(d, data, signer, carried=()):
+    """`data` with a signature by `signer`, in the form sbsign writes; `carried`:
+    certificates (DER) that the signature brings along."""
     out = bytearray(data)
     # Room for the directory entry, which the digest leaves out.
     struct.pack_into("<II", out, 0x40 + 24 + 112 + 8 * 4, len(data), 8)
@@ -100,7 +101,7 @@ def sign(d, data, signer):
     info = S.der(0x30, S.der(0x02, b"\1"), S.der(0x30, issuer, serial), SHA_256, S.der(0xA0, *attributes),
                  S.der(0x30, oid("2a864886f70d010101"), S.der(0x05)), S.der(0x04, value))
     signed = S.der(0x30, S.der(0x02, b"\1"), S.der(0x31, SHA_256),
-                   S.der(0x30, oid("2b060104018237020104"), S.der(0xA0, spc)), S.der(0xA0, cert), S.der(0x31, info))
+                   S.der(0x30, oid("2b060104018237020104"), S.der(0xA0, spc)), S.der(0xA0, cert, *carried), S.der(0x31, info))
     blob = S.der(0x30, S.der(0x06, S.OID_SIGNED_DATA), S.der(0xA0, signed))
     entry = struct.pack("<IHH", 8 + len(blob), 0x200, 2) + blob
     table = entry.ljust((len(entry) + 7) // 8 * 8, b"\0")
@@ -127,6 +128,10 @@ class Made(E.Firmware):
 
     def read(self, name):
         return self.kept.get(name)
+
+    def raw(self, name):
+        data = self.read(name)
+        return struct.pack("<I", E.ATTRIBUTES) + data if data else b""
 
     def write(self, name, attributes, payload):
         if self.cut is not None and len(self.writes) >= self.cut:
@@ -309,9 +314,20 @@ def main(d):
     notices = os.path.join(d, "notices")
     os.makedirs(notices)
 
-    def run(firmware, *args, command="write", lock=lambda: None, esps=(esp,)):
+    # Another system's boot manager, as Windows' is signed: the signer's
+    # certificate, one above it that the file carries, and a root that only
+    # the firmware's db holds (here the maker's).
+    certificate(d, "w-inter", "/CN=TEST other system CA/", issuer="maker")
+    certificate(d, "w-leaf", "/CN=TEST other system signer/", issuer="w-inter")
+    inter = openssl("x509", "-in", os.path.join(d, "w-inter.crt"), "-outform", "DER")
+    windows_data = sign(d, pe((b".text", b"boot manager")), "w-leaf", [inter])
+    windows = put(os.path.join(d, "windows", "bootmgfw.efi"), windows_data)
+
+    def run(firmware, *args, command="write", lock=lambda: None, esps=(esp,), loader=windows):
         out = io.StringIO()
         argv = [command, "--keys", keys, "--notices", notices, *args]
+        if command == "write" and "--beside" in args and loader:
+            argv += ["--other-loader", loader]
         if command == "write":
             for one in esps:
                 argv += ["--esp", one]
@@ -535,6 +551,285 @@ def main(d):
     status, said = run(fw, command="check")
     check("check: lists without what the caller kept are not this set", (status, said["state"]), (1, "older_off"))
 
+    # What the firmware holds stays (--keep-held, --beside; T2625).
+    def der(path):
+        return openssl("x509", "-in", path, "-outform", "DER")
+
+    ms, mk = der(microsoft), der(maker)
+    ours_db = {der(os.path.join(keys, f"offline-{n}.crt")) for n in (1, 2)}
+    ours_kek = der(os.path.join(keys, "KEK.crt"))
+    forbidden = S.made_list(bytes([7]) * 32)
+    a_hash = listed(E.SHA256, bytes([9]) * 32)
+
+    class Holding(Made):
+        """A firmware in setup mode with the maker's and Microsoft's keys."""
+
+        def __init__(self, *args, **kw):
+            super().__init__(*args, **kw)
+            self.kept.update(db=E.signature_list([mk, ms]) + a_hash, KEK=E.signature_list([ms]), dbx=forbidden)
+
+    def lists_of(fw):
+        return {n: E.contents(fw, n) for n in ("db", "KEK", "dbx")}
+
+    before = lists_of(Holding())
+    fw = Holding()
+    status, said = run(fw, "--keep-held")
+    check("kept: db, KEK, then the platform key, the two appended to",
+          (status, said.get("state"), fw.writes), (0, "ours_off", [("db", True), ("KEK", True), ("PK", False)]))
+    check("kept: everything that was there is there, bytes and all",
+          [fw.kept["db"].startswith(Holding().kept["db"]), fw.kept["KEK"].startswith(Holding().kept["KEK"]),
+           fw.kept["dbx"]], [True, True, forbidden])
+    check("kept: and ours are added",
+          [ours_db | {mk, ms} == E.certificates(fw.kept["db"]), {ms, ours_kek} == E.certificates(fw.kept["KEK"])],
+          [True, True])
+    status, said = run(fw, "--keep-held")
+    check("kept: a second run writes nothing", (status, said["wrote"]), (0, []))
+    fw.kept["SecureBoot"] = b"\x01"
+    check("kept: protected, where it is asked so", run(fw, "--keep-held", command="check")[1]["state"], "protected")
+    check("kept: without it these lists are not this set", run(fw, command="check")[1]["state"], "older_on")
+    for cut in range(3):
+        fw = Holding(cut=cut)
+        try:
+            run(fw, "--beside")
+        except Cut:
+            pass
+        now = lists_of(fw)
+        check(f"beside, a cut after {cut} writes: setup mode, and nothing that was there is gone",
+              (fw.kept["SetupMode"], all(before[n] <= now[n] for n in before)), (b"\x01", True))
+        fw.cut, done = None, len(fw.writes)
+        status, said = run(fw, "--beside")
+        check(f"beside, a new run after a cut at {cut} writes the rest",
+              (status, said.get("state"), names(fw)[done:]), (0, "ours_off", ["db", "KEK", "PK"][cut:]))
+    fw = Holding()
+    fw.kept["db"] += E.signature_list([der(os.path.join(keys, "offline-1.crt"))])
+    run(fw, "--keep-held")
+    check("kept: one of ours that is there is not added again",
+          [e for _, _, e in E.entries(fw.kept["db"])].count(der(os.path.join(keys, "offline-1.crt"))), 1)
+
+    class Replaces(Holding):
+        """An append to the list `of` replaces what was there."""
+        of = "db"
+
+        def write(self, name, attributes, payload):
+            if name == self.of:
+                self.kept.pop(name, None)
+            super().write(name, attributes, payload)
+
+    for of in ("db", "KEK"):
+        fw = Replaces()
+        fw.of = of
+        status, said = run(fw, "--keep-held")
+        check(f"a firmware that loses what {of} held: no platform key",
+              (status, said.get("why"), "PK" in names(fw)), (2, "read_back", False))
+    fw = Replaces()
+    fw.of = "dbx"
+    fw.kept["dbx"] = a_hash + listed(bytes(range(16)), bytes(48))
+    put(os.path.join(notices, "20270101-old.auth"), S.made_notice(bytes(32)))
+    status, said = run(fw, "--keep-held")
+    check("nor one that loses an entry of dbx of a kind that is not read", (status, said.get("why"), "PK" in names(fw)),
+          (2, "read_back", False))
+    os.remove(os.path.join(notices, "20270101-old.auth"))
+
+    for what, db in (("emptied", None), ("holding ours alone", E.signature_list(sorted(ours_db))),
+                     ("holding a program's digest alone", a_hash)):
+        fw = Made()
+        if db:
+            fw.kept["db"] = db
+        status, said = run(fw, "--beside", command="look")
+        check(f"beside, db {what}: keys gone", (status, said["state"], fw.writes), (0, "keys_gone", []))
+        status, said = run(fw, "--beside")
+        check(f"beside, db {what}: nothing is written", (status, said.get("why"), fw.writes, said.get("setup_mode")),
+              (1, "nothing_to_keep", [], True))
+    check("alone, an emptied firmware is setup mode as ever", run(Made(), "--keep-held", command="look")[1]["state"],
+          "setup")
+    status, said = run(Made(), "--keep-held")
+    check("alone, on an emptied firmware: written whole, nothing appended", (status, said.get("state")), (0, "ours_off"))
+
+    # The other system's boot manager is to start under the lists as they are
+    # (nothing of ours signs it), or nothing is written.
+    def would_not(what, why="other_would_not_start", fw=None, data=None, loader=windows):
+        fw = fw or Holding()
+        if data is not None:
+            put(windows, data)
+        status, said = run(fw, "--beside", loader=loader)
+        check(f"beside, {what}: nothing is written", (status, said.get("why"), fw.writes, said.get("setup_mode")),
+              (1, why, [], True))
+        put(windows, windows_data)
+
+    def holding(db=None, dbx=None):
+        fw = Holding()
+        fw.kept.update({k: v for k, v in (("db", db), ("dbx", dbx)) if v is not None})
+        return fw
+
+    certificate(d, "other-root", "/CN=TEST other root/")
+    would_not("db's root is not the one above the boot manager",
+              fw=holding(db=E.signature_list([der(os.path.join(d, "other-root.crt"))])))
+    would_not("db holds only another of Microsoft's", fw=holding(db=E.signature_list([ms])))
+    would_not("dbx holds the boot manager's digest",
+              fw=holding(dbx=listed(E.SHA256, E.program_digest(windows_data))))
+    for which in ("w-leaf", "w-inter", "maker"):
+        path = os.path.join(d, f"{which}.crt")
+        would_not(f"dbx holds {which} whole", fw=holding(dbx=listed(E.X509, der(path))))
+        would_not(f"dbx holds {which} by its hash",
+                  fw=holding(dbx=listed(S.X509_SHA256, S.certificate(der(path))[2] + bytes(16))))
+    would_not("a boot manager that is not there", "other_unreadable", loader=os.path.join(d, "none.efi"))
+    would_not("a boot manager that is no program", "other_unreadable", data=b"not a program")
+    would_not("a boot manager not signed", "other_unreadable", data=pe((b".text", b"bare")))
+    would_not("a boot manager changed after it was signed", "other_unreadable", data=changed(windows_data, 1030))
+    would_not("a boot manager with a broken signature", "other_unreadable",
+              data=changed(windows_data, len(windows_data) - 40))
+    would_not("no boot manager that can be judged", "other_not_read", loader=None)
+    # What the readings found (T2625).
+    would_not("dbx holds whole the issuer of the one db holds",
+              fw=holding(db=E.signature_list([inter]), dbx=listed(E.X509, mk)))
+    sha384 = E.uuid.UUID("ff3e5307-9fd0-48c9-85f1-8ad56c701e01").bytes_le
+    would_not("dbx holds a kind of refusal that is not read", "other_unreadable",
+              fw=holding(dbx=forbidden + listed(sha384, bytes(48))))
+    would_not("dbx holds a certificate that is not read", "other_unreadable",
+              fw=holding(dbx=forbidden + listed(E.X509, b"not a certificate")))
+    # Two certificates for the same signing key above the signer: one that
+    # leads to a root db does not hold, carried first, and the one db's root issued.
+    again = os.path.join(d, "w-again.crt")
+    openssl("x509", "-req", "-in", os.path.join(d, "w-inter.csr"), "-CA", os.path.join(d, "other-root.crt"),
+            "-CAkey", os.path.join(d, "other-root.key"), "-set_serial", "9", "-days", "30", "-out", again)
+    put(windows, sign(d, pe((b".text", b"boot manager")), "w-leaf", [der(again), inter]))
+    status, said = run(holding(), "--beside")
+    check("beside, the second of two certificates above the signer leads to db", (status, said.get("state")),
+          (0, "ours_off"))
+    would_not("dbx holds the one of the two that does not lead to db", data=sign(d, pe((b".text", b"m")), "w-leaf",
+              [inter, der(again)]), fw=holding(dbx=listed(E.X509, der(again))))
+
+    class Grows(Holding):
+        """A refusal is in dbx once db was written that was not there before."""
+
+        def write(self, name, attributes, payload):
+            super().write(name, attributes, payload)
+            if name == "db":
+                self.kept["dbx"] += S.made_list(bytes([5]) * 32)
+
+    fw = Grows()
+    status, said = run(fw, "--beside")
+    check("a refusal that shows up in dbx after the programs were judged: no platform key",
+          (status, said.get("why"), "PK" in names(fw)), (2, "read_back", False))
+    fw = Holding()
+    fw.kept["PK"] = E.signature_list([b"another's key, in force at the next start" * 2])
+    status, said = run(fw, "--beside")
+    check("setup mode with a platform key already there, and other lists: nothing is written",
+          (status, said.get("why"), fw.writes), (1, "not_setup", []))
+
+    class Blinks(Holding):
+        """db reads as not there, twice, right before it is written."""
+        blink = 0
+
+        def read(self, name):
+            if name == "db" and self.blink:
+                self.blink -= 1
+                return None
+            return super().read(name)
+
+    fw = Blinks()
+    status, said = run(fw, "--keep-held", lock=lambda: setattr(fw, "blink", 2))
+    check("a list that reads as empty for a moment is still appended to",
+          (status, said.get("state"), fw.writes[0], {mk, ms} <= E.certificates(fw.kept["db"])),
+          (0, "ours_off", ("db", True), True))
+
+    status, said = run(holding(db=E.signature_list([inter])), "--beside")
+    check("beside, db holds the certificate the file carries", (status, said.get("state")), (0, "ours_off"))
+    status, said = run(holding(db=listed(E.SHA256, E.program_digest(windows_data)) + E.signature_list([ms])),
+                       "--beside")
+    check("beside, db holds the boot manager's digest", (status, said.get("state")), (0, "ours_off"))
+
+    # Another system's start-up partition, with our loader in our folder.
+    theirs, boot = os.path.join(d, "theirs"), os.path.join(d, "boot")
+    put(os.path.join(theirs, "EFI", "BOOT", "BOOTX64.EFI"), b"Windows' own")
+    theirs_windows = put(os.path.join(theirs, "EFI", "Microsoft", "Boot", "bootmgfw.efi"), windows_data)
+    ours_there = put(os.path.join(theirs, "EFI", "ROUGE", "BOOTX64.EFI"), good)
+    put(os.path.join(boot, "EFI", "Linux", "bootc", "k.efi"), kernel)
+    status, said = run(Holding(), "--beside", "--beside-esp", theirs, esps=(boot,), loader=None)
+    check("beside a start-up partition of another system: its programs are not judged",
+          (status, said.get("state")), (0, "ours_off"))
+    put(ours_there, loader_program(keys, "stranger"))
+    refused("our folder there holds another loader than ours", "not_ours", "--beside-esp", theirs,
+            firmware=Holding(), esps=(boot,))
+    put(ours_there, good)
+    driver = put(os.path.join(theirs, "EFI", "systemd", "drivers", "x.efi"), b"x")
+    refused("a driver on the other system's partition", "unwanted", "--beside-esp", theirs, firmware=Holding(), esps=(boot,))
+    os.remove(driver)
+    put(theirs_windows, b"Windows' own")
+    refused("the boot manager on the other system's partition cannot be read", "other_unreadable", "--beside-esp",
+            theirs, firmware=Holding(), esps=(boot,))
+    put(theirs_windows, windows_data)
+    real = E.os.stat, E.os.lstat
+
+    def broken(function):
+        def asked(path, *a, **kw):
+            if str(path) == theirs_windows:
+                raise OSError(5, "Input/output error")
+            return function(path, *a, **kw)
+        return asked
+
+    E.os.stat, E.os.lstat = broken(real[0]), broken(real[1])
+    try:
+        status, said = run(Holding(), "--beside", "--beside-esp", theirs, esps=(boot,))
+    finally:
+        E.os.stat, E.os.lstat = real
+    check("an input error on the shared partition's boot manager, another one passing: nothing is written",
+          (status, said.get("why")), (1, "other_unreadable"))
+
+    # The other system's later updates of the lists are signed under KEK: with
+    # it emptied of all but ours, nothing is written beside that system.
+    for what, kek in (("emptied", b""), ("holding ours alone", E.signature_list([ours_kek]))):
+        for args, other_ in ((("--beside",), windows), (("--keep-held", "--other-loader", windows), None)):
+            fw = holding()
+            fw.kept["KEK"] = kek
+            status, said = run(fw, *args, loader=other_)
+            check(f"{args[0]}, KEK {what}: nothing is written", (status, said.get("why"), fw.writes,
+                  said.get("setup_mode")), (1, "kek_gone", [], True))
+    fw = holding()
+    fw.kept["KEK"] = b""
+    status, said = run(fw, "--keep-held")
+    check("KEK emptied and no other system: written", (status, said.get("state")), (0, "ours_off"))
+
+    # --save: the four variables as they are, on the disk before the first write.
+    names_ = {n: f"{n}-{E.VARIABLES[n]}" for n in ("PK", "KEK", "db", "dbx")}
+
+    class Saved(Holding):
+        at = None
+
+        def write(self, name, attributes, payload):
+            if not self.writes:
+                self.first = copies(self.at)
+            super().write(name, attributes, payload)
+
+    def copies(folder):
+        out = {}
+        for n in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
+            with open(os.path.join(folder, n), "rb") as f:
+                out[n] = f.read()
+        return out
+
+    fw = Saved()
+    fw.at = os.path.join(d, "machine", "firmware-keys-before")
+    os.makedirs(os.path.dirname(fw.at))
+    was = {file: fw.raw(n) for n, file in names_.items()}
+    status, said = run(fw, "--beside", "--save", fw.at)
+    check("save: done", (status, said.get("state")), (0, "ours_off"))
+    check("save: attributes and bytes of all four, there before the first write; one that is not there is empty",
+          (fw.first, was[names_["PK"]], was[names_["db"]][:4]), (was, b"", struct.pack("<I", E.ATTRIBUTES)))
+    check("save: root's alone, and unchanged by the writes",
+          (os.stat(fw.at).st_mode & 0o777, {os.stat(os.path.join(fw.at, n)).st_mode & 0o777 for n in copies(fw.at)},
+           copies(fw.at)), (0o700, {0o600}, was))
+    refused("save: an earlier copy is never written over", "not_saved", "--beside", "--save", fw.at, firmware=Holding())
+    check("  and it is still the first", copies(fw.at), was)
+    refused("save: a folder that cannot be made", "not_saved", "--save", os.path.join(like[0], "x"), firmware=Holding())
+    real_read = S.read
+    S.read = lambda path, limit: b"other" if str(path).startswith(os.path.join(d, "unsound")) else real_read(path, limit)
+    try:
+        refused("save: a copy that does not read back", "not_saved", "--save", os.path.join(d, "unsound"),
+                firmware=Holding())
+    finally:
+        S.read = real_read
+
     # A set of ours that other roots signed: the lists differ, the platform
     # key has the name that `write` gives it. Under another name it is not ours.
     def held(platform):
@@ -583,6 +878,8 @@ def main(d):
         check("one write: the attributes, then the value", f.read(), struct.pack("<I", E.ATTRIBUTES) + b"abc")
     real.write("db", E.ATTRIBUTES | E.APPEND, b"de")
     check("read gives the value, and an append comes after it", real.read("db")[:3], b"abc")
+    check("raw gives the attributes too, and nothing for no variable",
+          (real.raw("db")[:7], real.raw("KEK")), (struct.pack("<I", E.ATTRIBUTES) + b"abc", b""))
 
     # lock_memory as it is, in a process of its own.
     lock = subprocess.run([sys.executable, "-I", "-c", f"""

@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-25
-updated: 2026-12-29T23:32Z
+updated: 2026-12-30T03:19Z
 parent: T1308
 ---
 
@@ -41,3 +41,4 @@ The memory guard is built with pausing switched off: it watches and logs. Before
 - 2026-12-29T23:32Z Small computers, tried at 2048 MiB (run 52635666611): the old program paused the apps at 1022 MiB of room, the new one paused nothing and wrote 'would pause'. MG1 at 4 GiB passed, 45 checks (run 52632367148). Branch base/guard-small, to be read.
 - 2026-12-29T23:32Z Under 3072 MiB of memory the guard only watches, and the system's own limits act as in an image without pausing. Read and accepted for image 31.
   - In a trial with 2048 MiB the old program paused at sign-in and the new one did not. With 4 GiB every row passed as before.
+- 2026-12-30T03:19Z Built and accepted; it waits in image 31, which goes out for its full run once image 30 is on main.

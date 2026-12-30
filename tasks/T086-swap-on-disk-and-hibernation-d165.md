@@ -5,7 +5,7 @@ status: in-progress
 owner: t086-swap
 area: os
 created: 2026-12-17
-updated: 2026-12-30T03:14Z
+updated: 2026-12-30T03:24Z
 blocked: The computer keeps answering when its memory is full (T1520, done). Next is the memory guard's pausing (T1542), then swap on disk. The room for it is decided and in the installer.
 ---
 
@@ -106,3 +106,4 @@ Lean: 1
   - With apps paused in time, the longest silence at 4 GB was under 0.03 s, with the disk as with compressed memory. Before, without pausing, it was up to 2.4 s.
   - But apps are paused earlier than today: at about 2.7 GiB taken instead of 3.4. The limit that does this was chosen, not measured. It is looked at before a trial on a real disk, since more room is the point of the change.
   - Two outside readings are going.
+- 2026-12-30T03:24Z Both outside readings are in. The way it starts is made simpler: compressed memory comes up as today, and the disk takes over after that, from a service that no start waits for. The point at which apps are paused is worked on in the same step.

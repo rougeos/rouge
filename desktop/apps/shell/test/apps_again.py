@@ -15,7 +15,12 @@ session opens the apps and is signed out of; the next one, on the same record, i
   with one line in the log, which names no app;
 - one that runs with no window already is neither started nor given up;
 - the program killed between an app's start and what it says of it: the next one starts nobody twice;
-- with the setting off, nobody is started;
+- with the setting off, nobody is started; the person's own file of it (reopen.json) is what the
+  program tells the compositor, on and off, and with it off the question has no box;
+- the box "Open Them Again When You Sign In" of the question before a sign-out, pressed in the menu
+  bar against stand-ins of the login and the leave services: left ticked, the apps come back at the
+  next sign-in; unticked, none does and none is offered. The leave service's socket is under /run,
+  where only the base makes folders: these run a copy of the program that names one of their own;
 - one that the person opens by hand while the list names it asks for its windows itself, and the
   program's call that comes afterwards is nothing to it: no window, none raised, no launch;
 - with Shift held at the sign-in, one that runs is asked nothing, and what was open is offered in a
@@ -28,7 +33,7 @@ target/addon or cargo's release folder) and the test app (packages/components/te
     python3 ../desktop/apps/shell/test/apps_again.py
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import glob, json, os, re, select, shutil, signal, socket, subprocess, sys, tempfile, threading, time
+import glob, json, os, re, select, shutil, signal, socket, struct, subprocess, sys, tempfile, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", "..", "..", "kit"))
@@ -38,6 +43,7 @@ from checks import check, failures  # noqa: E402
 from painter import COMPOSITOR, ask, wait_for  # noqa: E402
 from shell import BUNDLE as TEST_APP  # noqa: E402
 from launcher import BAR, BUNDLE, HELPER, Desktop, ask_ok  # noqa: E402
+from login_stand_in import CALL, DESTINATION, ERROR, ERROR_NAME, MEMBER, REPLY_SERIAL, SENDER, SIGNATURE, RETURN, Login, padded, text  # noqa: E402
 from kitapp import CLI, NODE  # noqa: E402
 
 FAKE_UNITS = next((path for path in (os.path.join(KIT, folder, "kit-system-fake-units") for folder in (os.path.join("target", "addon"), os.path.join("system", "target", "release")))
@@ -104,9 +110,10 @@ tell(what="ended", fault=False)
 
 
 class Person:
-    """One person's machine: the record, the installed apps, and the sessions one after another."""
+    """One person's machine: the record, the installed apps, and the sessions one after another.
+    `has_work`: the login service says a program of theirs has work under way."""
 
-    def __init__(self):
+    def __init__(self, has_work=False):
         self.stand = tempfile.mkdtemp(prefix="t1806-", dir="/tmp")
         for name in ("state", "behave", "bin", "creds", "home"):
             os.mkdir(os.path.join(self.stand, name), 0o700)
@@ -119,8 +126,10 @@ class Person:
         os.chmod(self.at("bin", "systemctl"), 0o755)
         self.buses = []
         self.apps_bus, self.units_bus = self.bus("apps"), self.bus("units")
+        self.work = Work(self.stand, "login") if has_work else None
+        login = f"DBUS_SYSTEM_BUS_ADDRESS='{self.work.address}' " if self.work else ""
         with open(self.at("helper"), "w") as f:
-            f.write(f"#!/bin/sh\nDBUS_SESSION_BUS_ADDRESS='{self.units_bus}' exec '{HELPER}' \"$@\"\n")
+            f.write(f"#!/bin/sh\n{login}DBUS_SESSION_BUS_ADDRESS='{self.units_bus}' exec '{HELPER}' \"$@\"\n")
         os.chmod(self.at("helper"), 0o755)
         self.units = subprocess.Popen([FAKE_UNITS], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
                                       env=dict(os.environ, DBUS_SESSION_BUS_ADDRESS=self.units_bus))
@@ -128,6 +137,7 @@ class Person:
         self.note = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
         self.note.bind(self.at("notify"))
         self.d, self.events, self.starts = None, [], 0
+        self.bundle = BUNDLE
         self.lock, self.telling = threading.Lock(), threading.Lock()
         self.is_over = False
         self.pump = threading.Thread(target=self.follow, daemon=True)
@@ -208,8 +218,9 @@ class Person:
         except OSError:
             return ""
 
-    def sign_in(self, installed, is_shift_held=False):
-        """A session: the compositor in a person's session, with the desktop's program."""
+    def sign_in(self, installed, is_shift_held=False, settings=None):
+        """A session: the compositor in a person's session, with the desktop's program. `settings`:
+        what Settings has written of opening apps again."""
         self.starts += 1
         with self.lock:
             self.events.clear()
@@ -247,8 +258,12 @@ class Person:
                                             "XDG_DATA_HOME": self.at("rita", RITA, "data"), "KIT_TRACE_WINDOW": "1"}}}}
             with open(self.at("given.json"), "w") as f:
                 json.dump(given, f)
+            if settings is not None:
+                os.makedirs(desktop.at("home", "config", "desktop"), exist_ok=True)
+                with open(desktop.at("home", "config", "desktop", "reopen.json"), "w") as f:
+                    json.dump(settings, f)
 
-        self.d = Desktop(BUNDLE, env, prepare=prepare, compositor_env=session)
+        self.d = Desktop(self.bundle, env, prepare=prepare, compositor_env=session)
         return self.d
 
     def program(self):
@@ -328,6 +343,8 @@ class Person:
         self.is_over = True
         self.pump.join(5)
         self.units.kill()
+        if self.work:
+            self.work.stop()
         for pid in self.buses:
             os.kill(pid, signal.SIGTERM)
         shutil.rmtree(self.stand, ignore_errors=True)
@@ -447,7 +464,7 @@ def setting_off(person):
     kept["is_on"] = False
     with open(record, "w") as f:
         json.dump(kept, f)
-    d = person.sign_in(apps)
+    d = person.sign_in(apps, settings={"isReopeningApps": False})
     wait_for(lambda: d.node("menu-bar-clock"), 20, 0.05)
     time.sleep(5)
     check("again.setting-off-starts-nobody", had == 2 and person.began() == [] and person.open_ids() == [] and person.restore()["told"]["on"] is False,
@@ -533,6 +550,192 @@ def offered(person, apps):
     return d
 
 
+class Work(Login):
+    """The login service's list of lines, with one of the person's that says a program of theirs, no
+    app, has work under way: the question before a sign-out asks about it."""
+
+    def serve(self):
+        while (m := self.read()) is not None:
+            kind, fields, serial, _ = m
+            if kind != CALL:
+                continue
+            to = [(REPLY_SERIAL, "u", serial), (DESTINATION, "s", fields[SENDER])]
+            if fields.get(MEMBER) != "ListInhibitors":
+                self.send(ERROR, to + [(ERROR_NAME, "s", "org.freedesktop.DBus.Error.UnknownMethod"), (SIGNATURE, "g", "s")], text("no"))
+                continue
+            one = b""
+            for word in ("shutdown", "a program", "Copying", "block"):
+                one = padded(one, 4) + text(word)
+            one = padded(one, 4) + struct.pack("<II", os.getuid(), 1)
+            # The array's length, then its structs, each at a multiple of 8.
+            self.send(RETURN, to + [(SIGNATURE, "g", "a(ssssuu)")], padded(struct.pack("<I", len(one)), 8) + one)
+
+
+class Leave:
+    """The base's leave service (os/services/leave): it lets whoever asks prepare, and says "begun" to
+    a sign-out, which it then never ends."""
+
+    SOCKET = b"/run/rouge-leave/socket"
+
+    def __init__(self, person):
+        """At a socket in the person's stand, which a copy of the program is made to name."""
+        self.calls, self.held = [], []
+        path = person.at("leave.sock")
+        with open(BUNDLE, "rb") as f:
+            built = f.read()
+        if built.count(self.SOCKET) != 1:
+            raise RuntimeError(f"the program names the leave service's socket {built.count(self.SOCKET)} times")
+        person.bundle = os.path.join(os.path.dirname(BUNDLE), "app.leave.mjs")
+        with open(person.bundle, "wb") as f:
+            f.write(built.replace(self.SOCKET, path.encode()))
+        self.copy = person.bundle
+        self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.sock.bind(path)
+        self.sock.listen()
+        threading.Thread(target=self.serve, daemon=True).start()
+
+    def serve(self):
+        while True:
+            try:
+                line, _ = self.sock.accept()
+            except OSError:
+                return
+            self.held.append(line)
+            threading.Thread(target=self.answer, args=(line,), daemon=True).start()
+
+    def answer(self, line):
+        said = b""
+        while True:
+            try:
+                chunk = line.recv(4096)
+            except OSError:
+                return
+            if not chunk:
+                return
+            said += chunk
+            while b"\0" in said:
+                call, said = said.split(b"\0", 1)
+                method = json.loads(call)["method"].rsplit(".", 1)[1]
+                self.calls.append(method)
+                state = "ready" if method == "Prepare" else "begun"
+                line.sendall(json.dumps({"parameters": {"state": state}, **({"continues": True} if state == "begun" else {})}).encode() + b"\0")
+
+    def over(self):
+        self.sock.close()
+        for line in self.held:
+            line.close()
+        os.remove(self.copy)
+
+
+def click_node(d, node):
+    x, y, w, h = node["bounds"]
+    ask_ok(d.ctl, {"cmd": "test_click", "x": round(x + w / 2), "y": round(y + h / 2)})
+
+
+def asked_to_sign_out(d):
+    """The person chooses Sign Out in the system menu. The question, or None."""
+    def walk(node):
+        yield node
+        for child in node.get("children") or []:
+            yield from walk(child)
+
+    def row():
+        menu = d.node("menu-bar-system-menu")
+        rows = [n for n in walk(menu or {}) if n.get("role") == "menuitem"]
+        # (With the ellipsis, once the work under way is known.)
+        return next((n for n in rows if str(n.get("label")).startswith("Sign Out") and str(n.get("label")).endswith("\u2026")), None)
+
+    mark = wait_for(lambda: d.node("menu-bar-system"), 20, 0.05)
+    if not mark:
+        return None
+    for _ in range(5):
+        if not d.node("menu-bar-system-menu"):
+            click_node(d, mark)
+        if chosen := wait_for(row, 4, 0.1):
+            time.sleep(0.3)
+            click_node(d, row() or chosen)
+            break
+        click_node(d, mark)
+        time.sleep(0.5)
+    question = wait_for(lambda: d.node("session-question"), 10, 0.05)
+    time.sleep(0.8)
+    return d.node("session-question") if question else None
+
+
+def box(person, leave, is_ticked):
+    """A sign-out from the question, with the box left or unticked, and the next sign-in."""
+    apps = [A, B]
+    d = person.sign_in(apps)
+    person.open_apps([B, A])
+    question = asked_to_sign_out(d)
+    drawn = d.node("session-question-reopen")
+    if drawn and not is_ticked:
+        click_node(d, drawn)
+        time.sleep(0.5)
+    name = "ticked" if is_ticked else "unticked"
+    press = d.node("session-question-alternate")
+    if press:
+        click_node(d, press)
+    # The apps that are asked to close may stay: the person says it again, from the bar.
+    sent = lambda: "SignOut" in leave.calls
+    wait_for(sent, 8, 0.1)
+    check(f"again.box-{name}-sends-the-sign-out", bool(question and drawn and press and sent()),
+          {"question": bool(question), "box": bool(drawn), "called": leave.calls, "restore": person.restore(), "windows": person.open_ids()})
+    time.sleep(1)
+    person.end(f"box-{name}")
+    leave.calls.clear()
+    person.sign_in(apps)
+    if is_ticked:
+        is_back = person.comes_back(apps)
+        check("again.box-ticked-brings-them-back", is_back and sorted(person.began()) == apps, {"started": person.began(), "restore": person.restore()})
+    else:
+        wait_for(lambda: person.d.node("menu-bar-clock"), 20, 0.05)
+        time.sleep(5)
+        restore = person.restore()
+        check("again.box-unticked-leaves-them-closed",
+              person.began() == [] and person.open_ids() == [] and restore["coming"] == [] and restore["told"]["offer"] == [] and restore["told"]["on"] is True,
+              {"started": person.began(), "restore": restore})
+
+
+def box_ticked(person, leave):
+    box(person, leave, True)
+
+
+def box_unticked(person, leave):
+    box(person, leave, False)
+
+
+def setting_by_the_person(person, leave):
+    """The file that Settings writes, changed while the session runs."""
+    apps = [A, B]
+    d = person.sign_in(apps)
+    person.open_apps([B, A])
+    is_first_on = person.restore()["told"]["on"]
+
+    def choose(is_on):
+        folder = d.at("home", "config", "desktop")
+        os.makedirs(folder, exist_ok=True)
+        with open(os.path.join(folder, ".reopen.new"), "w") as f:
+            json.dump({"isReopeningApps": is_on}, f)
+        os.rename(os.path.join(folder, ".reopen.new"), os.path.join(folder, "reopen.json"))
+        return bool(wait_for(lambda: person.restore()["told"]["on"] is is_on, 15, 0.05))
+
+    is_off = choose(False)
+    question = asked_to_sign_out(d)
+    check("again.setting-off-takes-the-box", is_first_on is True and is_off and bool(question) and d.node("session-question-reopen") is None,
+          {"on at first": is_first_on, "told off": is_off, "question": bool(question)})
+    person.sign_out()
+    # The person's folder is the same at the next sign-in, and the file in it.
+    person.sign_in(apps, settings={"isReopeningApps": False})
+    wait_for(lambda: person.d.node("menu-bar-clock"), 20, 0.05)
+    time.sleep(5)
+    check("again.setting-off-by-the-person-starts-nobody", person.began() == [] and person.open_ids() == [] and person.restore()["told"]["on"] is False,
+          {"started": person.began(), "restore": person.restore()})
+    d = person.d
+    is_on = choose(True)
+    check("again.setting-on-again-is-told", is_on, person.restore())
+
+
 def named_on_disk(person, d):
     """The files of the desktop's program that hold the offer's notice."""
     found = []
@@ -603,14 +806,29 @@ def main():
     for name, scenario in (("came-back", came_back), ("given-up", given_up), ("killed", killed), ("windowless", windowless), ("setting-off", setting_off),
                            ("opened-by-hand", opened_by_hand), ("shift-held", shift_held),
                            ("offer-opened", offer_opened), ("offer-refused", offer_refused)):
-        person = Person()
+        ran(name, scenario, Person())
+    for name, scenario in (("box-ticked", box_ticked), ("box-unticked", box_unticked), ("setting-by-the-person", setting_by_the_person)):
+        person = Person(has_work=True)
         try:
-            scenario(person)
-        except Exception as e:  # noqa: BLE001 (the other scenarios still say what they see)
-            check(f"again.{name}-ran", False, {"error": repr(e)[:1500], "log": person.d.text()[-3000:] if person.d else None})
-        finally:
+            leave = Leave(person)
+        except Exception as e:  # noqa: BLE001
+            check(f"again.{name}-ran", False, {"error": repr(e)[:500]})
             person.over()
+            continue
+        try:
+            ran(name, lambda p: scenario(p, leave), person)
+        finally:
+            leave.over()
     return len(failures)
+
+
+def ran(name, scenario, person):
+    try:
+        scenario(person)
+    except Exception as e:  # noqa: BLE001 (the other scenarios still say what they see)
+        check(f"again.{name}-ran", False, {"error": repr(e)[:1500], "log": person.d.text()[-3000:] if person.d else None})
+    finally:
+        person.over()
 
 
 if __name__ == "__main__":

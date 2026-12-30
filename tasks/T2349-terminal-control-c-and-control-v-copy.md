@@ -5,8 +5,9 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-28
-updated: 2026-12-28T10:13Z
+updated: 2026-12-30T04:21Z
 blocked: Requires the Terminal shell and text selection in T507. Check both shortcut configurations with a running foreground program. The behavior after copying a selection and forwarding a literal Control-V remain open.
+priority: high
 ---
 
 ## Goal
@@ -29,3 +30,5 @@ Worth settling on the way: whether a copy takes the selection away, so that the 
 
 - 2026-12-28T10:13Z started: Reviewed the owner’s answer in T1796 and the Terminal section in spec 17. Control-C without a selection goes to the foreground program, which decides how to respond.
 - 2026-12-28T10:13Z blocked: Requires the Terminal shell and text selection in T507. Check both shortcut configurations with a running foreground program. The behavior after copying a selection and forwarding a literal Control-V remain open.
+- 2026-12-30T04:21Z priority: high
+- 2026-12-30T04:21Z Kit owns selection and keyboard handling in T2721. Check both shortcut settings with the first installed shell in T507. This is part of the M1 Air trial requested by the lead coordinator.
