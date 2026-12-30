@@ -1,15 +1,15 @@
-import type { FC } from 'react'
-import { createLink } from '@tanstack/react-router'
-import tiwi from 'tiwi'
-import type { RfdMeta } from '../lib/rfds'
-import { RfdStatusBadge } from './rfdStatusBadge'
+import {createLink} from "@tanstack/react-router";
+import type {FC} from "react";
+import tiwi from "tiwi";
+import type {RfdMeta} from "../lib/rfds";
+import {RfdStatusBadge} from "./rfdStatusBadge";
 
 //
 // Props.
 //
 
 interface RfdRowProps {
-  readonly rfd: RfdMeta
+  readonly rfd: RfdMeta;
 }
 
 //
@@ -17,32 +17,32 @@ interface RfdRowProps {
 //
 
 const RowItem = tiwi.li`
-  border-b
   border-line-0
+  border-b
   last:border-b-0
-`
+`;
 
 const RowAnchor = tiwi.a`
   group
+  hover:bg-fill-1
+  focus-visible:ring-focus-ring
   flex
   flex-col
   gap-2.5
   px-4
   py-4
   transition-colors
-  hover:bg-fill-1
+  focus-visible:ring-2
+  focus-visible:outline-none
+  focus-visible:ring-inset
+
   sm:px-5
   md:flex-row
   md:items-start
   md:gap-5
+`;
 
-  focus-visible:outline-none
-  focus-visible:ring-2
-  focus-visible:ring-inset
-  focus-visible:ring-focus-ring
-`
-
-const RowLink = createLink(RowAnchor)
+const RowLink = createLink(RowAnchor);
 
 const MobileMetaBar = tiwi.div`
   flex
@@ -51,58 +51,58 @@ const MobileMetaBar = tiwi.div`
   justify-between
   gap-2
   md:hidden
-`
+`;
 
 const IdCluster = tiwi.div`
   flex
   items-center
   gap-2.5
-`
+`;
 
 const DesktopIdColumn = tiwi.span`
+  text-code-sm
+  text-secondary-solid
+  group-hover:text-primary
   hidden
   w-14
   shrink-0
   pt-0.5
   font-mono
-  text-code-sm
   font-medium
   tabular-nums
-  text-secondary-solid
   transition-colors
-  group-hover:text-primary
   md:inline-block
-`
+`;
 
 const MobileId = tiwi.span`
-  font-mono
   text-code-sm
+  text-secondary-solid
+  font-mono
   font-medium
   tabular-nums
-  text-secondary-solid
-`
+`;
 
 const MainColumn = tiwi.div`
   min-w-0
   flex-1
   space-y-1.5
-`
+`;
 
 const Title = tiwi.h2`
+  text-primary
   text-sm
   leading-snug
   font-medium
-  text-primary
   sm:text-base
-`
+`;
 
 const Summary = tiwi.p`
+  text-secondary
   line-clamp-2
   text-xs
   leading-relaxed
-  text-secondary
   sm:text-sm
-`
+`;
 
 const SubMeta = tiwi.div`
   flex
@@ -111,12 +111,12 @@ const SubMeta = tiwi.div`
   gap-x-3
   gap-y-1
   pt-0.5
-`
+`;
 
 const CategoryLabel = tiwi.span`
-  text-xs
   text-secondary-solid
-`
+  text-xs
+`;
 
 const DesktopEndColumn = tiwi.div`
   hidden
@@ -126,25 +126,25 @@ const DesktopEndColumn = tiwi.div`
   gap-1.5
   pt-0.5
   md:flex
-`
+`;
 
 const DateText = tiwi.time`
-  font-mono
   text-code-xs
-  tabular-nums
   text-secondary-solid
-`
+  font-mono
+  tabular-nums
+`;
 
 //
 // Component.
 //
 
 export const RfdRow: FC<RfdRowProps> = props => {
-  const { rfd } = props
+  const {rfd} = props;
 
   return (
     <RowItem>
-      <RowLink to="/rfds/$id" params={{ id: rfd.id }}>
+      <RowLink to="/rfds/$id" params={{id: rfd.id}}>
         <MobileMetaBar>
           <IdCluster>
             <MobileId>{rfd.id}</MobileId>
@@ -157,7 +157,9 @@ export const RfdRow: FC<RfdRowProps> = props => {
 
         <MainColumn>
           <Title>{rfd.title}</Title>
-          {rfd.summary.length > 0 ? <Summary>{rfd.summary}</Summary> : undefined}
+          {rfd.summary.length > 0 ? (
+            <Summary>{rfd.summary}</Summary>
+          ) : undefined}
           <SubMeta>
             <CategoryLabel>{rfd.category}</CategoryLabel>
           </SubMeta>
@@ -169,5 +171,5 @@ export const RfdRow: FC<RfdRowProps> = props => {
         </DesktopEndColumn>
       </RowLink>
     </RowItem>
-  )
-}
+  );
+};
