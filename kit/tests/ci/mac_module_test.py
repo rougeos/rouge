@@ -22,6 +22,13 @@ if [ "$1" = workflow ]; then echo "$*" >> "$ANSWERS/started"; echo https://githu
 p=${2#repos/rougeos/rouge/}; p=${p%%\\?*}; echo "$p" >> "$ANSWERS/asked"
 echo "$HOME" >> "$ANSWERS/homes"
 f=$ANSWERS/$(tr / _ <<<"$p"); [ -f "$f" ] || { echo "HTTP 404: $2" >&2; exit 1; }
+# A list of artifacts by name holds those of that name alone, the query read as GitHub reads it: a form,
+# in which "+" is a space.
+[[ $p == actions/artifacts && $2 == *name=* ]] && exec python3 -c 'import json, sys, urllib.parse
+want = urllib.parse.parse_qs(urllib.parse.urlsplit(sys.argv[2]).query)["name"][0]
+listed = json.load(open(sys.argv[1]))
+listed["artifacts"] = [a for a in listed["artifacts"] if a["name"] == want]
+json.dump(listed, sys.stdout)' "$f" "$2"
 exec cat "$f"
 """
 FILES = {
@@ -329,6 +336,13 @@ class Fetch(Case):
         asked = len(self.asked())
         self.assertEqual(self.fetch().stdout.strip(), module)
         self.assertEqual(len(self.asked()), asked, "GitHub was asked again for a module kept here")
+
+    def test_fetch_takes_a_module_with_a_feature(self):
+        # Its name holds a "+".
+        self.env.update(KIT_ADDON_FEATURES="terminal-engine")
+        self.kept(artifact={"name": f"kit-mac-module-{self.key()}+terminal-engine"})
+        p = self.fetch()
+        self.assertEqual(p.returncode, 0, p.stderr)
 
     def test_fetch_takes_one_started_by_hand(self):
         self.kept(run={"event": "workflow_dispatch"})
