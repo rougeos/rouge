@@ -5,9 +5,11 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T23:00Z
+updated: 2026-12-30T23:04Z
+blocked: Waiting for feedback on the revised app page in iteration 9. The metered connection behavior is approved. The installed trial of Software management needs image 33 (T851).
+waiting: the owner
 parent: T118
-preview: canvas kit/t508-catalog-states: Apps/Software/Metered connection; Apps/Software/Saved catalog offline; Apps/Software/Source unavailable; Apps/Software/Default access; Apps/Software/Disk full; Apps/Software/App catalog; Apps/Software/Education; Apps/Software/Narrow app catalog; Apps/Software/Large app catalog; Apps/Software/Featured app; Apps/Software/Library; Apps/Software/Updates; Apps/Software/Automatic update
+preview: canvas kit/t508-catalog-states: Apps/Software/Default access; Apps/Software/Metered connection; Apps/Software/Saved catalog offline; Apps/Software/Source unavailable; Apps/Software/Disk full; Apps/Software/App catalog; Apps/Software/Education; Apps/Software/Narrow app catalog; Apps/Software/Large app catalog; Apps/Software/Featured app; Apps/Software/Library; Apps/Software/Updates; Apps/Software/Automatic update
 ---
 
 ## Goal
@@ -83,6 +85,9 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
 - 2026-12-30T22:56Z owner: - Yes, the metered connection logic is good.
   - I don't like the permission card. Too busy, too complex, too many font sizes and colors. Also, the button is offset from the details one level up. That also needs a better design (those details look very random directly on the background like this. Reword that whole part of the app page.
 - 2026-12-30T22:57Z agent, state: I’ll keep Load Anyway separate for each catalog. I’ll group the app details, simplify the wording and colors, and line up the access button with the other rows.
+- 2026-12-30T23:04Z agent, iteration 9: Open Default access. Star Atlas now shows what it can use and what it can’t read in two sentences. Installed sits beside the app name.
+  - Open Permission details and App information. Both rows line up, and the details appear just below the row you opened. I kept the separate Load Anyway choice for each catalog.
+  - Is the app page easier to scan now, including with both rows open?
 
 ## Done when
 
@@ -533,3 +538,8 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
   - I don't like the permission card. Too busy, too complex, too many font sizes and colors. Also, the button is offset from the details one level up. That also needs a better design (those details look very random directly on the background like this. Reword that whole part of the app page.
 - 2026-12-30T22:57Z started: Review the current details and permissions together and simplify the app page.
 - 2026-12-30T23:00Z The old default access example put its two actions 16 pt apart horizontally and used three text sizes. I’ll use one group with two aligned rows and show the usual permissions in plain language above them. The full report will keep exact names, access levels, conditions and any part the system refused.
+- 2026-12-30T23:04Z Iteration 9 at 329df4d669 groups the permission summary and app information in one panel. The Installed label moved up beside the app name. Each disclosure now opens beneath its own row.
+  - Types passed and 20 examples rendered in both appearances at 1× and 2×. I inspected the default view, the compact view and a separate sample with both rows open. The two buttons start at x=238, both are 40 pt tall and both labels start at x=274. The first button stayed at y=293 after expansion. The metered download controls have not changed.
+  - This is still a local design preview. After approval, carry it to the current Software branch and adapt the permission behavior checks to the new rows.
+- 2026-12-30T23:04Z preview: canvas kit/t508-catalog-states: Apps/Software/Default access; Apps/Software/Metered connection; Apps/Software/Saved catalog offline; Apps/Software/Source unavailable; Apps/Software/Disk full; Apps/Software/App catalog; Apps/Software/Education; Apps/Software/Narrow app catalog; Apps/Software/Large app catalog; Apps/Software/Featured app; Apps/Software/Library; Apps/Software/Updates; Apps/Software/Automatic update
+- 2026-12-30T23:04Z blocked: Waiting for feedback on the revised app page in iteration 9. The metered connection behavior is approved. The installed trial of Software management needs image 33 (T851).
