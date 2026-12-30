@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T23:07Z
+updated: 2026-12-30T00:02Z
 ---
 
 ## Goal
@@ -50,3 +50,7 @@ The coordinator's view on setup and the installer: try the reader Orca itself th
 - 2026-12-29T23:00Z G50 passes whole (41 rows) and the stick's voice rows pass on 1 GiB, installing included. The whole I9 trial fails three rows about a killed installation, which run before any voice; a control run is under way to tell whose they are.
 - 2026-12-29T23:07Z Coordinator: the voice on the installer's stick is built and its own checks pass on an image. Both outside harnesses read it now.
   - The whole installer test was red on three checks that run before any voice; a control run without this change shows whether they are its own.
+- 2026-12-29T23:23Z Both outside readings of the second piece are read and judged; an agent repairs the review points now.
+  - The three red rows of the whole I9 are not this branch's: a control run with the image's own stick files is red on the same three. They get a look of their own (T2622's test).
+- 2026-12-29T23:26Z Review points of two readings are being repaired.
+- 2026-12-30T00:02Z Repairs on the work branch pass on a trial image: both screens' rows and the stick's sound and voice rows. Longer runs follow.

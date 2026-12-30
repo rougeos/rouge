@@ -5,7 +5,7 @@ status: in-progress
 owner: full-disk-write
 area: os
 created: 2026-12-29
-updated: 2026-12-29T22:34Z
+updated: 2026-12-29T23:59Z
 parent: T178
 ---
 
@@ -21,9 +21,9 @@ It is rare: the same test passed in the full run of image 29 before it. A folder
 
 ## Done when
 
-- [ ] What refused the write is known, shown with the kernel's own lines, and how often it happens
+- [x] What refused the write is known, shown with the kernel's own lines, and how often it happens
 - [ ] It is known whether a person can get there in daily use, or only the test, which fills the disk as the system itself
-- [ ] Repaired with a test that fails without the repair, or a proposal with its cost is with the coordinator
+- [x] Repaired with a test that fails without the repair, or a proposal with its cost is with the coordinator
 
 ## Log
 
@@ -31,3 +31,12 @@ It is rare: the same test passed in the full run of image 29 before it. A folder
 - 2026-12-29T21:30Z Read in the kernel's source of our pin: a write into a NOCOW file's set-aside space still asks the outer file system for bookkeeping room (A5 of spec 26). Trial of it on a hosted runner with the run's image.
 - 2026-12-29T21:46Z On a hosted runner, the image of the run: with the outer disk's bookkeeping full, a plain 4 KiB write into a set-aside NOCOW file is refused with no room (kernel needs 384 KiB free there, 368 KiB were left). Seven repeat jobs started, with and without T2494.
 - 2026-12-29T22:34Z The sharp case (leave less than one write's room of bookkeeping on the disk, then fill the folder): the folder turned read-only in 15 of 15 rounds, on images with and without T2494. The counting jobs ran over their time limit and are started again, printing as they go.
+- 2026-12-29T23:21Z Cause shown: a write into set-aside room still needs 384 KiB free in the disk's own records, and the test fills them to the end. The step as it stands, repeated: 0 failures in 376 rounds (200 with T2494, 175 without, 1 more). The sharpened case: 18 of 18 failures on both. No small repair; a proposal with its cost is with the coordinator.
+- 2026-12-29T23:21Z checked: What refused the write is known, shown with the kernel's own lines, and how often it happens
+- 2026-12-29T23:21Z checked: Repaired with a test that fails without the repair, or a proposal with its cost is with the coordinator
+- 2026-12-29T23:23Z The cause is shown: a write into a folder's set-aside space also needs room for the partition's own bookkeeping, and the disk had none left.
+  - The step as it is written did not fail in 376 further rounds; a sharper form fails every time.
+  - The coordinator's decision: a small reserve for that bookkeeping, which the account service gives up in time (128 MiB of disk), and the test waits for that pass. It is built after image 31 closes.
+- 2026-12-29T23:45Z Correction: this is the fault that T2629 repairs already, with the room it keeps for the disk's own bookkeeping. So no second reserve is built.
+  - The sharper form of the test runs now on the image that has T2629. If it passes there, this task closes with image 31.
+- 2026-12-29T23:59Z The sharper test (settled files, exact sizes, five rounds) passes on the image with T2629's reserve: hosted run 52639541550, no failure. This task closes when image 31 is on main.

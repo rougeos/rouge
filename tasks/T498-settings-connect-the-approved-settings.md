@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-29T18:30Z
-blocked: Waiting for the installed Settings menu and service trials, a saved microphone change with a test recorder on desktop 71 or later, and the design review in T372. Additional Sound cases are in T2477.
+updated: 2026-12-29T23:21Z
+blocked: Waiting for the image 29 TEST build for App Permissions recovery, the test PC for saved permission and hardware checks, and the Settings design review in T372.
 parent: T118
 ---
 
@@ -377,3 +377,7 @@ Kit is designing the layout in T372. Start with one real setting or status, such
 - 2026-12-29T18:15Z The test PC is due to receive desktop 72 with image 28. Check the saved microphone and identity answers there (T2559). The separate recovery of the App Permissions page after a lost service connection needs desktop 73 (T2618).
 - 2026-12-29T18:30Z On image 28, check only the saved permission for an app to request an identity check (T2559). OS confirmed that the prompt for the identity check itself is still pending in T2530.
   - The administrator password for changing app data is a different question (T1607, T2380). OS plans to try it with a second account on the first image with desktop 75.
+- 2026-12-29T23:21Z Image 29 landed at c88231b504. Compared Settings at the pinned c921faf3da with T2618 on main. The only difference is the package license.
+  - The main run 52635222414 had no arm64 or x86_64 image artifact at 23:20 UTC. On arm64, leave App Permissions open through a service restart and check that an interrupted save requires another press.
+  - On suitable hardware compare the sound menu with Settings when speakers and a screen share a card (T2478, T2614). Connecting the screen should leave speakers selected until the person chooses the screen.
+- 2026-12-29T23:21Z blocked: Waiting for the image 29 TEST build for App Permissions recovery, the test PC for saved permission and hardware checks, and the Settings design review in T372.

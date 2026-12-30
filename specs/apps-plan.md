@@ -4,9 +4,11 @@
 
 **Installed on image 24.** Both the launcher and the shortcut list opened the front Files window’s folder with nothing selected (T1709). The active output name matched in Settings, the sound menu and the sound server (T498, T2477).
 
-**Next installed checks.** Images 27 and 28 landed together at `5388602ded` (T2616). After the test PC receives image 28 with desktop 72, check the File menu (T2369), Rename from the item menu (T2536), the focus ring and Return in Favorites (T2560, T776). Check saved microphone and identity choices in Settings (T498, T2559). Desktop 76 landed at `cbe2a7b0b6` for image 31. Repeat Quit in Task Manager there (T2648, T2544).
+**Next installed checks.** On the test PC with image 28 or later, check the File menu (T2369), Rename from the item menu (T2536), the focus ring and Return in Favorites (T2560, T776). Check saved microphone and identity choices in Settings (T498, T2559). Image 28 pins Files, Settings and Task Manager to `5d1470103d` (desktop 72). Check ejecting an external disk (T2031), New Window placement (T2589) and recovery after a service restart (T2609).
 
-Image 28 pins Files, Settings and Task Manager to `5d1470103d`. Check ejecting an external disk (T2031), New Window placement (T2589) and recovery after a service restart (T2609). The [board](14-task-board.md) holds evidence and outstanding work. The [app list](17-first-party-apps.md) records the product scope.
+Image 29 landed at `c88231b504` with desktop 73 and all three apps pinned to `c921faf3da` (T2622). Check App Permissions after a restart and Sound with a screen connected (T498). Use 4 GiB for VM trials through image 30. On a 2 GiB guest the memory guard can pause an app indefinitely (T1542). Desktop 76 landed at `cbe2a7b0b6` for image 31. Repeat Quit in Task Manager there (T2648, T2544).
+
+The [board](14-task-board.md) holds evidence and outstanding work. The [app list](17-first-party-apps.md) records the product scope.
 
 The [lead coordinator](../agents/coordinators.md#lead-coordinator) has the owner’s authority for priorities and approvals (T2284). Apps owns design follow-up, review, verification and landing. T2286 groups related changes and checks into one task and one branch per Kit cycle. Use the [shared listener](../agents/coordinators.md#checking-that-a-listener-wakes-its-session) for actual board and mailbox events.
 
@@ -19,6 +21,8 @@ The [lead coordinator](../agents/coordinators.md#lead-coordinator) has the owner
    **Screen reader (T1105, D478).** On desktop 74, Shift+Left in Large Icons produced “Study added, 2 chosen” once (T2623). The hosted reader still gave the previous folder’s count on all six visits. Image 30 is the first planned build with both the selection change and the reader’s row count fix (T2423). Repeat there and check Alt+Left, Rename, Cancel and focus. With desktop 76 (T2644), check that returning to a multiple selection announces its count once and the first arrow from no selection announces one item.
 
 2. **Open and save a document across apps.** Connect the approved Open and Save layouts (T659) to Files. Review the choice of reading or saving (T1718) and the failure notices before enabling the system route (T935). Check links and keyboard focus in the live dialog (T943, T948). Open a picture and a PDF from Files, first in Quick Look (T650), then in Preview (T643, T103). Verify the installed read grant (T844), independent windows and closing either document. Save to an explicitly chosen location and check replacement, refusal and cancellation. Preserve the existing file on failure.
+
+   **Choosing a folder on an external drive (T2669, Kit T2668).** When an app asks for a folder, explain in the dialog that the person must choose a folder inside the drive (D456). Keep individual files at the top available for Open and Save. Check the dialog and the portal together.
 
    **Packaged PDF viewing (T2646).** The lead coordinator approved packaging Poppler separately with its own notice on December 29 (T2647). OS measured 5.71 MB installed on arm64 and 6.13 MB on x86_64. Closing the helper’s output stopped drawing within two seconds on both. With image 31 and the matching extension, repeat through `readPicture` in a sandboxed app. Cancel while drawing, then read a page from another PDF. Open a PDF from Files in installed Preview and change pages with the same read-only grant (T844).
 3. **Install, launch and update an app.** Follow Software from search through the permission page to install (T508, T851). Open the app from Files (T771). Under [D448](../decisions/D448-every-app-has-a-home-of-its-own.md), warn before deleting documents in an app’s Home. With private Homes on disk (T2297), compare Save and reopen through an app’s own dialog and through Files (T1082). Check that Show App Data still reveals documents after removing only the app and Settings counts them once (T802). Check the installed inventory and restart advice after a shared browser update (T1662, T2277). Open Settings from the related system control (T372, T498). Check real power changes, default viewers after restart (T645) and automatic update preferences (T852).
@@ -39,7 +43,7 @@ After approval, check [local playback](../kit/docs/video.md) from a read-only do
 
 **When a service restarts (T2609, T2574).** Image 27 can close a waiting call. Resume the Settings automatic updates watch and interrupted Software catalog reads after a pause. Discard incomplete results and stop when the reader leaves. Never repeat a setting change or an install. Coordinate the shared desktop checks with Kit T2608.
 
-Desktop 73 includes App Permissions recovery (T2618). On the first image that includes it, leave the Settings page open during a service restart. Verify that the current installation’s microphone and identity choices return. If a check before saving was interrupted, verify that only a fresh press can save (T498).
+On image 29, leave App Permissions open during a service restart (T2618). Verify that the current installation’s microphone and identity choices return. If a check before saving was interrupted, verify that only a fresh press can save (T498).
 
 Revise the first setup preview (T497). Use the lock screen’s Accessibility menu, show the Wi-Fi password step and let people find a time zone by a nearby city such as San Francisco. Center the recovery check and the appearance choices. Show the selected wallpaper, visible accent colors and Light and Dark previews. Kit reviews the shared avatar border (T2594) and compares lock screen controls (T2595) separately.
 
@@ -51,7 +55,7 @@ Open the matching Settings page from each menu bar status menu (T2533, T498). Ki
 
 Settings and the sound menu share device names as of desktop 68 (T2492). Image 24 confirmed one connected output. With the installed checks in T2477, compare two outputs of the same kind and a device actually named “Speakers”. Check that the kind and number translate together, an unknown kind keeps the full device name and the selection stays with the same `node.name`.
 
-On desktop 73, unplug a screen and compare the default output in Settings with the list in the menu (T2614). Check what the reader says when the reported volume is 110% but the slider can set at most 100% (T2612, T498).
+On image 29, connect a screen that shares a sound card with the speakers. Both outputs should appear in Settings and the sound menu. Sound should stay on the speakers until the person chooses the screen. Unplug the screen and compare the selected output and the list again (T2478, T2614). Check what the reader says when the reported volume is 110% but the slider can set at most 100% (T2612, T498).
 
 Review Keyboard with Kit (T1922, T2481). Use Kit’s translated layout names and check how people add, order and switch typing methods and forget learned words. Once Storage is available (T802), open it from both low-space warnings (T1781, T2479). Try with Settings closed and already open.
 
@@ -59,7 +63,7 @@ With the section controls in desktop 69 (T1630), check the Sound output note (T4
 
 In the next Settings design round (T372, T802), use one section part for the Storage gauge, legend and explanation, and another for battery history. Check the spacing and search highlight with and without an adjacent row.
 
-On image 23, only the new password opened the disposable account and its folder after sign-out (T2446). OS tracks the automated test in T2447. Check which actions each account allows (T2406, T2424). Show Dev Mode only for the signed-in person when the service offers it (T2458). Distinguish an unknown state from Off.
+On image 23, only the new password opened the disposable account and its folder after sign-out (T2446). Image 29 adds an automated check using both the pointer and keyboard (T2447). Check which actions each account allows (T2406, T2424). Show Dev Mode only for the signed-in person when the service offers it (T2458). Distinguish an unknown state from Off.
 
 Try Kit’s protected recovery key display against the installed service (T1984) for adding a person, replacing a key and turning on advanced protection. Confirm only after the whole key has appeared. Dismissing the page must end the offer.
 
@@ -77,15 +81,17 @@ Before Files updates its window database, let Kit keep the previous version (D28
 
 **[Task Manager](17-first-party-apps.md#task-manager) (T506, T2544).** On image 28, Force Quit ended the selected copy with its helper and left the other account alone. Quit failed. With the replacement compositor on an arm64 VM (T853, T2648), Quit closed the selected Calculator copy and Text Editor offered to save. Cancel kept the text and Discard closed the editor. Repeat on image 31 with desktop 76. Choose Save and reopen the document. Check helpers, both processors and a visible X11 window after T919.
 
-**When an app stays open (T2544, T2656).** On the early desktop 77 build (`958be9d6e6`), Quit closed one copy. After three seconds Task Manager identified the stopped copy as unresponsive and offered Force Quit. Resuming that copy let it close and cleared the notice. This arm64 trial used image 28 with the memory guard off and the matching native Kit module. Repeat on both installed architectures. Check the older desktop’s reply and keep Force Quit a separate, confirmed action.
+**When an app stays open (T2544, T2656).** On desktop 77 candidate `7e3426ed22`, Quit closed one copy. After three seconds Task Manager identified the stopped copy as unresponsive. When the group shrank, the selection cleared. The warning suggested Force Quit while the button was dimmed.
+
+The desktop 78 branch includes `80e415679d`. In the arm64 trial the remaining copy stayed selected. Force Quit was available immediately and Cancel kept the process alive. Repeat on both installed architectures. A new selection takes precedence. Never select a replacement or carry a Force Quit confirmation across a change of targets ([D541](../decisions/D541-task-manager-quit-scope.md)).
 
 The desktop can miss a hang that begins after Quit if nobody interacts with the app. Task Manager relies on the desktop’s reports. In the next design review, check how to distinguish two copies started in the same minute.
 
 The two accounts saw separate lists. CPU sorting moved rows under the pointer during the trial. The fix on main (`12143bf955`) orders equal displayed readings by name and holds row positions for 500 ms after pointer movement. Both Linux trials showed new readings during the hold and selected the intended row. Repeat on the installed system. Verify search, sorting and reopening.
 
-**First launch (T506, T2649).** With desktop 77 at `958be9d6e6` on image 28 (arm64, 2 GiB, memory guard off), Don’t Open left no row. After a 65-second wait with every switch off, the first row appeared within 0.47 seconds of Open. With one copy running, the second copy still appeared briefly before permission in both collapsed and expanded views.
+**First launch (T506, T2649).** At `958be9d6e6`, a second copy appeared briefly before permission in both collapsed and expanded views. At `7e3426ed22` the helper reported all five launches as waiting from the start. No extra row appeared in 5,246 samples. Don’t Open left no warning. After a 64-second wait with the switch off, the first row appeared within 1.14 seconds of Open.
 
-Kit will use the service manager’s startup state while the program cannot be identified. Repeat both views from the first event with the revised helper. Check the installed build on both architectures and time the answer, sandbox launch and first row against the two-second target.
+The latest launch and Quit trials used the arm64 TEST image 28 with the desktop and native module replaced for testing (T210), 4 GiB and the memory guard on. Repeat on a clean install from main on both architectures. Time the answer, sandbox launch and first row against the two-second target.
 
 The owner approved [Software](17-first-party-apps.md#browsing-software) iteration 7 for v1 (T508). Kit 63 includes Software and its catalog reader (T2377). Image 22 tested first launch with Firefox and Chromium. Software still needs its signed package and a check that it can reach the apps service on both architectures (T2397, T515, T516, T2403). Verify that Software follows the image’s source order, currently Flatport before Flathub. Try cancelling an import and reopening the last complete catalog (T2069). Review the switch to Kit’s app icon control with images supplied by the catalog service (T2330).
 
@@ -101,7 +107,9 @@ Check Preview’s transition from pinching to scrolling on a trackpad in T643 it
 
 For a new install, follow the system’s source order ([D459](../decisions/D459-three-sources-of-apps-in-one-order.md), T1600, T851). On consumer machines that means Rouge, Flatport, then Flathub. Keep updates on the installed source. Refresh the catalog and verify the chosen source before installing. Carry the Flatport hardware test details through the reader and search index. Check them against the matching system catalog and bundle on both architectures (T2069).
 
-Try the first click on an installed system and decide what happens after power loss during sleep (T2036). Review the proposal for app and agent requests with OS and Kit (T2332). Check removal advice against the [eject comparison](files-comparison.md#when-can-i-unplug-a-drive) and the idle drive trial (T2305).
+Try the first click on a physical drive in two signed-in sessions (T2036). Check removal advice against the [eject comparison](files-comparison.md#when-can-i-unplug-a-drive) and the idle drive trial (T2305). Reopening after power loss during sleep is still open (Q542).
+
+**Remembered folders (T2332, Q402, proposed).** Distinguish a one-time photo import, a read-only film library and a writable backup folder. In Files, separate permission to use a folder from an app keeping the drive busy. In Settings, check what access remains after forgetting one folder, even when the drive is unplugged. The owner’s choice on automatic opening is pending.
 
 Each time the sidebar would show “Safe to unplug” for an idle drive, require a fresh yes from [`disks.isSafeNow(attachment, since)`](../kit/docs/changes/2026-12-29-T2497.md). Keep watching `disks.state` to withdraw the notice. Measure how quickly it clears when another app or account opens the drive. Hide and return to the sidebar and switch sessions to check that an earlier yes never reappears while the new reading is pending (T2031, T2032).
 
