@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T05:15Z
+updated: 2026-12-30T07:06Z
 blocked: Waiting for the owner to review Devices on the Same Network on the Checkers page. The separate PC checks still need the lab visit.
 waiting: the owner
 parent: T118
@@ -420,3 +420,5 @@ Kit is designing the layout in T372. Start with one real setting or status, such
   - Kit reviewed the placement and asked for a short label and a warning about public Wi-Fi. A fresh reader checked the question. The game example appears only for a game.
   - The focused type check passed. The page rendered in light and dark at 1× and 2×. It uses sample data. Saving a real permission and the PC checks are still separate.
 - 2026-12-30T05:15Z blocked: Waiting for the owner to review Devices on the Same Network on the Checkers page. The separate PC checks still need the lab visit.
+- 2026-12-30T07:05Z OS confirmed image 30 is on the test PC after the update. Asked for the saved app permissions and Files checks at the next desktop visit in the OS lab slot. Sound can go with the routine hardware check.
+- 2026-12-30T07:06Z OS will check Settings and Files together after image 31 passes and reaches the PC. That image includes T776’s focus repair, T2544 and T2661. This avoids repeating the Files visit. No hour is set.

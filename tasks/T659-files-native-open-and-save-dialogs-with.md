@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T06:56Z
-blocked: Waiting for the owner’s review of the 12-point spacing in iteration 13. The installed chooser and restoring the selection after Retry still need Kit T935.
+updated: 2026-12-30T07:08Z
+blocked: Waiting for the owner’s review of the compact button spacing in iteration 14. The installed chooser and restoring the selection after Retry still need Kit T935.
 waiting: the owner
 parent: T651
 preview: canvas kit/t659-save-layout: Save with File Type; Save with Name Above; Save in Downloads; Simple Save with File Type; Save Dialog Unavailable; File Not Delivered; Open a Mixed Selection; Open an Editable File; Simple Save; Attach a Picture; Save with Quick Look; Save in Nested Folders; Save a Long Name; Save in a Byte Folder; Save in a Literal Folder; Save in Mixed Scripts; Save a Picture
@@ -103,6 +103,10 @@ A person should be able to attach a picture in another app, try several pictures
 - 2026-12-30T06:54Z agent, state: Kit uses 12 points between controls in a dialog. Save had 16. I’ll use 12 in both layouts and keep 12 above and below the expanded fields.
 - 2026-12-30T06:56Z agent, iteration 13: The standard gap between dialog fields is 12 points. Save used 16. Both versions now use 12, with the same 12 points above and below the fields in the expanded card.
   - Try Save with File Type and Simple Save with File Type. I kept the widths and centering you approved. Does the spacing look right now?
+- 2026-12-30T07:03Z owner: That's good for save as and where, but still ensure 16 around the buttons at the bottom in the simple dialog.
+- 2026-12-30T07:06Z agent, state: I’ll keep 12 points between fields and give the compact button row 16 points of space above, below and on both sides.
+- 2026-12-30T07:08Z agent, iteration 14: The compact dialog now has 16 points around the button row and 12 between fields. The expanded dialog is unchanged.
+  - Try Simple Save and Simple Save with File Type. Does the space around the bottom buttons look right?
 
 ## Done when
 
@@ -497,3 +501,8 @@ A person should be able to attach a picture in another app, try several pictures
 - 2026-12-30T06:56Z Kit’s Dialog body on main uses gap-fields, 12 points. Iteration 12 used 16. At 7e6d29cb71 on kit/t659-save-layout both versions use 12, with 12 above and below the fields in the expanded card. The compact title and button gaps remain equal. The centered controls are still 324 × 28.
   - The preview predates the named token, so it uses gap-3, the same 12 points. Use gap-fields with the current Kit when integrating. Type checking and 18 examples passed in light and dark at 1× and 2×. The narrow 680 × 360 sample also rendered all 18.
 - 2026-12-30T06:56Z blocked: Waiting for the owner’s review of the 12-point spacing in iteration 13. The installed chooser and restoring the selection after Retry still need Kit T935.
+- 2026-12-30T07:06Z unblocked: Keep the field spacing and restore 16 points around the compact dialog’s buttons.
+- 2026-12-30T07:06Z The owner, 30 December 2026 UTC
+  - “That's good for save as and where, but still ensure 16 around the buttons at the bottom in the simple dialog.”
+- 2026-12-30T07:08Z At 76afe68855 both compact examples measure 16 points above, below and on either side of the button row. Fields remain 324 × 28 points with 12 between them. The focused type check passed. All 18 entries rendered in light and dark at both scales. The one-field and two-field expanded cards produced identical pictures to iteration 13.
+- 2026-12-30T07:08Z blocked: Waiting for the owner’s review of the compact button spacing in iteration 14. The installed chooser and restoring the selection after Retry still need Kit T935.

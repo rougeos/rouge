@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T07:00Z
-blocked: Waiting for Kit T2721’s published reset fix and interactive view, and the engine build in T2734. Verify a real shell, reconnect and T2349 shortcuts inside the installed Terminal on both architectures.
+updated: 2026-12-30T07:09Z
+blocked: The client now matches Kit 935ad07676. The window and shortcuts need T2721’s input and selection work and T2734’s engine. Verify a shell and reconnect in the actual package on both architectures.
 parent: T118
 priority: high
 ---
@@ -83,3 +83,5 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
   - Strict typing, 28 Apps tests, seven Kit tests and this combined check passed. Confirm the published revision before the window uses it. OS is investigating a Zig failure on arm64 in T2734.
 - 2026-12-30T07:00Z Local commit 5c6b65a426 on kit/t507-terminal connects TerminalView’s input and resize callbacks and TerminalHandle to the client. No manifest or installed window yet. Kit’s package and the OS grant must be present for that check.
 - 2026-12-30T07:00Z blocked: Waiting for Kit T2721’s published reset fix and interactive view, and the engine build in T2734. Verify a real shell, reconnect and T2349 shortcuts inside the installed Terminal on both architectures.
+- 2026-12-30T07:09Z Repeated against Kit commit 935ad07676 with the new TerminalSize and event checks. Strict TypeScript and all 36 checks passed. The additional check used Kit’s handle and real service stream framing with a substitute native host. It did not open a window.
+- 2026-12-30T07:09Z blocked: The client now matches Kit 935ad07676. The window and shortcuts need T2721’s input and selection work and T2734’s engine. Verify a shell and reconnect in the actual package on both architectures.
