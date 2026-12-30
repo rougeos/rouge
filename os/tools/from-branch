@@ -72,7 +72,8 @@ KINDS = {
     "module": {
         "line": "kit_module",
         "elements": ("kit-node-host",),
-        "paths": ("os/elements/kit/node-host.bst", "os/files/kit", "os/plugins/cargo-vendor.py", "os/include/aliases.yml",
+        "paths": ("os/elements/kit/node-host.bst", "os/files/kit", "os/plugins/cargo-vendor.py",
+                  "os/elements/rouge/zig.bst", "os/elements/rouge/libghostty-vt.bst", "os/patches/zig", "os/patches/ghostty", "os/include/aliases.yml",
                   "os/project.conf", "os/elements/freedesktop-sdk.bst", "os/elements/plugins"),
     },
     "kernel": {
@@ -423,6 +424,8 @@ def self_test_of(what):
                  "aliases": "os/include/aliases.yml", "conf": "os/project.conf", "sdk": "os/elements/freedesktop-sdk.bst",
                  "plugins": "os/elements/plugins/a.bst", "other": "os/elements/other.bst",
                  "kernel": "os/elements/kernel/linux.bst", "kfiles": "os/files/kernel/k",
+                 "vt": "os/elements/rouge/libghostty-vt.bst", "zig": "os/elements/rouge/zig.bst",
+                 "vtpatch": "os/patches/ghostty/p", "zigpatch": "os/patches/zig/p",
                  "elsewhere": ".github/workflows/kit.yml"}
 
         def commit(message, **changed):
