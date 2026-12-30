@@ -12,9 +12,9 @@ export KEYS="$keys"
 args=(--disk out/test.raw --dump out/seal-test/rootfs.dump.zst --uki-cmdline out/seal-test/uki-cmdline.txt --keys "$keys" --tools /var/tmp/seal-tools --kernel rouge)
 rc=0
 t nw4; sudo env PATH="$PATH" python3 -B os/tests/integrity.py "${args[@]}" --out out/nw4 --only NW4 > out/nw4.log 2>&1 || rc=$?
-grep -E "^== |wrong:|right after the reply|results," out/nw4.log | cut -c1-600
-grep -E "^file:|^addresses:" out/nw4.log | cut -c1-300 | head -60
+grep -E "^== |wrong:|right after the reply|results," out/nw4.log | cut -c1-600 || true
+grep -E "^file:|^addresses:" out/nw4.log | cut -c1-300 | head -60 || true; tail -30 out/nw4.log | cut -c1-400
 t trial; sudo env PATH="$PATH" python3 -B os/tests/trial33/trial.py "${args[@]}" --out out/zz --only ZZ > out/trial.log 2>&1 || rc=$?
 cp out/trial.log out/nw4.log "$OS_JOB_FILES/" || true
-grep -E "^ROW|another range|^== |^  |^at |^container|^\[|results,|Error|Traceback" out/trial.log | cut -c1-300 | head -700
+grep -E "^ROW|another range|^== |^  |^at |^container|^\[|results,|Error|Traceback" out/trial.log | cut -c1-300 | head -700 || true; tail -15 out/trial.log | cut -c1-400
 echo "nw4+trial rc=$rc"; t end; exit $rc
