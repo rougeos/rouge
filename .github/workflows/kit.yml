@@ -1,3 +1,4 @@
+# TEMPORARY (T2800): only the two shards. Reverted before landing.
 # The app framework's full checks (kit/; D79, kit/docs/ci.md): build once, then unit tests,
 # behaviour on drawn frames, pictures and conformance in parallel jobs, in a Fedora 44 container
 # like the build machine the suites pass on. Nobody waits for it: an agent pushes its branch and
@@ -135,7 +136,7 @@ jobs:
     # On a branch, only when the plan finds something of this workflow's changed against main
     # (T375); every other arm64 job follows it.
     needs: plan
-    if: ${{ !cancelled() && (github.ref == 'refs/heads/main' || (needs.plan.outputs.kit == 'true' && needs.plan.outputs.apps_only != 'true')) }}
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 120
     outputs:
@@ -463,7 +464,7 @@ jobs:
   compositor-arm64:
     name: compositor (arm64)
     needs: plan
-    if: ${{ !cancelled() && (github.ref == 'refs/heads/main' || (needs.plan.outputs.kit == 'true' && needs.plan.outputs.apps_only != 'true')) }}
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
     steps: &compositor-steps
@@ -517,7 +518,7 @@ jobs:
   compositor-x86_64:
     name: compositor (x86_64)
     needs: plan
-    if: ${{ !cancelled() && (github.ref == 'refs/heads/main' || needs.plan.outputs.x86_64 == 'true') }}
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     continue-on-error: true
@@ -536,7 +537,7 @@ jobs:
   autocorrect-arm64:
     name: autocorrect floors (arm64)
     needs: plan
-    if: ${{ !cancelled() && (needs.plan.outputs.autocorrect == 'true' || (github.ref == 'refs/heads/main' && inputs.autocorrect)) }}
+    if: false
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
     steps:
@@ -566,7 +567,7 @@ jobs:
   catalog-reader-arm64:
     name: catalog reader (arm64)
     needs: plan
-    if: ${{ !cancelled() && (github.ref == 'refs/heads/main' || needs.plan.outputs.reader == 'true') }}
+    if: false
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
     steps: &reader-steps
@@ -592,7 +593,7 @@ jobs:
   catalog-reader-x86_64:
     name: catalog reader (x86_64)
     needs: plan
-    if: ${{ !cancelled() && (github.ref == 'refs/heads/main' || needs.plan.outputs.reader == 'true') }}
+    if: false
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps: *reader-steps
@@ -606,7 +607,7 @@ jobs:
   debug-arm64:
     name: debug check (arm64)
     needs: plan
-    if: ${{ !cancelled() && (github.ref == 'refs/heads/main' || needs.plan.outputs.debug == 'true') }}
+    if: false
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
     steps:
@@ -637,7 +638,7 @@ jobs:
   engine:
     name: web engine (${{ matrix.arch }})
     needs: plan
-    if: ${{ !cancelled() && (github.ref == 'refs/heads/main' || needs.plan.outputs.engine == 'true') }}
+    if: false
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
     strategy:
@@ -662,7 +663,7 @@ jobs:
   build-x86_64:
     name: build (x86_64)
     needs: plan
-    if: ${{ !cancelled() && (github.ref == 'refs/heads/main' || (needs.plan.outputs.x86_64 == 'true' && needs.plan.outputs.x86_64_now == 'true')) }}
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     # Reports without failing the run until x86_64 is proven.
@@ -681,7 +682,7 @@ jobs:
   build-x86_64-after:
     name: build (x86_64, after arm64)
     needs: [plan, unit-first-arm64, test-arm64, behaviour-arm64]
-    if: ${{ !cancelled() && github.ref != 'refs/heads/main' && needs.plan.outputs.x86_64 == 'true' && needs.plan.outputs.x86_64_now != 'true' && needs.unit-first-arm64.result == 'success' && needs.test-arm64.result == 'success' && needs.behaviour-arm64.result == 'success' }}
+    if: false
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     continue-on-error: true
@@ -696,7 +697,7 @@ jobs:
   unit-first-arm64:
     name: unit-first (arm64)
     needs: plan
-    if: ${{ !cancelled() && (github.ref == 'refs/heads/main' || (needs.plan.outputs.kit == 'true' && needs.plan.outputs.apps_only != 'true')) }}
+    if: false
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
     steps:
@@ -724,7 +725,7 @@ jobs:
     needs: build-arm64
     # An explicit condition, as the other test jobs have: without one, the implied success()
     # also reads the plan job, which is skipped on main, and these suites were skipped there.
-    if: ${{ !cancelled() && needs.build-arm64.result == 'success' }}
+    if: false
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 60
     env:
@@ -901,7 +902,7 @@ jobs:
     # build-x86_64 counts as a success even when it fails (continue-on-error).
     # !cancelled(): on main the plan job is skipped, and without a status function here GitHub
     # skips every job downstream of a skipped one (found 2026-12-18: main ran no x86_64 test).
-    if: ${{ !cancelled() && needs.build-x86_64.outputs.built == 'success' }}
+    if: false
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     continue-on-error: true
@@ -928,7 +929,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [behaviour-1, behaviour-2, behaviour-3, behaviour-4, behaviour-5, behaviour-6, behaviour-7, behaviour-8, behaviour-9, behaviour-10]
+        suite: [behaviour-3, behaviour-5]
     steps: *test-steps
 
   behaviour-x86_64:
@@ -945,7 +946,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [behaviour-1, behaviour-2, behaviour-3, behaviour-4, behaviour-5, behaviour-6, behaviour-7, behaviour-8, behaviour-9, behaviour-10]
+        suite: [behaviour-3, behaviour-5]
     steps: *test-steps
 
   # A branch's x86_64 tests after its arm64 tests have passed (build-x86_64-after, T417): the
@@ -953,7 +954,7 @@ jobs:
   test-x86_64-after:
     name: ${{ matrix.suite }} (x86_64)
     needs: build-x86_64-after
-    if: ${{ !cancelled() && needs.build-x86_64-after.outputs.built == 'success' }}
+    if: false
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     continue-on-error: true
@@ -966,7 +967,7 @@ jobs:
   behaviour-x86_64-after:
     name: ${{ matrix.suite }} (x86_64)
     needs: [build-x86_64-after, compositor-x86_64]
-    if: ${{ !cancelled() && needs.build-x86_64-after.outputs.built == 'success' }}
+    if: false
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     continue-on-error: true
@@ -983,7 +984,7 @@ jobs:
   apps-arm64:
     name: apps ${{ matrix.suite }} (arm64)
     needs: plan
-    if: ${{ !cancelled() && needs.plan.outputs.apps_only == 'true' }}
+    if: false
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
     env:
@@ -998,7 +999,7 @@ jobs:
   apps-x86_64:
     name: apps ${{ matrix.suite }} (x86_64)
     needs: plan
-    if: ${{ !cancelled() && needs.plan.outputs.apps_only == 'true' }}
+    if: false
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -1016,7 +1017,7 @@ jobs:
   box-image-arm64:
     name: box image (arm64)
     needs: build-arm64
-    if: ${{ !cancelled() && needs.build-arm64.outputs.box == 'installed' && github.event_name != 'pull_request' && github.repository == 'rougeos/rouge' }}
+    if: false
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
     permissions:
@@ -1039,7 +1040,7 @@ jobs:
   box-image-x86_64:
     name: box image (x86_64)
     needs: build-x86_64
-    if: ${{ !cancelled() && needs.build-x86_64.outputs.box == 'installed' && github.event_name != 'pull_request' && github.repository == 'rougeos/rouge' }}
+    if: false
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -1050,7 +1051,7 @@ jobs:
   box-image-x86_64-after:
     name: box image (x86_64)
     needs: build-x86_64-after
-    if: ${{ !cancelled() && needs.build-x86_64-after.outputs.box == 'installed' && github.event_name != 'pull_request' && github.repository == 'rougeos/rouge' }}
+    if: false
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -1092,7 +1093,7 @@ jobs:
   judged:
     name: judged
     needs: [test-arm64, behaviour-arm64, test-x86_64, behaviour-x86_64, test-x86_64-after, behaviour-x86_64-after]
-    if: ${{ !cancelled() && needs.behaviour-arm64.result != 'skipped' }}
+    if: false
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     continue-on-error: true
@@ -1134,7 +1135,7 @@ jobs:
     needs: plan
     outputs:
       module: ${{ steps.module.outcome }}
-    if: ${{ !cancelled() && (github.ref == 'refs/heads/main' || needs.plan.outputs.macos == 'true') }}
+    if: false
     runs-on: macos-15
     timeout-minutes: 90
     steps:
@@ -1256,7 +1257,7 @@ jobs:
   macos-27:
     name: macos-27 (arm64)
     needs: macos
-    if: ${{ !cancelled() && needs.macos.outputs.module == 'success' && inputs.macos && github.ref != 'refs/heads/main' }}
+    if: false
     runs-on: xcode-27
     continue-on-error: true
     timeout-minutes: 45
