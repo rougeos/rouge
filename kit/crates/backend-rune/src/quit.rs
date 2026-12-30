@@ -6,12 +6,13 @@ use std::time::{Duration, Instant};
 
 use kit_core::protocol::QuitWord;
 
-/// A word, and for which copy (its number in the order); none for one of the whole order.
-pub(crate) type Said = (QuitWord, Option<u32>);
+/// A word, for which copy (its number in the order; none for one of the whole order), and with
+/// `Kept`, whether its app answers, if the desktop says.
+pub(crate) type Said = (QuitWord, Option<u32>, Option<bool>);
 
 /// Asks the windows of `copies`, each the starts of its units, to close, and calls `said` on another
 /// thread with what the desktop says: refused, or asked or no window for each copy; after asked, kept
-/// if a window stays; and at the end, however it came, done. The desktop is waited for `within` at the
+/// if a window stays, or its app does not answer; and at the end, however it came, done. The desktop is waited for `within` at the
 /// most to take it. False: it could not be asked, and `said` is not called.
 pub(crate) fn ask(copies: Vec<Vec<String>>, within: Duration, mut said: impl FnMut(Said) + Send + 'static) -> bool {
     let deadline = Instant::now() + within;
@@ -20,7 +21,7 @@ pub(crate) fn ask(copies: Vec<Vec<String>>, within: Duration, mut said: impl FnM
         .name("kit-quit-copies".into())
         .spawn(move || {
             wl::exchange(copies, deadline, &mut said);
-            said((QuitWord::Done, None));
+            said((QuitWord::Done, None, None));
         })
         .is_ok();
     #[cfg(not(target_os = "linux"))]
@@ -62,8 +63,8 @@ mod wl {
 
     #[derive(Default)]
     struct Heard {
-        /// The manager's number in the registry.
-        manager: Option<u32>,
+        /// The manager's number in the registry, and its version there.
+        manager: Option<(u32, u32)>,
         is_listed: bool,
         /// What was said and not told on yet.
         words: Vec<super::Said>,
@@ -75,10 +76,10 @@ mod wl {
 
     impl Dispatch<wl_registry::WlRegistry, ()> for Heard {
         fn event(s: &mut Self, _: &wl_registry::WlRegistry, e: wl_registry::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
-            if let wl_registry::Event::Global { name, interface, .. } = e
+            if let wl_registry::Event::Global { name, interface, version } = e
                 && interface == MANAGER
             {
-                s.manager = Some(name);
+                s.manager = Some((name, version));
             }
         }
     }
@@ -94,15 +95,20 @@ mod wl {
     impl Dispatch<RougeQuitOrderV1, ()> for Heard {
         fn event(s: &mut Self, _: &RougeQuitOrderV1, e: rouge_quit_order_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
             use rouge_quit_order_v1::Event;
+            let mut answers = None;
             let (word, copy, is_over) = match e {
                 Event::Asked { copy } => (QuitWord::Asked, Some(copy), false),
                 Event::NoWindow { copy } => (QuitWord::NoWindow, Some(copy), false),
                 Event::Refused => (QuitWord::Refused, None, true),
                 Event::Kept { copy } => (QuitWord::Kept, Some(copy), false),
+                Event::Stays { copy, answers: its } => {
+                    answers = Some(its != 0);
+                    (QuitWord::Kept, Some(copy), false)
+                }
                 Event::Done => return s.is_over = true,
             };
             s.answered += usize::from(matches!(word, QuitWord::Asked | QuitWord::NoWindow));
-            s.words.push((word, copy));
+            s.words.push((word, copy, answers));
             s.is_over |= is_over;
         }
     }
@@ -121,8 +127,9 @@ mod wl {
         if wait_until(&conn, &mut queue, &mut heard, deadline, |h| h.is_listed).is_err() || Instant::now() >= deadline {
             return;
         }
-        let Some(name) = heard.manager else { return };
-        let manager: RougeQuitManagerV1 = registry.bind(name, 1, &qh, ());
+        let Some((name, version)) = heard.manager else { return };
+        // (Version 2 says whether an app that stays answers.)
+        let manager: RougeQuitManagerV1 = registry.bind(name, version.min(2), &qh, ());
         let order = manager.get_order(&qh, ());
         for (copy, starts) in (0..).zip(copies) {
             starts.into_iter().for_each(|start| order.add(copy, start));

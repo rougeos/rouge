@@ -188,9 +188,9 @@
       "task": null
     },
     "mic-lid-disconnect": {
-      "state": "untested",
-      "pin": null,
-      "evidence": "Pending manual lid-close microphone check.",
+      "state": "pass",
+      "pin": "7.4.0-rouge-apple (1.20261228.7974)",
+      "evidence": "Manual lid-close check on AppleJ313Mic (aop-audio-lid): live mic audio active while open, exact all-zero samples while SW_LID=1, immediate recovery on lid reopen.",
       "task": null
     },
     "mics": {

@@ -14,7 +14,7 @@ Status: **Partly decided.** Decided on 2026-12-14 (D135): the promises P1 to P10
 
 **Conflicts with decisions already made** (section 5), with recommendations:
 
-1. **Hibernation** stays off in v1. (**Since D165, 2026-12-17:** the owner has decided that hibernation and swap on disk are needed; the obstacle described here stands, and which way to take and by when is open, Q115 and task T086.) Mainline Linux still refuses to hibernate under kernel lockdown, whatever the swap encryption (read in the kernel source today). Two series that would lift that are under review upstream. Until one merges, the protection against a flat battery is ChromeOS's: wake shortly before the battery is critical, save, and power off cleanly.
+1. **Hibernation** is needed and not built (D165). Linux 7.4 refuses it under kernel lockdown, and the two series that would lift that are not merged. Recommended: prepare all of ours and take a series when it is merged (section 5.1, Q115). Until then, the protection against a flat battery is ChromeOS's: wake shortly before it and power off cleanly.
 2. **The folder key stays in memory during ordinary sleep,** as macOS, Windows and ChromeOS all do. Locking the folder at sleep would rule out instant wake and fingerprint unlock under D120.
 3. **Lid closed means asleep,** also while agents run, unless the machine is on mains power and the user has explicitly asked to keep agents running. Unplugging then sleeps it within 5 seconds.
 4. **Snapshots and backups never wake a sleeping machine,** do nothing when nothing changed, and keep their expensive parts (thinning, cloud uploads on low battery) for mains power or a busy, awake machine.
@@ -175,33 +175,80 @@ This is the largest finding of this research.
 
 ## 5. Conflicts with existing decisions
 
-### 5.1 Hibernation is dropped in v1
+### 5.1 Hibernation: needed, not built (brought up to 2026-12-29)
 
-**What is written.** [04](04-state-model.md) drops hibernation in v1: the image would hold every signed-in user's decrypted memory, and lockdown may forbid it.
+**Decided.** Hibernation and swap on disk are both needed (D165, 2026-12-17), and work on hibernation goes on. The room is made at installation: a partition last on the disk, as large as the memory, 8 to 32 GB, none on disks under 128 GB (D426). [04](04-state-model.md) once dropped hibernation in v1; that no longer holds. **Open (Q115):** which way, and by when.
 
-**What is true today** (read in the kernel source, mainline 7.4-rc6):
+**What stops it.** Mainline 7.4, our kernel (`os/elements/kernel/linux.bst`), refuses to hibernate and to resume under lockdown, whatever the swap is: `hibernation_available()` in `kernel/power/hibernate.c` at tag v7.4 (read 2026-12-29). The same function refuses it while a program holds `memfd_secret` memory. We run lockdown in `integrity` mode, with Secure Boot on or off, and turning it down would break D102.
 
-- Lockdown blocks hibernation unconditionally. `hibernation_available()` returns false when `LOCKDOWN_HIBERNATION` applies, and `integrity` mode, our mode, includes it. Hibernating, resuming, `/sys/power/disk` and the user-space path through `/dev/snapshot` are all refused ([hibernate.c](https://raw.githubusercontent.com/torvalds/linux/master/kernel/power/hibernate.c), [security.h](https://raw.githubusercontent.com/torvalds/linux/master/include/linux/security.h), [user.c](https://raw.githubusercontent.com/torvalds/linux/master/kernel/power/user.c)).
-- Swap inside an encrypted volume does not help; the check never looks at the swap device. openSUSE users hit exactly this ([openSUSE bug 1228224](https://lists.opensuse.org/archives/list/bugs@lists.opensuse.org/thread/SYEFIR37O7MZKLZJ2ASQZLBAUBZUTJ3P)).
-- **Work in progress upstream, none merged:**
-  - "Encrypted snapshots under lockdown" (v3 resent September 2026): the kernel generates the image key and wraps it with a seed from trusted early user space; TPM policy stays outside the kernel ([LWN](https://lwn.net/Articles/1095021/)). Waiting for review.
-  - A series that signs the image with a key only the kernel can reach, bound to a TPM register, with a TPM-signed record against downgrades (November 2026); reviewers asked for a second version and found a laptop whose firmware breaks the assumption ([LWN](https://lwn.net/Articles/1103190/)).
-  - Earlier attempts (2015 onward at SUSE, 2021, and a 2022 ChromeOS series using TPM-sealed keys) all stalled ([LWN 893963](https://lwn.net/Articles/893963/)). ChromeOS's own hibernation component, which encrypted the image with a key derived from the user's login, is no longer in its source tree ([hiberman, R113](https://cos.googlesource.com/third_party/platform2/+/refs/heads/release-R113/hiberman)); whether it ever shipped widely is **unverified**.
-- **Our disk layout** (D101: one btrfs partition) allows a swap file for hibernation since kernel 5.0, with conditions: no copy-on-write, no checksums, no compression, a single device, and no snapshots of the subvolume holding it ([btrfs docs](https://btrfs.readthedocs.io/en/latest/Swapfile.html)). It would need its own subvolume and space equal to memory in use.
-- **On Apple Silicon** hibernation is not an option today **(recalled, unverified)**.
+#### The work upstream on 2026-12-29
 
-**What a safe hibernation would need for us.** The image holds decrypted memory of every signed-in user. It must be encrypted and authenticated, with a key that only our genuine, signed system can unseal from the TPM (the same policy as the machine area, [04](04-state-model.md) section 3.6), so that resuming on a modified system, or reading the disk elsewhere, yields nothing. The resumed machine comes back to the lock screen. With that, a stolen hibernated laptop is no weaker than a stolen sleeping one with the key in memory (5.2). With Secure Boot off (D106) the TPM policy differs, and whether hibernation should be offered at all then is a question for later.
+Nothing is merged, and we found no distribution that ships either series.
 
-**Options:**
-
-| Option | What it gives | What it costs |
+| | Signed images, key made in the TPM | Encrypted snapshots |
 | --- | --- | --- |
-| **A. No hibernation in v1; safe power-off from sleep** | P6 met by waking before the battery is critical, taking a snapshot, and powering off cleanly. Files saved are safe; open windows are not. Matches ChromeOS. | Open apps are closed when the battery runs out asleep. Drain must meet P3 on its own merits. |
-| B. Carry an unmerged series in our kernel | Suspend-then-hibernate, as Windows and systemd do it | Unreviewed cryptographic code in the trust chain of D102; rebasing on every kernel bump; key handling with the TPM is ours to design |
-| C. Turn lockdown down to allow hibernation | Hibernation now | Breaks D102. Not proposed. |
-| D. Wait for upstream, prepare now | Option A now; hibernation when an upstream series merges | Nothing beyond A, plus small design work: reserve the swap subvolume in the layout, design the TPM policy |
+| Who | Matthew Garrett; the TPM maintainer Jarkko Sakkinen is testing and rebasing it | Sean Rhodes, with a patch by Evan Green |
+| Last posted | RFC of 17 patches, [8 October 2026](https://lwn.net/ml/linux-pm/20261008132532.1155166-1-matthewg@nvidia.com/). No second version found | [v3, 17 September 2026](https://lwn.net/Articles/1095021/) |
+| Size | 32 files, +3,206 −36 ([Sakkinen's branch](https://git.kernel.org/pub/scm/linux/kernel/git/jarkko/linux-tpmdd.git/log/?h=hibernate), head of 23 December) | 16 files, +1,683 −32 |
+| Where | TPM driver, EFI boot stub, `kernel/power` | `kernel/power`, one new 950-line cipher file; also the block layer and swap |
+| Review | Active: Sakkinen, James Bottomley; Neal Gompa asked about swap files. No word found from the power management maintainer | No reply in the archive after 103 days |
+| Said against it | A second version is needed ([LWN, 6 November](https://lwn.net/Articles/1103190/)). One 2019 laptop's firmware does not close the TPM register it relies on. What happens when a program writes to that register was still being discussed ([18 November](https://www.mail-archive.com/linux-integrity@vger.kernel.org/msg06859.html)) | Nothing. The author says TPM policy, freshness and recovery are left to early boot, and tested it with Secure Boot off and lockdown set by hand |
+| Near our kernel | No: merged onto v7.4, 6 files conflict (tried 29 December). The branch sits on the 7.5 merge window | Not tried. Written before 7.4 |
+| Encrypts | **No.** It proves who wrote the image. It stays refused under lockdown `confidentiality`; `integrity`, ours, is allowed | Yes |
 
-**Recommendation: A, with D.** Keep hibernation off in v1, meet P6 with the safe power-off, and reserve the layout and design for hibernation so that it can arrive when an upstream series merges. The state model's reasoning stands; its "(unverified)" on lockdown can be replaced by the code reference above. A side effect worth stating: because nothing can fall back to hibernation, the drain target (P3) is the real protection, and it must be met by s2idle alone.
+A third proposal ([RFC, March 2026](https://ratatoskr.run/linux-pm/2026/03/3474050/t)) is not a candidate: a tester reported on 8 October that it neither applied nor encrypted. Older attempts (2015 to 2022) stalled ([LWN](https://lwn.net/Articles/893963/)). No series is in the 7.5 merge window as far as we saw, so a merge before Linux 7.6 is not to be expected, and may be much later (our estimate).
+
+#### What each needs from us
+
+| | Signed images | Encrypted snapshots |
+| --- | --- | --- |
+| TPM | 2.0, owner and endorsement passwords empty, firmware that extends PCR 5 as it hands over; one reserved NV index, not yet allotted; a virtual TPM device is refused | Our own policy: early boot unseals a seed and hands it to the kernel once per start |
+| Key | The kernel makes it for one image and destroys it | A random image key, wrapped with our seed |
+| Early boot | Nothing new for the signature; the swap must be opened before resume | A program of ours to unseal the seed and to read and write the image through `/dev/snapshot` |
+| Encryption by us | **All of it:** dm-crypt under the swap | Only of the swapped pages |
+| Replay of an old image | To be tested | Ours to prevent |
+
+**Common to both, and ours whatever happens:**
+
+- **The swap's key must outlive a hibernation.** The image goes into free room of the swap, beside pages already swapped out, and both must be readable after power off. A key from `/dev/urandom` at each start that is never kept, as planned for swap alone, cannot do that, and dividing the partition does not help: the swapped pages are lost all the same. The key is still new at each start, but we must be able to seal it to the TPM when hibernating, unseal it once in early boot, and destroy the sealed copy.
+- **That seal needs the signed boot policy** and the encrypted TPM session, neither built yet ([04](04-state-model.md) section 3.6).
+- **Resume comes before any file system of ours is mounted,** writable or for repair: the image holds the mounted state, and a changed disk under it is corrupted ([kernel, swsusp](https://docs.kernel.org/power/swsusp.html)). So it runs in the initramfs, before the machine area, the root and the users' folders. The resumed system was verified when it first started.
+- **Same kernel.** An update staged or made default between hibernation and resume must not be what starts: before hibernating, the next start is fixed to the running UKI, or hibernation is refused. An image that cannot be resumed is discarded and the start is an ordinary one: open work is lost as in a crash.
+- **Secure Boot off (D106).** A TPM policy then cannot tell our system from another that repeats its measurements (our reasoning). Proposed: hibernation is not offered, and Settings says why.
+- **The lock screen** shows after resume.
+
+#### What else is in the way
+
+- **Nvidia.** With the open modules, which we ship (620.85.02), the driver saves video memory by itself, by default to memory, which makes the image larger ([README](https://download.nvidia.com/XFree86/Linux-x86_64/620.85.02/README/powermanagement.html)). A user reports resumes that fail in the driver, with a 580 one ([forum](https://forums.developer.nvidia.com/t/ubuntu-24-fails-to-resume-after-hibernation-due-to-nvidia-issue/370371)). Only a test on the hardware answers it.
+- **Users' folders held open.** Their keys are in memory (D135), so they are in the image; this is why it must be encrypted. The folders are encrypted files on the root file system: freezing and resuming that stack is to be tested.
+- **zswap** can stay: what it holds is memory, or already on the swap. zram cannot hold an image, so a computer without the partition does not hibernate.
+- **Firmware** that hands over a different memory map at resume makes the kernel refuse the image ([a Framework 16 report](https://community.frame.work/t/fw16-hibernation-fails-to-resume-firmware-presenting-different-memory-map-every-boot/83015)). The list of qualified machines (section 7) has to test it.
+- **Room.** The kernel needs about half of memory free to make the image and aims it at two fifths ([sysfs ABI](https://www.kernel.org/doc/Documentation/ABI/testing/sysfs-power)). With the swap already full there may be no room, and the computer must power off cleanly instead.
+
+**What a person sees** (estimate, nothing measured by us). A 16 GB computer writes not 16 GB but at most about half, by default about 6 GB before compression: some 3 to 10 seconds to power off at 1 GB/s of encrypted writing. Coming back is a whole start (firmware, loader, early boot) plus reading the image: some 10 to 30 seconds, then the lock screen. The one public figure we met: 5.4 GB read in 3.2 seconds, in a [user's log](https://forums.developer.nvidia.com/t/ubuntu-24-fails-to-resume-after-hibernation-due-to-nvidia-issue/370371) (May 2026).
+
+**Apple Silicon.** We found no statement by the Asahi project. A third-party fork of its kernel took one change on hibernation in December 2026 and has [a second open](https://github.com/aurora-silicon/linux/pull/8795), marked untested (read 29 December). These Macs have no TPM (recalled, unverified), so neither series would serve them as it is. The owner wants hibernation there too (2026-12-29). The Mac work looks first at whether its drivers bear it, and at what can keep the key there in the TPM's place.
+
+#### Ways to it
+
+| Option | What it gives | What it costs and risks |
+| --- | --- | --- |
+| **A. Prepare all of ours now; take the series when it is merged** | Hibernation soon after the merge; until then a clean power-off before the battery is flat | No date. If nothing merges, nothing arrives |
+| B. Carry the signed-image series now | Hibernation in some months | 3,200 lines not through review in the TPM driver, boot stub and resume path; conflicts to solve and redo at each kernel move; its measurements and NV index may change, so the second version breaks images and perhaps policy |
+| C. Carry the encrypted-snapshot series now | Encrypted in the kernel; smaller | 1,700 unreviewed, unanswered lines of cryptography, and our own image writer and TPM handling, on a design upstream may never take |
+| D. A, and help the review upstream | May bring the merge nearer: we test on our image and hardware and report | People's time; it makes the project visible there. The owner's call, each time |
+
+**Recommendation: A, and D if the owner allows it.** The signed-image series has the TPM maintainer's work behind it and is the likelier to merge. Carrying it early puts code nobody has finished reviewing where D102 rests. Look again at each kernel move, and ask the owner again if no second version is posted by the move to Linux 7.6.
+
+#### What to build now, in order
+
+1. **A flat battery powers off cleanly** (P6): wake before critical, save, power off. Test: a virtual battery in a VM; then a laptop.
+2. **Swap on disk** with a key of the kind above. Test: in every build, with the partition; the key is nowhere on the disk.
+3. **Hibernate and resume in a VM**, with the test image at lockdown `none`, never a product image: resume before any mount, in the initramfs; running work is still there; the disk checks clean after.
+4. **The key's seal** to the signed boot policy, in a VM with swtpm. Tests: a changed boot, another system, a second resume of a copied disk and a changed image are all refused.
+5. **Updates:** hibernate with an update staged: the running system comes back, then the update applies.
+6. **The policy:** sleep, then hibernate after a time or at low battery ([systemd](https://www.freedesktop.org/software/systemd/man/latest/systemd-sleep.conf.html) has `suspend-then-hibernate`); refuse without the partition, the TPM or room, and say why.
+7. **The series,** when taken: steps 3 to 5 again under lockdown, then the Framework 13, then Nvidia, 100 cycles each.
 
 ### 5.2 Does a user's key stay in memory during sleep? (D120)
 
@@ -380,7 +427,7 @@ In order. Items 1 to 4 need no hardware.
 ## 9. Questions for the owner
 
 1. **The promises and their numbers (section 1).** Accept P1 to P10 as targets, to be revised after the first measurements? *Recommendation: yes. They are anchored on Microsoft's and ChromeOS's own targets; the Framework 13 under Linux today misses P3 by 2 to 15 times, so P3 is the hard one.*
-2. **Hibernation (section 5.1).** Keep it off in v1, protect against a flat battery with a safe power-off from sleep, and adopt hibernation when an upstream encrypted-hibernation series merges? *Recommendation: yes. Carrying an unmerged series would put unreviewed cryptographic code in the chain that D102 relies on.*
+2. **Hibernation (section 5.1).** Keep it off in v1, protect against a flat battery with a safe power-off from sleep, and adopt hibernation when an upstream encrypted-hibernation series merges? *Recommendation: yes. Carrying an unmerged series would put unreviewed cryptographic code in the chain that D102 relies on.* **Overtaken (D165):** hibernation is needed; the question as it stands now is in section 5.1.
 3. **Key in memory during sleep (section 5.2).** Keep each user's folder key in memory during ordinary sleep, as macOS, Windows and ChromeOS do, with a per-user "secure sleep" option later? *Recommendation: yes. Locking at sleep makes instant wake and fingerprint unlock impossible under D120.*
 4. **Agents and a closed lid (section 5.3).** Lid closed always sleeps, except on mains when the user has explicitly asked agents to keep running; unplugging ends it within 5 seconds? *Recommendation: yes (option B).*
 5. **The Macs (section 4.3). Decided (D130): the Framework 13 is the sleep reference for now; sleep on the MacBook Air M5 is looked into by a separate agent, outside this plan for now.** The question as asked: Under Linux today, sleep does not work on M3 and M4/M5 are not supported at all. Should the MacBook Air M5 stay a first machine for laptop sleep, or should the Framework 13 be the sleep reference, with Macs marked "sleep unreliable" until upstream changes? *Recommendation: Framework 13 is the reference; Macs stay first hardware for everything else, honestly marked for sleep. This is a conflict between D117 and D119 that only the owner can settle.*

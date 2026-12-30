@@ -7,7 +7,7 @@ Do not edit manually.
 
 | Board | SoC | Target Pin | Support Progress | Pass / Applicable | Partial | Fail | Untested |
 | --- | --- | --- | --- | ---: | ---: | ---: | ---: |
-| `j313` — MacBook Air 13" (M1) | M1 | `7.4.0-rouge-apple` (`1.20261228.7974`) | `[################----]` 81.0% | 47 / 58 | 4 | 3 | 4 |
+| `j313` — MacBook Air 13" (M1) | M1 | `7.4.0-rouge-apple` (`1.20261228.7974`) | `[#################---]` 82.8% | 48 / 58 | 4 | 3 | 3 |
 | `j813` — MacBook Air 13" (M5) | M5 | _unpinned_ | `[--------------------]` 0.0% | 0 / 69 | 0 | 0 | 69 |
 
 ## Category Breakdown
@@ -22,7 +22,7 @@ Do not edit manually.
 | Input | 3/4 (75%) | 0/4 (0%) |
 | Power & Thermal | 7/8 (88%) | 0/9 (0%) |
 | Security & SEP | 5/6 (83%) | 0/6 (0%) |
-| Audio | 3/5 (60%) | 0/5 (0%) |
+| Audio | 4/5 (80%) | 0/5 (0%) |
 | Camera & Media | 7/8 (88%) | 0/11 (0%) |
 | SoC & Compute | 6/8 (75%) | 0/10 (0%) |
 
@@ -119,7 +119,7 @@ Do not edit manually.
 | Per-Machine Acoustic Speaker DSP Tuning (Phase 2) | `speaker-dsp-tuning` | `speaker_dsp_tuning` | PARTIAL (T600) | UNTESTED (T600) |
 | 3.5 mm Headphone Jack & Detection | `headphones` | `headphones` | PASS | UNTESTED (T605) |
 | Built-in Microphone Array | `mics` | `mics` | PASS | UNTESTED (T605) |
-| Hardware Microphone Lid-Close Disconnect | `mic-lid-disconnect` | manual | UNTESTED | UNTESTED (T605) |
+| Hardware Microphone Lid-Close Disconnect | `mic-lid-disconnect` | manual | PASS | UNTESTED (T605) |
 
 ### Camera & Media
 
@@ -154,7 +154,7 @@ Do not edit manually.
 
 ## Open Gaps & Task Mapping
 
-### `j313` — MacBook Air 13" (M1) (11 remaining)
+### `j313` — MacBook Air 13" (M1) (10 remaining)
 
 | Feature | State | Task | Evidence |
 | --- | --- | --- | --- |
@@ -163,7 +163,6 @@ Do not edit manually.
 | `display-p3` | PARTIAL | T598 | card1-eDP-1 active without verified wide-gamut Display P3 color-management pipeline |
 | `ext-display` | UNTESTED | — | 2 external DRM connector(s) present, none currently connected |
 | `hibernation` | FAIL | T605 | disk hibernation not advertised in /sys/power/state (freeze mem) |
-| `mic-lid-disconnect` | UNTESTED | — | Pending manual lid-close microphone check. |
 | `rouge-only-install` | UNTESTED | T474 | Pending manual standalone Rouge-only install and firmware update check. |
 | `speaker-dsp-tuning` | PARTIAL | T600 | card=0 [AppleJ313      ]: macaudio - MacBook Air J313, rouge-audio-dsp=active (safety clamp only), Phase 2 acoustic tuning profile absent |
 | `touchid-lid-disable` | UNTESTED | T463 | Pending manual lid-close Touch ID check. |

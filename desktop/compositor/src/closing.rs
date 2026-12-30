@@ -56,6 +56,14 @@
 //! that stands as an end begins. The lock, such an end and the feed going take
 //! every order back.
 //!
+//! **Whether one that stays answers** (T2656) goes with that word, `"answers":false` where the app is
+//! marked not answering (state.rs: the one knowledge of it, from the pings of the person's acts and of
+//! this order's own start). A paused app is not marked. One that is marked is not waited for: the piece
+//! is told `{"quit":"answers","by":"disk","id":"org.example.Draw","answers":false}` at once, and again
+//! each time that changes while the order stands. That word gives no window up: what is asked, brought
+//! forward and said to stay goes on as above. After the last window has stayed the order stands on,
+//! only to say so, for as long as one of them does not answer.
+//!
 //! An app's question may be answered inside its window, where none of this sees the answer, and a
 //! window that was kept may be closed by the person before the times above run out. So the disk's order
 //! is also told, once, of the first press of the person's that is not on a dialog of its windows:
@@ -67,9 +75,14 @@
 //! program connected from has one of those starts, read again at the order. Never by the
 //! app, so no other copy of it, nor a later one. Each copy has its own answer on the
 //! order's object. As for a piece, a new order takes the place of those of its program that
-//! name one of the same starts, and stands beside the others.
+//! name one of the same starts, and stands beside the others. Whether it answers goes to an order of
+//! version 2 as `stays`, for both the words above; one of version 1 has `kept` alone.
 
-use std::{collections::HashSet, sync::atomic::Ordering, time::Duration};
+use std::{
+    collections::{BTreeMap, HashSet},
+    sync::atomic::Ordering,
+    time::Duration,
+};
 
 use smithay::{
     desktop::Window,
@@ -121,6 +134,17 @@ pub struct Quitting {
     /// The number of the last press that was looked at, and whether the piece was told of one.
     press: u64,
     is_pressed: bool,
+    /// Those that it gave up as staying: only watched for whether their app answers.
+    stayed: Vec<Window>,
+    /// What was last said of each that stays: whether it answers.
+    said: BTreeMap<Named, bool>,
+}
+
+/// What an order says that a window stays by: an app that a piece named, or a copy of Task Manager's.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+enum Named {
+    App(String),
+    Copy(u32),
 }
 
 /// Who gave an order to quit, and where it is answered.
@@ -144,6 +168,20 @@ const MOMENT: Duration = Duration::from_secs(1);
 impl Quitting {
     fn holds(&self, window: &Window) -> bool {
         self.asked.windows.iter().any(|(w, _)| w == window) || self.answering.contains(window)
+    }
+
+    /// Whether it still has a window to close: one that has none only says whether those that stayed answer.
+    fn is_asking(&self) -> bool {
+        !self.asked.windows.is_empty() || !self.answering.is_empty()
+    }
+
+    fn names_of<'a>(&'a self, window: &'a Window) -> impl Iterator<Item = Named> + 'a {
+        let apps = self.names.iter().filter(move |(w, _)| w == window).map(|(_, id)| Named::App(id.clone()));
+        let copies = match &self.from {
+            From::Copies { copies, .. } => &copies[..],
+            From::Piece { .. } => &[],
+        };
+        apps.chain(copies.iter().filter(move |(_, w)| w == window).map(|(copy, _)| Named::Copy(*copy)))
     }
 }
 
@@ -244,7 +282,7 @@ impl Comp {
         let mut asked = self.ask_from_now(of, giver);
         asked.minimized.extend(was_minimized);
         let press = self.activation.presses.number();
-        self.quitting.push(Quitting { from, ids: ids.to_vec(), names, asked, answering: Vec::new(), quiet: Vec::new(), press, is_pressed: false });
+        self.quitting.push(Quitting { from, ids: ids.to_vec(), names, asked, answering: Vec::new(), quiet: Vec::new(), press, is_pressed: false, stayed: Vec::new(), said: BTreeMap::new() });
         self.closing_follow();
     }
 
@@ -268,7 +306,7 @@ impl Comp {
     /// The order is not taken, or not taken any more: its sender is told.
     fn quit_refused(&mut self) {
         let mut pieces = Vec::new();
-        for order in &self.quitting {
+        for order in self.quitting.iter().filter(|q| q.is_asking()) {
             match &order.from {
                 From::Piece { i, by, .. } => pieces.push((*i, *by)),
                 From::Copies { order: object, .. } => quit_orders::tell(object, Word::Refused),
@@ -331,10 +369,16 @@ impl Comp {
                 }
                 !has_question
             });
-            self.quit_stays(order, &held, &open, now);
+            let given_up = self.quit_stays(order, &held, &open, now);
+            self.quit_say(order, &open, &given_up);
+            if !order.is_asking() {
+                // (Nothing of it is brought forward any more, so another order may.)
+                order.asked.shown.clear();
+                order.stayed.retain(|w| !self.answering(w));
+            }
         }
         orders.retain(|q| {
-            let stands = !q.asked.windows.is_empty() || !q.answering.is_empty();
+            let stands = q.is_asking() || !q.stayed.is_empty();
             if let (false, From::Copies { order: object, .. }) = (stands, &q.from) {
                 quit_orders::tell(object, Word::Done);
             }
@@ -348,7 +392,7 @@ impl Comp {
     fn quit_pressed(&mut self, order: &mut Quitting) {
         let press = self.activation.presses.number();
         let From::Piece { i, by: by @ Asker::Disk, .. } = order.from else { return };
-        if order.is_pressed || press == order.press {
+        if order.is_pressed || press == order.press || !order.is_asking() {
             return;
         }
         order.press = press;
@@ -361,8 +405,8 @@ impl Comp {
         self.feed_event(i, &serde_json::json!({"quit": "pressed", "by": by}));
     }
 
-    /// Gives up the windows of `order` that stand with no dialog for too long, and tells its piece.
-    fn quit_stays(&mut self, order: &mut Quitting, held: &[Window], open: &[Window], now: Duration) {
+    /// Gives up the windows of `order` that stand with no dialog for too long: those are returned.
+    fn quit_stays(&mut self, order: &mut Quitting, held: &[Window], open: &[Window], now: Duration) -> Vec<Window> {
         order.answering.retain(|w| open.contains(w));
         let has_dialog = |w: &Window| parent_of(w).is_some() || open.iter().any(|d| parent_of(d).as_ref() == Some(w));
         let asked = order.asked.windows.iter().filter(|(_, is_asked)| *is_asked).map(|(w, _)| (w, NO_DIALOG));
@@ -382,27 +426,43 @@ impl Comp {
                 Some(_) => {}
             }
         }
-        if kept.is_empty() {
-            return;
-        }
         order.asked.windows.retain(|(w, _)| !kept.contains(w));
         order.answering.retain(|w| !kept.contains(w));
         // (The person may be answering inside it: it is not minimized under their hands later.)
         order.asked.minimized.retain(|w| !kept.contains(w));
         // (One whose app is paused has not read its word to close: it is not to close later.)
         self.close_taken_back(&kept.iter().filter(|w| !held.contains(w)).map(|w| (w.clone(), true)).collect::<Vec<_>>());
-        let ids: std::collections::BTreeSet<&String> = order.names.iter().filter(|(w, _)| kept.contains(w)).map(|(_, id)| id).collect();
-        match &order.from {
-            From::Piece { i, by, .. } => {
-                for id in ids {
-                    self.feed_event(*i, &serde_json::json!({"quit": "kept", "by": by, "id": id}));
-                }
+        order.stayed.extend(kept.iter().cloned());
+        kept
+    }
+
+    /// Says which apps or copies of `order` stay, each with whether it answers: those of `given_up`,
+    /// one that does not answer, and each whose answer to that has changed since it was said.
+    fn quit_say(&mut self, order: &mut Quitting, open: &[Window], given_up: &[Window]) {
+        order.stayed.retain(|w| open.contains(w));
+        // Of each: whether all of its windows answer, and whether one is given up now.
+        let mut stays: BTreeMap<Named, (bool, bool)> = BTreeMap::new();
+        let watched = order.asked.windows.iter().map(|(w, _)| w).chain(&order.answering).chain(&order.stayed);
+        for w in watched.filter(|w| open.contains(w)) {
+            let answers = self.answering(w);
+            for name in order.names_of(w) {
+                let of = stays.entry(name).or_insert((true, false));
+                *of = (of.0 && answers, of.1 || given_up.contains(w));
             }
-            From::Copies { order: object, copies, .. } => {
-                let mut of: Vec<u32> = copies.iter().filter(|(_, w)| kept.contains(w)).map(|(copy, _)| *copy).collect();
-                of.sort_unstable();
-                of.dedup();
-                of.into_iter().for_each(|copy| quit_orders::tell(object, Word::Kept(copy)));
+        }
+        for (name, (answers, is_given_up)) in stays {
+            let is_news = order.said.get(&name).map_or(!answers, |said| *said != answers);
+            if !is_given_up && !is_news {
+                continue;
+            }
+            order.said.insert(name.clone(), answers);
+            match (&order.from, name) {
+                (From::Piece { i, by, .. }, Named::App(id)) => {
+                    let word = if is_given_up { "kept" } else { "answers" };
+                    self.feed_event(*i, &serde_json::json!({"quit": word, "by": by, "id": id, "answers": answers}));
+                }
+                (From::Copies { order: object, .. }, Named::Copy(copy)) => quit_orders::tell(object, Word::Stays { copy, answers, is_given_up }),
+                _ => {}
             }
         }
     }

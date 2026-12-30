@@ -10,8 +10,6 @@ mod answers;
 mod desk;
 mod portal;
 mod rules;
-mod text;
-mod wire;
 
 use std::fmt::Display;
 use std::future::poll_fn;

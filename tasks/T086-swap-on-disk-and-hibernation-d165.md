@@ -5,7 +5,7 @@ status: in-progress
 owner: t086-swap
 area: os
 created: 2026-12-17
-updated: 2026-12-28T11:19Z
+updated: 2026-12-30T00:25Z
 blocked: The computer keeps answering when its memory is full (T1520, done). Next is the memory guard's pausing (T1542), then swap on disk. The room for it is decided and in the installer.
 ---
 
@@ -88,3 +88,10 @@ Lean: 1
   - Hibernation waits for Linux. It is looked at again with each new kernel.
 - 2026-12-26T22:48Z To hold when swap on the disk comes: the setup of a new computer has the person's password and recovery key in memory for some minutes. Its unit's memory must stay out of the swap on the disk, as the sign-in's does.
 - 2026-12-28T11:19Z blocked: The computer keeps answering when its memory is full (T1520, done). Next is the memory guard's pausing (T1542), then swap on disk. The room for it is decided and in the installer.
+- 2026-12-30T00:15Z The memory guard's pausing is finished (T1542, image 31), so the two halves go on now, each with an agent.
+  - Swap on disk, encrypted with a new key at each start, as designed on 25 December.
+  - Hibernation: where the work on it in Linux stands today, and what the owner has to choose (Q115).
+  - The Mac's side looks at whether its drivers bear it.
+- 2026-12-30T00:18Z started
+- 2026-12-30T00:18Z Swap on disk, first piece, on branch base/disk-swap: the mechanism behind a switch that is off; its tests and trials in a virtual machine are next.
+- 2026-12-30T00:25Z Hibernation: where Linux stands was read again today. Nothing is merged; two proposals are open, neither ready. The page is in spec 22, section 5.1, with the ways and a recommendation. Not pushed yet.

@@ -70,9 +70,9 @@ class Manager(Process):
             assert line is not None, "the stand-in ended"
             self.called.append(json.loads(line))
 
-    def is_now(self, unit, active, start, sub="", job=0, result="success", code=0, status=0, since=0, pid=0):
+    def is_now(self, unit, active, start, sub="", job=0, result="success", code=0, status=0, since=0, pid=0, type=None):
         self.step(dict(unit=unit, active=active, sub=sub or active, start=start, job=job, result=result, code=code, status=status,
-                       since=since, pid=pid))
+                       since=since, pid=pid, **({} if type is None else {"type": type})))
 
     def runs(self, unit, start):
         self.is_now(unit, "activating", start, "start", job=7)
@@ -201,6 +201,16 @@ try:
     manager.is_now(PHOTOS, "deactivating", start(4), "stop-sigterm", job=8)
     manager.is_now(PHOTOS, "failed", start(4), result="exit-code", code=1, status=1)
     report(helper.has([("Notes", "2", "running")], []), "a-stop-that-was-asked-for", str(helper.now()))
+
+    # A service of `Type=exec` at `start` has not run its program, whatever its process says (T2649).
+    # The first line that tells of it says so: the helper reads the `Type` before it.
+    for kind, waits in (("exec", True), ("notify", False)):
+        manager.is_now(PHOTOS, "activating", start("d"), "start", job=7, pid=os.getpid(), type=kind)
+        helper.until(lambda: "Photos" in str(helper.now()))
+        row = next((r for r in helper.state["value"]["runs"] if r["id"].endswith("Photos")), {})
+        report(row.get("state") == "starting" and row.get("waits", False) == waits, f"waiting.the-first-line-of-a-{kind}-start", str(row))
+        manager.step({"removed": PHOTOS})
+        helper.has([("Notes", "2", "running")], [])
 
     # A Flatpak's start that waits for the person's answer (T2649): its unit is up and its main process
     # is the image's `flatpak run`, here a copy of the shell at its place, which then runs another program.
