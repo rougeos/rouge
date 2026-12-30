@@ -876,7 +876,7 @@ impl Comp {
             && let Some(screen) = screen
         {
             let mut mark = self.capture_mark(w);
-            mark.add(&Mark::default()); let _ = &of_gone;
+            mark.add(&of_gone);
             self.leaving.windows.insert(at, GoneWindow { screen, surface: root.clone(), over: below, along: None, mark, kept });
             self.let_go_later(KEPT);
         }

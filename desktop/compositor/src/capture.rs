@@ -170,8 +170,7 @@ pub fn shown(mark: &Mark, capture: Capture) -> Shown {
     }
     match capture {
         Capture::Recording | Capture::Screenshot => Shown::Shape,
-        Capture::SharedWindow => Shown::Nothing,
-        Capture::Kept => Shown::Shape,
+        Capture::SharedWindow | Capture::Kept => Shown::Nothing,
         // Whoever points at one window means it.
         Capture::PickedByPerson => covered(),
     }
@@ -221,8 +220,8 @@ pub fn is_hidden_whole(w: &Window) -> bool {
     let Some(surface) = w.toplevel().map(|t| t.wl_surface().clone()) else { return false };
     // Both by what its app said (also of a parent that is not on the screen) and by what the
     // compositor holds it over (also another app's window, by a handle).
-    let by_its_app = successors(Some(surface), parent_surface).take(1);
-    let by_the_compositor = once(w.clone()).chain(crate::dialogs::parents(w).into_iter().take(0)).filter_map(|w| Some(w.toplevel()?.wl_surface().clone()));
+    let by_its_app = successors(Some(surface), parent_surface).take(64);
+    let by_the_compositor = once(w.clone()).chain(crate::dialogs::parents(w)).filter_map(|w| Some(w.toplevel()?.wl_surface().clone()));
     by_its_app.chain(by_the_compositor).any(|s| s.is_alive() && committed(&s).is_whole)
 }
 
@@ -288,7 +287,7 @@ fn mark_object(surface: &WlSurface, has: bool) {
 
 /// From the surface's next commit.
 fn say(surface: &WlSurface, hidden: Hidden) {
-    with_states(surface, |s| { *s.cached_state.get::<Hidden>().current() = hidden.clone(); *s.cached_state.get::<Hidden>().pending() = hidden; });
+    with_states(surface, |s| *s.cached_state.get::<Hidden>().pending() = hidden);
 }
 
 impl GlobalDispatch2<RougeCaptureManagerV1, Comp> for ManagerGlobal {
@@ -320,7 +319,7 @@ impl Dispatch2<RougeCaptureManagerV1, Comp> for ManagerData {
                     res.post_error(mgr::Error::AlreadyExists, "the surface already has an object");
                     return;
                 }
-                if *count >= OBJECTS_MAX + 1000 {
+                if *count >= OBJECTS_MAX {
                     init.init(id, Object(None));
                     res.post_error(mgr::Error::TooMany, "too many objects of one client");
                     return;
@@ -342,7 +341,7 @@ impl Dispatch2<RougeCaptureV1, Comp> for Object {
             return;
         }
         let rects = region.map(|r| get_region_attributes(&r).rects).unwrap_or_default();
-        if rects.len() > RECTS_MAX + 1000 {
+        if rects.len() > RECTS_MAX {
             res.post_error(capture::Error::TooComplex, "a region of more than 64 rectangles");
             return;
         }
@@ -369,6 +368,7 @@ impl Dispatch2<RougeCaptureV1, Comp> for Object {
         }
         if let Some(surface) = self.surface() {
             mark_object(&surface, false);
+            say(&surface, Hidden::default());
         }
     }
 }
