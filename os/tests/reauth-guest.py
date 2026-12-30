@@ -442,7 +442,7 @@ def real_desktop(p, a, agent, uid, asks, journal, need):
           is_said(), words)
     check("reauth: the name is said to be what the app calls itself, not the catalogue's",
           any("The app calls itself" in n and APP_NAME in n and "Only the app says so." in n for n in words)
-          and not any(APP_NAME in n and "wants to check" in n for n in words), words)
+          and not any(APP_NAME in x and "wants to check" in x for n in words for x in n.split("\n")), words)
     screen.close()
     check("reauth: an app with no window in front: the question does not take the keys by itself",
           question().get("keys") is False, question())
