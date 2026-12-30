@@ -18,7 +18,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from checks import check, failures  # noqa: E402
-from driving import click, typed, wait_for  # noqa: E402
+from driving import key, typed, wait_for  # noqa: E402
 from kitapp import App, centre, find, pointer, screenshot  # noqa: E402
 from png import read  # noqa: E402
 from reading import out  # noqa: E402
@@ -32,9 +32,8 @@ PAGE = """<!doctype html><meta charset="utf-8"><body style="margin:0;height:3000
 <a href="/three" target="_blank" rel="opener" style="position:absolute;left:0;top:115px;width:200px;height:30px;display:block">another window</a>
 <script>
 if (location.pathname === "/three" && window.opener) document.body.style.background = "#0000c0";
-let drawn = 0, ran = 0, turned = 0;
-addEventListener("wheel", e => {{ turned += e.deltaY; say(); }}, {{ passive: true }});
-const say = () => {{ document.title = [location.pathname, field.value, Math.round(scrollY), document.visibilityState, drawn, ran, Math.round(turned)].join("|"); }};
+let drawn = 0, ran = 0;
+const say = () => {{ document.title = [location.pathname, field.value, Math.round(scrollY), document.visibilityState, drawn, ran].join("|"); }};
 const frame = () => {{ drawn++; requestAnimationFrame(frame); }};
 requestAnimationFrame(frame);
 setInterval(() => {{ ran++; say(); }}, 100);
@@ -59,9 +58,9 @@ class Page(http.server.BaseHTTPRequestHandler):
 
 
 def said(a):
-    """Path, field, scroll, visibility, frames drawn, timer's runs and how far the wheel was turned."""
+    """Path, field, scroll, visibility, frames drawn and timer's runs."""
     parts = (out(a, "title") or "").split("|")
-    return (parts[0], parts[1], int(parts[2]), parts[3], *map(int, parts[4:])) if len(parts) == 7 else ("", "", 0, "", 0, 0, 0)
+    return (parts[0], parts[1], int(parts[2]), parts[3], *map(int, parts[4:])) if len(parts) == 6 else ("", "", 0, "", 0, 0)
 
 
 def colour(a, id):
@@ -110,10 +109,9 @@ def main():
         time.sleep(0.5)
         press(a, "in-left", 85)
         typed("half")
-        at_top(a, "in-left", 200)
-        for _ in range(4):
-            pointer("scroll", 15)
-            time.sleep(0.2)
+        # By a key in the page's body: the wheel of the check's pointer does not scroll this engine's page.
+        press(a, "in-left", 200)
+        key("Page_Down")
         time.sleep(1.0)
         before = said(a)
         check("web.real.move.before", before[1] == "half" and before[2] > 0, before)
