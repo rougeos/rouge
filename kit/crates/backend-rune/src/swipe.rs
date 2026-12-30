@@ -43,6 +43,12 @@ thread_local! {
     static STROKE: RefCell<Stroke> = RefCell::default();
 }
 
+/// Whether a swipe is under way. Escape is then the app's, to take it back, also where what has the
+/// keyboard takes every key, as a web page does.
+pub(crate) fn is_under_way() -> bool {
+    STROKE.with_borrow(|s| matches!(s, Stroke::Swipes { .. }))
+}
+
 /// A sideways scroll area says, for each movement over it, whether it can still go that way. The
 /// renderer asks the innermost element first, so it speaks before the element that swipes.
 pub(crate) fn has_room(e: El, id: NodeId) -> El {

@@ -1183,6 +1183,9 @@ pub fn element(id: NodeId, node_key: &str, source: &str, [top, right, bottom, le
         if s6.client().is_some_and(|c| !c.takes_keys()) {
             return false;
         }
+        if matches!(k.key, rune::Key::Escape) && crate::swipe::is_under_way() {
+            return false;
+        }
         // Tab and Shift-Tab go to the page too; it hands focus back when it runs out of stops.
         s6.send(Input::Key { key, down: true, repeat: tx.key_repeat(), mods: mods(k.mods), native: 0, text });
         tx.live_only();
