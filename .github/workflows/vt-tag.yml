@@ -1,0 +1,115 @@
+# Our element's files of libghostty-vt as a tag of the public package
+# rouge-kit-box, for the desktop's workflows, which so never build Zig
+# (T2734; os/docs/ci.md). The tag names the inputs (os/tools/libghostty-vt-tag):
+# there already, the job ends at once; missing, it builds the two elements,
+# about 35 minutes. A tag that exists is never pushed again. No pull_request:
+# only this repository's main and base branches may write the package.
+name: vt-tag
+
+on:
+  push:
+    branches: [main, 'base/**']
+    paths: [os/elements/rouge/zig.bst, os/elements/rouge/libghostty-vt.bst, os/patches/zig/**, os/patches/ghostty/**, os/elements/freedesktop-sdk.bst, os/elements/plugins/**, os/project.conf, os/include/aliases.yml, os/tools/ci-keys, os/tools/libghostty-vt-tag, .github/workflows/vt-tag.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vt-tag-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  tag:
+    name: tag (${{ matrix.arch }})
+    if: github.repository == 'rougeos/rouge' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/base/'))
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - arch: x86_64
+          runner: ubuntu-24.04
+        - arch: aarch64
+          runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      packages: write
+    env:
+      ARCH: ${{ matrix.arch }}
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - name: Is the tag there
+      id: there
+      run: |
+        tag=$(os/tools/libghostty-vt-tag "$ARCH")
+        echo "TAG=$tag" >> "$GITHUB_ENV"
+        # 0: the registry has it; 1: it has not; anything else it says fails
+        # the job, so that a fault is never taken for "missing". No token of
+        # ours: the package is public, as the desktop reads it.
+        cat > "$RUNNER_TEMP/has-tag.sh" <<'END'
+        has_tag() {
+          local token code
+          token=$(curl -fsS --retry 3 'https://ghcr.io/token?scope=repository:rougeos/rouge-kit-box:pull' | python3 -I -c 'import json, sys; print(json.load(sys.stdin)["token"])') || exit 1
+          code=$(curl -sS --retry 3 -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $token" \
+            -H 'Accept: application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json, application/vnd.docker.distribution.manifest.list.v2+json' \
+            "https://ghcr.io/v2/rougeos/rouge-kit-box/manifests/$1") || exit 1
+          case "$code" in
+            200) return 0 ;;
+            404) return 1 ;;
+            *) echo "the registry answered $code for $1" >&2; exit 1 ;;
+          esac
+        }
+        END
+        . "$RUNNER_TEMP/has-tag.sh"
+        if has_tag "$TAG"; then
+          echo "$TAG is there: nothing to do" | tee -a "$GITHUB_STEP_SUMMARY"
+        else
+          echo "$TAG is missing"
+          echo "missing=true" >> "$GITHUB_OUTPUT"
+        fi
+    # Built here rather than taken from the run of `base`: that run's image
+    # jobs take far longer, and the desktop would wait for them. What
+    # freedesktop-sdk serves (clang) comes from its public cache.
+    - name: Prepare runner
+      if: steps.there.outputs.missing
+      run: CLEANUP=background os/tools/ci-prepare
+    - name: Build the engine and its compiler
+      if: steps.there.outputs.missing
+      run: |
+        bst=(os/tools/bst --option arch "$ARCH")
+        sudo -E os/tools/bst-fetch-retry "${bst[@]}" build rouge/libghostty-vt.bst
+        sudo -E "${bst[@]}" artifact checkout --directory /src/.vt rouge/libghostty-vt.bst --deps none
+        sudo mv os/.vt "$RUNNER_TEMP/vt"
+        echo "built in this job"
+    - name: Push the tag
+      if: steps.there.outputs.missing
+      env:
+        GH_TOKEN: ${{ github.token }}
+        ACTOR: ${{ github.actor }}
+      run: |
+        (cd "$RUNNER_TEMP/vt" && find usr -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum) | tee "$RUNNER_TEMP/sums"
+        grep -q '/libghostty-vt\.a$' "$RUNNER_TEMP/sums"
+        . "$RUNNER_TEMP/has-tag.sh"
+        if has_tag "$TAG"; then echo "$TAG was pushed meanwhile: not pushed again"; exit 0; fi
+        ref=ghcr.io/rougeos/rouge-kit-box:$TAG
+        # From scratch: the element's files under /usr and nothing else. The
+        # command is never run; `docker create` wants one.
+        sudo tar -C "$RUNNER_TEMP/vt" --sort=name --owner=0 --group=0 --numeric-owner -c usr | docker import \
+          --change 'CMD ["/none"]' \
+          --change 'LABEL org.opencontainers.image.source=https://github.com/rougeos/rouge' \
+          --change 'LABEL org.opencontainers.image.description="libghostty-vt as our element builds it, os/docs/ci.md"' \
+          --change "LABEL org.opencontainers.image.revision=$GITHUB_SHA" \
+          - "$ref"
+        printf '%s\n' "$GH_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin >/dev/null
+        code=0; docker push -q "$ref" || code=$?
+        docker logout ghcr.io >/dev/null
+        [ "$code" = 0 ]
+        echo "$TAG: built in this job and pushed" | tee -a "$GITHUB_STEP_SUMMARY"

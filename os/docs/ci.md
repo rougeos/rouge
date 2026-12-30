@@ -298,6 +298,12 @@ A new desktop build moves `kit/node-host.bst`, and main's cache has no entry for
 - A taken module is compared by the reproducibility check up to a day later, after it is published: main saves it to its cache, and the group `rust` builds it again.
 - A difference shows as `kit/node-host.bst: DIFFERENT` in that job's `report.txt`.
 
+## The terminal's engine for the desktop: `vt-tag.yml`
+
+The desktop's workflows link the very libghostty-vt that our element builds, without building Zig. They pull `ghcr.io/rougeos/rouge-kit-box:libghostty-vt-PROCESSOR-HASH` (public, no token), where the tag is what `os/tools/libghostty-vt-tag aarch64|x86_64` prints in their checkout (T2734). The image is from scratch and holds the element's files under `/usr`: `include/ghostty`, `lib/<triplet>/libghostty-vt.a` and its pkg-config file, and the licence texts under `share/licenses/rouge/libghostty-vt`. To take them: `id=$(docker create REF); docker cp "$id:/usr" DIR; docker rm "$id"`.
+
+`vt-tag.yml` runs on `main` and `base/**` when an input of the tag changed. A tag that is there ends the job in seconds. A missing one is built in the job, about 35 minutes a processor, and not taken from `base`'s run, whose image jobs take far longer. It is a workflow of its own for that reason, and so that only it may write packages. A tag is never pushed again (looked for again right before the push).
+
 ## GitHub's cache: the families
 
 Each image job restores, then saves when needed, these entries (`ARCH` is `x86_64` or `aarch64`; sizes compressed):
