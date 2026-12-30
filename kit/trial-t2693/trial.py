@@ -157,7 +157,7 @@ class App:
         self.mode, self.now, self.news = mode, {}, threading.Condition()
         self.keydowns = []
         self.dir = os.path.join(WORK, f"{APP}-{mode}"); os.makedirs(self.dir)
-        offer = {"all": "all", "any": "any"}.get(mode)
+        offer = {"all": "all", "any": "any", "keys": "keys"}.get(mode)
         if offer: os.environ["ROUGE_COMPOSITOR_TEST_OFFER"] = offer
         else: os.environ.pop("ROUGE_COMPOSITOR_TEST_OFFER", None)
         self.comp, self.rt, self.ctl = toolkits.start_compositor(os.path.abspath(A.compositor), self.dir, 1)

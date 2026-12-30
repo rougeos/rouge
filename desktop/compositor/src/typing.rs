@@ -749,6 +749,10 @@ impl Comp {
         if self.typing.is_behind {
             self.typing_word_ends();
         }
+        // T2693, a trial: with `keys`, a key is a key also where the accents are made here.
+        if !self.typing.is_on() && crate::test_hooks::var(crate::test_hooks::Hook::Offer).as_deref() == Some("keys") {
+            return self.key_goes_on(key);
+        }
         let kind = self.text_field().map(|f| f.kind);
         let may_ask = self.typing.is_on() && !self.typing.owes && !self.typing.is_behind && kind.is_some_and(|k| !k.is_secret);
         if !may_ask || self.typing.asked_of.is_none() {
