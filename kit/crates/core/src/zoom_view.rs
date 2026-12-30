@@ -357,8 +357,13 @@ impl View {
             way.within = [0, 1].map(|axis| way.within[axis] + within[axis] - was[axis]);
         }
         if let Some(p) = &mut self.pinch {
-            let point = View::point(p.place, self.scale, self.at);
-            p.point = [0, 1].map(|axis| if moved[axis] != 0.0 { point[axis] } else { p.point[axis] });
+            if p.is_beside {
+                // It stays about the content's middle, wherever a pan takes that.
+                p.place = [0, 1].map(|axis| p.place[axis] - moved[axis]);
+            } else {
+                let point = View::point(p.place, self.scale, self.at);
+                p.point = [0, 1].map(|axis| if moved[axis] != 0.0 { point[axis] } else { p.point[axis] });
+            }
         }
         moved
     }
@@ -591,6 +596,16 @@ mod tests {
         v.let_go([300.0, 200.0]);
         let middle = [(648.0 - 1440.0 * v.scale()) / 2.0, (450.0 - 960.0 * v.scale()) / 2.0];
         near(&v.at(), &middle.map(f32::floor));
+    }
+
+    #[test]
+    fn a_pinch_beside_the_content_stays_about_its_middle_after_a_pan() {
+        // Larger than the view, with a gap before it, and the pointer in that gap.
+        let mut v = view([1440.0, 960.0], Zoom::Scale(1.0), [648.0, 450.0]);
+        v.pinch([20.0, 30.0], 1.0, [100.0, 70.0]);
+        near(&v.scrolled([0.0, 30.0], [0.0; 2], false), &[0.0, 30.0]);
+        v.pinched(0.5, [20.0, 30.0]);
+        near(&[v.at()[0] + 360.0, v.at()[1] + 240.0], &[820.0, 520.0]);
     }
 
     #[test]
