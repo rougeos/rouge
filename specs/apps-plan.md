@@ -36,7 +36,7 @@ The [lead coordinator](../agents/coordinators.md#lead-coordinator) has the owner
 
 3. **Check Files on the installed desktop with OS.** Verify external drives (T2031) and the system chooser (T659, T935) on arm64. Both close orders passed on desktop 64 (T1490, T1706). Check which window receives commands from the menu bar (T2369) and whether a new window hides another completely (T2589). Compare saved records after manual launch, session restore, explicit Close and crash recovery (T1678). Check thumbnail reuse across sign-out, the cache limit and eviction order (T1735). Verify access and storage before enabling Trash and Put Back (T1451).
 
-   **On the Air (image 28).** Keep the current window intact when opening a folder from the dock (T2760). Coordinate Quit and the dock indicator with Kit (T2754). Review a smaller Large Icons grid (T2758) and naming a new folder in place (T2759) with the owner.
+   **On the Air (image 28).** Keep the current window intact when opening a folder from the dock (T2760). Give a new window the front browser’s size and a separate position. With none open, keep the last closed window’s size and position (T2769, D245). Coordinate Quit and the dock indicator with Kit (T2754). Review a smaller Large Icons grid (T2758) and naming a new folder in place (T2759) with the owner.
 
    **Closing Files under memory pressure (T2680, OS T518).** Keep Files out of automatic shutdown. On main, Files now reports Home edits and pending transfer results through completion (T2682, `de354d3bd0`). With Kit’s request to exit when idle (T2681), check refusal during writes, safe exit and a simultaneous launch on both architectures.
 
