@@ -1,7 +1,10 @@
 #!/bin/bash
 # The web engine's extension as an app gets it, on a hosted runner (T2783;
 # os/docs/web-engine-delivery.md): builds delivery/zypak.bst and
-# delivery/web-engine.bst, each twice, installs the extension with a small app
+# delivery/cef-ready-made.bst, compiles the engine's program on the runner and
+# puts the extension together with delivery/web-engine.bst's own install
+# commands (web-walls-assemble; the whole element needs more than a hosted job's
+# 45 minutes, and is built by the image's run), installs it with a small app
 # of the framework's own check (kit/crates/web/tests/walls.rs) by the runner's
 # Flatpak on the stock Platform, and reads from outside what a page's process
 # reaches (web-walls.py). Then the two cases that have to be red: an extension
@@ -32,42 +35,61 @@ note "the elements"
 GITHUB_ENV=$work/env CLEANUP=now MIN_FREE_GB=40 bash os/tools/ci-prepare > "$work/prepare.log" 2>&1 || { tail -30 "$work/prepare.log"; exit 1; }
 . "$work/env"
 bst() { sudo BST_CACHE="$BST_CACHE" os/tools/bst-fetch-retry os/tools/bst --option arch "$arch" --option kernel rouge "$@"; }
-bst build delivery/web-engine.bst
-bst artifact log delivery/zypak.bst | tail -25
-bst artifact log delivery/web-engine.bst | grep -E "engine's folder|^[0-9]+\s" || true
-bst artifact checkout --deps none --directory /src/.web delivery/web-engine.bst
-sudo mv os/.web "$work/engine"
-sudo chown -R "$(id -u):$(id -g)" "$work/engine"
+bst build delivery/zypak.bst delivery/cef-ready-made.bst
+for e in zypak cef-ready-made; do
+  bst artifact checkout --deps none --directory "/src/.$e" "delivery/$e.bst"
+  sudo mv "os/.$e" "$work/$e"
+done
+sudo chown -R "$(id -u):$(id -g)" "$work/zypak" "$work/cef-ready-made"
+
+note "zypak built once more and compared"
+expect pass "zypak comes out the same twice" \
+  sudo BST_CACHE="$BST_CACHE" os/tools/build-again twice "$work/twice" "$arch" delivery/zypak.bst
+sudo tail -8 "$work/twice/report.txt" 2>/dev/null || true
+
+# The framework at the commit the engine is built from: its program here, and
+# its own check with one test more that holds a page open for the look from outside.
+note "the engine's program and the framework's check"
+pin=$(sed -n '/url: github:rougeos\/rouge\.git/,/ref:/s/^ *ref: //p' os/elements/delivery/web-engine.bst)
+git fetch -q --depth 1 origin "$pin"
+mkdir -p "$work/src"
+git archive "$pin" kit | tar -x -C "$work/src"
+rm -f "$work/src/kit/rust-toolchain.toml"
+os/tools/ci-apt-install ninja-build cmake > "$work/apt.log" 2>&1 || { tail "$work/apt.log"; exit 1; }
+cef=$work/cef-ready-made/usr/lib/$arch-linux-gnu/rouge-cef
+program=$work/src/kit/target/release/kit-web-engine
+engine_program() {
+  (cd "$work/src/kit" && CEF_PATH="$cef" cargo build --release --locked -p kit-web-cef --bin kit-web-engine > "$work/cargo.log" 2>&1) ||
+    { tail -30 "$work/cargo.log"; exit 1; }
+}
+engine_program
+first=$(sha256sum < "$program")
+(cd "$work/src/kit" && cargo clean --release -q -p kit-web-cef -p kit-web -p kit-core)
+engine_program
+expect pass "the engine's program comes out the same twice" [ "$(sha256sum < "$program")" = "$first" ]
+
+note "the extension, by the element's own install commands, twice"
+for n in engine again; do
+  /usr/bin/python3 os/tests/web-walls-assemble "$work/$n" "$work/src" "$work/cef-ready-made" "$work/zypak" "$arch"
+done
+expect pass "the same inputs give the same folder and files" diff -r "$work/engine" "$work/again"
 build=$(sed -n 's,^d=/app/lib/web-engine/,,p' "$work/engine/files/kit-web-engine")
 branch=$(cat "$work/engine/branch")
 platform=${branch#*-}
 [ -n "$build" ] || { echo "the launcher names no folder"; exit 1; }
 echo "folder $build, branch $branch"
 du -sb "$work/engine/files" "$work/engine/files/$build/zypak" "$work/engine/files/$build/libcef.so"
-find "$work/engine/files/$build/zypak" "$work/engine/files/share/licenses/zypak" -type f -printf '%m %s %P\n'
-file "$work/engine/files/$build/zypak/zypak-helper"
+find "$work/engine/files/$build/zypak" "$work/zypak/usr/share/licenses" -type f -printf '%m %s %P\n'
 # No path of the build in what the helper is made of.
 expect fail "the helper's files name the build's folder" grep -rl -e /buildstream "$work/engine/files/$build/zypak"
-
-note "both built once more and compared"
-expect pass "zypak and the engine's extension come out the same twice" \
-  sudo BST_CACHE="$BST_CACHE" os/tools/build-again twice "$work/twice" "$arch" delivery/zypak.bst delivery/web-engine.bst
-sudo tail -15 "$work/twice/report.txt" 2>/dev/null || true
 
 note "Flatpak, the stock Platform and the framework's check"
 os/tools/ci-apt-install flatpak > "$work/apt.log" 2>&1 || { tail "$work/apt.log"; exit 1; }
 flatpak --version
 flatpak --user remote-add --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
 flatpak --user install -y --noninteractive flathub "org.freedesktop.Platform/$arch/$platform" > "$work/platform.log" 2>&1 || { tail "$work/platform.log"; exit 1; }
-# The framework's own check, at the commit the engine is built from, with one
-# test more that holds a page open for the look from outside.
-pin=$(sed -n '/url: github:rougeos\/rouge\.git/,/ref:/s/^ *ref: //p' os/elements/delivery/web-engine.bst)
-git fetch -q --depth 1 origin "$pin"
-mkdir -p "$work/src"
-git archive "$pin" kit | tar -x -C "$work/src"
-cat os/tests/web-walls-held.rs >> "$work/src/kit/crates/web/tests/walls.rs"
-(cd "$work/src/kit" && rm -f rust-toolchain.toml && cargo test --locked -p kit-web --test walls --no-run > "$work/cargo.log" 2>&1) ||
-  { tail -30 "$work/cargo.log"; exit 1; }
+(cd "$work/src/kit" && cat "$top/os/tests/web-walls-held.rs" >> crates/web/tests/walls.rs &&
+  cargo test --locked -p kit-web --test walls --no-run > "$work/cargo-test.log" 2>&1) || { tail -30 "$work/cargo-test.log"; exit 1; }
 tests=$(find "$work/src/kit/target/debug/deps" -maxdepth 1 -type f -executable -name 'walls-*' | head -1)
 
 mkdir -p "$work/app/files/bin" "$work/app/files/lib/web-engine"
@@ -76,7 +98,6 @@ printf '[Application]\nname=%s\nruntime=org.freedesktop.Platform/%s/%s\nsdk=org.
   "$app" "$arch" "$platform" "$arch" "$platform" "$ext" "$branch" > "$work/app/metadata"
 flatpak build-finish --command=walls --share=network "$work/app" > /dev/null
 export_engine() { # export_engine FOLDER
-  cp "$work/engine/metadata" "$1/metadata"
   flatpak build-export --runtime --files=files "$work/repo" "$1" "$branch" > /dev/null
 }
 flatpak build-export "$work/repo" "$work/app" stable > /dev/null

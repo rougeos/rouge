@@ -1,0 +1,46 @@
+#!/usr/bin/env python3
+"""The web engine's extension put together by delivery/web-engine.bst's own install
+commands, for the trial on a hosted runner (web-walls-hosted; T2783), which cannot
+build that element whole: the engine's program is compiled there beside it. The
+command that gathers the crates' licence texts is left out.
+
+    web-walls-assemble DEST SRC CEF ZYPAK ARCH
+
+DEST becomes the element's install root; SRC holds kit/ with the program built; CEF
+and ZYPAK are the checkouts of cef-ready-made.bst and zypak.bst.
+"""
+import os
+import shutil
+import subprocess
+import sys
+
+import yaml
+
+dest, src, cef, zypak, arch = sys.argv[1:]
+here = os.path.dirname(os.path.realpath(__file__))
+top = os.path.dirname(os.path.dirname(here))
+element = yaml.safe_load(open(f"{top}/os/elements/delivery/web-engine.bst"))
+shared = yaml.safe_load(open(f"{top}/os/include/delivery.yml"))["variables"]
+libdir = f"/usr/lib/{arch}-linux-gnu"
+values = {
+    "%{install-root}": dest,
+    "%{out}": f"{dest}/files",
+    "%{build-root}": os.path.abspath(src),
+    "%{cefdir}": f"{cef}{libdir}/rouge-cef",
+    "/zypak%{libdir}": f"{zypak}{libdir}",
+    "%{web-engine-directory}": shared["web-engine-directory"],
+    "%{web-engine-id}": shared["web-engine-id"],
+    "%{platform-branch}": "26.08",
+    "%{arch}": arch,
+}
+shutil.rmtree(f"{src}/os-web", ignore_errors=True)
+shutil.copytree(f"{top}/os/files/web-engine", f"{src}/os-web")
+os.makedirs(dest)
+for command in element["config"]["install-commands"]:
+    if "compiled.raw" in command:
+        continue
+    for name, value in values.items():
+        command = command.replace(name, value)
+    if "%{" in command:
+        sys.exit("a variable with no value here:\n" + command)
+    subprocess.run(["bash", "-c", command], cwd=src, check=True)
