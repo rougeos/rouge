@@ -2821,6 +2821,9 @@ def t_external_disks():
                 g(f"alone-make {k} {serial[f'alone-{k}']}")
                 g(f"alone {k} {serial[f'alone-{k}']}")
                 v.unplug(f"alone-{k}")
+        for flag in ("debug", "fix"):
+            if os.path.exists(f"/tmp/diag-{flag}"):
+                v.run(f"touch /run/diag-{flag}")
         if os.path.exists("/tmp/diag-short"):
             many()
             v.poweroff()

@@ -939,9 +939,14 @@ def alone_make(kind, serial):
     mkfs = {"vfat": f"mkfs.vfat -n {label}", "exfat": f"mkfs.exfat -L {label}",
             "ext4": f"mkfs.ext4 -q -L {label} -E root_owner={uid(ANN)}:{pwd.getpwnam(ANN).pw_gid},lazy_itable_init=0,lazy_journal_init=0"}.get(kind)
     if mkfs:  # NTFS comes from another computer, with its file system
+        if os.path.exists("/run/diag-debug"):
+            sh("udevadm control --log-priority=debug")
+        print("DIAG mkfs-at", read("/proc/uptime").split()[0], "watches", sh(f"ls -l /run/udev/watch | grep -E 'b8:[01]' | wc -l")[1])
         rc, o = sh(f"{mkfs} /dev/{d}1")
         say(f"alone-{kind}-made", "the file system", f"{rc} {o[-200:] if rc else ''}")
     sh("sync; udevadm settle")
+    if mkfs and os.path.exists("/run/diag-fix"):
+        sh(f"udevadm trigger --settle --action=change /dev/{d}1")
 
 
 def alone(kind, serial):
@@ -951,6 +956,9 @@ def alone(kind, serial):
     d, a = plugged(serial)
     mb = ALONE[kind][2]
     def dump(when):
+        print("DIAG watch", sh("ls -l /run/udev/watch")[1].replace("\n", " | ")[-600:])
+        for line in sh(f"journalctl -b -u systemd-udevd --no-pager -o short-monotonic | grep -E '{d}1|b8:1|[Ii]notify|watch' | tail -120")[1].splitlines():
+            print("DIAG udevd", line[:220])
         print("DIAG ====", when, kind, d, shown(of(ANN, "disks", a)), "uptime", read("/proc/uptime"))
         for what in (f"udevadm info /dev/{d}1", f"udevadm info /dev/{d}", f"blkid -p /dev/{d}1", f"udisksctl info -b /dev/{d}1", f"udisksctl info -b /dev/{d}",
                      f"fuser -v /dev/{d}1 /dev/{d}; grep {d} /proc/mounts /proc/swaps; ls /sys/block/{d}/{d}1/holders",
