@@ -1617,18 +1617,32 @@ def ee38():
                     f"trap 'echo saved > {WORK}/kept-stopped; exit 0' TERM; touch {WORK}/kept-stopped.ready; "
                     "kill -STOP $$; while :; do sleep 0.1; done"],
         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    # The idle one first, so that its shell is the only one there is.
+    idle = attach(env, session_of(env))
+    idle.type("echo ar''med\r")
+    ready = idle.sees("armed\r\n")
+    shell = [p for p in unit_processes(env) if (alive(p) or "").startswith("-sh ")]
     write(f"{WORK}/busy.sh", f"trap : TERM; touch {WORK}/kept-busy.ready; while :; do sleep 0.1; done")
     busy = attach(env, session_of(env))
     busy.type(f"sh {WORK}/busy.sh\r")
-    idle = attach(env, session_of(env))
-    idle.type(f"trap 'echo > {WORK}/kept-idle; exit' HUP; echo ar''med\r")
-    ready = idle.sees("armed\r\n") and until(lambda: len(glob.glob(f"{WORK}/kept-*.ready")) == 2, 20)
+    ready = ready and len(shell) == 1 and until(lambda: len(glob.glob(f"{WORK}/kept-*.ready")) == 2, 20)
     time.sleep(1)
-    rc, out = env_cmd("stop", env)
+    said = []
+    stopping = threading.Thread(target=lambda: said.append(env_cmd("stop", env)))
+    stopping.start()
+    # When the idle shell went, by the clock that files are dated with.
+    gone = None
+    while stopping.is_alive() or (shell and gone is None and alive(shell[0])):
+        if gone is None and shell and not alive(shell[0]):
+            gone = time.time()
+        time.sleep(0.05)
+    stopping.join()
+    rc, out = said[0]
     held.wait(timeout=30)
-    both = saved("kept-stopped") and os.path.exists(f"{WORK}/kept-idle")
     # The shells' own limit is 4 s from when all were asked.
-    after = os.stat(f"{WORK}/kept-idle").st_mtime - os.stat(f"{WORK}/kept-stopped").st_mtime if both else None
+    after = None
+    if gone is not None and saved("kept-stopped"):
+        after = gone - os.stat(f"{WORK}/kept-stopped").st_mtime
     check("EE38 stop: a stopped job saves, and an idle shell is not kept waiting by a busy one", {
         "they were running": ready,
         "stopped": rc == 0,
