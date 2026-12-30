@@ -138,6 +138,13 @@ grep -E "^on a mount" <<<"$out" || true
 [ $ok = yes ] || tail -40 <<<"$out"
 check holds.own-volume "$([ $ok = yes ] && [ "$(grep -c '^on a mount' <<<"$out")" = 6 ] && echo yes || echo no)" "$(grep -E '^test result' <<<"$out" || echo 'no result')"
 
+# Which folders of an external disk an app is given: the test makes its mounts in a namespace of
+# its own, which the suites' container refuses, and takes the btrfs snapshot above for a subvolume.
+out=$(docker run --rm --privileged --network none -u 0 -v "$repo:/src" -v "$dir:/v" -w /v "$image" \
+  env KIT_MOUNTS=needed KIT_FS_SUBVOLUME=/v/btrfs:snapshot bash -c "$program" test file_requests::choice::tests::an_external_disk_is_never_given_whole --exact --nocapture 2>&1) && ok=yes || ok=no
+[ $ok = yes ] || tail -40 <<<"$out"
+check disk.never-whole "$([ $ok = yes ] && grep -q '^test result: ok. 1 passed' <<<"$out" && echo yes || echo no)" "$(grep -E '^test result' <<<"$out" | tail -1)"
+
 # NTFS: its type number, the names that Windows does not allow, and its room.
 if [ -n "$ntfs" ]; then
   out=$(inside env KIT_FS_NTFS="$ntfs" bash -c "$program" test fs::tests::on_ntfs --exact --nocapture 2>&1) && ok=yes || ok=no
