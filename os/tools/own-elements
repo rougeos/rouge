@@ -177,11 +177,11 @@ if [ "${1:-}" = check ]; then
   # elements are its own job's, which keeps its kernel and its build tools
   # only (os/docs/hardware-variant.md), and no check covers them;
   # test/cargo-vendor.bst and test/build-again-plant.bst are in no image, and
-  # the second must come out different each time; the three parts of
-  # delivery/repo.bst are in it.
+  # the second must come out different each time; the parts of
+  # delivery/repo.bst are in it (framework.bst's own, poppler.bst, too).
   neither=(-e '^freedesktop-sdk\.bst$' -e '^plugins/' -e '^variants/' -e '^test/cargo-vendor\.bst$'
     -e '^test/build-again-plant\.bst$' -e '^delivery/framework\.bst$' -e '^delivery/test-app\.bst$'
-    -e '^delivery/files-trial\.bst$'
+    -e '^delivery/files-trial\.bst$' -e '^delivery/poppler\.bst$'
     # The web engine for tests (T1662): built by web-engine.yml alone, from
     # sources it downloads, and too large to keep. Not our build of Chromium,
     # so it is not compared either.

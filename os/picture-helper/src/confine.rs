@@ -88,8 +88,8 @@ const THREADS_HERE: &[i64] = &[libc::SYS_epoll_wait, libc::SYS_pipe];
 const THREADS_HERE: &[i64] = &[];
 
 const PROCESSES: &[i64] = &[
-    libc::SYS_clone, libc::SYS_close_range, libc::SYS_dup3, libc::SYS_kill, libc::SYS_mkdirat, libc::SYS_pidfd_open,
-    libc::SYS_pidfd_send_signal, libc::SYS_prctl, libc::SYS_socketpair, libc::SYS_symlinkat, libc::SYS_wait4, libc::SYS_waitid,
+    libc::SYS_clone, libc::SYS_close_range, libc::SYS_dup3, libc::SYS_getppid, libc::SYS_kill, libc::SYS_mkdirat,
+    libc::SYS_pidfd_open, libc::SYS_pidfd_send_signal, libc::SYS_prctl, libc::SYS_socketpair, libc::SYS_symlinkat, libc::SYS_wait4, libc::SYS_waitid,
 ];
 #[cfg(target_arch = "x86_64")]
 const PROCESSES_HERE: &[i64] = &[libc::SYS_dup2, libc::SYS_mkdir, libc::SYS_symlink];

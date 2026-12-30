@@ -57,6 +57,7 @@ apps/files.bst        # Files (T519): on the framework, so TEST/dev image only f
 apps/settings.bst     # Settings (T2387): on the framework, as Files
 apps/task-manager.bst # Task Manager (T853): on the framework, as Files
 delivery/framework.bst  # the framework as a Flatpak extension (T245): in no image, it is what an app installs
+delivery/poppler.bst    # Poppler's two commands for that extension (T2647): in no image by itself
 delivery/test-app.bst   # a TEST app on it (T245): in no image, never published
 delivery/files-trial.bst  # Files under a trial's id (T1240): in no image, never published, for one test
 delivery/app-store-catalog-reader.bst  # Software's catalog reader (T2068): in no image, its app's package carries it
