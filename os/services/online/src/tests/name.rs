@@ -53,8 +53,9 @@ fn goes(file: &[&str], found: &[&str], says: Answer) -> (Answer, Vec<IpAddr>, bo
             assert!(end <= before + LOOKUP + LOOKS / 2);
             is_looked.set(true);
             std::thread::sleep(LOOKS);
-            ips(found)
+            Some(ips(found))
         },
+        |_| panic!("the root is asked only where the look-up was not answered"),
         |_| true,
         |_, there, end| {
             ends(end);
@@ -86,8 +87,8 @@ fn a_late_start_leaves_the_second_address_its_share() {
     assert_eq!((late.second, late.end), (Duration::from_millis(1500), Duration::from_secs(3)));
 }
 
-/// No names before the sign-in page, or names that are no use: as without a
-/// file. A name that is not looked up is no silence.
+/// A name that gives no address that is any use: as without a file, and no
+/// word about the internet.
 #[test]
 fn without_an_address_it_asks_nobody() {
     for found in [&[][..], &["127.0.0.1"]] {

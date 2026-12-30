@@ -38,6 +38,7 @@ It is asked for the page `/`, over HTTPS and plain, and its one right answer is 
 | not right, or silent | a page, or where one is | `sign_in ADDRESS`, the server's own |
 | not right, or silent | anything else | `unknown` |
 | silent, at every address | silent, at every address | `no_internet` |
+| the name is not looked up, nor the root's name servers | | `no_internet`, unless nobody's address is caught ([below](#a-server-with-a-name-alone)) |
 
 - **Only HTTPS says `online`.** Anybody on the way can give the plain answer.
 - **Silent** means that no connection came about. Somebody who refuses one, or takes it and says nothing, is not silent.
@@ -61,9 +62,12 @@ A Worker shares its addresses with others, and they may change. So the file name
 
 - **The look-up** has 2 s of the round's 5. It asks DNS alone, puts no network's own domain after the name, and takes nothing from the resolver's cache. So a sign-in page's answer is not remembered after the sign-in.
 - **Of what comes back**, one IPv4 and one IPv6 address that this network has a way to are asked, IPv4 first. Addresses of this computer, of the cable alone and of many are passed over. A private one is kept: a hotel's page can be there.
-- **No address**, or none in time: it asks `192.0.2.1`, as without a file, and says `sign_in` or `unknown`. So a network that gives no names before its sign-in page is still found.
+- **No address** (such as "no such name", which only a name server can say): it asks `192.0.2.1`, as without a file, and says `sign_in` or `unknown`.
+- **Not looked up** (`SERVFAIL`, or no answer in time): it asks `192.0.2.1` too, so a network that gives no names before its sign-in page is still found. Beside it, to the same 5 s, it asks for the name servers of the DNS root (`. NS`). Where the page is not caught and those are not told either, the line is `no_internet`: a router that is up while its line is down looks so. Where they are told, it is `unknown`: the fault may be our name's or its provider's.
+- **That question** goes to the network's own name server, names nothing of ours and no company, and a router which keeps the root's answer still reads as `unknown`.
 - **A network that answers every name with its page:** HTTPS is not right there, the plain question is caught, and the line is `sign_in` with that address.
-- **A line that is down** often shows here, at the look-up, and then it says `unknown`, not `no_internet`. A fault of our own name's servers gives the same: no answer in time, or "server failure". Nothing in the resolver's error tells the two apart (tried with systemd 259).
+- **`no_internet` is wrong here** on a network whose name server is too slow for both questions, or one that fails for the root while our name's own servers are at fault.
+- **No name server at all**, or one that hands out none: resolved says so at once, and the line is `unknown`.
 - **Not found before sign-in:** a sign-in page on a network with IPv6 alone and NAT64 that gives no names, since `192.0.2.1` has no way there.
 - **Not reached:** through a tunnel whose own address is good for the nearest cable alone (`169.254…`, `fe80…`), every address counts as having no way.
 

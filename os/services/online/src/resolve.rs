@@ -5,10 +5,15 @@
 //! such as a sign-in page's answer from before the sign-in, and end on time
 //! without a thread.
 //!
-//! The reply holds a name that a stranger chose, so it is read by the letter:
+//! The reply holds names that a stranger chose, so it is read by the letter:
 //! anything unexpected, and there is no address.
+//!
+//! Where our name cannot be looked up, `root_answers` asks for the name servers
+//! of the DNS root (`ResolveRecord`): the question goes to the network's own name
+//! server, names nothing of ours and no company, and a router which keeps the
+//! root's answer still reads as `unknown`.
 
-use std::io::{Read, Write};
+use std::io::{ErrorKind, Read, Write};
 use std::net::IpAddr;
 use std::os::unix::net::UnixStream;
 use std::path::Path;
@@ -22,37 +27,93 @@ const REPLY_MAX: usize = 16 * 1024;
 /// The reply is four deep.
 const DEPTH_MAX: usize = 8;
 
-/// None: the name was not looked up by `end`. `name` holds only what a server's
-/// name may (server.rs), so it needs no escaping.
-pub fn addresses(socket: &Path, name: &str, end: Instant) -> Vec<IpAddr> {
-    ask(socket, name, end).and_then(|reply| parse(&reply)).unwrap_or_default()
+/// `SERVFAIL`, or no answer at all: what a line that is down does to a look-up,
+/// and a fault of the name's own servers too. resolved's words for it, beside
+/// `DNSError` with the code 2; the last is for a name server that cannot be
+/// reached or refuses the connection.
+const UNANSWERED: [&str; 3] = ["io.systemd.Resolve.QueryTimedOut", "io.systemd.Resolve.MaxAttemptsReached", "io.systemd.System"];
+const SERVFAIL: u64 = 2;
+
+/// What came of a call.
+enum Heard {
+    Reply(Vec<u8>),
+    /// The call was made, and nothing had come by the end.
+    Nothing,
+    /// No resolver to ask, or it hung up, or said too much.
+    NoResolver,
 }
 
-fn ask(socket: &Path, name: &str, end: Instant) -> Option<Vec<u8>> {
+/// The name's addresses. None: it was not looked up, with `SERVFAIL` or no
+/// answer by `end`. Empty: anything else that gives no address, such as "no such
+/// name", which only a name server can say. `name` holds only what a server's
+/// name may (server.rs), so it needs no escaping.
+pub fn addresses(socket: &Path, name: &str, end: Instant) -> Option<Vec<IpAddr>> {
+    match ask(socket, "ResolveHostname", &format!("\"name\":\"{name}\""), end) {
+        Heard::Reply(reply) if is_unanswered(&reply) => None,
+        Heard::Reply(reply) => Some(parse(&reply).unwrap_or_default()),
+        Heard::Nothing => None,
+        Heard::NoResolver => Some(Vec::new()),
+    }
+}
+
+/// Whether the name servers of the root were told by `end`. An error of any
+/// kind is no answer: resolved says "no such record" for a `SERVFAIL` here.
+pub fn root_answers(socket: &Path, end: Instant) -> bool {
+    let Heard::Reply(reply) = ask(socket, "ResolveRecord", "\"name\":\".\",\"type\":2", end) else { return false };
+    let Some(all) = read(&reply).filter(|all| all.get("error").is_none()) else { return false };
+    matches!(all.get("parameters").and_then(|p| p.get("rrs")), Some(Json::Array(rrs)) if !rrs.is_empty())
+}
+
+fn ask(socket: &Path, method: &str, parameters: &str, end: Instant) -> Heard {
     let left = || end.checked_duration_since(Instant::now()).filter(|t| !t.is_zero());
-    let mut stream = UnixStream::connect(socket).ok()?;
-    stream.set_write_timeout(Some(left()?)).ok()?;
-    let call = format!("{{\"method\":\"io.systemd.Resolve.ResolveHostname\",\"parameters\":{{\"name\":\"{name}\",\"flags\":{FLAGS}}}}}\0");
-    stream.write_all(call.as_bytes()).ok()?;
+    let call = format!("{{\"method\":\"io.systemd.Resolve.{method}\",\"parameters\":{{{parameters},\"flags\":{FLAGS}}}}}\0");
+    let Ok(mut stream) = UnixStream::connect(socket) else { return Heard::NoResolver };
+    let Some(time) = left() else { return Heard::Nothing };
+    if stream.set_write_timeout(Some(time)).and_then(|()| stream.write_all(call.as_bytes())).is_err() {
+        return Heard::NoResolver;
+    }
     let mut reply = Vec::new();
     let mut bytes = [0; 4096];
     while reply.len() <= REPLY_MAX {
-        stream.set_read_timeout(Some(left()?)).ok()?;
-        let n = stream.read(&mut bytes).ok().filter(|n| *n > 0)?;
+        let Some(time) = left() else { return Heard::Nothing };
+        if stream.set_read_timeout(Some(time)).is_err() {
+            return Heard::NoResolver;
+        }
+        let n = match stream.read(&mut bytes) {
+            Ok(0) => return Heard::NoResolver,
+            Ok(n) => n,
+            // The kernel's timer can be a little early: the clock says when it
+            // is too late.
+            Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut | ErrorKind::Interrupted) => continue,
+            Err(_) => return Heard::NoResolver,
+        };
         if let Some(i) = bytes[..n].iter().position(|b| *b == 0) {
             reply.extend_from_slice(&bytes[..i]);
-            return (reply.len() <= REPLY_MAX).then_some(reply);
+            return if reply.len() <= REPLY_MAX { Heard::Reply(reply) } else { Heard::NoResolver };
         }
         reply.extend_from_slice(&bytes[..n]);
     }
-    None
+    Heard::NoResolver
+}
+
+/// The whole of a reply.
+fn read(reply: &[u8]) -> Option<Json<'_>> {
+    let mut rest = std::str::from_utf8(reply).ok()?.as_bytes();
+    let all = value(&mut rest, 0)?;
+    space(rest).is_empty().then_some(all)
+}
+
+fn is_unanswered(reply: &[u8]) -> bool {
+    let Some(all) = read(reply) else { return false };
+    let Some(Json::Text(error)) = all.get("error") else { return false };
+    let is_servfail = *error == b"io.systemd.Resolve.DNSError" && all.get("parameters").and_then(|p| p.get("rcode")?.number()) == Some(SERVFAIL);
+    is_servfail || UNANSWERED.iter().any(|e| *error == e.as_bytes())
 }
 
 /// The addresses in a reply that is no error.
 fn parse(reply: &[u8]) -> Option<Vec<IpAddr>> {
-    let mut rest = std::str::from_utf8(reply).ok()?.as_bytes();
-    let all = value(&mut rest, 0)?;
-    if !space(rest).is_empty() || all.get("error").is_some() {
+    let all = read(reply)?;
+    if all.get("error").is_some() {
         return None;
     }
     let Json::Array(found) = all.get("parameters")?.get("addresses")? else { return None };
@@ -75,8 +136,8 @@ fn parse(reply: &[u8]) -> Option<Vec<IpAddr>> {
 enum Json<'a> {
     /// A whole number from 0, which is all that is looked at.
     Number(u64),
-    /// No string is looked at: only names are.
-    Text,
+    /// Its bytes as written.
+    Text(&'a [u8]),
     Array(Vec<Json<'a>>),
     Object(Vec<(&'a [u8], Json<'a>)>),
     /// `true`, `false`, `null` and other numbers.
@@ -136,7 +197,7 @@ fn value<'a>(s: &mut &'a [u8], depth: usize) -> Option<Json<'a>> {
         return None;
     }
     if takes(s, b'"') {
-        return text(s).map(|_| Json::Text);
+        return text(s).map(Json::Text);
     }
     if takes(s, b'[') {
         let mut all = Vec::new();

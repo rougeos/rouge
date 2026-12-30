@@ -114,7 +114,10 @@ type State (
 #   sign_in: the network wants a sign-in page first. Open what `sign_in_open`
 #     says in the sign-in window, and nowhere else: the network sends it on to
 #     its page, which is a stranger's.
-#   no_internet: joined, and our server is silent at every address asked
+#   no_internet: joined, and our server is silent at every address asked, or
+#     neither its name nor the DNS root is told (the root's question goes to the
+#     network's own name server, names nothing of ours and no company, and a
+#     router which keeps the root's answer still reads as unknown)
 #   online: a server of ours answers
 type Internet (offline, unknown, sign_in, no_internet, online)
 

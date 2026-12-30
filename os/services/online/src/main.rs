@@ -6,7 +6,8 @@
 //! - `online`: a server of ours answered
 //! - `sign_in`, or `sign_in ADDRESS`: a stranger answered in the place of
 //!   nobody, or of the server at ADDRESS
-//! - `no_internet`: every address of ours that was asked is silent
+//! - `no_internet`: every address of ours that was asked is silent; or our name
+//!   could not be looked up, and the root's name servers were not told either
 //! - `unknown`: nothing that says more
 //!
 //! With `router` for its one argument it asks nobody: it says which cards
@@ -29,6 +30,7 @@ use std::fmt;
 use std::io::Write;
 use std::net::{IpAddr, Ipv4Addr, UdpSocket};
 use std::path::Path;
+use std::thread::Builder;
 use std::time::{Duration, Instant};
 
 use question::Reply;
@@ -100,7 +102,8 @@ fn pick(mut found: Vec<IpAddr>, has_way: impl Fn(IpAddr) -> bool) -> Vec<IpAddr>
 /// to ask. One end for all of it: the look-up's, the questions' and nobody's.
 fn round(
     server: Option<&Server>,
-    look_up: impl Fn(&str, Instant) -> Vec<IpAddr>,
+    look_up: impl Fn(&str, Instant) -> Option<Vec<IpAddr>>,
+    root: impl FnOnce(Instant) -> bool + Send + 'static,
     has_way: impl Fn(IpAddr) -> bool,
     ask: impl Fn(&Server, &[IpAddr], Instant) -> Answer,
     nobody: impl Fn(Instant) -> Answer,
@@ -108,7 +111,10 @@ fn round(
     let end = Instant::now() + CLOCK.end;
     let Some(server) = server else { return nobody(end) };
     let there = if server.addresses.is_empty() {
-        pick(look_up(&server.name, end.min(Instant::now() + LOOKUP)), has_way)
+        match look_up(&server.name, end.min(Instant::now() + LOOKUP)) {
+            Some(found) => pick(found, has_way),
+            None => return without_names(end, root, nobody),
+        }
     } else {
         server.addresses.iter().copied().filter(|a| has_way(*a)).collect()
     };
@@ -116,6 +122,19 @@ fn round(
         return nobody(end);
     }
     ask(server, &there, end)
+}
+
+/// Our name could not be looked up. Nobody's address finds a sign-in page as
+/// ever. Beside it, to the same end, the network's name server is asked for the
+/// root's: where that too goes unanswered, it is the line that is down, and
+/// otherwise the fault may be our name's.
+fn without_names(end: Instant, root: impl FnOnce(Instant) -> bool + Send + 'static, nobody: impl Fn(Instant) -> Answer) -> Answer {
+    let root = Builder::new().spawn(move || root(end));
+    match nobody(end) {
+        // Not asked is not unanswered.
+        Answer::Unknown if matches!(root.map(|r| r.join()), Ok(Ok(false))) => Answer::NoInternet,
+        answer => answer,
+    }
 }
 
 /// The clock of a round that has this long. A late start leaves the second
@@ -136,7 +155,7 @@ fn ask_servers(server: &Server, there: &[IpAddr], end: Instant) -> Answer {
             };
             tell(Heard::Is(reply));
         };
-        std::thread::Builder::new().spawn(question).is_ok()
+        Builder::new().spawn(question).is_ok()
     })
 }
 
@@ -165,7 +184,9 @@ fn main() {
         return;
     }
     let server = argument.and_then(|path| Server::read(Path::new(&path)));
-    let answer = round(server.as_ref(), |name, end| resolve::addresses(Path::new(resolve::SOCKET), name, end), has_way, ask_servers, ask_nobody);
+    let socket = Path::new(resolve::SOCKET);
+    let look_up = |name: &str, end| resolve::addresses(socket, name, end);
+    let answer = round(server.as_ref(), look_up, move |end| resolve::root_answers(socket, end), has_way, ask_servers, ask_nobody);
     say(answer);
 }
 
