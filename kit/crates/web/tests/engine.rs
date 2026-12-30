@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 
 use kit_core::surface::{Button, Caret, Cursor, Frame, FrameHandle, Input, Key, Layer, Lent, Mods, Part, SurfaceClient, SurfaceHold, SurfaceHost, SurfaceSize, WheelPhase};
 use kit_web::ViewOptions;
-use kit_web::engine::{ANSWER, Engine, Event, GRACE, IDLE, PageState, Standing, View};
+use kit_web::engine::{ANSWER, Engine, Event, GRACE, IDLE, PageState, SILENCE, Standing, View};
 use kit_web::line::PROFILES;
 use kit_web::line::message::{Answer, Asks, Profile};
 
@@ -577,6 +577,35 @@ fn an_engine_that_does_not_answer_is_said_to_and_holds_nothing_up() {
     assert!(p.pid() != pid && is_gone(pid));
     other.stands(Standing::Stopped, "the other was in the old one");
     engine.quit();
+}
+
+#[test]
+fn an_engine_that_never_answers_stops_and_each_page_can_reload() {
+    let engine = engine();
+    let mut page = open_in(&engine, "hangs,profile", "work");
+    let pid = page.loaded();
+    let start = Instant::now();
+    page.press();
+    page.stands(Standing::Silent, "held");
+    // A page that never got its first document must also be able to offer Reload.
+    let mut other = open_in(&engine, "profile", ":7");
+    other.stands(Standing::Silent, "opened meanwhile");
+    assert!(other.state.is_loading);
+    page.stands(Standing::Stopped, "no answer");
+    assert!(start.elapsed() >= SILENCE);
+    other.stands(Standing::Stopped, "the engine was shared");
+    assert!(!other.state.is_loading && other.state.address == "stand-in:profile");
+    gone_after(pid, GRACE, "no answer");
+    other.view.reload();
+    assert_eq!(told(&mut other), ":7");
+    assert_ne!(other.pid(), pid);
+    page.hear();
+    assert!(page.state.standing == Standing::Stopped, "only the requested page comes back");
+    page.view.reload();
+    assert_eq!(told(&mut page), "work");
+    assert_eq!(page.pid(), other.pid());
+    engine.quit();
+    gone_after(page.pid(), GRACE + Duration::from_secs(1), "quit after recovery");
 }
 
 #[test]

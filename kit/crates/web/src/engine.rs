@@ -10,8 +10,8 @@
 //! - It ends [`IDLE`] after the last page closed. Asked to end, it has [`GRACE`]; then it is killed,
 //!   with all that it started.
 //! - When it has not answered for [`ANSWER`] its pages say so ([`Standing::Silent`]), and what a
-//!   person does over them meanwhile is not done later. Nothing is asked of an engine that is left
-//!   alone, so an idle app has no timer.
+//!   person does over them meanwhile is not done later. After [`SILENCE`] without that same answer
+//!   the engine is ended. Nothing is asked of an engine that is left alone, so an idle app has no timer.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::ffi::OsString;
@@ -37,8 +37,10 @@ use crate::line::{Arrived, End, Ledger, Line, NUMBER, PROFILES, Picture, Room, U
 use crate::line::{Opened, Pixels};
 use crate::program::{Far, How, Program, way};
 
-/// How long the engine may take to answer.
+/// How long the engine may take to answer before its pages say so.
 pub const ANSWER: Duration = Duration::from_secs(5);
+/// How long in all to wait for the engine's thread, independently of any page load.
+pub const SILENCE: Duration = Duration::from_secs(30);
 /// How long it may take to say its first word.
 pub const START: Duration = Duration::from_secs(30);
 /// How long it stays without a page.
@@ -935,6 +937,7 @@ impl Slot {
     fn stand(&mut self, standing: Standing, after: &mut After) {
         if self.state.standing != standing {
             self.state.standing = standing;
+            self.state.is_loading &= standing != Standing::Stopped;
             self.tell(Event::State(self.state.clone()), after);
         }
     }
@@ -1154,10 +1157,18 @@ impl Shared {
         drop(theirs);
         let started = Instant::now();
         let mut was_asked = false;
+        let mut after = After::default();
         let mut s = self.lock();
         while let Some(run) = s.run.as_mut().filter(|r| r.number == number) {
             let now = Instant::now();
             let answer = run.asked.filter(|_| !run.is_silent).map(|t| t + if run.has_greeted { ANSWER } else { START });
+            // Only an outstanding StillThere counts. Its numbered answer clears both limits under this lock.
+            let silence = run.asked.filter(|_| run.has_greeted && run.is_silent).map(|t| t + SILENCE);
+            if silence.is_some_and(|t| t <= now) {
+                self.stop(&mut s, End::Broken("it does not answer"), &mut after);
+                was_asked = true;
+                break;
+            }
             let idle = run.idle.map(|t| t + IDLE);
             if idle.is_some_and(|t| t <= now) {
                 run.line.send(ToEngine::End, vec![]).ok();
@@ -1169,7 +1180,7 @@ impl Shared {
                 s = self.fall_silent(s);
                 continue;
             }
-            s = self.sleep(s, [answer, idle].into_iter().flatten().min());
+            s = self.sleep(s, [answer, silence, idle].into_iter().flatten().min());
         }
         let until = Instant::now() + GRACE;
         while line.ended().is_none() && Instant::now() < until {
@@ -1177,6 +1188,7 @@ impl Shared {
         }
         was_asked |= s.has_quit;
         drop(s);
+        after.tell();
         // Closed by the program and not for anything that we asked of it: it ends, or has ended, by itself.
         let went = !was_asked && line.ended() == Some(End::Closed);
         let ran = started.elapsed();

@@ -290,8 +290,14 @@ download's name is counted in its own bytes, as a folder does.
 - **When it does not answer for 5 s its pages say so**; a start may take 30 s, until the engine says that it has
   started (`an_engine_that_starts_slowly_has_the_time_to`). The question goes along with input, a command or a
   load, so an app that is left alone has no timer. What a person does over the page meanwhile is not done
-  later. The page and its window close at once all the same. Reload is the way out: it ends that engine,
-  with every page in it, and opens this page in a new one.
+  later. The page and its window close at once all the same. Reload ends that engine with every page in it,
+  and opens this page in a new one.
+  - A running engine that answers again before the person reloads can carry on. If the same question
+    goes unanswered for **30 s in all**, the app ends the engine. Its pages stop, even those still loading.
+    Reload opens the last document, or the first address if the page had no document yet.
+  - The engine's main thread answers the question independently of the site. A slow page can take as long as
+    it needs. The Linux check `a_slow_visit_and_an_engine_that_stops_answering` in `crates/web/tests/profiles.rs`
+    holds a local response past that limit, then holds the engine instead.
 - **It gets nothing else of the app's**: its end of the line (on Linux as standard input), a process group of its own,
   the variables listed in `PASSED_ON` (`engine.rs`), and no other descriptor. Its own errors go nowhere,
   as they may hold addresses; `KIT_WEB_ENGINE_ERRORS=1` lets them through for a trial. On macOS nobody who looks
