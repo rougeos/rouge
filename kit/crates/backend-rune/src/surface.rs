@@ -1122,7 +1122,7 @@ fn chord(k: &rune::KeyEvent) -> Option<Chord> {
 }
 
 /// The surface of the node `id`, when whoever draws on it takes the person's edits.
-pub(crate) fn takes_edits(tree: &kit_core::Tree, id: kit_core::NodeId) -> Option<Arc<RuneSurface>> {
+pub(crate) fn takes_edits(tree: &kit_core::tree::Tree, id: kit_core::NodeId) -> Option<Arc<RuneSurface>> {
     let node = tree.nodes.get(&id).filter(|n| n.kind == Kind::Surface)?;
     let s = get(node.props.source.as_deref().unwrap_or(""));
     s.client().is_some_and(|c| c.takes_edits()).then_some(s)
