@@ -8,11 +8,11 @@ import type { FC } from "react";
 import { entry, knob, useKnobs } from "@rouge-kit/canvas";
 import { Column, Preview, Row } from "@rouge-kit/components";
 import { arrowBigUpDash, batteryMedium, power, wifi } from "@rouge-kit/icons";
-import { GlassLook, LockBar, LockPrompt, LockSubmit, SecretField, type GlassVersion, type LockBarItem, type LockBarKeys } from "@rouge-kit/lock-look";
+import { GlassLook, LockBar, LockInk, LockPrompt, LockSubmit, SecretField, type GlassVersion, type LockBarItem, type LockBarKeys } from "@rouge-kit/lock-look";
 import { tiwi } from "@rouge-kit/style";
 import { SomebodyElse } from "../../../../desktop/apps/lock/src/somebodyElse.tsx";
 import { LockLivePicture, PICTURES, type LivePicture } from "./lockLivePicture.tsx";
-import { LockOneLookScreen, SCREEN_STATES, TEXT_LOOKS, type ScreenState, type TextLook } from "./lockOneLookScreen.tsx";
+import { inkOver, LockOneLookScreen, SCREEN_STATES, TEXT_LOOKS, type ScreenState, type TextLook } from "./lockOneLookScreen.tsx";
 import { strings } from "./strings.ts";
 
 //
@@ -233,21 +233,24 @@ const States: FC<StatesProps> = props => {
             {PICTURES.map(p => (
               <Cell key={p} role="none">
                 <LockLivePicture picture={p} w={CELL.w} h={CELL.h} isVeiled={false} />
-                <GlassLook.Provider value={{ version: look.version, isOpaque: row.isOpaque ?? look.isOpaque, isStrong: row.isStrong ?? look.isStrong }}>
-                  <LockPrompt message={row.message} isCapsLock={row.isCapsLock}>
-                    <SecretField
-                      label={strings.passwordFor("Ada Brennan")}
-                      placeholder={strings.password}
-                      size="large"
-                      typed={row.typed}
-                      hasKeys={row.hasKeys}
-                      isInvalid={row.isInvalid ?? false}
-                      isClosed={row.isClosed ?? false}
-                      trailing={<LockSubmit label={strings.submit} size="small" canSubmit={row.typed > 0 && row.message === undefined} onSubmit={noop} />}
-                      testID="states-field"
-                    />
-                  </LockPrompt>
-                </GlassLook.Provider>
+                {/* The line under the field turns with the picture, as on the whole screen. */}
+                <LockInk.Provider value={inkOver(p, "together", row.isStrong ?? look.isStrong, row.isOpaque ?? look.isOpaque)}>
+                  <GlassLook.Provider value={{ version: look.version, isOpaque: row.isOpaque ?? look.isOpaque, isStrong: row.isStrong ?? look.isStrong }}>
+                    <LockPrompt message={row.message} isCapsLock={row.isCapsLock}>
+                      <SecretField
+                        label={strings.passwordFor("Ada Brennan")}
+                        placeholder={strings.password}
+                        size="large"
+                        typed={row.typed}
+                        hasKeys={row.hasKeys}
+                        isInvalid={row.isInvalid ?? false}
+                        isClosed={row.isClosed ?? false}
+                        trailing={<LockSubmit label={strings.submit} size="small" canSubmit={row.typed > 0 && row.message === undefined} onSubmit={noop} />}
+                        testID="states-field"
+                      />
+                    </LockPrompt>
+                  </GlassLook.Provider>
+                </LockInk.Provider>
               </Cell>
             ))}
           </Line>
