@@ -143,3 +143,19 @@ test("the desktop's requests: told at a change, with the environments, and none 
   await until(() => told.at(-1).apps.length === 0, "the request gone");
   assert.deepEqual(fake.calls.filter((method) => method === "Answer"), ["Answer"]);
 });
+
+test("a watch that ends during a reading settles that reading's refresh", async (t) => {
+  const { fake, state } = await started(t);
+  const list = fake.links.list;
+  const stop = watch(list, () => {});
+  await until(() => current(list).kind === "value", "a value");
+  // Held open: the call is never answered.
+  state.end = () => {};
+  const calls = fake.calls.length;
+  let isOver = false;
+  void fake.links.refresh().then(() => { isOver = true; });
+  await until(() => fake.calls.length > calls, "the reading");
+  stop();
+  await pause(500);
+  assert.equal(isOver, true);
+});

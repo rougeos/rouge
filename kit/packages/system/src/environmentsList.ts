@@ -30,6 +30,8 @@ export function environmentLinksListOf(file: string, read: () => Promise<LinksRe
       let hasNews = false;
       /** `refresh` calls that no reading has begun after. */
       let waiting: (() => void)[] = [];
+      /** Those of the reading that is under way: the watch's end settles them too. */
+      let asked: (() => void)[] = [];
       let told: string | undefined;
       let pauseMs = FIRST_PAUSE_MS;
       let retry: ReturnType<typeof setTimeout> | undefined;
@@ -45,7 +47,7 @@ export function environmentLinksListOf(file: string, read: () => Promise<LinksRe
         let isClosedNow = false;
         do {
           hasNews = false;
-          const asked = waiting;
+          asked = waiting;
           waiting = [];
           const answer = await read();
           if (isOver) return;
@@ -77,7 +79,7 @@ export function environmentLinksListOf(file: string, read: () => Promise<LinksRe
           isOver = true;
           clearTimeout(retry);
           followed.end();
-          for (const resolve of waiting) resolve();
+          for (const resolve of [...asked, ...waiting]) resolve();
           waiting = [];
         },
         refresh: () => new Promise<void>((resolve) => {
