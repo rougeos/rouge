@@ -867,6 +867,9 @@ shares no build with the renderer.
     as at the lock, whatever the person was writing in. A person with several is told beside the field which one is on,
     and Control-Space goes to the next.
   - **Keys and presses count half a second after it is on the screen.** No picture of it within 1.5 s, and it is declined.
+  - **Where the card has the keys by itself, the first key that counts comes a pause of 0.7 s after the key before
+    it,** wherever that one went: the rest of a word that was being typed is nobody's. A press on the card ends the
+    wait at once. The card is drawn without waiting.
   - **It goes at once** at a lock, a sleep, another session in front, or as its picture, its screen or its connection
     goes. Nothing is left of what was typed. A password that is being checked is given up with its connection.
   - **The apps have their input again** as it goes. After an end that is not the person's own yes or no, keys are
@@ -891,7 +894,8 @@ shares no build with the renderer.
     way, and what would switch, close, minimize or hide reaches no window and does nothing. The keys that change
     the keyboard layout (Control-Space, 한/영) are typing, and go where the typing goes.
   - **A press on the card takes the keys at once, also before the question counts them:** they are nobody's until it
-    does.
+    does. Where a surface of the shell's had them, the window beneath it has them after the card, also where that
+    surface closed or another took them alone meanwhile.
   - **A key counts for a question only where that question has the keys.** After one that had them ends by itself,
     keys are nobody's until a pause of 0.7 s in them or a press. A question that comes meanwhile without the keys
     leaves that as it is.
