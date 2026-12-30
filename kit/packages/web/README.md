@@ -32,6 +32,11 @@ Cookies and site data are kept in a profile: `profile(name)` is there again afte
 <WebView src={HOME} profile={profile("work")} />
 ```
 
+For a page that may download, give `onDownload` to `openWebPage`, `useWebPage` or `offer.accept`.
+Inside the handler, `download.save(path)` takes an absolute path chosen by the app. Without it the
+download is refused. `download.cancel()` also stops a transfer in progress. `download.profile` and
+`download.result` stay with the download when the tab closes. See [Downloads](../../docs/web-view.md#downloads).
+
 The page is drawn by an engine in a program of its own on Linux, so a page that crashes or hangs takes
 nothing of the app with it. The view then shows a notice with a Reload button over the last picture.
 

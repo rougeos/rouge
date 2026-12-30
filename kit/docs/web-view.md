@@ -212,6 +212,7 @@ download's name is counted in its own bytes, as a folder does.
 | An address | 32 KiB | one that is longer is told as whose it is: `https://a.example/`, `blob:https://a.example/`, or `data:` | `an_address_is_told_whole_or_as_whose_it_is` |
 | A title, a name, a reason | 1 KiB | cut, between two letters | `a_page_at_its_limits_takes_no_other_along` |
 | Who asks | 1 KiB | the question is refused: a part of an origin is somebody else's | `what_does_not_fit_is_made_to_or_left_out` |
+| Downloads pending or in progress across all profiles | 65 | the 33rd is refused | `downloads_have_room_across_pages_until_canceled_or_finished` |
 | A download's name | one that is no name in a folder: with `/` or a control character, empty, `.`, `..`, or more than 255 bytes; and one with a character that cannot be seen or turns the direction of writing, as those make an ending look like another | `/` and control characters become `_`, what cannot be seen is left out, and of a long name the ending stays when it is 63 bytes or less | the same two |
 | Questions of a page without an answer | 17 | the ninth is refused unasked | `a_page_at_its_limits_takes_no_other_along` |
 | Pages on offer that a page opened | 17 | the ninth is not opened | the same |
@@ -269,7 +270,7 @@ download's name is counted in its own bytes, as a folder does.
 ### Its start and its end
 
 - **One engine an app**, whatever number of windows it has. The first page starts it. It ends 10 s after
-  the last page of all windows closed; asked to end, it has 3 s, and then it is killed with all that it
+  the last page closes and the last download ends. Asked to end, it has 3 s, and then it is killed with all that it
   started.
 - **The app never waits for the engine**, at quit neither, but once a sideways stroke and for at most 100 ms, over
   a view that asked for free strokes ([A sideways stroke](#a-sideways-stroke)). Its drawing thread takes one lock that other
@@ -406,7 +407,7 @@ engine's files, which are its own. Nothing here guards a page from the app that 
 somebody else's account belongs in the person's browser. Another app's pages are out of its reach, as each
 app has an engine and a folder of its own.
 
-What today's engine does not do yet, so nobody builds on it: neither visits, downloads nor questions are told.
+Today's engine does not report visits or ask permission questions yet.
 
 ## A sideways stroke
 
@@ -518,11 +519,39 @@ and `isAnswering`.
   turn does not hide it.
 - **`close()` is for good.** A page that closed itself is the same: `life` is `closed`, `onClosed` is called
   once, and nothing that is asked of it is done. Its views are empty.
-- **What a page opens** comes to `onNewPage` as an offer: `address`, `isFromPress` (the engine's word),
-  `accept(handlers)` and `decline()`. It is answered inside the handler: a handler that returns without an
-  answer, and no handler, refuse the new page. A second answer throws. Until it is taken the page is held: it
-  loads, keeps its opener (`window.opener`), is not drawn, and opens no page itself. Offered are `http`,
-  `https` and `about:blank`. One that closed itself meanwhile is accepted closed.
+- **What a page opens** comes to `onNewPage` as an offer with `address`, the opener's `profile`,
+  `isFromPress` (the engine's word), `accept(handlers)` and `decline()`. Without an answer inside the
+  handler, the offer is refused. A second answer throws. Offered are `http`, `https` and `about:blank`.
+- **Until accepted**, a page loads without drawing and keeps its opener (`window.opener`). It can start a
+  download and open another tab. That tab must itself be accepted before it can open any more. After the
+  handler returns, the page reports its downloads and offers in order. A page that closed itself meanwhile
+  already has `page.state.life === "closed"` at acceptance. Leave that tab hidden. Its `onClosed` comes once,
+  after the held events. Declining the page declines its held events too.
+
+### Downloads
+
+Give `onDownload` to `openWebPage`, `useWebPage` or `offer.accept`. Inside that handler, call `download.save(path)`
+once to accept, or `download.cancel()` to decline. Returning without an answer or omitting the handler declines.
+A later `cancel()` stops a transfer until the file starts to be published. Closing the source page does
+not cancel the download.
+
+- `download.profile` is the profile of the page that started the download, even if the app switched profiles.
+  `address` and the suggested `name` come from the engine. Treat them as display data and never make a path
+  from them.
+- The app supplies an absolute path in a folder it can already write. The engine gets a fresh file in a
+  private folder alongside it. On success the framework links the completed file into place, so an existing
+  name is never replaced. A file system without hard links cannot take the file this way.
+- `await download.result` gives `"saved"`, `"canceled"` or `"failed"`. A destination already in use, an
+  interrupted transfer or an engine that stops during it means `"failed"`.
+- The app's greeting advertises `downloads`. An older engine offers none, and a newer one refuses downloads
+  and early nested offers when the app lacks that capability.
+
+With the native module built for web and `KIT_WEB_ENGINE` set to the pinned engine,
+`node packages/web/test/download.mjs` in `kit/` runs a loopback server and checks both event orders.
+One response finishes before the app accepts the page. For the others the server withholds the end
+of the file until the source tab has closed, and checks for a disconnect on cancellation or refusal.
+
+### A view with an address
 
 `<WebView src>` is the older form: a view with a page of its own.
 
@@ -684,10 +713,10 @@ machine. A check that takes a picture waits for the picture: the demo writes "fi
   mode did not ask us to take focus back in our tests.
 - **Accessibility.** The page's accessibility tree is not delivered to ours.
 - **Profiles** cannot be listed or removed, and nothing of one can be cleared.
-- **Drag and drop, context menus, file choosers, dialogs (`alert`), permissions, downloads.**
+- **Drag and drop, context menus, file choosers, dialogs (`alert`), permissions, download progress.**
 - **Of the design's page object** (section 8, first version): the lists of the visits back and forward and
   `back(steps)`; `icon`, `progress`, `origin`, `security`; a `pending` address for what the page itself starts;
-  `refused`, `stays`, `endsAt`; `onVisit`, `onDownload`; questions; `offer.profile`; a still picture for
+  `refused`, `stays`, `endsAt`; `onVisit`; questions; a still picture for
   `fakeWebPage`; the Rust form. `src`'s `eval` is still there.
 - **Input methods.** Text that is written already is not taken back to be composed again (T2303). A script in a page
   sees the composition and the input, and no key press for them, where a browser tells it of one.

@@ -19,6 +19,7 @@
 //!
 //! `KIT_WEB_FLAGS` has extra Chromium switches for a trial, separated by spaces.
 
+mod download;
 mod keys;
 #[cfg(target_os = "macos")]
 mod mac;
@@ -189,6 +190,8 @@ fn take(message: ToEngine) {
         ToEngine::NewPage { page, address, transparent, rate, size, profile } => open(page, size, ViewOptions { url: address, profile, transparent, frame_rate: rate }),
         ToEngine::StillThere { mark } => say(ToApp::Here { mark }),
         ToEngine::End => end(),
+        ToEngine::Save { download, path } => download::save(download, &path),
+        ToEngine::Cancel { download } => download::cancel(download),
         ToEngine::Go { page, address } => _ = on(page).map(|v| v.go(&address)),
         ToEngine::Script { page, script } => _ = on(page).map(|v| v.script(&script)),
         ToEngine::Input { page, input } => _ = on(page).map(|v| v.input(input)),
@@ -211,11 +214,11 @@ fn view(page: u32, size: SurfaceSize, options: ViewOptions) -> CefView {
 }
 
 /// The view of a page that `opener` is about to open, under a number of the engine's own.
-fn offered_view(size: SurfaceSize, opener: u32, profile: Profile, address: String, from_press: bool) -> Arc<CefView> {
+fn offered_view(size: SurfaceSize, opener: u32, profile: Profile, address: String, from_press: bool, is_nested: bool) -> Arc<CefView> {
     let page = OFFERED.fetch_add(2, Ordering::Relaxed) + 2;
     // In its opener's profile, where Chromium makes it.
     let options = ViewOptions { url: address.clone(), profile, transparent: false, frame_rate: 0 };
-    Arc::new(view(page, size, options).offered(opener, address, from_press))
+    Arc::new(view(page, size, options).offered(opener, address, from_press, is_nested))
 }
 
 /// A page that another may open and that Chromium has not made yet. It is counted into its profile already.
@@ -308,7 +311,7 @@ fn closed(page: u32) {
         say(ToApp::Closed { page });
         profile::leave(view.profile());
     }
-    if IS_ENDING.load(Ordering::Acquire) && PAGES.with(|p| p.borrow().is_empty()) {
+    if IS_ENDING.load(Ordering::Acquire) && PAGES.with(|p| p.borrow().is_empty()) && !download::has_closing() {
         quit_message_loop();
     }
 }
@@ -317,8 +320,9 @@ fn end() {
     if IS_ENDING.swap(true, Ordering::AcqRel) {
         return;
     }
+    download::end();
     let views: Vec<_> = PAGES.with(|p| p.borrow().values().cloned().collect());
-    if views.is_empty() {
+    if views.is_empty() && !download::has_closing() {
         quit_message_loop();
     }
     views.iter().for_each(|v| v.close());

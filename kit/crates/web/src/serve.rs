@@ -23,6 +23,8 @@ use crate::program::at_most;
 
 /// What a page may have open at once, of questions and of offers. The app takes twice as many.
 pub const OPEN: usize = 8;
+/// Offers and transfers together, across all profiles.
+pub const DOWNLOADS: usize = 32;
 /// How many events of a page may be on their way before the app has heard them, and how long those of all
 /// pages may be together. It takes twice as many, and as much.
 pub const UNHEARD: usize = 32;
@@ -36,6 +38,7 @@ pub struct Served {
     pages: Mutex<Pages>,
     software: AtomicBool,
     again: AtomicBool,
+    takes_downloads: AtomicBool,
 }
 
 #[derive(Default)]
@@ -45,6 +48,8 @@ struct Pages {
     questions: HashMap<u64, u32>,
     /// Pages on offer, and the page that opened them.
     offers: HashMap<u32, u32>,
+    /// Outstanding downloads outlive their pages, including ones the app has not heard yet.
+    downloads: HashSet<u64>,
 }
 
 #[derive(Default)]
@@ -66,11 +71,12 @@ struct Unheard {
 pub fn serve(wake: impl Fn() + Send + 'static) -> io::Result<(Arc<Served>, Folder)> {
     let served = Arc::new(Served::new(Line::new(Way::greet()?)));
     // The app says its own hello before anything else, and before this program was started.
-    let Ok((ToEngine::Hello { number: NUMBER, folder, is_new, software, again, .. }, _)) = served.line.next(&mut Vec::new()) else {
+    let Ok((ToEngine::Hello { number: NUMBER, folder, is_new, software, again, can }, _)) = served.line.next(&mut Vec::new()) else {
         // An app of another number is told which one this is.
         served.hello(vec![]);
         return Err(io::Error::other("no app of this number at the other end"));
     };
+    served.takes_downloads.store(can.iter().any(|c| c == crate::line::message::DOWNLOADS), Ordering::Relaxed);
     served.software.store(software, Ordering::Relaxed);
     served.again.store(again, Ordering::Relaxed);
     let folder = Folder { path: folder, is_new };
@@ -98,7 +104,12 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 
 impl Served {
     pub(crate) fn new(line: Line<ToApp, ToEngine>) -> Served {
-        Served { line, heard: Mutex::default(), pages: Mutex::default(), software: AtomicBool::new(false), again: AtomicBool::new(false) }
+        Served { line, heard: Mutex::default(), pages: Mutex::default(), software: AtomicBool::new(false), again: AtomicBool::new(false), takes_downloads: AtomicBool::new(false) }
+    }
+
+    /// An engine can be newer than the app. Only send it downloads and nested offers it can take.
+    pub fn takes_downloads(&self) -> bool {
+        self.takes_downloads.load(Ordering::Relaxed)
     }
 
     /// The computer draws in software, as the app said in its hello.
@@ -188,6 +199,9 @@ impl Served {
 
 impl Pages {
     fn say(&mut self, message: ToApp, files: Vec<Handle>, line: &Line<ToApp, ToEngine>) -> bool {
+        if let ToApp::Downloaded { download, .. } = message {
+            self.downloads.remove(&download);
+        }
         let Some(page) = message.page() else { return line.send(message, files).is_ok() };
         let open = self.known.len();
         let bytes = message.event_bytes();
@@ -213,6 +227,12 @@ impl Pages {
                 return is_kept;
             }
             match message {
+                ToApp::Download { download, .. } => {
+                    if self.downloads.len() >= DOWNLOADS {
+                        return false;
+                    }
+                    self.downloads.insert(download);
+                }
                 ToApp::Question { question, .. } => {
                     if self.questions.values().filter(|p| **p == page).count() >= OPEN {
                         return false;
@@ -262,6 +282,7 @@ impl Pages {
                 }
             }
             ToEngine::Answer { question, .. } => _ = self.questions.remove(question),
+            ToEngine::Cancel { download } => _ = self.downloads.remove(download),
             ToEngine::Heard { page, count } => {
                 if let Some(known) = self.known.get_mut(page) {
                     known.sizes.drain(..known.sizes.len().min(*count as usize));

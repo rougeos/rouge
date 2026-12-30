@@ -64,6 +64,29 @@ fn what_does_not_fit_is_made_to_or_left_out() {
 }
 
 #[test]
+fn downloads_have_room_across_pages_until_canceled_or_finished() {
+    let (ours, _theirs) = crate::line::pair().unwrap();
+    let line = Line::new(Way::new(ours).unwrap());
+    let mut pages = Pages::default();
+    let size = kit_core::surface::SurfaceSize { width: 1.0, height: 1.0, scale: 1.0 };
+    let download = |page, download| ToApp::Download { page, download, address: "a:file".into(), name: "sample".into() };
+    for page in [1, 3] {
+        assert!(pages.hear(&ToEngine::NewPage { page, address: "a:b".into(), transparent: false, rate: 0, size, profile: Profile::default() }, &line));
+    }
+    for n in 1..=DOWNLOADS as u64 {
+        assert!(pages.say(download(1, n), vec![], &line));
+        pages.hear(&ToEngine::Heard { page: 1, count: 1 }, &line);
+    }
+    pages.say(ToApp::Closed { page: 1 }, vec![], &line);
+    let next = DOWNLOADS as u64 + 1;
+    assert!(!pages.say(download(3, next), vec![], &line));
+    assert!(pages.hear(&ToEngine::Cancel { download: 1 }, &line));
+    assert!(pages.say(download(3, next), vec![], &line));
+    assert!(pages.say(ToApp::Downloaded { download: 2, saved: true }, vec![], &line));
+    assert!(pages.say(download(3, next + 1), vec![], &line));
+}
+
+#[test]
 fn a_page_lends_no_more_than_is_taken() {
     let mut lender = Lender::default();
     assert_eq!(lender.lend(Layer::Popup, (POPUP + 1, 1)), None, "a list larger than the app takes is not shown");
