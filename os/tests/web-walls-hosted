@@ -90,7 +90,10 @@ flatpak --user remote-add --if-not-exists flathub https://flathub.org/repo/flath
 flatpak --user install -y --noninteractive flathub "org.freedesktop.Platform/$arch/$platform" > "$work/platform.log" 2>&1 || { tail "$work/platform.log"; exit 1; }
 (cd "$work/src/kit" && cat "$top/os/tests/web-walls-held.rs" >> crates/web/tests/walls.rs &&
   cargo test --locked -p kit-web --test walls --no-run > "$work/cargo-test.log" 2>&1) || { tail -30 "$work/cargo-test.log"; exit 1; }
-tests=$(find "$work/src/kit/target/debug/deps" -maxdepth 1 -type f -executable -name 'walls-*' | head -1)
+# Where cargo put it, as cargo says it: its layout under target/ is its own.
+tests=$(sed -n 's/^ *Executable .*(\(.*walls-[0-9a-f]*\))$/\1/p' "$work/cargo-test.log" | tail -1)
+[[ $tests = /* ]] || tests=$work/src/kit/$tests
+[ -x "$tests" ] || { echo "no test program"; tail -20 "$work/cargo-test.log"; exit 1; }
 
 mkdir -p "$work/app/files/bin" "$work/app/files/lib/web-engine"
 cp "$tests" "$work/app/files/bin/walls"
