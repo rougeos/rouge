@@ -246,6 +246,13 @@ def with_a_dialog(hc, q, window, rgb, app=None, size="400 300"):
     return under
 
 
+def closes(hc, q, w):
+    """Its app ends, with all of its windows: what follows counts on none of them."""
+    w.probe.close()
+    left = {w.id, getattr(w, "dialog", w.id)}
+    assert hc.wait_for(lambda: not left & {o["id"] for o in q.windows()}, 3), f"they are still there: {q.windows()}"
+
+
 def codes(hc, text):
     return [hc.KEYS[letter] for letter in text]
 
@@ -300,8 +307,7 @@ def mid_word(hc, c, q, say, ask, window, secret):
         q.says({"op": "asked", "question": n}, {"op": "decline", "question": n, "why": "person"})
         q.ends(n)
         q.is_gone()
-    app.probe.close()
-    assert hc.wait_for(lambda: app.id not in {w["id"] for w in q.windows()}, 3), f"it is still there: {q.windows()}"
+    closes(hc, q, app)
 
 
 def behind(hc, c, q, say, ask, mine, other, secret):
@@ -682,6 +688,8 @@ def elsewhere(hc, c, q, say, ask, window):
         focused = [w["id"] for w in q.windows() if w["focused"]]
         say(focused == [beneath.id] and beneath.has(*codes(hc, "v")), f"as that surface ({kind}) goes, the window beneath has the keys, not the one on top: {focused}, {beneath.id}")
 
+    closes(hc, q, beneath)
+
     # A list that the person is choosing from is closed, and the keys meant for it are nobody's.
     first, second = window("111111"), window("222222")
     second.focus()
@@ -774,6 +782,7 @@ def under_a_surface(hc, c, q, say, ask, window):
     gone("late")
     back("and as that one goes")
     gone(name)
+    closes(hc, q, beneath)
     time.sleep(1)
 
 
@@ -1071,6 +1080,7 @@ def goes(hc, c, q, say, ask, window):
             time.sleep(1)
             got = bool(ok), [w["id"] for w in q.windows() if w["focused"]] == [front.id], front.has(*codes(hc, "v"))
             say(got == (True, True, True), f"one {'with' if has_keys else 'without'} the keys goes with its {how}, and the window has the keys: {got}")
+            closes(hc, q, front)
 
 
 def nobody(hc, c, q, say, ask, window, others):
