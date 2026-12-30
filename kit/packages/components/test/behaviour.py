@@ -510,7 +510,8 @@ def glide_slider_checks(a, frames, raw, o, zero):
     off = [[round(at - pressed, 1), round(k[0] - want, 2)] for at, k, f in fr
            if at - 5 > pressed and (abs(k[0] - want) > 0.51 or not f or abs((f[0] + f[2]) - (k[0] + k[2] / 2)) > 0.51)]
     check("follow-slider.press-mid-glide", bool(gliding) and not off and out(a, "fs") == "15",
-          {"on the way": gliding[:4], "off": off[:6], "value": out(a, "fs")})
+          {"on the way": gliding[:4], "off": off[:6], "value": out(a, "fs"),
+           "frames": [[round(at - pressed, 1), round(k[0] + k[2] / 2 - zero, 1)] for at, k, _ in fr][:12]})
     raw("up")
     time.sleep(0.3)
 
