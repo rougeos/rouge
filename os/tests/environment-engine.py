@@ -1873,6 +1873,17 @@ def ee39():
     answered("Link", app=app, environment=second)
     earlier_code = ended(earlier)
 
+    # A parent that starts one after another with no variable, as it is unlinked.
+    linked()
+    many = "echo up; i=0; while [ $i -lt 3000 ]; do sleep 307 & i=$((i+1)); done; wait"
+    forking = host("env", "-i", "/bin/sh", "-c", many, popen=True)
+    forking_up = forking.stdout.readline().strip()
+    time.sleep(0.3)
+    answered("Unlink", app=app)
+    forking_code = ended(forking)
+    time.sleep(1)
+    forking_left = inside().count("sleep\x00307")
+
     linked()
     env_cmd("remove", env)
     removed = open(link).read()
@@ -1903,6 +1914,8 @@ def ee39():
         "the next is refused": after == refused,
         "linked anew after a new install, the earlier one's command ends": earlier_up == "up"
         and earlier_code not in (0, None),
+        "one that forks without a pause leaves nothing": forking_up == "up" and forking_code not in (0, None)
+        and forking_left == 0,
         "a long command ends by itself, whatever it shows": long == {k: 5 for k in own},
         "a signal reaches it": signalled == {k: 7 for k in own},
         "and unlink ends it at once": taken_up == ["up", "up"] and unlink_took < 10
@@ -1912,7 +1925,7 @@ def ee39():
         "a removed environment leaves the link": "environments=\n" in removed and "folders=\n" in removed,
     }, {"unlinked": unlinked, "ran": ran, "elsewhere": elsewhere, "others": others, "off": off, "again": again,
         "followed": followed, "held": [held_code, held_out], "cut": cut_code, "late": late_code, "one": one_code,
-        "long": long, "signalled": signalled, "taken": [taken_up, unlink_took, taken_codes], "left": left, "two": [two_up, two_runs, two_code], "after": after, "removed": removed,
+        "forking": [forking_code, forking_left], "long": long, "signalled": signalled, "taken": [taken_up, unlink_took, taken_codes], "left": left, "two": [two_up, two_runs, two_code], "after": after, "removed": removed,
         "journal": journal(env)})
 
 

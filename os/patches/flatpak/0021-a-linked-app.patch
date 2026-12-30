@@ -117,7 +117,7 @@ index 4db28c0..f2e1b92 100644
  gboolean        flatpak_id_is_reserved        (const char     *id,
                                                 char          **list_error_out);
 diff --git a/common/flatpak-context.c b/common/flatpak-context.c
-index 23de922..bbb5381 100644
+index 23de922..01565c9 100644
 --- a/common/flatpak-context.c
 +++ b/common/flatpak-context.c
 @@ -43,6 +43,7 @@
@@ -159,7 +159,7 @@ index 23de922..bbb5381 100644
    for (size_t i = 0; i < G_N_ELEMENTS (person_dirs); i++)
      {
        const char *name = person_dirs[i];
-@@ -6257,3 +6275,253 @@ flatpak_context_apply_ceiling (FlatpakContext *context, FlatpakCeiling *ceiling)
+@@ -6257,3 +6275,256 @@ flatpak_context_apply_ceiling (FlatpakContext *context, FlatpakCeiling *ceiling)
    for (int i = 0; context->ceiling_portal_services[i] != NULL; i++)
      context->ceiling_portal_services[i] = g_strdup (context->ceiling_portal_services[i]);
  }
@@ -295,8 +295,11 @@ index 23de922..bbb5381 100644
 +        parent = g_steal_pointer (&up);
 +        resolved = realpath (parent, NULL);
 +      }
-+    if (resolved == NULL || strcmp (resolved, "/") == 0)
++    if (resolved == NULL || strcmp (parent, "/") == 0)
 +      return g_steal_pointer (&whole);
++    /* A link that leads to "/". */
++    if (strcmp (resolved, "/") == 0)
++      return g_strdup (whole + strlen (parent));
 +    return g_strconcat (resolved, whole + strlen (parent), NULL);
 +  }
 +}
