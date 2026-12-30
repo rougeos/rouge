@@ -45,6 +45,7 @@ import { useForced, type ForcedState } from "./preview.tsx";
 import { MENU_KEY, useRowMenu } from "./row-menu.ts";
 import { useKeepInView } from "./selectable.ts";
 import { useOnMaterial } from "./material-context.ts";
+import { Spinner } from "./spinner.tsx";
 import { ROW_INKS, selectionShowsFocus, useFocusPreview, useSelectionLook, type RowInk, type SelectionLook } from "./selection-look.ts";
 import { useSidebarEnds } from "./sidebar-ends.ts";
 import { PaneMarginContext } from "./window-context.ts";
@@ -81,6 +82,8 @@ export interface SidebarItem {
   readonly isOpenable?: boolean;
   /** Which of the sidebar's `actions` this row offers (all of them when not given). */
   readonly actions?: string[];
+  /** The one of them that is at work: a spinner stands in its button, which takes no press. */
+  readonly busyAction?: string;
 }
 
 export interface SidebarSection {
@@ -153,6 +156,11 @@ interface Rec {
   hasAction1: boolean;
   hasAction2: boolean;
   hasAction3: boolean;
+  /** The action is at work (`busyAction`): its button has a spinner, and `hasAction` is false. */
+  hasBusy0: boolean;
+  hasBusy1: boolean;
+  hasBusy2: boolean;
+  hasBusy3: boolean;
   /** Each action's accessible name on this row; empty where the row does not offer it. */
   actionName0: string;
   actionName1: string;
@@ -749,6 +757,7 @@ export const Sidebar: FC<SidebarProps> = props => {
         const { label: named } = actions[i]!;
         return String(typeof named === "function" ? named(it) : named);
       };
+      const busy = actions.map((a, i) => !!acts[i] && it?.busyAction === a.id);
       // The ring the row would have: the menu's on the row it is about, else the keyboard's on the
       // row it stands on. While a menu is open there is no other.
       const isMenuRow = f.key === outlined;
@@ -770,7 +779,8 @@ export const Sidebar: FC<SidebarProps> = props => {
         tone,
         isShut: it?.isOpenable === false && !it.isDisabled,
         ink: !it || !isSel ? "none" : look === "tint" ? "primary" : hasAccent ? "contrast" : "none",
-        hasAction0: !!acts[0], hasAction1: !!acts[1], hasAction2: !!acts[2], hasAction3: !!acts[3],
+        hasAction0: !!acts[0] && !busy[0], hasAction1: !!acts[1] && !busy[1], hasAction2: !!acts[2] && !busy[2], hasAction3: !!acts[3] && !busy[3],
+        hasBusy0: !!busy[0], hasBusy1: !!busy[1], hasBusy2: !!busy[2], hasBusy3: !!busy[3],
         actionName0: actionName(0), actionName1: actionName(1), actionName2: actionName(2), actionName3: actionName(3),
       };
       // An app may write its actions or sections anew at each render. A record equal to the one the
@@ -1018,6 +1028,11 @@ export const Sidebar: FC<SidebarProps> = props => {
                     <Action key={a.id} $material={isOnMaterial} $ink={r.ink.is(...ROW_INKS)} role="button" aria-label={(r as any)[`actionName${i}`]} focusable={false} testID={`${testID}-${r.key}-${a.id}`}
                       onPress={() => live.current.action(String(r.key), a.id)}>
                       <icon glyph={a.icon} stroke={1.75} style={ACTION_ICON} />
+                    </Action>
+                  )))}
+                  {acts.map((a, i) => when((r as any)[`hasBusy${i}`], (
+                    <Action key={`${a.id}-busy`} $material={isOnMaterial} $ink={r.ink.is(...ROW_INKS)} role="button" aria-label={(r as any)[`actionName${i}`]} disabled focusable={false} testID={`${testID}-${r.key}-${a.id}-busy`}>
+                      <Spinner size={12} isImmediate />
                     </Action>
                   )))}
                 </Pill>

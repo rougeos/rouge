@@ -268,7 +268,7 @@ export const useExternalDisks = controller(function useExternalDisks(
         },
         eject: id => {
           const disk = disks.find(item => item.id === id);
-          if (shown === next && disk && disk.status !== "ejecting" && disk.status !== "unused") {
+          if (shown === next && disk && disk.status !== "ejecting") {
             void eject(state, id);
           }
         },
