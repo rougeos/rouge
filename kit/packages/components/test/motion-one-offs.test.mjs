@@ -69,6 +69,10 @@ const KEPT = {
   // (T1609, the owner's round).
   "kit/packages/components/src/spinner.tsx": ["enter-delay-300"],
 
+  // Not a motion's time: a new tab's name waits until the tab has grown enough to hold it, and then
+  // takes the usual fade (T2814).
+  "kit/packages/components/src/tabs.tsx": ["enter-delay-200", "enter-fade"],
+
   // The bar's overlay, on the now-playing motion (T344). The owner, 2026-12-21: "0.3s is the right
   // duration, with bounce 0.15 and 50% overlap".
   "desktop/apps/shell-menubar/src/overlay.ts": ["bounce: 0.15"],

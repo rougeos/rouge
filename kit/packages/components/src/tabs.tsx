@@ -270,7 +270,10 @@ const Label = tiwi.view`
   gap-1.5
 
   ${{
-    entering: `enter-fade enter-delay-200`,
+    entering: `
+      enter-fade
+      enter-delay-200
+    `,
   }}
 `;
 
