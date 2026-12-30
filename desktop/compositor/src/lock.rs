@@ -1067,6 +1067,7 @@ impl Comp {
         (self.lock.is_sleeping, self.lock.is_sleep_near, self.lock.is_unheld) = (true, true, true);
         (self.lock.held, self.lock.let_go) = (line, None);
         self.away.sleep_told(self.start.elapsed());
+        self.unused_sleep_told();
         self.lock_on(Event::Sleep, "the computer is about to sleep");
         if self.lock.let_go.is_some() {
             return;
@@ -1136,7 +1137,7 @@ impl Comp {
     }
 
     /// The login service is heard no more. A sleep that was coming is taken to be over: no word of that
-    /// comes. (Dark screens stay so, until the person does something.)
+    /// comes. (Screens that were dark before it stay so.)
     pub fn sleep_unheard(&mut self) {
         if self.lock.is_sleep_near {
             self.sleep_ends();

@@ -66,6 +66,8 @@ pub struct Unused {
     is_off: bool,
     /// Dark for a sleep, and since when: only the person lights it.
     for_sleep: Option<Instant>,
+    /// The screens were lit as the last sleep was told.
+    was_lit: bool,
     /// Dark is due, and what is on the screens may not stay there yet.
     wait: Option<RegistrationToken>,
     /// The input at hand found the screen dark: it lights it, and reaches nothing.
@@ -93,6 +95,7 @@ impl Unused {
             dim: Dim { id: Id::new(), commit: CommitCounter::default(), strength: 0.0 },
             is_off: false,
             for_sleep: None,
+            was_lit: false,
             wait: None,
             only_lights: false,
             is_scroll_swallowed: false,
@@ -322,8 +325,16 @@ impl Comp {
         }
     }
 
-    /// No word comes of how the sleep ends: the person's next input lights the screens.
+    pub fn unused_sleep_told(&mut self) {
+        self.unused.was_lit = !self.unused.is_off;
+    }
+
+    /// No word comes of how the sleep ends: what was lit before it is lit again, and what was
+    /// dark stays so until the person does something.
     pub fn unused_sleep_unheard(&mut self) {
+        if self.unused.was_lit && self.unused.for_sleep.is_some() {
+            self.unused_wake();
+        }
         self.unused.for_sleep = None;
     }
 
