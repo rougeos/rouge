@@ -953,6 +953,16 @@ def f33_image(tar):
     return rc == 0 or out
 
 
+# The app's platform has bash and few programs, the environment's image bash,
+# cat and sleep: everything else these rows say is bash's own.
+
+def f38_read(path):
+    """Words for the app that say what is in the file, or that there is none,
+    and then that they looked: seeing nothing proves nothing without that."""
+    return (f'if [ -e {path} ]; then if [ -r {path} ]; then printf "found %s\\n" "$(<{path})"; '
+            f'else echo "not readable"; fi; else echo "no such file"; fi; echo looked')
+
+
 def links(user, pw):
     res = {}
     runtime = f"/run/user/{uid_of(user)}"
@@ -1022,7 +1032,7 @@ def links(user, pw):
     try:
         # Not linked: refused, nothing of the folder, and the desktop is told.
         res["unlinked"] = host("cat /etc/f33-environment")
-        res["unlinked_folder"] = inside(F32_TALK, f"cat {work}/file")
+        res["unlinked_folder"] = inside(F32_TALK, f38_read(f"{work}/file"))
         res["requests"] = ours("Requests")
         res["asked_file"] = os.path.exists(f"{runtime}/rouge-environments/requests")
 
@@ -1032,16 +1042,16 @@ def links(user, pw):
         res["linked"] = host("cat /etc/f33-environment")
         res["command"] = inside(F32_TALK, f"cd {work} && flatpak-spawn --host --env=GIVEN=word sh -c "
                                           "'pwd; echo $GIVEN; cat file; exit 7'")
-        res["folder"] = inside(F32_TALK, f"cat {work}/file")
+        res["folder"] = inside(F32_TALK, f38_read(f"{work}/file"))
         # Started in a folder that is not the first, by the app's own name for it.
-        res["cwd"] = inside(F32_TALK, 'cd "$HOME/user/f33-extra" && flatpak-spawn --host pwd')
+        res["cwd"] = inside(F32_TALK, 'cd "$HOME/user/f33-extra" && flatpak-spawn --host sh -c pwd')
         # A command that ends at once, many times: none is told before it has a number.
-        res["at_once"] = inside(F32_TALK, "n=0; while [ $n -lt 200 ]; do flatpak-spawn --host true || break; "
+        res["at_once"] = inside(F32_TALK, "n=0; while [ $n -lt 200 ]; do flatpak-spawn --host sh -c : || break; "
                                           "n=$((n+1)); done; echo ran=$n", timeout=600)
 
         # The app's record, where the link is: not seen and not written.
         record = f"{home}/apps/{F32_TALK}/rouge-link"
-        res["record"] = inside(F32_TALK, f"cat {record}; echo intruder >> {record}; true")
+        res["record"] = inside(F32_TALK, f"{f38_read(record)}; echo intruder >> {record}; true")
         with open(record) as f:
             res["record_after"] = f.read()
 
@@ -1053,11 +1063,11 @@ def links(user, pw):
                   'exec /usr/bin/bwrap "$@"\n')
         as_user(user, f"printf %s {shlex.quote(script)} > {swap} && chmod 755 {swap}")
         res["swapped"] = as_user(user, f"FLATPAK_BWRAP={swap} flatpak run --command=bash {F32_TALK} "
-                                       f"-c {shlex.quote(f'cat {work}/file')} 2>&1", timeout=240)
+                                       f"-c {shlex.quote(f38_read(f'{work}/file'))} 2>&1", timeout=240)
         res["swap_done"] = os.path.islink(work)
         as_user(user, f"if [ -L {work} ]; then rm {work} && mv {work}.held {work}; fi")
         res["other"] = host("cat /etc/f33-environment", F33_OTHER)
-        res["other_folder"] = inside(F33_OTHER, f"cat {work}/file")
+        res["other_folder"] = inside(F33_OTHER, f38_read(f"{work}/file"))
 
         # A call larger than a command may be, from an app with no link: said
         # so, and the service that hears every app goes on.
@@ -1070,7 +1080,7 @@ def links(user, pw):
         res["heard_after"] = heard()
         # A signal that the app sends reaches what runs in the environment.
         res["signalled"] = inside(F32_TALK, "flatpak-spawn --host sh -c 'trap \"echo got-term; exit 3\" TERM; "
-                                            "while :; do sleep 0.2; done' & p=$!; sleep 8; kill -TERM $p; wait $p")
+                                            "while :; do sleep 0.2; done' & p=$!; read -t 8 <> <(:); kill -TERM $p; wait $p")
 
         res["renamed"] = as_user(user, f"{F33_ENV} rename {env} two 2>&1")
         res["after_rename"] = host("cat /etc/f33-environment")
@@ -1102,7 +1112,7 @@ def links(user, pw):
         slow = f"{runtime}/systemd/user/{engine}.d"
         as_user(user, f"{F33_ENV} stop {env} && mkdir -p {slow} && printf '[Service]\\nExecStartPre=/usr/bin/sleep 8\\n' "
                       f"> {slow}/slow.conf && systemctl --user daemon-reload")
-        start("f38-start", "echo ran-anyway")
+        start("f38-start", "sh -c 'echo ran-anyway'")
         for _ in range(120):
             res["starting"] = as_user(user, f"systemctl --user is-active {engine}")[1]
             if res["starting"] == "activating":
@@ -1118,18 +1128,20 @@ def links(user, pw):
         res["running"] = logged("f33", "up", 60)
         res["unlink"] = ours("Unlink", app=F32_TALK)
         res["ended"] = logged("f33", "ended=", 30)
+        # Every command line in the environment, then that all were looked at.
         res["left"] = as_user(user, f"{F33_ENV} run {env} sh -c "
-                                    "'for p in /proc/[0-9]*; do tr \"\\0\" \" \" < $p/cmdline; echo; done' 2>&1")[1]
+                                    "'for p in /proc/[0-9]*; do while IFS= read -r -d \"\" a; do printf \"%s \" \"$a\"; "
+                                    "done < $p/cmdline; echo; done 2>/dev/null; echo looked' 2>&1")[1]
         as_user(user, "systemctl --user stop fg-f33.service fg-f38-first.service fg-f38-second.service "
                       "fg-f38-start.service 2>&1")
         res["unlinked_again"] = host("cat /etc/f33-environment")
-        res["unlinked_again_folder"] = inside(F32_TALK, f"cat {work}/file")
+        res["unlinked_again_folder"] = inside(F32_TALK, f38_read(f"{work}/file"))
 
         # Dev mode off, with a link in place.
         res["link_again"] = ours("Link", app=F32_TALK, environment=env)
         res["dev_off"] = set_dev(False)
         res["off"] = host("cat /etc/f33-environment")
-        res["off_folder"] = inside(F32_TALK, f"cat {work}/file")
+        res["off_folder"] = inside(F32_TALK, f38_read(f"{work}/file"))
     finally:
         set_dev(False)
         fe("admin", user, "off")

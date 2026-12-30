@@ -178,7 +178,9 @@ def judge_links(ln):
     refused = lambda key: rc(key) != 0 and "not linked to a dev environment" in said(key)
     lines = lambda key: said(key).strip().splitlines() or [""]
     here = lambda key: rc(key) == 0 and said(key).strip().splitlines()[-1:] == ["in-the-environment"]
-    no_folder = lambda key: rc(key) != 0 and "f33-file" not in said(key)
+    # Seeing nothing counts only where the app says that it looked (f38_read).
+    seen = lambda key: said(key).strip().splitlines()[-2:]
+    no_folder = lambda key: rc(key) == 0 and seen(key) == ["no such file", "looked"] and "f33-file" not in said(key)
     asked = [r.get("app") for r in g("requests").get("parameters", {}).get("requests", [])]
     linked = [l.get("app") for l in g("links").get("parameters", {}).get("links", [])]
     talk = "org.rouge.Test.Ask.FlatpakTalk"
@@ -189,10 +191,13 @@ def judge_links(ln):
         "linked": "error" not in g("link") and linked == [talk] and here("linked"),
         "command": rc("command") == 7 and lines("command")[-2:] == ["word", "f33-file"]
         and lines("command")[-3:][0].endswith("/user/f33"),
-        "folder": rc("folder") == 0 and "f33-file" in said("folder"),
-        "own_record": "[link]" not in said("record") and str(ln.get("record_after", "")).startswith("[link]")
+        # A program that is not there makes a row say nothing.
+        "no_missing_program": bool(ln) and not any(w in json.dumps(ln) for w in ("command not found", "(os error 2)")),
+        "folder": rc("folder") == 0 and seen("folder") == ["found f33-file", "looked"],
+        "own_record": seen("record")[-1:] == ["looked"] and "no such file" in said("record")
+        and "[link]" not in said("record") and str(ln.get("record_after", "")).startswith("[link]")
         and "intruder" not in str(ln.get("record_after", "")),
-        "swapped": ln.get("swap_done") is True and rc("swapped") == 0 and "f33-file" in said("swapped")
+        "swapped": ln.get("swap_done") is True and rc("swapped") == 0 and seen("swapped") == ["found f33-file", "looked"]
         and "outside-file" not in said("swapped"),
         "another_app": refused("other") and no_folder("other_folder"),
         "signal": "got-term" in said("signalled") and rc("signalled") == 3,
@@ -209,8 +214,11 @@ def judge_links(ln):
         "restart": here("after_restart"),
         "taken_away": "up" in str(ln.get("running", "")) and "ended=" in str(ln.get("ended", ""))
         and "ended=0" not in str(ln.get("ended", "")) and "slept" not in str(ln.get("ended", ""))
+        # The list is whole and shows the container's own sleep.
+        and str(ln.get("left", "")).strip().endswith("looked") and "sleep infinity" in str(ln.get("left", ""))
         and "sleep 600" not in str(ln.get("left", "")) and refused("unlinked_again") and no_folder("unlinked_again_folder"),
-        "dev_mode_off": bool(ln) and rc("off") != 0 and "in-the-environment" not in said("off") and no_folder("off_folder"),
+        "dev_mode_off": rc("off") == 1 and ("ServiceUnknown" in said("off") or refused("off"))
+        and no_folder("off_folder"),
     }
 
 
