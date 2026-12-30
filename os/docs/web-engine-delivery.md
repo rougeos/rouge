@@ -28,7 +28,7 @@ The branch holds the platform's branch because the program and its libraries are
 Chromium's own sandbox is off in this program (`no_sandbox` [read]), and the files are not our build. The element says so, and three things hold it:
 
 - both elements are in `os/files/product-absent`;
-- the engine and its test app are in a repository of their own (`delivery/web-test-repo.bst`), never in that of `repo.bst`, which checks that;
+- the engine is never in the repository of `repo.bst`, which checks that: its test app has one of its own (`delivery/web-test-repo.bst`), and the TEST/dev image takes the extension straight into its own installation, for Cosmos (`delivery/core.bst`, T2731);
 - `app-publish` refuses a commit marked `ready-made=true` unless given `--allow-ready-made`, which only the test passes.
 
 No workflow publishes, and no key is made. A base run's `app-repo` artifact would hold CEF's files, as any public run's artifacts.

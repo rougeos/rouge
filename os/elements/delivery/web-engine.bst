@@ -1,7 +1,8 @@
 # The web engine as a Flatpak extension of its own, which an app with a web
 # view names beside the framework's (T1662; os/docs/web-engine-delivery.md).
-# In no image. Its files are the ready-made ones of cef-ready-made.bst, so
-# A PRODUCT MAY NOT TAKE IT while they are.
+# It is in the TEST/dev image's own app installation, for Cosmos
+# (delivery/core.bst), and in no product image. Its files are the ready-made
+# ones of cef-ready-made.bst, so A PRODUCT MAY NOT TAKE IT while they are.
 #
 #   runtime/com.rougeos.Platform.Web/ARCH/NUMBER-PLATFORM
 #
@@ -30,7 +31,7 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: 822e53423c3aaf7e2daa0e9d1adf2ae1ff1f8f71
+  ref: a0433f653ba89d142fcf81fdefd49ca4e55043ef
 - kind: cargo-vendor
   manifest: kit/Cargo.toml
   ref: 76817513e34932ce81260de133c1749ee2e0e9ecd7b8e6e55e0292ce72ad1a84

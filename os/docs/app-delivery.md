@@ -14,7 +14,7 @@ In short:
 Apps that come with the system, sandboxed (D191, task T515). In the TEST/dev image only, as long as the framework is.
 
 - **Where:** `/usr/share/rouge/flatpak/core`, which `/etc/flatpak/installations.d/rouge.conf` names "rouge" (`flatpak list` shows it in its column "installation"). Read-only with the rest of `/usr`, verified with it, and replaced by an update of the OS. A person cannot remove an app from it.
-- **What:** freedesktop-sdk's Platform, its translations and graphics drivers, built from our own pin, our framework's extension, Software (`com.rougeos.Store`, [below](#software)) and `com.rougeos.TestSample`. Its one source is switched off: nothing in it asks the network.
+- **What:** freedesktop-sdk's Platform, its translations and graphics drivers, built from our own pin, our framework's extension, Software (`com.rougeos.Store`, [below](#software)), Cosmos (`com.rougeos.Cosmos`, [below](#cosmos)) with the web engine's extension, and `com.rougeos.TestSample`. Its one source is switched off: nothing in it asks the network.
 - **How:** `os/elements/delivery/core.bst` installs them with the image's Flatpak, offline, from a repository it makes (`os/files/delivery/core/make-installation`). It is a script element, so that the installation can be made at its own path in the sandbox: our Flatpak puts an app under one of our ids there and nowhere else, and refuses everything without the list of those ids (`rouge/flatpak-config.bst`). The repository's second copy of the file contents is left out; apps start from the deployed files.
 - **Once on disk and once in the download:** the image step makes each of its files that is identical to one elsewhere in `/usr` a hard link to it (`os/files/oci/link-identical.py --only`), and gives its folders the time 0, as Flatpak does, so that the caches in the Platform hold.
 - **Rights:** an app is in it only when each line of its metadata is in its list under `os/files/delivery/core/rights`, under the same group. A new line, or a new app, stops the build; the element tries that itself with one line added. A new right is a change to that list, to be read as one. Our own sections are listed word by word too, also where one gives no right (`[X-Rouge] follows-shortcut-key`): an unknown word there stops the build.
@@ -251,6 +251,14 @@ Software (`com.rougeos.Store`, `apps/app-store`) is the first real app packaged 
 Its rights are a window, the graphics card and the apps service's socket, read only, which the image grants to its id alone (`rouge/flatpak-config.bst`). Its helper is the catalog reader, built natively for each processor.
 
 It only reads (`List`, `Watch`, `Text`, `Art`). **Nothing on a computer asks a source for its catalogue yet**, so a person's Software shows none until something calls `Refresh`; G7 stands in a source of its own and calls it (`os/tests/software-guest.py`).
+
+## Cosmos
+
+Cosmos (`com.rougeos.Cosmos`, `apps/cosmos`), our browser, is packaged as Software is (T2731): `delivery/cosmos.bst`, in the TEST/dev image's own installation only. It is not in `delivery/repo.bst`, since an app is not published without the extensions it names, and the web engine may not be published yet ([web-engine-delivery.md](web-engine-delivery.md)). `delivery/core.bst` exports it and the engine itself and installs both.
+
+Its rights are a window and the graphics card, with the framework's extension and the web engine's. The network and sound that it declares come with the next pin of the framework; until then its pages do not load. **Its pages are not shut in**: see [the engine's page](web-engine-delivery.md#a-product-may-not-take-it).
+
+What it adds on x86_64, measured from the engine's repository: the extension is 388 MB on disk and 165 MB compressed, once (the installation keeps no second copy in its repository). Of that, `libcef.so` is 285 MB with no debug symbols, the 220 locale files are 52 MB, of which the person uses few, and the resources are 26 MB. arm64 is not measured.
 
 ## What a real app's element changes
 
