@@ -324,7 +324,7 @@ export const THINGS: readonly Thing[] = [
         { id: "you.fingerprint", title: "Fingerprint", description: "Unlocks the lock screen. Signing in always takes your password.", control: link("1 finger"), also: ["touch id", "biometric"] },
         { id: "you.automatic", title: "Sign In Automatically", description: "Your password unlocks your files, so it is asked at every start.", control: infoValue("Not Available"), also: ["auto login", "skip password"] },
       ] },
-      { title: "Sync", footnote: "Your passwords, notes and settings on all your computers, encrypted so that only they can read them.", items: [
+      { title: "Sync", footnote: "Only you can read your synced passwords, notes and settings.", items: [
         { id: "sync.on", title: "Sync Across Your Computers", control: infoValue("Coming Soon"), also: ["cloud", "sync"] },
       ] },
     ],
@@ -461,7 +461,7 @@ export const THINGS: readonly Thing[] = [
       { title: "Stopping", items: [
         { id: "agents.stop", title: "Stop Every Agent", description: "One key stops them all at once, whatever is on the screen.", control: link("Control-Alt-Escape"), also: ["stop agents", "panic"] },
       ] },
-      { title: "Your Apps", footnote: "An agent works in your apps without taking your pointer or your keyboard. It asks once for each app, to read it and to change it.", items: [
+      { title: "Your Apps", footnote: "An agent leaves your pointer and keyboard alone, and asks once for each app it uses.", items: [
         { id: "agents.apps", title: "Your Apps", control: custom, also: ["computer use", "agent uses apps", "allow agent app"] },
       ] },
     ],
