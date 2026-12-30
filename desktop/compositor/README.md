@@ -689,6 +689,13 @@ shares no build with the renderer.
     - Where the screen locks with no move, no picture that the program drew for one is seen: the cover is, until the
       program has drawn itself in its place (`lock_program_in_place`). A sleep and the dark wait 0.3 s for that at the
       most, once for both, and then for no other frame: the cover that is on the screen stays.
+    - **As somebody signs in** (T2765) the desktop arrives the same way. Where a session is behind and will open as
+      it comes to the front (the account service's `open`, or a permission to open that is still good), the lock's
+      program is told `arriving` and draws the sign-in screen's last picture: the gold, the time, the person, an empty
+      field and "Signing in…", with no dot of the password. `will_open` waits for that picture 0.3 s at most. At the
+      front the opening starts from it. With no picture the session opens at once, as before. Until the move is over no
+      key is an app's; the key that locks and a sleep turn it round or end it, as in any opening. It starts from nowhere
+      else: a front with no `open` and no permission stays locked.
     - What takes a picture of the screen may have the whole cover, from the order on until the screen is open again
       (`Lock::cover_captured`). Nothing but the test tool can take one today.
     - What a frame of it costs: `test/blur-trial.py --headless --move`.

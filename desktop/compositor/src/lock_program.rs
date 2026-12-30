@@ -147,6 +147,8 @@ const ESCAPES: Duration = Duration::from_secs(2);
 struct Told {
     stage: Stage,
     rests: bool,
+    /// A sign-in's desktop arrives (lock.rs): it draws the sign-in screen's last picture.
+    arriving: bool,
     /// What it draws goes and comes with the stage as the desktop does. Not with reduced motion, nor
     /// where there is no graphics card: then it stays in its place, and is faded over the desktop.
     moves: bool,
@@ -201,6 +203,9 @@ impl Told {
             "n": n, "stage": self.stage.name(), "rests": self.rests, "moves": self.moves, "screens": self.screens,
             "typed": self.typed, "caps": self.is_caps, "layout": self.layout, "check": self.check, "until": self.until, "keys": self.keys,
         });
+        if self.arriving {
+            line["arriving"] = true.into();
+        }
         if let Some(way) = &self.way {
             (line["field"], line["others"], line["change"], line["why"]) = (json!(way.has_field), json!(way.has_others), json!(way.is_asked), json!(way.why));
         }
@@ -439,6 +444,13 @@ impl LockProgram {
             return None;
         }
         self.surfaces.iter().find(|(o, l)| o == output && l.alive() && has_buffer(l.wl_surface())).map(|(_, l)| l)
+    }
+
+    /// Whether the picture that a sign-in's desktop arrives with is there on that output.
+    pub fn has_arrival(&self, output: &Output) -> bool {
+        // (Shown: what it drew is that state or a newer one, `lock_program_tell`.)
+        let is_told = self.line.as_ref().is_some_and(|l| l.told.as_ref().is_some_and(|t| t.arriving));
+        is_told && self.shown(output, Stage::Opening).is_some()
     }
 
     /// Its surface with the question of that number, once what it drew last is that one.
@@ -949,6 +961,10 @@ impl Comp {
                 l.fresh = l.n;
             }
         }
+        // (Nothing older than that is shown for it.)
+        if now.arriving && !l.told.as_ref().is_some_and(|t| t.arriving) {
+            l.fresh = l.n;
+        }
         let whose = |t: &Told| t.who.as_ref().and_then(|who| who.chosen.clone());
         if l.told.as_ref().is_some_and(|t| whose(t) != whose(&now)) {
             l.whose = l.n;
@@ -990,7 +1006,7 @@ impl Comp {
             // (A question has its own: the picture of the locked screen begins with the account's.)
             let question = self.asking_told();
             let layouts = question.is_none().then(|| self.typing_at_lock()).flatten();
-            return Told { stage, rests: true, moves, screens, typed: 0, is_caps: false, layout, layouts, check: "ready", until: None, password_set: None, way: None, leave: None, join: None, keys, reader, who: None, question };
+            return Told { stage, rests: true, arriving: false, moves, screens, typed: 0, is_caps: false, layout, layouts, check: "ready", until: None, password_set: None, way: None, leave: None, join: None, keys, reader, who: None, question };
         }
         let (typed, sign) = self.lock.typed();
         let check = match sign {
@@ -1009,14 +1025,15 @@ impl Comp {
             Some(told) => (told.is_caps, told.layout.clone(), told.layouts.clone()),
             None => (false, self.layouts.own().name.clone(), layouts),
         };
-        let rests = self.lock.rests() || self.unused.rests();
+        let arriving = self.lock.is_arriving() || self.lock.arrives(crate::lock::since_boot());
+        let rests = (self.lock.rests() || self.unused.rests()) && !arriving;
         let way = self.between.speaks().then(|| Way {
             has_field: !self.has_no_field(),
             has_others: self.between.offers(),
             is_asked: self.between.changes(),
             why: self.check.greet.why.clone().filter(|_| self.lock.said.is_some()),
         });
-        Told { stage, rests, moves, screens, typed, is_caps, layout, layouts, check, until: self.lock.until, password_set, way, leave: self.leave.as_ref().map(|l| l.told(|user| self.check.greet.knows(user))), join: self.join.told(), keys, reader, who: self.greet_who(), question: None }
+        Told { stage, rests, arriving, moves, screens, typed, is_caps, layout, layouts, check, until: self.lock.until, password_set, way, leave: self.leave.as_ref().map(|l| l.told(|user| self.check.greet.knows(user))), join: self.join.told(), keys, reader, who: self.greet_who(), question: None }
     }
 
     fn lock_program_unwatch(&mut self) {
@@ -1339,7 +1356,7 @@ mod tests {
 
     #[test]
     fn a_state_says_how_many_and_never_what() {
-        let told = Told { stage: Stage::Locked, rests: false, moves: true, screens: vec!["eDP-1".into(), "DP-2".into()], typed: 4, is_caps: true, layout: "German".into(), layouts: None, check: "wrong", until: Some(90), password_set: None, way: None, leave: None, join: None, keys: 7, reader: false, who: None, question: None };
+        let told = Told { stage: Stage::Locked, rests: false, arriving: false, moves: true, screens: vec!["eDP-1".into(), "DP-2".into()], typed: 4, is_caps: true, layout: "German".into(), layouts: None, check: "wrong", until: Some(90), password_set: None, way: None, leave: None, join: None, keys: 7, reader: false, who: None, question: None };
         let is = json!({"n": 3, "stage": "locked", "rests": false, "moves": true, "screens": ["eDP-1", "DP-2"], "typed": 4, "caps": true, "layout": "German", "check": "wrong", "until": 90, "keys": 7});
         assert_eq!(told.line(3), is);
         // How the password that counts was set goes on as the service said it.
@@ -1518,7 +1535,7 @@ mod tests {
         let (mut p, _theirs) = program();
         let l = p.line.as_mut().unwrap();
         assert!(!l.is_at_rest(), "told nothing");
-        let of = |rests| Told { stage: Stage::Locked, rests, moves: true, screens: Vec::new(), typed: 0, is_caps: false, layout: String::new(), layouts: None, check: "ready", until: None, password_set: None, way: None, leave: None, join: None, keys: 0, reader: false, who: None, question: None };
+        let of = |rests| Told { stage: Stage::Locked, rests, arriving: false, moves: true, screens: Vec::new(), typed: 0, is_caps: false, layout: String::new(), layouts: None, check: "ready", until: None, password_set: None, way: None, leave: None, join: None, keys: 0, reader: false, who: None, question: None };
         (l.told, l.n, l.rest, l.drawn) = (Some(of(true)), 7, 6, 5);
         assert!(!l.is_at_rest(), "it has drawn what was before it");
         l.drawn = 6;
