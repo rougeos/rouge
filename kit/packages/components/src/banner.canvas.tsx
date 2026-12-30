@@ -112,6 +112,7 @@ interface SampleWindowProps {
 
 interface StillProps {
   readonly caption: string;
+  readonly testID: string;
   readonly change: Change;
   readonly words: Words;
   readonly appearance: "light" | "dark";
@@ -282,14 +283,14 @@ const SampleWindow: FC<SampleWindowProps> = props => {
 };
 
 const Still: FC<StillProps> = props => {
-  const { caption, change, words, appearance, isTinted } = props;
+  const { caption, testID, change, words, appearance, isTinted } = props;
 
   return (
     <Stills role="none">
       <Text $tone="secondary">{caption}</Text>
       <Pane role="none" appearance={appearance}>
-        <Banner message={MESSAGES[change][words]} actionLabel={ACTIONS[change]} isTinted={isTinted} onAction={() => {}}>
-          <Lines role="none">
+        <Banner message={MESSAGES[change][words]} actionLabel={ACTIONS[change]} isTinted={isTinted} testID={testID} onAction={() => {}}>
+          <Lines role="none" testID={`${testID}-behind`}>
             {PARAGRAPHS.slice(0, 5).map(paragraph => <Paragraph key={paragraph}>{paragraph}</Paragraph>)}
           </Lines>
         </Banner>
@@ -327,16 +328,16 @@ const Floating: FC = () => {
         onAction={() => setShown(false)}
       />
       <Pair role="none">
-        <Still caption="A: brighter icon (light)" change="Not saved" words="Short" appearance="light" />
-        <Still caption="B: warm ground too (light)" change="Not saved" words="Short" appearance="light" isTinted />
+        <Still caption="A: brighter icon (light)" testID="a-short" change="Not saved" words="Short" appearance="light" />
+        <Still caption="B: warm ground too (light)" testID="b-short" change="Not saved" words="Short" appearance="light" isTinted />
       </Pair>
       <Pair role="none">
-        <Still caption="A: long words (light)" change="Changed elsewhere" words="Long" appearance="light" />
-        <Still caption="B: long words (light)" change="Changed elsewhere" words="Long" appearance="light" isTinted />
+        <Still caption="A: long words (light)" testID="a-long" change="Changed elsewhere" words="Long" appearance="light" />
+        <Still caption="B: long words (light)" testID="b-long" change="Changed elsewhere" words="Long" appearance="light" isTinted />
       </Pair>
       <Pair role="none">
-        <Still caption="Dark, short" change="Changed elsewhere" words="Short" appearance="dark" />
-        <Still caption="Dark, long" change="Not saved" words="Long" appearance="dark" />
+        <Still caption="Dark, short" testID="dark-short" change="Changed elsewhere" words="Short" appearance="dark" />
+        <Still caption="Dark, long" testID="dark-long" change="Not saved" words="Long" appearance="dark" />
       </Pair>
     </Board>
   );
