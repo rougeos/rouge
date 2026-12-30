@@ -47,6 +47,8 @@ class Disks:
         self.holders = os.path.join(folder, "holders.json")
         self.helper = os.path.join(folder, "holders")
         self.ejects, self.written, self.number, self.is_there, self.ended = [], 0, 0, True, []
+        # Until when the desktop may still be reading the answer to its last eject.
+        self.is_read_at = 0.0
         with open(self.helper, "w") as f:
             f.write(f"#!/bin/sh\ncat '{self.holders}'\n")
         os.chmod(self.helper, 0o700)
@@ -73,9 +75,11 @@ class Disks:
             said += piece
         call = json.loads(said[:-1])
         if call["method"].endswith(".Eject"):
+            self.is_read_at = float("inf")
             self.ejects.append(call["parameters"]["attachment"])
             number = self.ends("done", power="off")
             caller.sendall(json.dumps({"parameters": {"eject": number, "power": "off"}}).encode() + b"\0")
+            self.is_read_at = time.monotonic() + 0.5
         caller.close()
 
     def held_by(self, *apps):
@@ -135,6 +139,8 @@ def run():
 
     def dialog():
         """A new busy end, and its dialog in sight long enough to be answered."""
+        # (One that ends while the desktop's own eject is under way is taken for that one's end.)
+        wait_for(lambda: time.monotonic() >= disks.is_read_at, 5, 0.02)
         disks.ends("busy")
         came = comes("disk-question")
         time.sleep(0.8)

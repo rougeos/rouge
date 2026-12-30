@@ -40,6 +40,7 @@ First `{"lock":1}`, the version. Then the whole state each time it changes, with
 | `check` | `ready`, `checking`, `wrong`, `wait`, `cannot`. `wait` with no `until`: the service is still busy with another check |
 | `until` | When the next password can be tried, in seconds since the machine started, sleeps included. It needs no line for each second, nor for its end: a time that is past is a wait that is over |
 | `keys` | How many of the keys below it was told of so far. Nothing is drawn for it |
+| `reader` | True while the screen reader is on (Command-F5, Command-Option-S), and not there while it is off. Nothing is drawn for it |
 | `password_set` | Only beside `wrong`, and only where the account service said it: how the password that counts now was set, as it is in [specs/34](../../../../specs/34-session.md), section 2.1. `what`, `time` in seconds since 1970, and `by` (`name`, `display_name`) for an administrator's. It goes with its sign: at the next key, or as somebody else is chosen (T2499) |
 
 Where the account service knows of a change between people, a locked state has four more (T2315;

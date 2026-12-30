@@ -5,8 +5,7 @@ status: in-progress
 owner: t1118-zoom
 area: kit
 created: 2026-12-23
-updated: 2026-12-29T04:31Z
-blocked: Waits for the owner's next try with real fingers, on T643: the zoom without the stop at 100%, on main since the desktop's 65th build.
+updated: 2026-12-30T04:17Z
 parent: T643
 preview: canvas kit/t1118-zoom-view: Zoom view: a large picture; Zoom view: a page; Zoom view: a small picture
 ---
@@ -319,3 +318,21 @@ Give apps a shared Kit primitive using T1025 and T134. Keep zoom about the gestu
 - 2026-12-29T02:10Z blocked: Waits for the owner's next try with real fingers, on T643: the zoom without the stop at 100%, on main since the desktop's 65th build.
 - 2026-12-29T02:10Z Waiting for the owner's try of the zoom view (T643, iteration 9). Nothing runs here; the two open lines stand. Meanwhile I work on T1602.
 - 2026-12-29T04:31Z Nobody works on it at the moment: what is left waits for the owner, an image or a later build, and the coordinator holds it.
+- 2026-12-30T03:31Z unblocked
+- 2026-12-30T03:31Z The owner on T643, 2026-12-30: "Yes. Still the same problem when zooming out. ALso, when zooming in, it moves it too (it doesn't zoom to the pointer)."
+  - There is a recording of that try with real fingers, kept on the computer it was made on. In it the content's rectangle does hold the reported point to 0.01 point, and is centered whenever it is smaller than the view. So the checks were right about the rectangle, and the owner sees something else.
+  - Two things were never checked: whether the reported point is where the pointer really is, and whether the picture is painted where its rectangle says. A new agent answers these two before any repair.
+- 2026-12-30T03:46Z Reproduced what the owner sees, on the build they tried, by pixels (round 4).
+  - On the macOS test machine, with a coded grid as the picture and the presented window read back: the content rectangle we report is right in every case, and the picture is painted elsewhere.
+  - The cause: after a pinch the box in the scroller holds a small correction ('fix') that is seldom a whole number of pixels. The renderer then takes the left and right edges of the scaled content from its unscaled box (runtime-paint, scroll_pose.rs, the branch for a rounded offset), while top and bottom are right. The picture is fitted into a box of the wrong width, so it lands to the right by half of what the scale took off: 64 points at 91 %, 200 points at 72 %.
+  - 24 gestures in a row were predicted from the correction's fraction alone; 24 agreed.
+  - Our checks could not see it: they read the reported rectangle, never pixels, and their content is a plain box.
+- 2026-12-30T03:58Z Question C, measured on the Mac's own Preview with the same picture and pinches.
+  - There the point under the pointer stays under it in every frame of a pinch, also when the picture is smaller than the view. Only at the lift does it glide to the center or the edge, in about a quarter of a second. A pinch that begins beside the picture zooms about its middle.
+  - Ours centers it and holds it at the edges during the pinch: a second reason for 'it doesn't zoom to the pointer', beside the paint fault.
+- 2026-12-30T04:16Z Both causes are repaired on kit/t1118-round4, each in commits of its own, and tried on the macOS test machine by pixels.
+  - The paint: 24 gestures of 24 are painted within a pixel of where the view says; before, up to 200 points beside it. The offset with a part of a pixel is now on the scaled content itself, which the renderer paints right.
+  - The rule, as measured on the Mac's Preview: while fingers pinch, their point stays under them in every frame, also under Fit; at the lift the picture goes to its place; a pinch that begins beside it is about its middle; at a limit it stops.
+  - A third finding: on macOS the lift carries the last step of the pinch (-0.6 after -0.23 in the owner's recording), and we dropped it, so a quick pinch stopped short. It is taken now.
+  - The renderer's own fault has a proposed patch and a test. Still running: the Linux checks at scales 1, 1.5 and 2, and the module with the shorter glide.
+- 2026-12-30T04:17Z Handed over at a seam: everything is committed and pushed on kit/t1118-round4 (f578cc776e). The Linux checks have given no result yet, and the last commit (the shorter glide) has not been run anywhere.

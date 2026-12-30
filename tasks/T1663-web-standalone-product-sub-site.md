@@ -5,7 +5,7 @@ status: in-progress
 owner: branding-coordinator
 area: branding
 created: 2026-12-26
-updated: 2026-12-30T02:19Z
+updated: 2026-12-30T03:11Z
 waiting: the owner
 preview: web branding/t1663-cosmos-directions: /cosmos
 priority: high
@@ -100,6 +100,24 @@ Each sub-site shares the Rouge visual family (surfaces, hairlines, Inter/Fira Co
   - Make it yours.
   - Keep tabs up top or put them in the sidebar. Pair either with an address bar or a keyboard command palette. Swipe the sidebar to switch from your work profile to your personal one. There’s your weekend.
   - Cosmos is in development. Explore the browser with sample pages. There’s no public download yet.
+- 2026-12-30T03:09Z owner: This is waxing too poetic. I want to keep it more factual.
+- 2026-12-30T03:09Z agent, state: seen
+- 2026-12-30T03:10Z agent, state: I’ll drop the travel story and rewrite the copy around what Cosmos does. I’ll keep performance targets and planned AI features clearly identified.
+- 2026-12-30T03:11Z agent: Does this more factual wording work for the Cosmos page? I’ll keep A, C and D unchanged until you approve the copy.
+  - Cosmos
+  - A desktop browser designed for speed. Search open tabs by title, pick up where you left off with a bookmark and keep work and personal browsing in separate profiles.
+  - Performance
+  - Cosmos uses Chromium to display websites and a native interface for tabs, menus and search. We’re targeting fast startup, low memory use and responsive tab switching even with hundreds of tabs open.
+  - Tab search and bookmarks
+  - Type part of a page title in the command palette to switch to its tab.
+  - In the preview, a Favorite is a bookmark linked to an open tab. Save a store’s homepage, then open a product in that tab. Click the Favorite to return to the product. Once you close the tab, the Favorite opens the homepage again.
+  - Compare pages with AI · Planned
+  - Select two laptop listings and ask, “Which is lighter, and by how much?”
+  - “The 13-inch model weighs 1.2 kg and the 15-inch model weighs 1.5 kg. The 13-inch model is 300 g lighter.”
+  - With the planned Agents integration, you choose which tabs the assistant can read, see which ones it’s using and stop it at any time.
+  - Layout and profiles
+  - Put tabs across the top or in the sidebar. Use an address bar or a command palette with either layout. In sidebar mode, swipe to switch profiles.
+  - Cosmos is in development. The preview uses sample pages. There’s no public download yet.
 
 ## Done when
 
@@ -183,3 +201,7 @@ Each sub-site shares the Rouge visual family (surfaces, hairlines, Inter/Fira Co
 - 2026-12-30T02:16Z The T503 brief sets a target for startup, memory and responsiveness with 200 or more tabs. The T2054 timings measure the web engine in isolation. They cannot substantiate speed claims about Cosmos. I checked the command palette and experimental Favorites in the T2058 prototype and asked Apps about current evidence. Fable is drafting the page as a product preview.
 - 2026-12-30T02:18Z The copy review is with Fable. The draft will separate the speed of the controls from the time saved finding an open page, and show the question, source pages and answer together in the AI example. The existing A, C and D previews are untouched.
 - 2026-12-30T02:19Z Apps confirmed there is no browser benchmark yet. The draft follows Fable’s weekend walk and ferry example. A fresh reader flagged a headline that sounded like a measured result, the timing of Agents and what a swipe changes. I’ll make the speed target, planned integration and work and personal profiles explicit.
+- 2026-12-30T02:34Z T503 now shows navigation with the actual Chromium engine in a development window on Linux x86_64 and arm64. The trial used local pages. It establishes no speed or memory result. The copy remains with the owner and the previews are unchanged.
+- 2026-12-30T03:10Z Owner, 2026-12-29
+  - "This is waxing too poetic. I want to keep it more factual."
+- 2026-12-30T03:11Z Fable rewrote the draft in plain language. I kept its product comparison and shortened the performance section. After a fresh read, the draft now defines a Favorite as a bookmark and specifies that the profile swipe is for sidebar mode. The web preview is unchanged.

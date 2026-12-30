@@ -5,7 +5,7 @@ status: in-progress
 owner: kernel-handed
 area: os
 created: 2026-12-30
-updated: 2026-12-30T01:38Z
+updated: 2026-12-30T03:18Z
 ---
 
 ## Goal
@@ -32,3 +32,4 @@ The framework's native module is handed from the merged branch's run to main alr
 - 2026-12-30T01:24Z Lead coordinator agrees (2026-12-30), with two conditions: a kernel compiled by a branch's run is signed with development keys only, enforced by the workflow itself; and the exact match and the daily recompile stay. The first is being added.
 - 2026-12-30T01:36Z Added: a kernel is taken only where the workflow signs with test keys, and sealing with other keys accepts only a kernel compiled by a run of main. Self-tests pass; no base run yet.
 - 2026-12-30T01:38Z Read and accepted for image 32: signing with anything but test keys refuses a kernel that is not marked as compiled by a run of main itself. The mark travels with the cache entry and into the sealing tools. Not yet seen on GitHub.
+- 2026-12-30T03:18Z Built and accepted. It goes into image 32, after the change to the caches' names (T321), whose trial run is still going.

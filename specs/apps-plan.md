@@ -87,7 +87,7 @@ Before Files updates its window database, let Kit keep the previous version (D28
 
 **When an app stays open (T2544, T2656).** On desktop 77 candidate `7e3426ed22`, Quit closed one copy. After three seconds Task Manager identified the stopped copy as unresponsive. When the group shrank, the selection cleared. The warning suggested Force Quit while the button was dimmed.
 
-The desktop 78 branch includes `80e415679d`. In the arm64 trial the remaining copy stayed selected. Force Quit was available immediately and Cancel kept the process alive. Repeat on both installed architectures. A new selection takes precedence. Never select a replacement or carry a Force Quit confirmation across a change of targets ([D541](../decisions/D541-task-manager-quit-scope.md)).
+Desktop 78 landed on main at `4a6fe5f21b` with the selection fix from `80e415679d`. Image 31 still carries desktop 77. In the arm64 trial the remaining copy stayed selected. Force Quit was available immediately and Cancel kept the process alive. Repeat on both installed architectures. A new selection takes precedence. Never select a replacement or carry a Force Quit confirmation across a change of targets ([D541](../decisions/D541-task-manager-quit-scope.md)).
 
 The desktop can miss a hang that begins after Quit if nobody interacts with the app. Task Manager relies on the desktop’s reports. In the next design review, check how to distinguish two copies started in the same minute.
 
@@ -107,13 +107,17 @@ On image 28, compare “Ask you to confirm it’s you” at first launch and in 
 
 Desktop 69 includes the American English date fix and matching Software test (T2510). At the next Korean catalog edit, align the 16 Files prompts with Kit’s formal style (T2519). T2544 covers the two Task Manager questions. Keep the translations marked as drafts pending review.
 
-Check Preview’s transition from pinching to scrolling on a trackpad in T643 iteration 9. Keep zoom continuous through 100%. Compare any jump with the recorded frames before bringing the shared control into the installed viewer (T1118, T1120).
+The owner reproduced both zoom problems in T643 iteration 9. On the test Mac the picture shifted sideways by 64 points about 50 ms after the fingers lifted. Its reported position stayed correct. Check the painted picture against the pointer during a pinch, after release and as scrolling begins (T1118, T1120). Keep zoom continuous through 100%.
+
+The catalog reader update landed at `f986f33465` (T2707). Both architectures passed the offline release tests and packaged all 13 crate licenses. OS plans to include it in image 32. Kit is adding the reader tests to CI (T2717). Recheck the five app manifests against the final workspace versions after T2696 and T2704 (D567).
 
 For a new install, follow the system’s source order ([D459](../decisions/D459-three-sources-of-apps-in-one-order.md), T1600, T851). On consumer machines that means Rouge, Flatport, then Flathub. Keep updates on the installed source. Refresh the catalog and verify the chosen source before installing. Carry the Flatport hardware test details through the reader and search index. Check them against the matching system catalog and bundle on both architectures (T2069).
 
-Try the first click on a physical drive in two signed-in sessions (T2036). Check removal advice against the [eject comparison](files-comparison.md#when-can-i-unplug-a-drive) and the idle drive trial (T2305). Reopening after power loss during sleep is still open (Q542).
+**Opening a drive ([D569](../decisions/D569-an-external-drive-asks-once-and-then-opens-by-itself.md), T2036).** The desktop asks each person once about a new drive (T2716). After Yes, Files shows the drive when it opens. After No, the person can still open it in Files. In Files and Settings, list known drives and offer “Forget this drive” to ask again next time (T2718). Folder permissions stay in place.
 
-**Remembered folders (T2332, Q402, proposed).** Distinguish a one-time photo import, a read-only film library and a writable backup folder. In Files, separate permission to use a folder from an app keeping the drive busy. In Settings, check what access remains after forgetting one folder, even when the drive is unplugged. The owner’s choice on automatic opening is pending.
+When the disk service supports this (T2715), try a physical drive with two signed-in accounts (T2031). A known drive should open on connection, after power returns from sleep and at sign-in after a restart. A drive connected while locked must wait for unlock. Check removal advice against the [eject comparison](files-comparison.md#when-can-i-unplug-a-drive) and the idle drive trial (T2305).
+
+**Remembered folders ([T2332](45-external-drives-for-apps.md)).** Distinguish a one-time photo import, a read-only film library and a writable backup folder. In Files, show which apps can use a folder and which are keeping the drive busy. In Settings, check what access remains after forgetting one folder, even when the drive is unplugged.
 
 Each time the sidebar would show “Safe to unplug” for an idle drive, require a fresh yes from [`disks.isSafeNow(attachment, since)`](../kit/docs/changes/2026-12-29-T2497.md). Keep watching `disks.state` to withdraw the notice. Measure how quickly it clears when another app or account opens the drive. Hide and return to the sidebar and switch sessions to check that an earlier yes never reappears while the new reading is pending (T2031, T2032).
 
@@ -149,7 +153,9 @@ Each Files window kept its own sidebar width through sign-out on desktop 64 (T87
 
 On image 23 at 680 × 360, Files showed the empty folder and the full permission error with both recovery buttons in light and dark appearances. Clear Search restored all six Home items in both. In light appearance, Retry opened the folder when access returned and Go Up selected the folder just left (T866, T951). Cover List (T871), Large Icons and Columns (T2440).
 
-Keep the live transfer window, sidebar, stopping a copy, skipped conflicts and completed warnings together in T797 and T856. Revisit interrupted transfers there (T1689). Keep shortcut menus and reordering together in T1690 with T2060. Open With stays in T644.
+Keep the live transfer window, sidebar, stopping a copy, skipped conflicts and completed warnings together in T797 and T856. After a short pause, clear only successful rows and close the window when empty (D566). Revisit interrupted transfers there (T1689).
+
+Keep shortcut menus and reordering together in T1690 with T2060. Open With stays in T644.
 
 ## Later work
 

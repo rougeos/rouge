@@ -190,7 +190,7 @@ fn identity(directory: BorrowedFd<'_>, name: Option<&CStr>) -> io::Result<Place>
 /// The mount that an open descriptor was reached through. Asked of the system's own list of the
 /// process's descriptors, so that no file system is asked: it answers for one whose disk is gone.
 #[cfg(target_os = "linux")]
-pub(super) fn mount_of(fd: libc::c_int) -> io::Result<u64> {
+pub(crate) fn mount_of(fd: libc::c_int) -> io::Result<u64> {
     let info = std::fs::read_to_string(format!("/proc/self/fdinfo/{fd}"))?;
     let mount = info.lines().find_map(|l| l.strip_prefix("mnt_id:")?.trim().parse().ok());
     mount.ok_or_else(|| io::Error::from_raw_os_error(libc::ENOSYS))

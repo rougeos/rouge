@@ -1,0 +1,43 @@
+---
+id: T2707
+title: Deps freshness pass: update Apps Rust and TS dependencies
+status: in-progress
+owner: apps-coordinator
+area: apps
+created: 2026-12-30
+updated: 2026-12-30T04:00Z
+blocked: Waiting for Kit to land the exact workspace pins in T2696 and the TypeScript updates in T2704. Check all five app manifests and the final lock file together.
+---
+
+## Goal
+
+Owner request (2026-12-29): audit and update apps/app-store/catalog-reader/Cargo.lock (and verify any Apps package.json dependencies stay current and exact-pinned alongside Kit T2696/T2704).
+
+## Done when
+
+- [x] apps/app-store/catalog-reader/Cargo.lock is audited and updated with tests and notices green
+- [ ] All apps/*/package.json files have exact current versions aligned with the root workspace
+
+## Log
+
+- 2026-12-30T03:32Z started: Checking the catalog reader against current compatible crate versions and its license inventory. Coordinating the five app manifests with the root workspace changes in T2696 and T2704.
+- 2026-12-30T03:35Z With Rust 1.99.1, Cargo found five updates under the current constraints. The two newer direct releases are flate2 1.2.0 and quick-xml 0.43.0. Checking both together against the catalog samples and license collection.
+  - All five apps use local Kit packages. Four also test with react-test-renderer 19.3.1, matching React. Kit will pin the workspace in T2696 and upgrade it together in T2704. I will check the Apps result there.
+- 2026-12-30T03:38Z The candidate updates seven versions with no new crate or changed license. All 13 compiled dependencies ship license texts. The new minimum for the dependency set is Rust 1.86. The SDK 26.08.6 inventory in T2706 reports Rust 1.100.
+  - Verified the vendor calculation against the existing OS digest first. OS will take the new digest with its next matching source pin, image 32 at the earliest.
+  - The Mac is at elevated memory pressure. Linux reader tests are waiting for a shared build slot. The license collection check needs Linux Bash for associative arrays.
+- 2026-12-30T03:41Z The OS license collector passed for all 13 compiled dependencies on Linux. The local reader build was still queued after four minutes. Its Linux machine also has Node 22, below the documented 24 for the launch tests.
+  - The signed branch kit/t2707-catalog-reader at e53b8a0bae has four jobs running on the short path in 52672794603. That workflow skips the native reader build, so gh-52672878379 and gh-52672890335 run the locked reader tests and the release binary on arm64 and x86_64.
+- 2026-12-30T03:43Z I checked the five Apps manifests at T2696 commit 362d521736 against the root and yarn.lock. All 51 local dependencies resolve to workspaces. Four apps match React and react-test-renderer at 19.3.1. Preview also matches TypeScript at 7.0.2. No separate hold for Apps. Recheck after T2704.
+  - The first two reader jobs stopped before compilation because the runner sets no default Rust outside kit/. Repeated with the same commit and the explicit Kit pin, Rust 1.99.1, in gh-52673135477 and gh-52673148506. The four Apps jobs were still running at the second check.
+- 2026-12-30T03:45Z Both native jobs reached Rust and found the same 17 errors. In quick-xml 0.43, names are strings and text, CDATA and entity references already expose decoded text. The four standard Apps jobs still in progress do not compile this program.
+  - Adapting only those reads, keeping the XML checks and size limits. Add tests for an unknown entity and malformed UTF-8, then run the release binary on both processors.
+- 2026-12-30T03:50Z The four Apps jobs passed on e53b8a0bae in 52672794603 despite the reader failing to compile. The slowest unit job took 7m51s. Keep the native tests as a separate requirement here.
+  - At df9d1dbf72 the reader uses the strings supplied by quick-xml. The release tests include malformed UTF-8 and unknown references. Formatting, JavaScript syntax and the notices check for Apps passed, covering 13 shipped dependencies. The new branch run and the offline release and license checks gh-52674069087 and gh-52674085550 are under way.
+- 2026-12-30T03:52Z Hosted arm64 gh-52674069087 and x86_64 gh-52674085550 both passed on df9d1dbf72. The jobs vendored the locked crates, built offline and ran the release binary under Node 26.15.0. All 12 cases passed on each, none skipped. Cargo itself has no unit cases here.
+  - Both jobs also ran the license step from the OS element. Each produced 13 index entries and needed no substitute text. The commands took 9 and 11 seconds after setup. Asked Kit to cover reader changes in CI.
+- 2026-12-30T03:52Z checked: apps/app-store/catalog-reader/Cargo.lock is audited and updated with tests and notices green
+- 2026-12-30T03:59Z Merged df9d1dbf72 on main at f986f33465 after reading the four green Apps jobs in 52674054330. The slowest unit job took 8m10s. The two screen jobs finished in under five minutes. Kit took the missing native checks in T2717.
+  - Recomputed the vendor digest on main and sent it with the exact source commit to OS. The notices check for Apps passed again. All 19 crates were at the latest stable releases at the audit. No held Rust upgrades. Image 31 stays on its existing reader.
+- 2026-12-30T04:00Z OS confirmed the matching reader and vendor digest will go into image 32 with T2706. This still needs the full main workflow and the matching OS image.
+- 2026-12-30T04:00Z blocked: Waiting for Kit to land the exact workspace pins in T2696 and the TypeScript updates in T2704. Check all five app manifests and the final lock file together.

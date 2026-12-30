@@ -1,24 +1,24 @@
-import type { FC } from 'react'
-import { Select } from '@base-ui/react/select'
-import tiwi from 'tiwi'
-import { useRfdsTranslations } from '../i18n/messages/rfds'
+import {Select} from "@base-ui/react/select";
+import type {FC} from "react";
+import tiwi from "tiwi";
+import {useRfdsTranslations} from "../i18n/messages/rfds";
 
 //
 // Constants.
 //
 
-const ALL_VALUE = '__all__'
+const ALL_VALUE = "__all__";
 
 //
 // Props.
 //
 
 interface RfdCategorySelectProps {
-  readonly value: string
-  readonly categories: readonly string[]
-  readonly categoryCounts: ReadonlyMap<string, number>
-  readonly totalCount: number
-  readonly onChange: (nextCategory: string) => void
+  readonly value: string;
+  readonly categories: readonly string[];
+  readonly categoryCounts: ReadonlyMap<string, number>;
+  readonly totalCount: number;
+  readonly onChange: (nextCategory: string) => void;
 }
 
 //
@@ -26,6 +26,12 @@ interface RfdCategorySelectProps {
 //
 
 const Trigger = tiwi(Select.Trigger)`
+  border-line-1
+  bg-surface-1
+  text-primary
+  hover:border-line-2
+  hover:bg-fill-1
+  focus-visible:ring-focus-ring
   inline-flex
   min-h-10
   w-full
@@ -34,59 +40,55 @@ const Trigger = tiwi(Select.Trigger)`
   gap-2
   rounded-lg
   border
-  border-line-1
-  bg-surface-1
   px-3
   py-2
   text-xs
   font-medium
-  text-primary
   transition-colors
-  hover:border-line-2
-  hover:bg-fill-1
-  sm:w-auto
-  sm:min-w-52
+  focus-visible:ring-2
 
   focus-visible:outline-none
-  focus-visible:ring-2
-  focus-visible:ring-focus-ring
-`
+  sm:w-auto
+  sm:min-w-52
+`;
 
 const TriggerText = tiwi.span`
   truncate
-`
+`;
 
 const TriggerIcon = tiwi(Select.Icon)`
+  text-secondary-solid
   inline-flex
   shrink-0
   items-center
-  text-secondary-solid
-`
+`;
 
 const ChevronSvg = tiwi.svg`
   h-3.5
   w-3.5
-`
+`;
 
 const Positioner = tiwi(Select.Positioner)`
   z-overlay
   outline-none
-`
+`;
 
 const Popup = tiwi(Select.Popup)`
-  min-w-56
+  border-line-1
+  bg-surface-1
+  shadow-menu
   max-h-80
+  min-w-56
   overflow-y-auto
   rounded-xl
   border
-  border-line-1
-  bg-surface-1
   p-1
-  shadow-menu
   outline-none
-`
+`;
 
 const Item = tiwi(Select.Item)`
+  text-primary
+  data-[highlighted]:bg-fill-2
   flex
   cursor-default
   items-center
@@ -96,70 +98,69 @@ const Item = tiwi(Select.Item)`
   px-2.5
   py-2
   text-xs
-  text-primary
   outline-none
-  select-none
 
-  data-[highlighted]:bg-fill-2
+  select-none
   data-[selected]:font-medium
-`
+`;
 
 const ItemLead = tiwi.span`
   flex
   min-w-0
   items-center
   gap-2
-`
+`;
 
 const IndicatorSlot = tiwi.span`
+  text-accent-hover
   inline-flex
   h-3.5
   w-3.5
   shrink-0
   items-center
   justify-center
-  text-accent-hover
-`
+`;
 
 const CheckSvg = tiwi.svg`
   h-3.5
   w-3.5
-`
+`;
 
 const ItemLabel = tiwi(Select.ItemText)`
   truncate
-`
+`;
 
 const ItemCount = tiwi.span`
+  text-code-xs
+  text-secondary-solid
   shrink-0
   font-mono
-  text-code-xs
   tabular-nums
-  text-secondary-solid
-`
+`;
 
 //
 // Component.
 //
 
 export const RfdCategorySelect: FC<RfdCategorySelectProps> = props => {
-  const { value, categories, categoryCounts, totalCount, onChange } = props
-  const t = useRfdsTranslations()
+  const {value, categories, categoryCounts, totalCount, onChange} = props;
+  const t = useRfdsTranslations();
 
-  const selectedValue = value.length > 0 ? value : ALL_VALUE
-  const selectedLabel = value.length > 0 ? value : t('rfds.filter.allCategories')
+  const selectedValue = value.length > 0 ? value : ALL_VALUE;
+  const selectedLabel =
+    value.length > 0 ? value : t("rfds.filter.allCategories");
 
   const handleValueChange = (next: string | null): void => {
     if (next === null || next === ALL_VALUE) {
-      onChange('')
-      return
+      onChange("");
+      return;
     }
-    onChange(next)
-  }
+    onChange(next);
+  };
 
   return (
     <Select.Root value={selectedValue} onValueChange={handleValueChange}>
-      <Trigger aria-label={t('rfds.filter.categoryLabel')}>
+      <Trigger aria-label={t("rfds.filter.categoryLabel")}>
         <TriggerText>{selectedLabel}</TriggerText>
         <TriggerIcon>
           <ChevronSvg
@@ -197,7 +198,7 @@ export const RfdCategorySelect: FC<RfdCategorySelectProps> = props => {
                       </CheckSvg>
                     </Select.ItemIndicator>
                   </IndicatorSlot>
-                  <ItemLabel>{t('rfds.filter.allCategories')}</ItemLabel>
+                  <ItemLabel>{t("rfds.filter.allCategories")}</ItemLabel>
                 </ItemLead>
                 <ItemCount>{totalCount}</ItemCount>
               </Item>
@@ -230,5 +231,5 @@ export const RfdCategorySelect: FC<RfdCategorySelectProps> = props => {
         </Positioner>
       </Select.Portal>
     </Select.Root>
-  )
-}
+  );
+};

@@ -13,7 +13,7 @@ import { native, Window, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { isolated } from "@rouge-kit/system";
 import { type RunningApp } from "./useRunningApps.ts";
-import { sameLaunches, useTaskManager, type Launch, type TaskManagerActions } from "./useTaskManager.ts";
+import { includesLaunches, sameLaunches, useTaskManager, type Launch, type TaskManagerActions } from "./useTaskManager.ts";
 import { useTaskManagerWindow, type WindowState } from "./useTaskManagerWindow.ts";
 
 //
@@ -130,6 +130,7 @@ export const TaskManager: FC<TaskManagerProps> = props => {
     isSample && activity.kind === "value" ? activity.value.filter(row => (row.launches?.length ?? 0) > 1)
       .slice(0, 1).map(row => row.app.id) : []);
   const [selection, setSelection] = useState<ActivityRow>();
+  const [isFollowingQuit, setIsFollowingQuit] = useState(false);
   const [confirmation, setConfirmation] = useState<ActivityRow>();
   const active = useRef<() => void>(undefined);
   const [hasChanged, setHasChanged] = useState(false);
@@ -224,8 +225,16 @@ export const TaskManager: FC<TaskManagerProps> = props => {
 
   // Revalidate the original launch IDs even when the app name and totals are unchanged.
   const shown = selection && findRow(selection.key);
-  const selected = selection && shown && shown.isLaunchUnsure === selection.isLaunchUnsure
+  let selected = selection && shown && shown.isLaunchUnsure === selection.isLaunchUnsure
     && sameLaunches(shown.launches, selection.launches) ? selection : undefined;
+  // Copies can exit before Quit replies. Keep only a shrinking group of the
+  // same launches, so a departed copy cannot rejoin the selection later.
+  if (isFollowingQuit && !confirmation && request && selection && shown && !shown.isLaunchUnsure
+    && ["asking", "asked", "partial", "kept", "stillOpen", "notAnswering", "groupNotAnswering"].includes(request.status)
+    && shown.launches.length > 0 && shown.launches.length < selection.launches.length
+    && includesLaunches(selection.launches, shown.launches)) {
+    selected = shown;
+  }
   const isPending = request?.status === "asking" || request?.status === "forcing";
   const target = !isPending && onQuit && selected?.launches.length ? selected : undefined;
   const quit = () => {
@@ -234,15 +243,16 @@ export const TaskManager: FC<TaskManagerProps> = props => {
       return;
     }
     active.current = undefined;
-    onQuit({ app: target.app, launches: target.launches, isGroup: target.key === target.app.id }, confirmation ? "force" : "quit");
+    const isGroup = target.key === target.app.id;
+    setIsFollowingQuit(!confirmation && isGroup && !target.isLaunchUnsure && target.launches.length > 1);
+    onQuit({ app: target.app, launches: target.launches, isGroup }, confirmation ? "force" : "quit");
     setConfirmation(undefined);
-    // Keep the selection for a refusal. An exit clears it through the live list.
     void native.focusFirst(table);
   };
   useLayoutEffect(() => {
     active.current = quit;
-    if (selection && !selected) {
-      setSelection(undefined);
+    if (selection !== selected) {
+      setSelection(selected);
     }
     if (confirmation && confirmation !== target) {
       setConfirmation(undefined);
@@ -311,6 +321,7 @@ export const TaskManager: FC<TaskManagerProps> = props => {
               onPress={() => {
                 if (target && active.current === quit && !confirmation) {
                   active.current = undefined;
+                  setIsFollowingQuit(false);
                   setConfirmation(target);
                 }
               }}>
@@ -362,6 +373,7 @@ export const TaskManager: FC<TaskManagerProps> = props => {
             testID={`${testID}-table`}
             onSelectionChange={([key]) => {
               setHasChanged(false);
+              setIsFollowingQuit(false);
               clearRequest?.();
               setSelection(findRow(key));
             }}

@@ -114,7 +114,7 @@ for row in index + own:
         failed.append(f"license texts: names {row[1]}, which is not in the repository")
 
 # The lock files.
-in_repository = {p for p in tracked if os.path.basename(p) in ("Cargo.lock", "package-lock.json")}
+in_repository = {p for p in tracked if os.path.basename(p) in ("Cargo.lock", "package-lock.json", "yarn.lock")}
 for lock in sorted(in_repository - {p["lock"] for p in locks}):
     failed.append(f"{lock} is a lock file that settings-notices.toml does not name")
 for lock in sorted({p["lock"] for p in locks} - in_repository):

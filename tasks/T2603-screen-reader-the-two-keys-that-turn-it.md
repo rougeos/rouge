@@ -5,9 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-30T00:54Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-30T03:56Z
 parent: T2423
 priority: high
 ---
@@ -35,10 +33,20 @@ Two choices about the screen reader before anyone is signed in.
 
 Lean: 1
 
+## Answer
+
+- 2026-12-30T03:35Z option 1: The reader in setup and the installer, and sign-in remembers; How do other OSes manage screenready on lock screen after restart?
+
 ## Thread
 
 - 2026-12-29T19:30Z agent: I told you today that Command-F5 also turns the screen reader on at sign-in. That was wrong: it works on the desktop and on the locked screen, and not yet at sign-in or in setup. That part is being built now.
   - One choice I made for the locked screen: while you type your password, you hear a sound when the field gets its first letter and when it is emptied, but not one for each letter. Otherwise another program could record the sounds and learn how long your password is. Say so if you want it differently.
+- 2026-12-30T03:36Z agent: Thank you, both are being done. How others handle it, from their own help pages where I found them:
+  - **Mac:** the reader at the login window is a setting of its own, in Lock Screen, Accessibility Options. It holds for everybody on that Mac, across restarts. Command-F5 also turns it on there. With an encrypted disk, the first screen after a restart is a simpler one. On Intel Macs Apple says the reader does not work there, only beeps and short speech. On newer Macs it is a cut-down reader, by what users report.
+  - **Windows:** a setting too, "Start Narrator before sign-in for everyone". It is off until somebody turns it on.
+  - **GNOME:** I found no setting for it, only old reports of people editing a system file.
+  - So on the Mac and Windows a person has to find that setting first. Ours remembers by itself, and has no simpler first screen: our disk opens at the same sign-in screen for everybody.
+- 2026-12-30T03:56Z agent: A correction to my last message: I wrote that we have no simpler first screen before sign-in. That holds for the usual start. When the computer asks for a recovery key as it starts, that screen comes before the system runs, and it has no voice in version 1. That is the known gap of D478. A person who cannot see needs help there, much as on an Intel Mac with an encrypted disk.
 
 ## Done when
 
@@ -133,3 +141,7 @@ Lean: 1
 - 2026-12-30T00:44Z Voice: kit/t2603-speaks at d274bd2d90 is green on both processors (hosted: unit tests, clippy both ways, 28 compositor steps, plain check). Ready for the coordinator's reading of the last diff.
 - 2026-12-30T00:45Z Joined into kit/joint-78. One check counted the typed letters as the last key was sent, and saw 11 of 12 on a busy machine; it waits for the last one now. The password sent was right each time.
 - 2026-12-30T00:54Z priority: high
+- 2026-12-30T03:32Z On main with the desktop's 78th build (4a6fe5f21b), 2026-12-30: green in every job on both processors (kit run 52663864143, desktop run 52662798587).
+- 2026-12-30T03:35Z answered: option 1 (The reader in setup and the installer, and sign-in remembers); How do other OSes manage screenready on lock screen after restart?
+- 2026-12-30T03:36Z The owner, 2026-12-30, option 1: the reader itself runs in setup and the installer, and sign-in remembers that it was on. The question that came with it, how other systems do it, is answered in the thread.
+  - Next: the locked screen and sign-in say what is on them (pieces 3 and 4 of the plan); sign-in remembers; the reader in setup and in the installer, with the base.

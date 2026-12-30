@@ -68,6 +68,8 @@ pub use identity::identify_pinned;
 pub use held::{Held, Holds, Item, Still, Ticket, hold_entries, release_held};
 #[cfg(all(test, target_os = "linux"))]
 pub(crate) use held::NTFS;
+#[cfg(target_os = "linux")]
+pub(crate) use held::mount_of;
 pub use identity::{Identities, Identity, IdentityError, Unavailable, identify_entries, identify_open};
 pub use links::{LinkTarget, linked_folders};
 pub use moving::{MoveError, move_without_replacing};

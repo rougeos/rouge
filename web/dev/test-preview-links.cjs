@@ -1,29 +1,38 @@
 // After opening any preview, run node web/dev/test-preview-links.cjs.
 // Exercise the real webview event bridge without opening a window or sending input.
 const assert = require("node:assert/strict");
-const { mkdirSync, mkdtempSync, rmSync } = require("node:fs");
-const { join } = require("node:path");
-const { setTimeout: wait } = require("node:timers/promises");
+const {mkdirSync, mkdtempSync, rmSync} = require("node:fs");
+const {join} = require("node:path");
+const {setTimeout: wait} = require("node:timers/promises");
 
 // Let Electron finish flushing its profile before removing the temporary files.
 if (!process.versions.electron) {
-  const { execFileSync } = require("node:child_process");
-  const main = execFileSync("git", ["-C", __dirname, "worktree", "list", "--porcelain"], { encoding: "utf8" })
-    .split("\n", 1)[0].slice("worktree ".length);
+  const {execFileSync} = require("node:child_process");
+  const main = execFileSync(
+    "git",
+    ["-C", __dirname, "worktree", "list", "--porcelain"],
+    {encoding: "utf8"}
+  )
+    .split("\n", 1)[0]
+    .slice("worktree ".length);
   const build = join(main, "build");
-  const electron = require(join(build, "web-preview-runtime/node_modules/electron"));
+  const electron = require(
+    join(build, "web-preview-runtime/node_modules/electron")
+  );
   const root = mkdtempSync(join(build, "preview-links-"));
   try {
     execFileSync(electron, [__filename, root], {
-      stdio: "inherit", timeout: 45000, env: { ...process.env, TMPDIR: root },
+      stdio: "inherit",
+      timeout: 45000,
+      env: {...process.env, TMPDIR: root},
     });
   } finally {
-    rmSync(root, { force: true, recursive: true });
+    rmSync(root, {force: true, recursive: true});
   }
   return;
 }
 
-const { app, BrowserWindow, ipcMain, session } = require("electron");
+const {app, BrowserWindow, ipcMain, session} = require("electron");
 const shell = join(__dirname, "preview-app");
 const root = process.argv[2];
 for (const name of ["userData", "sessionData", "logs", "crashDumps", "temp"]) {
@@ -31,31 +40,54 @@ for (const name of ["userData", "sessionData", "logs", "crashDumps", "temp"]) {
   mkdirSync(dir);
   app.setPath(name, dir);
 }
-if (process.platform === "darwin") app.setActivationPolicy("prohibited");
+if (process.platform === "darwin") {
+  app.setActivationPolicy("prohibited");
+}
 app.commandLine.appendSwitch("disable-renderer-backgrounding");
 
 async function check() {
   const url = "https://preview.example/guide/";
-  const html = '<title>Guide</title><a href="../catalog?q=tools#results">Catalog</a>';
-  session.fromPartition("persist:preview").protocol.handle("https", () =>
-    new Response(html, { headers: { "Content-Type": "text/html" } }));
+  const html =
+    '<title>Guide</title><a href="../catalog?q=tools#results">Catalog</a>';
+  session
+    .fromPartition("persist:preview")
+    .protocol.handle(
+      "https",
+      () => new Response(html, {headers: {"Content-Type": "text/html"}})
+    );
   ipcMain.handle("preview:get-config", () => ({
-    url, isPage: true, taskId: "T1", title: "Guide", branch: "@page", route: "/", navState: {},
+    url,
+    isPage: true,
+    taskId: "T1",
+    title: "Guide",
+    branch: "@page",
+    route: "/",
+    navState: {},
   }));
   ipcMain.handle("preview:get-nav-state", () => ({}));
-  ipcMain.handle("preview:get-thread", () => ({ entries: [] }));
+  ipcMain.handle("preview:get-thread", () => ({entries: []}));
 
   const window = new BrowserWindow({
-    width: 800, height: 560, show: false,
-    webPreferences: { preload: join(shell, "preload.cjs"), webviewTag: true, sandbox: true },
+    width: 800,
+    height: 560,
+    show: false,
+    webPreferences: {
+      preload: join(shell, "preload.cjs"),
+      webviewTag: true,
+      sandbox: true,
+    },
   });
   const host = window.webContents;
   const loaded = new Promise(resolve => {
-    host.once("did-attach-webview", (_, guest) => guest.once("did-finish-load", () => resolve(guest)));
+    host.once("did-attach-webview", (_, guest) =>
+      guest.once("did-finish-load", () => resolve(guest))
+    );
   });
   await window.loadFile(join(shell, "shell.html"));
   const guest = await loaded;
-  const target = await guest.executeJavaScript('document.querySelector("a").href');
+  const target = await guest.executeJavaScript(
+    'document.querySelector("a").href'
+  );
 
   async function read(text) {
     for (let i = 0; i < 100; i++) {
@@ -71,7 +103,9 @@ async function check() {
           hit: document.elementFromPoint(rect.left + 2, rect.top + 2)?.id,
         };
       })()`);
-      if (info.text === text) return info;
+      if (info.text === text) {
+        return info;
+      }
       await wait(20);
     }
     assert.fail("The shell did not receive the link target");
@@ -97,11 +131,23 @@ async function check() {
   assert((await read(target)).visible);
   guest.reload();
   assert.equal((await read("")).visible, false);
-  console.log("Passed link target, truncation, corner, hit testing, empty target and navigation.");
+  console.log(
+    "Passed link target, truncation, corner, hit testing, empty target and navigation."
+  );
 }
 
-const timer = setTimeout(() => { console.error("Link preview test timed out"); app.exit(1); }, 30000);
-app.whenReady().then(check).then(() => {
-  clearTimeout(timer);
-  app.exit(0);
-}).catch(error => { console.error(error); app.exit(1); });
+const timer = setTimeout(() => {
+  console.error("Link preview test timed out");
+  app.exit(1);
+}, 30000);
+app
+  .whenReady()
+  .then(check)
+  .then(() => {
+    clearTimeout(timer);
+    app.exit(0);
+  })
+  .catch(error => {
+    console.error(error);
+    app.exit(1);
+  });

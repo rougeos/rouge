@@ -5,11 +5,12 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-29T19:00Z
+updated: 2026-12-30T03:54Z
 blocked: Waiting for review of the removal labels in iteration 1. The Save question needs an image with desktop 74. The mounted pull, write failure, real disk and chooser checks remain open.
 waiting: the owner
 parent: T117
 preview: canvas kit/t2031-disk-status: Apps/Files/External disks/Disk status; Apps/Files/External disks/Disk status in a wider sidebar; Apps/Files/External disks/Matching disks
+priority: high
 ---
 
 ## Goal
@@ -443,3 +444,6 @@ Start with a focused design round and the interface with the system. Check the i
   - The preview trees retain the full drive name, the read-only marker and removal advice. The control uses the same live safety check. No change to the shipped app yet.
 - 2026-12-29T18:54Z blocked: Waiting for review of the removal labels in iteration 1. The Save question needs an image with desktop 74. The mounted pull, write failure, real disk and chooser checks remain open.
 - 2026-12-29T19:00Z Saved iteration 1 at 29718a95a3 on kit/t2031-disk-status for the task preview. The branch stays local during review.
+- 2026-12-30T00:54Z priority: high
+- 2026-12-30T03:54Z T2332 supersedes the first click for approved drives. The existing removal labels in iteration 1 are still under review. Knowing a drive is separate from knowing it is safe to unplug.
+  - With the T2715 service, repeat the physical trial for two people. Check an unknown drive, a refusal and later opening, each person’s approval, lock and unlock, restart, lost power during sleep, and a drive that has been forgotten. Never resume an interrupted write just because a drive reappears.
