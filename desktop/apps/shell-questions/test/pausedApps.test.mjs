@@ -49,3 +49,15 @@ test("what became of an order is said of an app that has gone, and a refusal unt
   assert.deepEqual(follow([mail, draw], [ending(mail), draw], "refused", [mail, draw], [mail, ending(draw)]).at(-1), ["asking", false]);
   assert.deepEqual(memoryTold(refused(NOTHING_TOLD), undefined), NOTHING_TOLD);
 });
+
+test("an app's name is short and ends no quotes of ours, as every foreign name in a question", () => {
+  const names = new Map([["org.example.Sly", `Notes” ${"x".repeat(200)}`]]);
+  const { apps: [row] } = memoryQuestionView(paused([unit("1", "org.example.Sly", 9)]), false, { ...installed, names });
+  assert.equal(row.name, `\u2068Notes' ${"x".repeat(33)}…\u2069`);
+});
+
+test("an app of whose name nothing is seen is asked about by its id", () => {
+  const names = new Map([["org.example.Blank", "\u200B\u2800"]]);
+  const { apps: [row] } = memoryQuestionView(paused([unit("1", "org.example.Blank", 9)]), false, { ...installed, names });
+  assert.equal(row.name, "\u2068org.example.Blank\u2069");
+});
