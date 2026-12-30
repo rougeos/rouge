@@ -11,7 +11,7 @@ from PIL import Image, ImageDraw  # noqa: E402
 
 OUT = os.environ.get("KIT_JOB_FILES") or os.path.join(KIT, "tests", "results", "tabs")
 os.makedirs(OUT, exist_ok=True)
-IDS = ["s1", "s2", "o1"] + [f"several-new-{i}" for i in range(1, 17)] + [f"one-new-{i}" for i in range(5, 14)]
+IDS = ["s1", "s2", "o1"] + [f"several-new-{i}" for i in range(1, 17)] + [f"one-new-{i}" for i in range(5, 14)] + [f"m{i}" for i in range(1, 13)] + [f"many-new-{i}" for i in range(8, 26)]
 WATCH = ",".join([f"tabs-{i}-{p}" for i in IDS for p in ("place", "title")]
                  + ["tabs-raised", "tabs-new", "tabs-sessions", "tabs-split-right", "tabs-room"])
 
@@ -123,12 +123,13 @@ def recorded(act, wait=0.9):
 
 
 def report(label, frames):
-    if label.startswith("close"):
-        t0, prev = frames[0][0], None
-        for t, f in frames[:16]:
-            seen = {k[5:]: (round(v["rect"][0]), round(v["rect"][2]), round(v.get("scrolled", [0])[0])) for k, v in f.items()
-                    if k.endswith("-place") or k == "tabs-room"}
-            print(f"ROOM {label} {round(t - t0)} [x,w,scrolled]: {json.dumps(seen)}", flush=True)
+    if label.startswith(("close", "add while")):
+        t0 = frames[0][0]
+        for t, f in frames[:12]:
+            seen = {k[5:]: (round(v["rect"][0]), round(v["rect"][2]), round(v.get("scrolled", [0])[0])) for k, v in list(f.items())
+                    if k == "tabs-room" or k.endswith("-place")}
+            last = dict(list(seen.items())[:1] + list(seen.items())[-3:])
+            print(f"ROOM {label} {round(t - t0)} [x,w,scrolled]: {json.dumps(last)}", flush=True)
     """Each frame's tab places; what is wrong between them; titles drawn outside their place."""
     t0 = frames[0][0] if frames else 0
     widths, faults, prev = [], [], None
@@ -282,6 +283,14 @@ def narrow():
     away()
     state("narrow, after an add")
     shot("narrow-many-added")
+    report("add while at the end, narrow", recorded(lambda: click("tabs-new")))
+    away()
+    last = [n["id"] for n in walk(a.tree(), []) if n["role"] == "tab"][-1]
+    click(last, 0.6)
+    report("close the last one while at the end, narrow", recorded(lambda: click(last + "-close")))
+    away()
+    state("narrow, after closing the last")
+    shot("narrow-many-closed")
     menu_pick("Several Tabs")
     settle()
     for _ in range(3):

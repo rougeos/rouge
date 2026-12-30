@@ -430,7 +430,9 @@ export const Tabs: FC<TabsProps> = props => {
 
   return (
     <Strip role="none" ref={strip} testID={testID}>
-      <Scroller role="none" ref={scroller} measure horizontal scrollBar={false} style={{ h: metrics.height }}>
+      {/* It has to listen for scrolling, or nothing can ask where it is scrolled to. */}
+      <Scroller role="none" ref={scroller} measure horizontal scrollBar={false} style={{ h: metrics.height }}
+        onScroll={() => {}}>
         <Content key={drawn.list} role="none" style={{ h: metrics.height, min_w: drawn.room?.width }}>
           {isAlone ? undefined : (
             <UnderRow aria-hidden>
