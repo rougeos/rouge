@@ -214,7 +214,10 @@ export const Window: FC<WindowProps> = props => {
   useLayoutEffect(() => (isDrawn && element.current ? mountSurface(element.current.id, surface) : undefined), [isDrawn, surface]);
   useLayoutEffect(() => (isDrawn ? addWindowSignalListener(({ kind }) => { if (kind === "shown") latest.current.onShown?.(); }, surface) : undefined), [isDrawn, surface]);
   const around = useContext(WindowActionsContext);
-  const actions = useMemo(() => around && { ...around, close: () => closeWindow(element.current?.id) }, [around]);
+  // (A dialog over another program's window is no place to quit this one from: Command-Q there would
+  // close other windows than the one in front.)
+  const isOthersDialog = parent !== undefined;
+  const actions = useMemo(() => around && { ...around, close: () => closeWindow(element.current?.id), isQuitByClose: !isOthersDialog && around.isQuitByClose }, [around, isOthersDialog]);
 
   if (!isDrawn) return null;
   return (

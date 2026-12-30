@@ -229,6 +229,9 @@ export interface NamedApp {
   readonly isSystem: boolean;
   /** Left out of a list of apps to start. It still has windows to name. */
   readonly isUnlisted: boolean;
+  /** One of ours that stays running with no window (`kit.runsWithoutWindow`): with none, it is shown
+   *  as one that does not run. */
+  readonly staysWithoutWindow: boolean;
 }
 
 /** The apps installed: ours by their declarations, every other by its desktop entry. */
@@ -260,7 +263,7 @@ function readAppNames(json: unknown): AppNames {
     names.set(id, name);
     // The helper's bits: an app's own id, an app of the image, one that is not listed.
     if (typeof kind === "number" && (kind & 1) !== 0) {
-      installed.set(id, { isSystem: (kind & 2) !== 0, isUnlisted: (kind & 4) !== 0 });
+      installed.set(id, { isSystem: (kind & 2) !== 0, isUnlisted: (kind & 4) !== 0, staysWithoutWindow: (kind & 8) !== 0 });
     }
     const folder = typeof at === "number" ? folders[at] : undefined;
     if (typeof folder === "string" && typeof file === "string" && typeof stamp === "string") {

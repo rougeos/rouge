@@ -440,15 +440,15 @@ pub fn events() -> Vec<Event> {
         [
             Launch::Activate,
             Launch::Restore { windows: vec!["a".into()] },
-            Launch::Open { paths: vec!["/a".into()] },
-            Launch::Open { paths: vec![OsString::from_vec(b"/a\xff".to_vec())] },
+            Launch::Open { paths: vec!["/a".into()], is_in_new_window: false },
+            Launch::Open { paths: vec![OsString::from_vec(b"/a\xff".to_vec())], is_in_new_window: false },
             Launch::Link { uri: "one:a".into() },
             Launch::Action { name: "new".into(), input: Some("a".into()) },
             Launch::Action { name: "new".into(), input: None },
         ]
         .map(|launch| Event::Launch { launch, ask: None, is_by_press: false }),
     );
-    all.push(Event::Launch { launch: Launch::Open { paths: vec!["/a".into()] }, ask: Some(3), is_by_press: false });
+    all.push(Event::Launch { launch: Launch::Open { paths: vec!["/a".into()], is_in_new_window: false }, ask: Some(3), is_by_press: false });
     all.push(Event::Launch { launch: Launch::Activate, ask: None, is_by_press: true });
     all
 }

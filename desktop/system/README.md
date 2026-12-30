@@ -459,7 +459,8 @@ looks the focused window's id up in it. The design and the coordinator's rulings
 Its value is `{"apps":[<row>, …],"iconFolders":["<folder>", …],"isWhole":<yes or no>}`, a row for each id:
 `["<id>","<name>",<what it is>]`, and three more where it has an icon: the number of its folder in
 `iconFolders`, its file's name there, and a stamp. What an id is, added up: 1 for an app's own id, and
-not only one its windows have; 2 for an app of the image; 4 for one that a list of apps to start has.
+not only one its windows have; 2 for an app of the image; 4 for one that a list of apps to start has; 8 for one of ours that stays running with no window
+(`kit.runsWithoutWindow`).
 `isWhole` says that every folder was read since the helper started. Until then an id that is not there
 may be installed all the same.
 
