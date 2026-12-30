@@ -407,6 +407,7 @@ class Test:
         before anything is paused; with a window, or with work under way, it
         is paused like any app."""
         self.screen()
+        print("swap before:", run("cat", "/proc/swaps")[1])
         run("swapoff", "-a", timeout=120)
         first = f"{DIR}/{USER}/first"
 
@@ -435,7 +436,7 @@ class Test:
         since = int(time.time())
         units = self.fill_to_the_limit(since)
         got = self.wait(lambda: self.paused_with(FILES), 20)
-        self.check("with-a-window-not-ended", got and files() == "active" and "asked to end" not in journal(since),
+        self.check("with-a-window-not-ended", got and files() == "active" and "asked to end" not in journal(since) and "could not be read" not in journal(since),
                    f"{got}; {files()}; {journal(since)[-300:]}")
         over(units, since)
 
@@ -453,7 +454,7 @@ class Test:
         since = int(time.time())
         units = self.fill_to_the_limit(since)
         got = self.wait(lambda: self.paused_with(FILES), 20)
-        self.check("with-work-not-ended", got and files() == "active" and "asked to end" not in journal(since),
+        self.check("with-work-not-ended", got and files() == "active" and "asked to end" not in journal(since) and "could not be read" not in journal(since),
                    f"{got}; {files()}; {journal(since)[-300:]}")
         over(units, since)
         run("systemctl", "stop", "mg1-line")
@@ -481,6 +482,7 @@ class Test:
         run("systemctl", "start", "dev-zram0.swap")
         self.user("stop", FILES, "mg1-screen.service")
         self.user("unset-environment", "WAYLAND_DISPLAY")
+        print("swap after:", run("cat", "/proc/swaps")[1])
 
     def sign_in(self):
         rc, out = run("rouge-accounts", "signin", USER, env=dict(os.environ, PASSWORD=PASSWORD), timeout=120)
@@ -597,9 +599,6 @@ class Test:
         roots = there is not None and there.st_mode & 0o777 == 0o600 and there.st_uid == 0
         self.check("accounts-socket-roots-own", roots and closed_to_us(ACCOUNTS),
                    f"mode {there.st_mode & 0o777:o}, owner {there.st_uid}" if there else "missing")
-
-        self.part("a system app of ours without a window")
-        self.a_system_app_without_a_window()
 
         # Three quarters of the machine's memory beside what the system has,
         # which leaves well over a GiB to have. (Three of 30 % each left less
@@ -795,6 +794,12 @@ class Test:
 
         self.part("another person's apps are paused, and this person's programs try to end that")
         self.another_persons_pause()
+
+        self.part("a system app of ours without a window")
+        # What the parts before left running goes, so that the fill is its own.
+        self.stop(fine[0], term)
+        self.wait(lambda: self.state().get("paused") is False, 20)
+        self.a_system_app_without_a_window()
 
         self.part("a sign-out while paused")
         hog = self.app("Hog4", LOAD, "fill", "100000", "--rate", "500", "--seed", "13")

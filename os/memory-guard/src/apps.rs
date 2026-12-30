@@ -67,9 +67,10 @@ pub fn with_work(login: &Path) -> Option<Vec<u32>> {
                 // How it says that there is nothing to list.
                 return (e.as_str() == Some("io.systemd.Login.NoSuchInhibitor") && pids.is_empty()).then_some(pids);
             }
-            if let Some(line) = v.get("parameters").and_then(|p| p.get("context")) {
-                let pid = line.get("PID")?;
-                let pid = pid.get("pid").unwrap_or(pid).as_u64()?;
+            // A line is its `context` and its `runtime`; the process is in
+            // the second (systemd 261, varlink-io.systemd.Login.c).
+            if let Some(line) = v.get("parameters") {
+                let pid = line.get("runtime")?.get("PID")?.get("pid")?.as_u64()?;
                 pids.push(u32::try_from(pid).ok()?);
             }
             if v.get("continues").and_then(serde_json::Value::as_bool) != Some(true) {

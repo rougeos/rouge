@@ -589,15 +589,15 @@ fn only_an_app_on_the_images_list_is_asked() {
 
 #[test]
 fn an_app_with_a_line_of_work_under_way_is_passed_over() {
-    pauses_and_asks_nothing(with_files("wl-work", "{\"parameters\":{\"context\":{\"What\":[\"shutdown\"],\"PID\":{\"pid\":71}}}}\0"));
+    pauses_and_asks_nothing(with_files("wl-work", "{\"parameters\":{\"context\":{\"What\":[\"shutdown\"]},\"runtime\":{\"PID\":{\"pid\":71}}}}\0"));
     pauses_and_asks_nothing(with_files("wl-unread", "{\"error\":\"io.systemd.Login.Other\"}\0"));
     pauses_and_asks_nothing(with_files("wl-mute", ""));
-    pauses_and_asks_nothing(with_files("wl-nopid", "{\"parameters\":{\"context\":{\"What\":[\"shutdown\"]}}}\0"));
+    pauses_and_asks_nothing(with_files("wl-nopid", "{\"parameters\":{\"context\":{\"What\":[\"shutdown\"]},\"runtime\":{}}}\0"));
 }
 
 #[test]
 fn another_programs_line_does_not_hold_it() {
-    let mut c = with_files("wl-elsewhere", "{\"parameters\":{\"context\":{\"PID\":{\"pid\":5}}},\"continues\":true}\0{\"parameters\":{\"context\":{\"PID\":{\"pid\":6}}}}\0");
+    let mut c = with_files("wl-elsewhere", "{\"parameters\":{\"context\":{},\"runtime\":{\"PID\":{\"pid\":5}}},\"continues\":true}\0{\"parameters\":{\"context\":{},\"runtime\":{\"PID\":{\"pid\":6}}}}\0");
     c.turn(ms(1000), false, &[], || low(1000));
     assert!(!c.guard.paused() && asked() == [MAIN]);
 }
