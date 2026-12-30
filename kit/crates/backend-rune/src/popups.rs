@@ -659,7 +659,6 @@ pub(crate) fn want(id: NodeId, o: &Overlay, anchor: String, content: El, watch: 
     watch.inert().on_layout_any(move |_r, tx: &mut Tx| {
         // Where the anchor is, after this layout: in the window, or in the parent's popup. The
         // popup opens, or moves, from here: the view does not run again for a layout.
-        let anchor = key.clone();
         let opener = opener.clone().unwrap_or_else(|| key.clone());
         // Asked here: what `read_layout` runs is told of no focus, whatever has it.
         let is_nowhere = tx.focused().is_none();
