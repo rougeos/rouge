@@ -251,6 +251,29 @@ mod tests {
             assert!(!is(&format!("{true_list}{other}\n")), "{other}");
         }
         assert!(!is(&true_list.replace("rw - tmpfs t rw\n62", "rw - btrfs d rw\n62")), "the drivers' folder is in memory");
+        // As on a computer: the service's own list and Software's sandbox.
+        let core = "/usr/share/rouge/flatpak/core";
+        let real = |at: &str, from: &str| format!("1526 1522 0:41 {core}/{from}/x86_64/b/c/files {at} ro,nosuid,nodev,relatime master:1 - overlay composefs:x ro,verity=require\n");
+        let gl = format!("/usr/lib/{}-linux-gnu/GL", std::env::consts::ARCH);
+        let software = [
+            real("/usr", "runtime/org.freedesktop.Platform"),
+            real("/app", "app/com.rougeos.Store"),
+            real("/app/lib/kit", "runtime/com.rougeos.Platform.Kit"),
+            format!("1529 1525 0:150 / {gl} rw,nosuid,nodev,relatime - tmpfs tmpfs rw,mode=755\n"),
+            real(&format!("{gl}/default"), "runtime/org.freedesktop.Platform.GL.default"),
+            real("/usr/share/runtime/locale", "runtime/org.freedesktop.Platform.Locale"),
+            "1574 1525 0:41 /usr/share/zoneinfo /usr/share/zoneinfo ro,relatime master:1 - overlay composefs:x ro\n".into(),
+        ]
+        .concat();
+        let service = "1662 252 0:41 / / ro,nosuid,relatime shared:411 master:1 - overlay composefs:x ro,verity=require\n";
+        assert!(runs_the_image(&software, service, core, "com.rougeos.Store"));
+        // A mount that a later one above it hides is still taken for ours, and
+        // refuses, until something is mounted there again (a test's stand-in).
+        let hidden = format!("{service}2090 1662 0:30 /empty {core} rw - tmpfs t rw\n2092 1662 0:30 /share /usr/share/rouge/flatpak ro - tmpfs t rw\n");
+        let standin = sandbox_of("/share/core").replace("0:40", "0:30");
+        assert!(!runs_the_image(&standin, &hidden, core, "com.rougeos.Store"));
+        let again = format!("{hidden}2093 2092 0:30 /share/core {core} ro - tmpfs t rw\n");
+        assert!(runs_the_image(&standin, &again, core, "com.rougeos.Store"));
         // The root itself holds it.
         let ours = "20 1 0:40 /os / rw - btrfs d rw\n";
         assert!(runs_the_image(&sandbox(APP, USR), ours, CORE, "com.rougeos.Store"));

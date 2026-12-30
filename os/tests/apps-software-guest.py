@@ -144,6 +144,9 @@ if mode == "look":
         path = next(line.partition("=")[2].strip() for line in f if line.startswith("app-path="))
     show(folder=sorted(os.listdir(FOLDER)) if os.path.isdir(FOLDER) else None, path=path,
          person=[os.path.exists(a) for a in given])
+elif mode == "mounts":
+    with open("/proc/self/mountinfo") as f:
+        print(f.read())
 elif mode == "first":
     show(list=said(Call("List").next()))
 elif mode == "refused":
@@ -298,7 +301,10 @@ def sandboxed(s, note, evidence, grant, source, repo, work):
 
     fg.sh(f"mkdir -p {share} && cp -a {fg.CEIL_SHARE}/. {share}/ && mkdir -p {share}/core {os.path.dirname(CONF)} && "
           f"printf '[Installation \"{INSTALLATION}\"]\\nPath={image}\\n' > {CONF}")
-    mounted = fg.sh(f"mount --bind {share} {fg.CEIL_SHARE}")
+    # The installation is mounted once more, over itself: F14 has an empty
+    # folder mounted there, which the mount over the folder above hides, and
+    # the service would take that one for where the image's apps are.
+    mounted = fg.sh(f"mount --bind {share} {fg.CEIL_SHARE} && mount --bind {share}/core {image}")
     put = fg.sh(f"flatpak remote-add --installation={INSTALLATION} --gpg-import={repo}/key.gpg {source} file://{repo}/repo && "
                 f"flatpak install --installation={INSTALLATION} -y --noninteractive {source} {STORE} {OTHER}", timeout=900)
     files = glob.glob(f"{image}/runtime/{fg.RUNTIME}/*/1/active/files")[0]
@@ -338,7 +344,7 @@ def sandboxed(s, note, evidence, grant, source, repo, work):
         return {"raw": said}
 
     def clean():
-        cleared = fg.sh(f"umount {fg.CEIL_SHARE} && rm -rf {share} {work}/store {work}/large {DEV} {CONF} {out_file} {mine} {home}/user/fg-software.text")
+        cleared = fg.sh(f"umount {image} {fg.CEIL_SHARE} && rm -rf {share} {work}/store {work}/large {DEV} {CONF} {out_file} {mine} {home}/user/fg-software.text")
         note("F31: nothing of the stand-in is left", cleared[0] == 0, cleared)
         s.restart()
 
@@ -357,7 +363,7 @@ def sandboxed(s, note, evidence, grant, source, repo, work):
     if answered.get("list") != "answered":
         pid = fg.as_user(user, "systemctl --user show -p MainPID --value rouge-apps.service")[1].strip()
         of = lambda r: "\n".join(l for l in r[1].splitlines() if (l.split() + [""] * 5)[4].startswith(("/usr", "/app")) or l.split()[4:5] == ["/"])
-        theirs = fg.as_user(user, f"flatpak run --command=cat {STORE} /proc/self/mountinfo", timeout=180)
+        theirs = fg.as_user(user, command("mounts"), timeout=180)
         note("F31: the service answers Software", False,
              f"{answered}\nTHE SANDBOX\n{of(theirs)}\nTHE SERVICE (pid {pid})\n{of(fg.sh(f'cat /proc/{pid}/mountinfo'))}\n"
              f"THE SERVICE'S LAST LINES\n{fg.sh(f'journalctl _PID={pid} -n 20 -o cat')[1]}")
