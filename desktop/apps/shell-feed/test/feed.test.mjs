@@ -162,10 +162,14 @@ if (process.argv[2] === "area") {
   });
 } else if (process.argv[2] === "reopen") {
   globalThis.__kitShellFeed = 3;
-  const { sayReopenAfterEnd, sayReopenSetting, watchCapsLock } = await import("../src/index.ts");
+  const { sayReopenAfterEnd, sayReopenSetting, watchCapsLock, watchReopening } = await import("../src/index.ts");
   watchCapsLock((isOn) => {
-    process.stdout.write(`SAW ${JSON.stringify(isOn ?? null)}\n`);
-    if (isOn === true) {
+    // Before the compositor has said anything of apps that come back: nothing is said.
+    if (isOn === false) sayReopenSetting(false), sayReopenAfterEnd(false);
+  });
+  watchReopening((isOn) => {
+    process.stdout.write(`SAW ${JSON.stringify(isOn)}\n`);
+    if (isOn) {
       sayReopenSetting(false);
       sayReopenAfterEnd(true);
     }
@@ -417,7 +421,8 @@ if (process.argv[2] === "area") {
   });
 
   test("the setting of opening apps again, and the word for one end, are lines of their own (T1806)", async () => {
-    const { back } = await seen([`{"feed":1}\n`, `{"focus":null,"capsLock":true}\n`], "reopen");
+    const { saw, back } = await seen([`{"feed":1}\n`, `{"focus":null,"capsLock":false}\n`, `{"focus":null,"restore":{"on":true,"start":[],"offer":[]}}\n`], "reopen");
+    assert.deepEqual(saw, [true]);
     assert.equal(back, '{"restore":"setting","on":false}\n{"restore":"end","on":true}\n');
   });
 

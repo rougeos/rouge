@@ -583,7 +583,7 @@ says no too. The desktop's program starts what is listed
 
 **The setting** is "Open Apps Again When You Sign In", in Settings under General, on by default. It is in
 `~/config/desktop/reopen.json` (`reopen.settings`, desktop/system/README.md); the desktop's program
-tells the compositor at its start and at each change (`tellReopening.ts`), so the compositor's record
+tells the compositor wherever it has another (`tellReopening.ts`), so the compositor's record
 has it at the next sign-in. A sign-in with Shift held is apart from it.
 
 **The box** is "Open Them Again When You Sign In", in the question before a restart, a shutdown or a

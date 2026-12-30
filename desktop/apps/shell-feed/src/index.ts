@@ -463,6 +463,9 @@ const wordsListeners = new Set<(state: WordsState | undefined) => void>();
 let words: WordsState | undefined;
 const offerListeners = new Set<(offer: readonly string[]) => void>();
 let appsOffered: readonly string[] = [];
+const reopenListeners = new Set<(isOn: boolean) => void>();
+/** The setting as the compositor has it; undefined while it has said nothing of apps that come back. */
+let reopening: boolean | undefined;
 let area: DesktopArea | undefined;
 const desktopListeners = new Set<(row: DesktopRow | undefined) => void>();
 let desktops: DesktopRow | undefined;
@@ -577,6 +580,15 @@ function publishAppsToStart(start: readonly string[]): void {
   }
   appsToStart = start;
   restoreListeners.forEach((listener) => listener(start));
+}
+
+function publishReopening(value: unknown): void {
+  const on = value !== null && typeof value === "object" ? (value as Record<string, unknown>).on : undefined;
+  if (typeof on !== "boolean" || on === reopening) {
+    return;
+  }
+  reopening = on;
+  reopenListeners.forEach((listener) => listener(on));
 }
 
 function publishQuestion(next: QuestionFeed | undefined): void {
@@ -1018,6 +1030,7 @@ function openFeed(): void {
     if ("restore" in message) {
       publishAppsToStart(restoreListOf(message.restore, "start"));
       publishAppsOffered(restoreListOf(message.restore, "offer"));
+      publishReopening(message.restore);
     }
     if ("area" in message) {
       publishArea(areaOf(message.area));
@@ -1417,7 +1430,9 @@ export function sayOfApp(word: "started" | "failed", id: string): void {
 
 function sayOfReopening(word: "setting" | "end", isOn: boolean): void {
   const fd = shellFeed();
-  if (fd === undefined) {
+  // A compositor that has said nothing of apps that come back takes no word of them, and stops
+  // hearing a program that says one (its piece file has no `restores`).
+  if (fd === undefined || reopening === undefined) {
     return;
   }
   try {
@@ -1425,6 +1440,14 @@ function sayOfReopening(word: "setting" | "end", isOn: boolean): void {
   } catch (e) {
     log(`[shell-feed] the compositor could not be told whether apps are opened again: ${(e as Error).message}`);
   }
+}
+
+/** The person's setting as the compositor has it, at each change, and only of a compositor that
+ *  brings apps back; returns the way to stop. */
+export function watchReopening(listener: (isOn: boolean) => void): { readonly now: boolean | undefined; readonly stop: () => void } {
+  openFeed();
+  reopenListeners.add(listener);
+  return { now: reopening, stop: () => reopenListeners.delete(listener) };
 }
 
 /** Says the person's setting, whether the apps that were open are opened again (T1806). */
