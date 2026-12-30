@@ -33,6 +33,14 @@
       "state": "draft",
       "translation": "취소"
     },
+    "0aDkK3Bo": {
+      "source": "Press Control-Tab to leave the text.",
+      "where": [
+        "src/documentEditor.tsx:107"
+      ],
+      "state": "draft",
+      "translation": "텍스트에서 나가려면 Control-Tab을 누르세요."
+    },
     "CSzi3mag": {
       "source": "No Items",
       "where": [
@@ -65,7 +73,7 @@
       "source": "{$percent}%",
       "where": [
         "src/menuList.tsx:707",
-        "src/slider.tsx:279"
+        "src/slider.tsx:300"
       ],
       "state": "draft",
       "translation": "{$percent}%"
@@ -176,7 +184,7 @@
         "other": "{$chosen} chosen"
       },
       "where": [
-        "src/selectable.ts:126"
+        "src/selectable.ts:109"
       ],
       "state": "draft",
       "translation": {
@@ -190,7 +198,7 @@
     "xhlGME_L": {
       "source": "{$name} added, {$count}",
       "where": [
-        "src/selectable.ts:129"
+        "src/selectable.ts:138"
       ],
       "state": "draft",
       "translation": "{$name} 추가됨, {$count}"
@@ -198,7 +206,7 @@
     "16-luW6m": {
       "source": "{$name} removed, {$count}",
       "where": [
-        "src/selectable.ts:129"
+        "src/selectable.ts:138"
       ],
       "state": "draft",
       "translation": "{$name} 제외됨, {$count}"
@@ -206,7 +214,7 @@
     "q4VEJjOs": {
       "source": "{$name}, {$at} of {$of}",
       "where": [
-        "src/sidebar.tsx:713"
+        "src/sidebar.tsx:721"
       ],
       "state": "draft",
       "translation": "{$name}, {$of}개 중 {$at}번째"
@@ -214,7 +222,7 @@
     "9KhsGCcg": {
       "source": "Collapse {$name}",
       "where": [
-        "src/sidebar.tsx:769",
+        "src/sidebar.tsx:778",
         "src/table.tsx:1232"
       ],
       "state": "draft",
@@ -223,7 +231,7 @@
     "D8kJDDim": {
       "source": "Expand {$name}",
       "where": [
-        "src/sidebar.tsx:769",
+        "src/sidebar.tsx:778",
         "src/table.tsx:1232"
       ],
       "state": "draft",
