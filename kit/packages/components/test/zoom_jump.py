@@ -268,13 +268,17 @@ def judge(frames, is_at_rest=True, is_pointed=False):
     went, is_down = [0.0, 0.0], False
     # When fingers that pinched last lifted: what they left is on its way back for a while.
     lifted = -math.inf
+    # A way's next step is taken as soon as a frame is drawn (platform.rs), and seen in the one after:
+    # what a frame shows of it went on during the frame before.
+    after = 0.0
     for n, frame in enumerate(frames):
         if frame["view"] is None or frame["content"][2] <= 0:
             continue
         out, off, at = measure(frame)
         if was:
             before, was_out, was_off, was_at = was
-            after = max(frame["t"] - before["t"], 0.001)
+            drawing, after = after, max(frame["t"] - before["t"], 0.001)
+            share = min(WAY_FASTEST * max(after, drawing), 1.0)
             is_taken = frame["pinches"] > before["pinches"] or frame["commands"] > before["commands"]
             # Another view or another content is laid out at once, and between two pinches or commands
             # in one frame it may have been anywhere within the edges.
@@ -308,18 +312,16 @@ def judge(frames, is_at_rest=True, is_pointed=False):
             starts = [(was_at[i], before["content"][2 + i])]
             if frame["pinched"] and frame["pinches"] > before["pinches"]:
                 goal = (before["at"][i], before["scale"] * frame["content"][2 + i] / frame["scale"])
-                share = min(WAY_FASTEST * after, 1.0)
                 starts += [tuple(a + share * k / 8 * (b - a) for a, b in zip(starts[0], goal)) for k in range(1, 9)]
             size = frame["content"][2 + i]
             moved = min(beyond_a_zoom(at[i], size, *start, port) for start in starts)
             if is_pinch:
                 # One that began beside the content is about its middle, which may be out of the view.
                 moved = min(moved, *(abs(start[0] + start[1] / 2 - at[i] - size / 2) for start in starts))
-            on_its_way = min(WAY_FASTEST * after, 1.0) * max((abs(to[i] - was_at[i]) for to in goals), default=0.0)
+            on_its_way = share * max((abs(to[i] - was_at[i]) for to in goals), default=0.0)
             if is_on_way:
                 # It goes straight there, which is no zoom about a point of the view after a command
                 # that came during another's way.
-                share = min(WAY_FASTEST * after, 1.0)
                 straight = min((off_the_line(at[i], was_at[i], was_at[i] + share * (to[i] - was_at[i])) for to in goals), default=math.inf)
                 moved = min(moved, straight + on_its_way)
             explained = 1.05 * fingers + abs(out[i] - was_out[i]) + 2 * glide[i] * after + on_its_way
