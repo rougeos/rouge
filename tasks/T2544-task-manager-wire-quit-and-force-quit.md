@@ -5,7 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-29
-updated: 2026-12-30T00:02Z
+updated: 2026-12-30T00:08Z
+blocked: Waiting for desktop 78 to land and for installed trials on both architectures. Check Save and reopen, then group Quit and selection of the last copy. The visible X11 case needs T919.
 ---
 
 ## Goal
@@ -116,3 +117,14 @@ Coordinate with kit-coordinator (which is wiring Quit / Force Quit for running a
 - 2026-12-30T00:02Z The table clears its selection as soon as any launch changes. A group can lose one copy before Quit returns, so the screen needs to recognize that change while the request is pending.
   - The desktop checks the live unit set again when the person confirms Force Quit. Keep that exact check.
 - 2026-12-30T00:02Z The real controller and table reproduced the lost selection before a delayed group Quit reply. On the desktop 78 baseline the expected app key was missing. The other 20 screen tests passed, including cancellation when a group changes under an open warning.
+- 2026-12-30T00:03Z The three-copy case also failed on the unchanged code. I will repeat the two-copy trial with the new Task Manager over the same desktop 77 binaries to check the selection and confirmation in a running session.
+- 2026-12-30T00:04Z Task Manager keeps the selected group through ordinary Quit when only whole copies leave, including before the initial reply. Each remaining copy must keep its launch ID and exact live units.
+  - A fresh selection or Force Quit warning ends that behavior. The existing check at confirmation is unchanged. Handed the source change to the coordinator for regression checks.
+- 2026-12-30T00:05Z Reviewed and pushed 80e415679d on kit/t2544-selection. During group Quit, each remaining copy must have the same launch and unit IDs as in the preceding selection. A new selection or Force Quit warning ends that behavior.
+  - The two failing cases now pass. All 29 local tests, six structure checks, types, translations and the bundle passed. Hosted trials 52642429385 (arm64) and 52642457684 (x86_64) are running.
+- 2026-12-30T00:07Z Both hosted trials of 80e415679d passed all 29 cases without skips, types, translations and bundle. T210 loaded that app on the same desktop 77 binaries on arm64 image 28. Checked the bundle hash, table and pictures with the memory guard on.
+  - When the other copy exited, Papaya stayed selected while the warning appeared. Force Quit was enabled without a fresh row click. The confirmation named only Papaya. Cancel kept the same stopped process. Once it resumed it closed, and the row and warning disappeared.
+  - Sent the change to Kit for desktop 78. No control change needed.
+- 2026-12-30T00:07Z blocked: Waiting for Kit to include 80e415679d in desktop 78 and for clean installed trials on both architectures. Check Save and reopen, then repeat group Quit and confirm the last copy stays selected. The visible X11 case needs T919.
+- 2026-12-30T00:08Z Kit reviewed the selection change and included it in kit/joint-78. Verified that its Task Manager tree matches 80e415679d. Restored the guest’s original desktop, stopped the guest and removed its temporary disk.
+- 2026-12-30T00:08Z blocked: Waiting for desktop 78 to land and for installed trials on both architectures. Check Save and reopen, then group Quit and selection of the last copy. The visible X11 case needs T919.

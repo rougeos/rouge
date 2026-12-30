@@ -79,9 +79,9 @@ Before Files updates its window database, let Kit keep the previous version (D28
 
 **[Task Manager](17-first-party-apps.md#task-manager) (T506, T2544).** On image 28, Force Quit ended the selected copy with its helper and left the other account alone. Quit failed. With the replacement compositor on an arm64 VM (T853, T2648), Quit closed the selected Calculator copy and Text Editor offered to save. Cancel kept the text and Discard closed the editor. Repeat on image 31 with desktop 76. Choose Save and reopen the document. Check helpers, both processors and a visible X11 window after T919.
 
-**When an app stays open (T2544, T2656).** On desktop 77 candidate `7e3426ed22`, Quit closed one copy. After three seconds Task Manager identified the stopped copy as unresponsive. When the group shrank, the selection cleared. The warning suggested Force Quit while the button was dimmed. Selecting the remaining copy enabled Force Quit. Cancel kept the process alive.
+**When an app stays open (T2544, T2656).** On desktop 77 candidate `7e3426ed22`, Quit closed one copy. After three seconds Task Manager identified the stopped copy as unresponsive. When the group shrank, the selection cleared. The warning suggested Force Quit while the button was dimmed.
 
-For desktop 78, keep the original group’s last copy selected after Quit if the person has left the selection alone. Never select a replacement or carry a Force Quit confirmation across a change of targets ([D541](../decisions/D541-task-manager-quit-scope.md)). Check on both installed architectures.
+The desktop 78 branch includes `80e415679d`. In the arm64 trial the remaining copy stayed selected. Force Quit was available immediately and Cancel kept the process alive. Repeat on both installed architectures. A new selection takes precedence. Never select a replacement or carry a Force Quit confirmation across a change of targets ([D541](../decisions/D541-task-manager-quit-scope.md)).
 
 The desktop can miss a hang that begins after Quit if nobody interacts with the app. Task Manager relies on the desktop’s reports. In the next design review, check how to distinguish two copies started in the same minute.
 
