@@ -5,20 +5,20 @@
 // region of the person's formats and on their 12- or 24-hour clock.
 //
 // With a press to run it is a control: its box is the prototype's menu title (24 pt high, 8 pt
-// around the time), lit while it is pressed and while what it opens is open. The box reaches out
-// into the bar's own spacing, so the time stands where it does as text. It is named to assistive
+// around the time), lit while it is pressed and while what it opens is open. It takes its own room
+// in the bar, so that its shape overlaps none beside it (T2745). It is named to assistive
 // technology by what it opens, with the time after. With nothing to open (a compositor that cannot
 // make room for the column) it is text, not a button that does nothing.
 // It keeps the room of the widest time with as many figures, its words at the start of that room: the
 // items before it, the date and the hour stand still as the minute turns (T2505). The room is the
 // width of such times, laid out with no height under the words, so it goes with the font, the size
 // of the text and the language. It changes when the hour gains or loses a figure, and with the date.
-// The Do Not Disturb glyph has its place before the time, 12 pt from it as every status icon.
+// The Do Not Disturb glyph has its place before the time, 12 pt from it and from the item before it.
 //
 // In the bar's row of menus it is a stop of its own (T1790): the arrows bring what it opens, and go on.
 import { useMemo, useRef, type FC } from "react";
 import { bellOff } from "@rouge-kit/icons";
-import { Column, Icon, Pressable, Row, useMenuRowStop } from "@rouge-kit/components";
+import { Column, Icon, Pressable, useMenuRowStop } from "@rouge-kit/components";
 import { formatDate, formatTime, t } from "@rouge-kit/intl";
 import type { HostNode } from "@rouge-kit/react";
 import type { BarRow } from "@rouge-kit/shell-controls/edge";
@@ -61,11 +61,7 @@ const TimeBox = tiwi(Pressable)`
   open:bg-white/12
 `;
 
-// The clock's place in the row, without the room its press takes beside the words.
-const Stop = tiwi(Row)`
-  -ms-2
-  -me-2
-`;
+const Stop = tiwi.view``;
 
 const Words = tiwi(Column)`
   items-start
@@ -106,7 +102,7 @@ export const Clock: FC<ClockProps> = props => {
 
   return (
     <>
-      {isDoNotDisturb ? <Icon icon={bellOff} label={t`Do Not Disturb is on`} testID="menu-bar-do-not-disturb" /> : null}
+      {isDoNotDisturb ? <Icon icon={bellOff} label={t`Do Not Disturb is on`} testID="menu-bar-do-not-disturb" className="ms-1" /> : null}
       {onPress ? (
         <Stop ref={box} measure role="none">
           <TimeBox label={t`Controls and Notifications`} description={hasNewNotices ? t`${words}, new notifications` : words} isOpen={isOpen} popup="dialog" testID="menu-bar-clock" onPress={onPress}>

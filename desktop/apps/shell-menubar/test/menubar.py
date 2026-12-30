@@ -64,6 +64,7 @@ window, test/app/shell.tsx in the components' tests):
   estimate, where no time is said; "Battery Settings…" is there only once Settings is installed, and
   starts it; the item goes with the service and comes back with it; there is none where the service
   says the computer has no battery, nor where there is no service;
+- no two boxes of what is pressed in the bar, which are their pressed shapes, overlap or touch (T2745);
 - the sign that the microphone is in use (T110), over a stand-in of the permissions service
   (com.rougeos.Permissions, method Uses): none while nothing records, one that waits or was refused
   and another device's use drawing none; orange and first of the status while a program records, with
@@ -398,6 +399,20 @@ def recording_checks(bar, uses, image):
         walk(bar.tree(), False)
         return found
 
+    def boxes():
+        """The box of each thing in the bar that is pressed, the desktops' dots aside, which light nothing."""
+        found = []
+
+        def walk(node):
+            x, y, w, h = node.get("bounds") or (0, HEIGHT, 0, 0)
+            if node.get("role") == "button" and y < HEIGHT and not str(node.get("id", "")).startswith(("menu-bar-desktop", "bar-now-playing")):
+                found.append((x, x + w))
+            for child in node.get("children", []):
+                walk(child)
+
+        walk(bar.tree())
+        return sorted(found)
+
     def has_orange():
         x, y, w, h = find(bar.tree(), item)["bounds"]
         _, _, px = pixels((int(x), int(y), int(w), int(h)))
@@ -427,6 +442,9 @@ def recording_checks(bar, uses, image):
     others = buttons()
     check("menubar.recording-sign", shown == "Microphone in use" and has_orange() and dot and len(others) >= 2 and first["bounds"][0] == min(others),
           {"item": shown, "dot": dot, "at": first and first["bounds"], "the status items start at": others})
+    # A pressed shape is its item's box: between two of them there is bar (T2745).
+    held = boxes()
+    check("menubar.pressed-shapes-apart", len(held) >= 4 and all(after[0] - before[1] >= 1.5 for before, after in zip(held, held[1:])), {"boxes": held})
     spoken = said()
     check("menubar.recording-said", spoken == ["Recorder is using the microphone"], {"said": spoken})
 

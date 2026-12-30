@@ -24,16 +24,14 @@ interface StatusItemProps {
 // Style.
 //
 
-// The bar's menu title, as the clock's (clock.tsx): it reaches into the bar's spacing, so the glyph
-// stands where it would as a picture alone.
+// The item's pressed shape is its whole box, so that no two shapes in the bar overlap (T2745): a
+// square round a 16 pt glyph.
 const ItemBox = tiwi(Pressable)`
   flex
   flex-row
   items-center
   h-6
-  px-2
-  -ms-2
-  -me-2
+  px-1
   rounded-md
   corner-continuous
   active:bg-white/12

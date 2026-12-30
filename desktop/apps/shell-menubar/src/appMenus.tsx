@@ -47,6 +47,7 @@ interface AppMenusProps {
 const Titles = tiwi(Row)`
   items-center
   shrink-0
+  gap-0.5
 `;
 
 const TitleBox = tiwi(Pressable)`
