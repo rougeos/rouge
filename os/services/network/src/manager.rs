@@ -372,8 +372,9 @@ fn written<'a>(settings: Settings) -> Written<'a> {
 
 /// The addresses in one port's settings of each kind, IPv4's first: as plain
 /// text, without those that work on the link alone or in the computer alone.
-/// NetworkManager says neither which one is deprecated nor which one is still
-/// being checked.
+/// NetworkManager lists deprecated ones and ones still being checked too, and
+/// does not say which; the kernel's flags for them are out of this service's
+/// reach (`PrivateNetwork`).
 fn addresses<'a>(configs: impl Iterator<Item = &'a Properties>) -> Vec<String> {
     let reaches = |address: &IpAddr| match address {
         IpAddr::V4(a) => !(a.is_link_local() || a.is_loopback() || a.is_unspecified() || a.is_multicast()),

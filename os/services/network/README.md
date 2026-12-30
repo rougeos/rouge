@@ -28,7 +28,7 @@ What the desktop, Settings and the setup of a new computer speak to about networ
 3. A caller that leaves takes its order along if that has not begun. After that it takes nothing back: a join goes on, and the file says how it ends.
 4. Nothing looks for networks by itself for a list: only while somebody has one open (`Look`).
 
-The addresses of the joined network are those that NetworkManager lists for its Wi-Fi port, without those that work on the link alone. A change of them is written at most once a second.
+The addresses of the joined network are those that NetworkManager lists for its Wi-Fi port, without those that work on the link alone. It lists deprecated IPv6 addresses and ones still being checked for a double as well, so those are said too. A change of them is written at most once a second.
 
 At every message of NetworkManager's the whole state is read again, so nothing rests on having heard each of them, or on their order. A success is said only by a state that was read after it.
 
