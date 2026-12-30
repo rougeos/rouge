@@ -3,8 +3,9 @@
 # person's own programs outside a sandbox are answered and, of the apps, the
 # Terminal (os/services/environments/README.md, "Sessions").
 #
-# What is here is what Terminal needs. Spec 43 section 5 has the rest, which is
-# not built; "more" is answered once, and apps and ended are empty.
+# Here are the calls of Terminal and of links (spec 43 section 3). Spec 43
+# section 5 has the rest, which is not built; "more" is answered once, and ended
+# is empty.
 interface com.rougeos.Environments
 
 type State (stopped, running)
@@ -39,6 +40,32 @@ method NewSession(environment: string, name: ?string, rows: int, columns: int) -
 # later is killed.
 method EndSession(environment: string, session: string) -> ()
 
+# Links between apps and environments, for Settings and the desktop. A linked
+# app's host commands run in the environment linked first, and it has the
+# folders of all of them from its next start.
+#
+# The file $XDG_RUNTIME_DIR/rouge-environments/requests is replaced whenever
+# Links or Requests would answer differently (Link, Answer, Unlink, a request,
+# a rename or removal of an environment, a removed app where the service learns
+# of it). Watch it; its change means: read Requests and Links again.
+# Link.environments holds environment ids (the names are in List), in the order
+# in which they were linked: commands run in the first.
+type Link (app: string, environments: []string, refused: bool)
+# instance: the sandbox's instance id, as the compositor has it.
+type Request (app: string, instance: string, reason: (host_command))
+
+method Link(app: string, environment: string) -> ()
+# environment left out: from all of them, and a "Don't Link" is forgotten. The
+# app's commands in them are killed. Folders stay open to it until it closes.
+method Unlink(app: string, environment: ?string) -> ()
+method Links() -> (links: []Link)
+method Requests() -> (requests: []Request)
+# What the person chose in the dialog. environment left out: "Don't Link",
+# remembered until the app is linked or removed.
+method Answer(app: string, environment: ?string) -> ()
+# The dialog was closed without an answer: not asked again until sign-out.
+method Dismiss(app: string) -> ()
+
 # With "upgrade": true. Never starts a session: a pair that does not exist is
 # Refused "no_session". After a lost connection, list again and attach the same
 # pair. The reply comes once the holder has let the window in. After it the
@@ -71,7 +98,7 @@ method EndSession(environment: string, session: string) -> ()
 # (not what a full screen that was left had set, but for its private modes).
 method Attach(environment: string, session: string, rows: int, columns: int) -> ()
 
-# reason: not_in_dev_mode, not_allowed, no_environment, no_session, name, busy
+# reason: not_in_dev_mode, not_allowed, not_installed, failed, no_environment, no_session, name, busy
 # (32 sessions in one environment, or 8 windows on one session), not_started (the service's log and
 # `rouge-env list` say why), restart_needed
 # (the environment has to be stopped once before it can hold sessions).

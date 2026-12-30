@@ -107,6 +107,31 @@ line (`not "KIND VALUE"`, `unknown kind "..."`, `a character other than
 printable ASCII`, `OPEN-ANY is not allowed here`, or why the value is
 refused). `flatpak info --show-permissions` prints the same line.
 
+## Dev mode and linked apps (patch 0021)
+
+On an account with dev mode on, two things are given past the files above,
+and only there (T2356, [spec 43](../../specs/43-dev-environments.md)):
+
+- an app whose package asks for `org.freedesktop.Flatpak=talk` may talk to
+  it. The person's `rouge-environments` answers that name and runs nothing for
+  an app that is not linked;
+- an app that the person linked is given the folders of its environments,
+  read and write: folders at or under `~/user`, listed in `rouge-link` in the
+  app's data directory, for the install of the app that the file names. Each
+  is opened through no link, beneath `~/user`, and mounted by that
+  descriptor; one inside another listed one is left out. A folder is also left
+  out, and the log says so, where the person's overrides or the command line say
+  something of it, say no to a folder above it, or say no or read only for one
+  below it, by whatever name (read as said, before the ceiling). A read-only said of a folder above a
+  linked one does not narrow it: as everywhere in Flatpak, what is said of the
+  narrower folder wins.
+
+Dev mode is read from the account service's list
+(`/run/rouge/accounts-list/<uid>.json`, root's). The link file is the
+person's own: any program of theirs outside a sandbox can write it, and the
+same program can answer "yes" to the question about `~/user`, which holds
+every folder that the file can give. No app is shown the file.
+
 ## Kinds
 
 | Kind | Value | Caps |

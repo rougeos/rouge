@@ -1,19 +1,42 @@
 # rouge-environments
 
-A service of each person's session that answers `org.freedesktop.Flatpak`, the name Flatpak's session helper takes on other systems (task T2355, decision [D457](../../../decisions/D457-a-linked-app-opens-in-its-environment-and-shares-it.md)). The helper runs a caller's command on the computer. This service runs no command for anybody, and the image has no helper.
+A service of each person's session that answers `org.freedesktop.Flatpak`, the name Flatpak's session helper takes on other systems (task T2355, decision [D457](../../../decisions/D457-a-linked-app-opens-in-its-environment-and-shares-it.md)). The helper runs a caller's command on the computer. This service runs no command on the computer: a host command of an app that the person linked to a dev environment runs in that environment ([below](#links)), and every other one is refused. The image has no helper.
 
-The environments themselves are made by a command of the same element, `rouge-env` ([below](#dev-environments-rouge-env)). Links between apps and environments, and a linked app's commands inside one, come later (T2356; [spec 43](../../../specs/43-dev-environments.md)). The service itself reads no dev mode yet.
+The environments themselves are made by a command of the same element, `rouge-env` ([below](#dev-environments-rouge-env)). Which apps are linked to them is said [below](#links).
 
 ## What it answers
 
 | Call | Answer |
 | --- | --- |
 | `org.freedesktop.Flatpak.SessionHelper.RequestSession` | `path`, the monitor folder, and `pkcs11-socket`, the certificate socket, when a server answers on it |
-| `org.freedesktop.Flatpak.Development.HostCommand` | `AccessDenied`: "this app is not linked to a dev environment" |
-| `...Development.HostCommandSignal` | No such pid |
+| `org.freedesktop.Flatpak.Development.HostCommand` | A linked app: the command runs in its environment ([below](#links)). Every other caller: `AccessDenied`, "this app is not linked to a dev environment" |
+| `...Development.HostCommandSignal` | To a command of the same caller |
 | `version`, on both | 1 |
 
-`flatpak run` asks for a session at every start of an app (`common/flatpak-run.c`, `add_monitor_path_args`). No sandboxed app can reach the name: the permission ceiling has no line for it. So nothing checks the caller, and every caller gets the same answer. The name is not one that another program may take over.
+`flatpak run` asks for a session at every start of an app (`common/flatpak-run.c`, `add_monitor_path_args`), and every caller of `RequestSession` gets the same answer. A sandboxed app reaches the name only on an account with dev mode, where its package asks for it (our Flatpak's patch 0021); a host command checks its caller. The name is not one that another program may take over.
+
+## Links
+
+A person links an app to an environment, through `com.rougeos.Environments` on the [sessions' socket](#sessions) (`Link`, `Unlink`, `Links`, `Requests`, `Answer`, `Dismiss`; no app is given the socket). The link is `rouge-link` in the app's record, `~/apps/<id>/`, which no app is shown: the environments by id, their folders, which install of the app it is for, or a "Don't Link". A rename of an environment changes nothing; other folders and a removed environment are written into it; an app that was removed, or installed anew, has no link.
+
+**What a link gives**, with dev mode on:
+
+- the app's host commands run in the environment linked first, in the folder they were started from where that is one of the environment's, else in its first;
+- from its next start, the app has the environment's folders (patch 0021).
+
+**A host command.** The service that owns the bus name hears every app, stays shut in and runs nothing: with dev mode off it refuses, else it passes the call, its standard descriptors and the bus's descriptor of the caller's process to `rouge-env serve`, over a private socket (`commands.sock`, `src/command.rs`). It answers 4 calls of one caller and 16 of all at once, gives each command a number of its own, and tells its end once: a command whose end nobody can say is reported killed.
+
+`serve` (`src/env/commands.rs`) takes it only where all of this holds: the caller is an app's bus proxy (`rouge_peer::process`), its sandbox names which install it is and is not a smaller one inside the app's, that install is the one installed now and the link's, the account has dev mode and is an administrator's. Where the app has no link, and no "Don't Link", one request is kept for it, and `$XDG_RUNTIME_DIR/rouge-environments/requests` is replaced so that the desktop reads `Requests`; the same file is replaced whenever `Links` would answer differently.
+
+Then `rouge-env ready` starts the environment, with no descriptor of the app's; only an end (`TERM`, `INT`, `HUP`, `KILL`) is taken meanwhile. All of the above is looked at again under the links' lock, and the lock is held until the engine has the command. The command is a `podman exec` with the app's own standard descriptors, of the holder's `--run` (`src/session/main.rs`), which starts the program and stays until it ends. The app's variables go to it as a file in memory, so they are in no argument and none is set for Podman by its name.
+
+**Ending.** Every command carries `ROUGE_HOST_COMMAND=<app>:<environment>:<number>`, and `--run` shows it for as long as the program runs, also where the program keeps no variable (`env -i`) or is another user's (`sudo`). `HostCommandSignal`, a caller that leaves the bus where it asked for that, `Unlink` and a lost line find a command's processes by it in the engine's control group, with what those started. A signal reaches the program, or with `to_process_group` the program and all it started; `Unlink`, a caller that leaves and a lost line kill them all, `--run` with them, until a pass finds none. The number in the mark is random. `Unlink` stops them all before it kills them, again until it finds no new one, so that none starts another meanwhile; a link made for a new install of the app ends what the earlier one's commands started. A command has 30 s to begin, its environment 15 minutes to start, and none begins where the environment's container was made before it held the holder: it is stopped once first.
+
+**What `Unlink` promises.** It ends the commands that the app started, as far as they did not hide on purpose, and from its answer on none of the app's commands is taken or begins. A process that cleared its variables, or runs as another user of the container, and has lost its way to `--run` (its command had ended, it moved itself away, or it ended or stopped `--run` on purpose, as `kill(0, SIGKILL)` does), is not found: it stays in the environment, as anything that ran there may leave something behind.
+
+**Limits.** Commands run in the environment linked first: there is no choice per start yet. At most 32 commands of one app run at once, 64 of all (about 25 MB of memory each; when the unit's 2 GB run out, a command's client is ended, not the service). A command of more than 1 MiB is refused, its words read no further than that; the unit that hears the apps has 384 MB, for a message of the bus is read whole first. A variable of several lines, or one of 64 KiB or more, is not passed on (the log names it). The folder a command starts in is a path of at most 4096 bytes. One app has at most 4 calls being answered, however many names it has at the bus. No descriptor but the three standard ones is passed on; a call that brings more is refused. A folder's name with a control character, or that is not UTF-8, is refused when an environment takes it.
+
+**Not yet:** the engine's socket in the app (`DOCKER_HOST`), the app's icon opening it in an environment and the choice among several, the offer at install (`OfferLink`), saying to Settings that an open app has to be started anew.
 
 ## The monitor folder
 
@@ -112,7 +135,7 @@ Terminal sessions that go on when their window is closed (T2354; [spec 43](../..
 
 | Part | What it does |
 | --- | --- |
-| `rouge-environments-sessions.socket` and `.service` (`rouge-env serve`) | Lists, starts and ends sessions and passes a window's frames on. It keeps nothing, so it may be restarted at any time. It reads no terminal output |
+| `rouge-environments-sessions.socket`, `rouge-environments-commands.socket` and `-sessions.service` (`rouge-env serve`) | Lists, starts and ends sessions, passes a window's frames on, and runs linked apps' host commands. It may be restarted at any time (a command running then loses its end of the line). It reads no terminal output |
 | `rouge-session`, one for each session | Runs inside the main container, mounted read only at `/run/rouge-session`; static, so any image can run it. Holds the terminal and the shell (`bash` where there is one, else `sh`, as a login shell) and reads what the program writes whether a window is there or not |
 | `run-<id>/sessions/` | The holders' sockets, `/run/rouge-sessions` in the container. Emptied at each start of the engine |
 
@@ -143,7 +166,7 @@ The Terminal is an app of this image and runs in a sandbox as every app does (T2
 
 ## Tests
 
-- `os/tests/environment-engine.py`, on a Linux machine with real rootless Podman and `sudo` (not part of the image suite yet): `sudo python3 -I os/tests/environment-engine.py FOLDER`, where `FOLDER` holds `rouge-env`, `rouge-person-net` and `rouge-session` built for it (`rouge-session` static: `cargo rustc --release --bin rouge-session -- -C target-feature=+crt-static`). EE29 to EE35, EE38 and EE39 are the sessions.
+- `os/tests/environment-engine.py`, on a Linux machine with real rootless Podman and `sudo` (not part of the image suite yet): `sudo python3 -I os/tests/environment-engine.py FOLDER`, where `FOLDER` holds `rouge-env`, `rouge-person-net` and `rouge-session` built for it (`rouge-session` static: `cargo rustc --release --bin rouge-session -- -C target-feature=+crt-static`). EE29 to EE35, EE38 and EE39 are the sessions; EE40 is a linked app's commands.
 
 - `cargo test` here: the copies and the watch, what counts as an answer on the socket; what is replayed, who sets the size, the holder run with a real shell (`tests/session.rs`: in `.github/workflows/environments.yml`, not in the image's build), and what the service passes on.
 - `os/tools/service-check`: it alone may install the bus file of `org.freedesktop.Flatpak`, and every image is checked for who is named there.

@@ -2096,7 +2096,7 @@ TABLE = [
     # A 32-bit program in an app's sandbox (T2408; a start, one account, five runs).
     Part("T32", part_t32, "O", "O", ids=("TS1",)),
     # The Flatpak tests (640 s).
-    Part("FP", part_fp, "short-1", "O", ids=numbered("F", 20, (4,)) + ("F22", "F23", "F24", "F25", "F26", "F27", "F28", "F29", "F30", "F31", "F32", "F33", "F34", "F35", "F36", "F37", "SPC7")),
+    Part("FP", part_fp, "short-1", "O", ids=numbered("F", 20, (4,)) + ("F22", "F23", "F24", "F25", "F26", "F27", "F28", "F29", "F30", "F31", "F32", "F33", "F34", "F35", "F36", "F37", "F38", "SPC7")),
     # Part P's power cuts (790 s).
     stressed("P-power", functools.partial(part_p, "power"), "short-2"),
     # Part P's kills (310 s), Part A (190 s), and the question at an app's first

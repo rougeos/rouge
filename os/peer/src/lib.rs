@@ -113,7 +113,7 @@ pub mod state;
 pub use image_app::{is_image_app, is_under, mounts_of, read_list, reserved_ids, IMAGE_APPS, RESERVED_IDS};
 pub use left::{has_left, has_left_within};
 pub use people::{may_call, person_at, Who, PEOPLE, SETUP};
-pub use rule::clean;
+pub use rule::{clean, valid_app_id};
 pub use secret::{read_secret, Secret, SecretMemory};
 pub use serve::{listen_activated, listen_activated_named, serve};
 pub use text::one_line;
