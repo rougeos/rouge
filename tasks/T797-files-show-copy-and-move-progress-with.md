@@ -2,12 +2,14 @@
 id: T797
 title: Files — Show copy and move progress with transfer speeds
 status: in-progress
-owner: apps-t797-conflict
+owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T16:12Z
+updated: 2026-12-30T16:17Z
+blocked: Waiting for review of the two same-name conflicts in iteration 15. Then check the revised wording, keyboard and screen reader descriptions with live transfers on both architectures. Keep the installed sign-out check in T856.
+waiting: the owner
 parent: T117
-preview: canvas kit/t797-rows: Apps/Files/Copy and move; Apps/Files/Copy and move — sidebar; Apps/Files/Copy and move — last browser closed; Apps/Files/Copy and move — folder
+preview: canvas kit/t797-conflict: Apps/Files/Same name in two folders
 priority: high
 ---
 
@@ -106,6 +108,9 @@ In iteration 7 the owner chose one window for all transfers (D550). Show the sam
   - Does the window feel in step with the rows? This is the preview. Kit is working on the same motion for desktop windows.
 - 2026-12-30T11:23Z owner: Ok yes that's good. Ship it. Great job.
 - 2026-12-30T11:24Z agent, state: I’ll take the approved window and sidebar into Files, check the transfer controls and animation, and coordinate the desktop resize with Kit.
+- 2026-12-30T16:17Z agent, iteration 15: Can you tell which original would move if you chose Keep Both?
+  - The Linux trial showed two files named Same.txt going to the same folder. Both rows offered Same 2.txt and neither said where the file came from.
+  - The sample now shows “Copy from North” and “Move from South” beside the buttons. The window and buttons stay where you approved them. This is a still example. The buttons don’t change any files.
 
 ## Done when
 
@@ -411,3 +416,11 @@ In iteration 7 the owner chose one window for all transfers (D550). Show the sam
 - 2026-12-30T16:12Z The 428 × 182 pt drawing keeps Skip and Keep Both at 282 and 333 pt from the window edge. The labels now identify North/Surveys and South/Surveys beside a long proposed name ending in 2.txt.
   - Both buttons describe the full paths in the accessibility tree. Skip says “Skip moving” or “Skip copying”. The second collision shows Same 2.txt is taken and offers Same 3.txt.
   - Reviewed the short and nested examples in light and dark at both scales. Longer paths can still lose their middle onscreen. The sample uses static data. No input, live file changes, test suites or preview update.
+- 2026-12-30T16:13Z assigned: apps-coordinator
+- 2026-12-30T16:13Z Reviewing the focused conflict sample against the Linux captures. Check the full paths in the button descriptions, long names and a second collision. The current preview stays on the approved layout until that review is complete.
+- 2026-12-30T16:14Z The four new messages include full paths for Skip and Keep Both. Check German and Korean in the same frame. The buttons use more of the 428 pt width in German.
+- 2026-12-30T16:16Z The German wording now fits both folder names. I shortened the proposed name captions in German and Korean. In the mixed-script example the number and extension appeared in reverse order. I separated the displayed stem from the numbered suffix so Kit can give each its own text direction. The file key and operation stay untouched.
+- 2026-12-30T16:17Z I reviewed the local sample at 8e6b54c8b8 in light and dark at both scales. Type checking passed. The corrected German and Korean labels fit, both catalogs have 212 drafts and the English, German and Korean button descriptions give the two full paths.
+  - The mixed-script proposal now keeps 2.txt together. A second conflict shows Same 2.txt is taken and offers Same 3.txt. Very long folder paths may still shorten in the middle. The static preview does not exercise a live transfer or an installed screen reader.
+- 2026-12-30T16:17Z preview: canvas kit/t797-conflict: Apps/Files/Same name in two folders
+- 2026-12-30T16:17Z blocked: Waiting for review of the two same-name conflicts in iteration 15. Then check the revised wording, keyboard and screen reader descriptions with live transfers on both architectures. Keep the installed sign-out check in T856.
