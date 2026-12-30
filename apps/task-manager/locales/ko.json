@@ -5,7 +5,7 @@
       "source": "Task Manager",
       "where": [
         "src/taskManager.tsx:49",
-        "src/taskManager.tsx:254"
+        "src/taskManager.tsx:264"
       ],
       "state": "draft",
       "translation": "작업 관리자"
@@ -67,7 +67,7 @@
       "where": [
         "src/taskManager.tsx:71",
         "src/taskManager.tsx:75",
-        "src/taskManager.tsx:184"
+        "src/taskManager.tsx:185"
       ],
       "state": "draft",
       "translation": "—"
@@ -83,7 +83,7 @@
     "Pwqkdw1v": {
       "source": "Loading…",
       "where": [
-        "src/taskManager.tsx:256"
+        "src/taskManager.tsx:266"
       ],
       "state": "draft",
       "translation": "불러오는 중…"
@@ -91,7 +91,7 @@
     "jqzUyMi-": {
       "source": "Unavailable",
       "where": [
-        "src/taskManager.tsx:257"
+        "src/taskManager.tsx:267"
       ],
       "state": "draft",
       "translation": "사용할 수 없음"
@@ -105,7 +105,7 @@
         "other": "{$count} matches"
       },
       "where": [
-        "src/taskManager.tsx:258"
+        "src/taskManager.tsx:268"
       ],
       "state": "draft",
       "translation": {
@@ -124,7 +124,7 @@
         "other": "{$count} running apps"
       },
       "where": [
-        "src/taskManager.tsx:259"
+        "src/taskManager.tsx:269"
       ],
       "state": "draft",
       "translation": {
@@ -137,7 +137,7 @@
     "5z2iNaNl": {
       "source": "Reading app activity…",
       "where": [
-        "src/taskManager.tsx:260"
+        "src/taskManager.tsx:270"
       ],
       "state": "draft",
       "translation": "앱 활동을 불러오는 중…"
@@ -145,7 +145,7 @@
     "-XPgdnFh": {
       "source": "App activity is unavailable",
       "where": [
-        "src/taskManager.tsx:261"
+        "src/taskManager.tsx:271"
       ],
       "state": "draft",
       "translation": "앱 활동을 확인할 수 없습니다"
@@ -153,7 +153,7 @@
     "qZyFplxQ": {
       "source": "No matching apps",
       "where": [
-        "src/taskManager.tsx:262"
+        "src/taskManager.tsx:272"
       ],
       "state": "draft",
       "translation": "일치하는 앱 없음"
@@ -161,7 +161,7 @@
     "jrKAkvF-": {
       "source": "No running apps",
       "where": [
-        "src/taskManager.tsx:262"
+        "src/taskManager.tsx:272"
       ],
       "state": "draft",
       "translation": "실행 중인 앱 없음"
@@ -169,7 +169,7 @@
     "w1Dj-KtZ": {
       "source": "Quit the {$name} process started at {$started}",
       "where": [
-        "src/taskManager.tsx:266"
+        "src/taskManager.tsx:276"
       ],
       "state": "draft",
       "translation": "{$name} 프로세스 종료(시작 시각 {$started})"
@@ -183,7 +183,7 @@
         "other": "Quit {$processes} processes of {$name}"
       },
       "where": [
-        "src/taskManager.tsx:267"
+        "src/taskManager.tsx:277"
       ],
       "state": "draft",
       "translation": {
@@ -196,7 +196,7 @@
     "YhDVQU2t": {
       "source": "Quit {$name}",
       "where": [
-        "src/taskManager.tsx:268"
+        "src/taskManager.tsx:278"
       ],
       "state": "draft",
       "translation": "{$name} 종료"
@@ -204,8 +204,8 @@
     "sQoLn0Hf": {
       "source": "Quit",
       "where": [
-        "src/taskManager.tsx:268",
-        "src/taskManager.tsx:308"
+        "src/taskManager.tsx:278",
+        "src/taskManager.tsx:320"
       ],
       "state": "draft",
       "translation": "종료"
@@ -213,7 +213,7 @@
     "uC584h3K": {
       "source": "Force Quit the {$name} process started at {$started}…",
       "where": [
-        "src/taskManager.tsx:269"
+        "src/taskManager.tsx:279"
       ],
       "state": "draft",
       "translation": "{$name} 프로세스 강제 종료(시작 시각 {$started})…"
@@ -227,7 +227,7 @@
         "other": "Force Quit {$processes} processes of {$name}…"
       },
       "where": [
-        "src/taskManager.tsx:270"
+        "src/taskManager.tsx:280"
       ],
       "state": "draft",
       "translation": {
@@ -240,7 +240,7 @@
     "rSYlvtMf": {
       "source": "Force Quit {$name}…",
       "where": [
-        "src/taskManager.tsx:271"
+        "src/taskManager.tsx:281"
       ],
       "state": "draft",
       "translation": "{$name} 강제 종료…"
@@ -248,8 +248,8 @@
     "nUqJRCS4": {
       "source": "Force Quit…",
       "where": [
-        "src/taskManager.tsx:271",
-        "src/taskManager.tsx:317"
+        "src/taskManager.tsx:281",
+        "src/taskManager.tsx:330"
       ],
       "state": "draft",
       "translation": "강제 종료…"
@@ -257,7 +257,7 @@
     "4q-rT9Z7": {
       "source": "The selected processes changed. Select the app again.",
       "where": [
-        "src/taskManager.tsx:272"
+        "src/taskManager.tsx:282"
       ],
       "state": "draft",
       "translation": "선택한 프로세스가 변경되었습니다. 앱을 다시 선택하십시오."
@@ -265,7 +265,7 @@
     "Gys7CLNV": {
       "source": "Asking “{$name}” to quit…",
       "where": [
-        "src/taskManager.tsx:273"
+        "src/taskManager.tsx:283"
       ],
       "state": "draft",
       "translation": "‘{$name}’ 앱에 종료 요청 중…"
@@ -273,15 +273,23 @@
     "EHZA4Uyc": {
       "source": "Stopping “{$name}”…",
       "where": [
-        "src/taskManager.tsx:274"
+        "src/taskManager.tsx:284"
       ],
       "state": "draft",
       "translation": "‘{$name}’ 앱 강제 종료 중…"
     },
+    "qv_x-OY3": {
+      "source": "Asked “{$name}” to close its windows. It stays ready in the background.",
+      "where": [
+        "src/taskManager.tsx:285"
+      ],
+      "state": "draft",
+      "translation": "‘{$name}’ 앱에 창을 닫도록 요청했습니다. 앱은 백그라운드에서 대기합니다."
+    },
     "aST_OOSz": {
       "source": "Asked “{$name}” to quit. It may need you to save your work.",
       "where": [
-        "src/taskManager.tsx:275"
+        "src/taskManager.tsx:286"
       ],
       "state": "draft",
       "translation": "‘{$name}’ 앱에 종료를 요청했습니다. 작업을 저장해야 할 수 있습니다."
@@ -289,7 +297,7 @@
     "LkP6g4J8": {
       "source": "“{$name}” is still open. It may be saving your work.",
       "where": [
-        "src/taskManager.tsx:276"
+        "src/taskManager.tsx:287"
       ],
       "state": "draft",
       "translation": "‘{$name}’ 앱이 아직 열려 있습니다. 작업을 저장하고 있을 수 있습니다."
@@ -297,7 +305,7 @@
     "LhUx-68C": {
       "source": "“{$name}” is still open.",
       "where": [
-        "src/taskManager.tsx:277"
+        "src/taskManager.tsx:288"
       ],
       "state": "draft",
       "translation": "‘{$name}’ 앱이 아직 열려 있습니다."
@@ -305,7 +313,7 @@
     "YqxW0awk": {
       "source": "“{$name}” is not responding. You can choose Force Quit.",
       "where": [
-        "src/taskManager.tsx:278"
+        "src/taskManager.tsx:289"
       ],
       "state": "draft",
       "translation": "‘{$name}’ 앱이 응답하지 않습니다. ‘강제 종료’를 선택할 수 있습니다."
@@ -313,15 +321,23 @@
     "AdoCWrDP": {
       "source": "At least one “{$name}” process is not responding. Force Quit stops all selected processes.",
       "where": [
-        "src/taskManager.tsx:279"
+        "src/taskManager.tsx:290"
       ],
       "state": "draft",
       "translation": "‘{$name}’ 앱의 프로세스 중 하나 이상이 응답하지 않습니다. ‘강제 종료’를 선택하면 선택한 프로세스가 모두 종료됩니다."
     },
+    "9-K6sfcg": {
+      "source": "“{$name}” has no windows to close.",
+      "where": [
+        "src/taskManager.tsx:291"
+      ],
+      "state": "draft",
+      "translation": "‘{$name}’ 앱에 닫을 창이 없습니다."
+    },
     "wl10ZUkz": {
       "source": "Couldn’t ask “{$name}” to quit.",
       "where": [
-        "src/taskManager.tsx:280"
+        "src/taskManager.tsx:292"
       ],
       "state": "draft",
       "translation": "‘{$name}’ 앱에 종료를 요청할 수 없었습니다."
@@ -329,7 +345,7 @@
     "r7MmTGVN": {
       "source": "The selected processes of “{$name}” are no longer running.",
       "where": [
-        "src/taskManager.tsx:281"
+        "src/taskManager.tsx:293"
       ],
       "state": "draft",
       "translation": "‘{$name}’ 앱에서 선택한 프로세스가 이미 종료되었습니다."
@@ -337,7 +353,7 @@
     "JqRC27PB": {
       "source": "The desktop refused to quit “{$name}”.",
       "where": [
-        "src/taskManager.tsx:282"
+        "src/taskManager.tsx:294"
       ],
       "state": "draft",
       "translation": "데스크탑이 ‘{$name}’ 앱 종료 요청을 거부했습니다."
@@ -345,7 +361,7 @@
     "WbvbeGd3": {
       "source": "Couldn’t send the quit request for “{$name}”.",
       "where": [
-        "src/taskManager.tsx:283"
+        "src/taskManager.tsx:295"
       ],
       "state": "draft",
       "translation": "‘{$name}’ 앱 종료 요청을 보낼 수 없습니다."
@@ -353,7 +369,7 @@
     "_fnR4jPu": {
       "source": "The desktop didn’t confirm whether “{$name}” quit.",
       "where": [
-        "src/taskManager.tsx:284"
+        "src/taskManager.tsx:296"
       ],
       "state": "draft",
       "translation": "‘{$name}’ 앱의 종료 여부가 확인되지 않았습니다."
@@ -361,7 +377,7 @@
     "a1VTAv9H": {
       "source": "Some processes of “{$name}” may still be running.",
       "where": [
-        "src/taskManager.tsx:285"
+        "src/taskManager.tsx:297"
       ],
       "state": "draft",
       "translation": "‘{$name}’ 앱의 일부 프로세스가 아직 실행 중일 수 있습니다."
@@ -369,7 +385,7 @@
     "U1AcJzcR": {
       "source": "App Actions",
       "where": [
-        "src/taskManager.tsx:301"
+        "src/taskManager.tsx:313"
       ],
       "state": "draft",
       "translation": "앱 동작"
@@ -377,7 +393,7 @@
     "nzYH6z1I": {
       "source": "Search apps",
       "where": [
-        "src/taskManager.tsx:323"
+        "src/taskManager.tsx:336"
       ],
       "state": "draft",
       "translation": "앱 검색"
@@ -385,7 +401,7 @@
     "KujtjC5y": {
       "source": "Find",
       "where": [
-        "src/taskManager.tsx:324"
+        "src/taskManager.tsx:337"
       ],
       "state": "draft",
       "translation": "검색"
@@ -393,7 +409,7 @@
     "yLFoq0Pe": {
       "source": "Running apps",
       "where": [
-        "src/taskManager.tsx:349"
+        "src/taskManager.tsx:362"
       ],
       "state": "draft",
       "translation": "실행 중인 앱"
@@ -401,7 +417,7 @@
     "g4n9LEWQ": {
       "source": "Force Quit Process?",
       "where": [
-        "src/taskManager.tsx:385"
+        "src/taskManager.tsx:399"
       ],
       "state": "draft",
       "translation": "프로세스를 강제 종료하시겠습니까?"
@@ -409,7 +425,7 @@
     "rzDfU4fE": {
       "source": "Force Quit App?",
       "where": [
-        "src/taskManager.tsx:385"
+        "src/taskManager.tsx:399"
       ],
       "state": "draft",
       "translation": "앱을 강제 종료하시겠습니까?"
@@ -417,7 +433,7 @@
     "cBLzI8eV": {
       "source": "The “{$name}” process started at {$started} will close immediately. Unsaved work in this process will be lost.",
       "where": [
-        "src/taskManager.tsx:387"
+        "src/taskManager.tsx:401"
       ],
       "state": "draft",
       "translation": "‘{$name}’ 프로세스(시작 시각 {$started})가 즉시 종료됩니다. 이 프로세스에서 저장하지 않은 작업은 사라집니다."
@@ -431,7 +447,7 @@
         "other": "{$processes} processes of “{$name}” will close immediately. Unsaved work in these processes will be lost."
       },
       "where": [
-        "src/taskManager.tsx:389"
+        "src/taskManager.tsx:403"
       ],
       "state": "draft",
       "translation": {
@@ -444,7 +460,7 @@
     "GLBX-ri_": {
       "source": "“{$name}” will close immediately. Unsaved work in this app will be lost.",
       "where": [
-        "src/taskManager.tsx:390"
+        "src/taskManager.tsx:404"
       ],
       "state": "draft",
       "translation": "‘{$name}’ 앱이 즉시 종료됩니다. 이 앱에서 저장하지 않은 작업은 사라집니다."
@@ -452,7 +468,7 @@
     "h3wZdcxK": {
       "source": "Force Quit",
       "where": [
-        "src/taskManager.tsx:391"
+        "src/taskManager.tsx:405"
       ],
       "state": "draft",
       "translation": "강제 종료"
