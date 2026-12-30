@@ -491,13 +491,18 @@ def fields(c, check, hold, fade):
     track pressed: the text moves under it, and what is typed next lands where the caret was
     left, so neither moved the caret nor took the focus. A selection dragged past the edge still
     scrolls. A short text, a growing field that fits and a single-line field have no bar."""
-    c.open("Scroll bar: fields", ["field-page", "field-area", "field-short", "field-grow", "field-one"])
+    c.open("Scroll bar: fields", ["box-page", "box-area", "field-short", "field-grow", "field-one"])
     time.sleep(0.5)
+    # A field's own bounds are its whole text's, so the box it shows through is read from around it.
+    boxes = {id: c.node(f"box-{id[6:]}")["bounds"] for id in ("field-page", "field-area")}
 
     def shot(b, floor=0.1):
         t0, t1, a, s = c.strip(b, darker_only=True)
         kn = knob(a, s, floor=floor)
-        return kn and {**kn, "from_bottom": round(len(a) / s - kn["top"] - kn["len"], 2)}
+        # (Only what has a knob's width and place: a text's ink and a selection reach the strip too.)
+        if not kn or not 4 <= kn["width"] <= 12 or kn["gap"] > 5:
+            return None
+        return {**kn, "from_bottom": round(len(a) / s - kn["top"] - kn["len"], 2)}
 
     def wheel(b, *steps):
         pointer("move", *c.screen(b, b[2] / 2, b[3] / 2))
@@ -509,7 +514,7 @@ def fields(c, check, hold, fade):
         return shot(b)
 
     for id, clear in (("field-page", 10.5), ("field-area", 3.0)):
-        b = c.node(id)["bounds"]
+        b = boxes[id]
         rest = shot(b)
         top = wheel(b, 15, -20000)
         end = wheel(b, 20000)
@@ -534,7 +539,7 @@ def fields(c, check, hold, fade):
         kn = wheel(b, 30)
         check(f"scroll-bar.field.none.{id}", kn is None, kn)
 
-    b = c.node("field-page")["bounds"]
+    b = boxes["field-page"]
     value = lambda: c.node("field-page")["value"]
     wheel(b, -20000)
     time.sleep(hold + fade + 0.3)
