@@ -1407,7 +1407,7 @@ def ee39():
             process.wait()
             said = heard.split(b"\0")[0]
             check("EE39 another account's Terminal is refused before any call, though it reaches the socket", {
-                "refused": bool(said) and refused(json.loads(said)),
+                "refused": bool(said) and refusal(json.loads(said)) == "not_allowed",
                 "the session is as it was": [s["id"] for s in listed(env)].count(session) == 1},
                 {"heard": heard[-600:].decode(errors="replace"), "journal": journal(env)})
             ask("EndSession", environment=env, session=session)
