@@ -1324,8 +1324,8 @@ mod tests {
         // Halfway down the second page, the first turns out to be 300 higher and the third lower.
         let mut v = column(&PARTS, [300.0, 400.0]);
         v.move_to(None, 908.0);
-        let grown = [0.0, 758.0, 1666.0, 2000.0];
-        v.content_sized([600.0, 1992.0], grown.to_vec());
+        let grown = [0.0, 758.0, 1666.0, 2274.0];
+        v.content_sized([600.0, 2266.0], grown.to_vec());
         near(&[v.shown().visible[1], v.scale()], &[1208.0, 0.5]);
         assert_eq!(v.zoom(), Zoom::FIT_WIDTH);
         // A pinch under way goes on.
