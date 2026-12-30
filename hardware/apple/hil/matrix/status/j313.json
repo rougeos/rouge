@@ -3,8 +3,8 @@
   "board": "j313",
   "pin": {
     "kernel_release": "7.4.0-rouge-apple",
-    "image_commit": "1.20261229.9471",
-    "updated_utc": "2026-12-30T07:31:06Z"
+    "image_commit": "1.20261230.10080",
+    "updated_utc": "2026-12-30T23:30:51Z"
   },
   "features": {
     "ane": {
@@ -308,10 +308,10 @@
       "task": null
     },
     "touchid-lid-disable": {
-      "state": "untested",
-      "pin": null,
-      "evidence": "Pending manual lid-close Touch ID check.",
-      "task": "T463"
+      "state": "pass",
+      "pin": "7.4.0-rouge-apple (1.20261230.10080)",
+      "evidence": "Manual lid-close check on rouge-apple-biometrics (T2767): active Enroll aborted immediately on SW_LID=1 with com.rougeos.Biometrics.Unavailable, new Verify/Enroll refused while closed, Status/ListEnrolled kept working, normal scans resumed after reopen, and live logind-restart recovery passed.",
+      "task": null
     },
     "usb": {
       "state": "pass",
