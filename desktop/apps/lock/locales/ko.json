@@ -7,7 +7,7 @@
         "src/askedQuestion.tsx:45"
       ],
       "state": "draft",
-      "translation": "정말 본인인가요?"
+      "translation": "정말 본인이 맞습니까?"
     },
     "Dy-iW5j2": {
       "source": "Unlock with Your Password?",
@@ -15,7 +15,7 @@
         "src/askedQuestion.tsx:46"
       ],
       "state": "draft",
-      "translation": "암호로 잠금을 해제할까요?"
+      "translation": "암호로 잠금을 해제하겠습니까?"
     },
     "pZdWn1mN": {
       "source": "Allow a Command in a Terminal?",
@@ -23,7 +23,7 @@
         "src/askedQuestion.tsx:47"
       ],
       "state": "draft",
-      "translation": "터미널의 명령을 허용할까요?"
+      "translation": "터미널의 명령을 허용하겠습니까?"
     },
     "nFa4Gpjy": {
       "source": "Allow the Use of a Key?",
@@ -31,7 +31,7 @@
         "src/askedQuestion.tsx:48"
       ],
       "state": "draft",
-      "translation": "키 사용을 허용할까요?"
+      "translation": "키 사용을 허용하겠습니까?"
     },
     "dEB_2KYP": {
       "source": "Enter Your Password?",
@@ -39,7 +39,7 @@
         "src/askedQuestion.tsx:49"
       ],
       "state": "draft",
-      "translation": "암호를 입력할까요?"
+      "translation": "암호를 입력하겠습니까?"
     },
     "_JSe1gFY": {
       "source": "Restart the Computer?",
@@ -429,7 +429,7 @@
         "src/askedQuestion.tsx:299"
       ],
       "state": "draft",
-      "translation": "암호를 입력하려면 여기를 클릭하세요."
+      "translation": "암호를 입력하려면 여기를 클릭하십시오."
     },
     "KwdX8Wf6": {
       "source": "It never sees your password.",

@@ -1648,9 +1648,6 @@ impl Comp {
     /// refused, also where the app has the keys beside the question: the
     /// pointer is the question's.
     fn popup_grab_allowed(&self, surface: &PopupSurface, seat: &WlSeat, serial: Serial) -> Result<(), &'static str> {
-        if self.input_is_taken() {
-            return Err("the screen is locked, or a question stands");
-        }
         let seat = Seat::<Self>::from_resource(seat).ok_or("unknown seat")?;
         let root = find_popup_root_surface(&PopupKind::Xdg(surface.clone())).map_err(|_| "no root")?;
         let mapped = self.windows_in_sight().any(|w| w.toplevel().is_some_and(|t| t.wl_surface() == &root))
@@ -1687,6 +1684,10 @@ impl Comp {
         }
         if pointer.is_grabbed() && !(holds_grab || pointer.has_grab(serial)) {
             return Err("the pointer is grabbed");
+        }
+        // (Last, so that one after a menu keeps its own reason, `follows_menu`.)
+        if self.input_is_taken() {
+            return Err("the screen is locked, or a question stands");
         }
         Ok(())
     }

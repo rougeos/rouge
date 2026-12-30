@@ -9,7 +9,7 @@ import os
 import socket
 import time
 
-SECONDS = (83, 86)  # pixman and gles on a hosted runner, as the check prints them
+SECONDS = (142, 153)  # pixman and gles on a hosted runner, as the check prints them
 LINES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "reauthentication-lines.jsonl")
 
 # As the real program names it: with its app's id.
@@ -686,6 +686,9 @@ def menus(hc, c, q, say, ask, window):
     c.click_menu()
     c.menu("popup-of bar 10 60 40 ff00ff grab last")
     bar = lambda: int(c.menu("keys").split()[1])
+    had = bar()
+    hc.told_to(c.ctl, {"cmd": "test_key", "code": hc.KEYS["w"], "state": "press"})
+    assert hc.wait_for(lambda: bar() == had + 1, 2), "the bar's menu has not the keys"
     n = q.stands(stranger)
     had = bar(), app.keys()
     c.type("vex")
@@ -695,7 +698,9 @@ def menus(hc, c, q, say, ask, window):
     c.menu("popup-destroy")
     q.ends(n, "time")
     q.is_gone()
-    say(app.has(*codes(hc, "v")), "and the window has them after it")
+    held = app.probe("enter-keys")
+    hc.told_to(c.ctl, {"cmd": "test_key", "code": hc.KEYS["w"], "state": "release"})
+    say(held == "held" and app.has(*codes(hc, "v")), f"and the window has them after it, with nothing that was held in the menu: {held!r}")
 
 
 def second_card(hc, c, q, say, ask, window):
@@ -851,25 +856,39 @@ def banner(hc, c, q, say, ask, window, desk):
 
 
 def held_in_launcher(hc, c, q, say, ask, window, desk):
-    """A key is held in the launcher as a question comes, which closes it."""
+    """A key is held in the launcher as a question comes, which closes it; and one is, from which an app is
+    opening, so that nobody has the keys as the question comes."""
     stranger = {**ask, "app": "com.example.Stranger"}
     app = window("c0c0c0")
-    app.focus()
     desk(f"layer {PANEL} overlay 200 120 cc2222 anchor=t margin=50 keyboard=exclusive")
-    hc.press(c.ctl, SPACE, held=(hc.SUPER,))
-    desk(f"layer-draw {PANEL} 200 120 cc2222")
-    last = [l["launcherViews"] for l in map(json.loads, json.loads(desk("feed"))["lines"]) if "launcherViews" in l][-1]
-    desk("feed-write " + (json.dumps({"launcher": "drawn", "n": last}) + "\n").encode().hex())
-    assert hc.wait_for(lambda: hc.ask(c.ctl, {"cmd": "launcher"})["launcher"]["open"], 3), "the launcher does not open"
-    had = int(desk("keys").split()[1])
-    hc.told_to(c.ctl, {"cmd": "test_key", "code": hc.KEYS["v"], "state": "press"})
-    assert hc.wait_for(lambda: int(desk("keys").split()[1]) == had + 1, 2), "the launcher has not the keys"
-    n = q.stands(stranger)
-    q.ends(n, "time")
-    q.is_gone()
-    held = app.probe("enter-keys")
-    hc.told_to(c.ctl, {"cmd": "test_key", "code": hc.KEYS["v"], "state": "release"})
-    say(held == "held" and app.has(*codes(hc, "v")), f"a key held in the launcher, which the question closed, is not held for the window after it: {held!r}")
+    time.sleep(0.2)
+
+    def opens():
+        hc.press(c.ctl, SPACE, held=(hc.SUPER,))
+        desk(f"layer-draw {PANEL} 200 120 cc2222")
+        last = [l["launcherViews"] for l in map(json.loads, json.loads(desk("feed"))["lines"]) if "launcherViews" in l][-1]
+        desk("feed-write " + (json.dumps({"launcher": "drawn", "n": last}) + "\n").encode().hex())
+        assert hc.wait_for(lambda: hc.ask(c.ctl, {"cmd": "launcher"})["launcher"]["open"], 3), "the launcher does not open"
+
+    for code, is_opening in [(hc.KEYS["v"], False), (hc.ENTER, True)]:
+        app.focus()
+        opens()
+        had = int(desk("keys").split()[1])
+        hc.told_to(c.ctl, {"cmd": "test_key", "code": code, "state": "press"})
+        assert hc.wait_for(lambda: int(desk("keys").split()[1]) == had + 1, 2), "the launcher has not the keys"
+        if is_opening:
+            desk("pointer")
+            assert desk("token last").split()[-1], "no token"
+            desk(f"layer-keyboard {PANEL} none")
+            assert hc.wait_for(lambda: not any(w["focused"] for w in q.windows()), 2), "a window has the keys"
+        n = q.stands(stranger)
+        q.ends(n, "time")
+        q.is_gone()
+        held = app.probe("enter-keys")
+        hc.told_to(c.ctl, {"cmd": "test_key", "code": code, "state": "release"})
+        how = "that an app was opening from" if is_opening else "that the question closed"
+        say(held == "held" and app.has(*codes(hc, "v")), f"a key held in the launcher, {how}, is not held for the window after it: {held!r}")
+        time.sleep(1)
     desk(f"layer-destroy {PANEL}")
     time.sleep(1)
 
