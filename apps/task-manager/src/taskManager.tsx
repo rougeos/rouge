@@ -84,6 +84,8 @@ export interface TaskManagerProps {
   readonly saved?: WindowState;
   readonly actions?: TaskManagerActions;
   readonly isAppWindow?: boolean;
+  /** T2753's round only: whether the drawn window has the focus. */
+  readonly isActive?: boolean;
   readonly testID: string;
 }
 
@@ -121,7 +123,7 @@ const Notice = tiwi.text`
 //
 
 export const TaskManager: FC<TaskManagerProps> = props => {
-  const { saved, actions, isAppWindow, testID } = props;
+  const { saved, actions, isAppWindow, isActive, testID } = props;
   const { activity, isSample, request, onQuit, clearRequest } = useTaskManager(isAppWindow ? actions : undefined);
   const { search, sort, size, setSearch, setSort, keep } = useTaskManagerWindow(saved);
   const registry = useCommandRegistry(KEYMAP, isAppWindow ? MENUS : undefined);
@@ -299,6 +301,7 @@ export const TaskManager: FC<TaskManagerProps> = props => {
     <WindowFrame
       title={title}
       isAppWindow={isAppWindow}
+      isActive={isActive}
       layout="unified"
       width={640}
       height={460}

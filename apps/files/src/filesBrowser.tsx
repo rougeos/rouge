@@ -55,6 +55,8 @@ function editProblem(problem: FileEditProblem): Text {
 
 interface FilesBrowserProps {
   readonly isAppWindow?: boolean;
+  /** T2753's round only: whether the drawn window has the focus. */
+  readonly isActive?: boolean;
   readonly initialColumn?: "modified" | "size";
   readonly size?: readonly [number, number];
   readonly sections: SidebarSection[];
@@ -98,7 +100,7 @@ const RenameProblem = tiwi.text`
 
 export const FilesBrowser: FC<FilesBrowserProps> = props => {
   const {
-    isAppWindow, initialColumn, size = [980, 600], sections, actions, sidebarWidth, sidebarFocus, isSidebarCollapsed, openingVolume,
+    isAppWindow, isActive, initialColumn, size = [980, 600], sections, actions, sidebarWidth, sidebarFocus, isSidebarCollapsed, openingVolume,
     volume, initialPath, ejectLabel, testID, onNewWindow, onVisit, onSearch, onResizeSidebar, onCollapseSidebar,
     onOpenVolume, onLeaveVolume, onEject,
   } = props;
@@ -422,6 +424,7 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
       <WindowFrame
         title={title}
         isAppWindow={isAppWindow}
+        isActive={isActive}
         width={size[0]}
         height={size[1]}
         toolbar={

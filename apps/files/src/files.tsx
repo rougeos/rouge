@@ -30,6 +30,7 @@ function ejectLabel(drive: ExternalDisk) {
 
 export interface FilesProps {
   readonly isAppWindow?: boolean;
+  readonly isActive?: boolean;
   readonly initialColumn?: "modified" | "size";
   readonly size?: readonly [number, number];
   readonly disks?: Disks;
@@ -51,7 +52,7 @@ export interface FilesProps {
 //
 
 export const Files: FC<FilesProps> = props => {
-  const { isAppWindow, initialColumn, size, disks, initialVolume, testID, onNewWindow, onVisit, onSearch } = props;
+  const { isAppWindow, isActive, initialColumn, size, disks, initialVolume, testID, onNewWindow, onVisit, onSearch } = props;
   const sidebar = useSidebar();
   const [hasResized, setResized] = useState(false);
   const sidebarFocus = useRef(false);
@@ -142,6 +143,7 @@ export const Files: FC<FilesProps> = props => {
       <FilesBrowser
         key={active ? `volume-${active.volume}-${opening}` : "home"}
         isAppWindow={isAppWindow}
+        isActive={isActive}
         initialColumn={initialColumn}
         size={size}
         sections={sections}

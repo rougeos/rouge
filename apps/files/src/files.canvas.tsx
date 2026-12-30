@@ -95,7 +95,7 @@ function readings(snapshot: FolderSnapshot | undefined) {
 }
 
 const HOME: WindowState = { path: "", selected: [], direction: "ascending" };
-const LIST: WindowState = { path: "Downloads", selected: ["Coast map 11.pdf"], direction: "ascending" };
+export const LIST: WindowState = { path: "Downloads", selected: ["Coast map 11.pdf"], direction: "ascending" };
 const WINDOW = { group: "Apps/Files", size: [1028, 648], padding: 24, background: "sunken" } as const;
 const MINIMUM = [680, 360] as const;
 const COMPACT = { ...WINDOW, size: [728, 408] } as const;
@@ -200,6 +200,7 @@ interface SampleFilesProps {
   readonly initialIssue?: "opening" | "EACCES" | "ENOENT" | "EIO";
   readonly initialSearch?: string;
   readonly size?: FilesProps["size"];
+  readonly isActive?: boolean;
   readonly locations?: Fake;
 }
 
@@ -231,8 +232,8 @@ const SystemOverlay = tiwi.view`
 
 // Each preview owns a tree shared by Home and the current folder. All
 // changes, including moving a directory's children, stay in this tree.
-const SampleFiles: FC<SampleFilesProps> = props => {
-  const { initial, initialView = "list", folders: source = FOLDERS, initialColumn, initialIssue, initialSearch, size, locations } = props;
+export const SampleFiles: FC<SampleFilesProps> = props => {
+  const { initial, initialView = "list", folders: source = FOLDERS, initialColumn, initialIssue, initialSearch, size, isActive, locations } = props;
   const [state, setState] = useState(initial);
   const [view, changeView] = useState(initialView);
   const [folders, setFolders] = useState(source);
@@ -319,7 +320,7 @@ const SampleFiles: FC<SampleFilesProps> = props => {
   return (
     <Fakes fakes={fakes}>
       <FolderCacheContext value={cache}>
-        <Files initialColumn={initialColumn} size={size} testID="files" />
+        <Files initialColumn={initialColumn} size={size} isActive={isActive} testID="files" />
       </FolderCacheContext>
     </Fakes>
   );
