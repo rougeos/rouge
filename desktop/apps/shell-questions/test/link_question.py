@@ -290,7 +290,7 @@ def the_dialog():
         service.environments = [WORK, HOME]
         service.anew(EDITOR)
         came = q.settled()
-        states = lambda e: (q.d.node(f"link-environments-{e['id']}-circle") or {}).get("states") or []
+        states = lambda e: (q.d.node(f"link-environments-{e['id']}") or {}).get("states") or []
         first = "checked" in states(WORK) and "checked" not in states(HOME) and q.says(SENTENCE.format(app="Editor", environment="work"))
         q.press(f"link-environments-{HOME['id']}")
         named = q.says(SENTENCE.format(app="Editor", environment="home-server"))
