@@ -423,6 +423,10 @@ class Test:
             self.stop(*units)
             self.order("Resume")
             self.wait(lambda: self.state().get("paused") is False and not self.frozen(), 30)
+            # A guard that starts again has the whole limits: "go on" halved
+            # them for a minute.
+            run("systemctl", "restart", "rouge-memory")
+            self.wait(lambda: self.state().get("paused") is False, 30)
             time.sleep(6)
 
         # With a window: the stand-in does not name it.

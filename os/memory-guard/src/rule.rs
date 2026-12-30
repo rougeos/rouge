@@ -70,9 +70,10 @@ pub const PAUSE_MEMORY: u64 = GO_ROOM + PAUSE_ROOM;
 /// README.)
 pub const END_WITHIN: Duration = Duration::from_secs(1);
 /// And only while room stays: falling this far since the ask, the pause does
-/// not wait any longer. Under `ASK_ROOM` nothing is asked at all.
+/// not wait any longer. Under `ASK_ROOM` nothing is asked at all: under the
+/// halved limit after "go on" too, so that there is something left to ask at.
 pub const END_FALL: u64 = 128 * MIB;
-pub const ASK_ROOM: u64 = PAUSE_ROOM / 2;
+pub const ASK_ROOM: u64 = PAUSE_ROOM / 4;
 /// How often it is looked at meanwhile.
 pub const END_LOOK: Duration = Duration::from_millis(20);
 /// The next look after one that failed: soon where memory was short lately.

@@ -51,9 +51,9 @@ D225, point 3: when memory is short, and before anything is paused or asked, an 
 - Its unit is `app.slice/app-<id>.service`, no instance, with an id in `/usr/lib/rouge/system-apps.list`: our own system apps, from the read-only `/usr`. Another maker's app, a development environment and an agent have other names. (A person's own program can put itself in such a unit: by D183 it is the person, and this only ends it sooner.)
 - **Every watching desktop of its person says it has no window** (`Windowless`, below). What is not said has a window.
 - No process of it has a line, of any kind, in the login service's list of work under way (T859), asked there with 100 ms to answer. No answer, or a line that does not say its process: nothing is ended. A line taken just after another ended can be missing for 0.9 s (T859's log).
-- It was not asked before and is still there, and there is at least 512 MiB of room.
+- It was not asked before and is still there, and there is at least 256 MiB of room (so also under the halved limit after "go on").
 
-The signal goes to the unit's main program (the child of the person's manager), by a process descriptor. The pause then waits **1 s at most**, and less if room falls 128 MiB below what it was at the ask, or under 512 MiB. Gone and room enough: nothing is paused. Else the pause goes on as ever, with whatever is left of the app among the rest. The guard never kills it for this: a unit with `Restart=on-failure` that is killed is started again a second later, and one that ends by `SIGTERM` is not.
+The signal goes to the unit's main program (the child of the person's manager), by a process descriptor. The pause then waits **1 s at most**, and less if room falls 128 MiB below what it was at the ask, or under 256 MiB. Gone and room enough: nothing is paused. Else the pause goes on as ever, with whatever is left of the app among the rest. The guard never kills it for this: a unit with `Restart=on-failure` that is killed is started again a second later, and one that ends by `SIGTERM` is not.
 
 ## Pushing memory out
 

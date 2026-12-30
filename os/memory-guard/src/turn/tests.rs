@@ -551,7 +551,7 @@ fn room_that_falls_fast_is_not_waited_over() {
 #[test]
 fn with_hardly_any_room_left_nothing_is_asked() {
     let mut c = with_files("wl-none", NO_WORK);
-    c.turn(ms(1000), false, &[], || low(511));
+    c.turn(ms(1000), false, &[], || low(255));
     assert!(c.guard.paused() && asked().is_empty() && frozen(&c, FILES) == "1");
 }
 
@@ -599,5 +599,17 @@ fn an_app_with_a_line_of_work_under_way_is_passed_over() {
 fn another_programs_line_does_not_hold_it() {
     let mut c = with_files("wl-elsewhere", "{\"parameters\":{\"context\":{\"PID\":{\"pid\":5}}},\"continues\":true}\0{\"parameters\":{\"context\":{\"PID\":{\"pid\":6}}}}\0");
     c.turn(ms(1000), false, &[], || low(1000));
+    assert!(!c.guard.paused() && asked() == [MAIN]);
+}
+
+#[test]
+fn under_the_halved_limit_after_go_on_it_is_still_asked_first() {
+    let mut c = with_files("wl-halved", NO_WORK);
+    c.windowless = vec![(1000, Vec::new())];
+    c.turn(ms(1000), false, &[], || low(400));
+    assert!(c.guard.paused());
+    c.turn(ms(1100), true, &me(Call::Resume), || None);
+    c.windowless = vec![(1000, vec![NAME.into()])];
+    c.turn(ms(1300), false, &[], || low(500));
     assert!(!c.guard.paused() && asked() == [MAIN]);
 }
