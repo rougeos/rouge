@@ -22,9 +22,6 @@
 #
 # NOTHING HERE SHUTS A PAGE IN: the program runs Chromium with its own sandbox
 # off, so a page's processes may do what the app may do.
-# Another commit of ours: the one that the images are built from does not compile
-# this program; the commit below does. The two speak the same
-# line (its NUMBER), and nothing of this is in an image.
 kind: manual
 
 sources:

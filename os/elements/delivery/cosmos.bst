@@ -17,7 +17,8 @@
 # app declares come in one commit with the pin of every kit element, and their
 # lines in the rights list with it.
 #
-# NOTHING SHUTS A PAGE IN YET: delivery/web-engine.bst.
+# NOTHING SHUTS A PAGE IN YET: delivery/web-engine.bst. Until the protection of
+# pages is in (T2732), this Cosmos is for test images and local pages only.
 # License texts: none. `kit-react package` writes them into the package's own
 # files: the app's and those of the code in its bundle.
 kind: manual
