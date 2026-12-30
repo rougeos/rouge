@@ -2836,6 +2836,8 @@ What a client can and cannot do today:
   - **What is written** beside the places, in the same file: each open window of an app, from the front to the
     back, with its place and whether it had the keyboard; and the person's setting. No dialog, and no program
     that is no app. Of an app that names its windows, those that have a name or had one. Of another, the one in front.
+    The place there is where the window stands, so that one that had stepped aside as it opened (T2589) comes
+    back to the step; the place that is kept for opening it again stays the one without it (T2793).
   - **Only a window that a person has seen** (T2165): 50 by 50 points of it or more, once in the session, in a picture
     that the display was given, and not covered by another window, as far as that one says that it is opaque, nor under
     the lock or at the sign-in screen. Once is enough.

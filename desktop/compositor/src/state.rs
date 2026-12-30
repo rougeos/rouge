@@ -3877,8 +3877,10 @@ impl Comp {
             Some(at) => (at, None, false),
             None => match self.place_returned(window) {
                 // (Not one that comes back by itself: all of those stand as they did.)
-                Some(at) if back.is_some() => (at, None, true),
-                Some(at) => (self.uncovering_kept(window, at), None, true),
+                Some(at) => match &back {
+                    Some(entry) => (self.restore_stands(window, entry, at), None, true),
+                    None => (self.uncovering_kept(window, at), None, true),
+                },
                 None => (self.place(window), self.first_fit(window), false),
             },
         };
