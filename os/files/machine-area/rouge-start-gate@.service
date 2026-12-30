@@ -1,15 +1,15 @@
 # A start that fails before the program runs (an assert, a required unit
 # that failed) is tried again for each caller at once: Restart= does not
 # know it. A unit that can fail so waits for this one (os/docs/service.md,
-# "A start that fails"). The first start since the computer started passes
-# at once, a later one a second on.
+# "A start that fails"). A start within a second of the last one waits a
+# second; any other passes at once.
 [Unit]
 Description=Pause before another start of %i
 StartLimitIntervalSec=0
 
 [Service]
 Type=oneshot
-ExecStart=/usr/bin/sh -c 'if [ -e /run/rouge-start-gate.%i ]; then sleep 1; else : > /run/rouge-start-gate.%i; fi'
+ExecStart=/usr/bin/sh -c '[ -z "$$(find /run/rouge-start-gate.%i -newermt "-1 second" 2>/dev/null)" ] || sleep 1; touch /run/rouge-start-gate.%i'
 # One more group of calls is refused (os/docs/service.md, task T1228).
 SystemCallFilter=~@aio
 SystemCallErrorNumber=EPERM
