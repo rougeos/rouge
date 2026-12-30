@@ -419,8 +419,9 @@ def between_the_two():
 def new_range(what, t, old=("10.78.", "fd78:")):
     """OLD: how the addresses begin of which none may be left. A fetch every
     second or so, as a person who tries again: one that began while the address
-    was being changed hangs until it is given up, and with page()'s usual 5 s two
-    of those are over the 10 s with the network long there (image 32, T2764)."""
+    was being changed hangs until it is given up: with page()'s usual 5 s every run
+    read 5.1 s for a network that was there after about 1 s, and one read 10.2 s
+    (image 32)."""
     took, six = (until("", lambda f=f: page("page.example", f, seconds=1)[0] == 1 and now() - t, 15, 0.1) for f in ("-4", "-6"))
     left = [a for f in (4, 6) for a in addresses("cable1", f) if a.startswith(old)]
     check("changes", f"{what}: its addresses are used within 10 s", took and took < 10 and six and six < 10 and not left,
