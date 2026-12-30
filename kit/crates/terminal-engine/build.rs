@@ -5,7 +5,9 @@
 fn main() {
     println!("cargo:rerun-if-env-changed=KIT_VT_PREFIX");
     println!("cargo:rerun-if-env-changed=KIT_VT_LIBDIR");
-    println!("cargo:rerun-if-changed=csrc");
+    // Files by name, never the folder: a Mac module's stamp hashes each one (apps/canvas/dev).
+    println!("cargo:rerun-if-changed=csrc/vt.c");
+    println!("cargo:rerun-if-changed=csrc/vt.h");
     #[cfg(feature = "linked")]
     {
         let prefix = std::env::var("KIT_VT_PREFIX").expect("KIT_VT_PREFIX: where libghostty-vt is (kit/docs/terminal.md)");
