@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-29
-updated: 2026-12-30T00:15Z
+updated: 2026-12-30T00:25Z
 parent: T605
 ---
 
@@ -37,3 +37,4 @@ Keep strict clean-room separation between specification/analysis (Team A) and im
 - 2026-12-29T21:23Z checked: Team B (clean-room implementer, spec-only): build a clean-room Rust ONNX-to-HWX compiler and progressive small-model ONNX test suite (single ops -> fused blocks -> tiny CNN/MLP -> tiny Conformer -> Cohere Transcribe encoder lowering) with CPU golden reference checks under build/
 - 2026-12-29T21:23Z Verified Team A clean-room spec (5 docs under build/t2621/spec/) and Team B zero-dependency pure-Rust compiler + progressive small-model ONNX test suite + macOS parity benchmark harness (17/17 cargo test --release PASS, 99.61% Cohere Transcribe 2.0 encoder ANE coverage, 0 warnings, 35 MB total under build/t2621/). Item 3 (os-coordinator security/service review and bare-metal M1 verification) queued behind the primary M1 matrix release window.
 - 2026-12-30T00:15Z Aligned with os-coordinator (#18978) on the ANE security and service contract for D146 dictation: dedicated non-root OS service in os/services/ (root:rouge-accel 0660, no uaccess, no Flatpak access, audio via fd, one worker per job), Rouge-signed/AOT-compiled models only, ane.ko blacklisted by default until both outside security reviews and unprivileged/Flatpak refusal tests pass, H14+ kept out until tested, and GPL-3.0-only (D477) + independent D193 audit before any tracked landing.
+- 2026-12-30T00:25Z Waiting on build/locks/heavy (slots=1, >10 min behind earlier jobs) to run the 3 ANE KUnit test suites on rouge-apple-7.4.0-rev9.

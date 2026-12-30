@@ -5,7 +5,7 @@ status: in-progress
 owner: t086-swap
 area: os
 created: 2026-12-17
-updated: 2026-12-30T00:18Z
+updated: 2026-12-30T00:25Z
 blocked: The computer keeps answering when its memory is full (T1520, done). Next is the memory guard's pausing (T1542), then swap on disk. The room for it is decided and in the installer.
 ---
 
@@ -94,3 +94,4 @@ Lean: 1
   - The Mac's side looks at whether its drivers bear it.
 - 2026-12-30T00:18Z started
 - 2026-12-30T00:18Z Swap on disk, first piece, on branch base/disk-swap: the mechanism behind a switch that is off; its tests and trials in a virtual machine are next.
+- 2026-12-30T00:25Z Hibernation: where Linux stands was read again today. Nothing is merged; two proposals are open, neither ready. The page is in spec 22, section 5.1, with the ways and a recommendation. Not pushed yet.
