@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T21:19Z
-blocked: Kit joined c96bab200f in desktop 82 at 8797f56395. Waiting for the full build checks and landing. Verify the startup failure path again when T2732 is included.
+updated: 2026-12-30T21:37Z
+blocked: The startup refusal and live recovery checks passed with T2732 on e145773f87. Waiting for Kit’s full desktop 82 checks and landing.
 ---
 
 ## Goal
@@ -63,3 +63,6 @@ Seen in a trial, not in daily use.
 - 2026-12-30T18:58Z Combined trials 52818315585 on arm64 and 52818318439 on x86_64 use the desktop 82 branch at 7748660cf8 with the updated T2732 at 62bf399982. Each checks the web source hashes before compiling. Check by 19:20 UTC.
 - 2026-12-30T19:09Z The current desktop 82 web sources and T2732 combined passed on arm64 (52818315585) and x86_64 (52818318439). Both passed 102 unit and 25 process tests. Each refused to show a page without isolation and kept the refused address and reason in page state. The separate local recovery check passed on both, including a slow page at 32 seconds and a stalled engine at 30 seconds. Kit has the merge details.
 - 2026-12-30T21:19Z Kit joined T2732 at 613279d5f0. I checked the final desktop 82 sources at e145773f87 against the combined trial. Both web crates and the web package match. The refusal state keeps shows_error true and the interface has 346 fields. T503 is repeating the live checks on that revision for both processors.
+- 2026-12-30T21:37Z On e145773f87 both live runs passed 102 unit tests, 25 process tests, the startup refusal with the address and reason and the separate slow and stalled cases. Five screens per processor confirm that a single Reload restored the article with one new engine.
+  - Arm64 52842158139 warned at 5.13 s and stopped at 29.84 s. On x86_64 52842166639 the same steps took 4.89 s and 29.82 s.
+- 2026-12-30T21:37Z blocked: The startup refusal and live recovery checks passed with T2732 on e145773f87. Waiting for Kit’s full desktop 82 checks and landing.

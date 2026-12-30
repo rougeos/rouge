@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T21:19Z
-blocked: Kit joined d4adac2b2e in desktop 82 at 915b36763f. The test at 7748660cf8 exactly matches the one that passed seven cases per processor. Waiting for the full build checks and landing.
+updated: 2026-12-30T21:37Z
+blocked: The joined desktop 82 branch passed the live download and cancellation checks on both processors. Waiting for Kit’s full checks and landing.
 parent: T503
 ---
 
@@ -64,3 +64,5 @@ T2097 checked both event orders with a model. The current web view gives Cosmos 
 - 2026-12-30T18:54Z blocked: Kit joined d4adac2b2e in desktop 82 at 915b36763f. The test at 7748660cf8 exactly matches the one that passed seven cases per processor. Waiting for the full build checks and landing.
 - 2026-12-30T18:54Z Read and accepted by the framework's coordinator; joined into the branch of the desktop's 82nd build (7748660cf8). Its early full runs on both processors go now: 52817658088, 52817662387.
 - 2026-12-30T21:19Z The final desktop 82 revision e145773f87 has the exact download test from 7748660cf8. T503 is running its seven cases on both processors plus cancellation while the engine is paused after the last tab closes. Reuse the destination to verify a complete second download.
+- 2026-12-30T21:37Z All seven live download cases passed on e145773f87 in arm64 run 52842158139 and x86_64 run 52842166639. With the last tab closed and its engine suspended, Cancel returned after 30.09 s and 30.08 s respectively. Neither left a partial file. One new engine saved all 262,148 bytes at that same path.
+- 2026-12-30T21:37Z blocked: The joined desktop 82 branch passed the live download and cancellation checks on both processors. Waiting for Kit’s full checks and landing.
