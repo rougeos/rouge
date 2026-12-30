@@ -7621,6 +7621,10 @@ def main():
         res = cmd_signoutfail(args[0])
     elif cmd == "diskuse":
         res = cmd_diskuse(args[0])
+    elif cmd == "grow":
+        res = _grow_root_partition()
+        if "error" in res:
+            raise RuntimeError(f"the partition could not be grown: {res}")
     elif cmd == "largedisk":
         res = cmd_largedisk(args[0])
     elif cmd.startswith("gb-"):

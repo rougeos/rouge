@@ -804,11 +804,15 @@ def part_fp():
     network (QEMU's restrict=on): no test downloads anything."""
     b = Box("FP")
     b.netdev = ",restrict=on"
+    # Room for F31: Software installs nothing into a folder with less than 2
+    # GiB free beside the download (T516), and three people share what is free.
+    sh("qemu-img", "resize", "-q", b.disk, "24G")
     b.boot()
     b.push(FG, "/run/ag/fg.py")
     b.push(FG_REPO, "/run/ag/flatpak-repo.sh")
     for name in ("bus-limits-guest.py", "bus-app-limits-guest.py"):
         b.push(os.path.join(os.path.dirname(FG), name), f"/run/ag/{name}")
+    b.ag("grow")
     b.ag("setup", "u1", "u2", "u3")
     for u in ("u1", "u2", "u3"):
         b.ag("prep", u, "in")

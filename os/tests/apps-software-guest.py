@@ -480,12 +480,12 @@ def sandboxed(s, note, evidence, grant, source, repo, work):
     own = (f"$(command -v bwrap || echo /usr/libexec/flatpak-bwrap) --ro-bind /usr /usr --symlink usr/bin /bin --symlink usr/lib /lib "
            f"--symlink usr/lib64 /lib64 --ro-bind /etc /etc --proc /proc --dev /dev --bind {runtime}/rouge-apps {runtime}/rouge-apps "
            f"--ro-bind {DEV}/info /.flatpak-info --ro-bind {DEV} /app --setenv XDG_RUNTIME_DIR {runtime} /usr/bin/python3 -I /app/client.py refused")
-    built = fg.as_user(user, f"systemd-run --user --scope --quiet --unit=app-flatpak-{STORE}-4242 sh -c '{own}'", timeout=60)
+    built = fg.as_user(user, f"systemd-run --user --scope --quiet --expand-environment=no --unit=app-flatpak-{STORE}-4242 sh -c '{own}'", timeout=60)
     note("F31: a build of someone's own under Software's name is refused", lines(built[1]).get("list") == "NotAllowed", built)
 
     # The same from another account, which root lets reach the socket.
     opened = f"chmod 711 {runtime} {runtime}/rouge-apps && chmod 666 {runtime}/rouge-apps/apps"
-    foreign = fg.sh(f"{opened} && systemd-run --scope --quiet --slice=user-65000.slice --unit=app-flatpak-{STORE}-4343 --uid=65000 --gid=65000 sh -c '{own}'", timeout=60)
+    foreign = fg.sh(f"{opened} && systemd-run --scope --quiet --expand-environment=no --slice=user-65534.slice --unit=app-flatpak-{STORE}-4343 --uid=65534 --gid=65534 sh -c '{own}'", timeout=60)
     closed = fg.sh(f"chmod 700 {runtime} {runtime}/rouge-apps && chmod 600 {runtime}/rouge-apps/apps")
     note("F31: Software's name in another account is refused", lines(foreign[1]).get("list") == "NotAllowed" and closed[0] == 0, (foreign, closed))
 
