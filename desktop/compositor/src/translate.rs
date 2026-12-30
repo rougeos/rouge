@@ -263,7 +263,7 @@ impl Comp {
 
     /// What is known of `client`, if it is translated now.
     fn translated(&self, client: &Client) -> Option<Verdict> {
-        if self.shortcut_key != ShortcutKey::Command || self.input_is_taken() {
+        if self.shortcut_key != ShortcutKey::Command || self.keys_are_taken() {
             return None;
         }
         let app = clients::app_of(client).filter(|app| app.engine.as_deref() == Some(FLATPAK))?;

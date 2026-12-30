@@ -185,6 +185,11 @@ def draws(user):
     time.sleep(3)
     checks["its window is shown"] = shown(u)
     checks["the engine runs, with a process for the page, from the extension"] = bool(page_processes())
+    # An engine that ends soon after its start is started once more and draws the
+    # page all the same: only what the view says of it shows that (T2435).
+    ended = sh("journalctl -b -o cat --no-pager | grep -F 'kit: the web engine'")[1]
+    note("what the view said of the engine", ended or "nothing")
+    checks["the engine did not stop by itself during its start"] = not ended
 
 
 def crash(user):

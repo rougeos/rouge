@@ -36,7 +36,11 @@ async function followed(t, fill = () => {}, { below, root = newRoot() } = {}) {
   t.after(() => folder.end());
   const until = async is => {
     for (const end = Date.now() + 5000; Date.now() < end; await sleep(20)) {
-      if (told.length > 0 && is(told.at(-1))) return told.at(-1);
+      if (told.length > 0 && is(told.at(-1))) {
+        // A Mac's watch begins some time after it was asked for, and says nothing of what changed before.
+        if (process.platform === "darwin") await sleep(300);
+        return told.at(-1);
+      }
     }
     assert.fail(`not told within 5 s; the last was ${JSON.stringify(told.at(-1))?.slice(0, 400)}`);
   };

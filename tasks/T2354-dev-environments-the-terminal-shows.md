@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-30T01:39Z
+updated: 2026-12-30T03:19Z
 parent: T826
 ---
 
@@ -59,3 +59,4 @@ It waits for the environments, and for the answer whether we build zmx, which ne
   - Stopping an environment now gives a shell's programs time to save.
   - Left: a real Terminal has not attached yet.
 - 2026-12-30T01:39Z Finished and merged into the branch of image 31. Nobody works on it now; it waits for that image's full run.
+- 2026-12-30T03:19Z Built and accepted; it waits in image 31, which goes out for its full run once image 30 is on main.

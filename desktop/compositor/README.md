@@ -634,13 +634,22 @@ shares no build with the renderer.
   `PointerLocator`, and key repeat for a grabbed key.
 - **Turning the screen reader on and off** (T2603, D478; `src/reader_switch.rs`, whose top has the
   rules and what the unit has to hold; step `reader_switch`): **Command-F5** or **Command-Option-S**,
-  in a person's session. The compositor keeps both keys from every app and from the reader, and
-  starts and stops the unit at the person's service manager. Off forgets the reader's keys at once.
+  in every session. The compositor keeps both keys from every app and from the reader, and in a
+  person's session starts and stops the unit at the person's service manager. Off forgets the reader's keys at once.
   It is stopped while the screen is locked, and the keys there change the wish for after it. The
   choice is kept in `~/config/desktop/screen-reader.json` (`{"isOn": true}`). The piece with
   `keys = system` is told `"reader"` in its state line and can say `{"reader":"on"}` or `"off"`.
   A reader that does not stay up is started 5 times in 60 s at most, then it is off until asked
-  again. The image has no such unit yet.
+  again. The image has no such unit yet. **Where nobody is signed in** (the sign-in screen, the
+  setup of a new computer) the keys change the wish alone: off at the start, in memory only, no
+  unit; while it is on the lock's line says so (`"reader": true`).
+- **What the compositor has said aloud** (T2603; `src/voice.rs`, whose top has the rules; step `voice`):
+  at the locked screen, the sign-in screen and in setup, with the reader on, it speaks to the voice's
+  socket itself (`$XDG_RUNTIME_DIR/speech-dispatcher/speechd.sock`). So far "Screen reader on" and "off";
+  the screens' sentences follow. A voice that is missing or wrong costs silence alone. Where nobody is signed
+  in, `rouge-voice.target` runs while the reader is on and ten seconds after. On the installer's stick
+  nothing is ordered: connecting starts the voice, at the socket that `ROUGE_VOICE_SOCKET` names, read in
+  the setup's session alone.
 - **The lock** (T1360; `src/lock.rs`, `docs/proposals/lock-and-sign-in.md`). Whether the screen is locked is a
   state of the compositor and of nobody else: open, locking (1.2 s), locked, opening (1 s).
   - **It holds from the order on**, not from the end of the move. No client gets a key, the pointer or a
@@ -865,6 +874,33 @@ shares no build with the renderer.
   - What takes a picture of the screen may have the desktop as it is without one, and not dimmed. (As for the lock:
     nothing but the test tool can take one today.)
   - A name that is empty, longer than 64 characters or has control characters makes it one that is not shown.
+- **The question whether it is really the person** (T2530, D475; the same code): an app asks, and the person types
+  their own password. The line has `sure` (how sure the computer is of the app's name) and `app`, and `by` is the
+  person alone. A `what` that is not known gets the general sentence. `test/reauthentication-lines.jsonl` has every
+  line and whole conversations.
+  - **The catalogue's name is in the sentence only where the line brings it** (`app_name`, a name as the others are
+    bounded). A `catalogue` line without it is drawn and heard as `app_says`: an app's installed desktop entry can be
+    written by others, so what is read from it is only the app's word.
+  - **It has the keys at once only where a window of the asking app has them,** known by the Flatpak sandbox that the
+    window's program came through and never by what the window says of itself; a program outside a sandbox is never
+    in front, nor is any app while a list, a move, a drag or a menu's item is under way. Else the keys go on to the
+    window, or the surface of the shell's, that had them, until the person presses the card. Where the desktop's own
+    had them (the launcher, the dock, a list to choose from) they are nobody's. The pointer is the question's either
+    way, and what would switch, close, minimize or hide reaches no window and does nothing. The keys that change
+    the keyboard layout (Control-Space, 한/영) are typing, and go where the typing goes.
+  - **A press on the card takes the keys at once, also before the question counts them:** they are nobody's until it
+    does.
+  - **A key counts for a question only where that question has the keys.** After one that had them ends by itself,
+    keys are nobody's until a pause of 0.7 s in them or a press. A question that comes meanwhile without the keys
+    leaves that as it is.
+  - **After a card ends by itself,** a press where it was is nobody's for 1 s, and the keys after such a press for
+    1.7 s more.
+  - **After it the keyboard is on something that stands:** where its window is gone or unmapped, or nobody had it,
+    the next window has it.
+  - An administrator's question ends an app's: the service says `ended`, then asks. Where the password for the
+    app's is still with the service, the administrator's waits for that answer, which counts for nothing, and is
+    shown then; meanwhile what is typed is nobody's until a pause of 0.7 s, and then the window's.
+  - All else is as for an administrator's.
 - **Nobody at the screen** (T2205; `src/unused.rs`). The person's time is `lockAfter` in
   `~/config/desktop/screen.json` (30 to 86400 seconds, or `"never"`; not there, and anything else, is
   600), followed while the compositor runs.
@@ -3336,6 +3372,7 @@ Only in a build with `test-hooks`:
 | --- | --- |
 | `ROUGE_COMPOSITOR_LOG` | The log's filter (below) |
 | `ROUGE_REDUCED_MOTION` | `1`: less motion |
+| `ROUGE_VOICE_SOCKET` | The voice's socket on the installer's stick, which has no person's service manager. Read in the setup's session alone |
 | `ROUGE_COMPOSITOR_RENDERER` | `gles` or `pixman`, in place of the renderer's own choice |
 | `ROUGE_COMPOSITOR_SCANOUT` | An app's picture on the screen's own plane (off by default) |
 | `ROUGE_COMPOSITOR_SCREENS` | `all`: a screen for every connected connector (off by default) |

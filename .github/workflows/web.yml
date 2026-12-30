@@ -27,20 +27,34 @@ jobs:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         persist-credentials: false
-    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+    - uses: voidzero-dev/setup-vp@4cbb64a53e7dfdd97c7d96a8ba859a70b38ed060 # v1.23.3
       with:
-        node-version: '24'
-        cache: npm
-        cache-dependency-path: web/package-lock.json
-    - name: Install
-      run: node --version && npm --version && npm ci --no-audit --no-fund
+        working-directory: web
+        node-version-file: .node-version
+        version-file: package.json
+        package-manager: false
+        run-install: false
+    - name: Cache Yarn packages
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: build/web-yarn/cache
+        key: web-yarn-${{ runner.os }}-${{ hashFiles('web/.yarnrc.yml', 'web/yarn.lock', 'web/dev/preview-app/yarn.lock') }}
+        restore-keys: web-yarn-${{ runner.os }}-
+    - name: Check both immutable installs without warnings
+      shell: bash
+      run: |
+        ./yarn install --immutable --json | node scripts/check-install.mjs
+        cd dev/preview-app
+        ../../yarn install --immutable --json | node ../../scripts/check-install.mjs
     - name: Check tokens
-      run: npm run check:tokens
+      run: ./yarn check:tokens
     - name: Check shots
-      run: npm run check:shots
+      run: ./yarn check:shots
     - name: Test help
-      run: npm run test:help
+      run: ./yarn test:help
     - name: Build
-      run: npm run build
+      run: ./yarn build
+    - name: Check formatting, lint and types
+      run: ./yarn vp check --deny-warnings
     - name: Typecheck the generated site
-      run: npm run check:types
+      run: ./yarn check:types

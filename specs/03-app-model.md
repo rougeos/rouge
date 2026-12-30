@@ -240,7 +240,8 @@ Built so far: the part that reads (T807).
 - What an app sees about the machine with no permission (the network card's address, the model, the disks, the machine's ID) is hidden wherever it is not needed.
 - X11 apps are to work by the first release, through an X server for them; not built, and its form is open.
 - Our own apps: what they need is allowed without a question; whether one of ours may have what is refused to all others is not decided.
-- Not ruled, so blocked: 32-bit code, virtual machines, Bluetooth, raw USB.
+- Not ruled, so blocked: virtual machines, Bluetooth, raw USB.
+- 32-bit code stays blocked. A [translator of our own](../decisions/D568-32-bit-programs-through-a-translator.md) in the app's sandbox may run it later; it is off in every image, and on trial (D568).
 
 **Decided since (D196, the owner, the same day), the five points that were left:**
 

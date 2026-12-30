@@ -1,14 +1,14 @@
-import type { FC, ReactNode } from 'react'
-import tiwi from 'tiwi'
+import type {FC, ReactNode} from "react";
+import tiwi from "tiwi";
 
 //
 // Props.
 //
 
 interface BentoGridProps {
-  readonly columns?: '2' | '3'
-  readonly isCompact?: boolean
-  readonly children: ReactNode
+  readonly columns?: "2" | "3";
+  readonly isCompact?: boolean;
+  readonly children: ReactNode;
 }
 
 //
@@ -23,13 +23,13 @@ const Grid = tiwi.div`
 
   ${{
     $defaultVariants: {
-      columns: '3',
+      columns: "3",
     },
     columns: {
-      '2': `
+      "2": `
         md:grid-cols-2
       `,
-      '3': `
+      "3": `
         sm:grid-cols-2
         lg:grid-cols-3
       `,
@@ -39,18 +39,18 @@ const Grid = tiwi.div`
       sm:gap-4
     `,
   }}
-`
+`;
 
 //
 // Component.
 //
 
 export const BentoGrid: FC<BentoGridProps> = props => {
-  const { columns, isCompact, children } = props
+  const {columns, isCompact, children} = props;
 
   return (
     <Grid $columns={columns} $compact={isCompact}>
       {children}
     </Grid>
-  )
-}
+  );
+};

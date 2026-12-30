@@ -6,7 +6,8 @@ date: 2026-12-28
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by:
+  - D569
 refines: []
 specs:
   - specs/04-state-model.md
@@ -23,6 +24,8 @@ Four rules for USB sticks and other external disks:
 4. **Erasing and formatting** are not in the first version of Files.
 
 **Status:** decided on 2026-12-28 by the owner, answering task T2034 (the first of three options, "All four as recommended"), as a rule that "works for now". Until the first rule is built, the person who opened a disk has it alone.
+
+Since 2026-12-29 the click is needed only the first time: a drive asks once and then opens by itself ([D569](D569-an-external-drive-asks-once-and-then-opens-by-itself.md)).
 
 ## Context
 
