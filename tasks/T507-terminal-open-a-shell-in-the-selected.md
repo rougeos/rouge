@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T23:08Z
-blocked: Waiting for feedback on iteration 5. Kit is finishing the tab control in T2814. Real sessions still need T2721.
+updated: 2026-12-30T23:35Z
+blocked: Waiting for review of iteration 6 and Kit’s tab design in T2814. Real sessions still need the control changes in T2819 and the terminal engine in T2811.
 waiting: the owner
 parent: T118
 preview: canvas kit/t507-panels: Apps/Terminal/First shell; Apps/Terminal/Restored session; Apps/Terminal/Switch sessions
@@ -51,6 +51,8 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
 - 2026-12-30T22:59Z agent, iteration 5: Reopen the preview to load the new Terminal renderer. In Restored session, the dropdown now matches the tabs at 28 points. The two lines of text are smaller and closer together.
   - I checked all three panes in both appearances at 1× and 2×. Each is white in light mode and #040404 in dark mode. The + button uses Kit’s new tab animation. The sessions still use sample output.
   - How do the title and pane colors look together now?
+- 2026-12-30T23:35Z agent, iteration 6: Terminal now uses the same tabs as Kit’s preview. In Restored session, the selected tab’s shadow continues below the tab. The dropdown and tabs are still the same height.
+  - The session examples still use sample output. How do the title and pane colors look together?
 
 ## Done when
 
@@ -235,3 +237,11 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
 - 2026-12-30T22:59Z blocked: Waiting for feedback on iteration 5. Kit is finishing the tab control in T2814. Real sessions still need T2721.
 - 2026-12-30T23:08Z Kit accepted the control fixes and matching panel colors for desktop 83 (T2721, T2815). The preview still uses scripted output. I gave Kit the lifetime requirements in T2819.
   - A hidden pane should keep its screen and incoming output without keyboard or clipboard access. Closing the window releases local resources and leaves the environment session available for reattachment.
+- 2026-12-30T23:31Z Kit’s terminal lifetime checks passed on both processors. The follow-up moves input, title and bell handlers to useTerminal in the pane controller (T2819). Update the connection types when the revised interface arrives. Keep resize, links and refused keystrokes with the view. Sample Terminal remains unchanged.
+- 2026-12-30T23:33Z unblocked: Kit has shared the repaired tabs from T2814 for the scripted preview.
+- 2026-12-30T23:33Z started: Compare the corrected tab drawing with the existing Terminal preview. Leave the session menu and panes as reviewed.
+- 2026-12-30T23:33Z Compared the existing preview tabs with b0d3524fee. The scripted preview now takes just Kit’s updated tabs file at ac59606394. No change to the terminal, session button or sample output. Checking the tab bounds and selected shadow against iteration 5.
+- 2026-12-30T23:34Z With the updated tabs, all three Terminal examples drew in light and dark at 1× and 2×. The focused type check passed. The tab and dropdown stayed at y=36, height 28 pt. The panes kept white and #040404 backgrounds and both gaps stayed 8 pt.
+  - Comparing all 12 pictures with iteration 5, the selected tab’s shadow now extends below the tab where it was cut off. The session menu and pane pixels stayed the same. These are still scripted examples. No live session, input or tab motion tested.
+- 2026-12-30T23:35Z Reviewed 80fd26e880 on kit/t507-panels. The tab control matches Kit ac59606394 byte for byte. I checked Restored session and Switch sessions. The 28 pt menu, terminal panels and text positions are unchanged. The selected tab now shows its full shadow. No production changes.
+- 2026-12-30T23:35Z blocked: Waiting for review of iteration 6 and Kit’s tab design in T2814. Real sessions still need the control changes in T2819 and the terminal engine in T2811.

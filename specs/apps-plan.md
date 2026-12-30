@@ -150,6 +150,8 @@ The latest launch and Quit trials used the arm64 TEST image 28 with the desktop 
 
 The owner approved [Software](17-first-party-apps.md#browsing-software) iteration 7 for v1 (T508) and the separate download choice for each catalog on metered connections. Use Flatport as the reference for a fuller app page. Show size with the other package details and keep it easy to find. Explain what the app gets immediately and what it must ask for.
 
+Give About and release notes the wider column. Put Permissions and App info in two separate cards in the narrower column (T508). Check that both cards still make sense when they stack in a small window.
+
 Check that the signed package can reach the apps service on both architectures (T2397, T515, T516, T2403). Verify that Software follows the image’s source order, currently Flatport before Flathub. Try cancelling an import and reopening the last complete catalog (T2069). Review the switch to Kit’s app icon control with images supplied by the catalog service (T2330).
 
 **Software update trial (T2661).** After Refresh, the inventory can show a new build up to a second before Software offers Update. The test on main now waits for the action. The production controller is unchanged. All 28 local replay cases passed. On image 31, F14 confirmed one install, one update and one removal in three distinct jobs on each architecture. The controller took 4 seconds on x86_64 and 12 seconds in the arm64 VM.
