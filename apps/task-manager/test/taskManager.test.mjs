@@ -371,6 +371,91 @@ test("a group keeps each copy’s last reply and drops the warning when the hung
   assert.deepEqual(ui.forced(), []);
 });
 
+test("group Quit keeps the last original copy selected before the desktop replies", async t => {
+  const ui = await withActions(t, one, two);
+  await ui.select("studio");
+  const pending = Promise.withResolvers();
+  ui.quit.mock.mockImplementationOnce(() => pending.promise);
+  await ui.press("quit");
+  const [[copy], kept] = ui.quit.mock.calls[0].arguments;
+  await ui.refresh(one);
+  assert.deepEqual(ui.props(Table).selected, ["studio"]);
+  assert.deepEqual(ui.enabled(), [false, false]);
+  await act(() => pending.resolve(["asked", "asked"]));
+  await act(() => kept(copy, "notAnswering"));
+  assert.match(ui.status(), /not responding.*Force Quit/);
+  assert.deepEqual(ui.enabled(), [true, true]);
+  assert.deepEqual(ui.forced(), []);
+  await ui.press("force");
+  const warning = ui.props(Dialog);
+  assert.match(String(warning.description), /Studio.*Unsaved work/);
+  assert.doesNotMatch(String(warning.description), /2 processes/);
+  await act(warning.onConfirm);
+  assert.deepEqual(ui.forced(), ["one", "sandbox"]);
+});
+
+test("group Quit tracks departures in stages without picking up a returning launch", async t => {
+  const three = { ...two, start: "three", starts: ["three"] };
+  const ui = await withActions(t, one, two, three);
+  await ui.select("studio");
+  await ui.press("quit");
+  await ui.refresh(three, two);
+  assert.deepEqual(ui.props(Table).selected, ["studio"]);
+  await ui.refresh(two);
+  assert.deepEqual(ui.enabled(), [true, true]);
+  assert.equal(String(ui.button("force").label), "Force Quit Studio…");
+  await ui.refresh(one, two);
+  assert.deepEqual(ui.props(Table).selected, []);
+  assert.deepEqual(ui.forced(), []);
+});
+
+test("group Quit never selects a replacement or a launch with new or uncertain units", async t => {
+  const ui = await withActions(t, one, two);
+  for (const next of [{ ...two, start: "new", starts: ["new"] }, { ...two, starts: ["two", "extra"] },
+    { ...two, isLaunchUnsure: true }]) {
+    await ui.select("studio");
+    await ui.press("quit");
+    await ui.refresh(next);
+    assert.deepEqual(ui.props(Table).selected, []);
+    await ui.refresh(two);
+    assert.deepEqual(ui.enabled(), [false, false]);
+    await ui.refresh(one, two);
+  }
+  assert.deepEqual(ui.forced(), []);
+});
+
+test("only the original group selection can follow a Quit request", async t => {
+  const ui = await withActions(t, one, two);
+  await ui.select("studio");
+  await ui.refresh(two);
+  assert.deepEqual(ui.props(Table).selected, []);
+  for (const keys of [[], ["studio"]]) {
+    await ui.refresh(one, two);
+    await ui.select("studio");
+    const pending = Promise.withResolvers();
+    ui.quit.mock.mockImplementationOnce(() => pending.promise);
+    await ui.press("quit");
+    await act(() => ui.props(Table).onSelectionChange(keys));
+    await ui.refresh(two);
+    await act(() => pending.resolve(["asked", "asked"]));
+    assert.deepEqual(ui.props(Table).selected, []);
+    assert.deepEqual(ui.enabled(), [false, false]);
+  }
+});
+
+test("a group shrinking after Quit invalidates an open Force Quit confirmation", async t => {
+  const ui = await withActions(t, one, two);
+  await ui.select("studio");
+  await ui.press("quit");
+  await ui.press("force");
+  const warning = ui.props(Dialog);
+  await ui.refresh(two);
+  assert.equal(ui.dialogs().length, 0);
+  await act(warning.onConfirm);
+  assert.deepEqual(ui.forced(), []);
+  assert.match(ui.status(), /processes changed/);
+});
+
 test("two surviving scopes of a single launch keep separate replies", async t => {
   const a = { ...one, starts: ["first"] };
   const b = { ...one, starts: ["second"] };

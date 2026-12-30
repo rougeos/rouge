@@ -2793,6 +2793,14 @@ REFUSED = re.compile(
     r"|Signature for digest \S+ does not match"
     # A signature that cannot be read.
     r"|base64 decoding: illegal base64 data"
+    # A certificate that is not there, cannot be read, or that our roots do
+    # not vouch for: the words of a policy that asks for one (containers/image
+    # 5.42, signature/pki_cert.go and fulcio_cert.go; the spelling is theirs).
+    r"|missing dev\.sigstore\.cosign/certificate annotation"
+    r"|(?:loading certificate chain|parsing leaf certificate|veryfing leaf certificate failed"
+    r"|Unexpected subject hostname): "
+    r"|(?:no certificate found|unexpected multiple certificates present) in signature certificate data"
+    r'|Required email "[^"\n]*" not found \(got '
     r"|missing dev\.cosignproject\.cosign/signature annotation"
     r"|parsing manifest \S+:sha256-[0-9a-f]{64}\.sig: )")
 # What is kept of bootc's error output, however much it writes: its end, and

@@ -1,16 +1,22 @@
-// The question that wants an administrator's password (T2380), in the look of the desktop's other questions (the
-// library's dialog.tsx, which takes the keyboard and is not for here). What was typed is a count: the
-// compositor has the letters and sends them, and Escape is its own.
+// The question that wants a password over the open desktop, in the look of the desktop's other questions (the
+// library's dialog.tsx, which takes the keyboard and is not for here): an administrator's, for something of the
+// computer (T2380), or the person's own, where an app asks whether it is really them (T2530, D475). What was
+// typed is a count: the compositor has the letters and sends them, and Escape is its own. Where the app that
+// asks was not in front, the keys are not the question's until the person presses it, and it says so.
 //
-// Every name in it is somebody's text: plain, and in no log.
+// Every name in it is somebody's text: plain, and in no log. An app's name is never one of our words: it stands
+// between our quotes. It is in our sentence only where it is the catalogue's and the line brings it. What is
+// installed here says what an app calls itself and no more, as others can write it: that is said to be so, last.
 import type { FC } from "react";
 import { Button, Column, Icon, Menu, Pressable, PressableContext, Row } from "@rouge-kit/components";
 import { chevronsUpDown } from "@rouge-kit/icons";
 import { plural, select, t, type Text } from "@rouge-kit/intl";
 import { SecretField } from "@rouge-kit/lock-look";
 import { tiwi } from "@rouge-kit/style";
+import { cleaned, isolated } from "@rouge-kit/system";
 import { calledName } from "./calledName.ts";
-import { answer, askForAdministrator, type AdministratorQuestion as Question } from "./lockLine.ts";
+import { answer, askForAdministrator, type AskedQuestion as Question } from "./lockLine.ts";
+import { useAskingName } from "./useAskingName.ts";
 import { useBarKeys } from "./useBarKeys.ts";
 import { asButton, asMenu, asSelected, useHeard } from "./useHeard.ts";
 import { useLayoutNames } from "./useLayoutNames.ts";
@@ -24,10 +30,28 @@ import { waitMessage } from "./waitMessage.ts";
 
 /** The `testID` of the element that has all the others in it. */
 const ROOM = "question";
+/** How much of an app's name is drawn, in characters as they are seen. It is its own text, and may be as long as it
+ *  likes. */
+const NAME_MAX = 40;
+/** How much of each end of a long id is drawn: what tells two apart may be at either. */
+const ID_END = 22;
+/** What one drawn character holds at the most: marks and joiners over or beside its letter, taken together, and
+ *  code points in all. (An emoji of several people is seven or so.) */
+const MARKS_MAX = 3;
+const CLUSTER_MAX = 12;
+const MARK = /[\p{M}\u200C\u200D]/u;
+/** What takes no room and is not seen, but for the two that join letters in some scripts. */
+const UNSEEN = /(?![\u200C\u200D])\p{Default_Ignorable_Code_Point}|\u2800/gu;
+const characters = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 const [ADMINISTRATOR, CANCEL, CONFIRM] = ["question-administrator", "question-cancel", "question-confirm"] as const;
 
 function titleOf({ what }: Question): Text {
   switch (what) {
+    case "reauthenticate": return t`Is It Really You?`;
+    case "unlock": return t`Unlock with Your Password?`;
+    case "commandLine": return t`Allow a Command in a Terminal?`;
+    case "sshAgent": return t`Allow the Use of a Key?`;
+    case "else": return t`Enter Your Password?`;
     case "restart": return t`Restart the Computer?`;
     case "shutDown": return t`Shut Down the Computer?`;
     case "forgetNetwork": return t`Forget Network?`;
@@ -36,8 +60,38 @@ function titleOf({ what }: Question): Text {
   }
 }
 
+/** What an app asks for, in whole sentences: one for each thing and for each way of knowing who asks. `name`: the
+ *  catalogue's name for the app, between our quotes, where there is one. */
+function askedOf({ what, app }: Question, name: string | undefined): Text {
+  const isSure = name !== undefined;
+  const isApp = !isSure && app?.sure !== "notKnown";
+  switch (what) {
+    case "reauthenticate":
+      return isSure ? t`“${name}” wants to check that it is you.`
+        : isApp ? t`An app wants to check that it is you.`
+        : t`A program on this computer wants to check that it is you.`;
+    case "unlock":
+      return isSure ? t`“${name}” asks for your password to unlock.`
+        : isApp ? t`An app asks for your password to unlock.`
+        : t`A program on this computer asks for your password to unlock.`;
+    case "commandLine":
+      return isSure ? t`“${name}” wants to let a command typed in a terminal use it.`
+        : isApp ? t`An app wants to let a command typed in a terminal use it.`
+        : t`A program on this computer wants to let a command typed in a terminal use it.`;
+    case "sshAgent":
+      return isSure ? t`“${name}” wants to use one of your keys to sign in to another computer.`
+        : isApp ? t`An app wants to use one of your keys to sign in to another computer.`
+        : t`A program on this computer wants to use one of your keys to sign in to another computer.`;
+    default:
+      return isSure ? t`“${name}” asks you to type your password.`
+        : isApp ? t`An app asks you to type your password.`
+        : t`A program on this computer asks you to type your password.`;
+  }
+}
+
 /** Whole sentences, one after the other. */
-function descriptionOf({ what, thing = "", people, morePeople }: Question): Text {
+function descriptionOf({ what, thing: said, people, morePeople }: Question): Text {
+  const thing = foreignName(said) ?? "";
   const count = people.length + morePeople;
   const all = people.map(calledName).join(", ");
   const names = morePeople === 0 ? all : t.string`${all} and ${plural(morePeople, { one: "# more person", other: "# more people" })}`;
@@ -75,11 +129,34 @@ function cannotMessage(why: string | undefined, name: string): Text {
   }
 }
 
+/** One drawn character with no pile of marks, which would be drawn over the lines beside it. */
+function tamed(cluster: string): string {
+  let marks = 0;
+  return [...cluster].filter(one => !MARK.test(one) || ++marks <= MARKS_MAX).slice(0, CLUSTER_MAX).join("");
+}
+
+/** A name that is not ours (an app's, a network's, a device's) as one short line that cannot close our quotes;
+ *  undefined where nothing of it is seen. */
+function foreignName(said: string | undefined): string | undefined {
+  const text = cleaned(said ?? "").replace(UNSEEN, "").replace(/\s+/g, " ").trim();
+  if (text.replace(/[\u200C\u200D\s]/g, "") === "") {
+    return undefined;
+  }
+  const seen = [...characters.segment(text)].map(one => tamed(one.segment));
+  const kept = seen.length > NAME_MAX ? `${seen.slice(0, NAME_MAX).join("").trimEnd()}…` : seen.join("");
+  return isolated(kept.replace(/["“”„‟«»「」『』＂〝〞〟ʺˮ˝″❝❞🙶🙷🙸]/gu, "'"));
+}
+
+/** An app's id as it is drawn: a long one cut in the middle. */
+function shortId(id: string): string {
+  return isolated(id.length > 2 * ID_END ? `${id.slice(0, ID_END)}…${id.slice(-ID_END)}` : id);
+}
+
 //
 // Props.
 //
 
-interface AdministratorQuestionProps {
+interface AskedQuestionProps {
   readonly question: Question;
   readonly onSubmit: () => void;
 }
@@ -112,6 +189,11 @@ const Words = tiwi(Column)`
   gap-2.5
 `;
 
+// Round a line that has a name of an app's: nothing of it is drawn past its own height, over another line.
+const Clipped = tiwi(Column)`
+  overflow-hidden
+`;
+
 const Title = tiwi.text`
   text-xl
   font-semibold
@@ -123,6 +205,14 @@ const Description = tiwi.text`
   leading-[19px]
   text-secondary
   whitespace-normal
+`;
+
+// The app's id: the one thing of it that is sure where its name is only its word. Somebody's text too: one line.
+const Id = tiwi.text`
+  text-[12px]
+  leading-[16px]
+  text-secondary
+  truncate-fade
 `;
 
 const Who = tiwi(Row)`
@@ -192,15 +282,20 @@ const Actions = tiwi(Row)`
 // Component.
 //
 
-export const AdministratorQuestion: FC<AdministratorQuestionProps> = props => {
+export const AskedQuestion: FC<AskedQuestionProps> = props => {
   const { question, onSubmit } = props;
-  const { administrators, check, chosen, isCapsLockOn, layouts, moreAdministrators, typed, until, what, why } = question;
+  const { administrators, app, check, chosen, hasKeys, isCapsLockOn, layouts, moreAdministrators, typed, until, what, why } = question;
+  // With an app that asks, the password is the person's own, and nobody is to be chosen.
+  const isOwn = app !== undefined;
+  const { name: installed, isRead } = useAskingName(app?.id);
+  const catalogued = app?.sure === "catalogue" ? foreignName(app.name) : undefined;
+  const appName = foreignName(installed);
   const name = calledName(administrators[chosen]!);
   const isChecking = check === "checking";
   const { left, isUnknown } = useWait(until, true);
   const { isSlow } = useSlowCheck(isChecking);
   const { names } = useLayoutNames(layouts);
-  const canChoose = administrators.length > 1 && !isChecking;
+  const canChoose = !isOwn && administrators.length > 1 && !isChecking;
   const canSubmit = typed > 0 && !isChecking;
   const cancel = () => answer(false);
   const { keys, menu, highlight } = useBarKeys([
@@ -217,31 +312,58 @@ export const AdministratorQuestion: FC<AdministratorQuestionProps> = props => {
     : check === "wrong" ? t`Incorrect password. Try again.`
     : check === "wait" && until === undefined ? t`Another check is going on. Try again in a moment.`
     : undefined;
-  const description = descriptionOf(question);
+  // Said beside whatever else there is to say: whoever does not have the keys is told so.
+  const hint = hasKeys === false ? t`Click here to type your password.` : undefined;
+  const description = isOwn ? askedOf(question, catalogued) : descriptionOf(question);
+  const unseen = isOwn ? t`It never sees your password.` : undefined;
+  const isClaimed = app !== undefined && app.sure !== "notKnown" && catalogued === undefined;
+  // Nothing is said of a name until what is installed is read: it may have one.
+  const claimed = !isClaimed || !isRead ? undefined
+    : appName === undefined ? t`The app gives no name of its own.`
+    : t`The app calls itself “${appName}”. Only the app says so.`;
+  const id = isClaimed ? app.id : undefined;
   const more = moreAdministrators > 0 ? t`${plural(moreAdministrators, { one: "# more administrator", other: "# more administrators" })} can do this from their own account.` : undefined;
-  const confirm = t`${select(what, { restart: "Restart", shutDown: "Shut Down", appData: "Show", other: "Forget" })}`;
+  const confirm = t`${select(what, { restart: "Restart", shutDown: "Shut Down", appData: "Show", reauthenticate: "Confirm", unlock: "Unlock", commandLine: "Allow", sshAgent: "Allow", else: "Confirm", other: "Forget" })}`;
+  const fieldLabel = isOwn ? t`Your password` : t`Password for ${name}`;
   const layout = layouts ? names[layouts.on] : undefined;
   const marked = highlight === undefined ? undefined : calledName(administrators[Number(highlight)]!);
-  useHeard(title, description, more);
+  // Nothing is heard of one until it is known whether it has the keys: a reader may break off what was said
+  // for what comes right after, and the first words would be lost.
+  const isKnown = hasKeys !== undefined;
+  useHeard(...(isKnown ? [title, description, unseen, more] : []));
   // Where the keys are, in words.
   useHeard(
-    menu !== undefined ? marked && (Number(highlight) === chosen ? asSelected(marked) : marked)
+    !hasKeys ? undefined
+    : menu !== undefined ? marked && (Number(highlight) === chosen ? asSelected(marked) : marked)
     : keys.stop === ADMINISTRATOR ? asMenu(t`Administrator: ${name}`)
     : keys.stop === CANCEL ? asButton(t`Cancel`)
     : keys.stop === CONFIRM ? asButton(confirm)
-    : t`Password for ${name}`,
+    : fieldLabel,
   );
-  useHeard(message);
-  useHeard(layout === undefined ? undefined : t`Keyboard Layout: ${layout}`);
+  useHeard(isKnown ? message : undefined);
+  useHeard(isKnown ? hint : undefined);
+  useHeard(!isKnown || layout === undefined ? undefined : t`Keyboard Layout: ${layout}`);
+  // An app's own words come last, after ours that say whose they are.
+  useHeard(...(isKnown ? [claimed, id === undefined ? undefined : t`App ID: ${id}`] : []));
 
   return (
     <Layout role="none" testID={ROOM}>
-      <Panel role="dialog" aria-label={title} testID="question-panel">
+      {/* Where the keys are not its own yet, only a press on the card gives them (questionDisplay.tsx). */}
+      <Panel role="dialog" aria-label={title} testID="question-panel" takesPointer={isOwn}>
         <Words role="none">
           <Title>{title}</Title>
-          <Description>{description}</Description>
+          <Clipped role="none">
+            <Description testID="question-asks">{description}</Description>
+          </Clipped>
+          {unseen ? <Description>{unseen}</Description> : undefined}
+          {claimed ? (
+            <Clipped role="none" testID="question-claim">
+              <Description testID="question-claimed">{claimed}</Description>
+            </Clipped>
+          ) : undefined}
+          {id !== undefined ? <Id testID="question-app">{shortId(id)}</Id> : undefined}
         </Words>
-        <Who role="none">
+        {isOwn ? undefined : <Who role="none">
           <Name>{t`Administrator`}</Name>
           {administrators.length > 1 ? (
             <Menu
@@ -264,7 +386,7 @@ export const AdministratorQuestion: FC<AdministratorQuestionProps> = props => {
               onOpenChange={isOpen => keys.onOpenChange(ADMINISTRATOR, isOpen)}
             />
           ) : <Name testID={ADMINISTRATOR}>{name}</Name>}
-        </Who>
+        </Who>}
         {layouts ? (
           <Who role="none">
             <Name>{t`Keyboard Layout`}</Name>
@@ -273,17 +395,18 @@ export const AdministratorQuestion: FC<AdministratorQuestionProps> = props => {
         ) : undefined}
         <Column role="none">
           <SecretField
-            label={t`Password for ${name}`}
+            label={fieldLabel}
             placeholder={t`Password`}
             size="large"
             typed={typed}
-            hasKeys={keys.stop === undefined}
+            hasKeys={hasKeys === true && keys.stop === undefined}
             isInvalid={check === "wrong" && left === undefined}
             isClosed={left !== undefined && typed === 0 && !isChecking}
             testID="question-field"
           />
-          <Message role="group" aria-label={message ?? ""} testID="question-message">
+          <Message role="group" aria-label={[message, hint].filter(said => said !== undefined).join(" ")} testID="question-message">
             {message ? <MessageText role="none">{message}</MessageText> : undefined}
+            {hint ? <MessageText role="none">{hint}</MessageText> : undefined}
           </Message>
           {moreAdministrators > 0 ? (
             <Note testID="question-more">{more}</Note>

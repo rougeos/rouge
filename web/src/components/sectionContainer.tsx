@@ -1,17 +1,17 @@
-import type { FC, ReactNode } from 'react'
-import tiwi from 'tiwi'
+import type {FC, ReactNode} from "react";
+import tiwi from "tiwi";
 
 //
 // Props.
 //
 
 interface SectionContainerProps {
-  readonly width?: 'narrow' | 'default' | 'wide'
-  readonly spacing?: 'compact' | 'default' | 'hero'
-  readonly surface?: 'primary' | 'subtle'
-  readonly hasTopBorder?: boolean
-  readonly ariaLabel?: string
-  readonly children: ReactNode
+  readonly width?: "narrow" | "default" | "wide";
+  readonly spacing?: "compact" | "default" | "hero";
+  readonly surface?: "primary" | "subtle";
+  readonly hasTopBorder?: boolean;
+  readonly ariaLabel?: string;
+  readonly children: ReactNode;
 }
 
 //
@@ -21,7 +21,7 @@ interface SectionContainerProps {
 const Section = tiwi.section`
   ${{
     $defaultVariants: {
-      surface: 'primary',
+      surface: "primary",
     },
     surface: {
       primary: `
@@ -32,11 +32,11 @@ const Section = tiwi.section`
       `,
     },
     bordered: `
-      border-t
       border-line-0
+      border-t
     `,
   }}
-`
+`;
 
 const Inner = tiwi.div`
   mx-auto
@@ -46,8 +46,8 @@ const Inner = tiwi.div`
 
   ${{
     $defaultVariants: {
-      width: 'default',
-      spacing: 'default',
+      width: "default",
+      spacing: "default",
     },
     width: {
       narrow: `
@@ -79,14 +79,14 @@ const Inner = tiwi.div`
       `,
     },
   }}
-`
+`;
 
 //
 // Component.
 //
 
 export const SectionContainer: FC<SectionContainerProps> = props => {
-  const { width, spacing, surface, hasTopBorder, ariaLabel, children } = props
+  const {width, spacing, surface, hasTopBorder, ariaLabel, children} = props;
 
   return (
     <Section $surface={surface} $bordered={hasTopBorder} aria-label={ariaLabel}>
@@ -94,5 +94,5 @@ export const SectionContainer: FC<SectionContainerProps> = props => {
         {children}
       </Inner>
     </Section>
-  )
-}
+  );
+};

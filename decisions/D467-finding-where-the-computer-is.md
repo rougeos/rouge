@@ -6,7 +6,7 @@ date: 2026-12-28
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D565]
 refines: []
 specs:
   - specs/03-app-model.md
@@ -57,6 +57,10 @@ The owner gave no reasons. What follows from the choice:
 - **We hold what we did not hold before:** while a request is answered, our service sees which Wi-Fi boxes are near a person and the address of their network. That is a duty to keep it safe, and something to say plainly at the first start.
 - **A service to run,** with a place, a name and a price that are not decided (Q403).
 - beaconDB's coverage has been measured by nobody. Where it knows nothing, the answer is a town at best, from the address of the network.
+
+## Refined by
+
+[D565](D565-small-services-on-one-cloudflare-worker.md): the service runs on a Cloudflare Worker for now.
 
 ## Links
 

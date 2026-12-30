@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-29
-updated: 2026-12-30T00:35Z
+updated: 2026-12-30T03:38Z
 blocked: Waiting for image 31 to check Save and reopen, then an installed desktop 78 for group Quit and the remaining selection. Both need arm64 and x86_64. A visible X11 case needs T919.
 ---
 
@@ -131,3 +131,5 @@ Coordinate with kit-coordinator (which is wiring Quit / Force Quit for running a
 - 2026-12-30T00:35Z Desktop 77 on main at 904a450a45 includes the warning for an unresponsive copy. Image 31 at 9ec3ddf13f pins it. Use that image for Save and reopen.
   - The change that keeps the remaining copy selected matches 80e415679d on the desktop 78 branch. Check that separately when it ships.
 - 2026-12-30T00:35Z blocked: Waiting for image 31 to check Save and reopen, then an installed desktop 78 for group Quit and the remaining selection. Both need arm64 and x86_64. A visible X11 case needs T919.
+- 2026-12-30T03:32Z On main with the desktop's 78th build (4a6fe5f21b), 2026-12-30: green in every job on both processors (kit run 52663864143, desktop run 52662798587).
+- 2026-12-30T03:38Z Checked the whole Task Manager folder on main and desktop 78 at 4a6fe5f21b against the reviewed work at 80e415679d. They match. Image 31 still carries desktop 77. The installed group Quit check needs a later image.

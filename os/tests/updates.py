@@ -1917,8 +1917,9 @@ NOT_OURS = ("This update could not be shown to come from us, so it was not insta
 # case by.
 REFUSALS = (
     ("sig-unsigned", "not signed", ("A signature was required, but no signature exists",)),
-    ("sig-other", "signed with a key the image does not accept",
-     ("cryptographic signature verification failed", "None of the signatures were accepted")),
+    ("sig-other", "signed with a key whose certificate another root issued",
+     ("veryfing leaf certificate failed",)),
+    ("sig-bare", "signed with a key and no certificate", ("missing dev.sigstore.cosign/certificate annotation",)),
     ("sig-newer", "the signed version relabelled as newer, its signature put beside it", ("Signature for digest ",)),
     ("sig-elsewhere", "signed with an accepted key as another repository's", ('Signature for identity "',)),
     ("sig-bad", "a signature that cannot be read", ("base64 decoding: illegal base64 data",)),
@@ -1926,8 +1927,8 @@ REFUSALS = (
 
 
 def t_signature(good, two="sig-two"):
-    """TS1 to TS4: the images accept two keys (task T1546), for their own
-    repository. Every tag of REFUSALS has the files of GOOD (which is signed
+    """TS1 to TS4: the images accept the keys of two roots (tasks T1546 and
+    T2294), for their own repository. Every tag of REFUSALS has the files of GOOD (which is signed
     with key one and differs from what runs) under another manifest, so only
     the signature keeps it from being staged. TWO is signed with key two, and
     sig-index is an index of two architectures over it."""

@@ -980,7 +980,7 @@ share no bus, path or process name with another.
   that runs, that went meanwhile, that is being ended, that is ended before the list is there again and that cannot
   be read; a list that fails; six hundred units that are over; an end at once, after the kill, never, refused, of a
   start that is over, asked for before the list, of a manager that is slow, that does not answer and that goes, and
-  seen through once the app has gone or nobody reads any more; the manager going and coming back; forty starts in a burst told in few lines; the bus going; and at
+  seen through once the app has gone or nobody reads any more; the manager going and coming back; forty starts in a burst told in few lines; the bus going, also before the helper has read that the manager came or went; and at
   rest no line and no wakeup in 10 seconds. The unit tests' steps are those recorded from the image's own manager.
 - `fake-status-app/` is a stand-in app with status icons, for the checks only; it is never shipped.
   `tests/status_icons.py` starts a private bus and gives each stand-in a sandbox's control group and facts. It

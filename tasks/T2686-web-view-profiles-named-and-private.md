@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T02:13Z
+updated: 2026-12-30T04:16Z
 parent: T503
 ---
 
@@ -17,11 +17,22 @@ Today every page of an app shares one.
 
 ## Done when
 
-- [ ] Two profiles of one app share no cookie, storage or cache, checked with the real engine
-- [ ] A private profile is in memory alone and gone with its last page; nothing of it is on the disk
-- [ ] A named profile is there again after a restart, inside the app's own data
-- [ ] A page opened by another has its opener's profile
+- [x] Two profiles of one app share no cookie, storage or cache, checked with the real engine
+- [x] A private profile is in memory alone and gone with its last page; nothing of it is on the disk
+- [x] A named profile is there again after a restart, inside the app's own data
+- [x] A page opened by another has its opener's profile
 
 ## Log
 
 - 2026-12-30T02:13Z started
+- 2026-12-30T02:27Z profiles on the line, in the framework, the engine and the package; checks of kit-web with the stand-in pass on Linux arm64 (two closing tests also to be read on a workflow run). Next: checks with the real engine in a hosted job
+- 2026-12-30T02:27Z docs and the entry for app authors written; hosted job gh-52662944031 runs the real engine checks on arm64
+- 2026-12-30T03:01Z real engine on Linux arm64 (hosted gh-52666053534): all five pass (profiles share nothing, named after a restart, private gone and nothing on disk, opened page sees opener's; memory). Next: each fault put back, x86_64, macOS, workflow
+- 2026-12-30T03:12Z real engine: all pass on Linux x86_64 (gh-52667714525) and macOS arm64 hosted (gh-52667745603, stand-in checks too). Framework faults each seen red. Engine faults running; then the kit workflow
+- 2026-12-30T03:34Z engine faults each seen red (gh-52669015269, gh-52670408824). First workflow run 52669037740 failed in unit-rust on fs-volumes.disk.never-whole, repaired on joint-78: merged it, full run 52672046571 started
+- 2026-12-30T03:49Z checked: Two profiles of one app share no cookie, storage or cache, checked with the real engine
+- 2026-12-30T03:49Z checked: A private profile is in memory alone and gone with its last page; nothing of it is on the disk
+- 2026-12-30T03:49Z checked: A named profile is there again after a restart, inside the app's own data
+- 2026-12-30T03:49Z checked: A page opened by another has its opener's profile
+- 2026-12-30T03:49Z web-view part: profiles checks pass with the stand-in and each fault put back is seen red (gh-52673103734). Waiting for run 52672123847
+- 2026-12-30T04:16Z handed off: head 11ea627695, run 52672123847 arm64 green, x86_64 still running

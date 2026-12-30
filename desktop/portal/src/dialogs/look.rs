@@ -8,7 +8,7 @@ use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
-use rustix::fs::{Access, FileType, Mode, OFlags};
+use rustix::fs::{Access, AtFlags, FileType, Mode, OFlags, StatxAttributes, StatxFlags};
 use rustix::io::Errno;
 use zbus::zvariant::{self, DeserializeDict, Type};
 
@@ -170,16 +170,18 @@ fn path_of(folder: &OwnedFd) -> Result<PathBuf, &'static str> {
 }
 
 /// Whether an app may be given this open folder with all that is in it (docs/file-dialogs.md, 5): one
-/// inside the person's Home, unless it is hidden there, or a mounted disk and what is on it. Never
-/// Home as a whole, nor what is beside it: the settings, the keys, the folders of apps. What cannot
-/// be told is not given.
+/// inside the person's Home, unless it is hidden there, a folder on an external disk, or a disk or a
+/// share in /var/mnt and what is on it. Never Home as a whole, nor what is beside it: the settings,
+/// the keys, the folders of apps. Never an external disk as a whole (D456). What cannot be told is
+/// not given.
 fn may_be_given(folder: &OwnedFd, path: &Path, home: &Path) -> bool {
     // Folders are compared, and not their paths: more than one can lead to the same. From each its
     // own parent is opened, so no name is followed.
     let id = |found: rustix::fs::Stat| (found.st_dev, found.st_ino);
     let up = |from: &OwnedFd| rustix::fs::openat(from, "..", OFlags::PATH | OFlags::DIRECTORY | OFlags::CLOEXEC, Mode::empty());
     let (Ok(home), Ok(mut here), Ok(mut above)) = (rustix::fs::stat(home).map(id), rustix::fs::fstat(folder).map(id), up(folder)) else { return false };
-    if here == home {
+    // By what it is, wherever it shows. The path's own rule, below, has to agree.
+    if here == home || is_a_disks_top(folder) != Some(false) {
         return false;
     }
     let mut name = std::fs::read_link(link(folder));
@@ -196,9 +198,42 @@ fn may_be_given(folder: &OwnedFd, path: &Path, home: &Path) -> bool {
     }
 }
 
-/// Where the disks are that a person puts in: by account and name, and by name alone.
+/// Whether this open folder is the top of an external disk: the root of a mount that shows what is
+/// mounted in /run/media, there or at any other place. None when that cannot be told. No disk is
+/// asked.
+fn is_a_disks_top(folder: &OwnedFd) -> Option<bool> {
+    let found = rustix::fs::statx(folder, "", AtFlags::EMPTY_PATH | AtFlags::STATX_DONT_SYNC, StatxFlags::empty()).ok()?;
+    if !found.stx_attributes_mask.contains(StatxAttributes::MOUNT_ROOT) {
+        return None;
+    }
+    // A folder on a disk is not, and neither is a btrfs subvolume, which is no mount.
+    if !found.stx_attributes.contains(StatxAttributes::MOUNT_ROOT) {
+        return Some(false);
+    }
+    // Read as bytes: a mount's path need not be text.
+    shows_a_disk(&std::fs::read("/proc/self/mountinfo").ok()?, mount(folder))
+}
+
+/// Of the kernel's list of mounts (proc_pid_mountinfo(5)): whether what the mount `id` shows is also
+/// what a mount in /run/media shows. That is the same file system, from the same folder in it. None
+/// when the list does not have `id`.
+fn shows_a_disk(mounts: &[u8], id: u64) -> Option<bool> {
+    // The mount's number, its file system, the folder in that which it shows, and where.
+    let lines = mounts.split(|byte| *byte == b'\n').filter_map(|line| {
+        let mut fields = line.split(|byte| *byte == b' ');
+        let number = std::str::from_utf8(fields.next()?).ok()?.parse::<u64>().ok()?;
+        let _parent = fields.next()?;
+        Some((number, (fields.next()?, fields.next()?), fields.next()?))
+    });
+    let (_, shown, _) = lines.clone().find(|line| line.0 == id)?;
+    let mut lines = lines;
+    Some(lines.any(|(_, other, place)| other == shown && place.starts_with(b"/run/media/")))
+}
+
+/// Where the disks are that a person puts in, by the path: below a disk's own folder, which is by
+/// account and name, and in /var/mnt by name alone.
 fn is_on_disk(folder: &Path) -> bool {
-    [("/run/media", 2), ("/var/mnt", 1)].into_iter().any(|(place, least)| folder.strip_prefix(place).is_ok_and(|rest| rest.components().count() >= least))
+    [("/run/media", 3), ("/var/mnt", 1)].into_iter().any(|(place, least)| folder.strip_prefix(place).is_ok_and(|rest| rest.components().count() >= least))
 }
 
 /// btrfs, ext4, XFS and tmpfs, by the numbers the kernel gives file systems. On these Files can
@@ -263,6 +298,7 @@ mod tests {
     use super::*;
     use std::fs;
     use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
+    use std::process::Command;
 
     /// A folder of the test's own, taken away again.
     struct Folder(PathBuf);
@@ -485,13 +521,84 @@ mod tests {
     }
 
     #[test]
-    fn a_disk_is_given_and_not_the_place_of_all_disks() {
-        for yes in ["/run/media/anna/STICK", "/run/media/anna/STICK/DCIM", "/var/mnt/nas", "/var/mnt/nas/a"] {
+    fn a_path_of_a_disk_is_below_its_own_folder() {
+        for yes in ["/run/media/anna/STICK/DCIM", "/run/media/anna/STICK/DCIM/a", "/var/mnt/nas", "/var/mnt/nas/a"] {
             assert!(is_on_disk(Path::new(yes)), "{yes}");
         }
-        for no in ["/", "/run", "/run/media", "/run/media/anna", "/run/mediator/anna/STICK", "/var/mnt", "/var/lib/a/b"] {
+        for no in ["/", "/run", "/run/media", "/run/media/anna", "/run/media/anna/STICK", "/run/mediator/anna/STICK/a", "/var/mnt", "/var/lib/a/b"] {
             assert!(!is_on_disk(Path::new(no)), "{no}");
         }
+    }
+
+    #[test]
+    fn a_disks_top_is_told_from_the_kernels_list() {
+        let list = b"1 0 8:1 / / rw - ext4 a rw\n2 1 8:2 / /run/media/anna/My\\040Stick rw - vfat b rw\n3 1 8:2 / /home/a/Stick rw - vfat b rw\n\
+            4 1 8:2 /DCIM /home/a/DCIM rw - vfat b rw\n5 1 0:7 / /var/mnt/\xff rw - nfs d rw\n6 1 0:9 /@disk /run/media/anna/B rw - btrfs e rw\n7 1 0:9 /@disk /mnt rw - btrfs e rw\n";
+        for (id, expected) in [(1, Some(false)), (2, Some(true)), (3, Some(true)), (4, Some(false)), (5, Some(false)), (6, Some(true)), (7, Some(true)), (8, None), (0, None)] {
+            assert_eq!(shows_a_disk(list, id), expected, "{id}");
+        }
+    }
+
+    /// The disks are real mounts, in a user and a mount namespace of their own, in which the test
+    /// runs itself again. Where a system refuses that, the test says UNJUDGED; with
+    /// ROUGE_PORTAL_MOUNTS set, as in the workflow, it fails.
+    #[test]
+    fn an_external_disk_is_never_given_whole() {
+        const INSIDE: &str = "ROUGE_PORTAL_IN_A_NAMESPACE";
+        if std::env::var_os(INSIDE).is_none() {
+            let namespace = ["--user", "--map-root-user", "--mount"];
+            if !Command::new("unshare").args(namespace).arg("true").status().is_ok_and(|status| status.success()) {
+                assert!(std::env::var_os("ROUGE_PORTAL_MOUNTS").is_none(), "no namespace of its own can be made");
+                // Past the test runner, which keeps what a test prints.
+                let said = format_args!("UNJUDGED an_external_disk_is_never_given_whole: no namespace of its own can be made here\n");
+                let _ = std::io::Write::write_fmt(&mut std::io::stderr(), said);
+                return;
+            }
+            let module = module_path!().split_once("::").map_or("", |(_, module)| module);
+            let name = format!("{module}::an_external_disk_is_never_given_whole");
+            let run = Command::new("unshare").args(namespace).arg(std::env::current_exe().expect("this program")).args(["--exact", &name, "--nocapture"]).env(INSIDE, "1").output().expect("it runs");
+            let said = String::from_utf8_lossy(&run.stdout);
+            assert!(run.status.success() && said.contains("1 passed"), "{said}{}", String::from_utf8_lossy(&run.stderr));
+            return;
+        }
+
+        let mount = |arguments: &[&str], place: &Path| {
+            fs::create_dir_all(place).expect("a folder to mount on");
+            assert!(Command::new("mount").args(arguments).arg(place).status().is_ok_and(|status| status.success()), "mount {arguments:?} {place:?}");
+        };
+        let account = Folder::new("disks");
+        let home = account.0.join("user");
+        fs::create_dir(&home).expect("Home");
+        let at = |place: &str| place.strip_prefix("~/").map_or_else(|| PathBuf::from(place), |rest| home.join(rest));
+        let mut asked = 0;
+        for line in include_str!("../../../../kit/crates/core/src/file_requests/disk-folders.txt").lines().filter(|line| !line.is_empty() && !line.starts_with('#')) {
+            match line.split(' ').collect::<Vec<_>>()[..] {
+                ["tmpfs", place] => mount(&["-t", "tmpfs", "none"], &at(place)),
+                ["dir", place] => fs::create_dir(at(place)).expect("a folder"),
+                ["bind", from, to] => mount(&["--bind", from], &at(to)),
+                [word @ ("yes" | "no"), place] => {
+                    assert_eq!(is_given(&at(place), &home), word == "yes", "{place}");
+                    asked += 1;
+                }
+                _ => panic!("{line}"),
+            }
+        }
+        assert!(asked > 10);
+        let stick = Path::new("/run/media/anna/STICK");
+        let file = stick.join("file");
+        fs::write(&file, "file").expect("a file");
+
+        // The whole look: the folder is refused, and a file at the top is opened and saved as before.
+        let look = |kind, name: &[u8], there| {
+            let folder = rustix::fs::open(stick, OFlags::PATH | OFlags::DIRECTORY, Mode::empty()).expect("the disk");
+            Choice { folder, items: vec![(name.to_vec(), there)], kind, mount: 0 }.look(&Progress::default(), &home)
+        };
+        assert_eq!(look(Kind::OpenFolders, b"", there(stick)), Err("a chosen folder is one that no app is given"));
+        assert!(look(Kind::OpenFolders, b"DCIM", there(&stick.join("DCIM"))).is_ok());
+        let found = Ok(Found { uris: vec![uri(&file)], is_writable: true });
+        assert_eq!(look(Kind::OpenFiles, b"file", there(&file)), found);
+        assert_eq!(look(Kind::Save, b"file", there(&file)), found);
+        assert!(look(Kind::Save, b"new", There::Nothing).is_ok());
     }
 
     #[test]

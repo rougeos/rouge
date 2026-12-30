@@ -1,17 +1,15 @@
 # 45. External drives for apps and agents
 
-**Status: a proposal (T2332, 2026-12-29). Nothing here is decided and nothing is built. The owner's choice is Q402.**
+**Status: partly decided. How a drive opens is decided ([D569](../decisions/D569-an-external-drive-asks-once-and-then-opens-by-itself.md), owner, 2026-12-29). How an app asks, what is remembered for it and what an agent gets are the coordinator's design; none of it is built.**
 
-The rule is that a person clicks a drive to open it, and an app gets a file or a folder on it only when the person picks it in the Open or Save dialog ([D456](../decisions/D456-two-people-use-an-external-disk-together.md), [the disk service](../os/docs/external-disks.md)). It loses it when the drive is closed. No app gets the same folder again when the drive comes back. Not all of that is in the image yet: today's dialog cannot give a folder or show external drives (T2668, T2669). The owner, 2026-12-28: "Agents might want access without needing the user to click first. We also need to decide how an app requests access to an external drive."
+A new drive asks each person once whether they want to use it, and then opens by itself. An app gets a file or a folder on it only when the person picks it in the Open or Save dialog, never the whole drive ([D456](../decisions/D456-two-people-use-an-external-disk-together.md), [the disk service](../os/docs/external-disks.md)). Today each drive still needs a click, an app loses its folder when the drive is closed, and the dialog cannot give a folder or show external drives (T2668, T2669). The owner, 2026-12-28: "Agents might want access without needing the user to click first. We also need to decide how an app requests access to an external drive."
 
-## The recommendation
+## In short
 
 1. **An app asks with the dialog it already has.** The person picks a folder on the drive. No new interface, and apps work as they are.
-2. **A folder can be remembered.** When the person opens that volume again, the app has its folder again, without a question.
-3. **The click stays, unless the person switches it off for one volume.** "Open by itself" is off until they turn it on.
+2. **A folder can be remembered.** When that volume is open again, the app has its folder again, without a question.
+3. **A drive asks once, and then opens by itself** (D569).
 4. **An agent gets the same, one folder at a time,** given by the person at the screen. Never a whole drive, never a new drive.
-
-Points 1 and 2 keep D456 as it is. Point 3 changes its first rule for the drives the person chooses.
 
 ## 1. Three kinds of app
 
@@ -23,7 +21,7 @@ Points 1 and 2 keep D456 as it is. Point 3 changes its first rule for the drives
 
 The system's part in the first and the last row: a remembered folder that is away gives an error, never an empty folder, and nothing is made in its place. Our apps show it as told here.
 
-Our own backup ([20](20-backup.md), hourly and at sign-out, also for signed-in accounts in the background) is a service of the system, apart from all this. It takes no grant, and choosing its destination does not turn on "Open by itself", so no app gains anything. How it opens its destination belongs to 20.
+Our own backup ([20](20-backup.md), hourly and at sign-out, also for signed-in accounts in the background) is a service of the system, apart from all this. It takes no grant, so no app gains anything. How it opens its destination belongs to 20.
 
 An app cannot ask for "any drive" or for a drive by name. Flatpak's permission for `/run/media` is already turned into the person's own `user` folder ([the ceiling](../os/docs/flatpak-ceiling.md)). A tool that reads or writes a whole raw drive is not covered here.
 
@@ -51,7 +49,7 @@ What a look-alike gets: the app reads files that a stranger chose, or **a backup
 | What the person picks | What is remembered |
 | --- | --- |
 | Single files, such as some photos or one film | Nothing. The app has them for this visit, and never the folder they are in |
-| A folder, to read | With "Again when I open Archive": the folder, for reading. With "Just this visit": nothing |
+| A folder, to read | With "Again when Archive is connected": the folder, for reading. With "Just this visit": nothing |
 | A folder, to read and write | The same, for both |
 
 The two choices stand under the folder, after a line that says what is given: *Video Player can read and change this folder on "Archive"*, or *can read*. A drive's name is anybody's text: it is shown in quotes, cleaned and cut. "Again" is chosen at first, except on a camera card, which starts at "Just this visit". What was allowed is remembered as it was: reading never becomes writing later without a new pick ([D239](../decisions/D239-a-file-given-to-an-app.md)).
@@ -60,23 +58,24 @@ The two choices stand under the folder, after a line that says what is given: *V
 
 **In Files,** a volume lists what is **Allowed when open** apart from what is **Using now**: volume, folder, app or agent, reading or writing, each with "Forget". A remembered folder alone never keeps a drive busy. **In Settings** the same list is by app, also while the drive is unplugged, and looking at it opens nothing. Volumes with equal names are told apart by size and disk. Each account sees only its own list.
 
-**"Open by itself"** is on the volume in Files, with the sentence: "All of 'Archive' is then open to your own programs without a click, and the apps you allowed can use their folders". Turning it off forgets no folder. "Forget" does not turn it off.
+**A drive that this person said yes to** is listed in Files and in Settings, with "Forget this drive": it asks again the next time. That forgets no folder.
 
 **What "Forget" can promise.** It takes back one grant, and then shows what else the app still has there. A file picked by itself has a right of its own: an app that was given a file to change can still save it after the folder around it is forgotten, so such files are listed beside it, each with its own "Forget". From then on the app cannot use the folder to open, make, rename or remove anything. **A file it already has open stays readable, and writable if it was opened so, until the app closes it.** A Save that writes a new file and renames it over the old one fails at the rename, and the new one may be left beside it. So when the app is using the drive, the person is told that quitting the app ends that. The separate right and the open file were [tried on 26 December](../desktop/portal/docs/file-dialogs.md); the rest is read from the source of the document portal that we build (1.22.2), not tried.
 
 Nothing is written on the drive. An update of an app keeps its folders. Removing an app forgets them, also when its data is kept: an app installed again asks anew.
 
-**When a volume may open by itself.** Only if its drive was put in while this person was at the screen, unlocked.
+**When a volume opens by itself (D569).** When the person at the screen has said yes to that drive before, and the screen is unlocked.
 
-- A drive that came at a locked or signed-out screen is not opened by the unlock or the sign-in. After it the person is told, with "Open" beside it. Otherwise a look-alike put in at night would be opened by the person's own unlock in the morning.
-- **The cost:** a drive that stays plugged in needs one click after each sign-in, so after each restart. Until then a backup or an agent waits.
-- A computer that cuts a port's power in sleep sees the drive as put in anew. It can need the click too (see also Q542).
-- A drive that came while they were there may be opened again behind a locked screen.
-- Never while another person is at the screen.
+- A new drive asks first: "Do you want to use this drive?", with the maker's name for it, since nothing on it is read before the yes. A no keeps it shut; the person can still open it in Files.
+- A drive that came at a locked or signed-out screen is opened by the unlock or the sign-in. A new one asks then.
+- A drive that stays plugged in is open again after a restart, once the person has signed in.
+- A drive that the computer cut off in sleep opens again when it comes back.
+- An open drive stays open when the screen is locked.
+- Never while another person is at the screen. They are asked for themselves.
 
 "Unlocked" means that the login service has the desktop's own session as active and not locked (its `LockedHint`, [34](34-session.md), section 3, point 9), and that the desktop is ready. While a desktop starts, or after it has crashed, the screen counts as locked.
 
-Only that volume opens. Other partitions of the disk stay closed, while Eject is still for the whole disk. The open volume is as if the person had clicked it: their own programs outside a sandbox see all of it, not only the allowed folders. Sandboxed apps still see only what they were given.
+Every volume of the drive that we can read opens. Eject is for the whole disk. An open volume is open to the person's own programs: those outside a sandbox see all of it, not only the allowed folders. Sandboxed apps still see only what they were given.
 
 ## 4. An agent with nobody at the screen
 
@@ -87,17 +86,17 @@ An agent works in its own environment and reaches `~/user` and nothing else unle
 | Given | By the person, at the screen: this agent, this folder on this volume |
 | Reading or writing | Reading, unless the person also gives writing. A drive has no history: what is deleted there is gone |
 | For how long | This task, or until taken back. "This task" at first |
-| Without a click | Only if the volume is open already, or its switch is on. Otherwise the agent waits, and the question is there when the person returns ([D437](../decisions/D437-an-agent-uses-the-persons-apps-without-disturbing.md)) |
+| Without a click | If the volume is open, which a known drive is once the person has signed in and unlocked. Otherwise the agent waits, and the question is there when the person returns ([D437](../decisions/D437-an-agent-uses-the-persons-apps-without-disturbing.md)) |
 | Through the person's apps | An agent allowed to use an app reaches what that app reaches, its drive folders too. The first question about the app says so |
-| Never by itself | A drive never seen before, a whole drive, another folder, the switch, a drive's password, erasing, formatting, ejecting |
+| Never by itself | A drive never seen before, a whole drive, another folder, the yes to a new drive, a drive's password, erasing, formatting, ejecting |
 
-The box in the dialog is not enough for this: who asks, reading or writing, and for this task or until taken back need a form of the same dialog. It is designed with the owner when agents are built, and Q402 does not promise it.
+The box in the dialog is not enough for this: who asks, reading or writing, and for this task or until taken back need a form of the same dialog. It is designed with the owner when agents are built, and D569 does not promise it.
 
 Erasing and formatting are in no program yet (D456). When they come, each time is asked at the screen.
 
 ## 5. Several people, and drives with a password
 
-**Several people.** Each person's remembered folders and switches are their own. Bob opening Ann's drive gives Ann's apps nothing new, and Ann's switch never opens a volume for Bob. An app or agent that holds a file keeps the drive busy, so an eject is refused and names who holds it.
+**Several people.** Each person's remembered folders and drives are their own. Bob opening Ann's drive gives Ann's apps nothing new, and Ann's yes never opens a drive for Bob. An app or agent that holds a file keeps the drive busy, so an eject is refused and names who holds it.
 
 **A drive with a password** cannot be opened here yet. When it can:
 
@@ -107,10 +106,10 @@ Erasing and formatting are in no program yet (D456). When they come, each time i
 
 ## 6. What it does not protect from
 
-- A copy that matches in every point (part 2).
+- A copy that matches in every point (part 2). It is opened without a question, also at the unlock when it was put in at night. The owner accepted this (D569).
 - What an allowed app does with its folder. It can send the files away if it has the network.
 - An agent that is tricked by text on the drive ([38](38-agents-use-apps.md)). Reading only, and no network, are what limit it.
-- A drive made to attack the kernel. With the switch on, the kernel reads it without a click, if it passes for the remembered volume.
+- A drive made to attack the kernel. The kernel reads it without a question if it passes for a known drive.
 - Our own programs outside a sandbox cannot be told apart from each other ([D183](../decisions/D183-an-apps-name-only-restricts.md)). One of them could open a drive or change the list.
 - Any program of the person outside a sandbox can set the "locked" hint, and so make a locked screen count as unlocked.
 
@@ -130,5 +129,5 @@ Read on 2026-12-29. We did not find, in the pages we read: how any of them knows
 1. **Try the document portal.** An app's kept path must work again after the drive is opened anew, although the drive's folder has a new name each time. This is not tried. It decides how point 2 is made, and whether we carry a patch.
 2. The list of remembered folders and the matching of volumes. Tests: a copy, two alike, a missing folder, a link that leads out, single files that remember nothing, reading that stays reading, "Forget" with a file open and during a Save, an update that keeps the folders, a removal and a new install that do not, a file's own right that "Forget" on the folder leaves and shows.
 3. The line in the dialog, the lists in Files and Settings (Apps and Kit).
-4. The switch, if Q402 says yes. It changes a rule of the disk service, which today opens nothing by itself. Tests: a drive put in at a locked or signed-out screen is not opened by the unlock, and a desktop that starts or has crashed counts as locked. Both outside reviews.
+4. The question for a new drive, and known drives that open by themselves. It changes a rule of the disk service, which today opens nothing by itself, and comes first if it can: it stands on its own. Tests: nothing is read from a new drive before the yes; nothing opens at a locked or signed-out screen, and the unlock opens it; one person's yes opens nothing for another; a desktop that starts or has crashed counts as locked. Both outside reviews.
 5. Agents' grants, when agents are built.

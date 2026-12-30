@@ -5,8 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-25
-updated: 2026-12-30T00:54Z
-waiting: the owner
+updated: 2026-12-30T03:20Z
 parent: T535
 preview: canvas kit/t1543-long-menus: Menu: long; Select: long
 priority: high
@@ -71,6 +70,10 @@ Lean: 1
   - The arrow areas have one fixed height: 28 pt where it was 24. It is one row plus the menu's own 4 pt edge; with 24, one end of the list would always cut a row by 4 pt.
   - Not in yet: menus with separators or headings, which are shorter than a row. The long menu here has none; you will get two ways to choose from next.
   - Does the glide feel right?
+- 2026-12-30T03:08Z owner: Ok behavior is good. Just two more things:
+  - Can we use progressing blur behind the arrows instead of opaque.
+  - Can we fade the arrow (and the blur) in as the scroll progresses (over a single item height).
+- 2026-12-30T03:18Z agent: Read: a progressive blur behind the arrows instead of the opaque strip, and the arrow and its blur fade in over one item's height as the list moves. Being built now; I post here when there is something to look at.
 
 ## Done when
 
@@ -271,3 +274,6 @@ Lean: 1
   - Not checked: a real trackpad, the Mac, menus with separators (next iteration). The behavior checks are not updated yet.
 - 2026-12-27T05:04Z Iteration 2 posted in the thread, on 9a976d7dd (the canvas's task pages taken from main, which the post asked for). The Mac module was built from 4a6318fd4, and Menu: long and Select: long were drawn off-screen and looked at: whole rows, arrow areas 28 pt. The scrolling itself was not tried on the Mac. Waiting for the owner.
 - 2026-12-30T00:54Z priority: high
+- 2026-12-30T03:18Z The owner in the thread, 2026-12-30: "Ok behavior is good. Just two more things: Can we use progressing blur behind the arrows instead of opaque. Can we fade the arrow (and the blur) in as the scroll progresses (over a single item height)."
+  - Settled by it: the way the list scrolls and rests on whole rows.
+- 2026-12-30T03:20Z Iteration 3 started on branch kit/t1543-arrow-blur: progressive blur behind the arrows from the renderer's own scroll-fade blur (no change to the renderer), fading in over one row of scroll.

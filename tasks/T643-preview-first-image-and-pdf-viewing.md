@@ -5,11 +5,11 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-28T16:28Z
-blocked: Iteration 9 is in Open Preview. Waiting for a physical trackpad trial of the change from pinch to scroll, and Kit’s final T1118 revision.
-waiting: the owner
+updated: 2026-12-30T04:00Z
+blocked: Waiting for Kit T1118 to compare the actual pointer and painted pixels with the recording from iteration 9. No further owner trial until there is evidence of a repair.
 parent: T103
 preview: canvas kit/t643-pan: Apps/Preview/View a large image in Fit; Apps/Preview/View an image; Apps/Preview/View a small image; Apps/Preview/Read a PDF
+priority: high
 ---
 
 ## Goal
@@ -75,6 +75,12 @@ Keep the viewing path useful whatever the editing decision in T103. Reuse the im
 - 2026-12-28T16:28Z agent, iteration 9: Does the large picture still jump out of view? Zoom now moves straight through 100%.
   - In the large picture, zoom in near a corner, pinch back out quickly and go straight into a two-finger scroll. Also try a fling just after Zoom to Fit (⌘0).
   - If it jumps, press J right away to save the last few seconds of movement locally and tell me which gesture did it.
+- 2026-12-30T03:27Z owner: Yes. Still the same problem when zooming out. ALso, when zooming in, it moves it too (it doesn't zoom to the pointer).
+- 2026-12-30T03:28Z agent, state: I’ll treat both directions as broken. I’ll check where the picture moves during zoom-out and whether the point under the pointer stays there during zoom-in. I’ll look for a recording from this run and compare it with what the frame checks actually measure.
+- 2026-12-30T03:32Z agent, state: I found your recording. Thank you for saving it. In one zoom-out, the left edge stayed pinned while the detail under the pointer moved 384 points. The old checks could pass because the picture still filled the window.
+  - On zoom-in the recorded frame followed the point reported by the gesture. We still need to check the actual pointer and the pixels you saw. Kit is doing that with your recording before I ask you to try another version.
+- 2026-12-30T03:40Z agent, state: We reproduced the jump on the test Mac. About 50 milliseconds after the fingers lift, the picture shifts sideways by 64 points and stays there. The window still reports the correct position, which explains why our checks missed it. We’re tracing what draws the picture in the wrong place. You don’t need to repeat the trial.
+- 2026-12-30T04:00Z agent, state: We found two causes. During the pinch we pulled the picture toward the center or stopped it at an edge too early. After you lifted your fingers we sometimes drew it at the wrong width, so the next pinch also started in the wrong place. We’ll check both fixes together before asking you to try again.
 
 ## Done when
 
@@ -204,3 +210,20 @@ Keep the viewing path useful whatever the editing decision in T103. Reuse the im
   - Kit checked 67,522 simulated frames on ddc09b941. The jump from pinch to scroll on a real trackpad still needs a trial.
 - 2026-12-28T16:28Z preview: canvas kit/t643-pan: Apps/Preview/View a large image in Fit; Apps/Preview/View an image; Apps/Preview/View a small image; Apps/Preview/Read a PDF
 - 2026-12-28T16:28Z blocked: Iteration 9 is in Open Preview. Waiting for a physical trackpad trial of the change from pinch to scroll, and Kit’s final T1118 revision.
+- 2026-12-30T00:54Z priority: high
+- 2026-12-30T03:28Z The owner, December 29, 2026, on iteration 9
+  - “Yes. Still the same problem when zooming out. ALso, when zooming in, it moves it too (it doesn't zoom to the pointer).”
+- 2026-12-30T03:28Z unblocked: The owner reproduced the zoom-out problem and reported losing the point under the pointer during zoom-in.
+- 2026-12-30T03:28Z started: Checking the physical trial on efbef34e1c and the coordinate spaces the focused canvas uses. Kit has the report for T1118.
+- 2026-12-30T03:30Z J saved the owner’s 15-second trial. I found 562 frames, nine pinches, eight scroll sequences and two zoom commands. I gave Kit the local recording for T1118. No raw recording goes on the board.
+  - The three zoom-ins follow the point reported by Kit within 0.01 pt in the recorded rectangle. This leaves two unchecked things, the pointer’s actual position and the picture drawn inside that rectangle.
+  - On the eighth pinch, zooming out from 300% to 65.5% kept the left edge at zero and moved the detail under the pointer by 384 pt. All 243 frames narrower than the window centered to within half a point. The visible problem is still open.
+- 2026-12-30T03:32Z The recorded entry at efbef34e1c uses one 1440 × 900 Headland.svg byte array from motion/preview.canvas.tsx. The sun is centered at (590, 350), radius 109, and the sea starts at y = 509. Those give pixel landmarks for Kit.
+  - The only child is Picture, a Kit Image filling the content box in both axes, with default Contain and center. The box has the same aspect ratio and no image inset. The page key and source stay fixed. The settled callback updates the zoom label and command limits. Preview requests no replacement bitmap on a pinch.
+  - Kit keeps the same byte handle. If a changed layout needs a new decode, Kit’s image code normally waits 200 ms for resizing to settle, then takes the replacement when ready to draw. The recording has no bitmap IDs or pixels, so it cannot confirm a swap. The installed viewer has a separate decoder.
+- 2026-12-30T03:32Z blocked: Waiting for Kit T1118 to compare the actual pointer and painted pixels with the recording from iteration 9. No further owner trial until there is evidence of a repair.
+- 2026-12-30T03:40Z Kit reproduced a visible jump on the Mac test machine with iteration 9 at efbef34e1c. The picture tracks correctly during the pinch. About 50 ms after lifting, it moves sideways by 64 points and stays there. The rectangle still reports the expected position. Kit is tracing the cause in T1118.
+- 2026-12-30T03:50Z Kit T1118 matched the jump on all 24 test gestures. With a fractional scroll offset after a pinch, the renderer used the unscaled width of the picture. At 91% the picture shifted 64 points to the right, at 72% it shifted 200. The next pinch started from the shifted picture.
+  - Kit owns the ZoomView repair and the pixel check. Keep Preview unchanged until the same sample has been tried with the repair.
+- 2026-12-30T04:00Z Kit compared the same picture and gestures on the test Mac with Apple’s Preview. Our viewer also centers or pins the image too early. The comparison kept the point under the pointer even when the image was smaller than the view. It settled into place only after the fingers lifted.
+  - Keep iteration 9 available. Kit will provide a candidate with both the painting and gesture changes for the next trial.
