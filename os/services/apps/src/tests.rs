@@ -2269,13 +2269,18 @@ fn a_catalogue_that_cannot_be_fetched_says_why() {
     let address = format!("http://{}", listener.local_addr().unwrap());
     let calls = Arc::new(AtomicUsize::new(0));
     let counted = calls.clone();
+    // The first List must see the fetch in progress. Even a local error can
+    // arrive before List reads the state, so hold the reply until it has.
+    let (go, held) = mpsc::channel::<()>();
     std::thread::spawn(move || listener.incoming().flatten().for_each(|mut s| {
         counted.fetch_add(1, Ordering::SeqCst);
         let _ = std::io::Read::read(&mut s, &mut [0; 4096]);
+        let _ = held.recv();
         let _ = std::io::Write::write_all(&mut s, b"HTTP/1.1 500 no\r\ncontent-length: 0\r\nconnection: close\r\n\r\n");
     }));
     let service = fetching(account(&address), || false, false);
     assert_eq!(listed(&service, Who::Software).1, Some("fetching".into()));
+    drop(go);
     let failed = listed_until(&service, |(_, word)| word.as_deref() != Some("fetching"));
     assert_eq!(failed, (None, Some("failed".into())));
     // Left alone for a while, also on Software's word; the person's own
