@@ -2200,8 +2200,10 @@ impl Comp {
         if !may_hear {
             self.reader.hushes();
         }
-        // (Not the press that only lights the screen, nor one of a window moved from the dock.)
-        let may_take = may_hear && !is_menu && !is_dock && !self.unused.only_lights && self.dock_move.is_none();
+        // The press that only lights the screen, or that woke the computer (unused.rs).
+        let is_waking = pressed && self.unused.takes_wake_key(time.micros());
+        // (Not that one, nor one of a window moved from the dock.)
+        let may_take = may_hear && !is_menu && !is_dock && !self.unused.only_lights && !is_waking && self.dock_move.is_none();
         if !self.reader.is_idle() && self.reader_takes_first(code, pressed, time, may_hear, may_take) {
             return None;
         }
@@ -2282,8 +2284,8 @@ impl Comp {
             // the standard layouts, and still the bar's).
             let first = keysym.raw_syms().first().map(|s| s.raw());
             hushes = matches!(first, Some(keysyms::KEY_Control_L | keysyms::KEY_Control_R)) && !(held.alt || held.logo || held.shift);
-            // A press on a dark screen only lights it (unused.rs), and runs no command. At the
-            // lock it is the password's first letter too.
+            // A press on a dark screen only lights it (unused.rs): it runs no command, and at the
+            // lock the first one is not typed (the next ones are, dark or not).
             // The screen reader's keys, before all but the terminals': also on a dark screen,
             // which whoever cannot see does not know of, and at the lock.
             let fate = if data.reader_switch.is_enabled() && crate::reader_switch::is_key(first, || crate::layout::letter_of(&keysym), held) {
@@ -2293,7 +2295,7 @@ impl Comp {
                 // Where nobody is signed in and the reader is on (volume.rs): as its keys, also on
                 // a dark screen.
                 KeyFate::System(key)
-            } else if data.unused.only_lights && !is_locked {
+            } else if is_waking || data.unused.only_lights && !is_locked {
                 KeyFate::Dropped
             } else if (keysyms::KEY_XF86Switch_VT_1..=keysyms::KEY_XF86Switch_VT_12).contains(&sym) {
                 KeyFate::Vt
@@ -2534,7 +2536,7 @@ impl Comp {
         let held = kb.modifier_state();
         self.switcher_modifiers(&held);
         self.typing.is_choosing &= held.ctrl;
-        self.typing.has_lit = held.ctrl && (self.typing.has_lit || self.unused.only_lights);
+        self.typing.has_lit = held.ctrl && (self.typing.has_lit || self.unused.only_lights || is_waking);
         // (A window held by a dialog is not closed, as by its button.)
         if let Some(w) = closes
             && self.holder(&w).is_none()
