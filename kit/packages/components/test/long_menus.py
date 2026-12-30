@@ -384,9 +384,15 @@ def arrow(r, img, end):
 def mask(r, path):
     """The mask under an arrow, frame by frame: one row high from the first frame it shows to the
     last, coming in with the arrow in opacity alone over a row of scroll, none at an end."""
+    def margin():
+        # In the menu's margin at its end edge: scrolls go to the menu, no row is highlighted, and
+        # the drawn pointer lies outside the menu, clear of what is read.
+        return r.rect[0] + r.rect[2] - 2, r.middle()[1]
+
     def aside():
-        # In the menu's margin: scrolls go to the menu, and no row is highlighted.
-        r.move(r.rect[0] + 2, r.middle()[1])
+        r.move(*margin())
+        time.sleep(0.5)
+        o.settle(r.a)
 
     def row(name, n, m, a=None):
         arrows = "" if a is None else f" arrow {a:.2f}"
@@ -396,7 +402,7 @@ def mask(r, path):
     aside()
     for end, dy in (("top", 1.0), ("bottom", -1.0)):
         if end == "bottom":
-            r.wheel(r.rect[0] + 2, r.middle()[1], 200)
+            r.wheel(*margin(), 200)
             aside()
         frames = []
         for n in range(0, ROW + 7):
@@ -425,6 +431,7 @@ def mask(r, path):
     # Every picture that can be taken while the list moves by itself: each way of scrolling.
     def moving(name, start, count=14):
         r.open("long", "long-menu")
+        aside()
         start()
         frames = [masked(r, r.picture(f"mask-{name}-{n:02}")) for n in range(count)]
         for end in ("top", "bottom"):
@@ -435,12 +442,11 @@ def mask(r, path):
         r.shut("long-menu")
 
     def by_wheel():
-        x, y = r.rect[0] + 2, r.middle()[1]
-        r.move(x, y)
+        r.move(*margin())
         r.send({"cmd": "test_scroll", "source": "wheel", "dy": 15.0, "v120_y": 120.0})
 
     def by_rest():
-        r.wheel(r.rect[0] + 2, r.middle()[1], 3)
+        r.wheel(*margin(), 3)
         x, y = r.strip("top")
         r.move(x, y - 2)
         r.move(x, y)
@@ -458,7 +464,9 @@ def mask(r, path):
         r.open(id, node)
         r.shut(node)
         o.click(r.ctl, *r.trigger(id))
-        frames = [masked(r, r.picture(f"mask-opening-{name}-{n}")) for n in range(6)]
+        frames, until = [], time.monotonic() + 3.0
+        while time.monotonic() < until:
+            frames.append(masked(r, r.picture(f"mask-opening-{name}-{len(frames):02}")))
         for end in ("top", "bottom"):
             for n, m in enumerate(frames):
                 row(f"opening-{name}-{end}", n, m[end])
