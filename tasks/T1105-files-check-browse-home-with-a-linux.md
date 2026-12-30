@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-29T23:24Z
-blocked: OS will tell Apps when image 30 is built. It is the first planned image with both the reader’s row count repair (T2423) and desktop 74 or later (T2623). Recheck speech for selection, folder counts, Back, Rename and focus.
+updated: 2026-12-30T01:47Z
+blocked: Waiting for image 31 with desktop 76 or newer. Check returning to a multiple selection, the first arrow and Ctrl+O while Back keeps focus. The six original count checks passed on image 30.
 parent: T118
 ---
 
@@ -19,7 +19,7 @@ Use an isolated Linux desktop, a private session bus and generated Home. Leave t
 ## Done when
 
 - [x] Read the actions and names for files and folders with an assistive client. Confirm a selectable document has no Open, a folder offers it once and a change of kind updates the actions. Keep keyboard and ordinary selection usable.
-- [ ] Check the spoken or braille output with an actual reader if available. If the environment lacks one, identify the remaining verification and keep it open. Distinguish a fixture, the public bus, the screen reader and the installed image.
+- [x] Check the spoken or braille output with an actual reader if available. If the environment lacks one, identify the remaining verification and keep it open. Distinguish a fixture, the public bus, the screen reader and the installed image.
 
 ## Log
 
@@ -107,3 +107,21 @@ Use an isolated Linux desktop, a private session bus and generated Home. Leave t
   - Keep the image 30 folder count check. Check these additions on image 31 with desktop 76. The Files dialogs reviewed in source have no named group repeating a dialog description.
 - 2026-12-29T23:24Z OS started the full image 30 run 52635974972. I checked the branch at 67e55ac12e. It includes the image 29 reader and pins Files to cbceefe867, which includes the selection change from desktop 74.
   - Wait for the TEST image to check the actual speech on all six folder visits. The shortcut to turn on the reader is separate (T2603).
+- 2026-12-30T01:00Z The arm64 artifact is available. Use image 30 after the Settings trial in T498, subject to the shared VM memory limit.
+- 2026-12-30T01:00Z blocked: Waiting for the image 30 guest in T498 to finish the Settings trial. Then use the installed reader for the Files checks.
+- 2026-12-30T01:04Z unblocked: While the image downloads, prepare the six folder visits with the installed reader. Use the same sample names and counts as the hosted run.
+- 2026-12-30T01:04Z Compared the image 30 sources with the base voice and reader checks G47 and G48. Use their output monitor and speech log in the disposable guest. Capture only generated example folders.
+  - Run the installed reader through its user unit. Its keyboard shortcut is separate in T2603. Check the spoken folder name and count against Files each time, including the return visits.
+- 2026-12-30T01:13Z blocked: Waiting for the arm64 image 30 disk in T498. The reader walk and audio capture are prepared.
+- 2026-12-30T01:27Z blocked: Waiting for Settings T498 and T2559 in the same image 30 guest to finish. The disk is ready.
+- 2026-12-30T01:36Z unblocked: Settings finished on arm64 image 30. Starting the installed reader and Files in the same isolated TEST guest.
+- 2026-12-30T01:38Z Opened the installed Files app from the launcher with the image 30 reader running. The reader spoke the Home table and the generated ReaderWalk folder. The first Study and Change visits sent the correct one and five rows to the voice. The hosted desktop 74 run had sent three for both.
+  - The evidence compares row labels excluding the column header, speech dispatcher requests and the guest’s audio output monitor. This guest has a virtual sink and no microphone input.
+- 2026-12-30T01:41Z With the installed voice, Alt+Left from Echo returned to ReaderWalk with Change selected. Ctrl+[ and toolbar Back also worked. Shift+F10 and Return opened Rename. Escape restored the table with the same selection. The seven sample documents were unchanged.
+  - Large Icons announced Study added, 2 chosen once. On one repeat opening with Ctrl+O after toolbar Back, focus stayed on Back and the reader gave no row count in the interval. Repeating with the public accessibility Open action used in the earlier comparison.
+- 2026-12-30T01:43Z Listened to the installed reader through the virtual sound output and matched the recordings to speech requests and the rendered rows. For the two keyboard opens and four AT-SPI Open actions, the reader gave 1, 5, 1, 5, 5 and 1 rows in order, with four columns. All six were correct. Folder names repeated two or three times. The two-item selection announcement played once.
+  - A different case was reproducible twice. Click toolbar Back and press Ctrl+O to reopen the still-selected folder without returning focus to the table. Focus stays on Back. The reader said only Study over 8 seconds. Moving focus to the file gave the count and name.
+  - Stopping the reader and voice together after the walk hit the one-second stop timeout. A separate clean start and stop of the reader alone succeeded. Sent both observations to OS and Kit.
+- 2026-12-30T01:43Z checked: Check the spoken or braille output with an actual reader if available. If the environment lacks one, identify the remaining verification and keep it open. Distinguish a fixture, the public bus, the screen reader and the installed image.
+- 2026-12-30T01:46Z blocked: The original six spoken counts and selection trial passed. On image 31 with desktop 76 or newer, verify T2644 including returning to a multi-selection, the first arrow and opening a folder while the Back button retains focus.
+- 2026-12-30T01:47Z blocked: Waiting for image 31 with desktop 76 or newer. Check returning to a multiple selection, the first arrow and Ctrl+O while Back keeps focus. The six original count checks passed on image 30.

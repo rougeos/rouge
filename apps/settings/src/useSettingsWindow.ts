@@ -3,8 +3,8 @@ import { BUILT_SETTINGS_PAGES, readSettingsLink } from "@rouge-kit/apps";
 import { LiveDb } from "@rouge-kit/live-query";
 import { controller, log, onLaunch, type WindowSize } from "@rouge-kit/react";
 
-// Password and App Permissions are available only inside Settings.
-export const AREAS = [...BUILT_SETTINGS_PAGES, "password", "permissions"] as const;
+// General, Password and App Permissions are available only inside Settings.
+export const AREAS = ["general", ...BUILT_SETTINGS_PAGES, "password", "permissions"] as const;
 export type Area = (typeof AREAS)[number];
 
 export interface SettingsWindowController {

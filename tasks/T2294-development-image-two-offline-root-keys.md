@@ -5,7 +5,7 @@ status: in-progress
 owner: dev-keys
 area: os
 created: 2026-12-28
-updated: 2026-12-29T23:02Z
+updated: 2026-12-30T02:47Z
 blocked: Waits for image 29 on main and a green run of it; then the test PC moves to the new keys.
 parent: T1546
 priority: high
@@ -117,3 +117,4 @@ Until you delete the file, any program on your Mac can read it, agents included.
   - The step is repaired and is being tried; it lands with image 29. The test PC changes over after main's next green run.
 - 2026-12-29T23:02Z Coordinator: waits for image 29 on main and that run's green result; then the test PC moves to the new keys. Image 29's publishing rehearsal is at its last step.
 - 2026-12-29T23:02Z blocked: Waits for image 29 on main and a green run of it; then the test PC moves to the new keys.
+- 2026-12-30T02:47Z Main's run of image 29 ended red by a fault of one test (T2688) and one test that fails now and then (T2672). The first is repaired on main; the new full run is 52665600751. The test PC waits for it to be green.
