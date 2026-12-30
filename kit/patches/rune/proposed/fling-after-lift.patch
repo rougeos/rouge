@@ -1,0 +1,218 @@
+diff --git a/crates/rune-el/src/el.rs b/crates/rune-el/src/el.rs
+index 8dbba27b..87d7e27e 100644
+--- a/crates/rune-el/src/el.rs
++++ b/crates/rune-el/src/el.rs
+@@ -144,7 +144,7 @@ pub use text_spec::{InlineTextStr, IntoTextStr, LineFill, RevealUnit, SealedSpan
+ #[doc(hidden)]
+ pub use tx::{SharedWindowOpen, SharedWindowRequest};
+ #[doc(hidden)] pub use tx::{Commit, ElementsReadFn, FocusAsk, FrameDamageReadFn, GpuResourcesRead, LayoutReadFn, MenuReturnFocusOp, FullScreenRequest, HoverSnapshot, InputVisualSnapshot, InputVisualSource, KeyedWake, KeyedWakeOp, KeymapSnapshot, KeymapTxOp, MotionSource, PickRead, PresentedReadFn, SelectRequest, SubtreeCaptureFn, SubtreeCaptureRequest, TraceCalls, innermost_hover_key, normalize_wake_deadline};
+-pub use tx::{AppHideRequest, DEFAULT_SUBTREE_CAPTURE_MAX_BYTES, InputCause, PressActivation, ScrollFling, ScrollGlide, Shell, SubtreeCaptureOptions, Tx, WakeKey, WheelForward};
++pub use tx::{AppHideRequest, DEFAULT_SUBTREE_CAPTURE_MAX_BYTES, InputCause, PressActivation, FlingWhileHeld, ScrollFling, ScrollGlide, Shell, SubtreeCaptureOptions, Tx, WakeKey, WheelForward};
+ #[cfg(feature = "test-support")]
+ pub use tx::{FocusKind, FocusRequest, KeyedWakeKind, KeyedWakeRequest, Requested, RevealRequest};
+ pub use virtual_list::{ScrollAnchor, VirtualFill};
+diff --git a/crates/rune-el/src/el/tx.rs b/crates/rune-el/src/el/tx.rs
+index 950d2b00..efa4e934 100644
+--- a/crates/rune-el/src/el/tx.rs
++++ b/crates/rune-el/src/el/tx.rs
+@@ -51,7 +51,7 @@ pub use keymap::{KeymapSnapshot, KeymapTxOp};
+ pub use keys::InputCause;
+ #[doc(hidden)] pub use keys::{InputVisualSnapshot, InputVisualSource};
+ pub use press::PressActivation;
+-pub use scroll::{ScrollFling, ScrollGlide, WheelForward};
++pub use scroll::{FlingWhileHeld, ScrollFling, ScrollGlide, WheelForward};
+ pub use wake::WakeKey;
+ #[doc(hidden)] pub use wake::{KeyedWake, KeyedWakeOp, normalize_wake_deadline};
+ pub use window::FullScreenRequest;
+diff --git a/crates/rune-el/src/el/tx/scroll.rs b/crates/rune-el/src/el/tx/scroll.rs
+index e71eb1b1..2c2b70e0 100644
+--- a/crates/rune-el/src/el/tx/scroll.rs
++++ b/crates/rune-el/src/el/tx/scroll.rs
+@@ -86,6 +86,16 @@ pub struct ScrollFling {
+     deceleration: Option<f32>,
+     keep_under_reduced_motion: bool,
+     without_snap: bool,
++    held: FlingWhileHeld,
++}
++
++/// What a fling asked while a trackpad gesture is open (fingers on the pad) does.
++#[doc(hidden)] #[derive(Clone, Copy, Debug, Default, PartialEq)]
++pub enum FlingWhileHeld {
++    #[default]
++    Run,
++    AfterLift,
++    Dropped,
+ }
+ 
+ impl Default for ScrollFling {
+@@ -101,6 +111,7 @@ impl ScrollFling {
+             deceleration: None,
+             keep_under_reduced_motion: false,
+             without_snap: false,
++            held: FlingWhileHeld::Run,
+         }
+     }
+ 
+@@ -115,6 +126,7 @@ impl ScrollFling {
+             deceleration: Some(pt_per_s2),
+             keep_under_reduced_motion: false,
+             without_snap: false,
++            held: FlingWhileHeld::Run,
+         }
+     }
+ 
+@@ -141,6 +153,30 @@ impl ScrollFling {
+         self
+     }
+ 
++    /// Nothing moves by itself under the fingers: asked while a trackpad gesture is open, this
++    /// fling waits, and starts when the fingers lift without throwing the view. A throw drops it,
++    /// as do [`Tx::stop_scroll`] and a newer such request for the same key. With no gesture open
++    /// (a mouse wheel, the pointer alone) it starts at once.
++    #[inline]
++    #[must_use]
++    pub const fn after_lift(mut self) -> Self {
++        self.held = FlingWhileHeld::AfterLift;
++        self
++    }
++
++    /// Asked while a trackpad gesture is open, this fling is dropped, with any waiting for the
++    /// same key: for one that only brakes a scroll which then never ran.
++    #[inline]
++    #[must_use]
++    pub const fn unless_held(mut self) -> Self {
++        self.held = FlingWhileHeld::Dropped;
++        self
++    }
++
++    #[doc(hidden)] pub const fn while_held(self) -> FlingWhileHeld {
++        self.held
++    }
++
+     #[doc(hidden)] pub const fn skips_snap(self) -> bool {
+         self.without_snap
+     }
+diff --git a/crates/rune-runtime/src/runtime/input/gesture.rs b/crates/rune-runtime/src/runtime/input/gesture.rs
+index c7fa0584..f0ae5a1a 100644
+--- a/crates/rune-runtime/src/runtime/input/gesture.rs
++++ b/crates/rune-runtime/src/runtime/input/gesture.rs
+@@ -133,6 +133,10 @@ impl RuntimeCore {
+         // as part of the trackpad run.
+         let ev = if moved {
+             let notched = self.scroll.wheel_notched(self.now_clock(), ev.notch, source_known);
++            // A notch is a mouse wheel's, which has no fingers on a pad.
++            if notched {
++                self.scroll.fingers_down = false;
++            }
+             if ev.notch && !notched {
+                 { let mut _ev = ev; _ev.notch = false; _ev.precise = true; _ev.ticks = None; _ev.ticks_x = None; _ev }
+             } else {
+diff --git a/crates/rune-runtime/src/runtime/scroll/fling.rs b/crates/rune-runtime/src/runtime/scroll/fling.rs
+index 3d98a475..3ee883bc 100644
+--- a/crates/rune-runtime/src/runtime/scroll/fling.rs
++++ b/crates/rune-runtime/src/runtime/scroll/fling.rs
+@@ -369,6 +369,22 @@ fn wall_impact(pos: f64, target: f64, v: f32, dt64: f64, brake: CoastBrake) -> (
+ }
+ 
+ impl RuntimeCore {
++    /// The fingers lifted: the flings that waited for it start, unless the lift threw their view,
++    /// which then glides as the hand left it.
++    #[doc(hidden)] pub fn start_flings_after_lift(&mut self) {
++        self.scroll.fingers_down = false;
++        let waiting = std::mem::take(&mut self.scroll.flings_after_lift);
++        for fling in waiting {
++            let thrown = self.scroll_viewport_on(&fling.0, false, true).is_some_and(|i| {
++                let id = self.tree.node(i).id;
++                self.scroll.scrolls.get(&id).is_some_and(|st| st.mode.coast() != 0.0 || st.mode.glide().is_some_and(|v| v != 0.0))
++            });
++            if !thrown {
++                self.apply_scroll_flings(vec![fling], false);
++            }
++        }
++    }
++
+     /// Applies queued `Tx::fling` / `Tx::fling_with` requests in call order, releasing each
+     /// resolved viewport's scrolled axes into touch-parity exponential or constant-deceleration
+     /// momentum (or immediate snap/clamp when `snaps`, `reduced_motion`, or `settled`).
+@@ -380,6 +396,16 @@ impl RuntimeCore {
+         let track_hand = self.tracks_hand_scroll_hover();
+         let now = self.now_clock();
+         for (key, velocity, options) in flings {
++            let held = options.while_held();
++            if held != crate::el::FlingWhileHeld::Run {
++                self.scroll.flings_after_lift.retain(|w| w.0 != key);
++                if self.scroll.fingers_down {
++                    if held == crate::el::FlingWhileHeld::AfterLift {
++                        self.scroll.flings_after_lift.push((key, velocity, options));
++                    }
++                    continue;
++                }
++            }
+             let keep_reduced = options.keeps_under_reduced_motion();
+             let instant = snaps || (self.reduced_motion && !keep_reduced) || self.settled;
+             let curve = match options.constant_deceleration() {
+diff --git a/crates/rune-runtime/src/runtime/scroll/offset.rs b/crates/rune-runtime/src/runtime/scroll/offset.rs
+index 6a9896f4..b2d311a8 100644
+--- a/crates/rune-runtime/src/runtime/scroll/offset.rs
++++ b/crates/rune-runtime/src/runtime/scroll/offset.rs
+@@ -24,6 +24,7 @@ impl RuntimeCore {
+     /// pinned.
+     #[doc(hidden)] pub fn stop_scrolls(&mut self, keys: Vec<String>) {
+         for key in keys {
++            self.scroll.flings_after_lift.retain(|w| w.0 != key);
+             let Some(i) = self.scroll_viewport_on(&key, true, true) else { continue };
+             let id = self.tree.node(i).id;
+             self.interrupt_scroll_coast(Some((id, false)));
+diff --git a/crates/rune-runtime/src/runtime/scroll/requests.rs b/crates/rune-runtime/src/runtime/scroll/requests.rs
+index c1deb4f7..04f931a6 100644
+--- a/crates/rune-runtime/src/runtime/scroll/requests.rs
++++ b/crates/rune-runtime/src/runtime/scroll/requests.rs
+@@ -47,6 +47,11 @@ use crate::machine::{Attempt, Effects};
+     #[doc(hidden)] pub requests: Requests,
+     /// The axis the current wheel or trackpad gesture scrolls (`runtime/scroll/x.rs`).
+     #[doc(hidden)] pub wheel_lock: scroll_x::WheelLock,
++    /// A trackpad gesture began and has not ended: the fingers are on the pad, however long
++    /// they rest.
++    #[doc(hidden)] pub fingers_down: bool,
++    /// Flings asked meanwhile that start at the lift (`ScrollFling::after_lift`).
++    #[doc(hidden)] pub flings_after_lift: Vec<(String, [f32; 2], crate::el::ScrollFling)>,
+     /// Phased trackpad pan and release-velocity state machine (`runtime/scroll/trackpad.rs`).
+     trackpad: super::trackpad::State,
+     /// A trackpad gesture panning a two-way viewport on both axes (`El::free_pan`).
+@@ -97,6 +102,8 @@ impl ScrollTables {
+             scrolls: HashMap::default(),
+             requests: Default::default(),
+             wheel_lock: Default::default(),
++            fingers_down: false,
++            flings_after_lift: Vec::new(),
+             trackpad: super::trackpad::State::Idle,
+             free_pan: None,
+             drag_edge: Default::default(),
+diff --git a/crates/rune-runtime/src/runtime/scroll/x.rs b/crates/rune-runtime/src/runtime/scroll/x.rs
+index d0b49a1f..ac825aaa 100644
+--- a/crates/rune-runtime/src/runtime/scroll/x.rs
++++ b/crates/rune-runtime/src/runtime/scroll/x.rs
+@@ -589,6 +589,7 @@ impl RuntimeCore {
+         let queued = self.wheel_queued(Some(gesture));
+         let pending = self.wheel_pending();
+         self.scroll.wheel_began_at(now, queued, pending);
++        self.scroll.fingers_down = true;
+         if self.scroll.trackpad_momentum() {
+             self.trackpad_began(self.input_clock());
+         }
+@@ -619,12 +620,15 @@ impl RuntimeCore {
+                 self.trackpad_ended(self.input_clock());
+             }
+         }
++        self.start_flings_after_lift();
+     }
+ 
+     /// The window lost the pointer or focus: a gesture in progress won't report its end here.
+     #[doc(hidden)] pub fn wheel_lost(&mut self) {
+         let pending = self.wheel_pending();
+         self.scroll.wheel_lost(pending);
++        self.scroll.fingers_down = false;
++        self.scroll.flings_after_lift.clear();
+         self.finish_phased_wheel_snaps();
+         self.trackpad_lost();
+     }
