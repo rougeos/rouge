@@ -48,7 +48,7 @@ const hear = (...events) => {
   wake();
 };
 
-const state = (changes, life = "live") => ({ is: "state", life, state: { url: "a:1", title: "One", isLoading: false, canGoBack: false, canGoForward: false, ...changes } });
+const state = (changes, life = "live") => ({ is: "state", life, state: { url: "a:1", title: "One", isLoading: false, canGoBack: false, canGoForward: false, error: null, ...changes } });
 
 // Past the end of this turn.
 const breath = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -109,15 +109,68 @@ test("an address is pending until another document is there or the loading ends"
   assert.equal(page.state.pending, undefined, "the same address, loaded");
 });
 
-test("a failed load is the page's error until the next one begins or is asked for", () => {
+// The engine's page about a failure: the state says what failed, and the address stays the last document's.
+const shown = { address: "b:1", reason: "no" };
+const failure = (changes) => state({ url: "about:blank", error: { ...shown }, ...changes });
+const failing = () => {
+  const page = openWebPage({ address: "about:blank" });
+  hear(state({ url: "about:blank" }));
+  page.go("b:1");
+  hear(failure({ isLoading: true }), { is: "error", url: "b:1", message: "no" }, failure({}));
+  return page;
+};
+
+test("a failed address stays while the engine's page about it is shown, through its later loadings", () => {
+  const page = failing();
+  assert.deepEqual([page.state.error, page.state.address, page.state.pending], [shown, "about:blank", undefined]);
+  const first = page.state.error;
+  hear(failure({ isLoading: true }));
+  assert.deepEqual(page.state.error, shown);
+  hear(failure({}));
+  assert.equal(page.state.error, first, "the same failure is the same object");
+});
+
+test("another address is not the failed one, and the next document ends the failure", () => {
+  const page = failing();
+  page.go("a:2");
+  assert.equal(page.state.error, undefined);
+  hear(failure({ isLoading: true }));
+  assert.deepEqual([page.state.error, page.state.pending?.address], [undefined, "a:2"]);
+  hear(state({ url: "a:2", isLoading: true }), state({ url: "a:2" }));
+  assert.deepEqual([page.state.error, page.state.address], [undefined, "a:2"]);
+  hear({ is: "error", url: "b:1", message: "no" });
+  assert.equal(page.state.error, undefined, "a failure that is told late is not shown");
+});
+
+test("a failure over a document leaves its address", () => {
   const page = openWebPage({ address: "a:1" });
-  hear(state({ isLoading: true }), { is: "error", url: "a:1", message: "no" }, state({}));
-  assert.deepEqual(page.state.error, { address: "a:1", reason: "no" });
-  page.reload();
+  hear(state({}));
+  hear(state({ isLoading: true }), { is: "error", url: "b:1", message: "no" }, state({ error: shown }));
+  assert.deepEqual([page.state.address, page.state.error], ["a:1", shown]);
+});
+
+test("stopping what was asked for on the way leaves the failure that is still shown", () => {
+  const page = failing();
+  page.go("a:2");
+  page.stop();
+  assert.deepEqual([page.state.error, page.state.pending], [shown, undefined]);
+});
+
+test("going back keeps the failure until the document is there", () => {
+  const page = failing();
+  page.back();
+  assert.deepEqual(page.state.error, shown);
+  hear(failure({ isLoading: true }));
+  assert.deepEqual(page.state.error, shown);
+  hear(state({ url: "a:1" }));
   assert.equal(page.state.error, undefined);
-  hear({ is: "error", url: "a:1", message: "no" });
-  hear(state({ isLoading: true }));
-  assert.equal(page.state.error, undefined);
+});
+
+test("an address that comes to nothing leaves the failure that is still shown", () => {
+  const page = failing();
+  page.go("a:2");
+  hear(failure({ isLoading: true }), failure({}));
+  assert.deepEqual([page.state.error, page.state.pending], [shown, undefined]);
 });
 
 test("a page that stopped or does not answer says so", () => {

@@ -28,6 +28,8 @@ pub enum Event {
     Title(String),
     Loading { loading: bool, can_back: bool, can_forward: bool },
     LoadFailed { address: String, reason: String },
+    /// Whether the engine's own page about the last failure is what the page shows.
+    ErrorPage(bool),
     /// The page's own process is gone; a reload brings it back.
     Crashed(Ended),
     /// The page is gone, whoever closed it. The last event.
@@ -56,6 +58,8 @@ pub struct CefView {
     buttons: Mutex<u32>,
     /// Where text goes in the page, and what the app was told of it.
     focus: Mutex<(Focus, Option<Caret>)>,
+    /// A load that failed, until it is known whether the engine shows a page about it.
+    failing: Mutex<Option<(String, String)>>,
     /// The frame that was asked what it has selected, and for which ticket, until it says.
     copying: Mutex<Option<(String, u64)>>,
     /// The same of a cut, until the app has the text and asks for it to be removed, with that text.
@@ -87,7 +91,7 @@ struct Offer {
 impl CefView {
     pub fn new(surface: Sent, size: SurfaceSize, events: Events, options: ViewOptions) -> CefView {
         let profile = options.profile.clone();
-        CefView { surface, events, size: Mutex::new(within(size)), buttons: Mutex::new(0), focus: Mutex::default(), copying: Mutex::default(), cutting: Mutex::default(), offer: None, options: Mutex::new(options), profile, is_waiting: AtomicBool::new(true), has_focus: AtomicBool::new(false), is_hidden: AtomicBool::new(false), is_watched: AtomicBool::new(false) }
+        CefView { surface, events, size: Mutex::new(within(size)), buttons: Mutex::new(0), focus: Mutex::default(), copying: Mutex::default(), cutting: Mutex::default(), failing: Mutex::default(), offer: None, options: Mutex::new(options), profile, is_waiting: AtomicBool::new(true), has_focus: AtomicBool::new(false), is_hidden: AtomicBool::new(false), is_watched: AtomicBool::new(false) }
     }
 
     pub fn profile(&self) -> &Profile {
@@ -360,7 +364,22 @@ wrap_load_handler! {
     struct KitLoad { view: Arc<CefView> }
     impl LoadHandler {
         fn on_loading_state_change(&self, _browser: Option<&mut Browser>, loading: ::std::os::raw::c_int, back: ::std::os::raw::c_int, forward: ::std::os::raw::c_int) {
+            // A failure that no page of the engine's followed: the document stays what it was.
+            if loading == 0 {
+                self.view.ended(None);
+            }
             (self.view.events)(Event::Loading { loading: loading != 0, can_back: back != 0, can_forward: forward != 0 })
+        }
+        fn on_load_start(&self, _browser: Option<&mut Browser>, frame: Option<&mut Frame>, _transition: TransitionType) {
+            // A document is there. Not said of the engine's own page about a failure.
+            if frame.is_some_and(|f| f.is_main() == 1) {
+                self.view.arrived();
+            }
+        }
+        fn on_load_end(&self, _browser: Option<&mut Browser>, frame: Option<&mut Frame>, _status: ::std::os::raw::c_int) {
+            if let Some(frame) = frame.filter(|f| f.is_main() == 1) {
+                self.view.ended(Some(&string(&frame.url())));
+            }
         }
         fn on_load_error(&self, _browser: Option<&mut Browser>, frame: Option<&mut Frame>, code: Errorcode, message: Option<&CefString>, url: Option<&CefString>) {
             // A load that was given up, by `stop` or for another address, did not fail.
@@ -558,6 +577,35 @@ impl CefView {
     }
 
     fn failed(&self, address: String, reason: String) {
+        // Said when it is known whether a page of the engine's comes to show it.
+        let before = self.failing.lock().unwrap().replace((address, reason));
+        if let Some((address, reason)) = before {
+            self.fails(address, reason);
+        }
+    }
+
+    /// A document is there, so what failed before is not shown.
+    fn arrived(&self) {
+        let failing = self.failing.lock().unwrap().take();
+        if let Some((address, reason)) = failing {
+            self.fails(address, reason);
+        }
+        (self.events)(Event::ErrorPage(false));
+    }
+
+    /// The main frame has ended loading `at`, or all loading has ended.
+    fn ended(&self, at: Option<&str>) {
+        let failing = self.failing.lock().unwrap().take_if(|(address, _)| at.is_none_or(|at| at == address));
+        if let Some((address, reason)) = failing {
+            self.fails(address, reason);
+            // The engine's page about a failure has the address that failed.
+            if at.is_some() {
+                (self.events)(Event::ErrorPage(true));
+            }
+        }
+    }
+
+    fn fails(&self, address: String, reason: String) {
         match self.offer.as_ref().filter(|_| self.is_offered()) {
             Some(offer) => *offer.failed.lock().unwrap() = Some((address, reason)),
             None => (self.events)(Event::LoadFailed { address, reason }),
