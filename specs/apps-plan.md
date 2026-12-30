@@ -4,7 +4,7 @@
 
 **Kit review for desktop 82 (December 30).** Kit joined the scrolling, web recovery, download and Notes changes in the desktop 82 branch. The full build checks and landing remain open. On both Linux architectures the web view kept a download with its original profile after the tab closed (T2799). It could cancel with no tabs open. Saving needs a writable folder with hard-link support. Cosmos recovered a stalled page on Reload and let a slow page finish (T2796). Touch and trackpad dragging already worked with the scroll area’s role set to none (T2792). T2801 tracks stale child positions reported to accessibility.
 
-Repeat live downloads and recovery when Kit adds T2732 to the build. Its startup failure needs the error-page field from desktop 81. The download test in the build branch now keeps the settings used in the successful trials. Verify the installed package with T2783 before using personal accounts.
+Repeat live downloads and recovery when Kit adds T2732 to the build. If the engine cannot start, check that the page state keeps the refused address and reason. Kit and OS plan to deliver T2732 and T2783 together in image 34. Verify the installed package before using personal accounts.
 
 **Installed on image 23.** Files lets people [rename an item](16-files-app.md#new-folder-and-rename) in Large Icons, List and Columns without leaving the view (T634, T775). Two overlapping windows returned in order after sign-in (T1709). Settings let a person without administrator rights change their own password (T2446).
 
