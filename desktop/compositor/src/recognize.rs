@@ -136,7 +136,7 @@ impl Pictures {
             };
             match images(&data) {
                 Ok(list) => {
-                    for (w, h, hot, px) in list {
+                    for Image { w, h, hot, px, .. } in list {
                         largest = largest.max(px.len());
                         let key = (w, h, p.keys.hash_one(px));
                         let frame = Frame { kind, hot };
@@ -340,7 +340,7 @@ impl Pictures {
 /// A theme file's bytes: opened once, without waiting (a FIFO or a device
 /// is refused, never read), a plain file only, and at most `FILE_MAX`
 /// bytes, counted as read (a file that grows is cut, not trusted).
-fn read_file(path: &Path) -> Result<Vec<u8>, String> {
+pub(crate) fn read_file(path: &Path) -> Result<Vec<u8>, String> {
     use std::{io::Read, os::unix::fs::OpenOptionsExt};
     let f = std::fs::OpenOptions::new().read(true).custom_flags(libc::O_NONBLOCK | libc::O_NOCTTY).open(path).map_err(|e| e.to_string())?;
     if !f.metadata().map_err(|e| e.to_string())?.is_file() {
@@ -354,8 +354,16 @@ fn read_file(path: &Path) -> Result<Vec<u8>, String> {
     Ok(d)
 }
 
-/// An image of a file: its width, height, hot spot and pixels.
-type Image<'a> = (u32, u32, (u32, u32), &'a [u8]);
+/// An image of a file: its size and hot spot in pixels, its pixels, the
+/// size it is for (`nominal`) and how long an animation shows it (ms).
+pub(crate) struct Image<'a> {
+    pub(crate) w: u32,
+    pub(crate) h: u32,
+    pub(crate) hot: (u32, u32),
+    pub(crate) px: &'a [u8],
+    pub(crate) nominal: u32,
+    pub(crate) delay: u32,
+}
 
 /// The images of an Xcursor file: each one's size, hot spot and pixels
 /// (premultiplied ARGB, one little-endian word a pixel, which is wl_shm
@@ -363,7 +371,7 @@ type Image<'a> = (u32, u32, (u32, u32), &'a [u8]);
 /// file do not share bytes, so together they are never more than the file
 /// (a table of many entries over one image is refused, not hashed again
 /// and again).
-fn images(d: &[u8]) -> Result<Vec<Image<'_>>, String> {
+pub(crate) fn images(d: &[u8]) -> Result<Vec<Image<'_>>, String> {
     let u = |at: Option<usize>| -> Result<u32, String> {
         at.and_then(|a| d.get(a..a.checked_add(4)?)).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]])).ok_or_else(|| "cut short".to_string())
     };
@@ -398,7 +406,7 @@ fn images(d: &[u8]) -> Result<Vec<Image<'_>>, String> {
             return Err("its images add up to more than the file (entries that share an image)".into());
         }
         let px = pos.checked_add(36).and_then(|a| d.get(a..a.checked_add(len)?)).ok_or("an image cut short")?;
-        out.push((w, h, hot, px));
+        out.push(Image { w, h, hot, px, nominal: field(8)?, delay: field(32)? });
     }
     Ok(out)
 }
@@ -407,13 +415,16 @@ fn images(d: &[u8]) -> Result<Vec<Image<'_>>, String> {
 mod tests {
     use super::*;
 
+    /// A test's image: width, height, hot spot and pixels.
+    type Picture<'a> = (u32, u32, (u32, u32), &'a [u8]);
+
     /// A file of one image, as the theme's tool writes it.
     fn file(w: u32, h: u32, hot: (u32, u32), px: &[u8]) -> Vec<u8> {
         files(&[(w, h, hot, px)])
     }
 
     /// A file of these images, in this order.
-    fn files(list: &[Image<'_>]) -> Vec<u8> {
+    fn files(list: &[Picture<'_>]) -> Vec<u8> {
         let mut d = Vec::new();
         let n = list.len() as u32;
         for v in [u32::from_le_bytes(*b"Xcur"), 16, 0x10000, n] {
@@ -443,7 +454,7 @@ mod tests {
         let mut out: HashMap<_, HashSet<_>> = HashMap::new();
         for (kind, _) in crate::cursor::SET {
             let Ok(data) = std::fs::read(dir.join("cursors").join(kind)) else { continue };
-            for (w, h, hot, px) in images(&data).unwrap() {
+            for Image { w, h, hot, px, .. } in images(&data).unwrap() {
                 out.entry((w, h, px.to_vec())).or_default().insert((kind, hot));
             }
         }
@@ -550,7 +561,7 @@ mod tests {
         let f = file(24, 24, (3, 4), &px);
         let got = images(&f).unwrap();
         assert_eq!(got.len(), 1);
-        assert_eq!((got[0].0, got[0].1, got[0].2), (24, 24, (3, 4)));
+        assert_eq!((got[0].w, got[0].h, got[0].hot), (24, 24, (3, 4)));
         // Cut short, a hot spot outside, too large, not a file.
         assert!(images(&f[..f.len() - 1]).is_err());
         assert!(images(&file(24, 24, (24, 0), &px)).is_err());
