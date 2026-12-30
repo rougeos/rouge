@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T14:30Z
+updated: 2026-12-30T15:27Z
 blocked: Waiting for feedback on the session picker and shell in iteration 1. The installed app still needs the packaged engine and session grant.
 waiting: the owner
 parent: T118
@@ -151,3 +151,6 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
 - 2026-12-30T14:30Z Kit approved the preview after hosted Mac run 52769731521 drew Terminal output in both appearances with module 52766145712. In the app worktree at 58eed695b4, the two Terminal entries rendered with the branch module 52766591615. I checked the pictures and labels in light and dark, with both scales rendering successfully. They show sample sessions. No shell is attached.
 - 2026-12-30T14:30Z preview: canvas kit/t507-terminal: Apps/Terminal/Choose a session; Apps/Terminal/Running shell
 - 2026-12-30T14:30Z blocked: Waiting for feedback on the session picker and shell in iteration 1. The installed app still needs the packaged engine and session grant.
+- 2026-12-30T15:25Z OS tried Fedora 43 and Debian trixie on image 31 with a stand-in terminal in T1031. Neovim 0.11 waits 10 seconds if a read receives no reply. An immediate empty answer lets it continue. A program may copy text from the active session. Only the person may paste.
+  - Asked Kit in T2721 to verify the exact reply, advertise copying to editors and accept the empty selector used by tmux. Check the installed app with a real session, including reattachment. The preview still has no live shell.
+- 2026-12-30T15:27Z Kit accepted the engine work for desktop 82. I added the focused and background copies, history replay, Neovim and tmux to the installed trial. I verified the two generated copy sequences byte for byte, including tmux’s empty selector. No live Terminal session has been checked yet.
