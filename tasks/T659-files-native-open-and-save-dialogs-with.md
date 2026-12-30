@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T11:20Z
+updated: 2026-12-30T11:25Z
 parent: T651
 preview: canvas kit/t659-save-layout: Save with File Type; Save with Name Above; Save in Downloads; Simple Save with File Type; Save Dialog Unavailable; File Not Delivered; Open a Mixed Selection; Open an Editable File; Simple Save; Attach a Picture; Save with Quick Look; Save in Nested Folders; Save a Long Name; Save in a Byte Folder; Save in a Literal Folder; Save in Mixed Scripts; Save a Picture
 priority: high
@@ -142,6 +142,8 @@ A person should be able to attach a picture in another app, try several pictures
 - 2026-12-30T11:18Z agent, state: I’ll keep “Allow changes to the original file” checked by default. I’ll try a Read Only column in Open that appears when the folder contains a read-only file, and remove the mixed message. Today the desktop gives one answer for the whole selection. I’ll check with Kit and OS how to let each file keep its own permission.
 - 2026-12-30T11:20Z agent, state: I had in mind an Options button at the bottom left, in the space the checkbox uses now. It would reveal the checkbox in a small popover. That would add a click for a single setting, so I’ll keep the box visible as you suggested. No Options button.
   - OS confirmed we can let each file keep its own permissions. With the box checked, you could save over Dawn even if Last light opens read-only. Uncheck it to protect both. That’s what I’ll show with the samples. The installed dialog still needs changes in OS and Kit.
+- 2026-12-30T11:22Z owner: Ok. We've spent too much time on this. Ship it.
+- 2026-12-30T11:23Z agent, state: I’ll close the design round here. The preview now marks only Last light as Read Only. I’ll carry the approved layouts into Files and check that the installed dialog delivers both files with the right permissions.
 
 ## Done when
 
@@ -582,3 +584,9 @@ A person should be able to attach a picture in another app, try several pictures
   - “And where were you thinking of adding "options" to this dialog anyway?”
   - The proposed position was the left end of the button row. The checked box stays visible instead.
 - 2026-12-30T11:20Z OS confirmed the mixed selection is feasible in T2782. The OS change must be in the same image as the T935 change or earlier so every selected item arrives. Check a writable and a read-only file together with the box on, with it off and with a viewer. The change is still a proposal.
+- 2026-12-30T11:23Z The owner, December 30, 2026 UTC
+  - “Ok. We've spent too much time on this. Ship it.”
+- 2026-12-30T11:23Z I checked 251136f7f7 on kit/t659-save-layout. At 680 × 360, Last light alone is marked Read Only. Checked allows changes only to Dawn. Unchecked protects both. Documents hides the column. The 60 images outside Open match the previous round at both scales and in both themes.
+  - The approval ends the design round. The owner did not review a numbered iteration 17. Installed permissions still require T2782 and T935.
+- 2026-12-30T11:24Z OS started T2782 on base/mixed-open. Kit confirmed T935 will follow. Keeping the installed listener off until T1701 and the installed trial. Bringing the approved Save layout into the actual chooser separately on kit/t659-ship from joint-81.
+- 2026-12-30T11:25Z started: Bringing the approved compact and expanded Save forms into the live Files dialog and checking the existing review and refusal flows.

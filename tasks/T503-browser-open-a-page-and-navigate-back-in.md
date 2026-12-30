@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T11:18Z
+updated: 2026-12-30T11:26Z
 blocked: Waiting for both hosted Cosmos checks of T2777. The installed check still needs image 33 on the Air.
 parent: T118
 priority: high
@@ -256,3 +256,4 @@ Use Kit’s Chromium web view and plan for Linux, macOS and Windows (D69). Confi
 - 2026-12-30T11:17Z I checked the T2777 change to WebState.error at 44a0e124a9. The error stays through an error page redraw and Back until another document is showing. A new typed address takes priority. The Cosmos code on that branch matches the parent of e3db9e0f52. Starting real engine checks while Kit tests its own interface.
 - 2026-12-30T11:18Z Launched Cosmos with the real engine on Kit 44a0e124a9 plus Apps e3db9e0f52 in hosted trials gh-52738852012 (arm64) and gh-52738885674 (x86_64). Compare the address after refusal, switching profiles and returning, correction and Back. Earlier arm64 trial took 309 seconds. Both waits end by 11:34 UTC.
 - 2026-12-30T11:18Z blocked: Waiting for both hosted Cosmos checks of T2777. The installed check still needs image 33 on the Air.
+- 2026-12-30T11:26Z x86_64 trial gh-52738885674 passed. I checked the screenshots. The field kept the failed URL after the error page finished loading and after switching back to Personal. Studio remained blank. Correcting the address, following a link and going Back all worked. The engine’s own error page remains.

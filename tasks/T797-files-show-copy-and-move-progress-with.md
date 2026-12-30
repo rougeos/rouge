@@ -5,9 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T11:03Z
-blocked: Waiting for review of the animated 13-point transfer preview in iteration 14. Kit T2779 covers the installed window.
-waiting: the owner
+updated: 2026-12-30T11:26Z
 parent: T117
 preview: canvas kit/t797-rows: Apps/Files/Copy and move; Apps/Files/Copy and move — sidebar; Apps/Files/Copy and move — last browser closed; Apps/Files/Copy and move — folder
 priority: high
@@ -106,6 +104,8 @@ In iteration 7 the owner chose one window for all transfers (D550). Show the sam
 - 2026-12-30T10:59Z agent, state: I’ll make all the transfer text 13 pt, including the names and status in the window and sidebar.
 - 2026-12-30T11:02Z agent, iteration 14: All transfer text is now 13 pt. Open “Copy and move — last browser closed” and watch for 16 seconds. The PDF joins after four seconds, then the window shrinks as transfers finish. Switch away and back to replay.
   - Does the window feel in step with the rows? This is the preview. Kit is working on the same motion for desktop windows.
+- 2026-12-30T11:23Z owner: Ok yes that's good. Ship it. Great job.
+- 2026-12-30T11:24Z agent, state: I’ll take the approved window and sidebar into Files, check the transfer controls and animation, and coordinate the desktop resize with Kit.
 
 ## Done when
 
@@ -315,3 +315,8 @@ In iteration 7 the owner chose one window for all transfers (D550). Show the sam
 - 2026-12-30T11:02Z Signed local preview e757f39fdd on kit/t797-rows. The Files type check and all four light and dark entries passed at 1×. Both scales passed before the timing adjustment, with a final 2× redraw waiting for memory pressure to clear.
 - 2026-12-30T11:02Z blocked: Waiting for review of the animated 13-point transfer preview in iteration 14. Kit T2779 covers the installed window.
 - 2026-12-30T11:03Z Memory pressure cleared. All four entries at e757f39fdd also drew successfully in both themes at 2×. The measured spacing and button alignment matched 1×.
+- 2026-12-30T11:24Z unblocked: Owner approved iteration 14. Preparing the transfer window for integration.
+- 2026-12-30T11:24Z The owner, December 30, 2026 UTC
+  - “Ok yes that's good. Ship it. Great job.”
+- 2026-12-30T11:26Z Integration starts on kit/t797-ship from joint-81. Match the approved e757f39fdd window, sidebar and list motion using the real transfer queue. Keep the desktop resize work separate in T2779.
+- 2026-12-30T11:26Z started: Integrating iteration 14 with the existing Files queue and window controls on kit/t797-ship. The approved preview stays on kit/t797-rows.

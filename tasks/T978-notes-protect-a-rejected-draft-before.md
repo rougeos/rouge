@@ -2,11 +2,10 @@
 id: T978
 title: Notes — Protect a rejected draft before the next render
 status: in-progress
-owner: Apps notes agent
+owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-28T02:43Z
-blocked: Waiting for T496 design and window integration before verification on both Linux targets and landing.
+updated: 2026-12-30T11:25Z
 parent: T496
 ---
 
@@ -56,3 +55,6 @@ T977 is separate. Add no new storage, closing action, visual change or registrat
   - Share a tracker above the windows, forward all states and the same editor reference, keep the reader mounted through any question and retire a deliberate discard immediately. Do not change the library on a reader with a rejected edit. The private test covered several readers with a fixed library each.
 - 2026-12-24T13:40Z The later Notes candidate 2d1d37c0d includes the original text check on manual Retry and on edits to a rejected draft. T1476 confirmed the ordinary peer case and T1477 adds the same-key replacement guard. Carry this source into window integration.
 - 2026-12-28T02:43Z Keep the private retry change from T1477 at 2d1d37c0d with this implementation. Check both the revision and original text before replacing a rejected edit. Review the actual Notes window with T496 and run both Linux checks before landing.
+- 2026-12-30T11:23Z unblocked: The T496 design round is complete. Integrating the reviewed draft handling with the approved Notes editor.
+- 2026-12-30T11:23Z started: Bring the T1477 guard and T978 closing checks to the single editor. Use a separate integration branch. T791 still needs to reach the current framework.
+- 2026-12-30T11:25Z The preview stores editor strings only in sample notes. T1477 checks both former fields on a rejected edit. I will check the whole stored editor string, including checkbox marks and final lines, and keep existing libraries untouched.

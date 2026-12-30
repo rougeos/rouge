@@ -5,9 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T11:17Z
-blocked: Waiting for review of the toolbar-height warning in iteration 9 and the native module for short-note bounce in T2778. T2781 covers room for small writes.
-waiting: the owner
+updated: 2026-12-30T11:24Z
 parent: T118
 preview: canvas kit/t2738-notes: Apps/Notes/Local library; Apps/Notes/Empty library; Apps/Notes/Empty library at minimum size; Apps/Notes/Local library at minimum size; Apps/Notes/Long note; Apps/Notes/Long note at minimum size; Apps/Notes/Unsaved changes at minimum size
 priority: high
@@ -77,6 +75,10 @@ Start with durable notes in one local library. Preserve library identity so a se
 - 2026-12-30T11:17Z agent, iteration 9: In Unsaved changes at minimum size, the warning is now 44 pt tall, the same as the toolbar. Retry is 28 pt tall. The row still matches the width of the editor and sits 8 pt below it.
   - Does the shorter row work for you? A normal save shows no message.
   - the canvas around it is older than main's
+- 2026-12-30T11:21Z owner: I still don't like it. But go for now, we've spent way too much time on this for something that shouldn't be needed, the architecture should ensure it doesn't make sure to relay that to Kit.
+  - And for this, get another agent to start work on standardized banners, this one is terrible.
+  - Ship the rest, I can't look at more basic UI that for some reason takes forever to get right.
+- 2026-12-30T11:21Z agent, state: I’ll end this design round and move the approved Notes work into integration. I’ll ask Kit to put a different agent on shared banners and make preventing failed saves the priority. The current warning is temporary.
 
 ## Done when
 
@@ -251,3 +253,10 @@ Start with durable notes in one local library. Preserve library identity so a se
 - 2026-12-30T11:17Z Signed 3a58d3cc2c on kit/t2738-notes. I checked the Retry and Save a Copy examples at 600 × 390 offscreen. Both messages fit on one line at toolbar height, 44 pt. The button is 28 pt tall. The warning measures 412 pt across, matching the editor.
   - Both type checks and 48 offscreen examples passed. All 24 without notices were unchanged. Recovery, the live status and the 8 pt gap are unchanged. No live input. The short-note bounce still needs T2778.
 - 2026-12-30T11:17Z blocked: Waiting for review of the toolbar-height warning in iteration 9 and the native module for short-note bounce in T2778. T2781 covers room for small writes.
+- 2026-12-30T11:21Z unblocked: Owner ended the design round. Move the accepted Notes work forward. Follow up with Kit on reliable writes and standard banners separately.
+- 2026-12-30T11:21Z The owner, December 30, 2026 UTC
+  - “I still don't like it. But go for now, we've spent way too much time on this for something that shouldn't be needed, the architecture should ensure it doesn't make sure to relay that to Kit.”
+  - “And for this, get another agent to start work on standardized banners, this one is terrible.”
+  - “Ship the rest, I can't look at more basic UI that for some reason takes forever to get right.”
+- 2026-12-30T11:23Z Kit assigned a new designer for T2784 and has begun the T2781 reserve measurements. The main branch has no Notes package yet. The approved window uses DocumentEditor only in the preview. It needs the actual application and closing checks in T978 and Kit’s T791 editor on the shared branch. Preparing that integration separately.
+- 2026-12-30T11:24Z Kit confirmed that T791 is being prepared for desktop 82, with the same document interface plus T2778 bounce. T978 integration starts from 3a58d3cc2c on kit/t496-notes-integrate. Kit assigned T2784 to a different designer.
