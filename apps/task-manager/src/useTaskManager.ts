@@ -51,10 +51,14 @@ export interface TaskManagerData {
   readonly clearRequest?: () => void;
 }
 
-// Match sets, not order or readings. A new unit must never join a pending confirmation.
-export function sameLaunches(a: readonly Launch[], b: readonly Launch[]) {
-  return a.length === b.length && a.every(copy => b.some(other =>
+// A surviving launch must retain its exact set of live units, in any order.
+export function includesLaunches(group: readonly Launch[], launches: readonly Launch[]) {
+  return launches.every(copy => group.some(other =>
     other.id === copy.id && other.starts.length === copy.starts.length && copy.starts.every(start => other.starts.includes(start))));
+}
+
+export function sameLaunches(a: readonly Launch[], b: readonly Launch[]) {
+  return a.length === b.length && includesLaunches(b, a);
 }
 
 function launchesOf(group: readonly AppCopy[]) {
