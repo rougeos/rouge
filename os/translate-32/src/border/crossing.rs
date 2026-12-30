@@ -241,6 +241,10 @@ translate32_go_back:
     jne 9f
     cmpl $0, {go_back_whole}(%r15)
     jne 2f
+# The comparisons above changed the program's flags; a request leaves them as they were.
+    mov {eflags}(%r15), %eax
+    push %rax
+    popfq
     mov {ebx}(%r15), %ebx
     mov {ecx}(%r15), %ecx
     mov {edx}(%r15), %edx

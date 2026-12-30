@@ -191,7 +191,7 @@ fn make_stack(kind: elf::Stack, chance: u32) -> u32 {
     const GAP: u32 = 1 << 20;
     let mut limit = Limit64::zero();
     let size = match own!(n::GETRLIMIT, STACK_LIMIT, &mut limit) {
-        Ok(_) if limit.now <= LARGEST => limit.now.clamp(1 << 20, LARGEST).next_multiple_of(PAGE as u64),
+        Ok(_) => limit.now.clamp(1 << 20, LARGEST).next_multiple_of(PAGE as u64),
         _ => USUAL,
     } as u32;
     let protection = if kind == elf::Stack::NoRun { READ | WRITE } else { READ | WRITE | RUN };

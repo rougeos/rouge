@@ -38,6 +38,15 @@ fn decodes_each_way_to_load_a_segment() {
 }
 
 #[test]
+fn a_load_can_read_through_a_segment() {
+    let mut code = [0x90; 12];
+    // mov %gs:0xfffffffc, %fs
+    code[..7].copy_from_slice(&[0x65, 0x8e, 0x25, 0xfc, 0xff, 0xff, 0xff]);
+    let load = decode_segment_load(&code, &REGISTERS).unwrap();
+    assert_eq!((load.from, load.through, load.into), (From::Memory(0xffff_fffc), Some(Register::Gs), Register::Fs));
+}
+
+#[test]
 fn leaves_every_other_instruction_alone() {
     assert_eq!(decoded(&[0x8e, 0xd8]), None, "mov %eax, %ds");
     assert_eq!(decoded(&[0xf4]), None, "hlt");

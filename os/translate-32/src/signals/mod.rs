@@ -48,6 +48,13 @@ const KILL: i32 = 9;
 const CHLD: i32 = 17;
 const STOP: i32 = 19;
 const POLL: i32 = 29;
+/// Those that do nothing, and those that stop the program, when it has no handler.
+const CONT: i32 = 18;
+const TSTP: i32 = 20;
+const TTIN: i32 = 21;
+const TTOU: i32 = 22;
+const URG: i32 = 23;
+const WINCH: i32 = 28;
 pub const LAST: i32 = 64;
 
 pub const fn bit(signal: i32) -> u64 {

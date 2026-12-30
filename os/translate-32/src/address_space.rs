@@ -260,7 +260,8 @@ impl AddressSpace {
         let is_unknown = flags & !(MAY_MOVE | TO_THIS_PLACE | KEEP_OLD) != 0;
         let must_move = flags & (TO_THIS_PLACE | KEEP_OLD) != 0;
         let resizes_what_stays = flags & KEEP_OLD != 0 && old_count != new_count;
-        if is_unknown || !(old as u64).is_multiple_of(PAGE) || new_count == 0 {
+        let ends_past_all = old as u64 + old_count as u64 * PAGE > PAGES as u64 * PAGE;
+        if is_unknown || ends_past_all || !(old as u64).is_multiple_of(PAGE) || new_count == 0 {
             return Err(EINVAL);
         }
         if (must_move && flags & MAY_MOVE == 0) || resizes_what_stays {

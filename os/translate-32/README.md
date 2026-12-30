@@ -142,11 +142,26 @@ four are the ones worth knowing.
 - **Wine's default branch** runs a 32-bit Windows program from a 64-bit program, which makes a 32-bit
   request by itself. The sandbox's filter ends it: the translator is not asked. Its `stable-25.08`
   branch, whose programs are 32-bit, runs.
+- **Signals that arrive in the same instant:** when one of SIGSEGV, SIGBUS or SIGSYS is sent to a thread
+  while another signal is on its way to it, a handler may run although the other one holds it back, or
+  one of them may come twice.
+- **Ranges that run past 4 GB:** `mprotect`, `madvise` and the like change what lies below it before
+  they answer with an error, where a 32-bit kernel changes nothing.
+- **Robust locks at the end of a program:** `exit_group` lets go of the other threads' locks while those
+  threads still run.
+- **Refused or wrong, and rare:** `SS_AUTODISARM`; an old Intel graphics mapping
+  (`DRM_IOCTL_I915_GEM_MMAP`) can answer an address above 4 GB; `DRM_IOCTL_MODE_GETFB2` tells the
+  modifiers at the wrong place; the lists that go with `SIOCETHTOOL`'s classification rules; reading
+  XFS's quota statistics (`Q_XGETQSTAT`); control data of a socket that carries the sender's process
+  file (`SO_PASSPIDFD`) beside passed files; `get_thread_area` for %fs while %gs holds a segment too.
+- **Its own file** is not found through a link of the program's own that leads to `/proc/self/exe`, nor
+  by requests other than opening, looking, asking and reading the link.
+- **Set-user-ID and set-group-ID** programs run with the caller's rights while the switch is on.
 - **Refused too:** the first, shorter forms of what shared memory, semaphores and queues of messages
   tell and take (`ipc` without `IPC_64`), but for the limits of shared memory. C libraries of the last
   twenty years use the later ones.
 - **Another program's file:** `/proc/NUMBER/exe` of another 32-bit process names the translator. A
-  program's own link names its own file, by every way there.
+  program's own link names its own file, opened or asked about by any of its names.
 - **A program's own file that was renamed, removed or replaced** while it runs is not found through
   that link any more, where the kernel would still find it. No other file is given for it.
 - **Places in folders:** ext4's long ones are shortened for the last 1,024 folders that were read.

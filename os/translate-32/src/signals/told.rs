@@ -30,6 +30,8 @@ pub(super) fn kind(signal: i32, code: i32) -> Kind {
         (1..FROM_THE_KERNEL, ILL | FPE | SEGV | BUS | TRAP) => Kind::Fault,
         (1..FROM_THE_KERNEL, SYS) => Kind::Request,
         (1..FROM_THE_KERNEL, POLL) => Kind::File,
+        // A file's six reasons, told by a signal that the program chose for them (F_SETSIG).
+        (1..=6, _) => Kind::File,
         _ => Kind::Queued,
     }
 }

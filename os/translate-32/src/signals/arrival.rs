@@ -5,7 +5,8 @@ use super::segment_load::{load_segment, lost_segment};
 use core::sync::atomic::Ordering;
 
 use super::{
-    bit, set_default, set_mask, Action, BUS, DEFAULT, FPE, IGNORE, ILL, MEANWHILE, OPEN, SEGV, SET, SYS,
+    bit, set_default, set_mask, Action, BUS, CHLD, CONT, DEFAULT, FPE, IGNORE, ILL, MEANWHILE, OPEN, SEGV, SET,
+    SYS, TRAP, TSTP, TTIN, TTOU, URG, WINCH,
 };
 use crate::border::crossing::Doing;
 use crate::border::processor::{self, CODE_SEGMENT};
@@ -72,11 +73,13 @@ pub fn arrived_in_program(
         return;
     }
     let action = thread.actions.get().of(signal);
-    let is_held = thread.believed_held.get() & bit(signal) != 0;
-    // A fault cannot be held back or ignored, and only the three that are always caught come here
-    // without a handler.
-    if !action.has_handler() || is_held {
+    // A fault cannot be held back or ignored.
+    let is_forced = info.code > 0 && matches!(signal, SEGV | BUS | ILL | FPE | TRAP);
+    if thread.believed_held.get() & bit(signal) != 0 || is_forced && !action.has_handler() {
         die_of(thread, signal);
+    }
+    if goes_on_without_handler(signal, action) {
+        return;
     }
     into_handler(thread, signal, action, info, context, state);
 }
@@ -116,7 +119,7 @@ pub fn arrived_in_translator(
         give_up("a fault of the translator's own");
     }
     let action = thread.actions.get().of(signal);
-    if action.handler == IGNORE {
+    if goes_on_without_handler(signal, action) {
         return;
     }
     if doing == Doing::GoingBack {
@@ -163,7 +166,7 @@ pub fn arrived_sent(
 ) {
     let action = thread.actions.get().of(signal);
     if thread.believed_held.get() & bit(signal) == 0 {
-        if action.handler == IGNORE {
+        if goes_on_without_handler(signal, action) {
             return;
         }
         // In the translator it waits, whatever is done with it: the program's end needs locks that this
@@ -221,7 +224,7 @@ fn deliver(
     held: u64,
     during: Option<u64>,
 ) -> u64 {
-    if action.handler == IGNORE {
+    if goes_on_without_handler(info.signal, action) {
         return held;
     }
     let about = About { held, during, ..About::NOTHING };
@@ -229,6 +232,20 @@ fn deliver(
     let mask = enter_handler(thread, info.signal, action, info, about, state);
     processor::fresh_state(thread);
     mask
+}
+
+/// A signal can arrive for a handler that another thread has just taken away: what the kernel would do
+/// with it then. True when the program goes on.
+fn goes_on_without_handler(signal: i32, action: Action) -> bool {
+    match (action.handler, signal) {
+        (IGNORE, _) | (DEFAULT, CHLD | CONT | URG | WINCH) => true,
+        // The kernel stops the program as soon as the signal is let through again.
+        (DEFAULT, TSTP | TTIN | TTOU) => {
+            let _ = own!(n::TGKILL, process::process_id(), process::thread_id(), signal);
+            true
+        }
+        _ => false,
+    }
 }
 
 fn take_registers(thread: &Thread, context: &Context64) {

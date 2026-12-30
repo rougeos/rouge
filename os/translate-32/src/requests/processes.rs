@@ -17,7 +17,7 @@ use crate::process::{self, read_start};
 use crate::requests::files::{Path, NO_LINK_BELOW};
 use crate::requests::Args;
 use crate::segments::{Register, Segments, ANY};
-use crate::signals::{self, info_for_program, ALL};
+use crate::signals::{self, info_for_program, ALL, OPEN};
 use crate::{ask, own};
 
 // --- Starting --------------------------------------------------------------------------------------------
@@ -140,8 +140,12 @@ fn share(
 
 pub fn end_thread(thread: &'static Thread, [code, ..]: Args) -> Answer {
     // The stacks go away: no signal may come any more. One that waits already goes first.
-    ask!(thread, n::RT_SIGPROCMASK, SET_MASK, &ALL, 0u32, 8u32)?;
+    ask!(thread, n::RT_SIGPROCMASK, SET_MASK, &(ALL & !OPEN), 0u32, 8u32)?;
+    // The list of locks may lead to memory that is gone. The kernel passes over that, so the three
+    // that tell of it stay open here, and one that is sent meanwhile is kept and no handler run.
+    thread.believed_held.set(OPEN);
     process::let_go_of_locks(thread);
+    let _ = own!(n::RT_SIGPROCMASK, SET_MASK, &ALL, 0u32, 8u32);
     if thread.parent_frees.get() {
         own!(n::EXIT, code)
     } else {

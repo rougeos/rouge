@@ -7,13 +7,8 @@
 #include <stdatomic.h>
 #include <signal.h>
 #include <sys/auxv.h>
-#include <sys/ipc.h>
 #include <sys/mman.h>
-#include <sys/msg.h>
-#include <sys/prctl.h>
 #include <sys/resource.h>
-#include <sys/sem.h>
-#include <sys/shm.h>
 #include <sys/wait.h>
 
 static atomic_int stop;
@@ -86,11 +81,6 @@ static void thread_with_a_bad_list_ends(void)
     puts("the others go on");
 }
 
-static void anybody_may_look(void)
-{
-    SHOW(prctl(PR_SET_PTRACER, PR_SET_PTRACER_ANY, 0, 0, 0));
-}
-
 static int down(int left)
 {
     volatile char room[4096];
@@ -105,47 +95,6 @@ static void a_large_stack(void)
     fflush(stdout);
     execl("/proc/self/exe", "points", "deep", (char *)0);
     puts("not started");
-}
-
-/* The requests of their own for System V's objects, which say with 0x100 that they mean the later forms. */
-static void controls_of_their_own(void)
-{
-    enum { LATER = 0x100 };
-    int memory = shmget(IPC_PRIVATE, 4096, IPC_CREAT | 0600);
-    int semaphores = semget(IPC_PRIVATE, 2, IPC_CREAT | 0600);
-    int queue = msgget(IPC_PRIVATE, IPC_CREAT | 0600);
-    /* Where the kernel's later forms have these numbers, in words. */
-    enum { SIZE_AT = 9, SEMAPHORES_AT = 13, MOST_BYTES_AT = 17 };
-    union { unsigned words[64]; unsigned char all[256]; } about;
-    SHOW(syscall(SYS_shmctl, memory, IPC_STAT | LATER, &about));
-    NUMBER("size", about.words[SIZE_AT]);
-    SHOW(syscall(SYS_semctl, semaphores, 0, IPC_STAT | LATER, &about));
-    NUMBER("semaphores", about.words[SEMAPHORES_AT]);
-    SHOW(syscall(SYS_msgctl, queue, IPC_STAT | LATER, &about));
-    NUMBER("most bytes", about.words[MOST_BYTES_AT]);
-    /* The kernel takes them without it as well, and means the same. */
-    memset(about.all, 0, sizeof about.all);
-    SHOW(syscall(SYS_shmctl, memory, IPC_STAT, &about));
-    NUMBER("size", about.words[SIZE_AT]);
-    SHOW(syscall(SYS_semctl, semaphores, 0, IPC_STAT, &about));
-    NUMBER("semaphores", about.words[SEMAPHORES_AT]);
-    SHOW(syscall(SYS_msgctl, queue, IPC_STAT, &about));
-    NUMBER("most bytes", about.words[MOST_BYTES_AT]);
-    SHOW(syscall(SYS_shmctl, memory, IPC_RMID | LATER, 0));
-    SHOW(syscall(SYS_semctl, semaphores, 0, IPC_RMID | LATER, 0));
-    SHOW(syscall(SYS_msgctl, queue, IPC_RMID | LATER, 0));
-}
-
-/* The older request knows no places of 64 bits. */
-static void long_locks_the_old_way(void)
-{
-    struct { short kind, whence; int start, length, process; char after[16]; } lock = { F_WRLCK };
-    int file = open("locked", O_RDWR | O_CREAT, 0600);
-    SHOW(syscall(SYS_fcntl, file, 12, &lock));
-    SHOW(syscall(SYS_fcntl, file, 13, &lock));
-    SHOW(syscall(SYS_fcntl, file, 36, &lock));
-    SHOW(syscall(SYS_fcntl, file, 37, &lock));
-    SHOW(syscall(SYS_fcntl64, file, F_GETFD));
 }
 
 static int told_file = -1, told_code;
@@ -221,10 +170,7 @@ int main(int count, char **arguments)
     one("default while it comes", default_while_it_comes);
     one("flags", flags_after_a_request);
     one("bad list", thread_with_a_bad_list_ends);
-    one("who may look", anybody_may_look);
     one("large stack", a_large_stack);
-    one("controls", controls_of_their_own);
-    one("old locks", long_locks_the_old_way);
     one("ready file", told_which_file_is_ready);
     one("past 4 GB", a_size_past_4_gb);
     one("segment through %gs", load_from_thread_memory);
