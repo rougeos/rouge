@@ -106,7 +106,7 @@ interface LockOneLookScreenProps {
   readonly isVeiled: boolean;
   readonly text: TextLook;
   /** On a sheet of several screens, each time needs a name of its own, or the gold draws one of them only;
-   *  the screen is then put together here as the lock program does it. */
+   *  the screen is then put together here as the lock program does it, with the gold standing still. */
   readonly timeID?: string;
 }
 
@@ -152,7 +152,7 @@ export const LockOneLookScreen: FC<LockOneLookScreenProps> = props => {
 
   const id = timeID ?? "one-look-time";
   const gold = (part: "behind" | "front") => (
-    <GoldBackground w={W} h={H} color={personColor("")} speed={1} density="medium" isFrozen={isSnapshot()} veil={part === "behind" ? 0.3 : undefined} shapeOf={id} layer={part} timeLook={part === "front" ? TIME_LOOK : undefined} />
+    <GoldBackground w={W} h={H} color={personColor("")} speed={1} density="medium" isFrozen veil={part === "behind" ? 0.3 : undefined} shapeOf={id} layer={part} timeLook={part === "front" ? TIME_LOOK : undefined} />
   );
 
   // `abs`: start, top, end, bottom.

@@ -3,7 +3,6 @@
 // busy one, and one that is a bright sky over dark ground, so that the texts stand on different brightness.
 // The veil is the black at 30% that the lock screen lays over what is behind it.
 import type { FC } from "react";
-import { isSnapshot } from "@rouge-kit/canvas";
 import { GoldBackground, personColor } from "@rouge-kit/lock-look";
 import { tiwi } from "@rouge-kit/style";
 
@@ -76,7 +75,7 @@ export const LockLivePicture: FC<LockLivePictureProps> = props => {
   return (
     <Layout role="none" $picture={picture}>
       {picture === "gold" ? (
-        <GoldBackground w={w} h={h} color={personColor("")} speed={1} density="medium" isFrozen={isSnapshot()} veil={0.3} />
+        <GoldBackground w={w} h={h} color={personColor("")} speed={1} density="medium" isFrozen veil={0.3} />
       ) : picture === "colorful" ? BLOBS.map(([x, y, d, fill]) => (
         <Shape key={fill} $round role="none" style={{ abs: [x * w, y * h], w: d, h: d, fill }} />
       )) : picture === "busy" ? Array.from({ length: columns * Math.ceil(h / TILE) }, (_, i) => (

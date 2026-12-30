@@ -221,8 +221,9 @@ const Shots: FC<ShotsProps> = props => {
             <Head role="none">{shot.caption}</Head>
             <Small role="none" style={{ w: W * scale, h: H * scale }}>
               <Shrunk role="none" style={{ abs: [(W * scale - W) / 2, (H * scale - H) / 2], w: W, h: H, scale }}>
-                {/* Each time has a name of its own, or the gold would draw one of them only. */}
-                <LockOneLookScreen version={shot.version} picture={shot.picture} state={state} text={shot.text} hasOthers={hasOthers} isStrong={isStrong} isOpaque={isOpaque} isVeiled={isVeiled} timeID={`time-${shot.key}`} />
+                {/* In a row of screens each time has a name of its own, or the gold would draw one of them only, and
+                    the gold stands still; alone, the screen is the lock program's own, moving. */}
+                <LockOneLookScreen version={shot.version} picture={shot.picture} state={state} text={shot.text} hasOthers={hasOthers} isStrong={isStrong} isOpaque={isOpaque} isVeiled={isVeiled} timeID={shots.length === 1 ? undefined : `time-${shot.key}`} />
               </Shrunk>
             </Small>
           </Column>
