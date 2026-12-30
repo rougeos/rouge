@@ -12,10 +12,12 @@ that somebody uses: it makes an account, puts the two programs under
 it away at the end. It refuses to start where any of these is there already.
 
 The environment's image is made here from the machine's own programs, so no
-network outside is needed. EE1 to EE38; one line each, exit 1 when one failed.
+network outside is needed. EE39 (the installed
+Terminal) needs Rouge's image, with its Flatpak; elsewhere it says it is skipped. EE1 to EE39; one line each, exit 1 when one failed.
 """
 import fcntl
 import glob
+import importlib.util
 import json
 import os
 import pwd
@@ -1201,14 +1203,222 @@ while True:
 INPUT, OUTPUT, SIZE, DETACH, ENDED, IN_FORCE, REPLAYED = range(7)
 
 
+# The image's Terminal (T2722), with stand-ins: an app with its id where the
+# image's own apps are, on a platform made of this machine's Python.
+SHARE = "/usr/share/rouge/flatpak"
+GRANTS = "/var/lib/rouge/flatpak/grants"
+TERMINAL, BESIDE, ELSEWHERE = "com.rougeos.Terminal", "com.rougeos.Beside", "org.example.Terminal"
+PLATFORM = "org.rouge.Test.Term"
+SOCKET = "xdg-run/rouge-environments/sessions.sock:ro"
+INSTALLATION = "ee-terminal"
+CONF = f"/etc/flatpak/installations.d/{INSTALLATION}.conf"
+OTHER_USER, OTHER_UID = "t2722oth", 52354
+
+
+def give_python():
+    """F31's way to give a stand-in's platform the machine's Python."""
+    sys.modules.setdefault("fg", type(sys)("fg"))  # its guest's own helpers, not used here
+    spec = importlib.util.spec_from_file_location("software", f"{ROOT}/tests/apps-software-guest.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.give_python
+
+
+def export_stand_ins(repo):
+    """The platform, and an app under each of the three ids, all alike: each asks
+    for the socket, and has the bridge."""
+    arch = sh("flatpak --default-arch")[1]
+    of = f"{PLATFORM}/{arch}/1"
+    platform = f"{TMP}/platform"
+    give_python()(f"{platform}/files")
+    for d in ("bin", "sbin"):
+        os.makedirs(f"{platform}/files/{d}", exist_ok=True)
+        shutil.copy(os.path.realpath(shutil.which("ldconfig", path="/usr/sbin:/usr/bin")), f"{platform}/files/{d}/ldconfig")
+    with open(f"{platform}/metadata", "w") as f:
+        f.write(f"[Runtime]\nname={PLATFORM}\nruntime={of}\nsdk={of}\n")
+    made = [sh(["flatpak", "build-export", "--runtime", "--files=files", repo, platform, "1"], timeout=600)]
+    for app in (TERMINAL, BESIDE, ELSEWHERE):
+        tree = f"{TMP}/{app}"
+        os.makedirs(f"{tree}/files/bin")
+        os.makedirs(f"{tree}/export")
+        with open(f"{tree}/metadata", "w") as f:
+            f.write(f"[Application]\nname={app}\nruntime={of}\nsdk={of}\ncommand=python3\n\n[Context]\nfilesystems={SOCKET};\n")
+        with open(f"{tree}/files/bin/bridge.py", "w") as f:
+            f.write(BRIDGE)
+        made.append(sh(["flatpak", "build-export", repo, tree, "stable"], timeout=300))
+    made.append(sh(f"flatpak build-update-repo {repo} && chmod -R a+rX {repo}"))
+    return made
+
+
+def in_app(app, *args, extra=()):
+    return ["flatpak", "run", *extra, "--command=python3", app, "-I", *args]
+
+
+def terminal(app=TERMINAL, extra=()):
+    """What opens the socket from inside `app`, by the path outside has too."""
+    return in_app(app, "/app/bin/bridge.py", ASKED, extra=extra)
+
+
+def first_word(command):
+    """What is heard on a connection on which nothing is sent."""
+    caller = Caller(command=command)
+    said = caller.reply(60)
+    caller.close()
+    return said
+
+
+def ee39():
+    """The Terminal in its sandbox lists, opens, attaches, resizes, detaches and
+    attaches again; no other app, copy or account does anything."""
+    if not os.path.isdir(SHARE):
+        print("SKIP EE39: not a Rouge image", flush=True)
+        return
+    read = lambda path: open(path).read() if os.path.exists(path) else ""
+    words = lambda path: [l for l in read(path).splitlines()[1:] if l and not l.startswith("#")]
+    check("EE39 the image names the Terminal, and the start of the computer put its grant and its override in place", {
+        "named": words(f"{SHARE}/terminal") == [TERMINAL],
+        "the grant is the one socket": words(f"{GRANTS}/{TERMINAL}") == [f"filesystem {SOCKET}"],
+        "the override gives it that and takes the person's folder": sorted(read(f"/var/lib/flatpak/overrides/{TERMINAL}")
+            .partition("filesystems=")[2].strip().split(";")) == sorted(["", "!host", "!host:reset", SOCKET])})
+
+    env = sessions_environment("terminal")
+    share, repo = f"{TMP}/share", f"{TMP}/repo"
+    core = f"{SHARE}/core"
+    # The image's own apps stay out of it: its folder is the stand-ins' until the end.
+    sh(f"mkdir -p {share}/core && cd {SHARE} && find . -mindepth 1 -maxdepth 1 ! -name core -exec cp -a {{}} {share}/ ';' && chmod 755 {share} {share}/core")
+    os.makedirs(os.path.dirname(CONF), exist_ok=True)
+    mounts, grants = [], []
+
+    def mount(source, target):
+        rc, out = sh(["mount", "--bind", source, target])
+        if rc:
+            raise RuntimeError(f"mount {target}: {out}")
+        mounts.append(target)
+
+    try:
+        made = export_stand_ins(repo)
+        with open(CONF, "w") as f:
+            f.write(f"[Installation \"{INSTALLATION}\"]\nPath={core}\n")
+        with open(f"{TMP}/no-conf", "w"):
+            pass
+        os.chmod(f"{TMP}/no-conf", 0o644)
+        if os.path.exists("/etc/flatpak/installations.d/rouge.conf"):
+            mount(f"{TMP}/no-conf", "/etc/flatpak/installations.d/rouge.conf")
+        mount(share, SHARE)
+        into = f"--installation={INSTALLATION}"
+        put = sh(f"flatpak remote-add {into} --no-gpg-verify ee file://{repo} && "
+                 f"flatpak install {into} -y --noninteractive ee {TERMINAL} {BESIDE}", timeout=900)
+
+        inside = in_app(TERMINAL, "-c", "import json, os; f = os.environ['XDG_RUNTIME_DIR'] + '/rouge-environments'; "
+                        f"print(json.dumps([f + '/sessions.sock', sorted(os.listdir(f)), os.path.exists('{WORK}/MARK-work')]))")
+        seen = as_user(["systemd-run", "--user", "--quiet", "--collect", "--wait", "--pipe", *inside])
+        as_terminal = terminal()
+        checks = {"its runtime folder has the socket alone, and nothing of the person's folder is there":
+                  seen[1].splitlines()[-1:] == [json.dumps([ASKED, ["sessions.sock"], False])]}
+        every = answered("List", as_terminal)["environments"]
+        checks["it lists the environments"] = [e["id"] for e in every if e["id"] == env] == [env]
+        session = answered("NewSession", as_terminal, environment=env, rows=24, columns=80, name="shell")["session"]
+        checks["it opens a session, and lists it"] = [r["id"] for r in answered("Sessions", as_terminal, environment=env)["sessions"]] == [session]
+        one = attach(env, session, command=as_terminal)
+        checks["it attaches"] = one.has(REPLAYED)
+        one.type("echo mar''ked; stty size\r")
+        checks["it types and reads"] = one.sees("marked\r\n") and one.sees("24 80\r\n")
+        one.frame(SIZE, size_of(40, 120))
+        checks["it resizes"] = one.has(IN_FORCE, size_of(40, 120))
+        one.type("stty size\r")
+        checks["and the shell has the new size"] = one.sees("40 120\r\n")
+        one.frame(DETACH)
+        checks["it detaches"] = one.until(lambda c: c.over, 30) and not any(k == ENDED for k, _ in one.frames)
+        one.close()
+        two = attach(env, session, 40, 120, command=as_terminal)
+        checks["it attaches again and sees the replay and its end"] = (
+            two.has(REPLAYED) and two.frames[0] == (IN_FORCE, size_of(40, 120)) and b"marked\r\n" in two.output())
+        two.type("exit\r")
+        checks["it sees the end"] = two.has(ENDED)
+        two.close()
+        check("EE39 the Terminal, in its sandbox, reaches its sessions", checks,
+              {"made": made, "put": put, "seen": seen, "every": every, "journal": journal(env)})
+
+        # Every one below is let as far as the socket, so that it is the service
+        # that refuses.
+        session = session_of(env)
+        def grant(app):
+            os.makedirs(GRANTS, exist_ok=True)
+            write(f"{GRANTS}/{app}", f"rouge-flatpak-grant 1\nfilesystem {SOCKET}\n", uid=0)
+            grants.append(f"{GRANTS}/{app}")
+        refused = lambda said: refusal(said) == "not_allowed"
+        checks, evidence = {}, {}
+        grant(BESIDE)
+        evidence["beside"] = first_word(terminal(BESIDE, [f"--filesystem={SOCKET}"]))
+        checks["another app of the image, given the socket, is refused before any call"] = refused(evidence["beside"])
+
+        def has(app):
+            return as_user(["systemd-run", "--user", "--quiet", "--collect", "--wait", "--pipe", "flatpak", "info", "--user", app])[0] == 0
+        mine = as_user(["systemd-run", "--user", "--quiet", "--collect", "--wait", "--pipe", "sh", "-c",
+                        f"flatpak remote-add --user --no-gpg-verify ee file://{repo} && flatpak install --user -y --noninteractive ee {ELSEWHERE}; "
+                        f"flatpak install --user -y --noninteractive ee {TERMINAL}; echo answered $?"], timeout=900)
+        evidence["copy"] = mine
+        checks["a copy with the Terminal's id from another source is not installed"] = (
+            "part of the system" in mine[1] and "answered 0" not in mine[1] and not has(TERMINAL))
+        grant(ELSEWHERE)
+        evidence["developer"] = first_word(terminal(ELSEWHERE, [f"--filesystem={SOCKET}"]))
+        checks["a developer's build under an id of its own is refused before any call"] = (
+            has(ELSEWHERE) and refused(evidence["developer"]))
+        check("EE39 no other sandboxed app, copy or developer's build reaches the sessions", checks,
+              {**evidence, "journal": journal(env)})
+
+        # Another account's Terminal. Its own runtime folder has its own socket;
+        # root puts this person's in its place, and lets everyone connect.
+        rc, out = sh(["useradd", "--uid", str(OTHER_UID), "--create-home", OTHER_USER])
+        if rc:
+            raise RuntimeError(f"useradd: {out}")
+        sh(["systemctl", "start", f"user@{OTHER_UID}.service"])
+        theirs = f"/run/user/{OTHER_UID}/rouge-environments"
+        gid = pwd.getpwnam(OTHER_USER).pw_gid
+        os.makedirs(theirs, exist_ok=True)
+        os.chown(theirs, OTHER_UID, gid)
+        if not os.path.lexists(f"{theirs}/sessions.sock"):
+            write(f"{theirs}/sessions.sock", "", uid=OTHER_UID)
+        os.chmod(ASKED, 0o666)
+        mount(ASKED, f"{theirs}/sessions.sock")
+        other = ["setpriv", f"--reuid={OTHER_UID}", f"--regid={gid}", "--init-groups", "--", "env", "-i", "PATH=/usr/bin:/usr/sbin",
+                 f"HOME=/home/{OTHER_USER}", f"XDG_RUNTIME_DIR=/run/user/{OTHER_UID}",
+                 f"DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/{OTHER_UID}/bus",
+                 "systemd-run", "--user", "--quiet", "--collect", "--pipe",
+                 *in_app(TERMINAL, "/app/bin/bridge.py", f"/run/user/{OTHER_UID}/rouge-environments/sessions.sock")]
+        r = subprocess.run(other, capture_output=True, timeout=120, stdin=subprocess.DEVNULL)
+        said = r.stdout.split(b"\0")[0]
+        check("EE39 another account's Terminal is refused before any call, though it reaches the socket", {
+            "refused": bool(said) and refused(json.loads(said)),
+            "the session is as it was": [s["id"] for s in listed(env)] == [session]},
+            {"out": r.stdout[-600:].decode(errors="replace"), "err": r.stderr[-600:].decode(errors="replace")})
+        ask("EndSession", environment=env, session=session)
+    finally:
+        os.chmod(ASKED, 0o600)
+        for target in reversed(mounts):
+            sh(["umount", "-l", target])
+        for path in [CONF, *grants]:
+            if os.path.lexists(path):
+                os.unlink(path)
+        try:
+            pwd.getpwnam(OTHER_USER)
+            sh(["systemctl", "stop", f"user@{OTHER_UID}.service"])
+            sh(["userdel", "--remove", OTHER_USER])
+        except KeyError:
+            pass
+        env_cmd("remove", env)
+
+
 class Caller:
     """One connection to the sessions' socket."""
 
-    def __init__(self, unit=None):
+    def __init__(self, unit=None, command=None):
+        """`command` is who connects, where it is not a program of the person's
+        outside a sandbox: it has to carry bytes as the bridge does."""
         write(f"{TMP}/bridge.py", BRIDGE, uid=0)
         run = ["systemd-run", "--user", "--quiet", "--collect"]
         run += ["--scope", f"--unit={unit}"] if unit else ["--pipe"]
-        self.process = subprocess.Popen(prefix() + run + [sys.executable, "-I", f"{TMP}/bridge.py", ASKED],
+        self.process = subprocess.Popen(prefix() + run + (command or [sys.executable, "-I", f"{TMP}/bridge.py", ASKED]),
                                         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         self.bytes, self.frames, self.over = b"", [], False
 
@@ -1267,16 +1477,16 @@ class Caller:
         self.process.wait()
 
 
-def ask(method, **parameters):
-    caller = Caller()
+def ask(method, command=None, **parameters):
+    caller = Caller(command=command)
     caller.send(json.dumps({"method": f"com.rougeos.Environments.{method}", "parameters": parameters}).encode() + b"\0")
     said = caller.reply()
     caller.close()
     return said
 
 
-def answered(method, **parameters):
-    said = ask(method, **parameters)
+def answered(method, command=None, **parameters):
+    said = ask(method, command, **parameters)
     if "error" in said:
         raise RuntimeError(f"{method}: {said}")
     return said["parameters"]
@@ -1286,8 +1496,8 @@ def refusal(said):
     return said.get("parameters", {}).get("reason") or said.get("error")
 
 
-def attach(env, session, rows=24, columns=80):
-    caller = Caller()
+def attach(env, session, rows=24, columns=80, command=None):
+    caller = Caller(command=command)
     caller.send(json.dumps({"method": "com.rougeos.Environments.Attach", "upgrade": True, "parameters":
                             {"environment": env, "session": session, "rows": rows, "columns": columns}}).encode() + b"\0")
     said = caller.reply()
@@ -1726,6 +1936,7 @@ def main():
         guard("EE36", ee36)
         guard("EE37", ee37)
         guard("EE38", ee38)
+        guard("EE39", ee39)
         guard("EE34", ee34)
         guard("EE28", ee28)
     finally:

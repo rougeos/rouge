@@ -205,7 +205,22 @@ An app that is installed stays with its own source, wherever that is in the list
 | `catalogue.source_mark` | the `mark` of the source that supplied it. The catalogue is this source's only if this is there and equals `mark`. Missing: `not-known` |
 | `mark` | which source this is, under this name. Missing: `not-known`, also for one whose keys the image changed, until the sign-in has put that right |
 
-`catalogue_missing` is `never-fetched`: this is the first run, call `Refresh`.
+`catalogue_missing` is `never-fetched`: there is no catalogue here yet.
+
+### A catalogue is fetched without being asked for
+
+Nobody has to call `Refresh` for a catalogue to come. When `List` is called and a source that is on has none that is its own, or one older than a day, the service starts a fetch of it and answers at once with what is there. The same is looked at every ten minutes while the service runs and the updates are on. `Watch` says another `sources_mark` when the word below changes, and when the catalogue is there.
+
+`catalogue_fetch` says why a catalogue is missing or old, and is there only while there is something to say:
+
+| `catalogue_fetch` | | Say |
+| --- | --- | --- |
+| `fetching` | it is being fetched now | that it is loading |
+| `offline` | the computer has no network | that, and show what is there |
+| `failed` | the last fetch did not work. It is left alone for five minutes, then the next `List` tries again | "try again later" |
+| `metered` | the connection costs, so nothing is fetched unasked. `Refresh` fetches it all the same | that, with a button that calls `Refresh` |
+
+With no `catalogue_fetch` and `catalogue_missing`, call `List` again. From Software, a `Refresh` asks a source once in five minutes at most: one that just worked is answered `done` with `changed: false`, and one that just failed with that failure.
 
 ### Results that are kept
 

@@ -132,6 +132,9 @@ def change(method, parameters):
     job = answer.get("parameters", {}).get("job")
     return follow(job) if job else {"error": said(answer)}
 
+def listed(source):
+    return next(x for x in Call("List").next()["parameters"]["sources"] if x["name"] == source)
+
 def has(app):
     return next((a for a in Call("List").next()["parameters"]["apps"] if a["id"] == app), {})
 
@@ -144,6 +147,16 @@ if mode == "look":
 elif mode == "refused":
     show(list=said(Call("List").next()),
          install=said(Call("Install", {"id": "org.rouge.Test.Bought", "source": "rouge-test", "commit": "0" * 64}).next()))
+elif mode == "wait":
+    # Reads alone, until the catalogue is there.
+    source, = given
+    first = now = listed(source)
+    for _ in range(120):
+        now = listed(source)
+        if "catalogue" in now and "catalogue_fetch" not in now:
+            break
+        time.sleep(0.5)
+    show(first=first, last=now)
 elif mode == "install":
     source, app = given
     Call("Refresh", {"source": source}).next()
@@ -386,6 +399,15 @@ def sandboxed(s, note, evidence, grant, source, repo, work):
     note("F31: another app of the image does not get the socket, and given it by root is refused",
          other.get("path", "").startswith(image) and other.get("folder", "?") is None and given[0].get("folder") == ["apps"]
          and (given[1].get("list"), given[1].get("install")) == ("NotAllowed", "NotAllowed"), (other, given))
+
+    # An account that has no catalogue of the source yet: reading is enough.
+    fg.as_user(user, f"rm -rf {home}/config/flatpak/appstream/{source}")
+    s.restart()
+    came = run("wait", source)
+    first, last = came.get("first", {}), came.get("last", {})
+    note("F31: a catalogue that is missing comes by itself to Software that only reads",
+         first.get("catalogue_missing") == "never-fetched" and first.get("catalogue_fetch") == "fetching" and "catalogue" in last and "catalogue_fetch" not in last,
+         came, needs_route=True)
 
     # An install, an update and a removal, each asked from inside Software.
     export(work, repo, icons, "Bought", BOUGHT)

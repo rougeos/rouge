@@ -3,18 +3,13 @@
 
 use crate::reserved;
 use crate::wire::Call;
-use rouge_peer::session::{Peer, Real};
 use rouge_peer::{Kind, Sandbox};
-use std::io::Read;
-use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 use std::sync::{Mutex, PoisonError};
 
 /// Where the image names Software's id.
 const SOFTWARE: &str = "/usr/share/rouge/flatpak/software";
 const HEADER: &str = "rouge-software 1";
-/// The image's own app installation, which Flatpak starts the image's apps from.
-const CORE: &str = "/usr/share/rouge/flatpak/core";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Who {
@@ -100,7 +95,7 @@ pub struct Callers {
 
 impl Callers {
     pub fn of_image() -> Callers {
-        Callers::by(SOFTWARE.into(), reserved::LIST.into(), CORE.into())
+        Callers::by(SOFTWARE.into(), reserved::LIST.into(), rouge_peer::IMAGE_APPS.into())
     }
 
     /// Software has half of the sixteen connections and two of the ten `Watch`,
@@ -114,70 +109,15 @@ impl Callers {
     }
 
     /// Asked once, when a caller connects, and it holds for that connection.
-    /// `mounts`: the caller's mount list and our own, asked for a sandboxed
-    /// app with Software's id alone.
+    /// `mounts`: the caller's mount list and our own.
     ///
-    /// Software is an app with that id which runs the image's build of it. The
-    /// id says which app: it comes from the caller's scope, and it is kept, so
-    /// that Flatpak starts what has it from the image and from nowhere else.
-    /// The mounts say the same of this one caller, so that the answer does not
-    /// rest on that alone: what is at `/app` and `/usr` in its sandbox is out
-    /// of the image's installation, which is signed with the image. This is
-    /// not enough any more once our apps are updated from a source of their
-    /// own (T2312): which build the caller runs, and who signed it, has to be
-    /// read here then.
+    /// Which sandboxed app is Software: `rouge_peer::is_image_app`.
     pub fn who(&self, kind: &Kind, mounts: &dyn Fn() -> Option<(String, String)>) -> Option<Who> {
-        let Kind::User { sandbox } = kind else { return None };
-        let Sandbox::Flatpak { app_id } = sandbox else { return Some(Who::Person) };
-        let is_software = reserved::read(&self.software, HEADER)? == [app_id.as_str()];
-        if !is_software || !reserved::is_under(app_id, &reserved::names(&self.reserved)?) {
-            return None;
+        if matches!(kind, Kind::User { sandbox: Sandbox::None }) {
+            return Some(Who::Person);
         }
-        let (theirs, ours) = mounts()?;
-        runs_the_image(&theirs, &ours, self.core.to_str()?, app_id).then_some(Who::Software)
+        rouge_peer::is_image_app(kind, &self.software, HEADER, &self.reserved, &self.core, mounts).then_some(Who::Software)
     }
-}
-
-/// The mount list of the process that connected, and our own. None when either
-/// cannot be read, or that process is not there any more.
-pub fn mounts_of(sock: &UnixStream) -> Option<(String, String)> {
-    let read = |path: String| {
-        let mut list = String::new();
-        std::fs::File::open(path).ok()?.take(rouge_peer::MOUNTS_MAX as u64 + 1).read_to_string(&mut list).ok()?;
-        (list.len() <= rouge_peer::MOUNTS_MAX).then_some(list)
-    };
-    // The process by the kernel's own descriptor of it, and asked for again
-    // after the reading, so that the number is not another's by then.
-    let peer = Real::of(sock);
-    let pid = peer.pid()?;
-    let theirs = read(format!("/proc/{pid}/mountinfo"))?;
-    let ours = read("/proc/self/mountinfo".into())?;
-    (peer.pid() == Some(pid)).then_some((theirs, ours))
-}
-
-/// The filesystem and the folder in it that each line mounts, and where. The
-/// kernel's escapes are left as they are: both sides have them.
-fn mounts(list: &str) -> impl Iterator<Item = (&str, &str, &str)> {
-    list.lines().filter_map(|line| {
-        let mut fields = line.split(' ').skip(2);
-        Some((fields.next()?, fields.next()?, fields.next()?))
-    })
-}
-
-/// Whether what is mounted at `/app` and `/usr` is the files of this app, and
-/// of a runtime, in the installation at `core`.
-fn runs_the_image(theirs: &str, ours: &str, core: &str, id: &str) -> bool {
-    // Where `core` is, as a filesystem and a folder in it: by the mount of
-    // ours that holds it, the deepest, and of those the last.
-    let holds = |(_, _, at): &(&str, &str, &str)| *at == "/" || core.strip_prefix(at).is_some_and(|rest| rest.is_empty() || rest.starts_with('/'));
-    let Some((device, root, at)) = mounts(ours).filter(holds).max_by_key(|(_, _, at)| at.len()) else { return false };
-    let within = core[at.trim_end_matches('/').len()..].trim_start_matches('/');
-    let folder = format!("{}/{within}", root.trim_end_matches('/'));
-    [("/app", format!("{folder}/app/{id}/")), ("/usr", format!("{folder}/runtime/"))].iter().all(|(at, under)| {
-        // The last at a point is the one that is seen there.
-        let seen = mounts(theirs).filter(|m| m.2 == *at).last();
-        seen.is_some_and(|(its, root, _)| its == device && root.strip_prefix(under.as_str()).is_some_and(|rest| rest.ends_with("/files")))
-    })
 }
 
 #[cfg(test)]
@@ -192,8 +132,9 @@ mod tests {
         let callers = Callers::by(software.clone(), reserved.clone(), "/usr/share/core".into());
         let none = || None;
         let app = |id: &str| {
-            let mounts = sandbox(&format!("/usr/share/core/app/{id}/a/b/c/files"), "/usr/share/core/runtime/r/a/1/c/files");
-            callers.who(&Kind::User { sandbox: Sandbox::Flatpak { app_id: id.into() } }, &|| Some((mounts.clone(), OURS.into())))
+            let mounts = format!("50 1 0:40 /usr/share/core/app/{id}/a/b/c/files /app ro - x o ro\n51 1 0:40 /usr/share/core/runtime/r/a/1/c/files /usr ro - x o ro\n");
+            let ours = "20 1 0:40 / / rw - x d rw\n".to_owned();
+            callers.who(&Kind::User { sandbox: Sandbox::Flatpak { app_id: id.into() } }, &|| Some((mounts.clone(), ours.clone())))
         };
         const STORE: &str = "com.rougeos.Store";
         let named = |text: &str| std::fs::write(&software, text).unwrap();
@@ -219,51 +160,7 @@ mod tests {
         for kind in [Kind::Root, Kind::System { unit: "x.service".into() }] {
             assert_eq!(callers.who(&kind, &none), None);
         }
-        named("rouge-software 1\ncom.rougeos.Store\n");
-        kept("rouge-reserved-ids 1\ncom.rougeos\n");
-        let kind = Kind::User { sandbox: Sandbox::Flatpak { app_id: STORE.into() } };
-        assert_eq!(callers.who(&kind, &none), None, "mounts that cannot be read");
-        let built = sandbox("/home/u/build/files", "/usr/share/core/runtime/r/a/1/c/files");
-        assert_eq!(callers.who(&kind, &|| Some((built.clone(), OURS.into()))), None, "a build of someone's own");
         std::fs::remove_dir_all(&dir).unwrap();
-    }
-
-    /// Our own list: /usr is a mount of its own, of the folder /os/usr.
-    const OURS: &str = "20 1 0:30 / / rw - btrfs d rw\n21 20 0:40 /os/usr /usr ro shared:1 - overlay o ro\n";
-
-    /// A sandbox's list with these at /app and /usr, of the filesystem of ours.
-    fn sandbox(app: &str, usr: &str) -> String {
-        format!("50 1 0:50 / / rw - tmpfs t rw\n51 50 0:40 /os{usr} /usr ro - overlay o ro\n52 50 0:40 /os{app} /app ro - overlay o ro\n")
-    }
-
-    // Software is the app that runs the image's build: not one that only has its
-    // name. Each of these is a sandbox in a scope with that name.
-    #[test]
-    fn software_runs_the_images_build() {
-        const CORE: &str = "/usr/share/core";
-        const APP: &str = "/usr/share/core/app/com.rougeos.Store/x86_64/stable/abc/files";
-        const USR: &str = "/usr/share/core/runtime/org.a.Platform/x86_64/1/abc/files";
-        let is = |theirs: &str| runs_the_image(theirs, OURS, CORE, "com.rougeos.Store");
-        assert!(is(&sandbox(APP, USR)));
-        // The person's copy, a developer's folder, another app of the image,
-        // another runtime folder, and a folder beside the files.
-        for (app, usr) in [
-            ("/home/u/config/flatpak/app/com.rougeos.Store/x86_64/stable/abc/files", USR),
-            ("/home/u/build/files", USR),
-            ("/usr/share/core/app/com.rougeos.Files/x86_64/stable/abc/files", USR),
-            (APP, "/var/lib/flatpak/runtime/org.a.Platform/x86_64/1/abc/files"),
-            ("/usr/share/core/app/com.rougeos.Store/x86_64/stable/abc/export", USR),
-        ] {
-            assert!(!is(&sandbox(app, usr)), "{app} {usr}");
-        }
-        // Another filesystem with the same folders.
-        assert!(!is(&sandbox(APP, USR).replace("0:40", "0:41")));
-        // Something mounted over it, and nothing there at all.
-        assert!(!is(&format!("{}53 52 0:60 / /app rw - tmpfs t rw\n", sandbox(APP, USR))));
-        assert!(!is("50 1 0:50 / / rw - tmpfs t rw\n"));
-        // The root itself holds it.
-        let ours = "20 1 0:40 /os / rw - btrfs d rw\n";
-        assert!(runs_the_image(&sandbox(APP, USR), ours, CORE, "com.rougeos.Store"));
     }
 
     // Which apps declare a kind of link is not Software's to ask: it shows what

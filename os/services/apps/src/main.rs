@@ -122,7 +122,7 @@ impl Service {
     /// Who of those that may call this is: a caller of the person whose
     /// service this is, and of no other account.
     fn who(&self, s: &UnixStream, c: &Caller) -> Option<Who> {
-        (c.uid() == self.uid).then(|| self.callers.who(c.kind(), &|| callers::mounts_of(s))).flatten()
+        (c.uid() == self.uid).then(|| self.callers.who(c.kind(), &|| rouge_peer::mounts_of(s))).flatten()
     }
 
     /// One that may call. Its place is taken before anything of it is read: one
@@ -228,7 +228,6 @@ impl Service {
     /// The source's refresh: the one that runs, or a new one.
     fn start(&self, source: &str, more: bool) -> Result<Arc<refresh::Job>, Reason> {
         let (worker, fetches, asked) = (self.worker.clone(), self.fetches.clone(), source.to_string());
-        self.fetches.say(source, Some("fetching"));
         let work = move |on_percent: &dyn Fn(u32)| {
             let end = match worker.answer(&Call::Refresh { source: asked.clone(), more }, on_percent) {
                 Said::Done(changed) => Ok(changed),
@@ -238,7 +237,8 @@ impl Service {
             fetches.ended(&asked, &end);
             end
         };
-        self.refreshes.join(source, work).map_err(|e| {
+        let told = || self.fetches.say(source, Some("fetching"));
+        self.refreshes.join_telling(source, told, work).map_err(|e| {
             rouge_peer::log!("rouge-apps: Refresh {source}: {e}");
             self.fetches.say(source, Some("failed"));
             Reason::Failed

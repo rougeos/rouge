@@ -146,7 +146,17 @@ impl Refreshes {
     /// The refresh of a source that is under way, or a new one. `work` gets
     /// what to call with each percent, and says whether the catalogue is
     /// another one.
+    #[cfg(test)]
     pub fn join<W>(self: &Arc<Self>, source: &str, work: W) -> Result<Arc<Job>, std::io::Error>
+    where
+        W: FnOnce(&dyn Fn(u32)) -> Result<bool, Reason> + Send + 'static,
+    {
+        self.join_telling(source, || {}, work)
+    }
+
+    /// `on_new` is run for a job that is made here, before its work begins: what
+    /// it says is never of a job that has ended.
+    pub fn join_telling<W>(self: &Arc<Self>, source: &str, on_new: impl FnOnce(), work: W) -> Result<Arc<Job>, std::io::Error>
     where
         W: FnOnce(&dyn Fn(u32)) -> Result<bool, Reason> + Send + 'static,
     {
@@ -154,6 +164,7 @@ impl Refreshes {
         if let Some(job) = queue.jobs.get(source) {
             return Ok(job.clone());
         }
+        on_new();
         let number = queue.given;
         let first = if number == queue.serving { Step::Asking } else { Step::Waiting };
         let job = Arc::new(Job { now: Mutex::new(Ok(first)), changed: Condvar::new() });

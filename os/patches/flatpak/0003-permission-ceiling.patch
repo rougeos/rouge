@@ -138,7 +138,7 @@ index 878f305..41465cb 100644
          {
            if (!sandboxed)
              {
-@@ -4623,3 +4630,816 @@ flatpak_context_compute_allowed_features (FlatpakContext                   *cont
+@@ -4623,3 +4630,817 @@ flatpak_context_compute_allowed_features (FlatpakContext                   *cont
                                                flatpak_context_features,
                                                evaluator);
  }
@@ -188,6 +188,7 @@ index 878f305..41465cb 100644
 +static const char *ceiling_run_names[] = {
 +  "xdg-run/rouge-apps", /* the apps service */
 +  "xdg-run/rouge-media", /* the video and sound decoder (os/services/media) */
++  "xdg-run/rouge-environments", /* the sessions of the dev environments */
 +  NULL
 +};
 +/* The same directory by its path, and what holds it: other ways to it. */

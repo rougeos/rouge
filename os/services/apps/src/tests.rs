@@ -2132,14 +2132,18 @@ fn a_missing_catalogue_is_fetched_when_it_is_read() {
     let there = listed_until(&service, |(mark, word)| mark.is_some() && word.is_none());
     assert!(there.0.is_some() && there.1.is_none(), "{there:?}");
     // Software's word does not have it asked again so soon.
+    let asked = service.worker.apps.account.join("appstream").join(SOURCE).join(arch()).join(".timestamp");
+    let set = |ago: u64| std::fs::File::options().write(true).open(&asked).unwrap().set_modified(std::time::SystemTime::now() - Duration::from_secs(ago)).unwrap();
+    let age = || std::fs::metadata(&asked).unwrap().modified().unwrap().elapsed().unwrap().as_secs();
+    set(120);
     let refresh = json!({"method": "com.rougeos.Apps.Refresh", "parameters": {"source": SOURCE}}).to_string();
     assert_eq!(Slow::call(&service, Who::Software, &refresh).rest(), [json!({"parameters": {"step": "done", "changed": false}})]);
+    assert!(age() >= 100, "asked all the same: {} {:?}", age(), service.age(SOURCE));
     // A day later it is.
-    let asked = service.worker.apps.account.join("appstream").join(SOURCE).join(arch()).join(".timestamp");
-    std::fs::File::options().write(true).open(&asked).unwrap().set_modified(std::time::SystemTime::now() - Duration::from_secs(25 * 3600)).unwrap();
+    set(25 * 3600);
     assert_eq!(listed(&service, Who::Person).1, Some("fetching".into()));
     listed_until(&service, |(_, word)| word.is_none());
-    assert!(std::fs::metadata(&asked).unwrap().modified().unwrap().elapsed().unwrap() < Duration::from_secs(60));
+    assert!(age() < 60);
 }
 
 #[test]
@@ -2151,7 +2155,15 @@ fn a_catalogue_that_cannot_be_fetched_says_why() {
         assert_eq!(listed(&service, Who::Software), (None, Some(word.into())));
         assert_eq!(service.fetches.failed_lately(SOURCE), None, "{word}");
     }
-    let service = fetching(gone(), || false, false);
+    // A source that hangs up on each that connects, and counts them.
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = format!("http://{}", listener.local_addr().unwrap());
+    let calls = Arc::new(AtomicUsize::new(0));
+    let counted = calls.clone();
+    std::thread::spawn(move || listener.incoming().flatten().for_each(|_| {
+        counted.fetch_add(1, Ordering::SeqCst);
+    }));
+    let service = fetching(account(&address), || false, false);
     assert_eq!(listed(&service, Who::Software).1, Some("fetching".into()));
     let failed = listed_until(&service, |(_, word)| word.as_deref() != Some("fetching"));
     assert_eq!(failed, (None, Some("failed".into())));
@@ -2159,8 +2171,12 @@ fn a_catalogue_that_cannot_be_fetched_says_why() {
     // program asks again.
     assert_eq!(listed(&service, Who::Software).1, Some("failed".into()));
     let refresh = json!({"method": "com.rougeos.Apps.Refresh", "parameters": {"source": SOURCE}}).to_string();
-    let why = service.fetches.failed_lately(SOURCE).unwrap();
+    let (why, asked) = (service.fetches.failed_lately(SOURCE).unwrap(), calls.load(Ordering::SeqCst));
+    assert!(asked > 0);
     assert_eq!(Slow::call(&service, Who::Software, &refresh).rest(), [fails(&format!("{why:?}"))]);
+    assert_eq!(calls.load(Ordering::SeqCst), asked);
+    Slow::call(&service, Who::Person, &refresh).rest();
+    assert!(calls.load(Ordering::SeqCst) > asked);
 }
 
 #[test]
