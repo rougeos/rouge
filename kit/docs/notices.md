@@ -13,10 +13,10 @@ list to include."
 What ships and is not ours (a dependency, a font, data, a picture, copied code) gets its line in
 `settings-notices.toml` in the same change.
 
-- A `[[notice]]` line for each thing that is not a crate or an npm package: fonts, icons, word
+- A `[[notice]]` line for each thing that is not a crate or a JavaScript package: fonts, icons, word
   lists, pictures, copied code, tables made from others' data, a fork or a patched project, a
   group of the base system. Its fields are explained at the top of the file.
-- A `[[packages]]` line for each lock file. Crates and npm packages are not written by hand: they
+- A `[[packages]]` line for each lock file. Crates and JavaScript packages are not written by hand: they
   are read from the lock files of what ships.
 - Every license or notice file of the repository, also one for something that does not ship
   (`ships = false`).

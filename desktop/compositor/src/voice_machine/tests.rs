@@ -361,3 +361,135 @@ fn a_request_that_has_not_left_has_no_answer() {
     walk.order(None, true, false);
     assert_eq!(walk.step(Input::Reply { code: 225, unsent: 1 }), []);
 }
+
+/// Where nobody is signed in, a sentence said and heard on a connection that stands.
+fn standing(walk: &mut Walk) {
+    walk.say("one");
+    walk.step(Input::Connected);
+    for code in [208, 213, 201, 230, 225] {
+        walk.reply(code);
+    }
+}
+
+fn closed() -> Input {
+    Input::Broken(ErrorKind::UnexpectedEof)
+}
+
+fn count(acts: &[Act], wanted: &Act) -> usize {
+    acts.iter().filter(|act| *act == wanted).count()
+}
+
+#[test]
+fn an_idle_connection_that_is_closed_asks_for_the_target_once() {
+    let mut walk = Walk::new(true);
+    standing(&mut walk);
+    assert_eq!(walk.step(closed()), [Act::Drop, Act::Again]);
+    // No connection until there is a sentence, which has as long as a cold voice takes.
+    assert_eq!((walk.at(20000), walk.machine.wake()), (vec![], None));
+    assert_eq!(walk.say("two"), [Act::Connect]);
+    assert_eq!(walk.machine.wake(), Some(walk.now + COLD));
+    // Not where we end it, for what came or was not answered.
+    let mut walk = Walk::new(true);
+    standing(&mut walk);
+    assert_eq!(walk.step(Input::Broken(ErrorKind::InvalidData)), [Act::Drop]);
+    // Nor in a person's session, nor on the stick.
+    for place in [Place::Person, Place::Stick] {
+        let mut walk = Walk::at_place(place);
+        standing(&mut walk);
+        assert_eq!(walk.step(closed()), [Act::Drop], "{place:?}");
+    }
+}
+
+#[test]
+fn a_sentence_whose_connection_is_closed_asks_once_and_is_tried_again() {
+    // A connection from before, and a new one.
+    for is_new in [false, true] {
+        let mut walk = Walk::new(true);
+        standing(&mut walk);
+        walk.at(2000);
+        let mut acts = walk.say("two");
+        if is_new {
+            walk.step(closed());
+            walk.step(Input::Connected);
+            for code in [208, 213, 201, 230, 225] {
+                walk.reply(code);
+            }
+            walk.step(closed());
+            acts = walk.say("two");
+            walk.step(Input::Connected);
+        }
+        assert!(!acts.contains(&Act::Again), "{is_new}: {acts:?}");
+        assert_eq!(walk.step(closed()), [Act::Drop, Act::Again, Act::Connect], "{is_new}");
+        assert_eq!(walk.machine.wake(), Some(walk.now + COLD), "{is_new}");
+        // The voice dies at each start: no second order, and the sentence is given up.
+        walk.step(Input::Connected);
+        assert_eq!(walk.step(closed()), [Act::Drop, Act::Failed(ErrorKind::UnexpectedEof)], "{is_new}");
+        assert_eq!(walk.at(30000), [], "{is_new}");
+    }
+}
+
+#[test]
+fn a_text_that_left_is_not_sent_again_and_the_target_is_asked_for() {
+    let mut walk = Walk::new(true);
+    standing(&mut walk);
+    walk.say("two");
+    for code in [213, 201, 230] {
+        walk.reply(code);
+    }
+    let failed = Act::Failed(ErrorKind::UnexpectedEof);
+    assert_eq!(walk.step(closed()), [line("CANCEL self"), Act::Drop, Act::Again, failed]);
+}
+
+#[test]
+fn nobody_at_the_socket_asks_for_the_target_once_a_sentence() {
+    let mut walk = Walk::new(true);
+    standing(&mut walk);
+    walk.step(Input::Broken(ErrorKind::InvalidData));
+    let at = walk.now;
+    let mut acts = walk.say("two");
+    for n in 1..300 {
+        acts.extend(walk.step(Input::NotConnected(ErrorKind::ConnectionRefused)));
+        acts.extend(walk.at(n * 20));
+    }
+    assert_eq!((count(&acts, &Act::Again), count(&acts, &Act::Failed(ErrorKind::ConnectionRefused))), (1, 1), "{acts:?}");
+    assert!(walk.now - at > COLD && count(&acts, &Act::Connect) > 200, "it had its five seconds");
+    // The order that started the target was the first sentence's.
+    let mut walk = Walk::new(true);
+    walk.say("one");
+    assert!(!walk.step(Input::NotConnected(ErrorKind::NotFound)).contains(&Act::Again));
+    // A line that is full is somebody.
+    let mut walk = Walk::new(true);
+    standing(&mut walk);
+    walk.step(Input::Broken(ErrorKind::InvalidData));
+    walk.say("two");
+    assert_eq!(walk.step(Input::NotConnected(ErrorKind::WouldBlock)), []);
+}
+
+#[test]
+fn with_the_reader_off_the_target_is_not_asked_for() {
+    let mut walk = Walk::new(true);
+    standing(&mut walk);
+    let said = Some(Said { text: "off".into(), lang: "en".into() });
+    walk.step(Input::Order { order: Order { number: 0, said, leaves: false, is_on: false, changed: true, was_on: true, at: walk.now }, unsent: false });
+    for code in [213, 201, 230, 225] {
+        walk.reply(code);
+    }
+    assert_eq!(walk.step(closed()), [Act::Drop]);
+}
+
+#[test]
+fn on_the_stick_a_new_connection_that_is_closed_is_tried_once_more() {
+    let mut walk = Walk::at_place(Place::Stick);
+    walk.say("one");
+    walk.step(Input::Connected);
+    assert_eq!(walk.step(closed()), [Act::Drop, Act::Connect]);
+    walk.step(Input::Connected);
+    assert_eq!(walk.step(closed()), [Act::Drop, Act::Failed(ErrorKind::UnexpectedEof)]);
+    // Not after what is no reply, and not once its text left.
+    let mut walk = Walk::at_place(Place::Stick);
+    walk.up_to("one", true, 201);
+    assert_eq!(walk.step(Input::Broken(ErrorKind::InvalidData)), [Act::Drop, Act::Failed(ErrorKind::InvalidData)]);
+    let mut walk = Walk::at_place(Place::Stick);
+    walk.up_to("one", true, 225);
+    assert_eq!(walk.step(closed()), [line("CANCEL self"), Act::Drop, Act::Failed(ErrorKind::UnexpectedEof)]);
+}

@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-28
-updated: 2026-12-29T07:44Z
+updated: 2026-12-30T07:04Z
 ---
 
 ## Goal
@@ -216,3 +216,12 @@ It belongs to the rule that no app runs in the background unseen (D85), and to t
 - 2026-12-29T04:31Z In the desktop's 69th build (kit/joint-69), which is being tested whole. It waits for that landing.
 - 2026-12-29T06:04Z On main in 74d797e860 (the 69th joint branch); it comes to the test computer with the base's image 25.
 - 2026-12-29T07:44Z assigned: kit-coordinator
+- 2026-12-30T06:59Z Owner (2026-12-29):
+  - "Also, we should add a quit item to all status icon menus if they don't have one. (So that an app that only has a status icon, and so no dock icon, can always be closed)"
+  - "And we'll show force quit if it's not responding."
+  - Ensure every status icon menu guarantees a working Quit action when the app menu does not provide one (localized), and switches to / shows Force Quit when the app is not responding.
+- 2026-12-30T07:01Z Work on the owner's two points begins (kit/t2301-quit).
+  - There already: every icon's menu begins with the app's name, Open, and a Quit of ours that needs nothing of the app.
+  - Missing: Quit asks an app with a window first instead of ending it; no second Quit where the app has its own; Force Quit only when the app does not respond.
+- 2026-12-30T07:04Z started
+- 2026-12-30T07:04Z A quit in every icon menu: begun on kit/t2301-quit from main 1aee2b5fa9.

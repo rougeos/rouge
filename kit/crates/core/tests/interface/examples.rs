@@ -219,6 +219,7 @@ pub fn batches() -> Vec<Value> {
             ["c", 11, "shell_surface", {}],
             ["c", 12, "window", {"window": {"id": "main", "first_size": [800.0, 600.0], "size": [440.0, 175.0], "size_content": 440.0, "content_size": {"width": 640.0, "height": 480.0}}}],
             ["c", 13, "image", {}],
+            ["c", 14, "terminal", {}],
         ]}),
         json!({"ops": [
             ["u", 1, {"label": "A", "role": null}],

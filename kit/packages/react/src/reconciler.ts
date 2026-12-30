@@ -33,7 +33,7 @@ import type { ContentHeightSize, WindowSize } from "./window.tsx";
 type Props = Record<string, any>;
 type Op = unknown[];
 
-const KINDS: Record<string, string> = { view: "view", text: "text", input: "input", scroll: "scroll", vlist: "vlist", surface: "surface", scene: "scene", icon: "icon", tlist: "tlist", shell_surface: "shell_surface", window: "window", image: "image" };
+const KINDS: Record<string, string> = { view: "view", text: "text", input: "input", scroll: "scroll", vlist: "vlist", surface: "surface", terminal: "terminal", scene: "scene", icon: "icon", tlist: "tlist", shell_surface: "shell_surface", window: "window", image: "image" };
 
 export class HostNode {
   parent: HostNode | null = null;

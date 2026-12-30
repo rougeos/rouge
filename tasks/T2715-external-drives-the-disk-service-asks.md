@@ -5,7 +5,7 @@ status: queued
 owner: os-coordinator
 area: os
 created: 2026-12-30
-updated: 2026-12-30T03:51Z
+updated: 2026-12-30T05:32Z
 parent: T2332
 ---
 
@@ -22,3 +22,7 @@ This is the disk service's half: how a drive is known again, who said yes, and w
 - [ ] At a locked or signed-out screen nothing opens, and one person's yes opens nothing for another
 - [ ] The desktop has the interface: the question, its answer, the list of known drives and Forget
 - [ ] Both outside readers have read it
+
+## Log
+
+- 2026-12-30T05:32Z What this waited for is settled: the stick that was not seen was the test's fault (T2305). It can start; it comes after what the M1 laptop needs.

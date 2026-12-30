@@ -1,11 +1,11 @@
 ---
 id: T1628
 title: Scrolling: showing a row keeps the content's padding in sight
-status: in-progress
+status: done
 owner: t741-commands
 area: kit
 created: 2026-12-26
-updated: 2026-12-29T04:31Z
+updated: 2026-12-30T05:33Z
 ---
 
 ## Goal
@@ -43,3 +43,8 @@ The launcher does it for itself now. It is the library's to do for every list, m
 - 2026-12-29T03:26Z unblocked
 - 2026-12-29T03:26Z On main with the desktop's 63rd build (0076a2596): the launcher's own way round it is gone. Every item is true, so it is ready for the coordinator to close
 - 2026-12-29T04:31Z Nobody works on it at the moment: what is left waits for the owner, an image or a later build, and the coordinator holds it.
+- 2026-12-30T05:33Z done
+
+## Result
+
+A row that is brought into view keeps its padding in sight. On main with the 63rd build (53959a365b).

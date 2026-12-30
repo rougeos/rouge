@@ -610,6 +610,11 @@ export interface SurfaceProps extends BaseProps {
   source: string;
 }
 
+/** A terminal's screen: the grid of the terminal open under the name `source` (docs/terminal.md). */
+export interface TerminalElementProps extends BaseProps {
+  source: string;
+}
+
 /** A moving picture drawn on the GPU by one of the framework's built-in scenes (a lock screen's or
  *  a wallpaper's background), chosen by name with numbers by name; each scene documents the
  *  numbers it reads (docs/scenes.md). It takes no input; where there is no GPU it draws a still
@@ -672,6 +677,7 @@ export interface TextProps extends BaseProps {
 
 export interface Intrinsics {
   surface: SurfaceProps;
+  terminal: TerminalElementProps;
   scene: SceneProps;
   shell_surface: ShellSurfaceElementProps;
   window: WindowElementProps;

@@ -1,11 +1,11 @@
 ---
 id: T2531
 title: Styles: a variant with a number as its key is ignored without a word
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T06:12Z
+updated: 2026-12-30T05:39Z
 parent: T1602
 ---
 
@@ -17,8 +17,8 @@ Found while lines of equal length were built (T1602). Whoever writes it sees onl
 
 ## Done when
 
-- [ ] A variant whose key is a number works as one with a name does, or is refused with a message where the style is written
-- [ ] A test of the style crate and of the JavaScript side is red without the repair
+- [x] A variant whose key is a number works as one with a name does, or is refused with a message where the style is written
+- [x] A test of the style crate and of the JavaScript side is red without the repair
 
 ## Log
 
@@ -30,3 +30,10 @@ Found while lines of equal length were built (T1602). Whoever writes it sees onl
 - 2026-12-29T04:24Z The piece is with the coordinator now: its author's session has ended, its runs go on, and the coordinator reads their results.
 - 2026-12-29T06:08Z In the desktop's 70th build (kit/joint-70). Nothing is asked of its author; it waits for that build's whole runs.
 - 2026-12-29T06:12Z assigned: kit-coordinator
+- 2026-12-30T05:39Z checked: A variant whose key is a number works as one with a name does, or is refused with a message where the style is written
+- 2026-12-30T05:39Z checked: A test of the style crate and of the JavaScript side is red without the repair
+- 2026-12-30T05:39Z done
+
+## Result
+
+A variant whose key is a number is refused where it is written, in JavaScript and in Rust. Both tests ask for the refusal, so neither can pass without it. On main; read by the coordinator in main's own green runs 52678060022 (kit) and 52671021395 (desktop), both processor types.

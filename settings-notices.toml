@@ -495,10 +495,10 @@ ships = false
 [[notice]]
 name = "Yarn"
 license = "BSD-2-Clause"
-used = "the vendored package manager for JavaScript and TypeScript"
+used = "installs the repository's JavaScript and TypeScript packages, the website's too; in nothing we ship"
 keeper = "kit"
 text = [".yarn/LICENSE.md"]
-files = ["web/.yarn/releases/yarn-4.19.0.cjs"]
+files = [".yarn/releases/yarn-4.19.0.cjs", "web/.yarn/releases/yarn-4.19.0.cjs"]
 ships = false
 
 [[notice]]
@@ -524,7 +524,7 @@ decision = "D97"
 # cargo's own: the packages and features that the image builds.
 
 [[packages]]
-lock = "package-lock.json"
+lock = "yarn.lock"
 ships = true
 keeper = "kit"
 
@@ -709,7 +709,7 @@ keeper = "kit"
 
 [[packages]]
 # Draws the cursor theme; only our own drawings come out of it.
-lock = "kit/design/cursors/tools/package-lock.json"
+lock = "kit/design/cursors/tools/yarn.lock"
 ships = false
 keeper = "kit"
 

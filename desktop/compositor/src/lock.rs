@@ -26,12 +26,13 @@
 //!   screen greet.rs).
 //! - **A person's order needs a check** (`Comp::lock_order`): the screen is not
 //!   locked by hand where nothing could open it again.
-//! - **A sleep** (`Comp::sleep_coming`; login.rs) locks at once. Our line on it
-//!   is let go when nothing of the desktop is on a screen (`Lock::is_said`), and
-//!   after `HELD` all the same: by then it is locked, and only the cover is drawn.
-//!   With the line gone and the cover seen, nothing is drawn until the machine is
-//!   awake or somebody does something. What a program draws over the cover
-//!   (lock_program.rs) is to be at rest before that (`Lock::is_calm`).
+//! - **A sleep** (`Comp::sleep_coming`; login.rs) locks at once. Once nothing of the
+//!   desktop is on a screen (`Lock::is_said`) the screens are put out (unused.rs,
+//!   `unused_for_sleep`) and our line on the sleep is let go, in that order
+//!   (`Comp::sleep_turn`); after `HELD` all the same, shown or not. A screen that is
+//!   dark as the computer sleeps is dark as it wakes, so that a wake by its own clock
+//!   shows nothing (T2683). What a program draws over the cover (lock_program.rs) is
+//!   to be at rest before that (`Lock::is_calm`).
 //!
 //! Nothing here opens the lock but `Event::Right`: the service's answer to a
 //! check of this very stretch, or the test tool where there is no other way
@@ -352,6 +353,8 @@ pub struct Lock {
     /// Our line on that sleep, and the end of the time it is held.
     held: Option<OwnedFd>,
     held_clock: Option<RegistrationToken>,
+    /// That line once nothing holds it: let go after the screens are put out (`Comp::sleep_turn`).
+    let_go: Option<OwnedFd>,
     /// Until then the program that draws the screen has to be at rest, for that
     /// sleep or for the dark (unused.rs).
     settle_clock: Option<RegistrationToken>,
@@ -529,6 +532,7 @@ impl Lock {
             is_sleep_near: false,
             held: None,
             held_clock: None,
+            let_go: None,
             settle_clock: None,
             is_unheld: false,
             opens: None,
@@ -840,8 +844,8 @@ impl Lock {
         if !std::mem::replace(&mut self.was_said, true) {
             tracing::info!("locked: {}", if self.is_seen() { "the cover is on the screen" } else { "the session has no screen now" });
         }
-        if self.is_calm() && self.held.take().is_some() {
-            tracing::info!("the computer may sleep: nothing of the desktop is on a screen");
+        if self.is_calm() && self.held.is_some() {
+            self.let_go = self.held.take();
         }
     }
 
@@ -1060,23 +1064,43 @@ impl Comp {
     /// The machine is about to sleep, and `line` holds it up.
     pub fn sleep_coming(&mut self, line: Option<OwnedFd>) {
         self.sleep_clocks_stop();
-        (self.lock.is_sleeping, self.lock.is_sleep_near, self.lock.is_unheld, self.lock.held) = (true, true, true, line);
+        (self.lock.is_sleeping, self.lock.is_sleep_near, self.lock.is_unheld) = (true, true, true);
+        (self.lock.held, self.lock.let_go) = (line, None);
+        self.away.sleep_told(self.start.elapsed());
+        self.unused_sleep_told();
         self.lock_on(Event::Sleep, "the computer is about to sleep");
-        // Where it stays open there is nothing to wait for.
-        if !self.lock.is_shut() {
+        if self.lock.let_go.is_some() {
+            return;
+        }
+        // Where it stays open there is nothing to wait for, and with no line nothing waits for us:
+        // the screens go out now.
+        if !self.lock.is_shut() || self.lock.held.is_none() {
+            self.unused_for_sleep();
+            self.lock.held = None;
+            return;
+        }
+        self.lock.held_clock = self.after(HELD, |state| {
+            state.lock.held_clock = None;
+            if let Some(line) = state.lock.held.take() {
+                tracing::warn!("the computer may sleep, though the locked screen has not been shown: the screens are put out all the same");
+                state.unused_for_sleep();
+                drop(line);
+            }
+        });
+        if self.lock.held_clock.is_none() {
+            self.unused_for_sleep();
             self.lock.held = None;
         }
-        if self.lock.held.is_some() {
-            self.lock.held_clock = self.after(HELD, |state| {
-                state.lock.held_clock = None;
-                if state.lock.held.take().is_some() {
-                    tracing::warn!("the computer may sleep, though the locked screen has not been shown: it is drawn as soon as it can be");
-                }
-            });
-            if self.lock.held_clock.is_none() {
-                self.lock.held = None;
-            }
-            self.lock_settles_soon();
+        self.lock_settles_soon();
+    }
+
+    /// At the end of a turn of the loop (main.rs): where nothing holds our line on a sleep any more,
+    /// the screens are put out, and then it is let go.
+    pub fn sleep_turn(&mut self) {
+        if let Some(line) = self.lock.let_go.take() {
+            self.unused_for_sleep();
+            tracing::info!("the computer may sleep: nothing of the desktop is on a screen");
+            drop(line);
         }
     }
 
@@ -1095,19 +1119,29 @@ impl Comp {
         });
     }
 
-    /// The machine is awake again, or its sleep was called off.
-    pub fn sleep_over(&mut self) {
+    /// The machine is awake again, or its sleep was called off. `is_by_clock`: it woke by its own
+    /// clock (login.rs).
+    pub fn sleep_over(&mut self, is_by_clock: bool) {
+        // Then nobody asked for the screens, and nobody is there: where the machine slept and
+        // nothing of the person's was read since.
+        let is_unattended = is_by_clock && self.lock.is_sleep_near && self.away.is_unattended(self.start.elapsed());
         self.sleep_ends();
         self.feed_woke();
-        self.unused_wake();
-        self.away_woke();
+        if is_unattended {
+            self.unused_for_sleep();
+            self.idle_system_stays();
+        } else {
+            self.unused_wake();
+            self.away_woke();
+        }
     }
 
     /// The login service is heard no more. A sleep that was coming is taken to be over: no word of that
-    /// comes. (Dark screens stay so.)
+    /// comes. (Screens that were dark before it stay so.)
     pub fn sleep_unheard(&mut self) {
         if self.lock.is_sleep_near {
             self.sleep_ends();
+            self.unused_sleep_unheard();
             self.lock_program_is_back();
         }
     }
@@ -1115,7 +1149,7 @@ impl Comp {
     fn sleep_ends(&mut self) {
         // (The timer stood still in the sleep, and is for that one.)
         self.sleep_clocks_stop();
-        self.lock.held = None;
+        (self.lock.held, self.lock.let_go) = (None, None);
         // Also where the person's input ended the quiet before: what was drawn
         // then may be gone from the card after the sleep.
         (self.lock.is_sleeping, self.lock.is_sleep_near) = (false, false);

@@ -2,7 +2,7 @@
   "name": "cursor-review-tools",
   "private": true,
   "license": "MIT OR Apache-2.0",
-  "description": "The SVG rasterizer the cursor review's fetch script uses (resvg). Installed by fetch.mjs into build/cursors/tools with npm ci; run on Linux.",
+  "description": "The SVG rasterizer the cursor review's fetch script uses (resvg). Installed by fetch.mjs into build/cursors/tools with Yarn; run on Linux.",
   "dependencies": {
     "@resvg/resvg-js": "2.6.2"
   }

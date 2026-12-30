@@ -5,7 +5,7 @@ status: in-progress
 owner: dev-keys
 area: os
 created: 2026-12-28
-updated: 2026-12-30T04:10Z
+updated: 2026-12-30T05:35Z
 blocked: Waits for image 29 on main and a green run of it; then the test PC moves to the new keys.
 parent: T1546
 priority: high
@@ -124,3 +124,7 @@ Until you delete the file, any program on your Mac can read it, agents included.
 - 2026-12-30T04:10Z The test PC runs 1.20261230.9686, the first image signed with the new keys. The restart took 57 s, nothing failed, and its people, machine area and host key are as before.
   - It accepts new versions by its own new rules now, and refuses an older image that the old key signed.
   - The four old secrets are gone from GitHub, and the old keys from the disk. Left: that refusal is said with a vague sentence instead of the plain one. It is being repaired for image 31.
+- 2026-12-30T04:28Z The updater now knows the certificate policy's refusals and says its one sentence (exit 4); each was provoked with throwaway keys on the pinned skopeo.
+  - The update tests' signed images now use the same policy form; their run in Actions is still to come.
+- 2026-12-30T04:31Z The updater now says every refusal by the new signing rules in its one plain sentence, and the update tests use rules of the same form as the images. In image 31.
+- 2026-12-30T05:35Z The Mac's image is built and signed with the new keys (run 52677125616). The laptop moves to it as soon as it is awake; the Mac's coordinator does that.

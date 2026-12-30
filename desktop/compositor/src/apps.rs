@@ -247,6 +247,8 @@ pub enum Asker {
     Dock,
     /// The menu under the app's name in the bar.
     Bar,
+    /// The offer to start an app again once it is linked to a development environment.
+    Link,
 }
 
 #[derive(serde::Deserialize)]
@@ -936,6 +938,7 @@ mod tests {
         assert_eq!(said(r#"{"apps":"end","program":3}"#), Some(Say::End(3)));
         assert_eq!(said(r#"{"apps":"quit","by":"disk","ids":["org.example.Film"]}"#), Some(Say::Quit(Asker::Disk, vec![FILM.into()])));
         assert_eq!(said(r#"{"apps":"quit","by":"dock","ids":[]}"#), Some(Say::Quit(Asker::Dock, Vec::new())));
+        assert_eq!(said(r#"{"apps":"quit","by":"link","ids":[]}"#), Some(Say::Quit(Asker::Link, Vec::new())));
         let many = |n: usize| format!(r#"{{"apps":"quit","by":"disk","ids":[{}]}}"#, vec![r#""a""#; n].join(","));
         assert!(said(&many(QUIT)).is_some() && said(&many(QUIT + 1)).is_none());
         for bad in [

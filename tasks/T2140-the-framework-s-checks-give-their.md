@@ -5,7 +5,7 @@ status: in-progress
 owner: t2128-shorter-checks
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T01:32Z
+updated: 2026-12-30T05:39Z
 parent: T1394
 ---
 
@@ -97,3 +97,4 @@ At most 60 jobs of the whole project run at once, so more parts are worth it onl
   - So item 3 stays open: it is read from the next three runs whose pin has not moved.
 - 2026-12-28T01:02Z The whole run 52196525433, with no new pin of the renderer: 20.0 minutes from the start to the last job's end, macOS included. The first of the three that item 3 asks for.
 - 2026-12-28T01:32Z The forty-seventh on main (run 52199261201, both processor types and both macOS versions): the last test job ended 20 minutes after the run began, with 5 to 6 minutes of that waiting for a runner. The longest job is unit-rust: 11.4 minutes on arm64, 13.6 on x86_64.
+- 2026-12-30T05:39Z Main's last five green runs took 25.7 to 32 minutes, against a goal of 18. Not met.

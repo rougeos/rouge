@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-29
-updated: 2026-12-30T01:42Z
+updated: 2026-12-30T07:57Z
 blocked: Waiting for the test PC to check first launch, changing the switch, reopening and updating on x86_64. The arm64 trial passed. T2530 covers the separate password prompt.
 parent: T2530
 ---
@@ -78,3 +78,4 @@ Use the current Settings layout while T372 is in review. Kit supplies the permis
 - 2026-12-30T01:36Z Reinstalled the same build while the check before saving was interrupted. Settings showed Ask on Next Open. The launcher asked again. Declined the permission and opened the app. The service recorded no at revision 7 and the switch returned unchecked.
 - 2026-12-30T01:36Z blocked: Waiting for the test PC to check first launch, changing the switch, reopening and updating on x86_64. The arm64 trial passed. T2530 covers the separate password prompt.
 - 2026-12-30T01:42Z OS has both x86_64 artifacts. The test PC must first complete its signed update from image 24 to 29 after main run 52635222414 passes. OS plans a combined desktop visit after the ordinary update to image 30.
+- 2026-12-30T07:57Z OS will check saved identity and microphone choices first on the image 31 visit, then Files. Image 30 reached the PC. The x86_64 Settings trial is pending.

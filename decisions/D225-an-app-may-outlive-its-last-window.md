@@ -6,7 +6,7 @@ date: 2026-12-22
 decided_by: owner on the coordinator's proposal
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D484]
 refines: [D85, D173]
 specs:
   - kit/docs/proposals/app-lifetime.md

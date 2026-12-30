@@ -15,6 +15,7 @@ import glob
 import importlib.util
 import os
 import re
+import select
 import socket
 import subprocess
 import sys
@@ -580,6 +581,45 @@ def never_ends(target, renderer):
             shows_new_scale(comp, name, 0, "a new scale on the first")
 
 
+def dark_for_a_sleep(target, renderer):
+    """T2683: the screens are put out on the card before the line on a sleep is let go, a monitor
+    plugged then waits, and a person's wake lights them. The check plays the login service
+    (headless-check.py, `LoginBus`). That a wake by the computer's clock leaves them off is in
+    test/steps/dark_wake.py: how long a sleep was can be said only to a headless compositor."""
+    name = f"{renderer}, a sleep and a wake"
+    rt = tempfile.mkdtemp()
+    bus, note, env = hc.as_session(rt)
+    card = Card(2)
+    card.plug(1, False)
+    with note, Compositor(target, renderer, card, True, **env) as comp:
+        comp.started()
+
+        def sleeps():
+            """The line let go: how many CRTCs showed a picture by then."""
+            bus.sleeps(True)
+            gone = select.select([bus.sleep_lines[-1]], [], [], 3)[0]
+            return card.lit() if gone else None
+
+        def wakes():
+            n = len(bus.sleep_lines)
+            bus.sleeps(False)
+            assert hc.wait_for(lambda: len(bus.sleep_lines) > n, 3), "no new line"
+
+        check(hc.wait_for(lambda: bus.sleep_lines, 5) and card.lit() == 1, f"{name}: one screen, lit, and a line on the sleep ({card.lit()})")
+        lit = sleeps()
+        check(lit == 0, f"{name}: the screen is off on the card by the time the line is let go ({lit} lit)")
+        card.plug(1, True)
+        time.sleep(2)
+        check(card.lit() == 0 and len(comp.names()) == 1, f"{name}: a monitor plugged then is not lit, and waits ({card.lit()} lit, {comp.names()})")
+        wakes()
+        check(hc.wait_for(lambda: card.lit() == 2 and len(comp.names()) == 2, 8), f"{name}: the wake lights the screen, and sets up the one that waited ({card.lit()} lit, {comp.names()})")
+        lit = sleeps()
+        check(lit == 0, f"{name}: and both go out at the next sleep ({lit} lit)")
+        wakes()
+        check(hc.wait_for(lambda: card.lit() == 2, 5), f"{name}: and are lit again ({card.lit()} lit)")
+        check("are not dark" not in comp.log() and "is not lit" not in comp.log() and comp.process.poll() is None, f"{name}: the card refused nothing")
+
+
 def main():
     args = argparse.ArgumentParser()
     args.add_argument("--target", default="target/checked")
@@ -594,6 +634,7 @@ def main():
         for switch in (False, True):
             first_is_left_alone(target, renderer, switch)
         asks_off_the_loop(target, renderer)
+        dark_for_a_sleep(target, renderer)
         busy_while_lighting(target, renderer)
         covered_on_every_screen(target, renderer)
         short_of_bandwidth(target, renderer)

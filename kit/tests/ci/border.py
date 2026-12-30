@@ -85,13 +85,6 @@ def check(root, tracked):
         elif license != want:
             failed.append(f"{path}: license is {license!r}, this folder's is {want!r}")
 
-    if "package-lock.json" in there:
-        for folder, entry in load("package-lock.json")["packages"].items():
-            manifest = os.path.join(folder, "package.json")
-            if manifest in manifests and entry.get("license", "") != manifests[manifest].get("license", ""):
-                failed.append(f"package-lock.json: {folder or 'the root'} has license {entry.get('license')!r}, "
-                              f"{manifest} {manifests[manifest].get('license')!r}")
-
     gpl_packages = {d["name"] for p, d in manifests.items()
                     if p.endswith("package.json") and p != "package.json" and not permissive(p) and "name" in d}
 

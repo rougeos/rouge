@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T04:17Z
+updated: 2026-12-30T06:34Z
 parent: T2691
 ---
 
@@ -20,10 +20,10 @@ Today a page takes every stroke, and the app never learns whether it was used.
 ## Done when
 
 - [x] What the engine tells of a stroke that a page did not use is known from its interface, and written down with what it lacks
-- [ ] A stroke over a carousel, a wide table or a wide block of code scrolls it and never goes back; at its end a new stroke does what Chromium does there
-- [ ] A stroke over the rest of a page reaches the app from its first movement, as a stroke beside a page does
-- [ ] A page that handles the wheel itself, or asks to keep its overscroll, keeps the stroke
-- [ ] Checked with the real engine on Linux and on macOS, each check seen red without the change
+- [x] A stroke over a carousel, a wide table or a wide block of code scrolls it and never goes back; at its end a new stroke does what Chromium does there
+- [x] A stroke over the rest of a page reaches the app from its first movement, as a stroke beside a page does
+- [x] A page that handles the wheel itself, or asks to keep its overscroll, keeps the stroke
+- [x] Checked with the real engine on Linux and on macOS, each check seen red without the change
 
 ## Log
 
@@ -51,3 +51,24 @@ Today a page takes every stroke, and the app never learns whether it was used.
   - Real engine on hosted Linux arm64 and x86_64: all cases pass. The behaviour check with the stand-in passes, and fails without the prop.
   - From first movement to first picture, sideways: 1.9 to 2.3 ms without the prop, 9.7 to 10.1 ms with it; upright pays the same.
   - Left: macOS run of the harness, the remaining red checks, the full kit run.
+- 2026-12-30T04:53Z The four pieces of the web view (T2342, T2685, T2686, T2692) are being joined into one branch, kit/engine-line, on top of the 79th build. They are checked and landed together.
+- 2026-12-30T04:54Z Red checks started on hosted arm64 at a1b70a5538: no watch gh-52682340746, no overscroll-behavior check gh-52682364755, no defaultPrevented gh-52682387259, branch in on_wheel_any off gh-52682413924. Hosted Mac harness gh-52682490083 (T2691's engine build has had its turn).
+- 2026-12-30T05:07Z checked: A stroke over a carousel, a wide table or a wide block of code scrolls it and never goes back; at its end a new stroke does what Chromium does there
+- 2026-12-30T05:07Z checked: A stroke over the rest of a page reaches the app from its first movement, as a stroke beside a page does
+- 2026-12-30T05:07Z checked: A page that handles the wheel itself, or asks to keep its overscroll, keeps the stroke
+- 2026-12-30T05:07Z checked: Checked with the real engine on Linux and on macOS, each check seen red without the change
+- 2026-12-30T05:07Z Remaining red checks seen, all at a1b70a5538 on hosted arm64.
+  - Surface tests (gh-52682413924): 5 of 5 pass as pushed; with the branch in on_wheel_any off the 4 stroke tests fail.
+  - Real engine: no watch 30 cases fail (gh-52682340746); no overscroll-behavior check, contain and rootnone fail (gh-52682364755); no defaultPrevented, handles fails (gh-52682387259).
+  - Hosted macOS (gh-52682490083): every case passes; with the watch off the carousel fails at both ends.
+  - macOS answers: median 1.7 ms, p90 9 ms, p99 81 ms. In the timing run one or two of 30 took over the 100 ms limit.
+  - Ticked 2 to 5. Not seen by anyone: fingers on a real page in a window (the demo, T2691). The full kit run is made on the joined branch.
+  - Head is e8ca868534: one docs commit (the macOS figures), no product code.
+- 2026-12-30T05:07Z All checks are seen red without their part, and the harness passes on hosted macOS. Head e8ca868534; it goes with the joined web view line.
+  - Kept as they are: a page that is watched scrolls on its main thread (about 7 ms more to the first picture on Linux, less than a frame), and the wait for a page's answer ends at 100 ms.
+  - Left: the full run on the joined branch, and fingers on a real page in a window, which is the demo (T2691).
+- 2026-12-30T06:22Z Joined with the other three web view pieces on kit/engine-line (a797838ef0). The real-engine checks of all four passed on hosted arm64 and x86_64. The branch is not landed.
+  - One strokes check failed on x86_64 in the branch's own run; a fix to the check (4fb0ef731b) is being rerun.
+- 2026-12-30T06:23Z The joined web view line (T2342, T2685, T2686, T2692) is with both outside readers now. One of its questions is what a person sees with a page that is busy for seconds: the wait for its answer costs up to 100 ms at each stroke.
+- 2026-12-30T06:26Z First outside reading of the joined line: eight points, six to repair before it lands. The two a person would notice: a busy page may hold the window up at one stroke only and not at each, and Cut never removes text other than what it copied.
+- 2026-12-30T06:34Z Second outside reading done. It confirms the first and adds small repairs of the same kind; they are with the agent, and the full run follows them.

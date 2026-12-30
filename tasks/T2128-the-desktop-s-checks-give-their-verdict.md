@@ -1,12 +1,11 @@
 ---
 id: T2128
 title: The desktop's checks give their verdict in half the time
-status: in-progress
+status: done
 owner: t2128-shorter-checks
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T02:39Z
-blocked: Built. Left is the figure: main's last three runs took 12.6, 12.9 and 14.8 minutes, and the goal is 14 or less in three. The next runs of main say it.
+updated: 2026-12-30T05:39Z
 parent: T1394
 ---
 
@@ -24,7 +23,7 @@ The way: the compositor is built once for a processor type and handed on, eight 
 
 ## Done when
 
-- [ ] From the start of the workflow desktop to its verdict: 14 minutes or less on main, on both processor types, read from three runs
+- [x] From the start of the workflow desktop to its verdict: 14 minutes or less on main, on both processor types, read from three runs
 - [x] The number of PASS lines for a processor type is what it was before, and no check is loosened or left out
 - [x] Each step whose fixed sleeps were replaced was seen red again with one of its own faults, and is green 20 times in a row on a hosted runner of each type
 - [x] agents/ci.md, AGENTS.md and the compositor's README give the measured time
@@ -53,3 +52,9 @@ The way: the compositor is built once for a processor type and handed on, eight 
 - 2026-12-27T20:49Z Desktop runs on main with the change: 13:26 (the forty-third's, 52154117251, first attempt; one part was red and run again), 18:19 (52162052746, one part started about 5 min after the others, waiting for a runner), 12:35 (the forty-fourth's, 52166187560).
   - Two of three are at 14 minutes or less.
 - 2026-12-28T02:39Z blocked: Built. Left is the figure: main's last three runs took 12.6, 12.9 and 14.8 minutes, and the goal is 14 or less in three. The next runs of main say it.
+- 2026-12-30T05:39Z checked: From the start of the workflow desktop to its verdict: 14 minutes or less on main, on both processor types, read from three runs
+- 2026-12-30T05:39Z done
+
+## Result
+
+The desktop's checks give their verdict on main in 8.7 to 9.8 minutes, read from the last four runs (52671021395, 52646863035, 52635222261, 52624387670). The goal was 14.

@@ -475,6 +475,32 @@ test("kit.usesAppsService asks for the apps service's socket, to read, and for n
   assert.equal(JSON.parse(read(trial, "files/lib/app/package.json")).kit.usesAppsService, undefined);
 });
 
+test("kit.usesEnvironmentSessions asks Terminal's one socket, to read, and for nothing else", async () => {
+  const context = (out) => /\[Context\]\n([^[]*)\n\n/.exec(read(out, "metadata"))[1];
+  const terminal = (also = {}) => app((pkg) => Object.assign(pkg.kit, { id: "com.rougeos.Terminal", usesEnvironmentSessions: true }, also));
+  const dir = terminal();
+  const out = await packaged(dir);
+  assert.equal(context(out), "sockets=wayland;\ndevices=dri;\nfilesystems=xdg-run/rouge-environments/sessions.sock:ro;");
+  checkPackage({ dir, out, framework: SAID, arch: "x86_64" });
+
+  // The file and to read: neither its folder nor to write passes the check.
+  for (const [to, what] of [["xdg-run/rouge-environments:ro;", "the folder"], ["xdg-run/rouge-environments/sessions.sock;", "to write as well"]]) {
+    const spoiled = fresh("spoiled");
+    cpSync(out, spoiled, { recursive: true });
+    writeFileSync(join(spoiled, "metadata"), read(spoiled, "metadata").replace("xdg-run/rouge-environments/sessions.sock:ro;", to));
+    assert.throws(() => checkPackage({ dir, out: spoiled, framework: SAID, arch: "x86_64" }), /metadata is not what the declaration gives/, what);
+  }
+
+  // With the apps service too, one line names both.
+  assert.equal(context(await packaged(terminal({ usesAppsService: true }))),
+    "sockets=wayland;\ndevices=dri;\nfilesystems=xdg-run/rouge-apps/apps:ro;xdg-run/rouge-environments/sessions.sock:ro;");
+
+  const trial = fresh("out");
+  await packageApp({ dir, out: trial, framework: FRAMEWORK, arch: "x86_64", id: "org.example.TerminalTrial" });
+  assert.equal(context(trial), "sockets=wayland;\ndevices=dri;");
+  assert.equal(JSON.parse(read(trial, "files/lib/app/package.json")).kit.usesEnvironmentSessions, undefined);
+});
+
 test("kit.playsSound asks for the sound server's socket, and only then", async () => {
   const context = (out) => /\[Context\]\n([^[]*)\n\n/.exec(read(out, "metadata"))[1];
   const dir = app((pkg) => { pkg.kit.playsSound = true; });
@@ -488,11 +514,49 @@ test("kit.playsSound asks for the sound server's socket, and only then", async (
   assert.throws(() => checkPackage({ dir: SAMPLE, out: spoiled, framework: SAID, arch: "x86_64" }), /metadata|package\.json/);
 });
 
+test("kit.usesNetwork shares the network, in Flatpak's own place; false changes no byte", async () => {
+  const context = (out) => /\[Context\]\n([^[]*)\n\n/.exec(read(out, "metadata"))[1];
+  assert.equal(context(PACKAGE), "sockets=wayland;\ndevices=dri;");
+  const dir = app((pkg) => { pkg.kit.usesNetwork = true; });
+  const out = await packaged(dir);
+  // Flatpak writes [Context] as shared, sockets, devices, features, filesystems.
+  assert.equal(context(out), "shared=network;\nsockets=wayland;\ndevices=dri;");
+  checkPackage({ dir, out, framework: SAID, arch: "x86_64" });
+
+  // The check holds the line to the declaration, both ways.
+  const refused = (of, dirOf, from, to, what) => {
+    const spoiled = fresh("spoiled");
+    cpSync(of, spoiled, { recursive: true });
+    const metadata = read(spoiled, "metadata");
+    assert.ok(metadata.includes(from), from);
+    writeFileSync(join(spoiled, "metadata"), metadata.replace(from, to));
+    assert.throws(() => checkPackage({ dir: dirOf, out: spoiled, framework: SAID, arch: "x86_64" }), /metadata is not what the declaration gives/, what);
+  };
+  refused(PACKAGE, SAMPLE, "[Context]\n", "[Context]\nshared=network;\n", "shared by an app that does not declare it");
+  refused(out, dir, "shared=network;\n", "", "not shared by one that does");
+
+  // All that false changes is the app's own package.json, which the package carries as it is.
+  const off = await packaged(app((pkg) => { pkg.kit.usesNetwork = false; }));
+  const but = (of) => Object.entries(contents(of)).filter(([path]) => path !== "files/lib/app/package.json");
+  assert.deepEqual(but(off), but(PACKAGE));
+
+  // The network is every app's to declare (D190), so a trial build under another id keeps it.
+  const trial = fresh("out");
+  await packageApp({ dir, out: trial, framework: FRAMEWORK, arch: "x86_64", id: "org.example.SampleTrial" });
+  assert.equal(context(trial), "shared=network;\nsockets=wayland;\ndevices=dri;");
+});
+
 test("code with no license stops the packaging: npm's own folder is not looked past", () => {
   const dir = join(fresh("npm"), "node_modules", "bare");
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, "index.js"), "");
   assert.throws(() => licensesOf([join(dir, "index.js")]), /the npm package bare has no license file/);
+});
+
+// The image's build writes these names into the notices, from a folder named as the build likes:
+// the root is known by its lock file.
+test("the repository's own license is named for the project, whatever its folder is called", () => {
+  assert.deepEqual(Object.keys(licensesOf([join(dirname(KIT), "package.json")])), ["rouge/LICENSE"]);
 });
 
 test("every field a declaration is read for is in DECLARED_FIELDS", () => {

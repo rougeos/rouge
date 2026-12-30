@@ -1,11 +1,11 @@
 ---
 id: T2524
 title: Desktop: a screen reader is told that the launcher is away before it was ever opened
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T06:19Z
+updated: 2026-12-30T05:39Z
 parent: T780
 ---
 
@@ -22,7 +22,7 @@ The rule and the early launcher are both on `main` since before the 68th.
 ## Done when
 
 - [x] Seen on a hosted runner: with the launcher made and not yet opened once, its rows are told as showing, in today's code
-- [ ] A layer surface that the compositor has put on no screen since it was made is told as not showing, until it comes on one; what is said as it comes is as today (the launcher's field, a notice, a question)
+- [x] A layer surface that the compositor has put on no screen since it was made is told as not showing, until it comes on one; what is said as it comes is as today (the launcher's field, a notice, a question)
 - [x] The dock's own check looks at the dock's items alone, and says the same whether the launcher is made or not
 
 ## Log
@@ -55,3 +55,10 @@ The rule and the early launcher are both on `main` since before the 68th.
 - 2026-12-29T06:19Z The switcher's, the launcher's and the word list's panels are told of as not showing while they are kept away. Joined into kit/joint-70, green on both processors.
   - One line of the word list (typing-item.word) was red once on x86_64 and did not come back in 16 rounds: it is watched in the whole runs.
 - 2026-12-29T06:19Z assigned: kit-coordinator
+- 2026-12-30T05:39Z checked: Seen on a hosted runner: with the launcher made and not yet opened once, its rows are told as showing, in today's code
+- 2026-12-30T05:39Z checked: A layer surface that the compositor has put on no screen since it was made is told as not showing, until it comes on one; what is said as it comes is as today (the launcher's field, a notice, a question)
+- 2026-12-30T05:39Z done
+
+## Result
+
+A screen reader is no longer told that the launcher shows before it was ever opened. On main; read by the coordinator in main's own green runs 52678060022 (kit) and 52671021395 (desktop), both processor types.

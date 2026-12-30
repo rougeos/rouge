@@ -30,13 +30,17 @@ export interface QuestionController {
 /** The image's ceiling; a check names a file of its own. */
 const CEILING = process.env.ROUGE_PERMISSIONS_CEILING ?? "/usr/share/rouge/flatpak/ceiling";
 
-const NOTHING: QuestionFlow = { view: () => undefined, subscribe: () => () => {}, drawn: () => {}, change: () => {}, answer: () => {}, refuse: () => {}, close: () => {} };
+const NOTHING: QuestionFlow = { view: () => undefined, isTaken: () => false, subscribe: () => () => {}, drawn: () => {}, change: () => {}, answer: () => {}, refuse: () => {}, close: () => {} };
 
 //
 // The flow, one for the process.
 //
 
 let flow: QuestionFlow | undefined;
+
+/** For what waits while this question stands (useLinkQuestion.ts). */
+export const questionStands = (): boolean => theFlow().isTaken();
+export const watchQuestion = (listener: () => void): void => void theFlow().subscribe(listener);
 
 function theFlow(): QuestionFlow {
   return (flow ??= isAsking(ceiling())
