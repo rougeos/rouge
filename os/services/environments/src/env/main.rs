@@ -385,7 +385,11 @@ fn checked_folders(person: &Person, mut folders: Vec<PathBuf>) -> Res<Vec<PathBu
     }
     if let Some(home) = std::env::var_os("HOME") {
         for folder in &mut folders {
-            if let Ok(rest) = folder.strip_prefix(&home) {
+            // One under their folder by its own name is as it should be, whatever
+            // HOME says.
+            if !folder.starts_with(&person.home)
+                && let Ok(rest) = folder.strip_prefix(&home)
+            {
                 *folder = person.home.join(rest);
             }
         }
