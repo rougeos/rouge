@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T16:17Z
-blocked: Waiting for full run 52785374414 on f148979be1 and the signed package on image 33. Check Install, Update and Remove, a lost reply, retained documents and catalog reload on both processors. Check the run by 16:27 UTC.
+updated: 2026-12-30T16:27Z
+blocked: Waiting for full run 52785374414 on f148979be1 and the signed package on image 33. Check the run again by 16:37 UTC. Verify Install, Update and Remove, a lost reply, retained documents and catalog reload on both processors.
 parent: T508
 ---
 
@@ -267,3 +267,5 @@ Show when an update is installed while the earlier version is still running. Kee
 - 2026-12-30T16:00Z OS confirmed the full image 33 run 52786450312 at 231cdf883a uses f148979be1. Check the signed application on both architectures separately from the service tests.
 - 2026-12-30T16:07Z The preceding Kit run 52781693482 passed. The desktop rerun passed all eight parts on each processor. The full run 52785374414 for the Apps revision has started its builds, and both catalog reader jobs passed.
 - 2026-12-30T16:17Z Lead confirmed desktop 81 on both architectures, including the arm64 compositor rerun. Image 33 still needs both the full Apps revision workflow and the image workflow green before publication.
+- 2026-12-30T16:27Z blocked: Waiting for full run 52785374414 on f148979be1 and the signed package on image 33. Check the run again by 16:37 UTC. Verify Install, Update and Remove, a lost reply, retained documents and catalog reload on both processors.
+- 2026-12-30T16:27Z The first 33-minute wait ended while the workflow was still running. It queued behind desktop 81 for about 12 minutes. At 16:26 UTC, 22 jobs had passed and 19 were running. The remaining checks were 18 behavior jobs and x86_64 Rust tests. The same run is progressing.
