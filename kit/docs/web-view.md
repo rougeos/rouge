@@ -372,7 +372,10 @@ Measured with the real engine on hosted Linux runners with no display, arm64 and
 The answer itself takes 0.7 to 1.5 ms (p99 under 5 ms). The rest is the page scrolling after its own thread,
 and an upright stroke pays that too. A frame of another site has taken up to 90 ms for its first answer on a
 loaded machine, and one page's first answer after its load took over the limit once: that stroke stays the page's.
-macOS is not measured.
+On a hosted Mac
+(macOS, arm64) every case is right too; the answer took 1.7 ms (p90 9 ms, p99 81 ms). Its pictures come too
+unevenly to price the prop there (p90 47 to 90 ms without it), one or two of 30 answers took over the limit
+in the timing run, and a wait of 100 ms lasted 120 to 190 ms on that machine.
 
 **Checks.** `crates/web-cef/tests/strokes.rs` runs the cases above with the real engine; it needs
 `KIT_WEB_ENGINE`, and no workflow runs it yet. The behaviour part `web-view` runs `packages/web/test/web_strokes.py`
