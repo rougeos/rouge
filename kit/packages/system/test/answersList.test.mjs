@@ -58,7 +58,7 @@ test("the first watch reads once: the file that the reading writes is no reason 
   await pause(QUIET_MS);
   assert.deepEqual(current(list), {
     kind: "value",
-    value: { revision: 41, apps: [{ id: MAPS, words: [{ word: "notifications", state: "no", mayAsk: false }] }] },
+    value: { revision: 41, apps: [{ id: MAPS, words: [{ word: "notifications", state: "no", mayAsk: false }, { word: "reached", state: "unanswered", mayAsk: true }] }] },
   });
   assert.deepEqual([told, reads()], [[41], 1]);
 });
@@ -366,4 +366,18 @@ test("after the end nothing is read or told", async (t) => {
   await fake.answers.refresh();
   await pause(QUIET_MS);
   assert.deepEqual([told, reads()], [[41], 1]);
+});
+
+test("a watch that ends during a reading settles that reading's refresh", async (t) => {
+  const { fake, state, reads, settled, stop } = await watched(t);
+  await settled();
+  // Held open: the call is never answered.
+  state.end = () => {};
+  const before = reads();
+  let isOver = false;
+  void fake.answers.refresh().then(() => { isOver = true; });
+  await until(() => reads() > before, "the reading");
+  stop();
+  await pause(500);
+  assert.equal(isOver, true);
 });

@@ -31,6 +31,7 @@ export { log, runtimeName, heapBytes, shellFeed, shellLock, isCommandLogo, subsc
 export { controller, fake, realOf, Fakes } from "./fakes.tsx";
 export { mayConfirm } from "./mayConfirm.ts";
 export { useAccent } from "./accent.ts";
+export { askCopy } from "./copyText.ts";
 export { useDisplayScale } from "./displayScale.ts";
 export { useIsMotionReduced } from "./motionReduced.ts";
 export { addFieldListener } from "./focusedField.ts";

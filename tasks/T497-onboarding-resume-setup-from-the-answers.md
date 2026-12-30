@@ -5,11 +5,11 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T04:24Z
-blocked: Waiting for feedback on the empty account fields and appearance choices in iteration 6. The shared list design is in T2720.
+updated: 2026-12-30T07:45Z
+blocked: Waiting for the owner to review the borderless name fields and roomier appearance choices. T2720 covers shared lists.
 waiting: the owner
 parent: T118
-preview: canvas kit/t497-round5: Apps/Onboarding/Welcome to Rouge; Apps/Onboarding/Wi-Fi; Apps/Onboarding/Choose a time zone; Apps/Onboarding/Personal setup
+preview: canvas kit/t497-round5: Apps/Onboarding/Your first account; Apps/Onboarding/Personal setup; Apps/Onboarding/Welcome to Rouge; Apps/Onboarding/Wi-Fi; Apps/Onboarding/Choose a time zone
 priority: high
 ---
 
@@ -84,6 +84,14 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
 - 2026-12-30T04:24Z agent, iteration 6: Reopen the preview and start at Choose a time zone. Pick a city and continue. Type a made-up name, then edit the suggested account name. Does the separate Computer name row work for you? The administrator line stays still. The password dots are just a sample.
   - Welcome has one shorter line. In Personal setup, try switching wallpapers. Auto comes first, the previews are taller and all three use the selected wallpaper. The controls no longer bounce.
   - Kit has the shared list options in T2720. This preview leaves the lists unchanged.
+- 2026-12-30T06:48Z owner: We need a different style of input for text in a settings section. Something that doesn't have a border.
+  - Theme picker is pretty good, but everything is too compressed. Maybe make the controls smaller so that it has more space to breathe.
+  - For the animation to desktop: question for the coordinators: is it a lot harder because these are different programs? Should we combine more bricks into the same program?
+- 2026-12-30T07:41Z agent, state: I’ll give the theme controls more room and check a borderless text field with Kit. I’m also checking how the desktop can take over the transition when setup finishes, and I’ll answer that here.
+- 2026-12-30T07:42Z agent: Separate programs add some timing work. I’d keep them separate for now. By the time you choose Go to Desktop, you’re already signed in. The desktop can draw your wallpaper and first screen behind setup, then start the transition when both are ready. That avoids a flash or a blank frame if startup is slow.
+  - The preview draws both screens in one program. Setup and the lock screen already share the animation code. Combining programs would make timing simpler, but it would also tie their startup and failures together. I’d first measure the gap on the Air. We haven’t tried that handoff on the installed system yet.
+- 2026-12-30T07:45Z agent, iteration 7: Do the name fields and the spacing in Personal setup feel right now?
+  - Reopen the preview and try Your first account. The name fields have a light fill and no border. In Personal setup the choices are smaller, with more room between the groups. I kept the wallpaper in each theme preview.
 
 ## Done when
 
@@ -322,3 +330,13 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
   - The style compiler rejected the initial opacity change. The final version has no scaling or opacity change on press. Its type check and all four entries passed at both scales, as did nine extra views at both scales. I compared the blank and filled account screens and the Sunset and Glacier previews.
   - The password dots are still samples. Kit has the shared list choices in T2720.
 - 2026-12-30T04:24Z blocked: Waiting for feedback on the empty account fields and appearance choices in iteration 6. The shared list design is in T2720.
+- 2026-12-30T07:41Z unblocked: Review the shared borderless field, loosen the theme controls and answer how setup hands the screen to the desktop.
+- 2026-12-30T07:42Z Owner, December 29, 2026
+  - “We need a different style of input for text in a settings section. Something that doesn't have a border.
+  - Theme picker is pretty good, but everything is too compressed. Maybe make the controls smaller so that it has more space to breathe.
+  - For the animation to desktop: question for the coordinators: is it a lot harder because these are different programs? Should we combine more bricks into the same program?”
+- 2026-12-30T07:42Z The prototype draws the desktop and setup together. T1945 shares the transition with sign-in. I recommended keeping the existing boundaries and measuring the first desktop frame on the Air. This is a proposal. No installed transition has been timed.
+- 2026-12-30T07:45Z preview: canvas kit/t497-round5: Apps/Onboarding/Your first account; Apps/Onboarding/Personal setup; Apps/Onboarding/Welcome to Rouge; Apps/Onboarding/Wi-Fi; Apps/Onboarding/Choose a time zone
+- 2026-12-30T07:45Z Iteration 7 at d59c1d59f9 opens directly on the account fields. Both use the regular Kit light input. Theme previews are 120 × 76 pt, wallpapers 72 × 44 pt and accent choices 28 pt. Groups have 24 pt between them.
+  - Types passed. I checked all five entries and nine extra screens in both themes and scales, plus the account and appearance samples with larger text at 1×. The focus ring still belongs to Kit. Accounts, passwords and the desktop remain samples.
+- 2026-12-30T07:45Z blocked: Waiting for the owner to review the borderless name fields and roomier appearance choices. T2720 covers shared lists.

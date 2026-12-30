@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T04:24Z
-blocked: Waiting for feedback on iteration 11. The system dialog and restoring the earlier selection need Kit T935.
+updated: 2026-12-30T10:55Z
+blocked: Waiting for the owner to compare the field and button margins with Show Sizes in iteration 15. The installed chooser and restoring the selection after Retry still need Kit T935.
 waiting: the owner
 parent: T651
 preview: canvas kit/t659-save-layout: Save with File Type; Save with Name Above; Save in Downloads; Simple Save with File Type; Save Dialog Unavailable; File Not Delivered; Open a Mixed Selection; Open an Editable File; Simple Save; Attach a Picture; Save with Quick Look; Save in Nested Folders; Save a Long Name; Save in a Byte Folder; Save in a Literal Folder; Save in Mixed Scripts; Save a Picture
@@ -93,6 +93,27 @@ A person should be able to attach a picture in another app, try several pictures
 - 2026-12-30T04:24Z agent, iteration 11: In Open Preview, try Simple Save with File Type, then Save with File Type. The small dialog stacks Save As, File Type and Where. The large one puts the first two in the card above the files.
   - In Save Dialog Unavailable or File Not Delivered, try Retry. You can cancel while Files opens. You’ll get to confirm again before anything happens. Cancel takes you back to the draft.
   - The sample remembers the picture you tried to attach. The system dialog still needs work to restore that selection. These examples don’t write files.
+- 2026-12-30T06:36Z owner: Yes that's better, but in the black card, don't have the fields full width. Have them look like in the compact picker.
+- 2026-12-30T06:48Z agent, state: I’ll center Save As and File Type in the top card and match their width and spacing to the compact picker.
+- 2026-12-30T06:50Z agent, iteration 12: Save As and File Type now match the compact picker’s width and spacing. I centered the fields and their labels together in the top card.
+  - Compare Save with File Type and Simple Save with File Type. Save with Name Above shows how the card looks when there’s only a filename.
+  - Your turn: Does the placement look right with both one and two fields?
+- 2026-12-30T06:53Z owner: That works! Problem right now is that spacing between controls is bigger than padding.
+  - Is this the standard inter-control gap for dialogs? If not, let's align on the standard. And let's make sure that in expanded mode, the padding of the black content is the same as the gap.
+- 2026-12-30T06:54Z agent, state: Kit uses 12 points between controls in a dialog. Save had 16. I’ll use 12 in both layouts and keep 12 above and below the expanded fields.
+- 2026-12-30T06:56Z agent, iteration 13: The standard gap between dialog fields is 12 points. Save used 16. Both versions now use 12, with the same 12 points above and below the fields in the expanded card.
+  - Try Save with File Type and Simple Save with File Type. I kept the widths and centering you approved. Does the spacing look right now?
+- 2026-12-30T07:03Z owner: That's good for save as and where, but still ensure 16 around the buttons at the bottom in the simple dialog.
+- 2026-12-30T07:06Z agent, state: I’ll keep 12 points between fields and give the compact button row 16 points of space above, below and on both sides.
+- 2026-12-30T07:08Z agent, iteration 14: The compact dialog now has 16 points around the button row and 12 between fields. The expanded dialog is unchanged.
+  - Try Simple Save and Simple Save with File Type. Does the space around the bottom buttons look right?
+- 2026-12-30T10:42Z owner: Hmm... or is 20 the standard for dialogs? Why is the left edge of the compact dialog not matched between inside controls and buttons?
+- 2026-12-30T10:42Z owner: And how much is there between content and buttons? Add a toggle to show all the sizes on this compact save design.
+- 2026-12-30T10:49Z agent, state: I’ll measure the compact fields, buttons and gaps against Kit’s dialog and add a switch to show the measurements in both compact examples.
+- 2026-12-30T10:51Z agent: Yes. Kit’s standard dialog leaves 20 pt at the edges and 20 pt between the content and buttons. In this preview I changed the button row to 16 pt and left the field rows at 20 pt. That put Browse 4 pt farther left and Save 4 pt farther right. There are 16 pt between Where and the buttons, and 12 pt between fields. I’m keeping those measurements visible for comparison in the next preview.
+- 2026-12-30T10:54Z owner: Ok. I'll wait for new preview then.
+- 2026-12-30T10:55Z agent, iteration 15: Turn on Show Sizes above Simple Save or Simple Save with File Type. Gold marks the gaps in points. The top ruler measures the fields, the bottom one measures the buttons and the right one shows the rows.
+  - The fields start 20 pt in. The buttons sit 16 pt from the edges and 16 pt below Where. Should I use the standard 20 pt around the buttons so both sides line up?
 
 ## Done when
 
@@ -474,3 +495,32 @@ A person should be able to attach a picture in another app, try several pictures
   - The preview passed its type check. All 18 entries drew at both scales in light and dark. I also inspected a sample paused while Files responds. Cancel stays available, and Retry waits.
   - A fresh request needs confirmation. Restoring the attempted selection in the real dialog needs Kit support in T935. This sample performs no write.
 - 2026-12-30T04:24Z blocked: Waiting for feedback on iteration 11. The system dialog and restoring the earlier selection need Kit T935.
+- 2026-12-30T06:48Z unblocked: The top card needs the compact picker’s field widths and spacing.
+- 2026-12-30T06:48Z The owner, 30 December 2026 UTC
+  - “Yes that's better, but in the black card, don't have the fields full width. Have them look like in the compact picker.”
+- 2026-12-30T06:50Z The card in kit/t659-save-layout at e87c3fe4a9 centers Save As and File Type together. Both controls are 324 × 28 points with a 16-point gap, matching the compact picker. The card still spans the file list. The one-field version uses the same width.
+  - The focused type check passed. All 18 examples drew in light and dark at 1× and 2×. I inspected both the 980 × 600 layout and a 680 × 360 sample. Only the preview’s card style changed.
+- 2026-12-30T06:50Z blocked: Waiting for review of the centered Save fields in iteration 12. The installed chooser and selection recovery after Retry still need Kit T935.
+- 2026-12-30T06:54Z The owner, 30 December 2026 UTC
+  - “That works! Problem right now is that spacing between controls is bigger than padding.
+  - Is this the standard inter-control gap for dialogs? If not, let's align on the standard. And let's make sure that in expanded mode, the padding of the black content is the same as the gap.”
+- 2026-12-30T06:54Z unblocked: The owner approved the field width and asked for standard dialog spacing with equal card padding.
+- 2026-12-30T06:56Z Kit’s Dialog body on main uses gap-fields, 12 points. Iteration 12 used 16. At 7e6d29cb71 on kit/t659-save-layout both versions use 12, with 12 above and below the fields in the expanded card. The compact title and button gaps remain equal. The centered controls are still 324 × 28.
+  - The preview predates the named token, so it uses gap-3, the same 12 points. Use gap-fields with the current Kit when integrating. Type checking and 18 examples passed in light and dark at 1× and 2×. The narrow 680 × 360 sample also rendered all 18.
+- 2026-12-30T06:56Z blocked: Waiting for the owner’s review of the 12-point spacing in iteration 13. The installed chooser and restoring the selection after Retry still need Kit T935.
+- 2026-12-30T07:06Z unblocked: Keep the field spacing and restore 16 points around the compact dialog’s buttons.
+- 2026-12-30T07:06Z The owner, 30 December 2026 UTC
+  - “That's good for save as and where, but still ensure 16 around the buttons at the bottom in the simple dialog.”
+- 2026-12-30T07:08Z At 76afe68855 both compact examples measure 16 points above, below and on either side of the button row. Fields remain 324 × 28 points with 12 between them. The focused type check passed. All 18 entries rendered in light and dark at both scales. The one-field and two-field expanded cards produced identical pictures to iteration 13.
+- 2026-12-30T07:08Z blocked: Waiting for the owner’s review of the compact button spacing in iteration 14. The installed chooser and restoring the selection after Retry still need Kit T935.
+- 2026-12-30T10:49Z unblocked: The owner asked for a way to see the compact dialog’s dimensions and a comparison with the standard spacing.
+- 2026-12-30T10:49Z The owner, December 30, 2026 UTC
+  - “Hmm... or is 20 the standard for dialogs? Why is the left edge of the compact dialog not matched between inside controls and buttons?”
+  - “And how much is there between content and buttons? Add a toggle to show all the sizes on this compact save design.”
+- 2026-12-30T10:50Z Kit’s current Dialog uses 20 pt at the edges and above the buttons (T454), 12 between fields and 8 between buttons. Compact Save uses its own WindowFrame.
+  - The field rows start 20 pt in, with 64 pt for labels aligned to the right, then a 12 pt gap. The inputs start 96 pt in. Browse and Save sit 16 pt from the sides, with 16 above and below.
+- 2026-12-30T10:51Z I measured 16 points from Where to the buttons. The fields use 20-point margins, while the buttons use 16. The label column takes 64 points and the gap after it takes 12. Kit’s Dialog uses 20 at the edges and above the buttons.
+- 2026-12-30T10:55Z At 6108ca943b on kit/t659-save-layout, Show Sizes toggles rulers around both compact Save examples. The rulers read the current layout and use Kit’s 16 pt title line.
+  - Type checking passed. All 18 examples drew offscreen in both themes at 1× and 2×. I switched the rulers on and off in each compact sample. All control bounds stayed fixed.
+  - Turning them off restored the same pictures. The other 64 pictures matched iteration 14 byte for byte. Preview only.
+- 2026-12-30T10:55Z blocked: Waiting for the owner to compare the field and button margins with Show Sizes in iteration 15. The installed chooser and restoring the selection after Retry still need Kit T935.

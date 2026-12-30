@@ -208,10 +208,11 @@ static void two_at_once(void)
 }
 
 /* In a stream. The second is SIGBUS: a SIGSYS sent just as a request is being handed back would take
-   that signal's place (README). */
+   that signal's place (README). The stream has an end of its own: where a signal costs more than the pause
+   between two, the thread that gets them does nothing else while they come, on the kernel too. */
 static void *both(void *unused)
 {
-    while (!gone) {
+    for (int n = 0; n < 20000 && !gone; n++) {
         syscall(SYS_tgkill, getpid(), main_thread, SIGUSR1);
         syscall(SYS_tgkill, getpid(), main_thread, SIGBUS);
         for (volatile int i = 0; i < 2000; i++) ;
@@ -233,6 +234,29 @@ static void two_in_a_stream(void)
     raise(SIGUSR1);
     raise(SIGBUS);
     printf("still arrive: %d %d, held %d %d\n", runs[SIGUSR1] > before, runs[SIGBUS] > other, held(SIGUSR1), held(SIGBUS));
+}
+
+/* One of the three, sent over and over without a pause, by several senders. The kernel holds the next one
+   back while a handler runs; a translator that does not can be entered again and again, until its stack for
+   signals is over. */
+static void *many(void *signal)
+{
+    for (int i = 0; i < 20000; i++)
+        syscall(SYS_tgkill, getpid(), main_thread, (int)(long)signal);
+    return 0;
+}
+
+static void flood(void)
+{
+    pthread_t thread[4];
+    set(SIGBUS, count, SA_RESTART);
+    set(SIGSEGV, count, SA_RESTART);
+    main_thread = syscall(SYS_gettid);
+    for (int i = 0; i < 4; i++)
+        pthread_create(&thread[i], 0, many, (void *)(long)(i < 3 ? SIGBUS : SIGSEGV));
+    for (int i = 0; i < 4; i++)
+        pthread_join(thread[i], 0);
+    printf("arrived: %d %d, held %d %d\n", runs[SIGBUS] > 0, runs[SIGSEGV] > 0, held(SIGBUS), held(SIGSEGV));
 }
 
 /* --- Segments ------------------------------------------------------------------------------------- */
@@ -446,6 +470,7 @@ int main(void)
     ONE(held_fault);
     ONE(two_at_once);
     ONE(two_in_a_stream);
+    ONE(flood);
     ONE(saved_and_restored);
     ONE(selectors_on_return);
     ONE(load_at_the_end);

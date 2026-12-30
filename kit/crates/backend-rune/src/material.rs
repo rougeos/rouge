@@ -236,6 +236,7 @@ pub(crate) fn popup_laid(slot: Slot, id: NodeId, margin: f32, size: [f32; 2], co
 /// Popup `id` of the window `slot` goes: our object for it first.
 #[cfg(feature = "overlay-surfaces")]
 pub(crate) fn popup_gone(slot: Slot, id: NodeId) {
+    crate::capture::popups_gone(|at| at == (slot, id));
     #[cfg(target_os = "linux")]
     wl::popups_gone(|at| at == (slot, id));
     #[cfg(not(target_os = "linux"))]
@@ -245,6 +246,7 @@ pub(crate) fn popup_gone(slot: Slot, id: NodeId) {
 /// Every popup of the window `slot` goes: our objects for them first.
 #[cfg(feature = "overlay-surfaces")]
 pub(crate) fn popups_gone(slot: Slot) {
+    crate::capture::popups_gone(|(at, _)| at == slot);
     #[cfg(target_os = "linux")]
     wl::popups_gone(|(at, _)| at == slot);
     #[cfg(not(target_os = "linux"))]

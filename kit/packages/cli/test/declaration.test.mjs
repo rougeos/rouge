@@ -7,7 +7,7 @@ import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { APP_ID_NAMESPACE, DEFAULT_SIZE, MAX_OPENS, PLACES, appIdProblem, refuseUnknownFields, kindProblem, readDeclaration, applyDeclaration, windowOf } from "../node/declaration.mjs";
+import { APP_ID_NAMESPACE, DEFAULT_SIZE, DECLARED_FIELDS, MAX_OPENS, PERMISSIONS, PLACES, appIdProblem, refuseUnknownFields, kindProblem, readDeclaration, applyDeclaration, windowOf } from "../node/declaration.mjs";
 
 test("ids follow Flatpak's rules for an application id", () => {
   for (const ok of ["com.rougeos.Dock", "com.rougeos.shell_background", "org.example.App-Name", "a.b.c"]) assert.equal(appIdProblem(ok), undefined, ok);
@@ -328,11 +328,32 @@ test("an id whose unit name would be over systemd's 255 bytes is refused when th
   assert.equal(withApp({ id: `com.rougeos.${"a".repeat(230)}` }, readDeclaration).id.length, 242);
 });
 
+test("kit.usesNetwork: a boolean, and not one of the permissions", () => {
+  const read = (kit) => withApp(kit, readDeclaration);
+  assert.equal(read({ usesNetwork: true }).usesNetwork, true);
+  assert.equal(read({ usesNetwork: false }).usesNetwork, undefined);
+  assert.equal(read({}).usesNetwork, undefined);
+  for (const wrong of ["yes", 1, null]) assert.throws(() => read({ usesNetwork: wrong }), /kit\.usesNetwork must be true or false/, String(wrong));
+  assert.ok(DECLARED_FIELDS.includes("usesNetwork"));
+  assert.ok(!PERMISSIONS.includes("network"));
+});
+
 test("kit.playsSound: a boolean", () => {
   const read = (kit) => withApp(kit, readDeclaration);
   assert.equal(read({ playsSound: true }).playsSound, true);
   assert.equal(read({ playsSound: false }).playsSound, undefined);
   assert.throws(() => read({ playsSound: "yes" }), /playsSound must be true or false/);
+});
+
+test("kit.usesEnvironmentSessions: a boolean, for Terminal alone, with a window", () => {
+  const read = (kit) => withApp(kit, readDeclaration);
+  assert.equal(read({ id: "com.rougeos.Terminal", usesEnvironmentSessions: true }).usesEnvironmentSessions, true);
+  assert.equal(read({ id: "com.rougeos.Terminal", usesEnvironmentSessions: false }).usesEnvironmentSessions, undefined);
+  assert.throws(() => read({ id: "com.rougeos.Terminal", usesEnvironmentSessions: "yes" }), /usesEnvironmentSessions must be true or false/);
+  assert.throws(() => read({ id: "com.rougeos.Terminal", hasWindow: false, usesEnvironmentSessions: true }), /usesEnvironmentSessions is for an app with a window/);
+  for (const id of ["com.rougeos.Software", "com.rougeos.terminal", "com.rougeos.Terminal.Extra", "org.example.Terminal", undefined]) {
+    assert.throws(() => read({ id, usesEnvironmentSessions: true }), /usesEnvironmentSessions is for com\.rougeos\.Terminal alone/, String(id));
+  }
 });
 
 test("kit.usesAppsService: a boolean, for an app of ours with a window", () => {

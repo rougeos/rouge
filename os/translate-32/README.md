@@ -88,11 +88,48 @@ sudo REGISTER=1 tests/compare.sh FOLDER TRANSLATOR
 sudo tests/refused.sh FOLDER TRANSLATOR
 ```
 
+`runs` is also run with `personality` refused, as a Flatpak sandbox refuses it.
+
+In an app's sandbox: the accounts test's part T32 runs one 32-bit program in a Flatpak app on a TEST
+disk, with the switch off and on (TS1). `tests/sandbox.sh FOLDER` makes a tar with which the same part
+also runs the test programs there, to be read and not judged (`TRANSLATE_32_TRIAL`).
+
 `compare.sh` runs each program twice: as the kernel runs it, and through the translator under a
 filter that ends whoever makes a 32-bit request. Both must show the same. A new translation gets a
 line in one of `tests/programs/`. `anything.c` throws senseless values at
 most numbers; its two lists say which it leaves out, and of which it compares only that they fail.
 `options.c` reads and sets every option of the usual sockets by its number, but those that it names.
+
+On the image's kernel, against the same programs run outside a sandbox by the kernel itself (2026-12-29):
+as a user outside a sandbox 25 of 29 are the same, in a Flatpak sandbox 25 of 34. What differs there is
+partly the sandbox (its process numbers, its devices, its network) and partly the list below. On the
+hosted runner all are the same.
+
+## Real programs
+
+2026-12-29. 32-bit programs of Debian as a Flatpak runtime in the sandbox on the TEST image, against the
+same programs run by the kernel on the hosted runner: all the same output, byte for byte. Seconds, kernel
+and translated, which run on different computers (`tests/real/tools-sandbox.sh`; `tools.sh` compares on
+one computer, and there they are within a third of each other).
+
+| Case | Kernel | Translated |
+| --- | --- | --- |
+| shell with pipes | 0.8 | 1.3 |
+| xz, threads | 15.6 | 17.8 |
+| zstd, threads | 4.3 | 5.0 |
+| pigz | 0.3 | 0.4 |
+| lame | 0.4 | 0.4 |
+| ffmpeg, a short clip | 2.7 | 2.9 |
+| python, threads and processes | 1.0 | 1.3 |
+| perl | 0.2 | 0.2 |
+| Python's own tests, 7,692 of them | 86 | 87 |
+
+Python's tests failed in the same five files on both. Some single tests answer otherwise: the image's
+kernel lacks protocols, and the virtual machine has other groups and no network.
+
+Wine 32-bit (`org.winehq.Wine//stable-25.08`, `tests/real/wine.sh`), translated in the sandbox: its
+console programs and 7-Zip give the same files as natively, in up to 2.5 times the time (wineboot 8 to
+14 s, natively 5 to 8 s); Notepad, winecfg, 7-Zip's file manager and Notepad++ show their windows.
 
 ## Known limits
 
@@ -101,6 +138,10 @@ four are the ones worth knowing.
 
 - **Refused:** debuggers (`ptrace`), a program's own filter for requests, `io_uring`, and the
   kernel's asynchronous reading. Programs have ways without the last two.
+- **Not translated:** `userfaultfd`. Wine asks for it and does without.
+- **Wine's default branch** runs a 32-bit Windows program from a 64-bit program, which makes a 32-bit
+  request by itself. The sandbox's filter ends it: the translator is not asked. Its `stable-25.08`
+  branch, whose programs are 32-bit, runs.
 - **Refused too:** the first, shorter forms of what shared memory, semaphores and queues of messages
   tell and take (`ipc` without `IPC_64`), but for the limits of shared memory. C libraries of the last
   twenty years use the later ones.
@@ -138,5 +179,10 @@ four are the ones worth knowing.
 - **Another error** may be told first when several things are wrong at once.
 - **A program started from an open file** that is marked to close then finds that file open.
 - **The highest 16 MB** of the 4 GB stay free, and a stack grows to 64 MB at most.
+- **In a Flatpak sandbox** its filter refuses `personality` and `modify_ldt`. A program that asks for
+  segments of its own with `modify_ldt` gets `EPERM`.
+- **Old programs whose file says nothing of its stack** may run code from whatever they may read, as on
+  the kernel alone. Where the kernel may not be told so (a sandbox), the translator adds the permission
+  itself, to what the program maps, protects, attaches and grows its heap by.
 - **It needs** a kernel with Syscall User Dispatch, and a processor that lets programs set the base of
   a segment (FSGSBASE). Without them it says so and ends.

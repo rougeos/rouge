@@ -371,3 +371,23 @@ fn what_compresses_badly_but_is_stored_compressed_is_priced() {
     assert_eq!(take(&mut p, 1, 1000), 0.0);
     assert_eq!(take(&mut p, 2, 1400), 0.75);
 }
+
+#[test]
+fn a_computer_too_small_for_the_limits_is_only_watched() {
+    assert_eq!(PAUSE_MEMORY, 3072 * MIB);
+    assert!(!may_pause(Some(PAUSE_MEMORY - 1)), "just under");
+    assert!(may_pause(Some(PAUSE_MEMORY)), "just over");
+    assert!(may_pause(None), "not readable: as before");
+    // The virtual machines of the trials, as MemTotal showed them: 2048 MiB
+    // and 4 GiB.
+    assert!(!may_pause(Some(1970 * MIB)));
+    assert!(may_pause(Some(3_977_952 * 1024)));
+}
+
+/// systemd's limits are left alone by a unit that asks the same size.
+#[test]
+fn the_unit_for_a_small_computer_asks_the_same_size() {
+    let unit = include_str!("../../pausing/system/rouge-memory-small.service");
+    let line = format!("ConditionMemory=<{}M", PAUSE_MEMORY / MIB);
+    assert!(unit.lines().any(|l| l == line), "{line}");
+}

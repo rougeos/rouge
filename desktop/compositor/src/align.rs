@@ -37,6 +37,8 @@ use std::collections::VecDeque;
 
 use smithay::utils::{Logical, Point, Rectangle};
 
+use crate::state::Edge;
+
 pub type Rect = Rectangle<i32, Logical>;
 
 /// The values in force, in points (README, "Moving and resizing a window").
@@ -54,10 +56,11 @@ pub struct Align {
 
 impl Align {
     /// The defaults (the owner, 2026-12-23: "as macOS does, as measured"):
-    /// macOS 27 held 33 to 34 points; it passed above somewhere between 150
-    /// and 300 points a second; it left 1 point between two windows that
+    /// macOS 27 held 33 to 34 points; it still held at 250 points a second,
+    /// held or not at 300, and passed from 350 (T2751: posted events at 30,
+    /// 60 and 120 a second); it left 1 point between two windows that
     /// meet, and none at the screen's side (the gap is only between windows).
-    pub const DEFAULT: Align = Align { hold: 32.0, pass_speed: 250.0, gap: 1 };
+    pub const DEFAULT: Align = Align { hold: 32.0, pass_speed: 300.0, gap: 1 };
     pub const HOLD_MAX: f64 = 200.0;
     pub const PASS_SPEED_MAX: f64 = 5000.0;
     pub const GAP_MAX: i32 = 4;
@@ -87,6 +90,23 @@ pub struct Scene {
     pub others: Vec<(Rect, bool)>,
     /// Each output's rectangle and its usable area.
     pub outputs: Vec<(Rect, Rect)>,
+}
+
+/// The usable area as lines see it, without the strip of `amount` points
+/// that is kept at `edge` of the output, where that strip is the last one
+/// there: the edge it left is then the output's own. (The dock's, whose drawn
+/// edge is a line in its stead: `Comp::dock_drawn`.) Another piece's strip
+/// that ends nearer to the windows keeps its line.
+pub fn without_strip(output: Rect, mut usable: Rect, edge: Edge, amount: i32) -> Rect {
+    let axis = if matches!(edge, Edge::Left | Edge::Right) { 0 } else { 1 };
+    let ((olo, ohi), (mut lo, mut hi)) = (span(output, axis), span(usable, axis));
+    match edge {
+        Edge::Left | Edge::Top if lo == olo.saturating_add(amount) => lo = olo,
+        Edge::Right | Edge::Bottom if hi == ohi.saturating_sub(amount) => hi = ohi,
+        _ => return usable,
+    }
+    usable = from_spans(axis, (lo, hi), span(usable, 1 - axis));
+    usable
 }
 
 /// The speed is read over this much of the pointer's recent travel.
@@ -540,6 +560,17 @@ mod tests {
     }
 
     #[test]
+    fn a_strip_gives_no_line_where_it_is_the_last_at_its_edge() {
+        let (out, usable) = (out_rect(), r(0, 30, 1280, 690));
+        // 80 kept at the bottom, the usable area ending there: the output's edge.
+        assert_eq!(without_strip(out, usable, Edge::Bottom, 80), r(0, 30, 1280, 770));
+        // Another piece's strip ends nearer to the windows: its line stays.
+        assert_eq!(without_strip(out, usable, Edge::Bottom, 40), usable);
+        assert_eq!(without_strip(out, r(70, 0, 1210, 800), Edge::Left, 70), out);
+        assert_eq!(without_strip(out, r(0, 0, 1210, 800), Edge::Right, 70), out);
+    }
+
+    #[test]
     fn no_pull_a_window_near_a_line_stays_where_it_is() {
         let sc = scene(&[r(700, 120, 300, 260)]);
         let mut d = Drag::new(340, 150);
@@ -674,6 +705,21 @@ mod tests {
         d.s.pass_speed = 0.0;
         let xs: Vec<i32> = (0..120).map(|_| d.step(&sc, 1.0, 0.0, 1).x).collect();
         assert_eq!(held_for(&xs, 400), 32, "{xs:?}");
+    }
+
+    #[test]
+    fn the_default_speed_is_between_what_macos_holds_and_what_it_passes() {
+        let sc = scene(&[r(700, 120, 300, 260)]);
+        // Steps 40 ms apart, as a speed over time: 11 points is 275 a second.
+        let drag = |step: f64| {
+            let mut d = Drag::new(340, 150);
+            (0..12).map(|_| d.step(&sc, step, 0.0, 40).x).collect::<Vec<_>>()
+        };
+        let xs = drag(11.0);
+        assert!(xs.iter().filter(|&&x| x == 400).count() >= 2, "{xs:?}");
+        // 14 points is 350 a second: passes, never on the line.
+        let xs = drag(14.0);
+        assert!(!xs.contains(&400), "{xs:?}");
     }
 
     #[test]
@@ -934,13 +980,13 @@ mod tests {
 
     #[test]
     fn values_from_the_control_socket() {
-        assert_eq!(Align::new(32.0, 250.0, 1.0), Ok(Align::DEFAULT));
-        assert_eq!(Align::new(32.0, 250.0, 0.0), Ok(GAP0));
-        assert!(Align::new(-1.0, 250.0, 0.0).is_err());
-        assert!(Align::new(201.0, 250.0, 0.0).is_err());
+        assert_eq!(Align::new(32.0, 300.0, 1.0), Ok(Align::DEFAULT));
+        assert_eq!(Align::new(32.0, 300.0, 0.0), Ok(GAP0));
+        assert!(Align::new(-1.0, 300.0, 0.0).is_err());
+        assert!(Align::new(201.0, 300.0, 0.0).is_err());
         assert!(Align::new(32.0, f64::NAN, 0.0).is_err());
-        assert!(Align::new(32.0, 250.0, 0.5).is_err());
-        assert!(Align::new(32.0, 250.0, 5.0).is_err());
+        assert!(Align::new(32.0, 300.0, 0.5).is_err());
+        assert!(Align::new(32.0, 300.0, 5.0).is_err());
     }
 
     // Resizing.

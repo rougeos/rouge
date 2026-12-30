@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-30T03:19Z
+updated: 2026-12-30T04:58Z
 blocked: Waits for T1622: the same files, and pausing switched on
 ---
 
@@ -58,3 +58,5 @@ Nothing of the framework's side exists yet; the first step there (the kept proce
 - 2026-12-30T02:31Z review points repaired
 - 2026-12-30T02:31Z Ready for image 32. All 49 checks pass on an image: the desktops hear once that memory is short, and a pause waits a second at most.
 - 2026-12-30T03:19Z Built and accepted; it waits for image 32, the one after next.
+- 2026-12-30T04:58Z assigned: os-coordinator
+- 2026-12-30T04:58Z Finished as far as it goes now. Nobody works on it; it waits for the image after the M1 laptop's needs (specs/os-plan.md).

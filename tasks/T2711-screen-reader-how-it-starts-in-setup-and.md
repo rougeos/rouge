@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-30
-updated: 2026-12-30T04:25Z
+updated: 2026-12-30T06:01Z
 parent: T2603
 ---
 
@@ -30,3 +30,9 @@ Setup has a service manager of its own. The stick has none, so there the reader 
 - 2026-12-30T03:41Z Work branch base/reader-setup started (local only); writing the units
 - 2026-12-30T04:03Z First setup and sign-in rows pass on an arm64 machine, each new rule seen red; next the installer's stick
 - 2026-12-30T04:25Z Waiting for the build slot to make the trial stick
+- 2026-12-30T04:53Z Setup, sign-in and stick rows pass on an arm64 trial machine; branch pushed, trials on hosted x86_64 next
+- 2026-12-30T05:12Z Hosted x86_64: setup and sign-in rows pass; the stick's rows pass on 1 GiB but for one of the test's own, repaired; running again, with planted faults
+- 2026-12-30T06:00Z Built and pushed (base/reader-setup): hosted x86_64 rows green in setup, at sign-in and on a 1 GiB stick, planted faults seen red; waits for the coordinator's reading
+- 2026-12-30T06:00Z Stick with 1 GiB: 624 MiB free without sound, 544 with reader and voice; installing with both on works. Reader about 21 MB in the image, voice 48 MB
+- 2026-12-30T06:01Z The base's half is built and tested on virtual machines; the coordinator reads it next. For image 33.
+- 2026-12-30T06:01Z The base's half is read and accepted for image 33. Open: the desktop's real setup and installer screens with it, a whole run of the installer's tests, and the built image's own check.

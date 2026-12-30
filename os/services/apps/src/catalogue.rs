@@ -207,7 +207,7 @@ impl Held<'_> {
 /// The icon of an installed app, out of the build that is asked for and is still
 /// the one that is installed: as its catalogue would have it, or as it gives it to
 /// the desktop.
-fn icon(apps: &Apps, size: u32, of: &InstalledIcon) -> Option<(PictureKind, Vec<u8>)> {
+pub fn icon(apps: &Apps, size: u32, of: &InstalledIcon) -> Option<(PictureKind, Vec<u8>)> {
     let installation = match of.place {
         Place::Account => &apps.account,
         Place::Image => &apps.image,

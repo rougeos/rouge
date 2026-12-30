@@ -5,6 +5,7 @@ import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { Column, Row } from "@rouge-kit/components";
 import type { Text } from "@rouge-kit/intl";
+import type { ImageSource } from "@rouge-kit/react";
 import { Avatar, type AvatarMeasure } from "./avatar.tsx";
 
 //
@@ -18,6 +19,8 @@ interface LockPersonProps {
   /** The picture's, `#rrggbb`. */
   readonly color: string;
   readonly size: AvatarMeasure;
+  /** Their own picture; their initials stand without one. */
+  readonly picture?: ImageSource;
   /** Under the name. The settled screen says it under the field instead (lockPrompt.tsx). */
   readonly note?: Text;
   /** The name as assistive technology has it, where there is no field to say who it is. */
@@ -63,11 +66,11 @@ const Note = tiwi.text`
 //
 
 export const LockPerson: FC<LockPersonProps> = props => {
-  const { name, beside, color, size, note, label } = props;
+  const { name, beside, color, size, picture, note, label } = props;
 
   return (
     <Layout role="none" testID="lock-chosen">
-      <Avatar name={name} color={color} size={size} />
+      <Avatar name={name} color={color} size={size} picture={picture} isOnWallpaper />
       <NameLine role={label === undefined ? "none" : "group"} aria-label={label}>
         <Name role="none">{name}</Name>
         {beside === undefined ? null : <Beside role="none" testID="lock-chosen-beside">{beside}</Beside>}

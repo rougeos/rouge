@@ -14,19 +14,19 @@
     "./canvas-icons": "./canvas/approvedIcons.ts"
   },
   "dependencies": {
-    "@rouge-kit/commands": "*",
-    "@rouge-kit/fs": "*",
-    "@rouge-kit/icons": "*",
-    "@rouge-kit/intl": "*",
-    "@rouge-kit/pictures": "*",
-    "@rouge-kit/react": "*",
-    "@rouge-kit/style": "*",
-    "@rouge-kit/system": "*"
+    "@rouge-kit/commands": "workspace:*",
+    "@rouge-kit/fs": "workspace:*",
+    "@rouge-kit/icons": "workspace:*",
+    "@rouge-kit/intl": "workspace:*",
+    "@rouge-kit/pictures": "workspace:*",
+    "@rouge-kit/react": "workspace:*",
+    "@rouge-kit/style": "workspace:*",
+    "@rouge-kit/system": "workspace:*"
   },
   "devDependencies": {
-    "@rouge-kit/apps": "*",
-    "@rouge-kit/canvas": "*",
-    "@rouge-kit/cli": "*"
+    "@rouge-kit/apps": "workspace:*",
+    "@rouge-kit/canvas": "workspace:*",
+    "@rouge-kit/cli": "workspace:*"
   },
   "scripts": {
     "test": "node --test test/*.test.mjs"

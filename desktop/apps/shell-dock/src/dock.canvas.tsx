@@ -49,8 +49,8 @@ const NO_ICON: DockApp = { ...app("Files", "running"), id: "org.example.Chess", 
 const STATES: readonly DockApp[] = [app("Files"), app("Browser", "running"), app("Mail", "starting"), app("Messages", "late"), app("Notes", "stuck"), app("Music", "ended"), NO_ICON];
 
 const MINIMIZED: readonly DockWindow[] = [
-  { window: 1, name: "Trip to Lisbon", icon: approvedIconFile("Notes"), picture: undefined },
-  { window: 2, name: "Chess", icon: undefined, picture: undefined },
+  { window: 1, name: "Trip to Lisbon", icon: approvedIconFile("Notes"), picture: undefined, isComing: false },
+  { window: 2, name: "Chess", icon: undefined, picture: undefined, isComing: false },
 ];
 
 /** More than the screen's width holds at the size that was chosen. */

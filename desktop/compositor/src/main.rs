@@ -121,6 +121,7 @@ mod blur;
 #[path = "../../../os/picture-helper/src/calls.rs"]
 mod calls;
 mod card_times;
+mod capture;
 mod carried;
 mod fill;
 mod leaving;
@@ -142,6 +143,7 @@ mod swipe;
 mod switcher;
 mod switcher_row;
 mod text_input;
+mod theme_cursor;
 mod typing;
 mod test_hooks;
 mod small_method;
@@ -158,6 +160,7 @@ mod waiting;
 mod waiting_key;
 mod voice;
 mod voice_machine;
+mod volume;
 mod wallpaper;
 mod way;
 mod word_list;
@@ -575,6 +578,7 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     }
     state.start_way(state.main_screen(), args.way);
     state.pictures = recognize::Pictures::start(args.cursor_theme.as_deref());
+    state.cursor_theme = theme_cursor::Theme::new(args.cursor_theme.clone());
     // The shell's pieces: the folders' first (in their order), then --shell.
     state.shell = match &args.shell_folders {
         None => pieces::read(&pieces::DEFAULT_FOLDERS.map(PathBuf::from), true),
@@ -748,7 +752,7 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
         tracing::warn!("no screen reader gets keys: {e}");
     }
     let _ending_file = is_session.then(|| {
-        match login::start(&state.handle) {
+        match login::start(&state.handle, test_hooks::var_os(Hook::WokeByFile)) {
             Ok(login) => {
                 // (A session of this class is one that the login service does not lock.)
                 if !is_nobodys {
@@ -875,6 +879,7 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
                 state.drag_follow();
                 state.drag_recheck();
                 state.lock_program_turn();
+                state.sleep_turn();
                 state.early_turn();
                 state.between_turn();
                 state.switcher_row_turn();

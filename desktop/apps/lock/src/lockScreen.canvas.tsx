@@ -37,7 +37,7 @@ const W = 1440;
 const H = 900;
 
 const LOCKED: LockState = {
-  number: 1, stage: "locked", isResting: false, hasMoves: false, screens: ["eDP-1"], typed: 0, typings: 0, isCapsLockOn: false, layout: "English (US)", layouts: undefined, check: "ready", until: undefined, passwordSet: undefined,
+  number: 1, stage: "locked", isResting: false, hasMoves: false, isArriving: false, screens: ["eDP-1"], typed: 0, typings: 0, isCapsLockOn: false, layout: "English (US)", layouts: undefined, check: "ready", until: undefined, passwordSet: undefined,
   leave: undefined, join: undefined, signIn: undefined, between: undefined, question: undefined,
 };
 const BETWEEN: Between = { hasField: true, hasOthers: true, isChanging: false, why: undefined };
@@ -63,7 +63,7 @@ const useOpened = (menu: string): BarKeysController => {
 };
 
 const fakes = [
-  fake(usePerson, () => ({ person: { user: "ada", name: "Ada Brennan", color: "#3b82c4", isNameShared: false, isSignedIn: true, isSigningOut: false, hasUnsaved: false } })),
+  fake(usePerson, () => ({ person: { user: "ada", name: "Ada Brennan", color: "#3b82c4", isNameShared: false, isSignedIn: true, isSigningOut: false, hasUnsaved: false }, isOnlyAccount: false })),
   fake(useRecording, () => ({ state: "recording" as const, recorders: [], spoken: undefined })),
   fake(useBattery, () => ({ battery: { level: 82, state: "discharging" as const } })),
   fake(useNetwork, () => ({ connection: { kind: "wifi" as const, bars: 3 as const } })),

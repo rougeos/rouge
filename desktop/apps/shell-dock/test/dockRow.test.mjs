@@ -58,12 +58,22 @@ test("each app has its own windows, in the order told; those of a program that i
 });
 
 test("the minimized windows, the one that came last at the end, each by its title or its app (T2390)", () => {
-  const window = (number, app, title, isMinimized = true) => ({ window: number, app, title, isInFront: false, isMinimized });
+  const window = (number, app, title, isMinimized = true) => ({ window: number, app, title, isInFront: false, isMinimized, isComing: false });
   const icon = { path: "/icons/a" };
   const known = { ...installed("a", "b"), icons: new Map([["a", icon]]) };
   const told = [window(9, { id: "a" }, "Open", false), { ...window(3, { id: "b" }, " "), picture: [48, 30] }, window(7, { program: 4 }, "Loose"), window(5, { program: 6 }, ""), window(2, { id: "a" }, "Plans")];
   assert.deepEqual(minimizedWindows(known, told), [
-    { window: 2, name: "Plans", icon, picture: undefined }, { window: 5, name: "Window", icon: undefined, picture: undefined }, { window: 7, name: "Loose", icon: undefined, picture: undefined },
-    { window: 3, name: "B", icon: undefined, picture: [48, 30] },
+    { window: 2, name: "Plans", icon, picture: undefined, isComing: false }, { window: 5, name: "Window", icon: undefined, picture: undefined, isComing: false }, { window: 7, name: "Loose", icon: undefined, picture: undefined, isComing: false },
+    { window: 3, name: "B", icon: undefined, picture: [48, 30], isComing: false },
   ]);
+});
+
+test("one that stays running with no window does not run while it has none: no dot, no Quit, and no icon unless kept (T2754)", () => {
+  const apps = { ...installed("files", "chat"), apps: new Map([["files", { isUnlisted: false, staysWithoutWindow: true }], ["chat", { isUnlisted: false, staysWithoutWindow: false }]]) };
+  const none = [state("files", "open", 0), state("chat", "open", 0)];
+  assert.deepEqual(row(["files"], apps, none, undefined), [["files", "closed"], ["chat", "running"]]);
+  assert.deepEqual(row([], apps, none, undefined), [["chat", "running"]]);
+  assert.deepEqual(row([], apps, [state("files")], undefined), [["files", "running"]]);
+  // It opening, hanging or having failed is still said.
+  assert.deepEqual(["opening", "notAnswering", "couldNotOpen"].map(c => row(["files"], apps, [state("files", c, 0)], undefined)[0][1]), ["starting", "stuck", "unopened"]);
 });

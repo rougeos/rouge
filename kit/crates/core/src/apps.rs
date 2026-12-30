@@ -450,6 +450,8 @@ struct State {
     runs_already: bool,
     /// Of a start: nobody pressed for it ([`Request::without_press`]).
     is_without_press: bool,
+    /// Of an open: in a window of its own ([`Request::in_new_window`]).
+    is_in_new_window: bool,
     files: Vec<Stage>,
 }
 
@@ -497,7 +499,7 @@ impl State {
 impl Request {
     /// For as many files as [`open`] will be given.
     pub fn new(files: usize) -> Request {
-        Request { state: Arc::new(Mutex::new(State { is_given_up: false, is_claimed: false, runs_already: false, is_without_press: false, files: vec![Stage::Here; files] })), press: Arc::default() }
+        Request { state: Arc::new(Mutex::new(State { is_given_up: false, is_claimed: false, runs_already: false, is_without_press: false, is_in_new_window: false, files: vec![Stage::Here; files] })), press: Arc::default() }
     }
 
     /// Takes it for the one use it has: [`open`] with `files` of them, or [`start`] with one. False when
@@ -517,6 +519,12 @@ impl Request {
     /// Whether the caller saw that the app runs ([`Request::runs_already`]).
     pub fn is_of_running(&self) -> bool {
         self.state().runs_already
+    }
+
+    /// Of an open: the app is asked to show the files in a new window. One reached on the bus is told;
+    /// one that its command line reaches is not.
+    pub fn in_new_window(&self) {
+        self.state().is_in_new_window = true;
     }
 
     /// Of a start that nobody pressed for: no token goes with it, whatever is given later, and an app
@@ -620,6 +628,11 @@ impl<'a> Handing<'a> {
     /// Whether this is a start that nobody pressed for, which the app is to be told.
     pub fn is_without_press(&self) -> bool {
         self.is_start && self.request.state().is_without_press
+    }
+
+    /// Whether the app is to be told to use a new window.
+    pub fn is_in_new_window(&self) -> bool {
+        self.request.state().is_in_new_window
     }
 
     /// Says which unit is asked to start the app with these files.

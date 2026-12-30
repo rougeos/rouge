@@ -35,7 +35,7 @@ const AppPicture = tiwi.view`
 //
 
 export const DockWindowItem: FC<DockWindowItemProps> = props => {
-  const { window: { window, name, icon, picture }, start, metrics, testID, onBring } = props;
+  const { window: { window, name, icon, picture, isComing }, start, metrics, testID, onBring } = props;
   const [isHeld, setIsHeld] = useState(false);
   const side = metrics.tile * DRAWN;
   const margin = (metrics.tile - side) / 2;
@@ -44,7 +44,7 @@ export const DockWindowItem: FC<DockWindowItemProps> = props => {
   return (
     <DockItem start={start} metrics={metrics} label={windowLabel(name)} description={t`Minimized window`} menu={windowMenu()} testID={testID} onPress={bring} onHold={setIsHeld} onMenu={bring}>
       {picture ? (
-        <WindowPicture window={window} size={picture} icon={icon} tile={metrics.tile} isHeld={isHeld} testID={`${testID}-picture`} />
+        <WindowPicture window={window} size={picture} icon={icon} tile={metrics.tile} isHeld={isHeld} isComing={isComing} testID={`${testID}-picture`} />
       ) : (
         <AppPicture role="none" style={{ abs: [margin, margin], w: side, h: side }}><AppIcon icon={icon} size={side} /></AppPicture>
       )}

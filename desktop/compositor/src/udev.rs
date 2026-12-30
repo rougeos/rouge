@@ -1618,8 +1618,9 @@ impl Comp {
         {
             return;
         }
-        // A new monitor waits while one is held and the screens are dark (held_screens.rs).
-        let is_waiting_lit = self.unused.is_off() && self.is_holding();
+        // A new monitor waits while one is held and the screens are dark (held_screens.rs), and
+        // while they are dark for a sleep, which only the person ends: its lighting would light it.
+        let is_waiting_lit = self.unused.is_off() && (self.is_holding() || self.unused.is_for_sleep());
         for info in connected.iter().filter(|_| !is_waiting_lit) {
             let Backend::Udev(u) = &mut self.backend else { return };
             // One at a time: the next when the thread is done with this one.
@@ -2624,7 +2625,7 @@ impl Comp {
 
     fn on_input(&mut self, event: InputEvent<LibinputInputBackend>) {
         if of_the_person(&event) {
-            self.person_input();
+            self.person_input(matches!(event, InputEvent::Keyboard { .. }));
         }
         match event {
             InputEvent::Keyboard { event } => {

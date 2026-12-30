@@ -11,6 +11,7 @@ makes.
     web-delivery-guest.py crash USER           DL7: the page's process crashes
     web-delivery-guest.py replace USER         DL8: another engine, the app open
     web-delivery-guest.py after USER           DL8: the next start, what is left
+    web-delivery-guest.py itself USER          DL10: the service fetches a newer engine
     web-delivery-guest.py sizes USER...        each account's disk, written down
 
 /run/apprepo/web is the repository of os/elements/delivery/web-test-repo.bst:
@@ -184,6 +185,11 @@ def draws(user):
     time.sleep(3)
     checks["its window is shown"] = shown(u)
     checks["the engine runs, with a process for the page, from the extension"] = bool(page_processes())
+    # An engine that ends soon after its start is started once more and draws the
+    # page all the same: only what the view says of it shows that (T2435).
+    ended = sh("journalctl -b -o cat --no-pager | grep -F 'kit: the web engine'")[1]
+    note("what the view said of the engine", ended or "nothing")
+    checks["the engine did not stop by itself during its start"] = not ended
 
 
 def crash(user):
@@ -197,6 +203,16 @@ def crash(user):
     note("the page's processes, before and after", f"{renderers} -> {page_processes()}")
     checks["the page's process crashed"] = bool(renderers) and not set(renderers) & set(page_processes())
     checks["and the app stays, with its window"] = before is not None and inside() is not None and shown(u)
+    # In the record whether DL7 passes or not, for both of its halves: a page
+    # that went by itself in `draws` is said here too (T2435).
+    # The view's own lines apart, so that the dumps of several processes cannot push them out of the
+    # record; of each entry the first line alone, so that a dump's stack cannot.
+    log = "journalctl -b -o short-monotonic --no-pager | grep '^\\[' | cut -c1-200 | "
+    said = sh(log + "grep -F 'kit: ' | tail -8")[1]
+    note("what the view and the framework said", said or "nothing")
+    note("what else the system's log says of the engine's processes",
+         sh(log + "grep -E 'kit-web|libcef|segfault|trap |dumped core|Out of memory|oom-kill' | tail -10")[1] or "nothing")
+    checks["the journal says how the page's process ended"] = "kit: a web page's process ended: " in said
 
 
 def program(root):
@@ -214,6 +230,21 @@ def removed(u):
     return u('ls -A "$FLATPAK_USER_DIR/.removed" 2>/dev/null')[1].split()
 
 
+def another_engine(n):
+    """Publishes one more engine in the same branch, its program and its files
+    others than any before. Its ref, and the program's SHA-256."""
+    work = base.WORK
+    ref = next(r for r in refs(f"{work}/web") if r.startswith(f"runtime/{ENGINE}/"))
+    d, built = f"{work}/engine-{n}", f"{work}/built-engine-{n}"
+    # Bytes after the end of the program: another file, which still runs.
+    sh(f"ostree --repo={work}/web checkout -U {ref} {d} && cp --remove-destination $(readlink -f {d}/files/kit-web-engine) {d}/program && "
+       f"echo another build {n} >> {d}/program && chmod 755 {d}/program && mv {d}/program {d}/files/kit-web-engine && echo {n} > {d}/files/build-{n} && "
+       f"flatpak build-export --disable-sandbox --no-update-summary --runtime --files=files --timestamp=2012-12-12T12:12:1{n}Z {built} {d} {ref.split('/')[-1]}",
+       timeout=1800, check=True)
+    note("another engine, published", base.publish(built, "a", extra="--allow-ready-made"))
+    return ref, sh(f"ostree --repo={base.STATE} cat {ref} /files/kit-web-engine | sha256sum | cut -c1-64")[1]
+
+
 def replace(user):
     """Another engine in the same branch: its program and its files are others."""
     u = base.User(user)
@@ -223,17 +254,9 @@ def replace(user):
     root = inside()
     old = program(root) if root else ""
     app = u.installed(APP)
-    ref = next(r for r in refs(f"{work}/web") if r.startswith(f"runtime/{ENGINE}/"))
-    d, built = f"{work}/engine-2", f"{work}/built-engine-2"
-    # Bytes after the end of the program: another file, which still runs.
-    sh(f"ostree --repo={work}/web checkout -U {ref} {d} && cp --remove-destination $(readlink -f {d}/files/kit-web-engine) {d}/program && "
-       f"echo another build >> {d}/program && chmod 755 {d}/program && mv {d}/program {d}/files/kit-web-engine && echo 2 > {d}/files/build-2 && "
-       f"flatpak build-export --disable-sandbox --no-update-summary --runtime --files=files --timestamp=2012-12-12T12:12:12Z {built} {d} {ref.split('/')[-1]}",
-       timeout=1800, check=True)
-    note("the other engine, published", base.publish(built, "a", extra="--allow-ready-made"))
+    ref, new = another_engine(2)
     rc, out = u(f"flatpak update --user -y --noninteractive {ENGINE}", timeout=900)
     note(f"the engine updated, the app open (rc {rc})", out)
-    new = sh(f"ostree --repo={base.STATE} cat {ref} /files/kit-web-engine | sha256sum | cut -c1-64")[1]
     checks["the other engine is installed with the app open"] = rc == 0 and new != old and u.installed(ENGINE) == base.published(ref)
     checks["no app was rebuilt or replaced"] = u.installed(APP) == app
     now = inside()
@@ -260,13 +283,78 @@ def after(user):
     sizes(user)
 
 
+def itself(user):
+    """DL10: the engine is updated by the apps service alone. No command of
+    Flatpak's installs or updates here. The service's waits are cut short as
+    the other tests of it do: the note of its last round goes and it starts
+    again, so its first look, two minutes later, makes a round. It puts an
+    engine that an open app uses off while somebody is at the computer (D540),
+    so the computer is said to be in use first, and then not."""
+    u = base.User(user)
+    state = "~/config/xdg/state/rouge-apps"
+
+    def there(is_there):
+        """What the session's compositor tells the login service, said for it."""
+        _, out = sh(f"loginctl show-user {user} -P Sessions")
+        rcs = [sh(f"busctl call org.freedesktop.login1 $(busctl call org.freedesktop.login1 /org/freedesktop/login1 "
+                  f"org.freedesktop.login1.Manager GetSession s {one} | cut -d'\"' -f2) org.freedesktop.login1.Session "
+                  f"SetIdleHint b {'false' if is_there else 'true'}") for one in out.split()]
+        said = sh(f"loginctl show-user {user} -P IdleHint")[1]
+        note(f"the sessions told that somebody {'is' if is_there else 'is not'} there", f"{rcs}; the person's IdleHint={said}")
+        return said == ("no" if is_there else "yes")
+
+    def installed():
+        return u(f'basename "$(readlink -f "$FLATPAK_USER_DIR/runtime/{ENGINE}/{arch}/{branch}/active")"')[1]
+
+    def wait(right, seconds):
+        end = time.time() + seconds
+        while not right() and time.time() < end:
+            time.sleep(2)
+        return right()
+
+    stop(u)
+    said = start(u)
+    root = inside()
+    old = program(root) if root else ""
+    ref, new = another_engine(3)
+    arch, branch = ref.split("/")[2:]
+    before, app, newest = installed(), u.installed(APP), base.published(ref)
+    checks["the app is open with a web view, and a newer engine is in the source"] = (
+        said.get("title") == "web page drawn" and bool(old) and new != old and before != newest)
+    checks["somebody is at the computer"] = there(True)
+    begun = time.time()
+    u(f"rm -f {state}/round {state}/held")
+    checks["the service starts again"] = u.direct("systemctl", "--user", "restart", "rouge-apps.service")[0] == 0
+    # The round is over once it is written down.
+    checks["the service makes a round by itself"] = wait(lambda: u(f"test -s {state}/round")[0] == 0, 400)
+    note(f"the round written down after {time.time() - begun:.0f} s; what waits", u(f"cat {state}/held")[1])
+    checks["and puts the engine off while the app is open and somebody is there"] = (
+        installed() == before and '""' in u(f"cat {state}/held")[1])
+    begun = time.time()
+    checks["then nobody is at the computer"] = there(False)
+    # It looks at what it put off every minute.
+    checks["and the service fetches it by itself, the app open"] = wait(lambda: installed() == newest, 300) and inside() is not None
+    note(f"fetched {time.time() - begun:.0f} s after", f"{before} -> {installed()}, published {newest}")
+    note("the service's journal", u.direct("journalctl", "--user", "-u", "rouge-apps*", "-o", "cat", "--no-pager", "-n", "20")[1])
+    there(True)
+    now = inside()
+    checks["no app was replaced"] = u.installed(APP) == app
+    checks["the open app keeps its old files"] = bool(now) and program(now) == old and sh(f"test -s {now}/app/lib/web-engine/libcef.so")[0] == 0
+    stop(u)
+    said = start(u)
+    root = inside()
+    checks["and its next start has the new engine, which draws the page"] = (
+        bool(root) and program(root) == new and said.get("title") == "web page drawn" and "firstFrameMs" in said)
+    stop(u)
+
+
 if __name__ == "__main__":
     # Standard input is the machine's console, on which the test talks to it:
     # nothing run from here may read it.
     os.dup2(os.open(os.devnull, os.O_RDONLY), 0)
     try:
         {"setup": setup, "install": install, "draws": draws, "crash": crash, "replace": replace, "after": after,
-         "sizes": sizes}[sys.argv[1]](*sys.argv[2:])
+         "itself": itself, "sizes": sizes}[sys.argv[1]](*sys.argv[2:])
     except Exception:  # noqa: BLE001
         checks[f"{sys.argv[1]} ran to its end"] = False
         note("stopped", traceback.format_exc())

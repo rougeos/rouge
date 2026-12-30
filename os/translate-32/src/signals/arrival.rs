@@ -38,6 +38,15 @@ const OLD_DOOR_CLOSED: u64 = 0x80 << 3 | 2;
 /// The length of `int $0x80`.
 const OLD_DOOR: u32 = 2;
 
+/// The kernel holds a signal back while its own entry runs. Before the program's memory is touched, a fault
+/// there must come again, or the kernel ends the program in place of going on where the copy gives up.
+fn let_faults_through(signal: i32) {
+    if signal == SEGV || signal == BUS {
+        const UNBLOCK: u32 = 1;
+        let _ = own!(n::RT_SIGPROCMASK, UNBLOCK, &(bit(SEGV) | bit(BUS)), 0u32, 8u32);
+    }
+}
+
 pub fn arrived_in_program(
     thread: &'static Thread,
     signal: i32,
@@ -58,6 +67,7 @@ pub fn arrived_in_program(
         go_on_to_answer(thread, context);
         return;
     }
+    let_faults_through(signal);
     if is_refused && load_segment(thread, context) || is_fault(signal, info) && lost_segment(thread) {
         return;
     }
@@ -159,10 +169,12 @@ pub fn arrived_sent(
         // In the translator it waits, whatever is done with it: the program's end needs locks that this
         // thread may hold just now.
         if context.registers.cs == CODE_SEGMENT {
+            let_faults_through(signal);
             return into_handler(thread, signal, action, info, context, state);
         }
         // With one of the kernel's waiting, the mask here is not the program's: this one waits too.
         if doing == Doing::GoingBack && thread.waiting.load(Ordering::Relaxed) & SLOT == 0 {
+            let_faults_through(signal);
             return instead_of_going_back(thread, signal, action, info, context, state);
         }
     }

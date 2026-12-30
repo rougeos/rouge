@@ -156,6 +156,14 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
+    // Which apps declare a kind of link is not Software's to ask: it shows what
+    // is installed, and judges no link.
+    #[test]
+    fn who_declares_a_link_is_asked_by_the_persons_programs_alone() {
+        let call = Call::Links { scheme: "example".into() };
+        assert!(Who::Person.may(&call) && !Who::Software.may(&call));
+    }
+
     #[test]
     fn each_has_places_of_its_own() {
         let callers = Callers::by(PathBuf::new(), PathBuf::new());

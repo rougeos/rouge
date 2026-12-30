@@ -87,6 +87,12 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D477](D477-gpl3-with-permissive-kit-and-cla.md) | The repository is GPL-3.0-only, with kit under MIT OR Apache-2.0, external GPL kept separate, and a CLA for relicensing | decided | 2026-12-29 |
 | [D478](D478-a-screen-reader-in-the-first-release.md) | The first release has a screen reader of the system's own, built on Orca and eSpeak NG | decided | 2026-12-29 |
 | [D479](D479-video-formats-chip-first-then-the-systems-decoders.md) | Video plays on the video chip where there is one, and otherwise with decoders that the system provides | decided | 2026-12-29 |
+| [D480](D480-keeping-a-window-out-of-captures.md) | Our apps can keep a window out of captures, and kept pictures of windows are deleted at once | decided | 2026-12-30 |
+| [D481](D481-accents-are-made-by-the-desktop.md) | The desktop makes the accents in every app, and a held letter offers its accents | decided | 2026-12-30 |
+| [D482](D482-the-screen-reader-runs-in-setup.md) | The screen reader itself runs in setup and in the installer, and sign-in remembers that it was on | decided | 2026-12-30 |
+| [D483](D483-the-terminal-is-built-on-ghosttys-engine.md) | The Terminal is built on Ghostty's text engine | decided | 2026-12-30 |
+| [D484](D484-a-small-floating-piece-of-an-app.md) | Any installed app may keep a small piece over the other windows, within tight limits | decided | 2026-12-30 |
+| [D485](D485-an-app-with-no-window-is-not-shown-as-running.md) | An app that stays running without a window quits, and looks closed, like any other app | decided | 2026-12-29 |
 
 ### Base and build
 
@@ -219,6 +225,7 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D566](D566-files-finished-transfers.md) | Clear successful Files transfers after a short pause | decided | 2026-12-29 |
 | [D567](D567-yarn-package-manager.md) | TypeScript workspaces use Vite+ (vp) over Yarn 4 in node_modules mode with exact versions, zero warnings, lint/format, and Vitest | decided | 2026-12-29 |
 | [D569](D569-an-external-drive-asks-once-and-then-opens-by-itself.md) | An external drive asks once and then opens by itself | decided | 2026-12-29 |
+| [D570](D570-a-ready-made-web-engine-on-the-development-image.md) | The development image may carry a ready-made web engine until ours is built | decided | 2026-12-30 |
 | [D568](D568-32-bit-programs-through-a-translator.md) | 32-bit programs go on through a translator of our own, and Steam is tried with it | decided | 2026-12-29 |
 
 ### Apps

@@ -31,7 +31,9 @@
 //!   make nor remove one. A caller with one sign and not the other is
 //!   refused. The file itself is not read: `/proc/PID/root` is closed to a
 //!   service with a user of its own, and to a user unit hardened as the
-//!   skeleton's (measured, T807); the mount list is open to both.
+//!   skeleton's (measured, T807); the mount list is open to both. One
+//!   exception: [`process`] reads it, for an app's bus proxy, from a root in
+//!   memory and only where nothing is mounted over it.
 //! - Whether that person is an administrator at this moment
 //!   ([`Caller::is_administrator`]), from the user database and not from the
 //!   groups of the process, which are those of its sign-in.
@@ -125,6 +127,8 @@ pub const CGROUP_MAX: usize = 4096;
 
 /// The longest `/proc/PID/mountinfo` read; a real one is 10 to 20 KB.
 pub const MOUNTS_MAX: usize = 1 << 20;
+/// The most of an app's `.flatpak-info` that is read.
+const INFO_MAX: usize = 64 * 1024;
 
 /// A checked caller. Made only by [`caller`]: a service cannot make one
 /// from a number it read somewhere else, so it cannot take a [`Slot`] for a
@@ -229,6 +233,38 @@ pub fn caller(sock: BorrowedFd<'_>) -> Result<Caller, Refused> {
     Ok(c)
 }
 
+/// The same two signs for a process of which another part of the system has
+/// told the number (polkit's `polkit.caller-pid`): there is no connection from
+/// it here. The number is turned into a descriptor first, and everything is read
+/// while that descriptor still names the same process. The one who told the
+/// number is what says that it is this process.
+///
+/// One more is taken than by [`caller`]: what polkit names for a sandboxed
+/// app's call is the app's bus proxy. It is in the app's scope, and Flatpak
+/// gives it `/.flatpak-info` as a file in its root and not as a mount. So in an
+/// app's scope, with no mount, that file is read and has to name the same app.
+/// This needs a caller that may look into the process (root with
+/// `CAP_SYS_PTRACE`).
+pub fn process(pid: u32) -> Result<Caller, Refused> {
+    let pidfd = sys::pidfd_open(pid).map_err(|e| refuse(format!("the process has ended or cannot be seen ({e})")))?;
+    of_pidfd(&sys::Real, pidfd.try_clone(), Ok(pidfd))
+}
+
+pub(crate) fn of_pidfd<K: Kernel>(k: &K, pidfd: io::Result<K::Pidfd>, again: io::Result<K::Pidfd>) -> Result<Caller, Refused> {
+    let pidfd = pidfd.map_err(|e| refuse(format!("no descriptor of the process ({e})")))?;
+    let a = k.info(&pidfd).map_err(|e| refuse(format!("the process has ended or cannot be seen ({e})")))?;
+    let c = decide(k, Ok(Cred { uid: a.euid, pid: a.pid }), Ok(pidfd))?;
+    confirm_as(k, again, &c, true)?;
+    Ok(c)
+}
+
+/// A caller as the rule tells it from a control group alone, for the tests of a
+/// service that judges one. Not in the image's programs.
+#[cfg(feature = "tests")]
+pub fn caller_for_tests(path: &str, uid: u32) -> Result<Caller, Refused> {
+    Ok(Caller { uid, kind: rule::classify(path, uid)? })
+}
+
 /// The first sign alone (a few small reads): what [`serve`] asks on its
 /// accepting thread, to know whose slot a connection takes.
 pub(crate) fn first(sock: BorrowedFd<'_>) -> Result<Caller, Refused> {
@@ -238,6 +274,52 @@ pub(crate) fn first(sock: BorrowedFd<'_>) -> Result<Caller, Refused> {
 /// The second: the whole mount list, about half a millisecond.
 pub(crate) fn second(sock: BorrowedFd<'_>, c: &Caller) -> Result<(), Refused> {
     confirm(&sys::Real, sys::peer_pidfd(sock), c)
+}
+
+/// The user ID that connected, as the socket has it (`SO_PEERCRED`), and
+/// nothing of where that process runs; None where it cannot be read, and
+/// where the socket has none recorded (not connected, not a Unix socket).
+///
+/// Not a caller check. It is for a socket that must take callers [`caller`]
+/// refuses (a user database that every program asks), where the number only
+/// counts connections, and for a request that its socket's mode already
+/// keeps to root, where the number is asked once more. A service that
+/// answers by who calls uses [`caller`] or [`serve`].
+///
+/// Its number is not the number of a checked caller, and does not pass for
+/// one where a `u32` is asked:
+///
+/// ```compile_fail
+/// use std::os::fd::AsFd;
+/// fn decides(_uid: u32) {}
+/// let (a, _b) = std::os::unix::net::UnixStream::pair().unwrap();
+/// decides(rouge_peer::peer_uid(a.as_fd()).unwrap());
+/// ```
+///
+/// Whoever means it says so:
+///
+/// ```
+/// use std::os::fd::AsFd;
+/// fn counts(_uid: u32) {}
+/// let (a, _b) = std::os::unix::net::UnixStream::pair().unwrap();
+/// counts(rouge_peer::peer_uid(a.as_fd()).unwrap().number());
+/// ```
+pub fn peer_uid(sock: BorrowedFd<'_>) -> Option<UncheckedUid> {
+    // u32::MAX is how the kernel says "no user": it answers so, without an
+    // error, for a socket that has no peer recorded.
+    sys::peer_cred(sock).ok().filter(|c| c.uid != u32::MAX).map(|c| UncheckedUid(c.uid))
+}
+
+/// A user ID that nothing but the socket vouches for ([`peer_uid`]). A type
+/// of its own, so that it cannot stand where [`Caller::uid`] is meant.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct UncheckedUid(u32);
+
+impl UncheckedUid {
+    /// The number. Asking for it says that no caller check is wanted.
+    pub fn number(self) -> u32 {
+        self.0
+    }
 }
 
 /// What the kernel says about a process, through its pidfd.
@@ -266,6 +348,11 @@ pub(crate) trait Kernel {
     fn read_cgroup(&self, pid: i32, max: usize) -> io::Result<Vec<u8>>;
     /// `/proc/PID/mountinfo`, at most `max` bytes (an error if longer).
     fn read_mounts(&self, pid: i32, max: usize) -> io::Result<Vec<u8>>;
+    /// `/proc/PID/root/.flatpak-info`, at most `max` bytes: a file and no link or
+    /// mount, in a root held in memory.
+    fn read_info(&self, _pid: i32, _max: usize) -> io::Result<Vec<u8>> {
+        Err(io::ErrorKind::Unsupported.into())
+    }
     /// The ID of the control group at `path` (its inode in cgroupfs).
     fn cgroup_id(&self, path: &str) -> io::Result<u64>;
 }
@@ -318,6 +405,19 @@ fn group_of<K: Kernel>(k: &K, pidfd: &K::Pidfd, a: Info) -> Result<String, Refus
 /// first check found; one without the other is refused. The pidfd is asked
 /// for again (it is of the process that connected, whenever it is asked).
 pub(crate) fn confirm<K: Kernel>(k: &K, pidfd: io::Result<K::Pidfd>, c: &Caller) -> Result<(), Refused> {
+    confirm_as(k, pidfd, c, false)
+}
+
+/// Whether `list`, a `.flatpak-info`, is the app `id`'s: the `name` of its
+/// `[Application]` part.
+fn names_app(list: &[u8], id: &str) -> bool {
+    let Ok(text) = std::str::from_utf8(list) else { return false };
+    let mut lines = text.lines().skip_while(|l| *l != "[Application]").skip(1).take_while(|l| !l.starts_with('['));
+    lines.find_map(|l| l.strip_prefix("name=")) == Some(id)
+}
+
+/// [`confirm`]; with `may_be_proxy`, also the bus proxy of an app (see [`process`]).
+fn confirm_as<K: Kernel>(k: &K, pidfd: io::Result<K::Pidfd>, c: &Caller, may_be_proxy: bool) -> Result<(), Refused> {
     let pidfd = pidfd.map_err(|e| refuse(format!("the kernel gave no pidfd for the peer ({e})")))?;
     let a = k.info(&pidfd).map_err(|e| refuse(format!("the caller has ended or cannot be seen ({e})")))?;
     if a.pid <= 0 || a.euid != c.uid {
@@ -330,7 +430,16 @@ pub(crate) fn confirm<K: Kernel>(k: &K, pidfd: io::Result<K::Pidfd>, c: &Caller)
     if (b.pid, b.euid) != (a.pid, a.euid) {
         return Err(refuse("the caller changed while it was checked"));
     }
+    let is_proxy = || match &c.kind {
+        Kind::User { sandbox: Sandbox::Flatpak { app_id } } if may_be_proxy => {
+            let named = k.read_info(a.pid, INFO_MAX).is_ok_and(|text| names_app(&text, app_id));
+            // Read by number too.
+            named && k.info(&pidfd).is_ok_and(|b| (b.pid, b.euid) == (a.pid, a.euid))
+        }
+        _ => false,
+    };
     match (c.is_sandboxed(), mark) {
+        (true, false) if is_proxy() => Ok(()),
         (true, false) => Err(refuse("in an app's scope and in no app's sandbox")),
         (false, true) => Err(refuse("in an app's sandbox and in no app's scope")),
         _ => Ok(()),

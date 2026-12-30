@@ -157,7 +157,7 @@ def report(run, asked=None, patient=False):
     x86_builds = [j for j in jobs if j["name"].startswith("build (x86_64")]
     x86_skipped = bool(x86_builds) and all(j["conclusion"] == "skipped" for j in x86_builds)
     for j in jobs:
-        if ("x86_64" in j["name"] or j["name"].startswith(("macos-27", "apps "))) and j["conclusion"] == "skipped":
+        if ("x86_64" in j["name"] or j["name"].startswith(("macos-27", "apps ", "catalog reader "))) and j["conclusion"] == "skipped":
             continue
         res = j["conclusion"] or j["status"]
         took = ""
@@ -257,8 +257,9 @@ def short_path(jobs):
 
 
 def counts(job):
-    """Whether it decides the run (x86_64 and macOS 27 do not yet; on the short path x86_64 does)."""
-    return job["name"].startswith("apps ") or ("x86_64" not in job["name"] and not job["name"].startswith("macos-27"))
+    """Whether it decides the run (x86_64 and macOS 27 do not yet; on the short path, for the catalog
+    reader and for the web engine's compile x86_64 does)."""
+    return job["name"].startswith(("apps ", "web engine ", "catalog reader ")) or ("x86_64" not in job["name"] and not job["name"].startswith("macos-27"))
 
 
 def failed(jobs):
@@ -276,6 +277,9 @@ COUNTED = ["build (arm64)", "macos (arm64)", "conformance (arm64)", "behaviour (
 
 
 def counted_done(jobs):
+    # Listed from the run's start when it has them, on the short path too (T2717).
+    if any(j["name"].startswith("catalog reader ") and j["status"] != "completed" for j in jobs):
+        return False
     if short_path(jobs):
         return all(j["status"] == "completed" for j in short_path(jobs))
     by = {j["name"]: j for j in jobs}
@@ -285,7 +289,8 @@ def counted_done(jobs):
         return done("macos (arm64)")  # nothing else on arm64 will run
     # Listed together with the jobs they were split from, from T2140 on; a run of an older commit
     # has none of them to wait for. `unit-first` is listed from the run's start (T1394).
-    if any(n in by and not done(n) for n in ("unit-rust (arm64)", "conformance-frames (arm64)", "unit-first (arm64)")):
+    if any(n in by and not done(n) for n in ("unit-rust (arm64)", "conformance-frames (arm64)", "unit-first (arm64)",
+                                             "web engine (arm64)", "web engine (x86_64)")):
         return False
     return all(done(n) if isinstance(n, str) else all(done(m) for m in n[0]) or done(n[1]) for n in COUNTED)
 

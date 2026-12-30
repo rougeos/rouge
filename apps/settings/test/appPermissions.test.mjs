@@ -164,7 +164,7 @@ test("Kit’s socket keeps one account revision across both controls and leaves 
     assert.equal(after.kind, "read");
     assert.equal(after.revision, initial.revision + 2);
     assert.deepEqual(after.apps[0].words.map(({ word, state }) => [word, state]),
-      [["notifications", "no"], ["microphone", "no"], ["reauthentication", "yes"]]);
+      [["notifications", "no"], ["microphone", "no"], ["reauthentication", "yes"], ["reached", "unanswered"]]);
     await close();
   } finally {
     await socket.stop();

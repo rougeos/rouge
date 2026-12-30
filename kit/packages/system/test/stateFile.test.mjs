@@ -3,7 +3,7 @@
 // Node's type stripping.
 import { mock, test } from "node:test";
 import assert from "node:assert/strict";
-import { reread } from "../src/stateFile.ts";
+import { followStateFile, reread } from "../src/stateFile.ts";
 
 const turns = async () => {
   for (let n = 0; n < 20; n++) await new Promise(setImmediate);
@@ -43,4 +43,20 @@ test("with nothing that follows the file there is nothing to wait for", async ()
   const none = track(reread(new Set()));
   await turns();
   assert.equal(none.isOver, true);
+});
+
+test("a watch that ends during a reading settles that reading's refresh", async (t) => {
+  let isHeld = false;
+  const { stat } = process.getBuiltinModule("node:fs/promises");
+  const held = mock.method(process.getBuiltinModule("node:fs/promises"), "stat", (...args) => (isHeld ? new Promise(() => {}) : stat(...args)));
+  t.after(() => held.mock.restore());
+  const followed = followStateFile({ file: "/nonexistent/state", maxBytes: 10, read: (text) => text }, () => {}, () => {}, () => {});
+  await followed.refresh();
+  isHeld = true;
+  const asked = track(followed.refresh());
+  await turns();
+  assert.equal(asked.isOver, false);
+  followed.end();
+  await turns();
+  assert.equal(asked.isOver, true);
 });

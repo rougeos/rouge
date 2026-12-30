@@ -6,6 +6,7 @@ import { container, terminal, user } from "@rouge-kit/icons";
 import { t, type Text } from "@rouge-kit/intl";
 import type { AppIconFile } from "@rouge-kit/system";
 import { tiwi } from "@rouge-kit/style";
+import { programLabel } from "./diskHolders.ts";
 
 //
 // Props.
@@ -13,7 +14,7 @@ import { tiwi } from "@rouge-kit/style";
 
 interface DiskHolderRowProps {
   readonly kind: "app" | "program" | "environment" | "person";
-  /** None for an environment, which has none to give yet. */
+  /** None for an environment, which has none to give yet, nor for a program of whose name nothing is seen. */
   readonly name: string | undefined;
   readonly icon?: AppIconFile;
   readonly onShow?: () => void;
@@ -38,7 +39,7 @@ export const DiskHolderRow: FC<DiskHolderRowProps> = props => {
   const { kind, name, icon, onShow } = props;
   let label: Text = name ?? "";
   if (kind === "program") {
-    label = t`A program that calls itself “${name}”`;
+    label = programLabel(name);
   } else if (kind === "environment") {
     label = t`A development environment`;
   }

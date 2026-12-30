@@ -610,6 +610,11 @@ export interface SurfaceProps extends BaseProps {
   source: string;
 }
 
+/** A terminal's screen: the grid of the terminal open under the name `source` (docs/terminal.md). */
+export interface TerminalElementProps extends BaseProps {
+  source: string;
+}
+
 /** A moving picture drawn on the GPU by one of the framework's built-in scenes (a lock screen's or
  *  a wallpaper's background), chosen by name with numbers by name; each scene documents the
  *  numbers it reads (docs/scenes.md). It takes no input; where there is no GPU it draws a still
@@ -641,7 +646,7 @@ export interface ShellSurfaceElementProps extends BaseProps {
 /** A window of the app (window.tsx): at the top of the tree. `window` is what the app says of it, as
  *  `<Window>` has it. */
 export interface WindowElementProps extends BaseProps {
-  window?: Partial<Pick<WindowProps, "id" | "title" | "isClosable" | "isMinimizable" | "isLoading" | "initialSize" | "size" | "initialContentSize" | "minSize" | "parent" | "isModal" | "isRestorable">>;
+  window?: Partial<Pick<WindowProps, "id" | "title" | "isClosable" | "isMinimizable" | "isLoading" | "initialSize" | "size" | "initialContentSize" | "minSize" | "parent" | "isModal" | "isRestorable" | "isHiddenFromCaptures">>;
 }
 
 /** A picture fitted to its box (image.tsx): `image` on the wire as docs/protocol.md gives it,
@@ -672,6 +677,7 @@ export interface TextProps extends BaseProps {
 
 export interface Intrinsics {
   surface: SurfaceProps;
+  terminal: TerminalElementProps;
   scene: SceneProps;
   shell_surface: ShellSurfaceElementProps;
   window: WindowElementProps;

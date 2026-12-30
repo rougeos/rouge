@@ -43,6 +43,7 @@ text = [
     "os/services/example/LICENSE",
     "os/services/idle-guard/LICENSE",
     "os/services/leave/LICENSE",
+    "os/services/media/LICENSE",
     "os/services/network/LICENSE",
     "os/services/online/LICENSE",
     "os/services/permissions/LICENSE",
@@ -77,6 +78,26 @@ text = [
     "os/video-translator/LICENSE-APACHE",
 ]
 decision = "D477"
+
+[[notice]]
+name = "What a program says to the video and AAC decoder"
+license = "MIT OR Apache-2.0"
+used = "the decoder's interface, which the framework's player speaks"
+keeper = "os"
+text = [
+    "os/services/media/protocol/LICENSE",
+    "os/services/media/protocol/LICENSE-MIT",
+    "os/services/media/protocol/LICENSE-APACHE",
+]
+decision = "D477"
+
+[[notice]]
+name = "FFmpeg, its H.264, H.265 and AAC decoders alone"
+license = "LGPL-2.1-or-later"
+used = "playing video and sound (the test image only so far)"
+keeper = "os"
+elsewhere = "/usr/share/licenses/rouge-media/ffmpeg on the image; the source is the commit of os/elements/services/media/ffmpeg.bst"
+decision = "D479"
 
 [[notice]]
 name = "Rouge's rule on programs from outside the system, its one file in the kernel"
@@ -344,6 +365,15 @@ elsewhere = "/usr/share/licenses/rouge/flatpak on the image"
 decision = "D423"
 
 [[notice]]
+name = "xdg-dbus-proxy, with our patch"
+license = "LGPL-2.1-or-later"
+used = "what stands between a sandboxed app and the message buses"
+keeper = "os"
+text = ["os/patches/xdg-dbus-proxy/NOTICE", "os/patches/xdg-dbus-proxy/COPYING"]
+elsewhere = "/usr/share/licenses/rouge/xdg-dbus-proxy on the image"
+decision = "D423"
+
+[[notice]]
 name = "xdg-desktop-portal, with our patch"
 license = "LGPL-2.1-or-later"
 used = "what apps in a sandbox may ask of the desktop"
@@ -495,10 +525,10 @@ ships = false
 [[notice]]
 name = "Yarn"
 license = "BSD-2-Clause"
-used = "the vendored package manager for JavaScript and TypeScript"
+used = "installs the repository's JavaScript and TypeScript packages, the website's too; in nothing we ship"
 keeper = "kit"
 text = [".yarn/LICENSE.md"]
-files = ["web/.yarn/releases/yarn-4.19.0.cjs"]
+files = [".yarn/releases/yarn-4.19.0.cjs", "web/.yarn/releases/yarn-4.19.0.cjs"]
 ships = false
 
 [[notice]]
@@ -524,7 +554,7 @@ decision = "D97"
 # cargo's own: the packages and features that the image builds.
 
 [[packages]]
-lock = "package-lock.json"
+lock = "yarn.lock"
 ships = true
 keeper = "kit"
 
@@ -638,6 +668,11 @@ ships = true
 keeper = "os"
 
 [[packages]]
+lock = "os/services/media/Cargo.lock"
+ships = true
+keeper = "os"
+
+[[packages]]
 lock = "os/services/network/Cargo.lock"
 ships = true
 keeper = "os"
@@ -709,7 +744,7 @@ keeper = "kit"
 
 [[packages]]
 # Draws the cursor theme; only our own drawings come out of it.
-lock = "kit/design/cursors/tools/package-lock.json"
+lock = "kit/design/cursors/tools/yarn.lock"
 ships = false
 keeper = "kit"
 

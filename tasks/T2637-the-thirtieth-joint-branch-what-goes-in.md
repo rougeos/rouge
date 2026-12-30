@@ -5,7 +5,7 @@ status: done
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-30T04:22Z
+updated: 2026-12-30T07:04Z
 ---
 
 ## Goal
@@ -30,6 +30,7 @@ It comes after the twenty-ninth (T2622). Its pieces so far:
 - 2026-12-30T03:06Z The second full run is going: 52668129592. All nine red rows have their cause. Two were faults of the system and are repaired; five were tests that asked for the old behavior, or that waited for a word that does not come twice. The two Bluetooth rows did not fail again so far; they now write down what happened if they do.
 - 2026-12-30T04:22Z started
 - 2026-12-30T04:22Z done
+- 2026-12-30T07:04Z Image 30: main's full run is green (52678060214) and the image is published. The test PC took it as an ordinary update: 269 MB downloaded, back after 56 seconds, no service failed, the desktop looked at. Its desktop is the 75th.
 
 ## Result
 

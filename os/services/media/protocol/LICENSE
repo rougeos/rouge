@@ -1,0 +1,9 @@
+This folder (os/services/media/protocol) is licensed under either of
+
+- the MIT license (LICENSE-MIT in this folder), or
+- the Apache License, Version 2.0 (LICENSE-APACHE in this folder),
+
+at your option, so that a program under any license can speak with the service.
+The service beside it is GPL-3.0-only (D477).
+
+SPDX-License-Identifier: MIT OR Apache-2.0

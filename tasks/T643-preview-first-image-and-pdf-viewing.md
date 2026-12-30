@@ -5,8 +5,8 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T04:47Z
-blocked: Waiting for Kit T1118 to verify the final motion and provide the combined preview. Check the same image and gestures before inviting another owner trial.
+updated: 2026-12-30T07:29Z
+blocked: Keep iteration 9 until Kit resolves the blank image after menu use in T2749. Then check the T1118 gestures and the same image before inviting another owner trial.
 parent: T103
 preview: canvas kit/t643-pan: Apps/Preview/View a large image in Fit; Apps/Preview/View an image; Apps/Preview/View a small image; Apps/Preview/Read a PDF
 priority: high
@@ -230,3 +230,5 @@ Keep the viewing path useful whatever the editing decision in T103. Reuse the im
 - 2026-12-30T04:47Z Kit reports that all 24 gestures on the Mac test machine placed the picture within one pixel after the painting repair. The candidate also keeps the point under the pointer during a pinch and uses the final change in scale when the fingers lift.
   - The last change to the settling motion at f578cc776e was still untested at the T1118 handoff. The current preview remains on efbef34e1c.
 - 2026-12-30T04:47Z blocked: Waiting for Kit T1118 to verify the final motion and provide the combined preview. Check the same image and gestures before inviting another owner trial.
+- 2026-12-30T07:29Z Kit measured the new zoom at 9051bece7e. A separate issue on main blanks the picture after closing a menu and moving the pointer over it. Kit reproduced that three times out of three with a real pointer in T2749.
+- 2026-12-30T07:29Z blocked: Keep iteration 9 until Kit resolves the blank image after menu use in T2749. Then check the T1118 gestures and the same image before inviting another owner trial.

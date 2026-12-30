@@ -12,8 +12,8 @@
     "test": "node --test test/*.test.mjs"
   },
   "dependencies": {
-    "@rouge-kit/react": "*",
-    "@rouge-kit/shell-feed": "*",
-    "@rouge-kit/system": "*"
+    "@rouge-kit/react": "workspace:*",
+    "@rouge-kit/shell-feed": "workspace:*",
+    "@rouge-kit/system": "workspace:*"
   }
 }

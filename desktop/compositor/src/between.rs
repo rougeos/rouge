@@ -72,6 +72,9 @@ const MOMENT: Duration = Duration::from_millis(1500);
 /// Between two frames of the program that draws behind another session, where no screen
 /// has a refresh.
 const FRAME: Duration = Duration::from_millis(16);
+/// How long `will_open` waits for the picture that the desktop arrives with: a sign-in waits for its move
+/// no longer than this. (The service gives it 1 s.)
+const SOON: Duration = Duration::from_millis(300);
 
 /// The sign-in screen's connection for these words.
 pub const WORDS: Holder = Holder { line: |state| &mut state.between.line, longest: check::LONGEST, end: b'\n', opened: |_| {}, said: Comp::between_said, lost: Comp::between_lost };
@@ -181,6 +184,15 @@ struct Draws {
     clock: Option<RegistrationToken>,
 }
 
+/// The desktop arrives from the sign-in screen (lock.rs): its program draws that picture behind.
+struct Arrival {
+    since: Instant,
+    /// The change whose `will_open` waits for that.
+    owes: Option<u64>,
+    /// Its frames. None: they are over.
+    clock: Option<RegistrationToken>,
+}
+
 /// The change that the person has asked for.
 #[derive(Default)]
 struct Change {
@@ -233,6 +245,7 @@ pub struct Between {
     /// The end of that, once its picture is there.
     ready_clock: Option<RegistrationToken>,
     draws: Option<Draws>,
+    arrival: Option<Arrival>,
     /// The change whose `lock` has no answer yet.
     locks: Option<u64>,
     /// It is in front, and its first frame since is not on a screen yet.
@@ -481,7 +494,7 @@ impl Comp {
             (Does::Draws, Word::GetReady { picked, user, .. }) => self.between_draws(change, picked, user),
             (Does::Opens, _) if may_open => {
                 self.lock.is_told_open = true;
-                self.between_says("will_open", change);
+                self.arrival_starts(Some(change));
             }
             (Does::Locks, _) => {
                 self.between_over();
@@ -679,6 +692,7 @@ impl Comp {
     fn between_over(&mut self) {
         self.between_draws_no_more();
         self.between_unready();
+        self.arrival_ends();
         (self.between.locks, self.lock.is_told_open) = (None, false);
     }
 
@@ -764,6 +778,13 @@ impl Comp {
     /// At the end of each turn of the loop, after the lock's program was told how it is now: the
     /// answers that wait for something to be seen.
     pub fn between_turn(&mut self) {
+        // (A permission says nothing: its desktop arrives from the start.)
+        if self.between.arrival.is_none() && self.lock.arrives(crate::lock::since_boot()) {
+            self.arrival_starts(None);
+        }
+        if self.between.arrival.as_ref().is_some_and(|a| a.owes.is_some()) && self.arrival_is_drawn() {
+            self.arrival_says();
+        }
         if self.between.shows && self.lock.has_frame() {
             self.between.shows = false;
             if let Some(change) = self.between.heard {
@@ -790,6 +811,55 @@ impl Comp {
         }
     }
 
+    /// Whether every screen has the picture that the desktop arrives with.
+    pub fn arrival_is_drawn(&self) -> bool {
+        self.screens.ids().all(|s| self.lock_program.has_arrival(&self.screens[s].output))
+    }
+
+    /// Its program gets frames to draw that picture, which no pass gives it behind another session. `owes`: the
+    /// change whose `will_open` is said once it is there, or after `SOON`.
+    fn arrival_starts(&mut self, owes: Option<u64>) {
+        self.arrival_ends();
+        let is_drawn_here = self.shell.iter().any(|p| p.lock) && self.lock.arrives(crate::lock::since_boot());
+        let clock = is_drawn_here.then(|| self.handle.insert_source(Timer::from_duration(FRAME), |_, _, state| state.arrival_tick()).ok()).flatten();
+        let has_end = clock.is_some();
+        self.between.arrival = Some(Arrival { since: Instant::now(), owes, clock });
+        if !has_end {
+            self.arrival_says();
+        }
+    }
+
+    fn arrival_tick(&mut self) -> TimeoutAction {
+        let Some(since) = self.between.arrival.as_ref().map(|a| a.since) else { return TimeoutAction::Drop };
+        if since.elapsed() >= SOON && self.between.arrival.as_ref().is_some_and(|a| a.owes.is_some()) {
+            tracing::warn!("the desktop's picture to arrive with is not there after {SOON:?}: it opens as it comes");
+            self.arrival_says();
+        }
+        if since.elapsed() >= DRAWS || self.lock.is_in_front() {
+            if let Some(a) = &mut self.between.arrival {
+                a.clock = None;
+            }
+            return TimeoutAction::Drop;
+        }
+        self.answer_lock_ready();
+        TimeoutAction::ToDuration(FRAME)
+    }
+
+    fn arrival_says(&mut self) {
+        let Some(a) = &mut self.between.arrival else { return };
+        let (waited, owes) = (a.since.elapsed(), a.owes.take());
+        if let Some(change) = owes {
+            tracing::info!("will_open after {waited:?}");
+            self.between_says("will_open", change);
+        }
+    }
+
+    fn arrival_ends(&mut self) {
+        if let Some(clock) = self.between.arrival.take().and_then(|a| a.clock) {
+            self.handle.remove(clock);
+        }
+    }
+
     /// It is in front, and sets up the screens: at the start of that, after each of them, and at
     /// each new try.
     pub fn between_sets_up(&mut self) {
@@ -801,6 +871,7 @@ impl Comp {
     /// It comes to the front (lock.rs, `lock_on`).
     pub fn between_comes(&mut self) {
         self.between_sets_up();
+        self.arrival_ends();
         self.between_draws_no_more();
         self.between_change_goes_on();
         self.between.comes();
@@ -815,6 +886,7 @@ impl Comp {
         (self.between.was_behind, self.between.shows, self.between.has_keys) = (true, false, false);
         self.between.unsaid.retain(|(word, _)| !matches!(*word, "setting_up" | "shown"));
         self.between_draws_no_more();
+        self.arrival_ends();
         self.between_told_stops();
         if self.between.change.as_ref().is_some_and(|c| c.asks.is_some()) {
             self.between_gives_up("another session is in front");

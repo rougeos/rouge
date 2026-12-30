@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-30T04:22Z
+updated: 2026-12-30T07:04Z
 blocked: Built and read; in image 30, which goes out after image 29.
 parent: T2143
 ---
@@ -59,3 +59,4 @@ With UDP, which many games use, an app that waits looks like one that only sends
 - 2026-12-29T21:36Z blocked: Built and read; in image 30, which goes out after image 29.
 - 2026-12-30T04:22Z checked: On an image, a second device reaches the app after the yes and not before
 - 2026-12-30T04:22Z On main with image 30: a second device reaches the app after the yes and not before, shown in the full run. Left: the desktop's question and the switch in Settings.
+- 2026-12-30T07:04Z On the test PC with image 30. Left: Kit's half, the words of the question and the switch in Settings.

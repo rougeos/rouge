@@ -123,8 +123,8 @@ class Helper(Process):
         return ([(r["id"].split(".")[-1], r["start"][0], r["state"]) for r in value["runs"]],
                 [(e["id"].split(".")[-1], e["start"][0], e["how"], e["status"]) for e in value["ends"]])
 
-    def end(self, write, start):
-        self.tell({"write": "apps.runs", "id": write, "value": {"end": start}})
+    def end(self, write, start, **more):
+        self.tell({"write": "apps.runs", "id": write, "value": {"end": start, **more}})
 
     def answer(self, write, timeout):
         self.until(lambda: write in self.answers, timeout)
@@ -134,6 +134,13 @@ class Helper(Process):
 
 def start(digit):
     return str(digit) * 32
+
+
+def wait_for(process, seconds=3):
+    try:
+        return process.wait(seconds)
+    except subprocess.TimeoutExpired:
+        return None
 
 
 def is_running(pid):
@@ -177,7 +184,8 @@ def bus_goes_unread(name, has_manager):
 
 state = tempfile.mkdtemp(prefix="t662-units-")
 address = f"unix:path={os.path.join(state, 'bus')}"
-env = dict(os.environ, DBUS_SESSION_BUS_ADDRESS=address, MALLOC_ARENA_MAX="2", KIT_SYSTEM_IMAGE=os.path.join(state, "usr"))
+env = dict(os.environ, DBUS_SESSION_BUS_ADDRESS=address, MALLOC_ARENA_MAX="2", KIT_SYSTEM_IMAGE=os.path.join(state, "usr"),
+           KIT_SYSTEM_CGROUP=os.path.join(state, "cgroup"))
 bus_pid = None
 try:
     # No bus: no service, and tried again.
@@ -481,6 +489,51 @@ try:
     helper.end(8, start(6))
     report(helper.answer(8, 2) == ("refused", "not this one"), "end.the-manager-refuses", str(helper.answers.get(8)))
     manager.step({"refuses": None})
+
+    # Asked gently: its processes are signalled, the sandbox's own not, and nothing is stopped or killed.
+    group = os.path.join(state, "cgroup", "chat")
+    os.makedirs(group, exist_ok=True)
+    named = os.path.join(state, "bwrap")
+    shutil.copy(shutil.which("sleep"), named)
+    scope = "app-flatpak-org.example.Chat-1.scope"
+
+    def chat(start_of, *commands):
+        """A start of a sandboxed app whose group has these processes."""
+        processes = [subprocess.Popen(command) for command in commands]
+        time.sleep(0.2)
+        with open(os.path.join(group, "cgroup.procs"), "w") as f:
+            f.writelines(f"{p.pid}\n" for p in processes)
+        manager.step(dict(unit=scope, active="active", sub="running", start=start_of, group="/chat"))
+        # The helper has heard of it: of one that it has not, a write says that it is over.
+        helper.until(lambda: ("Chat", start_of[0], "running") in (helper.now() or ([], []))[0])
+        manager.called.clear()
+        return processes
+
+    sandbox, app = chat(start("d"), [named, "60"], ["sleep", "60"])
+    helper.end(30, start("d"), gently=True)
+    ended = wait_for(app)
+    report(ended == -signal.SIGTERM and sandbox.poll() is None, "end.gently-signals-the-app-and-not-its-sandbox", f"{ended}, {sandbox.poll()}")
+    manager.step({"removed": scope})
+    word = manager.word(0.5)
+    report(helper.answer(30, 2) == ("done", None) and word is None, "end.gently-is-done-once-it-is-over", f"{helper.answers.get(30)}, {word}")
+    sandbox.kill()
+
+    stays = ["sh", "-c", "trap '' TERM; exec sleep 60"]
+    (app,) = chat(start("e"), stays)
+    at = time.monotonic()
+    helper.end(31, start("e"), gently=True)
+    result, took, word = helper.answer(31, 14), time.monotonic() - at, manager.word(0.5)
+    report(result == ("refused", "it goes on") and 9.5 < took < 12 and app.poll() is None and word is None, "end.one-that-declines-is-left",
+           f"{result}, {took:.2f} s, {app.poll()}, {word}")
+    helper.end(32, start("e"), gently=True)
+    time.sleep(0.3)
+    helper.end(33, start("e"))
+    first, second_word = manager.word(2), manager.word(4)
+    report([first and first["called"], second_word and second_word["called"]] == ["Stop", "Kill"], "end.the-persons-own-word-takes-its-place",
+           f"{first}, {second_word}")
+    manager.step({"removed": scope})
+    report(helper.answer(32, 2) == helper.answer(33, 2) == ("done", None), "end.both-are-told", f"{helper.answers.get(32)}, {helper.answers.get(33)}")
+    app.kill()
 
     # The id of all zeros is no start: the manager takes it for the unit of whoever asks, the app's own.
     manager.step(dict(unit=PHOTOS, active="active", sub="running", start=start(6), caller=True))

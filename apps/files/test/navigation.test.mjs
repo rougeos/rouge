@@ -62,6 +62,7 @@ await build({
           export const render = element => host.render(element);
           export const log = () => {};
           export const Window = ({ children }) => children;
+          export const useViewSize = () => undefined;
           export function Files({ onVisit }) {
             const view = useWindowState();
             const navigation = useNavigation(view, onVisit);

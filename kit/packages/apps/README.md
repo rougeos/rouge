@@ -72,7 +72,8 @@ export const useOpenItem = controller(function useOpenItem(): OpenItemController
 ## Several files
 
 - **An app gets its files together, in the order you passed them:** an app of ours as one launch,
-  `{ kind: "open", paths }`. How many windows it opens for them is its own choice.
+  `{ kind: "open", paths }`. How many windows it opens for them is its own choice. With `isInNewWindow: true`
+  among the options it is asked for a new one, and leaves those it has open as they are (`Launch.isInNewWindow`).
 - **Each file is judged by itself.** One that is missing, has no app or needs a choice has that answer,
   and the others open. To ask once for all the files of a kind, collect those that answered `needsChoice`
   and call `openFilesWith`.
@@ -412,7 +413,7 @@ For a file. Only `delivered` handed the file over, and `noAnswer` may have. No s
 
 ## Checks
 
-`npm test` in this folder. The rules and hostile entries are checked in Rust
+`yarn test` in this folder. The rules and hostile entries are checked in Rust
 (`crates/core/src/apps.rs`, `crates/core/tests/entries_hostile.rs`). `test/openFile.test.mjs` opens
 files and starts apps in real processes, on Linux, with the native module built with the checks' hooks. What a
 filter lets through is checked in `crates/core/src/filters.rs`, and the call in `test/matchFilters.test.mjs`. The

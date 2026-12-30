@@ -54,6 +54,7 @@ await build({
           export const log = () => {};
           export const isWindowlessStart = () => false;
           export const Window = ({ children }) => children;
+          export const useViewSize = () => undefined;
           export const FileDialogs = () => null;
           export const Files = () => host.probe();
         `,

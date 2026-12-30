@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T04:32Z
+updated: 2026-12-30T06:13Z
 parent: T426
 ---
 
@@ -39,3 +39,4 @@ The owner, 2026-12-30: "I think it's fine as long as we are very strict about de
 - 2026-12-30T04:32Z Agreed with the base; its half is T2724 and waits behind the M1 path.
   - The key is deleted on the disk before it is answered, and one that nobody took is gone after the first sign-in or the next start.
   - The pictures are encrypted so that no other program can put its own in their place.
+- 2026-12-30T06:13Z The mark for hidden windows (T2694) that this needs is ready. The next half waits behind the M1 laptop's list, as the base's part of it does (T2724).

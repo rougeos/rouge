@@ -19,6 +19,8 @@ export interface LockedPerson extends SignInPerson {
 export interface PersonController {
   /** Undefined: nobody is chosen at the sign-in screen. */
   readonly person: LockedPerson | undefined;
+  /** On one's own locked screen: the computer is known to have no other account. */
+  readonly isOnlyAccount: boolean;
 }
 
 //
@@ -29,13 +31,17 @@ export interface PersonController {
 export const usePerson = controller(function usePerson(signIn: SignIn | undefined): PersonController {
   const list = useSystemValue(signIn ? undefined : accounts.list);
   const own = useRef<OwnAccount>(undefined);
+  const isOnly = useRef(false);
   if (list.kind === "value") {
-    own.current = list.value.own;
+    const { own: account, others, isComplete } = list.value;
+    own.current = account;
+    // Only an administrator's list has everybody. Who is none is not alone: somebody is the administrator.
+    isOnly.current = account.isAdministrator && isComplete && others.length === 0;
   }
 
   const user = own.current?.signInName ?? process.env.USER ?? "";
   const person = signIn ? signIn.people.find(p => p.user === signIn.chosen)
     : { user, name: nameOf(own.current?.displayName, user), isNameShared: false, isSignedIn: true, isSigningOut: false, hasUnsaved: false };
 
-  return { person: person && { ...person, color: personColor(person.user) } };
+  return { person: person && { ...person, color: personColor(person.user) }, isOnlyAccount: isOnly.current };
 });

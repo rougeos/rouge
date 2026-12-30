@@ -375,6 +375,7 @@ fn spec(overlay: &'static str, slot: Slot, s: &ShellSurface) -> OverlaySpec<Host
             crate::view::keys_drawn(rt);
             crate::rows::frame_drawn(rt);
             crate::material::frame_drawn(slot);
+            crate::capture::frame_drawn(slot);
             #[cfg(target_os = "linux")]
             tell_opaque(slot);
             #[cfg(target_os = "linux")]

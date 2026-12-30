@@ -5,7 +5,7 @@ agents just need to apply the recipes." (T454; drawn in the canvas entry "Spacin
 
 1. Find the place in the table and write what it says.
 2. A place that is not here takes the nearest one that is.
-3. Never a new number. The set is 2, 4, 6, 8, 10, 12, 16, 20, 24, 32, and `npm test` refuses
+3. Never a new number. The set is 2, 4, 6, 8, 10, 12, 16, 20, 24, 32, and `yarn test` refuses
    another. If no recipe fits, ask in the task: the table grows, not the screen.
 
 A name (`gap-controls`) says which kind of place it is; its value is in `design/theme.css`, so it

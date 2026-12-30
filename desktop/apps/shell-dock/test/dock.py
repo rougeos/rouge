@@ -469,6 +469,19 @@ def as_it_ships():
         check("dock.a-press-on-it-brings-it-back", bool(item and came), {"front": focused(), "meant": first})
         gone = wait_for(lambda: not told(), 3)
         check("dock.and-its-picture-goes-with-its-place", bool(gone), {"told": told()})
+        # While the window is on its way and far, the dock draws no icon for it (T1941): none of the white of
+        # the icon's tile at the place's corner. It is there once the window has arrived.
+        d.over(x, 200)
+        white = lambda: sum(min(pixel(rows, x + dx, y + dy)[:3]) > 245 for rows in [d.picture()] for dx in range(8, 25) for dy in range(4, 23))  # noqa: E731
+        ask(d.ctl, {"cmd": "hold_ways", "ms": 40})
+        on_way = minimize()
+        time.sleep(0.6)
+        far = white()
+        ask(d.ctl, {"cmd": "hold_ways"})
+        there = wait_for(lambda: white() > 40, 3)
+        check("dock.a-window-on-its-way-has-no-icon-yet", bool(on_way) and far == 0 and bool(there), {"white far": far, "white there": white()})
+        d.press(f"window-{first}")
+        wait_for(back, 5)
         again = minimize()
         d.press(NOTES)
         came = wait_for(back, 5)

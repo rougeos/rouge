@@ -128,6 +128,27 @@ pub fn plan(head: &Head, list: &[u8]) -> Result<Plan, NotForUs> {
 }
 
 impl Plan {
+    /// What of the pages from `start` to `end` no part fills: the first and the end of each such run.
+    pub fn gaps(&self) -> impl Iterator<Item = (u32, u32)> + '_ {
+        let mut at = self.start;
+        core::iter::from_fn(move || {
+            while at < self.end {
+                // The part that comes next: the lowest one that does not end below here.
+                let pages = self.parts().iter().map(|part| {
+                    let end = (part.address + part.memory_size).next_multiple_of(PAGE);
+                    (part.address & !(PAGE - 1), end)
+                });
+                let (first, end) = pages.filter(|&(_, end)| end > at).min().unwrap_or((self.end, self.end));
+                let free = at;
+                at = end;
+                if first > free {
+                    return Some((free, first));
+                }
+            }
+            None
+        })
+    }
+
     fn add(&mut self, head: &Head, segment: &FileSegment32) -> Result<(), NotForUs> {
         let end = segment.address.checked_add(segment.memory_size).ok_or(NotForUs)?;
         let fits = segment.file_size <= segment.memory_size
@@ -224,5 +245,23 @@ mod tests {
         assert!(planned(load(0x1001, 0, 0x10, 0x10)).is_err(), "not at the same place in a page");
         assert!(planned(load(0x1000, 0xffff_f000, 0x2000, 0x2000)).is_err(), "past the end of the file");
         assert!(planned(load(0x1000, 0, 0, 0)).is_err(), "nothing to load");
+    }
+
+    #[test]
+    fn names_the_room_that_no_part_fills() {
+        let mut head = file(|h| h.segment_count = 4);
+        head.segments_at = 52;
+        // Out of order, with one part that ends on the page where the next begins, and two that overlap.
+        let list = [
+            load(0x9000, 0, 0x10, 0x10),
+            load(0x1000, 0, 0x10, 0x1010),
+            load(0x3000, 0, 0x10, 0x3000),
+            load(0x4000, 0, 0x10, 0x10),
+        ];
+        let bytes: Vec<u8> = list.iter().flat_map(|it| bytes_of(it).to_vec()).collect();
+        let plan = plan(&super::head(bytes_of(&head)).unwrap(), &bytes).unwrap();
+        assert_eq!(plan.gaps().collect::<Vec<_>>(), [(0x6000, 0x9000)]);
+        let one = planned(load(0x1000, 0, 0x10, 0x10)).unwrap();
+        assert_eq!(one.gaps().count(), 0);
     }
 }

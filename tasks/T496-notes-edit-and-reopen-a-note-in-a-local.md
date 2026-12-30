@@ -5,11 +5,11 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T04:37Z
-blocked: Waiting for the owner’s review of the toolbar placement in iteration 4. The conversion trial is finished. The stored format remains open.
+updated: 2026-12-30T10:57Z
+blocked: Waiting for feedback on the empty sidebar in iteration 7 and Kit T2778 for bounce in short notes and empty lists. The installed check still needs the shared editor.
 waiting: the owner
 parent: T118
-preview: canvas kit/t496-editor-preview: Apps/Notes/Local library; Apps/Notes/Local library at minimum size; Apps/Notes/Long note; Apps/Notes/Unsaved changes at minimum size
+preview: canvas kit/t2738-notes: Apps/Notes/Local library; Apps/Notes/Empty library; Apps/Notes/Empty library at minimum size; Apps/Notes/Local library at minimum size; Apps/Notes/Long note; Apps/Notes/Long note at minimum size; Apps/Notes/Unsaved changes at minimum size
 priority: high
 ---
 
@@ -38,6 +38,27 @@ Start with durable notes in one local library. Preserve library identity so a se
 - 2026-12-30T04:33Z agent, state: I’ll move Search and New Note into the top toolbar and check that both fit in the narrow window.
 - 2026-12-30T04:36Z agent, iteration 4: Search and the New Note pencil are now at the top right of the window. The sidebar starts with the first note.
   - Reopen the preview and compare Local library with Local library at minimum size. Does the toolbar placement work in both?
+  - the canvas around it is older than main's
+- 2026-12-30T06:31Z owner: Yeah that looks good.
+  - We're missing a scrollbar in the content though. Make sure to use our standard tokens to fit the rounded corners.
+- 2026-12-30T06:33Z agent, state: I’ll keep Search and New Note in the toolbar and check how the editor’s scrollbar fits the rounded corners.
+- 2026-12-30T06:36Z agent, state: I found why the bar is missing. The editor scrolls the note itself but never draws the standard scrollbar. I’ve asked Kit to add it with the same corner spacing as other panels. I’ll post the next preview when it’s in.
+- 2026-12-30T07:07Z agent, iteration 5: Long notes now show the standard scrollbar inside the editor. It clears the rounded corners with the note list open or closed. I kept the toolbar and sidebar you approved.
+  - Close the old preview and choose Open Preview again to load the new editor. In Long note at minimum size, scroll to both ends, then hide the list and try again. Does the bar look right?
+  - the canvas around it is older than main's
+- 2026-12-30T07:11Z agent: In this preview, dragging or clicking the scrollbar can interrupt typing. Click back in the note to continue. Kit is checking a fix.
+- 2026-12-30T07:34Z agent, state: Kit fixed the interruption while typing. I’m rebuilding the preview with that fix. The old version is still available while it builds.
+- 2026-12-30T07:46Z agent, iteration 6: Does the scrollbar feel right now, including when you go back to typing?
+  - Please close the old preview and reopen it. In Long note, select some text and drag the scrollbar. Your selection should stay put, and you should be able to type without clicking back into the note. The layout is unchanged.
+  - the canvas around it is older than main's
+- 2026-12-30T10:50Z owner: Yes, scrollbar is good. Let's just make sure that even non-overflowing notes always bounce. Same for the sidebar.
+  - Do you have an example of an empty sidebar?
+  - Also, let's make sure for implementation that we support the idea of multiple libraries.
+- 2026-12-30T10:50Z owner: (Not at the UI level, but at the DB level).
+- 2026-12-30T10:52Z agent, state: I’ll check bounce in a short note and a short sidebar and show the empty sidebar. I’ll also record multiple libraries as a database requirement, keeping the interface as it is.
+- 2026-12-30T10:55Z agent, iteration 7: Reopen Open Preview and choose Empty library. The sidebar says “No notes” and the pencil at the top right starts your first note. Does the empty sidebar look right at both sizes?
+  - Local library now asks the short list to bounce. Short notes and an empty list still need Kit’s update.
+  - The database already keeps edits and selections separate for each library. I checked that both survive closing unexpectedly and that upgrading keeps both libraries. The interface still shows one.
   - the canvas around it is older than main's
 
 ## Done when
@@ -137,3 +158,52 @@ Start with durable notes in one local library. Preserve library identity so a se
   - Compared with af1b0c1da3, the three canvas files differ only in the toolbar subtitle color token used by this older branch. Posting with the older canvas notice.
 - 2026-12-30T04:36Z blocked: Waiting for the owner’s review of the toolbar in iteration 4. Stored library conversion remains separate in T2241.
 - 2026-12-30T04:37Z blocked: Waiting for the owner’s review of the toolbar placement in iteration 4. The conversion trial is finished. The stored format remains open.
+- 2026-12-30T06:33Z unblocked: The toolbar placement is settled. Checking the editor’s scrollbar and the standard corner insets in the long note.
+- 2026-12-30T06:33Z The owner, 30 December 2026 UTC
+  - “Yeah that looks good.
+  - We're missing a scrollbar in the content though. Make sure to use our standard tokens to fit the rounded corners.”
+- 2026-12-30T06:36Z I traced the long note at 5b29fb0772. DocumentEditor fills WindowContent. Kit creates its multiline scrolling box after deciding which controls get the standard scrollbar, so the box never gets one. The preview also predates T2336, which makes scrollbars follow the corners of their frame.
+  - Asked Kit for T2738 on the editor’s own scrolling box. Once its native preview is available, check the bar during scrolling at both ends of the long note, with the sidebar visible and hidden.
+- 2026-12-30T06:36Z blocked: Waiting for the shared editor’s scrollbar and a matching preview build in Kit T2738. The toolbar is approved. Check Long note while scrolling before posting the next iteration.
+- 2026-12-30T06:38Z Kit is preparing kit/t2738-notes from T791 with the shared corner handling and a matching Mac module. A direct merge of T791 with Kit build 79 would need 12 conflicts resolved. The four native files for T2336 apply cleanly to the editor in a dry run.
+  - Keep iteration 4 available until the new module is ready. Bring the editor fix into the existing Notes preview so the approved toolbar and sidebar stay intact.
+- 2026-12-30T06:44Z Kit’s preview revision 20281f561b adds the bar to the existing multiline viewport. The trial merge with iteration 4 is clean. I found that the older editor branch can’t build a preview module on a hosted Mac yet. Kit is bringing in the branch build support from T2087 and will send the checked revision.
+  - Iteration 4 remains available on its original branch while that runs. No change to saved notes.
+- 2026-12-30T06:45Z Off-screen on iteration 4, I set the existing editor’s scroll position to the end of Repair café in a temporary copy of the preview. At 600 × 390 the last line was visible, the first paragraph had scrolled away and the right edge showed no scrollbar. I’ll repeat this view with the new Kit build.
+- 2026-12-30T06:47Z Kit published b756bb6826 with hosted preview support. The dry merge with iteration 4 is clean. Native module run 52697467580 and the separate scrollbar checks in 52696396722 are in progress. Waiting for Kit to confirm the matching module before changing the open preview.
+- 2026-12-30T06:58Z The module run 52697467580 passed on macOS arm64 in 10.8 minutes. Kit is checking the matching module before handing it over.
+- 2026-12-30T07:02Z unblocked: Kit supplied bfe84629d3 and the matching Mac module. Keep the approved toolbar and list, then check the editor while scrolling with and without the list.
+- 2026-12-30T07:03Z The hosted module is specific to kit/t2738-notes. Its inputs match that worktree. T2087 deliberately prevents it from loading on another branch. I asked Kit to hand over that preview worktree so we can bring in the Notes changes there. Iteration 4 is unchanged.
+- 2026-12-30T07:04Z Kit handed the dedicated preview branch to Apps. I merged the three local Notes changes into kit/t2738-notes at fcf8f1597e. The module stamp still matches after the merge. Notes and its toolbar match iteration 4. The sidebar keeps T1593’s two-line rows. No push or change to saved notes.
+- 2026-12-30T07:07Z preview: canvas kit/t2738-notes: Apps/Notes/Local library; Apps/Notes/Local library at minimum size; Apps/Notes/Long note; Apps/Notes/Long note at minimum size; Apps/Notes/Unsaved changes at minimum size
+- 2026-12-30T07:07Z The Notes and focused canvas type checks passed. All eight entries rendered in light and dark at 1× and 2×. A direct jump to the end did not reveal the fading bar. I then used the off-screen inspector to scroll the actual Long note entries, capturing 24 views across the two sizes, both appearances and both sidebar positions.
+  - The editor’s standard bar appeared inside the right edge and cleared both rounded corners. There is no app-specific inset. Hand scrolling and dragging the thumb still need an interactive check.
+- 2026-12-30T07:07Z blocked: Waiting for the owner’s review of the editor scrollbar in iteration 5. The shared control needs T2738 on main. The installed library check remains open.
+- 2026-12-30T07:11Z Kit found in a Linux check that pressing or dragging the scrollbar can take focus away from the editor. I added a note to iteration 5. Waiting for Kit to verify its framework fix before building a new preview module.
+- 2026-12-30T07:34Z unblocked: Kit verified that pressing or dragging the scrollbar keeps the editor’s focus, caret and selection. Apply that change to the Notes preview and check the matching module.
+- 2026-12-30T07:35Z The one-file scrollbar change is at 92dd61497d on the Notes module branch. The hosted Mac build is 52704093020. The owner can still use iteration 5 until the new module is verified.
+- 2026-12-30T07:35Z blocked: Waiting for the Mac module in run 52704093020 to recheck the editor and replace the preview.
+- 2026-12-30T07:44Z unblocked: Hosted Mac run 52704093020 passed at 92dd61497d in 9 min 42 s. I’ll verify the branch-specific module, then check the same Notes views with it.
+- 2026-12-30T07:46Z The Notes preview now runs at 1df282fc42 with the module from run 52704093020. The module’s stamp matches the branch and inputs. Only the editor focus change was added to iteration 5.
+  - Kit’s Linux check kept the selection through pressing and dragging and sent the next key to the note. I checked types, all eight examples in both themes at 1× and 2× and 24 off-screen scrolling views. All 56 pictures matched the previous version byte for byte. I did not use a physical keyboard or mouse on the Mac.
+- 2026-12-30T07:46Z The preview tool flagged the older canvas branch. I checked the proposed patch from 113967d46b. The preview already has its 720 × 400 minimum and window wrapper alongside the later tab change. Reapplying it would conflict. Retaining the tested version.
+- 2026-12-30T07:46Z blocked: Waiting for the owner to review the scrollbar in iteration 6 and for Kit T2738 to land the shared editor repair. The installed library check remains open.
+- 2026-12-30T08:12Z Kit’s full scrollbar run 52701782827 at 7191a008fc passed. All 44 jobs that ran succeeded, including both processor types, both macOS jobs and the final judgment. The box image was skipped. The focus fix is already in iteration 6. The shared change still awaits landing in Kit.
+- 2026-12-30T10:52Z unblocked: The owner approved the scrollbar and asked for bounce and an empty sidebar example.
+- 2026-12-30T10:52Z The owner, December 30, 2026 UTC
+  - “Yes, scrollbar is good. Let's just make sure that even non-overflowing notes always bounce. Same for the sidebar.
+  - Do you have an example of an empty sidebar?
+  - Also, let's make sure for implementation that we support the idea of multiple libraries.
+  - (Not at the UI level, but at the DB level).”
+- 2026-12-30T10:52Z The Notes spec now requires library identity in the database while keeping one visible library. This leaves the shared adapter question in Q209 open.
+- 2026-12-30T10:53Z The preview uses Kit List, which can bounce a short list when shouldBounce is set. Kit renders zero rows as a static label. DocumentEditor also has no way to enable bounce on its own viewport.
+  - I reported both gaps to Apps. The existing Empty library entries hide the sidebar at zero notes. I’ll keep it visible in the preview.
+- 2026-12-30T10:53Z A short list can already use Kit’s bounce option. The empty sidebar and the editor’s own scrolling area need Kit T2778. The preview will show the empty sidebar separately.
+- 2026-12-30T10:54Z Signed ac2ecbbdda on kit/t2738-notes. Empty library and Empty library at minimum size keep the list and toolbar visible. Short populated lists opt into Kit’s bounce.
+  - The Notes and focused canvas type checks passed. The eight entries drew in light and dark at 1× and 2×. The 24 pictures of nonempty libraries matched iteration 6 byte for byte.
+  - I inspected both empty sizes and the short list offscreen. No live gesture check. T2778 covers the editor and zero rows. No change to saved notes.
+- 2026-12-30T10:54Z preview: canvas kit/t2738-notes: Apps/Notes/Local library; Apps/Notes/Empty library; Apps/Notes/Empty library at minimum size; Apps/Notes/Local library at minimum size; Apps/Notes/Long note; Apps/Notes/Long note at minimum size; Apps/Notes/Unsaved changes at minimum size
+- 2026-12-30T10:55Z I checked the schema and writes. Notes and selections both use the library ID. Both existing database tests passed, including independent edits and selections after a forced exit and an upgrade across libraries.
+  - I inspected the empty sidebar at both window sizes. The preview’s existing 720 × 400 canvas minimum is unchanged since iteration 6, so I kept its matching canvas and module.
+- 2026-12-30T10:55Z blocked: Waiting for feedback on the empty sidebar in iteration 7 and Kit T2778 for bounce in short notes and empty lists. The installed check still needs the shared editor.
+- 2026-12-30T10:57Z Kit is adding shouldBounce to DocumentEditor and extending the same option on List to its empty state. The shared editor change needs a new Mac module. Waiting for the checked revision in T2778.

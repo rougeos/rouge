@@ -2,10 +2,10 @@
 id: T2722
 title: Dev environments: the installed Terminal reaches its sessions
 status: in-progress
-owner: t-terminal-socket
+owner: t2722-terminal
 area: os
 created: 2026-12-30
-updated: 2026-12-30T04:23Z
+updated: 2026-12-30T06:42Z
 parent: T2354
 ---
 
@@ -25,3 +25,9 @@ It gets that one socket, by the same proof of the caller that Software has. It i
 
 - 2026-12-30T04:21Z started
 - 2026-12-30T04:23Z Began. Reading how Software is let in; the Terminal gets the sessions socket the same way.
+- 2026-12-30T04:55Z The service answers the image's Terminal from its sandbox, and the image gives it that one socket. Unit tests pass; a trial on a test image runs.
+- 2026-12-30T05:33Z assigned: os-coordinator
+- 2026-12-30T05:33Z assigned: t2722-terminal
+- 2026-12-30T06:26Z Trial on an x86_64 test image: a stand-in Terminal reaches its sessions, others are refused, and Apps' session client passes inside and outside its sandbox. A full image run with it is still to come.
+- 2026-12-30T06:33Z Tried on an x86_64 test image: the installed Terminal's sandbox reaches its sessions, other apps, copies and other accounts are refused, and the apps team's real client passes in it. The change is in image 32; two outside readers have it.
+- 2026-12-30T06:42Z Two outside readers have read the change. Their points are being repaired together with those of Software's right to install, as both use the same check of the caller.

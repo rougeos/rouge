@@ -6,7 +6,7 @@ version. Our changes are under the same licence. Its text is in COPYING, as the 
 
 What each patch changes, and why, is written at its head. In short:
 
-  0001  an app may open web links alone, and the desktop judges each one
+  0001  an app may open web links and apps' own links alone, and the desktop judges each one
 
 They are applied when the image is built (os/elements/rouge/xdg-desktop-portal-files.bst), so the
 source of the portal's front end in the image is that version with these files.

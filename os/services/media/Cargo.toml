@@ -1,0 +1,40 @@
+[package]
+name = "rouge-media"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-only"
+description = "The system's video and AAC decoder, one process a stream (T2628, D479)"
+publish = false
+autotests = false
+
+[lib]
+name = "rouge_media"
+path = "src/lib.rs"
+
+[[bin]]
+name = "rouge-media"
+path = "src/main.rs"
+
+[[example]]
+name = "play"
+path = "tests/play.rs"
+
+[[test]]
+name = "session"
+path = "tests/session.rs"
+
+[[test]]
+name = "shut"
+path = "tests/shut.rs"
+
+[dependencies]
+rouge-media-protocol = { path = "protocol" }
+rouge-peer = { path = "../../peer" }
+libc = "0.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.release]
+debug = false
+# A panic ends the process; the stream is the only one in it.
+panic = "abort"

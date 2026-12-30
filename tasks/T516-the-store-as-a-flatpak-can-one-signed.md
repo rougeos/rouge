@@ -2,10 +2,10 @@
 id: T516
 title: The store as a Flatpak: can one signed app be given the right to install, safely (D191's second trial)
 status: in-progress
-owner: t516-install
+owner: os-coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-30T04:21Z
+updated: 2026-12-30T06:58Z
 blocked: The reading half is in the twentieth joint branch, whose tests run now. After it is on main: a look at Software on the test PC, then the half that installs, updates and removes (stage C's changing calls).
 priority: high
 ---
@@ -238,3 +238,13 @@ The part that only reads (what is installed, what an app would get) is being bui
 - 2026-12-30T04:21Z assigned: t516-install
 - 2026-12-30T04:21Z started
 - 2026-12-30T04:21Z Goes on: the calling half was finished with images 20 and later. Software is now given the right to install, update and remove, with the check that the caller is our signed store. For image 32.
+- 2026-12-30T05:25Z Software's calls and the catalogue fetched by the service are built on base/store-installs, merged with the Terminal's shared caller check. Unit tests running; image run next.
+- 2026-12-30T05:32Z Pushed base/store-installs 302b262c42: unit tests 216 ok, source checks ok. Image run 52687467056 (accounts, aarch64) started; the 21 Software rows have not run yet.
+- 2026-12-30T05:33Z assigned: os-coordinator
+- 2026-12-30T05:33Z Software may look at, install, update and remove apps, and cancel its own requests. The system checks that the caller runs the image's own files of Software, and not only its name.
+  - The lists of apps are now fetched without anybody asking, once a day, and Software can say whether one is on its way, offline or failed.
+  - 216 tests pass. Left: the first run on an image, two outside readings, then image 32.
+- 2026-12-30T05:35Z The first outside reading is in: eight points, most on the lists of apps that are fetched by themselves. They are being judged and repaired; the second reading is on its way.
+- 2026-12-30T05:39Z Both outside readings are in. The check that the caller is the image's own Software held. The points on limits and on the lists fetched by themselves are being repaired.
+- 2026-12-30T06:53Z Review points repaired and pushed; image and accounts-root runs started. Unit: 223 of 224 under load, the last passed alone; shared proof 80 and 4.
+- 2026-12-30T06:58Z Each repair's test seen red without it.

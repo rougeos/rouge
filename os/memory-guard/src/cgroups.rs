@@ -382,13 +382,33 @@ pub fn is_gone(e: &io::Error) -> bool {
     e.kind() == io::ErrorKind::NotFound || e.raw_os_error() == Some(libc::ENODEV)
 }
 
-/// A new empty folder for a test.
+/// A new empty folder for a test, in one folder of this run that goes when the
+/// run ends. What a run that was stopped left is removed by the next.
 #[cfg(test)]
 pub fn test_dir(name: &str) -> PathBuf {
+    use std::sync::OnceLock;
+    static ROOT: OnceLock<PathBuf> = OnceLock::new();
     static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-    let n = N.fetch_add(1, Ordering::Relaxed);
-    let d = std::env::temp_dir().join(format!("rouge-memory-{name}-{}-{n}", std::process::id()));
-    let _ = fs::remove_dir_all(&d);
+    const NAME: &str = "rouge-memory-test-";
+    let root = ROOT.get_or_init(|| {
+        let all = std::env::temp_dir();
+        for entry in fs::read_dir(&all).into_iter().flatten().flatten() {
+            let folder = entry.file_name();
+            let of = folder.to_str().and_then(|n| n.strip_prefix(NAME)).and_then(|n| n.parse::<u32>().ok());
+            if of.is_some_and(|run| !PathBuf::from(format!("/proc/{run}")).exists()) {
+                let _ = fs::remove_dir_all(entry.path());
+            }
+        }
+        extern "C" fn clear() {
+            if let Some(root) = ROOT.get() {
+                let _ = fs::remove_dir_all(root);
+            }
+        }
+        // SAFETY: a function that takes and returns nothing.
+        unsafe { libc::atexit(clear) };
+        all.join(format!("{NAME}{}", std::process::id()))
+    });
+    let d = root.join(format!("{name}-{}", N.fetch_add(1, Ordering::Relaxed)));
     fs::create_dir_all(&d).unwrap();
     d
 }
