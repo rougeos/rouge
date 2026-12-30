@@ -129,3 +129,15 @@ test("a link goes to the app's listener", () => {
   native.tell({ is: "link", text: "https://example.org/" });
   assert.deepEqual(links, ["https://example.org/"]);
 });
+
+test("a call that throws is over, and the next one still goes", async () => {
+  const native = standIn();
+  const session = makeTerminalSession(native.host, "t");
+  const throws = () => {
+    throw new Error("not ready");
+  };
+  session.attach(listeners({ onInput: throws }));
+  assert.doesNotThrow(() => native.tell({ is: "input", ticket: 5, bytes }));
+  await new Promise(resolve => setTimeout(resolve, 10));
+  assert.deepEqual(native.calls.slice(1), ["answered 5 over"]);
+});

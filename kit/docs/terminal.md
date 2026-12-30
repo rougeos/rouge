@@ -35,15 +35,23 @@ const terminal = useTerminal()
   session.
 - **Replay is by order, not by time.** A new control, and one after `reset()`, is replaying until
   `goLive()`. A `write` made before `goLive()` is replay even when it is parsed after `goLive()` was
-  called: the last output and the end of the history often arrive together. While replaying, the control
-  draws only: it calls neither `onInput` nor `onResize`, answers no question, copies nothing and rings no
-  bell. What is typed then is not kept. The title is kept, the last one wins.
+  called: the last output and the end of the history often arrive together. The replay lasts until the
+  last of those writes is parsed. Until then the control draws only: it calls neither `onInput` nor
+  `onResize`, answers no question, copies nothing and rings no bell. What is typed then is not kept. The
+  title is kept, the last one wins.
+- **A reset is in force at once.** Nothing of the session before is shown, selected, opened, encoded or
+  done for a menu after it.
+- **A fault ends the terminal, it does not stall it.** If the engine gives up (out of memory), every
+  pending `write` resolves and the terminal does nothing more.
 - **One call at a time.** `onInput` and `onResize` answer `"written"` (the next goes), `"full"` (the same
   again shortly) or `"over"` (what waits is dropped; nothing more is sent until `reset()`). A piece is
   64 KiB at most. At most 4 MiB wait; more is refused whole (`onInputRefused`).
 - **Size.** Always by name, `{ columns, rows }`: `onResize` gives it and `setSize` takes it, as
   `terminal.setSize({ columns: 80, rows: 24 })`. Columns and rows follow the view's size, never below 2 by 1; only the latest is told.
-  `setSize` from the session holds until the view's size changes again.
+  `setSize` from the session holds until the view's size changes again: `goLive()` does not change it, and
+  the view's first layout is no change. After `reset()` the new session starts at the view's size.
+- **Titles** lose control characters, marks that turn the direction of text and line separators, and are
+  cut to 256 characters.
 - **Clipboard** (D435; the engine's answers: "Copy from a program", below). A program may copy. It never
   reads what was copied, and what it copies presses no key and is pasted by nobody but the person.
 
@@ -52,8 +60,10 @@ const terminal = useTerminal()
 A program copies with OSC 52: `ESC ] 52 ; c ; base64` ended by BEL or ST. The selection is `c`, or left
 empty as tmux leaves it.
 
-- **Taken** only from live output, and only while this terminal has the keyboard in the window that has it.
-  Otherwise it is dropped; nothing is kept for later.
+- **Taken** only from live output, and only while this terminal has the keyboard in the window that has it:
+  both as the output is written and as it is parsed. Otherwise it is dropped; nothing is kept for later.
+  The control hears that the keyboard went as it goes: to another element, another window, or because the
+  element shows another terminal or none.
 - **Dropped whole**, so that nothing is half copied: another selection letter or more than one, base64 that
   is not clean (missing padding passes), bytes that are not UTF-8, an empty copy (a program cannot empty the
   clipboard), more than the limit, and a sequence that was cancelled or cut off by another. Copies of other
@@ -80,7 +90,9 @@ and Alacritty's damage still does (D483):
 - `damage_all` for a drawing that is new; `line(index)` for one line's text, for copying and reading.
 - An engine is `Send`: the control calls it under its own lock only.
 
-A row that only moved (output scrolling the screen) is not built again.
+A row that only moved (output scrolling the screen) is not built again. It is found by looking where the
+last one was found, then by a hash of the row (keyed anew for each screen), so a drawing's cost grows with
+the cells and not with rows times rows.
 
 ## Where it is
 
@@ -129,6 +141,9 @@ past an edge scrolls a row for each movement, not by itself while the pointer re
 for the mouse gets it, and Shift keeps it for selecting. The wheel is the program's if it asked for the
 mouse, types arrows on the alternate screen, and otherwise scrolls. A press with `cmd` on a link that the
 program marked (OSC 8) calls `onOpenLink`; an address in plain text is not found, and no hover shows it.
+Only `http`, `https` and `mailto` addresses reach the app. One of another scheme, one longer than 2048
+bytes, or one with a control, direction or line separator character is no link. The text in the cells
+stays as the program wrote it.
 
 ## A program's output is hostile
 

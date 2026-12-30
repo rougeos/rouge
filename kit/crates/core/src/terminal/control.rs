@@ -9,13 +9,18 @@
 //!
 //! **Replay.** From `reset` to [`Terminal::go_live`] the bytes are history. The boundary is by
 //! order, not by time: each write is marked as it is queued, so one made before `go_live` is
-//! replay even when it is parsed long after.
+//! replay even when it is parsed long after. The replay lasts until the last of them is parsed:
+//! only then does anything go to the program.
+//!
+//! **A reset** is in force at once: whoever takes the engine first after it makes it new, so
+//! nothing of the session before is read, drawn or encoded afterwards.
 //!
 //! **Back to the program.** Input, answers and sizes go out one call at a time ([`News::Call`]),
 //! each answered with [`Terminal::answered`]. An answer to a call that a `reset` or a `close` has
 //! taken back is ignored.
 
 use std::collections::VecDeque;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
@@ -38,6 +43,8 @@ const AGAIN: Duration = Duration::from_millis(10);
 const WHEEL_MOST: usize = 20;
 /// The longest title.
 const TITLE: usize = 256;
+/// The longest address of a link that is handed to the app.
+const LINK: usize = 2048;
 /// The most that a program puts on the clipboard at once.
 const COPY: usize = 1 << 20;
 /// The shortest time between two bells.
@@ -89,6 +96,8 @@ enum Command {
         bytes: Vec<u8>,
         at: usize,
         source: Source,
+        /// The terminal had the keyboard when these were written.
+        may_copy: bool,
     },
     Live,
     Reset,
@@ -102,18 +111,24 @@ struct Queue {
     next: u64,
     /// Goes up at each reset: what was parsed for an earlier one is dropped.
     epoch: u64,
-    is_replaying: bool,
+    /// What is written now is history: from a reset to `go_live`.
+    is_history: bool,
+    /// The history is parsed: what is typed and the size go to the program.
+    is_live: bool,
     is_closed: bool,
     /// This terminal has the keyboard, in the window that has it ([`Terminal::focus`]).
     has_keyboard: bool,
 
-    input: VecDeque<Vec<u8>>,
+    /// The pieces that wait, each with whether it answers a question of the program.
+    input: VecDeque<(Vec<u8>, bool)>,
     input_bytes: usize,
-    /// How much of `input` at the front is answers to questions.
+    /// How much of `input` is answers to questions.
     replies: usize,
     resize: Option<Size>,
     /// The size that the window holds.
     window: Option<Size>,
+    /// The session said a size since the last reset.
+    is_size_said: bool,
     out: Option<(u64, Call)>,
     again: Option<Instant>,
     is_over: bool,
@@ -122,15 +137,17 @@ struct Queue {
 impl Queue {
     /// The next call to make, if none is out.
     fn next_call(&mut self) -> Option<News> {
-        if self.out.is_some() || self.is_over || self.is_closed || self.is_replaying {
+        if self.out.is_some() || self.is_over || self.is_closed || !self.is_live {
             return None;
         }
         let call = match self.resize.take() {
             Some(size) => Call::Resize(size),
             None => {
-                let piece = self.input.pop_front()?;
+                let (piece, is_reply) = self.input.pop_front()?;
                 self.input_bytes -= piece.len();
-                self.replies = self.replies.min(self.input_bytes);
+                if is_reply {
+                    self.replies -= piece.len();
+                }
                 Call::Input(piece)
             }
         };
@@ -142,12 +159,15 @@ impl Queue {
         })
     }
 
-    fn queue_input(&mut self, bytes: &[u8]) -> bool {
+    fn queue_input(&mut self, bytes: &[u8], is_reply: bool) -> bool {
         if self.input_bytes + bytes.len() > INPUT_HELD {
             return false;
         }
-        self.input.extend(bytes.chunks(PIECE).map(<[u8]>::to_vec));
+        self.input.extend(bytes.chunks(PIECE).map(|piece| (piece.to_vec(), is_reply)));
         self.input_bytes += bytes.len();
+        if is_reply {
+            self.replies += bytes.len();
+        }
         true
     }
 
@@ -169,7 +189,7 @@ impl Queue {
 struct Inner {
     queue: Mutex<Queue>,
     work: Condvar,
-    engine: Mutex<Box<dyn Engine>>,
+    engine: Mutex<Held>,
     /// The window's thread wants the engine: the parser lets it have the next turn.
     wanted: AtomicUsize,
     /// The window was told of a change and has not drawn since.
@@ -177,6 +197,50 @@ struct Inner {
     wake: Mutex<Option<Wake>>,
     tell: Tell,
     last_bell: Mutex<Option<Instant>>,
+}
+
+/// The engine, and the reset that it was last made new for.
+struct Held {
+    engine: Box<dyn Engine>,
+    reset: u64,
+}
+
+impl std::ops::Deref for Held {
+    type Target = Box<dyn Engine>;
+    fn deref(&self) -> &Self::Target {
+        &self.engine
+    }
+}
+
+impl std::ops::DerefMut for Held {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.engine
+    }
+}
+
+/// Ends a terminal whose parser gave up: no write may wait for one that is gone.
+struct Parser<'a>(&'a Inner);
+
+impl Drop for Parser<'_> {
+    fn drop(&mut self) {
+        if std::thread::panicking() {
+            self.0.fail();
+        }
+    }
+}
+
+/// Whether an address is one that an app is asked to open: a web page's or a mail's, with nothing
+/// in it that hides what it says.
+fn is_openable(address: &str) -> bool {
+    address.len() <= LINK
+        && !address.chars().any(is_unseen)
+        && address.split_once(':').is_some_and(|(scheme, _)| ["http", "https", "mailto"].iter().any(|s| scheme.eq_ignore_ascii_case(s)))
+}
+
+/// Controls, marks that turn the direction of text, and separators of lines: none of them belongs
+/// in a title or an address.
+fn is_unseen(c: char) -> bool {
+    c.is_control() || matches!(c, '\u{61C}' | '\u{200E}' | '\u{200F}' | '\u{2028}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
 }
 
 pub struct Terminal {
@@ -217,14 +281,53 @@ impl Inner {
         }
     }
 
-    fn engine(&self) -> MutexGuard<'_, Box<dyn Engine>> {
+    /// The engine, made new first if a reset came since it was last taken.
+    fn engine(&self) -> MutexGuard<'_, Held> {
         self.wanted.fetch_add(1, Ordering::AcqRel);
-        let engine = lock(&self.engine);
+        let mut held = lock(&self.engine);
         self.wanted.fetch_sub(1, Ordering::AcqRel);
-        engine
+        let (reset, window, is_closed) = {
+            let queue = lock(&self.queue);
+            (queue.epoch, queue.window, queue.is_closed)
+        };
+        if held.reset == reset || is_closed {
+            return held;
+        }
+        held.reset = reset;
+        let made = catch_unwind(AssertUnwindSafe(|| {
+            held.engine.reset();
+            // The new session starts at the view's size.
+            if let Some(size) = window {
+                held.engine.resize(size);
+            }
+        }));
+        if made.is_err() {
+            // Out of memory, or a fault: the terminal is over, and nothing waits on it.
+            drop(held);
+            self.fail();
+            held = lock(&self.engine);
+        }
+        held
+    }
+
+    /// As a close, but from inside: every pending write is told.
+    fn fail(&self) {
+        let (reset, waiting) = {
+            let mut queue = lock(&self.queue);
+            if queue.is_closed {
+                return;
+            }
+            queue.is_closed = true;
+            queue.epoch += 1;
+            let waiting = queue.drop_all();
+            self.work.notify_one();
+            (queue.epoch, waiting)
+        };
+        self.say(reset, waiting.into_iter().map(News::Taken));
     }
 
     fn work(&self) {
+        let _parser = Parser(self);
         let mut queue = lock(&self.queue);
         loop {
             if queue.is_closed {
@@ -259,7 +362,7 @@ impl Inner {
             };
             let epoch = queue.epoch;
             match command {
-                Command::Output { bytes, at, source } => {
+                Command::Output { bytes, at, source, may_copy } => {
                     let end = bytes.len().min(at + SLICE);
                     drop(queue);
                     let effects = self.parse(epoch, &bytes[at..end], source);
@@ -273,13 +376,14 @@ impl Inner {
                             bytes,
                             at: end,
                             source,
+                            may_copy,
                         });
                     }
                     let mut news: Vec<News> = Vec::new();
                     if queue.bytes <= HELD {
                         news.extend(queue.waiting.drain(..).map(News::Taken));
                     }
-                    self.heard(&mut queue, effects, source, &mut news);
+                    self.heard(&mut queue, effects, source, may_copy, &mut news);
                     news.extend(queue.next_call());
                     drop(queue);
                     // Of the reset that these bytes were written after: a later one drops them.
@@ -287,24 +391,29 @@ impl Inner {
                     self.changed();
                     queue = lock(&self.queue);
                 }
-                // The history is parsed: the screen takes the window's size again.
+                // The history is parsed: the program is heard, and learns what the window holds.
                 Command::Live => {
-                    if let Some(size) = queue.window {
-                        drop(queue);
-                        self.engine().resize(size);
-                        self.changed();
-                        queue = lock(&self.queue);
-                    }
+                    queue.is_live = true;
+                    queue.resize = queue.window;
+                    let news = queue.next_call();
+                    drop(queue);
+                    self.say(epoch, news);
+                    queue = lock(&self.queue);
                 }
                 Command::Reset => {
                     drop(queue);
-                    self.engine().reset();
+                    drop(self.engine());
                     self.changed();
                     queue = lock(&self.queue);
                 }
                 Command::Size(size) => {
                     drop(queue);
-                    self.engine().resize(size);
+                    let mut engine = self.engine();
+                    // Not one of a session that a reset ended meanwhile.
+                    if engine.reset == epoch {
+                        engine.resize(size);
+                    }
+                    drop(engine);
                     self.changed();
                     queue = lock(&self.queue);
                 }
@@ -316,20 +425,20 @@ impl Inner {
         while self.wanted.load(Ordering::Acquire) > 0 {
             std::thread::yield_now();
         }
-        let mut engine = lock(&self.engine);
+        let mut engine = self.engine();
         // A reset that came meanwhile is queued behind us, and nothing of these bytes may stay.
-        if lock(&self.queue).epoch != epoch {
+        if engine.reset != epoch {
             return Effects::default();
         }
         engine.feed(bytes, source)
     }
 
-    fn heard(&self, queue: &mut Queue, effects: Effects, source: Source, news: &mut Vec<News>) {
+    fn heard(&self, queue: &mut Queue, effects: Effects, source: Source, may_copy: bool, news: &mut Vec<News>) {
         if let Some(title) = effects.title {
             news.push(News::Title(
                 title
                     .chars()
-                    .filter(|c| !c.is_control())
+                    .filter(|c| !is_unseen(*c))
                     .take(TITLE)
                     .collect(),
             ));
@@ -338,14 +447,11 @@ impl Inner {
         if source == Source::Replay {
             return;
         }
-        if !effects.replies.is_empty()
-            && queue.replies + effects.replies.len() <= REPLIES_HELD
-            && queue.queue_input(&effects.replies)
-        {
-            queue.replies += effects.replies.len();
+        if !effects.replies.is_empty() && queue.replies + effects.replies.len() <= REPLIES_HELD {
+            queue.queue_input(&effects.replies, true);
         }
         // From any other terminal, or a window behind, a program's copy is dropped.
-        if let Some(copy) = effects.copy.filter(|c| queue.has_keyboard && c.len() <= COPY) {
+        if let Some(copy) = effects.copy.filter(|c| may_copy && queue.has_keyboard && c.len() <= COPY) {
             news.push(News::Copy(copy));
         }
         if effects.has_bell {
@@ -368,7 +474,8 @@ impl Terminal {
             waiting: Vec::new(),
             next: 0,
             epoch: 0,
-            is_replaying: true,
+            is_history: true,
+            is_live: false,
             has_keyboard: false,
             is_closed: false,
             input: VecDeque::new(),
@@ -376,6 +483,7 @@ impl Terminal {
             replies: 0,
             resize: None,
             window: None,
+            is_size_said: false,
             out: None,
             again: None,
             is_over: false,
@@ -383,7 +491,7 @@ impl Terminal {
         let inner = Arc::new(Inner {
             queue: Mutex::new(queue),
             work: Condvar::new(),
-            engine: Mutex::new(engine),
+            engine: Mutex::new(Held { engine, reset: 0 }),
             wanted: AtomicUsize::new(0),
             is_changed: AtomicBool::new(false),
             wake: Mutex::new(None),
@@ -412,15 +520,17 @@ impl Terminal {
             return None;
         }
         queue.bytes += bytes.len();
-        let source = if queue.is_replaying {
+        let source = if queue.is_history {
             Source::Replay
         } else {
             Source::Live
         };
+        let may_copy = queue.has_keyboard;
         queue.commands.push_back(Command::Output {
             bytes,
             at: 0,
             source,
+            may_copy,
         });
         self.inner.work.notify_one();
         if queue.bytes <= HELD {
@@ -441,13 +551,16 @@ impl Terminal {
                 return queue.epoch;
             }
             queue.epoch += 1;
-            queue.is_replaying = true;
+            queue.is_history = true;
+            queue.is_live = false;
+            queue.is_size_said = false;
             let waiting = queue.drop_all();
             queue.commands.push_back(Command::Reset);
             self.inner.work.notify_one();
             (queue.epoch, waiting)
         };
         self.inner.say(reset, waiting.into_iter().map(News::Taken));
+        *lock(&self.inner.last_bell) = None;
         reset
     }
 
@@ -455,14 +568,18 @@ impl Terminal {
     pub fn go_live(&self) {
         let (reset, news) = {
             let mut queue = lock(&self.inner.queue);
-            if queue.is_closed || !queue.is_replaying {
+            if queue.is_closed || !queue.is_history {
                 return;
             }
-            queue.is_replaying = false;
-            // The history is in: the program learns what the window holds.
-            queue.resize = queue.window;
-            queue.commands.push_back(Command::Live);
-            self.inner.work.notify_one();
+            queue.is_history = false;
+            // With some of the history still to parse, the replay ends once that is done.
+            if queue.bytes == 0 {
+                queue.is_live = true;
+                queue.resize = queue.window;
+            } else {
+                queue.commands.push_back(Command::Live);
+                self.inner.work.notify_one();
+            }
             let news = queue.next_call();
             (queue.epoch, news)
         };
@@ -492,12 +609,14 @@ impl Terminal {
         if queue.is_closed {
             return;
         }
+        queue.is_size_said = true;
         queue.commands.push_back(Command::Size(size.at_least()));
         self.inner.work.notify_one();
     }
 
     /// The size that the window holds, told when it is first laid out and when it changes. The
-    /// program is told the latest one only, and nothing during a replay.
+    /// program is told the latest one only, and nothing during a replay. A size that the session
+    /// said holds until this one changes: a first layout is no change.
     pub fn window_holds(&self, size: Size) {
         let size = size.at_least();
         let (reset, news) = {
@@ -505,10 +624,12 @@ impl Terminal {
             if queue.is_closed || queue.window == Some(size) {
                 return;
             }
-            queue.window = Some(size);
-            queue.commands.push_back(Command::Size(size));
-            self.inner.work.notify_one();
-            if !queue.is_replaying {
+            let is_first = queue.window.replace(size).is_none();
+            if !(is_first && queue.is_size_said) {
+                queue.commands.push_back(Command::Size(size));
+                self.inner.work.notify_one();
+            }
+            if queue.is_live {
                 queue.resize = Some(size);
             }
             let news = queue.next_call();
@@ -520,17 +641,23 @@ impl Terminal {
     /// Bytes for the program, as they are: typed text, a paste. Nothing during a replay (they are
     /// not kept for later). More than [`INPUT_HELD`] waiting is refused whole.
     pub fn input(&self, bytes: &[u8]) {
-        let (reset, news) = {
+        let reset = self.resets();
+        self.input_of(reset, bytes);
+    }
+
+    /// As [`Terminal::input`], for bytes made after `reset` resets: after a later one they are
+    /// dropped.
+    fn input_of(&self, reset: u64, bytes: &[u8]) {
+        let news = {
             let mut queue = lock(&self.inner.queue);
-            if queue.is_closed || queue.is_replaying || queue.is_over || bytes.is_empty() {
+            if queue.is_closed || queue.epoch != reset || !queue.is_live || queue.is_over || bytes.is_empty() {
                 return;
             }
-            let news = if queue.queue_input(bytes) {
+            if queue.queue_input(bytes, false) {
                 queue.next_call()
             } else {
                 Some(News::Refused)
-            };
-            (queue.epoch, news)
+            }
         };
         self.inner.say(reset, news);
     }
@@ -541,17 +668,17 @@ impl Terminal {
         if self.is_replaying() {
             return;
         }
-        let bytes = {
+        let (reset, bytes) = {
             let mut engine = self.inner.engine();
             let bytes = engine.key(press);
             if !bytes.is_empty() {
-                typed(&mut **engine);
+                typed(&mut ***engine);
             }
-            bytes
+            (engine.reset, bytes)
         };
         if !bytes.is_empty() {
             self.inner.changed();
-            self.input(&bytes);
+            self.input_of(reset, &bytes);
         }
     }
 
@@ -560,11 +687,15 @@ impl Terminal {
         if self.is_replaying() || text.is_empty() {
             return;
         }
-        typed(&mut **self.inner.engine());
+        let reset = {
+            let mut engine = self.inner.engine();
+            typed(&mut ***engine);
+            engine.reset
+        };
         self.inner.changed();
         // A letter is text, never a control key.
         let text: String = text.chars().filter(|c| !c.is_control()).collect();
-        self.input(text.as_bytes());
+        self.input_of(reset, text.as_bytes());
     }
 
     /// A paste, marked and cleaned as the program's modes ask.
@@ -574,25 +705,27 @@ impl Terminal {
         }
         // Before the engine makes a copy of it: the marks add a few bytes.
         if text.len() > INPUT_HELD - 16 {
-            let reset = lock(&self.inner.queue).epoch;
-            self.inner.say(reset, [News::Refused]);
+            self.inner.say(self.resets(), [News::Refused]);
             return;
         }
-        let bytes = {
+        let (reset, bytes) = {
             let mut engine = self.inner.engine();
-            typed(&mut **engine);
-            engine.paste(text)
+            typed(&mut ***engine);
+            (engine.reset, engine.paste(text))
         };
         self.inner.changed();
-        self.input(&bytes);
+        self.input_of(reset, &bytes);
     }
 
     /// The keyboard came or went: this terminal's, which it has only in the window that has it.
     /// Only while it has it does what a program copies reach the clipboard.
     pub fn focus(&self, has_keyboard: bool) {
         lock(&self.inner.queue).has_keyboard = has_keyboard;
-        let bytes = self.inner.engine().focus(has_keyboard);
-        self.input(&bytes);
+        let (reset, bytes) = {
+            let mut engine = self.inner.engine();
+            (engine.reset, engine.focus(has_keyboard))
+        };
+        self.input_of(reset, &bytes);
     }
 
     /// A mouse button or movement over a cell, for a program that asked. False: it did not, and
@@ -601,12 +734,12 @@ impl Terminal {
         if event.mods.shift || self.is_replaying() {
             return false;
         }
-        let (is_taken, bytes) = {
+        let (reset, is_taken, bytes) = {
             let mut engine = self.inner.engine();
             let is_taken = engine.modes().is_mouse_reporting;
-            (is_taken, if is_taken { engine.mouse(event) } else { Vec::new() })
+            (engine.reset, is_taken, if is_taken { engine.mouse(event) } else { Vec::new() })
         };
-        self.input(&bytes);
+        self.input_of(reset, &bytes);
         is_taken
     }
 
@@ -618,15 +751,16 @@ impl Terminal {
         }
         let steps = rows.unsigned_abs().min(WHEEL_MOST);
         let mut bytes = Vec::new();
-        {
+        let is_live = !self.is_replaying();
+        let reset = {
             let mut engine = self.inner.engine();
             let modes = engine.modes();
-            if modes.is_mouse_reporting && !mods.shift && !self.is_replaying() {
+            if modes.is_mouse_reporting && !mods.shift && is_live {
                 let button = Some(if rows > 0 { Button::WheelUp } else { Button::WheelDown });
                 for _ in 0..steps {
                     bytes.extend(engine.mouse(MouseEvent { action: Pointer::Press, button, column, row, mods }));
                 }
-            } else if modes.is_alternate_screen && modes.is_alternate_scroll && !self.is_replaying() {
+            } else if modes.is_alternate_screen && modes.is_alternate_scroll && is_live {
                 let key = if rows > 0 { KeyName::Up } else { KeyName::Down };
                 for _ in 0..steps {
                     bytes.extend(engine.key(KeyPress { key, mods: KeyMods::default(), is_repeat: false }));
@@ -634,8 +768,9 @@ impl Terminal {
             } else {
                 engine.scroll(rows);
             }
-        }
-        self.input(&bytes);
+            engine.reset
+        };
+        self.input_of(reset, &bytes);
         self.inner.changed();
     }
 
@@ -652,10 +787,20 @@ impl Terminal {
         self.inner.engine().selected_text()
     }
 
-    /// Asks the app to open the link at this cell, if there is one.
+    /// Asks the app to open the link at this cell, if there is one that it may be asked to open:
+    /// `http`, `https` or `mailto`, no longer than [`LINK`].
     pub fn open_link(&self, column: u16, row: u16) -> bool {
-        let Some(address) = self.inner.engine().link_at(column, row) else { return false };
-        let reset = lock(&self.inner.queue).epoch;
+        let (reset, address) = {
+            let mut engine = self.inner.engine();
+            (engine.reset, engine.link_at(column, row))
+        };
+        let Some(address) = address.filter(|a| is_openable(a)) else { return false };
+        {
+            let queue = lock(&self.inner.queue);
+            if queue.is_closed || queue.epoch != reset {
+                return false;
+            }
+        }
         self.inner.say(reset, [News::Link(address)]);
         true
     }
@@ -703,7 +848,7 @@ impl Terminal {
     }
 
     pub fn is_replaying(&self) -> bool {
-        lock(&self.inner.queue).is_replaying
+        !lock(&self.inner.queue).is_live
     }
 
     pub fn modes(&self) -> Modes {
@@ -728,7 +873,7 @@ impl Terminal {
     /// Reads the engine for one drawing. Changes after this ask for another.
     pub(super) fn read<R>(&self, f: impl FnOnce(&mut dyn Engine) -> R) -> R {
         self.inner.is_changed.store(false, Ordering::Release);
-        f(&mut **self.inner.engine())
+        f(&mut ***self.inner.engine())
     }
 
     /// The text of the screen, a line a row, trailing blanks cut (tests).

@@ -103,7 +103,12 @@ export function makeTerminalSession(host: () => TerminalHost, source: string): T
       answer("full");
       return;
     }
-    made(listeners()).then(answer, () => answer("over"));
+    // A call that throws is over, as one whose promise is rejected.
+    try {
+      made(listeners()).then(answer, () => answer("over"));
+    } catch {
+      answer("over");
+    }
   };
 
   const hear = (from: number, news: TerminalNews) => {

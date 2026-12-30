@@ -103,9 +103,9 @@ pub fn terminal_answered(id: u32, ticket: f64, took: String) {
 /// `copy`, `paste`, `selectAll` or `clearHistory`, as the app's menus ask.
 #[napi]
 pub fn terminal_act(id: u32, action: String) {
-    let source = OPEN.lock().unwrap().get(&id).map(|(source, _)| source.clone());
-    if let Some(source) = source {
-        kit_backend_rune::terminal_act(&source, &action);
+    let of = OPEN.lock().unwrap().get(&id).map(|(source, t)| (source.clone(), t.clone()));
+    if let Some((source, terminal)) = of {
+        kit_backend_rune::terminal_act(&source, &terminal, &action);
     }
 }
 
