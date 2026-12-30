@@ -23,7 +23,8 @@ import zlib
 
 WORK = "/run/g7/software"
 REMOTES = "/usr/share/rouge/flatpak/remotes"
-NAME, APP, PORT = "rouge-test", "org.rouge.Test.Catalogued", 8766
+# A name of its own: "rouge-test" is the source that G10 installs from in the same session.
+NAME, APP, PORT = "g7-software", "org.rouge.Test.Catalogued", 8766
 # Pure magenta: the desktop, its menu bar and Software's own colors have none.
 COLOR = (255, 0, 255)
 
@@ -104,7 +105,7 @@ def call(method, parameters, more=False):
 def fetch():
     # The service reads the image's sources at its start.
     run(["systemctl", "--user", "stop", "rouge-apps.service"])
-    run(["flatpak", "remote-add", "--user", "--if-not-exists", f"--gpg-import={WORK}/key.gpg", NAME, f"http://127.0.0.1:{PORT}/"])
+    run(["flatpak", "remote-add", "--user", f"--gpg-import={WORK}/key.gpg", NAME, f"http://127.0.0.1:{PORT}/"])
     refreshed = call("Refresh", {"source": NAME}, True)
     sources = call("List", {})[-1].get("parameters", {}).get("sources", [])
     print(json.dumps({"refresh": refreshed[-1:], "source": [x for x in sources if x.get("name") == NAME]}), flush=True)
