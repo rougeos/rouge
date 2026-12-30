@@ -1,5 +1,6 @@
 // TerminalView: a terminal inside an app (docs/terminal.md). The app writes the session's output to
-// the handle of `useTerminal` and sends on what `onInput` and `onResize` give.
+// the handle of `useTerminal`, sends on what the hook's `onInput` gives and sizes the session by
+// `onResize`.
 import { useEffect, useRef, type FC } from "react";
 import { askCopy } from "@rouge-kit/react";
 import { sessions } from "./useTerminal.ts";
@@ -14,13 +15,9 @@ export interface TerminalViewProps {
   /** For the screen reader. */
   readonly label: string;
   readonly testID?: string;
-  /** The bytes to send, as they are. One call is out at a time. */
-  readonly onInput: (bytes: Uint8Array) => Promise<Took>;
   readonly onResize: (size: TerminalSize) => Promise<Took>;
   /** More input than is held: none of it is sent. */
   readonly onInputRefused: () => void;
-  readonly onTitleChange: (title: string) => void;
-  readonly onBell: () => void;
   /** A link that the program printed was pressed with the shortcut key. The app decides what opens. */
   readonly onOpenLink: (url: string) => void;
 }
@@ -30,10 +27,10 @@ export interface TerminalViewProps {
 //
 
 export const TerminalView: FC<TerminalViewProps> = props => {
-  const { terminal, label, testID, onInput, onResize, onInputRefused, onTitleChange, onBell, onOpenLink } = props;
+  const { terminal, label, testID, onResize, onInputRefused, onOpenLink } = props;
   const session = sessions.get(terminal)!;
-  const listeners = useRef({ onInput, onResize, onInputRefused, onTitleChange, onBell, onOpenLink });
-  listeners.current = { onInput, onResize, onInputRefused, onTitleChange, onBell, onOpenLink };
+  const listeners = useRef({ onResize, onInputRefused, onOpenLink });
+  listeners.current = { onResize, onInputRefused, onOpenLink };
 
   useEffect(() => session.attach(() => ({ ...listeners.current, onCopy: text => void askCopy(text) })), [session]);
 

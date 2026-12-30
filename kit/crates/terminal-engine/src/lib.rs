@@ -177,10 +177,12 @@ impl Engine for Vt {
         if size == self.size {
             return;
         }
+        // SAFETY: a live handle.
+        if unsafe { ffi::kvt_resize(self.raw(), size.columns, size.rows) } == 0 {
+            return;
+        }
         self.size = size;
         self.cells.resize(usize::from(size.columns), ffi::Cell::default());
-        // SAFETY: a live handle.
-        unsafe { ffi::kvt_resize(self.raw(), size.columns, size.rows) }
     }
 
     fn size(&self) -> Size {
@@ -199,7 +201,9 @@ impl Engine for Vt {
         let columns = self.size.columns;
         // SAFETY: `cells` has `columns` cells, which is what kvt_next is told.
         unsafe {
-            ffi::kvt_begin(raw);
+            if ffi::kvt_begin(raw) == 0 {
+                return;
+            }
             let (mut at, mut is_wrapped, mut selected) = (0, 0, [1u16, 0]);
             while ffi::kvt_next(raw, &mut at, self.cells.as_mut_ptr(), columns, &mut is_wrapped, &mut selected) != 0 {
                 if at >= self.size.rows {

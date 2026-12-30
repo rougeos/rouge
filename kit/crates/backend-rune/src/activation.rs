@@ -74,6 +74,7 @@ pub(crate) fn left_from_popup(h: &mut Host) {
     crate::front::set(h.slot, false);
     h.window_in_use = false;
     h.window_inactive = !crate::shell::active();
+    crate::terminal::window_left(h);
     crate::overlay::window_left(h);
     crate::signals::focus(h);
     crate::trace_window("look", &format!(r#""inactive":{}"#, h.window_inactive));
@@ -93,6 +94,7 @@ pub(crate) fn opened(h: &mut Host) {
 /// window alike, once for each time it was in use.
 fn left(h: &mut Host) {
     if std::mem::take(&mut h.window_in_use) {
+        crate::terminal::window_left(h);
         crate::overlay::window_left(h);
     }
 }

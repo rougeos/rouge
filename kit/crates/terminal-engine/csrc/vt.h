@@ -25,7 +25,7 @@ typedef struct {
 Kvt *kvt_new(uint16_t columns, uint16_t rows, size_t history_lines);
 void kvt_free(Kvt *);
 void kvt_feed(Kvt *, const uint8_t *bytes, size_t len, int is_live);
-void kvt_resize(Kvt *, uint16_t columns, uint16_t rows);
+int kvt_resize(Kvt *, uint16_t columns, uint16_t rows);  // 0: the size is as it was
 void kvt_history_limit(Kvt *, size_t lines);
 void kvt_clear_history(Kvt *);
 
@@ -35,9 +35,10 @@ const uint8_t *kvt_copy(Kvt *, size_t *len);  // NULL: the program copied nothin
 const uint8_t *kvt_title(Kvt *, size_t *len);  // NULL: the title did not change
 int kvt_bell(Kvt *);
 
-// The drawing. `begin` takes in what changed; `next` gives the next changed row, or 0 at the end.
+// The drawing. `begin` takes in what changed, or gives 0 and nothing is to be read; `next` gives the
+// next changed row, or 0 at the end.
 void kvt_damage_all(Kvt *);
-void kvt_begin(Kvt *);
+int kvt_begin(Kvt *);
 int kvt_next(Kvt *, uint16_t *row, KvtCell *cells, uint16_t columns, int *is_wrapped, uint16_t selected[2]);
 void kvt_end(Kvt *);
 KvtCursor kvt_cursor(Kvt *);

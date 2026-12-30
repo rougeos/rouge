@@ -14,12 +14,9 @@ const DARK: [u32; 16] = [
     0xff8c94, 0x98e29b, 0xf5d47f, 0x9bbfff, 0xe4abf2, 0x84e2ea, 0xf2f3f5,
 ];
 
+/// The content panel's own color, so that a terminal and its panel are one surface.
 pub fn background(dark: bool) -> Color {
-    if dark {
-        Color::rgb(0x16171b)
-    } else {
-        Color::rgb(0xffffff)
-    }
+    crate::theme::window_content(dark)
 }
 
 pub fn text(dark: bool) -> Color {
