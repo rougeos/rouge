@@ -807,6 +807,35 @@ test("Linux desktop visits keep a byte folder distinct from both lookalikes", {
 // directory handles, listing, selection and navigation are real here.
 const folder = (...parts) => ({ kind: "folder", path: parts.map(part => Buffer.from(part)) });
 
+test("a destination chooser navigates folders and links but confirms only a selected directory", async t => {
+  const { chooser, home } = await fixture(t);
+  await fs.symlink("../Photos", join(home, "Work", "places"));
+  await fs.writeFile(join(home, "Work", "note"), "");
+  const d = await chooser({ kind: "open", picks: "folders", allowsSeveral: false }, async () => [folder("Photos")]);
+  await act(() => {
+    d.current.links.select(["Work"]);
+    d.current.links.open(["Work"]);
+  });
+  await until(() => d.current.state.path === "Work" && d.current.state.snapshot);
+  assert.ok(d.current.links.isDisabled("note"));
+  await act(() => d.current.links.show(["places"]));
+  await until(() => d.current.links.isOpenable("places"));
+  await act(() => d.current.links.select(["places"]));
+  assert.equal(d.current.links.openChoice, undefined);
+  await act(() => d.current.links.confirm());
+  await until(() => d.current.state.path === "Photos" && d.current.state.snapshot);
+  await act(() => d.current.step(-1));
+  await until(() => d.current.state.path === "Work" && d.current.state.snapshot);
+  await act(() => {
+    d.current.links.select(["Notes"]);
+    return d.current.links.confirm();
+  });
+  assert.equal(d.request.get().path, "Work");
+  assert.equal(d.current.links.openChoice.kind, "eligible");
+  await act(() => d.current.links.confirm());
+  assert.deepEqual(await d.request.result, { kind: "confirmed", target: "Work/Notes" });
+});
+
 test("Select All in Attach skips navigation rows but still lets a person enter a folder link", async t => {
   const { chooser, home } = await fixture(t);
   await fs.symlink("../Photos", join(home, "Work", "places"));

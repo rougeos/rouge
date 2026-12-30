@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState, type FC } from "react";
 import { CommandScope, CommandWindow, useCommandRegistry } from "@rouge-kit/commands";
 import {
-  Button, Column, Dialog, QuickLook, Row, Select, Sidebar, WindowContent, WindowFrame, useMetrics, type SidebarSection,
+  Button, Checkbox, Column, Dialog, QuickLook, Row, SCALE, Select, Sidebar, TITLE_BAR_HEIGHT, WindowContent, WindowFrame, type SidebarSection,
 } from "@rouge-kit/components";
 import { download, fileText, folderCode, house } from "@rouge-kit/icons";
 import { plural, t, Tr, type Text } from "@rouge-kit/intl";
@@ -9,12 +9,13 @@ import { native, type HostNode, type WindowSize } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { destinationName, isTextName } from "./byteNames.ts";
 import { FILES_KEYMAP, FILES_MENUS } from "./commands.ts";
-import type { DialogState } from "./dialogRequest.ts";
+import { isFolderChoice, type DialogState } from "./dialogRequest.ts";
 import { DialogTable } from "./dialogTable.tsx";
 import { FilesToolbar } from "./filesToolbar.tsx";
 import { folderIndex } from "./folderRows.ts";
 import { invalidName } from "./rename.ts";
 import { SaveActions } from "./saveActions.tsx";
+import { SaveFields } from "./saveFields.tsx";
 import { useFileDialog, type FilePreview } from "./useFileDialog.ts";
 import { useStandardFolders } from "./useStandardFolders.ts";
 
@@ -23,6 +24,14 @@ import { useStandardFolders } from "./useStandardFolders.ts";
 //
 
 const PLACE_ICONS = { documents: fileText, downloads: download, projects: folderCode };
+
+// The 38 pt title bar leaves 11 pt below its text. The form adds 9 to
+// reach 20, with 12 between fields and 20 above and below the buttons.
+export function simpleSaveSize(hasFileType: boolean): WindowSize {
+  const fields = hasFileType ? 3 : 2;
+  const height = TITLE_BAR_HEIGHT.regular + 9 + (fields + 1) * SCALE.sizes.large.height + (fields - 1) * 12 + 40;
+  return { width: 440, height };
+}
 
 // Keep each name's spelling and direction separate from its neighbours.
 // Labels are never parsed back into paths or used as the Select values.
@@ -56,6 +65,10 @@ const Content = tiwi(Column)`
   flex-1
 `;
 
+const NameCard = tiwi(Column)`
+  shrink-0
+`;
+
 const Body = tiwi(Row)`
   min-w-0
   flex-1
@@ -69,6 +82,12 @@ const Actions = tiwi(Row)`
   pt-1
   pb-3
   shrink-0
+`;
+
+const Access = tiwi(Row)`
+  flex-1
+  min-w-0
+  items-center
 `;
 
 const Hint = tiwi.text`
@@ -98,10 +117,17 @@ const Options = tiwi(Row)`
   shrink-0
   gap-2
   items-center
-  pe-3
-  pb-2
   ${{
-    simple: "px-5",
+    layout: {
+      simple: `
+        px-dialog
+        pt-controls
+      `,
+      full: `
+        pe-panel
+        pb-controls
+      `,
+    },
   }}
 `;
 
@@ -136,7 +162,7 @@ export const FileDialog: FC<FileDialogProps> = props => {
   const [preview, setPreview] = useState<FilePreview>();
   const view = useFileDialog(preview);
   const { state, links, navigation, check, acceptLabel, cancel, mayConfirm } = view;
-  const { path, selected, name, snapshot, filters, filter, isMatching } = state;
+  const { path, selected, name, access, snapshot, filters, filter, isMatching } = state;
   const { go, step, parent, canGoBack, canGoForward, hasParent, search, setSearch } = navigation;
   const [isSimple, setSimple] = useState(name !== undefined && !isInitiallyBrowsing);
   const [refusal, setRefusal] = useState<{ name: string; reason: Text }>();
@@ -189,12 +215,15 @@ export const FileDialog: FC<FileDialogProps> = props => {
   }, [destinations, path]);
 
   const selectedCount = selected.length;
+  const hasOnlyReadOnlyFiles = !!access && selectedCount > 0 && selected.every(key => view.readOnlyFiles?.has(key));
   const fileName = name && isTextName(name) ? displayPath(name) : "";
   const isFolder = selected.length === 1 && links.isOpenable(selected[0]);
+  const opensFolder = isFolder && !isFolderChoice(state);
   const canOpen = selectedCount === 1 && !links.isDisabled(selected[0])
     && (isFolder || (name !== undefined ? isTextName(selected[0]) : links.openChoice?.kind === "eligible"));
   const isChecking = check?.kind === "checking";
   const { openChoice, reviewDestination } = links;
+  const canChooseAccess = openChoice?.kind === "eligible" && !hasOnlyReadOnlyFiles;
   const status = isChecking ? t`Checking…`
     : check?.kind === "changed" ? t`The selection changed. Check it again.`
     : check?.kind === "notAllowed" ? t`Choose a different file.`
@@ -204,10 +233,10 @@ export const FileDialog: FC<FileDialogProps> = props => {
     : check?.kind === "roomUnknown" ? t`Can’t check free space. Try again.`
     : reviewDestination ? t`Check the destination again.`
     : openChoice?.kind === "tooMany" ? t`Choose at most ${openChoice.limit} files.`
-    : openChoice?.kind === "reselect" ? t`Select the files again.`
+    : openChoice?.kind === "reselect" ? state.picksFolders ? t`Select the folder again.` : t`Select the files again.`
     : undefined;
   const canConfirm = !!snapshot && !snapshot.error && !isChecking && !isMatching
-    && (isFolder || (name !== undefined ? !selected.some(links.isDisabled) : openChoice?.kind === "eligible"));
+    && (opensFolder || (name !== undefined ? !selected.some(links.isDisabled) : openChoice?.kind === "eligible"));
 
   const canQuickLook = !!snapshot && !isChecking && !isMatching && !isReplacing && !isSimple && selectedCount > 0
     && selected.every(key => !links.isDisabled(key) && folderIndex(snapshot).get(key)?.kind === "file");
@@ -246,14 +275,11 @@ export const FileDialog: FC<FileDialogProps> = props => {
   };
 
   const showPath = view.hasDestinationHint && needsPath;
-  const hasOptions = showPath || filters.length > 0;
-  const controlHeight = useMetrics("large").height;
-  // A 38 pt title and 5 pt inset leave the same 16 pt gap as the rows.
-  const simpleHeight = isReplacing ? 288 : 38 + 5 + 3 * controlHeight + 48 + (status ? 22 : 0)
-    + (showPath ? 48 : hasOptions ? controlHeight + 8 : 0);
+  const { width: simpleWidth, height: formHeight } = simpleSaveSize(filters.length > 0);
+  const simpleHeight = isReplacing ? 288 : formHeight + (status ? 22 : 0) + (showPath ? 48 : 0);
   useLayoutEffect(() => {
-    onSimpleSizeChange?.(isSimple ? { width: 440, height: simpleHeight } : undefined);
-  }, [isSimple, simpleHeight, onSimpleSizeChange]);
+    onSimpleSizeChange?.(isSimple ? { width: simpleWidth, height: simpleHeight } : undefined);
+  }, [isSimple, simpleWidth, simpleHeight, onSimpleSizeChange]);
 
   const changeName = (value: string) => {
     setRefusal(undefined);
@@ -284,7 +310,7 @@ export const FileDialog: FC<FileDialogProps> = props => {
     if (replace) {
       setReplacement(undefined);
     }
-    if (await links.confirm(replace) === "askReplace") {
+    if (await links.confirm(hasOnlyReadOnlyFiles ? "read" : replace) === "askReplace") {
       setReplacement(state);
     }
   };
@@ -304,28 +330,29 @@ export const FileDialog: FC<FileDialogProps> = props => {
       void confirm();
     }
   };
-  const options = hasOptions && (
-    <Options role="none" $simple={isSimple}>
+  const fileType = filters.length > 0 && (
+    <Select
+      label={t`File Type`}
+      size="large"
+      width={name === undefined ? 160 : undefined}
+      value={filter === undefined ? "all" : String(filter)}
+      options={[...filters.map((item, index) => ({ value: String(index), label: item.name })), { value: "all", label: t`All Files` }]}
+      testID={`${testID}-filter`}
+      onChange={value => view.changeFilter(value === "all" ? undefined : Number(value))}
+    />
+  );
+  const options = (showPath || (name === undefined && fileType)) && (
+    <Options role="none" $layout={isSimple ? "simple" : "full"}>
       {showPath && (
         <Destination focusable testID={`${testID}-destination`}>
           <Path>{fullPath}</Path>
         </Destination>
       )}
-      {filters.length > 0 && (
-        <Select
-          label={t`File Type`}
-          size="large"
-          width={160}
-          value={filter === undefined ? "all" : String(filter)}
-          options={[...filters.map((item, index) => ({ value: String(index), label: item.name })), { value: "all", label: t`All Files` }]}
-          testID={`${testID}-filter`}
-          onChange={value => view.changeFilter(value === "all" ? undefined : Number(value))}
-        />
-      )}
+      {name === undefined && fileType}
     </Options>
   );
-  const save = name !== undefined && (
-    <SaveActions
+  const fields = name !== undefined && (
+    <SaveFields
       isSimple={isSimple}
       path={path}
       folder={folder}
@@ -336,15 +363,24 @@ export const FileDialog: FC<FileDialogProps> = props => {
       error={check?.kind === "nameRefused" ? t`Choose a name Windows can use on this disk.`
         : refusal?.name === name ? refusal.reason : undefined}
       isLoading={!snapshot}
-      isQuickLookOpen={!!item}
-      canSave={canConfirm && !isReplacing}
-      action={isFolder ? t`Open Folder` : reviewDestination ? t`Review` : acceptLabel || t`Save`}
       testID={testID}
       onFocusName={() => { dismiss(); links.focusName(); }}
       onChange={value => { dismiss(); changeName(value); }}
       onVisit={go}
-      onToggle={() => setSimple(false)}
       onSave={value => void confirm(undefined, value)}
+    >
+      {fileType}
+    </SaveFields>
+  );
+  const save = name !== undefined && (
+    <SaveActions
+      isSimple={isSimple}
+      isQuickLookOpen={!!item}
+      canSave={canConfirm && !isReplacing}
+      action={isFolder ? t`Open Folder` : reviewDestination ? t`Review` : acceptLabel || t`Save`}
+      testID={testID}
+      onToggle={() => setSimple(false)}
+      onSave={() => void confirm()}
       onCancel={cancel}
     />
   );
@@ -355,7 +391,7 @@ export const FileDialog: FC<FileDialogProps> = props => {
         title={title}
         isAppWindow={isAppWindow}
         onClose={cancel}
-        width={isSimple ? 440 : 980}
+        width={isSimple ? simpleWidth : 980}
         height={isSimple ? simpleHeight : 600}
         toolbar={isSimple ? undefined :
           <FilesToolbar
@@ -377,7 +413,7 @@ export const FileDialog: FC<FileDialogProps> = props => {
         layout="unified"
         testID={testID}
       >
-        {isSimple ? <>{options}{save}</> : (
+        {isSimple ? <>{fields}{options}{save}</> : (
           <Browser role="none">
             <SidePane role="none">
               <CommandScope name="sidebar" isFocusScope className="grow">
@@ -391,6 +427,11 @@ export const FileDialog: FC<FileDialogProps> = props => {
               </CommandScope>
             </SidePane>
             <Content role="none">
+              {fields && (
+                <NameCard role="none">
+                  <WindowContent testID={`${testID}-name-card`}>{fields}</WindowContent>
+                </NameCard>
+              )}
               <Body role="none">
                 <WindowContent testID={`${testID}-content`}>
                   <CommandScope name="table" isFocusScope className="grow">
@@ -398,6 +439,7 @@ export const FileDialog: FC<FileDialogProps> = props => {
                       title={folder}
                       contentKey={navigation.contentKey}
                       rows={view.rows}
+                      readOnlyFiles={view.readOnlyFiles}
                       selected={selected}
                       previewName={item && preview?.name}
                       direction={state.direction}
@@ -433,12 +475,30 @@ export const FileDialog: FC<FileDialogProps> = props => {
                 <>
                   {status && <Notice role="alert">{status}</Notice>}
                   <Actions role="none">
-                    <Hint>{selected.length > 1 ? t`${plural(selectedCount, { one: "# item selected", other: "# items selected" })}`
-                      : selected.length ? destinationName(selected[0]) : t`Choose a file`}</Hint>
+                    {access ? (
+                      <Access role="none">
+                        <Checkbox
+                          isChecked={canChooseAccess && access === "save"}
+                          isDisabled={!canChooseAccess}
+                          size="large"
+                          testID={`${testID}-access`}
+                          onChange={isChecked => view.changeAccess(isChecked ? "save" : "read")}
+                        >
+                          {t`${plural(selectedCount, {
+                            _0: "Allow changes to the original file",
+                            one: "Allow changes to the original file",
+                            other: "Allow changes to the original files",
+                          })}`}
+                        </Checkbox>
+                      </Access>
+                    ) : (
+                      <Hint>{selected.length > 1 ? t`${plural(selectedCount, { one: "# item selected", other: "# items selected" })}`
+                        : selected.length ? destinationName(selected[0]) : state.picksFolders ? t`Choose a folder` : t`Choose a file`}</Hint>
+                    )}
                     <Button size="large" isCancel={!item} onPress={cancel} testID={`${testID}-cancel`}><Tr>Cancel</Tr></Button>
                     <Confirm role="none">
                       <Button variant="primary" size="large" isDefault isDisabled={!canConfirm} testID={`${testID}-open`} onPress={() => void confirm()}>
-                        {isFolder ? t`Open Folder` : acceptLabel || t`Open`}
+                        {opensFolder ? t`Open Folder` : state.picksFolders ? t`Choose Folder` : acceptLabel || t`Open`}
                       </Button>
                     </Confirm>
                   </Actions>

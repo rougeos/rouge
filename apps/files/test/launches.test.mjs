@@ -49,7 +49,7 @@ await build({
     setup(b) {
       b.onResolve({ filter: /^(node:os|@rouge-kit\/apps)$/ }, ({ importer }) =>
         importer.endsWith("/main.tsx") ? { path: "host", namespace: "test" } : undefined);
-      b.onResolve({ filter: /^(test-host|@rouge-kit\/react|\.\/(?:files|fileDialogs)\.tsx)$/ }, ({ path, importer }) =>
+      b.onResolve({ filter: /^(test-host|@rouge-kit\/react|\.\/(?:files|fileDialogs|transfers)\.tsx)$/ }, ({ path, importer }) =>
         path === "test-host" || /\/(?:startFiles|filesWindow)\.tsx$/.test(importer) ? { path: "host", namespace: "test" } : undefined);
       b.onLoad({ filter: /.*/, namespace: "test" }, () => ({
         resolveDir: app,
@@ -69,6 +69,9 @@ await build({
           export const onLaunch = fn => { host.launch = fn; return () => {}; };
           export const onClosing = fn => { host.finish = fn; return () => {}; };
           export const FileDialogs = () => null;
+          // The session tests below mount their own transfer reader to
+          // observe window reasons. transferWindow.test.mjs uses Kit's host.
+          export const Transfers = ({ children }) => children;
           export const isWindowlessStart = () => host.windowless ?? false;
           export const render = element => host.render(element);
           export const log = message => host.log?.(message);
@@ -226,7 +229,7 @@ async function sizeSession(t, { restore = false, windowless = false, retired = f
   // A visit on the screen, or the window taken down. Not the empty window of a first launch.
   host.render = element => {
     renderer.update(element);
-    if (!element || browsers(element).length) shown.resolve();
+    if (!frames(element).length || browsers(element).length) shown.resolve();
   };
   return { db, windows, key, saved, session, user, shown: shown.promise };
 }
@@ -1757,7 +1760,7 @@ for (const pending of [false, true]) {
       }
       assert.equal(retire.mock.calls[0].error.errcode, 5); // SQLITE_BUSY
       assert.deepEqual(logs, ["[Files] Unable to remove the saved window"]);
-      assert.deepEqual(render.mock.calls.map(call => call.arguments[0]), [null]);
+      assert.deepEqual(render.mock.calls.map(call => frames(call.arguments[0])), [[]]);
       assert.deepEqual(windows.keys(), [key]);
       assert.equal(calls[0].signal.aborted, false);
       assert.equal(save.get().name, "Draft.txt");
@@ -2712,8 +2715,8 @@ test("Kit routes two choosers independently through matching, Replace and delive
     deliver(JSON.stringify({ event: "alive", question: 1 }));
     return activity;
   }
-  assert.deepEqual(capabilities, ["openFiles", "openSeveralFiles", "save", "filters"]);
-  ask({ id: "a", kind: "open", folder: [...folder], allowsSeveral: true,
+  assert.deepEqual(capabilities, ["openFiles", "openSeveralFiles", "save", "filters", "access"]);
+  ask({ id: "a", kind: "open", folder: [...folder], allowsSeveral: true, access: "read",
     filters: [{ name: "All", kinds: [], patterns: ["*"] }], filter: 0 });
   ask({ id: "b", kind: "save", name: "note", parent: null, isModal: false });
   const [a, b] = service.get();
@@ -2747,9 +2750,11 @@ test("Kit routes two choosers independently through matching, Replace and delive
   a.dialog.subscribe(() => { if (!a.dialog.get()?.isMatching) ready.resolve(); });
   await ready.promise;
   a.dialog.update(a.dialog.get(), { selected: ["\0ff", "\\xFF"] });
+  assert.equal(a.dialog.get().access, "read");
+  a.dialog.setAccess(a.dialog.get(), "save");
   await open.confirm(a.dialog.get());
   await settled.get("a").promise;
-  assert.deepEqual(replies, [["b", "chosen", 1, undefined, undefined], ["a", "chosen", 2, 0, undefined]]);
+  assert.deepEqual(replies, [["b", "chosen", 1, undefined, undefined], ["a", "chosen", 2, 0, "save"]]);
   assert.deepEqual(Buffer.from(pins[1].picked.folder), folder);
   assert.deepEqual(pins[1].picked.names, names);
   assert.deepEqual(pins[1].picked.folderShown.identity, proof.directory.identity);
@@ -2997,7 +3002,8 @@ test("caller loss, local Cancel and shutdown retire pins without confusing the n
   const { server, get } = fileRequestServer(session);
   const request = { id: "a", kind: "open", picks: "files", allowsSeveral: false, filters: [] };
   await assert.rejects(server.choose({ ...request, picks: "folders" }, chooserTurn().turn));
-  await assert.rejects(server.choose({ ...request, access: "save" }, chooserTurn().turn));
+  await assert.rejects(server.choose({ ...request, access: "other" }, chooserTurn().turn));
+  await assert.rejects(server.choose({ ...request, kind: "save", access: "save" }, chooserTurn().turn));
   await assert.rejects(server.choose({ ...request, kind: "saveSeveral" }, chooserTurn().turn));
   let previous;
   for (const reason of ["lost", "cancel", "shutdown"]) {

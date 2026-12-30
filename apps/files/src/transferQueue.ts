@@ -50,10 +50,17 @@ export type TransferResult =
   // The rename committed even when a later look cannot confirm the
   // selected item at the new name. Never offer a retry for that result.
   | { readonly kind: "moved"; readonly destinationStatus: "confirmed" | "changed" | "unverified" }
-  | { readonly kind: "missing" | "notRegular" | "otherItem" | "sourceChanged" | "otherVolume" | "intoItself" | "canceled" | "unsupported" }
+  // An older canceled answer carries no evidence of a deliberate Skip.
+  | { readonly kind: "canceled"; readonly isSkipped?: true }
+  | { readonly kind: "missing" | "notRegular" | "otherItem" | "sourceChanged" | "otherVolume" | "intoItself" | "unsupported" }
   | { readonly kind: "noSpace"; readonly side: "to" }
   | { readonly kind: "invalidName"; readonly name: "from" | "to" }
   | { readonly kind: "failed"; readonly code?: string; readonly side?: "from" | "to" };
+
+export function isConfirmed(result: TransferResult | undefined) {
+  return (result?.kind === "copied" && !result.isFolderUnverified)
+    || (result?.kind === "moved" && result.destinationStatus === "confirmed");
+}
 
 // Stop, failure or conflict can follow whole copies. Count only the writes
 // that committed across attempts, even when no progress poll reached us.
@@ -522,6 +529,14 @@ export class TransferQueue {
     this.notify();
   }
 
+  // Like Keep Both, Skip answers one exact choice. Stop applies to the
+  // attempt even if another window has just changed the suggestion.
+  skip(shown: TransferConflict) {
+    const job = this.jobs.get(shown.id);
+    if (this.isStopping || !job || job.conflict !== shown) return;
+    this.finish(job, { kind: "canceled", isSkipped: true });
+  }
+
   keepBoth(shown: TransferConflict) {
     const job = this.jobs.get(shown.id);
     if (this.isStopping || !job || job.conflict !== shown || !shown.proposal) return;
@@ -553,6 +568,21 @@ export class TransferQueue {
     } catch {
       // A failed change of name or retry leaves the original result visible.
     }
+  }
+
+  // Clear the presentation, never the saved answer. A stale timer cannot
+  // retire another attempt or a job whose answer is still waiting to save.
+  clearFinished(rows: readonly QueuedTransfer[]) {
+    let hasChanges = false;
+    for (const row of rows) {
+      const job = this.current(row);
+      if (job && isConfirmed(job.result) && job.answerSave === undefined && !this.answerWrites.has(job)) {
+        this.jobs.delete(row.id);
+        this.meter.remove(row.id);
+        hasChanges = true;
+      }
+    }
+    if (hasChanges) this.notify();
   }
 
   dismiss(shown: QueuedTransfer) {
@@ -714,8 +744,11 @@ export class TransferQueue {
       }
       result = outcome;
     }
-    // Cancel may lose to a commit. It must never leave a new prompt.
-    if (controller.signal.aborted && result.kind === "exists") result = { kind: "canceled" };
+    // A producer can report a cancellation, never a user's Skip. A late
+    // commit still wins over Stop, but a late conflict cannot open a prompt.
+    if (result.kind === "canceled" || (controller.signal.aborted && result.kind === "exists")) {
+      result = { kind: "canceled" };
+    }
     job.controller = undefined;
     this.running--;
     this.finish(job, result);

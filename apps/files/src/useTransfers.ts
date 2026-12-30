@@ -12,7 +12,7 @@ type Includes = (id: string) => boolean;
 
 // Evidence has no action identity, conflict proposal or running rate.
 // A claim alone says nothing about whether the destination was published.
-interface TransferEvidence extends Pick<SavedTransfer, "request" | "progress" | "result"> {
+export interface TransferEvidence extends Pick<SavedTransfer, "request" | "progress" | "result"> {
   readonly status: "unstarted" | "uncertain" | "answered";
 }
 

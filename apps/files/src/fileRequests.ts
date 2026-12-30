@@ -1,4 +1,5 @@
 import type { ActiveRequest, FilePath, FileRequest, FileRequestServer, PinnedChoice, PinResult } from "@rouge-kit/apps";
+import { t } from "@rouge-kit/intl";
 import { mayConfirm } from "@rouge-kit/react";
 import type { CheckChoice, Dialog, DialogResult } from "./dialogRequest.ts";
 import type { SelectedFiles } from "./folderCache.ts";
@@ -133,6 +134,7 @@ export interface FileChooser extends Pick<FileRequest, "id" | "app" | "title" | 
 
 export function fileRequestServer(session: Session) {
   const files = fileRequests(session);
+  const local = fileRequests(session);
   const pending = new Map<string, { signal: AbortSignal; isWaitingForPerson: boolean }>();
   const listeners = new Set<() => void>();
   let views: readonly FileChooser[] = [];
@@ -148,8 +150,54 @@ export function fileRequestServer(session: Session) {
     }
   }
 
+  // Both kinds of request use the same chooser windows. Only a desktop
+  // request has a caller outside Files, a parent window or a grant.
+  function show(
+    dialog: FileChooser["dialog"],
+    options: Omit<FileChooser, "windowKey" | "check" | "dialog" | "presented">,
+    state: { isWaitingForPerson: boolean }, isCurrent: () => boolean,
+  ): FileChooser {
+    const windowKey = ++nextWindow;
+    const chooser: FileChooser = {
+      ...options, windowKey, check: undefined,
+      dialog: {
+        ...dialog,
+        async confirm(shown, action) {
+          if (!mayConfirm() || !state.isWaitingForPerson || !isCurrent()) return;
+          return dialog.confirm(shown, action);
+        },
+      },
+      presented() {
+        if (dialog.get()) state.isWaitingForPerson = true;
+      },
+    };
+    dialog.subscribe(() => {
+      if (dialog.get()) return;
+      // A closed window can still be handing off the answer.
+      state.isWaitingForPerson = false;
+      publish(views.filter(view => view.windowKey !== windowKey));
+    });
+    publish([...views, chooser]);
+    return chooser;
+  }
+
+  const transfer: typeof local.transfer = (choice, operation, source, signal) => {
+    // A duplicate or already canceled call must not redisplay the live choice.
+    const previous = local.dialog(choice.id);
+    const answer = local.transfer(choice, operation, source, signal);
+    const dialog = local.dialog(choice.id);
+    if (dialog && dialog !== previous) {
+      show(dialog, {
+        id: choice.id, kind: "open", allowsSeveral: false, hasDestinationHint: false,
+        app: { id: undefined, name: undefined }, parent: undefined, isModal: false,
+        title: operation === "copy" ? t.string`Copy To` : t.string`Move To`, acceptLabel: undefined,
+      }, { isWaitingForPerson: false }, () => local.dialog(choice.id) === dialog);
+    }
+    return answer;
+  };
+
   const server: FileRequestServer = {
-    serves: ["openFiles", "openSeveralFiles", "save", "filters"],
+    serves: ["openFiles", "openSeveralFiles", "save", "filters", "access"],
     active() {
       const active: ActiveRequest[] = [];
       for (const [id, state] of pending) {
@@ -161,14 +209,15 @@ export function fileRequestServer(session: Session) {
       const { id, kind, folder, app, title, acceptLabel, parent, isModal } = request;
       if (turn.signal.aborted) return { kind: "canceled" };
       if (pending.get(id)?.signal.aborted === false || (kind !== "save" && kind !== "open")
-        || ("access" in request && request.access !== undefined)
+        || ("access" in request && request.access !== undefined
+          && (kind !== "open" || (request.access !== "read" && request.access !== "save")))
         || (kind === "open" && request.picks !== "files")) {
         throw new Error("Unsupported file request");
       }
       const { filters, filter } = request;
       const allowsSeveral = kind === "open" && request.allowsSeveral;
       const fields: Dialog = kind === "open"
-        ? { kind, folder, filters, filter, picks: "files", allowsSeveral }
+        ? { kind, folder, filters, filter, picks: "files", allowsSeveral, access: request.access }
         : { kind, folder, filters, filter, name: request.name, file: request.file };
       const state = { signal: turn.signal, isWaitingForPerson: false };
       pending.set(id, state);
@@ -222,28 +271,10 @@ export function fileRequestServer(session: Session) {
         const answer = files.choose({ id, ...fields }, turn.signal, check);
         const dialog = files.dialog(id);
         if (dialog) {
-          chooser = {
-            id, kind, allowsSeveral, app, title, acceptLabel, parent, isModal, check: undefined,
+          chooser = show(dialog, {
+            id, kind, allowsSeveral, app, title, acceptLabel, parent, isModal,
             hasDestinationHint: kind === "save" && (folder !== undefined || request.file !== undefined),
-            windowKey: ++nextWindow,
-            dialog: {
-              ...dialog,
-              async confirm(shown, replace) {
-                if (!mayConfirm() || !state.isWaitingForPerson || pending.get(id) !== state) return;
-                return dialog.confirm(shown, replace);
-              },
-            },
-            presented() {
-              if (dialog.get()) state.isWaitingForPerson = true;
-            },
-          };
-          dialog.subscribe(() => {
-            if (dialog.get()) return;
-            // A closed window is still handing off until choose settles.
-            state.isWaitingForPerson = false;
-            publish(views.filter(view => view !== chooser));
-          });
-          publish([...views, chooser]);
+          }, state, () => pending.get(id) === state);
         }
         const result = await answer;
         if (turn.signal.aborted || result.kind === "cancelled") return { kind: "canceled" };
@@ -251,7 +282,8 @@ export function fileRequestServer(session: Session) {
         const { signal, choice } = current;
         signal.removeEventListener("abort", release);
         current = undefined;
-        return { kind: "chosen", choice, filter: result.filter };
+        const chosen = { kind: "chosen", choice, filter: result.filter } as const;
+        return result.access ? { ...chosen, access: result.access } : chosen;
       } finally {
         if (pending.get(id) === state) pending.delete(id);
         release();
@@ -260,6 +292,7 @@ export function fileRequestServer(session: Session) {
   };
   return {
     server,
+    destinations: { transfer },
     get: () => views,
     subscribe(notify: () => void) {
       listeners.add(notify);

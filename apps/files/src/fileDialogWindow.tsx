@@ -1,7 +1,7 @@
 import { useState, useSyncExternalStore, type FC } from "react";
 import { t } from "@rouge-kit/intl";
 import { Window } from "@rouge-kit/react";
-import { FileDialog } from "./fileDialog.tsx";
+import { FileDialog, simpleSaveSize } from "./fileDialog.tsx";
 import type { FileChooser } from "./fileRequests.ts";
 import type { FolderCache } from "./folderCache.ts";
 import { FileDialogContext } from "./useFileDialog.ts";
@@ -12,7 +12,6 @@ import { FileDialogContext } from "./useFileDialog.ts";
 
 const FULL = { width: 980, height: 600 };
 const FULL_MINIMUM = { width: 680, height: 360 };
-const SIMPLE = { width: 440, height: 175 };
 
 //
 // Props.
@@ -31,7 +30,7 @@ export const FileDialogWindow: FC<FileDialogWindowProps> = props => {
   const { chooser, cache } = props;
   const { app, dialog, kind, parent, isModal, presented, windowKey } = chooser;
   const state = useSyncExternalStore(dialog.subscribe, dialog.get);
-  const [simpleSize, setSimpleSize] = useState(kind === "save" ? SIMPLE : undefined);
+  const [simpleSize, setSimpleSize] = useState(() => kind === "save" ? simpleSaveSize(!!state?.filters.length) : undefined);
   const [browseSize, setBrowseSize] = useState(FULL);
   if (!state) {
     return undefined;

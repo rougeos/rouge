@@ -241,11 +241,13 @@ test("a withdrawn or superseded proposal cannot return through a delayed update 
     queue.propose(stale, "late");
     queue.propose(stale, undefined);
     queue.keepBoth(stale);
+    queue.skip(stale);
   }
   queue.propose(current, "A");
   assert.equal(shown(), current);
   queue.propose(current, undefined);
   queue.keepBoth(current);
+  queue.skip(current);
   queue.propose(current, "late");
   assert.equal(shown().proposal, undefined);
   assert.equal(calls.length, 1);
@@ -253,7 +255,9 @@ test("a withdrawn or superseded proposal cannot return through a delayed update 
   const confirmed = shown();
   queue.keepBoth(confirmed);
   queue.keepBoth(confirmed);
+  queue.skip(confirmed);
   assert.equal(calls.length, 2);
+  assert.equal(calls[1].signal.aborted, false);
   assert.deepEqual(calls[1].request, { ...calls[0].request, attempt: 2, targetName: "A" });
   assert.equal(shown(), undefined);
 });
@@ -266,7 +270,7 @@ test("cancel still applies after a proposal changes and retires it before dismis
   queue.propose(initial.conflict, "different");
   const choice = row(id).conflict;
   queue.cancel(initial);
-  assert.equal(row(id).result.kind, "canceled");
+  assert.deepEqual(row(id).result, { kind: "canceled" });
   assert.equal(row(id).conflict, undefined);
   queue.propose(choice, "late");
   queue.keepBoth(choice);
@@ -274,6 +278,50 @@ test("cancel still applies after a proposal changes and retires it before dismis
   queue.keepBoth(choice);
   assert.equal(row(id), undefined);
   assert.equal(calls.length, 1);
+});
+
+test("Skip consumes one exact conflict, including when finishing before Quit", async () => {
+  const { queue, calls, start, row, work, question, quits } = withHost();
+  const id = start("note", "move");
+  await calls[0].finish({ kind: "exists" });
+  const choice = row(id).conflict;
+  work.at(-1).onQuitRequest();
+  queue.answerQuit(question(), "finish");
+  assert.equal(quits(), 0);
+  queue.skip(choice);
+  const skipped = row(id);
+  assert.equal(skipped.phase, "canceled");
+  assert.deepEqual(skipped.result, { kind: "canceled", isSkipped: true });
+  assert.equal(skipped.conflict, undefined);
+  queue.skip(choice);
+  queue.keepBoth(choice);
+  queue.retry(skipped);
+  assert.equal(row(id), skipped);
+  assert.equal(calls.length, 1);
+  assert.equal(quits(), 1);
+});
+
+test("a delayed Skip cannot turn Stop on Quit into a skipped conflict during abort", async () => {
+  const { queue, calls, start, row, work, question } = withHost();
+  start("running");
+  const id = start("conflict");
+  await calls[1].finish({ kind: "exists" });
+  const choice = row(id).conflict;
+  calls[0].signal.addEventListener("abort", () => queue.skip(choice));
+  work.at(-1).onQuitRequest();
+  queue.answerQuit(question(), "stop");
+  assert.equal(calls[0].signal.aborted, true);
+  assert.deepEqual(row(id).result, { kind: "canceled" });
+  await calls[0].finish({ kind: "canceled" });
+});
+
+test("a producer cannot mark a stopped copy as skipped", async () => {
+  const { queue, calls, start, row } = controlled();
+  const id = start("note");
+  queue.cancel(row(id));
+  await calls[0].finish({ kind: "canceled", isSkipped: true, committedBytes: 3 });
+  assert.deepEqual(row(id).result, { kind: "canceled" });
+  assert.equal(row(id).completedBytes, 3);
 });
 
 test("a changed source needs an explicit retry and stale progress and actions cannot reach it", async () => {
@@ -871,6 +919,7 @@ test("Stop blocks dispatch before abort, retires waiting jobs and conflicts, and
   assert.equal(admission, undefined);
   assert.equal(calls[2].signal.aborted, true);
   assert.equal(row(conflict).phase, "canceled");
+  assert.deepEqual(row(conflict).result, { kind: "canceled" });
   assert.equal(row(waiting).phase, "canceled");
   assert.equal(work.at(-1).summary, "Transferring 2 items");
   await Promise.resolve();

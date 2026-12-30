@@ -4,7 +4,7 @@ import { Button, CommandIconButton, IconButton, JoinedButtons, SearchField, Segm
 import { chevronLeft, chevronRight, columns3, eject, eye, folderPlus, layoutGrid, layoutList, minimize2, panelLeft } from "@rouge-kit/icons";
 import { t, Tr, type Text } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
-import { EnclosingFolder, NewFolder, NewWindow } from "./commands.ts";
+import { CopyTo, EnclosingFolder, MoveTo, NewFolder, NewWindow } from "./commands.ts";
 import type { FilesView } from "./windowState.ts";
 
 //
@@ -27,6 +27,7 @@ export interface FilesToolbarProps {
     readonly onChangeView: ((view: FilesView) => void) | undefined;
     readonly onNewWindow: (() => void) | undefined;
     readonly onNewFolder: () => void;
+    readonly onTransfer: ((operation: "copy" | "move") => void) | undefined;
   };
   readonly canQuickLook?: boolean;
   readonly isQuickLookOpen?: boolean;
@@ -62,6 +63,8 @@ export const FilesToolbar: FC<FilesToolbarProps> = props => {
   useCommandHandler(EnclosingFolder, onParent, { isEnabled: hasParent });
   useCommandHandler(NewWindow, () => actions?.onNewWindow?.(), { isEnabled: !!actions?.onNewWindow });
   useCommandHandler(NewFolder, () => actions?.onNewFolder(), { isEnabled: !!actions?.canCreate });
+  useCommandHandler(CopyTo, () => actions?.onTransfer?.("copy"), { isEnabled: !!actions?.onTransfer });
+  useCommandHandler(MoveTo, () => actions?.onTransfer?.("move"), { isEnabled: !!actions?.onTransfer });
   const back = useCommand(Back);
   const forward = useCommand(Forward);
 

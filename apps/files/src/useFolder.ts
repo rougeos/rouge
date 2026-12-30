@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { controller } from "@rouge-kit/react";
 import { byteLabel, nameBytes } from "./byteNames.ts";
+import type { fileRequests } from "./fileRequests.ts";
 import type { FolderCache, FolderSnapshot, VolumeFolders } from "./folderCache.ts";
 
 export interface FolderController {
@@ -14,6 +15,7 @@ export type FolderPictures = Pick<FolderCache, "readThumbnail"> | Pick<VolumeFol
 type FolderSource = FolderPictures & Pick<FolderCache,
   "get" | "subscribe" | "preload" | "observeDetails" | "sortReading" | "subscribeSort"> & {
   readonly edits?: Pick<FolderCache, "prepareCreateFolder" | "prepareRename">;
+  readonly destinations?: Pick<ReturnType<typeof fileRequests>, "transfer">;
 };
 export const FolderCacheContext = createContext<FolderSource | undefined>(undefined);
 
