@@ -552,6 +552,7 @@ fn input(outer: El, terminal: &Arc<Terminal>, place: &Arc<Mutex<Place>>, source:
     let (t, kept) = (terminal.clone(), place.clone());
     let outer = outer.on_pointer_move_any(move |p: rune::PointerEvent, tx: &mut Tx| {
         tx.live_only();
+        eprintln!("DEBUG move {},{} pressing {}", p.x, p.y, p.pressing);
         if !p.pressing {
             let scale = kept.lock().unwrap().scale;
             let (column, row) = cell_at(p.x, p.y, scale, m, size);
@@ -608,7 +609,7 @@ mod tests {
             let terminal = kit_core::terminal::open(source, Arc::new(move |_, n| _ = send.lock().unwrap().send(n)));
             terminal.go_live();
             let host = Host::default();
-            let batch = format!(r#"{{"ops":[["c",1,"view",{{}}],["c",2,"terminal",{{"source":"{source}","tw":{{"w":640,"h":400}}}}],["a",1,2,0],["a",0,1,0]]}}"#);
+            let batch = format!(r#"{{"ops":[["c",1,"view",{{"tw":{{"w":640,"h":400}}}}],["c",2,"terminal",{{"source":"{source}","tw":{{"w":640,"h":400}}}}],["a",1,2,0],["a",0,1,0]]}}"#);
             host.program.apply(kit_core::protocol::decode_batch(&batch).unwrap().ops);
             let spec = rune::AppSpec::<Host>::new("terminal", (640.0, 400.0), Host::default, crate::view::view);
             let mut rt = rune::App::new(spec).presence_opt_in(true).on_ime(composed).headless_runtime((640.0, 400.0), rune::Env::new(false, SCALE));
@@ -707,6 +708,10 @@ mod tests {
             let m = metrics(SCALE);
             let at = |column: f32| (inset(SCALE) + column * m.width + 1.0, inset(SCALE) + m.height / 2.0);
             let ((x0, y0), (x1, y1)) = (at(0.0), at(4.0));
+            let key = w.rt.state.tree().nodes[&2].key.clone();
+            eprintln!("DEBUG press at {x0},{y0}; the element's middle {:?}", w.rt.find(&key));
+            w.rt.pointer_move(x0, y0);
+            w.draw();
             w.rt.pointer_down(x0, y0);
             w.draw();
             w.rt.pointer_move(x1, y1);
@@ -735,6 +740,8 @@ mod tests {
             w.shows("\x1b[?1000h\x1b[?1006hready", "ready");
             let m = metrics(SCALE);
             let (x, y) = (inset(SCALE) + 2.5 * m.width, inset(SCALE) + 1.5 * m.height);
+            w.rt.pointer_move(x, y);
+            w.draw();
             w.rt.pointer_down(x, y);
             w.draw();
             assert_eq!(w.sent(), b"\x1b[<0;3;2M");
