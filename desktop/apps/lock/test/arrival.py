@@ -185,7 +185,7 @@ def run(work):
         tell(cmd="test_lock", event="front")
         while time.monotonic() - since < 2.5:
             at = time.monotonic() - since
-            frames.append((round(at, 3), look(f"move-{len(frames):03}")))
+            frames.append((round(at, 3), look(f"move-{int(at * 1000):04}")))
         first = differing(last, frames[0][1])
         # (With a picture that was not there in time the desktop would be here, or the screen as it was locked.)
         check("arrival.the-move-begins-there", first < 0.006 and differing(last, behind) > first,
@@ -210,8 +210,13 @@ def main():
         saved = os.path.join(KIT, "tests", "results", "arrival")
         os.makedirs(saved, exist_ok=True)
         for name in os.listdir(work):
-            if name.endswith((".png", ".log")) and (not name.startswith("move-") or int(name[5:8]) % 10 == 0):
+            if name.endswith((".png", ".log")) and not name.startswith("move-"):
                 shutil.copy(os.path.join(work, name), saved)
+        # The first picture of the move from each quarter of its second, to look at.
+        moves = sorted(n for n in os.listdir(work) if n.startswith("move-"))
+        for at in (0, 250, 500, 750, 1000):
+            for name in [n for n in moves if int(n[5:-4]) >= at][:1]:
+                shutil.copy(os.path.join(work, name), os.path.join(saved, f"at-{at:04}.png"))
         shutil.rmtree(work, ignore_errors=True)
 
 
