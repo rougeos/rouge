@@ -19,6 +19,7 @@ import pwd
 import re
 import shutil
 import signal
+import struct
 import subprocess
 import sys
 import tempfile
@@ -372,7 +373,7 @@ class FactsRead(unittest.TestCase):
 
 class SongsNumber(unittest.TestCase):
     """now-playing-guest.py's copy of what a request for a picture says (T882), against the two
-    examples given with the program's own (kit/system/artwork/src/song.rs, T677)."""
+    examples given with the program's own (desktop/system/artwork/src/song.rs, T677)."""
 
     def setUp(self):
         # It reads its user and app from its arguments.
@@ -410,48 +411,6 @@ class FirstFrameLines(unittest.TestCase):
         # The line that cut in is whole; the one it cut is not.
         self.assertEqual(self.times(cut + self.WHOLE), {"claimed": 10.6, "first-commit": 390.1, "first-frame": 495.5})
         self.assertEqual(self.times(cut), {"claimed": 10.6})
-
-
-class MacVmSlots(unittest.TestCase):
-    """mac-vm's holder of a shared slot (T704), with a lock that only runs its command."""
-
-    def setUp(self):
-        loader = importlib.machinery.SourceFileLoader("mac_vm_host", os.path.join(HERE, "../tools/mac-vm"))
-        self.m = importlib.util.module_from_spec(importlib.util.spec_from_loader("mac_vm_host", loader))
-        loader.exec_module(self.m)
-        root = tempfile.TemporaryDirectory()
-        self.addCleanup(root.cleanup)
-        os.makedirs(os.path.join(root.name, "build", "locks"))
-        open(os.path.join(root.name, "build", "locks", "heavy"), "w").close()
-        self.holders, popen = [], subprocess.Popen
-
-        def local(cmd, **kw):
-            # The holder's own command, without the OrbStack machine and the lock.
-            self.holders.append(popen(cmd[cmd.index("sh"):], **kw))
-            return self.holders[-1]
-        for target, name, value in ((self.m, "ROOT", root.name), (self.m, "log", lambda msg: None),
-                                    (self.m.subprocess, "Popen", local)):
-            p = unittest.mock.patch.object(target, name, value)
-            p.start()
-            self.addCleanup(p.stop)
-        self.addCleanup(self.end_holders)
-
-    def end_holders(self):
-        for h in self.holders:
-            h.kill()
-            h.wait()
-            h.stdin.close()
-            h.stdout.close()
-
-    def test_a_second_run_right_after_the_first_lets_its_slot_go(self):
-        first = self.m.hold_slot()
-        self.assertIsNone(first.poll())
-        self.m.release_slot(first)
-        second = self.m.hold_slot()
-        self.assertEqual(first.wait(timeout=10), 0)
-        self.assertIsNone(second.poll())
-        self.m.release_slot(second)
-        self.assertEqual(second.wait(timeout=10), 0)
 
 
 class ReadySaid(unittest.TestCase):
@@ -871,6 +830,56 @@ class KernelFaults(unittest.TestCase):
         self.assertEqual(faults([other, fault, other, code, "Code: not after a fault", trap, code, other]),
                          [fault, code, trap, code])
         self.assertEqual(faults([other, code]), [])
+
+
+class CrashEvidence(unittest.TestCase):
+    """crash-guest.py's journal lines and its word on a missing stack (T2617)."""
+
+    guest = load("crash_guest", "crash-guest.py")
+
+    def test_the_last_lines_are_those_since_the_process_started(self):
+        def entry(at, words):
+            return {"__MONOTONIC_TIMESTAMP": str(at), "_PID": "7", "SYSLOG_IDENTIFIER": "rouge-compositor", "MESSAGE": words}
+        said = [entry(1, "the one before it"), *[entry(1_000_000 + n, f"line {n}") for n in range(250)],
+                entry(9_000_000, "long after")]
+        lines = self.guest.window(said, 1_000_000, 2_000_000)
+        self.assertEqual(len(lines), 200)
+        self.assertTrue(lines[0].endswith("rouge-compositor[7]: line 50"), lines[0])
+        self.assertTrue(lines[-1].endswith(": line 249"), lines[-1])
+
+    def test_a_stack_of_the_main_thread_that_says_nothing_is_none(self):
+        other = "Stack trace of thread 9:\n#0  0x1 poll (libc.so.6 + 0x1)\n"
+        empty = "Stack trace of thread 7:\n#0  0x2 n/a (n/a + 0x0)\nELF object binary architecture: AMD x86-64"
+        self.assertFalse(self.guest.has_stack(empty + "\n" + other, "7"))
+        self.assertFalse(self.guest.has_stack(other, "7"))
+        self.assertTrue(self.guest.has_stack(other, "9"))
+
+    def test_a_cut_core_is_told_with_who_cut_it(self):
+        # An ELF core of one segment of 3 MiB at 4096, and only 1 MiB of it written.
+        head = b"\x7fELF\x02\x01".ljust(32, b"\0") + struct.pack("<Q", 64)
+        head = head.ljust(54, b"\0") + struct.pack("<HH", 56, 1)
+        head = head.ljust(64, b"\0") + struct.pack("<IIQQQQQQ", 1, 6, 4096, 0, 0, 3 << 20, 3 << 20, 4096)
+        with tempfile.NamedTemporaryFile() as core:
+            core.write(head.ljust(1 << 20, b"\0"))
+            core.flush()
+            e = {"COREDUMP_PID": "7", "COREDUMP_FILENAME": core.name}
+            why = self.guest.why_no_stack(e, [])
+            self.assertIn("is cut, 1 of 3 MiB", why)
+            self.assertIn("SIGKILL", why)
+            self.assertIn("systemd-coredump cut it", self.guest.why_no_stack(e, ["Core of 7 was truncated to 1 bytes."]))
+            core.truncate(4096 + (3 << 20))
+            self.assertIn("is whole", self.guest.why_no_stack(e, []))
+        self.assertIn("no core of it is kept. Resource limits disable it for process 7",
+                      self.guest.why_no_stack({"COREDUMP_PID": "7"}, ["Resource limits disable it for process 7."]))
+
+
+class StickLines(unittest.TestCase):
+    def test_two_answers_in_one_line_are_two(self):
+        # Image 27's run 52558406742: a line of the kernel's took the end of ours with it.
+        text = upd.without_kernel("I9 one: is said ok: shown at 1280x800[   76.558050] BTRFS info\r\n"
+                                  "[   88.568189] BTRFS info\r\nI9 killed: failed ok: [\"failed\"]\r\nI9 last FAIL: x ok: y\r\n")
+        self.assertEqual(upd.stick_lines("I9", text), [("one: is said", "ok", "shown at 1280x800"),
+                                                       ("killed: failed", "ok", '["failed"]'), ("last", "FAIL", "x ok: y")])
 
 
 if __name__ == "__main__":

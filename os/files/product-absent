@@ -7,10 +7,16 @@
 # which also looks for test options in units, environment files and scripts.
 rouge/nodejs.bst      # Node (T231): whether the product carries it is the desktop's question
 test/sound-card.bst   # a made-up sound card for G24 (T2477): TEST image only, for good
+reader/orca.bst       # the screen reader and its unit (T2423): TEST/dev image only until the desktop takes its keys (T2603)
+reader/at-spi2-core.bst  # the newer accessibility library over the SDK's (T2423): with the reader, in the same change
+reader/dasbus.bst     # what the reader talks D-Bus with (T2423): only with the reader
 rouge/typing.bst      # fcitx5 and its typing methods (T2308): TEST/dev image only, with the compositor that starts them
 # Taking it out of this list adds about 52 MB to /usr and 38,000,000 bytes packed to every product image
 # (Korean and pinyin): the same change raises the four pairs of lines in files/image-size-limits.
 rouge/compositor.bst  # our compositor (T240): TEST/dev image only until it is a deliberate change
+reader/espeak-ng.bst  # the screen reader's voice (T2423): TEST/dev image only until the reader is reviewed
+reader/dotconf.bst    # what speech-dispatcher reads its settings with (T2423): only with it
+reader/speech-dispatcher.bst  # what a program asks to have a line spoken (T2423): as the voice
 test/compositor-hooks.bst  # its build with the checks' hooks (T1915, T1995): TEST/dev image only, for good
 kit/node-host.bst     # the framework's native module (T257): TEST/dev image only for now
 services/example/example.bst  # the skeleton of a service (T213): TEST/dev image only, copied, never shipped
@@ -35,6 +41,7 @@ rouge/disks-rights.bst  # what the base gives rouge-disks and takes from everybo
 rouge/disk-views.bst  # makes a second person's folder on an external volume for rouge-disks, as root (T2305): only with the service
 services/power/power.bst  # per-user power and brightness service (T601): TEST/dev image only for now
 kit/launcher.bst      # the framework's launcher and the desktop's program (T257, T809): TEST/dev image only for now
+rouge/memory-pausing.bst  # apps are paused when memory runs out (T1622): only in an image with the desktop, which asks what to end
 kit/system.bst        # the framework's helper for system values, kit-system (T571), and the reader of the apps' menus (T2454): TEST/dev image only, with the framework
 services/now-playing/now-playing.bst  # the socket and unit of the song's picture (T882): TEST/dev image only, with the framework
 services/x11/x11.bst  # the units of an app's own X server (T919): TEST/dev image only until both outside readings
@@ -76,9 +83,14 @@ test/sleep-evidence.bst  # a journal kept for the sleep tests (T1915): TEST imag
 test/node-addon.bst   # the check of Node's addons (T1915): TEST image only
 test/graphics.bst     # anvil, kmscube and a graphics client (T1915): TEST image only
 test/accounts-test-hook.bst  # the account service built with its test hook (T1915): TEST image only
+rouge/translate-32.bst  # the translator for 32-bit programs (T2408), a trial: TEST image only, and off there
 # Paths (T1915). The last two are test/session's marks in the person's folder
 # (rouge/session.bst, T1994).
+/usr/libexec/rouge-translate-32
+/usr/lib/systemd/system/rouge-translate-32.service
 /usr/bin/rouge-session
+/usr/lib/systemd/system/rouge-memory.service.d
+/usr/lib/systemd/system/rouge-memory*.socket
 /usr/libexec/rouge-dev
 /usr/libexec/rouge/test-mem*
 /usr/libexec/rouge/rouge-accounts-test-hook

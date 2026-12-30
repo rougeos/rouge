@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-29T09:55Z
+updated: 2026-12-29T20:47Z
 blocked: Waiting for the signed Software package, service grant and installed catalog in T2397, T515, T516 and T2069.
 parent: T118
 preview: canvas kit/t508-software-design: Apps/Software/App catalog; Apps/Software/Education; Apps/Software/Narrow app catalog; Apps/Software/Large app catalog; Apps/Software/Featured app; Apps/Software/Library; Apps/Software/Updates; Apps/Software/Automatic update
@@ -472,3 +472,5 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
 - 2026-12-29T07:51Z blocked: The signed Software package and service grant (T2397, T515 and T516) and the installed catalog (T2069) remain outstanding. Desktop 70 includes the new wording and still needs the full checks.
 - 2026-12-29T09:55Z Software’s identity question and Flatport wording landed in b816f74269 with desktop 70 at 321a7949e8. The Software tree matches bd4afefdff.
 - 2026-12-29T09:55Z blocked: Waiting for the signed Software package, service grant and installed catalog in T2397, T515, T516 and T2069.
+- 2026-12-29T12:17Z During the signed package trial, interrupt a List and a catalog transfer while Software stays open. Check that only the affected reads resume, that incomplete entries and pictures stay hidden, and that closing the view cancels the work. T2609 covers the controllers for image 27. The package still needs the grant in T516.
+- 2026-12-29T20:47Z Checked the T1331 change to running status. Software uses matching, current marks from List and Watch before giving restart advice. No production Apps caller treats an unknown running status as false. The package continues to use its four permitted calls.

@@ -1,14 +1,14 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! Who somebody is, who is at the screen, and whether whoever asked is there still: asked of the
 //! system, never of the caller.
 
 use std::ffi::CStr;
 use std::os::fd::BorrowedFd;
 
+use rouge_peer::PEOPLE;
+
 use crate::sys;
 
-/// The accounts of people.
-const PEOPLE: std::ops::RangeInclusive<u32> = 1000..=60000;
 const SEAT: &str = "seat0";
 
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -128,7 +128,9 @@
 //!   {"cmd":"unlock"}    opened again: refused where a password would, which is
 //!                       everywhere but in a compositor started open (`--start`)
 //!                       or for the check
-//!   {"cmd":"lock_state"}  its `stage` (open, locking, locked, opening), whether
+//!   {"cmd":"voice_say","text":"…","lang":"de"}  for the check: the sentence said by the voice (voice.rs);
+//!                       answers `said`
+//!   {"cmd":"lock_state"}  `reader` (the screen reader on or off; null: no keys for it); its `stage` (open, locking, locked, opening), whether
 //!                       that it is locked was `shown`, whether the session is
 //!                       `in_front`, and whether it `may_open` once by itself.
 //!                       `program`: the program that draws it (lock_program.rs),
@@ -331,6 +333,9 @@ enum Request {
     Lock,
     Unlock,
     LockState,
+    /// For the check: a sentence for the voice (voice.rs), as the screens' own will come. Answers `said`: whether
+    /// the screen and the reader were such that it is.
+    VoiceSay { text: String, #[serde(default)] lang: String },
     /// For the check: the app with the keyboard asked for its field, or no more (`ask`); a text put
     /// in the field of a number (text_input.rs, `Put`); and what that answers, with the field in use.
     TestText { ask: Option<bool>, field: Option<u64>, #[serde(default)] finished: String, #[serde(default)] unfinished: String, marked: Option<[usize; 2]> },
@@ -453,7 +458,7 @@ enum Request {
     TestFront { shift: bool },
     /// Where apps are looked up from now on (awake.rs, `Places`), and the
     /// control group each program that connects is taken to be in.
-    TestUnits { entries: std::path::PathBuf, group: Option<String>, cgroups: Option<std::path::PathBuf> },
+    TestUnits { entries: std::path::PathBuf, group: Option<String>, starts: Option<std::path::PathBuf> },
     Close { id: u64 },
     /// `frames` frames of the whole scene drawn in full, each waited for:
     /// their times (headless only); `reblur`: every material blurred again
@@ -1113,8 +1118,11 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             json!({"ok": true, "lock": state.lock.report()})
         }
         Request::Unlock => json!({"ok": false, "error": "not here: only a password opens it"}),
+        Request::VoiceSay { .. } if !state.test_input => json!({"ok": false, "error": "test input is off"}),
+        Request::VoiceSay { text, lang } => json!({"ok": true, "said": state.voice_say(&text, &lang)}),
         Request::LockState => json!({
             "ok": true, "lock": state.lock.report(), "program": state.lock_program.report(), "question": state.asking_report(), "between": state.between.report(),
+            "reader": state.reader_switch.is_enabled().then(|| state.reader_switch.is_on()),
             "layout": state.layouts.has().name, "move_pictures": state.backend.move_pictures(),
         }),
         Request::Material => json!({
@@ -1350,9 +1358,9 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             state.restore_in_front();
             json!({"ok": true})
         }
-        Request::TestUnits { entries, group, cgroups } => {
-            let cgroups = cgroups.unwrap_or_else(|| state.awake.places.cgroups.clone());
-            state.awake.places = crate::awake::Places { entries, group, cgroups };
+        Request::TestUnits { entries, group, starts } => {
+            let starts = starts.unwrap_or_else(|| state.awake.places.starts.clone());
+            state.awake.places = crate::awake::Places { entries, group, starts };
             json!({"ok": true})
         }
         Request::TestLookup { step } => {

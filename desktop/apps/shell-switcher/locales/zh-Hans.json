@@ -1,0 +1,29 @@
+{
+  "language": "zh-Hans",
+  "messages": {
+    "HiwZYs6V": {
+      "source": "Switch Apps",
+      "where": [
+        "src/switcherRow.tsx:85"
+      ],
+      "state": "draft",
+      "translation": "切换应用"
+    },
+    "m8oFkQAU": {
+      "source": "Switch Apps: {$name}",
+      "where": [
+        "src/switcherSaid.tsx:45"
+      ],
+      "state": "draft",
+      "translation": "切换应用：{$name}"
+    },
+    "qkqfXnlP": {
+      "source": "Unnamed App",
+      "where": [
+        "src/useSwitcher.ts:36"
+      ],
+      "state": "draft",
+      "translation": "未命名应用"
+    }
+  }
+}

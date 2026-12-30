@@ -84,7 +84,7 @@ NAMES = {
     "device": {"dri", "all", "kvm", "shm", "input", "usb"},
     "feature": {"devel", "multiarch", "bluetooth", "canbus", "per-app-dev-shm"},
     "run": {"devel", "runtime"},
-    "ask": {"files", "notifications"},
+    "ask": {"files", "notifications", "reauthentication"},
 }
 
 
@@ -186,6 +186,15 @@ def gives_user_folder(value):
     if path.startswith("~/"):
         return not path.startswith("~/.")
     return path in (OPEN, "~", *USER_WHOLE) or any(path == d or path.startswith(d + "/") for d in USER_FOLDERS)
+
+
+def gives_polkit(kind, value):
+    """Whether a line lets an app reach polkit, which "reauthentication" asks about."""
+    if kind == "socket":
+        return value in ("system-bus", OPEN)
+    name = "org.freedesktop.PolicyKit1"
+    return kind in ("system-talk", "system-own") and (
+        value in (OPEN, name) or (value.endswith(".*") and (name + ".").startswith(value[:-1])))
 
 
 def asked_in_patch(text):
@@ -322,6 +331,9 @@ def lint(image, data):
     if ("ask", "files") in listed:
         for value in sorted(v for k, v in listed if k == "filesystem" and gives_user_folder(v)):
             errors.append(f"filesystem {value}: given without the answer that ask files waits for")
+    if ("ask", "reauthentication") in listed:
+        for kind, value in sorted(k for k in listed if len(k) == 2 and gives_polkit(*k)):
+            errors.append(f"{kind} {value}: gives polkit without the answer, or more than ask reauthentication gives")
     if image == "product":
         for word in sorted(NAMES["ask"]):
             if ("ask", word) not in listed:
@@ -474,7 +486,7 @@ def no_helper(root):
 
 def self_test():
     unasked = (HEADER + "\n# a comment\nshared network\nsocket wayland\nportal org.freedesktop.portal.FileChooser\n").encode()
-    good = unasked + b"ask files\nask notifications\n"
+    good = unasked + b"ask files\nask notifications\nask reauthentication\n"
     opened = good + b"talk OPEN-ANY\n"
     asked = good + b"#open\ntalk org.freedesktop.FileManager1\n#end\n"
     yes = good + b"#yes\nportal org.freedesktop.portal.Notification\n#end\n"
@@ -488,6 +500,12 @@ def self_test():
         ("product, nobody is asked", "product", unasked, 1),
         ("product, not asked about files", "product", unasked + b"ask notifications\n", 1),
         ("product, not asked about notifications", "product", unasked + b"ask files\n", 1),
+        ("product, not asked whether it is you", "product", unasked + b"ask files\nask notifications\n", 1),
+        ("asked whether it is you, and polkit given", "test", good + b"system-talk org.freedesktop.PolicyKit1\n", 1),
+        ("asked whether it is you, and a family with polkit given", "test", good + b"system-talk org.freedesktop.*\n", 1),
+        ("asked whether it is you, and every system name given", "test", good + b"system-talk OPEN-ANY\n", 1),
+        ("asked whether it is you, and the raw system bus", "test", good + b"socket system-bus\n", 1),
+        ("asked whether it is you, and another system name", "test", good + b"system-talk org.freedesktop.UPower\n", 0),
         ("product, a question that is a comment", "product", unasked + b"ask files\n#ask notifications\n", 1),
         ("asked, and given all the same", "test", good + b"filesystem ~/user\n", 1),
         ("asked, and given to read", "test", good + b"#yes\nfilesystem ~/user:ro\n#end\n", 1),
@@ -582,7 +600,7 @@ def self_test():
         print(f"self-test: {'ok  ' if ok else 'FAIL'} {name}: exit {got}, want {want}", file=sys.stderr)
     listed = good + b"#yes\nfilesystem ~/user\n#end\n"
     product = good  # its two "ask" lines are the ones that the TEST list lacks
-    tested = listed.replace(b"ask files\nask notifications\n", b"")
+    tested = listed.replace(b"ask files\nask notifications\nask reauthentication\n", b"")
     pairs = [
         ("compare: the #yes block and the ask lines differ", tested, product, 0),
         ("compare: a line of the TEST list is missing", tested + b"talk org.example.New\n", product, 1),

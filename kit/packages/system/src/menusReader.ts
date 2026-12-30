@@ -1,5 +1,5 @@
 // The program that reads the menus of the apps' windows for the desktop, `rouge-menus` (T741; its lines are in
-// kit/system/menus/src/lib.rs). It is started here and kept running: when it ends it is started again after a
+// desktop/system/menus/src/lib.rs). It is started here and kept running: when it ends it is started again after a
 // pause, 1 s and then twice as long each time, 30 s at most. For the desktop's one program.
 //
 // On an image without it, or with one that speaks otherwise, there are no menus: said once in the log.

@@ -818,7 +818,7 @@ impl Comp {
         (state.desktop_corners.radius, state.desktop_corners.top_only) = (corners.radius, corners.top_only);
         self.screens.add(id, state);
         self.lock.screen_comes(id);
-        self.unused_wake();
+        self.unused_screen_came();
         self.layers_changed();
         self.pointer_moved = true;
         self.schedule_redraw();
@@ -985,7 +985,7 @@ impl Comp {
         }
         self.screens[screen].is_dark = false;
         self.lock.screen_comes(screen);
-        self.unused_wake();
+        self.unused_screen_came();
         self.screens[screen].output.set_preferred(mode);
         self.change_screen(screen, scale, None, Some(mode))?;
         self.backend.redraw_all();

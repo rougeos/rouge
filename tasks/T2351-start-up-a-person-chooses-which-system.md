@@ -5,7 +5,7 @@ status: in-progress
 owner: t1619-beside
 area: os
 created: 2026-12-28
-updated: 2026-12-29T09:35Z
+updated: 2026-12-29T19:05Z
 parent: T1619
 ---
 
@@ -20,8 +20,8 @@ The list is there at every start, whichever system is chosen. It shows the other
 ## Done when
 
 - [ ] An administrator's call sets the system that starts and the seconds, and a restart keeps to both
-- [ ] The list shows a Windows on the same disk, and it starts from there (one on another disk is a task of its own)
-- [ ] The words of the call are with Apps and Kit before it is built
+- [x] The list shows a Windows on the same disk, and it starts from there (one on another disk is a task of its own)
+- [x] The words of the call are with Apps and Kit before it is built
 
 ## Log
 
@@ -77,3 +77,21 @@ The list is there at every start, whichever system is chosen. It shows the other
 - 2026-12-29T06:15Z Brought up to date with the image of today and in the branch of the twenty-fifth image. The first image that carries our own start-up loader comes from it.
 - 2026-12-29T07:55Z Its work is in image 25, which waits for image 24 to land and then for its own full run. No agent is at work on it until then.
 - 2026-12-29T09:35Z In the twenty-fifth image; the start-up list's test I20 runs in that image's full run (52484854570), which is building.
+- 2026-12-29T11:15Z In image 25, whose second full run is going (52508090870). Nothing else is open until it has ended.
+- 2026-12-29T12:55Z Image 25 is on main, with our own start-up list. Next, an agent writes and builds the call with which Settings sets the system that starts and the seconds; Kit and Apps see its words first.
+- 2026-12-29T12:56Z checked: The list shows a Windows on the same disk, and it starts from there (one on another disk is a task of its own)
+- 2026-12-29T12:56Z On image 25, with a stand-in for Windows on the same disk: the list shows it, and it starts from there. As what starts by itself it comes after the list was shown, and an update still comes to ours first.
+- 2026-12-29T12:56Z started
+- 2026-12-29T12:56Z Building the call with which Settings reads and sets the system that starts and the seconds.
+- 2026-12-29T12:57Z checked: The words of the call are with Apps and Kit before it is built
+- 2026-12-29T12:57Z The words of the call are written and with Kit and Apps. Settings will see the systems, which one starts by itself and the seconds, and an administrator can set both.
+- 2026-12-29T13:27Z The call to read and set the system that starts is built and committed locally; unit tests and source checks pass. Not yet run in a virtual machine or an image.
+- 2026-12-29T13:31Z The call that chooses which system starts is written and read by its author's tests. Two outside readers look at it now.
+- 2026-12-29T13:40Z Both outside readers found the same faults: an interrupted choice could leave Windows ahead of a system version on trial, and a failure could be told as a success. They are being repaired before anything is merged.
+- 2026-12-29T14:17Z Both outside readings are in; review points repaired and committed locally. Unit tests and source checks pass; not yet run in a virtual machine or an image.
+- 2026-12-29T14:18Z The outside readers' points are repaired. The rule for updates is clearer now: at a restart our update goes first; after switching off, the system that the person chose starts.
+- 2026-12-29T14:42Z Tried in a small virtual machine on the test image: both units work in their sandboxes, and the choice and the seconds are written and read back. The full image run and the update tests are still to come.
+- 2026-12-29T14:44Z The choice is written and read back on an image in a virtual machine, and somebody who is no administrator is refused. In image 29 now, whose full test covers restarts and switching off.
+- 2026-12-29T16:24Z Waits for image 29's full test, which restarts and switches off with a chosen system. Its first build is going on now.
+- 2026-12-29T17:25Z In image 29. Its first build is ending; the full run comes right after.
+- 2026-12-29T19:05Z In image 29, whose full run began at 18:34Z; it goes on with that run's result.

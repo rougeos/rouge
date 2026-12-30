@@ -138,6 +138,9 @@ pub enum Op {
     /// Bring a node into view by the smallest move, in the nearest scroll areas around it (one
     /// up and down, one sideways), at once, in the frame that draws this batch.
     Reveal { id: NodeId },
+    /// Say these words to assistive technology, in the window that draws the node, also where nothing
+    /// there has the keyboard or a modal menu is open over it.
+    Say { id: NodeId, words: String },
     /// Give the keyboard's focus to a node, or to the first thing inside it that can take it, and
     /// bring the node into view (as [`Op::Reveal`]). Judged on the tree as the whole batch leaves
     /// it, and answered by [`Event::FocusedFirst`] with the same `ask`. When nothing can take the
@@ -490,6 +493,7 @@ pub fn decode_batch_with(styles: &mut StyleTable, s: &str) -> Result<Batch, Stri
             },
             "cp" => Op::ClearPassword { id: id_at(a, 1)? },
             "rv" => Op::Reveal { id: id_at(a, 1)? },
+            "sa" => Op::Say { id: id_at(a, 1)?, words: str_at(a, 2) },
             "ff" => Op::FocusFirst { id: id_at(a, 1)?, ask: u64_at(a, 2) },
             "fp" => Op::FocusPlace { id: id_at(a, 1)?, ask: u64_at(a, 2) },
             "pi" => Op::PresentedIn { id: id_at(a, 1)?, ask: u64_at(a, 2) },
@@ -542,6 +546,7 @@ pub fn encode_batch(b: &Batch) -> String {
             Op::Edit { id, edit } => json!(["ed", id, edit]),
             Op::ClearPassword { id } => json!(["cp", id]),
             Op::Reveal { id } => json!(["rv", id]),
+            Op::Say { id, words } => json!(["sa", id, words]),
             Op::FocusFirst { id, ask } => json!(["ff", id, ask]),
             Op::FocusPlace { id, ask } => json!(["fp", id, ask]),
             Op::PresentedIn { id, ask } => json!(["pi", id, ask]),
@@ -632,7 +637,7 @@ pub enum QuitWord {
     NoWindow,
     /// Not taken, or taken back.
     Refused,
-    /// A window that was asked stays.
+    /// A window of the copy stays.
     Kept,
     /// The order is over: nothing more is said of it. A copy that had no answer is not asked.
     Done,
@@ -703,7 +708,13 @@ pub enum Event {
         early: Option<&'static str>,
     },
     #[serde(rename = "focus")]
-    Focus { id: NodeId, on: bool },
+    Focus {
+        id: NodeId,
+        on: bool,
+        /// The focus came by the keyboard: the one a ring is drawn for.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        keyboard: bool,
+    },
     /// The focus entered the node or one of its descendants (`on`), or left the subtree: moved
     /// elsewhere in the window, or the focused descendant was removed. A move between two
     /// descendants sends nothing, nor does the window losing the keyboard (the focus stays where
@@ -922,13 +933,17 @@ pub enum Event {
     },
     /// What the desktop says of a [`Request::QuitCopies`]: `refused` for the whole order, or `asked`
     /// or `noWindow` once for each copy (`copy`: its place in the request); after `asked`, `kept` if
-    /// a window of that copy stays.
+    /// a window of that copy stays. With `kept`, `answers` says whether its app answers (T2656): a
+    /// desktop that says it sends `kept` also at once for one that does not answer, and again each
+    /// time that changes; none from an older desktop, which does not say.
     #[serde(rename = "quitcopies")]
     QuitCopies {
         req: u64,
         said: QuitWord,
         #[serde(skip_serializing_if = "Option::is_none")]
         copy: Option<u32>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        answers: Option<bool>,
     },
     /// The answer to [`Request::CutText`], once for each: the whole of the text and its drawn
     /// rectangle `[x, y, width, height]` in window points, or neither when none is drawn cut there.

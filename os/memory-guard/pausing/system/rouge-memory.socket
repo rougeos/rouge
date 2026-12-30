@@ -1,4 +1,4 @@
-# The desktop's way to the memory guard, there only when pausing is on. Open
+# The desktop's way to the memory guard, there only where pausing is. Open
 # to every local process: the service answers the leader of a session of our
 # sign-in, and nobody else.
 [Unit]
@@ -12,3 +12,7 @@ FileDescriptorName=desktop
 Accept=no
 # Longer than what the service takes at one go (src/server.rs).
 Backlog=128
+# A start that fails costs one try for each caller, and never stops the
+# socket for good (os/docs/service.md, "A start that fails").
+FlushPending=yes
+TriggerLimitIntervalSec=0

@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-25
-updated: 2026-12-29T10:36Z
+updated: 2026-12-29T23:32Z
 parent: T1308
 ---
 
@@ -33,3 +33,11 @@ The memory guard is built with pausing switched off: it watches and logs. Before
   - A candidate: a ceiling on the memory of all apps together (6.4 of 8 GB was tried), so that the app that fills the memory frees it. Worst 2 s on disk and 4 s compressed, once each; the figures swing too much to call that proof. It needs repeats, a rule for its size on other computers, and a look at what it does to the guard's own estimate.
   - Order: first the guard in time, then the ceiling if the check is still slow.
 - 2026-12-29T10:36Z started
+- 2026-12-29T11:14Z The estimate: reading back no longer moves it since T1622. It now counts the compressed size too, with tests from the recorded series (local commit, not pushed, not yet run on an image).
+- 2026-12-29T11:14Z Why the guard was late in the two runs with swap on disk is read from the recordings, without new runs; the details are with the coordinator.
+- 2026-12-29T11:15Z The guard's estimate of what is left counts again what compressed memory really costs, without being fooled by memory that comes back. Tried on four recordings; an image run is next.
+- 2026-12-29T22:55Z Small computers: started on branch base/guard-small; the guard is to only watch where the whole memory is too small for its fixed limits (seen on a 2 GB virtual machine).
+- 2026-12-29T22:59Z Small computers: under 3072 MiB of memory the guard now only watches and says so in the journal. Unit tests red then green (88). A trial on a hosted runner (2048 MiB, and MG1 at 4096) is running.
+- 2026-12-29T23:32Z Small computers, tried at 2048 MiB (run 52635666611): the old program paused the apps at 1022 MiB of room, the new one paused nothing and wrote 'would pause'. MG1 at 4 GiB passed, 45 checks (run 52632367148). Branch base/guard-small, to be read.
+- 2026-12-29T23:32Z Under 3072 MiB of memory the guard only watches, and the system's own limits act as in an image without pausing. Read and accepted for image 31.
+  - In a trial with 2048 MiB the old program paused at sign-in and the new one did not. With 4 GiB every row passed as before.

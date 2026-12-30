@@ -149,8 +149,15 @@ class Start:
         """When the service manager was told this."""
         return next((at for at, said in self.said if said == line), None)
 
-    def has(self, line, timeout=10):
-        return bool(hc.wait_for(lambda: self.at(line) is not None, timeout, 0.01))
+    def has(self, line, timeout=60):
+        """No promise about time: a machine's first start reads the whole program from its disk: 3 s on one
+        of GitHub's, and not there after 10 on another. What it did until then is printed where it never comes."""
+        is_said = bool(hc.wait_for(lambda: self.at(line) is not None, timeout, 0.01))
+        if not is_said:
+            print(f"   {line} did not come in {timeout} s; the compositor {'runs' if self.process.poll() is None else f'ended with {self.process.returncode}'}")
+            for said in self.log().splitlines()[-25:]:
+                print("   log:", said[:300])
+        return is_said
 
     def __exit__(self, kind, error, _trace):
         # The reading first: what the end of the compositor does to the screen is not looked at.

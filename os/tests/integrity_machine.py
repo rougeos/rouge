@@ -1,5 +1,7 @@
 """integrity_machine.py: the machine area and what is kept in it, and the ways a computer is left. Part
 of integrity.py, which lists its files."""
+import importlib.machinery
+import importlib.util
 import json
 import os
 import re
@@ -353,6 +355,34 @@ def t_machine_secret():
            crit, ok, f"results: {got}\n{out}")
 
 
+TRANSLATE_32 = {
+    "unit-file": "static", "unit-before": "inactive", "entry-before": "none", "kernel-alone": "ran32:7",
+    "off-before": "ended-by:SIGSYS", "start": "0",
+    "entry-on": "enabled,/usr/libexec/rouge-translate-32/rouge-translate-32", "on": "ran32:7",
+    "stop": "0", "entry-after": "none", "off-after": "ended-by:SIGSYS",
+    "product-start": "1", "product-entry": "none", "product-said": "yes"}
+
+
+def t_translate_32():
+    """G40: the translator for 32-bit programs is off until its one unit is
+    started, and off again when it is stopped (os/tests/translate-32-guest.py,
+    task T2408)."""
+    crit = ("Under a filter that ends whoever makes a 32-bit request, as a sandbox's does, a 32-bit program is ended "
+            "(SIGSYS) and /proc/sys/fs/binfmt_misc has no entry of ours; after `systemctl start rouge-translate-32` it "
+            "runs and ends as written; after stop it is ended again and the entry is gone. The unit cannot be enabled. "
+            "Without the test image's own file the start fails, says why, and registers nothing")
+    d = overlay("G40")
+    with vm(d, "G40") as v:
+        v.login(300)
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "translate-32-guest.py"), "/run/g40.py")
+        _, out = v.run("python3 -I -B /run/g40.py 2>&1", timeout=120)
+        v.poweroff()
+    got = dict(line.split(" ", 1) for line in out.replace("\r", "").splitlines() if line.split(" ", 1)[0] in TRANSLATE_32)
+    wrong = {k: got.get(k) for k, want in TRANSLATE_32.items() if got.get(k) != want}
+    record("G40", "32-bit programs go through the translator only while its one unit is started", crit, not wrong,
+           f"not as expected: {wrong}\n{out}" if wrong else out)
+
+
 def t_clock_stop():
     """CK1: the clock service ends at once although its name lookup gets no
     answer (os/tests/clock-stop-guest.sh, task T1193)."""
@@ -380,11 +410,56 @@ def t_idle_wakes():
         v.login(300)
         push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "idle-wakes-guest.sh"), "/run/iw1.sh")
         _, out = v.run("bash /run/iw1.sh 2>&1", timeout=300)
+        names = auth_actions()
+        push_file(v, AUTH_LINT, "/run/auth-actions-lint")
+        _, asked = v.run(
+            "python3 -I -B /run/auth-actions-lint check / 2>&1; echo \"lint $?\"; " + " ".join(
+                f"echo \"== {n}\"; pkaction --verbose --action-id {n} 2>&1; "
+                # A program of nobody's, in no session: allowed nothing.
+                f"setpriv --reuid=65534 --regid=65534 --clear-groups sh -c 'pkcheck --action-id {n} --process $$; "
+                "echo \"pkcheck $?\"' 2>&1;" for n, _ in names), timeout=120)
         v.poweroff()
     got = dict(re.findall(r"^result (\S+) (yes|no)", out, re.M))
     want = ["folders", "polkit", "NetworkManager", "udisks2", "fwupd"]
     record("IW1", "No service wakes to look for a folder that is not there", crit,
            all(got.get(w) == "yes" for w in want), f"results: {got}\n{out}")
+    record_auth_actions(names, asked.replace("\r", ""))
+
+
+AUTH_LINT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools", "auth-actions-lint")
+AUTH_LIST = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "files", "auth-actions", "auth-actions.list")
+
+
+def auth_actions():
+    """[(name, its description and message)] of the repository's list."""
+    loader = importlib.machinery.SourceFileLoader("auth_actions_lint", AUTH_LINT)
+    lint = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+    loader.exec_module(lint)
+    with open(AUTH_LIST) as f:
+        return [(name, lint.WORDS[word]) for name, _, word in lint.parse_list(f.read())]
+
+
+def record_auth_actions(names, out):
+    """AQ1, from IW1's machine: what polkit itself holds of the "is it really
+    you?" actions (T2530), and that it says no."""
+    shown = dict(re.findall(r"^== (\S+)\n(.*?)(?=^== |\Z)", out, re.M | re.S))
+    wrong = [] if re.search(r"^lint 0$", out, re.M) else ["the image's own files are refused"]
+    for name, (description, message) in names:
+        text = shown.get(name, "")
+        got = {k: v.strip() for k, v in re.findall(r"^  ([a-z_ ]+):(.*)$", text, re.M)}
+        # polkit may print a vendor and an icon that no one set, empty.
+        got = {k: v for k, v in got.items() if v or k not in ("vendor", "vendor_url", "icon")}
+        want = {"description": description, "message": message, "implicit any": "no",
+                "implicit inactive": "no", "implicit active": "auth_self"}
+        if got != want or not text.startswith(f"{name}:"):
+            wrong.append(f"{name}: pkaction shows {got}")
+        if not re.search(r"^pkcheck 1$", text, re.M):
+            wrong.append(f"{name}: a program of nobody's is not refused")
+    record("AQ1", "polkit holds the actions that ask whether it is you as written, and refuses them",
+           "pkaction shows each action of os/files/auth-actions/auth-actions.list with its words, no to anyone "
+           "outside the session at the screen, auth_self to that session, and no annotation; pkcheck for a program "
+           "of nobody's ends 1 (refused); the image's polkit files pass os/tools/auth-actions-lint",
+           bool(names) and not wrong, "; ".join(wrong) + "\n" + out)
 
 
 def t_keeper_hook():
@@ -512,7 +587,8 @@ def t_leave_service():
         "signout-later": "closed", "signin-again": "0", "signin-during": r"0 \d+ ms", "signout-finished": "2", "failed-stays": "failed", "failed-gone": "inactive", "gone": "0", "last-word": r"rouge-leave: uid \d+: SignOut", "big": "whole",
         "service-is": "active 0 .*",
         # Prepared first: the same answers, and what comes after "ready".
-        "prepare-others": others, "prepare-behind": no, "prepare-held": held,
+        # An administrator would be asked; this image's desktop cannot put the question.
+        "prepare-others": r"[01]\.\d asking; \d\.\d " + bob, "prepare-behind": no, "prepare-held": held,
         "ready-front": r"[01]\.\d ready; [0-4]\.\d closed", "ready-held": r"[01]\.\d ready; \d+\.\d " + firmware,
         "ready-second": r"[01]\.\d ready; \d+\.\d " + bob, "ready-alone": r"[01]\.\d ready; [89]\.\d closed, open b false",
         # The sign-in screen's session: in front with both signed in, behind Ann's, and alone.
@@ -569,7 +645,7 @@ def t_ending():
         v.send("\nbash /run/lv3.sh reboot\n")
         up = relogin(v, mark, timeout=600)
         after = f"no login after the restart\n{tail(v)}"
-        before = v.text()[mark:].replace("\r", "")
+        before = v.text(mark).replace("\r", "")
         if up:
             push_file(v, os.path.join(here, "ending-guest.sh"), "/run/lv3.sh")
             _, after = v.run("bash /run/lv3.sh after 2>&1", timeout=300)

@@ -1383,7 +1383,7 @@ function handle(m: any, traced = false) {
   // Before the trace below: what it carries is never written to a log (launch.ts).
   if (m.t === "activationtoken") return answerLaunchEnvironment(m.req, m.environment);
   if (m.t === "heldwindows") return answerHeldWindows(m.req, m.windows);
-  if (m.t === "quitcopies") return answerQuitCopies(m.req, m.said, m.copy);
+  if (m.t === "quitcopies") return answerQuitCopies(m.req, m.said, m.copy, m.answers);
   if (m.t === "copied") return answerCopy(m.req, m.taken);
   if (m.t === "cuttext") return answerCutText(m.req, m.text === undefined ? undefined : { text: m.text, rect: m.rect });
   if (m.t === "displayscale") return setDisplayScale(m.scale, m.root);
@@ -1519,7 +1519,7 @@ function handle(m: any, traced = false) {
         break;
       case "password": if (node.passwordField) hearPassword(node.passwordField, m); break;
       case "submit": p.onSubmit?.(m.v); p.onSubmitEditing?.({ nativeEvent: { text: m.v } }); break;
-      case "focus": (m.on ? p.onFocus : p.onBlur)?.({ type: m.on ? "focus" : "blur", target: node }); break;
+      case "focus": (m.on ? p.onFocus : p.onBlur)?.({ type: m.on ? "focus" : "blur", target: node, isFromKeyboard: !!m.keyboard }); break;
       case "focuswithin": p.onFocusWithin?.(m.on); break;
       case "selection": p.onSelectionChange?.({ start: m.start, end: m.end }); break;
       case "hover": p.onHoverChange?.(m.on); (m.on ? p.onHoverIn : p.onHoverOut)?.(); break;
@@ -2294,6 +2294,9 @@ export const native = {
    *  fully visible. At once, in the frame that draws this update: called from a layout effect, it
    *  travels with the commit that added the element. (A template list's row: `show`.) */
   reveal: (n: HostNode) => { ops.push(["rv", n.id]); scheduleFlush(); },
+  /** Says words to a screen reader, in the window of this element, whether or not anything there has the
+   *  focus. For a surface that never has the keyboard; elsewhere the focus and a live region say it. */
+  say: (n: HostNode, words: string) => { ops.push(["sa", n.id, words]); scheduleFlush(); },
   /** Gives the keyboard's focus to an element, or to the first thing inside it that can take it,
    *  and brings the element you name into view, as `reveal` does. Resolves to whether there was
    *  one: with none, neither the focus nor any scroll moves. The focus ring shows if the last

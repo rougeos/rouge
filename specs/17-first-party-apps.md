@@ -52,6 +52,8 @@ Across the apps:
 
 **Engine work (T503).** The design uses sample pages. A real tab needs its own page, with the same history in both layouts and a clear distinction between the current site and the address being typed. Verify the first real navigation and Back on each platform with Kit. [D255](../decisions/D255-web-pages-inside-apps.md) covers sign-in, filling passwords, web links and browser permissions.
 
+**Opening a link from another app (T2055).** A sandboxed app can open an HTTP or HTTPS link in the person’s chosen browser through [OpenURI](../kit/docs/changes/2026-12-29-T2055.md). The most recent press must have been in that app less than ten seconds ago. It counts for one link. If the request is refused, leave the address visible so the person can copy it. This request cannot open a file, a folder or a mail address.
+
 **Typing during a redirect (T2240).** In a trial with a simulated page, Personal and Studio both had *Last light* open in tab 2. Replacing the editor whenever the address changed erased unfinished edits in all eight redirect cases. Sharing one editor across profiles let Studio submit Personal’s draft in all four layouts. Giving each profile and tab its own edit kept the draft through a redirect and a cancelled swipe. Escape then showed the latest page. Switching profiles left the new field clear of the old draft.
 
 The trial also replayed old Submit commands after cancellation or a switch away and back. In a blank tab an old command could open a page and undo a visit in the other profile. Checking the current edit blocked these commands while accepting all four submissions held through title changes.
@@ -64,7 +66,13 @@ In 16 generated cases across both tab layouts, using the row number ran a differ
 
 **What Reload opens (T2054, T2147).** In the Linux x86_64 engine trial, a reader followed a link from an article. While the new site had yet to answer, Reload opened the article again. Once the new page’s title appeared, Stop followed by Reload requested that new page. Show the address the engine reports. Keep the initial address fixed when switching layouts. Feeding each reported address back to the view as its starting address caused an extra visit on every link and Back in the trial with a simulated host.
 
-**Desktop coverage (T2271, T2273).** Kit exercised the engine on Linux arm64 and x86_64 and on Apple silicon Macs. Both Linux targets also passed the article and Back check through the public React component. The Mac still needs that check with the web demo and the local articles. Windows needs a native host and a pinned engine distribution. The installed browser remains unverified on every target.
+**Desktop coverage (T2271, T2273, T2276).** Both Linux targets passed the article and Back check through the public React component. On Apple silicon, Kit’s web demo opened a local page, followed a link and went Back with the engine in its own process (T2054, run 52210496364). Windows needs a native host and a pinned engine distribution. The installed browser remains unverified on every target.
+
+**First Cosmos window (T503).** On Linux arm64, Linux x86_64 and Apple silicon Macs, the development window at `d1e2f6fec4` opened *The outer islands* and followed the link to *A winter crossing* in Kit’s separate Chromium process. Back restored the first article, its title and its address. The reader could go Forward, then Back again. Each local article received one request. On Linux, Reload requested the first one again.
+
+**Stopping a visit (T503, T2685).** On both Linux processors, Cosmos at `3f2f6d1960` passed the same navigation checks using Kit’s page object from `f0349dfd5c`. When the reader typed a new address and the server took time to answer, the field kept the new address while the article stayed on screen. Stop restored the article’s address and left Forward available. With the original view, the field reverted to the article’s address as soon as the reader pressed Return.
+
+These trials used a single view. The four layouts in T2058 still use sample pages. Verify that the live page survives a layout change and that each profile keeps its own site data (T2686). Before including Cosmos in an image, check that text copied from a page pastes into another app (T2342).
 
 **Back in a live page (T2253, T2273).** On both Linux targets, a single Kit WebView opened *The outer islands* in the separate browser engine with no history in either direction. Following a link to *A winter crossing* made Back available. Back restored the original title and address. Only Forward was available then. Each run requested each article once.
 
@@ -133,6 +141,10 @@ Try a small edit, save, then reopen the result in both the new editor and the or
 **Decided (D92, T504).** Start with local files. Opening, playing and seeking a local video should work without a server or account.
 
 **Hardware decoding ([D442](../decisions/D442-apps-decode-video-in-hardware.md)).** Apps allowed to use the graphics card may also use the video decoder. The goal is hardware playback by default wherever the computer supports the format. Verify the active decoder in the installed player while checking sound, pause and seeking. Record any software fallback separately. OS is checking support across devices and runtimes in T2071.
+
+**System decoder ([D479](../decisions/D479-video-formats-chip-first-then-the-systems-decoders.md)).** The system will decode H.264 and H.265 when the video chip cannot, and AAC sound on every computer. The first test image with this service will grant access only to `com.rougeos.Videos` (T2628).
+
+Once Kit supports `kit.decodesVideo` (T2642), the player will set it to `true` alongside `kit.playsSound`. This adds only `xdg-run/rouge-media/decode:ro` to the Flatpak filesystem permissions. The image must also grant the player access to that socket.
 
 **Proposed by the owner on 26 December 2026 (T1685).** Connect to a Plex or Jellyfin server, choose a library and browse its contents in the video player. For example, someone could open a movie’s details or pick a season and find an episode. Show when the server is unavailable so a connection problem never looks like an empty library.
 
@@ -370,7 +382,9 @@ For each installed app, use [Access](../os/docs/apps-service.md#accessid) to fin
 
 If `first_start` is true and `asks` contains permissions, explain the first launch question in place of those switches. Once answered, read the person’s choices from [Answers](../os/services/answers/README.md).
 
-**Confirming your identity ([D475](../decisions/D475-apps-may-ask-whether-it-is-you.md), T2559).** An app can ask the computer to check that it’s you. The computer handles the password and tells the app only whether the check passed. The switch starts on in the first permission dialog. In Settings, list an installed app if it declares `reauthentication` or has a saved answer for it. A saved choice applies to the app on its next launch.
+**Permission to request an identity check ([D475](../decisions/D475-apps-may-ask-whether-it-is-you.md), T2559).** The switch starts on in the first permission dialog. In Settings, list an installed app if it declares `reauthentication` or has a saved answer for it. A saved choice applies to the app on its next launch.
+
+**Images 27 and 28 (T2530).** The dialog and Settings can save this permission. The desktop still needs the separate password prompt. Until it ships, no app can get an identity check result. Once available, the computer will handle the password and tell the app only whether the check passed.
 
 Use the saved answer for the switch. When the app has already had its first launch and this question is still unanswered, let the person make a choice. Keep an unreadable answer distinct from a refusal. After a lost reply, check the saved answer before offering a new change. Never repeat a write automatically.
 

@@ -95,6 +95,11 @@ the framework (T935) is not needed.
 Every app runs in a unit named after it. The manager says when a unit starts, that it is still starting,
 and how it ended **(S)**.
 
+- **For a Flatpak "started" is more than the unit being up** (T2649). Its unit runs `flatpak run`, which may wait
+  for the person's answer about what the app may do. The start is `starting` until the sandbox's scope is there,
+  and is in neither `apps.running` nor `apps.copies` before
+  ([how it is told](../../../desktop/system/README.md#units)). The dock and the menus go by the compositor, and
+  show the launch as before.
 - **It says so before it removes the unit,** also for the ones we make for a start, which go the moment they
   fail. A crash and a status are told apart. Tried on the image.
 - **Only to who listens at that moment,** on a connection that stays open. So the desktop's one program

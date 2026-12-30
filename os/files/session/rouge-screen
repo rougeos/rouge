@@ -111,7 +111,7 @@ may_come_forward() {
   return "$answer"
 }
 
-# Its question. Sets held where a session's unit holds the terminal in front.
+# Its question. Sets held to the terminal in front where a session's unit holds it.
 front_free() {
   held=
   # Every state in which a unit still holds its terminal: "activating" is also
@@ -129,9 +129,9 @@ front_free() {
       continue
     fi
     # The terminal the account service gave it; 8 for a start by hand.
-    vt=8
-    { read -r line <"/run/rouge-session/$user.tty"; } 2>/dev/null && vt=${line#XDG_VTNR=}
-    [ "tty$vt" != "$front" ] || { held=1; return 1; }
+    own=8
+    { read -r line <"/run/rouge-session/$user.tty"; } 2>/dev/null && own=${line#XDG_VTNR=}
+    [ "tty$own" != "$front" ] || { held=$front; return 1; }
     others=1
   done <<END
 $units
@@ -181,17 +181,24 @@ case "$name" in '' | -failed) ;; *) shown ;; esac
 [ "$(systemctl is-system-running 2>/dev/null)" != stopping ] || exit 0
 
 # A sign-in screen left behind a person's session in front is stopped; not
-# while a sign-in is under way, which has it behind for a moment.
+# while a sign-in or a change between people is under way, which have it behind
+# for a moment (the account service's notes: os/accounts/src/greet.rs).
 stop_left_behind() {
   [ -n "$held" ] || return 0
   case "$(systemctl show -P ActiveState $greeter)" in active | activating) ;; *) return 0 ;; esac
-  for t in /run/rouge/accounts/try-*; do [ ! -e "$t" ] || return 0; done
-  systemctl stop $greeter
+  for t in /run/rouge/accounts/try-* /run/rouge/accounts/changing; do [ ! -e "$t" ] || return 0; done
+  # Read anew, and after the notes: one that has ended since the first look has
+  # brought the sign-in screen to the front.
+  { read -r front </sys/class/tty/tty0/active && [ "$front" = "$held" ]; } || return 0
+  systemctl stop $greeter || exit 1
+  # One that came forward while it was being stopped is gone with it: the unit
+  # runs the rules again, which bring it back.
+  { read -r front </sys/class/tty/tty0/active && [ "$front" = "$held" ]; } || exit 1
 }
 
 # Whether terminal $1 is in front, waited for 2 s at most.
 in_front() {
-  n=0
+  n=0 at=
   while read -r at </sys/class/tty/tty0/active && [ "$at" != "tty$1" ] && [ "$n" -lt 20 ]; do
     n=$((n + 1))
     sleep 0.1

@@ -115,14 +115,14 @@ site with a spread is not counted); whether the file passes the check.
 | `apps/prototypes/test/app/files.tsx` | - | 0 | 1 | 0 | 0 | 0 | 0 | 0 | - | 0 | 0 | 0 | no |
 | `apps/prototypes/test/app/materials.tsx` | - | 0 | 3 | 0 | 0 | 0 | 0 | 0 | - | 1 | 0 | 0 | no |
 | `apps/prototypes/test/app/messages.tsx` | - | 0 | 2 | 0 | 0 | 0 | 0 | 0 | - | 1 | 0 | 0 | no |
-| `apps/tasks/src/Choice.tsx` | - | 12 | 0 | 13 | 1 | 0 | 0 | 1 | want choice.tsx | 1 | 34 | 0 | no |
-| `apps/tasks/src/Details.tsx` | - | 17 | 0 | 17 | 0 | 0 | 0 | 1 | want details.tsx | 1 | 9 | Details.onAnswer | no |
-| `apps/tasks/src/Markdown.tsx` | - | 10 | 1 | 18 | 0 | 0 | 0 | 1 | want markdown.tsx | 3 | 3 | 0 | no |
-| `apps/tasks/src/NewTask.tsx` | - | 5 | 0 | 5 | 0 | 0 | 0 | 1 | want newTaskDialog.tsx | 1 | 14 | NewTaskDialog.onCreate | no |
-| `apps/tasks/src/TaskList.tsx` | - | 15 | 2 | 20 | 1 | 0 | 0 | 1 | want taskList.tsx | 1 | 12 | 0 | no |
-| `apps/tasks/src/Tasks.tsx` | - | 13 | 1 | 14 | 1 | 1 | 0 | 2 | matches none | 3 | 21 | 0 | no |
-| `apps/tasks/src/main.tsx` | - | 0 | 1 | 0 | 0 | 0 | 0 | 0 | - | 1 | 1 | 0 | no |
-| `apps/tasks/src/tasks.canvas.tsx` | - | 1 | 10 | 1 | 0 | 1 | 0 | 0 | - | 1 | 0 | 0 | no |
+| `tools/tasks/src/Choice.tsx` | - | 12 | 0 | 13 | 1 | 0 | 0 | 1 | want choice.tsx | 1 | 34 | 0 | no |
+| `tools/tasks/src/Details.tsx` | - | 17 | 0 | 17 | 0 | 0 | 0 | 1 | want details.tsx | 1 | 9 | Details.onAnswer | no |
+| `tools/tasks/src/Markdown.tsx` | - | 10 | 1 | 18 | 0 | 0 | 0 | 1 | want markdown.tsx | 3 | 3 | 0 | no |
+| `tools/tasks/src/NewTask.tsx` | - | 5 | 0 | 5 | 0 | 0 | 0 | 1 | want newTaskDialog.tsx | 1 | 14 | NewTaskDialog.onCreate | no |
+| `tools/tasks/src/TaskList.tsx` | - | 15 | 2 | 20 | 1 | 0 | 0 | 1 | want taskList.tsx | 1 | 12 | 0 | no |
+| `tools/tasks/src/Tasks.tsx` | - | 13 | 1 | 14 | 1 | 1 | 0 | 2 | matches none | 3 | 21 | 0 | no |
+| `tools/tasks/src/main.tsx` | - | 0 | 1 | 0 | 0 | 0 | 0 | 0 | - | 1 | 1 | 0 | no |
+| `tools/tasks/src/tasks.canvas.tsx` | - | 1 | 10 | 1 | 0 | 1 | 0 | 0 | - | 1 | 0 | 0 | no |
 | `apps/web-demo/src/App.tsx` | - | 0 | 16 | 0 | 0 | 0 | 0 | 1 | want app.tsx | 2 | 4 | 0 | no |
 | `apps/web-demo/src/main.tsx` | - | 0 | 0 | 0 | 0 | 0 | 0 | 0 | - | 0 | 0 | 0 | yes |
 | `packages/canvas/src/Variants.tsx` | - | 0 | 6 | 0 | 0 | 1 | 0 | 1 | want variants.tsx | 0 | 1 | 0 | no |
@@ -220,7 +220,7 @@ and still pass the old name fail their type check on rebase, which says where.
 | 12 | `Button.tsx` (with `PressableProps` renamed and the pressable helper as the owner decides) | after T157 | |
 | 13 | `Sidebar.tsx`, `SearchField.tsx`, `CodeView.tsx` | after T149, T158, T159 and T162 | |
 | 14 | The library's canvas entries (`*.canvas.tsx` in `packages/components/src`): their insides only; their names and grouping with T145 | 17 files | T145 |
-| 15 to 20 | The apps a folder a stage: `apps/tasks`, `apps/demo`, `apps/web-demo`, `apps/canvas/src` with `apps/canvas/entries`, the prototypes (desktop, files, materials, test), then `messages`, `windows` and `apps/canvas/examples` when their branches have landed | | T153, T158, T146, T159, T162 |
+| 15 to 20 | The apps a folder a stage: `tools/tasks`, `apps/demo`, `apps/web-demo`, `apps/canvas/src` with `apps/canvas/entries`, the prototypes (desktop, files, materials, test), then `messages`, `windows` and `apps/canvas/examples` when their branches have landed | | T153, T158, T146, T159, T162 |
 | 21 | The test apps (`packages/components/test/app`, `test/perf`, `apps/*/test`) and the benches, which agents copy from | | |
 | last | The list is empty: the "Not converted yet" section of `component-style.md` goes | | |
 

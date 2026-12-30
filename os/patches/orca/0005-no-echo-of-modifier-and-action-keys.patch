@@ -1,0 +1,48 @@
+Subject: Modifier and action keys are not echoed unless the person asks
+
+Ours (task T2423); under LGPL-2.1-or-later, as the file is (NOTICE).
+
+By default Orca says each key: "left shift", "left super", "enter", before
+what the controls say.  The default of these two echoes is off; letters,
+numbers and the rest are as before, and a choice of the person stays.
+
+diff --git a/src/orca/typing_echo_presenter.py b/src/orca/typing_echo_presenter.py
+index 3e2edeb..de0d45e 100644
+--- a/src/orca/typing_echo_presenter.py
++++ b/src/orca/typing_echo_presenter.py
+@@ -478,7 +478,7 @@ class TypingEchoPresenter(Extension):
+         key=TypingEchoSettings.KEY_MODIFIER_KEYS,
+         schema="typing-echo",
+         gtype="b",
+-        default=True,
++        default=False,
+         summary="Echo modifier keys",
+         migration_key="enableModifierKeys",
+     )
+@@ -486,7 +486,7 @@ class TypingEchoPresenter(Extension):
+     def get_modifier_keys_enabled(self) -> bool:
+         """Returns whether modifier keys will be echoed when key echo is enabled."""
+ 
+-        return self._get_setting(TypingEchoSettings.KEY_MODIFIER_KEYS, True)
++        return self._get_setting(TypingEchoSettings.KEY_MODIFIER_KEYS, False)
+ 
+     @dbus_service.setter
+     def set_modifier_keys_enabled(self, value: bool) -> bool:
+@@ -528,7 +528,7 @@ class TypingEchoPresenter(Extension):
+         key=TypingEchoSettings.KEY_ACTION_KEYS,
+         schema="typing-echo",
+         gtype="b",
+-        default=True,
++        default=False,
+         summary="Echo action keys",
+         migration_key="enableActionKeys",
+     )
+@@ -536,7 +536,7 @@ class TypingEchoPresenter(Extension):
+     def get_action_keys_enabled(self) -> bool:
+         """Returns whether action keys will be echoed when key echo is enabled."""
+ 
+-        return self._get_setting(TypingEchoSettings.KEY_ACTION_KEYS, True)
++        return self._get_setting(TypingEchoSettings.KEY_ACTION_KEYS, False)
+ 
+     @dbus_service.setter
+     def set_action_keys_enabled(self, value: bool) -> bool:

@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <protocol name="rouge_quit_v1">
+  <copyright>SPDX-License-Identifier: MIT OR Apache-2.0</copyright>
+
   <description summary="Task Manager quits running copies of apps">
     For the system's Task Manager alone (desktop/compositor/src/closing.rs, "Quitting apps"): it
     names copies of apps by the service manager's ids of their starts, and their windows are asked
@@ -8,14 +10,14 @@
     last press has to be on any connection of the same program.
   </description>
 
-  <interface name="rouge_quit_manager_v1" version="1">
+  <interface name="rouge_quit_manager_v1" version="2">
     <request name="destroy" type="destructor"/>
     <request name="get_order">
       <arg name="id" type="new_id" interface="rouge_quit_order_v1"/>
     </request>
   </interface>
 
-  <interface name="rouge_quit_order_v1" version="1">
+  <interface name="rouge_quit_order_v1" version="2">
     <description summary="one order, by one press">
       The order stands while the object does. Destroyed, what was not asked yet is not asked.
     </description>
@@ -53,11 +55,20 @@
     <event name="kept">
       <description summary="a window of the copy stays">
         A window that was asked stands with no dialog: the person said no, or the app is saving.
+        Sent to an order of version 1; a later one has stays in its place.
       </description>
       <arg name="copy" type="uint"/>
     </event>
     <event name="done">
       <description summary="nothing more is said"/>
+    </event>
+    <event name="stays" since="2">
+      <description summary="a window of the copy stays, and whether its app answers">
+        In place of kept; also as soon as the app of an asked window does not answer, and each time
+        that changes while the order stands. The order stands on while one that stays does not answer.
+      </description>
+      <arg name="copy" type="uint"/>
+      <arg name="answers" type="uint" summary="0: not answering; 1: answering"/>
     </event>
   </interface>
 </protocol>

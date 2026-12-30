@@ -8,10 +8,10 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: fbf812412dc6102f30b4af10d1ec495321ed8091
+  ref: c921faf3daea42bca26aa81d0b2dd05a87380d6c
 - kind: cargo-vendor
   manifest: desktop/compositor/Cargo.toml
-  ref: dd85e27a63654478a46a77ecf6780bfb9fa50cfab813066d7053a2b110d3be7a
+  ref: 512591319f207328b3221a2ed6d2fa17b9f940c0bc67c1f3ff19cfbb8759c05c
 
 # As test/anvil.bst, without its patch tool.
 

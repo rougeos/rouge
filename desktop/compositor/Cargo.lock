@@ -859,6 +859,7 @@ version = "0.1.0"
 dependencies = [
  "libc",
  "png",
+ "rouge-peer",
  "rouge-touchpad-glide",
  "serde",
  "serde_json",
@@ -873,6 +874,13 @@ dependencies = [
  "wayland-scanner",
  "wayland-server",
  "zbus",
+]
+
+[[package]]
+name = "rouge-peer"
+version = "0.1.0"
+dependencies = [
+ "libc",
 ]
 
 [[package]]

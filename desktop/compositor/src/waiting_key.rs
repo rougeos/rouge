@@ -38,10 +38,15 @@ impl Comp {
     /// (lock.rs). None: it is another key, or goes where keys go. (Asked before the key is
     /// routed: the seat's keyboard is held then.)
     pub fn waiting_key_goes(&mut self, code: Keycode) -> Option<Goes> {
+        if self.is_waiting_key(code) { self.waiting_place() } else { None }
+    }
+
+    /// Whether `code`, pressed now, is Control-Command-N, wherever it may go.
+    pub fn is_waiting_key(&mut self, code: Keycode) -> bool {
         let keyboard = self.seat.get_keyboard().unwrap();
         let held = keyboard.modifier_state();
         if !(held.ctrl && held.logo) || held.alt || held.shift {
-            return None;
+            return false;
         }
         let letter = keyboard.with_xkb_state(self, |context| {
             let xkb = context.xkb().lock().unwrap();
@@ -49,7 +54,7 @@ impl Comp {
             let (keymap, state) = unsafe { (xkb.keymap(), xkb.state()) };
             crate::layout::latin_letter(keymap, state.key_get_layout(code), code)
         });
-        if letter == Some('n') { self.waiting_place() } else { None }
+        letter == Some('n')
     }
 
     /// Whether `surface` is that of the banners, on the screen.

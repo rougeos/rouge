@@ -940,7 +940,10 @@ impl Comp {
             let own = size_at_home(&w, &home, now);
             let size = self.fit_size(&w, own).unwrap_or(own);
             let want = if is_returned { self.keep_proportion(&w, &home, size) } else { self.place_home(&w, own) };
-            let at = self.mode_reach_sized(&w, want, size);
+            let mut at = self.mode_reach_sized(&w, want, size);
+            if is_returned && w.user_data().get::<RefCell<WinData>>().is_some_and(|d| d.borrow().is_aside) {
+                at = self.uncovering(&w, at, size);
+            }
             if is_returned && !is_asked && at == loc && size == now {
                 continue;
             }

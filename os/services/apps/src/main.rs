@@ -36,6 +36,7 @@ mod reserved;
 mod rules;
 mod settings;
 mod sources;
+mod sweep;
 #[cfg(test)]
 mod tests;
 mod wire;
@@ -49,8 +50,7 @@ use halves::Halves;
 use jobs::Jobs;
 use open::Marks;
 use refresh::Refreshes;
-use rouge_peer::{read_message, write_message, Caller, Slots};
-use std::os::fd::AsRawFd;
+use rouge_peer::{has_left, read_message, write_message, Caller, Slots};
 use std::os::unix::fs::MetadataExt;
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
@@ -240,14 +240,6 @@ impl Service {
     }
 }
 
-/// Whether the other end is closed. One that only said it will send no more
-/// is still there.
-fn has_left(s: &UnixStream) -> bool {
-    let mut p = libc::pollfd { fd: s.as_raw_fd(), events: 0, revents: 0 };
-    // SAFETY: one pollfd, for a descriptor that is open; it does not wait.
-    unsafe { libc::poll(&mut p, 1, 0) > 0 && p.revents & (libc::POLLHUP | libc::POLLERR) != 0 }
-}
-
 fn die(what: &str, e: impl std::fmt::Display) -> ! {
     rouge_peer::log!("rouge-apps: {what}: {e}");
     std::process::exit(1)
@@ -261,6 +253,8 @@ fn main() {
     let of_account = || Apps::of_account(folder("FLATPAK_USER_DIR"), &folder("XDG_RUNTIME_DIR").join("rouge-apps"));
     let uid = std::fs::metadata("/proc/self").unwrap_or_else(|e| die("/proc/self", e)).uid();
     match std::env::args().nth(1).as_deref() {
+        // Before anything of the session (rouge-apps-sweep.service).
+        Some("--sweep") => return sweep::work(folder("FLATPAK_USER_DIR")).unwrap_or_else(|e| die("the step at sign-in", e)),
         Some("--answer") => return worker::work().unwrap_or_else(|e| die("a worker", e)),
         Some("--rules") => return rules::work(uid, &folder("FLATPAK_USER_DIR")).unwrap_or_else(|e| die("rules", e)),
         Some("--pull") => return halves::work(uid, &of_account(), &folder("HOME"), Half::Pull).unwrap_or_else(|e| die("the first half", e)),

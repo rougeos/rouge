@@ -46,7 +46,7 @@ pub struct Named(Mutex<Option<Vec<(u32, String)>>>);
 pub type QuitOrder = RougeQuitOrderV1;
 
 pub fn global(dh: &DisplayHandle) -> GlobalId {
-    dh.create_global::<Comp, RougeQuitManagerV1, _>(1, Manager)
+    dh.create_global::<Comp, RougeQuitManagerV1, _>(2, Manager)
 }
 
 impl GlobalDispatch2<RougeQuitManagerV1, Comp> for Manager {
@@ -93,7 +93,10 @@ pub fn tell(order: &QuitOrder, word: Word) {
         Word::Asked(copy) => order.asked(copy),
         Word::NoWindow(copy) => order.no_window(copy),
         Word::Refused => order.refused(),
-        Word::Kept(copy) => order.kept(copy),
+        // (A version 1 order knows `kept` alone.)
+        Word::Stays { copy, answers, .. } if order.version() >= 2 => order.stays(copy, answers.into()),
+        Word::Stays { copy, is_given_up: true, .. } => order.kept(copy),
+        Word::Stays { .. } => {}
         Word::Done => order.done(),
     }
 }
@@ -103,6 +106,7 @@ pub enum Word {
     Asked(u32),
     NoWindow(u32),
     Refused,
-    Kept(u32),
+    /// A copy stays. `is_given_up`: the order asks its window no more, as `kept` says.
+    Stays { copy: u32, answers: bool, is_given_up: bool },
     Done,
 }

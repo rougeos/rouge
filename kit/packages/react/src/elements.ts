@@ -184,8 +184,8 @@ export interface BaseProps {
    *  selected (`aria-selected`), and is offered the press only while it is not, because the
    *  platforms ask to take an element out of a selection by pressing it. */
   pressSelects?: boolean;
-  onFocus?: (e: unknown) => void;
-  onBlur?: (e: unknown) => void;
+  onFocus?: (e: FocusEvent) => void;
+  onBlur?: (e: FocusEvent) => void;
   /** The focus entered this element or a descendant (true), or left them all (false): moved
    *  elsewhere in the window, or the focused descendant went away. A move between two
    *  descendants sends nothing, nor does the window losing the keyboard (the focus stays where it
@@ -214,8 +214,9 @@ export interface BaseProps {
    *  and Shift F10 call it too, at the bottom of the focused element inside, where no `keys` claim
    *  `ContextMenu`. */
   onContextMenu?: (at: { x: number; y: number }) => void;
-  /** A range control's value and bounds, for assistive technology (a slider's). */
-  range?: { v: number; min: number; max: number; step?: number };
+  /** A range control's value and bounds, for assistive technology (a slider's); `text` is what is
+   *  said in place of the number, localized. */
+  range?: { v: number; min: number; max: number; step?: number; text?: string };
   /** A range control's keys and assistive technology ask to change its value: arrows step by 1,
    *  Page keys by 10 (toward the end of the reading direction is up), Home and End go to a
    *  limit. The element becomes focusable, with the slider role unless it has another. */
@@ -386,6 +387,15 @@ export interface PressEvent {
    *  and on what is marked destructive; `false` for a touch, a key or assistive technology, and
    *  on a shell surface. */
   isActivating: boolean;
+}
+
+/** The element got the focus (`onFocus`) or lost it (`onBlur`). */
+export interface FocusEvent {
+  readonly type: "focus" | "blur";
+  readonly target: HostNode;
+  /** The focus came by the keyboard, the one a ring is drawn for. False for a pointer's, and in
+   *  `onBlur`. */
+  readonly isFromKeyboard: boolean;
 }
 
 /** A key named in `keys`, pressed while the element or a descendant had focus. */

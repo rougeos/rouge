@@ -41,6 +41,10 @@ pub struct Program {
     pub dark_override: Cell<Option<bool>>,
     /// Test stand-in for the system's reduced-motion setting (inspect `reduced_motion`).
     pub reduced_motion_override: Cell<Option<bool>>,
+    /// The checks' clock for motion (inspect `motion_scale`): the share of real time at which
+    /// the window's animations run.
+    #[cfg(feature = "test-hooks")]
+    pub(crate) motion_scale: Cell<Option<f32>>,
     /// The elements that move on a spring of their own, as last drawn (motion_reduced.rs).
     pub(crate) moving: RefCell<HashMap<NodeId, crate::motion_reduced::Seen>>,
     /// What each state that draws a root has to do and has not done yet, by its slot.
@@ -847,6 +851,7 @@ impl Host {
             },
             // Any element, in the nearest scroll areas around it, both ways.
             Effect::Reveal(key) => tx.scroll_into_view(key),
+            Effect::Say(_, words) => tx.announce(words, rune::LiveRegion::Polite),
             // The renderer finds the first in the node by the same rule; the core's answer says
             // whether there is one, so that nothing scrolls when there is none. A column that
             // comes in with its motion takes the focus once it shows.

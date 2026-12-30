@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! Strictly typed Varlink wire protocol for `com.rougeos.Biometrics`.
 //!
 //! Modeled on `os/services/example/src/common.rs`:

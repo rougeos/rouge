@@ -1,0 +1,199 @@
+{
+  "language": "it",
+  "messages": {
+    "i0CaXTKH": {
+      "source": "{$asked} equals {$shown}",
+      "where": [
+        "src/answerRow.tsx:67"
+      ],
+      "state": "new",
+      "translation": "{$asked} è uguale a {$shown}"
+    },
+    "6V3Ea3Zk": {
+      "source": "Copied",
+      "where": [
+        "src/answerRow.tsx:72"
+      ],
+      "state": "new",
+      "translation": "Copiato"
+    },
+    "VDvaN2bU": {
+      "source": "Apps",
+      "where": [
+        "src/appGrid.tsx:53",
+        "src/launcherField.tsx:96",
+        "src/launcherResults.tsx:63"
+      ],
+      "state": "draft",
+      "translation": "Applicazioni"
+    },
+    "Z4huGL_H": {
+      "source": "Command",
+      "context": "key",
+      "where": [
+        "src/commandRow.tsx:81"
+      ],
+      "state": "draft",
+      "translation": "Comando"
+    },
+    "ctMUMwJF": {
+      "source": "{$place}, {$keys}",
+      "where": [
+        "src/commandRow.tsx:82"
+      ],
+      "state": "draft",
+      "translation": "{$place}, {$keys}"
+    },
+    "WtWFJ-Mv": {
+      "source": "In {$name}",
+      "where": [
+        "src/commandRow.tsx:83",
+        "src/launcherResults.tsx:72"
+      ],
+      "state": "draft",
+      "translation": "In {$name}"
+    },
+    "eDdN7pnI": {
+      "source": "In {$name}, {$inMenus}",
+      "where": [
+        "src/commandRow.tsx:85"
+      ],
+      "state": "draft",
+      "translation": "In {$name}, {$inMenus}"
+    },
+    "KHZ426Yw": {
+      "source": "On, {$where}",
+      "where": [
+        "src/commandRow.tsx:90"
+      ],
+      "state": "draft",
+      "translation": "Attivo, {$where}"
+    },
+    "CTqTgrf5": {
+      "source": "Shortcuts",
+      "where": [
+        "src/launcherField.tsx:96",
+        "src/shortcutsList.tsx:104",
+        "src/shortcutsPanel.tsx:129",
+        "src/useAppCommands.ts:106"
+      ],
+      "state": "draft",
+      "translation": "Abbreviazioni da tastiera"
+    },
+    "UHqhrpbK": {
+      "source": "Launcher",
+      "where": [
+        "src/launcherPanel.tsx:229",
+        "src/useAppCommands.ts:105"
+      ],
+      "state": "draft",
+      "unsure": "The panel of apps and search: no settled name.",
+      "translation": "Avvio applicazioni"
+    },
+    "A1taO8QU": {
+      "source": "Search",
+      "where": [
+        "src/launcherPanel.tsx:233"
+      ],
+      "state": "draft",
+      "translation": "Cerca"
+    },
+    "Lfkmi8xb": {
+      "source": "{$name} could not be opened.",
+      "where": [
+        "src/launcherPanel.tsx:247"
+      ],
+      "state": "draft",
+      "translation": "Impossibile aprire {$name}."
+    },
+    "kx0s-nyQ": {
+      "source": "Results",
+      "where": [
+        "src/launcherResults.tsx:62"
+      ],
+      "state": "draft",
+      "translation": "Risultati"
+    },
+    "ZP-RTaLY": {
+      "source": "Calculation",
+      "where": [
+        "src/launcherResults.tsx:70"
+      ],
+      "state": "new",
+      "translation": "Calcolo"
+    },
+    "GEMAvONT": {
+      "source": "Conversion",
+      "where": [
+        "src/launcherResults.tsx:70"
+      ],
+      "state": "new",
+      "translation": "Conversione"
+    },
+    "MA3x23Yz": {
+      "source": "No Results",
+      "where": [
+        "src/noResults.tsx:40"
+      ],
+      "state": "draft",
+      "translation": "Nessun risultato"
+    },
+    "wRR604zR": {
+      "source": "Pages",
+      "where": [
+        "src/pageDots.tsx:57"
+      ],
+      "state": "draft",
+      "translation": "Pagine"
+    },
+    "zV77ygWB": {
+      "source": "Page {$number} of {$count}",
+      "where": [
+        "src/pageDots.tsx:61"
+      ],
+      "state": "draft",
+      "translation": "Pagina {$number} di {$count}"
+    },
+    "BBqGS9fq": {
+      "source": "Desktop",
+      "where": [
+        "src/shortcutsList.tsx:111"
+      ],
+      "state": "draft",
+      "unsure": "The part of the list with the desktop's own shortcuts, not one of the person's desktops.",
+      "translation": "Scrivania"
+    },
+    "ZRYFoRHc": {
+      "source": "Search Shortcuts",
+      "where": [
+        "src/shortcutsPanel.tsx:133"
+      ],
+      "state": "draft",
+      "translation": "Cerca abbreviazioni"
+    },
+    "AxjoTV4Z": {
+      "source": "Go to the Dock",
+      "where": [
+        "src/useAppCommands.ts:107"
+      ],
+      "state": "draft",
+      "translation": "Vai al Dock"
+    },
+    "TVjQaWt2": {
+      "source": "Lock Screen",
+      "where": [
+        "src/useAppCommands.ts:108"
+      ],
+      "state": "draft",
+      "translation": "Blocca schermo"
+    },
+    "uNhOGYCf": {
+      "source": "Screen Reader",
+      "where": [
+        "src/useAppCommands.ts:109"
+      ],
+      "state": "draft",
+      "translation": "Lettore di schermo"
+    }
+  }
+}

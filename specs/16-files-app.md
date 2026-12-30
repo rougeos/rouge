@@ -84,7 +84,7 @@ Test by switching accounts with a document open. Check that the second person mu
 
 The [disk service](../os/docs/external-disks.md) can also confirm that a newly connected drive nobody has opened is safe. An eject result and the current status answer different questions. An open drive still needs ejecting. Keep automatic closing off in Files pending the handoff trials in T2305. No timer, missing activity or empty list of apps can substitute for system confirmation.
 
-**Connected drives (T2031, T2305).** Before showing “Safe to unplug”, read the [disk state](../os/docs/external-disks.md) again through Kit. Check that the same attachment still has `takingOut.now === "safe"` and the same `since` number. A queued notice expires when that number changes. Closing every volume alone gives no assurance. Another account opening a volume, even for reading, ends the previous confirmation. Treat a missing, unfamiliar or stale value and a lost service as `notKnown`.
+**Connected drives (T2031, T2305).** Before showing “Safe to unplug”, read the [disk state](../os/docs/external-disks.md) again through Kit. Check that the same attachment still has `takingOut.now === "safe"` and the same `since` number. Discard a pending answer if that number changes. Closing every volume alone gives no assurance. Another account opening a volume, even for reading, ends the previous confirmation. Treat a missing, unfamiliar or stale value and a lost service as `notKnown`.
 
 **Before displaying the label (T2497).** Desktop 68 supplies the check. When the watch reports `safe`, call `disks.isSafeNow(attachment, since)` and leave the label hidden until it returns true for the current display. Keep watching `disks.state` to withdraw the label. A disk that leaves the list still needs its own matching eject result.
 
@@ -128,19 +128,23 @@ Check a drive still mounted in a development environment after the desktop close
 
 For `kind: "busy"`, Files refreshes its volumes silently. The desktop alone names the apps using the disk (D173), shows the dialog and handles retries on the same attachment. The existing call gives Files neither a list of apps nor a separate reply from the dialog.
 
-**System notifications (T2580).** The desktop will issue one warning across all windows for a failed write, an eject that failed after sleep or a drive that vanished when a write was in progress or uncertain. Files does not send a second warning. Only the connected drive’s row in Files gives advice about unplugging.
+**System notifications (T2580).** The desktop issues one warning across all windows for a failed write (a volume that a fault has made read-only), a failed eject, also one after sleep, and a drive that vanished when a write was in progress or uncertain. Files does not send a second warning. Only the connected drive’s row in Files gives advice about unplugging.
 
 The desktop can offer to show an app, ask one or all to quit normally and eject, or cancel. It never forces an app to quit. If an app has no windows and cannot be asked to quit normally, leave it running and offer Try Again. An unknown holder, another account or a system task never gets an app quit action.
 
 **Check on an installed system.** With two Files windows and a chooser open, expect one desktop dialog. If Files itself holds the disk, it handles a request to close as it would an ordinary Quit. Check that a background copy can finish even when its last window has closed.
 
-If an app has unsaved changes, its save question comes to the front. Cancel there or in the desktop notice must stop the eject, even if the person later closes the window. After a successful quit and retry, check the new eject number before showing removal advice.
+If an app has unsaved changes, its save question comes to the front. Cancel there or in the desktop dialog must stop the eject. Check this by closing the window by hand one or two seconds after Cancel. Even if the disk is now free, the desktop must wait for another press of Eject.
+
+**Image 28 trial (T111, T2031).** On desktop 72 in a virtual machine, closing the trial editor about 1.3 seconds after Cancel left the disk mounted for 45 seconds both times. The desktop offered Not Now and Eject. The sidebar still said “In use” after the editor closed. An open volume needs ejecting even when no app holds it.
+
+**Separate Save dialog still to check (T111).** Use a save dialog attached to the app’s window. If Save lets the app quit on its own, the desktop can retry the eject. A press inside the main window could also be an unrelated action. If the app asks there, expect to press Eject again even after Save. Check that the desktop brings back the dialog when the service is busy or unavailable.
 
 **Proposed for review in T111.** Before requesting eject, the desktop warns if a running app received a file from the drive and might still need to save. A grant alone does not prove the file is open or prevent the person from continuing. Cancelling here must preserve access without sending an eject request.
 
 **Integration plan (OS T2034, Kit T2035).** The system reports which disks this account can use. Each connection has a new identity. Each mount of a volume gets a fresh identity and folder, even when the disk has stayed connected. Files gets that folder from the current system state. Kit checks the mount before and after opening the root folder. Files starts at that open folder for browsing, the chooser and each end of a transfer. Kit T2045 opens a folder beneath it without crossing onto another volume. A retry starts from that same root. A fresh document at the chosen name in the same folder can qualify under D532. A different mount cannot. [D504](../decisions/D504-files-refused-folder-requests.md) still applies when another app asks Files to show an arbitrary path outside Home.
 
-OS assigns each disk and volume a number. When two drives called “Atlas 7” both contain Archive, use Disk 1 and Disk 2 in the sidebar and in spoken Eject actions. After ejecting Disk 1, keep Disk 2 on its sidebar rows. Omit both the model and the disk number from the folder subtitle. Kit formats the names for Files, spoken actions and system messages (T2038, T2046). OS reserves the number until the last related record disappears. Files then retires the notice. Access always depends on the actual connection and mount.
+OS assigns each disk and volume a number. When two drives called “Atlas 7” both contain Archive, use Disk 1 and Disk 2 in the sidebar and in spoken Eject actions. After ejecting Disk 1, keep Disk 2 on its sidebar rows. Omit both the model and the disk number from the folder subtitle. Kit formats the names for Files, spoken actions and system messages (T2038, T2046). OS reserves the number until the last related record disappears. Access always depends on the actual connection and mount.
 
 **Reading the [disk service](../os/docs/external-disks.md) (T2034, T2035).** Follow the latest system state for this sign-in. A missing state file means the disk list is unavailable. A mount gets a new `opening` even after the disk service restarts. Retire the old visit and clear its selection before showing the new listing, even if the folder and all the names match.
 
@@ -148,7 +152,9 @@ Starting with the sixteenth base image, the service waits up to five seconds for
 
 On `closing`, stop new work and release idle handles across windows and dialogs immediately. The service allows about a second before checking what still holds the disk. Leave active writes alone. A slow lookup may still be finishing after its reader has been retired. Closing a local cache cannot establish that eject succeeded.
 
-Check the current system state after a reply or lost connection. A successful eject can leave a reader powered and ready to open again. Before drawing a removal notice and on each new reading, require `canBeTakenOut(state, attachment)` to return the notice’s exact eject number. Withdraw the notice in every window when Files asks to open that disk or eject it again, or when the reading becomes unavailable. Announce each eligible result once across the windows (T2282).
+Check the current system state after a reply or lost connection. A successful eject can leave a reader powered and ready to open again. To use a particular successful eject as evidence the disk can still be taken out, require `canBeTakenOut(state, attachment)` to return that result’s exact eject number (T2282). Discard the confirmation across windows on a new Open or Eject, a changed number or an unavailable reading.
+
+The desktop’s warnings about failed writes or unexpected removal (T2580) describe what happened. They give no advice about unplugging. The connected drive’s sidebar label uses the fresh `isSafeNow` check above (T2497). Files shows no separate removal notice.
 
 If the result is `busy`, some volumes may already be closed. Read the remaining volumes and their access rights again. For each new selection, get a fresh signal from `opened.untilClosing()` before awaiting `holdEntries`. The previous signal stays aborted even when the opening number survives. Release the selection and close any folder owned by that request on every exit, including a refusal while acquiring the selection (T2283).
 
@@ -302,6 +308,10 @@ If Files crashes with two dialogs open, both callers must receive an error and t
 
 When the [portal](../desktop/portal/docs/file-dialogs.md) offers a choice, start Open with the access the app requested. Let the person choose Read Only or Read and Save. If any selected item is unwritable, show Read Only for the whole selection. Omit the control when the service offers no choice. A folder grant includes its contents. The whole Home folder cannot be granted.
 
+**Choosing a folder on an external drive (T2669, T2668).** Under [D456](../decisions/D456-two-people-use-an-external-disk-together.md), a person can share a folder inside a volume. At the top of the volume, explain the limit before confirmation. With no folder selected there, keep Choose disabled and ignore Return. The portal checks the volume independently. This restriction leaves Open and Save available for individual files at the top.
+
+The Files preview uses a sample drive. The installed dialog does not yet accept app requests for folders or browse external volumes. Copy and Move use a separate request within Files. Remembering access when the drive returns is still under [review](45-external-drives-for-apps.md) in Q402.
+
 **Desktop trial (T935, T948).** The first version accepts filters, opens one or more files from a single folder and saves one file. The folder and access choices still need integration in Files. When another app suggests a Save location, show the full destination before confirmation.
 
 The desktop can ask which dialogs are waiting for a person. In T1069, list each request as soon as it arrives. Count it as waiting from its own first frame until its dialog closes. Keep Cancel available throughout matching, reloading and checking the choice. A slow check can take longer than the desktop allows for work without a visible dialog.
@@ -385,7 +395,9 @@ The owner approved **Browse Home**, iteration 4 of T484, for the first version o
 
 **Decided in [D524](../decisions/D524-files-transfer-lifetime.md) (T799).** Files continues running when the last browser window closes. Restore its collapsed transfers in a dedicated window that cannot close while it is the only way to see the unfinished work. Show conflicts that need an answer. On explicit Quit, offer to finish before quitting or stop safely. If interrupted, report unfinished work on reopening without silently replaying it, overwriting a file or deleting the source.
 
-**Finishing during a database write (T2249, T2256, T2258).** In a trial, two copies finished while another writer held the database. Choosing Finish could close Files before it saved either result. The proposed fix keeps Files open through each result’s already scheduled retry, due after 100 ms. It never runs the copy again. Cancel Finish lets the saves proceed without quitting. A second refusal leaves the outcome uncertain on reopening. The trial used a simulated desktop host.
+**Closing the last window during a write (T2680, T2682).** Files registers Rename and New Folder with Kit before starting the write. A single report covers those edits and transfers across all windows. If Kit has already accepted Quit, Files starts no new edit. With only edits or result saves left, a normal Quit waits for them to finish. Stop applies to transfers.
+
+**Finishing during a database write (T2249, T2256, T2258, T2682).** When another writer holds the database, Files keeps the transfer result in its work report through the scheduled retry after 100 ms. This applies during normal operation and after choosing Finish. It never runs the copy again. Cancel Finish lets the saves proceed without quitting. A second refusal leaves the outcome uncertain on reopening. The checks used a simulated desktop host and a real database.
 
 **When the desktop ends the session (T2231, T2265).** Kit gives a database write already in progress up to four seconds to finish. Files normally gets an immediate refusal if another writer holds the lock. During the 100 ms wait to try saving again, Kit sees no active write. Session end cancels the timer even if the person chose Finish. The copy can then appear as uncertain on reopening.
 
@@ -393,7 +405,11 @@ In a trial with a simulated host, the proposed Finish change saved the result wh
 
 **Decided in [D550](../decisions/D550-files-transfer-window.md) (T797).** All transfers share one window. Close collapses the group into a summary at the foot of the Files sidebar. With no browser to receive the group, disable Close while work is unfinished. Reopen the same group from the sidebar. New transfers join it wherever it is, including while collapsed. A person can stop an individual copy but cannot split it out or collapse it separately.
 
-Keep the speed visible in the summary. Preserve the source, destination, progress and any question that needs an answer. Give a completed transfer the same space as a running transfer so the window stays the same size. Animate the progress bar between measured values without changing the reported speed or advancing past the latest byte count.
+Keep the speed visible in the summary. Preserve the source, destination, progress and any question that needs an answer. Animate the progress bar between measured values without changing the reported speed or advancing past the latest byte count. Center the regular × button that stops a copy on the bar, with equal spacing above and below the bar between the title and speed.
+
+**Decided in [D566](../decisions/D566-files-finished-transfers.md) (T797).** On success, show Finished briefly at the same row height, then remove the row. Close the transfer window or clear the sidebar summary when the last row goes away. Leave the files and saved results intact. Keep stopped copies, conflicts, warnings, failures and uncertain outcomes visible.
+
+**Under review in T797.** The preview allows three seconds to read Finished. The owner accepted the sidebar layout and is choosing the icon that brings the window back.
 
 T798 measures the rate from completed bytes over elapsed time. Count each transfer once. Distinguish measuring, stalled and finished. A full byte count can precede finalization. While the destination is finishing, show indeterminate progress and omit the rate and time remaining. Other active copies still contribute to the combined rate. Keep the total unknown while Files is still discovering items. Kit T804 covers the progress bar.
 
@@ -496,6 +512,14 @@ Kit T2154 tracks a fresh read after preparation for each file. Compare the accou
 **Decided in [D535](../decisions/D535-authorized-recovery-copy.md) (T1155).** A recovery copy already authorized from an opened file may finish after removal or reinstallation. Close the old view, keep using only the original open file and create the destination exclusively. Require fresh confirmation for any new copy. Do not remove an already published document on late cancellation.
 
 The owner also suggested keeping removed apps visible when the person chose to keep their data. [Group them by status](#folder-grouping) by default. Try dimming these rows, with an explicit status and the saved name and icon. They remain selectable (Kit T772). A double-click could offer to reinstall the app. How to handle a different installation source belongs to OS T770.
+
+**Planned checks with Kit (T770, T1331, T2655).** Show one row per removed app even when stable and beta shared its Home. The first list can omit entries beyond 200. If the service reports more entries or cannot read the saved records, a missing row leaves the app’s status unknown. Check that Files can still find the last app if someone removes the first record between pages.
+
+Before acting on a saved choice, read the app again through Kit. If the service cannot read the built-in apps or the records of removed apps, a failed lookup leaves the app’s status unknown. If the service cannot tell whether data remains, keep the warning and the option to keep data. Even a positive answer can mean only that the app saved settings. Use the separate storage reading for the size.
+
+**A running app after removal (T1444, T770).** An older version can stay open after Remove App Only. Before allowing changes to its saved data, check that the service read the list of open apps and reported this app as stopped in the same reading. If either answer is missing, keep the view read-only.
+
+For a new recovery copy, open the source first, then recheck the app’s status and installation through Kit (T1865). A copy already authorized follows D535.
 
 In the T771 design round, open actions with a context click on the app itself. If Notes is selected and someone opens the menu on Music, the actions belong to Music. Dismissing the menu leaves the original selection alone. A menu opened on a previous installation cannot act on its replacement.
 

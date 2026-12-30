@@ -17,7 +17,7 @@ Audit trace for pinning `aurora-silicon/u-boot` unpatched in
 - **Build scripts & tools:** `scripts/dtc/*`, `lib/efi_loader/Makefile`, and `tools/*` contain no network calls or covert hooks.
 - **Assembly:** `arch/arm/mach-apple/lowlevel_init.S` and `arch/arm/lib/relocate_64.S` perform straightforward early/post-relocation I-cache invalidation and enablement.
 - **FDT `/chosen/*` preservation:** Confirmed `bootefi` preserves `/chosen/rouge,stage2-seq` and `/chosen/rouge,stage2-skipped` untouched into `EFI_DTB_TABLE_GUID` for `systemd-boot` and Linux.
-- **Licensing:** Overall `GPL-2.0+` (with selected drivers `MIT AND GPL-2.0-only`). Built unpatched as an external BuildStream source with zero GPL code in this repository (D122); `COPYING` and `Licenses/*` are installed into `/usr/share/licenses/rouge-esp-bundle-apple/u-boot/`.
+- **Licensing:** Overall `GPL-2.0+` (with selected drivers `MIT AND GPL-2.0-only`). Built unpatched as an external BuildStream source with external GPL code kept separate from this repository (D477); `COPYING` and `Licenses/*` are installed into `/usr/share/licenses/rouge-esp-bundle-apple/u-boot/`.
 
 ## Operational Watch Notes
 

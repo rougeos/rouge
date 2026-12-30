@@ -184,10 +184,11 @@ class Rules(unittest.TestCase):
         # One that does end what it runs, as the real one.
         self.put("bin/timeout", f"#!{sys.executable}\nimport subprocess, sys\n"
                  "try:\n    sys.exit(subprocess.run(sys.argv[4:], timeout=float(sys.argv[3])).returncode)\n"
-                 "except subprocess.TimeoutExpired:\n    sys.exit(124)\n")
-        began = time.monotonic()
+                 f"except subprocess.TimeoutExpired:\n    open({os.path.join(self.t, 'held')!r}, 'a').write('x')\n    sys.exit(124)\n")
         asked = self.word()
-        self.assertLess(time.monotonic() - began, 3.5)
+        # Counted, not timed: a busy computer is slow at everything else.
+        with open(os.path.join(self.t, "held")) as f:
+            self.assertEqual(f.read(), "x")
         self.assertNotIn("setfont", asked)
         status, started, asked = self.run_rules("not-new")
         self.assertGreater(started.count("rouge-greeter.service"), 1)
@@ -410,6 +411,9 @@ class Rules(unittest.TestCase):
         self.assertEqual(status, 0)
         self.assertIn("rouge-greeter.service", started)
         self.assertIn("loginctl activate 3", asked)
+        # At once: it is the screen's own terminal that is waited for, not ben's.
+        with open(os.path.join(self.t, "proc/uptime")) as f:
+            self.assertEqual(f.read(), "100.0 0\n")
         # Every state in which a unit holds its terminal is asked for: the wait
         # for a restart after a crash, and a stop that is not over.
         self.assertIn("--state=active,activating,reloading,refreshing,deactivating,maintenance", asked)
@@ -474,7 +478,50 @@ class Rules(unittest.TestCase):
         self.put("run/rouge/accounts/try-ben", "{}")
         self.assertNotIn("systemctl stop", self.run_rules("not-new")[2])
         os.unlink(os.path.join(self.t, "run/rouge/accounts/try-ben"))
+        # Nor during a change from one person to another.
+        self.put("run/rouge/accounts/changing", "")
+        self.assertNotIn("systemctl stop", self.run_rules("not-new")[2])
+        os.unlink(os.path.join(self.t, "run/rouge/accounts/changing"))
         self.assertIn("systemctl stop rouge-greeter.service", self.run_rules("not-new")[2])
+
+    def left_behind(self, stop):
+        """A sign-in screen behind ben's session, and `stop` for what its stop does."""
+        self.sessions(9, ben=9)
+        self.put("active.rouge-greeter.service", "active")
+        self.put("bin/systemctl", f"#!/bin/sh\nT={self.t}\n" + TOOLS["systemctl"].replace(
+            'stop) rm -f "$T/active.$2" ;;', f"stop) {stop} ;;") + "\n")
+        status, _, asked = self.run_rules("not-new")
+        self.assertEqual(asked.count("systemctl stop rouge-greeter.service"), 1)
+        return status
+
+    def test_a_sign_in_screen_left_behind_is_stopped_once_and_that_ends_well(self):
+        self.assertEqual(self.left_behind('rm -f "$T/active.$2"'), 0)
+
+    def test_a_sign_in_screen_that_came_forward_while_it_was_stopped_is_brought_back(self):
+        self.assertEqual(self.left_behind('rm -f "$T/active.$2"; echo tty1 >"$T/sys/class/tty/tty0/active"'), 1)
+        # The unit runs the rules again.
+        status, started, asked = self.run_rules("not-new")
+        self.assertEqual(status, 0)
+        self.assertIn("rouge-greeter.service", started)
+        self.assertIn("loginctl activate 3", asked)
+
+    def test_a_front_that_cannot_be_read_after_the_stop_runs_the_rules_again(self):
+        self.assertEqual(self.left_behind('rm -f "$T/active.$2" "$T/sys/class/tty/tty0/active"'), 1)
+
+    def test_a_stop_that_fails_runs_the_rules_again(self):
+        self.assertEqual(self.left_behind("exit 1"), 1)
+
+    def test_a_sign_in_screen_that_comes_forward_between_the_two_looks_is_not_stopped(self):
+        # The change that brings it ends right after ben was seen in front.
+        self.sessions(9, ben=9)
+        self.put("active.rouge-greeter.service", "active")
+        self.put("run/rouge/accounts/changing", "")
+        self.put("bin/systemctl", f"#!/bin/sh\nT={self.t}\n" + TOOLS["systemctl"].replace(
+            "ActiveState) ", 'ActiveState) rm -f "$T/run/rouge/accounts/changing"; echo tty1 >"$T/sys/class/tty/tty0/active"; ') + "\n")
+        status, _, asked = self.run_rules("not-new")
+        self.assertEqual(status, 0)
+        self.assertIn("systemctl show -P ActiveState rouge-greeter.service", asked)
+        self.assertNotIn("systemctl stop", asked)
 
     def test_a_session_on_the_terminal_in_front_keeps_it_while_logind_says_nothing_of_it(self):
         # A restart: its unit waits, and no login session is there.

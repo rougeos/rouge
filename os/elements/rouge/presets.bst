@@ -77,7 +77,12 @@
 # systemd-fsck@.service with no time limit, and a check that never ended
 # stopped the start before any login. With the drop-in it is stopped after
 # 30 s and not tried again in that start; /boot is then absent for that start
-# and the journal says so. Integrity tests S2, S3 and S4.
+# and the journal says so. Integrity tests S2, S3 and S4. And systemd's check
+# passes over a start-up partition that stays another system's (T1619). Updates
+# test I19.
+#
+# And a start-up partition shared with Windows is read-only, and holds no
+# random seed (T1619).
 #
 # And the clock service's way to resolved's DNS address shut, so that a
 # lookup under way does not hold a shutdown for 5 s (T1193). Integrity test
@@ -104,7 +109,7 @@
 #
 # And rtkit's limits for one person, above what a session's sound asks in one
 # window (T1717). Integrity test G3.
-# License texts: none. Only our own files (MIT): that text is in the image with rouge/memory-guard.bst.
+# License texts: none. Only our own files (GPL-3.0-only): that text is in the image with rouge/memory-guard.bst.
 kind: manual
 
 sources:
@@ -141,12 +146,21 @@ config:
   - install -Dm644 50-rouge-timesyncd-no-stub.conf "%{install-root}%{indep-libdir}/systemd/system/systemd-timesyncd.service.d/50-rouge-timesyncd-no-stub.conf"
   - install -Dm644 50-rouge-esp-stays-mounted.conf "%{install-root}%{indep-libdir}/systemd/system/boot.automount.d/50-rouge-esp-stays-mounted.conf"
   - install -Dm644 50-rouge-esp-stays-mounted.conf "%{install-root}%{indep-libdir}/systemd/system/efi.automount.d/50-rouge-esp-stays-mounted.conf"
+  - install -Dm644 50-rouge-efi-read-only.conf "%{install-root}%{indep-libdir}/systemd/system/efi.mount.d/50-rouge-efi-read-only.conf"
+  - install -Dm644 50-rouge-no-seed-beside.conf "%{install-root}%{indep-libdir}/systemd/system/systemd-boot-random-seed.service.d/50-rouge-no-seed-beside.conf"
   - install -Dm644 50-rouge-fwupd-refresh.conf "%{install-root}%{indep-libdir}/systemd/system/fwupd-refresh.timer.d/50-rouge-fwupd-refresh.conf"
   - install -Dm644 50-rouge-user-stop.conf "%{install-root}%{indep-libdir}/systemd/user.conf.d/50-rouge-user-stop.conf"
   - install -Dm644 50-rouge-user-manager-stop.conf "%{install-root}%{indep-libdir}/systemd/system/user@.service.d/50-rouge-user-manager-stop.conf"
   - install -Dm644 50-rouge-session-stop.conf "%{install-root}%{indep-libdir}/systemd/system/session-.scope.d/50-rouge-session-stop.conf"
   - install -Dm644 50-rouge-app-tmp.conf "%{install-root}%{indep-libdir}/systemd/user/app-.service.d/50-rouge-app-tmp.conf"
-  - install -Dm644 50-rouge-app-tmp-folders.conf "%{install-root}%{datadir}/user-tmpfiles.d/50-rouge-app-tmp-folders.conf"
+  # Those folders cleaned by age, a running app's left alone (T2546).
+  - install -Dm755 rouge-app-tmp-clean "%{install-root}%{libexecdir}/rouge/app-tmp-clean"
+  - install -Dm644 50-rouge-app-tmp-clean.conf "%{install-root}%{indep-libdir}/systemd/user/systemd-tmpfiles-clean.service.d/50-rouge-app-tmp-clean.conf"
+  # Those folders emptied after a restart, before any app (T2546).
+  - install -Dm644 rouge-app-tmp-empty.conf "%{install-root}%{datadir}/rouge/app-tmp/empty.conf"
+  - install -Dm644 rouge-app-tmp-empty.service "%{install-root}%{indep-libdir}/systemd/user/rouge-app-tmp-empty.service"
+  - install -d "%{install-root}%{indep-libdir}/systemd/user/basic.target.wants"
+  - ln -s ../rouge-app-tmp-empty.service "%{install-root}%{indep-libdir}/systemd/user/basic.target.wants/rouge-app-tmp-empty.service"
   # Our drop-in states the whole command: it must not outlive a change of theirs.
   - |
     grep -qxF 'ExecStart=/usr/bin/dbus-daemon --session --address=systemd: --nofork --nopidfile --systemd-activation --syslog-only' "%{indep-libdir}/systemd/user/dbus.service"
@@ -200,6 +214,10 @@ config:
     done
   - install -Dm644 50-rouge-sysext-no-images.conf "%{install-root}%{indep-libdir}/systemd/sysext.conf.d/50-rouge-no-images.conf"
   - install -Dm644 50-rouge-confext-no-images.conf "%{install-root}%{indep-libdir}/systemd/confext.conf.d/50-rouge-no-images.conf"
+  # Our drop-in states the whole command: it must not outlive a change of theirs.
+  - |
+    grep -qxE 'ExecStart=(/usr)?/lib/systemd/systemd-fsck %f' "%{indep-libdir}/systemd/system/systemd-fsck@.service"
+  - install -Dm755 check-partition "%{install-root}%{libexecdir}/rouge/check-partition"
   - install -Dm644 50-rouge-fsck-limit.conf "%{install-root}%{indep-libdir}/systemd/system/systemd-fsck@.service.d/50-rouge-fsck-limit.conf"
   - install -Dm644 50-rouge-mount-rate-limit.conf "%{install-root}%{indep-libdir}/systemd/system.conf.d/50-rouge-mount-rate-limit.conf"
   - install -Dm644 50-rouge-quiet-console.conf "%{install-root}%{indep-libdir}/systemd/system.conf.d/50-rouge-quiet-console.conf"

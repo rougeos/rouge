@@ -32,7 +32,7 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: fbf812412dc6102f30b4af10d1ec495321ed8091
+  ref: c921faf3daea42bca26aa81d0b2dd05a87380d6c
 - kind: local
   path: files/kit-launcher
   directory: os-launcher
@@ -96,7 +96,7 @@ config:
       const ext = out.imports.filter(i => i.external && !i.path.startsWith("node:") && i.path !== "./build.mjs");
       if (bad.length || ext.length) { console.error("launcher holds", bad, ext); process.exit(1); }
       console.log(`kit-react.mjs: ${Object.keys(m.inputs).length} files of kit, ${out.bytes} bytes`);'
-  # The desktop's program (kit/apps/shell, T809, order 20): its parts in one
+  # The desktop's program (desktop/apps/shell, T809, order 20): its parts in one
   # process, the menu bar, the launcher's panel and the Control Center (T1732).
   # Its piece is made from its own declaration
   # by kit's command, for where it is installed; the compositor runs the
@@ -130,12 +130,12 @@ config:
   # system menu); and `ends = yes` (T2200: kit.ordersSessionEnd, windows are
   # asked to close before Restart, Shut Down and Sign Out). The lines are checked.
   - |
-    cd kit/apps/shell
-    node ../../packages/cli/node/cli.mjs build --entry src/main.tsx --out dist/app.mjs --css src/app.css
+    cd desktop/apps/shell
+    node ../../../kit/packages/cli/node/cli.mjs build --entry src/main.tsx --out dist/app.mjs --css src/app.css
   - |
     set -eu
-    cd kit/apps/shell
-    node ../../packages/cli/node/cli.mjs shell-piece --name shell --installed "%{appsdir}/shell" \
+    cd desktop/apps/shell
+    node ../../../kit/packages/cli/node/cli.mjs shell-piece --name shell --installed "%{appsdir}/shell" \
       --order 20 --reserves --out ../../../shell.shell
     cat ../../../shell.shell
     for want in "command = %{bindir}/kit-react start --app %{appsdir}/shell --bundle %{appsdir}/shell/dist/app.mjs" \
@@ -152,9 +152,9 @@ config:
   install-commands:
   - install -Dm755 os-launcher/kit-react "%{install-root}%{bindir}/kit-react"
   - install -Dm644 kit-react.mjs "%{install-root}%{kitdir}/kit-react.mjs"
-  - install -Dm644 kit/apps/shell/package.json "%{install-root}%{appsdir}/shell/package.json"
-  - install -Dm644 kit/apps/shell/dist/app.mjs "%{install-root}%{appsdir}/shell/dist/app.mjs"
-  - install -Dm644 -t "%{install-root}%{appsdir}/shell/dist/app.locales" kit/apps/shell/dist/app.locales/*.json
+  - install -Dm644 desktop/apps/shell/package.json "%{install-root}%{appsdir}/shell/package.json"
+  - install -Dm644 desktop/apps/shell/dist/app.mjs "%{install-root}%{appsdir}/shell/dist/app.mjs"
+  - install -Dm644 -t "%{install-root}%{appsdir}/shell/dist/app.locales" desktop/apps/shell/dist/app.locales/*.json
   # Root's and mode 0644, as the compositor requires of a piece (files in an
   # artifact are root's).
   - install -Dm644 shell.shell "%{install-root}%{datadir}/rouge/shell.d/shell.shell"
@@ -163,7 +163,7 @@ config:
   # a bundle of ours: nothing else from outside our tree is there), and the
   # desktop program's bundle holds Lucide's icons (kit/packages/icons; also
   # the play set's, kit/play.bst, which installs no copy of its own).
-  # Our own LICENSE is kit/node-host.bst's, in the same folder.
+  # Our own LICENSE files are kit/node-host.bst's, in the same folder.
   - |
     set -eu
     install -Dm644 kit/packages/style/vendor/tiwi/LICENSE "%{install-root}%{licensedir}/tiwi/LICENSE"

@@ -689,8 +689,9 @@ fn who_an_app_is_from() {
         order(&apps.folders, &format!("{line}\n"));
         assert_eq!(about(&apps, EDITOR), ("The Editor".into(), true, shop.clone(), is, None), "{line}");
     }
-    assert_eq!(about(&apps, "org.example.Sure"), ("The Sure".into(), true, shop.clone(), Maker::Confirmed, None));
-    // Nor when it confirms the one app.
+    // Its list's mark is that source's own, and the address goes with it.
+    assert_eq!(about(&apps, "org.example.Sure"), ("The Sure".into(), true, shop.clone(), Maker::Confirmed, Some("example.org".into())));
+    // Not when it confirms the one app.
     order(&apps.folders, "");
     std::fs::write(&apps.folders.confirmed, format!("{SOURCE} org.example.Sure\n")).unwrap();
     assert_eq!(about(&apps, "org.example.Sure"), ("The Sure".into(), true, shop.clone(), Maker::Confirmed, None));
@@ -733,6 +734,52 @@ fn who_an_app_is_from() {
     let empty = account("http://127.0.0.1:1/x").account;
     assert_eq!(about(&of_image(&empty), EDITOR), ("The Editor".into(), false, Err("unknown-source"), Maker::Ours, None));
     assert_eq!(about(&of_image(&none.account), EDITOR).3, Maker::NotConfirmed);
+}
+
+/// Whether the source made an app's package: said only of a source that the
+/// image confirms as a whole, by that source's own list.
+#[test]
+fn who_packaged_an_app() {
+    let dir = copied();
+    let value = |name: &str, text: &str| format!(r#"<value key="flathub::verification::{name}">{text}</value>"#);
+    let custom = format!("<custom>{}{}</custom>", value("verified", "true"), value("website", "example.org"));
+    // One whose maker verified it, and one that no list names.
+    publish(&dir.join("repo"), &format!("eval \"$(declare -f app | sed 's#</releases>\"#</releases>$SAID\"#')\"\nSAID='{custom}' app org.example.Sure org.example.Platform 1\n\
+eval \"$(declare -f app | sed 's#share/app-info/xmls/#share/#')\"\nSAID= app org.example.Quiet org.example.Platform 1"));
+    let apps = account(&format!("{}/ok", serve(dir.join("repo"))));
+    for id in [EDITOR, "org.example.Sure", "org.example.Quiet"] {
+        install(&apps, id);
+    }
+    let about = |apps: &Apps, id: &str| {
+        let a = apps.about(id).unwrap();
+        (a.maker, a.publisher, a.is_packaged_by_source)
+    };
+    let confirmed = |publisher: Option<&str>, is_packaged| (Maker::Confirmed, publisher.map(String::from), is_packaged);
+    order(&apps.folders, &format!("{SOURCE} confirmed\n"));
+    assert_eq!(about(&apps, EDITOR), confirmed(None, None), "no list yet");
+    refresh(&apps).unwrap();
+    assert_eq!(about(&apps, EDITOR), confirmed(None, Some(true)));
+    assert_eq!(about(&apps, "org.example.Sure"), confirmed(Some("example.org"), Some(false)));
+    assert_eq!(about(&apps, "org.example.Quiet"), confirmed(None, None), "the list does not name it");
+    // The image confirms the one app, also where it confirms the source.
+    std::fs::write(&apps.folders.confirmed, format!("{SOURCE} {EDITOR}\n{SOURCE} org.example.Sure\n")).unwrap();
+    for id in [EDITOR, "org.example.Sure"] {
+        assert_eq!(about(&apps, id), confirmed(None, None), "{id}");
+    }
+    std::fs::remove_file(&apps.folders.confirmed).unwrap();
+    // A source that the image does not confirm as a whole.
+    order(&apps.folders, "");
+    assert_eq!(about(&apps, EDITOR), (Maker::NotConfirmed, None, None));
+    assert_eq!(about(&apps, "org.example.Sure"), confirmed(Some("example.org"), None));
+    // One of ours.
+    let ours = Folders { ours: fresh("ours"), ..Folders::of(&root().join("none")) };
+    let config = std::fs::read_to_string(apps.account.join("repo/config")).unwrap();
+    let url = config.lines().find_map(|l| l.strip_prefix("url=")).unwrap().to_string();
+    std::fs::write(ours.ours.join(format!("{SOURCE}.source")), format!("url={url}\ntitle=Ours\n")).unwrap();
+    let own = Apps { folders: ours, ..apps };
+    set_source(&own, SOURCE, "url-is-set", "true");
+    std::fs::remove_file(own.account.join(format!("repo/{SOURCE}.trustedkeys.gpg"))).unwrap();
+    assert_eq!(about(&own, "org.example.Sure"), (Maker::Ours, None, None));
 }
 
 /// Makes the account's source one that the image keeps: its address and its
@@ -832,6 +879,84 @@ fn both_keys_of_a_source_that_the_image_keeps_are_replaced_at_once() {
         change(&apps, &update);
         assert_eq!(apps.look(EDITOR, SOURCE).unwrap().commit, build(&apps, EDITOR));
         sign(&repo, &["good", "spare"]);
+    }
+}
+
+/// Of a source that the image does not keep, as Flathub is, a system update
+/// changes the key in an account that has the old one, and nothing else.
+#[test]
+fn a_new_key_reaches_an_account_of_a_source_that_the_image_does_not_keep() {
+    let source = copied();
+    let repo = source.join("repo");
+    sign(&repo, &["good"]);
+    let served = serve(repo.clone());
+    let images = |apps: &Apps, keys: &str| {
+        let key = format!("$(cat {keys} /dev/null | base64 -w0)");
+        sh(base(), &format!("printf '[Flatpak Repo]\\nTitle=The Shop\\nUrl=https://shop.invalid/\\nGPGKey=%s\\n' \"{key}\" > {}/{SOURCE}.flatpakrepo", apps.folders.others.display()));
+    };
+    let own = |apps: &Apps| apps.account.join(format!("repo/{SOURCE}.trustedkeys.gpg"));
+    let config = |apps: &Apps| std::fs::read_to_string(apps.account.join("repo/config")).unwrap();
+    for was_off in [false, true] {
+        sign(&repo, &["good"]);
+        // At an address of the person's own, as a mirror: the image's is another.
+        let apps = account(&format!("{served}/ok"));
+        images(&apps, "good.gpg");
+        assert_eq!(refresh(&apps), Ok(true));
+        change(&apps, &asked(&apps, EDITOR));
+        let list = apps.account.join(format!("repo/tmp/cache/summaries/{SOURCE}.idx"));
+        // The key as ostree wrote it has other bytes than the image's, and is
+        // not written anew for that.
+        let first = (std::fs::read(own(&apps)).unwrap(), config(&apps));
+        assert_ne!(first.0, std::fs::read(base().join("good.gpg")).unwrap());
+        sign_in(&apps);
+        assert!(list.is_file());
+        assert_eq!((std::fs::read(own(&apps)).unwrap(), config(&apps)), first);
+
+        if was_off {
+            sh(&apps.account, &format!("flatpak remote-modify --user --disable {SOURCE}"));
+        }
+        let entry = config(&apps);
+        images(&apps, "other.gpg");
+        sign_in(&apps);
+        assert_eq!(std::fs::read(own(&apps)).unwrap(), std::fs::read(base().join("other.gpg")).unwrap());
+        assert_eq!(config(&apps), entry, "the mirror, and the switch");
+        assert!(!list.exists(), "asked for anew");
+        if was_off {
+            assert_eq!(apps.look(EDITOR, SOURCE).err(), Some(Reason::SourceOff));
+            sh(&apps.account, &format!("flatpak remote-modify --user --enable {SOURCE}"));
+        }
+        // What the old key signs is refused, and with the new one the app is
+        // updated.
+        assert_eq!(refresh(&apps), Err(Reason::BadSignature));
+        publish(&repo, &format!("app org.example.Editor org.example.Platform {}", if was_off { 3 } else { 2 }));
+        sign(&repo, &["other"]);
+        assert!(refresh(&apps).is_ok());
+        let update = Ask::Update { id: EDITOR.into(), installations: None };
+        change(&apps, &update);
+        assert_eq!(apps.look(EDITOR, SOURCE).unwrap().commit, build(&apps, EDITOR));
+
+        // A file that is gone or damaged is written again; an image file that
+        // cannot be read changes nothing; an empty line withdraws the key.
+        for damage in ["rm", "echo nonsense >", "ln -sfn /dev/null"] {
+            sh(&apps.account, &format!("{damage} {}", own(&apps).display()));
+            sign_in(&apps);
+            assert!(own(&apps).symlink_metadata().unwrap().is_file());
+            assert_eq!(std::fs::read(own(&apps)).unwrap(), std::fs::read(base().join("other.gpg")).unwrap(), "{damage}");
+        }
+        let file = apps.folders.others.join(format!("{SOURCE}.flatpakrepo"));
+        // With no such line there is nothing to say of keys.
+        std::fs::write(&file, "[Flatpak Repo]\n").unwrap();
+        sign_in(&apps);
+        assert_eq!(std::fs::read(own(&apps)).unwrap(), std::fs::read(base().join("other.gpg")).unwrap(), "no line");
+        for bad in ["[Flatpak Repo]\nGPGKey=!!\n", "[Flatpak Repo]\nGPGKey=bm9uc2Vuc2U=\n"] {
+            std::fs::write(&file, bad).unwrap();
+            assert!(!run(&apps.account, &script(&apps)).status.success(), "{bad}");
+            assert_eq!(std::fs::read(own(&apps)).unwrap(), std::fs::read(base().join("other.gpg")).unwrap(), "{bad}");
+        }
+        images(&apps, "");
+        sign_in(&apps);
+        assert_eq!(std::fs::read(own(&apps)).unwrap(), b"");
+        assert_eq!(refresh(&apps), Err(Reason::BadSignature));
     }
 }
 
@@ -4371,4 +4496,181 @@ fn two_apps_share_an_engine() {
 fn change_and_restart(apps: &Apps, ask: &Ask) {
     let parts = pull(apps, ask).unwrap();
     assert_eq!(halves::place(apps, &fresh("home"), &parts), Ok(Word::Placed { changed: true, restart: true }));
+}
+
+// --- The step at sign-in (sweep.rs; T515, D403) ------------------------------
+
+// The ids are not com.rougeos's: our Flatpak installs those in the image's
+// installation only, and these tests run on it.
+const JUNE: &str = "2026-06-01T00:00:00Z";
+const MAY: &str = "2026-05-01T00:00:00Z";
+const JULY: &str = "2026-07-01T00:00:00Z";
+/// What a build that was given no time has.
+const NONE: &str = "2011-11-11T11:11:11Z";
+
+/// An installation with these pieces, each `KIND ID BRANCH DATE WORDS`.
+fn installation(what: &str, pieces: &[(&str, &str, &str, &str, &str)]) -> PathBuf {
+    let (dir, arch) = (fresh(what), arch());
+    let mut script = String::from("ostree --repo=source init --mode=archive\n");
+    for (kind, id, branch, date, words) in pieces {
+        let (metadata, flag) = match *kind {
+            "app" => (format!("[Application]\\nname={id}\\nruntime=org.example.Platform/{arch}/1\\n"), ""),
+            _ => (format!("[Runtime]\\nname={id}\\n"), "--runtime"),
+        };
+        script += &format!(
+            "rm -rf piece; mkdir -p piece/files piece/export\nprintf '{metadata}' > piece/metadata\necho '{words}' > piece/files/words\nflatpak build-export {flag} --files=files --timestamp={date} --subject=x --no-update-summary source piece {branch}\n"
+        );
+    }
+    script += "flatpak build-update-repo source\nflatpak remote-add --user --no-gpg-verify source \"file://$PWD/source\"\n";
+    for (kind, id, branch, ..) in pieces {
+        script += &format!("flatpak install --user -y --noninteractive --no-deps --no-related source {kind}/{id}/{arch}/{branch}\n");
+    }
+    sh(&dir, &script);
+    dir
+}
+
+fn kept_list(dir: &Path) -> PathBuf {
+    let file = dir.join("reserved-ids");
+    std::fs::write(&file, "rouge-reserved-ids 1\norg.example.kept\n").unwrap();
+    file
+}
+
+/// The step, with a trigger of the test's own: it notes that it was run. The
+/// image's are not there in the element's build.
+fn sweep(apps: &Apps) -> Vec<crate::flatpak::Piece> {
+    let triggers = fresh("triggers");
+    let note = triggers.join("note.trigger");
+    std::fs::write(&note, "#!/bin/sh\necho run > \"$1/triggered\"\n").unwrap();
+    std::fs::set_permissions(&note, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    crate::sweep::sweep(apps, &triggers)
+}
+
+fn has(dir: &Path, kind: &str, id: &str, branch: &str) -> bool {
+    dir.join(kind).join(id).join(arch()).join(branch).join("active/files").exists()
+}
+
+#[test]
+fn what_is_not_newer() {
+    let build = |commit: &str, date| crate::flatpak::Build { commit: commit.into(), date, version: None };
+    let not_newer = |a: (&str, u64), i: (&str, u64)| crate::sweep::is_not_newer(&build(a.0, a.1), &build(i.0, i.1));
+    let fixed = 1_321_009_871;
+    for (account, image, is, what) in [
+        (("a", 5), ("a", 5), true, "the same build"),
+        (("a", fixed), ("a", fixed), true, "the same build, with no time"),
+        (("a", 4), ("b", 5), true, "older"),
+        (("a", 5), ("b", 5), true, "the same time, another build: a change of our packaging alone"),
+        (("a", 6), ("b", 5), false, "newer"),
+        (("a", 4), ("b", fixed), false, "the image's build has no time"),
+        (("a", fixed), ("b", 5), false, "the account's build has no time"),
+        (("a", fixed), ("b", fixed), false, "neither has one"),
+        (("a", 0), ("b", 5), false, "no time recorded"),
+    ] {
+        assert_eq!(not_newer(account, image), is, "{what}");
+    }
+}
+
+#[test]
+fn an_older_copy_goes_at_sign_in_and_everything_else_stays() {
+    const KIT: &str = "org.example.kept.Kit";
+    let image = installation(
+        "image",
+        &[
+            ("app", "org.example.kept.Old", "stable", JUNE, "image"),
+            ("app", "org.example.kept.Same", "stable", JUNE, "image"),
+            ("app", "org.example.kept.Repacked", "stable", JUNE, "image"),
+            ("app", "org.example.kept.Newer", "stable", JUNE, "image"),
+            ("app", "org.example.kept.Undated", "stable", NONE, "image"),
+            ("app", "org.example.kept.Branch", "stable", JUNE, "image"),
+            ("app", "org.example.Theirs", "stable", JUNE, "image"),
+            ("runtime", KIT, "1", JUNE, "image"),
+            ("runtime", "org.example.Platform", "1", JUNE, "image"),
+        ],
+    );
+    let account = installation(
+        "account",
+        &[
+            ("app", "org.example.kept.Old", "stable", MAY, "account"),
+            ("app", "org.example.kept.Same", "stable", JUNE, "image"),
+            ("app", "org.example.kept.Repacked", "stable", JUNE, "account"),
+            ("app", "org.example.kept.Newer", "stable", JULY, "account"),
+            ("app", "org.example.kept.Undated", "stable", MAY, "account"),
+            ("app", "org.example.kept.Branch", "beta", MAY, "account"),
+            ("app", "org.example.kept.OnlyHere", "stable", MAY, "account"),
+            ("app", "org.example.Theirs", "stable", MAY, "account"),
+            ("runtime", KIT, "1", MAY, "account"),
+            ("runtime", "org.example.Platform", "1", MAY, "account"),
+        ],
+    );
+    // What the person gave, and what the app keeps: beside the installation,
+    // where the step is not asked to look, and in it.
+    sh(&account, "flatpak override --user --filesystem=/tmp org.example.kept.Old\nmkdir -p apps/org.example.kept.Old; echo mine > apps/org.example.kept.Old/kept");
+    let apps = Apps { account: account.clone(), image, reserved: kept_list(&account), ..Apps::of_account(account.clone(), Path::new("/nonexistent")) };
+    // What the store last heard from a source.
+    let heard = account.join("repo/tmp/cache/summaries/source-x.sub");
+    std::fs::create_dir_all(heard.parent().unwrap()).unwrap();
+    std::fs::write(&heard, "x").unwrap();
+    let commit = crate::flatpak::Build::read(&account.join("app/org.example.kept.Old").join(arch()).join("stable/active")).unwrap().commit;
+    let object = account.join("repo/objects").join(&commit[..2]).join(format!("{}.commit", &commit[2..]));
+    assert!(object.exists());
+    let mut gone: Vec<String> = sweep(&apps).iter().map(|p| p.id.clone()).collect();
+    gone.sort();
+    assert_eq!(gone, ["org.example.kept.Old", KIT, "org.example.kept.Repacked", "org.example.kept.Same"].map(String::from).into_iter().collect::<std::collections::BTreeSet<_>>().into_iter().collect::<Vec<_>>());
+    for id in ["org.example.kept.Old", "org.example.kept.Same", "org.example.kept.Repacked"] {
+        assert!(!has(&account, "app", id, "stable"), "{id}");
+    }
+    assert!(!has(&account, "runtime", KIT, "1"));
+    for (kind, id, branch) in [("app", "org.example.kept.Newer", "stable"), ("app", "org.example.kept.Undated", "stable"), ("app", "org.example.kept.Branch", "beta"), ("app", "org.example.kept.OnlyHere", "stable"), ("app", "org.example.Theirs", "stable"), ("runtime", "org.example.Platform", "1")] {
+        assert!(has(&account, kind, id, branch), "{id} stays");
+    }
+    assert!(std::fs::read_to_string(account.join("overrides/org.example.kept.Old")).unwrap().contains("/tmp"));
+    assert_eq!(std::fs::read_to_string(account.join("apps/org.example.kept.Old/kept")).unwrap(), "mine\n");
+    assert!(!object.exists(), "the removed build takes no room");
+    assert!(heard.exists(), "what a source said stays");
+    assert!(!account.join(crate::sweep::MARK).exists());
+    assert!(sweep(&apps).is_empty(), "a second time there is nothing");
+}
+
+#[test]
+fn a_platform_that_is_left_unused_stays() {
+    let image = installation("image", &[("app", "org.example.kept.Old", "stable", JUNE, "y")]);
+    // Out of support, so Flatpak would take it along with its last app.
+    let account = installation("account", &[("runtime", "org.example.Platform", "1", MAY, "x"), ("app", "org.example.kept.Old", "stable", MAY, "x")]);
+    sh(&account, "flatpak build-commit-from --end-of-life=gone --no-update-summary --force --src-repo=source --src-ref=runtime/org.example.Platform/$(flatpak --default-arch)/1 source runtime/org.example.Platform/$(flatpak --default-arch)/1\nflatpak build-update-repo source\nflatpak update --user -y --noninteractive --no-deps --no-related runtime/org.example.Platform\n# Not asked for by its name, as one that came with its app.\nflatpak pin --user --remove runtime/org.example.Platform/$(flatpak --default-arch)/1");
+    let apps = Apps { account: account.clone(), image, reserved: kept_list(&account), ..Apps::of_account(account.clone(), Path::new("/nonexistent")) };
+    assert_eq!(sweep(&apps).len(), 1);
+    assert!(!has(&account, "app", "org.example.kept.Old", "stable"));
+    assert!(has(&account, "runtime", "org.example.Platform", "1"));
+}
+
+#[test]
+fn what_cannot_be_read_stays_and_the_mark_is_minded() {
+    let image = installation("image", &[("app", "org.example.kept.Old", "stable", JUNE, "y")]);
+    let account = installation("account", &[("app", "org.example.kept.Old", "stable", MAY, "x")]);
+    let apps = Apps { account: account.clone(), image: image.clone(), reserved: kept_list(&account), ..Apps::of_account(account.clone(), Path::new("/nonexistent")) };
+    // Without the list, or with an image whose record is broken, nothing goes.
+    let no_list = Apps { reserved: account.join("none"), ..apps.clone() };
+    assert!(sweep(&no_list).is_empty());
+    let deploy = image.join("app/org.example.kept.Old").join(arch()).join("stable/active/deploy");
+    let record = std::fs::read(&deploy).unwrap();
+    std::fs::write(&deploy, "broken").unwrap();
+    assert!(sweep(&apps).is_empty());
+    assert!(has(&account, "app", "org.example.kept.Old", "stable"));
+    std::fs::write(&deploy, record).unwrap();
+    // A link in the mark's place is not followed, and nothing goes.
+    let mark = account.join(crate::sweep::MARK);
+    std::fs::write(account.join("other"), "kept").unwrap();
+    std::os::unix::fs::symlink("other", &mark).unwrap();
+    assert!(sweep(&apps).is_empty());
+    assert!(has(&account, "app", "org.example.kept.Old", "stable"));
+    assert_eq!(std::fs::read_to_string(account.join("other")).unwrap(), "kept");
+    std::fs::remove_file(&mark).unwrap();
+    assert_eq!(sweep(&apps).len(), 1);
+    // As a run that was cut before the triggers leaves it: nothing to remove,
+    // and the mark.
+    let note = account.join("triggered");
+    std::fs::remove_file(&note).unwrap();
+    std::fs::write(&mark, "").unwrap();
+    assert!(sweep(&apps).is_empty());
+    assert!(note.exists(), "the triggers are run");
+    assert!(!mark.exists());
 }

@@ -13,8 +13,7 @@ mod store;
 mod words;
 
 use messages::{Call, Error};
-use rouge_peer::{read_message, state, write_message, Caller, Slots};
-use std::os::fd::AsRawFd;
+use rouge_peer::{has_left, read_message, state, write_message, Caller, Slots};
 use std::os::unix::net::UnixStream;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
@@ -60,14 +59,6 @@ fn handle(store: &Store, mut s: UnixStream, c: Caller) {
     // A caller that has gone, or reads too slowly, has no answer. Read says
     // what became of a Save.
     let _ = write_message(&mut s, reply.as_bytes(), WRITE_TIME);
-}
-
-/// Whether the other end is closed. One that only said it will send no more
-/// is still there.
-fn has_left(s: &UnixStream) -> bool {
-    let mut p = libc::pollfd { fd: s.as_raw_fd(), events: 0, revents: 0 };
-    // SAFETY: one pollfd, for a descriptor that is open; it does not wait.
-    unsafe { libc::poll(&mut p, 1, 0) > 0 && p.revents & (libc::POLLHUP | libc::POLLERR) != 0 }
 }
 
 fn start() -> std::io::Result<std::io::Error> {

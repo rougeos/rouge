@@ -1,5 +1,5 @@
 // @rouge-kit/system: system values for a TSX app (D228; the study is
-// docs/proposals/system-values.md, the helper kit/system/README.md), the app's own folders, and calls
+// docs/proposals/system-values.md, the helper desktop/system/README.md), the app's own folders, and calls
 // to the system's own services (T817).
 export { cleaned, isolated } from "./strangerName.ts";
 export { appFolders } from "./appFolders.ts";
@@ -11,7 +11,7 @@ export { startMenusReader } from "./menusReader.ts";
 export type { MenusReader, MenusReaderOptions } from "./menusReader.ts";
 export { forceQuit } from "./forceQuit.ts";
 export { quit } from "./quit.ts";
-export type { QuitAnswer } from "./quit.ts";
+export type { QuitAnswer, QuitAnswering } from "./quit.ts";
 export { openStatusMenu } from "./statusMenu.ts";
 export type { OpenedStatusMenu } from "./statusMenu.ts";
 export { suspendComputer } from "./suspendComputer.ts";
@@ -36,7 +36,7 @@ export { brightnessStep, lights } from "./powerService.ts";
 export type { AutomaticBrightness, AutomaticBrightnessWrite, DisplayBrightness, DisplayBrightnessWrite, Light } from "./powerService.ts";
 export { current, watch, write } from "./family.ts";
 export type { WriteResult } from "./family.ts";
-export { callService, followService } from "./serviceCall.ts";
+export { callService, followService, isClosed } from "./serviceCall.ts";
 export type {
   CallOptions, FollowOptions, NotSentReason, ServiceAddress, ServiceMethod, ServiceResult, ServiceSocket, UnknownReason,
 } from "./serviceCall.ts";
@@ -55,10 +55,13 @@ export { takeAppNotices } from "./appNoticesService.ts";
 export type { AppNotice, AppNoticeEntry, AppNoticesTaken, StoredNotices } from "./appNoticesService.ts";
 export { catalogueOf, readCatalogueArt, readCatalogueText, readInstalledArt } from "./appsCatalogue.ts";
 export type { Art, ArtSize, CatalogueOf, CataloguePicture, CatalogueReadStop, InstalledIconOf, InstalledPicture } from "./appsCatalogue.ts";
-export { appsService, appsServiceError, installationsOf } from "./appsService.ts";
+export { appsService, appsServiceError, installationsOf, readApp } from "./appsService.ts";
+export { followAppChanges } from "./appChanges.ts";
+export type { AppChanges } from "./appChanges.ts";
 export type {
-  AppAbout, AppBranch, AppCatalogue, AppExtra, AppJob, AppJobs, AppPermission, AppPermissions, AppReason, AppsServiceError, AppSource, CatalogueRefresh, Given, GivenPermission,
-  InstalledAccess, InstalledApp, InstalledApps, OfferedApp, OpenBuild, RefusedPermission,
+  AppAbout, AppBranch, AppCatalogue, AppExtra, AppGap, AppJob, AppJobs, AppPermission, AppPermissions, AppReading, AppReason, AppsServiceError, AppSource,
+  CatalogueRefresh, FoundApp, Given, GivenPermission, InstalledAccess, InstalledApp, InstalledApps, KeptApp, KeptBranch, OfferedApp, OpenBuild,
+  RefusedPermission,
 } from "./appsService.ts";
 export { accounts, accountsAt } from "./accountsList.ts";
 export type {

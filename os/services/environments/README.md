@@ -2,7 +2,7 @@
 
 A service of each person's session that answers `org.freedesktop.Flatpak`, the name Flatpak's session helper takes on other systems (task T2355, decision [D457](../../../decisions/D457-a-linked-app-opens-in-its-environment-and-shares-it.md)). The helper runs a caller's command on the computer. This service runs no command for anybody, and the image has no helper.
 
-Later tasks give it dev environments: links between apps and environments, and a linked app's commands inside one (T2353, T2356; [spec 37](../../../specs/37-containers.md)). None of that is here yet, and it reads no dev mode.
+The environments themselves are made by a command of the same element, `rouge-env` ([below](#dev-environments-rouge-env)). Links between apps and environments, and a linked app's commands inside one, come later (T2356; [spec 43](../../../specs/43-dev-environments.md)). The service itself reads no dev mode yet.
 
 ## What it answers
 
@@ -27,7 +27,7 @@ The socket is a unit of the person's manager (`rouge-environments-certs.socket`)
 
 A restart or a crash of either unit leaves running apps their certificates: the processes of open connections stay (`KillMode=process`), and a new connection is answered by the next server. With Flatpak's helper, whose server dies with it, a running app would trust no certificate at all.
 
-**An app given a socket where nobody answers trusts no certificate at all.** So the service opens a connection and waits up to 5 s for the server's first byte before it names the socket. If there is none, the app is started without it and trusts its runtime's own certificates.
+**An app given a socket where nobody answers trusts no certificate at all.** So the service opens a connection and waits up to 5 s for the server's first byte before it names the socket, asking again where the connection is closed without one (a server that is starting anew closes those that waited). If there is none, the app is started without it and trusts its runtime's own certificates.
 
 ### How many connections
 
@@ -39,7 +39,76 @@ A restart or a crash of either unit leaves running apps their certificates: the 
 - It hangs as it starts: the app's start waits until `TimeoutStartSec=` ends it.
 - It dies while apps run: their copies stay as they are until it is back. Their certificates keep working.
 
+## Dev environments: rouge-env
+
+The first piece of [spec 43](../../../specs/43-dev-environments.md) (T2353): named environments, by command. `/usr/libexec/rouge-environments/rouge-env`, run as the person.
+
+| Command | What it does |
+| --- | --- |
+| `create --name N --image IMAGE --folder DIR...` | Writes the record and prints the id. Which image an environment starts from is not decided: there is no default |
+| `run ID [--] COMMAND...` | Starts the engine and the main container where they do not run, and runs the command in the first folder. Its exit code is the command's |
+| `socket ID` | Starts the engine and prints its socket's address, for a Podman or Docker client |
+| `stop ID` | Ends the engine and every container of it; what runs in them is [asked first](#asked-before-it-is-ended) |
+| `list` | JSON: `id`, `name`, `image`, `folders`, `engine` (`running`, `stopped`, `failed`), `why` where it was ended or did not start, and `containers` (`name`, `image`, `state`). Starts nothing |
+| `remove ID` | Stops it and deletes the store and the record. The folders stay |
+| `rename ID NAME` | Another name |
+| `folders ID --folder DIR...` | Other folders, from the engine's next start; says so where one runs |
+
+`create`, `rename`, `folders`, `run` and `socket` need dev mode on (the own row of the account's file). A folder of an environment is a directory at or under `~/user`, with no symbolic link, colon or line break in its path.
+
+Starting, changing and removing one environment wait for each other. A command does not stop an engine that was running before it and does not answer it; `stop` does.
+
+**What is kept.** `~/config/environments/<id>/environment.json` and `store/`, the engine's. Its state while it runs is under `$XDG_RUNTIME_DIR/rouge-environments/run-<id>/` and is emptied at each start.
+
+**The engine.** `rouge-environments-engine@<id>.socket` and `.service`, units of the person's manager, in `app.slice` with 4096 tasks at most. The service runs `rouge-person-net podman rouge-env engine <id>`, so it is in the person's network, and does not run without it ([os/person-net](../../person-net/README.md)). `rouge-env engine` then builds what Podman sees:
+
+- `/usr` and `/etc` of the computer, read only;
+- a `/proc` of its own processes, a `/sys` with the unit's own cgroups, a few nodes in `/dev`, fresh `/tmp` and `/run`;
+- the environment's store, its runtime folder, and its folders at the same paths.
+
+Nothing else of the person's is there, so nothing else can be mounted into a container, by any path or link. Every folder is opened without following a link before it is mounted, as containers can write them. The socket is the service manager's and is not in the view.
+
+The engine has a user namespace of its own, below the one that owns the person's network, with the same ID map, and uses the person's network. The sysfs that shows that network and the unit's cgroups are mounted before the engine goes down, as only the namespace above may. Containers with a network of their own (what compose makes) work: they reach each other by name, what they publish is on the `localhost` of the person's apps, and they reach an app at `169.254.1.3`.
+
+**A start that fails.** The socket closes the connections that wait ([os/docs/service.md](../../docs/service.md), "A start that fails"), so each call costs one try and the socket stays. `rouge-env` asks the launcher alone first, and so says when there is no network; an engine that fails after that leaves why, its own line or Podman's last, in `$XDG_RUNTIME_DIR/rouge-environments/why-<id>`, which is not in its view. A person cannot read the journal.
+
+The main container uses the engine's network as its own (`--network=host`), so a port it listens on is on the `localhost` of the person's apps.
+
+**Other folders.** A running engine keeps the view it has. At the next start the view has the new ones. A container cannot be given other folders, so `run` keeps a main container that was made with others as an image (`localhost/rouge-env-main`) and makes it anew from that: what was installed in it stays. The image is tagged until the new container is there, so a change that was cut off is taken up at the next `run`.
+
+### When an engine ends
+
+The process that the unit starts stays outside the view (`src/env/life.rs`). It ends the engine and keeps the socket.
+
+**No container for five minutes.** A container runs as long as its monitor (`conmon`) does; the monitor of a command run in one is not counted, as Podman keeps it five minutes longer. One deadline is armed, and only while no container runs: an end of a process of the engine arms it anew. With a container running, nothing wakes.
+
+**No call is lost.** The service does not exit, so the socket is never emptied ([os/docs/service.md](../../docs/service.md)). At the deadline Podman is stopped (`SIGSTOP`), so that it takes no connection, and then the kernel's table of sockets is read. With a connection that Podman has taken and that is still open, or a container, it goes on. Without one it is killed: a call that came in the meantime has not been taken, waits in the socket's queue, and starts the next engine. A client that stays connected with no container keeps the engine; it is looked at again after twice as long each time, an hour at most.
+
+While there is no engine the unit is still active, `list` says `stopped`, and the file `idle-<id>` beside `why-<id>` says which of the two it is.
+
+**Dev mode off** ends every engine at once, with all its containers, and none starts again until it is on. The account's file is watched (inotify), no timer. Records and stores stay. "Not known" ends nothing and begins nothing.
+
+**Another network of the person's.** The holder writes which network it has to `$XDG_RUNTIME_DIR/rouge-person-net/network`. An engine in another one ends; `why` says so, and the next call starts one in the new network. A holder that comes back with the same network changes nothing.
+
+In these two cases the unit ends, so the calls that wait are closed.
+
+### Asked before it is ended
+
+A `stop` (and `remove`), a sign-out, a restart and a shutdown send SIGTERM to the engine's process (`KillMode=mixed`). It asks what runs in the containers to end, and kills what is left after 10 s. Dev mode going off and another network wait for nothing. An engine that ends because nobody uses it has no container that runs, so nobody to ask.
+
+1. What was run in the main container (`run`, `exec`) gets SIGTERM, and SIGHUP where it has a terminal. A container's stop signal does not reach these.
+2. Once that has ended, or after 5 s, every other container is stopped with its own stop signal.
+3. The main container holds only `sleep`, so it goes with the engine.
+
+**At a sign-out** the account service sends SIGTERM to every process of the person at once and kills after 5 s ([procs.rs](../../accounts/src/procs.rs)). That is all the time there is, and a container gets SIGTERM, not its own stop signal. The main container's `sleep` ignores SIGTERM: were it to end, everything run there would be killed with it. The sign-out goes on as soon as the programs have ended.
+
+A main container that was made before this does not ignore it, and what was run in it is killed at once.
+
+**Not yet:** the graphics card (its description is not in the view); the Varlink interface.
+
 ## Tests
+
+- `os/tests/environment-engine.py`, on a Linux machine with real rootless Podman and `sudo` (not part of the image suite yet): `sudo python3 -I os/tests/environment-engine.py FOLDER`, where `FOLDER` holds `rouge-env` and `rouge-person-net` built for it.
 
 - `cargo test` here: the copies and the watch, what counts as an answer on the socket.
 - `os/tools/service-check`: it alone may install the bus file of `org.freedesktop.Flatpak`, and every image is checked for who is named there.

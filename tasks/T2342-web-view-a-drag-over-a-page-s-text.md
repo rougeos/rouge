@@ -5,8 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-28
-updated: 2026-12-29T11:02Z
-blocked: T2054: the repair of Copy needs new messages between the app and the engine
+updated: 2026-12-30T02:13Z
 parent: T2054
 ---
 
@@ -41,3 +40,7 @@ For the link there is only a guess: the engine may refuse to go to a data: addre
 - 2026-12-29T11:02Z assigned: kit-coordinator
 - 2026-12-29T11:02Z blocked: T2054: the repair of Copy needs new messages between the app and the engine
 - 2026-12-29T11:02Z reworded the title; it was: Web view: a drag over a page's text selects it
+- 2026-12-29T15:23Z The check of a real page and the note on what does not work are on main (038043d043). Left: Copy on Linux, and the same on macOS.
+- 2026-12-30T02:12Z unblocked
+- 2026-12-30T02:12Z It waited for T2054, which is done: the messages between the app and the engine can be extended. Begun again.
+- 2026-12-30T02:13Z started

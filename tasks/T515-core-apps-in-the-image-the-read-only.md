@@ -5,7 +5,8 @@ status: in-progress
 owner: t515-signin
 area: os
 created: 2026-12-22
-updated: 2026-12-29T11:06Z
+updated: 2026-12-29T16:10Z
+blocked: Waits for the first of our own apps in the image, which the Apps area prepares. Then two images whose app versions differ can be compared.
 ---
 
 ## Goal
@@ -102,3 +103,8 @@ It waits for a first app of ours that exists as a Flatpak, and for where apps ar
 - 2026-12-29T07:55Z Its work is in image 25, which waits for image 24 to land and then for its own full run. No agent is at work on it until then.
 - 2026-12-29T09:35Z In the twenty-fifth image; its rows run in that image's full run (52484854570), which is building.
 - 2026-12-29T11:06Z Image 25's full run: an older copy of an app goes at sign-in, as wanted. Two rows of the test itself were wrong for an account with no desktop; repaired, and tried again now.
+- 2026-12-29T12:10Z Tried in a virtual machine with image 25's step: all 12 rows are true, and all 12 are red with the step taken out. It closes when image 25 is on main.
+- 2026-12-29T12:15Z The sign-in step's rows, with the repaired test, run whole on an aarch64 test image in a virtual machine: all true, and red with the step out or replaced.
+- 2026-12-29T12:50Z Image 25 is on main, with the step at sign-in that removes an older copy. What is left needs two images whose app versions differ, and the first real apps of ours in the image.
+- 2026-12-29T14:30Z Waits for the first of our own apps in the image, which the Apps area prepares. Then the four open points are measured on two images whose app versions differ.
+- 2026-12-29T16:10Z blocked: Waits for the first of our own apps in the image, which the Apps area prepares. Then two images whose app versions differ can be compared.

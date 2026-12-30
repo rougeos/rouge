@@ -2,7 +2,7 @@
 
 The menu bar shows the picture of the song that plays. A media player names it on the session bus by an address, and any program can be a player. So the framework's program `kit-artwork` finds it, bounds it and has it decoded in a sandbox: one run for one picture, started by a socket of the person's service manager.
 
-The program and its design are the framework's: `kit/system/artwork`, [kit/system/README.md](../../../kit/system/README.md) ("The artwork program") and [the design](../../../kit/docs/proposals/now-playing-artwork.md) (T677). This folder holds what the base gives it: the socket, the unit and this page (T882).
+The program and its design are the framework's: `desktop/system/artwork`, [desktop/system/README.md](../../../desktop/system/README.md) ("The artwork program") and [the design](../../../kit/docs/proposals/now-playing-artwork.md) (T677). This folder holds what the base gives it: the socket, the unit and this page (T882).
 
 - `rouge-now-playing-artwork.socket` listens on `$XDG_RUNTIME_DIR/rouge-now-playing/artwork`, 0600 in a folder of 0700, from the person's sign-in.
 - `rouge-now-playing-artwork@.service` is one run: `/usr/lib/rouge/kit/kit-artwork` with the connection as its standard input.

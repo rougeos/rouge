@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """The check of the opening of web links (README.md, "Web links"): the built program on private buses, with
-a stand-in for the compositor that has only `rouge_press_v1`. In the step `through` the real front end
+a stand-in for the compositor that has only `rouge_press_v1`, and in the step `own` one for rouge-apps,
+for an app's own kind of link (docs/app-links.md). In the step `through` the real front end
 is asked by an app in a sandbox, and a stand-in browser is started; in the other steps this check is in the
 front end's place.
 
@@ -11,7 +12,7 @@ Needs what check.py needs, and bubblewrap for `through`. With `--compositor` (th
 compositor with its test hooks and probe) the step `whole` runs too: the real compositor in the stand-in's
 place, the app's window pressed in, and the browser's window brought forward with the token.
 """
-import argparse, contextlib, importlib.util, os, socket, struct, subprocess, sys, tempfile, threading, traceback
+import argparse, contextlib, importlib.util, json, os, socket, struct, subprocess, sys, tempfile, threading, time, traceback
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -90,6 +91,45 @@ class Compositor:
                         tell(id, 1)
 
 
+class Apps:
+    """rouge-apps' socket, with `Links` alone. `says`: by kind of link, the answer as it is sent; None
+    for no answer ever."""
+
+    def __init__(self, path):
+        path.parent.mkdir()
+        self.says, self.asked, self.held = {}, [], []
+        self.listener = socket.socket(socket.AF_UNIX)
+        self.listener.bind(str(path))
+        self.listener.listen()
+        threading.Thread(target=self.accept, daemon=True).start()
+
+    def accept(self):
+        with contextlib.suppress(OSError):
+            while True:
+                connection, _ = self.listener.accept()
+                threading.Thread(target=self.serve, args=(connection,), daemon=True).start()
+
+    def serve(self, connection):
+        data = b""
+        while b"\0" not in data:
+            if not (more := connection.recv(4096)):
+                return
+            data += more
+        call = json.loads(data.split(b"\0")[0])
+        scheme = call["parameters"]["scheme"]
+        self.asked.append(scheme)
+        if (answer := self.says.get(scheme)) is None:
+            self.held.append(connection)
+            return
+        connection.sendall(answer.encode() + b"\0")
+        connection.close()
+
+
+def links_answer(scheme, kind="app", ids=(TALK,)):
+    declaring = [{"id": id, "name": "Talk", "source": "flathub", "place": "account", "installation": "1", "entries": [id]} for id in ids]
+    return json.dumps({"parameters": {"scheme": scheme, "kind": kind, "apps": declaring}})
+
+
 def apps(work, *browsers, chosen=None):
     """The person's installed browsers, each a stand-in that writes down what it is started with, and their
     list of defaults. `LIAR` is what GIO's cache offers first and whose entry declares nothing."""
@@ -129,8 +169,8 @@ class Desk:
     def path(self):
         return f"/org/freedesktop/portal/desktop/request/1_2/t{next(paths)}"
 
-    def arguments(self, path, app=FILM, kind=HTTPS, choices=(LIAR, BROWSER, OTHER), **more):
-        options = {"content_type": GLib.Variant("s", kind), "uri": GLib.Variant("s", ADDRESS), **more}
+    def arguments(self, path, app=FILM, kind=HTTPS, choices=(LIAR, BROWSER, OTHER), link=ADDRESS, **more):
+        options = {"content_type": GLib.Variant("s", kind), **({} if link is None else {"uri": GLib.Variant("s", link)}), **more}
         return GLib.Variant("(ossasa{sv})", (path, app, "", list(choices), options))
 
     def choose(self, app=FILM, front=None, path=None, **more):
@@ -177,8 +217,13 @@ def opens(desk):
     check("another app's press does not count", answer == (CANCELED, {}) and TALK in desk.compositor.pressed, answer)
     quiet()
     desk.press()
-    answer = desk.choose(kind=WEB)
-    check("an http link as an https one", answer[0] == DONE, answer)
+    answer = desk.choose(kind=WEB, link=f"HTTP://{MARKER}.example/")
+    check("an http link as an https one, also with capitals", answer[0] == DONE, answer)
+    for what, link in (("an http link named as an https one", f"http://{MARKER}.example/"), ("a link of another kind", f"{MARKER}:x"), ("a link with no kind", MARKER), ("no link", None)):
+        desk.compositor.asked.clear()
+        desk.press()
+        answer = desk.choose(link=link)
+        check(f"{what}: canceled, and the compositor is not asked", answer == (CANCELED, {}) and not desk.compositor.asked, (answer, desk.compositor.asked))
 
     for what, kind in (("a mail link", "x-scheme-handler/mailto"), ("a file", "text/html"), ("a folder", "inode/directory"), ("a file's address", "x-scheme-handler/file"), ("no kind", "")):
         desk.compositor.asked.clear()
@@ -218,10 +263,9 @@ def limits(desk):
     desk.press()
     answer = desk.choose(front=other)
     check("who is not the front end gets an error and nothing is asked", isinstance(answer, str) and not desk.compositor.asked, answer)
-    answer = desk.choose(choices=[BROWSER] * 1025)
-    check("too many choices: canceled", answer == (CANCELED, {}), answer)
-    answer = desk.choose(choices=[BROWSER, "a" * 256])
-    check("a choice that is too long: canceled", answer == (CANCELED, {}), answer)
+    answer = desk.choose(choices=["a" * 256] + [f"org.example.Other{n}" for n in range(3000)] + [BROWSER])
+    check("however many apps are offered, and however long a name, the browser is found among them", answer[0] == DONE and answer[1].get("choice") == BROWSER, answer)
+    desk.press()
     answer = desk.front.call_sync(NAME, PATH, CHOOSER, "UpdateChoices", GLib.Variant("(oas)", (desk.path(), [BROWSER])), None, 0, 5000, None).unpack()
     check("new choices are taken", answer == (), answer)
 
@@ -279,6 +323,116 @@ def limits(desk):
     check("an app that asks without a press over and over is mostly not asked about, and another app's link opens",
           all(answer == (CANCELED, {}) for answer in answers) and asked <= most < 50 and other_one[0][0] == DONE and took < 1,
           (asked, most, other_one, f"{took:.3f} s"))
+
+
+def arguments_of_own(app=BROWSER, scheme="example", choices=(TALK,)):
+    return dict(app=app, kind=f"x-scheme-handler/{scheme}", choices=choices, link=f"{scheme}://{MARKER}?code={MARKER}")
+
+
+def said(name, what, answer):
+    """A step of its own for one answer of rouge-apps: the log says each reason once in a minute, so
+    that only a program of its own shows which reason this answer had."""
+    def step(desk):
+        service = Apps(desk.work / "run/rouge-apps/apps")
+        service.says["example"] = answer
+        apps(desk.work, BROWSER, chosen=BROWSER)
+        desk.press(BROWSER)
+        got = desk.choose(**arguments_of_own())
+        check(f"rouge-apps says {what}: canceled, with no app named", got == (CANCELED, {}) and service.asked == ["example"]
+              and "opening an app's link: no app is named for this kind of link" in desk.log() and "the person did not choose" not in desk.log(), (got, service.asked))
+    step.__name__ = name
+    return step
+
+
+SAID = [
+    said("said_system", "the system's own kind", links_answer("example", "system")),
+    said("said_error", "an error beside an answer", links_answer("example").replace("{", '{"error":"com.rougeos.Apps.Failed",', 1)),
+    said("said_nonsense", "nonsense", "yes"),
+    said("said_none", "no app", links_answer("example", ids=())),
+]
+
+
+def own(desk):
+    """An app's own kind of link: who may ask, the press, what rouge-apps says, and the bounds. No
+    question is drawn yet, so whatever gets as far as asking the person opens nothing. The store of
+    kept choices has a fixed place, and no stand-in here: where it is not there, a link gets as far as
+    reading it (`cargo test` has its calls, with a stand-in)."""
+    service = Apps(desk.work / "run/rouge-apps/apps")
+    service.says["example"] = links_answer("example")
+    apps(desk.work, BROWSER, OTHER, chosen=BROWSER)
+    arguments = arguments_of_own
+    def link(app=BROWSER, press=True, **more):
+        desk.compositor.asked.clear()
+        service.asked.clear()
+        if press:
+            desk.press(app)
+        return desk.choose(**arguments(app, **more))
+    canceled = (CANCELED, {})
+
+    answer = link()
+    check("from the person's browser, after a press: rouge-apps is asked, and with no question card nothing opens",
+          answer == canceled and desk.compositor.asked == [BROWSER] and service.asked == ["example"], (answer, desk.compositor.asked, service.asked))
+    stored = os.path.exists("/run/rouge-answers/answers")
+    why = "the person did not choose an app" if stored else "the kept choice could not be read"
+    check("the log says how far it got", f"opening an app's link: {why}" in desk.log())
+    desk.compositor.asked.clear()
+    service.asked.clear()
+    other = desk.choose(**{**arguments(), "link": f"other://{MARKER}"})
+    check("a link of another kind than named: canceled, and nothing is asked", other == canceled and not desk.compositor.asked and not service.asked, (other, service.asked))
+    for what, app in (("an app that is no browser", FILM), ("an app that only declares web links", OTHER)):
+        answer = link(app)
+        check(f"{what}: canceled, and rouge-apps is not asked", answer == canceled and not service.asked, (answer, service.asked))
+    for what, app in (("an unnamed program", ""), ("an id that is none", "Browser")):
+        answer = link(app)
+        check(f"{what}: canceled, and nothing is asked", answer == canceled and not desk.compositor.asked and not service.asked, (answer, desk.compositor.asked))
+    answer = link(press=False)
+    check("without a press: canceled, and rouge-apps is not asked", answer == canceled and not service.asked, (answer, service.asked))
+    quiet()
+    for what, choices in (("another app alone is offered", ("org.example.Stranger",)), ("nothing is offered", ())):
+        quiet()
+        answer = link(choices=choices)
+        check(f"{what}: rouge-apps is asked all the same", answer == canceled and service.asked == ["example"], (answer, service.asked))
+    quiet()
+    for what, more in (("a mail link", dict(scheme="mailto")), ("a file's address", dict(scheme="file")), ("a kind in capitals", dict(scheme="Example"))):
+        answer = link(**more)
+        check(f"{what}: canceled, and neither the compositor nor rouge-apps is asked", answer == canceled and not desk.compositor.asked and not service.asked, (answer, desk.compositor.asked))
+    # No answer from rouge-apps.
+    del service.says["example"]
+    quiet()
+    service.asked.clear()
+    desk.press(BROWSER)
+    path, first = desk.begin(**arguments())
+    until(lambda: service.asked, 3)
+    # (Past the half second for which an app is refused until its press is known.)
+    quiet()
+    desk.compositor.asked.clear()
+    desk.press(BROWSER)
+    answer = desk.choose(**arguments())
+    check("a caller has one request at a time", answer == canceled and not desk.compositor.asked and not first, (answer, first))
+    took = timed(lambda: until(lambda: first, 12))
+    check("an answer of rouge-apps that does not come ends in canceled, in some seconds", first == [canceled] and took < 8, (first, f"{took:.1f} s"))
+    quiet()
+    service.asked.clear()
+    desk.press(BROWSER)
+    path, closed = desk.begin(**arguments())
+    until(lambda: service.asked, 3)
+    reply = desk.front.call_sync(NAME, path, REQUEST, "Close", None, None, 0, 5000, None).unpack()
+    check("a caller that goes away ends its request", reply == () and until(lambda: closed, 2) and closed[0] == (ENDED, {}), (reply, closed))
+
+    # How many are open at once, before who asks is known: the compositor hangs, so each stays open.
+    desk.compositor.is_stuck = True
+    quiet()
+    began = time.monotonic()
+    waiting = [desk.begin(**arguments(f"org.example.App{n}")) for n in range(32)]
+    until(lambda: len(desk.compositor.asked) >= 32, 1.5)
+    desk.compositor.asked.clear()
+    more = desk.choose(**arguments("org.example.More"))
+    check("32 links of apps' own are open in all at the most", more == canceled and not desk.compositor.asked and not any(answer for _, answer in waiting), (more, desk.compositor.asked))
+    path, web = desk.begin(TALK)
+    check("and they keep no web link out", until(lambda: TALK in desk.compositor.asked, 1) and not web, (desk.compositor.asked, web))
+    ended = until(lambda: web and all(answer for _, answer in waiting), 8)
+    took = time.monotonic() - began
+    check("and each of them ends, as soon as the compositor is given up on", ended and took < 4.5, (sum(bool(answer) for _, answer in waiting), f"{took:.1f} s"))
 
 
 # An app in a sandbox: `open URI` through the portal, and its answer's code.
@@ -398,7 +552,7 @@ def whole(desk, target):
     film.wait()
 
 
-STEPS = [opens, limits, through, whole]
+STEPS = [opens, limits, own, *SAID, through, whole]
 
 
 def run(step, program, front_end, target):

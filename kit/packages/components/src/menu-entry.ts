@@ -25,6 +25,9 @@ export type MenuEntry =
     /** A few faint words or a figure at the row's end, of what the row names: "Connecting…", "70%". A
      *  switch has none, and the system's own menu (macOS) does not draw it. */
     readonly detail?: Text;
+    /** What assistive technology says after the label, in place of `detail`: what stands beside the item
+     *  and one chooses by, as a warning above it. Not drawn. */
+    readonly description?: Text;
     /** With `isDisabled`: a line that warns. It takes no press and is drawn at the text's full
      *  strength, not faded as what cannot be used. */
     readonly isWarning?: boolean;

@@ -526,6 +526,18 @@ impl Inspector for RuneInspector {
         Ok(())
     }
 
+    #[cfg(feature = "test-hooks")]
+    fn motion_scale(&self, scale: Option<f32>) -> Result<(), String> {
+        // Read by the view, which hands it to the renderer for each build it makes.
+        let h = crate::HANDLE.get().ok_or("not running")?;
+        h.app.update_if(move |s: &mut crate::view::Host, _tx: &mut rune::Tx| {
+            s.program.motion_scale.set(scale);
+            false
+        });
+        h.update_each(|_s: &mut crate::view::Host, _tx: &mut rune::Tx| true);
+        Ok(())
+    }
+
     fn lists(&self, record: Option<bool>) -> Result<Value, String> {
         Ok(crate::rows::report(record))
     }

@@ -1,7 +1,7 @@
 # Small static configuration files of the Apple Silicon hardware variant:
 # modprobe, udev, bootc kargs, dracut, systemd units, sysusers, machine-area
 # limits, audio-dsp/PipeWire/WirePlumber/UCM2 audio profiles, and power profiles.
-# License texts: none. Only our own files (MIT): that text is in the image with rouge/memory-guard.bst.
+# License texts: none. Only our own files (GPL-3.0-only): that text is in the image with rouge/memory-guard.bst.
 kind: import
 
 sources:

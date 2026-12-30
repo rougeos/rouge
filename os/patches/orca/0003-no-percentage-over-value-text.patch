@@ -1,0 +1,46 @@
+Rouge: no percentage of Orca's own where a slider words its value (T2423)
+
+A slider with a value text was said as that text and then a percentage Orca
+works out. Without a value text the percentage is said as before.
+
+diff --git a/src/orca/ax_value.py b/src/orca/ax_value.py
+index 904ec8e72..606b03303 100644
+--- a/src/orca/ax_value.py
++++ b/src/orca/ax_value.py
+@@ -88,6 +88,21 @@ class AXValue:
+ 
+         return f"{current:.{decimal_places}f}"
+ 
++    @staticmethod
++    def has_value_text(obj: Atspi.Accessible) -> bool:
++        """Returns True if the app words the current value of obj itself."""
++
++        if AXObject.get_attribute(obj, "valuetext", False):
++            return True
++        if not AXObject.supports_value(obj):
++            return False
++        try:
++            return bool(Atspi.Value.get_text(obj))
++        except GLib.GError as error:
++            tokens = ["AXValue: Exception in has_value_text:", error]
++            debug.print_tokens(debug.LEVEL_INFO, tokens, True)
++            return False
++
+     @staticmethod
+     def get_value_as_percent(obj: Atspi.Accessible) -> int | None:
+         """Returns the current value as a percent, or None if that is not applicable."""
+diff --git a/src/orca/speech_generator.py b/src/orca/speech_generator.py
+index 5991d66a5..9fd9fe4df 100644
+--- a/src/orca/speech_generator.py
++++ b/src/orca/speech_generator.py
+@@ -3838,7 +3838,9 @@ class SpeechGenerator(generator.Generator):
+         result += self._generate_accessible_label_and_name(obj)
+         result += self._generate_accessible_role(obj)
+         result += self._generate_value(obj)
+-        result += self._generate_value_as_percentage(obj)
++        # A percentage of Orca's own only where the control words no value itself.
++        if not AXValue.has_value_text(obj):
++            result += self._generate_value_as_percentage(obj)
+         result += self._generate_state_sensitive(obj)
+         result += self._generate_pause(obj)
+         result += self._generate_keyboard_mnemonic(obj)

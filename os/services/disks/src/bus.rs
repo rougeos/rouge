@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! udisks and the login service on the system bus: how things are, read whole,
 //! and the few calls that change something. Their words end in this file.
 
@@ -8,7 +8,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use futures_lite::StreamExt;
-use rouge_peer::log;
+use rouge_peer::{PEOPLE, log};
 use tokio::sync::Notify;
 use tokio::time::Instant;
 use zbus::message::{Message, Type};
@@ -31,8 +31,6 @@ const LOGIN: &str = "org.freedesktop.login1";
 const MANAGER: &str = "org.freedesktop.login1.Manager";
 const SEAT: &str = "/org/freedesktop/login1/seat/seat0";
 
-/// People's accounts (os/files/services/users).
-pub const PEOPLE: std::ops::RangeInclusive<u32> = 1000..=60000;
 /// Where udisks opens volumes, in a folder for each person.
 const MEDIA: &str = "/run/media/";
 /// For an answer that has nothing to wait for. What writes to a disk or reads

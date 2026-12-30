@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! rouge-disk-views: a second person's folder on an external volume that somebody has open
 //! (os/disk-views/README.md). As root, one process for each call, from the socket that
 //! rouge-disks alone can reach. It is told numbers and finds everything else itself.

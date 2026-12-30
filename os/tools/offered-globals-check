@@ -19,6 +19,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(ROOT, "os/tests"))
@@ -29,7 +30,8 @@ ELEMENT = "os/elements/rouge/compositor.bst"
 TABLE = "desktop/compositor/src/globals.rs"
 # TakesText (T1922): any program whose toolkit was tried with it, and only once the person has added a
 # typing method. So its line in the list is "optional".
-RULES = {"All": "all", "NotApps": "programs", "Shell": "shell", "TakesText": "all"}
+RULES = {"All": "all", "NotApps": "programs", "Shell": "shell", "TakesText": "all",
+         "Portal": "portal", "TaskManager": "task-manager"}
 
 
 class CouldNotRead(Exception):
@@ -61,8 +63,14 @@ def pinned(root):
         return subprocess.run(["git", "-C", root, *args], capture_output=True, text=True, timeout=180)
 
     said = ""
-    if git("cat-file", "-e", f"{refs[0]}^{{commit}}").returncode:
+    for _ in range(20):
+        if not git("cat-file", "-e", f"{refs[0]}^{{commit}}").returncode:
+            break
         said = git("fetch", "--quiet", "--no-tags", "--depth=1", "origin", refs[0]).stderr
+        # Another check that runs beside this one fetches just now.
+        if ".lock" not in said:
+            break
+        time.sleep(1)
     shown = git("show", f"{refs[0]}:{TABLE}")
     if shown.returncode:
         raise CouldNotRead(f"{TABLE} at the pinned commit {refs[0]}: {(said + shown.stderr).strip()[-300:]}")
@@ -128,6 +136,8 @@ def self_test():
     case("a table and its list agree", compare(listed, found) == [])
     case("a rule with a condition is read as who may have it at all",
          table(source.replace('("a", All)', '("a", TakesText)')) == found)
+    case("a rule for one named program is read", table(source.replace('("c", Shell)', '("c", Portal)'))["c"] == "portal"
+         and table(source.replace('("c", Shell)', '("c", TaskManager)'))["c"] == "task-manager")
     case("a rule that is not known is refused", refused(table, source.replace('("a", All)', '("a", Some)')))
     case("a name too many in the table", len(compare(listed, {**found, "e": "shell"})) == 1)
     case("a name the table lacks", len(compare(listed, {k: v for k, v in found.items() if k != "c"})) == 1)
@@ -145,6 +155,9 @@ def self_test():
     case("a name not listed fails", len(differences(listed, {**app, "new": 1}, "app")) == 1)
     case("a program's name offered to an app fails", len(differences(listed, program, "app")) == 1)
     case("the shell's name offered to a program fails", len(differences(listed, {**program, "c": 1}, "program")) == 1)
+    named = parse(f"{HEADER}\n{rows}e | portal | D1 | always | 1\n")
+    case("a name for one program of the desktop may be absent", differences(named, program, "program") == [])
+    case("and fails when an app or a program is offered it", len(differences(named, {**program, "e": 1}, "program")) == 1)
     case("a name missing fails", len(differences(listed, app, "program")) == 1)
     for name, text in (("another header", f"x\n{rows}"), ("twice", f"{HEADER}\n{rows}{rows}"),
                        ("four fields", f"{HEADER}\na | all | D1 | 2\n"), ("an unknown who", f"{HEADER}\na | any | D1 | always | 2\n"),

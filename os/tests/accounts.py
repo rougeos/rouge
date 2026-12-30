@@ -14,11 +14,11 @@ machine area's key comes from it).
     os/tests/accounts.py check | jobs | args --job JOB | wanted
         [--mode short|full] [--parts JSON]   (the table of the parts, for accounts.yml)
 
-Parts: O (the ordinary path), FP (Flatpak: F1 to F3, F5 to F13, F15, F17 to F20, F22 to F30, F32, os/tests/flatpak-guest.py;
+Parts: O (the ordinary path), FP (Flatpak: F1 to F3, F5 to F13, F15, F17 to F20, F22 to F30, F32, F33, os/tests/flatpak-guest.py;
 F14 and F31, os/tests/apps-service-guest.py), SV (the
 service skeleton rouge-example: SV1 to SV16, os/tests/service-guest.py), AN (rouge-answers, what each person said an
 app may do: AN1 to AN8, os/tests/answers-guest.py), RP (a start that waits for that
-answer: RP1 to RP8, os/tests/permissions-guest.py), CT (containers: CT1 to CT11,
+answer: RP1 to RP9, os/tests/permissions-guest.py), CT (containers: CT1 to CT11,
 os/tests/containers-guest.py), AD (rouge-audio-dsp: AD1 to AD3,
 os/tests/audio-dsp-guest.py), HC (the hard conditions: HC1 to HC7,
 os/tests/hard-conditions-guest.py), SP (only the system's programs outside a
@@ -1850,8 +1850,9 @@ AC = {
              "signed out: the files of both say so at the reply, the third person's is not written, and what is so already changes nothing; off "
              "holds with an old revision, and the old press for on is then refused as changed; the service killed while it is set: the next one "
              "has set it, and the others are as they were"),
-    "AC12": ("Anybody else switches it off for themselves alone", "refused with nothing changed: their own on, an administrator's off, another's on "
-             "or off, an account that there is not, and their own off from a sandbox; their own off is done; a second administrator sets another's, "
+    "AC12": ("Anybody else switches it off for themselves alone", "refused with nothing changed: an administrator's off, another's on "
+             "or off, an account that there is not, and their own off from a sandbox; their own on, as it is, stays; their own off is done, and "
+             "not on again with no desktop to ask at; a second administrator sets another's, "
              "and none from the moment that the right is taken, when their own stays as it is"),
     "AC13": ("The switch is in the account's record alone", "the folder's copy of the record and the header's do not have it; written into the "
              "folder's by hand, it counts for nothing when the account is taken back in, and the display name beside it does; set by an "
@@ -2028,13 +2029,13 @@ TABLE = [
     Part("O", part_o, "O", "O", ids=numbered("O", 36, (24,))),
     Part("AD", part_ad, "O", "O", ids=numbered("AD", 3)),
     # The Flatpak tests (640 s).
-    Part("FP", part_fp, "short-1", "O", ids=numbered("F", 20, (4,)) + ("F22", "F23", "F24", "F25", "F26", "F27", "F28", "F29", "F30", "F31", "F32", "SPC7")),
+    Part("FP", part_fp, "short-1", "O", ids=numbered("F", 20, (4,)) + ("F22", "F23", "F24", "F25", "F26", "F27", "F28", "F29", "F30", "F31", "F32", "F33", "SPC7")),
     # Part P's power cuts (790 s).
     stressed("P-power", functools.partial(part_p, "power"), "short-2"),
     # Part P's kills (310 s), Part A (190 s), and the question at an app's first
     # start (not measured on a runner yet).
     stressed("P-kill", functools.partial(part_p, "kill"), "short-3"),
-    Part("RP", part_rp, "short-3", "O2", ids=numbered("RP", 8)),
+    Part("RP", part_rp, "short-3", "O2", ids=numbered("RP", 9)),
     stressed("A", part_a, "short-3"),
     # 400 s and 160 s.
     stressed("B-power", functools.partial(part_b, "power"), "short-4"),

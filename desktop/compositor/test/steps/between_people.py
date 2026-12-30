@@ -117,7 +117,7 @@ def person(hc, renderer, target, rt, say):
         a.start()
         ok = known()
         first = a.words[0][1] if a.words else None
-        say(ok and first == {"op": "people", "version": 1, "shown": True}, f"it says `people` first, and that it is in front with a frame: {first}, after {time.monotonic() - began:.1f} s")
+        say(ok and first == {"op": "people", "version": 2, "shown": True}, f"it says `people` first, and that it is in front with a frame: {first}, after {time.monotonic() - began:.1f} s")
 
         # In front, open.
         say(l.says([("no", 1), ("no", 1)], l.word("get_ready", 1, picked=True), l.word("open", 1)) and c.stage() == "open", f"in front neither `get_ready` nor `open` fits: {l.got}")
@@ -353,7 +353,9 @@ def program(hc, renderer, target, rt, say):
         a.say(say="get_ready", change=3, picked=True)
         ok = hc.wait_for(lambda: d.told()["n"] > told and not d.told()["rests"], 3, 0.02)
         a.say(say="lock", change=3)
-        say(ok and until(lambda t: t["rests"]), f"the change is given up: it rests again: {d.told()}")
+        # (Its answer has come too: the words after it are counted from here.)
+        ok = ok and until(lambda t: t["rests"]) and hc.wait_for(lambda: l.words()[-1:] == [("locked", 3)], 2, 0.01)
+        say(ok, f"the change is given up: it rests again: {d.told()}")
 
         told, n = d.told()["n"], len(a.words)
         a.say(say="get_ready", change=4, picked=True)

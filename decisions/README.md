@@ -85,6 +85,11 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D221](D221-attribution-licensed-data-with-notices.md) | Three sets of data under Creative Commons Attribution licences go in the repository, each with a notice; the product will show the notices | decided | 2026-12-22 |
 | [D401](D401-github-enterprise-plan.md) | The GitHub organization is on the Enterprise plan, for 500 jobs at once | decided | 2026-12-22 |
 | [D477](D477-gpl3-with-permissive-kit-and-cla.md) | The repository is GPL-3.0-only, with kit under MIT OR Apache-2.0, external GPL kept separate, and a CLA for relicensing | decided | 2026-12-29 |
+| [D478](D478-a-screen-reader-in-the-first-release.md) | The first release has a screen reader of the system's own, built on Orca and eSpeak NG | decided | 2026-12-29 |
+| [D479](D479-video-formats-chip-first-then-the-systems-decoders.md) | Video plays on the video chip where there is one, and otherwise with decoders that the system provides | decided | 2026-12-29 |
+| [D480](D480-keeping-a-window-out-of-captures.md) | Our apps can keep a window out of captures, and kept pictures of windows are deleted at once | decided | 2026-12-30 |
+| [D481](D481-accents-are-made-by-the-desktop.md) | The desktop makes the accents in every app, and a held letter offers its accents | decided | 2026-12-30 |
+| [D482](D482-the-screen-reader-runs-in-setup.md) | The screen reader itself runs in setup and in the installer, and sign-in remembers that it was on | decided | 2026-12-30 |
 
 ### Base and build
 
@@ -148,6 +153,7 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D195](D195-the-mac-kernel-lives-in-a-fork-of-our-own.md) | The Mac variant's kernel lives in a fork of our own, with our patches as commits there; this repository stays MIT only | decided | 2026-12-21 |
 | [D300](D300-power-brightness-defaults.md) | Automatic brightness and keyboard backlight defaults | decided | 2026-12-24 |
 | [D301](D301-apple-silicon-x86-containers-deferred.md) | Defer x86_64 container translation on Apple Silicon Macs | decided | 2026-12-26 |
+| [D302](D302-rouge-only-apple-silicon-firmware-source.md) | Offline firmware source for Rouge-only Apple Silicon installs | decided | 2026-12-29 |
 | [D405](D405-only-the-protection-service-unlocks-the-speakers.md) | On the Mac variant only the sound protection service may unlock the speakers, by a small check in our kernel fork | decided | 2026-12-23 |
 
 ### Users, files and state
@@ -199,7 +205,7 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D547](D547-quick-look-pdf-pages.md) | Read every page of a PDF in Files Quick Look | decided | 2026-12-27 |
 | [D548](D548-files-verified-move.md) | Remove the unchanged original after a verified move to another disk | decided | 2026-12-27 |
 | [D549](D549-files-stopped-folder.md) | Keep completed files and show the stopped result in the same transfer | decided | 2026-12-27 |
-| [D550](D550-files-transfer-window.md) | Keep all Files transfers in one window | decided | 2026-12-27 |
+| [D550](D550-files-transfer-window.md) | Keep all Files transfers in one window | refined | 2026-12-27 |
 | [D551](D551-first-setup-appearance.md) | Finish first setup with appearance | decided | 2026-12-27 |
 | [D552](D552-software-name.md) | Call the app for finding and managing apps Software | decided | 2026-12-27 |
 | [D553](D553-files-folder-grouping.md) | Remember grouping per folder and start Applications grouped by status | decided | 2026-12-27 |
@@ -213,6 +219,8 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D561](D561-files-temporary-window.md) | Offer a temporary Files window or Retry when window storage fails | decided | 2026-12-28 |
 | [D562](D562-usb-writer-hosts.md) | Prepare a PC installer on Windows, Linux and macOS | decided | 2026-12-28 |
 | [D563](D563-files-drag-between-disks.md) | Copy by default when dragging between disks | decided | 2026-12-28 |
+| [D566](D566-files-finished-transfers.md) | Clear successful Files transfers after a short pause | decided | 2026-12-29 |
+| [D567](D567-yarn-package-manager.md) | TypeScript workspaces use Yarn 4 in node_modules mode with exact versions and zero warnings | decided | 2026-12-29 |
 
 ### Apps
 
@@ -311,6 +319,7 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D465](D465-who-saved-a-network-may-forget-it.md) | Whoever saved a network may forget it, and an administrator any | decided | 2026-12-28 |
 | [D466](D466-choosing-and-losing-a-vpn.md) | Any app may offer a VPN, one is on at a time, and Settings has a page for it | decided | 2026-12-28 |
 | [D467](D467-finding-where-the-computer-is.md) | Finding where the computer is goes through a service of ours, offered at the first start | decided | 2026-12-28 |
+| [D565](D565-small-services-on-one-cloudflare-worker.md) | Our small services run on one Cloudflare Worker for now | decided | 2026-12-29 |
 | [D468](D468-zigs-one-compiled-file.md) | Our build may start from the one compiled file in Zig's own source package | decided | 2026-12-28 |
 | [D469](D469-programs-may-take-text-from-a-typing-method.md) | A program may take text from the typing method a person has added | decided | 2026-12-28 |
 | [D470](D470-folders-on-a-server-first-version.md) | Using folders on a server comes first; serving folders and company accounts come later | decided | 2026-12-28 |

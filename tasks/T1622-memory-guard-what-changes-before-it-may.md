@@ -1,11 +1,11 @@
 ---
 id: T1622
 title: Memory guard: what changes before it may pause apps
-status: in-progress
+status: done
 owner: t1622-guard
 area: os
 created: 2026-12-26
-updated: 2026-12-29T11:06Z
+updated: 2026-12-29T23:17Z
 parent: T1308
 ---
 
@@ -19,10 +19,10 @@ The desktop's dialog (T1485) and this come before the switch. The switch itself 
 
 ## Done when
 
-- [ ] The three points that must change and the smaller ones are repaired, each with a test that fails without the repair
-- [ ] An app of ours that was ended while paused opens again
-- [ ] One person's programs cannot end the pause for the others, tried in a test
-- [ ] Both outside harnesses have read the guard as it is after that
+- [x] The three points that must change and the smaller ones are repaired, each with a test that fails without the repair
+- [x] An app of ours that was ended while paused opens again
+- [x] One person's programs cannot end the pause for the others, tried in a test
+- [x] Both outside harnesses have read the guard as it is after that
 
 ## Log
 
@@ -71,3 +71,28 @@ The desktop's dialog (T1485) and this come before the switch. The switch itself 
   - In image 25; two last readings are under way.
 - 2026-12-29T09:32Z Review points repaired, and it is in the twenty-fifth image, whose full run is under way (run 52484854570). Its own tests (MG1, MG2) run there on an image for the first time.
 - 2026-12-29T11:06Z Image 25's full run: the question came, the chosen app ended and the others went on. Three services of the desktop were listed beside the apps; they now stand with the desktop. Being tried again.
+- 2026-12-29T11:11Z Image 25's second full run has started, with the repairs of the first.
+- 2026-12-29T12:13Z Tried in a virtual machine with image 25: the desktop's services run in the session's own slice, the question at an app's first start comes, and the services behind it answer. The portal has its private network. The test of the memory guard on it is running.
+- 2026-12-29T12:15Z Tried with memory running out: the question names apps only, only apps are paused, and nothing of the desktop's or of a second person's is. It closes when image 25 is on main.
+- 2026-12-29T12:15Z Tried in a virtual machine with the changed units over the test image: the desktop's services are beside the desktop, and the memory question lists apps only.
+- 2026-12-29T12:50Z checked: The three points that must change and the smaller ones are repaired, each with a test that fails without the repair
+- 2026-12-29T12:50Z checked: Both outside harnesses have read the guard as it is after that
+- 2026-12-29T12:50Z Image 25 is on main. When memory runs out, the desktop asks; the chosen app ends, the others wait and go on, and a person without a desktop is not paused. Both parts of its test were green on the image.
+  - Two points stay open because no test shows them yet: that the ended app opens again, and that one person's programs cannot end the pause for somebody else.
+- 2026-12-29T14:30Z The tests for the last two points are being written.
+- 2026-12-29T14:32Z Writing the two missing rows; trying them on the arm64 test image.
+- 2026-12-29T15:38Z The two rows are written and were seen failing and passing on the arm64 test image; a local commit waits for the coordinator's reading.
+- 2026-12-29T15:38Z Two open tests are written and green on a virtual machine: an app of ours that is ended from the question opens again afterwards, and the guard's rules between two signed-in people hold. The first goes into image 29's suite.
+- 2026-12-29T17:18Z Its two new checks go in with image 29, whose full run comes next. No agent is at work on it until then.
+- 2026-12-29T18:58Z Nobody works on it at the moment: its rows are in image 29, whose full run began at 18:34Z. It goes on with that run's result.
+- 2026-12-29T20:39Z checked: An app of ours that was ended while paused opens again
+- 2026-12-29T20:39Z checked: One person's programs cannot end the pause for the others, tried in a test
+- 2026-12-29T20:39Z Both open points are seen on image 29 (full run 52586903756, tests MG1 and MG2):
+  - an app of ours that was ended from the question opens again with a window, and the programs of one person cannot end the pause of another's apps.
+  - It closes when image 29 is on main.
+- 2026-12-29T22:19Z blocked: Finished and part of image 29, whose tests are green. It closes when image 29 is on main.
+- 2026-12-29T23:17Z done
+
+## Result
+
+On main with image 29. The memory guard's review points are repaired, an app that was ended while paused opens again, and one person's programs cannot end the pause for another.

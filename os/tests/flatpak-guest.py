@@ -2440,6 +2440,8 @@ app=${XDG_DATA_HOME%/*}
 case "$1" in
   write)
     echo kept > "$XDG_CACHE_HOME/fg-kept"; echo gone > "$TMPDIR/fg-gone"; echo gone > "$TMPDIR/.fg-hidden"
+    echo gone > /tmp/fg-slash
+    [ /tmp/fg-gone -ef "$TMPDIR/fg-gone" ] && [ "$TMPDIR/fg-slash" -ef /var/tmp/fg-slash ] && echo tmp=same || echo tmp=other
     echo room > "$ROUGE_RESERVED_DIR/fg-room"; echo reserved="$ROUGE_RESERVED_DIR"
     echo data > "$XDG_DATA_HOME/fg-data"; echo config > "$XDG_CONFIG_HOME/fg-config"; echo state > "$XDG_STATE_HOME/fg-state"
     [ -e /var/tmp/fg-gone ] && echo var_tmp=same || echo var_tmp=other
@@ -2447,10 +2449,14 @@ case "$1" in
       while read -r _ _ _ _ m _; do [ "$m" = "$app/$d" ] && echo "mount=$d"; done < /proc/self/mountinfo
     done; true ;;
   read)
-    for f in "$XDG_CACHE_HOME/fg-kept" "$TMPDIR/fg-gone" "$TMPDIR/.fg-hidden" "$XDG_DATA_HOME/fg-data" "$XDG_CONFIG_HOME/fg-config" "$XDG_STATE_HOME/fg-state" "$ROUGE_RESERVED_DIR/fg-room"; do
+    for f in "$XDG_CACHE_HOME/fg-kept" "$TMPDIR/fg-gone" "$TMPDIR/.fg-hidden" /tmp/fg-slash "$XDG_DATA_HOME/fg-data" "$XDG_CONFIG_HOME/fg-config" "$XDG_STATE_HOME/fg-state" "$ROUGE_RESERVED_DIR/fg-room"; do
       [ -e "$f" ] && echo "has=${f##*/}" || echo "lacks=${f##*/}"
     done
     [ -e "$HOME/SIBLING" ] && echo sibling=seen || echo sibling=hidden ;;
+  crash)
+    echo gone > /tmp/fg-crash; kill -KILL $$ ;;
+  after-crash)
+    [ -e /tmp/fg-crash ] && echo has=fg-crash || echo lacks=fg-crash ;;
   persist)
     echo persisted > "$HOME/.fg-persist/f"; [ -e "$HOME/app.toml" ] && echo record=seen || echo record=hidden ;;
 esac
@@ -2484,6 +2490,15 @@ def folders(user, pw):
     res["read_other"] = inside("read", none, sibling=APP)
     res["state"] = state()
 
+    # /tmp after a crash; a copy shut off has its own; a link that was left
+    # where Flatpak mounts over /tmp is cleared, and not followed.
+    res["crash"] = inside("crash")
+    res["after_crash"] = inside("after-crash")
+    res["shut_off"] = as_user(user, f"flatpak run --sandbox --command=bash {APP} -c '[ -e /tmp/fg-slash ] && echo seen || echo hidden'")
+    as_user(user, f"rm -rf {top}/tmp/.X11-unix && mkdir -p {home}/user/fg-x11 && ln -s {home}/user/fg-x11 {top}/tmp/.X11-unix")
+    res["link_run"] = inside("after-crash")
+    res["link_left"] = sh(f"stat -c %F {top}/tmp/.X11-unix; ls -A {home}/user/fg-x11; rm -rf {home}/user/fg-x11")[1]
+
     # A snapshot of apps, made as the person. Then the snapshot stands for a
     # restored apps: cache and tmp are placeholders there (inode 2), which
     # take no files, and an app's start repairs them.
@@ -2516,14 +2531,29 @@ def folders(user, pw):
     # An app that its maker renamed: its folder moves to the new name.
     res["renamed"] = renamed(user)
 
-    # tmp is emptied at sign-in and not before; the daily run goes by age.
-    # Its own line with an age of a second stands for the 30 days.
+    # tmp is emptied at the first sign-in after a restart and not before; the
+    # daily cleaning goes by age, and leaves a running app's folder alone. An
+    # age of a second stands for the 10 days.
+    def clean(age=""):
+        setting = f"systemctl --user set-environment ROUGE_APP_TMP_AGE={age}; " if age else ""
+        return as_user(user, f"{setting}systemctl --user start systemd-tmpfiles-clean.service 2>&1; echo rc=$?; "
+                             "systemctl --user unset-environment ROUGE_APP_TMP_AGE")
+
     inside("write")
-    res["clean_young"] = as_user(user, "systemd-tmpfiles --user --clean 2>&1")
+    inside("write", none, sibling=APP)
+    res["clean_young"] = clean()
     res["after_clean"] = inside("read")
-    conf = "/usr/share/user-tmpfiles.d/50-rouge-app-tmp-folders.conf"
+    scopes = f"systemctl --user list-units --type=scope --state=running --no-legend --plain 'app-flatpak-{APP}-*.scope'"
+    res["running"] = as_user(user, f"systemd-run --user --quiet --collect --unit=fg-running flatpak run --command=bash {APP} "
+                                   "-c 'read -t 600 <> <(:)'; "
+                                   f"for i in $(seq 100); do [ -z \"$({scopes})\" ] || break; sleep 0.2; done; {scopes}")
     time.sleep(2)
-    res["clean_old"] = as_user(user, f"sed s/30d/1s/ {conf} | systemd-tmpfiles --user --clean - 2>&1")
+    res["clean_running"] = clean("1s")
+    res["after_clean_running"] = inside("read")
+    res["after_clean_beside"] = inside("read", none, sibling=APP)
+    res["stopped"] = as_user(user, f"systemctl --user stop 'app-flatpak-{APP}-*.scope' 2>&1; {scopes}")
+    res["clean_old"] = clean("1s")
+    res["mount_point"] = sh(f"stat -c %F {top}/tmp/.X11-unix")[1]
     res["after_clean_old"] = inside("read")
     res["timer"] = as_user(user, "systemctl --user is-active systemd-tmpfiles-clean.timer")
     inside("write")
@@ -2531,6 +2561,13 @@ def folders(user, pw):
     manager(user)
     res["after_cycle"] = inside("read")
     res["after_cycle_state"] = state()
+    # A restart, as the person's folder sees it: the mark is another boot's.
+    mark = f"{home}/config/xdg/state/rouge-app-tmp"
+    res["mark"] = as_user(user, f"cd {mark} && ls && mv * 00000000000000000000000000000000")
+    res["restart_cycle"] = cycle(user, pw)
+    manager(user)
+    res["after_restart"] = inside("read")
+    res["after_restart_state"] = state()
     as_user(user, f"flatpak uninstall --user -y --noninteractive {none}; rm -rf {home}/apps/{none}")
     return res
 
@@ -3402,6 +3439,9 @@ def main():
     step("scope", lambda: scope(user))
     step("portal", lambda: portal(user))
     step("message_size", lambda: message_size(user))
+    shutil.copyfile("/run/ag/bus-limits-guest.py", f"{WORK}/bus-limits-guest.py")
+    os.chmod(f"{WORK}/bus-limits-guest.py", 0o644)
+    step("bus_limits", lambda: as_user(user, f"python3 -I {WORK}/bus-limits-guest.py", timeout=240))
     step("aside", lambda: aside(user))
     # Signs the user out and in again.
     step("environments", lambda: environments(user, pw))

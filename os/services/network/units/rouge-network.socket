@@ -12,6 +12,9 @@ DirectoryMode=0755
 Accept=no
 # No limit of its own on how often it starts the service: after 20 in two
 # seconds it would stay down until the next start of the machine.
+# A start that fails costs one try for each caller, and never stops the
+# socket for good (os/docs/service.md, "A start that fails").
+FlushPending=yes
 TriggerLimitIntervalSec=0
 
 [Install]

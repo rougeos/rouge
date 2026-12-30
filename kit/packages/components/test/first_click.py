@@ -52,7 +52,7 @@ from reading import focused, out  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "first_click.mjs")
 NAME = "os.mac.activating-press" if IS_MAC else "first-click"
-POINTER_SRC = os.path.join(KIT, "apps", "tasks", "test", "macpointer.swift")
+POINTER_SRC = os.path.join(KIT, "..", "tools", "tasks", "test", "macpointer.swift")
 # The height that tells window `a` (600 and its title bar) from `b` (400), as firstClick.tsx has them.
 TALL = 520
 

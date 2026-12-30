@@ -257,8 +257,9 @@ def short_path(jobs):
 
 
 def counts(job):
-    """Whether it decides the run (x86_64 and macOS 27 do not yet; on the short path x86_64 does)."""
-    return job["name"].startswith("apps ") or ("x86_64" not in job["name"] and not job["name"].startswith("macos-27"))
+    """Whether it decides the run (x86_64 and macOS 27 do not yet; on the short path x86_64 does, and
+    the web engine's compile does on both)."""
+    return job["name"].startswith(("apps ", "web engine ")) or ("x86_64" not in job["name"] and not job["name"].startswith("macos-27"))
 
 
 def failed(jobs):
@@ -285,7 +286,8 @@ def counted_done(jobs):
         return done("macos (arm64)")  # nothing else on arm64 will run
     # Listed together with the jobs they were split from, from T2140 on; a run of an older commit
     # has none of them to wait for. `unit-first` is listed from the run's start (T1394).
-    if any(n in by and not done(n) for n in ("unit-rust (arm64)", "conformance-frames (arm64)", "unit-first (arm64)")):
+    if any(n in by and not done(n) for n in ("unit-rust (arm64)", "conformance-frames (arm64)", "unit-first (arm64)",
+                                             "web engine (arm64)", "web engine (x86_64)")):
         return False
     return all(done(n) if isinstance(n, str) else all(done(m) for m in n[0]) or done(n[1]) for n in COUNTED)
 

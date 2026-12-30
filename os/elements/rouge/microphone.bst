@@ -4,7 +4,7 @@
 # sandboxed apps (os/files/microphone/README.md). In the TEST/dev image only
 # until the sound server's next version (os/files/product-absent, and
 # os/tools/product-absent asks a product image for it). Integrity test G39.
-# License texts: none. Only our own files (MIT): that text is in the image with rouge/memory-guard.bst.
+# License texts: none. Only our own files (GPL-3.0-only): that text is in the image with rouge/memory-guard.bst.
 kind: manual
 
 sources:

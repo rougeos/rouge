@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! What the callers' threads and the one thread that joins networks share: the
 //! orders one way, the list of networks near by the other. The one thread
 //! never waits for a caller, and no caller changes anything here but by an
@@ -85,7 +85,7 @@ impl Hub {
 
     /// Whose session is at the screen; None: nobody's, or it cannot be told.
     pub fn person(&self) -> Option<u32> {
-        screen::person(&(self.at_screen)()?)
+        (self.at_screen)().and_then(|s| rouge_peer::person_at(s.uid, &s.class))
     }
 
     fn inner(&self) -> MutexGuard<'_, Inner> {

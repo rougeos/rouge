@@ -13,12 +13,13 @@ screen (task T209; docs in os/docs/mac-vm.md).
     os/tools/mac-vm stop                        clean shutdown (power off after 90 s)
     os/tools/mac-vm status
     os/tools/mac-vm test ID [--memory MB]       an integrity.py test (G1 for G1 and G2; G7 for G7
-                                                to G10; G27; G44) on a copy of the disk
+                                                to G10; G27; G44; G45) on a copy of the disk
     os/tools/mac-vm test-graphics               the same as `test G1`
     os/tools/mac-vm test-delivery RUN_ID [--downloads DIR] [--memory MB] [--stock-platform]
                                                 DL1 to DL5, our packaged apps: the TEST image and
                                                 the app repository of one base run, in a machine
                                                 made for the test and removed after it
+    os/tools/mac-vm self-test                   the counting and the waiting, with no machine
 
 Each machine's files are in the gitignored build/mac-vm/ of the main checkout
 (MAC_VM_DIR): the disk (disk.qcow2), the firmware's variable store (efivars.fd),
@@ -43,8 +44,15 @@ screen, read with `shot`), swtpm, user networking with SSH forwarded to
 127.0.0.1:MAC_VM_SSH_PORT (default 2290), and QMP and the serial console on
 Unix sockets. --window shows the screen in a QEMU window instead (for a
 person at the Mac; agents never use it).
-The machines started so have 4096 MB together, counted over all folders: a
-start that would go over it is refused and names the ones that run.
+The machines of this tool, started by hand or by a test, have 4096 MB
+together (TOGETHER_MB), counted over all folders. A start that would go over it
+is refused and names what holds the room. `test` and `test-delivery` take no
+slot of build/locks/heavy while their machine runs: they take a place in
+build/locks/vm-room/ (a locked file, free again also when the program is
+killed) and wait for room, the one that waits longest first. So that starts do
+not overtake it for ever, a `start` counts the memory of that longest waiting
+test as taken. A test whose machine has more than all the room runs alone.
+Making a disk is a build and takes a slot.
 
 The image is the TEST/dev image (task T216, os/docs/dev-image.md): `make`
 writes build/mac-vm/ssh/id_ed25519.pub (and the keys of --key FILE.pub) to
@@ -58,6 +66,7 @@ root is logged in automatically, and it says so.
 Firmware: Homebrew QEMU's edk2, which has no Secure Boot: the image's
 signatures are not checked by the firmware in this VM.
 """
+import contextlib
 import fcntl
 import glob
 import hashlib
@@ -398,22 +407,115 @@ def firmware():
     return qemu
 
 
-# Machines started by hand hold no slot of the shared lock, so they are counted
-# here: the Mac is shared, and two large ones side by side fill its memory.
+# The machines hold no slot of the shared lock, so they are counted here: the
+# Mac is shared, and two large ones side by side fill its memory.
 TOGETHER_MB = 4096
+# The tests whose machine asks for a memory of its own, whatever --memory says.
+TEST_MB = {"G27": 6144, "G45": 4096}
+# A place among the machines is a file here that its program holds locked:
+# hold-* of a test that runs, wait-* of one that waits.
+ROOM = os.path.join(ROOT, "build", "locks", "vm-room")
+SAY_EVERY = 300
 
 
 def other_machines():
-    """The machines of this tool that run in other folders: (folder, MB, time up)."""
+    """The machines of this tool that run, as `start` makes them: (folder, MB, time up)."""
     ps = subprocess.run(["ps", "-axwwo", "etime=,command="], capture_output=True, text=True).stdout
     found = []
     for line in ps.splitlines():
         up, _, command = line.strip().partition(" ")
-        if " -name rouge-mac-vm " in command and f"file={VARS}," not in command + ",":
+        if " -name rouge-mac-vm " in command:
             where = re.search(r"unit=1,file=(\S+)/efivars\.fd", command)
             memory = re.search(r" -m (\d+) ", command)
             found.append((os.path.relpath(where[1], ROOT) if where else "?", int(memory[1]) if memory else 0, up))
     return found
+
+
+@contextlib.contextmanager
+def gate(room):
+    """Held while the machines are counted and a place is taken."""
+    os.makedirs(room, exist_ok=True)
+    with open(os.path.join(room, "gate.lock"), "w") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        yield
+
+
+def places(room, kind):
+    """The places of one kind, the oldest first; removes those of programs that
+    have ended. Called inside the gate."""
+    found = []
+    for path in sorted(glob.glob(os.path.join(room, f"{kind}-*"))):
+        try:
+            f = open(path)
+        except FileNotFoundError:
+            continue
+        with f:
+            try:
+                fcntl.flock(f, fcntl.LOCK_SH | fcntl.LOCK_NB)
+            except BlockingIOError:
+                found.append(dict(json.load(f), path=path))
+            else:
+                os.unlink(path)
+    return found
+
+
+def new_place(room, kind, stamp, who, mb):
+    """A place, held until given back or the program ends. Called inside the gate."""
+    f = open(os.path.join(room, f"{kind}-{stamp:020d}-{os.getpid()}"), "w")
+    fcntl.flock(f, fcntl.LOCK_EX)
+    json.dump({"who": who, "mb": mb}, f)
+    f.flush()
+    return f
+
+
+def give_back(place):
+    with contextlib.suppress(FileNotFoundError):
+        os.unlink(place.name)
+    place.close()
+
+
+def holders(machines, tests):
+    return ([f"{where} ({mb} MB, up {up})" for where, mb, up in machines]
+            + [f"{t['who']} ({t['mb']} MB)" for t in tests])
+
+
+def take_room(who, mb, room=ROOM, machines=other_machines, clock=time.monotonic, sleep=time.sleep, say=log):
+    """A test's place among the machines: waits until it is the one that waits
+    longest and its memory fits, and says what it waits for."""
+    mb = min(mb, TOGETHER_MB)  # more than all of it: alone
+    stamp = time.time_ns()
+    with gate(room):
+        ticket = new_place(room, "wait", stamp, who, mb)
+    said = None
+    try:
+        while True:
+            with gate(room):
+                first = places(room, "wait")[0]
+                others, tests = machines(), places(room, "hold")
+                used = sum(m for _, m, _ in others) + sum(t["mb"] for t in tests)
+                if first["path"] == ticket.name and used + mb <= TOGETHER_MB:
+                    give_back(ticket)
+                    return new_place(room, "hold", stamp, who, mb)
+            if said is None or clock() - said >= SAY_EVERY:
+                what = holders(others, tests)
+                if first["path"] != ticket.name:
+                    what.append(f"before it in the line, {first['who']} ({first['mb']} MB)")
+                say(f"{who} waits for {mb} MB of the {TOGETHER_MB} MB of the virtual machines: " + "; ".join(what))
+                said = clock()
+            sleep(2)
+    finally:
+        give_back(ticket)
+
+
+def start_refusal(memory, machines, tests, waiting):
+    """Why `start` may not have `memory` MB now, or None."""
+    ahead = waiting[:1]
+    used = sum(m for _, m, _ in machines) + sum(t["mb"] for t in tests + ahead)
+    if not used or used + memory <= TOGETHER_MB:
+        return None
+    what = holders(machines, tests) + [f"{t['who']}, which waits for room ({t['mb']} MB)" for t in ahead]
+    return (f"the machines of this tool may have {TOGETHER_MB} MB together, and this one wants {memory} MB beside "
+            + "; ".join(what) + ". Wait until it is switched off, or take --memory 2048")
 
 
 def cmd_start(args):
@@ -425,53 +527,53 @@ def cmd_start(args):
     memory = args[args.index("--memory") + 1] if "--memory" in args else "4096"
     cpus = args[args.index("--cpus") + 1] if "--cpus" in args else "4"
     window = "--window" in args
-    others = other_machines()
-    if others and sum(m for _, m, _ in others) + int(memory) > TOGETHER_MB:
-        die(f"the machines of this tool may have {TOGETHER_MB} MB together, and this one wants {memory} MB beside "
-            + "; ".join(f"{where} ({mb} MB, up {up})" for where, mb, up in others)
-            + ". Wait until it is switched off, or take --memory 2048")
-    with socket.socket() as s:
-        if s.connect_ex(("127.0.0.1", SSH_PORT)) == 0:
-            die(f"port {SSH_PORT} is taken; set MAC_VM_SSH_PORT")
-    qemu = firmware()
-    os.makedirs(TPM, exist_ok=True)
-    for p in (QMP, SERIAL, os.path.join(TPM, "sock")):
-        if os.path.exists(p):
-            os.unlink(p)
-    # --terminate: swtpm exits when QEMU closes the connection. Its state
-    # (tpm/tpm2-00.permall) is written as each command completes.
-    subprocess.run(["swtpm", "socket", "--tpm2", "--tpmstate", f"dir={TPM}",
-                    "--ctrl", f"type=unixio,path={TPM}/sock", "--terminate", "--daemon",
-                    "--pid", f"file={TPM}/pid", "--log", f"file={TPM}/log"], check=True)
-    for _ in range(50):
-        if os.path.exists(f"{TPM}/sock"):
-            break
-        time.sleep(0.1)
-    with open(SERIAL_LOG, "ab") as f:
-        f.write(f"\n===== mac-vm start {time.strftime('%Y-%m-%d %H:%M:%S')} =====\n".encode())
-    mark = os.path.getsize(SERIAL_LOG)
-    cmd = [qemu, "-name", "rouge-mac-vm", "-accel", "hvf", "-machine", "virt", "-cpu", "host",
-           "-smp", cpus, "-m", memory,
-           "-drive", f"if=pflash,format=raw,unit=0,readonly=on,file={CODE}",
-           "-drive", f"if=pflash,format=raw,unit=1,file={VARS}",
-           "-drive", f"file={DISK},format=qcow2,if=virtio,discard=unmap",
-           "-netdev", f"user,id=n0,hostfwd=tcp:127.0.0.1:{SSH_PORT}-:22", "-device", "virtio-net-pci,netdev=n0",
-           "-chardev", f"socket,id=chrtpm,path={TPM}/sock", "-tpmdev", "emulator,id=tpm0,chardev=chrtpm",
-           # ppi=off: with the TPM physical-presence interface on, QEMU 11.1
-           # aborts under HVF (HV_BAD_ARGUMENT).
-           "-device", "tpm-tis-device,tpmdev=tpm0,ppi=off",
-           "-device", "virtio-gpu-pci,xres=1280,yres=800",
-           "-device", "qemu-xhci", "-device", "usb-kbd", "-device", "usb-tablet",
-           "-chardev", f"socket,id=ser0,path={SERIAL},server=on,wait=off,logfile={SERIAL_LOG},logappend=on",
-           "-serial", "chardev:ser0",
-           "-qmp", f"unix:{QMP},server=on,wait=off",
-           "-monitor", "none", "-pidfile", PIDFILE, "-daemonize"]
-    cmd += ["-display", "cocoa"] if window else ["-display", "none"]
-    t0 = time.time()
-    r = subprocess.run(cmd, stdin=subprocess.DEVNULL)
-    if r.returncode != 0:
-        stop_swtpm()
-        die("QEMU did not start")
+    # Counted and launched inside the gate: nothing else counts before QEMU shows.
+    with gate(ROOM):
+        refusal = start_refusal(int(memory), other_machines(), places(ROOM, "hold"), places(ROOM, "wait"))
+        if refusal:
+            die(refusal)
+        with socket.socket() as s:
+            if s.connect_ex(("127.0.0.1", SSH_PORT)) == 0:
+                die(f"port {SSH_PORT} is taken; set MAC_VM_SSH_PORT")
+        qemu = firmware()
+        os.makedirs(TPM, exist_ok=True)
+        for p in (QMP, SERIAL, os.path.join(TPM, "sock")):
+            if os.path.exists(p):
+                os.unlink(p)
+        # --terminate: swtpm exits when QEMU closes the connection. Its state
+        # (tpm/tpm2-00.permall) is written as each command completes.
+        subprocess.run(["swtpm", "socket", "--tpm2", "--tpmstate", f"dir={TPM}",
+                        "--ctrl", f"type=unixio,path={TPM}/sock", "--terminate", "--daemon",
+                        "--pid", f"file={TPM}/pid", "--log", f"file={TPM}/log"], check=True)
+        for _ in range(50):
+            if os.path.exists(f"{TPM}/sock"):
+                break
+            time.sleep(0.1)
+        with open(SERIAL_LOG, "ab") as f:
+            f.write(f"\n===== mac-vm start {time.strftime('%Y-%m-%d %H:%M:%S')} =====\n".encode())
+        mark = os.path.getsize(SERIAL_LOG)
+        cmd = [qemu, "-name", "rouge-mac-vm", "-accel", "hvf", "-machine", "virt", "-cpu", "host",
+               "-smp", cpus, "-m", memory,
+               "-drive", f"if=pflash,format=raw,unit=0,readonly=on,file={CODE}",
+               "-drive", f"if=pflash,format=raw,unit=1,file={VARS}",
+               "-drive", f"file={DISK},format=qcow2,if=virtio,discard=unmap",
+               "-netdev", f"user,id=n0,hostfwd=tcp:127.0.0.1:{SSH_PORT}-:22", "-device", "virtio-net-pci,netdev=n0",
+               "-chardev", f"socket,id=chrtpm,path={TPM}/sock", "-tpmdev", "emulator,id=tpm0,chardev=chrtpm",
+               # ppi=off: with the TPM physical-presence interface on, QEMU 11.1
+               # aborts under HVF (HV_BAD_ARGUMENT).
+               "-device", "tpm-tis-device,tpmdev=tpm0,ppi=off",
+               "-device", "virtio-gpu-pci,xres=1280,yres=800",
+               "-device", "qemu-xhci", "-device", "usb-kbd", "-device", "usb-tablet",
+               "-chardev", f"socket,id=ser0,path={SERIAL},server=on,wait=off,logfile={SERIAL_LOG},logappend=on",
+               "-serial", "chardev:ser0",
+               "-qmp", f"unix:{QMP},server=on,wait=off",
+               "-monitor", "none", "-pidfile", PIDFILE, "-daemonize"]
+        cmd += ["-display", "cocoa"] if window else ["-display", "none"]
+        t0 = time.time()
+        r = subprocess.run(cmd, stdin=subprocess.DEVNULL)
+        if r.returncode != 0:
+            stop_swtpm()
+            die("QEMU did not start")
     json.dump({"started": t0, "ssh_port": SSH_PORT, "memory_mb": int(memory), "cpus": int(cpus)}, open(STATE, "w"))
     log(f"started (pid {running()}, {memory} MB, {cpus} processors); waiting for the console login")
     if not wait_log(r"(automatic login)", mark, 300):
@@ -668,7 +770,8 @@ def cmd_status(args):
 MAC_TESTS = {"G1": "G1 and G2: the test clients and anvil on the screen",
              "G7": "G7 to G10: the play set, Files, kit-system and a sandboxed caller, in a user's session",
              "G27": "G27: two people signed in at once, each with a desktop",
-             "G44": "G44: the sign-in screen's look over its plain cover"}
+             "G44": "G44: the sign-in screen's look over its plain cover",
+             "G45": "G45: from one person's locked screen to the other's, with two real desktops"}
 
 
 def cmd_test(args):
@@ -699,7 +802,11 @@ def run_test(tid, memory, **disks):
     import integrity
     import person_times
     import vmtest
+    claimed = TEST_MB.get(tid, memory)
     person_times.install(vmtest)  # as integrity.py's own start does
+    place = take_room(f"test {tid} of {os.path.relpath(D, ROOT)}", claimed)
+    if running():
+        die("the VM was started while the test waited; stop it first")
     out = os.path.join(D, f"test-{tid.lower()}" if tid != "G1" else "test-graphics")
     work = os.path.join(out, "work")
     shutil.rmtree(out, ignore_errors=True)
@@ -732,48 +839,23 @@ def run_test(tid, memory, **disks):
         # Nor has that machine a keyboard of its own, which a test types on.
         a += ["-device", "qemu-xhci", "-device", "usb-kbd"]
         kw.setdefault("memory", memory)
+        if kw["memory"] > claimed:
+            die(f"a machine of {tid} asks for {kw['memory']} MB, more than the {claimed} MB it took (TEST_MB)")
         return vmtest.VM(disk, os.path.join(out, f"serial-{vid}.log"), arch="aarch64", accel="hvf",
                          vars_file=vars_, code=CODE, tpm_dir=tpm, extra_args=a, **kw)
 
     integrity.share("overlay", overlay)
     integrity.share("vm", vm)
-    hold = hold_slot()
     t0 = time.time()
     try:
         integrity.TESTS[tid]()
     finally:
-        release_slot(hold)
+        give_back(place)
         shutil.rmtree(work, ignore_errors=True)
     for r in integrity.RESULTS:
         print(f"{r['id']}: {r['result']} {r.get('fps', '')}")
     print(f"{tid}: {time.time() - t0:.0f} s; results: {out}/results.md")
     return bool(integrity.RESULTS) and all(r["result"] in ("pass", "recorded") for r in integrity.RESULTS)
-
-
-def hold_slot():
-    """One of the shared lock's slots (build/locks/heavy), held for as long as
-    the test's VM runs: the VM runs on the Mac, where there is no flock, so a
-    command in the OrbStack machine holds the slot. It reads this program's
-    pipe until that closes, so the slot is given back also when this program
-    is killed. A file removed on the Mac is no signal: the machine can go on
-    seeing it. Returns the process once the slot is held."""
-    heavy = os.path.join(ROOT, "build", "locks", "heavy")
-    if not os.path.exists(heavy):
-        die(f"{heavy} is missing (the shared lock; AGENTS.md)")
-    # Up to 2 hours: past that the lock stops the holder, and the test goes
-    # on without the slot.
-    proc = subprocess.Popen(["orb", "-m", ORB, "env", "HEAVY_LIMIT=7200", heavy, "sh", "-c", "echo slot-held; cat > /dev/null"],
-                            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
-    t = time.time()
-    if not any(line.strip() == "slot-held" for line in proc.stdout):
-        die(f"the lock's holder ended ({proc.wait()}) before it held a slot")
-    log(f"a slot of the shared lock held after {time.time() - t:.0f} s")
-    return proc
-
-
-def release_slot(proc):
-    proc.stdin.close()
-    proc.wait()
 
 
 def cmd_test_graphics(args):
@@ -943,11 +1025,110 @@ def linux_app_disk(dl, out):
         shutil.rmtree(work, ignore_errors=True)
 
 
+# --- self-test -------------------------------------------------------------------
+
+def self_test():
+    """The counting and the waiting, with made-up machines in a folder of its
+    own: no machine is started and none of the Mac's is read."""
+    import signal
+    import tempfile
+    bad = []
+
+    def expect(what, ok):
+        if not ok:
+            bad.append(what)
+            print(f"FAIL: {what}")
+
+    class Stop(Exception):
+        pass
+
+    def waits(room, who, mb, machines, rounds, step=2):
+        """(what was said, the place or None) after at most `rounds` looks."""
+        now, said = [0], []
+
+        def sleep(_):
+            now[0] += step
+            if now[0] >= rounds * step:
+                raise Stop
+        try:
+            return said, take_room(who, mb, room, lambda: machines, lambda: now[0], sleep, said.append)
+        except Stop:
+            return said, None
+
+    hand = [("build/mac-vm-kit", 2048, "05:00")]
+    with tempfile.TemporaryDirectory() as room:
+        said, a = waits(room, "test A", 2048, hand, 5)
+        expect("a test that fits beside a machine takes its place", a and not said)
+        said, b = waits(room, "test B", 2048, hand, 301)
+        expect("a test waits when a machine and a test fill the room", b is None)
+        expect("it says once what holds the room, and again after five minutes",
+               len(said) == 3 and "build/mac-vm-kit" in said[0] and "test A" in said[0])
+        expect("a test that gives up leaves no place in the line", not glob.glob(os.path.join(room, "wait-*")))
+        with gate(room):
+            tests = places(room, "hold")
+        refused = start_refusal(2048, hand, tests, [])
+        expect("start counts a test's memory and names it", refused and "test A" in refused)
+        expect("start fits beside a test", start_refusal(2048, [], tests, []) is None)
+        expect("start alone is not refused", start_refusal(8192, [], [], []) is None)
+        waiter = [{"who": "test W", "mb": 4096}]
+        refused = start_refusal(2048, [], [], waiter)
+        expect("start does not overtake a test that waits", refused and "test W" in refused)
+        expect("start that fits beside the waiting test too goes on",
+               start_refusal(2048, [], [], [{"who": "test W", "mb": 2048}]) is None)
+        give_back(a)
+        said, c = waits(room, "test C", 6144, [], 3)
+        expect("a test larger than all the room runs alone", c is not None)
+        give_back(c)
+
+        # An earlier waiter is next, though the later one would fit.
+        with gate(room):
+            first = new_place(room, "wait", 1, "test early", 4096)
+        said, late = waits(room, "test late", 2048, [], 3)
+        expect("whoever waits longest is next", late is None and "test early" in said[0])
+        give_back(first)
+
+        # A killed program's place, held or waited for, is free again.
+        for kind in ("hold", "wait"):
+            r, w = os.pipe()
+            pid = os.fork()
+            if not pid:
+                with gate(room):
+                    kept = new_place(room, kind, 1, "test killed", 4096)  # noqa: F841
+                os.write(w, b"x")
+                signal.pause()
+                os._exit(0)
+            os.close(w)
+            os.read(r, 1)
+            os.close(r)
+            said, d = waits(room, "test D", 4096, [], 3)
+            expect(f"a live program's {kind} place is counted", d is None)
+            os.kill(pid, signal.SIGKILL)
+            os.waitpid(pid, 0)
+            said, d = waits(room, "test D", 4096, [], 3)
+            expect(f"a killed program's {kind} place is given back", d is not None)
+            if d:
+                give_back(d)
+
+    # What a test says it takes is what its machines have.
+    fixed = {}
+    for path in glob.glob(os.path.join(CHECKOUT, "os", "tests", "integrity*.py")):
+        with open(path) as f:
+            for tid, mb in re.findall(r'vm\(overlay\("(\w+)"\), "\w+", memory=(\d+)', f.read()):
+                fixed[tid] = int(mb)
+    ran = set(MAC_TESTS) | {"DL1"}
+    expect("TEST_MB is the memory that the tests' own machines ask for",
+           TEST_MB == {t: mb for t, mb in fixed.items() if t in ran})
+    print(f"mac-vm self-test: {len(bad)} failed")
+    return 1 if bad else 0
+
+
 def main():
     if len(sys.argv) < 2:
         print(__doc__)
         sys.exit(2)
     cmd, args = sys.argv[1], sys.argv[2:]
+    if cmd == "self-test":
+        sys.exit(self_test())
     if cmd == "linux-make":
         return linux_make(*args)
     if cmd == "linux-app-disk":

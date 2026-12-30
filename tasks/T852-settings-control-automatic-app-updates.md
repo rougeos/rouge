@@ -5,7 +5,7 @@ status: in-progress
 owner: t643-preview-window
 area: apps
 created: 2026-12-23
-updated: 2026-12-29T04:18Z
+updated: 2026-12-29T12:17Z
 blocked: The confirmed setting controller is on main at 911b4bab1. Waiting for T372 design review and installed checks. T1330 covers reading the setting separately.
 parent: T498
 ---
@@ -49,3 +49,4 @@ Use sample data to design the pending and unavailable states. Keep a missing rea
 - 2026-12-28T01:51Z For the next design round, T2275 found that a shared engine update can leave an app at the same version. In the T372 description, say open apps use the update next time they start. No setting or automatic policy changed.
 - 2026-12-29T04:18Z In the T372 preview, SavedSwitchRow puts the normal explanation back in detail after saving. When T1630 lands, apply isStatus to the saving and refusal messages only. Keep the label on the switch. Check that the ordinary explanation returns quietly and keyboard focus stays on the switch.
   - When the service is unavailable, try Check Again as one action row with isAction and onPress. Keep the service explanation visible. Omit the nested button, chevron and isStatus on the pressable row. A missing reading still needs the two explicit choices.
+- 2026-12-29T12:17Z T2609 covers a lost Watch, a lost save reply and a save that the service never received. The controller has no mounted page yet. Once connected, check the setting across a service restart in the installed app. Both open pages should read the confirmed answer without sending another save.

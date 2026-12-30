@@ -87,6 +87,8 @@ def run():
         click(node("popped"))
         if not wait_for(lambda: "focused" in ((node("popped") or {}).get("states") or []), 5):
             raise RuntimeError("the popover's field did not take the keyboard")
+        # The popover may still be fading in, its letters and its background not yet what they will be.
+        wait_for(lambda: (was := drawn()) and time.sleep(0.15) is None and drawn() == was, 4)
         empty = seen(lambda now: now[0] == 0)
         check("popup-typing.empty", empty[0] == 0, empty)
         before = empty

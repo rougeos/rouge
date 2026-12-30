@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! What the computer has to type and to point with besides Bluetooth, and
 //! whether a switch holds Bluetooth off: read from /sys, never from a device.
 

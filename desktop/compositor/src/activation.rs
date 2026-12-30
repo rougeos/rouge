@@ -86,7 +86,7 @@ pub enum Stroke {
     Command,
     Tab,
     /// Right after a Tab it asks for something too: it presses the control
-    /// that the person went to.
+    /// that the person went to. So does each further one.
     Space,
     /// Any other key.
     Plain,
@@ -125,6 +125,8 @@ pub enum Refusal {
     Used,
     /// The press is older than `PRESS_LIFE`.
     Old,
+    /// The press was a key that types.
+    Typed,
     /// The window is on a desktop out of sight (desktops.rs).
     OutOfSight,
 }
@@ -174,9 +176,10 @@ pub struct Presses<C> {
     last: Option<Press<C>>,
     pressed: Vec<Pressed<C>>,
     count: u64,
-    /// When the last press was a plain key: its time, and whether it was a
-    /// Tab; never which other.
-    plain: Option<(Instant, bool)>,
+    /// When the last press was a plain key: its time, never which.
+    plain: Option<Instant>,
+    /// Nothing but spaces was pressed since a Tab.
+    is_on_control: bool,
     closed: Option<Closed<C>>,
     /// How many asked for something: all but what is typed.
     commands: u64,
@@ -195,7 +198,7 @@ struct Closed<C> {
 
 impl<C> Default for Presses<C> {
     fn default() -> Self {
-        Self { last: None, pressed: Vec::new(), count: 0, plain: None, closed: None, commands: 0 }
+        Self { last: None, pressed: Vec::new(), count: 0, plain: None, is_on_control: false, closed: None, commands: 0 }
     }
 }
 
@@ -208,11 +211,12 @@ impl<C: PartialEq> Presses<C> {
         let before = self.plain;
         let is_plain = match stroke {
             Stroke::Command => false,
-            Stroke::Space => before.is_none_or(|(_, was_tab)| !was_tab),
+            Stroke::Space => !self.is_on_control,
             Stroke::Tab | Stroke::Plain => true,
         };
-        let typed = is_plain && before.is_some_and(|(t, _)| now.saturating_duration_since(t) <= TYPING);
-        self.plain = is_plain.then_some((now, stroke == Stroke::Tab));
+        let typed = is_plain && before.is_some_and(|t| now.saturating_duration_since(t) <= TYPING);
+        self.plain = is_plain.then_some(now);
+        self.is_on_control = stroke == Stroke::Tab || (stroke == Stroke::Space && self.is_on_control);
         self.commands += u64::from(!is_plain);
         self.last = Some(Press { number: self.count, to: None, serials: Vec::new(), at: now, step, used: false, typed, is_handed: false, is_asked: false });
     }
@@ -324,6 +328,11 @@ impl<C: PartialEq> Presses<C> {
         self.count
     }
 
+    /// Who the last press was sent to: none where the compositor took it itself.
+    pub fn to(&self) -> Option<&C> {
+        self.last.as_ref().and_then(|p| p.to.as_ref())
+    }
+
     /// When that press was made, if it is the last one.
     pub fn made(&self, press: u64) -> Option<Instant> {
         self.last.as_ref().filter(|p| p.number == press).map(|p| p.at)
@@ -407,10 +416,14 @@ impl<C: PartialEq> Presses<C> {
 
     /// A service asks whether the person has just pressed something in a client that `is_it`:
     /// the press's number, once for each press. It stays good for the window it may bring forward.
+    /// A plain key is none: what is typed opens nothing.
     pub fn ask(&mut self, is_it: impl Fn(&C) -> bool, now: Instant, life: Duration) -> Result<u64, Refusal> {
         let p = self.last.as_ref().filter(|p| p.to.as_ref().is_some_and(&is_it)).ok_or(Refusal::NotItsPress)?;
         let (number, is_asked) = (p.number, p.is_asked);
         self.good(number, now, life)?;
+        if self.is_plain() {
+            return Err(Refusal::Typed);
+        }
         if is_asked {
             return Err(Refusal::Used);
         }
@@ -759,26 +772,23 @@ impl Comp {
         self.activation.judge.ask(process, app, number, press)
     }
 
-    /// The person answered the question that held up the start with this token, with `press`:
-    /// the token counts from now on as one made for it, and the app opens again as after a press
-    /// in the launcher (questions.rs).
-    pub fn renew(&mut self, token: &XdgActivationToken, app: String, press: u64) {
-        let Some(data) = self.activation.state.data_for_token(token) else { return };
-        let Some(grant) = data.user_data.get::<Grant>() else { return };
-        {
+    /// The person answered the question that held up a start of `app`, with `press`: that press
+    /// opens the app, as one in the launcher does (questions.rs). The start's `token`, if it had
+    /// one that is remembered, counts from now on as one made for it. A start with no token
+    /// (a command, another program) shows none: the app's first window takes the press.
+    pub fn open_answered(&mut self, token: Option<&XdgActivationToken>, app: String, press: u64) {
+        if let Some(grant) = token.and_then(|t| self.activation.state.data_for_token(t)).and_then(|d| d.user_data.get::<Grant>()) {
             let mut later = grant.later();
             (later.is_held, later.renewed) = (false, Some((press, Instant::now(), app.clone())));
         }
         self.activation.for_app = Some(press);
         self.opening_begins(press);
         let launch = self.launch_begins(app.clone(), true);
-        if let Some(grant) = self.activation.state.data_for_token(token).and_then(|d| d.user_data.get::<Grant>()) {
+        if let Some(grant) = token.and_then(|t| self.activation.state.data_for_token(t)).and_then(|d| d.user_data.get::<Grant>()) {
             grant.later().launch = launch;
         }
         // (An app that shows no token takes the press with its first window.)
-        if launch.is_some() {
-            self.activation.named = Some((press, app));
-        }
+        self.activation.named = Some((press, app));
     }
 
     /// For a service that asks (press_asked.rs): an activation token made for the person's last
@@ -1250,6 +1260,24 @@ mod tests {
     }
 
     #[test]
+    fn a_service_is_not_told_of_a_key_that_types() {
+        use Stroke::{Command, Plain, Space, Tab};
+        let told = |strokes: &[Stroke]| {
+            let (mut p, t) = (Presses::default(), Instant::now());
+            for (n, s) in (1..).zip(strokes) {
+                p.pressed(t, STEP, *s);
+                p.sent(MAIL, n);
+            }
+            p.ask(|c| *c == MAIL, t, LIFE)
+        };
+        assert_eq!((told(&[Command]), told(&[Plain, Command])), (Ok(1), Ok(2)));
+        assert_eq!((told(&[Tab, Space]), told(&[Tab, Space, Space])), (Ok(2), Ok(3)), "a control pressed, and pressed again");
+        for typed in [&[Plain][..], &[Space], &[Tab], &[Command, Plain], &[Command, Space], &[Tab, Plain, Space]] {
+            assert_eq!(told(typed), Err(Refusal::Typed), "{typed:?}");
+        }
+    }
+
+    #[test]
     fn a_press_gives_its_client_one_window_forward() {
         let (mut p, t) = (Presses::default(), Instant::now());
         press(&mut p, STRIP, 7, t);
@@ -1353,6 +1381,7 @@ mod tests {
         assert!(!is_typing(&[Tab, Space]) && !is_typing(&[Plain, Plain, Tab, Tab, Space]));
         assert!(!is_typing(&[Tab, Space, Plain]), "the count starts again");
         assert!(is_typing(&[Tab, Space, Plain, Plain]));
+        assert!(!is_typing(&[Tab, Space, Space]), "the same control again");
         // Where text is typed: a space after anything else.
         assert!(is_typing(&[Plain, Space]) && is_typing(&[Tab, Plain, Space]) && is_typing(&[Space, Space]));
         assert!(is_typing(&[Tab, Tab]) && is_typing(&[Plain, Tab]) && is_typing(&[Tab, Plain]));

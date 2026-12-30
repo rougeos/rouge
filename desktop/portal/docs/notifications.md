@@ -20,7 +20,7 @@ The design page of T1832, step 3 of [the proposal](../../../kit/docs/proposals/n
 | `rouge-portal-notices`, the program | `src/bin/rouge-portal-notices/`: `main.rs` the one task that has everything, `portal.rs` the front end's calls, `text.rs` an app's words made plain, `rules.rs` the limits and what is held, `answers.rs` the question, `desk.rs` the socket |
 | What it shares with `rouge-portal`: reading past a message that is too long, sending with a time limit, "is this from the bus", the form of an app's id, the sign of life | `src/lib.rs`, with `src/bus.rs`, `src/app.rs` and `src/alive.rs`. What knows the dialogs is in `src/ways.rs` |
 | Who connects | `rouge-peer` (`os/peer`), by its path. Ours, MIT; it needs only `libc`, which the lock file has |
-| The desktop's side | the calls in `kit/packages/system`, the rows and rules in `kit/apps/shell-notices` |
+| The desktop's side | the calls in `kit/packages/system`, the rows and rules in `desktop/apps/shell-notices` |
 
 - **Why a second program of this package:** the shared code is one file. A crate of its own would be a second lock file and a second build for it. The two programs share no process, no memory and no limit.
 - **Why no helper:** the framework already calls our services over their sockets (`serviceCall.ts`, as for apps and power; read). A helper would pass on the same JSON, for a process of about 5 MB.
@@ -106,7 +106,7 @@ I write nothing under `os/`. The three unit files are in `units/` here; `portal.
   - `TemporaryFileSystem=` in place of `ProtectHome=`: it sees nothing of the person's folder, as `rouge-secrets` does.
   - No link and no `Restart=`: the bus and the socket start it when somebody needs it.
   - `Before=xdg-desktop-portal.service`, and not `After=graphical-session.target`: the front end waits for this start, so it waits for nothing itself.
-- **`rouge-portal-notices.socket`**, linked in `graphical-session.target.wants/`. The service names it in `Requires=` and `After=`. No line takes systemd's own limit away: it ends a program that dies at every start with a call still waiting (seen: the call that waits is closed within a second, and the next one is refused at once). The desktop's program takes a socket where nobody answers for "gone", and asks again up to every 30 seconds. The bus starts the program and its socket again at the next notice.
+- **`rouge-portal-notices.socket`**, linked in `graphical-session.target.wants/`. The service names it in `Requires=` and `After=`. It has `FlushPending=yes` and `TriggerLimitIntervalSec=0` (os/docs/service.md, "A start that fails"): a start that fails closes the calls that wait, so each call is one try, and the socket is never stopped for good. The desktop's program asks again after a closed call, up to every 30 seconds.
 - **`org.freedesktop.impl.portal.desktop.rouge-notices.service`** for the bus.
 - **Last, and only after both outside readers: `rouge-notices.portal`**, with `DBusName=org.freedesktop.impl.portal.desktop.rouge-notices`, `UseIn=rouge`, `Interfaces=org.freedesktop.impl.portal.Notification;`, and `default=rouge;rouge-secrets;rouge-notices` in `rouge-portals.conf`.
 - **`service-check`** knows one portal name for each service today. It needs a second one for `rouge-portal`, and `allowed-paths` the new files. (Agreed by the base's coordinator, 2026-12-26: one element, one folder, a unit of its own.)
@@ -126,7 +126,7 @@ I write nothing under `os/`. The three unit files are in `units/` here; `portal.
 **Built: steps 1 to 3**, and a watchdog for `rouge-portal` too.
 
 - **Step 2** is checked by `test/notices.py` and `test/unit.py` ([README](../README.md), "Checks").
-- **Step 3** is `rules.ts`, `appNotices.ts` and `start.ts` in `kit/apps/shell-notices`, and `appNoticesService.ts` in `kit/packages/system`. Their tests are beside them, and `kit/apps/shell-notices/test/notices.py` has the whole of it against a stand-in. Both halves are held to one answer, `test/taken.json` here.
+- **Step 3** is `rules.ts`, `appNotices.ts` and `start.ts` in `desktop/apps/shell-notices`, and `appNoticesService.ts` in `kit/packages/system`. Their tests are beside them, and `desktop/apps/shell-notices/test/notices.py` has the whole of it against a stand-in. Both halves are held to one answer, `test/taken.json` here.
 - **What a flood costs the desktop's thread:** 20 notices at once into a table with 480 long ones take 50 ms, once a minute for one app (measured on a developer's machine).
 
 ## 7. Open

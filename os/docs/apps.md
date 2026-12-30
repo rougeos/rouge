@@ -103,7 +103,7 @@ Our compositor offers every app, sandboxed or not, `xdg_session_manager_v1` vers
 
 Flatpak gives each start a socket of its own through the compositor's security context (`wp_security_context_manager_v1`), so the compositor knows which app is asking and offers it only its part of what it has (the desktop's [design](../../desktop/compositor/docs/proposals/security-context.md); the table is `desktop/compositor/src/globals.rs`). The portal's sub-sandboxes get the same. A compositor without the protocol would get the ordinary socket from Flatpak, and nothing would say so.
 
-The list is [`os/tests/offered-globals`](../tests/offered-globals): each Wayland global, who is offered it (every program, every program but a sandboxed app, or the shell's own pieces), who ruled that ([D240](../../decisions/D240-what-every-app-may-do-on-the-desktop.md) for most of an app's), and the highest version looked at. The one for text input is offered only once a person has added a typing method ([D469](../../decisions/D469-programs-may-take-text-from-a-typing-method.md)). Some names say "not ruled" or "open": they are offered as the table has them, and nobody has decided it.
+The list is [`os/tests/offered-globals`](../tests/offered-globals): each Wayland global, who is offered it (every program, every program but a sandboxed app, the shell's own pieces, or one named program of the desktop), who ruled that ([D240](../../decisions/D240-what-every-app-may-do-on-the-desktop.md) for most of an app's), and the highest version looked at. The one for text input is offered only once a person has added a typing method ([D469](../../decisions/D469-programs-may-take-text-from-a-typing-method.md)). Some names say "not ruled" or "open": they are offered as the table has them, and nobody has decided it.
 
 Two checks hold it:
 
@@ -130,7 +130,7 @@ An app's files are in `~/apps/<id>/` (T756, [D513](../../decisions/D513-app-data
 | --- | --- | --- | --- |
 | `data/` | `XDG_DATA_HOME` | yes | the same |
 | `cache/` | `XDG_CACHE_HOME` | no | the same |
-| `tmp/` | `TMPDIR`, and a Flatpak's `/var/tmp` | no | the same, but `/var/tmp` is the system's |
+| `tmp/` | `TMPDIR`, and a Flatpak's `/var/tmp` and `/tmp` | no | the same, but `/var/tmp` and `/tmp` are the system's |
 | `reserved/` | `ROUGE_RESERVED_DIR` | no | the same |
 | `config/` | `XDG_CONFIG_HOME` | yes | the session's settings folder |
 | `.local/state/` | `XDG_STATE_HOME` | yes | the session's state folder |
@@ -149,7 +149,7 @@ An app's files are in `~/apps/<id>/` (T756, [D513](../../decisions/D513-app-data
 
 ### Both
 
-- **What a Flatpak sees.** Each of the seven is a mount of its own, 0700 (`reserved/` only where it is as it should be). The rest of `~/apps/<id>/` is hidden: `app.toml` (the app's record) and `.ld.so/` (Flatpak's cache of the app's library list). An app cannot replace one of the seven by a link. `/tmp` is private and in memory, as before. `--persist` keeps its folders in `data/`. `home/` is shown as the app's Home alone (below).
+- **What a Flatpak sees.** Each of the seven is a mount of its own, 0700 (`reserved/` only where it is as it should be). The rest of `~/apps/<id>/` is hidden: `app.toml` (the app's record) and `.ld.so/` (Flatpak's cache of the app's library list). An app cannot replace one of the seven by a link. `--persist` keeps its folders in `data/`. `home/` is shown as the app's Home alone (below).
 - **A Flatpak's own Home (`home/`, T2297, [D448](../../decisions/D448-every-app-has-a-home-of-its-own.md)).** What an app saves in its Home, by a Save dialog of its own or without asking, is there at its next start. Before, that Home was in memory and went with the app.
   - It is an ordinary folder, 0700, opened as the others are: with a link in its place the app does not start. It is made at an app's first start after the update.
   - The app has it as its Home only. `~/apps/<id>/home` is not there for it.
@@ -171,7 +171,19 @@ An app's files are in `~/apps/<id>/` (T756, [D513](../../decisions/D513-app-data
   - The folder has no checksums, so the framework checks the database as it opens it and starts a new one if it is damaged. Only what may be lost goes there.
   - With the account's data space full the folder is still made, since a subvolume takes metadata. With that used up too it may not be, and the app starts without it; the next start tries again.
   - Setting the room aside is the framework's. An app could keep other things there, out of history, as it can in `cache/`; nothing limits its size.
-- **When `tmp/` is emptied.** At sign-in, when the person's service manager starts and before any app does. While it runs, its daily cleaning removes files that nothing has touched for 30 days, so that a computer that only sleeps is covered. Both are lines of `os/files/presets/50-rouge-app-tmp-folders.conf`. Signing in again within seconds of signing out may find the manager still running, and then empties nothing.
+- **A Flatpak's `/tmp` (T2546, [D474](../../decisions/D474-temporary-files-in-one-folder-for-ten-days.md); patch `os/patches/flatpak/0019`)** is `tmp/` too. It is 0700 and the person's, as the `/tmp` it had before was, and `nosuid,nodev` as the person's folder is; programs can be run from it.
+  - Copies of the app that run at once, and what it starts through the portal, share it, as they shared the one before. A copy started with `--sandbox` has a `/tmp` of its own in memory. An app given the host's `/tmp` (`--filesystem=/tmp`, which the image's ceiling gives to none) has that one. `--filesystem=host` does not take in `/tmp`.
+  - Flatpak mounts over `/tmp/.X11-unix` at each start. A link or a file left there is removed first.
+  - A program's lock files and sockets of an earlier run are there when it starts again, as they are in an ordinary `/tmp`.
+  - A socket's path has 108 bytes at most; inside the app it is the short `/tmp/…`.
+  - A player's picture that an app names by a path in `/tmp` is read from this folder (`desktop/system/artwork`).
+- **When `tmp/` is emptied (D474).** Closing an app, a crash, or signing out and in again deletes nothing.
+  - At a person's first sign-in after a restart, before any app starts: `rouge-app-tmp-empty.service` in their service manager, which leaves a mark with the kernel's boot id in `~/config/xdg/state/rouge-app-tmp/` and does nothing while it is there. What it removes is in `/usr/share/rouge/app-tmp/empty.conf`. No link is followed.
+  - While they are signed in, their manager's daily `systemd-tmpfiles-clean.service` deletes what nothing has touched for 10 days, so that a computer that only sleeps is covered. It runs `/usr/libexec/rouge/app-tmp-clean` after its usual cleaning (`os/files/presets/rouge-app-tmp-clean`).
+  - **A running app's folder is left alone as a whole.** Running: the person's manager has an active `app-*` unit with its id (a Flatpak's scope, an app of ours' service). `systemd-tmpfiles` cannot see that a sandboxed app still listens on an old socket there, and removes it; a lock taken with `fcntl` does not hold it off. So the age rule is not a line in `user-tmpfiles.d`. Without the list of units nothing is cleaned.
+  - Not covered: an app that starts between that look and the cleaning, and an app of ours run without a unit named after it (from a terminal).
+  - **Sign-in waits for the emptying:** 1.6 to 2.4 s with 100,000 small files, against 0.2 s with an empty folder (a build machine, 2026-12-29).
+  - A file in a folder that an app made read-only is not removed.
 - **Moving files.** A rename between two of the folders fails ("Invalid cross-device link"): a program copies instead. Write a file's temporary copy beside its destination.
 - **`flatpak uninstall --delete-data <id>`** deletes the whole folder, the record included. Without an id it does so for every folder in `~/apps` that holds a `data/` and is not an installed Flatpak. That takes in Files and any app that waits to be installed again after a restore, so nothing of ours runs it.
 - **An app that its maker renamed.** At the first start under the new id, Flatpak moves the old folder to the new name, `app.toml` included, and leaves a link at the old one. It does so only if the new folder does not exist yet. So the store must not write `app.toml` in the new folder before that start: the app would begin with no data of its own.
@@ -195,13 +207,26 @@ An app installed as a Flatpak may not take an id of ours (T527, D227). The list 
 - **With what.** The app's platform, and the extensions of both, are looked for in that installation alone. `--app-path`, `--app-fd`, `--usr-path`, `--usr-fd` and the portal's forms of them are refused, an empty `/app` included.
 - **Installing.** Nothing under such an id is installed or updated anywhere else. It is refused as soon as the id is known, whether it comes from a source, a `.flatpakref`, a bundle or an image: before a source is added, and before it is downloaded.
 - **A new name.** A source can say that an app has a new name, and Flatpak then installs that one in its place and moves the data to it. It does neither for an id of ours, and downloads nothing: `~/apps/<id>/` stays with the image's app. A former id that is not a valid name is refused.
-- **What the person reads.** "com.rougeos.Notes is part of the system, and this is another copy of it, which was not started." A step at sign-in that removes the other copy is T515's, and is not built yet.
+- **What the person reads.** "com.rougeos.Notes is part of the system, and this is another copy of it, which was not started." The step at sign-in (below) removes the other copy when it is not newer than the image's.
 - **If the list cannot be read,** every id counts as kept, so that only the image's apps start. It is read as strictly as the ceiling ([flatpak-ceiling.md](flatpak-ceiling.md), "The files"), and a list with no name in it is a fault. `os/tools/flatpak-ceiling-lint reserved` checks it in each image.
 - **When the list grows,** a computer may already have an app from elsewhere under the new name. Before our app takes that id, a step must remove the other copy and move its `~/apps/<id>/` aside, since ours would otherwise start on the other app's data (T515; not built).
 - **A developer.** `kit-react dev` is no Flatpak and does not change. A packaged build of one of our apps needs an id outside `com.rougeos`.
 - **A test** that installs an app of ours puts another list over the image's with a bind mount, as root (`os/tests/app-delivery-guest.py`). Test `F17` of `os/tests/accounts.py` checks the rule, with a stand-in for the image's installation.
 
 What the compositor and our services may rely on, and what they may not, is in [service.md](service.md), "An app of ours, by its id".
+
+## The step at sign-in
+
+Flatpak takes an account's copy of an app before the image's, whatever their age. So at each sign-in, before anything of the session starts, an account's copy that is not newer than the image's is removed (D403). `rouge-apps --sweep`, `rouge-apps-sweep.service` (`os/services/apps/src/sweep.rs`).
+
+- **Which pieces.** Apps and extensions under a kept id that the image also has, on the same branch. Never a platform, driver or translation of another's, nor an app the image does not have.
+- **Not newer** means: the same commit; or both commits have a real time and the account's is not later. A build stamped 2011-11-11 has no real time. The image's are stamped `app-date` (`os/include/delivery.yml`), which follows the pinned commit (`os/tools/app-date-check`).
+- **What cannot be judged stays,** and the journal says so.
+- **Data stays.** Flatpak is not asked to delete data, and the program can write nothing but the account's Flatpak folder (Landlock).
+- **What goes** is exactly the chosen refs, in one Flatpak transaction that also prunes, so their room is given back. A runtime that is left unused stays.
+- **Flatpak's triggers** (menu, icon and file-type caches) are run by the step itself, since without them the caches go on naming the removed copy. They run without Flatpak's sandbox, under the step's own limits: they can write the account's Flatpak folder, read `/usr`, `/etc` and `/proc`, and open no TCP connection; Unix sockets stay reachable. What they read there is what the account's own apps export. A mark in the folder has a cut run's triggers run at the next sign-in.
+- **When.** The unit is wanted by `default.target` and ordered before `basic.target`. With no copy under a kept id its conditions fail and no process starts. The sign-in goes on when the step is done, or after 5 s. It has no session bus (the bus starts later), so a call to it cannot hang.
+- **After going back** to an older image the removed copy does not come back: the older image's copy runs.
 
 ## The list of system apps
 
@@ -243,12 +268,12 @@ Not checked yet (app-lifetime.md, section 8, "The base system", items 3 and 4): 
 
 ## The helper for system values
 
-An app that reads a system value (the battery, the sound output: `@rouge-kit/system`, D228) starts the framework's helper `kit-system` as its child, on a pipe. `kit/system.bst` builds it from `kit/system`, a Cargo workspace of its own, at the same commit as the module (its first build step refuses another), and installs it as `/usr/lib/rouge/kit/kit-system`, root's and 0755: beside the native module, in the folder the launcher's `KIT_ADDON` names, where the package looks for it. It holds no privilege, opens no socket and takes no bus name; it reads UPower on the system bus and runs `/usr/bin/pw-dump` and `/usr/bin/wpctl` as the app's user, and links glibc and libgcc_s only. The image's launcher clears `KIT_SYSTEM_HELPER` and `KIT_SYSTEM_TOOLS`, which in a checkout name another helper and other sound tools. An app's element needs nothing for it: the helper is in every image that has the framework.
+An app that reads a system value (the battery, the sound output: `@rouge-kit/system`, D228) starts the framework's helper `kit-system` as its child, on a pipe. `kit/system.bst` builds it from `desktop/system`, a Cargo workspace of its own, at the same commit as the module (its first build step refuses another), and installs it as `/usr/lib/rouge/kit/kit-system`, root's and 0755: beside the native module, in the folder the launcher's `KIT_ADDON` names, where the package looks for it. It holds no privilege, opens no socket and takes no bus name; it reads UPower on the system bus and runs `/usr/bin/pw-dump` and `/usr/bin/wpctl` as the app's user, and links glibc and libgcc_s only. The image's launcher clears `KIT_SYSTEM_HELPER` and `KIT_SYSTEM_TOOLS`, which in a checkout name another helper and other sound tools. An app's element needs nothing for it: the helper is in every image that has the framework.
 
-- Its crates: all of the lock's are vendored (Cargo resolves a lock for every platform, so a folder with only the compiled ones fails an offline build); the build fails if the crates compiled are not exactly the list of record in `kit/system/README.md`, which the framework's coordinator keeps with the lock. Their licence files go to `/usr/share/licenses/rouge-kit-system`.
+- Its crates: all of the lock's are vendored (Cargo resolves a lock for every platform, so a folder with only the compiled ones fails an offline build); the build fails if the crates compiled are not exactly the list of record in `desktop/system/README.md`, which the framework's coordinator keeps with the lock. Their licence files go to `/usr/share/licenses/rouge-kit-system`.
 - Its check: integrity G9, recorded by `t_play` with G7 and G8: where it is, its mode, owner and capabilities, what it links, the two sound tools; then, as the signed-in user, `kit-system power` and `kit-system sound` each print their protocol line and a line of the exact shape within a second, and end when their input closes.
 
-The same element builds `rouge-menus` (`kit/system/menus`, T741, T2454) from the same crates and installs it beside the helper: the desktop's reader of the apps' menus. The desktop's program starts it as its child, for the first window that has menus, because its piece says `app_menus = yes` (`kit/launcher.bst`); so it has no unit here. It takes the name `com.rougeos.Menus` on the person's own bus, so a change to it goes to both outside readers. G9 looks at where it is, its mode, owner and capabilities, and starts it by hand in a session: it says its first line, and ends when its input closes.
+The same element builds `rouge-menus` (`desktop/system/menus`, T741, T2454) from the same crates and installs it beside the helper: the desktop's reader of the apps' menus. The desktop's program starts it as its child, for the first window that has menus, because its piece says `app_menus = yes` (`kit/launcher.bst`); so it has no unit here. It takes the name `com.rougeos.Menus` on the person's own bus, so a change to it goes to both outside readers. G9 looks at where it is, its mode, owner and capabilities, and starts it by hand in a session: it says its first line, and ends when its input closes.
 
 ## The picture of the song that plays
 
@@ -262,4 +287,21 @@ An app gets the pixels of a picture, or of a page of a PDF, from the base's pict
 
 ## Moving the pin
 
-Everything built from our repository moves together: the elements of point 1 above, the three of `delivery/` that have the source with them, `framework.bst`, `test-app.bst` and `files-trial.bst` ([app-delivery.md](app-delivery.md)), the portal's service (`services/portal/portal.bst`, T1292) and `rouge/desktop-fonts.bst`. `os/tools/own-elements check`, which every run does, refuses two commits among them. `os/tools/bst source fetch --deps none kit/node-host.bst kit/system.bst rouge/compositor.bst services/portal/portal.bst` after moving the refs vendors each of the four elements with Cargo sources again at the new commit, and fails with the new digest where a workspace's lock changed: write that digest as the `cargo-vendor` ref and fetch once more ([cargo-source.md](cargo-source.md), "When the ref is checked"). A change of `kit/system/Cargo.lock` comes with a change of its README's list, which the helper's build holds it to. Then read `kit/docs/changes.md` since the old pin for what the image's tests read (app ids, window flags now in package files, colours), and the app's README for a changed build command.
+Everything built from our repository moves together: the elements of point 1 above, the three of `delivery/` that have the source with them, `framework.bst`, `test-app.bst` and `files-trial.bst` ([app-delivery.md](app-delivery.md)), the portal's service (`services/portal/portal.bst`, T1292) and `rouge/desktop-fonts.bst`. `os/tools/own-elements check`, which every run does, refuses two commits among them. `os/tools/bst source fetch --deps none kit/node-host.bst kit/system.bst rouge/compositor.bst services/portal/portal.bst` after moving the refs vendors each of the four elements with Cargo sources again at the new commit, and fails with the new digest where a workspace's lock changed: write that digest as the `cargo-vendor` ref and fetch once more ([cargo-source.md](cargo-source.md), "When the ref is checked"). A change of `desktop/system/Cargo.lock` comes with a change of its README's list, which the helper's build holds it to. Then read `kit/docs/changes.md` since the old pin for what the image's tests read (app ids, window flags now in package files, colours), and the app's README for a changed build command.
+
+## Asking whether it is you
+
+An app, such as a password manager, can ask polkit whether the person at the screen is who they say (task T2530). **Nothing answers this yet**: the names exist, and polkit refuses them to every caller but root, which it refuses nothing. The service that asks for the password comes later.
+
+A sandboxed app needs the person's yes to ask at all: the permission `reauthentication`, with its switch on, in the dialog at the app's first start ([flatpak-ceiling.md](flatpak-ceiling.md#whether-it-is-you), D475). Its package declares `org.freedesktop.PolicyKit1=talk` in `[System Bus Policy]`; it may give a reason in `[X-Rouge-Permissions]` (`reauthentication=...`). The service that answers is to read that answer at each question too, so that a no given while the app runs shows no prompt.
+
+The names are in `os/files/auth-actions/auth-actions.list`, one a line: the action, the app ids that may use it, and a word for what is asked (`reauthenticate`, `unlock`, `command_line`, `ssh_agent`). The image holds the list at `/usr/share/rouge/auth-actions/`, and `rouge/auth-actions.bst` makes the polkit file from it. An app cannot add a name of its own.
+
+A yes gives nothing on the system: nothing of ours asks these names before allowing something. Every action is `no` outside the session at the screen and `auth_self` in it, so the person's own password each time, with nothing stored and no annotation.
+
+To add a name, add its line to the list in a reviewed change. A name that needs more than `auth_self` is the owner's to decide, and does not belong in this list. Then:
+
+    python3 -I os/tools/auth-actions-lint list os/files/auth-actions/auth-actions.list
+    python3 -I os/tools/auth-actions-lint self-test
+
+The element's build and the lint of every built image run `auth-actions-lint check`: the policy file against the list, and no other `.policy` or `.rules` file of the image that defines or opens a listed name. A rules file is a program, so the check reads only for the names; the image test (AQ1) asks polkit itself.

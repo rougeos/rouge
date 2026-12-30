@@ -81,7 +81,7 @@ It is written with `ostree remote add --force` and not with `flatpak remote-add`
 - a `.flatpakrepo` file with no `GPGKey` is added with the checks **off**;
 - from an address, Flatpak writes the address first and the checks after. A crash between the two leaves a source that is not checked.
 
-Flathub is handled as before: its file holds its key, and a source that exists is not touched. A `.flatpakrepo` file with no key is now refused. Flatport is one that the image keeps: [below](#someone-elses-source-that-the-image-keeps).
+Of Flathub only the key is kept: [below](#the-key-of-a-source-that-the-image-does-not-keep). A `.flatpakrepo` file with no key is now refused. Flatport is one that the image keeps: [below](#someone-elses-source-that-the-image-keeps).
 
 **What this does not do.** The configuration is the account's own file. A program that runs as the person, outside a sandbox, can turn the checks off until the next sign-in.
 
@@ -118,6 +118,19 @@ So **a system update replaces or withdraws any of its keys, also all of them at 
 - ostree leaves that folder out for a source that has a key file of its own in the account. That is why the keys are a file there, and not a path in the entry (`gpgkeypath`): beside a path, the folder counts as well, and our keys would be good for its list.
 
 **Changing its keys.** The maker signs the list and the newest commit of everything it publishes with the new keys, and with the old ones for as long as computers may still have the image from before. A computer with the old image refuses what only a new key has signed, and one with the new image what only an old one has. An empty `GPGKey` withdraws them all: the image then no longer has this source. `rouge-apps` does not name it in `List`, nothing of it is taken any more, and what is installed stays.
+
+## The key of a source that the image does not keep
+
+Flathub is the person's to set: its entry is written once, when the account gets the source, and never again. Its key is the image's (T2343). At each sign-in `rouge-flatpak-remotes` compares the keys of the account's `flathub.trustedkeys.gpg` with the `GPGKey` line of the image's `flathub.flatpakrepo`: each key, whether it is revoked or ended, until when, and what it may do. When they differ, the list and the catalogue of the source are put away and the key file is replaced, whole.
+
+- **So a system update replaces, extends or withdraws Flathub's key** in accounts that exist. An empty `GPGKey` line withdraws it: the source then accepts nothing, and what is installed stays.
+- **A mirror stays.** The address, a filter, a subset, the priority and the switch are not looked at. The key is put right at a mirror's address too: a true mirror serves Flathub's own signatures, so it needs that key, and a key that is withdrawn must not stay trusted there.
+- A mirror that signs with a key of its own belongs under another name. Under `flathub` its key is replaced at each sign-in.
+- A file that is missing or damaged is written again. An image file that cannot be read changes nothing.
+- An account whose key is the image's is left as it is, though the bytes differ: ostree adds notes of its own to a key that it writes.
+- Changing the address of Flathub in the image reaches new accounts only.
+
+**When to act.** A build fails 60 days before the image's key ends, and every build prints the last day for the new one (`os/tools/key-days`). Flathub's present key ends on 2027-06-14, so the new one has to be in an image before 2027-04-15 (T1172). A computer that has not taken that image by 2027-06-14 gets nothing new from Flathub until it does.
 
 ## What our apps see of the person's folder
 

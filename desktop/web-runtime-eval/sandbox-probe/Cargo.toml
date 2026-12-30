@@ -2,7 +2,7 @@
 name = "web-probe"
 version = "0.1.0"
 edition = "2021"
-license = "MIT"
+license = "GPL-3.0-only"
 description = "Shows what a web page's process could reach from the sandbox we would put it in (T1676). A trial tool: never part of an image"
 publish = false
 

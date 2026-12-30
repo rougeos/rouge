@@ -169,7 +169,7 @@ const HOVER_ALLOWED = [/packages\/components\/src\/Window\.tsx$/, /packages\/com
 
 test("no hover change in the components or the apps", () => {
   const bad = [];
-  for (const f of [...files(components), ...files(join(kit, "apps"))]) {
+  for (const f of [...files(components), ...["apps", "../desktop/apps", "../tools/tasks", "../tools/website-shots"].flatMap((d) => files(join(kit, d)))]) {
     if (HOVER_ALLOWED.some((r) => r.test(f))) continue;
     readFileSync(f, "utf8").split("\n").forEach((line, i) => {
       if (/(^|[\s"'`{:])(group-)?hover:/.test(line) && !/^\s*(\/\/|\*)/.test(line)) bad.push(`${relative(kit, f)}:${i + 1}: ${line.trim()}`);

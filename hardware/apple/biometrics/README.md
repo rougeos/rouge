@@ -1,13 +1,13 @@
 # `rouge-biometrics-apple`
 
-Root-only MIT Rust Varlink service exposing Apple Silicon Touch ID as
+Root-only `GPL-3.0-only` Rust Varlink service exposing Apple Silicon Touch ID as
 `com.rougeos.Biometrics` on `/run/rouge-apple-biometrics/socket`, built on the
 Rouge service skeleton (`os/docs/service.md`, `rouge-peer`) and speaking
 directly to Linux 7.4.0's `/dev/sep-bio` v5 ioctl interface.
 
 ## Scope & Hygiene (D193 / D122 / T477)
 
-- Pure MIT license (`LICENSE`); depends only on `rouge-peer`, `libc`, `serde`, and `serde_json`.
+- `GPL-3.0-only` license (`LICENSE`, `D477`); depends only on `rouge-peer`, `libc`, `serde`, and `serde_json`.
 - Direct `/dev/sep-bio` v5 ioctls in `src/uapi.rs` and `src/backend.rs` (no helper subprocess, no shell, no D-Bus).
 - Zero Apple hardware interface reverse-engineering notes, zero secrets, and zero personal info or local machine paths.
 - Strictly root-only (`SocketMode=0600` and `*caller.kind() == Kind::Root` checked before reading any request byte). No PAM, sign-in, folder unlock, or approval wiring (what a match unlocks remains the owner's decision).

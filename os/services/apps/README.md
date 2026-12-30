@@ -40,6 +40,7 @@ It runs as the person, in their own service manager. It is there from the sign-i
 
 - The first hands over its whole plan, each part with its build and its languages. The second does that and nothing else, and looks at the end whether it is in place.
 - They cannot be in the service's own unit, for the reason below.
+- Both run in `rougeinstall.slice` (T2605): normal weight, a limit on memory, never paused by the memory guard nor offered to the person, and ended by the kernel before an app when the computer's memory is used up. The service itself stays in `session.slice`.
 - Each takes one job, and a second one waits for it: the sockets allow one process each.
 - The first holds Flatpak's `repo-lock` from before it shuts itself in. Flatpak takes the file away when nobody holds it, and a Landlock rule is for the file it was made with.
 - What nobody put in place is taken away at the end of the job, never between the halves. Flatpak's repository is then pointed at the builds that are in place again, so that the next update is a small one.
@@ -68,6 +69,7 @@ Flatpak's functions are declared by hand. The published bindings (`libflatpak` 0
 - **What the service itself reads of the person's account.** Its own row in the list that `rouge-accounts` writes (root's file, at most 1 MiB): the languages and the formats, each up to its first `_`, `.` or `@`. They go into Flatpak's setting for this account and nowhere else.
 - **What a source controls.**
   - Its list and its catalogue. Both are signed, and Flatpak's library checks them. The service asks only a source whose checks are still on in the account; for one of ours, only at the image's address and with the image's keys (D406).
+  - Who made a package. `About`'s `is_packaged_by_source`, and the maker's address with it, come from a mark in the source's list, and only of a source that the image confirms as a whole. Such a source is relied on to take the mark out of every package, and to sign its list. The word changes what the question says, never a switch.
   - What Flatpak's library reads before a signature is checked: the answers of its server, over HTTPS.
   - The catalogue's texts, which strangers wrote. They are read by `rouge-apps-names`, a separate process that can only read its input and write its output (seccomp), with a limit on its memory (16 MB, a resource limit). It answers a list in JSON, one entry for each build, of which the service reads 64 KiB. Of each text in it the service gives on one line of at most 200 characters, without control characters and without those that turn the text around or are not seen. The App Store still shows it as text and nothing else.
   - An app's own file of what it asks for, at most 64 KiB and 500 things. The service itself reads one line of it, the runtime's name. The rest is read by `rouge-apps-rules`, below.

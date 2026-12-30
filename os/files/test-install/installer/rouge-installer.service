@@ -11,6 +11,8 @@ StartLimitIntervalSec=0
 ExecStart=/usr/libexec/rouge/installer/rouge-installer
 Restart=on-failure
 RestartSec=1
+RestartSteps=3
+RestartMaxDelaySec=5
 # Short of memory, the kernel ends a tool of the run (bootc): the run then
 # fails at its step and the service says so, instead of being stopped whole.
 # systemd-oomd leaves this unit alone.

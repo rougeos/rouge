@@ -3,8 +3,10 @@
 //! and a `busctl` of the test's own.
 
 use super::*;
+use messages::Why;
 use std::cell::Cell;
 use std::os::fd::OwnedFd;
+use std::os::unix::fs::MetadataExt;
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::UnixListener;
 use std::sync::atomic::Ordering;
@@ -16,6 +18,8 @@ const PAUL_USER: &str = r#"{"parameters":{"context":{"UID":1000,"Name":"paul"},"
 
 /// What the sign-out's unit is like while its job runs.
 const UNDER_WAY: &str = "echo Job=71; echo ActiveState=activating";
+/// The clock that stands still in a sleep, from the first look at it on.
+static AWAKE: std::sync::LazyLock<Instant> = std::sync::LazyLock::new(Instant::now);
 /// In place of a reply: none comes, and the connection stays open.
 const HANGS: &str = "hangs";
 /// In front of a reply: it comes after 0.7 s.
@@ -60,6 +64,8 @@ struct Fake {
     /// for every call after.
     replies: Arc<Mutex<HashMap<&'static str, Vec<Vec<String>>>>>,
     asked: Arc<Mutex<Vec<String>>>,
+    /// How many milliseconds the computer has slept.
+    slept: Arc<AtomicUsize>,
 }
 
 impl Fake {
@@ -68,8 +74,9 @@ impl Fake {
         static N: AtomicUsize = AtomicUsize::new(0);
         let dir = std::env::temp_dir().join(format!("rouge-leave-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
         std::fs::create_dir_all(dir.join("seats")).unwrap();
+        std::fs::create_dir(dir.join("sessions")).unwrap();
         let l = UnixListener::bind(dir.join("login")).unwrap();
-        let f = Fake { dir, replies: Arc::default(), asked: Arc::default() };
+        let f = Fake { dir, replies: Arc::default(), asked: Arc::default(), slept: Arc::default() };
         let (replies, asked) = (f.replies.clone(), f.asked.clone());
         std::thread::spawn(move || {
             let mut open = Vec::new();
@@ -157,6 +164,7 @@ impl Fake {
     /// are built, on machines that may stand still for seconds: so what ends
     /// by itself gets thirty, and no limit is there but to end what hangs.
     fn service(&self, seconds: u64) -> Service {
+        let slept = self.slept.clone();
         Service {
             login: Login { socket: self.dir.join("login") },
             systemctl: self.dir.join("systemctl"),
@@ -165,17 +173,28 @@ impl Fake {
             sign_out_time: Duration::from_secs(seconds),
             stop_time: Duration::from_secs(seconds),
             prepared_time: Duration::from_secs(600),
+            question_time: Duration::from_secs(600),
             seats: self.dir.join("seats"),
+            sessions: self.dir.join("sessions"),
+            // Nobody listens there, but in the tests of the question.
+            question: self.dir.join("question"),
+            now: Box::new(move || {
+                let (awake, slept) = (AWAKE.elapsed(), Duration::from_millis(slept.load(Ordering::SeqCst) as u64));
+                Moment::of(awake, awake + slept, awake)
+            }),
             is_theirs: |_, _| true,
             peer: |_| Box::new(CALLER.get()),
             prepared: Mutex::default(),
         }
     }
 
-    /// As the login service writes a seat's file.
+    /// As the login service writes a seat's file, or a session's.
     fn writes_the_seat(&self) {
+        self.writes("seats/seat0");
+    }
+    fn writes(&self, file: &str) {
         std::fs::write(self.dir.join("new"), "").unwrap();
-        std::fs::rename(self.dir.join("new"), self.dir.join("seats/seat0")).unwrap();
+        std::fs::rename(self.dir.join("new"), self.dir.join(file)).unwrap();
     }
 
     /// What is begun fails soon after: a stop is taken back, a sign-out ends
@@ -283,7 +302,8 @@ fn begun() -> String {
     String::from_utf8(BEGUN.to_vec()).unwrap()
 }
 fn needed(people: &[&str]) -> String {
-    format!(r#"{{"error":"com.rougeos.Leave.AdministratorNeeded","parameters":{{"people":{people:?},"more":0}}}}"#)
+    let people = serde_json::to_string(people).unwrap();
+    format!(r#"{{"error":"com.rougeos.Leave.AdministratorNeeded","parameters":{{"people":{people},"more":0}}}}"#)
 }
 fn line(uid: u32, what: &str, mode: &str) -> String {
     format!(r#"{{"parameters":{{"context":{{"What":[{what}],"Who":"W","Why":"Y","Mode":"{mode}","UID":{uid}}},"runtime":{{}}}}}}"#)
@@ -830,12 +850,18 @@ fn a_prepared_caller_that_is_gone_is_the_end_of_it() {
     serving.join().unwrap();
     assert!(f.asked.lock().unwrap().is_empty() && svc.prepared.lock().unwrap().is_empty());
     // So is one that sent its call and closed at once.
-    let (seat, timer) = (Seat::watch(&svc.seats).unwrap(), timer(Duration::from_secs(600)).unwrap());
+    let (seat, timer) = (Written::watch(&[(&svc.seats, None)]).unwrap(), timer(Duration::from_secs(600)).unwrap());
+    let it = Prepared { what: RESTART, seat, yes: None };
     let (mine, its) = sent(&message(&RESTART));
     drop(mine);
     // A program that another test starts holds a copy of it until it runs.
     while !is_gone(&its, Duration::from_millis(5)) {}
-    assert!(!wait(&its, 1000, &seat, &timer));
+    assert!(!svc.wait(&its, &it, &timer));
+    // What has arrived is for serve() to answer, whatever else happened.
+    let seat = Written::watch(&[(&svc.seats, None)]).unwrap();
+    let (_mine, its) = sent(&message(&RESTART));
+    f.writes_the_seat();
+    assert!(svc.wait(&its, &Prepared { what: RESTART, seat, yes: None }, &timer));
     // One that only sends no more is there, and hears its answer.
     let mut mine = prepared(&svc, &RESTART);
     write_message(&mut mine, &message(&Call::SignOut), WRITE_TIME).unwrap();
@@ -864,7 +890,7 @@ fn a_change_of_who_is_in_front_ends_what_was_prepared() {
         std::thread::sleep(Duration::from_millis(5));
     }
     f.writes_the_seat();
-    assert!(then(mine, &message(&RESTART)).is_empty());
+    assert_eq!(then(mine, &message(&RESTART)), [failed("unknown")]);
     // While the login service is asked, before anything is ready.
     f.says(LINES, &[&[&format!("{SLOW}{{}}")]]);
     f.asked.lock().unwrap().clear();
@@ -878,6 +904,11 @@ fn a_change_of_who_is_in_front_ends_what_was_prepared() {
         assert!(replies(&svc, 1000, true, sent(&preparing(&RESTART))).0.is_empty());
     });
     assert!(f.orders().is_empty() && svc.prepared.lock().unwrap().is_empty());
+    // The folder is made anew: nothing would be told any more.
+    let mine = prepared(&svc, &RESTART);
+    std::fs::remove_dir_all(f.dir.join("seats")).unwrap();
+    std::fs::create_dir(f.dir.join("seats")).unwrap();
+    assert!(rest(mine).is_empty());
     // Where the folder cannot be watched nothing is ready.
     std::fs::remove_dir_all(f.dir.join("seats")).unwrap();
     assert_eq!(replies(&svc, 1000, true, sent(&preparing(&RESTART))).0, [failed("unknown")]);
@@ -914,14 +945,433 @@ fn one_is_prepared_for_a_person() {
     assert!(f.orders().is_empty());
 }
 
-/// No test by itself: the service of the next three, in a process of its own
+const YES: &str = r#"{"parameters":{}}"#;
+/// A no of the account service's.
+fn no(name: &str, field: &str, word: &str) -> String {
+    format!(r#"{{"error":"com.rougeos.Question.{name}","parameters":{{"{field}":"{word}"}}}}"#)
+}
+fn declined(how: &str) -> String {
+    format!(r#"{{"error":"com.rougeos.Leave.Declined","parameters":{{"how":"{how}"}}}}"#)
+}
+
+/// The account service, for the questions of one test.
+struct Accounts(UnixListener);
+
+impl Accounts {
+    fn of(f: &Fake) -> Accounts {
+        let l = UnixListener::bind(f.dir.join("question")).unwrap();
+        l.set_nonblocking(true).unwrap();
+        Accounts(l)
+    }
+    /// The question that waits, if there is one.
+    fn next(&self) -> Option<UnixStream> {
+        let (s, _) = self.0.accept().ok()?;
+        s.set_nonblocking(false).unwrap();
+        Some(s)
+    }
+    fn waits(&self) -> UnixStream {
+        let end = Instant::now() + Duration::from_secs(60);
+        loop {
+            if let Some(question) = self.next() {
+                return question;
+            }
+            assert!(Instant::now() < end, "nobody is asked");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+    /// Paul prepares `call` with Marie signed in: his end, and the question's.
+    fn asked(&self, svc: &Arc<Service>, call: &Call) -> (UnixStream, UnixStream) {
+        let (mut mine, mut its) = sent(&preparing(call));
+        let svc = svc.clone();
+        std::thread::spawn(move || svc.attend(&mut its, 1000, true));
+        assert_eq!(read_message(&mut mine, 4096, Duration::from_secs(60)).unwrap(), ASKING);
+        let mut question = self.waits();
+        let said: serde_json::Value = serde_json::from_slice(&read_message(&mut question, 4096, Duration::from_secs(60)).unwrap()).unwrap();
+        let what = if *call == RESTART { "restart" } else { "shut_down" };
+        assert_eq!(said, serde_json::json!({"method": "com.rougeos.Question.Ask", "parameters": {"what": what, "uid": 1000, "people": [1001]}}));
+        (mine, question)
+    }
+    /// The same, and an administrator says yes: Paul's end, after "ready".
+    fn said_yes(&self, svc: &Arc<Service>, call: &Call) -> UnixStream {
+        let (mut mine, question) = self.asked(svc, call);
+        says(question, YES);
+        assert_eq!(read_message(&mut mine, 4096, Duration::from_secs(60)).unwrap(), READY);
+        mine
+    }
+}
+fn says(mut question: UnixStream, reply: &str) {
+    write_message(&mut question, reply.as_bytes(), WRITE_TIME).unwrap();
+}
+/// The service took the question back.
+fn is_taken_back(mut question: UnixStream) {
+    question.set_read_timeout(Some(Duration::from_secs(60))).unwrap();
+    assert_eq!(question.read(&mut [0]).unwrap(), 0);
+}
+
+#[test]
+fn with_an_administrators_yes_it_is_done_past_the_others() {
+    for call in [RESTART, Call::Stop(How::ShutDown)] {
+        let f = Fake::new().with_marie().ends_soon();
+        let (accounts, svc) = (Accounts::of(&f), Arc::new(f.service(30)));
+        let mine = accounts.said_yes(&svc, &call);
+        assert!(f.orders().is_empty(), "nothing is begun by it");
+        // Other sessions are written all the time.
+        f.writes("sessions/c7");
+        assert_eq!(then(mine, &message(&call)), [begun(), failed("takenBack")]);
+        assert_eq!(f.orders().len(), 1);
+        // It was for that one: nothing is left of it, and a call that was not
+        // prepared asks nobody.
+        assert_eq!(once(&svc, 1000, &message(&call)), [needed(&["marie"])]);
+        assert!(accounts.next().is_none() && f.orders().len() == 1);
+    }
+}
+
+#[test]
+fn without_a_yes_nothing_happens_and_the_caller_hears_why() {
+    let mut all: Vec<(String, String)> = ["declined", "locked", "sleep", "behind", "time", "failed"].map(|how| (no("Declined", "how", how), declined(how))).into();
+    all.extend([("screen", needed(&["marie"])), ("no_administrator", needed(&["marie"])), ("busy", failed("busy")), ("failed", failed("unknown"))].map(|(r, a)| (no("NotAsked", "reason", r), a)));
+    // What is not a yes, letter for letter, is none.
+    for other in [no("Declined", "how", "yes"), no("NotAsked", "reason", "x"), r#"{"error":"com.rougeos.Question.NotAllowed","parameters":{}}"#.into(), r#"{"error":"","parameters":{}}"#.into(),
+                  "{}".into(), "x".into(), r#"{"parameters":{"x":1}}"#.into(), r#"{"parameters":{},"continues":true}"#.into(), " ".repeat(5000)] {
+        all.push((other, failed("unknown")));
+    }
+    let f = Fake::new().with_marie();
+    let (accounts, svc) = (Accounts::of(&f), Arc::new(f.service(30)));
+    for (reply, answer) in all {
+        let (mine, question) = accounts.asked(&svc, &RESTART);
+        says(question, &reply);
+        assert_eq!(rest(mine), [answer], "{}", &reply[..reply.len().min(200)]);
+    }
+    // The account service ends in the middle of it.
+    let (mine, question) = accounts.asked(&svc, &RESTART);
+    drop(question);
+    assert_eq!(rest(mine), [failed("unknown")]);
+    assert!(f.orders().is_empty() && svc.prepared.lock().unwrap().is_empty());
+}
+
+/// At the sign-in screen that is not built, and a sign-out takes none.
+#[test]
+fn nobody_is_asked_where_no_yes_is_needed_or_none_can_come() {
+    let f = Fake::at_sign_in();
+    f.says(SESSIONS, &[&[SIGN_IN], &[SIGN_IN], &[&more(SIGN_IN), &session(1001, "user", "online")]]);
+    f.says("io.systemd.Login.ListUsers", &[&[r#"{"parameters":{"context":{"UID":1001,"Name":"marie"}}}"#]]);
+    let accounts = Accounts::of(&f);
+    let svc = Service { question_time: Duration::from_millis(300), ..f.service(3) };
+    assert_eq!(once(&svc, SIGN_IN_SCREEN, &preparing(&RESTART)), [needed(&["marie"])]);
+    assert!(accounts.next().is_none());
+    let ready = std::str::from_utf8(READY).unwrap();
+    for (f, call, answer) in [(Fake::new(), RESTART, ready), (Fake::new().with_marie(), Call::SignOut, ready), (Fake::new().with_marie(), RESTART, HELD)] {
+        if answer == HELD {
+            f.says(LINES, &[&[&line(0, r#""shutdown""#, "block")]]);
+        }
+        let accounts = Accounts::of(&f);
+        assert_eq!(once(&f.service(3), 1000, &preparing(&call)), [answer]);
+        assert!(accounts.next().is_none(), "{call:?}");
+    }
+}
+
+/// Of Marie the administrator knew. Jo came before the yes was read, or after it.
+#[test]
+fn a_yes_is_for_those_it_was_said_for() {
+    let jo = session(1002, "user", "online");
+    let names = [more(PAUL_USER), more(&PAUL_USER.replace("1000", "1001").replace("paul", "marie")), PAUL_USER.replace("1000", "1002").replace("paul", "jo")];
+    let names: Vec<&str> = names.iter().map(|n| n.as_str()).collect();
+    let marie = more(&session(1001, "user", "online"));
+    for is_before in [true, false] {
+        let f = Fake::new().with_marie();
+        let (accounts, svc) = (Accounts::of(&f), Arc::new(f.service(30)));
+        let comes = || {
+            f.says(SESSIONS, &[&[&more(PAUL), &marie, &jo]]);
+            f.says("io.systemd.Login.ListUsers", &[&names]);
+        };
+        let heard = if is_before {
+            let (mine, question) = accounts.asked(&svc, &RESTART);
+            comes();
+            says(question, YES);
+            rest(mine)
+        } else {
+            let mine = accounts.said_yes(&svc, &RESTART);
+            comes();
+            then(mine, &message(&RESTART))
+        };
+        assert_eq!(heard, [needed(&["marie", "jo"])]);
+        assert!(f.orders().is_empty());
+    }
+    // Marie has gone: it holds. So does a line of the system's that came.
+    let f = Fake::new().with_marie();
+    let (accounts, svc) = (Accounts::of(&f), Arc::new(f.service(3)));
+    let mine = accounts.said_yes(&svc, &RESTART);
+    f.says(SESSIONS, &[&[PAUL]]);
+    assert_eq!(then(mine, &message(&RESTART))[0], begun());
+    let f = Fake::new().with_marie();
+    let (accounts, svc) = (Accounts::of(&f), Arc::new(f.service(3)));
+    let (mine, question) = accounts.asked(&svc, &RESTART);
+    f.says(LINES, &[&[&line(0, r#""shutdown""#, "block")]]);
+    says(question, YES);
+    assert_eq!(rest(mine), [HELD]);
+}
+
+/// Each of them is over again at once: the login service says Paul each time.
+#[test]
+fn a_yes_ends_with_a_lock_a_sleep_a_change_in_front_and_its_time() {
+    let changes: [fn(&Fake); 3] = [|f| f.writes("sessions/4"), |f| f.writes_the_seat(), |f| _ = f.slept.fetch_add(2, Ordering::SeqCst)];
+    for (i, change) in changes.into_iter().enumerate() {
+        let f = Fake::new().with_marie();
+        let (accounts, svc) = (Accounts::of(&f), Arc::new(f.service(30)));
+        // While it waits for the call: nobody has to send one.
+        let mine = accounts.said_yes(&svc, &RESTART);
+        change(&f);
+        assert!(rest(mine).is_empty(), "{i}");
+        // Before the yes: whether that came before or after it is not known here.
+        let (mine, question) = accounts.asked(&svc, &RESTART);
+        change(&f);
+        says(question, YES);
+        assert!(rest(mine).is_empty(), "{i}");
+        // While the last looks go on, right before the order.
+        let mine = accounts.said_yes(&svc, &RESTART);
+        f.asked.lock().unwrap().clear();
+        f.says(LINES, &[&[&format!("{SLOW}{{}}")]]);
+        let heard = std::thread::spawn(move || then(mine, &message(&RESTART)));
+        while !f.has_asked("ListInhibitors") {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        change(&f);
+        assert_eq!(heard.join().unwrap(), [failed("unknown")], "{i}");
+        assert!(f.orders().is_empty() && svc.prepared.lock().unwrap().is_empty());
+    }
+    // The ten minutes begin at the yes.
+    let f = Fake::new().with_marie();
+    let (accounts, svc) = (Accounts::of(&f), Arc::new(Service { prepared_time: Duration::from_millis(1500), ..f.service(30) }));
+    assert!(once_in_five(|| {
+        let (mut mine, question) = accounts.asked(&svc, &RESTART);
+        std::thread::sleep(Duration::from_millis(1600));
+        says(question, YES);
+        let is_ready = read_message(&mut mine, 4096, Duration::from_secs(60)).is_ok_and(|m| m == READY);
+        // "Ready" alone says nothing: it is written before the wait.
+        let ready = Instant::now();
+        assert!(rest(mine).is_empty());
+        is_ready && ready.elapsed() >= Duration::from_secs(1)
+    }));
+}
+
+#[test]
+fn a_question_is_taken_back_when_nobody_waits_for_it() {
+    let f = Fake::new().with_marie();
+    let (accounts, svc) = (Accounts::of(&f), Arc::new(f.service(30)));
+    // Whoever asked goes.
+    let (mine, question) = accounts.asked(&svc, &RESTART);
+    drop(mine);
+    is_taken_back(question);
+    // Another program of the person's prepares.
+    let (old, question) = accounts.asked(&svc, &RESTART);
+    let (new, second) = accounts.asked(&svc, &Call::Stop(How::ShutDown));
+    is_taken_back(question);
+    assert!(rest(old).is_empty());
+    says(second, &no("NotAsked", "reason", "busy"));
+    assert_eq!(rest(new), [failed("busy")]);
+    // No word comes at all.
+    let svc = Arc::new(Service { question_time: Duration::from_millis(300), ..f.service(30) });
+    let (mine, question) = accounts.asked(&svc, &RESTART);
+    is_taken_back(question);
+    assert_eq!(rest(mine), [failed("unknown")]);
+    assert!(f.orders().is_empty() && svc.prepared.lock().unwrap().is_empty());
+}
+
+/// The looks after the yes have their own time, not what the question left of
+/// theirs, and without an answer nothing is ready.
+#[test]
+fn a_login_service_that_says_nothing_after_the_yes_is_not_ready() {
+    let f = Fake::new().with_marie();
+    let (accounts, svc) = (Accounts::of(&f), Arc::new(Service { ask_time: Duration::from_secs(2), ..f.service(30) }));
+    assert!(once_in_five(|| {
+        let (mut mine, question) = accounts.asked(&svc, &RESTART);
+        std::thread::sleep(svc.ask_time + Duration::from_millis(100));
+        says(question, YES);
+        read_message(&mut mine, 4096, Duration::from_secs(60)).is_ok_and(|m| m == READY)
+    }));
+    let (mine, question) = accounts.asked(&svc, &RESTART);
+    f.says(LINES, &[&[HANGS]]);
+    says(question, YES);
+    assert_eq!(rest(mine), [failed("unknown")]);
+    assert!(f.orders().is_empty() && svc.prepared.lock().unwrap().is_empty());
+}
+
+/// Nothing would tell of a lock any more: the yes is over.
+#[test]
+fn a_yes_ends_when_its_session_cannot_be_watched_any_more() {
+    let f = Fake::new().with_marie();
+    let (accounts, svc) = (Accounts::of(&f), Arc::new(f.service(30)));
+    let sessions = f.dir.join("sessions");
+    // While it waits for the call.
+    let mine = accounts.said_yes(&svc, &RESTART);
+    std::fs::remove_dir(&sessions).unwrap();
+    assert!(rest(mine).is_empty());
+    // While the question stands.
+    std::fs::create_dir(&sessions).unwrap();
+    let (mine, question) = accounts.asked(&svc, &RESTART);
+    std::fs::remove_dir(&sessions).unwrap();
+    says(question, YES);
+    assert!(rest(mine).is_empty());
+    // Where it cannot be watched from the start, no question is put: the
+    // connection is closed with nothing on it.
+    assert_eq!(replies(&svc, 1000, true, sent(&preparing(&RESTART))).0, [failed("unknown")]);
+    is_taken_back(accounts.waits());
+    assert!(f.orders().is_empty() && svc.prepared.lock().unwrap().is_empty());
+}
+
+/// Has the service read everything that happened in `folder`? Waits until it has,
+/// by the descriptors of this process that watch it.
+fn is_read(folder: &Path) {
+    let watches = format!("ino:{:x} ", std::fs::metadata(folder).unwrap().ino());
+    let waiting = |fd: RawFd| {
+        let mut bytes: libc::c_int = 0;
+        // SAFETY: one int of ours to fill.
+        unsafe { libc::ioctl(fd, libc::FIONREAD, &mut bytes) };
+        bytes
+    };
+    let end = Instant::now() + Duration::from_secs(30);
+    loop {
+        let all: Vec<RawFd> = std::fs::read_dir("/proc/self/fdinfo")
+            .unwrap()
+            .filter_map(|e| {
+                let e = e.unwrap();
+                std::fs::read_to_string(e.path()).ok()?.contains(&watches).then(|| e.file_name().to_str().unwrap().parse().unwrap())
+            })
+            .collect();
+        assert!(!all.is_empty(), "nothing watches it");
+        if all.iter().all(|fd| waiting(*fd) == 0) {
+            return;
+        }
+        assert!(Instant::now() < end, "events wait there: {:?}", all.iter().map(|fd| waiting(*fd)).collect::<Vec<_>>());
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+/// Two other sessions, in turns, as no two alike events become one.
+fn others_are_written(f: &Fake) {
+    for file in ["sessions/c7", "sessions/c8"].iter().cycle().take(40) {
+        f.writes(file);
+    }
+}
+
+/// Unread they would fill the queue in time, and a full one reads as a change of ours.
+#[test]
+fn what_others_write_is_read_while_a_yes_is_waited_for_and_kept() {
+    let f = Fake::new().with_marie().ends_soon();
+    let (accounts, svc) = (Accounts::of(&f), Arc::new(f.service(30)));
+    let (mut mine, question) = accounts.asked(&svc, &RESTART);
+    others_are_written(&f);
+    is_read(&svc.sessions);
+    says(question, YES);
+    assert_eq!(read_message(&mut mine, 4096, Duration::from_secs(60)).unwrap(), READY);
+    others_are_written(&f);
+    is_read(&svc.sessions);
+    assert_eq!(then(mine, &message(&RESTART)), [begun(), failed("takenBack")]);
+}
+
+/// Seen once it stays seen, though what is read after it is all of others.
+#[test]
+fn a_change_of_ours_that_was_read_during_the_question_ends_the_yes() {
+    for ours in ["sessions/4", "seats/seat0"] {
+        let f = Fake::new().with_marie();
+        let (accounts, svc) = (Accounts::of(&f), Arc::new(f.service(30)));
+        let (mine, question) = accounts.asked(&svc, &RESTART);
+        f.writes(ours);
+        is_read(&svc.sessions);
+        others_are_written(&f);
+        says(question, YES);
+        assert!(rest(mine).is_empty(), "{ours}");
+        assert!(f.orders().is_empty());
+    }
+}
+
+/// Jo came too, and somebody else was in front: who is signed in is not told.
+#[test]
+fn a_change_in_front_at_the_yes_tells_no_names() {
+    let f = Fake::new().with_marie();
+    let (accounts, svc) = (Accounts::of(&f), Arc::new(f.service(30)));
+    let (mine, question) = accounts.asked(&svc, &RESTART);
+    f.says(SESSIONS, &[&[&more(PAUL), &more(&session(1001, "user", "online")), &session(1002, "user", "online")]]);
+    let marie = more(&PAUL_USER.replace("1000", "1001").replace("paul", "marie"));
+    f.says("io.systemd.Login.ListUsers", &[&[&more(PAUL_USER), &marie, &PAUL_USER.replace("1000", "1002").replace("paul", "jo")]]);
+    f.writes_the_seat();
+    says(question, YES);
+    assert!(rest(mine).is_empty());
+}
+
+/// A watch that is gone while the question stands: the thread does not turn in circles.
+#[test]
+fn a_lost_watch_makes_no_loop_that_spins() {
+    let f = Fake::new().with_marie();
+    let (accounts, svc) = (Accounts::of(&f), Arc::new(f.service(30)));
+    let (mut mine, mut its) = sent(&preparing(&RESTART));
+    let serving = {
+        let svc = svc.clone();
+        std::thread::spawn(move || {
+            svc.attend(&mut its, 1000, true);
+            let mut t = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+            // SAFETY: one struct of ours to fill.
+            unsafe { libc::clock_gettime(libc::CLOCK_THREAD_CPUTIME_ID, &mut t) };
+            Duration::new(t.tv_sec as u64, t.tv_nsec as u32)
+        })
+    };
+    assert_eq!(read_message(&mut mine, 4096, Duration::from_secs(60)).unwrap(), ASKING);
+    let question = accounts.waits();
+    std::fs::remove_dir(&svc.sessions).unwrap();
+    // The time in which it would spin.
+    std::thread::sleep(Duration::from_secs(1));
+    says(question, YES);
+    assert!(rest(mine).is_empty());
+    let busy = serving.join().unwrap();
+    assert!(busy < Duration::from_millis(300), "{busy:?}");
+}
+
+/// Once the call has arrived, what another program prepares does not end it.
+#[test]
+fn a_second_prepare_after_the_call_does_not_end_the_yes() {
+    let f = Fake::new().with_marie().ends_soon();
+    let (accounts, svc) = (Accounts::of(&f), Arc::new(f.service(30)));
+    let mine = accounts.said_yes(&svc, &RESTART);
+    f.asked.lock().unwrap().clear();
+    f.says(LINES, &[&[&format!("{SLOW}{{}}")]]);
+    let heard = std::thread::spawn(move || then(mine, &message(&RESTART)));
+    while !f.has_asked("ListInhibitors") {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let _other = prepared(&svc, &Call::SignOut);
+    assert_eq!(heard.join().unwrap(), [begun(), failed("takenBack")]);
+}
+
+/// The question is nothing to wait for: it goes with the service.
+#[test]
+fn told_to_stop_while_a_question_stands_it_ends_at_once() {
+    let f = Fake::new().with_marie();
+    let accounts = Accounts::of(&f);
+    let call = [&preparing(&RESTART)[..], b"\0"].concat();
+    assert!(once_in_five(|| {
+        let question = std::cell::RefCell::new(None);
+        let (r, t) = told_to_stop(&f, &call, |s| {
+            assert_eq!(read_message(s, 4096, Duration::from_secs(60)).unwrap(), ASKING);
+            let mut asked = accounts.waits();
+            read_message(&mut asked, 4096, Duration::from_secs(60)).unwrap();
+            *question.borrow_mut() = Some(asked);
+            true
+        });
+        assert!(r.is_empty(), "{r:?}");
+        is_taken_back(question.into_inner().unwrap());
+        t < Duration::from_secs(1)
+    }));
+    assert!(f.orders().is_empty());
+}
+
+/// No test by itself: the service of the tests of the stop, in a process of its own
 /// because it ends. Its one caller is on its standard input.
 #[test]
 #[ignore = "started by the tests of the stop"]
 fn a_service_that_is_told_to_stop() {
     let dir = PathBuf::from(std::env::var_os("ROUGE_LEAVE_TEST").unwrap());
     // Not dropped: the folder is the other process's.
-    let f = std::mem::ManuallyDrop::new(Fake { dir, replies: Arc::default(), asked: Arc::default() });
+    let f = std::mem::ManuallyDrop::new(Fake { dir, replies: Arc::default(), asked: Arc::default(), slept: Arc::default() });
     listen_for_the_stop();
     let mut s = UnixStream::from(std::io::stdin().as_fd().try_clone_to_owned().unwrap());
     f.service(30).attend(&mut s, 1000, true);
@@ -1163,10 +1613,8 @@ fn what_the_sign_in_screen_prepared_ends_when_it_goes_behind() {
     f.says(SESSIONS, &[&[PAUL]]);
     assert_eq!(then(mine, &message(&RESTART)), [NOT_ALLOWED]);
     f.says(SESSIONS, &[&[SIGN_IN]]);
-    let mut mine = prepared_by(SIGN_IN_SCREEN, &svc, &RESTART);
+    let mine = prepared_by(SIGN_IN_SCREEN, &svc, &RESTART);
     f.writes_the_seat();
-    // Or it is closed already.
-    let _ = write_message(&mut mine, &message(&RESTART), WRITE_TIME);
     assert!(rest(mine).is_empty());
     // Signed in since, and not in front yet.
     let mine = prepared_by(SIGN_IN_SCREEN, &svc, &RESTART);
@@ -1210,8 +1658,24 @@ fn every_example_is_what_the_service_says() {
                 let lines: Vec<_> = all.iter().enumerate().map(|(i, l)| if i + 1 < all.len() { more(&line(l)) } else { line(l) }).collect();
                 f.says(LINES, &[&lines.iter().map(|s| s.as_str()).collect::<Vec<_>>()]);
             };
+            // An administrator is asked, and the account service says this.
+            let asks = |reply: String| {
+                with(1);
+                let accounts = Accounts::of(&f);
+                std::thread::spawn(move || {
+                    let mut question = accounts.waits();
+                    read_message(&mut question, 4096, Duration::from_secs(60)).unwrap();
+                    says(question, &reply);
+                });
+                preparing(&RESTART)
+            };
             let mut call = message(&RESTART);
             match name {
+                "asking" | "ready-after-asking" => call = asks(YES.into()),
+                "administrator-needed-after-asking" => call = asks(no("NotAsked", "reason", "screen")),
+                "failed-busy" => call = asks(no("NotAsked", "reason", "busy")),
+                "declined-by-the-person" => call = asks(no("Declined", "how", "declined")),
+                _ if name.starts_with("declined-") => call = asks(no("Declined", "how", &name["declined-".len()..])),
                 "ready" => call = preparing(&RESTART),
                 "begun" | "failed-taken-back" => {}
                 "administrator-needed-one" => with(1),
@@ -1235,18 +1699,24 @@ fn every_example_is_what_the_service_says() {
                 _ => panic!("nothing here brings about {name}"),
             }
             let all: Vec<serde_json::Value> = once(&svc, uid, &call).iter().map(|r| serde_json::from_str(r).unwrap()).collect();
-            let is_after = e.get("after").is_some_and(|a| a == "begun");
+            let is_after = e.get("after").is_some();
             assert_eq!(all.len(), 1 + usize::from(is_after || !is_last), "{name} {caller}: {all:?}");
             assert_eq!(all[usize::from(is_after)], e["answer"], "{name} {caller}");
+            assert!(!is_after || all[0]["parameters"]["state"] == e["after"], "{name} {caller}");
         }
-        said.insert(e["answer"]["parameters"]["reason"].as_str().or(e["answer"]["error"].as_str()).unwrap_or(name).to_string());
+        said.insert(e["answer"]["parameters"]["reason"].as_str().or(e["answer"]["parameters"]["how"].as_str()).or(e["answer"]["error"].as_str()).unwrap_or(name).to_string());
     }
     // None is missing: a new reason or error does not compile here.
     let reason = |r: Reason| match r {
-        Reason::Unknown | Reason::Refused | Reason::SignOutFailed | Reason::StillSignedIn | Reason::TakenBack | Reason::NotYet => Answer::Failed { reason: r },
+        Reason::Unknown | Reason::Refused | Reason::SignOutFailed | Reason::StillSignedIn | Reason::TakenBack | Reason::NotYet | Reason::Busy => Answer::Failed { reason: r },
     };
-    let all = [Reason::Unknown, Reason::Refused, Reason::SignOutFailed, Reason::StillSignedIn, Reason::TakenBack, Reason::NotYet].map(reason);
-    for a in all.iter().map(|a| serde_json::from_slice::<serde_json::Value>(&a.bytes()).unwrap()) {
-        assert!(said.contains(a["parameters"]["reason"].as_str().unwrap()), "{a}");
+    let all = [Reason::Unknown, Reason::Refused, Reason::SignOutFailed, Reason::StillSignedIn, Reason::TakenBack, Reason::NotYet, Reason::Busy].map(reason);
+    let how = |h: Why| match h {
+        Why::Declined | Why::Locked | Why::Sleep | Why::Behind | Why::Time | Why::Failed => Answer::Declined { how: h },
+    };
+    let hows = [Why::Declined, Why::Locked, Why::Sleep, Why::Behind, Why::Time, Why::Failed].map(how);
+    for a in all.iter().chain(&hows).map(|a| serde_json::from_slice::<serde_json::Value>(&a.bytes()).unwrap()) {
+        let word = a["parameters"]["reason"].as_str().or(a["parameters"]["how"].as_str()).unwrap();
+        assert!(examples.iter().any(|e| e["answer"] == a) && said.contains(word), "{a}");
     }
 }

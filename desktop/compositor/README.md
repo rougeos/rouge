@@ -450,7 +450,7 @@ shares no build with the renderer.
   - A card that refuses that commit is asked once more with an empty one, which is black: a start is not lost for a picture.
   - Not done: a fade from the picture; the picture on a second screen.
   - `test/early-check.py` checks it on virtual cards, where every buffer that the card shows is read and the
-    kernel counts the commits beside it; a step of the workflow's `scanout` job.
+    kernel counts the commits beside it; a step of the workflow's `starts` job.
 - **Protocols**: compositor, subcompositor, shm, xdg-shell (toplevels, and popups with grabs),
   seat (keyboard, pointer), data device, viewporter, fractional scale,
   presentation time, cursor-shape and xdg-decoration, plus xdg-output; layer-shell for the
@@ -482,7 +482,7 @@ shares no build with the renderer.
   - **What it shows** is the picture that the person has chosen (below). Without one it is the
     desktop's gradient: `#3d4a5c` at the top left, `#5b4a6b` on the line through the two other
     corners and `#8a6a52` at the bottom right, mixed in sRGB. These are the colors and the rule of
-    the program it replaces (`kit/apps/shell-background`), which the check compares.
+    the program it replaces (`desktop/apps/shell-background`), which the check compares.
   - **How it is drawn**: one opaque picture at exactly the pixels the scene is composed in, so it
     is copied and never scaled. The gradient is made at the first frame, and again only when that
     size changes: another mode, or the shrink way turned on or off or at another whole scale. An
@@ -504,7 +504,7 @@ shares no build with the renderer.
 - **A chosen picture** (T1528; `src/chosen.rs`):
   - **The choice** is `~/config/desktop/wallpaper.json`, `{"picture":"NAME"}`: NAME is the desktop's
     own copy of the picture, in `~/config/desktop/wallpapers/`. The system helper makes both
-    ([its README](../../kit/system/README.md#wallpaper)). We follow the file as we follow the other
+    ([its README](../system/README.md#wallpaper)). We follow the file as we follow the other
     choices, and write neither. A name is 16 of the characters `0-9a-f`, so no other file can be
     meant. A file that cannot be taken changes nothing; one with no picture is the gradient.
   - **It is never decoded here.** The base's [picture helper](../../os/docs/picture-helper.md) does
@@ -622,6 +622,37 @@ shares no build with the renderer.
   app is in front, its app id and its title, from a descriptor only the pieces that ask for it get
   (`feed = yes`; `ROUGE_SHELL_FEED`, lines of JSON; who can read it and what it says are in
   "Security notes").
+- **The dock's key** (T2613; `src/dock_keys.rs`, whose top has the rules; step `dock_key`): Control-F3 (or the
+  key that F3 is without Fn) gives the dock the keyboard and then the key; no window is sent it. The dock keeps the
+  keyboard through its own menus and cards and gives it back at the key again, at Escape, at a press elsewhere and
+  at `{"dock":"leave"}` on its feed. Its feed's state line says `dockKeys`; the launcher asks for it with
+  `{"toDock":true}`, on a press of its own. Not while the screen is locked, while another grab is open or a surface
+  holds the keyboard for itself, while a button is held, or over a full screen window.
+- **The screen reader's keys** (T2603; `src/reader.rs`, whose top has the rules): in a person's
+  session the compositor serves `org.freedesktop.a11y.KeyboardMonitor` under the name
+  `org.freedesktop.a11y.Manager`, for the unit `rouge-screen-reader.service` alone. Not there:
+  `PointerLocator`, and key repeat for a grabbed key.
+- **Turning the screen reader on and off** (T2603, D478; `src/reader_switch.rs`, whose top has the
+  rules and what the unit has to hold; step `reader_switch`): **Command-F5** or **Command-Option-S**,
+  in every session. The compositor keeps both keys from every app and from the reader, and in a
+  person's session starts and stops the unit at the person's service manager. Off forgets the reader's keys at once.
+  It is stopped while the screen is locked, and the keys there change the wish for after it. The
+  choice is kept in `~/config/desktop/screen-reader.json` (`{"isOn": true}`). The piece with
+  `keys = system` is told `"reader"` in its state line and can say `{"reader":"on"}` or `"off"`.
+  A reader that does not stay up is started 5 times in 60 s at most, then it is off until asked
+  again. The image has no such unit yet. **Where nobody is signed in** (the sign-in screen, the
+  setup of a new computer) the keys change the wish alone: off at the start, in memory only, no
+  unit; while it is on the lock's line says so (`"reader": true`).
+- **What the compositor has said aloud** (T2603; `src/voice.rs`, whose top has the rules; step `voice`):
+  at the locked screen, the sign-in screen and in setup, with the reader on, it speaks to the voice's
+  socket itself (`$XDG_RUNTIME_DIR/speech-dispatcher/speechd.sock`). So far "Screen reader on" and "off";
+  the screens' sentences follow. A voice that is missing or wrong costs silence alone. Where nobody is signed
+  in, `rouge-voice.target` runs while the reader is on and ten seconds after, and is ordered again where the
+  voice is gone. On the installer's stick
+  nothing is ordered: connecting starts the voice, at the socket that `ROUGE_VOICE_SOCKET` names, read in
+  the setup's session alone. Where nobody is signed in and the reader is on, the volume keys set the output with
+  `wpctl` in steps of 5 percent, never below 30, the mute key only unmutes, and each press says the figure
+  (`src/volume.rs`, whose top has the rules).
 - **The lock** (T1360; `src/lock.rs`, `docs/proposals/lock-and-sign-in.md`). Whether the screen is locked is a
   state of the compositor and of nobody else: open, locking (1.2 s), locked, opening (1 s).
   - **It holds from the order on**, not from the end of the move. No client gets a key, the pointer or a
@@ -680,10 +711,9 @@ shares no build with the renderer.
   - **Before a sleep** (T2204; `src/login.rs`, `Comp::sleep_coming`) it is locked at once, with no move. The
     compositor holds a "delay" line on sleep at the login service all the time, and lets it go once every lit screen
     has shown the cover alone (at once with no screen lit, or with another session in front), after 2 s at the most.
-    Past that limit the state is locked all the same: only the cover is drawn, and until the screen takes a frame an
-    old picture may show at waking. With the line gone and the cover shown nothing is drawn, until the login service
-    says that the machine is awake or a device is used, whichever comes first; who asked for a frame hears once a
-    second that it may draw. A right password after a sleep opens once the next line is held, after 1 s at the most;
+    The screens are put out before the line is let go ("A sleep and a wake", below), shown or not. Nothing is drawn
+    then, until the login service says that the machine is awake or, once it has slept, a device is used; who asked
+    for a frame hears once a second that it may draw. A right password after a sleep opens once the next line is held, after 1 s at the most;
     an order to lock that comes meanwhile takes it back.
     A refused line is asked for again every 5 s.
     A session that started open (`--start open`) is locked by a sleep where the password can be checked then, and
@@ -691,7 +721,7 @@ shares no build with the renderer.
   - **The menu's order needs a press on that piece**: the person's last one has to have gone there, and it gives one
     order. So a piece that orders again and again does not lock the screen each time it has opened. A press that no
     device made (a screen reader's action) does not count yet: such a person has the key.
-  - **Not yet**: waits after wrong passwords (step 4 of the page), a lock program in the image (step 5: `kit/apps/lock`)
+  - **Not yet**: waits after wrong passwords (step 4 of the page), a lock program in the image (step 5: `desktop/apps/lock`)
     and the sign-in's move (step 9). Nothing writes the permission yet either (T1306). So until then the
     test session starts with `--start open`: an order or a sleep locks it, and the control socket opens it too.
   - **The program that draws the locked screen** (T2218; `src/lock_program.rs`, whose top has its line and its rules;
@@ -823,8 +853,8 @@ shares no build with the renderer.
     connection ends with it, so nothing that comes late has a way in.
 - **The question for an administrator** (T2380; `src/administrator.rs`): a restart with somebody else signed in,
   another person's network or device forgotten, one's own app data shown. The account service puts it to the
-  compositor in front, on the connection of the check, and has the password for it from there. The service is still
-  told that the words are not known (`people`, version 1), so that it puts none.
+  compositor in front, on the connection of the check, and has the password for it from there. It puts one only to a
+  compositor that has said version 2 of `people`.
   - Each has a number. An answer that has one is never taken for the lock's.
   - `test/administrator-lines.jsonl` has every line and whole conversations. It is the base system's own, for both halves.
   - **It is over all of the desktop**, on the screen with the pointer, and everything behind it is dimmed, on each
@@ -846,6 +876,33 @@ shares no build with the renderer.
   - What takes a picture of the screen may have the desktop as it is without one, and not dimmed. (As for the lock:
     nothing but the test tool can take one today.)
   - A name that is empty, longer than 64 characters or has control characters makes it one that is not shown.
+- **The question whether it is really the person** (T2530, D475; the same code): an app asks, and the person types
+  their own password. The line has `sure` (how sure the computer is of the app's name) and `app`, and `by` is the
+  person alone. A `what` that is not known gets the general sentence. `test/reauthentication-lines.jsonl` has every
+  line and whole conversations.
+  - **The catalogue's name is in the sentence only where the line brings it** (`app_name`, a name as the others are
+    bounded). A `catalogue` line without it is drawn and heard as `app_says`: an app's installed desktop entry can be
+    written by others, so what is read from it is only the app's word.
+  - **It has the keys at once only where a window of the asking app has them,** known by the Flatpak sandbox that the
+    window's program came through and never by what the window says of itself; a program outside a sandbox is never
+    in front, nor is any app while a list, a move, a drag or a menu's item is under way. Else the keys go on to the
+    window, or the surface of the shell's, that had them, until the person presses the card. Where the desktop's own
+    had them (the launcher, the dock, a list to choose from) they are nobody's. The pointer is the question's either
+    way, and what would switch, close, minimize or hide reaches no window and does nothing. The keys that change
+    the keyboard layout (Control-Space, 한/영) are typing, and go where the typing goes.
+  - **A press on the card takes the keys at once, also before the question counts them:** they are nobody's until it
+    does.
+  - **A key counts for a question only where that question has the keys.** After one that had them ends by itself,
+    keys are nobody's until a pause of 0.7 s in them or a press. A question that comes meanwhile without the keys
+    leaves that as it is.
+  - **After a card ends by itself,** a press where it was is nobody's for 1 s, and the keys after such a press for
+    1.7 s more.
+  - **After it the keyboard is on something that stands:** where its window is gone or unmapped, or nobody had it,
+    the next window has it.
+  - An administrator's question ends an app's: the service says `ended`, then asks. Where the password for the
+    app's is still with the service, the administrator's waits for that answer, which counts for nothing, and is
+    shown then; meanwhile what is typed is nobody's until a pause of 0.7 s, and then the window's.
+  - All else is as for an administrator's.
 - **Nobody at the screen** (T2205; `src/unused.rs`). The person's time is `lockAfter` in
   `~/config/desktop/screen.json` (30 to 86400 seconds, or `"never"`; not there, and anything else, is
   600), followed while the compositor runs.
@@ -859,7 +916,7 @@ shares no build with the renderer.
     on one card with one HDMI screen (T2205).
   - **The first input on a dark screen only lights it**: a button or a touchpad's scroll or gesture
     reaches nobody, the pointer stays. A key reaches no app either; on a locked screen it is typed
-    into the password's field. A lid, a new screen, a wake and the session's return light it too.
+    into the password's field. A lid, a new screen, a wake and the session's return light it too (for a sleep, below, only the person does).
   - **A screen that leaves while dark** (T2261; `src/held_screens.rs`) is kept with its windows, for monitors that
     leave the bus when their signal stops. Lit, it has 10 s to come back, or until the lock opens; then it
     goes as an unplugged one. A monitor back under another connector number counts as new.
@@ -867,6 +924,23 @@ shares no build with the renderer.
     from before the dark is shown. All CRTCs go dark in one commit.
   - **A monitor that leaves the bus when dark** (DisplayPort) reads as a pulled cable: with more than
     one screen, today's code moves its windows to the main one. Not handled yet.
+- **A sleep and a wake** (T2683; `src/unused.rs`, `src/lock.rs`, `src/login.rs`). A computer asleep on its battery
+  wakes by itself about once a day to look at the battery, and nobody asked for the screen then.
+  - **Before a sleep** every screen is made dark, as above, once the cover is what is on it and before the line that
+    holds the sleep is let go (after 2 s all the same). The kernel wakes the screens as they were.
+  - **What woke it** is in `/run/rouge/sleep/woke-by`, which the base system writes before the login service says
+    that the sleep is over: the one line `{"woke_by":"clock"}`. No file, one that cannot be read, or anything else in
+    it, is a person's wake.
+  - **A person's wake**, and a sleep that was called off, light the screens at that word, or at an input read before
+    it, once the computer has slept.
+  - **A wake by the clock** lights nothing. Only the person does: a key, the pointer, a finger, the lid opened. The
+    first of them only lights, as on any dark screen. An app, a notice or a sound does not, nor a screen that
+    comes: a monitor plugged meanwhile is set up once the person is back. The locked screen's program stays at rest.
+  - **An input on the way to sleep**, with the screens out and the computer not yet asleep, lights nothing for 10 s:
+    lit then, the screen would wake lit.
+  - **Not known without a laptop**: how long after its own resume the login service says that the sleep is over (the
+    screen is dark until then, where the lid or a key did not say it first), and whether a firmware reports a lid
+    that was opened while asleep. The login service's `LidClosed` comes from the same switch and is not asked.
 - **The shell's processes.** The desktop's own pieces (background, menu bar, dock, overlays,
   notifications, the launcher) are separate processes drawing layer-shell surfaces, so that none
   of them can take the compositor down. The compositor starts each one itself: `--shell
@@ -896,6 +970,11 @@ shares no build with the renderer.
     at once. Its standard error goes to the compositor's log a line at a time, at most 1000 a
     second, and is read a part a turn. The windows and the
     other shell processes are not touched at any step.
+  - **One that writes its core is not killed** (T2615, `src/dumping.rs`; step `core_left`). That takes seconds for
+    a large program, which is silent meanwhile, and a kill would cut the core short. Where one is to be ended and
+    its status says `CoreDumping: 1`, its connections are closed, the next one starts at once beside it, and the
+    helpers that it feeds are ended, so that their names on the bus are free. It is killed after 30 s. As the
+    compositor leaves, such a one is left to the system.
   - While a shell process is away, the exclusive zones of its layer surfaces are held: windows
     keep out of where its bar was, a window maximized in the gap fills only what is left, and
     nothing moves when it comes back. A held zone is released when a surface of the same
@@ -1913,6 +1992,8 @@ shares no build with the renderer.
   - No such file, or another word in it, is `never`, with a line in the log.
   - After a wake that nobody follows it says so at once, also with `never` and while a film is on, so that the
     2 minutes count from the wake. A sleep that was called off is no wake.
+  - After a wake by the computer's own clock ("A sleep and a wake") it says at once that nobody is there, and not
+    first that somebody is: the base system reads this as its look at the battery ends, and sleeps again.
   - While another session is in front it says at once, and at a start there, that nobody is there, whatever keeps
     the screen on: the one in front speaks for the person (T2314). Back in front it says that somebody may be, before any
     input, and the time counts from then.
@@ -2085,7 +2166,9 @@ shares no build with the renderer.
   checks it on virtual cards, the lock on screens that come and go included (the same feature; no
   password can be typed there). It is a step of the workflow's `scanout` job (137 s with 162 checks,
   2026-12-26). The step ends green where no virtual card can be made and nothing was checked: read
-  its line in the job's summary (`UNJUDGED`), not its color. The lights of Caps Lock and Num Lock go to
+  its line in the job's summary (`UNJUDGED`), not its color. Among
+  them (T121), a second monitor comes and goes while the first shows moving content; what that holds,
+  and what a virtual card cannot show, is in section 5 of that page. The lights of Caps Lock and Num Lock go to
   every keyboard (T1795), also one connected later; `test/lights-check.py` checks them on such a card with keyboards
   made in software (uinput) and the console's keyboard switched off, a step of the same job. The check's `test_click`, `test_key`, `test_motion`,
   `test_scroll`, `test_axis` (one axis frame sent as given, past the feel: the toolkit check's,
@@ -2605,7 +2688,7 @@ What a client can and cannot do today:
   `~/config/desktop/keyboard.json`, after the account's own layout, which is not said there. Korean and pinyin
   are `[{"typing": "korean"}, {"typing": "pinyin"}]`. An entry that is not known here is passed over.
   What is no list leaves the last one in force. Settings writes it with
-  `keyboard.settings` (`kit/system/README.md`), and has no row for it yet (step `switching`).
+  `keyboard.settings` (`desktop/system/README.md`), and has no row for it yet (step `switching`).
   - **Keyboard layouts stand in the same list** (T2485; step `layouts`): `{"layout": "ch", "variant": "fr"}`.
     - A switch gives every app another keymap, with the layout in force. So no app is told which others the person
       has. It is one for the whole desktop, and not one for each window.
@@ -2660,7 +2743,7 @@ What a client can and cannot do today:
   - Two keys go nowhere: Up at the first word of all, and a letter more than the 50 that a word may have.
   - A sign with more than one form is written as the first of them.
 - **The list of words** (T1922, `src/word_list.rs`; step `word_list`) is drawn by the piece of the shell whose
-  file has `words = NAMESPACE`: the desktop's program (`kit/apps/shell-words`). Without one the keys choose
+  file has `words = NAMESPACE`: the desktop's program (`desktop/apps/shell-words`). Without one the keys choose
   among the same words, unseen.
   - That piece alone is told, on its feed: `"words":{"n":7,"rows":["你好","你"],"marked":0,"before":false,"after":true}`,
     with `"text"`, what is unfinished, in an app that does not say where its caret is. **It is what the person
@@ -3310,6 +3393,7 @@ Only in a build with `test-hooks`:
 | --- | --- |
 | `ROUGE_COMPOSITOR_LOG` | The log's filter (below) |
 | `ROUGE_REDUCED_MOTION` | `1`: less motion |
+| `ROUGE_VOICE_SOCKET` | The voice's socket on the installer's stick, which has no person's service manager. Read in the setup's session alone |
 | `ROUGE_COMPOSITOR_RENDERER` | `gles` or `pixman`, in place of the renderer's own choice |
 | `ROUGE_COMPOSITOR_SCANOUT` | An app's picture on the screen's own plane (off by default) |
 | `ROUGE_COMPOSITOR_SCREENS` | `all`: a screen for every connected connector (off by default) |

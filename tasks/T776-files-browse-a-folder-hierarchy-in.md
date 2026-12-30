@@ -5,8 +5,8 @@ status: in-progress
 owner: Files columns agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-29T11:02Z
-blocked: Waiting for image 26 to check Return in Favorites and on the divider, folder replacement and interrupted reads in Columns. The ring on the first selectable row needs desktop 71 or later.
+updated: 2026-12-29T23:24Z
+blocked: Waiting for the next test PC session with image 28 or later. Files source is unchanged in image 29. Check Return in Favorites and on the divider, first-row focus, Rename, folder replacement and interrupted reads in Columns.
 parent: T775
 ---
 
@@ -110,3 +110,7 @@ Keep every column tied to the same directory and navigation model as list and ic
 - 2026-12-29T09:55Z The Rename scope change d1e0f53deb landed with desktop 70 on main at 321a7949e8. Verified the Files tree against bd4afefdff. The sidebar ring change is separate in desktop 71.
 - 2026-12-29T11:02Z The T2560 sidebar change reached main with desktop 71 at 7fa4482bd6. Its five files match a695858663. The Files tree is unchanged from desktop 70. Check the focus ring in a folder outside Favorites once desktop 71 is installed.
 - 2026-12-29T11:02Z blocked: Waiting for image 26 to check Return in Favorites and on the divider, folder replacement and interrupted reads in Columns. The ring on the first selectable row needs desktop 71 or later.
+- 2026-12-29T14:12Z The T2571 first-row change landed with desktop 72 at 5d1470103d. With no selection the first selectable row is ringed, and Return selects it. Rename stays on a single selected row. OS moved the desktop 71 baseline trial to image 27.
+- 2026-12-29T14:12Z blocked: Check Return in Favorites and on the divider, replacement and interrupted reads on image 27. Verify the first selectable row and Rename with desktop 72.
+- 2026-12-29T18:15Z blocked: Waiting for image 28 on the test PC. Check Return in Favorites and on the divider, the first selectable row, Rename, replacement of a folder and interrupted reads in Columns.
+- 2026-12-29T23:24Z blocked: Waiting for the next test PC session with image 28 or later. Files source is unchanged in image 29. Check Return in Favorites and on the divider, first-row focus, Rename, folder replacement and interrupted reads in Columns.

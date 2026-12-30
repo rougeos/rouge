@@ -5,10 +5,11 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-25
-updated: 2026-12-27T05:04Z
+updated: 2026-12-30T00:54Z
 waiting: the owner
 parent: T535
 preview: canvas kit/t1543-long-menus: Menu: long; Select: long
+priority: high
 ---
 
 ## Goal
@@ -269,3 +270,4 @@ Lean: 1
   - A resting pointer's scroll stops on the next row. In a popup surface it had gone straight to the far end; fixed.
   - Not checked: a real trackpad, the Mac, menus with separators (next iteration). The behavior checks are not updated yet.
 - 2026-12-27T05:04Z Iteration 2 posted in the thread, on 9a976d7dd (the canvas's task pages taken from main, which the post asked for). The Mac module was built from 4a6318fd4, and Menu: long and Select: long were drawn off-screen and looked at: whole rows, arrow areas 28 pt. The scrolling itself was not tried on the Mac. Waiting for the owner.
+- 2026-12-30T00:54Z priority: high

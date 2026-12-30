@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
 # What is installed in an account, what an app of a source is, a source's
 # catalogue, and installing, updating and removing apps. This file is the truth for names and types; os/docs/apps-service.md
 # explains them. The service's tests hold its code to this file.
@@ -434,8 +435,13 @@ method About(id: string) -> (
   maker: (ours, confirmed, not_confirmed),
   # What they were confirmed by, a website or an account, as an address:
   # jan.ai, github.com/name. Only with confirmed, and only if the source says it;
-  # never where the image itself confirms the app.
+  # where the image itself confirms the app, only with is_packaged_by_source
+  # false.
   publisher: ?string,
+  # Only for an app of a source that the image confirms as a whole (Flatport's),
+  # whose list was read and names this very build. false: the list says that
+  # the app's maker verified it. true: it does not, the source made the package.
+  is_packaged_by_source: ?bool,
   # false also when it is not known.
   running: bool,
   # The reasons that its package gives. Left out when there are none, or when they
@@ -445,7 +451,7 @@ method About(id: string) -> (
 
 # Why an app wants something, in its own words.
 type Why (
-  # files, notifications, microphone, camera, location
+  # files, notifications, microphone, camera, location, reauthentication
   word: string,
   # One line of at most 120 characters, in the first of the person's languages
   # that the package has, else in English (D450). Nobody has checked it, so

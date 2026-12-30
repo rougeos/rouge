@@ -1,0 +1,143 @@
+#!/usr/bin/env python3
+"""The translator for 32-bit programs is off in an image (task T2408): nothing
+in it starts rouge-translate-32.service or tells the kernel of the translator.
+Run inside each built image by os/tools/lint-images; integrity test G40 sees
+the switch at work.
+
+    translate-32-off ROOT              fails if something turns it on
+    translate-32-off --installed ROOT  and fails if the image has no unit:
+                                       for the image that is to carry it
+    translate-32-off self-test         made-up roots, each fault planted
+"""
+import os
+import re
+import sys
+import tempfile
+
+NAME = "rouge-translate-32"
+UNIT = NAME + ".service"
+OWN = "usr/lib/systemd/system/" + UNIT
+# Where systemd reads units, their drop-ins and presets, and D-Bus its services.
+STARTERS = ["usr/lib/systemd", "etc/systemd", "usr/local/lib/systemd", "usr/share/dbus-1", "etc/dbus-1"]
+REGISTRATIONS = ["usr/lib/binfmt.d", "etc/binfmt.d", "usr/local/lib/binfmt.d"]
+
+
+def faults(root, installed):
+    found = []
+
+    def cannot(e):
+        found.append(f"cannot read {e.filename}: a failure, not \"nothing found\"")
+
+    def entries(top):
+        full = os.path.join(root, top)
+        if os.path.islink(full):
+            return
+        for folder, folders, files in os.walk(full, onerror=lambda e: None if isinstance(e, FileNotFoundError) else cannot(e)):
+            for name in folders + files:
+                yield os.path.relpath(os.path.join(folder, name), root)
+
+    def names_it(path):
+        full = os.path.join(root, path)
+        if os.path.islink(full):
+            return NAME in os.readlink(full)
+        if not os.path.isfile(full):
+            return False
+        try:
+            with open(full, "rb") as f:
+                return NAME.encode() in f.read()
+        except OSError as e:
+            cannot(e)
+            return False
+
+    if not os.path.isdir(os.path.join(root, "usr/lib/systemd/system")):
+        return [f"{root}: no usr/lib/systemd/system (not an image's root?)"]
+    for top in STARTERS:
+        for path in entries(top):
+            if path == OWN:
+                continue
+            # A link or a file of its name (an enable link, an alias, a timer, a
+            # socket, a drop-in), or anything that speaks of it.
+            if os.path.basename(path).startswith(NAME) or names_it(path):
+                found.append(f"/{path} names {NAME}: nothing may start or change the switch")
+    for top in REGISTRATIONS:
+        for path in entries(top):
+            if names_it(path) or os.path.basename(path).startswith(NAME):
+                found.append(f"/{path} would tell the kernel of the translator at every start")
+    own = os.path.join(root, OWN)
+    if os.path.isfile(own):
+        with open(own, encoding="utf-8") as f:
+            if re.search(r"^\s*\[Install\]", f.read(), re.M):
+                found.append(f"/{OWN} has an [Install] section, so it can be enabled")
+    elif installed:
+        found.append(f"/{OWN} is not there")
+    return found
+
+
+def self_test():
+    def write(root, path, text=""):
+        full = os.path.join(root, path)
+        os.makedirs(os.path.dirname(full), exist_ok=True)
+        with open(full, "w", encoding="utf-8") as f:
+            f.write(text)
+
+    def link(root, path, to):
+        full = os.path.join(root, path)
+        os.makedirs(os.path.dirname(full), exist_ok=True)
+        os.symlink(to, full)
+
+    wants = "etc/systemd/system/multi-user.target.wants/"
+    cases = [
+        ("as built", lambda r: None, True),
+        ("an enable link", lambda r: link(r, wants + UNIT, "/" + OWN), False),
+        ("an alias", lambda r: link(r, "etc/systemd/system/games.service", "/" + OWN), False),
+        ("a unit that wants it", lambda r: write(r, "usr/lib/systemd/system/a.service", f"[Unit]\nWants={UNIT}\n"), False),
+        ("a preset", lambda r: write(r, "usr/lib/systemd/system-preset/10-a.preset", f"enable {UNIT}\n"), False),
+        ("a timer of its name", lambda r: write(r, f"usr/lib/systemd/system/{NAME}.timer", "[Timer]\n"), False),
+        ("a drop-in", lambda r: write(r, f"usr/lib/systemd/system/{UNIT}.d/a.conf", "[Install]\n"), False),
+        ("a registration file", lambda r: write(r, "usr/lib/binfmt.d/a.conf", f":{NAME}:M::x::/a:F\n"), False),
+        ("a registration of another name", lambda r: write(r, "etc/binfmt.d/b.conf", f":b:M::x::/usr/libexec/{NAME}/{NAME}:F\n"), False),
+        ("an [Install] section", lambda r: write(r, OWN, "[Unit]\n[Install]\nWantedBy=multi-user.target\n"), False),
+    ]
+    bad = []
+    for what, plant, clean in cases:
+        with tempfile.TemporaryDirectory() as root:
+            write(root, OWN, "[Unit]\n[Service]\n")
+            write(root, "usr/lib/binfmt.d/other.conf", ":other:M::x::/usr/bin/other:\n")
+            plant(root)
+            got = faults(root, True)
+            if bool(got) == clean:
+                bad.append(f"{what}: {got or 'passed'}")
+    with tempfile.TemporaryDirectory() as root:
+        os.makedirs(os.path.join(root, "usr/lib/systemd/system"))
+        if faults(root, False):
+            bad.append("an image without the translator was refused")
+        if not faults(root, True):
+            bad.append("an image that lacks the unit passed --installed")
+    with tempfile.TemporaryDirectory() as root:
+        if not faults(root, False):
+            bad.append("a folder that is no image's root passed")
+    for b in bad:
+        print(f"translate-32-off self-test: {b}", file=sys.stderr)
+    if not bad:
+        print(f"translate-32-off self-test: {len(cases) + 3} cases as expected")
+    return 1 if bad else 0
+
+
+def main(args):
+    if args == ["self-test"]:
+        return self_test()
+    installed = args[:1] == ["--installed"]
+    if len(args) != (2 if installed else 1):
+        print(__doc__, file=sys.stderr)
+        return 2
+    found = faults(args[-1], installed)
+    for f in found:
+        print(f"translate-32-off: {f}", file=sys.stderr)
+    if not found:
+        there = "installed, and " if os.path.isfile(os.path.join(args[-1], OWN)) else "not installed; "
+        print(f"translate-32-off: {there}nothing turns it on")
+    return 1 if found else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

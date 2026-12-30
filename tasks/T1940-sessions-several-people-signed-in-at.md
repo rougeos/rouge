@@ -2,10 +2,10 @@
 id: T1940
 title: Sessions: several people signed in at once, one in front
 status: in-progress
-owner: t1940-side
+owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-29T07:12Z
+updated: 2026-12-30T02:31Z
 blocked: At work: a change of person, first by the account service alone, then with both people's programs going on (pieces 4a and 4b, which land together after both outside readings). The trial with a desktop that hangs is done: the next person comes forward in 0.14 s.
 parent: T1939
 ---
@@ -254,3 +254,17 @@ What is missing:
 - 2026-12-29T06:43Z Going from one person to another and back passes on an image with two real desktops (G45 and G27, run 52461192748). The branch goes into the twenty-fifth image next.
 - 2026-12-29T07:10Z Merged base/joint-25 into base/sign-in-screen-side locally (dd49ce81a0, not pushed). Unit tests, source checks and interface checks pass; no image run yet.
 - 2026-12-29T07:12Z The sign-in screen's side is joined with image 25 (dd49ce81a0): every resolution read, 523 and 62 and 60 tests pass. The rows G20, G27, G44 and G45 run with image 25's full run.
+- 2026-12-29T23:34Z Next piece: a change that ends for a sleep, and a sign-out in between. Then the test image turns the switch on, which the administrator's question (T878) and "is it really you" (T2530) wait for too.
+- 2026-12-29T23:34Z assigned: os-coordinator
+- 2026-12-29T23:40Z started
+- 2026-12-29T23:40Z Started the last piece: a change between two people that a sleep or a sign-out comes into.
+- 2026-12-30T00:04Z A sleep and a sign-out in between are built and unit-tested on base/change-ends; image rows are running on hosted runners.
+- 2026-12-30T01:11Z Image rows for a sleep and a sign-out in a change passed on hosted x86_64 runs; handed to the coordinator for review and landing.
+- 2026-12-30T01:11Z The last piece is built: what happens when the computer goes to sleep, or one of the two signs out, in the middle of a change between two people.
+  - Each case ends with somebody's locked screen or the sign-in screen, never with nothing. Tried on an x86_64 image with real desktops.
+  - The TEST image gets the switch with it. No image for people does.
+  - Two outside readings are running.
+- 2026-12-30T01:19Z Both outside readings are done: ten review points are being repaired, about time limits and the order of events. Nothing found lets anybody past the lock. It goes into image 32.
+- 2026-12-30T02:30Z Review points repaired; image rows passed again on hosted x86_64 runs; handed to the coordinator.
+- 2026-12-30T02:31Z The review points on changes between two people are repaired, read and accepted; the image tests pass (G20, G27, G45). It goes into image 32, switched on in the TEST image alone.
+  - Not seen yet: real hardware, arm64, and the account service being killed in the middle of a change on an image.

@@ -2,10 +2,10 @@
 id: T2580
 title: External disks — Report failed writes and removal through system notifications
 status: in-progress
-owner: t2580-disk-notices
+owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T10:43Z
+updated: 2026-12-29T18:39Z
 parent: T2031
 ---
 
@@ -35,3 +35,16 @@ A delayed success must never tell someone to unplug a disk that has reopened. Se
 - 2026-12-29T10:36Z assigned: t2580-disk-notices
 - 2026-12-29T10:38Z started
 - 2026-12-29T10:43Z Code on kit/t2580-disk-notices (ef67f2e538): the desktop's notices of a failed write, a failed eject and a vanished disk; 49 node tests pass. Hosted jobs running: 52503491597 (arm64), 52503503573 (x86_64), 52503518577 (translations).
+- 2026-12-29T11:18Z Built and checked on kit/t2580-disk-notices at 7ade953786, not on main.
+  - Hosted jobs 52506552697 (arm64) and 52506564070 (x86_64): node 58/0, typecheck ok, part notices 62/0. Faults put back were seen red on both.
+  - Not seen: a real drive, an image. Translations are drafts.
+- 2026-12-29T11:34Z Notices measured in the banner, eight languages, a 12 and a 30 letter disk name (jobs 52509510746, 52510831456).
+  - Every body is whole. One German title was cut with the long name; shortened at 165e722e2c and seen whole.
+- 2026-12-29T11:34Z All 80 pictures of the five notices, in eight languages and with a short and a long disk name, were read: no text is cut. One German title was, and is shorter now (165e722e2c).
+  - Accepted by the coordinator for the 72nd build. Not measured: disk names over about 30 letters, and larger text.
+- 2026-12-29T11:34Z assigned: kit-coordinator
+- 2026-12-29T14:08Z On main with the 72nd desktop build (5d1470103d). Left: a failed write and an early removal on the test PC, once an image has the build.
+- 2026-12-29T18:38Z Tried on image 28 by the Apps coordinator, in a virtual machine on arm64 (T2031): a disk pulled during its eject gave one warning, twice, and nothing was asked of the next disk with the same name.
+  - Not tried: a write that fails, a volume pulled while still mounted and opened again later, and a real stick on the test PC.
+- 2026-12-29T18:39Z Correction: the trial on image 28 was run by the OS coordinator's side; the Apps coordinator read its pictures, times, journal and disk events.
+- 2026-12-29T18:39Z The failed write and the later reopening go into the next planned disk trial (Apps).

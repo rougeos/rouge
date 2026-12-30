@@ -539,8 +539,13 @@ pub fn as_seen(area: &Area, uid: u32, name: &str, revision: u64) -> Res<Record> 
 /// takes away does not, nor one whose record cannot be read, of which `said` is
 /// told.
 fn administrators(area: &Area, said: impl Fn(String)) -> Res<Vec<Record>> {
+    Ok(accounts_to_be(area, said)?.into_iter().filter(|r| r.admin).collect())
+}
+
+/// The accounts, administrators and others, by the same rule.
+pub fn accounts_to_be(area: &Area, said: impl Fn(String)) -> Res<Vec<Record>> {
     let one = |name: String| match area.record_to_be(&name) {
-        Ok(r) => r.filter(|r| r.admin),
+        Ok(r) => r,
         Err(e) => {
             said(format!("whether {name:?} is an administrator: {e}"));
             None
@@ -752,6 +757,13 @@ pub fn may_be_switched_by(area: &Area, by: (u32, &str), target: &Target, on: boo
         _ => return Err(NOT_ALLOWED.into()),
     };
     r.filter(|r| !on || r.app_data_changes || r.generation == target.revision).ok_or_else(|| CHANGED.into())
+}
+
+/// The account of `by`, no administrator, who asks for their own switch to be on: an
+/// administrator can say yes to that at the desktop. Not to an old press.
+pub fn may_be_asked_for(area: &Area, by: (u32, &str), target: &Target) -> Res<Record> {
+    let own = area.read_record(by.1)?.filter(|r| r.uid == by.0 && r.luks_uuid == target.account).ok_or(NOT_ALLOWED)?;
+    (own.app_data_changes || own.generation == target.revision).then_some(own).ok_or_else(|| CHANGED.into())
 }
 
 /// The account `name` of the user `uid`, an administrator's, whose dev mode (D432)
@@ -1117,12 +1129,18 @@ pub fn once_written(said: Said, are_written: impl Fn() -> bool) -> Said {
     }
 }
 
+type Asking = Box<dyn FnOnce(&UnixStream) -> (Said, own::UnderWay<'static>)>;
+type Confirming = Box<dyn FnOnce(&UnixStream, Instant) -> Said>;
+
 /// What a call came to.
 enum Next {
     Said(Said),
     /// The caller has its reply, or nobody is to be told.
     Nothing,
     Waits(Waits),
+    /// An administrator is asked first, at the desktop. With the reply, what a stop
+    /// of the service waits for until that is sent.
+    Asks(Asking),
 }
 
 /// A recovery key that counts once its `Confirm` comes.
@@ -1130,7 +1148,7 @@ pub struct Waits {
     pub key: RecoveryKey,
     /// Makes it count, or says why it does not. It waits for no lock after the
     /// time that it is given.
-    pub confirm: Box<dyn FnOnce(&UnixStream, Instant) -> Said>,
+    pub confirm: Confirming,
     /// Leaves nothing of what waited, and waits as `confirm` does. Also after one
     /// that refused, for whatever reason: the key opens nothing then.
     pub undo: Box<dyn FnOnce(Instant)>,
@@ -1210,6 +1228,12 @@ fn serve_one(s: &mut UnixStream, account: Option<&str>, is_administrator: impl F
             drop(answering);
             waits.serve(s, first::HOLD, || has_file(name));
         }
+        Next::Asks(ask) => {
+            // Nor is a stop held up by a question that waits for a person.
+            drop(answering);
+            let (said, _answering) = ask(s);
+            reply(s, &once_written(said, || has_file(name)));
+        }
     }
 }
 
@@ -1232,6 +1256,10 @@ pub fn start() -> io::Result<()> {
                 Asked::Remove { password, target, signed_in } => own::remove(s, (uid, name), password, &target, signed_in),
                 Asked::SetAdministrator { password, target, administrator } => own::set_administrator(s, (uid, name), password, &target, administrator),
                 Asked::ResetPassword { password, target, new_password } => own::reset_password(s, (uid, name), password, &target, new_password),
+                Asked::SetAppDataChanges { target, on: true } if matches!(own::is_administrator(uid, name), Ok(false)) => {
+                    let name = name.to_string();
+                    return Next::Asks(Box::new(move |s| own::show_own_app_data(s, (uid, &name), &target)));
+                }
                 Asked::SetAppDataChanges { target, on } => own::set_app_data_changes(s, (uid, name), &target, on),
                 Asked::SetDevMode { revision, on } => own::set_dev_mode(s, uid, name, revision, on),
             }));
@@ -2420,6 +2448,27 @@ mod tests {
         assert_eq!(set(&ann, &ann, false), Said::Refused("last_administrator"));
         b.area.write_record(&Record { generation: REVISION_MAX, ..record("ben") }).unwrap();
         assert_eq!(set(&ann, &record("ben"), true), Said::Refused("failed"));
+    }
+
+    /// An administrator can be asked at the desktop for one's own switch, as it was
+    /// seen, and for nobody else's.
+    #[test]
+    fn only_ones_own_app_data_switch_may_be_asked_for() {
+        let b = Bed::new("ask-asked-for");
+        let [ann, ben, cat] = three(&b, false);
+        let looks = |who: (u32, &str), of: &Record, revision| may_be_asked_for(&b.area, who, &Target { revision, ..target(of) }).map(|r| r.user_name).map_err(|e| e.to_string());
+        let (not_allowed, changed) = (Err(NOT_ALLOWED.to_string()), Err(CHANGED.to_string()));
+        assert_eq!(looks(by(&ben), &ben, ben.generation), Ok("ben".into()));
+        assert_eq!(looks(by(&ben), &ben, ben.generation + 1), changed);
+        for of in [&ann, &cat] {
+            assert_eq!(looks(by(&ben), of, of.generation), not_allowed);
+        }
+        // His name with another number, and somebody without an account.
+        assert_eq!(looks((cat.uid, "ben"), &ben, ben.generation), not_allowed);
+        assert_eq!(looks((4000, "nobody"), &ben, ben.generation), not_allowed);
+        // What is on already is, whatever the press saw.
+        b.area.write_record(&Record { app_data_changes: true, ..ben.clone() }).unwrap();
+        assert_eq!(looks(by(&ben), &ben, ben.generation + 1), Ok("ben".into()));
     }
 
     #[test]

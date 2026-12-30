@@ -5,7 +5,8 @@ status: in-progress
 owner: dev-keys
 area: os
 created: 2026-12-28
-updated: 2026-12-29T09:55Z
+updated: 2026-12-30T02:47Z
+blocked: Waits for image 29 on main and a green run of it; then the test PC moves to the new keys.
 parent: T1546
 priority: high
 ---
@@ -46,7 +47,7 @@ Until you delete the file, any program on your Mac can read it, agents included.
 ## Done when
 
 - [x] A page says how each of the two signatures is issued by an offline root, how a signing key is replaced and an old one refused, and what the test PC needs to move; read by the coordinator
-- [ ] One script makes the two roots and the first signing key, puts the latter into GitHub's secrets without writing it anywhere, and is tried from end to end with throwaway keys
+- [x] One script makes the two roots and the first signing key, puts the latter into GitHub's secrets without writing it anywhere, and is tried from end to end with throwaway keys
 - [ ] A branch's rehearsal seals, signs and reads back an image with keys of the new layout, and an image signed by a key that no root issued is refused
 - [ ] The owner has run the script, the first image signed by the new key is published and runs on the test PC, and the old keys are gone from GitHub and from disk
 
@@ -102,3 +103,18 @@ Until you delete the file, any program on your Mac can read it, agents included.
   - The source checks pass; the script's rehearsal with throwaway keys ran through.
   - Run 52495570169 rehearses sealing, signing and refusing on the branch.
   - Then: the landing, an image signed by the new keys, the test PC. The old keys go last.
+- 2026-12-29T11:41Z Waits for its rehearsal run, which builds the images with throwaway keys. A fault of the tool on Linux is repaired and goes up when that run has ended.
+- 2026-12-29T12:45Z Image 25 is on main. The keys' rehearsal stopped at a check that only worked on a Mac; repaired, brought up to today's main and running again.
+- 2026-12-29T14:25Z The rehearsal with the new keys runs in GitHub: images and tests. It lands alone when it is green.
+- 2026-12-29T14:44Z checked: One script makes the two roots and the first signing key, puts the latter into GitHub's secrets without writing it anywhere, and is tried from end to end with throwaway keys
+- 2026-12-29T14:44Z On main. A branch's rehearsal sealed, signed and read back both images with keys of the new layout, and the image's own policy accepted them. Main's run now signs with the real ones for the first time; then the test PC moves over.
+- 2026-12-29T15:54Z The first image signed with the new keys is published, and every test of its run is green. The last step, which reads the published image back as a computer would, stopped on a fault of the checking tool: it wrote one setting twice, and only for the real name, so the rehearsal could not show it. It is repaired and being tried on the published image. Until it is through, computers are still offered the earlier image.
+- 2026-12-29T15:59Z The published images are accepted by the rule inside them, on both architectures, and the index carries a signature of the new keys. The repaired check is on main; its run moves the version that computers are offered. Then the test PC changes over.
+- 2026-12-29T17:42Z The repaired publishing step is in main's run, which is in its tests. One unrelated check there failed by chance and is run again at the end. After that the test computer moves to the new keys.
+- 2026-12-29T19:22Z Coordinator: main's run with images 27 and 28 (52582834591) is still building. The new keys reach the test PC and the Mac when it is green.
+- 2026-12-29T21:02Z Waiting for main's own full run (52582834591, images 27 and 28), which is still testing. The test PC moves to the new keys only after it is green.
+- 2026-12-29T21:22Z Coordinator: main's run read the published development image back with the keys of the image, and it passed. The job failed all the same, at the step that writes its page: it looks for a list that only a branch's rehearsal makes. So the name `latest` was not moved, and nothing changes for computers that have the image.
+  - The step is repaired and is being tried; it lands with image 29. The test PC changes over after main's next green run.
+- 2026-12-29T23:02Z Coordinator: waits for image 29 on main and that run's green result; then the test PC moves to the new keys. Image 29's publishing rehearsal is at its last step.
+- 2026-12-29T23:02Z blocked: Waits for image 29 on main and a green run of it; then the test PC moves to the new keys.
+- 2026-12-30T02:47Z Main's run of image 29 ended red by a fault of one test (T2688) and one test that fails now and then (T2672). The first is repaired on main; the new full run is 52665600751. The test PC waits for it to be green.

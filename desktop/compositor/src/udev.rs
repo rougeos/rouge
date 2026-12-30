@@ -1618,8 +1618,9 @@ impl Comp {
         {
             return;
         }
-        // A new monitor waits while one is held and the screens are dark (held_screens.rs).
-        let is_waiting_lit = self.unused.is_off() && self.is_holding();
+        // A new monitor waits while one is held and the screens are dark (held_screens.rs), and
+        // while they are dark for a sleep, which only the person ends: its lighting would light it.
+        let is_waiting_lit = self.unused.is_off() && (self.is_holding() || self.unused.is_for_sleep());
         for info in connected.iter().filter(|_| !is_waiting_lit) {
             let Backend::Udev(u) = &mut self.backend else { return };
             // One at a time: the next when the thread is done with this one.
@@ -2320,6 +2321,7 @@ impl Comp {
                 }
                 self.translate_sync();
                 self.key_fates.clear();
+                self.reader.keys_up();
                 self.key_repeat_stop();
                 self.activation.presses.all_up(std::time::Instant::now());
                 // Caps Lock as the keyboard holds it after those releases.

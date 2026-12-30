@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! The one thread that drives BlueZ: what is under way, what is told, and what
 //! happens in the middle of it.
 
@@ -24,7 +24,7 @@ use crate::messages::{
 };
 use crate::people::{Account, People};
 use crate::model::{self, Besides, For, Kind, Names, Picture, Rows};
-use crate::screen::{self, Who};
+use crate::screen::{self, Sees, Who};
 
 const SEARCH: Duration = Duration::from_secs(120);
 const IDLE: Duration = Duration::from_secs(600);
@@ -336,7 +336,7 @@ impl Core {
     /// the adapter that is neither paired nor being paired is nobody's, listed
     /// or not; one that is not paired is another thing than it was.
     fn who_paired(&mut self) {
-        match self.screen.as_ref().filter(|s| screen::is_person(s)).map(|s| s.uid) {
+        match self.screen.as_ref().and_then(|s| rouge_peer::person_at(s.uid, &s.class)) {
             None => self.person = None,
             Some(uid) if self.person.as_ref().is_some_and(|a| a.number() == uid) => {}
             Some(uid) if self.person_not_told.is_some_and(|(of, until)| of == uid && Instant::now() < until) => self.person = None,

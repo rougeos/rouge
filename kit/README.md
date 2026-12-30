@@ -47,6 +47,7 @@ Dependencies point down. A part may depend only on parts below it.
 | `crates/kit-macros` | `tiwi!`: components declared with Tailwind classes and typed variants, resolved when a Rust app is compiled. | developers (Rust) |
 | `crates/style-resolve` | `kit-style-resolve`: the Rust resolver of Tailwind classes behind `tiwi!`, the twin of `packages/style`'s (spec 13, section 7). | internal |
 | `crates/web`, `crates/web-cef` | `kit-web`: what the framework asks of a web engine, naming none; `kit-web-cef`: the stand-in engine, a program of its own (D69; [docs/web-view.md](docs/web-view.md)). A prototype. | internal |
+| `crates/video` | `kit-video`: plays a video file into a surface with the system's GStreamer, loaded on first use; Linux only. An app uses it through `useVideo` and `<Video>` ([docs/video.md](docs/video.md)). | internal |
 | `crates/kit` | Where the Rust interface's runtime will go (D64). Not started: a README only. | |
 | `packages/react` | `@rouge-kit/react`: the reconciler, the intrinsic elements and their types, `VirtualList`, `TemplateList`, the runtime seam (`platform`) and the native module's path (`addon`). Depends on no package of ours. | developers |
 | `packages/cli` | `@rouge-kit/cli`: the `kit-react` command: the launcher (start), dev mode (Vite and React Fast Refresh) and production bundles; the design language's fonts (`@rouge-kit/cli/fonts`), which the canvas and the checks use too. | developers (the command) |
@@ -67,14 +68,14 @@ Dependencies point down. A part may depend only on parts below it.
 | `apps/canvas` | The canvas app (spec 13, section 8.1), its own entries, its checks, and `dev/`: opening it in the Linux VM (`dev/open`) or natively on the Mac (`dev/open-mac`). | |
 | `apps/prototypes` | Prototypes of whole screens on fake data, reviewed in the canvas: Files, Messages, the desktop, materials. Files and Messages also start as windows of their own, for an image without the canvas: each folder has a `package.json` with its declaration and a `main.tsx` (`npm run build`, then `kit-react start --app apps/prototypes/files` with the `start` script's options; T304). | |
 | `apps/template` | The template app that `kit-react create` copies: one window, one controller, canvas entries over a fixture and over fakes, a behaviour check ([docs/making-an-app.md](docs/making-an-app.md), T244). | |
-| `apps/shell` | The desktop's one program (T809, D236): its parts side by side, started by the compositor. `apps/shell-menubar` is its first part, the menu bar. | |
-| `apps/shell-painter` | A process with nothing on screen that paints the pieces of every window's frame for the compositor ([docs/painter.md](docs/painter.md)). | |
-| `apps/shell-background` | The desktop's first piece, a background. The compositor draws the wallpaper itself since T810; this stays as the checks' example of a piece. | |
+| `desktop/apps/shell` | The desktop's one program (T809, D236): its parts side by side, started by the compositor. `desktop/apps/shell-menubar` is its first part, the menu bar. | |
+| `desktop/apps/shell-painter` | A process with nothing on screen that paints the pieces of every window's frame for the compositor ([docs/painter.md](docs/painter.md)). | |
+| `desktop/apps/shell-background` | The desktop's first piece, a background. The compositor draws the wallpaper itself since T810; this stays as the checks' example of a piece. | |
 | `apps/dev-strip` | For the dev and TEST image: a strip with one button an app, until there is a launcher. | |
-| `apps/tasks` | The task board app (`specs/14-task-board.md`) over the repository's `tasks/` folder; `dev/` opens it. | |
+| `tools/tasks` | The task board app (`specs/14-task-board.md`) over the repository's `tasks/` folder; `dev/` opens it. | |
 | `apps/demo` | The proof's demo app (basics, a SQLite task list, 10,000 rows, text, motion, a measurement screen); the conformance suite drives it. | |
 | `apps/web-demo` | The web view's proof: a small browser. | |
-| `system` | `kit-system`, the helper process behind `packages/system`: one Rust program, its stand-ins for the checks and their checks ([system/README.md](system/README.md)). A Cargo workspace of its own. | internal |
+| `system` | `kit-system`, the helper process behind `packages/system`: one Rust program, its stand-ins for the checks and their checks ([desktop/system/README.md](../desktop/system/README.md)). A Cargo workspace of its own. | internal |
 | `tests` | `conformance/` (the framework as a whole, driven headless), `lib/` (the session, the app runner, the inspect client, input and frames, in Python and shell; a check's verdicts in `checks.py`, what a person does in `driving.py`, what the app shows in `reading.py`, our compositor and its pictures in `compositor.py` and `pixels.py`), `bench/` (measurements), `data/` (recorded gestures for the scrolling checks), `style-conformance/` (the two resolvers compared), `ci/` (the workflow's scripts and the behaviour shards), `tools/` (`ci` and `remote` for agents, `vinput`, `web-probe`, `a11y-dump.py`, `lock-check.mjs`). | |
 | `docs` | Reference, how-to, records and proposals, indexed in [docs/README.md](docs/README.md). | |
 | `design` | The design language: tokens (`theme.css`, read by both resolvers and the core), components, inventory, gaps; the icons' sources and research; the cursors' research ([design/README.md](design/README.md)). | |
@@ -101,7 +102,7 @@ for comparison.
   build machines are Fedora 44.
 - **macOS**: the native module builds (the workflow compiles it on every run), and the canvas and
   the Tasks app open natively on a Mac with our own behavior in the window
-  (`apps/canvas/dev/open-mac`, `apps/tasks/dev/open-mac`; spec 13, section 8.1). The framework is
+  (`apps/canvas/dev/open-mac`, `tools/tasks/dev/open-mac`; spec 13, section 8.1). The framework is
   not offered for macOS apps yet: what is missing is listed in spec 13, section 10. The
   sessions and vinput are Linux only; the checks that also run on macOS, in the workflow's macOS
   job, talk to the app through the inspect interface and post their input through the system. When a window is fully covered, macOS stops its display link and nothing
@@ -168,7 +169,7 @@ anywhere the set-up above is in place, from `kit/`:
 | Unit tests of every package and app, and the lock file's check | `npm test` | unit |
 | The two style resolvers agree (a class list, the design tokens, components); `wide`: every class Tailwind lists, as a report | `tests/style-conformance/run.sh` | unit |
 | Behaviour on drawn frames, with real input: the components, the prototypes, the lists, the caret, blur | `packages/components/test/behaviour.sh` (`--list`, `--only PART,...`) | behaviour-1 to -4 (each part's shard in its file, `packages/components/test/parts/`) |
-| The Tasks app; the app's thread behind a live window | `apps/tasks/test/behaviour.sh`; `apps/canvas/test/worker.sh` | behaviour shards |
+| The Tasks app; the app's thread behind a live window | `tools/tasks/test/behaviour.sh`; `apps/canvas/test/worker.sh` | behaviour shards |
 | Pictures of every entry at scales 1 and 2, and the checks on them | `packages/components/test/snapshots.sh` (in a session) | pictures |
 | The canvas restarts and switches | `apps/canvas/test/restart.sh`, `switches.sh` | pictures |
 | Conformance: the demo and the canvas headless (inspect, accessibility, functional checks, screens, lists, threads, motion, scrolling, the canvas) | `tests/conformance/run.sh` (`--only GROUP,...`; the groups are listed at the end of `run.py`) | conformance |

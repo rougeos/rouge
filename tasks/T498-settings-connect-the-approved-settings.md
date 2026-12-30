@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-29T11:01Z
-blocked: Waiting for the installed Settings menu and service trials, a saved microphone change with a test recorder on desktop 71 or later, and the design review in T372. Additional Sound cases are in T2477.
+updated: 2026-12-30T01:46Z
+blocked: Waiting for the x86_64 test PC to confirm the saved answers and sound hardware. T372 remains the Settings design review. The image 30 arm64 service checks are recorded here.
 parent: T118
 ---
 
@@ -364,3 +364,41 @@ Kit is designing the layout in T372. Start with one real setting or status, such
 - 2026-12-29T10:47Z Checked the desktop 71 candidate at a2ac14fac6 against the T2445 note. All five Settings switches have their visible wording in a SectionRow. Their accessibility labels stay on the switches. No code change needed.
 - 2026-12-29T11:01Z Desktop 71 landed on main at 7fa4482bd6. Compared all of Settings at 9c99794ef7 and the four microphone service files at 8c23c71146 with the tested branches d2ebb9c428 and e0b3a39618. Both trees match. OS has the recorder trial steps.
 - 2026-12-29T11:01Z blocked: Waiting for the installed Settings menu and service trials, a saved microphone change with a test recorder on desktop 71 or later, and the design review in T372. Additional Sound cases are in T2477.
+- 2026-12-29T13:00Z Reviewed OS T2351 for the startup system and delay. Use the confirmed default, may_set and seconds from Get or Watch. A delay of zero means wait for a choice. Only send 1–60. After an interrupted write, read again and never repeat the change.
+  - Asked OS how a missing saved default can be cleared, how to distinguish multiple Windows disks and when a removed disk can be chosen again. Keep a missing Windows choice separate from the usual single-system case. No design decision or page activation.
+- 2026-12-29T13:03Z OS updated the T2351 proposal. An administrator can choose Rouge to clear a missing saved Windows default, even when Rouge is the only system present. Confirm that default_is_gone clears before treating the change as saved.
+  - Watch removes and restores disk choices as disks leave and return. Show the disk name and distinguish equal names without exposing IDs. DiskGone requires a fresh reading. No restart is needed to see a reconnected disk.
+- 2026-12-29T13:04Z Kit T2608 also found direct calls from App Permissions. A closed List makes the page unavailable. A closed Access leaves an incomplete row. An ended Watch disables editing. Losing the shared answers reading drops the apps Watch, so the page ignores the later return of the shared reading.
+  - The new Kit code is internal at c5fa06f544. Asked Kit about its public interface. Keep the read recovery for the next Apps cycle after the desktop 72 cut. Never resume a save from an interrupted preflight check.
+- 2026-12-29T14:19Z Use image 27 with desktop 71 as the next installed baseline. Check first use and saved microphone and identity choices there. Check automatic updates and Software after a service restart with desktop 72. T2618 follows separately for an interrupted App Permissions read.
+- 2026-12-29T14:32Z T2618 landed on main at d66c3e8726 after the desktop 72 cut. On the first image that includes it, leave App Permissions open during a service restart. Recheck the saved microphone and identity choices. Interrupt the check before a save, remove and reinstall the app, and confirm no write happens until a new press.
+- 2026-12-29T15:29Z Desktop 73 at 038043d043 includes the T2618 recovery unchanged. On the first image with this build, run the interrupted App Permissions check. T2614 filters empty sockets in the device list. Settings reads the current output directly. Compare it with the menu after plugging in and unplugging the screen.
+  - The only app slider is Volume. T2612 now announces a percentage. The page shows 110% for a 1.1 read in the existing controller case but passes 1 to the slider. Check the spoken value against the displayed one, keeping changes limited to 100%.
+- 2026-12-29T18:15Z The test PC is due to receive desktop 72 with image 28. Check the saved microphone and identity answers there (T2559). The separate recovery of the App Permissions page after a lost service connection needs desktop 73 (T2618).
+- 2026-12-29T18:30Z On image 28, check only the saved permission for an app to request an identity check (T2559). OS confirmed that the prompt for the identity check itself is still pending in T2530.
+  - The administrator password for changing app data is a different question (T1607, T2380). OS plans to try it with a second account on the first image with desktop 75.
+- 2026-12-29T23:21Z Image 29 landed at c88231b504. Compared Settings at the pinned c921faf3da with T2618 on main. The only difference is the package license.
+  - The main run 52635222414 had no arm64 or x86_64 image artifact at 23:20 UTC. On arm64, leave App Permissions open through a service restart and check that an interrupted save requires another press.
+  - On suitable hardware compare the sound menu with Settings when speakers and a screen share a card (T2478, T2614). Connecting the screen should leave speakers selected until the person chooses the screen.
+- 2026-12-29T23:21Z blocked: Waiting for the image 29 TEST build for App Permissions recovery, the test PC for saved permission and hardware checks, and the Settings design review in T372.
+- 2026-12-30T00:36Z OS reports that image 29 run 52635222414 stopped on arm64 at 00:26 UTC before producing a TEST image. A timing assumption in a permissions test failed on a busy builder (T2672). OS estimates about 90 minutes after the retry starts.
+  - Image 30 run 52635974972 could finish first. Its branch at 67e55ac12e includes image 29, and its Settings source at cbceefe867 matches c921faf3da. Use the first available arm64 image for App Permissions recovery.
+- 2026-12-30T00:36Z blocked: Waiting for OS to report either arm64 TEST image 29 or 30. The test PC is still needed for saved permissions and sound hardware, and the Settings design review stays in T372.
+- 2026-12-30T01:00Z unblocked: OS reports that the image 30 arm64 TEST build is available. The base run is still testing it. Check the installed Settings page on a fresh, disposable guest.
+- 2026-12-30T01:03Z Downloading the 3.64 GB image 30 arm64 artifact. About 599 MB arrived in the first 140 seconds. One other VM had 2 GiB of the 4 GiB pool in use during the download.
+  - Prepared an isolated app that asks to confirm identity. Compare the saved choice with Settings after a service restart, a fresh launch and an update. This does not test a password prompt.
+- 2026-12-30T01:11Z Image 30 arm64 downloaded in 585 seconds, 3.64 GB. The VM tool verified the artifact and began preparing the test disk under the shared build lock. The other test released the needed 4 GiB during the download.
+- 2026-12-30T01:13Z The disk build has waited over three minutes for the shared build slot. A real mount check in T2668 started after about 28 minutes in that queue. Two more queued commands precede this disk. The VM pool is free. Told the lead and OS.
+- 2026-12-30T01:13Z blocked: Waiting for the shared build slot to prepare the arm64 image 30 disk. The artifact is verified.
+- 2026-12-30T01:27Z unblocked: The image 30 arm64 disk is ready after 1,613 seconds including 585 seconds downloading, 789 seconds queued, 92 seconds sealing and 94 seconds installing. Starting a 4 GiB guest for the Settings checks.
+- 2026-12-30T01:33Z On image 30 arm64 the installed Settings page recovered automatically after the apps service stopped. Its listening socket restarted it after one second. Papaya still showed the saved refusal.
+  - Also installed a second disposable app, Kumquat. It did not request recording. Seeded a microphone refusal through the answer service and confirmed the switch appeared unchecked. No microphone input was used.
+  - Stopped the listening socket as well as the service for about ten seconds. App permissions are unavailable appeared with Check Again. Both switches stayed absent for 35 seconds after restart. Check Again restored both saved refusals at revision 5. Kit distinguishes a missing socket from a closed connection.
+- 2026-12-30T01:33Z An interruption during the identity check left the saved answer at revision 5. The page reported that the change could not be saved.
+  - The test used a frozen user unit. The guest manager refused to stop it and kept the unit marked frozen after its process exited. Restarting the disposable guest session to repeat with only the service process suspended.
+- 2026-12-30T01:35Z Repeated with just the apps service process paused. Pressed the identity switch. Settings showed Saving and disabled both controls. Interrupted the service. Both rows returned automatically, the page said the change could not be saved, and the two refusals stayed at revision 5. Only another press allowed identity confirmation at revision 6.
+  - Repeated in the other direction while uninstalling and reinstalling Papaya from the same build. Settings recovered to Ask on Next Open with no identity switch. The old answer remained at revision 6. No save was replayed for the new installation.
+- 2026-12-30T01:36Z The launcher asked on the next open after reinstall. Declining set revision 7. Enabled the saved microphone choice for a stopped test app at revision 8. Restarted the service with its socket present. Both rows returned automatically, microphone on and identity off, at the same revision. Restored microphone off at revision 9. The trial never used microphone input.
+- 2026-12-30T01:36Z blocked: Waiting for the x86_64 test PC to confirm the saved answers and sound hardware. T372 remains the Settings design review. The image 30 arm64 service checks are recorded here.
+- 2026-12-30T01:42Z OS expects the desktop visit only after the separate signed update from image 24 to 29 and then an ordinary update to 30. The arm64 trial used image 30. The permission and hardware checks can run on either 29 or 30.
+- 2026-12-30T01:46Z Prepared a short test PC checklist and offline samples for OS. The visit needs no new account access for Apps. OS holds the lab slot. The 4 GiB guest is stopped and its 5.2 GiB disposable disk was removed.

@@ -83,7 +83,7 @@ class Programs(unittest.TestCase):
                 programs(re.search(r"for f in release/vinput.*", job).group(0), "addon")]
 
     def test_what_the_build_makes_is_handed_on(self):
-        built = programs(re.search(r"install -m 755 (target/release/kit-system.*) \.\./target/addon/", text_of("suite.sh")).group(1), "release")
+        built = programs(re.search(r"install -m 755 (target/release/kit-system.*) \.\./\.\./kit/target/addon/", text_of("suite.sh")).group(1), "release")
         self.assertGreater(len(built), 4)
         job = text_of("../../../.github/workflows/kit-job.yml")
         self.assertEqual(self.handed(WORKFLOW, job), [built] * 3)
@@ -140,12 +140,30 @@ class ShortPath(unittest.TestCase):
             said = plan_of(files)
             self.assertEqual((said.get("apps"), said["kit"], said["x86_64"], said["macos"]), ("true", "true", "false", "false"), files)
         for files in (["apps/files/src/a.ts", "kit/crates/core/src/lib.rs"], ["apps/files/src/a.ts", "package-lock.json"],
-                      ["kit/apps/tasks/src/a.ts"], ["os/elements/a.bst", "apps/files/src/a.ts"], ["tasks/T1-x.md"],
+                      ["tools/tasks/src/a.ts"], ["os/elements/a.bst", "apps/files/src/a.ts"], ["tasks/T1-x.md"],
                       # Markdown that is code to kit(): the Tasks app's fixture, which its parts draw.
-                      ["kit/apps/tasks/fixture/tasks/T1-a.md"], ["apps/files/src/a.ts", "kit/apps/tasks/fixture/tasks/T1-a.md"]):
+                      ["tools/tasks/fixture/tasks/T1-a.md"], ["apps/files/src/a.ts", "tools/tasks/fixture/tasks/T1-a.md"]):
             self.assertNotIn("apps", plan_of(files), files)
         self.assertNotIn("apps", plan_of(["apps/files/src/a.ts"], event="workflow_dispatch"))
         self.assertNotIn("apps", plan_of(["apps/files/src/a.ts"], message="all of it [x86_64]"))
+
+
+class Engine(unittest.TestCase):
+    """When the job that compiles the web engine's program starts on a branch (T2689). That its list
+    holds what the program is compiled from is the job's own check (engine-check.sh)."""
+
+    def test_only_what_the_program_is_made_of_starts_it(self):
+        for f in ("kit/crates/web-cef/src/view.rs", "kit/crates/web/src/engine.rs", "kit/crates/core/Cargo.toml",
+                  "kit/Cargo.lock", "kit/design/theme.css", "kit/tests/ci/engine-check.sh",
+                  ".github/workflows/kit.yml"):
+            self.assertEqual(plan_of([f])["engine"], "true", f)
+        for files in (["kit/crates/backend-rune/src/lib.rs"], ["kit/packages/components/src/button.tsx"],
+                      ["kit/crates/core/README.md"], ["apps/files/src/a.ts"], ["os/elements/a.bst"]):
+            self.assertEqual(plan_of(files)["engine"], "false", files)
+        self.assertEqual(plan_of(["kit/packages/a.ts"], message="all of it [engine]")["engine"], "true")
+
+    def test_a_comparison_that_is_cut_starts_it(self):
+        self.assertEqual(plan_of([f"kit/packages/a{i}.ts" for i in range(300)])["engine"], "true")
 
 
 APPS = os.path.join(HERE, "../../../apps")
@@ -173,7 +191,7 @@ class BuiltKey(unittest.TestCase):
         in the key would be taken stale."""
         root = os.path.realpath(os.path.join(HERE, "../../.."))
         keyed = re.search(r"^sources=\((.*?)\)$", text_of("built.sh"), re.M | re.S).group(1).split()
-        tracked = subprocess.run(["git", "ls-files", "-z", "--", "kit/crates", "kit/system", "kit/tests/tools"], cwd=root, capture_output=True, text=True)
+        tracked = subprocess.run(["git", "ls-files", "-z", "--", "kit/crates", "desktop/system", "kit/tests/tools"], cwd=root, capture_output=True, text=True)
         read = set()
         for f in tracked.stdout.split("\0"):
             if f.endswith(".rs"):
@@ -194,7 +212,7 @@ class AppsReaders(unittest.TestCase):
         names = sorted(n for n in os.listdir(APPS) if os.path.isdir(os.path.join(APPS, n)))
         self.assertIn("files", names)
         listed = self.listed()
-        tracked = subprocess.run(["git", "ls-files", "-z", "--", "kit", "tools"], cwd=root, capture_output=True, text=True)
+        tracked = subprocess.run(["git", "ls-files", "-z", "--", "kit", "tools", "desktop/apps"], cwd=root, capture_output=True, text=True)
         files = [f for f in tracked.stdout.split("\0") if f.endswith((".py", ".sh", ".mjs", ".js", ".ts", ".tsx", ".json"))
                  and not f.startswith("kit/docs/") and f != "kit/tests/ci/plan_test.py"]
         self.assertGreater(len(files), 500)
@@ -211,7 +229,7 @@ class AppsReaders(unittest.TestCase):
         for line in ('cd "$kit/../apps/files"', 'open(f"{REPO}/apps/settings/src/x")', 'for d in ("kit", "apps"):',
                      'join(kit, "../apps")', '"include": ["../apps/*/src"]', 'os.path.join(KIT, "..", "apps", "files")'):
             self.assertTrue(reads_apps(line, names), line)
-        for line in ('os.path.join(KIT, "apps", "tasks")', "kit/apps/files", "/usr/lib/rouge/apps/files", "# apps/files",
+        for line in ('os.path.join(KIT, "..", "tools", "tasks")', "kit/apps/files", "/usr/lib/rouge/apps/files", "# apps/files",
                      "// As apps/files does"):
             self.assertFalse(reads_apps(line, names), line)
 

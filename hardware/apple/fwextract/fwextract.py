@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: GPL-3.0-only
 """Read-only per-machine vendor firmware extractor for Apple Silicon Macs.
 
 Stages strictly allowlisted per-machine vendor firmware from internal NVMe APFS
@@ -28,7 +28,9 @@ from typing import Any, Collection, Iterator, Optional
 
 from apfs import (
     APFS_VOL_ROLE_HARDWARE,
+    APFS_VOL_ROLE_NONE,
     APFS_VOL_ROLE_PREBOOT,
+    APFS_VOL_ROLE_RECOVERY,
     APFS_VOL_ROLE_SYSTEM,
     APFSContainer,
     APFSError,
@@ -37,12 +39,17 @@ from apfs import (
     DT_DIR,
     DT_LNK,
     DT_REG,
+    Decmpfs8Media,
     DirEntry,
     MAX_CANDIDATE_VOLUMES,
+    MAX_GPT_TRAILING_PAD_BYTES,
     Media,
+    ROOT_DIR_INO,
     ReadOnlyFileMedia,
     RunBudget,
+    SliceMedia,
     VolumeInfo,
+    parse_gpt_single_apfs_partition,
 )
 from img4 import (
     DERError,
@@ -72,8 +79,17 @@ DEFAULT_UDEV_POLL_SECS = 0.025
 
 ANS_DRIVER_NAME = "nvme-apple"
 ISC_PARTITION_NAME = "iBootSystemContainer"
+RECOVERY_PARTITION_NAME = "RecoveryOSContainer"
 APPLE_ISC_GPT_TYPE = "69646961-6700-11aa-aa11-00306543ecac"
 APPLE_APFS_GPT_TYPE = "7c3457ef-0000-11aa-aa11-00306543ecac"
+APPLE_RECOVERY_GPT_TYPE = "52637672-7900-11aa-aa11-00306543ecac"
+VALID_SOURCES: tuple[str, ...] = ("auto", "macos", "recovery")
+RECOVERY_UUID_DIR_RE = re.compile(
+    r"^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
+)
+RECOVERY_HASH_DIR_RE = re.compile(r"^[0-9A-Fa-f]{8,128}$")
+RECOVERY_BASESYSTEM_RELPATH = ["usr", "standalone", "firmware", "arm64eBaseSystem.dmg"]
+MAX_RECOVERY_ACTIVE_BYTES = 256
 FACTORY_DATA_PATH = [
     "FactoryData",
     "System",
@@ -112,26 +128,30 @@ EXIT_USAGE = 64
 SUBSYSTEM_BUDGET_LIMITS: dict[str, dict[str, int]] = {
     "wifi": {
         "max_node_visits": 2500,
-        "max_bytes_read": 20 * 1024 * 1024,
-        "max_bytes_inflated": 12 * 1024 * 1024,
+        "max_bytes_read": 24 * 1024 * 1024,
+        "max_bytes_inflated": 16 * 1024 * 1024,
+        "max_decompressed_chunks": 256,
         "max_staged_files": 32,
     },
     "bluetooth": {
         "max_node_visits": 1500,
-        "max_bytes_read": 12 * 1024 * 1024,
-        "max_bytes_inflated": 6 * 1024 * 1024,
+        "max_bytes_read": 16 * 1024 * 1024,
+        "max_bytes_inflated": 10 * 1024 * 1024,
+        "max_decompressed_chunks": 160,
         "max_staged_files": 16,
     },
     "touchid": {
         "max_node_visits": 1000,
         "max_bytes_read": 8 * 1024 * 1024,
         "max_bytes_inflated": 3 * 1024 * 1024,
+        "max_decompressed_chunks": 64,
         "max_staged_files": 8,
     },
     "isp": {
         "max_node_visits": 3000,
-        "max_bytes_read": 28 * 1024 * 1024,
-        "max_bytes_inflated": 20 * 1024 * 1024,
+        "max_bytes_read": 40 * 1024 * 1024,
+        "max_bytes_inflated": 32 * 1024 * 1024,
+        "max_decompressed_chunks": 512,
         "max_staged_files": 16,
     },
 }
@@ -352,6 +372,8 @@ class ExtractionReport:
     elapsed_ms: float = 0.0
     output_dir: str = str(DEFAULT_OUTPUT_DIR)
     dry_run: bool = False
+    source_policy: str = "auto"
+    selected_source: Optional[str] = None
 
     def failed_subsystems(self) -> list[str]:
         return [
@@ -374,6 +396,8 @@ class ExtractionReport:
             "exit_code": self.exit_code,
             "dry_run": self.dry_run,
             "output_dir": self.output_dir,
+            "source_policy": self.source_policy,
+            "selected_source": self.selected_source,
             "elapsed_ms": round(self.elapsed_ms, 2),
             "machine": {
                 "is_apple": self.profile.is_apple,
@@ -635,8 +659,9 @@ def discover_internal_nvme_partitions(
     *,
     udev_wait_secs: Optional[float] = None,
     udev_poll_secs: float = DEFAULT_UDEV_POLL_SECS,
-) -> tuple[list[Path], list[Path]]:
-    """Discover (isc_candidates, other_apfs_candidates) on internal nvme-apple storage.
+    include_recovery: bool = False,
+) -> tuple[list[Path], list[Path]] | tuple[list[Path], list[Path], list[Path]]:
+    """Discover internal nvme-apple GPT partitions (ISC, APFS, and optionally Recovery).
 
     When reading the live udev database (or when `udev_wait_secs > 0`), waits
     boundedly for internal nvme-apple partition udev entries to appear instead
@@ -645,7 +670,7 @@ def discover_internal_nvme_partitions(
     """
     sys_block = sys_root / "class" / "block"
     if not sys_block.is_dir():
-        return [], []
+        return ([], [], []) if include_recovery else ([], [])
 
     udev_dir = (
         DEFAULT_UDEV_DATA_ROOT
@@ -663,6 +688,7 @@ def discover_internal_nvme_partitions(
     while True:
         isc: list[Path] = []
         others: list[Path] = []
+        recovery: list[Path] = []
         pending_udev = False
         saw_nvme_partition = False
 
@@ -705,11 +731,16 @@ def discover_internal_nvme_partitions(
                     isc.append(dev_path)
                 elif entry_type == APPLE_APFS_GPT_TYPE:
                     others.append(dev_path)
+                elif entry_type == APPLE_RECOVERY_GPT_TYPE:
+                    recovery.append(dev_path)
                 continue
 
             # Explicit offline test mode only (non-default sys_root with no udev database).
-            if uevent.get("PARTNAME") == ISC_PARTITION_NAME:
+            partname = uevent.get("PARTNAME", "")
+            if partname == ISC_PARTITION_NAME:
                 isc.append(dev_path)
+            elif partname == RECOVERY_PARTITION_NAME:
+                recovery.append(dev_path)
             else:
                 others.append(dev_path)
 
@@ -720,6 +751,8 @@ def discover_internal_nvme_partitions(
         ):
             time.sleep(min(poll_step, max(0.0, deadline - time.monotonic())))
             continue
+        if include_recovery:
+            return isc, others, recovery
         return isc, others
 
 
@@ -791,6 +824,156 @@ def _resolve_system_volume(
     """Find the sole sealed System volume (or its single newest snapshot) holding firmware."""
     matches = _resolve_system_volumes(container, require_sealed=require_sealed)
     return matches[0] if matches else None
+
+
+def _lookup_relpath(
+    container: APFSContainer,
+    vol: VolumeInfo,
+    start_ino: int,
+    parts: list[str],
+) -> DirEntry:
+    cur = DirEntry(inode=start_ino, kind=DT_DIR, name="")
+    for idx, part in enumerate(parts):
+        if cur.kind != DT_DIR:
+            raise APFSRefusal("malformed", f"non-directory component before {part!r}")
+        cur = container.lookup_child(vol, cur.inode, part)
+        if idx + 1 < len(parts) and cur.kind != DT_DIR:
+            raise APFSRefusal("malformed", f"expected directory at {part!r}")
+    return cur
+
+
+def _locate_recovery_basesystem_dmg(
+    container: APFSContainer,
+    rec_vol: VolumeInfo,
+) -> tuple[DirEntry, str]:
+    """Locate arm64eBaseSystem.dmg inside the Recovery APFS volume deterministically."""
+    root_entries = container.list_dir(rec_vol, ROOT_DIR_INO)
+    uuid_boots: list[tuple[DirEntry, DirEntry]] = []
+    for entry in root_entries:
+        if entry.kind != DT_DIR or not RECOVERY_UUID_DIR_RE.fullmatch(entry.name):
+            continue
+        try:
+            boot_entry = container.lookup_child(rec_vol, entry.inode, "boot")
+        except APFSRefusal as exc:
+            if exc.code == "absent":
+                continue
+            raise
+        if boot_entry.kind != DT_DIR:
+            raise APFSRefusal("malformed", f"/{entry.name}/boot is not a directory")
+        uuid_boots.append((entry, boot_entry))
+
+    if not uuid_boots:
+        raise APFSRefusal("absent", "Recovery volume lacks /<UUID>/boot directory")
+    if len(uuid_boots) > 1:
+        raise APFSRefusal("ambiguous", "Recovery volume contains multiple /<UUID>/boot directories")
+
+    uuid_entry, boot_entry = uuid_boots[0]
+    boot_entries = container.list_dir(rec_vol, boot_entry.inode)
+    has_active = any(
+        (e.name.lower() if rec_vol.case_insensitive else e.name) == "active"
+        for e in boot_entries
+    )
+    if has_active:
+        active_entry = container.lookup_child(rec_vol, boot_entry.inode, "active")
+        if active_entry.kind != DT_REG:
+            raise APFSRefusal("malformed", "Recovery boot/active entry is not a regular file")
+        raw_active = container.read_file(
+            rec_vol, active_entry.inode, MAX_RECOVERY_ACTIVE_BYTES, allow_compressed=True
+        )
+        try:
+            active_hash = bytes(raw_active).decode("ascii", errors="strict").strip()
+        except UnicodeDecodeError as exc:
+            raise APFSRefusal("malformed", "Recovery boot/active is not valid ASCII") from exc
+        if not RECOVERY_HASH_DIR_RE.fullmatch(active_hash):
+            raise APFSRefusal("malformed", "Recovery boot/active contains invalid hash directory name")
+        hash_entry = container.lookup_child(rec_vol, boot_entry.inode, active_hash)
+        if hash_entry.kind != DT_DIR:
+            raise APFSRefusal("malformed", "Recovery boot/active target is not a directory")
+        dmg_entry = _lookup_relpath(
+            container, rec_vol, hash_entry.inode, RECOVERY_BASESYSTEM_RELPATH
+        )
+        if dmg_entry.kind != DT_REG:
+            raise APFSRefusal("malformed", "Recovery BaseSystem image is not a regular file")
+        return dmg_entry, f"/{uuid_entry.name}/boot/{hash_entry.name}"
+
+    candidates: list[tuple[tuple[int, int], DirEntry, DirEntry]] = []
+    for entry in boot_entries:
+        if entry.kind != DT_DIR or not RECOVERY_HASH_DIR_RE.fullmatch(entry.name):
+            continue
+        try:
+            dmg_entry = _lookup_relpath(
+                container, rec_vol, entry.inode, RECOVERY_BASESYSTEM_RELPATH
+            )
+        except APFSRefusal as exc:
+            if exc.code == "absent":
+                continue
+            raise
+        if dmg_entry.kind != DT_REG:
+            raise APFSRefusal("malformed", "Recovery BaseSystem image is not a regular file")
+        mod_time = container.read_inode_mod_time(rec_vol, entry.inode)
+        candidates.append(((mod_time, entry.inode), entry, dmg_entry))
+
+    if not candidates:
+        raise APFSRefusal("absent", "no valid Recovery BaseSystem image found")
+    candidates.sort(key=lambda item: item[0], reverse=True)
+    if len(candidates) > 1 and candidates[0][0] == candidates[1][0]:
+        raise APFSRefusal("ambiguous", "ambiguous newest Recovery boot hash directory")
+    _, best_dir, best_dmg = candidates[0]
+    return best_dmg, f"/{uuid_entry.name}/boot/{best_dir.name}"
+
+
+def _resolve_basesystem_volume(
+    container: APFSContainer,
+) -> Optional[tuple[VolumeInfo, DirEntry]]:
+    """Find the sole sealed BaseSystem volume inside Recovery holding /usr/share/firmware."""
+    vols = container.list_volumes()
+    candidates = [v for v in vols if v.role == APFS_VOL_ROLE_SYSTEM]
+    if not candidates:
+        candidates = [v for v in vols if v.role == APFS_VOL_ROLE_NONE]
+    if len(candidates) > MAX_CANDIDATE_VOLUMES:
+        raise APFSRefusal(
+            "budget_exceeded",
+            f"candidate BaseSystem volume count {len(candidates)} exceeds limit {MAX_CANDIDATE_VOLUMES}",
+        )
+    matches: list[tuple[VolumeInfo, DirEntry]] = []
+    for vol in candidates:
+        found = _find_firmware_in_system_volume(container, vol, require_sealed=True)
+        if found is not None:
+            matches.append(found)
+    if len(matches) > 1:
+        names = ", ".join(v.name for v, _ in matches)
+        raise APFSRefusal(
+            "ambiguous",
+            f"multiple BaseSystem volumes hold /usr/share/firmware: {names}",
+        )
+    return matches[0] if matches else None
+
+
+def _open_recovery_basesystem_container(
+    media: Media,
+    budget: RunBudget,
+) -> tuple[APFSContainer, VolumeInfo]:
+    """Open the sealed inner APFS BaseSystem volume inside a Recovery container."""
+    rec_cont = APFSContainer(media, budget=budget)
+    rec_vol = rec_cont.find_volume_by_role(APFS_VOL_ROLE_RECOVERY)
+    dmg_entry, _rel = _locate_recovery_basesystem_dmg(rec_cont, rec_vol)
+    dmg_media = rec_cont.open_decmpfs8_media(rec_vol, dmg_entry.inode)
+    part_off, part_len = parse_gpt_single_apfs_partition(dmg_media)
+    part_media = SliceMedia(
+        dmg_media,
+        part_off,
+        part_len,
+        allow_trailing_zeros=True,
+        max_trailing_zeros=MAX_GPT_TRAILING_PAD_BYTES,
+    )
+    inner_cont = APFSContainer(part_media, budget=budget)
+    inner_res = _resolve_basesystem_volume(inner_cont)
+    if inner_res is None:
+        raise APFSRefusal(
+            "absent",
+            "Recovery BaseSystem image lacks a sealed volume with /usr/share/firmware",
+        )
+    return inner_cont, inner_res[0]
 
 
 def map_wifi_filename(
@@ -2110,8 +2293,11 @@ def run_extraction(
     sealed_firmware_dir: Optional[Path] = DEFAULT_SEALED_FIRMWARE_DIR,
     isc_media: Optional[Media] = None,
     macos_media: Optional[Media] = None,
+    recovery_media: Optional[Media] = None,
     isc_path: Optional[Path] = None,
     macos_path: Optional[Path] = None,
+    recovery_path: Optional[Path] = None,
+    source: str = "auto",
     verify_preboot: bool = True,
     require_sealed: bool = True,
     budget: Optional[RunBudget] = None,
@@ -2124,6 +2310,14 @@ def run_extraction(
     """Execute end-to-end read-only firmware discovery, extraction, and staging."""
     t0 = time.monotonic()
     out_path = _validate_output_dir_raw(output_dir)
+    if source not in VALID_SOURCES:
+        raise ExtractError(
+            f"invalid firmware source {source!r} (valid: {', '.join(VALID_SOURCES)})"
+        )
+    if source == "macos" and (recovery_media is not None or recovery_path is not None):
+        raise ExtractError("--source macos cannot be combined with recovery media/image")
+    if source == "recovery" and (macos_media is not None or macos_path is not None):
+        raise ExtractError("--source recovery cannot be combined with macOS media/image")
     if selected_subsystems is None:
         selected = frozenset(EXTRACTABLE_SUBSYSTEMS)
     else:
@@ -2140,8 +2334,11 @@ def run_extraction(
     owned_media: list[Media] = []
     isc_sources: list[tuple[str, Media]] = []
     macos_sources: list[tuple[str, Media]] = []
+    recovery_sources: list[tuple[str, Media]] = []
+    recovery_devs: list[Path] = []
     isc_open_err: Optional[str] = None
     macos_open_err: Optional[str] = None
+    recovery_open_err: Optional[str] = None
     accepted_files: list[StagedFile] = []
     accepted_paths: set[str] = set()
     accepted_bytes = 0
@@ -2200,6 +2397,7 @@ def run_extraction(
                 profile=profile,
                 output_dir=str(out_path),
                 dry_run=dry_run or check_only,
+                source_policy=source,
             )
 
             # Open media strictly read-only.
@@ -2212,18 +2410,43 @@ def run_extraction(
                     isc_sources.append((str(isc_path), m))
 
             if want_wifi or want_bt or want_isp:
-                if macos_media is not None:
-                    macos_sources.append(("macos-media", macos_media))
-                elif macos_path is not None:
-                    m = ReadOnlyFileMedia(str(macos_path), require_block=False)
-                    owned_media.append(m)
-                    macos_sources.append((str(macos_path), m))
+                if source in ("auto", "macos"):
+                    if macos_media is not None:
+                        macos_sources.append(("macos-media", macos_media))
+                    elif macos_path is not None:
+                        m = ReadOnlyFileMedia(str(macos_path), require_block=False)
+                        owned_media.append(m)
+                        macos_sources.append((str(macos_path), m))
+                if source in ("auto", "recovery"):
+                    if recovery_media is not None:
+                        recovery_sources.append(("recovery-media", recovery_media))
+                    elif recovery_path is not None:
+                        m = ReadOnlyFileMedia(str(recovery_path), require_block=False)
+                        owned_media.append(m)
+                        recovery_sources.append((str(recovery_path), m))
 
             need_isc_discover = want_touchid and not isc_sources
-            need_macos_discover = (want_wifi or want_bt or want_isp) and not macos_sources
-            explicit_any = any(x is not None for x in (isc_media, isc_path, macos_media, macos_path))
-            if not explicit_any and (need_isc_discover or need_macos_discover):
-                isc_devs, other_devs = discover_internal_nvme_partitions(sys_root=sys_root, dev_root=dev_root)
+            need_fw_discover = (want_wifi or want_bt or want_isp) and not macos_sources and not recovery_sources
+            explicit_any = any(
+                x is not None
+                for x in (
+                    isc_media,
+                    isc_path,
+                    macos_media,
+                    macos_path,
+                    recovery_media,
+                    recovery_path,
+                )
+            )
+            if not explicit_any and (need_isc_discover or need_fw_discover):
+                discovered = discover_internal_nvme_partitions(
+                    sys_root=sys_root, dev_root=dev_root, include_recovery=True
+                )
+                if len(discovered) == 3:
+                    isc_devs, other_devs, recovery_devs = discovered
+                else:
+                    isc_devs, other_devs = discovered
+                    recovery_devs = []
                 if need_isc_discover:
                     for p in isc_devs:
                         try:
@@ -2239,7 +2462,7 @@ def run_extraction(
                                     )
                                 else:
                                     isc_open_err = f"{p}: {exc}"
-                if need_macos_discover:
+                if need_fw_discover and source in ("auto", "macos"):
                     for p in other_devs:
                         try:
                             m = ReadOnlyFileMedia(str(p), require_block=True)
@@ -2255,7 +2478,7 @@ def run_extraction(
                                 else:
                                     macos_open_err = f"{p}: {exc}"
 
-            # 1 & 2. Wi-Fi and Bluetooth (plus shared sealed macOS System volume lookup).
+            # 1 & 2. Wi-Fi and Bluetooth (plus shared sealed System/Recovery volume lookup).
             need_macos_vol = (
                 (want_wifi and bool(profile.wifi_board_type))
                 or (want_bt and bool(profile.bt_board_type))
@@ -2264,8 +2487,8 @@ def run_extraction(
             sys_found: Optional[tuple[str, APFSContainer, VolumeInfo]] = None
             if need_macos_vol:
                 sys_matches: list[tuple[str, APFSContainer, VolumeInfo]] = []
-                sys_fatal_err: Optional[str] = macos_open_err
-                if sys_fatal_err is None:
+                sys_fatal_err: Optional[str] = macos_open_err if source in ("auto", "macos") else None
+                if source in ("auto", "macos") and sys_fatal_err is None:
                     for label, media in macos_sources:
                         try:
                             cont = APFSContainer(media, budget=run_budget)
@@ -2280,12 +2503,58 @@ def run_extraction(
                             sys_matches = []
                             break
 
-                if sys_fatal_err is None and len(sys_matches) > 1:
-                    names = ", ".join(f"{lbl} ({vol.name})" for lbl, _, vol in sys_matches)
-                    sys_fatal_err = f"multiple APFS containers hold /usr/share/firmware: {names}"
-                    sys_matches = []
+                    if sys_fatal_err is None and len(sys_matches) > 1:
+                        names = ", ".join(f"{lbl} ({vol.name})" for lbl, _, vol in sys_matches)
+                        sys_fatal_err = f"multiple APFS containers hold /usr/share/firmware: {names}"
+                        sys_matches = []
 
-                sys_found = sys_matches[0] if (sys_fatal_err is None and len(sys_matches) == 1) else None
+                    if sys_fatal_err is None and len(sys_matches) == 1:
+                        sys_found = sys_matches[0]
+                        report.selected_source = "macos"
+
+                # Single source per boot: only inspect Recovery when forced via
+                # --source recovery, or in auto mode when no macOS System volume
+                # exists (and no macOS partition failed integrity/policy checks).
+                if sys_found is None and sys_fatal_err is None and source in ("auto", "recovery"):
+                    if not explicit_any and not recovery_sources and recovery_devs:
+                        for p in recovery_devs:
+                            try:
+                                m = ReadOnlyFileMedia(str(p), require_block=True)
+                                owned_media.append(m)
+                                recovery_sources.append((str(p), m))
+                            except APFSRefusal as exc:
+                                if recovery_open_err is None:
+                                    if exc.code == "permission":
+                                        recovery_open_err = (
+                                            f"permission denied opening source partition {p} "
+                                            "(udev rule not applied?)"
+                                        )
+                                    else:
+                                        recovery_open_err = f"{p}: {exc}"
+
+                    if recovery_open_err is not None:
+                        sys_fatal_err = recovery_open_err
+                    elif recovery_sources:
+                        rec_matches: list[tuple[str, APFSContainer, VolumeInfo]] = []
+                        for label, media in recovery_sources:
+                            try:
+                                inner_cont, inner_vol = _open_recovery_basesystem_container(
+                                    media, budget=run_budget
+                                )
+                                rec_matches.append((label, inner_cont, inner_vol))
+                            except APFSRefusal as exc:
+                                sys_fatal_err = f"{label}: {exc}"
+                                rec_matches = []
+                                break
+                        if sys_fatal_err is None and len(rec_matches) > 1:
+                            names = ", ".join(f"{lbl} ({vol.name})" for lbl, _, vol in rec_matches)
+                            sys_fatal_err = f"multiple Recovery containers hold firmware: {names}"
+                            rec_matches = []
+                        if sys_fatal_err is None and len(rec_matches) == 1:
+                            sys_found = rec_matches[0]
+                            report.selected_source = "recovery"
+                    elif source == "recovery":
+                        sys_fatal_err = "no internal Apple Recovery APFS partition found"
 
                 if sys_found is None:
                     msg = (

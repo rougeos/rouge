@@ -60,8 +60,8 @@ workspace’s React, React Reconciler and Scheduler. Kit supplies their
 licenses, the shared fonts and the runtime. Keep
 [the Lucide and Feather notices](../../kit/packages/icons/LICENSE-lucide)
 for bundled Kit icons at `/usr/share/licenses/rouge-kit/lucide/LICENSE`
-even when the play set is absent. Files is MIT-licensed and carries no
-other data files.
+even when the play set is absent. Files is licensed under
+[`GPL-3.0-only`](../LICENSE) and carries no other data files.
 
 ## Runtime
 
@@ -101,8 +101,7 @@ The desktop entry, user unit and manual start all read those defaults.
   From a checkout, use `kit-react dev` for automatic provisioning under
   the development ID. A direct `kit-react start` needs `XDG_DATA_HOME`
   set to an existing data folder for the declared ID.
-- Kit owns `com.rougeos.Files` on the session bus for this process. The app
-  needs no extra base service, network connection or privileged helper.
+- Kit owns `com.rougeos.Files` on the session bus for this process.
   Activating an open window leaves its selection intact. Activation
   without a window opens Home.
 - Files declares `inode/directory`. For example, ask it to show a folder
@@ -119,6 +118,29 @@ The desktop entry, user unit and manual start all read those defaults.
 - Closing a browser retires its key. The other windows, shared folder
   cache and transfers continue running.
   Quitting or ending the session keeps the saved rows for open browsers.
+
+## External disks
+
+The Linux app shares Kit’s disk service across windows. Home stays
+available when the service is absent. Select a volume under External
+Disks to browse it. Each opening gets its own folder reader and navigation
+history. Closing the drive returns the window to its saved Home location.
+New Window starts in the same folder on the same opening of the drive.
+It gets its own reader and starts with no selection. The saved row for
+that new window points to Home, so restoring it cannot reopen the drive.
+Volume browsing leaves Home edits, external file requests and the
+Open and Save dialogs unchanged.
+
+Eject in the sidebar or toolbar applies to the entire drive. The desktop
+handles a busy drive. Files shows “Safe to unplug” only while the drive
+is present and Kit confirms the current safe interval for this showing.
+
+The Linux `files-home` checks include the three External disks canvas
+scenes and a test service with different files in Home and on the drive.
+For an installed trial use disposable media. Open one partition, enter
+a folder, then eject from its sibling. Check both rows and the return
+to Home, including a Home folder with the same name. Repeat during a
+write and after reconnecting a different drive with the same label.
 
 ## Restoring a window
 

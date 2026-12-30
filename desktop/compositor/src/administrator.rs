@@ -1,10 +1,18 @@
 //! The question that wants an administrator's password (T2380): a restart while somebody else is signed in,
-//! another person's network or device forgotten, one's own app data shown. Here is what the account service and
-//! the compositor in front say of one, and what follows from each word.
+//! another person's network or device forgotten, one's own app data shown. And the question whether it is really the
+//! person (T2530, D475), which an app asks for and which wants their own password: a password manager before it
+//! opens. Here is what the account service and the compositor in front say of one, and what follows from each word.
 //!
 //! The words go over the connection for password checks (check.rs), beside those of a change between two people
 //! (between.rs), and are version 2 of those. test/administrator-lines.jsonl has each of them, and whole
-//! conversations. (The service is still told version 1, with which it puts none.)
+//! conversations; test/reauthentication-lines.jsonl has those of the question whether it is them.
+//!
+//! - **The question whether it is them** is an `ask` with `sure`: how sure the computer is of the app's name. `by`
+//!   is the person alone, and a `what` that is not known here gets the general sentence. `app` is the app's id.
+//! - **It has the keys at once only where a window of that app has them** (`asking_is_in_front`: the sandbox that
+//!   the window's program came through, never what the window says of itself). Else they go on where they went,
+//!   and nothing typed is the question's, until the person presses it with the pointer (`asking_takes_keys`). The
+//!   pointer is its own either way, and so is all that moves the keys elsewhere.
 //!
 //! - **`ask`** puts a question, by a number that every other word of it has. The next one never comes before the
 //!   service has said `ended`, which it does once for each, however it went.
@@ -40,7 +48,12 @@ use smithay::{
     desktop::LayerSurface,
     input::keyboard::{Keysym, ModifiersState},
     output::Output,
-    reexports::calloop::RegistrationToken,
+    reexports::{
+        calloop::RegistrationToken,
+        wayland_server::{Resource, protocol::wl_surface::WlSurface},
+    },
+    utils::IsAlive,
+    wayland::compositor::{RegionAttributes, SurfaceAttributes, with_states},
 };
 
 use crate::{
@@ -59,9 +72,17 @@ use crate::{
 const SOON: Duration = Duration::from_millis(1500);
 /// After an end that is not the person's own: with no key for so long, the next one is the window's again.
 const PAUSE: Duration = Duration::from_millis(700);
+/// For so long after a card has ended by itself, a press where it was is nobody's: it was meant for the card.
+const MOMENT: Duration = Duration::from_secs(1);
+/// And so long more than `PAUSE` the keys after such a press are nobody's, the time to reach them.
+const HOLD: Duration = Duration::from_secs(1);
 /// The most characters of a name, and names in a list, as the service has them.
 const NAME_MAX: usize = 64;
 const PEOPLE_MAX: usize = 10;
+/// And of an app's id.
+const APP_MAX: usize = 255;
+/// The engine of the sandboxes whose apps' ids the line has.
+const ENGINE: &str = "org.flatpak";
 
 /// What the service says of a question at any moment.
 #[derive(Debug, PartialEq, Eq, serde::Deserialize)]
@@ -109,6 +130,27 @@ pub struct Ask {
     /// Until the first try.
     #[serde(default)]
     seconds: u64,
+    /// Of the question whether it is them: the app that asks, and how sure its name is.
+    #[serde(default)]
+    app: Option<String>,
+    #[serde(default)]
+    sure: Option<Sure>,
+    /// The catalogue's own name for it, where the line has one.
+    #[serde(default)]
+    app_name: Option<String>,
+}
+
+/// How sure the computer is of the asking app's name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+#[serde(rename_all(deserialize = "snake_case", serialize = "camelCase"))]
+enum Sure {
+    /// It is in the signed catalogue.
+    Catalogue,
+    /// It is the app's own, and only its word.
+    AppSays,
+    /// A program outside a sandbox, which nothing names. So is any word that is not known here.
+    #[serde(other)]
+    NotKnown,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
@@ -119,6 +161,11 @@ enum What {
     ForgetNetwork,
     ForgetDevice,
     AppData,
+    /// The four of the question whether it is them.
+    Reauthenticate,
+    Unlock,
+    CommandLine,
+    SshAgent,
     /// Something that is not known here.
     #[serde(other)]
     Else,
@@ -136,17 +183,41 @@ struct Person {
 
 impl Ask {
     /// Whether it can be shown: it is known here what it asks, somebody can say yes, and every name is one. (A part
-    /// of a name would be another name.)
+    /// of a name would be another name.) Whether it is them is asked in general words where the one for what is
+    /// not known here.
     fn is_whole(&self) -> bool {
         let is_text = |name: &str| (1..=NAME_MAX).contains(&name.chars().count()) && !name.chars().any(is_taken_out);
         let are_people = |list: &[Person]| list.len() <= PEOPLE_MAX && list.iter().all(|p| is_text(&p.name) && crate::greet::is_name(&p.user));
+        if let Some(sure) = self.sure {
+            let is_app = |id: &str| (1..=APP_MAX).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_alphanumeric() || b".-_".contains(&b));
+            let has_app = sure == Sure::NotKnown || self.app.as_deref().is_some_and(is_app);
+            // The person's own password, and nobody else's.
+            let is_own = matches!(self.by.as_slice(), [by] if by.own) && self.more_by == 0;
+            let is_named = self.app_name.as_deref().is_none_or(is_text);
+            return has_app && is_named && is_own && are_people(&self.by) && self.people.is_empty() && self.thing.is_none();
+        }
         let has_thing = match self.what {
-            What::Else => return false,
+            What::Else | What::Reauthenticate | What::Unlock | What::CommandLine | What::SshAgent => return false,
             What::ForgetNetwork | What::ForgetDevice => true,
             What::Restart | What::ShutDown | What::AppData => false,
         };
         let is_thing = self.thing.as_deref().map_or(!has_thing, |thing| has_thing && is_text(thing));
         is_thing && !self.by.is_empty() && are_people(&self.by) && are_people(&self.people)
+    }
+
+    /// What the program that draws it is told of it: the word for the sentence, and who asks. A program outside a
+    /// sandbox has no id.
+    fn told(&self) -> (What, serde_json::Value) {
+        let Some(sure) = self.sure else { return (self.what, serde_json::Value::Null) };
+        let what = match self.what {
+            What::Reauthenticate | What::Unlock | What::CommandLine | What::SshAgent => self.what,
+            _ => What::Else,
+        };
+        let id = self.app.as_ref().filter(|_| sure != Sure::NotKnown);
+        // A name is the catalogue's only where the line brings it: what is installed here can be written by others.
+        let name = self.app_name.as_ref().filter(|_| sure == Sure::Catalogue);
+        let sure = if sure == Sure::Catalogue && name.is_none() { Sure::AppSays } else { sure };
+        (what, json!({"id": id, "sure": sure, "name": name}))
     }
 }
 
@@ -219,6 +290,18 @@ pub struct Asking {
     stand: Option<Stand>,
     /// It ended, and not by the person: since when no key was pressed (`asking_keeps_key`).
     quiet: Option<Instant>,
+    /// The number of the last app's question whose password was sent.
+    sent_of_an_app: Option<u64>,
+    /// The last card that ended by itself.
+    gone: Option<Gone>,
+}
+
+/// Where a card was that ended, and not by the person, and when.
+struct Gone {
+    at: Instant,
+    output: Output,
+    /// What of its surface took the pointer; none: all of it.
+    region: Option<RegionAttributes>,
 }
 
 /// A question that is shown, and what the person has done about it.
@@ -226,10 +309,19 @@ struct Stand {
     output: Output,
     /// The administrator who is to say yes, by the place in its list.
     by: usize,
-    /// Its picture is here: it has the person's input, and all behind it is dimmed.
+    /// Its picture is here: it has the person's pointer, and all behind it is dimmed.
     has_input: bool,
+    /// And their keys.
+    has_keys: bool,
     /// Since when it is on the screen.
     seen: Option<Instant>,
+    /// Once it is seen: what of it takes the pointer (`Gone::region`).
+    card: Option<Option<RegionAttributes>>,
+    /// The person's last press on it.
+    pressed: Option<Instant>,
+    /// Where a surface of the shell's keeps the keys beside it (`keyboard_stays`): the window that has them
+    /// once that surface goes.
+    beneath: Option<WlSurface>,
     /// What came of the last try, and the reason where the service gave one.
     sign: Option<Sign>,
     why: Option<String>,
@@ -252,9 +344,14 @@ pub struct Drawn<'a> {
 }
 
 impl Asking {
-    /// Whether it has the person's input.
+    /// Whether it has the person's input: the pointer at least.
     pub fn has_input(&self) -> bool {
         self.stand.as_ref().is_some_and(|s| s.has_input)
+    }
+
+    /// And their keys.
+    pub fn has_keys(&self) -> bool {
+        self.stand.as_ref().is_some_and(|s| s.has_keys)
     }
 
     /// The number of the one that is shown.
@@ -349,6 +446,12 @@ impl Comp {
         self.lock.is_shut() || self.asking.has_input()
     }
 
+    /// And whether the keys are no app's: not so while a question stands that has not been pressed, and whose app
+    /// was not in front.
+    pub fn keys_are_taken(&self) -> bool {
+        self.lock.is_shut() || self.asking.has_keys()
+    }
+
     /// One of the service's two words. Err: the connection is to end, and why.
     pub fn asking_word(&mut self, word: Word) -> Result<(), &'static str> {
         // As between.rs's own: only a service that was told `people` says any.
@@ -356,7 +459,7 @@ impl Comp {
             return Err(TURN);
         }
         match &word {
-            Word::Ask(ask) => tracing::info!("the account service: ask, question {}: {:?}", ask.question, ask.what),
+            Word::Ask(ask) => tracing::info!("the account service: ask, question {}: {:?}, {:?}", ask.question, ask.what, ask.sure),
             Word::Ended { question, how } => tracing::info!("the account service: ended, question {question}: {how:?}"),
         }
         self.asking_on(Event::Said(word))
@@ -370,7 +473,20 @@ impl Comp {
         if !is_in_time {
             return Err("the answer for a question came too late");
         }
-        self.asking_on(Event::Answered(question, answer))
+        self.asking_on(Event::Answered(question, answer))?;
+        // The answer was for the one before the one that waits for it.
+        let waits = self.asking.stand.is_none() && matches!(&self.asking.question, Some((ask, At::Sent)) if ask.question != question);
+        match waits {
+            true => self.asking_shows(),
+            false => Ok(()),
+        }
+    }
+
+    /// Whether the question is an administrator's, and the line waits for the answer to an app's before it.
+    fn asking_waits_for_an_apps(&mut self) -> bool {
+        let is_administrators = self.asking.question.as_ref().is_some_and(|(ask, _)| ask.sure.is_none());
+        let runs = (HOLDER.line)(self).runs().and_then(|what| what.question());
+        is_administrators && runs.is_some() && runs == self.asking.sent_of_an_app
     }
 
     /// Something happens to the question, and what follows from that. Err: the connection is to end, and why.
@@ -407,6 +523,11 @@ impl Comp {
         // Near the press that it comes from, as a rule.
         let has_program = self.shell.iter().any(|p| p.lock);
         let near = std::iter::once(self.pointer_screen()).chain(self.screens.ids()).find(|s| has_program && self.asking_can_be_on(*s));
+        // The service ends an app's question for an administrator's. Where the app's password is still with it, the
+        // next one waits for that answer, which is for no other, and is shown then (`asking_answered`).
+        if seconds.is_some() && self.asking_waits_for_an_apps() {
+            return Ok(());
+        }
         // A password can be typed, and be sent: the answer to one before it is not still to come.
         let has_field = self.password.is_there() && (HOLDER.line)(self).runs().is_none();
         if let (Some(seconds), Some(screen), true) = (seconds, near, has_field) {
@@ -421,7 +542,7 @@ impl Comp {
                 let output = self.screens[screen].output.clone();
                 let until = until(seconds);
                 self.asking.stand =
-                    Some(Stand { output, by: 0, has_input: false, seen: None, sign: None, why: None, until, sent: 0, is_answered: false, clock, dim: Id::new() });
+                    Some(Stand { output, by: 0, has_input: false, has_keys: false, seen: None, card: None, pressed: None, beneath: None, sign: None, why: None, until, sent: 0, is_answered: false, clock, dim: Id::new() });
                 return Ok(());
             }
         }
@@ -451,23 +572,91 @@ impl Comp {
                     }
                     self.asking_happens(Event::Shown);
                 }
+                self.asking_card();
             }
         }
     }
 
-    /// Its picture is here: the person's input is its own, as at the lock.
+    /// What of the card takes the pointer, kept for where it ends by itself (`asking_was_missed`).
+    fn asking_card(&mut self) {
+        let Some(output) = self.asking.stand.as_ref().filter(|s| s.seen.is_some()).map(|s| s.output.clone()) else { return };
+        let Some(surface) = self.asking.surface(&self.lock_program, &output).map(|l| l.wl_surface().clone()) else { return };
+        let region = with_states(&surface, |s| s.cached_state.get::<SurfaceAttributes>().current().input_region.clone());
+        if let Some(stand) = &mut self.asking.stand {
+            stand.card = Some(region);
+        }
+    }
+
+    /// Its picture is here: the person's input is its own, as at the lock. The keys only where the app that asks
+    /// is the one they are in.
     fn asking_takes(&mut self) {
+        let has_keys = self.asking_is_in_front();
+        // What was typed goes to its app. Where the keys stay with it, what it composes goes on.
+        if has_keys && !self.typing.is_going_on {
+            self.typing_settles();
+        }
+        // (A window that the keys were moving stays where it is.)
+        if self.dock_move.is_some() {
+            self.dock_move_ends();
+        }
+        self.release_comes();
+        // Before anything is taken: who has the keyboard now has it again after, or goes on with it.
+        let had = self.keyboard_had();
+        let Some(stand) = &mut self.asking.stand else { return };
+        (stand.has_input, stand.has_keys) = (true, has_keys);
+        self.lock.question_comes();
+        self.take_from_all(had);
+        self.typing_at_lock_forgets();
+        self.schedule_redraw();
+    }
+
+    /// Whether the keys are the question's as it comes. One for an administrator has them; one whether it is them
+    /// only where a window of the asking app has them: the window of a program that came through that app's sandbox.
+    fn asking_is_in_front(&self) -> bool {
+        let Some((ask, _)) = &self.asking.question else { return false };
+        let Some(sure) = ask.sure else { return true };
+        let Some(app) = ask.app.as_deref().filter(|_| sure != Sure::NotKnown) else { return false };
+        // (A list or an app that the person is opening, a window or a thing that is moved, a menu's item that is
+        // under way: the keys are at something else.)
+        let is_busy = self.dock_move.is_some() || self.drag.is_some() || self.app_menu.is_some();
+        if self.switching().is_some() || self.is_opening() || is_busy {
+            return false;
+        }
+        let focus = self.seat.get_keyboard().unwrap().current_focus();
+        let window = focus.filter(|f| f.alive()).and_then(|f| self.window_of(&f));
+        let client = window.and_then(|w| w.toplevel()?.wl_surface().client());
+        client.is_some_and(|c| crate::clients::app_of(&c).is_some_and(|a| a.engine.as_deref() == Some(ENGINE) && a.id.as_deref() == Some(app)))
+    }
+
+    /// A surface of the shell's keeps the keys beside it, with `beneath` under that.
+    pub fn asking_leaves_beneath(&mut self, beneath: Option<WlSurface>) {
+        if let Some(stand) = &mut self.asking.stand {
+            stand.beneath = beneath;
+        }
+    }
+
+    /// The person pressed it with the pointer: the keys are its own now, where they were not. Also before it
+    /// counts them (`asking_counts`): they leave the app at the press, and are nobody's until it does.
+    pub fn asking_takes_keys(&mut self) {
+        if let Some(stand) = &mut self.asking.stand {
+            stand.pressed = Some(Instant::now());
+        }
+        if !self.asking.stand.as_ref().is_some_and(|s| s.seen.is_some() && s.has_input && !s.has_keys) {
+            return;
+        }
+        tracing::info!("the question is pressed, and has the keys from now");
         // What was typed goes to its app.
         if !self.typing.is_going_on {
             self.typing_settles();
         }
-        self.release_comes();
-        // Before anything is taken: who has the keyboard now has it again after.
         let had = self.keyboard_had();
         let Some(stand) = &mut self.asking.stand else { return };
-        stand.has_input = true;
-        self.lock.question_comes();
-        self.take_from_all(had);
+        stand.has_keys = true;
+        self.asking_pointed();
+        self.key_repeat_stop();
+        self.keyboard_to_nobody();
+        self.focus_return = had;
+        self.held_keys_end();
         self.typing_at_lock_forgets();
         self.schedule_redraw();
     }
@@ -487,8 +676,29 @@ impl Comp {
         }
         self.password.wipe();
         if stand.has_input {
-            self.asking.quiet = (!stand.is_answered).then(Instant::now);
+            // (One without the keys leaves a pause that is on as it is.)
+            if stand.has_keys {
+                // (After a press on it a moment ago the person is about to type: as long as after a press just
+                // after its end.)
+                let hold = if stand.pressed.is_some_and(|at| at.elapsed() < MOMENT) { HOLD } else { Duration::ZERO };
+                self.asking.quiet = (!stand.is_answered).then(|| Instant::now() + hold);
+            }
+            if let Some(region) = stand.card.filter(|_| !stand.is_answered) {
+                self.asking.gone = Some(Gone { at: Instant::now(), output: stand.output.clone(), region });
+            }
+            // A surface of the shell's that kept the keys keeps them, and the window beneath waits for it to go,
+            // unless another has asked for them since.
+            let focus = self.seat.get_keyboard().unwrap().current_focus();
+            let is_kept = !stand.has_keys && self.focus_return.is_none() && focus.is_some_and(|f| f.alive() && self.layer_takes_keyboard(&f));
             self.give_back_to_all();
+            if is_kept && self.exclusive_layer().is_none() {
+                self.focus_return = stand.beneath;
+            }
+            // Not with nobody, nor with a window that is unmapped or gone.
+            if !self.keyboard_is_somewhere() {
+                self.held_keys_end();
+                self.keyboard_to_top();
+            }
             self.typing_at_lock_forgets();
             self.schedule_redraw();
         }
@@ -533,17 +743,35 @@ impl Comp {
         self.asking_counts() && !self.asking.is_checked()
     }
 
-    /// A key is pressed with no question there: whether it is nobody's, as one has ended by itself, and no `PAUSE` in
-    /// the keys has come since. A press of the pointer ends that too (`asking_pointed`), and a lock or the next
-    /// question, which have them all.
+    /// A key is pressed where no question has the keys: whether it is nobody's, as one that had them has ended by
+    /// itself, and no `PAUSE` in the keys has come since. A press of the pointer that reaches an app or the desktop
+    /// ends that too (`asking_pointed`), as does one that gives a question the keys, a lock, and a question that has
+    /// them. No other press does. A question that comes without them leaves it as it is, and ends
+    /// none of it at its own end: what was being typed reaches no app and no question.
     pub fn asking_keeps_key(&mut self) -> bool {
-        let is_kept = !self.input_is_taken() && self.asking.quiet.is_some_and(|since| since.elapsed() < PAUSE);
-        self.asking.quiet = is_kept.then(Instant::now);
-        is_kept
+        let is_free = !self.keys_are_taken();
+        let since = self.asking.quiet.filter(|since| is_free && since.elapsed() < PAUSE);
+        // (The later of the two: a press that holds longer is not cut short by a key.)
+        self.asking.quiet = since.map(|since| since.max(Instant::now()));
+        since.is_some()
     }
 
     pub fn asking_pointed(&mut self) {
         self.asking.quiet = None;
+    }
+
+    /// A button is pressed with no question there: whether it was meant for a card that has just ended by itself.
+    /// Then it is nobody's, and so are the keys after it, for `HOLD` and on until a `PAUSE`.
+    pub fn asking_was_missed(&mut self) -> bool {
+        let screen = self.pointer_screen();
+        let corner = self.output_rect(screen).loc.to_f64();
+        let at = (self.seat.get_pointer().unwrap().current_location() - corner).to_i32_floor();
+        let output = &self.screens[screen].output;
+        let is_missed = self.asking.gone.as_ref().is_some_and(|g| g.at.elapsed() < MOMENT && g.output == *output && g.region.as_ref().is_none_or(|r| r.contains(at)));
+        if is_missed {
+            self.asking.quiet = Some(Instant::now() + HOLD);
+        }
+        is_missed
     }
 
     /// What a key pressed while it stands is (state.rs, `key_input`; `asking_typed` follows): `syms`, as a rule one.
@@ -551,7 +779,8 @@ impl Comp {
     pub fn asking_key(&mut self, syms: &[Keysym], held: &ModifiersState) -> Did {
         let name = named(syms, held);
         self.lock_program.press_over();
-        let Some(what) = self.asking.what().filter(|_| self.asking_counts()) else { return Did::Nothing };
+        // A key counts for a question only where that one has the keys.
+        let Some(what) = self.asking.what().filter(|_| self.asking.has_keys() && self.asking_counts()) else { return Did::Nothing };
         if name == Some(ESCAPE) && !self.lock_program.has_menu() {
             return Did::Emptied;
         }
@@ -607,6 +836,7 @@ impl Comp {
 
     fn asking_sends(&mut self, asks: String) {
         let Some(what) = self.asking.what() else { return };
+        self.asking.sent_of_an_app = self.asking.question.as_ref().and_then(|(ask, _)| ask.sure.map(|_| ask.question));
         // (Also where the question is over by then: nothing else ends the wait for its answer.)
         let late = |state: &mut Comp| state.asking_gives_up("there was no answer in time");
         if !self.accounts_ask(HOLDER, what, asks, self.check.limit(LIMIT), late) {
@@ -626,10 +856,14 @@ impl Comp {
         };
         let typed = if *at == At::Checked { stand.sent } else { self.password.dots(self.asking.what()?).min(DOTS_MAX) };
         // (Until it has the keys they are the apps'.)
-        let is_caps = stand.has_input && self.seat.get_keyboard().unwrap().modifier_state().caps_lock;
+        // An administrator's always has them. Whether one of an app's does is known once it takes input, and until
+        // then nothing is said of it: the program would say to click where no click is wanted.
+        let keys = if ask.sure.is_none() { Some(true) } else { stand.has_input.then_some(stand.has_keys) };
+        let is_caps = stand.has_keys && self.seat.get_keyboard().unwrap().modifier_state().caps_lock;
+        let (what, app) = ask.told();
         Some(json!({
             // (As text: it is more than a number there can hold.)
-            "number": ask.question.to_string(), "screen": stand.output.name(), "what": ask.what, "thing": ask.thing,
+            "number": ask.question.to_string(), "screen": stand.output.name(), "what": what, "app": app, "keys": keys, "thing": ask.thing,
             "people": ask.people, "more": ask.more_people, "by": ask.by, "moreBy": ask.more_by, "chosen": stand.by,
             "typed": typed, "caps": is_caps, "check": check, "until": stand.until, "why": stand.why,
             "layouts": self.typing_at_lock(),
@@ -639,7 +873,7 @@ impl Comp {
     /// The control socket's, with `lock_state`.
     pub fn asking_report(&self) -> serde_json::Value {
         let stand = self.asking.stand.as_ref();
-        json!({"stands": stand.is_some(), "input": self.asking.has_input(), "seen": stand.is_some_and(|s| s.seen.is_some()), "counts": self.asking_counts()})
+        json!({"stands": stand.is_some(), "input": self.asking.has_input(), "keys": self.asking.has_keys(), "seen": stand.is_some_and(|s| s.seen.is_some()), "counts": self.asking_counts()})
     }
 }
 
@@ -659,10 +893,26 @@ mod tests {
     fn said(does: Result<Does, &'static str>) -> Option<Value> {
         match does.unwrap() {
             Does::Says(line) => Some(serde_json::from_str(&line).unwrap()),
-            // (The password's length is password.rs's part.)
-            Does::Sends(start) => Some(serde_json::from_str(&format!("{start},\"length\":12}}")).unwrap()),
+            // (Its length is added where the password is (password.rs), and the headless check looks at it.)
+            Does::Sends(start) => Some(serde_json::from_str(&format!("{start}}}")).unwrap()),
             Does::Ends => Some("ends the connection".into()),
             Does::Nothing | Does::Shows | Does::Tells(_) => None,
+        }
+    }
+
+    #[test]
+    fn a_name_is_the_catalogues_only_where_the_line_brings_it() {
+        let line = own_examples().into_iter().find(|l| l["name"] == "ask-unlock").unwrap()["to_compositor"].clone();
+        let told = |line: &Value| serde_json::from_value::<Ask>(line.clone()).unwrap().told().1;
+        assert_eq!((line["sure"].as_str(), told(&line)["sure"].as_str()), (Some("catalogue"), Some("appSays")));
+        let mut named = line.clone();
+        named["app_name"] = "Passwords".into();
+        assert_eq!((told(&named)["sure"].as_str(), told(&named)["name"].as_str()), (Some("catalogue"), Some("Passwords")));
+        named["sure"] = "app_says".into();
+        assert_eq!(told(&named)["name"], Value::Null);
+        for (name, is_whole) in [("a".repeat(NAME_MAX), true), ("a".repeat(NAME_MAX + 1), false), (String::new(), false), ("two\nlines".into(), false)] {
+            named["app_name"] = name.clone().into();
+            assert_eq!(serde_json::from_value::<Ask>(named.clone()).unwrap().is_whole(), is_whole, "{name:?}");
         }
     }
 
@@ -695,10 +945,87 @@ mod tests {
         assert_eq!((count("ask"), count("ended"), count("answer")), (11, 9, 13));
     }
 
+    /// The lines of the question whether it is them, which the base system can take as they are.
+    fn own_examples() -> Vec<Value> {
+        include_str!("../test/reauthentication-lines.jsonl").lines().map(|l| serde_json::from_str(l).unwrap()).collect()
+    }
+
+    #[test]
+    fn every_line_of_the_question_whether_it_is_them() {
+        let mut heard = Vec::new();
+        for example in own_examples() {
+            let Some(line) = example.get("to_compositor") else { continue };
+            let name = example["name"].as_str().unwrap();
+            match serde_json::from_value(line.clone()).unwrap_or_else(|e| panic!("{name}: {e}")) {
+                Said::Question(Word::Ask(ask)) => {
+                    assert!(ask.is_whole(), "{name}");
+                    assert_eq!(ask.what == What::Else, name == "ask-a-what-that-is-not-known", "{name}");
+                    let (what, app) = ask.told();
+                    assert_eq!(what, ask.what, "{name}");
+                    let sure = match line["sure"].as_str() {
+                        // (None of them brings the catalogue's name.)
+                        Some("catalogue" | "app_says") => "appSays",
+                        _ => "notKnown",
+                    };
+                    let id = if sure == "notKnown" { &Value::Null } else { &line["app"] };
+                    assert_eq!(app, json!({"id": id, "sure": sure, "name": null}), "{name}");
+                    heard.push("ask");
+                }
+                Said::Question(Word::Ended { how, .. }) => {
+                    assert!(how != How::Else, "{name}");
+                    heard.push("ended");
+                }
+                Said::Answer(Answered { question: Some(_), .. }) => heard.push("answer"),
+                Said::Answer(Answered { question: None, answer: Answer::Ready { people: 2, .. } }) => {}
+                other => panic!("{name}: {other:?}"),
+            }
+        }
+        let count = |what| heard.iter().filter(|h| **h == what).count();
+        assert_eq!((count("ask"), count("ended"), count("answer")), (8, 9, 7));
+        // A word for how one ended that is not known here ends it all the same.
+        let later = serde_json::from_str(r#"{"say":"ended","question":7,"how":"asker"}"#).unwrap();
+        assert!(matches!(later, Said::Question(Word::Ended { question: 7, how: How::Else })));
+    }
+
+    #[test]
+    fn a_question_whether_it_is_them_that_is_not_whole() {
+        let whole = json!({"say": "ask", "question": 1, "what": "unlock", "app": "a.b.C", "sure": "catalogue", "by": [{"name": "Paul", "user": "paul", "own": true}]});
+        let is_whole = |change: &dyn Fn(&mut Value)| {
+            let mut line = whole.clone();
+            change(&mut line);
+            match serde_json::from_value(line).unwrap() {
+                Said::Question(Word::Ask(ask)) => ask.is_whole(),
+                other => panic!("{other:?}"),
+            }
+        };
+        assert!(is_whole(&|_| {}));
+        // A sureness that is not known here is the least.
+        assert!(is_whole(&|l| (l["sure"], l["app"]) = (json!("probably"), Value::Null)));
+        assert!(is_whole(&|l| l["app"] = json!("a".repeat(APP_MAX))));
+        for (what, change) in [
+            ("no app", Box::new(|l: &mut Value| l["app"] = Value::Null) as Box<dyn Fn(&mut Value)>),
+            ("an empty app", Box::new(|l| l["app"] = json!(""))),
+            ("an app that is no id", Box::new(|l| l["app"] = json!("a b"))),
+            ("an app of another writing", Box::new(|l| l["app"] = json!("a.b.\u{202e}C"))),
+            ("an app too long", Box::new(|l| l["app"] = json!("a".repeat(APP_MAX + 1)))),
+            ("somebody else", Box::new(|l| l["by"][0]["own"] = json!(false))),
+            ("two", Box::new(|l| l["by"] = json!([l["by"][0].clone(), l["by"][0].clone()]))),
+            ("nobody", Box::new(|l| l["by"] = json!([]))),
+            ("more of them", Box::new(|l| l["more_by"] = json!(1))),
+            ("others", Box::new(|l| l["people"] = l["by"].clone())),
+            ("a thing", Box::new(|l| l["thing"] = json!("x"))),
+            // Without `sure` it is a question for an administrator, which has none of these words.
+            ("no sure", Box::new(|l| l["sure"] = Value::Null)),
+        ] {
+            assert!(!is_whole(&*change), "{what}");
+        }
+    }
+
     #[test]
     fn every_conversation() {
+        // (An example's `pause` is for the service's own check: whether it asks again later after three such.)
         let mut played = 0;
-        for example in examples() {
+        for example in examples().into_iter().chain(own_examples()) {
             let Some(talk) = example["talk"].as_array() else { continue };
             let name = example["name"].as_str().unwrap();
             // In this one the person says no after `right`. Here `confirm` has been said by then.
@@ -729,7 +1056,11 @@ mod tests {
                     };
                     continue;
                 }
-                let line = &step["to_service"];
+                let mut line = step["to_service"].clone();
+                if let Some(line) = line.as_object_mut() {
+                    line.remove("length");
+                }
+                let line = &line;
                 let event = match (line["op"].as_str(), line["why"].as_str()) {
                     (Some("people" | "locked"), _) => continue,
                     (Some("asked"), _) => Some(Event::Shown),
@@ -750,7 +1081,7 @@ mod tests {
             assert_eq!(asking.question.is_some(), name == "a-second-question", "{name}");
             played += 1;
         }
-        assert_eq!(played, 14);
+        assert_eq!(played, 21);
     }
 
     #[test]

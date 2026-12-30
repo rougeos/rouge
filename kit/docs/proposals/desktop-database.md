@@ -4,7 +4,7 @@
 
 ## How it works
 
-- `@rouge-kit/shell-db` (`kit/apps/shell-db`) makes the database in memory when the first part gives it its tables, before that part's first query. Importing a part starts nothing.
+- `@rouge-kit/shell-db` (`desktop/apps/shell-db`) makes the database in memory when the first part gives it its tables, before that part's first query. Importing a part starts nothing.
 - It is the one place in the desktop's process that calls `setDb`: `isForGood` has any other call refused.
 - A part that gives its tables later makes no query of another run again.
 - A table is behind one file, or behind none. A change goes to memory first, then the rows that changed go to their file. A write that fails ends nothing and is tried again. A broken file is put aside, never deleted, and a new one made. A full disk leaves what is on it. A file that another process holds (a desktop started a second time by hand) is never moved: the second runs from memory.

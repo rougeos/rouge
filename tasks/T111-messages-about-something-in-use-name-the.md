@@ -2,10 +2,10 @@
 id: T111
 title: An app's "in use" error: the shell draws the message and names the holder (D88)
 status: in-progress
-owner: t111-in-use-next
+owner: kit-coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-29T10:40Z
+updated: 2026-12-29T18:39Z
 ---
 
 ## Goal
@@ -126,3 +126,15 @@ The dialog's look goes to the owner (its pictures are of 2026-12-29).
 - 2026-12-29T06:30Z Joined into kit/joint-70. What is left is the whole runs of that branch and its landing.
 - 2026-12-29T10:36Z assigned: t111-in-use-next
 - 2026-12-29T10:40Z Part 1, read in the code: yes, it could eject after a no (window closed by hand before the 5 s or 30 s). Repaired at 61691a4eab: the compositor tells the disk's order of the person's first press that is not on an app's dialog, and the desktop then asks before it ejects. An eject that did nothing now gives the dialog back. Hosted jobs running: gh-52503031387, gh-52503043581 (arm64), gh-52503055139, gh-52503066152 (x86_64).
+- 2026-12-29T11:53Z Checked at 87a9320a1a: disk-question 14/0 three times on arm64 (gh-52512219550), twice on x86_64 (gh-52512230734); faults 'press not told' and 'dialog press counts' each seen red. Compositor closing step pixman 73/0, gles 72/0 on both (gh-52503043581, gh-52503066152). For the coordinator to read and join; not on main.
+- 2026-12-29T11:54Z Read by the coordinator and accepted for the 72nd build (kit/t111-in-use-next, 87a9320a1a).
+  - What was wrong: a person says no in an app's own question, closes the window by hand a moment later, and the disk was ejected all the same. Now nothing is ejected by itself once the person has pressed anything outside a save dialog, or once a window stayed; the dialog says that nothing uses the disk any more and offers Eject.
+  - What it costs: an app that asks inside its window needs one more press on Eject, even after Save, as an answer there cannot be told from any other press.
+  - Left of the task: files, ports and devices in use, and a trial with a real app and a real disk.
+- 2026-12-29T11:54Z assigned: kit-coordinator
+- 2026-12-29T14:08Z The question about a disk in use names its app on main now (72nd, 5d1470103d). Left: files, ports and devices in the framework's own error dialog.
+- 2026-12-29T15:00Z The trial with real disks (T2031, stage B) ran on the desktop's 71st version. It saw a disk ejected although the person had said no in the app's question and closed the window by hand: that is the fault repaired in the 72nd. To be seen again on image 28. A second finding, the app's question behind Files, is T2630.
+- 2026-12-29T18:38Z Tried on image 28 by the Apps coordinator, in a virtual machine on arm64 (T2031): the fault of the trial before is gone.
+  - After Cancel in the app's question and its window closed by hand, twice, no new eject was asked and the disk stayed mounted for 45 seconds. The desktop said that nothing uses it any more, and waited.
+  - Left: files, ports and devices in the framework's own error dialog.
+- 2026-12-29T18:39Z Correction: the trial on image 28 was run by the OS coordinator's side; the Apps coordinator read its pictures, times, journal and disk events.

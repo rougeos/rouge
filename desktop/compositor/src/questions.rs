@@ -1,8 +1,8 @@
 //! The system's question to the person (T1734), as far as the compositor has to do with it. The
 //! piece of the shell that draws it (`questions = NAMESPACE` in its file, pieces.rs) says on its
 //! feed that a question is up, and the person's answer; the compositor alone knows whether the
-//! person asked for it, and makes the waiting start's token good again for the press that
-//! answered it.
+//! person asked for it, and gives the press that answered it to the app: to the waiting
+//! start's token, or, of a start that had none, to the app's first window.
 //!
 //! On the feed, that piece's state line has `"question":{"mayShow":true}`: false while the screen
 //! is locked, another session is in front or an app is being chosen with Command-Tab. With a question up it also has `"up":"7"` and
@@ -21,7 +21,9 @@
 //!   press began half a second or more after the question was said up (also again), its surface was
 //!   first drawn, and it could be seen again: by the compositor's own clock. The
 //!   start's token is then as good as one made for that press, for a window of that app alone,
-//!   and the app is told as opening again.
+//!   and the app is told as opening again. With no token, the first window of a sandbox of that
+//!   app takes the press (`Activation::named_for`), by the rules of every press: once, while it
+//!   is the last one, and not for long.
 //! - `{"question":"down","number":"7"}`: it is taken down with nothing said.
 //! - `{"question":"move","number":"7"}`: the person pressed an empty part of the card, and it goes
 //!   where the pointer goes while the button is held. The compositor moves the whole surface, by
@@ -146,7 +148,7 @@ impl Comp {
     /// it goes.
     pub fn question_press_look(&mut self) {
         if self.questions.up.is_some() {
-            self.handle.insert_idle(|state| state.feed_area());
+            self.soon(|state| state.feed_area());
         }
     }
 
@@ -285,14 +287,12 @@ impl Comp {
         self.feed_area();
     }
 
-    /// The person's yes is saved: the start's token is good again, if a press on it counted.
+    /// The person's yes is saved: if a press on it counted, that press opens the app.
     fn question_saved(&mut self) {
         let Some(up) = &mut self.questions.up else { return };
         let Some(press) = up.counted else { return };
-        if let Some(token) = up.token.take() {
-            let app = up.app.clone();
-            self.renew(&token, app, press);
-        }
+        let (token, app) = (up.token.take(), up.app.clone());
+        self.open_answered(token.as_ref(), app, press);
     }
 
     /// Whether the question of that number can be moved now.

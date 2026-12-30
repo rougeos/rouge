@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! Linux 7.4.0 kernel UAPI ABI definitions for `/dev/sep-bio` (version 5).
 //!
 //! Every ioctl number, struct layout, size assertion, field offset, and

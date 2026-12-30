@@ -1,5 +1,5 @@
 // The folders that the person keeps in the dock (T780, T2417): which they are, followed, and one kept
-// there or let go. The desktop's own program serves it (kit/apps/shell-dock, foldersService.ts), so
+// there or let go. The desktop's own program serves it (desktop/apps/shell-dock, foldersService.ts), so
 // there is nothing to ask where no dock runs, or in a sandbox.
 import { followAlways } from "./followAlways.ts";
 import { callService, type ServiceAddress, type ServiceMethod } from "./serviceCall.ts";

@@ -262,7 +262,7 @@ By the coordinator of the framework, 2026-12-28:
 2. To be tried on an image (T2367): Qt's and Electron's menus from a sandbox, the filter, and the bus (`dbus-daemon`)
    giving the peer's `ProcessFD`, so that a process number used again is never taken for the old one.
 3. Gray and ticked are as of the app's own window while the launcher has the keyboard: a field there keeps its edits
-   (`commands.the-field` in `apps/shell-launcher/test/commands.py`).
+   (`commands.the-field` in `desktop/apps/shell-launcher/test/commands.py`).
 4. Before the registrar's name is taken: Qt 5 and Electron apps with several windows would then have their menus nowhere,
    as they have taken them out of their windows and nothing says which is whose ("The registrar").
 5. The owner's: may installed apps show their menus in the bar and the launcher (D184)? If not, their sandbox must not

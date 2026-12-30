@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
 # The installer of the stick. One installation at a time.
 interface com.rougeos.Installer
 
@@ -47,6 +48,11 @@ type Note (code: string, names: [string]string, sentence: string)
 #     recovery key: if Windows asks for one, nobody can open the drive.
 #   windows_unknown (disk, model, serial, size_bytes): whether there is such a
 #     drive on it, or whether its protection is on, cannot be read.
+# What to show before the last question (InstallPlan.warnings); it stops nothing:
+#   little_room (size_bytes, left_bytes, suggested_bytes): the disk is smaller
+#     than suggested (100 GB: 100000000000). left_bytes is about what is left for
+#     the person's own files once the system, its next version, the core apps and
+#     InstallPlan.swap_bytes are there.
 # Why a call failed:
 #   cannot_check (): the computer or the disk could not be checked.
 #   source (): the system on the stick cannot be read (Plan; and Watch, where
@@ -67,6 +73,9 @@ type Note (code: string, names: [string]string, sentence: string)
 #   finishing (): the installation could not be finished.
 #   discard_stuck (): a discard did not end; switch the computer off.
 #   room_short (): the disk has not the room its file system needs.
+# How a good installation ended (Watch, state installed):
+#   start_menu (): the computer's start list could not be changed: the person
+#     picks Rouge in the computer's own start menu.
 
 type Computer (
   uefi: bool,
@@ -81,8 +90,8 @@ type Computer (
   # that the protection is on for every drive (manage-bde -status)", when the
   # person is refused, turns back or switches off too. After a Start, Watch's
   # start_windows counts.
-  # Say how: our system starts by itself, and our start menu does not list
-  # Windows on another disk. It is chosen in the computer's own start menu
+  # Say how: our system starts by itself. Windows is chosen in the computer's
+  # own start menu
   # (often F12, F11, F9 or Esc, right after switching on).
   start_windows: bool,
   # What protecting this computer's start would take. can: the installation
@@ -139,7 +148,10 @@ type InstallPlan (
   # erasing.
   protect: bool,
   # Whether a paused drive is on a disk that stays.
-  start_windows: bool
+  start_windows: bool,
+  # In the order to show them; a code that a screen does not know is shown by its
+  # sentence.
+  warnings: []Note
 )
 
 # What the person told the stick, for the installed computer's setup to start
@@ -191,6 +203,7 @@ method Watch() -> (
   # is waited for; else null.
   percent: ?int,
   # failed: what happened. disk_untouched says whether anything was written.
+  # installed: null, or start_menu.
   note: ?Note,
   disk_untouched: bool,
   # installed and failed: say "start Windows once" last (Computer).

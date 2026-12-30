@@ -2,7 +2,17 @@
 // the keys, type-select, keeping the cursor's row in view, and the focus flag that picks the
 // selection's look. The rows are a template list's (the core builds them); this is the part
 // that runs on a press or a key, never per row while scrolling.
-import { native, passKey, type HostNode, type KeyDownEvent, type ScrollPlace } from "@rouge-kit/react";
+//
+// A choice that grows or shrinks is said to a screen reader on Linux (T2623): Orca keeps its place on a row
+// that stays chosen and says nothing, also when it gets the keys (heard with 50.3, T2635): nothing of Shift
+// with an arrow, Shift or Command with a press, or Select All. VoiceOver says it itself. A plain arrow or press
+// that goes to another row is left to the reader, which says that row.
+//
+// Two more that it says nothing of (heard with 50.3, T2644), and that are said here: the first arrow in a list or a
+// table with nothing chosen, where it chooses the row the reader already stands on; and how many are chosen as the
+// keyboard comes to a list, a table or a grid with several chosen.
+import { plural, t } from "@rouge-kit/intl";
+import { native, passKey, type FocusEvent, type HostNode, type KeyDownEvent, type ScrollPlace } from "@rouge-kit/react";
 import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { EMPTY, hold, isSame, key, press, prune, take, tell, typeSelect, type Mods, type Rows, type SelectionMode, type SelectionState } from "./selection.ts";
 
@@ -25,6 +35,9 @@ export interface SelectableOptions {
   /** Items side by side, in a grid: how many stand in a line now, which only a key asks, and whether
    *  a line reads from the right. `rowHeight` is then a line's. */
   grid?: { readonly columns: RefObject<number>; readonly isRtl: boolean };
+  /** With no row chosen the keyboard stands on the first one that can be (T2571): where the ring is
+   *  drawn on a row. */
+  hasFirstSpot?: boolean;
   mode: SelectionMode;
   selected?: readonly string[];
   defaultSelected?: readonly string[];
@@ -91,8 +104,44 @@ export function useSelectable(o: SelectableOptions) {
     keepRow(k, o.inset && line === 0 ? "start" : o.inset && line === lines() - 1 ? "end" : undefined);
   };
 
-  const commit = (next: SelectionState) => {
+  // With nothing chosen and no cursor, the keyboard is on the first row that can be chosen.
+  const first = o.hasFirstSpot && st.cursor === null && st.selected.size === 0 ? o.order.find((k) => !o.disabled.has(k)) ?? null : null;
+  const countWords = (chosen: number) => t.string`${plural(chosen, { _0: "Nothing chosen", one: "# chosen", other: "# chosen" })}`;
+  const arrive = (e: FocusEvent) => {
+    if (!e.isFromKeyboard) return;
+    if (first !== null) keep(first);
+    if (process.platform !== "darwin" && st.selected.size > 1 && wrapRef.current) native.say(wrapRef.current, countWords(st.selected.size));
+  };
+
+  // Said once the choice is drawn: one an app refuses, or has not taken yet, is not told as made.
+  const unsaid = useRef<{ readonly keys: readonly string[]; readonly words: string }>(undefined);
+  useLayoutEffect(() => {
+    const u = unsaid.current;
+    if (u && wrapRef.current && isSame(u.keys, [...st.selected])) {
+      unsaid.current = undefined;
+      native.say(wrapRef.current, u.words);
+    }
+  });
+  /** `isExtending`: Shift, Command or Select All, which add to a choice and take from it. `isStanding`: the row
+   *  chosen is the one the reader stands on already, so it says nothing of it. */
+  const note = (keys: readonly string[], chosenNext: ReadonlySet<string>, isExtending: boolean, isStanding: boolean) => {
+    const added = keys.filter((k) => !st.selected.has(k));
+    const removed = [...st.selected].filter((k) => !chosenNext.has(k));
+    const isAnother = !isExtending && keys.length === 1 && added.length === 1;
+    unsaid.current = undefined;
+    if (process.platform === "darwin" || added.length + removed.length === 0) return;
+    if (!isStanding && (o.mode !== "multiple" || isAnother)) return;
+    const count = countWords(keys.length);
+    // Of the row it stands on, the reader has said the name.
+    const one = !isStanding && added.length + removed.length === 1 && keys.length > 0 ? added[0] ?? removed[0] : undefined;
+    const name = one === undefined ? "" : o.text(one);
+    const words = one === undefined ? count : added.length === 1 ? t.string`${name} added, ${count}` : t.string`${name} removed, ${count}`;
+    unsaid.current = { keys, words };
+  };
+
+  const commit = (next: SelectionState, isExtending = false, isStanding = false) => {
     const keys = o.order.filter((k) => next.selected.has(k));
+    note(keys, next.selected, isExtending, isStanding);
     // An app that answers late still shows the selection before: it hears of a move back to it.
     const isKnown = isSame(keys, [...st.selected]) && isSame(keys, held.told.at(-1) ?? keys);
     const told = isKnown ? undefined : keys;
@@ -123,6 +172,11 @@ export function useSelectable(o: SelectableOptions) {
   const typed = useRef(NOTHING_TYPED);
   const onKey = (e: KeyDownEvent) => {
     const mods: Mods = { shift: e.shift, cmd: e.cmd, alt: e.alt };
+    // Return, and a space that does not go on a typed name, choose the row the keyboard came to.
+    if (first !== null && (e.key === "Enter" || (e.key === " " && Date.now() - typed.current.at >= TYPEAHEAD_MS))) {
+      commit({ selected: new Set([first]), anchor: first, cursor: first });
+      return keep(first);
+    }
     switch (e.key) {
       case "Home": return void scroll("top");
       case "End": return void scroll("end");
@@ -135,13 +189,14 @@ export function useSelectable(o: SelectableOptions) {
         typed.current = NOTHING_TYPED;
         const name = !o.grid?.isRtl ? e.key : e.key === "ArrowLeft" ? "ArrowRight" : e.key === "ArrowRight" ? "ArrowLeft" : e.key;
         const next = key(st, rows, name, mods, o.mode, columns());
-        if (next) { commit(next); keep(next.cursor); }
+        // With nothing chosen the reader is on a list's or a table's first row; in a grid it is on none.
+        if (next) { commit(next, mods.shift, !o.grid && st.cursor === null && st.selected.size === 0 && next.cursor === o.order[0]); keep(next.cursor); }
         return;
       }
     }
     if (e.key === "a" && e.cmd) {
       const next = key(st, rows, "SelectAll", mods, o.mode);
-      if (next) commit(next);
+      if (next) commit(next, true);
       return;
     }
     if (e.key.length !== 1 || e.cmd || e.ctrl) return;
@@ -169,7 +224,7 @@ export function useSelectable(o: SelectableOptions) {
   // A press on a row (pointer: with its modifiers); the list takes the focus, as AppKit's does.
   const pressRow = (k: string, mods: Mods) => {
     typed.current = NOTHING_TYPED;
-    commit(press(st, rows, k, mods, o.mode));
+    commit(press(st, rows, k, mods, o.mode), mods.shift || mods.cmd);
     if (wrapRef.current) native.focus(wrapRef.current);
     void showPressed(k);
   };
@@ -184,7 +239,7 @@ export function useSelectable(o: SelectableOptions) {
   live.current = pressRow;
 
   return {
-    state: st, focused, setFocused, listRef, bodyRef, wrapRef, onKey, live, commit, keep, pressEmpty,
+    state: st, first, spot: first ?? st.cursor, arrive, focused, setFocused, listRef, bodyRef, wrapRef, onKey, live, commit, keep, pressEmpty,
   };
 }
 

@@ -50,7 +50,7 @@ Within a value, a field the service does not know is `undefined`, never 0.
 ### `keyboard.settings`
 
 What the person has chosen for their keyboard, read and written
-([the file and its rules](../../system/README.md#keyboard)). An app needs none of this to follow the
+([the file and its rules](../../../desktop/system/README.md#keyboard)). An app needs none of this to follow the
 choice. `noService` where there is no helper.
 
 - `shortcutKey`, the key for shortcuts: `command` or `control`; `undefined` is not set, which is Command.
@@ -83,7 +83,7 @@ In a sandbox it is the list of the app's runtime, if that has one: not meant for
 
 ### `screen.settings`
 
-When the screen locks by itself, read and written ([the file and its rules](../../system/README.md#screen)).
+When the screen locks by itself, read and written ([the file and its rules](../../../desktop/system/README.md#screen)).
 It is `screenLock.settings`: `lockAfter`, seconds from 30 to 86400 or `"never"`; `undefined` is not
 set, which is 600. `set({ lockAfter: 300 })`, and `undefined` puts it back. `noService` where there is
 no helper.
@@ -91,7 +91,7 @@ no helper.
 ### `network.settings`
 
 Whether the desktop looks for a sign-in page after joining a network, read and written
-([the file and its rules](../../system/README.md#network)). It is `networkSettings`, apart from
+([the file and its rules](../../../desktop/system/README.md#network)). It is `networkSettings`, apart from
 `network`, which is what the network service says.
 
 | Value | |
@@ -108,7 +108,7 @@ read, another writer holds it, no helper) leave the choice as it was.
 ### `appearance.settings`
 
 What the person has set for how the system looks and moves, read and written
-([the file and its rules](../../system/README.md#appearance)):
+([the file and its rules](../../../desktop/system/README.md#appearance)):
 
 | Field | |
 | --- | --- |
@@ -125,7 +125,7 @@ is no helper: in a sandbox, and on a Mac.
 ### `wallpaper.settings`
 
 The picture behind everything, read and written
-([the file and its rules](../../system/README.md#wallpaper)). `picture` is the path of the desktop's own
+([the file and its rules](../../../desktop/system/README.md#wallpaper)). `picture` is the path of the desktop's own
 copy, to show it with `Image`; `undefined` is the desktop's gradient.
 
 `set({ picture: "/home/ann/Lake.jpg" })` takes a picture, by its path or by the path's bytes
@@ -171,7 +171,8 @@ more outputs than the helper keeps (256) and the default is one it did not keep.
 The outputs and inputs there are (`SoundDevices`: `outputs` and `inputs`), each with its `id`,
 `name`, `kind`, `number` and `isDefault`. `useSystemWrite` chooses one, `{ output: id }` or `{ input: id }`; the
 session manager keeps the choice, over a restart too, and returns to a device that comes back. A
-device that comes or goes shows at once. Served only while watched.
+device that comes or goes shows at once. A socket with nothing connected is not listed, unless it is
+the default; plugging it in shows it at once. Served only while watched.
 
 **The name to show is `soundDeviceName(device)`**, the same in every app and in the person's
 language; undefined where a device has no name. The base system gives a socket of the computer its
@@ -360,6 +361,8 @@ second and only while it is watched. It changes nothing, and names no process an
 - **An app that ends is gone at the next reading;** started again, it is counted from nothing.
 - **An id may have no desktop entry:** a program that was removed as it ran, or that no entry names.
   Names and icons are not here.
+- **An app that has not started is not here** (T2649): while the desktop still asks the person what it may
+  do, only Flatpak's own program runs. That launch adds nothing, also beside another copy of the app.
 - **For showing only.** A program outside a sandbox can take any app's name (D183): decide nothing by it.
 - What an app runs outside a unit of its own (the desktop's parts, a service) is not listed.
 - `noService` where the session's units cannot be read: in a sandbox, and on a Mac.
@@ -398,7 +401,7 @@ then may still have an icon. Nothing may be decided by an icon's absence before 
 
 `unknown` while another program has the name that apps look for: what runs is then not known, and nothing may be
 decided by it. `noService` on a Mac. What is read and what is bounded is in the
-[helper's README](../../system/README.md#statusicons).
+[helper's README](../../../desktop/system/README.md#statusicons).
 
 ### `apps.runs`, and `forceQuit`
 
@@ -410,7 +413,7 @@ says of an app that it quit unexpectedly or could not open.
 | --- | --- |
 | `id` | the app's id, as in `apps.names` |
 | `start` | the manager's own id of this start, which no other ever has |
-| `state` (in `runs`) | `starting`, `running` or `ending` |
+| `state` (in `runs`) | `starting`, `running` or `ending`. A Flatpak's start stays `starting` until its sandbox is there, however long the person takes to answer what it may do |
 | `isSandboxed` (in `runs`) | it is Flatpak's sandbox that runs, by its unit's name |
 | `sandbox` (in both) | of a start from a desktop entry: the Flatpak app whose sandbox it runs, whose windows are told under that id |
 | `how` (in `ends`) | `fault`: it crashed, or was ended for the memory it held. `exited`: it went by itself |
@@ -445,8 +448,11 @@ still ask about what is not saved. For the system's Task Manager: the desktop ta
 and only at the person's press.
 
 ```ts
-quit<C extends Pick<AppCopy, "starts">>(copies: readonly C[], onKept?: (copy: C) => void): Promise<readonly QuitAnswer[]>
+quit<C extends Pick<AppCopy, "starts">>(
+  copies: readonly C[], onKept?: (copy: C, answering: QuitAnswering) => void,
+): Promise<readonly QuitAnswer[]>
 type QuitAnswer = "asked" | "gone" | "noWindow" | "refused";
+type QuitAnswering = "answering" | "notAnswering" | "unknown";
 ```
 
 Give the copies as `apps.copies` has them. Each is named by `starts`, the units of its launch that run; never by
@@ -460,13 +466,25 @@ Give the copies as `apps.copies` has them. Each is named by `starts`, the units 
 | `noWindow` | It runs with no window that could ask. Only `forceQuit` ends it. |
 | `refused` | No press, the screen is locked, the session is ending, or the caller is not Task Manager. |
 
-`onKept` is called for a copy whose window stays some seconds with no question up: the person said no, or the app
-is still saving. Say so, and leave Force Quit to the person. The next call takes the place of this one: nothing
-more is said of the copies of this one.
+`onKept` is called for a copy that stays open: its window stands some seconds with no question up (the person
+said no, or the app is still saving), or its app does not answer. Its second argument is about that copy alone,
+never about another copy of the app:
+
+| `answering` | What it means |
+| --- | --- |
+| `answering` | It runs as it should: it may wait for the person, or be saving. |
+| `notAnswering` | It hangs. Said within seconds, not after the wait above. Point to Force Quit; never do it for the person. |
+| `unknown` | The desktop does not say (an older one). Say only that it is still open. |
+
+It is called again when this changes, while the desktop still has the order: the app hangs after it was asked, or
+goes on. So show the last call. Do not guess it from the time that has passed. An app that is paused as memory
+runs out is not one that hangs. A hang is noticed when the desktop next asks the app: at the quit itself and at
+the person's presses on it, so one that begins later and that nobody touches is not told. A call of `quit` for
+another copy leaves this one's `onKept` as it is.
 
 ```tsx
 const quitCopies = async (chosen: readonly AppCopy[]) => {
-  const answers = await quit(chosen, copy => setStays(copy.start));
+  const answers = await quit(chosen, (copy, answering) => setStays({ start: copy.start, answering }));
   setWithoutWindow(chosen.filter((_, at) => answers[at] === "noWindow"));
 };
 ```
@@ -492,6 +510,7 @@ launch. To read only: nothing is written to it.
   makes. They are one only where the first one's process is in the second or started what is in it, never
   by their names or times. Flatpak's portal starts sandboxes for running apps and for themselves, and
   whose those are cannot be told.
+- **A launch whose app has not started is no copy** (T2649), as above for `apps.running`.
 - **Where any copy of an app has `isLaunchUnsure`, show the app's total** (`apps.running`) and count no
   copies.
 - **What is not known is `undefined`,** never 0 and never a share of the total. A new copy has no
@@ -690,7 +709,7 @@ const result = await keepInDock(path, !isKept);
 - What is told is what the person keeps. A folder that is moved or renamed stays in it, and is out of the dock
   until there is one at its path again. Two changes close together may be told as one.
 - The desktop's own program serves it, over a socket of its own in the person's runtime folder
-  (`com.rougeos.Dock`, `kit/apps/shell-dock/src/foldersService.ts`, which has its bounds). An app in a
+  (`com.rougeos.Dock`, `desktop/apps/shell-dock/src/foldersService.ts`, which has its bounds). An app in a
   sandbox has no service there.
 
 ## External disks (`@rouge-kit/system/disks`)
@@ -1040,7 +1059,7 @@ starts, in `main.tsx`.
 | --- | --- |
 | `data` | what the app must not lose: its database. `undefined` where the system gives the app none |
 | `cache` | what the app can make again. In no history and no backup, and empty after a restore. `undefined` where there is none |
-| `temporary` | files of the moment. Count on none after the app has ended; the system clears the folder at sign-in, and what is left from long before while the person stays signed in. The same as Node's `os.tmpdir()`, passed on as the system gives it, with no check of its place |
+| `temporary` | files of the moment. A Flatpak app's `/tmp` is this folder too. They stay when the app ends; the system clears the folder at the person's first sign-in after a restart, and deletes what nothing has touched for 10 days. The same as Node's `os.tmpdir()`, passed on as the system gives it, with no check of its place |
 
 ```ts
 // src/openThumbnails.ts
@@ -1140,10 +1159,56 @@ A result says first whether the service may have acted:
 - **The limits are the method's own** (`timeoutMs`, `maxBytes`): 10 s for one answer, 30 s of silence
   between two when followed, 1 MiB an answer.
 
-`appsService` is the apps service, for every app that asks it: it reads (`list`, `look`, `access`, `about`,
+`appsService` is the apps service, for every app that asks it: it reads (`list`, `read`, `look`, `access`, `about`,
 `refresh`), changes apps by jobs (`install`, `update`, `updateAll`, `remove`, `cancel`, `watch`) and has the
 switch for updates (`setUpdates`). `appsServiceError` turns a result's `error` into one of its own names. A field that the service could
 not give is a `Given`: its value, or the reason there is none.
+
+**Installed apps and kept ones.** `list` answers the installed apps in `apps`, and in `kept` those that were
+removed with their data kept. Unknown is never empty, and never "no":
+
+- `kept` is missing when the service does not tell (an older one), or could not read its index and has
+  none to show. With `keptApps: "not-known"` what is there may not be all. `keptLeftOut` counts those
+  beyond the ones given.
+- A kept app has its `name` and `icon` (the file in its folder), `removedAt`, and in `branches` each
+  branch with its `source` and `installation`.
+- `hasData`, on both, is `true`, `false`, or `undefined` for "cannot be told".
+- `isRunning`, on both, is `false` only when what is open was read; else it is `true` or `undefined`.
+  An older build of a removed app can still be open.
+- Names and versions that an app gave itself come on one line, without the characters that turn the
+  direction of writing, and cut to 200 characters. Draw them as text, never as markup.
+
+**One app, read now.** `readApp(id)` answers one of four:
+
+| `kind` | |
+| --- | --- |
+| `installed`, `kept` | `app`, and `incomplete`: what this reading could not see (`image-apps`, `kept-apps`, `open-apps`). With anything there, do not offer to remove the app or erase its data as if that were known to be safe |
+| `neither` | in neither list. The service says so only when it read both. It does not say that data was erased |
+| `failed` | no reading, and nothing is known, not even that the app is gone. `result` says why |
+
+**When a reading stops holding.** A removal and a reinstall of the same build change neither the desktop
+entry nor the commit, only the `installation`. `followAppChanges` tells which app may have changed, from the
+jobs of `watch`, as the service pushes them; nothing is polled.
+
+```ts
+// In a controller hook.
+const changes = followAppChanges((id) => {
+  retire(id); // At once, before anything is drawn from it; `undefined` is every app.
+  void readAgain(id);
+});
+const holds = changes.mark(); // Before the read.
+const reading = await readApp(id, { signal });
+if (holds(id)) show(reading); // Else it was on its way while the app changed: a newer read follows.
+// Later, before acting on it: holds(id). And at the end: changes.stop().
+```
+
+- One mark serves a whole `list`: ask `holds` for each row, and the other apps stay usable.
+- The first answer of the service and the loss of it call with `undefined`. While it is not being watched,
+  `holds` is false: a reading may be shown as of then, and nothing is done by it. Read once at the start
+  without waiting for a call.
+- **Not told:** a change made with the `flatpak` command, and a kept app's folder that the person deleted.
+  No job says either. So `readApp` again right before acting, and pass `installations` to `remove`, which
+  the service holds against what is installed. Opening or copying a kept app's data has no such check yet.
 
 **The first permission question for an installed app.** `appsService.access` gives three independent readings.
 
@@ -1597,7 +1662,7 @@ export const usePlayerTime = controller(function usePlayerTime(p: MediaPlayer): 
 
 ## What runs
 
-The values come from the framework's helper, `kit-system` ([kit/system](../../system/README.md)),
+The values come from the framework's helper, `kit-system` ([desktop/system](../../../desktop/system/README.md)),
 one process per family (`appearance`, `keyboard`, `network`, `power`, `sound`, `player`, `apps`, `units`, `storage`, `computer`), started at the family's first watch and ended after
 its last. An app that reads no source starts nothing and loads nothing more. A helper that ends shows its
 values as unknown, and is started again after a pause.
@@ -1621,7 +1686,7 @@ at the median. The first watch costs it 8 ms once (38 at the highest load), to s
 each reading.
 
 The helper is found through `KIT_SYSTEM_HELPER`, else beside the framework's native module
-(`KIT_ADDON`), else, in a checkout, in `kit/system/target/release`. Not found, the values stay unknown, and the app's
+(`KIT_ADDON`), else, in a checkout, in `desktop/system/target/release`. Not found, the values stay unknown, and the app's
 standard error says why, once.
 
 ## Checks
@@ -1637,4 +1702,4 @@ against its interface file and its recorded examples, and the answers service, w
 of the answers service against the real program, on a built system, is `test/answersTrial.mjs`; its
 head says how it is run. The trial of the first account against the real service, on an image, is in
 `trial/`: the suite runs its program, and `guest.py` there is root's side. The helper with an app's
-side (Node with this package, its wakeups at rest) is checked by `kit/system/tests/power.py`.
+side (Node with this package, its wakeups at rest) is checked by `desktop/system/tests/power.py`.

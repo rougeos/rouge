@@ -5,7 +5,7 @@
 # started with rouge.installer=1, only what installer/may-run names runs, and
 # the installer's service answers the screens. The product image does not
 # carry any of it yet; the lint job checks.
-# License texts: none. Only our own files (MIT): that text is in the image with rouge/memory-guard.bst.
+# License texts: none. Only our own files (GPL-3.0-only): that text is in the image with rouge/memory-guard.bst.
 kind: manual
 
 sources:

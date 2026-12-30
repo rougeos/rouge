@@ -37,6 +37,10 @@ depends:
 # fcitx5 and its Korean engine (task T2308), which the compositor will start:
 # TEST/dev image only, with the compositor (os/files/product-absent).
 - rouge/typing.bst
+# The screen reader's voice (task T2423, D478): speech-dispatcher with eSpeak
+# NG, started when the reader asks for it. TEST/dev image only until both
+# outside readings are done (os/files/product-absent).
+- reader/speech-dispatcher.bst
 # Our own compositor, rouge-compositor (task T240): the build with the checks'
 # hooks (T1915, T1995), at the path of the one for people. In no product image
 # (the lint job checks).
@@ -73,6 +77,10 @@ depends:
 # with those two: TEST/dev image only until the sound server's next version
 # (os/files/product-absent).
 - rouge/microphone.bst
+# The screen reader (task T2423, D478), its accessibility library laid over
+# freedesktop-sdk's, and the unit that nothing starts yet: TEST/dev image only
+# until the desktop takes its keys (os/files/product-absent).
+- reader/orca.bst
 # The computer's networks for the person at the screen (task T898), with what
 # the base gives it (rouge/network-rights.bst): TEST/dev image only until both
 # outside readings are done (os/files/product-absent).
@@ -98,6 +106,9 @@ depends:
 # installed under /usr/lib/rouge/apps (task T257, stage 3): TEST/dev image
 # only, never in a product image (the lint job checks).
 - kit/launcher.bst
+# The memory guard may pause apps here (task T1622): the desktop's program
+# above asks what to end. TEST/dev image only, with the desktop.
+- rouge/memory-pausing.bst
 # The play set (task T299): apps to open windows with, the development
 # strip, and Tasks and the demo opened at the start of a session. dev/TEST
 # image only, never in a product image (the lint job checks).
@@ -159,3 +170,9 @@ depends:
     depends:
       (>):
       - nvidia/stack.bst
+# The translator for 32-bit programs (task T2408), which nothing starts:
+# TEST image only (os/files/product-absent).
+- arch == "x86_64":
+    depends:
+      (>):
+      - rouge/translate-32.bst

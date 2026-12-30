@@ -1,57 +1,28 @@
-// SPDX-License-Identifier: MIT
-//! Who may call: root, and the person at the screen or the setup of a new
-//! computer that is on it, outside a sandbox. Whatever is not known is a no.
+// SPDX-License-Identifier: GPL-3.0-only
+//! What the one at the screen may do here (who may call: rouge_peer::may_call).
+//! Whatever is not known is a no.
 
-use rouge_peer::{Caller, Kind};
+use rouge_peer::SETUP;
+pub use rouge_peer::Who;
 
 use crate::bus::Screen;
 use crate::messages::{Fault, PairedBy, Refused, Watched};
 use crate::model::For;
 
-/// People's accounts, and the user of the setup's screens
-/// (os/files/services/users).
-const PEOPLE: std::ops::RangeInclusive<u32> = 1000..=60000;
-const SETUP: u32 = 855;
-
-/// Where a call comes from, as far as it matters here.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Who {
-    Root,
-    /// A program outside any sandbox, of this account.
-    Program(u32),
-    /// A sandboxed app, or a system service.
-    Another,
+/// What this service makes of who calls.
+pub trait Sees {
+    fn sees(self) -> For;
 }
 
-impl Who {
-    pub fn of(caller: &Caller) -> Who {
-        match caller.kind() {
-            Kind::Root => Who::Root,
-            _ if caller.is_user_unsandboxed() => Who::Program(caller.uid()),
-            Kind::System { .. } if caller.uid() == SETUP => Who::Program(SETUP),
-            _ => Who::Another,
-        }
-    }
-
-    pub fn sees(self) -> For {
+impl Sees for Who {
+    fn sees(self) -> For {
         if self == Who::Program(SETUP) { For::Setup } else { For::Person }
     }
 }
 
-/// Whether this one may read the list. The sign-in screen may not.
+/// Whether this one may read the list ([`rouge_peer::may_call`]).
 pub fn may(who: Who, screen: Option<&Screen>) -> bool {
-    match (who, screen) {
-        (Who::Root, _) => true,
-        (Who::Program(uid), Some(s)) if s.uid == uid => {
-            (s.class.starts_with("user") && PEOPLE.contains(&uid)) || (s.class == "greeter" && uid == SETUP)
-        }
-        _ => false,
-    }
-}
-
-/// Whether a person is at the screen, and not the setup or a sign-in screen.
-pub fn is_person(screen: &Screen) -> bool {
-    screen.class.starts_with("user") && PEOPLE.contains(&screen.uid)
+    rouge_peer::may_call(who, screen.map(|s| (s.uid, s.class.as_str())))
 }
 
 /// The list as this caller has it. It is made for the person at the screen:

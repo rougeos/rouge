@@ -18,6 +18,10 @@ ExecStartPre=/usr/bin/mkdir -p %t/.flatpak
 ExecStartPre=/usr/bin/mkdir -p %h/config/flatpak/app %h/config/flatpak/exports %h/config/flatpak/overrides
 # One service for all connections; it threads them itself.
 Accept=no
+# A start that fails costs one try for each caller, and never stops the
+# socket for good (os/docs/service.md, "A start that fails").
+FlushPending=yes
+TriggerLimitIntervalSec=0
 
 [Install]
 WantedBy=default.target

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! Does a Windows sleep on this NTFS volume? When it hibernates, and at each "shut down" with its
 //! Fast Startup, it keeps what it knows of its disks in the file `hiberfil.sys` of the top folder,
 //! and goes on with that when it wakes: what was changed meanwhile it does not see, and writes

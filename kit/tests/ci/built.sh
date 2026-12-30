@@ -13,7 +13,7 @@ arch=$1
 # The key: every file the built ones depend on, compared as git names them. The sources, the files
 # that a crate reads from outside its own folder (plan_test.py holds them to this list), the
 # toolchain, the container, and the workflow that builds.
-sources=(kit/crates kit/system kit/Cargo.toml kit/Cargo.lock kit/.cargo .cargo
+sources=(kit/crates desktop/system kit/Cargo.toml kit/Cargo.lock kit/.cargo .cargo
   kit/design/theme.css kit/fonts/files kit/packages/style/utilities.css kit/packages/cli/node/declaration.mjs
   kit/packages/system/test/accounts-next-examples.jsonl
   kit/packages/system/test/key-answers.jsonl

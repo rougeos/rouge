@@ -55,6 +55,7 @@ rouge-cable-write        862     services/cable-write/cable-write.bst
 # with a rouge-* unit that no line here or above covers, so this list
 # cannot fall behind.
 reserved rouge-accounts
+reserved rouge-app-tmp
 reserved rouge-apple
 reserved rouge-boot
 reserved rouge-compositor
@@ -82,15 +83,18 @@ reserved rouge-memory
 reserved rouge-metadata-room
 reserved rouge-mtest
 reserved rouge-person-net
+reserved rouge-question
 reserved rouge-screen
 reserved rouge-session
 reserved rouge-shell
 reserved rouge-signin
 reserved rouge-sleep
+reserved rouge-start-choice
 reserved rouge-start-failed
 reserved rouge-stick
 reserved rouge-system-programs
 reserved rouge-terminal
 reserved rouge-test
+reserved rouge-translate-32
 reserved rouge-update
 reserved rouge-zram-setup

@@ -57,7 +57,7 @@ pub fn object(file: &Path) -> Result<Option<Object>, ()> {
     Ok(object_and_id(file)?.map(|(said, _)| said))
 }
 
-fn object_and_id(file: &Path) -> Result<Option<(Object, FileId)>, ()> {
+pub(crate) fn object_and_id(file: &Path) -> Result<Option<(Object, FileId)>, ()> {
     // No link is followed, and a pipe is opened without waiting for a writer.
     let open = match File::options().read(true).custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK).open(file) {
         Ok(open) => open,
@@ -99,7 +99,7 @@ fn chosen(file: &Path) -> Option<Chosen> {
 }
 
 /// The methods have forgotten what they learned, and the file asks for it no more. The folder is locked
-/// meanwhile, as by the helper that writes for Settings (kit/system, settings_file.rs).
+/// meanwhile, as by the helper that writes for Settings (desktop/system, settings_file.rs).
 fn has_forgotten(folder: &Path) -> io::Result<()> {
     let held = File::open(folder)?;
     held.lock()?;
@@ -116,6 +116,12 @@ fn has_forgotten(folder: &Path) -> io::Result<()> {
     });
     written.and_then(|()| std::fs::rename(&new, &file)).inspect_err(|_| _ = std::fs::remove_file(&new))?;
     held.sync_all()
+}
+
+/// The keys by which an app quits or closes a window of its own: with either of the two modifiers that can be the
+/// desktop's shortcut key, as not every app follows the chosen one.
+pub fn quits_or_shuts(letter: Option<char>, held: &ModifiersState) -> bool {
+    (held.ctrl || held.logo) && matches!(letter, Some('q' | 'w'))
 }
 
 /// Whether the key pressed closes the window with the keyboard: Alt-F4, a habit from Windows,

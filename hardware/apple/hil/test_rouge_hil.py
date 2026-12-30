@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: GPL-3.0-only
 """Host-side unit tests for rouge-hil harness, baseline validator, and schema."""
 
 from __future__ import annotations
@@ -732,13 +732,31 @@ class TestMatrixProbes(unittest.TestCase):
                 '{"tuning":{"biquad":[{"f0":120}]}}\n',
             )
             self.assertEqual(rouge_hil.MATRIX_PROBES["speaker_dsp_tuning"](active_env).state, "pass")
-            # Phase 2 rouge-audio-dsp JSON profile with dsp block -> pass
+            # Phase 2 rouge-audio-dsp JSON profile with top-level dsp block -> pass
             _write_file(
                 root,
                 "/usr/share/rouge/variants/apple/audio-dsp/j313.json",
                 '{"dsp":{"excursion_hp_hz":140,"eq":[{"kind":"peaking","freq_hz":250,"q":1.2,"gain_db":-2.0}]}}\n',
             )
             self.assertEqual(rouge_hil.MATRIX_PROBES["speaker_dsp_tuning"](active_env).state, "pass")
+            # Real shipped j313.json (limiter.dsp schema) -> pass
+            shipped_j313 = (
+                Path(__file__).resolve().parents[3]
+                / "os"
+                / "files"
+                / "variants"
+                / "apple"
+                / "audio-dsp"
+                / "j313.json"
+            ).read_text(encoding="utf-8")
+            _write_file(
+                root,
+                "/usr/share/rouge/variants/apple/audio-dsp/j313.json",
+                shipped_j313,
+            )
+            res_shipped = rouge_hil.MATRIX_PROBES["speaker_dsp_tuning"](active_env)
+            self.assertEqual(res_shipped.state, "pass")
+            self.assertIn("profile=j313.json", res_shipped.evidence)
 
         # 6) webcam_pipeline
         with tempfile.TemporaryDirectory() as tmpdir:

@@ -11,7 +11,7 @@ const { folder, controllers } = await bundleControllers("market", `
   export { appsService } from "@rouge-kit/system";
   export { startFakeService } from "@rouge-kit/system/testing";
   export { createStoreIndex } from "./src/useStoreIndex.ts";
-  export { CatalogChanged } from "./src/readCatalog.ts";
+  export { CatalogChanged, checkCatalog } from "./src/readCatalog.ts";
   export { useMarket, marketSession } from "./src/useMarket.ts";
 `);
 const { LiveDb, setDb, appsService, createStoreIndex, useMarket, marketSession } = controllers;
@@ -57,9 +57,180 @@ async function open(t, name, read, readIcon, mode = "manage") {
     watch: jobs => act(() => watch.onProgress(appsService.watch.read({ jobs, updates: "on", sources_mark: "v1" }))),
     db, calls, all, answer, get view() { return view; },
     list: sources => answer(appsService.list, { apps: [], sources, image_apps: "known", sources_mark: "v1" }),
+    async interruptList(result) {
+      const list = all(appsService.list).at(-1);
+      list.done = true;
+      await act(async () => list.resolve(result));
+    },
+    close: () => act(() => root.unmount()),
     render: route => act(() => root.update(createElement(Screen, { route }))),
   };
 }
+
+function clock(t) {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  // Wait for the read and any resulting render after each retry.
+  return ms => act(async () => t.mock.timers.tick(ms));
+}
+
+test("T2609 browse repeats only a closed List while Watch stays connected for a five-second outage", async t => {
+  const tick = clock(t);
+  const s = await open(t, "list-resumes", async (source, arch) => [{
+    bundle: `app/${id}/${arch}/stable`, name: "Maps", summary: source.title,
+  }], undefined, "browse");
+  await s.list([publisher]);
+  const previous = s.view;
+  await act(() => previous.live.store.reload());
+  for (const [pause, result] of [
+    [1_000, { kind: "unknown", reason: "closed" }],
+    [2_000, { kind: "notSent", reason: "noConnection" }],
+    [4_000, { kind: "notSent", reason: "noService" }],
+  ]) {
+    const count = s.calls.length;
+    await s.interruptList(result);
+    assert.equal(s.view.apps, undefined);
+    assert.equal(s.view.live.store.isStale, true);
+    assert.equal(previous.live.selectionFor(previous.apps[0]), undefined);
+    await tick(pause - 1);
+    assert.equal(s.calls.length, count);
+    await tick(1);
+    assert.equal(s.calls.length, count + 1);
+    assert.equal(s.calls.at(-1).method, appsService.list);
+  }
+  await s.list([other]);
+  assert.deepEqual(s.view.apps.map(app => app.summary), ["Other"]);
+  assert.equal(s.view.live.store.failure, undefined);
+  await tick(60_000);
+  assert.deepEqual(s.calls.map(c => c.method.method), ["List", "Watch", "List", "List", "List", "List"]);
+});
+
+test("T2609 replacing a List ignores its late answer and closing the page cancels the next retry", async t => {
+  const tick = clock(t);
+  const s = await open(t, "list-retired", async () => [], undefined, "browse");
+  const closed = { kind: "unknown", reason: "closed" };
+  await s.interruptList(closed);
+  await tick(1_000);
+  const old = s.calls.at(-1);
+  await act(() => s.view.live.store.reload());
+  assert.ok(old.signal.aborted);
+  await s.interruptList({ kind: "failed", error: "com.rougeos.Apps.NotAllowed", parameters: {} });
+  await act(async () => old.resolve({ kind: "done", value: appsService.list.read({ apps: [], sources: [publisher] }) }));
+  await tick(60_000);
+  assert.equal(s.view.live.store.inventory, undefined);
+  assert.equal(s.view.live.store.failure.kind, "failed");
+  assert.equal(s.all(appsService.list).length, 3);
+  await act(() => s.view.live.store.reload());
+  await s.interruptList(closed);
+  await s.close();
+  await tick(60_000);
+  assert.equal(s.all(appsService.list).length, 4);
+  assert.ok(s.calls.every(c => c.signal.aborted));
+});
+
+test("T2609 an absent socket gets three retries and leaves the catalog unavailable", async t => {
+  const tick = clock(t);
+  let transfers = 0;
+  const absent = { kind: "notSent", reason: "noService" };
+  const s = await open(t, "absent", async () => {
+    transfers++;
+    controllers.checkCatalog(absent);
+  }, undefined, "browse");
+  for (const pause of [1_000, 2_000, 4_000, 60_000]) {
+    await s.interruptList(absent);
+    await tick(pause);
+  }
+  assert.equal(s.all(appsService.list).length, 4);
+  assert.equal(s.view.live.store.failure, absent);
+  await act(() => s.view.live.store.reload());
+  await s.list([publisher]);
+  for (const pause of [1_000, 2_000, 4_000, 60_000]) {
+    await tick(pause);
+  }
+  assert.equal(transfers, 4);
+  assert.equal(s.view.live.isReading, false);
+  assert.equal(s.view.live.hasMissing, true);
+});
+
+test("T2609 interrupted Text and Art resume with both marks, skipping a permanently failed source", async t => {
+  const tick = clock(t);
+  const text = [], art = [];
+  const icon = { releases: 0, release() { this.releases++; } };
+  const s = await open(t, "streams", async (source, arch) => {
+    text.push(source);
+    if (source.name === "primary" && text.length < 5) {
+      controllers.checkCatalog({ kind: "interrupted", reason: "closed" });
+      return undefined;
+    }
+    if (source.name === "other") {
+      controllers.checkCatalog({ kind: "failed", error: "Failed" });
+      return undefined;
+    }
+    return [{ bundle: `app/${id}/${arch}/stable`, name: "Maps",
+      artwork: [{ type: "cached", name: "map.png", width: 64, height: 64 }] }];
+  }, async (row, variant, target, signal) => {
+    art.push({ row, variant, signal });
+    if (art.length === 1) {
+      controllers.checkCatalog({ kind: "notSent", reason: "noConnection" });
+      return undefined;
+    }
+    return icon;
+  }, "browse");
+  await s.list([publisher, other]);
+  assert.deepEqual(text.map(source => source.name), ["primary", "other"]);
+  assert.equal(s.db.get("SELECT count(*) AS n FROM store_catalogs").n, 0);
+  for (const pause of [1_000, 2_000, 4_000]) {
+    const count = text.length;
+    await tick(pause - 1);
+    assert.equal(text.length, count);
+    assert.equal(s.view.live.isReading, true);
+    assert.equal(s.view.live.total, 0);
+    await tick(1);
+    assert.equal(text.length, count + 1);
+    assert.equal(text.at(-1), text[0]);
+  }
+  assert.equal(s.view.live.hasMissing, true);
+  assert.equal(s.view.apps[0].name, "Maps");
+  assert.equal(art.length, 1);
+  assert.equal(s.view.apps[0].icon, undefined);
+  await tick(1_000);
+  assert.equal(art.length, 2);
+  assert.equal(art[1].row, art[0].row);
+  assert.equal(art[1].variant, art[0].variant);
+  assert.equal(s.view.apps[0].icon, icon);
+  await act(() => s.view.live.store.reload());
+  await s.list([]);
+  await tick(60_000);
+  assert.equal(art.length, 2);
+  assert.ok(art[1].signal.aborted);
+  assert.equal(icon.releases, 1);
+  assert.equal(s.view.live.total, 0);
+  assert.deepEqual(s.calls.map(c => c.method.method), ["List", "Watch", "List"]);
+});
+
+test("T2609 replacing the inventory cancels paused Text and Art reads", async t => {
+  const tick = clock(t);
+  const reads = [];
+  const s = await open(t, "retire-streams", async (source, arch, signal) => {
+    reads.push(signal);
+    if (source.name === "other") {
+      controllers.checkCatalog({ kind: "interrupted", reason: "closed" });
+      return undefined;
+    }
+    return [{ bundle: `app/${id}/${arch}/stable`, name: "Maps",
+      artwork: [{ type: "cached", name: "map.png", width: 64, height: 64 }] }];
+  }, async (_, variant, target, signal) => {
+    reads.push(signal);
+    controllers.checkCatalog({ kind: "interrupted", reason: "closed" });
+  }, "browse");
+  await s.list([publisher, other]);
+  assert.equal(reads.length, 3);
+  await act(() => s.view.live.store.reload());
+  await s.list([]);
+  assert.ok(reads.every(signal => signal.aborted));
+  await tick(60_000);
+  assert.equal(reads.length, 3);
+  assert.equal(s.view.live.total, 0);
+});
 
 test("browse mode reads the local catalog and installed apps without permission or management calls", async t => {
   const s = await open(t, "browse", async (source, arch) => [{
@@ -106,6 +277,7 @@ test("browse mode reads the local catalog and installed apps without permission 
 });
 
 test("the chosen supplier and Look branch reach one install, even across repeated presses", async t => {
+  const tick = clock(t);
   let reads = 0;
   const s = await open(t, "selection", async (source, arch) => {
     reads++;
@@ -141,6 +313,9 @@ test("the chosen supplier and Look branch reach one install, even across repeate
   assert.equal(s.view.live.store.page.offered.value.hasRequests, false);
   const start = s.view.live.actions.install;
   await act(() => { start(); start(); });
+  await act(async () => s.all(appsService.install)[0].resolve({ kind: "unknown", reason: "closed" }));
+  await tick(60_000);
+  assert.equal(s.all(appsService.look).length, 2);
   assert.deepEqual(s.all(appsService.install).map(c => c.args), [{ id, source: "other", commit: "v2" }]);
   assert.equal(reads, 2);
   assert.equal(s.db.get("SELECT count(*) AS n FROM store_listings WHERE instr(payload, '/generated')").n, 0);

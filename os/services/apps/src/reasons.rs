@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 const SECTION: &str = "X-Rouge-Permissions";
 /// The words that may have a reason.
-const WORDS: [&str; 5] = ["files", "notifications", "microphone", "camera", "location"];
+const WORDS: [&str; 6] = ["files", "notifications", "microphone", "camera", "location", "reauthentication"];
 /// In characters. A longer one is passed over, never cut: a part of a sentence
 /// can say something else.
 const LONGEST: usize = 120;
@@ -113,7 +113,7 @@ mod tests {
     #[test]
     fn only_words_that_are_known() {
         let of = |text: &str| of(text.as_bytes(), &[]).into_iter().map(|w| w.word).collect::<Vec<_>>();
-        assert_eq!(of(&format!("[{SECTION}]\ncamera=A\nfiles=B\nnetwork=C\nmicrophone=\n")), ["files", "camera"]);
+        assert_eq!(of(&format!("[{SECTION}]\ncamera=A\nfiles=B\nnetwork=C\nmicrophone=\nreauthentication=D\n")), ["files", "camera", "reauthentication"]);
         assert_eq!(of("[Context]\nmicrophone=A\n"), Vec::<String>::new());
         assert_eq!(of("no file"), Vec::<String>::new());
         let long = |n: usize| format!("[{SECTION}]\nfiles=A\n#{}\n", "x".repeat(n));

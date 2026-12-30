@@ -93,7 +93,7 @@ needs=${INTERFACE}
   const { summary, description } = readDeclaration(SAMPLE);
   assert.equal(read(PACKAGE, "export/share/applications/com.rougeos.Sample.desktop"), `[Desktop Entry]\nType=Application\nName=Sample\nComment=${summary}\nIcon=com.rougeos.Sample\nExec=start\n`);
   assert.match(read(PACKAGE, "export/share/metainfo/com.rougeos.Sample.metainfo.xml"), new RegExp(`<summary>${summary}</summary>\n  <description>\n    <p>${description}</p>\n  </description>`));
-  assert.deepEqual(readdirSync(join(PACKAGE, "files/share/licenses/com.rougeos.Sample")).sort(), ["icons", "react", "react-reconciler", "rouge", "scheduler", "tiwi"]);
+  assert.deepEqual(readdirSync(join(PACKAGE, "files/share/licenses/com.rougeos.Sample")).sort(), ["icons", "kit", "react", "react-reconciler", "scheduler", "tiwi"]);
 });
 
 test("the same input gives the same bytes, whatever the umask and the folder, and the architecture changes metadata alone", async () => {
@@ -473,6 +473,19 @@ test("kit.usesAppsService asks for the apps service's socket, to read, and for n
   await packageApp({ dir, out: trial, framework: FRAMEWORK, arch: "x86_64", id: "org.example.SampleTrial" });
   assert.equal(context(trial), "sockets=wayland;\ndevices=dri;");
   assert.equal(JSON.parse(read(trial, "files/lib/app/package.json")).kit.usesAppsService, undefined);
+});
+
+test("kit.playsSound asks for the sound server's socket, and only then", async () => {
+  const context = (out) => /\[Context\]\n([^[]*)\n\n/.exec(read(out, "metadata"))[1];
+  const dir = app((pkg) => { pkg.kit.playsSound = true; });
+  const out = await packaged(dir);
+  assert.equal(context(out), "sockets=wayland;pulseaudio;\ndevices=dri;");
+  assert.equal(context(PACKAGE), "sockets=wayland;\ndevices=dri;");
+  checkPackage({ dir, out, framework: SAID, arch: "x86_64" });
+  // An app that does not declare it may not ask.
+  const spoiled = fresh("spoiled");
+  cpSync(out, spoiled, { recursive: true });
+  assert.throws(() => checkPackage({ dir: SAMPLE, out: spoiled, framework: SAID, arch: "x86_64" }), /metadata|package\.json/);
 });
 
 test("code with no license stops the packaging: npm's own folder is not looked past", () => {

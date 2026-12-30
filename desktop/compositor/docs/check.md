@@ -17,7 +17,12 @@ A new step is a file of its own in `test/steps/`, with its time in it; the head 
 
 `--only STEP,...` runs some steps; `--shard K/N` runs the K-th of N parts of the (renderer, step)
 pairs, shared out by each step's measured time (`STEP_SECONDS` in the script, or `SECONDS` in a
-step's file; every pair is in exactly one part). Each step prints its time, with its fixed sleeps, its polling pauses and the
+step's file; every pair is in exactly one part). `--slices S` runs the part in S slices at once, each a
+process of its own with its own folder, compositors and sockets (T1394): a step waits far more than it
+works, and four slices kept a runner's four processors 15 to 45 % busy. The steps in `QUIET`, which hold one
+time of a frame against another or look in the middle of a short fade, run by themselves after the slices, for company makes them red. So a step that
+judges a small difference of times goes into `QUIET`. A slice that ends before its end is red as a whole
+(`FAIL slice 3/8.2 ended early, in gles stuck`), whatever it had passed until then. Each step prints its time, with its fixed sleeps, its polling pauses and the
 pictures it decoded, and the check ends with the steps sorted by time and the steps a failure came
 from. A traceback that Python prints without raising (from a finalizer or a thread) is printed
 whole and fails the step it came in, so a real one cannot pass unseen beside every check passing
@@ -541,7 +546,9 @@ the bar still moves it. A rounded one: its corners darkened as the rest. Maximiz
 takes it out; fullscreen: nothing moves. With no painter, a still ring drawn in code; with
 `ROUGE_REDUCED_MOTION=1`, one phase held. Then the outside reading's points on it (S1 to S8, in
 [docs/window-frames.md](window-frames.md)), and two hundred stuck windows of one client: one
-copy of the spinner's cell a frame, and the frame time. Then the second pass's: the first press
+copy of the spinner's cell a frame, and the frame time. That time's bound is the frame's, or, on a runner that drew the same two hundred
+windows slowly while they answered, three times what they took then (p95, both), so that a slow machine
+slows both and the marks' own cost still shows (T2600). Then the second pass's: the first press
 after the timeout is the frame's (a popup grab, a drag and drop), the keyboard back on the popup's
 toplevel, a popup made while stuck dismissed, a move asked while stuck refused, a ping whose bind
 is destroyed, a client gone before its timeout, a stuck shaped window's close under its popup. Then a
@@ -990,20 +997,22 @@ the time of a whole frame at 2560x1600 and 3840x2160, 1.5 nudged, each way (MEAS
 `.github/workflows/desktop.yml` runs the `checked` build with `test-hooks`, the unit tests (`cargo test --profile
 checked --bins`: today the rule on owners and modes of the pieces' folders), `cargo clippy -D
 warnings` and this check on
-arm64. The job with the virtual card also builds the program without a feature, runs `test/plain-check.py` and
-clippy on it, and `test/shown-check.py` with it, and `test/early-check.py` (from the start-up picture to the
-first frame, T1631); all of it on
+arm64. Two jobs have a virtual card (T1394): `scanout`, and `starts`, which also builds the program without a
+feature, runs `test/plain-check.py` and clippy on it, and `test/shown-check.py` with it, and
+`test/early-check.py` (from the start-up picture to the first frame, T1631); all of it on
 arm64 on pushes to `main` and `kit/` branches that touch this folder, and on x86_64 too on `main`
 and in a run that `kit/tests/tools/ci desktop` starts (T990); on a branch, a first job of
 a few seconds ends the run when the branch changes nothing of the workflow's paths against `main`
 (a merge of `main` brings other parts' files into a push; T375). The toolchain is
 `rust-toolchain.toml`'s, the same as `kit/`'s. For each processor type one job builds the programs and
 hands them on as an artifact, and eight jobs side by side take them and each run one part of the check
-(`--shard K/N`, the job's place in the matrix; T2128). The unit tests, clippy and the cursor theme's check
-are a job of their own, which no part waits for. A green run gives its verdict in 13 minutes when runners
-are free (12 min 56 s and 13 min 25 s, runs 52142566336 and 52139609414 on 2026-12-27; 14 min 50 s in
-52145199835, whose jobs waited for runners): the build about 3 minutes, a part 8 to 10. Four parts that
-each built for themselves took 23 (run 52132740676). Both architectures pass the same 8,272 lines.
+(`--shard K/N`, the job's place in the matrix; T2128) in four slices at once (`--slices 4`, T1394). The unit
+tests, clippy and the cursor theme's check are a job of their own, which no part waits for. The verdict comes
+after about 8 minutes when runners are free: 7 min 54 s, 9 min 26 s and 7 min 54 s on arm64 (runs 52502960718,
+52511038181 and 52512661260 on 2026-12-29), and a minute more with x86_64. It waits for the build (2 to 4
+minutes) and then the slowest part (about 5 minutes); `portal` and `starts`, which run from the start, take 7 to 8.
+Without the slices it took 20 minutes on the same day (run 52498444481), and with four parts that each built for
+themselves 23 (run 52132740676). Both architectures pass the same 12,388 lines.
 
 **A wait for the clients** (`caught_up`): where a step has nothing of its own to wait for, it asks each
 probe to `sync` (it has then taken all the compositor told it, and the compositor has its answers) and

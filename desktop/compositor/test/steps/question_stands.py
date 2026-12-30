@@ -79,7 +79,7 @@ class Question:
     # The service.
 
     def service(self, can_lock=True):
-        """One that has these words. (The compositor says version 1 to it. It asks all the same.)"""
+        """One that has these words."""
         a = self.accounts
         a.stop()
         a.knows, a.others, a.speaker = 2, True, None
@@ -209,7 +209,7 @@ def drawing(hc, c, q, say, ask):
     people = [{**p, "own": p.get("own", False)} for p in ask["people"]]
     by = [{**p, "own": p.get("own", False)} for p in ask["by"]]
     main = hc.ask(c.ctl, {"cmd": "scale"})["outputs"][0]["name"]
-    want = {"number": str(number), "screen": main, "what": "restart", "thing": None, "people": people, "more": 0, "by": by, "moreBy": 0,
+    want = {"number": str(number), "screen": main, "what": "restart", "app": None, "keys": True, "thing": None, "people": people, "more": 0, "by": by, "moreBy": 0,
             "chosen": 0, "typed": 0, "caps": False, "check": "ready", "until": None, "why": None, "layouts": {"names": LAYOUTS, "on": 0}}
     say(q.told() == want, f"the program is told what it asks: {q.told()}")
     q.d.answers()
@@ -341,7 +341,8 @@ def answers(hc, c, q, say, asks, secret):
     m = q.stands(ask)
     q.types("we")
     c.press(hc.ENTER)
-    say(q.until(check="checking") and a.approved[-1][0]["question"] == m and a.approved[-1][1] == b"we", f"and then the next one's password is sent: {a.approved[-1][0]}")
+    is_sent = lambda: a.approved[-1][0]["question"] == m and a.approved[-1][1] == b"we"
+    say(q.until(check="checking") and hc.wait_for(is_sent, AT_ONCE), f"and then the next one's password is sent: {a.approved[-1][0]}")
     q.puts(answer="unavailable", question=m, reason="over")
     say(q.lets_go(), "an answer that says that it is over takes it away")
     q.ended(m, "time")
@@ -404,7 +405,9 @@ def presses(hc, c, q, say, asks, secret):
     ok = hc.wait_for(lambda: q.d.answers() and len(lines()) - had >= 3, 2, 0.02)
     say(ok and lines()[had:] == [{"key": "tab"}, {"key": "down"}, {"key": "return"}] and len(a.approved) == sent, f"Tab leaves the field, and Return is then for what it is on: {lines()[had:]}")
     q.d.says({"submit": "now"})
-    say(q.until(check="checking") and len(a.approved) == sent + 1, "which may be the button")
+    # (It is told as checking before the service has it in hand.)
+    ok = q.until(check="checking") and hc.wait_for(lambda: len(a.approved) > sent, 2, 0.01)
+    say(ok and len(a.approved) == sent + 1, f"which may be the button: {q.told()['check']}, {len(a.approved) - sent} sent")
     q.puts(answer="wrong", question=n, seconds=0)
     q.until(check="wrong")
     q.types("vex")

@@ -72,5 +72,5 @@ config:
   # The journal's writer is not early (see its unit).
   - install -d "%{install-root}%{unitdir}/multi-user.target.wants"
   - ln -s ../rouge-system-programs-journal.service "%{install-root}%{unitdir}/multi-user.target.wants/"
-  # MIT for the folder; rule.bpf.c is also offered under the GPL (NOTICE).
-  - install -Dm644 -t "%{install-root}%{datadir}/licenses/rouge-system-programs" LICENSE NOTICE COPYING
+  # GPL-3.0-only for the folder; rule.bpf.c is MIT OR GPL-2.0-only (NOTICE).
+  - install -Dm644 -t "%{install-root}%{datadir}/licenses/rouge-system-programs" LICENSE LICENSE-MIT NOTICE COPYING

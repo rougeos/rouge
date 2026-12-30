@@ -5,8 +5,8 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-29T11:03Z
-blocked: Waiting for Kit to provide the proposed WebPage lifetime and navigation state through the supported sandboxed web view. The summary in T1658 is on main.
+updated: 2026-12-30T02:47Z
+blocked: Waiting for the window review in T2058 and a combined Kit build with T2685, T2686 and T2342. Check profile isolation and pasting text copied from a page before the installed trial. Keep Cosmos out of the image for now.
 parent: T118
 ---
 
@@ -16,7 +16,7 @@ Use Kit’s Chromium web view and plan for Linux, macOS and Windows (D69). Confi
 
 ## Done when
 
-- [ ] Open a real page and navigate back. Record what works and what remains on each target.
+- [x] Open a real page and navigate back. Record what works and what remains on each target.
 - [ ] Check the running app from a clean installation on main.
 
 ## Log
@@ -124,3 +124,44 @@ Use Kit’s Chromium web view and plan for Linux, macOS and Windows (D69). Confi
 - 2026-12-29T08:50Z Correction to the first-approval report. T2299 found that the early test saved an answer before the app’s first launch, which clears that answer. The corrected OS test started recording first and heard a tone on the same recording after approval.
   - Image 24 reached main in 9f1333da64. This was an OS test, not a Cosmos call. The browser trial must still start with site permission, verify the first approval on that call and check withdrawal and re-enabling.
 - 2026-12-29T11:03Z Kit confirmed a drag selects page text on Linux arm64, but Ctrl+C leaves the system clipboard unchanged (T2342). The fix depends on T2054. No first-party app uses Kit’s web view in an image yet. Tell Kit before the first one ships and check pasting copied page text into another app.
+- 2026-12-29T18:55Z T1658 delivered the WebPage proposal. The browser still needs the running engine behind it. T2054 is open and T2342 still depends on it for copying selected text. Updated the waiting reason so the board can report the actual dependency.
+- 2026-12-29T18:55Z blocked: Waiting for Kit’s sandboxed web engine in T2054 and its page lifetime and navigation interface. Check a real page, Back and copying text in T2342 before shipping.
+- 2026-12-30T02:13Z unblocked: Kit closed T2054. Check the public interface on main for opening a real page, retaining a tab and navigating back. T2342 is active again and only gates the separate clipboard check.
+- 2026-12-30T02:15Z T2054 is complete. The separate engine is on main. The current WebView has an initial address, observed address, title, loading state and navigation controls. Its page closes with the view.
+  - The lead coordinator and Kit confirmed on December 29 that Apps should start a runnable Cosmos page now. Use one mounted view with the existing two articles. The four layout previews in T2058 remain separate.
+  - Kit will send the page interface branch before closing T2685. Apps will repeat the real link and Back check with that interface on Linux arm64 and x86_64. T2686 covers profiles. Keep Cosmos off the image until T2342.
+- 2026-12-30T02:17Z I checked the T2058 window against Kit’s current WebView. I am reusing the navigation buttons and address field with one mounted page. The first address will stay fixed while the view reports later visits.
+- 2026-12-30T02:19Z The Cosmos app source now opens one WebView. A missing or invalid start address opens a blank page. Submitting a valid HTTP or HTTPS address requests one visit.
+  - The title, address, history buttons and Reload or Stop follow the page’s reports. Typing stays separate until submission, Escape or focus leaves the field.
+  - German and Korean labels are drafts. The coordinator has the entry point and control IDs for the live check. No build or run in this step.
+- 2026-12-30T02:20Z Reviewed the one-page Cosmos window on kit/t503-cosmos-page at 235f910ad5. A clean workspace install, lockfile check, TypeScript, six structure checks and a bundle build passed. The German and Korean catalogs each have nine drafts and no missing or stale messages.
+  - Started the installed module from Kit run 52657176420 in hosted trials 52661941577 on arm64 and 52661954872 on x86_64. Each builds the pinned engine and runs the Cosmos bundle against two local articles. Also check Forward, Reload and stopping a slow request. These are development trials on a work branch.
+- 2026-12-30T02:22Z Started the same two local articles in the Apple silicon hosted job 52662176175. The last main Mac job finished, and no other hosted Mac job showed as active. This job builds its own web module alongside the separate engine. Windows has no supported host here.
+- 2026-12-30T02:24Z Kit flagged an engine build break from desktop 75 while the three jobs were running. I verified both missing picture fields in the source and the two-line repair in 822e53423c. I will rerun the single-view version against the repaired engine.
+  - Kit confirmed 2a92dcb661 for the T2685 trial. It has the same repair. I am adapting the caller separately on kit/t503-cosmos-lifetime and keeping the design preview unchanged.
+- 2026-12-30T02:24Z Cosmos now keeps one WebPage in its window controller using Kit T2685 at 2a92dcb661. Changing the view leaves the first address and page intact.
+  - An edit takes precedence over page updates. After Submit the field shows the requested address until Kit clears it. A link keeps the current address until the new page arrives.
+  - Reviewed the source and control IDs. The coordinator is handling the builds and live checks.
+- 2026-12-30T02:26Z The first Linux x86_64 engine build stopped after 205 seconds with both missing picture fields. The corrected single-view branch d1e2f6fec4 has the same Cosmos sources and the Kit tree from 822e53423c. Started Linux jobs 52662584201 and 52662586025.
+  - The separate page version at 91c0e60a0e on kit/t503-cosmos-lifetime adds Cosmos to Kit 2a92dcb661. Lockfile, type, bundle and catalog checks passed. The structure suite passed five of six checks. I sent Kit the WebView violations. No app files were flagged.
+  - Linux arm64 job 52662712757 and x86_64 job 52662714722 use that page version. Also check that the field keeps the submitted address while the next request has yet to answer.
+- 2026-12-30T02:27Z The initial Linux arm64 job showed the same missing fields after 245 seconds. Both original jobs stopped before the app ran. Waiting on the repaired builds. The four-design preview is still at c96a871e23.
+- 2026-12-30T02:28Z The same engine errors stopped the Apple silicon build after 251 seconds. The Kit sources match the parent of 822e53423c. Sent the three failing jobs to Kit for comparison with the repaired engine. Started the Apple silicon retry at d1e2f6fec4 in job 52662993047 after checking the Mac queue.
+- 2026-12-30T02:30Z The first T2685 build failed before opening Cosmos. Arm64 job 52662712757 reported that the pinned engine bindings call an interrupted load ABORTED. The page branch used ERR_ABORTED. Sent the failing line to Kit. Their newer fda86cb3bd also changes the WebView structure. Check that again with the corrected source.
+- 2026-12-30T02:32Z The x86_64 job also stopped at the ABORTED name. Kit confirmed the separate picture repair 822e53423c is on main. The newer page branch at f0349dfd5c fixes the name and WebView structure. I checked the unchanged Cosmos source against it. TypeScript, bundling and all six structure checks now pass.
+  - Kit is checking that the updated engine compiles on both processors before giving Apps the next revision. The single-view trials are still running.
+- 2026-12-30T02:33Z Reviewed the pictures, window tree and log from x86_64 job 52662586025 at d1e2f6fec4. Cosmos followed the link, went Back, Forward and Back and reloaded the first article. Each page had one request before Reload. Back restored The outer islands with Forward enabled.
+  - My trial script reused a keyboard helper name for a string and stopped at the first keystroke. It did not check Stop. Fixed the script only and repeated on x86_64 in 52663753524 and arm64 in 52663755421.
+- 2026-12-30T02:34Z Linux arm64 job 52662584201 showed the same two articles, title, address, history and reload behavior as x86_64, including one request per article before Reload. I read its tree, log and both screenshots. The same script error stopped this run before keyboard input.
+- 2026-12-30T02:38Z I read the successful x86_64 engine build in Kit job 52663495932. The Cosmos branch at 3f2f6d1960 carries Kit f0349dfd5c unchanged. The app source is unchanged from 91c0e60a0e. Started the live page runs on x86_64 in 52664452535 and arm64 in 52664454371.
+- 2026-12-30T02:39Z Apple silicon job 52662993047 passed on the same d1e2f6fec4. I read the hosted log, five window trees and the pictures of the linked article and Back. Cosmos followed the real link and handled Back, Forward and Back again. Each article was requested once.
+  - That verifies the first live link and return on Linux arm64, Linux x86_64 and Apple silicon macOS. The Mac trial did not include Reload or Stop. Windows still lacks a native host and a pinned engine build. No platform has an installed Cosmos result.
+- 2026-12-30T02:39Z checked: Open a real page and navigate back. Record what works and what remains on each target.
+- 2026-12-30T02:41Z The corrected x86_64 job 52663753524 passed the entire single-view trial. Typing the slow address submitted one request. Stop kept the first article and its Forward history. I checked the two screenshots. While waiting, the original view showed the current article’s address. The new page API reports a pending address separately.
+- 2026-12-30T02:44Z Kit confirmed its program builds on both processors at f0349dfd5c. The first complete x86_64 Cosmos trial took 392 seconds including setup. The arm64 rerun is still running after 11 minutes. The two page-object runs started five minutes later. Their logs are available on completion.
+- 2026-12-30T02:45Z The corrected arm64 job 52663755421 also passed. I verified Stop in the pictures and tree. The working article and Forward history survived. The Linux runs used the same Cosmos commit and issued only one slow request each.
+  - Setup took 47 seconds on each. The command took 570 seconds on arm64 and 345 seconds on x86_64. The engine build accounted for 195 seconds of that 225-second gap. Both Cosmos bundles took less than one second to build. Hosted timings do not establish browser speed.
+- 2026-12-30T02:47Z The WebPage version of Cosmos at 3f2f6d1960 passed on Linux arm64 in 52664454371 and x86_64 in 52664452535. I checked both logs, trees and pictures. A real link opened A winter crossing and Back restored The outer islands. Forward, another Back and Reload all worked.
+  - Each article was requested once before Reload. While a typed address waited for a reply the new address remained visible above the current article. Stop restored the current address and left Forward available. The article pixels matched before and after Stop on each processor.
+  - Sent Kit and the lead the results for T2685. This checks a single live page. Moving it between layouts, profile isolation, clipboard transfer and installation are separate.
+- 2026-12-30T02:47Z blocked: Waiting for the window review in T2058 and a combined Kit build with T2685, T2686 and T2342. Check profile isolation and pasting text copied from a page before the installed trial. Keep Cosmos out of the image for now.

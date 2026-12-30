@@ -26,12 +26,13 @@
 //!   screen greet.rs).
 //! - **A person's order needs a check** (`Comp::lock_order`): the screen is not
 //!   locked by hand where nothing could open it again.
-//! - **A sleep** (`Comp::sleep_coming`; login.rs) locks at once. Our line on it
-//!   is let go when nothing of the desktop is on a screen (`Lock::is_said`), and
-//!   after `HELD` all the same: by then it is locked, and only the cover is drawn.
-//!   With the line gone and the cover seen, nothing is drawn until the machine is
-//!   awake or somebody does something. What a program draws over the cover
-//!   (lock_program.rs) is to be at rest before that (`Lock::is_calm`).
+//! - **A sleep** (`Comp::sleep_coming`; login.rs) locks at once. Once nothing of the
+//!   desktop is on a screen (`Lock::is_said`) the screens are put out (unused.rs,
+//!   `unused_for_sleep`) and our line on the sleep is let go, in that order
+//!   (`Comp::sleep_turn`); after `HELD` all the same, shown or not. A screen that is
+//!   dark as the computer sleeps is dark as it wakes, so that a wake by its own clock
+//!   shows nothing (T2683). What a program draws over the cover (lock_program.rs) is
+//!   to be at rest before that (`Lock::is_calm`).
 //!
 //! Nothing here opens the lock but `Event::Right`: the service's answer to a
 //! check of this very stretch, or the test tool where there is no other way
@@ -65,7 +66,7 @@ use smithay::{
         },
         wayland_server::protocol::wl_surface::WlSurface,
     },
-    utils::{Logical, Physical, Point, Rectangle, SERIAL_COUNTER, Size, Transform},
+    utils::{IsAlive, Logical, Physical, Point, Rectangle, SERIAL_COUNTER, Size, Transform},
 };
 use tokio::sync::mpsc::UnboundedSender;
 use zbus::zvariant::OwnedFd;
@@ -352,6 +353,8 @@ pub struct Lock {
     /// Our line on that sleep, and the end of the time it is held.
     held: Option<OwnedFd>,
     held_clock: Option<RegistrationToken>,
+    /// That line once nothing holds it: let go after the screens are put out (`Comp::sleep_turn`).
+    let_go: Option<OwnedFd>,
     /// Until then the program that draws the screen has to be at rest, for that
     /// sleep or for the dark (unused.rs).
     settle_clock: Option<RegistrationToken>,
@@ -529,6 +532,7 @@ impl Lock {
             is_sleep_near: false,
             held: None,
             held_clock: None,
+            let_go: None,
             settle_clock: None,
             is_unheld: false,
             opens: None,
@@ -840,8 +844,8 @@ impl Lock {
         if !std::mem::replace(&mut self.was_said, true) {
             tracing::info!("locked: {}", if self.is_seen() { "the cover is on the screen" } else { "the session has no screen now" });
         }
-        if self.is_calm() && self.held.take().is_some() {
-            tracing::info!("the computer may sleep: nothing of the desktop is on a screen");
+        if self.is_calm() && self.held.is_some() {
+            self.let_go = self.held.take();
         }
     }
 
@@ -1024,6 +1028,14 @@ impl Comp {
         }
         if was_shut != self.lock.is_shut() {
             self.unused_lock_moved();
+            // The screen reader is stopped while it is locked (reader_switch.rs).
+            self.reader_switch_settle();
+        }
+        // What the locked screen says stops as it opens, at a sleep and behind another session (voice.rs).
+        if was_shut && !self.lock.is_shut() {
+            self.voice_close();
+        } else if matches!(event, Event::Sleep | Event::Away) {
+            self.voice_cancel();
         }
         if was_shut != self.lock.is_shut() || event == Event::Away {
             self.keep_awake_look();
@@ -1052,23 +1064,43 @@ impl Comp {
     /// The machine is about to sleep, and `line` holds it up.
     pub fn sleep_coming(&mut self, line: Option<OwnedFd>) {
         self.sleep_clocks_stop();
-        (self.lock.is_sleeping, self.lock.is_sleep_near, self.lock.is_unheld, self.lock.held) = (true, true, true, line);
+        (self.lock.is_sleeping, self.lock.is_sleep_near, self.lock.is_unheld) = (true, true, true);
+        (self.lock.held, self.lock.let_go) = (line, None);
+        self.away.sleep_told(self.start.elapsed());
+        self.unused_sleep_told();
         self.lock_on(Event::Sleep, "the computer is about to sleep");
-        // Where it stays open there is nothing to wait for.
-        if !self.lock.is_shut() {
+        if self.lock.let_go.is_some() {
+            return;
+        }
+        // Where it stays open there is nothing to wait for, and with no line nothing waits for us:
+        // the screens go out now.
+        if !self.lock.is_shut() || self.lock.held.is_none() {
+            self.unused_for_sleep();
+            self.lock.held = None;
+            return;
+        }
+        self.lock.held_clock = self.after(HELD, |state| {
+            state.lock.held_clock = None;
+            if let Some(line) = state.lock.held.take() {
+                tracing::warn!("the computer may sleep, though the locked screen has not been shown: the screens are put out all the same");
+                state.unused_for_sleep();
+                drop(line);
+            }
+        });
+        if self.lock.held_clock.is_none() {
+            self.unused_for_sleep();
             self.lock.held = None;
         }
-        if self.lock.held.is_some() {
-            self.lock.held_clock = self.after(HELD, |state| {
-                state.lock.held_clock = None;
-                if state.lock.held.take().is_some() {
-                    tracing::warn!("the computer may sleep, though the locked screen has not been shown: it is drawn as soon as it can be");
-                }
-            });
-            if self.lock.held_clock.is_none() {
-                self.lock.held = None;
-            }
-            self.lock_settles_soon();
+        self.lock_settles_soon();
+    }
+
+    /// At the end of a turn of the loop (main.rs): where nothing holds our line on a sleep any more,
+    /// the screens are put out, and then it is let go.
+    pub fn sleep_turn(&mut self) {
+        if let Some(line) = self.lock.let_go.take() {
+            self.unused_for_sleep();
+            tracing::info!("the computer may sleep: nothing of the desktop is on a screen");
+            drop(line);
         }
     }
 
@@ -1087,19 +1119,29 @@ impl Comp {
         });
     }
 
-    /// The machine is awake again, or its sleep was called off.
-    pub fn sleep_over(&mut self) {
+    /// The machine is awake again, or its sleep was called off. `is_by_clock`: it woke by its own
+    /// clock (login.rs).
+    pub fn sleep_over(&mut self, is_by_clock: bool) {
+        // Then nobody asked for the screens, and nobody is there: where the machine slept and
+        // nothing of the person's was read since.
+        let is_unattended = is_by_clock && self.lock.is_sleep_near && self.away.is_unattended(self.start.elapsed());
         self.sleep_ends();
         self.feed_woke();
-        self.unused_wake();
-        self.away_woke();
+        if is_unattended {
+            self.unused_for_sleep();
+            self.idle_system_stays();
+        } else {
+            self.unused_wake();
+            self.away_woke();
+        }
     }
 
     /// The login service is heard no more. A sleep that was coming is taken to be over: no word of that
-    /// comes. (Dark screens stay so.)
+    /// comes. (Screens that were dark before it stay so.)
     pub fn sleep_unheard(&mut self) {
         if self.lock.is_sleep_near {
             self.sleep_ends();
+            self.unused_sleep_unheard();
             self.lock_program_is_back();
         }
     }
@@ -1107,7 +1149,7 @@ impl Comp {
     fn sleep_ends(&mut self) {
         // (The timer stood still in the sleep, and is for that one.)
         self.sleep_clocks_stop();
-        self.lock.held = None;
+        (self.lock.held, self.lock.let_go) = (None, None);
         // Also where the person's input ended the quiet before: what was drawn
         // then may be gone from the card after the sleep.
         (self.lock.is_sleeping, self.lock.is_sleep_near) = (false, false);
@@ -1338,8 +1380,10 @@ impl Comp {
     pub fn take_from_all(&mut self, had: Option<WlSurface>) {
         let (by, edge) = match self.lock.is_shut() {
             true => ("the screen is locked", crate::edge::Why::Lock),
-            false => ("a question for an administrator stands", crate::edge::Why::Keyboard),
+            false => ("a question for a password stands", crate::edge::Why::Keyboard),
         };
+        // Who had the keyboard, before anything is closed (`keyboard_stays`).
+        let stays = self.keyboard_may_stay();
         self.app_menu_over(false);
         self.switcher_cancel();
         self.copy_late_ends();
@@ -1370,9 +1414,14 @@ impl Comp {
         self.leaving.forget();
         self.entering.forget();
         self.ways.forget();
-        // The keyboard and the pointer.
-        self.keyboard_to_nobody();
-        self.focus_return = had;
+        // The keyboard and the pointer. One whether it is the person may leave the keyboard where it is.
+        let keys_go = self.keys_are_taken();
+        if keys_go {
+            self.keyboard_to_nobody();
+            self.focus_return = had;
+        } else {
+            self.keyboard_stays(stays, had);
+        }
         // Nobody may have had it, as an app was opening: the feed went on
         // naming the last window then.
         self.feed_sync();
@@ -1381,10 +1430,55 @@ impl Comp {
         // The dock has the windows no more, also where nobody had the keyboard.
         self.feed_dock();
         self.pointer_to_nobody();
-        self.held_ends();
+        self.held_buttons_end();
+        if keys_go {
+            self.held_keys_end();
+        }
         self.cursor_status = CursorImageStatus::default_named();
         // (The program that draws the locked screen may have it at once.)
         self.refresh_pointer_focus();
+    }
+
+    /// What the keys may stay with beside a question that does not take them: the window they are in, or a
+    /// surface of the shell's that stands on. Not what the desktop's own had them for (the launcher, the dock, a
+    /// list to choose from, an app that opens): those are closed, and the keys meant for them are nobody's.
+    fn keyboard_may_stay(&self) -> Stays {
+        let focus = self.seat.get_keyboard().unwrap().current_focus().filter(|f| f.alive());
+        let is_desktops = self.switching().is_some() || self.is_opening() || self.dock_keys_in_front();
+        match focus.filter(|f| !is_desktops && !self.launcher_holds(f)) {
+            Some(f) if self.window_of(&f).is_some() => Stays::Window,
+            Some(f) if self.layer_takes_keyboard(&f) => Stays::Layer(f),
+            _ => Stays::Nobody,
+        }
+    }
+
+    /// The keyboard beside a question that does not take it: with what it may stay with, else with nobody until
+    /// the question ends.
+    fn keyboard_stays(&mut self, stays: Stays, had: Option<WlSurface>) {
+        if matches!(stays, Stays::Layer(_)) {
+            self.asking_leaves_beneath(had.clone());
+        }
+        let to = match stays {
+            Stays::Window => had.clone(),
+            Stays::Layer(surface) => Some(surface),
+            Stays::Nobody => None,
+        };
+        let keyboard = self.seat.get_keyboard().unwrap();
+        // (What closed just before may have left the keys with nobody already, with one of them held.)
+        if to.is_none() || keyboard.current_focus() != to {
+            // What is held is let go where it was pressed: whoever has the keyboard next is told of none of it.
+            self.held_keys_end();
+            self.typing_breaks_off();
+        }
+        match to.clone() {
+            None => self.keyboard_to_nobody(),
+            // (Past `give_keyboard`, which gives nobody the keyboard while a question stands.)
+            Some(to) if keyboard.current_focus().as_ref() != Some(&to) => keyboard.set_focus(self, Some(to), SERIAL_COUNTER.next_serial()),
+            Some(_) => {}
+        }
+        // Back to the window at the end, where it is not the one that has it: after a layer surface that holds it
+        // alone too, when that goes.
+        self.focus_return = had.filter(|_| to.is_none() || to == self.exclusive_layer());
     }
 
     /// What is held down as the screen is locked is let go now, for nobody,
@@ -1392,7 +1486,7 @@ impl Comp {
     /// library goes on counting it as down: a later click would hold the
     /// pointer after its end, and the next window with the keyboard would be
     /// told of a key it never got.
-    fn held_ends(&mut self) {
+    fn held_buttons_end(&mut self) {
         let time = InputTime::now();
         let pointer = self.seat.get_pointer().unwrap();
         for button in self.buttons_down.clone() {
@@ -1400,6 +1494,11 @@ impl Comp {
             pointer.button(self, &ButtonEvent { button, state: ButtonState::Released, serial, time });
         }
         pointer.frame(self);
+    }
+
+    /// The same for the keys.
+    pub fn held_keys_end(&mut self) {
+        let time = InputTime::now();
         let keyboard = self.seat.get_keyboard().unwrap();
         let held: Vec<_> = self.key_fates.iter().filter(|(_, fate)| **fate == KeyFate::Forwarded).map(|(code, _)| *code).collect();
         for code in held {
@@ -1427,6 +1526,13 @@ impl Comp {
         // At once: a scroll may come in the same turn of the loop.
         self.refresh_pointer_focus();
     }
+}
+
+/// What the keyboard stays with beside a question (`Comp::keyboard_stays`).
+enum Stays {
+    Window,
+    Layer(WlSurface),
+    Nobody,
 }
 
 /// A length in points, in pixels.

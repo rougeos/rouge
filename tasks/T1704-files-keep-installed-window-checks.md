@@ -5,7 +5,8 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-26T18:14Z
+updated: 2026-12-30T01:39Z
+blocked: All points are checked. Closed when its branch lands with image 31.
 parent: T1694
 ---
 
@@ -18,7 +19,7 @@ Keep both checks useful when advancing the image’s Kit and Files pins. In f5f5
 ## Done when
 
 - [x] Confirm the installed folder open and the separation of the two apps’ window data. Keep the checks of keys, paths, selected items and row counts. Do not ask the app to open its database as a plain file or switch off its single-process setting.
-- [ ] Check the new reader under the installed app on both architectures as the pins move. A failed observation must remain distinguishable from a successful empty result.
+- [x] Check the new reader under the installed app on both architectures as the pins move. A failed observation must remain distinguishable from a successful empty result.
 
 ## Log
 
@@ -33,3 +34,11 @@ Keep both checks useful when advancing the image’s Kit and Files pins. In f5f5
 - 2026-12-26T18:14Z checked: Confirm the installed folder open and the separation of the two apps’ window data. Keep the checks of keys, paths, selected items and row counts. Do not ask the app to open its database as a plain file or switch off its single-process setting.
 - 2026-12-26T18:14Z On main with the twenty-ninth desktop: full run 51980180771, 273 results, 267 pass, 6 recorded, none red. The check of Files (G8) reads its windows from the copy: a reading with no windows says so, and one that failed says that instead.
   - Item 2 is half done: the image's tests run on x86_64 only. On arm64 the reader was tried by itself against a locked database, not yet under the installed app.
+- 2026-12-29T19:11Z arm64 rows begin on a Mac virtual machine, with the TEST image of base run 52568480452.
+- 2026-12-29T19:55Z Files' window checks were not run on aarch64 tonight: the time ran out. The commands are in the handoff.
+- 2026-12-29T20:47Z On aarch64 (Mac virtual machine, the TEST image of base run 52568480452): G7 to G22 with G34 pass, G8 reads Files' saved windows from the copy under the installed app. x86_64 passes the same rows in that run.
+- 2026-12-29T20:58Z On aarch64: DL1 to DL5 pass, with app-data-apart.py reading both apps' saved windows while they run. The second 'Done when' item can be ticked: G8 and DL5 pass on both architectures at this image's pins.
+- 2026-12-29T21:00Z checked: Check the new reader under the installed app on both architectures as the pins move. A failed observation must remain distinguishable from a successful empty result.
+- 2026-12-29T21:00Z Coordinator: checked on both architectures at the same image (run 52568480452). A read that fails is told as a failure, by the code; it was not forced this time.
+- 2026-12-29T21:36Z blocked: All points are checked. Closed when its branch lands with image 31.
+- 2026-12-30T01:39Z Finished and merged into the branch of image 31. Nobody works on it now; it waits for that image's full run.

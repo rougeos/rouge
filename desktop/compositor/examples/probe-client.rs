@@ -998,6 +998,7 @@ mod quits {
                 rouge_quit_order_v1::Event::NoWindow { copy } => format!("no_window{copy}"),
                 rouge_quit_order_v1::Event::Refused => "refused".into(),
                 rouge_quit_order_v1::Event::Kept { copy } => format!("kept{copy}"),
+                rouge_quit_order_v1::Event::Stays { copy, answers } => format!("stays{copy}={answers}"),
                 rouge_quit_order_v1::Event::Done => "done".into(),
             });
         }
@@ -1009,10 +1010,11 @@ mod quits {
     impl Quits {
         pub fn command(&mut self, a: &[&str]) -> String {
             match a {
-                ["order", copies @ ..] => {
+                // `q order1`: by version 1 of the protocol.
+                [word @ ("order" | "order1"), copies @ ..] => {
                     let conn = Connection::connect_to_env().expect("a connection");
                     let (globals, mut queue) = registry_queue_init::<Heard>(&conn).expect("globals");
-                    let Ok(manager) = globals.bind::<RougeQuitManagerV1, _, _>(&queue.handle(), 1..=1, ()) else { return "none".into() };
+                    let Ok(manager) = globals.bind::<RougeQuitManagerV1, _, _>(&queue.handle(), 1..=if *word == "order1" { 1 } else { 2 }, ()) else { return "none".into() };
                     let order = manager.get_order(&queue.handle(), ());
                     for (copy, starts) in (0..).zip(copies) {
                         starts.split(',').for_each(|start| order.add(copy, start.to_string()));
@@ -4374,6 +4376,8 @@ fn main() {
             // `output-told N`: the N-th output offered is bound, to hear of it too.
             ["output-told", which @ ..] => {
                 if let Some(n) = which.first() {
+                    // (A screen just added may not have been announced to this client yet.)
+                    cx.roundtrip();
                     let names: Vec<u32> = cx.globals.contents().with_list(|all| all.iter().filter(|g| g.interface == "wl_output").map(|g| g.name).collect());
                     cx.state.kept_output = Some(cx.globals.registry().bind(names[n.parse::<usize>().unwrap()], 1, &cx.qh, ()));
                     cx.roundtrip();

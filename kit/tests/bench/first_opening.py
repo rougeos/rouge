@@ -11,8 +11,8 @@ def load(name, path):
     spec.loader.exec_module(mod)
     return mod
 
-launcher = load("launcher_check", os.path.join(KIT, "apps/shell-launcher/test/launcher.py"))
-lock = load("lock_check", os.path.join(KIT, "apps/lock/test/lock.py"))
+launcher = load("launcher_check", os.path.join(KIT, "../desktop/apps/shell-launcher/test/launcher.py"))
+lock = load("lock_check", os.path.join(KIT, "../desktop/apps/lock/test/lock.py"))
 ask, wait_for, window, find = launcher.ask, launcher.wait_for, launcher.window, launcher.find
 TICK = os.sysconf("SC_CLK_TCK")
 ROUNDS = int(os.environ.get("ROUNDS", "3"))

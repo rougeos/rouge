@@ -2,11 +2,12 @@
 import importlib.util
 import json
 import os
+import signal
 import socket
 import time
 
 DOCK = "org.rouge.Shell.dock"
-SECONDS = (75, 75)  # pixman and gles on a hosted runner
+SECONDS = (155, 115)  # pixman and gles on a hosted runner (with the waits of T2656, estimated)
 
 BAR = "org.rouge.Shell.menu-bar"
 
@@ -57,18 +58,21 @@ def step(hc, renderer, target, work):
     def ends():
         return hc.ask(ctl, {"cmd": "test_places"})["restore"]["ends"]
 
-    def window():
+    def window(width=300):
         p = hc.Probe(target, cenv)
         probes.append(p)
-        p("toplevel 300 200 3355aa")
+        p(f"toplevel {width} 200 3355aa")
         return p
+
+    def width_in_front():
+        return next((w["width"] for w in hc.ask(ctl, {"cmd": "windows"})["windows"] if w["focused"]), None)
 
     try:
         desk = hc.ShellProbe(listener)
         desk(f"layer {BAR} top 0 28 222222 anchor=tlr exclusive=28 keyboard=none")
         # One with a window, one with a dialog over its window, one that will not answer, and
         # one that named its window to the compositor and so is not asked.
-        plain, asking, deaf, named = window(), window(), window(), hc.Probe(target, cenv)
+        plain, asking, deaf, named = window(), window(), window(280), hc.Probe(target, cenv)
         probes.append(named)
         r = asking("d open dlg 120 80 cc2222 over=main")
         named("s get s1 - 1")
@@ -83,7 +87,10 @@ def step(hc, renderer, target, work):
         deaf("nopong on")
         press()
         order("begins")
+        at_once = width_in_front()
         time.sleep(1.5)
+        # One that asks inside its window shows no dialog: it comes forward, the last used of all on top.
+        say((at_once, width_in_front()) == (120, 280), f"a window that still stands a moment after it was asked comes forward, not at once: {at_once}, {width_in_front()}")
         left = ending()
         say(closes(plain) == 1 and ends(), f"with a press, a window is asked to close and the end is under way: {closes(plain)} closes")
         say(closes(asking) == 0, f"a dialog and the window it holds are not asked: {closes(asking)} closes")
@@ -160,10 +167,10 @@ def copies(hc, renderer, target, work):
     """Task Manager's order to quit copies of an app (T1151): by their starts, from the image's Task Manager
     alone, with a press on it. A stand-in for it, and copies of one test app."""
     rt = os.path.join(work, f"{renderer}-copies")
-    entries, cgroups = os.path.join(rt, "applications"), os.path.join(rt, "cgroups")
+    entries, starts = os.path.join(rt, "applications"), os.path.join(rt, "starts")
     folder = os.path.join(rt, "shell.d")
-    os.makedirs(entries, 0o700)
-    os.makedirs(folder, 0o700)
+    for made in (entries, starts, folder):
+        os.makedirs(made, 0o700)
     probe = os.path.abspath(os.path.join(target, "examples", "probe-client"))
     path = os.path.join(rt, "desk.sock")
     listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
@@ -189,9 +196,11 @@ def copies(hc, renderer, target, work):
     def unit(name, n):
         """Who connects from now on is in this unit, which is its `n`th start of all."""
         group = f"/user.slice/user-1000.slice/user@1000.service/app.slice/{name}"
-        os.makedirs(cgroups + group, exist_ok=True)
-        os.setxattr(cgroups + group, "user.invocation_id", start_of(n).encode())
-        hc.ask(ctl, {"cmd": "test_units", "entries": entries, "group": group, "cgroups": cgroups})
+        # As a person's service manager keeps it: a link beside its units, in place of the one before.
+        link = os.path.join(starts, f"invocation:{name}")
+        os.symlink(start_of(n), link + ".new")
+        os.replace(link + ".new", link)
+        hc.ask(ctl, {"cmd": "test_units", "entries": entries, "group": group, "starts": starts})
 
     def program(name, n, color="3355aa", flags=""):
         unit(name, n)
@@ -222,10 +231,10 @@ def copies(hc, renderer, target, work):
         hc.check(is_on, f"{renderer}: the press lands in the window of width {width} (T1151)")
         return is_on
 
-    def order(by, *copies):
+    def order(by, *copies, by_version="order"):
         """One order: each of `copies` a unit's number, or a tuple of those of one launch."""
         unit(*by.unit)  # (Its connection for orders is of its own unit too.)
-        said = by("q order " + " ".join(",".join(start_of(n) for n in (c if isinstance(c, tuple) else (c,))) for c in copies))
+        said = by(f"q {by_version} " + " ".join(",".join(start_of(n) for n in (c if isinstance(c, tuple) else (c,))) for c in copies))
         time.sleep(0.5)
         return said
 
@@ -283,8 +292,10 @@ def copies(hc, renderer, target, work):
         focused = [w["width"] for w in hc.ask(ctl, {"cmd": "windows"})["windows"] if w["focused"]]
         say(focused == [120] and manager("q told") == said, f"its question is in front and nothing more is said: {focused}, {manager('q told')!r}")
         two("d close dlg")
-        kept = hc.wait_for(lambda: manager("q told") == f"{said} kept0 done", 9)
+        kept = hc.wait_for(lambda: manager("q told") == f"{said} stays0=1 done", 9)
         say(bool(kept), f"5 s after the person said no, it is told that a window stays: {manager('q told')!r}")
+
+        answering(hc, renderer, say, copy, program, manager, order, press_on, desk, guard)
 
         # A dialog that stands as the order comes: it is brought forward and the window not asked.
         two("d open dlg 120 80 cc2222 over=main")
@@ -295,6 +306,26 @@ def copies(hc, renderer, target, work):
         two("d close dlg")
         time.sleep(0.5)
         say(closes(two) == [2], f"the dialog gone, its window is asked: {closes(two)}")
+
+        # One that is paused as it is asked has not read the word to close: it comes forward once it runs
+        # again and still stands a moment later.
+        held_up = program(f"app-{PAINT}@7.service", 7, "887722", f" app={PAINT}")
+        guard.tell((7, f"app-{PAINT}@7.service", PAINT, 100 << 20))
+        time.sleep(0.6)
+        press_on(500)
+        for state in ("press", "release"):
+            hc.told_to(ctl, {"cmd": "test_button", "x": 10, "y": 10, "state": state})
+        time.sleep(0.2)
+        desk("feed-write " + (json.dumps({"apps": "quit", "by": "dock", "ids": [PAINT]}) + "\n").encode().hex())
+        time.sleep(1.5)
+        front = lambda: [w["app_id"] == PAINT for w in hc.ask(ctl, {"cmd": "windows"})["windows"] if w["focused"]]
+        was = front()
+        guard.tell()
+        time.sleep(1.8)
+        say((was, front()) == ([False], [True]), f"a paused program's window is not brought forward until it runs again: {was}, {front()}")
+        desk("feed-write " + (json.dumps({"apps": "quit", "by": "dock", "ids": []}) + "\n").encode().hex())
+        held_up.close()
+        time.sleep(0.5)
 
         # Two orders of one window, the dock's and Task Manager's, and its program paused as memory runs
         # out: the first to give the window up must not take back what the other has sent it.
@@ -354,6 +385,88 @@ def copies(hc, renderer, target, work):
             desk.close()
         listener.close()
         hc.stop(comp, log)
+
+
+def answering(hc, renderer, say, copy, program, manager, order, press_on, desk, guard):
+    """Whether a copy that stays answers (T2656), in Task Manager's order: of that copy alone. A copy hangs by
+    being stopped, so that it goes on again as a program does."""
+    stop = lambda p: os.kill(p.p.pid, signal.SIGSTOP)
+    go_on = lambda p: os.kill(p.p.pid, signal.SIGCONT)
+    told = lambda words, within=6, back="": bool(hc.wait_for(lambda: manager(f"q told {back}".strip()) == words, within))
+    heard = lambda back="": manager(f"q told {back}".strip())
+    # (The compositor asks an app whether it answers as the person's piece says so, as at a press on its icon.)
+    ask = lambda: desk("feed-write " + (json.dumps({"apps": "ask"}) + "\n").encode().hex())
+
+    # Two copies of one app, one of which hangs once it is asked.
+    hung, fine = copy(11), copy(12)
+    stop(hung)
+    press_on(500)
+    said = order(manager, 11)
+    is_told = told("asked0 stays0=0")
+    say(said == "asked0" and is_told, f"a copy that hangs as it is quit is told as not answering within seconds: {said!r}, {heard()!r}")
+    press_on(500)
+    order(manager, 11, 12)
+    say(heard() == "asked0 asked1 stays0=0", f"of two copies the one that hung before the order is told at once, and the other is not: {heard()!r}")
+    go_on(hung)
+    say(told("asked0 asked1 stays0=0 stays0=1"), f"it goes on, and is told as answering: {heard()!r}")
+    time.sleep(1.2)
+    stop(hung)
+    ask()
+    say(told("asked0 asked1 stays0=0 stays0=1 stays0=0"), f"it hangs after it was asked, and is told so again: {heard()!r}")
+    go_on(hung)
+    hung.close()
+    fine.close()
+    say(bool(hc.wait_for(lambda: heard().endswith("done"), 5)), f"both gone, the order is over: {heard()!r}")
+
+    # One with a question of its own says nothing while it answers, and the word when it hangs under it.
+    asks = copy(14)
+    asks("d open dlg 120 80 cc2222 over=main")
+    press_on(500)
+    order(manager, 14)
+    time.sleep(3.5)
+    say(heard() == "asked0", f"nothing is said of one that answers with its question up: {heard()!r}")
+    stop(asks)
+    ask()
+    say(told("asked0 stays0=0"), f"it hangs with its question up, and is told so: {heard()!r}")
+    go_on(asks)
+    say(told("asked0 stays0=0 stays0=1"), f"and as answering as it goes on: {heard()!r}")
+    asks.close()
+    time.sleep(0.5)
+
+    # A paused one is not one that hangs: stopped as the base's guard stops it, and said to be paused.
+    held = program("app-org.example.Paint@13.service", 13, "887722", " app=org.example.Paint")
+    guard.tell((13, "app-org.example.Paint@13.service", "org.example.Paint", 100 << 20))
+    time.sleep(0.6)
+    stop(held)
+    press_on(500)
+    order(manager, 13)
+    time.sleep(5)
+    say(heard() == "asked0", f"a paused copy is not told as not answering: {heard()!r}")
+    go_on(held)
+    guard.tell()
+    time.sleep(0.5)
+    held.close()
+    time.sleep(0.5)
+
+    # The order stands past the 30 s only for one that does not answer, and one of version 1 has `kept` alone.
+    if renderer == "pixman":
+        old, new = copy(15), copy(16)
+        stop(old)
+        stop(new)
+        press_on(500)
+        order(manager, 15, by_version="order1")
+        press_on(500)
+        order(manager, 16)
+        time.sleep(33)
+        say(heard("1") == "asked0 kept0", f"an order of version 1 has `kept` alone, at its time, and stands: {heard('1')!r}")
+        say(heard() == "asked0 stays0=0 stays0=0", f"at its time the copy is said to stay and not to answer, and the order stands: {heard()!r}")
+        go_on(old)
+        go_on(new)
+        say(told("asked0 stays0=0 stays0=0 stays0=1 done"), f"it goes on: that is said, and the order is over: {heard()!r}")
+        say(told("asked0 kept0 done", back="1"), f"the version 1 order is over with no word more: {heard('1')!r}")
+        old.close()
+        new.close()
+        time.sleep(0.5)
 
 
 def quitting(hc, renderer, target, work):
@@ -452,6 +565,19 @@ def quitting(hc, renderer, target, work):
             early = told("kept")
             time.sleep(max(0, asked_at + 32 - time.monotonic()))
             say(FILM not in early and told("kept").count(FILM) == 1, f"one that was asked and never had a question, 30 s on: {early}, {told('kept')}")
+        quit_apps()
+
+        # Whether one that stays answers (T2656), in the disk's order.
+        stays = lambda: [(v["quit"], v.get("id"), v.get("answers")) for v in map(json.loads, json.loads(desk("feed"))["lines"]) if v.get("quit") in ("kept", "answers")]
+        say(("kept", DRAW, True) in stays(), f"the word that one stays says that it answers: {stays()}")
+        was = len(stays())
+        os.kill(term.p.pid, signal.SIGSTOP)
+        press()
+        quit_apps(TERM)
+        hung = bool(hc.wait_for(lambda: stays()[was:] == [("answers", TERM, False)], 6))
+        say(hung, f"one that hangs is told of within seconds, and not as kept: {stays()[was:]}")
+        os.kill(term.p.pid, signal.SIGCONT)
+        say(bool(hc.wait_for(lambda: stays()[was:] == [("answers", TERM, False), ("answers", TERM, True)], 6)), f"and again as it goes on: {stays()[was:]}")
         quit_apps()
 
         def counts(*windows, before):
@@ -583,6 +709,65 @@ def quitting(hc, renderer, target, work):
         term("d close dlg")
         time.sleep(0.5)
         say(counts(term, before=before) == [0], f"an order taken back asks no more, though the dialog has gone: {counts(term, before=before)}")
+
+        # An app that asks inside its window: nothing of a dialog shows it (T2630).
+        ASK = "org.example.Ask"
+        open(os.path.join(entries, ASK + ".desktop"), "w").close()
+        inside = window(ASK)
+        inside("extra 1 100 80 aaaa22")
+        time.sleep(0.3)
+        listed = lambda: hc.ask(ctl, {"cmd": "windows"})["windows"]
+        main = next(w["id"] for w in listed() if w["app_id"] == ASK)
+        other = next(w["id"] for w in listed() if w["width"] == 100)
+        of_term = next(w["id"] for w in listed() if w["app_id"] == TERM)
+
+        def focus(*ids):
+            for i in ids:
+                hc.ask(ctl, {"cmd": "test_focus", "id": i})
+
+        focus(other, main, of_term)
+        press()
+        quit_apps(ASK)
+        at_once = focused()
+        press()  # (On the piece that gave the order: it is not going elsewhere.)
+        time.sleep(1)
+        got = at_once, focused()
+        say(got == (of_term, main), f"one window of an app that asks inside comes forward after a moment, the one used last: {got}, {(of_term, main)}")
+        focus(of_term)
+        time.sleep(1.2)
+        say(focused() == of_term, f"and not a second time: {focused()}")
+        quit_apps()
+
+        focus(main, of_term)
+        press()
+        quit_apps(ASK)
+        press()
+        of_draw = next(w["id"] for w in listed() if w["app_id"] == DRAW and w["width"] == 300)
+        focus(of_draw)  # (As the dock does for a press on it.)
+        time.sleep(1.2)
+        say(focused() == of_draw, f"not where a press on who gave the order took the person to another app: {focused()}, {of_draw}")
+        quit_apps()
+
+        focus(main, of_term)
+        press()
+        quit_apps(ASK)
+        for state in ("press", "release"):  # (On the dock.)
+            hc.told_to(ctl, {"cmd": "test_button", "x": hc.SIZE[0] // 2, "y": hc.SIZE[1] - 10, "state": state})
+        time.sleep(1.2)
+        say(focused() == of_term, f"not once the person has pressed elsewhere: {focused()}, {of_term}")
+        quit_apps()
+
+        # (Film's one window is still minimized, from the end that was taken back.)
+        of_film = next(w["id"] for w in listed() if w["app_id"] == FILM)
+        focus(of_term)
+        was_away = minimized()
+        press()
+        quit_apps(FILM)
+        time.sleep(1)
+        in_front = focused()
+        quit_apps()
+        got = was_away, in_front, minimized()
+        say(got == (True, of_film, False), f"one that was minimized comes forward too, and stays when the order is taken back: {got}, {of_film}")
 
         asked_about(term)
         before = closes(term)

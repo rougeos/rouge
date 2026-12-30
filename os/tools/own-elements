@@ -250,6 +250,9 @@ cache_elements() {
     rouge/bootc.bst
     rouge/bootc-config.bst
 END
+  # The translator for 32-bit programs (task T2408), x86_64 only, TEST image
+  # only: one small Rust build with no crate of anybody else's.
+  if [ "${arch}" = x86_64 ]; then echo rouge/translate-32.bst; fi
   # Our kernel's license texts (T1730): small, but it stages the kernel's
   # whole source.
   if [ "${kernel}" = rouge ]; then echo rouge/kernel-licenses.bst; fi
@@ -283,10 +286,12 @@ END
     rouge/firmware.bst
     rouge/memory.bst
     rouge/memory-guard.bst
+    rouge/memory-pausing.bst
     rouge/person-net.bst
     rouge/metadata-room.bst
     rouge/hardening.bst
     rouge/cannot-start.bst
+    rouge/start-up-loader.bst
     rouge/sound.bst
     rouge/game-mode.bst
     rouge/gpu-cdi.bst
@@ -439,6 +444,21 @@ END
     # The battery menu's power modes (task T899): TEST/dev image only; one
     # small Rust build.
     rouge/power-modes.bst
+
+    # The "is it really you?" actions (task T2530): files, in every image.
+    rouge/auth-actions.bst
+
+    # The screen reader's voice (task T2423), TEST/dev image only for now: C and
+    # C++, a few minutes.
+    reader/espeak-ng.bst
+    reader/dotconf.bst
+    reader/speech-dispatcher.bst
+
+    # The screen reader (task T2423): the newer accessibility library, what the
+    # reader talks D-Bus with, and Orca itself; TEST/dev image only for now.
+    reader/at-spi2-core.bst
+    reader/dasbus.bst
+    reader/orca.bst
 
     # The picture helper (task T675): TEST/dev image only; one crate.
     rouge/picture-helper.bst

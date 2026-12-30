@@ -18,6 +18,8 @@ const SECTIONS: SidebarSection[] = [{ id: "fav", title: "Favorites", items: [
   { id: "count", label: LONG, icon: folder, badge: 12 },
   { id: "digits", label: LONG, icon: folder, badge: "1,204" },
   { id: "open", label: LONG, icon: folder, badge: "Away", badgeLabel: "Not connected", children: [{ id: "child", label: "Child" }] },
+  { id: "pair", label: "Vault", icon: folder, badge: "Nicht verfügbar", shortBadge: "Away" },
+  { id: "neither", label: "Vault", icon: folder, badge: "Nicht verfügbar", shortBadge: "Not connected" },
 ] }];
 const WIDTHS = [160, 420] as const;
 
@@ -37,7 +39,7 @@ const Page = tiwi(Row)`
 const Pane = tiwi.view`
   flex
   flex-col
-  h-[260px]
+  h-[320px]
   shrink-0
 `;
 

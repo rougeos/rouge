@@ -52,9 +52,10 @@ With dev mode off, apps are refused exactly as today. It never loosens D413.
 
 **What the helper does to start an engine there:**
 
-- It starts it through the same launcher as an app: wait for `rouge-person-net.service`, enter the person's network the way T2143 puts Podman's own services there (an engine joins the outer of its two layers, with Podman's mapping, and not the inner one that apps end in: to be checked against what T2143 lands), then build the engine's view of folders and start `podman system service`.
+- It starts it through the same launcher as an app: wait for `rouge-person-net.service`, enter the person's network the way T2143 puts Podman's own services there (an engine enters the outer of its two layers, with Podman's mapping, and then goes into a user namespace of its own, from which it uses the person's network), then build the engine's view of folders and start `podman system service`.
 - No holder, no engine: the start fails with a reason. Never the computer's network.
-- A holder that died: the helper stops the person's engines and starts them in the new network. Their containers and sessions end. Settings says why, and so does the last line each terminal shows: a person outside Settings must not see a terminal end for no reason. The helper keeps the cause and the sessions that ended until sign-out, so Settings and Terminal can read them after reconnecting.
+- What runs in an environment's containers is asked to end before it is ended: it has 10 s at a stop, a restart or a shutdown, and 5 s at a sign-out. When dev mode is switched off it ends at once.
+- A holder that died: each of the person's engines stops, and the next call to it starts it in the new network. Their containers and sessions end. Settings says why, and so does the last line each terminal shows: a person outside Settings must not see a terminal end for no reason. The helper keeps the cause and the sessions that ended until sign-out, so Settings and Terminal can read them after reconnecting.
 - Containers are started only by that engine, so none lands outside. `rouge-environments` itself stays where it is: its socket and D-Bus need no network.
 - An environment reaches an app that listens on `127.0.0.1` through `--map-host-loopback` in the image's `containers.conf` (T2143's line); not needed for a container in the person's own network.
 
@@ -164,7 +165,9 @@ Each piece is of use without the later ones.
 7. Folder grants and the engine's socket. VS Code and Zed tried in their windows on x86_64; `localhost` checked from an app to a server in an environment (section 2, "The network").
 8. An engine for one app alone.
 
-**Not verified:** a real editor's window; an environment's limited engine; either keeper inside an environment, two windows at once or a window of another size; a start made from a link's override; grants of single folders; the limited view inside the person's network, and `localhost` from it; x86_64.
+**Built (T2353):** the record, the engine in its limited view, one main container on the person's network, containers with networks of their own beside it, and the command `rouge-env`. Folders are at or under the person's own files; an engine and its containers are in `app.slice`, so they are paused and ended as an app is.
+
+**Not verified:** a real editor's window; either keeper inside an environment, two windows at once or a window of another size; a start made from a link's override; grants of single folders; the limited view inside the person's network, and `localhost` from it; x86_64.
 
 ## 7. Answered by the owner (D457, 2026-12-28)
 

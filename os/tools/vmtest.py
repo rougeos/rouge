@@ -337,9 +337,11 @@ class VM:
             self.qmp("object-del", id=f"{name}-rate")
 
     # -- console ----------------------------------------------------------
-    def text(self):
+    def text(self, since=0):
+        """The console's output, from the place that mark() gave: a mark counts
+        bytes, so it is not a place in this text, whose letters may be longer."""
         with self.lock:
-            return self.buf.decode("utf-8", "replace")
+            return self.buf[since:].decode("utf-8", "replace")
 
     def mark(self):
         """Position in the console output, for wait(since=...)."""
@@ -459,11 +461,9 @@ def firmware_x86(secure):
 
 def enrolled_vars(keys, out):
     """An OVMF variable store with our test PK, KEK and db, Secure Boot on.
-    db holds the offline issuers, not the key that signs (D440); a folder of
-    keys without them (the lab's) has its own db.crt and db-trust-*.crt."""
+    db holds the offline issuers, not the key that signs (D440)."""
     guid = open(os.path.join(keys, "guid")).read().strip()
-    certificates = (sorted(glob.glob(os.path.join(keys, "offline-*.crt")))
-                    or [os.path.join(keys, "db.crt"), *sorted(glob.glob(os.path.join(keys, "db-trust-*.crt")))])
+    certificates = sorted(glob.glob(os.path.join(keys, "offline-*.crt")))
     subprocess.run(["virt-fw-vars", "--input", firmware_x86(True)[1], "--output", out,
                     "--set-pk", guid, os.path.join(keys, "PK.crt"),
                     "--add-kek", guid, os.path.join(keys, "KEK.crt")]

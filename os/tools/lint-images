@@ -254,6 +254,22 @@ for v in $products; do
     echo "the product image $v lacks the restart after a panic or the crash-log collector (D157)" >&2; exit 1
   fi
 done
+# The "is it really you?" actions (T2530, os/tools/auth-actions-lint): each
+# image holds the list, the polkit file made from it, and no other file that
+# defines or opens one of those names.
+for v in $products rouge-test; do
+  sudo podman run --rm --network none -v "$PWD/os/tools/auth-actions-lint:/tmp/auth-actions-lint:ro" localhost/$v:$arch \
+    /usr/bin/python3 -I /tmp/auth-actions-lint check / 2>&1 | sed "s/^/$v: /" | tee -a out/image-$arch.txt
+  [ "${PIPESTATUS[0]}" = 0 ] || { echo "$v: an action that asks whether it is you (os/tools/auth-actions-lint)" >&2; exit 1; }
+done
+# The translator for 32-bit programs (T2408): off in every image, and in the
+# x86_64 TEST image alone. The product images' absence list names its files.
+for v in $products rouge-test; do
+  installed=; [ "$v:$arch" != rouge-test:x86_64 ] || installed=--installed
+  sudo podman run --rm --network none -v "$PWD/os/tools/translate-32-off:/tmp/translate-32-off:ro" localhost/$v:$arch \
+    /usr/bin/python3 -I /tmp/translate-32-off $installed / 2>&1 | sed "s/^/$v: /" | tee -a out/image-$arch.txt
+  [ "${PIPESTATUS[0]}" = 0 ] || { echo "$v: the translator for 32-bit programs is not off (os/tools/translate-32-off)" >&2; exit 1; }
+done
 # What each image enables (spec 24 section 12): every enable link that
 # preset-all left under /etc/systemd, as unit and link. Integrity test
 # S1 checks the booted TEST image against our preset files.

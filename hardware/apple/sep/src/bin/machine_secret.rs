@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! `/usr/libexec/rouge/variants/apple/machine-secret` (`rouge-machine-secret-apple`)
 //!
 //! Hardware-backed `machine-secret` keeper for Apple Silicon Macs (`apple-sep`),

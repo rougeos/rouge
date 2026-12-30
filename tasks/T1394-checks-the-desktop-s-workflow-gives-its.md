@@ -2,10 +2,10 @@
 id: T1394
 title: Checks: the desktop's workflow gives its verdict in about 14 minutes, twice what our notes say
 status: in-progress
-owner: t1394-round8
+owner: kit-coordinator
 area: kit
 created: 2026-12-24
-updated: 2026-12-29T10:50Z
+updated: 2026-12-29T18:47Z
 ---
 
 ## Goal
@@ -188,3 +188,28 @@ More parts mean more machines at once, and each pays for its own start. So measu
 - 2026-12-29T10:36Z assigned: t1394-round8
 - 2026-12-29T10:39Z t1394-round8: the slices and the parts are on kit/t1394-round8 (af23bc4c68, base ccf8cd9c19); neither was on the 71st tree. The desktop workflow is started on it, both processors.
 - 2026-12-29T10:50Z Run 52502960718 (af23bc4c68): arm64 verdict after 7 min 54 s, two red lines, both from load, both on arm64 only: kept_panels bound a screen the probe had not heard of yet; lock_cover's looks missed the 0.2 s of the fade. Both repaired locally. PASS lines match 52498444481 apart from the 5 lines the stopped slice never reached.
+- 2026-12-29T11:29Z Menu bar line: 11 rounds of the part, 91 PASS each, no red (gh-52503151803). The red run predates bd4afefdff, on joint-71 since, which reads the tree again when a surface goes during the read; no further change. Second desktop run 52511038181 on 7067ec2a0f.
+- 2026-12-29T11:39Z Run 52511038181 (7067ec2a0f): arm64 verdict after 9 min 26 s, build 213 s. PASS lines equal 52498444481's on both processors; the one red line was the slices' own check, which did not list lock_cover. Repaired (seen red here before, green after). A third run follows.
+- 2026-12-29T12:15Z Framework run 52514267330 (fd92142416) on arm64: pictures and clean-install red as on joint-71-all (52498517696). Five more lines red: memoryGuarded stopped, because atspi.py now imports gi and the check had the compositor's steps folder, with its typing.py, first on the path (repaired, f8f2ee24e1); and column keep-awake, wifi-question-stays, popup-typing erasing, zoom fit-swipe, menus its-own-stay, one line each, not attributed yet. A second run is under way to see which repeat.
+- 2026-12-29T12:41Z t1394-round8 ends. kit/t1394-round8 f8f2ee24e1, base ccf8cd9c19.
+  - Desktop half: ready. Run 52512661260 green on both processors, arm64 verdict in 7 min 54 s, 12,388 PASS lines each (base 12,342, plus 40 slice endings and 6 checks of the slicing).
+  - Behaviour-parts half (af23bc4c68, f8f2ee24e1): not ready. Framework run 52518469719 repeats red lines that kit/joint-72's run does not have: popup-typing erasing, column keep-awake, wifi-question-stays column (4), zoom fit-swipe, system menus (2). Cause not found; x86_64 did not run.
+  - To land the desktop half alone: 98a5b650e4, 7067ec2a0f, 343de33adc, fd92142416.
+- 2026-12-29T12:42Z The desktop half of the eighth round is read by the coordinator and joined to the 72nd build (7fab780722).
+  - The desktop's result on arm64 comes after about 8 minutes instead of about 20. Each part runs its steps in four slices at once; the few that need a quiet machine run by themselves after them.
+  - No check is lost: 12,388 passing lines against 12,342 before, the 46 more being the slicing's own.
+  - The framework's half stays out: on its branch some behaviour checks are red that are green on the joint branch, and the cause is not known. Next: its three changes taken out one at a time in hosted jobs (the reply with a single piece, the one bus connection, the faster picture reader).
+- 2026-12-29T12:42Z assigned: kit-coordinator
+- 2026-12-29T14:08Z The desktop's half is on main (72nd, 5d1470103d): each part in four slices, about 8 minutes instead of 20, with every line of the check still there. The framework's half goes to an agent now.
+- 2026-12-29T14:10Z Brought the change over in four commits on kit/t1394-parts-again: reply in one piece, one bus connection, faster picture reader, waits for inputs. The fewer-rounds part is left out: it runs checks less often.
+- 2026-12-29T14:10Z Brought the change over in four commits on kit/t1394-parts-again: reply in one piece, one bus connection, faster picture reader, waits for inputs. The fewer-rounds part is left out: it runs checks less often.
+- 2026-12-29T14:11Z Started six hosted jobs, six rounds each: base, faster reader alone and single-piece reply alone, on popup-typing, column, wifi-question-stays (gh-52538298483, gh-52538323475, gh-52538348565) and canvas-zoom (gh-52538311612, gh-52538336949, gh-52538360499).
+- 2026-12-29T14:30Z One slow start seen by Apps: a job's checkout took 5 min 58 s (run 52539399468, x86_64). In main's run at the same hour every job's checkout took 3 to 9 seconds, so this was GitHub's side. A second case is worth a look.
+- 2026-12-29T14:36Z The red lines of column, the Wi-Fi question and popup-typing come from the faster picture reader alone: red 6 of 6 rounds (popup-typing 5 of 6), 0 of 6 without and 0 of 6 with the single-piece reply (gh-52538298483, gh-52538323475, gh-52538348565). Cause: reading a whole screen slowly had been a wait; the column was pressed while still sliding in, and the popover was read while fading in. Both are faults of the checks, not of the programs; repaired by waiting for rest.
+- 2026-12-29T14:38Z canvas-zoom's fit-swipe line comes from the single-piece reply alone: red 6 of 6 (gh-52538360499), 0 of 6 base and reader. The read now comes before the zoom's first frame; the check waits to see it move. The waits for inputs are left out: a check that nothing happens after a key would have waited less. A kit run is started on the branch.
+- 2026-12-29T15:12Z With all kept changes and repairs: popup-typing, column, the Wi-Fi questions and bar-walk green 6 rounds of 6 (gh-52544877335), canvas-zoom 6 of 6 (gh-52544885955).
+- 2026-12-29T15:27Z Kit run 52543278718: every behaviour part has the same PASS lines as main's 52537561521 on arm64, no new FAIL. Behaviour parts took 8722 s against 9915 (12%), the longest shard 978 s against 1150. One red line, the installer's picture script not ending within 60 s after its last check (it imports nothing changed here); the failed job is run again. dock, questions, memory-guarded, assistive and notices green 4 of 4 (gh-52544893802).
+- 2026-12-29T15:44Z Kit run 52543278718 is green on arm64 and macOS after the pictures job ran again: the installer's stop was not repeated. x86_64 did not run (the plan found nothing of it changed).
+  - The framework half saves 12% of the behaviour parts' time on arm64 (9915 s to 8722 s; longest shard 1150 to 978 s), under the 15% that was asked for. Proposal: by that bar, do not land it; the branch kit/t1394-parts-again is complete and green if the coordinator wants the 12%.
+- 2026-12-29T15:46Z The framework's half is read and in the seventy-fourth's joint branch, although it saves 12 percent of the work: the longest shard, which is what people wait for, goes from 1150 to 978 seconds. Every check runs as often as before, with the same number of passes.
+- 2026-12-29T18:47Z On main (6e252fc20d): pictures and the accessibility tree are read faster. The time of main's run is measured next.

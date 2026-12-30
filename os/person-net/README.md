@@ -28,7 +28,9 @@ descriptor store). A holder that ends and comes back takes them up again: the
 same network, so running apps and containers keep theirs. Whoever receives them
 checks that each is of its kind, that they are this person's and that they
 belong together. The sockets that names are asked on are made new at each start
-of the holder, in the network that was kept.
+of the holder, in the network that was kept. The file `network` beside the socket
+has the network's number: what stays in the network, an environment's engine
+(`os/services/environments`), ends when it is another one.
 
 No process of Podman's holds any of this: `podman system migrate` and the end
 of Podman's pause process leave the network as it is.

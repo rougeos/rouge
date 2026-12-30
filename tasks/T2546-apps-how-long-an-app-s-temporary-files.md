@@ -1,11 +1,11 @@
 ---
 id: T2546
 title: Apps — how long an app's temporary files stay, and in one place or two
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T08:16Z
+updated: 2026-12-29T18:29Z
 priority: high
 ---
 
@@ -63,8 +63,8 @@ Lean: 1
 ## Done when
 
 - [x] The owner has chosen where an app's temporary files are and how long they stay
-- [ ] The choice is a decision record that refines D513, and specs/03-app-model.md sections 4.4 and 4.6 and os/docs/apps.md say the same
-- [ ] If something changes, an image test shows it for an app from a store: both places, after a close, after a crash and after a sign-in
+- [x] The choice is a decision record that refines D513, and specs/03-app-model.md sections 4.4 and 4.6 and os/docs/apps.md say the same
+- [x] If something changes, an image test shows it for an app from a store: both places, after a close, after a crash and after a sign-in
 
 ## Log
 
@@ -85,3 +85,8 @@ Lean: 1
 - 2026-12-29T07:53Z The daily cleaning leaves a running app's temporary folder alone (committed, not pushed). Next: merge with the permission branch, one Flatpak build, trials.
 - 2026-12-29T08:16Z Merged with the permission branch; Flatpak built with both patches. Cleaning trial: a running app keeps its socket and files, a closed one loses them; /tmp and permission trials pass in a container. Not run on an image.
 - 2026-12-29T08:16Z The daily cleaning leaves the folder of a running app alone. Built and read, for image 26; its new image tests have not run yet.
+- 2026-12-29T14:46Z Seen on image 27: a cover picture that an app names in its /tmp is not shown by the menu bar until the desktop's next version, which looks for it at the new place. The other folders work.
+- 2026-12-29T18:24Z checked: The choice is a decision record that refines D513, and specs/03-app-model.md sections 4.4 and 4.6 and os/docs/apps.md say the same
+- 2026-12-29T18:24Z checked: If something changes, an image test shows it for an app from a store: both places, after a close, after a crash and after a sign-in
+- 2026-12-29T18:29Z On main and shown on an image: both places, after a close, a crash, a sign-out and a restart (test F12). The record says that it is built.
+- 2026-12-29T18:29Z done

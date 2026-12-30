@@ -20,7 +20,7 @@ the session's first windows are. On each renderer (pixman, gles):
   workflow, else in tests/results). Once the first window is closed, the other has the
   keyboard and its first frame on the screen, and the strip names nobody.
 
-And the desktop's program (apps/shell) as the one piece, on pixman: READY=1 waits for the space of
+And the desktop's program (../desktop/apps/shell) as the one piece, on pixman: READY=1 waits for the space of
 every surface that its declaration names (`reservingSurfaces`), each known to the compositor by the
 name in the piece's file (T780).
 
@@ -59,7 +59,7 @@ UNASKED = {"id": "com.rougeos.test.Unasked"}
 UNASKED_NAME = {"pixman": "Never Asked"}
 # The system helper, which reads the entries: as menubar.py finds it.
 HELPER = next((h for h in (os.environ.get("KIT_SYSTEM_HELPER"), os.path.join(KIT, "target", "addon", "kit-system"),
-                           os.path.join(KIT, "system", "target", "release", "kit-system")) if h and os.access(h, os.X_OK)), None)
+                           os.path.join(KIT, "..", "desktop", "system", "target", "release", "kit-system")) if h and os.access(h, os.X_OK)), None)
 KEY_A = 30  # as the input device numbers it
 # The pieces, as the image declares them (os/elements/kit/play.bst): name, app folder, order,
 # extra flags of `kit-react shell-piece`.
@@ -108,9 +108,11 @@ def pieces(work, strip, name, wanted=PIECES):
     os.mkdir(folder)
     for name, app, order, extra in wanted:
         out = os.path.join(folder, name + ".shell")
-        r = subprocess.run([node, CLI, "shell-piece", "--name", name, "--installed", os.path.join(KIT, "apps", app),
+        # The development strip is the framework's; the desktop's own programs are beside it.
+        at = os.path.join(KIT, *(("apps",) if app == "dev-strip" else ("..", "desktop", "apps")), app)
+        r = subprocess.run([node, CLI, "shell-piece", "--name", name, "--installed", at,
                             "--launcher", launcher, "--order", str(order), "--out", out, *extra],
-                           cwd=os.path.join(KIT, "apps", app), capture_output=True, text=True)
+                           cwd=at, capture_output=True, text=True)
         if r.returncode != 0:
             raise RuntimeError(f"shell-piece {name}: {r.stderr.strip()}")
     return folder

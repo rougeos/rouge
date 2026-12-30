@@ -106,6 +106,8 @@ pub struct WinData {
     pub used: i64,
     /// Its step in the cascade from the centre, while it is shown there.
     pub step: Option<i32>,
+    /// It took a kept place and stepped aside from it (uncovered.rs).
+    pub is_aside: bool,
     /// The output it was on when that screen went, by name, and its place from that screen's
     /// corner: what brings it back with its monitor is to find here (step 5).
     pub was_on: Option<(String, Point<i32, Logical>)>,
@@ -261,6 +263,13 @@ pub struct Comp {
     pub awake: crate::awake::Awake,
     /// The game in front (game.rs).
     pub game: crate::game::Game,
+    /// The screen reader's keys (reader.rs).
+    pub reader: crate::reader::Reader,
+    pub reader_switch: crate::reader_switch::Switch,
+    /// The words that are said where no reader runs (voice.rs).
+    pub voice: crate::voice::Voice,
+    /// The volume keys where nobody is signed in (volume.rs).
+    pub volume: crate::volume::Volume,
     /// How each app is, for the shell's piece that shows it (apps.rs).
     pub apps: crate::apps::Apps,
 
@@ -437,6 +446,8 @@ pub struct Comp {
     pub switcher_row: crate::switcher_row::SwitcherRow,
     /// The words to choose from that a typing method offers (word_list.rs).
     pub word_list: crate::word_list::WordList,
+    /// The dock's key (dock_keys.rs).
+    pub dock_keys: crate::dock_keys::DockKeys,
     /// What the dock was last told of the windows (dock.rs).
     pub dock: crate::dock::Dock,
     /// Whether windows can be minimized now (minimize.rs).
@@ -676,6 +687,10 @@ impl Comp {
             manager: Default::default(),
             awake,
             game: crate::game::Game::default(),
+            reader: crate::reader::Reader::default(),
+            reader_switch: crate::reader_switch::Switch::default(),
+            voice: crate::voice::Voice::default(),
+            volume: Default::default(),
             apps: Default::default(),
             space,
             popups: PopupManager::default(),
@@ -762,6 +777,7 @@ impl Comp {
             switcher: Default::default(),
             switcher_row: Default::default(),
             word_list: Default::default(),
+            dock_keys: Default::default(),
             dock: Default::default(),
             minimizing: Default::default(),
             hiding: Default::default(),
@@ -1073,6 +1089,14 @@ impl Comp {
         true
     }
 
+    /// Whether the keyboard is on something that stands: a window in sight, or a layer surface that takes it.
+    pub fn keyboard_is_somewhere(&self) -> bool {
+        let focus = self.seat.get_keyboard().unwrap().current_focus().filter(|f| f.alive());
+        focus.is_some_and(|f| {
+            self.window_of(&f).is_some_and(|w| self.space.is_in_sight(&w)) || self.layer_root(&f).is_some_and(|l| self.layer_takes_keyboard(&l))
+        })
+    }
+
     /// Whether this layer surface asked for a size since it was last asked
     /// here, at its commit.
     pub fn take_size_asked(&mut self, layer: &WlrLayerSurface) -> bool {
@@ -1145,6 +1169,7 @@ impl Comp {
             && !self.layer_takes_keyboard(&f)
             && self.popups.find_popup(&f).is_none()
             && !self.menu_key_waits_on(&f)
+            && !self.dock_keys_has(&f)
             && !self.is_banners(&f)
         {
             let had = self.focus_return.take();
@@ -1420,7 +1445,8 @@ impl Comp {
                 let fit = fit.unwrap_or(size);
                 let mx = if fit.w.saturating_add(2 * FIT_MARGIN) <= out.size.w { FIT_MARGIN } else { 0 };
                 let my = if fit.h.saturating_add(bar).saturating_add(2 * FIT_MARGIN) <= out.size.h { FIT_MARGIN } else { 0 };
-                return (out.loc.x.saturating_add(mx), out.loc.y.saturating_add(my).saturating_add(bar)).into();
+                let at = (out.loc.x.saturating_add(mx), out.loc.y.saturating_add(my).saturating_add(bar)).into();
+                return self.uncovering(window, at, fit);
             }
         };
         // It fits (`first_fit` said so): every sum below stays within the
@@ -1429,7 +1455,7 @@ impl Comp {
         let y = out.loc.y + bar + (out.size.h - size.h - bar) / 2 + 32 * n;
         let x = x.min(out.loc.x + out.size.w - size.w);
         let y = y.min(out.loc.y + out.size.h - size.h);
-        (x, y).into()
+        self.uncovering(window, (x, y).into(), size)
     }
 
     /// The room a window is told it has (xdg_toplevel.configure_bounds,
@@ -1624,7 +1650,9 @@ impl Comp {
     /// grab (a nested menu). Neither the pointer nor the keyboard may be
     /// grabbed by anything else: a client can have the focus of a keyboard
     /// that something else holds, and that gives it no menu (T890). While the
-    /// screen is locked nobody has either, so each one is refused (lock.rs).
+    /// screen is locked or a question for a password stands, each one is
+    /// refused, also where the app has the keys beside the question: the
+    /// pointer is the question's.
     fn popup_grab_allowed(&self, surface: &PopupSurface, seat: &WlSeat, serial: Serial) -> Result<(), &'static str> {
         let seat = Seat::<Self>::from_resource(seat).ok_or("unknown seat")?;
         let root = find_popup_root_surface(&PopupKind::Xdg(surface.clone())).map_err(|_| "no root")?;
@@ -1662,6 +1690,10 @@ impl Comp {
         }
         if pointer.is_grabbed() && !(holds_grab || pointer.has_grab(serial)) {
             return Err("the pointer is grabbed");
+        }
+        // (Last, so that one after a menu keeps its own reason, `follows_menu`.)
+        if self.input_is_taken() {
+            return Err("the screen is locked, or a question stands");
         }
         Ok(())
     }
@@ -2113,6 +2145,22 @@ impl Comp {
         }
     }
 
+    /// Whether the seat is not to see this key (reader.rs); the reader is told it then.
+    fn reader_takes_first(&mut self, code: smithay::input::keyboard::Keycode, pressed: bool, time: smithay::backend::input::InputTime, may_hear: bool, may_take: bool) -> bool {
+        let kb = self.seat.get_keyboard().unwrap();
+        let (first, sym, modifiers) = kb.with_xkb_state(self, |context| {
+            let key = smithay::input::keyboard::KeysymHandle::new(context.xkb(), code);
+            (key.raw_syms().first().map_or(0, |s| s.raw()), key.modified_sym(), real_modifiers(context.xkb()))
+        });
+        if !self.reader.takes_first(code.raw(), first, sym.raw(), modifiers, pressed, time.micros(), may_take) {
+            return false;
+        }
+        if may_hear {
+            self.reader.says(code.raw(), pressed, sym, modifiers, true);
+        }
+        true
+    }
+
     fn key_does(
         &mut self,
         code: smithay::input::keyboard::Keycode,
@@ -2131,15 +2179,31 @@ impl Comp {
         // Before the key is routed: the bar is given the keyboard, and the key then goes to it
         // as any key, with a serial it can open its menu with.
         let is_kept_back = pressed && self.asking_keeps_key();
-        if pressed && !is_kept_back && self.is_menu_key(code) {
+        let is_menu = pressed && !is_kept_back && self.is_menu_key(code);
+        if is_menu {
             self.menu_key_pressed();
         }
+        // The dock's key the same way; where the dock can not have the keyboard it is nobody's
+        // (dock_keys.rs).
+        let is_dock = pressed && !is_kept_back && self.is_dock_key(code);
+        let is_for_dock = is_dock && !self.input_is_taken() && self.dock_key_pressed();
         // The panel that waits for its picture has this key.
         if pressed {
             self.launcher_turned();
         }
         self.keyboard_follow();
+        // The screen reader's own modifier never reaches the seat (reader.rs).
+        let may_hear = !self.keys_are_taken() && !is_kept_back;
+        if !may_hear {
+            self.reader.hushes();
+        }
+        // (Not the press that only lights the screen, nor one of a window moved from the dock.)
+        let may_take = may_hear && !is_menu && !is_dock && !self.unused.only_lights && self.dock_move.is_none();
+        if !self.reader.is_idle() && self.reader_takes_first(code, pressed, time, may_hear, may_take) {
+            return None;
+        }
         let waiting_goes = if pressed { self.waiting_key_goes(code) } else { None };
+        let is_waiting = pressed && self.is_waiting_key(code);
         let kb = self.seat.get_keyboard().unwrap();
         let focus = kb.current_focus();
         let keyed = focus.as_ref().and_then(|f| f.client()).map(|c| c.id());
@@ -2175,19 +2239,35 @@ impl Comp {
         // Escape, with no Command, Control or Option, ends the drag in
         // progress (drag.rs) and is nobody else's.
         let mut ends_drag = false;
+        // Escape, with the keyboard in the dock and nothing open over it, gives it back.
+        let mut leaves_dock = false;
         let is_locked = self.lock.is_shut();
         // It is typed for a question for an administrator (administrator.rs), or on nothing while one stands and
         // for a moment after.
-        let is_asked = self.asking.has_input() || is_kept_back;
-        let is_taken = is_locked || is_asked;
+        let is_asked = self.asking.has_keys() || is_kept_back;
+        // While one stands, also without the keys, none of them moves the keyboard, or a window.
+        let is_taken = is_locked || self.asking.has_input() || is_kept_back;
+        // A question stands and the keys are the app's all the same.
+        let is_beside = !is_locked && !is_asked && self.asking.has_input();
+        // The screen reader is to be turned on or off (reader_switch.rs).
+        let mut switches_reader = false;
+        // Control alone went down: what is said stops (voice.rs).
+        let mut hushes = false;
         // The key that locks; and what a key did to the password.
         let mut is_lock = false;
         let mut typed = Did::Nothing;
         // A key that is written in a field as text, or that a typing method is asked about.
         let mut asked = None;
+        // What a screen reader is told of this key, and whether the key is its own.
+        let is_heard = may_hear && !self.reader.is_idle();
+        let mut heard = None;
+        let mut is_readers = false;
         let kept = kb.input::<i32, _>(self, code, state, serial, time, |data, held, keysym| {
             let code = keysym.raw_code();
             modifier = Some(keysym.raw_syms().first().is_some_and(|s| s.is_modifier_key()));
+            if is_heard {
+                heard = Some((keysym.modified_sym(), real_modifiers(keysym.xkb())));
+            }
             if !pressed {
                 // A release goes where its press went (`KeyFate`).
                 return if data.release_is_kept(code) { FilterResult::Intercept(0) } else { FilterResult::Forward };
@@ -2198,9 +2278,19 @@ impl Comp {
             // symbol: no modifier changes it (Shift+Play is XF86AudioPause on
             // the standard layouts, and still the bar's).
             let first = keysym.raw_syms().first().map(|s| s.raw());
+            hushes = matches!(first, Some(keysyms::KEY_Control_L | keysyms::KEY_Control_R)) && !(held.alt || held.logo || held.shift);
             // A press on a dark screen only lights it (unused.rs), and runs no command. At the
             // lock it is the password's first letter too.
-            let fate = if data.unused.only_lights && !is_locked {
+            // The screen reader's keys, before all but the terminals': also on a dark screen,
+            // which whoever cannot see does not know of, and at the lock.
+            let fate = if data.reader_switch.is_enabled() && crate::reader_switch::is_key(first, || crate::layout::letter_of(&keysym), held) {
+                switches_reader = true;
+                KeyFate::Dropped
+            } else if let Some(key) = first.and_then(crate::feed::SystemKey::from_sym).filter(|&key| data.volume_takes(key)) {
+                // Where nobody is signed in and the reader is on (volume.rs): as its keys, also on
+                // a dark screen.
+                KeyFate::System(key)
+            } else if data.unused.only_lights && !is_locked {
                 KeyFate::Dropped
             } else if (keysyms::KEY_XF86Switch_VT_1..=keysyms::KEY_XF86Switch_VT_12).contains(&sym) {
                 KeyFate::Vt
@@ -2232,6 +2322,21 @@ impl Comp {
             } else if crate::lock::is_key(|| crate::layout::letter_of(&keysym), held) {
                 is_lock = true;
                 KeyFate::Locked
+            } else if is_dock && !is_for_dock
+                || is_beside
+                    && (is_menu
+                        || is_waiting
+                        || crate::desktops::way_of_key(first, held).is_some()
+                        || crate::launcher::view_of_key(first, sym, held).is_some()
+                        || crate::switcher::act_of(number, first, held, data.shortcut_key, data.switching()).is_some()
+                        || crate::shortcut_key::closes(first, held, data.shortcut_key)
+                        || crate::shortcut_key::quits_or_shuts(crate::layout::letter_of(&keysym), held)
+                        || sym == keysyms::KEY_Escape && !(held.ctrl || held.alt || held.logo || held.shift) && focus.as_ref().is_some_and(|f| data.is_banners(f))
+                        || crate::minimize::is_key(|| crate::layout::letter_of(&keysym), held)
+                        || crate::minimize::hide_key(|| crate::layout::letter_of(&keysym), held).is_some())
+            {
+                // What would switch, close, minimize or hide is nobody's while it stands, and no app's either.
+                KeyFate::Dropped
             } else if data.dock_move.is_some() {
                 let act = crate::dock_move::act_of(sym, held);
                 moves = Some(act);
@@ -2260,6 +2365,9 @@ impl Comp {
             } else if data.drag.is_some() && sym == keysyms::KEY_Escape && !(held.ctrl || held.alt || held.logo) {
                 ends_drag = true;
                 KeyFate::Dropped
+            } else if sym == keysyms::KEY_Escape && !(held.ctrl || held.alt || held.logo || held.shift) && data.dock_keys_in_front() {
+                leaves_dock = true;
+                KeyFate::Dropped
             } else if let Some(goes) = waiting_goes {
                 waiting = Some(goes);
                 KeyFate::Dropped
@@ -2268,6 +2376,13 @@ impl Comp {
                 && focus.as_ref().is_some_and(|f| data.is_banners(f))
             {
                 waiting = Some(crate::waiting_key::Goes::Back);
+                KeyFate::Dropped
+            } else if is_heard
+                && !is_menu
+                && !is_dock
+                && data.reader.takes(first.unwrap_or(0), sym, real_modifiers(keysym.xkb()), modifier == Some(true))
+            {
+                is_readers = true;
                 KeyFate::Dropped
             } else if is_dropping && modifier == Some(false) {
                 dropped = Some(sym == keysyms::KEY_Escape);
@@ -2290,7 +2405,7 @@ impl Comp {
             match fate {
                 KeyFate::Vt => FilterResult::Intercept((sym - keysyms::KEY_XF86Switch_VT_1 + 1) as i32),
                 KeyFate::System(key) => {
-                    if data.feed_key(key, false) {
+                    if data.system_key(key, false) {
                         data.key_repeat_start(code, Repeats::System(key));
                     } else {
                         // No feed took it: no repeat of a press nobody saw.
@@ -2315,6 +2430,15 @@ impl Comp {
                 }
             }
         });
+        if let Some((sym, modifiers)) = heard {
+            self.reader.says(code.raw(), pressed, sym, modifiers, is_readers);
+        }
+        if hushes {
+            self.voice_hush();
+        }
+        if switches_reader {
+            self.reader_switch_toggle();
+        }
         // (Before its window is pinged for the press: one ping serves both.)
         if pressed && kept.is_none() && modifier == Some(false) && field.is_some() {
             self.typing_app_reads();
@@ -2375,6 +2499,9 @@ impl Comp {
         }
         if ends_drag {
             self.drag_escape();
+        }
+        if leaves_dock {
+            self.dock_keys_leave();
         }
         if is_asked {
             self.asking_typed(typed);
@@ -2452,6 +2579,13 @@ impl Comp {
         self.key_presses.insert(code, serial);
     }
 
+    /// Done once the loop has done what is in hand, also where it is asked for after the loop's turn (main.rs):
+    /// an idle callback alone would wait there for the next event.
+    pub fn soon(&self, what: impl FnOnce(&mut Self) + 'static) {
+        self.handle.insert_idle(what);
+        self.loop_signal.wakeup();
+    }
+
     /// A key that is held and was kept for a typing method goes to the focused client after all, as a
     /// key, and so will its release.
     pub fn key_goes_on(&mut self, key: crate::typing::Key) {
@@ -2504,6 +2638,16 @@ impl Comp {
         !p.stopped && (!p.is_running() || self.feed_is_open(i))
     }
 
+    /// A system key that the compositor kept: for the volume here (volume.rs), or told to the piece
+    /// that has the keys (feed.rs). True when somebody took it.
+    fn system_key(&mut self, key: crate::feed::SystemKey, repeat: bool) -> bool {
+        if self.volume_takes(key) {
+            self.volume_key(key);
+            return true;
+        }
+        self.feed_key(key, repeat)
+    }
+
     /// A system key was pressed and told: if it is a level, it steps again
     /// after the keyboard's delay, then at its rate, while it is held; a press
     /// of another system key ends the repeat of the one before. It also ends
@@ -2536,7 +2680,7 @@ impl Comp {
                 return TimeoutAction::Drop;
             }
             let goes_on = match what {
-                Repeats::System(key) => state.feed_key(key, true),
+                Repeats::System(key) => state.system_key(key, true),
                 Repeats::Typed(key) => state.typing_repeats(key),
                 Repeats::Moves(by) => state.dock_move_step(by),
             };
@@ -2573,8 +2717,9 @@ impl Comp {
         }
         // A press on a dark screen only lights it (unused.rs).
         let only_lights = is_down && self.unused.only_lights;
-        if is_down {
-            self.asking_pointed();
+        if is_down && !self.keys_are_taken() && self.asking_was_missed() {
+            self.button_is_down(button);
+            return self.press_kept(button);
         }
         if only_lights && !self.lock.is_shut() {
             self.button_is_down(button);
@@ -2608,6 +2753,10 @@ impl Comp {
         if is_down && self.opening_doubles(button) {
             self.button_is_down(button);
             return self.press_kept(button);
+        }
+        // It reaches an app or the desktop: a pause in the keys is over (administrator.rs).
+        if is_down {
+            self.asking_pointed();
         }
         // Up, or down again: it no longer keeps the pointer for a menu. Taken
         // out here, whatever way `button_does` returns.
@@ -2679,6 +2828,8 @@ impl Comp {
             self.activation.presses.pressed(std::time::Instant::now(), crate::launched::step_now(), Stroke::Command);
             self.question_press_look();
             self.launcher_forget();
+            let under = self.surface_under(pos).map(|(s, _)| s);
+            self.dock_keys_press(under.as_ref());
         } else {
             self.buttons_down.retain(|b| *b != button);
             self.pointer_recheck |= self.hiding.hides();
@@ -3194,6 +3345,14 @@ fn release_decision(
     }
 }
 
+/// The modifiers in force as X's eight bits (Shift, Lock, Control, Mod1 to Mod5).
+fn real_modifiers(xkb: &std::sync::Mutex<smithay::input::keyboard::Xkb>) -> u32 {
+    use smithay::input::keyboard::xkb::STATE_MODS_EFFECTIVE;
+    let xkb = xkb.lock().unwrap();
+    // SAFETY: the state is not kept.
+    unsafe { xkb.state() }.serialize_mods(STATE_MODS_EFFECTIVE) & 0xff
+}
+
 /// The keyboard's repeat, told to clients, and used for the system keys
 /// kept for the shell (T555): the delay before a held key repeats, in
 /// milliseconds, and the repeats a second.
@@ -3699,7 +3858,9 @@ impl Comp {
         let (loc, fit, is_back) = match self.mode_place_at_map(window) {
             Some(at) => (at, None, false),
             None => match self.place_returned(window) {
-                Some(at) => (at, None, true),
+                // (Not one that comes back by itself: all of those stand as they did.)
+                Some(at) if back.is_some() => (at, None, true),
+                Some(at) => (self.uncovering_kept(window, at), None, true),
                 None => (self.place(window), self.first_fit(window), false),
             },
         };
@@ -3789,7 +3950,7 @@ impl Comp {
             d.frame.stuck_ended(false);
             (d.fit, d.drawing) = (None, None);
             (d.home, d.minimized_from) = (None, None);
-            d.session.is_returned = false;
+            (d.session.is_returned, d.is_aside) = (false, false);
         }
         self.space.unmap_elem(window);
         // (Where it comes again is another matter.)
@@ -3929,7 +4090,11 @@ impl Comp {
         }
         let keyboard = self.seat.get_keyboard().unwrap();
         match root.filter(|r| r.alive()) {
-            Some(r) if self.window_of(&r).is_some() || self.layer_takes_keyboard(&r) => {
+            // The dock that was brought the keyboard by its key has it again (dock_keys.rs).
+            Some(r) if self.window_of(&r).is_some() || self.layer_takes_keyboard(&r) || self.dock_keys_has(&r) && !is_exclusive => {
+                if self.dock_keys_has(&r) && had.is_some() {
+                    self.focus_return = had;
+                }
                 // Its window, held by a dialog by now, is not given it.
                 if let Some(w) = self.window_of(&r).filter(|w| self.holder(w).is_some()) {
                     self.focus_window(&w);
@@ -4397,7 +4562,7 @@ impl XdgShellHandler for Comp {
         let window = Window::new_wayland_window(surface);
         let id = self.next_window_id;
         self.next_window_id += 1;
-        window.user_data().insert_if_missing(|| RefCell::new(WinData { id, mapped: false, wants_frame, says_own_frame, waiting: Some(crate::apps::now()), step: None, was_on: None, radius: None, frame: Default::default(), passes: Default::default(), fit: None, drawing: None, taken: None, placed_size: None, touched: false, home: None, opened_by: None, minimized_from: None, is_hidden: false, attention: false, unasked: false, modal: false, over: None, dialogs: Vec::new(), belonged: None, session: Default::default(), used: 0 }));
+        window.user_data().insert_if_missing(|| RefCell::new(WinData { id, mapped: false, wants_frame, says_own_frame, waiting: Some(crate::apps::now()), step: None, is_aside: false, was_on: None, radius: None, frame: Default::default(), passes: Default::default(), fit: None, drawing: None, taken: None, placed_size: None, touched: false, home: None, opened_by: None, minimized_from: None, is_hidden: false, attention: false, unasked: false, modal: false, over: None, dialogs: Vec::new(), belonged: None, session: Default::default(), used: 0 }));
         self.unmapped.push(window);
     }
 
@@ -4854,8 +5019,7 @@ impl SeatHandler for Comp {
         } else {
             // Where the pointer is, is not to be asked here: the library may hold the pointer
             // while it says this, and would wait for itself.
-            self.handle.insert_idle(|state| state.schedule_redraw_on(state.pointer_screen().bit()));
-            self.loop_signal.wakeup();
+            self.soon(|state| state.schedule_redraw_on(state.pointer_screen().bit()));
         }
     }
 
@@ -4884,6 +5048,7 @@ impl SeatHandler for Comp {
             (d.attention, d.unasked, d.session.rank) = (false, false, None);
         }
         self.feed_attention();
+        self.dock_keys_moved(focused);
         self.feed_focus(focused);
         self.app_menu_keyboard(focused);
         // (Which one had it is written too: restore.rs.)

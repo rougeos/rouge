@@ -135,6 +135,7 @@ owner's design round, with the dock (T780).
 | An open window of the client that has the keyboard, which asks to come forward with a token that opens nothing (T820) | yes: raised, with the keyboard, or its dialog when one holds it. It uses no press. Not while an app opens, a menu or a held button has the input, or for a dialog of another app's window: marked then, and nothing is kept for later |
 | The first window of a program that the person's last press started, with no token | yes |
 | The first window of an app in a sandbox that the shell's token named, with no token ("An app that shows no token") | yes, and it uses the press |
+| The first window of an app in a sandbox whose first start's question the person just answered with a yes, with no token ("A yes to the question of a start") | yes, and it uses the press |
 | A new window of the app that press went to, the press still good and not typing (a control in a window behind, or in the bar) | yes, and it uses the press |
 | A new window of a client whose window went with the keyboard, nothing pressed since, within 10 s of the last that went (a splash screen, then the app's window) | yes: one, however many went. One that opens while a menu or a held button has the input opens as any does then, on top without the keyboard, and another may still follow |
 | A dialog of a client that does not have the keyboard | no. It opens above its parent, with the mark |
@@ -147,8 +148,8 @@ owner's design round, with the dock (T780).
 | Any, while the screen is locked | never |
 
 **Typing** is two or more plain keys in the parent within the last second. A modifier does not count, and a
-shortcut sets the count to zero. The compositor keeps the count, the time and whether the last key was a Tab,
-never which other. This was agreed with the file dialogs' design (`kit/docs/proposals/file-dialogs.md`, section 7).
+shortcut sets the count to zero. The compositor keeps the count, the time and whether only spaces came after a Tab,
+never which other key it was. This was agreed with the file dialogs' design (`kit/docs/proposals/file-dialogs.md`, section 7).
 
 Return sets the count to zero too, because it asks for something, as a shortcut does. Otherwise a command typed
 in a palette and sent with Return would open its dialog without the keyboard. The cost, accepted: in running
@@ -198,7 +199,7 @@ small protocol of ours, `rouge_press_v1` (`press_asked.rs`), with the app's id, 
 It is offered to the portal service's unit alone (`rouge-portal.service` in `session.slice`).
 
 The press is judged as for a token, but by the app and not by a serial: the last press went to a client of that app
-in Flatpak's sandbox (engine `org.flatpak`, the sandbox's own id; no unit's name counts here), is at most 10 s old, has not brought a window forward, was not asked about before, and the app has a window. A locked
+in Flatpak's sandbox (engine `org.flatpak`, the sandbox's own id; no unit's name counts here), is no plain key (as under "Typing" below: a letter or a space in a text opens nothing, one alone neither), is at most 10 s old, has not brought a window forward, was not asked about before, and the app has a window. A locked
 screen has forgotten it. The token stands for that press, so it brings the browser's window forward, on whichever
 desktop that window is.
 
@@ -209,7 +210,7 @@ All three are to be tuned, and are in one place in the code.
 | Value | Proposed | Why |
 | --- | --- | --- |
 | How long a press counts | 10 s | See below |
-| Typing | 2 plain keys in 1 s; Return, Escape, and a Space right after a Tab, are none | Agreed with T625; the Space, T664; Escape, T1070 |
+| Typing | 2 plain keys in 1 s; Return, Escape, and a Space right after a Tab, with each further Space, are none | Agreed with T625; the Space, T664; Escape, T1070 |
 | Tokens kept for each app | 16; those that open nothing are dropped first, and of them those made for no press, then the oldest | An app cannot fill the memory, or push out another's. Counted for a process with all its connections, or an app in a sandbox with all its processes and sandboxes, as its share of connections is (`clients.rs`) |
 | Tokens kept in all | 1,024, never more; then one that opens nothing is not kept, and a good one takes the place of one that opens nothing, or of the oldest good one | The same, for many processes at once. All the good ones are of the last press, but not of one app: each program started for it counts for itself |
 
@@ -469,6 +470,19 @@ the apps is then told that this one is opening, until a window of its shows, for
   the app is found, so `startApp`, `openFile`, `openFileWith`, `openFiles` and `openSettings` all name it. A surface
   of the shell asks at the press, and names it where the caller says which app: not `openFile` or `openFiles`, which
   know the app only after the file was looked at.
+
+## A yes to the question of a start
+
+A start that nobody pressed for (a command, another program) has no token, and opens behind. But the question that
+holds it up is answered with a press, and that press is for this app (T2572). So once the yes is saved:
+
+- The start's token is good again, for a window of that app alone, if it has one that is remembered.
+- The app is named for the press, as by the shell's token: the first window of a client from a sandbox with that app
+  id takes it. So a start with no token comes forward too.
+
+Both go by the rules of every press: it opens one window, while it is still the last one, and at most 10 s after it.
+A question that is closed, or a no, gives nothing, and nor does a start with no question. A yes about one thing that
+a running app wants now opens nothing.
 
 ## The checks
 

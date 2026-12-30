@@ -5,11 +5,11 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-29T05:42Z
-blocked: Waiting for the owner to compare the top bars and shorter setup flow in iteration 4.
+updated: 2026-12-29T19:31Z
+blocked: Waiting for the owner’s review of iteration 5. T2594 and T2595 compare the shared avatar and lock screen controls separately.
 waiting: the owner
 parent: T118
-preview: canvas kit/t497-look: Apps/Onboarding/Welcome to Rouge; Apps/Onboarding/Welcome to Rouge (soft controls); Apps/Onboarding/Personal setup
+preview: canvas kit/t497-round5: Apps/Onboarding/Welcome to Rouge; Apps/Onboarding/Wi-Fi; Apps/Onboarding/Choose a time zone; Apps/Onboarding/Personal setup
 priority: high
 ---
 
@@ -58,6 +58,23 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
 - 2026-12-27T04:14Z agent, iteration 4: Reopen Welcome to Rouge and compare the top bar with Welcome to Rouge (soft controls). Try going offline or picking a network, then search for a city. The city list comes from the time zone database. The network suggestion and sign-in are simulated.
   - Personal setup goes straight to appearance. Pick a wallpaper to see the background and accent swatch change, then try Go to Desktop. Which bar do you prefer?
 - 2026-12-27T04:50Z agent: I’d pick the standard bar. On the brightest wallpaper, its background keeps the network and accessibility icons easier to see. Both versions are still in the preview.
+- 2026-12-29T11:11Z owner: - Accessibility button should be normal lock screen accessibility menu. Not a different onboarding page.
+  - Pick wifi: can we see the password flow too?
+  - Choose time zone: control sizes are bad, list size is bad, list padding is bad. We should have standard controls for things like this. We should support timezone aliases (I should be able to type San Francisco).
+  - Why do we have a "sample account" notice? We're trying to build a real mockup or what?
+  - Recovery: You can center the checkbox maybe? Let's try.
+  - Theme setup: Spacing is weird. Maybe center the controls vertically in the view? Also, avatar at that size has a border that looks a little small. Let's have another agent do a review of the standard control in a task.
+  - Wallpapers: we should show the actual wallpaper,. not the animation.
+  - The UX for the accent color is a little strange. I would be expecting to see colors, but maybe greyed out if matching is enabled?
+  - Also, let's try showing previews for the dark/light.
+  - For the soft controls, the look is interesting, but I need to see how it interacts with the lock screen. Get another agent to work on this in a different task and give me options. Not a blocker for you (re-use the existing look for now).
+- 2026-12-29T11:19Z agent, state: seen
+- 2026-12-29T11:19Z agent, state: I’ll use the standard lock screen bar and accessibility menu, add the Wi-Fi password step and rebuild the city picker with San Francisco as a search example. I’ll remove the sample notice, center the recovery check and try the appearance changes. I’ll send the avatar review and lock screen control options to Kit as two separate tasks.
+- 2026-12-29T11:44Z agent, iteration 5: Start at Welcome or jump straight to Wi-Fi, Choose a time zone or Personal setup. Accessibility opens the lock screen menu from any step.
+  - Pick Home to see the password dialog. Use made-up text only. Joining, sign-in and accessibility are simulated. The preview changes no system settings.
+  - Search for San Francisco and select it. Continue to see the account page without the notice and the centered recovery checkbox.
+  - In Personal setup, compare Light, Dark and Auto. The wallpaper you pick stays on the desktop. Turn off Match Wallpaper to choose a color. The avatar and softer lock screen options are in T2594 and T2595.
+  - How do the city list and the spacing in Personal setup feel now?
 
 ## Done when
 
@@ -260,3 +277,28 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
 - 2026-12-28T14:42Z OS confirmed the display name rule in T1813 also applies when creating the first account. Before submitting the name, replace straight double quotes with typographic quotes and reject a backslash in the field. The service can reject the whole request without identifying the field.
   - Check this in the system setup flow with T1757. The current preview still uses sample accounts.
 - 2026-12-29T05:42Z priority: high
+- 2026-12-29T06:56Z Checked the format question from T1868 against the setup code. G26 uses progress.json in its stand-in. T1845 tried JSON and T1849 and T1885 tried SQLite. The production format remains open.
+  - Kit records only whether it showed a recovery key in the empty key-shown file. Preserve that marker when clearing setup answers. Shared the distinction with Kit and OS.
+- 2026-12-29T11:19Z unblocked: Owner feedback arrived on iteration 4. Preparing iteration 5 in the existing preview. Use the regular lock screen controls while Kit explores the alternative separately.
+- 2026-12-29T11:23Z Owner, 2026-12-29, on iteration 4
+  - “Accessibility button should be normal lock screen accessibility menu. Not a different onboarding page.”
+  - “Pick wifi: can we see the password flow too?”
+  - “We should support timezone aliases (I should be able to type San Francisco).”
+  - “Recovery: You can center the checkbox maybe? Let's try.”
+- 2026-12-29T11:23Z Owner, 2026-12-29, on appearance
+  - “Wallpapers: we should show the actual wallpaper,. not the animation.”
+  - “The UX for the accent color is a little strange. I would be expecting to see colors, but maybe greyed out if matching is enabled?”
+  - “Also, let's try showing previews for the dark/light.”
+  - “Not a blocker for you (re-use the existing look for now).”
+- 2026-12-29T11:23Z Kit assigned the two independent reviews to separate agents in T2594 and T2595. Preserved iteration 4 on kit/t497-look for their reference. Iteration 5 uses desktop 71 and Kit’s public appearance package on kit/t497-round5. No matching Mac module was available, so the off-screen preview needs a build.
+- 2026-12-29T11:25Z The local canvas module for desktop 71 had no matching build available. My 160-second wait limit also stopped the build after the slot was acquired. I corrected the timer to cover the wait alone and resumed the build. The city picker and appearance controls are ready to integrate.
+- 2026-12-29T11:28Z Integrated the standard lock bar, Wi-Fi password dialog, city search, centered recovery check and personal setup. The preview uses Kit’s password field and passes no password to the simulated Join operation. The same static wallpaper appears in the thumbnail, behind setup and on the desktop. Preparing off-screen views for review.
+- 2026-12-29T11:32Z The native build has run for about seven minutes since the restart. The last five similar builds took about five minutes. The local queue is serial, so the type check and pictures will run once this module is ready.
+- 2026-12-29T11:40Z The native build reached the final host module near the 15-minute limit. Asked Kit whether there is a newer prebuilt module available to the other previews. This build can be reused once it finishes.
+- 2026-12-29T11:41Z Kit supplied a matching prebuilt module from run 52511006995 after the earlier lookup. Verified its input stamp and stopped the local compile. The memory pressure guard held the first type check.
+- 2026-12-29T11:43Z The four preview entries drew in light and dark. The time zone caption was clipped, so I removed the duplicate instruction above Search. A live modal took focus from the snapshot reader. Checking the dialog in Kit’s preview wrapper for the additional pictures.
+- 2026-12-29T11:44Z Iteration 5 is signed locally at ff07506024 on kit/t497-round5. The setup panel stays 504 × 528. The city list uses Kit’s large search field and six 34 pt rows with 8 pt padding. The time zone database is supplemented with 22 city aliases.
+  - Type checking passed. Reviewed four focused entries and eight additional views off screen, including the Join dialog, San Francisco, recovery, both accent modes and the desktop. The caption now fits. The separate Kit comparisons are available in T2594 and T2595.
+- 2026-12-29T11:44Z preview: canvas kit/t497-round5: Apps/Onboarding/Welcome to Rouge; Apps/Onboarding/Wi-Fi; Apps/Onboarding/Choose a time zone; Apps/Onboarding/Personal setup
+- 2026-12-29T11:44Z blocked: Waiting for the owner’s review of iteration 5. T2594 and T2595 compare the shared avatar and lock screen controls separately.
+- 2026-12-29T19:31Z Kit corrected the screen-reader shortcut coverage for desktop 74. Command-F5 and Command-Option-S work in an existing session and at the lock screen. A real setup before sign-in must wait for separate desktop support. Iteration 5 stays unchanged.

@@ -1,11 +1,11 @@
 ---
 id: T2500
 title: The lock's check says how the password was set, as the sign-in screen's does
-status: queued
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T01:27Z
+updated: 2026-12-29T19:01Z
 parent: T2499
 ---
 
@@ -27,10 +27,15 @@ The compositor reads the field on both connections with T2499, so the lock says 
 
 ## Done when
 
-- [ ] The lock's check says `password_set` after a wrong password, under the same conditions as the sign-in screen's, with a test for each condition
-- [ ] It is not there after `early`, `busy` or `unavailable`, nor for a question to an administrator
-- [ ] Specs 26 and 34 say it, and an example line for the lock is beside `signin-wrong-new-password`
+- [x] The lock's check says `password_set` after a wrong password, under the same conditions as the sign-in screen's, with a test for each condition
+- [x] It is not there after `early`, `busy` or `unavailable`, nor for a question to an administrator
+- [x] Specs 26 and 34 say it, and an example line for the lock is beside `signin-wrong-new-password`
 
 ## Log
 
 - 2026-12-29T01:27Z The lock's answer to a wrong password has `password_set` as the sign-in screen's: written with its tests on base/admin-question, being read.
+- 2026-12-29T19:01Z checked: The lock's check says `password_set` after a wrong password, under the same conditions as the sign-in screen's, with a test for each condition
+- 2026-12-29T19:01Z checked: It is not there after `early`, `busy` or `unavailable`, nor for a question to an administrator
+- 2026-12-29T19:01Z checked: Specs 26 and 34 say it, and an example line for the lock is beside `signin-wrong-new-password`
+- 2026-12-29T19:01Z On main. The lock says how the password was set, only beside a wrong one; the administrator's question never adds it, which follows from its code and has no row of its own.
+- 2026-12-29T19:01Z done

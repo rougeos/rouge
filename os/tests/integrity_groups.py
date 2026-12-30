@@ -79,6 +79,9 @@ GROUPS = {
         # Idle sleep's system half (D166, D430): one start, about four and a half minutes,
         # three and a half of them waiting.
         "G23",
+        # The translator for 32-bit programs, off, on and off again (T2408):
+        # one start, under a minute of test.
+        "G40",
     ],
     # An update from main's image, and the machine area's migration (T260).
     "update": [
@@ -179,6 +182,8 @@ GROUPS = {
         # (T2057), beside G24's sound servers; about 5 s.
         # And G36: only the desktop reaches an app's menu (T2367).
         # And G39: the microphone and the person's answers (T2299); about two minutes.
+        # And G47: the screen reader's voice (T2423); under a minute.
+        # And G48: the reader speaking through it (T2423); about a minute.
         "G3",
         # Anvil in a user's session, by option.
         "G6",
@@ -194,7 +199,8 @@ GROUPS = {
         # changes the networks (G16, T897), rouge-power (G17, T601), a
         # sandboxed app that keeps the screen on (G18, T1119), and what our
         # compositor offers and keeps there (G19, T426), and what it offers against the list in the
-        # repository (G21, T611), and our services' locks against their unit files (G22, T1692); the image's own apps (G34, T515).
+        # repository (G21, T611), and our services' locks against their unit files (G22, T1692); the image's own apps (G34, T515);
+        # a web link from a sandboxed app (G46, T2055).
         "G7",
         # The sign-in screen and its helper (T1306): two boots.
         "G20",
@@ -237,13 +243,19 @@ GROUPS = {
     # three sessions.
     "questions": [
         "G38",
+        # From one person's locked screen to the other's, with two real desktops
+        # (T1940): one start. Here and not in people, which G42 has made long.
+        "G45",
     ],
     "memory": [
         # The memory guarantees: one boot of a 4 GiB machine, a few minutes.
         "M1",
-        # The memory guard as shipped and with pausing on (T1308): one boot of
+        # The memory guard only watching and pausing (T1308): one boot of
         # a 4 GiB machine.
         "MG1",
+        # Memory runs out under the desktop (T1622): one boot of a 4 GiB
+        # machine; not yet timed.
+        "MG2",
         # The development door (also records D2): two starts of the dev image.
         "D1",
         # The dev image with no TPM (T260): four starts.
@@ -354,7 +366,7 @@ BY_NAME = {"NW0", "C1A", "C1B", "C1C", "C1D"}
 
 # The results a test must give, where one that is missing would otherwise go
 # unseen: the verdict fails without it (T1308).
-RECORDS = {"MG1": ("MG1",), "DL1": ("DL1", "DL2", "DL3", "DL4", "DL5"), "DL6": ("DL6", "DL7", "DL8")}
+RECORDS = {"MG1": ("MG1",), "MG2": ("MG2",), "DL1": ("DL1", "DL2", "DL3", "DL4", "DL5"), "DL6": ("DL6", "DL7", "DL8")}
 
 # Tests that boot no installed TEST disk of this run: those of the product
 # images (with P0, P1 and P2; task T084), and U3, which boots main's image and

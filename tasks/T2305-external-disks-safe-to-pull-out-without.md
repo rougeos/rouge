@@ -5,7 +5,8 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T10:03Z
+updated: 2026-12-30T02:57Z
+blocked: Built, read and in image 30's branch, which goes out after image 29. Then a real stick is pulled out on the test PC, and the cost in speed is measured there.
 parent: T2034
 ---
 
@@ -216,3 +217,31 @@ First a design with a trial, at most one page: when a drive at rest can honestly
 - 2026-12-29T06:43Z The check of external disks passes on the twenty-fourth image, with two people at one disk (G29, run 52449855772). It lands with that image.
 - 2026-12-29T08:23Z The full run of the twenty-fourth image passes in its disk checks. It lands with that image, after a short run of two repaired tests.
 - 2026-12-29T10:03Z In the twenty-fourth image, on main. Left: other file systems as rows of the image's tests, what it costs in speed, and the dialog that names the app, which needs the desktop of the twenty-fifth.
+- 2026-12-29T11:43Z An agent now writes the rows for the other file systems and measures what the rule costs in speed. The dialog that names the app is looked at by hand on image 25 or later.
+- 2026-12-29T11:44Z started
+- 2026-12-29T11:44Z Rows for a drive that comes to rest and is pulled out, on more file systems, and the measurement of its cost, are being written
+- 2026-12-29T13:16Z Rows for FAT, exFAT, ext4 and NTFS pass in trials and fail without the rest; the speed figures are being measured on hosted machines
+- 2026-12-29T14:02Z Measured on virtual sticks: resting costs a few seconds before a drive is safe; writing many small files to a FAT stick is far slower than to exFAT, with or without resting, which is being reported
+- 2026-12-29T14:02Z Pulled out as soon as the desktop says it is safe, a stick with FAT, exFAT, ext4 or NTFS is clean and its file is whole, shown on an image. It takes 7 to 8 seconds, ext4 20 to 25.
+  - Two thousand small files on a FAT stick took three and a half minutes. One mount option costs a tenth of a second for each file; it is being taken out, since the new rule does its work.
+- 2026-12-29T14:55Z Without the slow option 2,000 small files are copied to a FAT stick in seconds and not in 208. But a file that was just saved while another program still used the stick can then be lost for up to a minute, as it can on exFAT today.
+  - So both go in together: the change, and a repair that writes such a stick out every few seconds. The repair is being built.
+- 2026-12-29T14:55Z Building the repair: a removable volume that was written to is written out every few seconds, so that the slow mount option can go
+- 2026-12-29T15:25Z The repair is written: a FAT or exFAT stick open for writing is written out every 5 s. Unit tests and the program's tests as root pass, and fail without it; the image trials are running
+- 2026-12-29T16:01Z Trials on an image: a FAT or exFAT stick that a program holds open keeps a file saved 10 s before it is pulled out (lost without the repair); idle, the stick is asked nothing; copy times are unchanged
+  - One row of the disk test (ext4 coming to rest) took 42 s instead of about 20; ext4 is not written out by this change, and the same is seen with the writing out off. It is not settled why
+  - The change goes to the outside reading next
+- 2026-12-29T16:02Z What is written to a FAT or exFAT stick now reaches it every five seconds while something holds it open: a file saved ten seconds before the stick is pulled out is whole, where it was lost before. Copying is as fast as without it.
+  - Ejecting an untouched stick takes some seconds longer until it says safe.
+  - Two outside readings have begun, since a helper with the system's rights is changed. Then image 30.
+- 2026-12-29T16:11Z Both outside readings are in and name the same weak spots: a stuck part of a disk must not hold up the healthy ones, the last look before a quiet close must come right before it, and a failed write must be remembered even if the service restarts at that moment. They are being repaired.
+- 2026-12-29T16:11Z Review points of the writing out: both readings being judged and repaired on base/volume-sync, base/joint-29 merged in.
+- 2026-12-29T16:58Z Review points of the writing out repaired and pushed (cb9a57c4ff): unit and root tests pass, each repair's test fails without it. Trials on an image are running.
+- 2026-12-29T18:03Z Writing out: trials on an image and the whole external-disks test pass (base/volume-sync 12458ca44b). The ext4 delay came from the test answering only the first rest notice; with each answered, 13 to 20 s against 30. Ready for the coordinator's review.
+- 2026-12-29T18:04Z Both outside readings are judged: of 19 points 14 were right and are repaired, 2 in part, 1 was not so, 2 stay with a reason. The repair is read by the coordinator and is in image 30's branch.
+  - A round of writing is noted before it begins, so a loss is known even if the service starts anew in the middle of it.
+  - A partition that hangs no longer keeps the others of the disk from closing; the eject says after a minute that it did not work.
+  - Left: the full run of image 30, and a real stick.
+- 2026-12-29T19:44Z Coordinator: the sign that a drive may be pulled out is in image 30's branch, which is ready and waits for image 29. A real stick is tried on the test PC when image 30 is there.
+- 2026-12-29T21:24Z blocked: Built, read and in image 30's branch, which goes out after image 29. Then a real stick is pulled out on the test PC, and the cost in speed is measured there.
+- 2026-12-30T02:57Z Image 30: the slow ext4 row is the test waiting on a second notice that never comes; repaired on a branch, proof runs going

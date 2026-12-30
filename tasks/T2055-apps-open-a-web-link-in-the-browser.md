@@ -1,11 +1,11 @@
 ---
 id: T2055
 title: Apps: open a web link in the browser, right after a press
-status: in-progress
+status: done
 owner: t2055-links
 area: os
 created: 2026-12-27
-updated: 2026-12-29T10:16Z
+updated: 2026-12-29T18:29Z
 parent: T1733
 ---
 
@@ -24,8 +24,8 @@ The system's part is the request an app makes for this. It is refused today.
 
 ## Done when
 
-- [ ] A sandboxed app opens a web link in the browser after a press, shown on an image; without a press, with another kind of link or with a file, nothing opens
-- [ ] Kit and Apps know how an app asks
+- [x] A sandboxed app opens a web link in the browser after a press, shown on an image; without a press, with another kind of link or with a file, nothing opens
+- [x] Kit and Apps know how an app asks
 
 ## Log
 
@@ -56,3 +56,14 @@ The system's part is the request an app makes for this. It is refused today.
 - 2026-12-29T08:52Z The system's half is in the twenty-fifth image, whose full run is under way (run 52484854570). The question which app opens a link comes with the desktop's seventieth build, in the twenty-sixth.
 - 2026-12-29T10:15Z Image rows for web links written (G46, local branch); not run on an image yet, waiting for image 26's test image.
 - 2026-12-29T10:16Z The image's test for web links (G46) is written and read by the coordinator; it has not run on an image yet. It runs on the twenty-sixth's image as soon as that is built (run 52497626092), each row seen red once, and joins that branch if it is right.
+- 2026-12-29T11:22Z Two apps with one kind of link, and keys as presses, are decided (D473). The way back into an app is a task of its own now, T2597, and the desktop's half is T2596.
+- 2026-12-29T13:02Z The call is on main, and its test for the image is written. The test runs once image 27 is built, in a virtual machine.
+- 2026-12-29T14:44Z The rows for web links run on image 27 in a virtual machine; two mistakes of the test's own are repaired and the third trial is under way.
+- 2026-12-29T14:54Z Image rows for web links (G46) passed on the twenty-seventh image in a trial on a hosted runner, about 40 s; the run inside the integrity tests is still to come.
+- 2026-12-29T14:55Z All eleven rows are green on image 27 in a virtual machine: a web link opens in the chosen browser, and what is no web link does not. The rows go in with image 28.
+- 2026-12-29T16:35Z The rows are in image 28, whose full run is in its tests now.
+- 2026-12-29T17:25Z Image 28's second full run is in its tests, none red at 17:25Z; the task goes on when that image is on main.
+- 2026-12-29T18:24Z checked: A sandboxed app opens a web link in the browser after a press, shown on an image; without a press, with another kind of link or with a file, nothing opens
+- 2026-12-29T18:29Z checked: Kit and Apps know how an app asks
+- 2026-12-29T18:29Z On main with images 27 and 28; the note for app authors is in kit/docs/changes/2026-12-29-T2055.md, and Apps and Kit are told.
+- 2026-12-29T18:29Z done

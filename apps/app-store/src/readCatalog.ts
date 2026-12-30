@@ -4,11 +4,46 @@ import { randomUUID } from "node:crypto";
 import { constants } from "node:fs";
 import { open, unlink, type FileHandle } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
-import { appFolders, appHelper, catalogueOf, readCatalogueText, type AppSource, type CatalogueOf, type CatalogueReadStop } from "@rouge-kit/system";
+import {
+  appFolders, appHelper, catalogueOf, readCatalogueText, type AppSource, type CatalogueOf,
+  type CatalogueReadStop, type InstalledApps, type ServiceResult,
+} from "@rouge-kit/system";
 import { isCachedIconName, isFlatPort, type CatalogEntry, type FlatPortValidation } from "./listings.ts";
 
 /** The caller must reread List before trying this source again. */
 export class CatalogChanged extends Error {}
+
+/** A lost connection left the catalog unconfirmed (T2609). */
+export class CatalogInterrupted extends Error {
+  name = "CatalogInterrupted";
+}
+
+// List reports a lost answer as unknown, Text and Art as interrupted.
+// Before the write, Kit can report a closed socket as noConnection
+// or a refused connection as noService. Explicit refusals stay final.
+export function wasInterrupted(result: ServiceResult<InstalledApps> | CatalogueReadStop) {
+  return (result.kind === "unknown" || result.kind === "interrupted") && result.reason === "closed" ||
+    result.kind === "notSent" && (result.reason === "noConnection" || result.reason === "noService");
+}
+
+// Try at 1, 3 and 7 seconds to span a five-second restart without polling
+// an absent socket forever. Watch still covers a later reconnection.
+export function catalogRetry(signal: AbortSignal) {
+  let delay = 1_000;
+  return (resume: () => void) => {
+    if (signal.aborted || delay > 4_000) {
+      return false;
+    }
+    const stop = () => clearTimeout(timer);
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", stop);
+      resume();
+    }, delay);
+    signal.addEventListener("abort", stop, { once: true });
+    delay *= 2;
+    return true;
+  };
+}
 
 // Match catalog-reader/src/main.rs. FlatPort fields exclude control
 // characters, so only quotes and backslashes can double in JSON.
@@ -165,6 +200,9 @@ async function readEntries(helper: string, fd: number, signal: AbortSignal, flat
 // Text and Art are both provisional. Only a new List can identify a
 // replacement, including a source that disappeared during a read.
 export function checkCatalog(stop: CatalogueReadStop) {
+  if (wasInterrupted(stop)) {
+    throw new CatalogInterrupted();
+  }
   if (stop.kind === "changed" || (stop.kind === "failed" && stop.error === "UnknownSource")) {
     throw new CatalogChanged();
   }

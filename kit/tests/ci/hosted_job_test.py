@@ -156,7 +156,7 @@ class Hosted(unittest.TestCase):
 
     def test_a_command_that_compiles_the_framework_is_seen(self):
         for command, rust in (("crates/node-host/build-addon.sh", True), ("cargo test --locked -p kit-core", True),
-                              ("cd system && cargo build --release", False), ("npm test", False)):
+                              ("cd ../desktop/system && cargo build --release", False), ("npm test", False)):
             self.assertEqual(bool(remote.RUST.search(remote.words(command))), rust, command)
 
 

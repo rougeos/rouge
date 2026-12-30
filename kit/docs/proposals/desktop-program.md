@@ -1,7 +1,7 @@
 # The desktop's one program (T809)
 
 **State: partly built** (T809, D236). The program runs with the menu bar as its first part
-(`apps/shell`); the other parts and steps are under "The order".
+(`desktop/apps/shell`); the other parts and steps are under "The order".
 
 The owner decided on 2026-12-23 that the
 desktop's parts run as one program
@@ -18,7 +18,7 @@ coordinator has ruled. What was measured since says where.
 
 ## In short
 
-- One program, `kit/apps/shell`, starts every part. Adding a part is one line there.
+- One program, `desktop/apps/shell`, starts every part. Adding a part is one line there.
 - A part stays in its own folder, with its own canvas entries. It exports one component, which
   holds its `ShellSurface`s.
 - An error while a part draws stops at that part: it is mounted again, and left out after a few
@@ -47,15 +47,15 @@ Errors in event handlers (a press, a key) are already caught and written to the 
 ## The program
 
 ```
-kit/apps/shell/
+desktop/apps/shell/
   package.json      id com.rougeos.Shell, hasWindow false, readsShellFeed, takesSystemKeys
   src/main.tsx      the list of parts
   test/             the program's checks
-kit/apps/shell-menubar/      the menu bar, as today, less its main.tsx and its declaration
+desktop/apps/shell-menubar/      the menu bar, as today, less its main.tsx and its declaration
 ```
 
 ```tsx
-// kit/apps/shell/src/main.tsx
+// desktop/apps/shell/src/main.tsx
 import { Part, render } from "@rouge-kit/react";
 
 render(
@@ -89,13 +89,13 @@ render(
   and not in a callback, whose work is lost.
 
 The menu bar already is such a part. Mounted again, it loses an open menu and nothing else: the
-focused app and Caps Lock are kept beside the tree (`apps/shell-feed`), and the sound, the battery and
+focused app and Caps Lock are kept beside the tree (`desktop/apps/shell-feed`), and the sound, the battery and
 the time are read again. After a restart of the program the compositor sends the feed's state again.
 
 ### What parts share
 
 The compositor hands its feed and the system keys to a process, so the program has one of each.
-Its reader is a package of its own, `@rouge-kit/shell-feed` (`apps/shell-feed`), since a second part
+Its reader is a package of its own, `@rouge-kit/shell-feed` (`desktop/apps/shell-feed`), since a second part
 reads the feed (the launcher, T972). The system helper (sound) is one process for all the parts, not one each.
 
 Every part can then read what the feed says and take the keys. They are all ours. Code that is not
@@ -262,7 +262,7 @@ Its limit of three restarts in a minute goes (above; on `kit/t809-exit`). Its fi
 
 - **The menu bar's own** (`menubar.py`) keep every line. They start the program instead of the bar's
   bundle, and find the bar by its surface's name. The bar is checked as it ships, among the others.
-- **New, in `kit/apps/shell/test`:**
+- **New, in `desktop/apps/shell/test`:**
   - Under our compositor, with a maximized window and a floating one: the program killed is back
     with its bar, and neither window moved, nor was sent a new size. The time is printed. The bound
     of one second is held on the test PC, since a shared runner's time proves little.
@@ -278,7 +278,7 @@ Its limit of three restarts in a minute goes (above; on `kit/t809-exit`). Its fi
 0. **The thread's end ends the process, and the compositor's limit goes.** A fault on `main` today,
    so it lands by itself (`kit/t809-exit`: written, its checks running).
 1. **The program, with the menu bar as its only part.** `Part`, the handler for timers and promises,
-   the bar's checks moved, the new ones (`kit/apps/shell/test/program.py`). It has one surface, so
+   the bar's checks moved, the new ones (`desktop/apps/shell/test/program.py`). It has one surface, so
    it needs nothing of T808. The image changes its one file.
    Written. Killed on the workflow's arm64 runner, the bar was back on screen after 456 ms, 100 of
    them the compositor's wait; after its thread's end, 460 ms. No window moved (2026-12-23).
@@ -324,7 +324,7 @@ the desktop at `96c357391`; the bar alone, at `829a6291c`; the bar and the launc
 
 ## To be ruled on
 
-- The names: `kit/apps/shell`, `com.rougeos.Shell`, the piece `shell`.
+- The names: `desktop/apps/shell`, `com.rougeos.Shell`, the piece `shell`.
 - The notifications' service: T203's to design. This page only says why it should be one.
 
 ## To change when it lands

@@ -84,7 +84,7 @@ def t_clean_install():
     os.makedirs(copy)
     for f in ("package.json", "package-lock.json"):
         shutil.copy(os.path.join(top, f), copy)
-    for d in ("kit", "apps"):
+    for d in ("kit", "apps") + ("desktop/apps", "tools/tasks", "tools/website-shots"):
         if os.path.isdir(os.path.join(top, d)):
             shutil.copytree(os.path.join(top, d), os.path.join(copy, d), symlinks=True, ignore=lambda _, names: [n for n in names if n in skip])
     os.symlink(os.path.join(kit, "target"), os.path.join(copy, "kit", "target"))  # the native module, built

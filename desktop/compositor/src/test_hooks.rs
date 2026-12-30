@@ -36,6 +36,7 @@ hooks! {
     CursorDebug = "ROUGE_CURSOR_DEBUG",
     DmabufNode = "ROUGE_COMPOSITOR_TEST_DMABUF_NODE",
     DrawMs = "ROUGE_COMPOSITOR_TEST_DRAW_MS",
+    DumpMs = "ROUGE_COMPOSITOR_TEST_DUMP_MS",
     EarlyPicture = "ROUGE_COMPOSITOR_TEST_EARLY_PICTURE",
     Engine = "ROUGE_COMPOSITOR_TEST_ENGINE",
     Entering = "ROUGE_COMPOSITOR_TEST_ENTERING",
@@ -70,6 +71,7 @@ hooks! {
     PlacesMs = "ROUGE_COMPOSITOR_TEST_PLACES_MS",
     Pointer = "ROUGE_COMPOSITOR_TEST_POINTER",
     PressMs = "ROUGE_COMPOSITOR_TEST_PRESS_MS",
+    ReaderPid = "ROUGE_COMPOSITOR_TEST_READER_PID",
     RecordMs = "ROUGE_COMPOSITOR_TEST_RECORD_MS",
     RecordWriteMs = "ROUGE_COMPOSITOR_TEST_RECORD_WRITE_MS",
     Refresh = "ROUGE_COMPOSITOR_TEST_REFRESH",
@@ -84,11 +86,13 @@ hooks! {
     ShortcutKeyFolder = "ROUGE_SHORTCUT_KEY_FOLDER",
     ShortcutKeyMs = "ROUGE_COMPOSITOR_TEST_SHORTCUT_KEY_MS",
     Shut = "ROUGE_COMPOSITOR_TEST_SHUT",
+    Status = "ROUGE_COMPOSITOR_TEST_STATUS",
     StoreBytes = "ROUGE_COMPOSITOR_TEST_STORE_BYTES",
     SwitcherMs = "ROUGE_COMPOSITOR_TEST_SWITCHER_MS",
     TakenMs = "ROUGE_COMPOSITOR_TEST_TAKEN_MS",
     ToolkitMs = "ROUGE_COMPOSITOR_TEST_TOOLKIT_MS",
     TypedMs = "ROUGE_COMPOSITOR_TEST_TYPED_MS",
+    VolumeTool = "ROUGE_COMPOSITOR_TEST_WPCTL",
     WallpaperPartMs = "ROUGE_COMPOSITOR_TEST_WALLPAPER_PART_MS",
     // How long a second of unused.rs's times is.
     ScreenSecondMs = "ROUGE_COMPOSITOR_TEST_SCREEN_SECOND_MS",
@@ -107,6 +111,7 @@ hooks! {
     ScanoutSee = "ROUGE_SCANOUT_CHECK_SEE",
     #[cfg(feature = "scanout-check")]
     ScanoutUntold = "ROUGE_SCANOUT_CHECK_UNTOLD",
+    WokeByFile = "ROUGE_COMPOSITOR_TEST_WOKE_BY_FILE",
 }
 
 pub fn var_os(hook: Hook) -> Option<OsString> {

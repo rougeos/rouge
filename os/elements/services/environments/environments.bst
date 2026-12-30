@@ -15,7 +15,7 @@ sources:
   directory: peer
 - kind: cargo-vendor
   manifest: services/environments/Cargo.toml
-  ref: "f3a5ce75ace8e00206e55516ba75b7d9eba31760ce369043239ef061a5d522db"
+  ref: "3e573498626039b047837f459d5c97a6882da39f8f004bc00dbb2bbbd898d4da"
 - kind: local
   path: files/license-texts/collect
   directory: license-texts
@@ -31,6 +31,10 @@ build-depends:
 
 depends:
 - freedesktop-sdk.bst:public-stacks/runtime-minimal.bst
+# What an environment's engine is, and what puts it into the person's network
+# (rouge-env).
+- freedesktop-sdk.bst:components/podman.bst
+- rouge/person-net.bst
 
 environment:
   CARGO_HOME: '%{build-root}/.cargo-home'
@@ -49,10 +53,10 @@ config:
   - cargo build --release --frozen --offline --manifest-path services/environments/Cargo.toml --jobs "${MAXJOBS}"
   - cargo test --release --frozen --offline --manifest-path services/environments/Cargo.toml --jobs "${MAXJOBS}"
   install-commands:
-  - install -Dm755 -t "%{install-root}%{libexecdir}/%{name}" services/environments/target/release/rouge-environments
+  - install -Dm755 -t "%{install-root}%{libexecdir}/%{name}" services/environments/target/release/rouge-environments services/environments/target/release/rouge-env
   # Nothing is linked into a target: the bus starts the service, and the
   # service wants the certificate socket and its server.
-  - install -Dm644 -t "%{install-root}%{userunitdir}" services/environments/units/rouge-environments.service services/environments/units/rouge-environments-certs.socket services/environments/units/rouge-environments-certs.service
+  - install -Dm644 -t "%{install-root}%{userunitdir}" services/environments/units/rouge-environments.service services/environments/units/rouge-environments-certs.socket services/environments/units/rouge-environments-certs.service "services/environments/units/rouge-environments-engine@.service" "services/environments/units/rouge-environments-engine@.socket"
   - install -Dm644 -t "%{install-root}%{datadir}/dbus-1/services" services/environments/units/org.freedesktop.Flatpak.service
   # The licence of every crate in Cargo.lock: ours and each vendored one,
   # as services/portal/portal.bst does (writes INDEX and copies every licence

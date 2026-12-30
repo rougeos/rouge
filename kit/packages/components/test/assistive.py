@@ -13,6 +13,8 @@ reading (tests/lib/session.sh assistive on):
   (the app counts one press).
 - `assistive.value.slider`: the Volume slider's value, set to 70 over AT-SPI, moves it (the app
   reads 70, and so does the client).
+- `assistive.value.said`: the slider's value in words, a percentage here.
+- `assistive.boxes.*`: no unnamed panel holds the slider; a named box is still read.
 - `assistive.focus.tab`: Tab from the Name field puts the focus on the Search field, and the
   client is told, by a focused state change on that object.
 - `assistive.opens.menu`, `.select`, `.row`: a menu's button and a select say that they open something, and
@@ -25,7 +27,7 @@ reading (tests/lib/session.sh assistive on):
   sidebar's headings and the table's header not counted. A client that scrolls the last row it is told
   into view is told the next ones, on to the last row of all, and back up the same way. The list
   itself states its size too, which Orca says on the way in (T1213).
-- `assistive.grid`: apps/shell/test/app/launcherHeard.tsx, the launcher's panel over five made-up apps.
+- `assistive.grid`: ../desktop/apps/shell/test/app/launcherHeard.tsx, the launcher's panel over five made-up apps.
   Its grid is a table of one row and five columns, each tile a button in a cell, and an arrow key
   still tells the chosen tile as focused (T1213).
 - `assistive.chosen`: test/app/chosenResult.tsx, a field with its results under it, as the launcher is
@@ -56,6 +58,12 @@ and failed in the workflow). Either check refuses a session whose output is not 
 
     python3 packages/components/test/assistive.py   # after building test/app
 
+- `assistive.choice.table`, `.list`, `.grid`: test/app/readerChoice.tsx (T2623). Shift with an arrow,
+  Command with a press and Select All say the row added or taken away and how many are chosen, once each.
+  A plain arrow and a press on another row say nothing: the reader says that row. But in a list and a table
+  the first arrow with nothing chosen says "1 chosen", as the reader stands on that row already, and the
+  keyboard coming to the control with several chosen says how many (T2644).
+
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
 import difflib, json, os, re, subprocess, sys, time
 
@@ -63,10 +71,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, HERE)
-from atspi import Client  # noqa: E402
+from atspi import Client, said  # noqa: E402
 from kitapp import App, RUN  # noqa: E402
 from checks import check, failures  # noqa: E402
-from driving import click, key, typed, wait_for  # noqa: E402
+from driving import chord, click, key, modclick, typed, wait_for  # noqa: E402
 from reading import out  # noqa: E402
 
 DATA = os.path.join(KIT, "tests", "data", "a11y")
@@ -142,6 +150,20 @@ def controls():
         read = s and c.prop(s["path"], "Value", "CurrentValue")
         check("assistive.value.slider", moved == "70" and read and re.search(r"\b70(\.0+)?\b", read) is not None,
               {"found": bool(s), "reply": reply, "app": out(a, "slider"), "read": read})
+        # A reader says words for the value, not the bare number: here the share, after the change.
+        said = s and c.prop(s["path"], "Value", "Text")
+        check("assistive.value.said", bool(said) and "'70%'" in said, {"text": said})
+
+        # A box that only arranges is no object a reader meets; one with a name still is.
+        walk, chain, above = c.walk(), [], []
+        for n in walk:
+            del chain[n["depth"]:]
+            chain.append(n)
+            if n["name"] == "Volume":
+                above = chain[:-1]
+        unnamed = [n for n in above if n["role"] in ("39", "panel") and not n["name"]]
+        check("assistive.boxes.unnamed", bool(above) and not unnamed, {"above": [(n["role"], n["name"]) for n in above]})
+        check("assistive.boxes.named", any(n["name"] == "Window Controls" for n in walk), {"objects": len(walk)})
 
         # Tab moves the focus to the next field, and the client hears it on that object.
         search = c.find("Search", role=79)  # the field (an entry); the icon button has that name too
@@ -326,7 +348,7 @@ def chosen():
 
 
 def grid():
-    a = App(bundle=os.path.join(KIT, "apps", "shell", "test", "app", "dist", "launcherHeard.mjs"), size="760x700")
+    a = App(bundle=os.path.join(KIT, "..", "desktop", "apps", "shell", "test", "app", "dist", "launcherHeard.mjs"), size="760x700")
     try:
         a.wait_first_frame()
         a.wait_sockets()
@@ -405,10 +427,44 @@ def count():
         a.stop()
 
 
+def choice():
+    for control in ("table", "list", "grid"):
+        a = App(bundle=os.path.join(HERE, "app", "dist", "readerChoice.mjs"), size="700x560", env={"KIT_CHOICE": control})
+        try:
+            a.wait_first_frame()
+            a.wait_sockets()
+            a.inspect.idle(5)
+            c = Client(a.p.pid)
+            time.sleep(1.0)
+            ahead, back = ("Right", "Left") if control == "grid" else ("Down", "Up")
+            # With nothing chosen a reader stands on a list's and a table's first row, and on none of a grid's.
+            steps = [("first", lambda: key(ahead), [] if control == "grid" else ["1 chosen"]),
+                     ("second", lambda: chord("shift", ahead), ["Study added, 2 chosen"]),
+                     ("third", lambda: chord("shift", ahead), ["Readme added, 3 chosen"]),
+                     ("back", lambda: chord("shift", back), ["Readme removed, 2 chosen"]),
+                     ("leaves", lambda: chord("shift", "Tab"), []),
+                     ("comes", lambda: key("Tab"), ["2 chosen"]),
+                     ("command-takes", lambda: modclick(a, "choice-change", "ctrl"), ["Change removed, 1 chosen"]),
+                     ("command-adds", lambda: modclick(a, "choice-change", "ctrl"), ["Change added, 2 chosen"]),
+                     ("all", lambda: chord("ctrl", "a"), ["Readme added, 3 chosen"]),
+                     ("press", lambda: click(a, "choice-study"), ["1 chosen"]),
+                     ("another", lambda: click(a, "choice-readme"), [])]
+            heard = []
+            for name, act, want in steps:
+                with c.events() as e:
+                    act()
+                    a.inspect.idle(5)
+                    time.sleep(0.3)
+                heard.append([name, said(e.lines), want])
+            check(f"assistive.choice.{control}", all(got == want for _, got, want in heard), {"step_said_wanted": heard})
+        finally:
+            a.stop()
+
+
 def main():
     assistive(True)
     try:
-        for part in (controls, tables, opens, rows, chosen, table, grid, count):
+        for part in (controls, tables, opens, rows, chosen, table, grid, count, choice):
             try:
                 part()
             except Exception as e:  # noqa: BLE001
