@@ -455,6 +455,11 @@ impl Typing {
         self.question.is_some() || self.reader.is_some() || (!self.waiting.is_empty() && !self.is_going_on)
     }
 
+    /// Whether a click or a move waits (taken.rs).
+    pub fn holds_pointer(&self) -> bool {
+        self.waiting.iter().any(|w| matches!(w, Waiting::Button(..) | Waiting::Pointer(..)))
+    }
+
     /// Whether this waits, behind an open question or an app that reads: it is done later then
     /// (`typing_goes_on`).
     pub fn waits(&mut self, what: Waiting) -> bool {

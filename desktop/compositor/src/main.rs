@@ -144,6 +144,7 @@ mod state;
 mod swipe;
 mod switcher;
 mod switcher_row;
+mod taken;
 mod text_input;
 mod theme_cursor;
 mod typing;
@@ -927,6 +928,7 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
                 state.sessions_follow();
                 state.behind_look();
                 state.alive_turn();
+                state.taken_turn();
                 let _ = state.dh.flush_clients();
                 state.clients_cut_off();
             })
