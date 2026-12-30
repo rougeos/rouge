@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-30
-updated: 2026-12-30T06:01Z
+updated: 2026-12-30T06:23Z
 blocked: Waiting for the owner’s review of the Environments page in iteration 1. The installed editor check needs T2356 and T2357.
 waiting: the owner
 parent: T498
@@ -48,3 +48,7 @@ Kit owns the automatic offer in T2357. Software’s offer after installation sta
   - Asked Kit to check closing Settings during a refresh. The caller can otherwise wait for the two-second timeout.
 - 2026-12-30T05:52Z Kit confirmed the close-during-refresh issue and is fixing it in T2357 for both environment links and saved permissions.
 - 2026-12-30T06:01Z OS moved editor linking to image 33 after review. The calls are unchanged. Confirm the final wording for Unlink with OS before connecting the real button. It ends commands started by the app and blocks new ones in that environment. Work already left there can remain.
+- 2026-12-30T06:09Z I reviewed Kit’s local change c936375dbe. Closing Settings during a read now releases both the active and queued refresh requests. Kit added checks for editor links and saved permissions. The change is awaiting publication and verification.
+  - The Unlink contract at a0a375f301 confirms that omitting the environment removes every link and forgets a saved Don’t Link. Settings must always pass the selected environment’s ID.
+- 2026-12-30T06:14Z Kit published the refresh fix c936375dbe on kit/t2357-link-question. Run 52692766204 includes it and was still running when checked. The separate Settings test for the unanswered network permission is in build 79 at 517da01496.
+- 2026-12-30T06:23Z The T2357 branch now includes the refresh fix and a change to how its test waits between link requests. Run 52693646747 at 0d78193ac7 is in progress. The app’s pending design review is unchanged.

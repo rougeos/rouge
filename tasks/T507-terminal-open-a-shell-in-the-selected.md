@@ -5,15 +5,17 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T05:50Z
-blocked: Waiting for the image trial from OS T2722 using the original runner at 08357d4949. The window and shortcut checks need Kit T2721 and the T2723 stream on main. The newer client at a5681fae90 waits for the control on every write.
+updated: 2026-12-30T06:23Z
+blocked: The client passed in a stand-in Terminal sandbox. The real Terminal window and shortcuts need the T2721 control and the T2723 package support in Kit build 80. OS is repeating the outside test after correcting its setup.
 parent: T118
 priority: high
 ---
 
 ## Goal
 
-Follow D502 and T458. Confirm how Terminal enters the chosen environment with OS. The engine and multiplexer remain open (Q150).
+Open a shell in the selected development environment and restore the same session after its window closes (D502, T458, T826). Show when the environment is missing or stopped. A host shell is never a fallback.
+
+Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose Ghostty’s text engine in T2721. The remaining multiplexer questions are in Q150.
 
 ## Done when
 
@@ -57,3 +59,15 @@ Follow D502 and T458. Confirm how Terminal enters the chosen environment with OS
 - 2026-12-30T05:47Z blocked: Waiting for the image trial from OS T2722 using the original runner at 08357d4949. The window and shortcut checks need Kit T2721 and the T2723 stream on main. The newer client at a5681fae90 waits for the control on every write.
 - 2026-12-30T05:50Z I reran the OS frame check with the updated client. A 5 MiB replay delivered all 80 output frames one by one before enabling live input, even with a pause on every write. That held for one read, 71-byte reads and 64 KiB reads.
   - The OS reader accepted 1,048,587 input bytes, a resize and a detach. This checks the frame format at 2891fff53d independently of the image trial.
+- 2026-12-30T06:06Z OS included the standalone client in T2722 job 52689651044 on x86_64. The job was still running after 17 minutes. Its script calls the client outside the sandbox and inside the test Terminal package. Waiting for the output and exit status before claiming either result.
+- 2026-12-30T06:07Z I read job 52689651044 on x86_64. In the stand-in Terminal sandbox, the test client exited 0 after listing, starting a session, typing, resizing to 33 × 96, detaching, reading back 120 lines and confirming the same shell. It ended the session successfully.
+  - Outside the sandbox Node exited 1 before loading the client. It could not find the file. The wrapper reported success overall despite that failure. Asked OS to confirm the image and coordinate a repeat of that leg. This used 08357d4949, without a window.
+- 2026-12-30T06:08Z OS confirmed the sandbox result used a test image with T2722’s files laid over it. The runner matched the one Apps supplied. OS is repeating only the outside test with the file visible to the disposable account and the exit code checked.
+  - Kit reports that T2723 at 44c3ed93cc passed workflow 52684731250 on arm64, x86_64 and macOS. This is the stream revision used by the Apps runner. The package will use usesEnvironmentSessions in Kit build 80.
+- 2026-12-30T06:08Z blocked: The client passed in a stand-in Terminal sandbox. The real Terminal window and shortcuts need the T2721 control and the T2723 package support in Kit build 80. OS is repeating the outside test after correcting its setup.
+- 2026-12-30T06:10Z Kit confirmed the control takes columns first, while the session takes rows first. Pass resize events as resize(rows, columns) to the session and setSize(columns, rows) to the control. Check an asymmetric grid in both directions.
+  - Reset the control on each attachment. Call goLive only after the replay marker. Resetting or removing the control settles pending writes, discarding any remaining unparsed text. A write submitted during replay stays part of replay even if parsed later.
+- 2026-12-30T06:20Z The owner chose Ghostty’s engine in T2721. Kit confirmed that the control interface stays the same. OS is asked to build on arm64 first. Terminal still needs a working control for the window and shortcut tests.
+- 2026-12-30T06:22Z OS is building the engine in T2734. I compared Kit’s Rust control at 20c90ab9b2 with the client. The control offers up to 64 KiB of input at once, within the client’s 1 MiB frame. A full write took no bytes and can be repeated. A closed stream ends input.
+  - The client at a5681fae90 passed strict TypeScript and all 25 tests in a separate Yarn install with Kit’s 44c3ed93cc stream. The client has no app manifest yet. Add the workspace entry when wiring the first window.
+- 2026-12-30T06:23Z reworded the goal; it was: Follow D502 and T458. Confirm how Terminal enters the chosen environment with OS. The engine and multiplexer remain open (Q150).

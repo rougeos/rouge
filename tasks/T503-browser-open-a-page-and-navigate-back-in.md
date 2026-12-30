@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T06:00Z
+updated: 2026-12-30T06:24Z
 blocked: Waiting for OS T2731 to run the launcher and HTTP checks on image 33 for both processors. The embedded engine needs page isolation in T2732 before personal use. The owner’s layout review is in T2058. No installed Cosmos result yet.
 parent: T118
 priority: high
@@ -193,3 +193,11 @@ Use Kit’s Chromium web view and plan for Linux, macOS and Windows (D69). Confi
   - The app declaration is local at 7d1310d8fa. Kit plans the joint trial in build 80, OS in image 33. Keeping the package test separate from installation, page isolation in T2732 and the design review.
 - 2026-12-30T06:00Z Pushed and verified kit/t503-cosmos-lifetime at 8fd874e706 with the T2730 packager at af54a6fdd1. Both network declaration tests passed on that tree. Told OS and Kit the combined head for the trial and the separate app head 7d1310d8fa for build 80.
 - 2026-12-30T06:00Z blocked: Waiting for OS T2731 to run the launcher and HTTP checks on image 33 for both processors. The embedded engine needs page isolation in T2732 before personal use. The owner’s layout review is in T2058. No installed Cosmos result yet.
+- 2026-12-30T06:11Z Checked OS T2731 at e479a373c6. Its Cosmos element pins the combined trial commit 8fd874e706. With the expected framework, platform and architecture substituted, the full rights list matches the package metadata for aarch64 and x86_64. The image and HTTP checks remain open.
+- 2026-12-30T06:11Z OS T2731 now limits the prebuilt browser engine to test and development images (ea29c801dd, D570). A successful trial with that package does not qualify it for a product image. Keep the HTTP check to local articles while T2732 checks page isolation.
+- 2026-12-30T06:13Z I checked the T2731 image test against the captured Linux trees. Its title lookup at ea29c801dd used cosmos-title, which matched 0 of 40 trees. The label on cosmos-tab was present in all 40. Sent OS the correction for both checks.
+- 2026-12-30T06:13Z Verified that the OS worktree now reads the label on cosmos-tab. Kit accepted one installation for both network settings. After the offline attempt, reopen with networking and load the same second article to confirm the address and server were working.
+- 2026-12-30T06:15Z Reviewed the installed check at f27e1674d4. It reads the tab label and records the server’s request count for each visit. The second article must get zero requests offline, then at least one request and the expected title after restarting online. The image run still has to demonstrate those results.
+- 2026-12-30T06:22Z Tested the move to Yarn on an isolated copy of T2696 at 337f9d8ab0 with the browser and network support from 8fd874e706. All seven Cosmos dependencies resolve locally. Only the new Cosmos workspace was added to the lock. The immutable install, type check and bundle passed.
+  - The package metadata comparison passed again for both architectures. Omitting usesNetwork removed only the network grant, leaving sound and the web extension in place. OS can keep its trial pin while Kit switches to Yarn.
+- 2026-12-30T06:24Z Prepared the Cosmos handoff for Kit build 80. Git accepted the two-file conversion against 7d1310d8fa’s app and the lock from 337f9d8ab0. Reapplying it reproduced the manifest and lock used in the packaging check. The published trial commit is unchanged.
