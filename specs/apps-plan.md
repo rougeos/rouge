@@ -109,7 +109,7 @@ Desktop 69 includes the American English date fix and matching Software test (T2
 
 The owner reproduced both zoom problems in T643 iteration 9. On the test Mac the picture shifted sideways by 64 points about 50 ms after the fingers lifted. Its reported position stayed correct. Check the painted picture against the pointer during a pinch, after release and as scrolling begins (T1118, T1120). Keep zoom continuous through 100%.
 
-Review the catalog reader’s Rust dependencies and licenses (T2707). Check the five app manifests against the exact versions in Kit’s workspace migration (D567, T2696, T2704). Run the reader tests and notice checks before taking the update.
+The catalog reader update landed at `f986f33465` (T2707). Both architectures passed the offline release tests and packaged all 13 crate licenses. OS plans to include it in image 32. Kit is adding the reader tests to CI (T2717). Recheck the five app manifests against the final workspace versions after T2696 and T2704 (D567).
 
 For a new install, follow the system’s source order ([D459](../decisions/D459-three-sources-of-apps-in-one-order.md), T1600, T851). On consumer machines that means Rouge, Flatport, then Flathub. Keep updates on the installed source. Refresh the catalog and verify the chosen source before installing. Carry the Flatport hardware test details through the reader and search index. Check them against the matching system catalog and bundle on both architectures (T2069).
 
