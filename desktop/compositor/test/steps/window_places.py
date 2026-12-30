@@ -83,7 +83,7 @@ def step(hc, renderer, target, work):
     def is_to_start(who):
         """The desktop's program is told to start it, and says that it has."""
         told = lambda: who in lines()[-1]["restore"]["start"]
-        assert hc.wait_for(told, 5), f"{who} is not to be started: {lines()[-1]['restore']}"
+        assert hc.wait_for(told, 5), f"{who} is not to be started: {lines()[-1]['restore']} {ask('test_places')['restore']} {open(os.path.join(kept, 'windows.json')).read()[:3000]}"
         now["desk"]("feed-write " + (json.dumps({"restore": "started", "id": who}) + "\n").encode().hex())
 
     def windows():
