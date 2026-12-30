@@ -84,8 +84,15 @@ find "$work/engine/files/$build/zypak" "$work/zypak/usr/share/licenses" -type f 
 expect fail "the helper's files name the build's folder" grep -rl -e /buildstream "$work/engine/files/$build/zypak"
 
 note "Flatpak, the stock Platform and the framework's check"
-os/tools/ci-apt-install flatpak > "$work/apt.log" 2>&1 || { tail "$work/apt.log"; exit 1; }
+os/tools/ci-apt-install flatpak weston > "$work/apt.log" 2>&1 || { tail "$work/apt.log"; exit 1; }
 flatpak --version
+# The engine asks for a display even to draw off screen: a compositor with none of its own.
+export WAYLAND_DISPLAY=wayland-trial
+weston --backend=headless --socket="$WAYLAND_DISPLAY" --idle-time=0 > "$work/weston.log" 2>&1 &
+weston=$!
+trap 'kill $weston 2>/dev/null || true' EXIT
+for _ in $(seq 20); do [ -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ] && break; sleep 0.5; done
+[ -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ] || { tail "$work/weston.log"; exit 1; }
 flatpak --user remote-add --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
 flatpak --user install -y --noninteractive flathub "org.freedesktop.Platform/$arch/$platform" > "$work/platform.log" 2>&1 || { tail "$work/platform.log"; exit 1; }
 (cd "$work/src/kit" && cat "$top/os/tests/web-walls-held.rs" >> crates/web/tests/walls.rs &&
@@ -99,7 +106,7 @@ mkdir -p "$work/app/files/bin" "$work/app/files/lib/web-engine"
 cp "$tests" "$work/app/files/bin/walls"
 printf '[Application]\nname=%s\nruntime=org.freedesktop.Platform/%s/%s\nsdk=org.freedesktop.Sdk/%s/%s\n\n[Extension %s]\ndirectory=lib/web-engine\nversion=%s\nno-autodownload=false\nautodelete=false\n' \
   "$app" "$arch" "$platform" "$arch" "$platform" "$ext" "$branch" > "$work/app/metadata"
-flatpak build-finish --command=walls --share=network "$work/app" > /dev/null
+flatpak build-finish --command=walls --share=network --socket=wayland "$work/app" > /dev/null
 export_engine() { # export_engine FOLDER
   flatpak build-export --runtime --files=files "$work/repo" "$1" "$branch" > /dev/null
 }
@@ -113,8 +120,10 @@ run_test() { # run_test NAME: one test of the framework's, in the app's sandbox
     "$1" --exact --ignored --test-threads=1 --nocapture
 }
 canary=$(flatpak run --user --command=sh "$app" -c 'echo the person > "$XDG_DATA_HOME/canary" && echo "$XDG_DATA_HOME/canary"')
+open=
 held() { # held NAME: an app left open with its page; its output in NAME.log
   run_test held > "$work/$1.log" 2>&1 &
+  open=$!
   for _ in $(seq 60); do
     grep -qE '^(HELD|NO PAGE|STOPPED)' "$work/$1.log" && break
     sleep 1
@@ -122,7 +131,7 @@ held() { # held NAME: an app left open with its page; its output in NAME.log
   sleep 2
   grep -E '^(HELD|NO PAGE|STOPPED)' "$work/$1.log" || { echo "nothing was said"; tail -20 "$work/$1.log"; }
 }
-close() { flatpak kill "$app" 2>/dev/null || true; wait; sleep 2; }
+close() { flatpak kill "$app" 2>/dev/null || true; [ -z "$open" ] || wait "$open" || true; open=; sleep 2; }
 look() { sudo python3 -I "$top/os/tests/web-walls.py" "$app" "$canary" | grep -v '^{'; }
 
 note "with the helper: a page is shut in"
