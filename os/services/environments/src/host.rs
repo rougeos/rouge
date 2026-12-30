@@ -284,13 +284,14 @@ impl Development {
             .arg(mark.rsplit(':').next().unwrap_or_default())
             .arg("--cwd")
             .arg(cwd);
-        for (name, value) in &envs {
-            if !name.is_empty() && !name.contains('=') && !name.contains('\0') && !value.contains('\0') {
-                command.arg("--env").arg(format!("{name}={value}"));
-            }
+        let given = envs.iter().filter(|(name, value)| {
+            !name.is_empty() && !name.contains(['=', '\0']) && !value.contains('\0')
+        });
+        for (n, (name, value)) in given.enumerate() {
+            command.env(format!("{}{n}", link::GIVEN), format!("{name}={value}"));
         }
-        // The mark on the client too, so that a link taken away ends it. The
-        // app's variables are words only: none is set for a program here.
+        // The mark on the client too, so that a link taken away ends it. None of
+        // the app's variables is set by its own name for a program here.
         command.env(link::MARK, &mark).arg("--").args(argv);
         command.stdin(input).stdout(output).stderr(errors);
         let child = start(&mut command).map_err(|e| Error::Failed(format!("the command: {e}")))?;

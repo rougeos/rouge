@@ -1,19 +1,34 @@
 # rouge-environments
 
-A service of each person's session that answers `org.freedesktop.Flatpak`, the name Flatpak's session helper takes on other systems (task T2355, decision [D457](../../../decisions/D457-a-linked-app-opens-in-its-environment-and-shares-it.md)). The helper runs a caller's command on the computer. This service runs no command for anybody, and the image has no helper.
+A service of each person's session that answers `org.freedesktop.Flatpak`, the name Flatpak's session helper takes on other systems (task T2355, decision [D457](../../../decisions/D457-a-linked-app-opens-in-its-environment-and-shares-it.md)). The helper runs a caller's command on the computer. This service runs no command on the computer: a host command of an app that the person linked to a dev environment runs in that environment ([below](#links)), and every other one is refused. The image has no helper.
 
-The environments themselves are made by a command of the same element, `rouge-env` ([below](#dev-environments-rouge-env)). Links between apps and environments, and a linked app's commands inside one, come later (T2356; [spec 43](../../../specs/43-dev-environments.md)). The service itself reads no dev mode yet.
+The environments themselves are made by a command of the same element, `rouge-env` ([below](#dev-environments-rouge-env)). Which apps are linked to them is said [below](#links).
 
 ## What it answers
 
 | Call | Answer |
 | --- | --- |
 | `org.freedesktop.Flatpak.SessionHelper.RequestSession` | `path`, the monitor folder, and `pkcs11-socket`, the certificate socket, when a server answers on it |
-| `org.freedesktop.Flatpak.Development.HostCommand` | `AccessDenied`: "this app is not linked to a dev environment" |
-| `...Development.HostCommandSignal` | No such pid |
+| `org.freedesktop.Flatpak.Development.HostCommand` | A linked app: the command runs in its environment ([below](#links)). Every other caller: `AccessDenied`, "this app is not linked to a dev environment" |
+| `...Development.HostCommandSignal` | To a command of the same caller |
 | `version`, on both | 1 |
 
-`flatpak run` asks for a session at every start of an app (`common/flatpak-run.c`, `add_monitor_path_args`). No sandboxed app can reach the name: the permission ceiling has no line for it. So nothing checks the caller, and every caller gets the same answer. The name is not one that another program may take over.
+`flatpak run` asks for a session at every start of an app (`common/flatpak-run.c`, `add_monitor_path_args`), and every caller of `RequestSession` gets the same answer. A sandboxed app reaches the name only on an account with dev mode, where its package asks for it (our Flatpak's patch 0021); a host command checks its caller. The name is not one that another program may take over.
+
+## Links
+
+A person links an app to an environment, through `com.rougeos.Environments` on the [sessions' socket](#sessions) (`Link`, `Unlink`, `Links`, `Requests`, `Answer`, `Dismiss`; no app is given the socket). The link is `rouge-link` in the app's record, `~/apps/<id>/`, which no app is shown: the environments by id, their folders, which install of the app it is for, or a "Don't Link". A rename of an environment changes nothing; other folders and a removed environment are written into it; an app that was removed, or installed anew, has no link.
+
+**What a link gives**, with dev mode on:
+
+- the app's host commands run in the environment linked first (`rouge-env host`), in the folder they were started from where that is one of the environment's, else in its first;
+- from its next start, the app has the environment's folders (patch 0021).
+
+**A host command.** The caller is the app's bus proxy: the bus says its process, and `rouge_peer::process` says which app's sandbox that is. It is refused unless the account has dev mode and is an administrator's (asked of the user database too, as the account's list follows a right that was taken a moment later), and the app has a link for this install. Where none is there, and no "Don't Link", one request is kept for the app, and `$XDG_RUNTIME_DIR/rouge-environments/requests` is replaced so that the desktop reads `Requests`. The command's standard input and output are the app's own; a terminal becomes its own, and `SIGWINCH` goes to the client of the engine. The app's variables go to `podman exec` as a file in memory, so they are in no argument and none is set for Podman by its name. A variable of several lines is not passed on, and no descriptor but the three standard ones.
+
+**Ending.** Every process of a command carries `ROUGE_HOST_COMMAND=<app>:<number>`. `HostCommandSignal`, a caller that leaves the bus where it asked for that, and `Unlink` find them by it in the engine's unit and signal them. A process that cleared its variables runs on inside the environment (spec 43 section 3).
+
+**Not yet:** the engine's socket in the app (`DOCKER_HOST`), the app's icon opening it in an environment and the choice among several, the offer at install (`OfferLink`), saying to Settings that an open app has to be started anew.
 
 ## The monitor folder
 

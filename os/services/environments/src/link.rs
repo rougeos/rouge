@@ -12,6 +12,10 @@ use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+/// How the service that answers host commands hands an app's variables to
+/// `rouge-env host`: in its environment, under names of ours. Never as
+/// arguments, which every account of the computer can read.
+pub const GIVEN: &str = "ROUGE_APP_ENV_";
 /// The file of a link in the app's record.
 const FILE: &str = "rouge-link";
 /// The variable that marks the processes of a linked app's command, as

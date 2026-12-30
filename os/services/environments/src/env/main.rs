@@ -25,6 +25,7 @@ mod view;
 
 use record::{Person, Record, Res, check_id, dev_mode_of, new_id};
 use std::io::{IsTerminal, Write};
+use std::os::fd::{AsRawFd, FromRawFd};
 use std::os::unix::process::CommandExt;
 use std::path::{Component, Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
@@ -538,7 +539,34 @@ fn folder_for<'a>(named: Option<&'a Path>, folders: &'a [PathBuf]) -> Option<&'a
         .or_else(|| folders.first().map(PathBuf::as_path))
 }
 
-/// `rouge-env host ID APP N [--cwd DIR] [--env K=V...] -- COMMAND...`: a
+/// The app's variables, as a file in memory that `podman exec --env-file`
+/// reads: none is set for Podman itself, and none is in an argument. Returned
+/// open, to be inherited.
+fn variables_file(variables: impl Iterator<Item = String>) -> Res<std::fs::File> {
+    // SAFETY: a text with a NUL; a new descriptor of ours, kept over the exec.
+    let fd = unsafe { libc::memfd_create(c"app-variables".as_ptr(), 0) };
+    if fd < 0 {
+        return Err(format!("memfd: {}", std::io::Error::last_os_error()));
+    }
+    // SAFETY: as above.
+    let mut file = unsafe { std::fs::File::from_raw_fd(fd) };
+    for variable in variables {
+        let Some((name, _)) = variable.split_once('=') else { continue };
+        // The mark is ours to set.
+        if name == link::MARK {
+            continue;
+        }
+        // One line each: a value of several lines is not passed on.
+        if name.is_empty() || name.starts_with('#') || variable.contains(['\n', '\r']) {
+            rouge_peer::log!("rouge-env: a variable is not passed on: {}", rouge_peer::one_line(name));
+            continue;
+        }
+        writeln!(file, "{variable}").map_err(|e| format!("the variables: {e}"))?;
+    }
+    Ok(file)
+}
+
+/// `rouge-env host ID APP N [--cwd DIR] -- COMMAND...`: a
 /// linked app's host command, run in the environment's container (spec 43
 /// section 3). The service that answers host commands starts it, with the
 /// app's own descriptors; `N` is that command's number.
@@ -546,11 +574,10 @@ fn host(person: &Person, id: &str, mut words: impl Iterator<Item = String>) -> R
     let (Some(app), Some(number)) = (words.next(), words.next()) else {
         return Err("usage: rouge-env host ID APP N [--cwd DIR] [--env K=V] -- COMMAND".into());
     };
-    let (mut cwd, mut variables) = (None, Vec::new());
+    let mut cwd = None;
     loop {
         match words.next().as_deref() {
             Some("--cwd") => cwd = words.next().map(PathBuf::from),
-            Some("--env") => variables.extend(words.next()),
             Some("--") => break,
             _ => return Err("host needs a command".into()),
         }
@@ -583,13 +610,9 @@ fn host(person: &Person, id: &str, mut words: impl Iterator<Item = String>) -> R
     if let Some(folder) = folder_for(cwd.as_deref(), &folders) {
         exec.arg("-w").arg(folder);
     }
-    // The app's are data for the command: none is set for Podman itself.
-    for variable in variables {
-        let is_ours = variable.split_once('=').is_none_or(|(name, _)| name.is_empty() || name == link::MARK);
-        if !is_ours {
-            exec.arg("--env").arg(variable);
-        }
-    }
+    let given = std::env::vars().filter(|(name, _)| name.starts_with(link::GIVEN)).map(|(_, value)| value);
+    let file = variables_file(given)?;
+    exec.arg("--env-file").arg(format!("/proc/self/fd/{}", file.as_raw_fd()));
     exec.arg("--env").arg(format!("{}={app}:{number}", link::MARK));
     Err(format!("podman: {}", exec.arg(MAIN).args(command).exec()))
 }

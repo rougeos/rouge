@@ -1666,10 +1666,10 @@ def ee39():
 
     def host(number, *command, cwd=WORK, popen=False):
         env_of = {"PATH": "/usr/bin:/usr/sbin", "HOME": HOME, "USER": USER, "XDG_RUNTIME_DIR": RUNTIME,
-                  "DBUS_SESSION_BUS_ADDRESS": f"unix:path={RUNTIME}/bus", mark: f"{app}:{number}"}
+                  "DBUS_SESSION_BUS_ADDRESS": f"unix:path={RUNTIME}/bus", mark: f"{app}:{number}",
+                  "ROUGE_APP_ENV_0": "GIVEN=a b", "ROUGE_APP_ENV_1": f"{mark}=x"}
         args = ["setpriv", f"--reuid={UID}", f"--regid={pwd.getpwnam(USER).pw_gid}", "--init-groups", "--",
-                ENV_PROG, "host", env, app, str(number), "--cwd", cwd, "--env", "GIVEN=a b", "--env", f"{mark}=x",
-                "--", *command]
+                ENV_PROG, "host", env, app, str(number), "--cwd", cwd, "--", *command]
         if popen:
             return subprocess.Popen(args, env=env_of, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                     stderr=subprocess.STDOUT, text=True)

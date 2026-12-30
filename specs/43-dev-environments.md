@@ -154,6 +154,8 @@ Each piece is of use without the later ones.
 
 **Built (T2353):** the record, the engine in its limited view, one main container on the person's network, containers with networks of their own beside it, and the command `rouge-env`. Folders are at or under the person's own files; an engine and its containers are in `app.slice`, so they are paused and ended as an app is.
 
+**Built (T2356, the first part):** links, their requests and calls, a linked app's host commands in the environment, and the environment's folders at the app's next start. The grant for the bus name and the folders is given by our Flatpak's patch 0021, which reads the account service's list for dev mode and the link file in the app's record; no file of the grants folder is written. The engine's socket is not built.
+
 **Not verified:** a real editor's window; a real Terminal at a session; a start made from a link's override; grants of single folders; the limited view inside the person's network, and `localhost` from it; x86_64.
 
 ## 7. Answered by the owner (D457, 2026-12-28)
