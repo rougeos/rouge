@@ -198,8 +198,8 @@ def step(hc, renderer, target, work):
         says(len(had) == 1, f"a restart has its picture on the disk: {had}")
         begin()
         says(bool(hc.wait_for(lambda: files() == [] and len(held()) == 1, 3)), f"the next start reads it and removes its file: {files()} {held()}")
-        start = json.loads(json.loads(now["desk"]("feed"))["lines"][-1])["restore"]["start"]
-        says(start == [MAIL], f"and then the app is to be started: {start}")
+        start = lambda: json.loads(json.loads(now["desk"]("feed"))["lines"][-1])["restore"]["start"]
+        says(bool(hc.wait_for(lambda: start() == [MAIL], 3)), f"and then the app is to be started: {start()}")
         app(MAIL)
         says(held() == [], f"its window there, the picture is gone from memory: {held()}")
         end()
