@@ -667,7 +667,7 @@ fn a_cut_removes_what_the_clipboard_took_and_nothing_else() {
     assert_eq!(c.person(Edit::Redo), [Editing::Redo]);
 }
 
-/// Looks until it is so: a long text comes as the other end's thread can send it.
+/// Looks until it is so. Nothing sends by itself here: what waits at an end goes as that end reads.
 fn until(what: &str, mut is_so: impl FnMut() -> bool) {
     let by = Instant::now() + Duration::from_secs(20);
     while !is_so() {
@@ -687,6 +687,7 @@ fn more_than_the_most_goes_neither_way() {
         let mut copied = Vec::new();
         if is_taken {
             until("the answer", || {
+                c.both.engine_reads();
                 c.both.app_reads().unwrap();
                 copied = c.copied();
                 !copied.is_empty()
@@ -709,6 +710,7 @@ fn more_than_the_most_goes_neither_way() {
     client.paste(&most);
     let mut got = String::new();
     until("the paste", || {
+        c.both.app_reads().unwrap();
         got += &pasted(&mut c);
         got.len() >= most.len()
     });
@@ -723,6 +725,7 @@ fn more_than_the_most_goes_neither_way() {
     }
     let mut end = Ok(());
     until("the end of the line", || {
+        c.both.engine_reads();
         end = c.both.app_reads();
         end.is_err()
     });
