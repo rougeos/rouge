@@ -192,7 +192,7 @@ def steps():
     supply("AC", online=1)
     look()
     got = charge()
-    check("charger_stops", got.get("on_battery") is False and "percent" not in got and alarms() == [0], (got, alarms()))
+    check("charger_stops", got.get("on_battery") is False and "percent" not in got and alarms() == [], (got, alarms()))
     supply("AC", online=0)
     battery(40)
     look()

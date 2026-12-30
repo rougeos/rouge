@@ -160,37 +160,43 @@ fn boottime() -> u64 {
 }
 
 /// The timer that wakes a sleeping computer (the kernel sets the hardware
-/// clock's alarm for it as it goes to sleep). Needs CAP_WAKE_ALARM.
+/// clock's alarm for it as it goes to sleep). Needs CAP_WAKE_ALARM. There only
+/// while on battery: closed, not disarmed, or the kernel still reports its
+/// last time (fdinfo).
+#[derive(Default)]
 struct Alarm {
     timer: Option<OwnedFd>,
     /// On the boot clock; 0 is not set.
     due: u64,
+    failed: bool,
 }
 
 impl Alarm {
-    fn new() -> Alarm {
-        // SAFETY: a new descriptor, or -1.
-        let fd = unsafe { libc::timerfd_create(libc::CLOCK_BOOTTIME_ALARM, libc::TFD_CLOEXEC | libc::TFD_NONBLOCK) };
-        if fd < 0 {
-            rouge_peer::log!("rouge-idle-guard: a sleep is not woken for the battery: {}", std::io::Error::last_os_error());
-        }
-        // SAFETY: the descriptor is new and ours.
-        Alarm { timer: (fd >= 0).then(|| unsafe { OwnedFd::from_raw_fd(fd) }), due: 0 }
-    }
-
-    /// At `due` on the boot clock; 0 stops it.
+    /// At `due` on the boot clock.
     fn set(&mut self, due: u64) {
-        let Some(timer) = &self.timer else { return };
+        if self.timer.is_none() {
+            // SAFETY: a new descriptor, or -1.
+            let fd = unsafe { libc::timerfd_create(libc::CLOCK_BOOTTIME_ALARM, libc::TFD_CLOEXEC | libc::TFD_NONBLOCK) };
+            // SAFETY: the descriptor is new and ours.
+            self.timer = (fd >= 0).then(|| unsafe { OwnedFd::from_raw_fd(fd) });
+        }
         // SAFETY: zeros are a valid itimerspec.
         let mut spec: libc::itimerspec = unsafe { std::mem::zeroed() };
         spec.it_value.tv_sec = (due / 1_000_000) as libc::time_t;
-        // SAFETY: a timer of ours and one itimerspec.
-        let set = unsafe { libc::timerfd_settime(timer.as_raw_fd(), libc::TFD_TIMER_ABSTIME, &spec, std::ptr::null_mut()) };
-        if set == 0 {
+        let set = self.timer.as_ref().is_some_and(|timer| {
+            // SAFETY: a timer of ours and one itimerspec.
+            unsafe { libc::timerfd_settime(timer.as_raw_fd(), libc::TFD_TIMER_ABSTIME, &spec, std::ptr::null_mut()) == 0 }
+        });
+        if set {
             self.due = due;
-        } else {
-            rouge_peer::log!("rouge-idle-guard: the battery's alarm: {}", std::io::Error::last_os_error());
+        } else if !std::mem::replace(&mut self.failed, true) {
+            rouge_peer::log!("rouge-idle-guard: a sleep is not woken for the battery: {}", std::io::Error::last_os_error());
         }
+    }
+
+    fn stop(&mut self) {
+        self.timer = None;
+        self.due = 0;
     }
 }
 
@@ -257,7 +263,7 @@ impl Guard {
         let Some(charge) = charge else {
             self.battery.rule.forget();
             self.battery.waits = false;
-            self.battery.alarm.set(0);
+            self.battery.alarm.stop();
             // One that cannot be read may be again; a charger is heard of.
             return on_battery.then(|| monotonic() + 300_000_000);
         };
@@ -589,7 +595,7 @@ async fn run(listeners: Vec<UnixListener>) -> Result<()> {
         tries: 0,
         retry_at: 0,
         misreads: 0,
-        battery: Battery { rule: battery::Rule::default(), alarm: Alarm::new(), last: None, before: None, waits: false },
+        battery: Battery { rule: battery::Rule::default(), alarm: Alarm::default(), last: None, before: None, waits: false },
     };
     let mut told = false;
     loop {
