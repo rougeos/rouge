@@ -635,7 +635,11 @@ mod tests {
         /// The bytes of the next call to the program, answered as written.
         fn sent(&mut self) -> Vec<u8> {
             loop {
-                if let News::Call { ticket, call } = self.heard.recv_timeout(Duration::from_secs(10)).expect("a call") {
+                let Ok(news) = self.heard.recv_timeout(Duration::from_secs(10)) else {
+                    let shown = self.terminal.screen_text();
+                    panic!("no call; focus {}, screen {:?}", self.rt.has_focus(), &shown[shown.len().saturating_sub(80)..]);
+                };
+                if let News::Call { ticket, call } = news {
                     self.terminal.answered(ticket, Took::Written);
                     if let Call::Input(bytes) = call {
                         return bytes;

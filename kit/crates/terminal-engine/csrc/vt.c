@@ -139,6 +139,10 @@ Kvt *kvt_new(uint16_t columns, uint16_t rows, size_t history_lines) {
   ghostty_terminal_set(g->t, GHOSTTY_TERMINAL_OPT_DEVICE_ATTRIBUTES, (const void *)on_attributes);
   GhosttyString name = {.ptr = (const uint8_t *)"xterm-256color", .len = 14};
   ghostty_terminal_set(g->t, GHOSTTY_TERMINAL_OPT_TERMINFO_NAME, &name);
+  // A letter as a person sees it takes one place (a family or a flag emoji), until a program says
+  // otherwise.
+  GhosttyTerminalModeConfig clusters = {.mode = GHOSTTY_MODE_GRAPHEME_CLUSTER, .value = true};
+  ghostty_terminal_set(g->t, GHOSTTY_TERMINAL_OPT_MODE_DEFAULT, &clusters);
   bool track = true;
   ghostty_mouse_encoder_set(g->mouse, GHOSTTY_MOUSE_ENCODER_OPT_TRACK_LAST_CELL, &track);
   g->is_all_damaged = true;
@@ -445,6 +449,14 @@ size_t kvt_key(Kvt *g, int key, uint32_t unshifted, const uint8_t *text, size_t 
   ghostty_key_event_set_utf8(g->key, s);
   size_t n = 0;
   if (ghostty_key_encoder_encode(g->keys, g->key, out, cap, &n) != GHOSTTY_SUCCESS) n = 0;
+  // Control-[ is Escape to every program; the library says it the longer way, which one that did
+  // not ask for that does not read.
+  uint8_t kitty = 0;
+  ghostty_terminal_get(g->t, GHOSTTY_TERMINAL_DATA_KITTY_KEYBOARD_FLAGS, &kitty);
+  if (!kitty && key == 0 && unshifted == '[' && mods == GHOSTTY_MODS_CTRL && cap) {
+    out[0] = 0x1b;
+    n = 1;
+  }
   // The event holds our pointer no longer than this call.
   GhosttyString none = {0};
   ghostty_key_event_set_utf8(g->key, none);

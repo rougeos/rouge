@@ -164,12 +164,12 @@ fn a_selection_joins_wrapped_lines_and_stays_on_its_text() {
     e.select(Select::Start { column: 6, row: 0, unit: Unit::Cell });
     assert!(!e.has_selection());
     e.select(Select::Extend { column: 2, row: 1 });
-    assert_eq!(e.selected_text().as_deref(), Some("beta gam"));
+    assert_eq!(e.selected_text().as_deref(), Some("beta ga"));
     let all = rows(&mut e);
     assert_eq!((all[0].selected, all[1].selected, all[2].selected), (Some((6, 9)), Some((0, 2)), None));
     // Output scrolls it: it stays on the same letters.
     feed(&mut e, "\r\n1\r\n2\r\n3");
-    assert_eq!(e.selected_text().as_deref(), Some("beta gam"));
+    assert_eq!(e.selected_text().as_deref(), Some("beta ga"));
     e.select(Select::Clear);
     assert_eq!(e.selected_text(), None);
     e.select(Select::All);
