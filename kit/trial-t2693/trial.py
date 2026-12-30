@@ -8,7 +8,7 @@ import toolkits  # noqa: E402
 
 ap = argparse.ArgumentParser()
 for a in ("--app", "--root", "--compositor"): ap.add_argument(a, required=True)
-ap.add_argument("--electron"); ap.add_argument("--modes"); ap.add_argument("--stall-only", action="store_true"); ap.add_argument("--parts", default="type,order,cost,told,hold"); ap.add_argument("--tries", type=int, default=50)
+ap.add_argument("--electron"); ap.add_argument("--modes"); ap.add_argument("--stall-only", action="store_true"); ap.add_argument("--hows", default="delete,backspace,backspace later,preedit"); ap.add_argument("--parts", default="type,order,cost,told,hold"); ap.add_argument("--tries", type=int, default=50)
 A = ap.parse_args()
 ROOT = os.path.abspath(A.root); LIB = os.path.join(ROOT, "usr/lib64"); PARTS = A.parts.split(",")
 WORK = tempfile.mkdtemp(prefix="t2693-"); FILES = os.environ.get("KIT_JOB_FILES", WORK)
@@ -517,7 +517,7 @@ def part_hold(app, mode):
     if not A.stall_only: part_repeat(app, mode)
     if mode == "none": return
     term, web = app.out is not None, APP in BROWSERS
-    for how in ("delete", "backspace", "backspace later", "preedit"):
+    for how in A.hows.split(","):
         def letter(how=how):
             """The held letter arrives: as a key, or (preedit) as unfinished text."""
             if how == "preedit": ask_field(app); app.put(unfinished="e")
@@ -534,6 +534,7 @@ def part_hold(app, mode):
         if not app.procs():
             say(mode, f"THE APP HAS ENDED before: replace by {how}", tail=app.tail()); return
         scenes = [("end of a word", end, "caf\u00e9"), ("typing on after", on, "caf\u00e9x")]
+        if term: say(mode, f"before: replace by {how}", processes=[open(f"/proc/{p}/comm").read().strip() for p in app.procs()], says=app.tail()[-300:])
         if not term: scenes += [("middle of a word", middle, "caf\u00e9s"), ("over a selection", selection, "\u00e9")]
         for what, keys, want in scenes:
             got = [app.attempt(keys) for _ in range(5)]
