@@ -1,7 +1,9 @@
 """A window comes back after a restart where it stood (T2793; restore.rs): one that stepped aside as it was opened,
 so as not to bury a title bar (T2589), one that the person moved just before the end, and one that they moved a
 while before it. The end is told (the account service's call) or not (the compositor alone is stopped). The step
-aside is still not the person's place."""
+aside is still not the person's place. After the end the desktop's program starts the apps again, as it is told to, so
+that their windows come back by themselves (T426)."""
+import json
 import os
 import select
 import socket
@@ -21,8 +23,8 @@ def step(hc, renderer, target, work):
     if renderer == "gles":
         return
     rt = os.path.join(work, f"{renderer}-window-places")
-    kept, entries = os.path.join(rt, "state"), os.path.join(rt, "entries")
-    for d in (rt, kept, entries):
+    kept, entries, folder = (os.path.join(rt, d) for d in ("state", "entries", "shell.d"))
+    for d in (rt, kept, entries, folder):
         os.makedirs(d, 0o700)
     for who in (FILES, SETTINGS):
         open(os.path.join(entries, who + ".desktop"), "w").close()
@@ -32,6 +34,12 @@ def step(hc, renderer, target, work):
     with open(os.path.join(rt, "systemctl"), "w") as f:
         f.write("#!/bin/sh\nexit 0\n")
     os.chmod(os.path.join(rt, "systemctl"), 0o755)
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(os.path.join(rt, "desk.sock"))
+    listener.listen(4)
+    with open(os.path.join(folder, "desk.shell"), "w") as f:
+        probe = os.path.abspath(os.path.join(target, "examples", "probe-client"))
+        f.write(f"command = {probe} --connect {os.path.join(rt, 'desk.sock')}\nfeed = yes\nrestores = yes\n")
     say = lambda ok, what: hc.check(bool(ok), f"{renderer}: window places: {what} (T2793)")
     now, apps, n = {}, [], [0]
 
@@ -42,7 +50,9 @@ def step(hc, renderer, target, work):
         n[0] += 1
         env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_PLACES_MS": "100", "STATE_DIRECTORY": kept,
                "NOTIFY_SOCKET": note.getsockname(), "PATH": rt + ":" + os.environ.get("PATH", ""), "DBUS_SYSTEM_BUS_ADDRESS": f"unix:path={rt}/no-bus"}
-        now["comp"], now["ctl"], now["env"], now["log"] = hc.start(renderer, target, rt, f"wayland-places-{n[0]}", env)
+        now["comp"], now["ctl"], now["env"], now["log"] = hc.start(renderer, target, rt, f"wayland-places-{n[0]}", env, ("--shell-folders", folder))
+        now["desk"] = hc.ShellProbe(listener)
+        assert hc.wait_for(lambda: len(lines()) > 1, 5), "the desktop's program hears nothing"
         name = ask("scale")["outputs"][0]["name"]
         ask("test_screen_set", output=name, width=2560, height=1440)
         ask("set_scale", output=name, scale=1, nudge=True)
@@ -58,13 +68,23 @@ def step(hc, renderer, target, work):
             s.close()
         # (The apps are still there as it stops: what goes after it says nothing.)
         hc.stop(now["comp"], now["log"])
-        for p in apps:
+        for p in apps + [now["desk"]]:
             p.close()
         apps.clear()
         now.clear()
         # (What it told who started it is read.)
         while select.select([note], [], [], 0)[0]:
             note.recv(4096)
+
+    def lines():
+        r = now["desk"]("feed")
+        return [json.loads(line) for line in json.loads(r)["lines"]] if r.startswith("{") else []
+
+    def is_to_start(who):
+        """The desktop's program is told to start it, and says that it has."""
+        told = lambda: who in lines()[-1]["restore"]["start"]
+        assert hc.wait_for(told, 5), f"{who} is not to be started: {lines()[-1]['restore']}"
+        now["desk"]("feed-write " + (json.dumps({"restore": "started", "id": who}) + "\n").encode().hex())
 
     def windows():
         return [w for w in ask("windows")["windows"] if w["mapped"]]
@@ -135,8 +155,10 @@ def step(hc, renderer, target, work):
         for is_told in (True, False):
             end(is_told)
             begin()
-            f, _ = files(fid)
+            is_to_start(SETTINGS)
             s, _ = settings(sid)
+            is_to_start(FILES)
+            f, _ = files(fid)
             got = {k: at(k) for k in was}
             say(got == was, f"after an end that was {'told' if is_told else 'not told'} all stand where they did: {got}, was {was}")
             seen("s", "f1", "f2")
@@ -147,8 +169,7 @@ def step(hc, renderer, target, work):
         s("s close s")
         opens(s, "s", "window", LARGE)
         say(at("s") == place, f"with nothing to bury it is opened at the person's place again: {at('s')}, {place}")
-        opens(f, "f1", "one", SMALL)
-        seen("s", "f1")
+        seen("s")
 
         # Moved just before the end, and a while before it.
         for wait, is_told, to in ((0, True, (311, 222)), (0, False, (411, 333)), (0.5, True, (511, 444))):
@@ -156,12 +177,12 @@ def step(hc, renderer, target, work):
             time.sleep(wait)
             end(is_told)
             begin()
-            f, _ = app(FILES, fid)
-            opens(f, "f1", "one", SMALL)
+            is_to_start(SETTINGS)
             s, _ = settings(sid)
             say(at("s") == to, f"moved {wait} s before an end that was {'told' if is_told else 'not told'}, it comes back there: {at('s')}, {to}")
-            seen("s", "f1")
+            seen("s")
     finally:
         if now:
             end()
         note.close()
+        listener.close()
