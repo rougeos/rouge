@@ -20,6 +20,7 @@ fn replay(text: &str, halved: bool) -> Option<(f64, Why)> {
             // Not recorded: the trials' loads were anonymous memory.
             anon: u64::MAX,
             full_us: None,
+            disk: None,
         };
         judge(room(&r, price.take(Duration::from_secs_f64(f[0]), r.zram.map(|z| (z.0, 0)), r.zram), false), Some(stall), halved).map(|w| (f[0], w))
     })
@@ -60,6 +61,7 @@ fn machine(gib: u64, available: u64, used: u64) -> Reading {
         swapped: None,
         anon: u64::MAX,
         full_us: None,
+        disk: None,
     }
 }
 
@@ -118,6 +120,7 @@ fn zswaps_free_pool_counts_as_zrams_and_the_disk_a_little() {
 
 #[test]
 fn after_go_on_the_disks_share_is_halved_with_the_limit() {
+    let ms = Duration::from_millis;
     let none = on_disk(4000, 0, 1200);
     assert_eq!(room(&none, 0.0, true), 256 * MIB);
     let mut j = Judge::default();
@@ -260,7 +263,7 @@ fn what_goes_in_now_is_priced_apart_from_the_average() {
     assert_eq!(take(&mut p, 20, 2000, 1300), 0.0, "the looks before are too old");
     assert_eq!(p.take(s(21), None, None), 0.0);
     // The room counts the free swap at the worse of the two.
-    let r = Reading { available: 100 * MIB, swap_total: 8000 * MIB, swap_free: 4800 * MIB, zram: zram(3000, 500), anon: u64::MAX, full_us: None, swapped: None };
+    let r = Reading { available: 100 * MIB, swap_total: 8000 * MIB, swap_free: 4800 * MIB, zram: zram(3000, 500), anon: u64::MAX, full_us: None, disk: None, swapped: None };
     assert_eq!(room(&r, 0.0, false) / MIB, 100 + 4000 * 2 / 3);
     assert_eq!(room(&r, 0.2, false) / MIB, 100 + 4000 * 2 / 3);
     assert_eq!(room(&r, 0.75, false) / MIB, 1100);
@@ -279,6 +282,7 @@ fn what_did_not_compress_is_held_against_the_room_after_go_on_too() {
         swapped: Some((orig * MIB, orig.saturating_sub(1000) * MIB)),
         anon: u64::MAX,
         full_us: None,
+        disk: None,
     };
     let mut j = Judge::default();
     j.look(s(1), Some(&r(1000)));
@@ -300,6 +304,7 @@ fn pages_that_leave_zram_say_nothing_about_the_next_ones() {
         swapped: Some((out * MIB, 0)),
         anon: u64::MAX,
         full_us: Some(0),
+        disk: None,
     };
     let mut j = Judge::default();
     j.look(s(1), Some(&r(2000, 500, 3000)));
@@ -384,6 +389,7 @@ fn rooms(text: &str) -> Vec<(f64, u64, u64)> {
                 swap_total: m(5),
                 anon: m(6),
                 full_us: None,
+                disk: None,
             };
             let now = price.take(Duration::from_secs_f64(f[0]), r.swapped, r.zram);
             (f[0], room(&r, now, false), room(&r, 0.0, false))
