@@ -1,0 +1,13 @@
+// The Worker's settings (os/cloud/README.md). No name is chosen: without a
+// route and without workers.dev, a deployment can be reached by nobody.
+{
+  "name": "small-services",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  // No line of any request. New Workers have logs on unless this says no.
+  "observability": { "enabled": false },
+  "logpush": false,
+  "send_metrics": false
+}

@@ -1,12 +1,12 @@
 # The tests of the tools that have no other workflow: `agentcom`, the messages between agents
 # (tools/agentcom, T1109), tools/folders, which removes finished worktrees, and tools/codex-watch, the
-# watch over outside readers (T2584). Only when a file of one changes, on `main` and on any work branch.
+# watch over outside readers (T2584), and our small services' Worker (os/cloud, T2329). Only when a file of one changes, on `main` and on any work branch.
 # They are used on macOS, but nothing in them is macOS's own, and the organization's macOS runners are few.
 name: tools
 
 on:
   push:
-    paths: [tools/agentcom/**, '!tools/agentcom/**/*.md', tools/folders, tools/folders_test.py, tools/codex-watch, tools/codex_watch_test.py, .github/workflows/tools.yml]
+    paths: [tools/agentcom/**, '!tools/agentcom/**/*.md', tools/folders, tools/folders_test.py, tools/codex-watch, tools/codex_watch_test.py, os/cloud/**, '!os/cloud/**/*.md', .github/workflows/tools.yml]
   workflow_dispatch:
 
 permissions:
@@ -46,3 +46,18 @@ jobs:
       run: python3 -B tools/folders_test.py
     - name: Tests of tools/codex-watch
       run: python3 -B tools/codex_watch_test.py
+
+  cloud:
+    name: small services
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: os/cloud
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    # Cloudflare's runtime at the lock file's pin; no account, and the tests ask this computer alone.
+    - name: Tests
+      run: npm ci --no-audit --no-fund && npm test
