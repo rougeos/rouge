@@ -80,7 +80,7 @@ const Screen = tiwi.view`
 
 const Session: FC<SessionProps> = props => {
   const { columns, rows, testID } = props;
-  const terminal = useTerminal();
+  const terminal = useTerminal({ onInput: async () => "written", onTitleChange: () => {}, onBell: () => {} });
 
   useEffect(() => {
     terminal.setSize({ columns, rows });
@@ -93,11 +93,8 @@ const Session: FC<SessionProps> = props => {
       terminal={terminal}
       label="Terminal"
       testID={testID}
-      onInput={async () => "written"}
       onResize={async () => "written"}
       onInputRefused={() => {}}
-      onTitleChange={() => {}}
-      onBell={() => {}}
       onOpenLink={() => {}}
     />
   );

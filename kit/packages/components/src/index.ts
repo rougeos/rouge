@@ -96,5 +96,5 @@ export { ZoomView, type ZoomViewHandle, type ZoomViewPlace, type ZoomViewProps, 
 export { CodeView, COPIED_MS, type CodeViewProps } from "./codeView.tsx";
 export { TerminalView, type TerminalViewProps } from "./terminalView.tsx";
 export { useTerminal } from "./useTerminal.ts";
-export type { TerminalHandle, TerminalSize, Took } from "./terminal-session.ts";
+export type { TerminalHandle, TerminalInputHandler, TerminalListeners, TerminalSize, Took } from "./terminal-session.ts";
 export { drawnRuns, tokenize, type SyntaxLanguage, type TokenKind, type Token, type TokenLines } from "./syntax.ts";

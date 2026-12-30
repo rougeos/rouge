@@ -26,13 +26,20 @@ function standIn() {
   return { host: () => host, calls, tell: news => ((latest = Math.max(latest, news.ticket ?? 0)), tell({ reset: resets, ...news })) };
 }
 
-const listeners = over => () => ({ onInput: async () => "written", onResize: async () => "written", onInputRefused() {}, onTitleChange() {}, onBell() {}, onCopy() {}, onOpenLink() {}, ...over });
+/** A view's listeners. */
+const listeners = over => () => ({ onResize: async () => "written", onInputRefused() {}, onCopy() {}, onOpenLink() {}, ...over });
+/** A session with the hook mounted, with what the hook listens with. */
+function mounted(native, over) {
+  const session = makeTerminalSession(native.host, "t", () => ({ onInput: async () => "written", onTitleChange() {}, onBell() {}, ...over }));
+  session.hold();
+  return session;
+}
 const isSettled = promise => Promise.race([promise.then(() => true), new Promise(resolve => setTimeout(() => resolve(false), 20))]);
 const bytes = new Uint8Array([1]);
 
 test("a write waits until it is told taken", async () => {
   const native = standIn();
-  const session = makeTerminalSession(native.host, "t");
+  const session = mounted(native);
   session.attach(listeners());
   const written = session.handle.write(bytes);
   assert.equal(await isSettled(written), false);
@@ -42,7 +49,7 @@ test("a write waits until it is told taken", async () => {
 
 test("a reset settles every pending write", async () => {
   const native = standIn();
-  const session = makeTerminalSession(native.host, "t");
+  const session = mounted(native);
   session.attach(listeners());
   const written = [session.handle.write(bytes), session.handle.write(bytes)];
   session.handle.reset();
@@ -53,8 +60,7 @@ const turn = () => new Promise(resolve => setTimeout(resolve, 0));
 
 test("the terminal stays when its view goes, and a write waits until it is taken", async () => {
   const native = standIn();
-  const session = makeTerminalSession(native.host, "t");
-  session.hold();
+  const session = mounted(native);
   const detach = session.attach(listeners());
   const written = session.handle.write(bytes);
   detach();
@@ -69,7 +75,7 @@ test("the terminal stays when its view goes, and a write waits until it is taken
 
 test("the hook going ends the terminal that no view ever showed, and nothing opens another", async () => {
   const native = standIn();
-  const session = makeTerminalSession(native.host, "t");
+  const session = makeTerminalSession(native.host, "t", () => ({}));
   const end = session.hold();
   const written = session.handle.write(bytes);
   end();
@@ -84,7 +90,7 @@ test("the hook going ends the terminal that no view ever showed, and nothing ope
 
 test("a hook that is back in the same turn keeps its terminal", async () => {
   const native = standIn();
-  const session = makeTerminalSession(native.host, "t");
+  const session = makeTerminalSession(native.host, "t", () => ({}));
   const end = session.hold();
   const detach = session.attach(listeners());
   // As React runs effects a second time: all cleanups, then all effects again.
@@ -98,7 +104,7 @@ test("a hook that is back in the same turn keeps its terminal", async () => {
 
 test("a hook that is back later has a new terminal, which its view shows", async () => {
   const native = standIn();
-  const session = makeTerminalSession(native.host, "t");
+  const session = makeTerminalSession(native.host, "t", () => ({}));
   const end = session.hold();
   end();
   await turn();
@@ -107,23 +113,57 @@ test("a hook that is back later has a new terminal, which its view shows", async
   assert.deepEqual(native.calls, ["open", "shown"]);
 });
 
-test("the answer of a call that is out when the view goes is ignored", async () => {
+test("without a view, input, the title and the bell are the hook's to hear", async () => {
   const native = standIn();
-  const session = makeTerminalSession(native.host, "t");
-  let answer;
-  const detach = session.attach(listeners({ onInput: () => new Promise(resolve => (answer = resolve)) }));
+  const heard = [];
+  const hears = name => (...given) => (heard.push([name, ...given]), Promise.resolve("written"));
+  const session = mounted(native, { onInput: hears("input"), onTitleChange: hears("title"), onBell: hears("bell") });
+  session.handle.write(bytes);
+  native.tell({ is: "input", ticket: 1, bytes });
+  native.tell({ is: "title", text: "hidden" });
+  native.tell({ is: "bell" });
+  native.tell({ is: "copy", text: "no view" });
+  await turn();
+  assert.deepEqual(heard, [["input", bytes], ["title", "hidden"], ["bell"]]);
+  assert.deepEqual(native.calls, ["open", "answered 1 written"]);
+});
+
+test("the answers of calls that are out when the view goes reach the native module, which keeps the input's", async () => {
+  const native = standIn();
+  const answers = [];
+  const later = () => new Promise(resolve => answers.push(resolve));
+  const session = mounted(native, { onInput: later });
+  const detach = session.attach(listeners({ onResize: later }));
   native.tell({ is: "input", ticket: 7, bytes });
+  native.tell({ is: "resize", ticket: 8, columns: 80, rows: 24 });
   detach();
-  session.attach(listeners());
-  answer("over");
-  await new Promise(resolve => setTimeout(resolve, 10));
-  assert.deepEqual(native.calls, ["open", "shown", "hidden", "shown"]);
+  answers.forEach(answer => answer("written"));
+  await turn();
+  assert.deepEqual(native.calls, ["open", "shown", "hidden", "answered 7 written", "answered 8 written"]);
+});
+
+test("nothing is called before the hook is mounted or after it is gone, and the latest functions are", async () => {
+  const native = standIn();
+  const heard = [];
+  let own = { onBell: () => heard.push("first") };
+  const session = makeTerminalSession(native.host, "t", () => own);
+  session.handle.write(bytes);
+  native.tell({ is: "bell" });
+  const end = session.hold();
+  native.tell({ is: "bell" });
+  own = { onBell: () => heard.push("second") };
+  native.tell({ is: "bell" });
+  end();
+  native.tell({ is: "bell" });
+  await turn();
+  native.tell({ is: "bell" });
+  assert.deepEqual(heard, ["first", "second"]);
 });
 
 test("a call is answered with what the app said, and a failed one is over", async () => {
   const native = standIn();
-  const session = makeTerminalSession(native.host, "t");
-  session.attach(listeners({ onInput: async () => "full", onResize: async () => Promise.reject(new Error("gone")) }));
+  const session = mounted(native, { onInput: async () => "full" });
+  session.attach(listeners({ onResize: async () => Promise.reject(new Error("gone")) }));
   native.tell({ is: "input", ticket: 3, bytes });
   native.tell({ is: "resize", ticket: 4, columns: 80, rows: 24 });
   await new Promise(resolve => setTimeout(resolve, 10));
@@ -132,10 +172,10 @@ test("a call is answered with what the app said, and a failed one is over", asyn
 
 test("what was said before a reset and arrives after it is heard by nobody", async () => {
   const native = standIn();
-  const session = makeTerminalSession(native.host, "t");
   const heard = [];
   const hears = name => async (...given) => (heard.push([name, ...given]), "written");
-  session.attach(listeners({ onInput: hears("input"), onResize: hears("resize"), onCopy: hears("copy") }));
+  const session = mounted(native, { onInput: hears("input"), onTitleChange: hears("title"), onBell: hears("bell") });
+  session.attach(listeners({ onResize: hears("resize"), onCopy: hears("copy") }));
   // Made before the reset (number 0), delivered after it.
   const queued = [{ is: "input", ticket: 1, bytes, reset: 0 }, { is: "resize", ticket: 2, columns: 80, rows: 24, reset: 0 }, { is: "copy", text: "old", reset: 0 }];
   session.handle.reset();
@@ -148,26 +188,25 @@ test("what was said before a reset and arrives after it is heard by nobody", asy
   assert.deepEqual(heard, [["resize", { columns: 80, rows: 24 }], ["copy", "new"]]);
 });
 
-test("nor what was said to a view that is gone, to the next one; a title is kept for it", async () => {
+test("nor what was said to a view that is gone, to the next one", () => {
   const native = standIn();
-  const session = makeTerminalSession(native.host, "t");
   const heard = [];
   const hears = name => (...given) => (heard.push([name, ...given]), Promise.resolve("written"));
-  const all = () => listeners({ onInput: hears("input"), onResize: hears("resize"), onCopy: hears("copy"), onBell: hears("bell"), onTitleChange: hears("title") });
+  const session = mounted(native, { onInput: hears("input") });
+  const all = () => listeners({ onResize: hears("resize"), onCopy: hears("copy"), onOpenLink: hears("link"), onInputRefused: hears("refused") });
   const detach = session.attach(all());
-  native.tell({ is: "input", ticket: 1, bytes: new Uint8Array() });
+  native.tell({ is: "resize", ticket: 1, columns: 80, rows: 24 });
   heard.length = 0;
   detach();
-  native.tell({ is: "title", text: "hidden" });
   session.attach(all());
-  assert.deepEqual(heard, [["title", "hidden"]]);
-  // Said before the view went, delivered after the next one came.
-  native.tell({ is: "input", ticket: 1, bytes });
+  // Said before the view went, delivered after the next one came; an answer is the hook's and goes.
   native.tell({ is: "resize", ticket: 1, columns: 80, rows: 24 });
   native.tell({ is: "copy", text: "old" });
-  native.tell({ is: "bell" });
+  native.tell({ is: "link", text: "old" });
+  native.tell({ is: "refused" });
+  native.tell({ is: "input", ticket: 1, bytes });
   native.tell({ is: "left" });
-  assert.deepEqual(heard, [["title", "hidden"]]);
+  assert.deepEqual(heard, [["input", bytes]]);
   native.tell({ is: "resize", ticket: 2, columns: 80, rows: 24 });
   native.tell({ is: "copy", text: "new" });
   assert.deepEqual(heard.slice(1), [["resize", { columns: 80, rows: 24 }], ["copy", "new"]]);
@@ -175,7 +214,7 @@ test("nor what was said to a view that is gone, to the next one; a title is kept
 
 test("a reset while a view goes does not leave the next one deaf", () => {
   const native = standIn();
-  const session = makeTerminalSession(native.host, "t");
+  const session = mounted(native);
   const heard = [];
   const detach = session.attach(listeners());
   detach();
@@ -189,7 +228,7 @@ test("a reset while a view goes does not leave the next one deaf", () => {
 
 test("a menu's action reaches the view, and nothing does without one", () => {
   const native = standIn();
-  const session = makeTerminalSession(native.host, "t");
+  const session = mounted(native);
   session.handle.paste();
   const detach = session.attach(listeners());
   session.handle.selectAll();
@@ -202,7 +241,7 @@ test("a menu's action reaches the view, and nothing does without one", () => {
 test("a link goes to the app's listener", () => {
   const native = standIn();
   const links = [];
-  const session = makeTerminalSession(native.host, "t");
+  const session = mounted(native);
   session.attach(listeners({ onOpenLink: url => links.push(url) }));
   native.tell({ is: "link", text: "https://example.org/" });
   assert.deepEqual(links, ["https://example.org/"]);
@@ -210,11 +249,11 @@ test("a link goes to the app's listener", () => {
 
 test("a call that throws is over, and the next one still goes", async () => {
   const native = standIn();
-  const session = makeTerminalSession(native.host, "t");
   const throws = () => {
     throw new Error("not ready");
   };
-  session.attach(listeners({ onInput: throws }));
+  const session = mounted(native, { onInput: throws });
+  session.attach(listeners());
   assert.doesNotThrow(() => native.tell({ is: "input", ticket: 5, bytes }));
   await new Promise(resolve => setTimeout(resolve, 10));
   assert.deepEqual(native.calls.slice(2), ["answered 5 over"]);

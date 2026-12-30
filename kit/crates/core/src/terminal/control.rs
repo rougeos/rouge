@@ -19,8 +19,9 @@
 //! each answered with [`Terminal::answered`]. An answer to a call that a `reset` or a `close` has
 //! taken back is ignored.
 //!
-//! **Without a view** ([`Terminal::set_view`]) output is parsed as before and nothing goes out: no
-//! call, copy or bell. Answers to a program's questions wait for the next view; typed input does not.
+//! **Without a view** ([`Terminal::set_view`]) output is parsed as before, and what is the
+//! terminal's own still goes out: its answers to the program, the title and the bell. What is a
+//! view's does not: typed input, sizes and copies.
 
 use std::collections::VecDeque;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -135,6 +136,10 @@ struct Queue {
     /// The session said a size since the last reset.
     is_size_said: bool,
     out: Option<(u64, Call)>,
+    /// The call that is out carries what was typed.
+    is_out_typed: bool,
+    /// The view went while it was out: if it is not taken, it is dropped with what else waited.
+    is_out_dropped_if_full: bool,
     again: Option<Instant>,
     is_over: bool,
 }
@@ -142,10 +147,14 @@ struct Queue {
 impl Queue {
     /// The next call to make, if none is out.
     fn next_call(&mut self) -> Option<News> {
-        if self.out.is_some() || self.is_over || self.is_closed || !self.is_live || !self.has_view {
+        if self.out.is_some() || self.is_over || self.is_closed || !self.is_live {
             return None;
         }
-        let call = match self.resize.take() {
+        self.is_out_typed = false;
+        self.is_out_dropped_if_full = false;
+        // A size is a view's to say.
+        let resize = if self.has_view { self.resize.take() } else { None };
+        let call = match resize {
             Some(size) => Call::Resize(size),
             None => {
                 let (piece, is_reply) = self.input.pop_front()?;
@@ -153,6 +162,7 @@ impl Queue {
                 if is_reply {
                     self.replies -= piece.len();
                 }
+                self.is_out_typed = !is_reply;
                 Call::Input(piece)
             }
         };
@@ -459,7 +469,7 @@ impl Inner {
         if let Some(copy) = effects.copy.filter(|c| may_copy && queue.has_view && queue.has_keyboard && c.len() <= COPY) {
             news.push(News::Copy(copy));
         }
-        if effects.has_bell && queue.has_view {
+        if effects.has_bell {
             let mut last = lock(&self.last_bell);
             if last.is_none_or(|at| at.elapsed() >= BELL_EVERY) {
                 *last = Some(Instant::now());
@@ -491,6 +501,8 @@ impl Terminal {
             window: None,
             is_size_said: false,
             out: None,
+            is_out_typed: false,
+            is_out_dropped_if_full: false,
             again: None,
             is_over: false,
         };
@@ -519,10 +531,10 @@ impl Terminal {
     }
 
     /// Whether a view shows the terminal; a new one counts as shown. When the view goes, typed
-    /// input that waits is dropped, the call that is out is forgotten and nothing more goes out.
-    /// Answers to the program's questions wait for the next view, and so does the size if the
-    /// latest one was not told. Gives the number of the latest call or write: a call with a number
-    /// no higher than this one, given when the view went, is of the view that is gone.
+    /// input that waits is dropped and a size call that is out is forgotten; the size is told to the
+    /// next view if the latest one was not taken. Answers go on being sent. A call with input that
+    /// is out stays out, and its answer counts; typed input that is then not taken (`full`) is
+    /// dropped. Gives the number of the latest call: a size call up to it is of the view that is gone.
     pub fn set_view(&self, has_view: bool) -> u64 {
         let (reset, news, latest) = {
             let mut queue = lock(&self.inner.queue);
@@ -531,13 +543,18 @@ impl Terminal {
             }
             queue.has_view = has_view;
             if !has_view {
-                if queue.resize.is_some() || matches!(queue.out, Some((_, Call::Resize(_)))) {
+                let is_resize_out = matches!(queue.out, Some((_, Call::Resize(_))));
+                if is_resize_out || queue.resize.is_some() {
                     queue.resize = queue.window;
                 }
                 queue.input.retain(|(_, is_reply)| *is_reply);
                 queue.input_bytes = queue.replies;
-                queue.out = None;
-                queue.again = None;
+                // One that waits to be made again is waiting input, not one that is out.
+                if is_resize_out || queue.is_out_typed && queue.again.is_some() {
+                    queue.out = None;
+                    queue.again = None;
+                }
+                queue.is_out_dropped_if_full = queue.is_out_typed;
             }
             let news = queue.next_call();
             (queue.epoch, news, queue.next)
@@ -679,6 +696,22 @@ impl Terminal {
         self.input_of(reset, bytes);
     }
 
+    /// What the engine says by itself after `reset` resets, as an answer: it needs no view.
+    fn report(&self, reset: u64, bytes: &[u8]) {
+        let news = {
+            let mut queue = lock(&self.inner.queue);
+            if queue.is_closed || queue.epoch != reset || !queue.is_live || queue.is_over || bytes.is_empty() {
+                return;
+            }
+            if queue.replies + bytes.len() > REPLIES_HELD {
+                return;
+            }
+            queue.queue_input(bytes, true);
+            queue.next_call()
+        };
+        self.inner.say(reset, news);
+    }
+
     /// As [`Terminal::input`], for bytes made after `reset` resets: after a later one they are
     /// dropped.
     fn input_of(&self, reset: u64, bytes: &[u8]) {
@@ -759,7 +792,7 @@ impl Terminal {
             let mut engine = self.inner.engine();
             (engine.reset, engine.focus(has_keyboard))
         };
-        self.input_of(reset, &bytes);
+        self.report(reset, &bytes);
     }
 
     /// A mouse button or movement over a cell, for a program that asked. False: it did not, and
@@ -848,6 +881,10 @@ impl Terminal {
             }
             let news = match took {
                 Took::Written => {
+                    queue.out = None;
+                    queue.next_call()
+                }
+                Took::Full if queue.is_out_dropped_if_full => {
                     queue.out = None;
                     queue.next_call()
                 }

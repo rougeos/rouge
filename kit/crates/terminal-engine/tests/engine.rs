@@ -449,3 +449,21 @@ fn a_scroll_as_far_as_a_number_goes_is_a_scroll_that_way() {
     e.scroll(isize::MIN);
     assert_eq!(e.scrolled(), 0);
 }
+
+/// The control's part with this engine: a question that no view is there for is answered all the
+/// same, and a read of the clipboard is answered empty.
+#[test]
+fn a_read_of_the_clipboard_is_answered_empty_with_a_view_and_without() {
+    use kit_core::terminal::Took;
+    let (send, heard) = std::sync::mpsc::channel();
+    let send = Mutex::new(send);
+    let t = Terminal::new(engine(20, 5), Arc::new(move |_, n| _ = send.lock().unwrap().send(n)));
+    t.go_live();
+    for has_view in [true, false] {
+        t.set_view(has_view);
+        t.write(b"\x1b]52;c;?\x07".to_vec());
+        let News::Call { ticket, call } = heard.recv_timeout(Duration::from_secs(20)).expect("an answer") else { panic!("no call") };
+        assert_eq!(call, Call::Input(b"\x1b]52;c;\x07".to_vec()), "with a view: {has_view}");
+        t.answered(ticket, Took::Written);
+    }
+}

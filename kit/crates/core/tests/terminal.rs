@@ -987,26 +987,99 @@ fn output_is_parsed_without_a_view_and_every_write_settles() {
 }
 
 #[test]
-fn nothing_goes_out_without_a_view_and_answers_wait_for_one() {
+fn an_answer_goes_out_without_a_view_once_and_none_waits_for_one() {
+    let (t, heard) = terminal(20, 5);
+    t.go_live();
+    t.set_view(false);
+    t.write(b"q\n".to_vec());
+    let (ticket, sent) = call(&heard);
+    assert_eq!(sent, Call::Input(b"answer\n".to_vec()));
+    t.answered(ticket, Took::Written);
+    t.set_view(true);
+    quiet(&heard);
+}
+
+#[test]
+fn the_title_and_the_bell_are_told_without_a_view_and_a_copy_is_not() {
     let (t, heard) = terminal(20, 5);
     t.focus(true);
     t.go_live();
-    t.window_holds(size(20, 5));
-    let (resize, _) = call(&heard);
-    t.answered(resize, Took::Written);
+    t.set_view(false);
+    t.write(b"y secret\nt hidden\nb\n".to_vec());
+    let mut told: Vec<News> = (0..2).map(|_| heard.recv_timeout(WAIT).expect("news")).collect();
+    told.sort_by_key(|n| format!("{n:?}"));
+    assert_eq!(told, [News::Bell, News::Title("hidden".into())]);
+    quiet(&heard);
+}
+
+#[test]
+fn a_replay_without_a_view_is_silent_but_for_its_title() {
+    let (t, heard) = terminal(20, 5);
+    t.set_view(false);
+    t.write(ASKING.to_vec());
+    t.go_live();
+    assert_eq!(heard.recv_timeout(WAIT).expect("the title"), News::Title("Title".into()));
+    quiet(&heard);
+}
+
+#[test]
+fn a_reset_drops_the_answers_that_wait() {
+    let (t, heard) = terminal(20, 5);
+    t.go_live();
+    t.set_view(false);
+    t.write(b"q\n".to_vec());
+    let (first, _) = call(&heard);
+    t.write(b"q\nt parsed\n".to_vec());
+    assert_eq!(heard.recv_timeout(WAIT).expect("the title"), News::Title("parsed".into()));
+    t.reset();
+    t.go_live();
+    t.answered(first, Took::Written);
+    quiet(&heard);
+}
+
+#[test]
+fn typed_input_that_waits_is_dropped_when_the_view_goes() {
+    let (t, heard) = terminal(20, 5);
+    t.go_live();
     t.input(b"typed");
     let (out, _) = call(&heard);
     t.input(b"waits");
+    t.write(b"q\nt parsed\n".to_vec());
+    assert_eq!(heard.recv_timeout(WAIT).expect("the title"), News::Title("parsed".into()));
     t.set_view(false);
-    // The call that was out is forgotten, and what waited is dropped.
-    t.answered(out, Took::Written);
     t.input(b"nobody typed this");
-    t.write(b"y secret\nb\nt hidden\nq\n".to_vec());
-    // The title is told; no copy, no bell, no call.
-    assert_eq!(heard.recv_timeout(WAIT).expect("the title"), News::Title("hidden".into()));
+    // The call that was out stays out: nothing goes past it.
     quiet(&heard);
+    t.answered(out, Took::Written);
+    let (next, sent) = call(&heard);
+    assert_eq!(sent, Call::Input(b"answer\n".to_vec()));
+    t.answered(next, Took::Written);
+    quiet(&heard);
+}
+
+#[test]
+fn what_is_not_taken_after_the_view_went_is_tried_again_only_if_it_is_an_answer() {
+    let (t, heard) = terminal(20, 5);
+    t.go_live();
+    t.input(b"typed");
+    let (typed, _) = call(&heard);
+    t.set_view(false);
+    t.answered(typed, Took::Full);
+    quiet(&heard);
+    // As much when it already waits to be made again.
     t.set_view(true);
-    assert!(matches!(call(&heard).1, Call::Input(bytes) if bytes == b"answer\n"));
+    t.input(b"typed");
+    let (typed, _) = call(&heard);
+    t.answered(typed, Took::Full);
+    t.set_view(false);
+    std::thread::sleep(Duration::from_millis(50));
+    heard.try_iter().for_each(drop);
+    quiet(&heard);
+    t.write(b"q\n".to_vec());
+    let (answer, sent) = call(&heard);
+    assert_eq!(sent, Call::Input(b"answer\n".to_vec()));
+    t.answered(answer, Took::Full);
+    assert_eq!(call(&heard), (answer, sent));
 }
 
 #[test]

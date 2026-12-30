@@ -74,15 +74,45 @@ async function terminals(count) {
 
 const nothing = () => {};
 const written = async () => "written";
+/** What the hook's functions heard, each with the `by` of the render that gave it. */
+let heard = [];
 let handle;
-const App = ({ isShown }) => {
-  const terminal = useTerminal();
+const App = ({ isShown, by = "first" }) => {
+  const terminal = useTerminal({
+    onInput: async bytes => (heard.push([by, "input", new TextDecoder().decode(bytes)]), "written"),
+    onTitleChange: title => heard.push([by, "title", title]),
+    onBell: () => heard.push([by, "bell"]),
+  });
   handle = terminal;
-  return isShown ? h(TerminalView, { terminal, label: "Terminal", onInput: written, onResize: written, onInputRefused: nothing, onTitleChange: nothing, onBell: nothing, onOpenLink: nothing }) : null;
+  return isShown ? h(TerminalView, { terminal, label: "Terminal", onResize: written, onInputRefused: nothing, onOpenLink: nothing }) : null;
 };
 
 // A case that failed leaves nothing mounted for the next.
-afterEach(() => render(null));
+afterEach(async () => {
+  render(null);
+  await new Promise(resolve => setTimeout(resolve, 20));
+  heard = [];
+});
+
+const pause = () => new Promise(resolve => setTimeout(resolve, 100));
+
+test("a terminal that no view shows answers once, and tells its title and its bell, to the latest functions", async () => {
+  render(h(App, { isShown: false }));
+  await pause();
+  const before = handle;
+  render(h(App, { isShown: false, by: "second" }));
+  await pause();
+  assert.equal(handle, before);
+  handle.goLive();
+  await handle.write(new TextEncoder().encode("q\nt hidden\nb\n"));
+  await pause();
+  assert.deepEqual(heard.toSorted(), [["second", "bell"], ["second", "input", "answer\n"], ["second", "title", "hidden"]]);
+  // No answer waited for a view.
+  heard = [];
+  render(h(App, { isShown: true, by: "second" }));
+  await pause();
+  assert.deepEqual(heard, []);
+});
 
 for (const [mode, wrap, again] of [["as it ships", app => app, 0], ["with React's second run of effects", app => h(StrictMode, null, app), 1]]) {
   test(`a terminal lives as long as its hook, ${mode}`, async () => {
