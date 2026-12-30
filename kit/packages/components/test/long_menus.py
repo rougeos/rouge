@@ -386,10 +386,12 @@ def held(r, path):
             resting = [(round(t - since, 3), y) for t, y in frames if t >= since]
             print(f"MEASURE long.{path}.held-{name} offsets as the fingers moved {[y for t, y in frames if t < since]}", flush=True)
             print(f"MEASURE long.{path}.held-{name} frames with the fingers still: {len(resting)} (seconds, offset) {resting[:8]} .. {resting[-4:]}", flush=True)
-        # A frame or two after the last movement may still be drawing it.
-        late = [(t, y) for t, y in frames if since is not None and t > since + 0.1]
-        check(f"long.{path}.held-{name}", first.tobytes() == second.tobytes() and not late,
-              f"frames with a new offset over 3 s with two fingers on the pad: {len(late)}, {late[:3]}")
+        # A scroll of its own may be over before the first picture: the arrow it was heading for
+        # has then gone, and in the window the frames since the last movement say every offset.
+        moved = sorted({y for t, y in frames if since is not None and t >= since})
+        kept = not end or r.mark(end, img=first)[0]
+        check(f"long.{path}.held-{name}", first.tobytes() == second.tobytes() and kept and len(moved) <= 1,
+              f"with two fingers on the pad: arrow kept={kept}, offsets since the last movement {moved[:4]}")
         r.send({"cmd": "test_axis", "source": "finger", "stop_y": True})
         if end:
             gone = wait_for(lambda: not r.mark(end)[0], 12, 0.1)
