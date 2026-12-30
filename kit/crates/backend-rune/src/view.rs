@@ -119,11 +119,13 @@ pub(crate) fn build(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Optio
     // A subtree with no text input and no virtual list is reused while its version, the
     // breakpoint, the appearance, what it inherits and the curve it follows are unchanged. (An
     // input's editor lives outside the tree's versions, so subtrees with inputs are rebuilt.)
-    if n.inputs_below == 0 && !matches!(n.kind, Kind::VList | Kind::TList | Kind::Surface) {
+    if n.inputs_below == 0 && !matches!(n.kind, Kind::VList | Kind::TList | Kind::Surface | Kind::Terminal) {
         let mut ver = mix(mix(mix(n.ver, env.bucket()), inh.hash()), curve_hash(flow));
         // A surface's popup, cursor and caret are element properties its producer changes
         // outside the tree; any such change invalidates what was built (they are rare).
         ver = mix(ver, crate::surface::revision());
+        // A terminal's screen changes outside the tree too.
+        ver = mix(ver, crate::terminal::revision());
         // A scene element is an effect slot or its plain form, by whether scenes are drawn (scene.rs).
         ver = mix(ver, crate::scene::revision());
         // A zoomed content's box is laid out again (zoom_view.rs).
@@ -271,6 +273,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
                 .child(list)
         }
         Kind::Surface => crate::surface::element(id, &n.key, p.source.as_deref().unwrap_or(""), st.bws.unwrap_or([st.bw.unwrap_or(0.0); 4])),
+        Kind::Terminal => crate::terminal::element(id, &n.key, p.source.as_deref().unwrap_or(""), env.dark),
         Kind::Scene => crate::scene::element(id, p.scene.as_deref(), p.params.as_ref(), p.shape.as_deref()),
         Kind::TList => crate::template::list(h, id, n.ver, &n.key, st.pl.unwrap_or(0.0) + st.pr.unwrap_or(0.0), &inh2, env),
         // A text with runs inside: one paragraph (paragraph.rs). Its runs are drawn by it and
@@ -441,7 +444,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     }
     // What a surface shows has a focus of its own (a web page its caret and links), so it draws no
     // ring that the app did not give it: the renderer's default went around the whole page.
-    if n.kind == Kind::Surface && st.focus.is_none() && st.focus_visible.is_none() {
+    if matches!(n.kind, Kind::Surface | Kind::Terminal) && st.focus.is_none() && st.focus_visible.is_none() {
         e = e.no_focus_ring()
     }
     // A window's own bar (window.rs): what moves the window, and where its controls go.
@@ -1034,7 +1037,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     // nothing (D213); the renderer keeps it from all of those, on this element and inside it. What a
     // surface does with a press is not ours to know, so it gets none (surface.rs).
     let is_text = matches!(n.kind, Kind::Text | Kind::Raw) && st.select == Some(true);
-    if (matches!(n.kind, Kind::Input | Kind::Surface) || is_text || p.is_destructive) && !crate::shell::active() {
+    if (matches!(n.kind, Kind::Input | Kind::Surface | Kind::Terminal) || is_text || p.is_destructive) && !crate::shell::active() {
         e = e.waits_on_activating_press(true)
     }
     e

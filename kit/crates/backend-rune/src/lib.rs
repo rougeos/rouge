@@ -112,6 +112,7 @@ mod signals;
 #[cfg(target_os = "linux")]
 mod start;
 mod template;
+mod terminal;
 mod unfinished;
 mod view;
 mod view_size;

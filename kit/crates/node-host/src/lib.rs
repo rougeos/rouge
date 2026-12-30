@@ -40,6 +40,7 @@ macro_rules! eprintln {
 #[cfg(feature = "web")]
 mod web;
 mod apps;
+mod terminal;
 mod video;
 mod file_requests;
 mod password_calls;

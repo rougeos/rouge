@@ -579,6 +579,7 @@ impl Host {
         crate::reorder::forget_deleted(gone);
         crate::zoom_view::forget_deleted(gone);
         crate::display_scale::forget_deleted(gone);
+        crate::terminal::forget_deleted(gone);
         crate::motion_reduced::forget_deleted(&mut self.program.moving.borrow_mut(), gone);
         let mut sh = shared();
         for id in gone {
