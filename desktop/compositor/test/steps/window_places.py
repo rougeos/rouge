@@ -157,10 +157,10 @@ def step(hc, renderer, target, work):
         for is_told in (True, False):
             end(is_told)
             begin()
-            is_to_start(SETTINGS)
-            s, _ = settings(sid)
             is_to_start(FILES)
             f, _ = files(fid)
+            is_to_start(SETTINGS)
+            s, _ = settings(sid)
             got = {k: at(k) for k in was}
             say(got == was, f"after an end that was {'told' if is_told else 'not told'} all stand where they did: {got}, was {was}")
             seen("s", "f1", "f2")
