@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T04:32Z
-blocked: Needs OS to package Software from apps/app-store in the image (T2397, T515). Check the installed catalog on arm64 and x86_64 with T2069. Installation and removal need T516 in T851.
+updated: 2026-12-30T04:46Z
+blocked: Waiting for OS to report the G7 launcher result from T2397 and provide the catalog fetch states in T516. The first signed catalog import still needs both architectures.
 parent: T118
 preview: canvas kit/t508-software-design: Apps/Software/App catalog; Apps/Software/Education; Apps/Software/Narrow app catalog; Apps/Software/Large app catalog; Apps/Software/Featured app; Apps/Software/Library; Apps/Software/Updates; Apps/Software/Automatic update
 ---
@@ -477,3 +477,7 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
 - 2026-12-30T04:29Z T515 waits for a first app and T2397 waits for T515. Sent OS the existing Software source, package declaration and helper reference to break that wait. The read grant is on main at c679471ad. OS has resumed the separate write grant in T516 for image 32.
 - 2026-12-30T04:29Z blocked: Needs OS to package Software from apps/app-store in the image (T2397, T515). Check the installed catalog on arm64 and x86_64 with T2069. Installation and removal need T516 in T851.
 - 2026-12-30T04:32Z OS confirmed that Software is now the first real app for T515. T2397 is packaging it for image 32 and checking launch in G7. OS needs no further Apps input at present. The separate installation grant is still in T516.
+- 2026-12-30T04:46Z OS packaged Software at 2dd7487d81 on base/software-app. Its first arm64 image run 52681183929 is in progress. The package uses desktop 77. Its app source matches the one on main.
+  - G7 fetches a test catalog before opening Software. It checks the mapped app ID, the Aardvark Reader icon, sandbox access and cleanup. This cannot establish that a new account receives a catalog on its own. Update the installed check in the app README after the run.
+  - The packaged app only reads. It already rereads List when Watch reports a different sources mark. OS plans to fetch missing or day-old catalogs in T516. Check first use without the test source and distinguish loading, offline and failed reads when the service reports them.
+- 2026-12-30T04:46Z blocked: Waiting for OS to report the G7 launcher result from T2397 and provide the catalog fetch states in T516. The first signed catalog import still needs both architectures.
