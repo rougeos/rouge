@@ -1,0 +1,62 @@
+paint: a scaled node below a fractional offset keeps its scale across
+
+A paint-only offset is snapped to whole device pixels as a delta that its subtree inherits
+(`InhCold::snap_offset`). For a node in a scroller that is itself scaled, or inside a scaled one,
+`resolve_scroll_pose_y` then took the left and right edges from the node's unscaled rect plus that
+delta, and the top and bottom from the scaled one. The node, as reported (`drawn_rect`, the
+element tree) in its right place, was painted as wide as unscaled: a fitted picture stood to the
+right by half of what the scale took off, or, scaled up, was drawn at scale 1.
+
+It needs three things at once: a scroller, an unscaled element in it whose offset is not a whole
+number of device pixels, and something scaled below that. The delta now moves the drawn edges, as
+it already did vertically and outside a scroller (`scroll_pose_y_fallback`).
+
+Against the fork's f110fd92.
+
+diff --git a/crates/rune/src/runtime/paint/build/scroll_pose_tests.rs b/crates/rune/src/runtime/paint/build/scroll_pose_tests.rs
+--- a/crates/rune/src/runtime/paint/build/scroll_pose_tests.rs
++++ b/crates/rune/src/runtime/paint/build/scroll_pose_tests.rs
+@@ -368,3 +368,23 @@
+     );
+     assert_eq!(with_after_corr, 420.0, "post-after_delta bottom must land cleanly at 420.0");
+ }
++
++/// A scaled node in a scroller, below an ancestor drawn at a fractional offset: the offset's
++/// whole-pixel delta moves both drawn edges alike, and the scale stays in them.
++#[test]
++fn an_offset_delta_from_above_keeps_a_scaled_nodes_width() {
++    let mut scene = Scene::new();
++    let node = NodeId(1);
++    scene.insert(node, NodeSpec::new(Rect::new(0.0, 0.0, 1440.0, 900.0)), Mount::Initial);
++    scene.frame_at(0.0);
++    let pcold = InhCold { in_scroll: true, ..InhCold::DEFAULT };
++    let r_exact = [10.0, 20.0, 10.0 + 1440.0 * 0.5, 20.0 + 900.0 * 0.5];
++    for dx in [0.25, -0.25] {
++        let pose = resolve_scroll_pose_y(
++            &scene, node, None, r_exact, [0.0, 0.0, 1440.0, 900.0], [0.0; 2], -1.0, Some([0.0; 2]),
++            [None, None], [1440.0, 900.0], [dx, 0.0], &Inh::default(), 1.0, &pcold, 0.0,
++            None, 0.5, 0.5, false, false, false, 1.0,
++        );
++        assert_eq!([pose.r_paint_exact[0], pose.r_paint_exact[2]], [r_exact[0] + dx, r_exact[2] + dx]);
++    }
++}
+diff --git a/crates/rune-runtime-paint/src/runtime/paint/build/scroll_pose.rs b/crates/rune-runtime-paint/src/runtime/paint/build/scroll_pose.rs
+--- a/crates/rune-runtime-paint/src/runtime/paint/build/scroll_pose.rs
++++ b/crates/rune-runtime-paint/src/runtime/paint/build/scroll_pose.rs
+@@ -562,12 +562,10 @@
+             )
+         }
+     } else if !snap_disabled && off_d_rest[0] != 0.0 {
+-        let mut e = exact.edges();
+-        if row_h >= 0.0 { e[3] = e[1] + row_h; }
+-        e = pose::apply_size_frac(e, origin, size_frac);
+-        let shifted = [e[0] + dxy[0], e[1] + dxy[1], e[2] + dxy[0], e[3] + dxy[1]];
+-        let opx = pixel_snap::offset_snap_rect(shifted, off_d_rest, local_size, scale);
+-        [opx[0], r_exact[1], opx[2], r_exact[3]]
++        // Scaled, by itself or from above: the offset's whole-pixel delta moves the drawn edges,
++        // which have the scale in them, as `off_y` moves them down the other axis below.
++        let dx = off_d_rest[0];
++        [pixel_snap::quantize_px(r_exact[0] + dx), r_exact[1], pixel_snap::quantize_px(r_exact[2] + dx), r_exact[3]]
+     } else {
+         r_exact
+     };
