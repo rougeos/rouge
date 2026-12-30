@@ -1,5 +1,5 @@
-// What presses in the bar (T2768): as tall as the bar, and as wide as its pressed shape and its half of the bar
-// on each side of it, so that a press anywhere from the screen's top edge to the bar's lower edge is an item's,
+// What presses in the bar (T2768): as tall as the bar, and as wide as its pressed shape and its share of the bar
+// beside it, so that a press anywhere from the screen's top edge to the bar's lower edge is an item's,
 // and none falls between two of a row. The shape is drawn inside, where the bar's items have always had it
 // (T2745): the press, the open menu and the keyboard's ring show on it alone.
 //
@@ -42,7 +42,8 @@ interface BarItemProps {
 // Style.
 //
 
-// The bar's whole height (PLAIN_BAR), and half of what lies between the shape and its neighbor's.
+// The bar's whole height (PLAIN_BAR), and what lies between the shape and its neighbor's: half on each side in
+// the status, and all of it after a title, whose 2 pt have no half on the set.
 const Target = tiwi(Pressable)`
   flex
   flex-row
@@ -55,8 +56,8 @@ const Target = tiwi(Pressable)`
   ${{
     look: {
       status: `px-0.5`,
-      mark: `px-px`,
-      title: `px-px`,
+      mark: `pe-0.5`,
+      title: `pe-0.5`,
       clock: `px-0.5`,
       tile: `px-0.5`,
       count: `px-0.5`,

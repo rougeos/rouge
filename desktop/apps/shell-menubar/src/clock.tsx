@@ -53,6 +53,12 @@ interface ClockProps {
 
 const Stop = tiwi.view``;
 
+// Its place before the clock, which is pressed beside it.
+const DoNotDisturb = tiwi(Icon)`
+  ms-1.5
+  me-0.5
+`;
+
 const Words = tiwi(Column)`
   items-start
 `;
@@ -60,6 +66,11 @@ const Words = tiwi(Column)`
 const Time = tiwi.text`
   text-xs
   text-white/90
+`;
+
+// The words with nothing to open, with the bar beside them that a pressed clock takes (barItem.tsx).
+const Still = tiwi(Words)`
+  mx-0.5
 `;
 
 // Not drawn and not said: only as wide as the widest of its times.
@@ -92,7 +103,7 @@ export const Clock: FC<ClockProps> = props => {
 
   return (
     <>
-      {isDoNotDisturb ? <Icon icon={bellOff} label={t`Do Not Disturb is on`} testID="menu-bar-do-not-disturb" className="ms-1.5 me-0.5" /> : null}
+      {isDoNotDisturb ? <DoNotDisturb icon={bellOff} label={t`Do Not Disturb is on`} testID="menu-bar-do-not-disturb" /> : null}
       {onPress ? (
         <Stop ref={box} measure role="none">
           <BarItem look="clock" label={t`Controls and Notifications`} description={hasNewNotices ? t`${words}, new notifications` : words} isOpen={isOpen} popup="dialog" testID="menu-bar-clock" onPress={onPress}>
@@ -103,11 +114,10 @@ export const Clock: FC<ClockProps> = props => {
           </BarItem>
         </Stop>
       ) : (
-        // (The bar beside it that a pressed one takes, barItem.tsx.)
-        <Words role="none" className="mx-0.5">
+        <Still role="none">
           <Time testID="menu-bar-clock">{words}</Time>
           {room}
-        </Words>
+        </Still>
       )}
     </>
   );
