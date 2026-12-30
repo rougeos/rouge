@@ -15,6 +15,7 @@ Each of these is a fault that was put back and seen here:
 import os
 import select
 import time
+import types
 
 SECONDS = (14, 0)
 
@@ -28,7 +29,7 @@ def step(hc, renderer, target, work):
         return
     say = lambda ok, what: hc.check(ok, f"{renderer}: {what} (T2683)")
 
-    def scene(name, service):
+    def scene(name):
         rt = os.path.join(work, f"{renderer}-dark-wake-{name}")
         os.mkdir(rt, 0o700)
         bus, note, env = hc.as_session(rt)
@@ -80,7 +81,7 @@ def step(hc, renderer, target, work):
             # (What it says is on the bus by then, or follows at once.)
             time.sleep(0.4)
 
-    rt, bus, note, env, woke = scene("locked", True)
+    rt, bus, note, env, woke = scene("locked")
     with note, hc.lock_draws(renderer, target, rt, "wayland-dark", "right", env) as (c, born):
         m = Machine(c, bus, woke)
         d = born()
@@ -94,7 +95,7 @@ def step(hc, renderer, target, work):
         m.slept()
         n = len(bus.hints)
         m.wakes(False)
-        say(not m.is_off() and m.hints(n) == [False, True] and rests(False), f"a person's wake lights them at the word: {m.is_off()}, {m.hints(n)}, {d.told()}")
+        say(not m.is_off() and m.hints(n) == [True] and rests(False), f"a person's wake lights them at the word: {m.is_off()}, {m.hints(n)}, {d.told()}")
 
         # A wake by the clock.
         m.move()
@@ -160,13 +161,19 @@ def step(hc, renderer, target, work):
         m.move(400)
         say(not m.is_off() and c.stage() == "locked", f"lit by the person, locked: {c.stage()}")
 
-    # Where the password cannot be checked the screen is not locked, and goes out all the same.
-    rt, bus, note, env, woke = scene("open", False)
-    with note, hc.lock_with(renderer, target, rt, "wayland-dark-open", "right", env, service=False) as c:
-        m = Machine(c, bus, woke)
-        took, was_out = m.sleeps()
-        m.slept()
-        n = len(bus.hints)
-        m.wakes(True)
-        say(was_out and took < 0.5 and m.is_off() and c.stage() == "open" and m.hints(n) == [True],
-            f"a screen that stays open at a sleep is put out too, and stays so at a wake by the clock: {took}, {was_out}, {c.stage()}, {m.hints(n)}")
+    # A session that started open and cannot check a password: not locked, and out all the same.
+    rt, bus, note, env, woke = scene("open")
+    with note:
+        comp, ctl, _, log = hc.lock_start(renderer, target, rt, "wayland-dark-open", None, env, how="open")
+        try:
+            m = Machine(types.SimpleNamespace(ctl=ctl), bus, woke)
+            took, was_out = m.sleeps()
+            m.slept()
+            n = len(bus.hints)
+            m.wakes(True)
+            stage = hc.lock_state(ctl)["stage"]
+            say(was_out and took < 0.5 and m.is_off() and stage == "open" and m.hints(n) == [True],
+                f"a screen that stays open at a sleep is put out too, and stays so at a wake by the clock: {took}, {was_out}, {stage}, {m.hints(n)}")
+        finally:
+            hc.stop(comp, log)
+            log.close()

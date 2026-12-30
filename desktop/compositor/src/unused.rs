@@ -322,6 +322,11 @@ impl Comp {
         }
     }
 
+    /// No word comes of how the sleep ends: the person's next input lights the screens.
+    pub fn unused_sleep_unheard(&mut self) {
+        self.unused.for_sleep = None;
+    }
+
     fn screens_lit(&mut self) {
         self.stop_waiting();
         // (A monitor that was plugged while they were dark for a sleep has waited.)

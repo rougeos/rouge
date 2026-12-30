@@ -1136,15 +1136,12 @@ impl Comp {
     }
 
     /// The login service is heard no more. A sleep that was coming is taken to be over: no word of that
-    /// comes. (Screens that went out for it are lit; after a wake by the clock they stay dark.)
+    /// comes. (Dark screens stay so, until the person does something.)
     pub fn sleep_unheard(&mut self) {
         if self.lock.is_sleep_near {
             self.sleep_ends();
-            if self.unused.is_for_sleep() {
-                self.unused_wake();
-            } else {
-                self.lock_program_is_back();
-            }
+            self.unused_sleep_unheard();
+            self.lock_program_is_back();
         }
     }
 

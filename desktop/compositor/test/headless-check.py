@@ -29121,9 +29121,10 @@ def lock_sleep(renderer, target, work):
         bus.sleeps(True)
         let_go()
         second = told_to(ctl, {"cmd": "test_screen_add", "width": 640, "height": 480})["output"]
-        ok = bool(wait_for(lambda: close(other(), (15, 15, 18), 6), 3))
-        say(ok, f"one that comes when nothing is drawn any more has it too: {other()}")
+        off = ask(ctl, {"cmd": "test_idle"})["screen"]["is_off"]
         awake()
+        ok = bool(wait_for(lambda: close(other(), (15, 15, 18), 6), 3))
+        say(off and ok, f"one that comes when nothing is drawn any more is dark with the others, and has it at the wake: {off}, {other()}")
         told_to(ctl, {"cmd": "test_screen_remove", "output": second})
         # (The last one stays, dark.)
         main = "HEADLESS-1"
@@ -29214,15 +29215,18 @@ def lock_sleep(renderer, target, work):
             if not let_go(3):
                 desktop.append((i, "the line is held"))
                 break
+            # (One that was not shown in time is not drawn: its screen is off.)
             if is_slow:
+                off = ask(ctl, {"cmd": "test_idle"})["screen"]["is_off"]
                 fails(0)
-                wait_for(is_cover, 3)
-            if not is_cover():
+                if not off:
+                    desktop.append((i, "lit before the wake"))
+            elif not is_cover():
                 desktop.append((i, "before the wake", seen()))
             if not awake():
                 desktop.append((i, "no new line"))
                 break
-            if not is_cover() or lock_state(ctl)["stage"] != "locked":
+            if not wait_for(is_cover, 3 if is_slow else 0.2) or lock_state(ctl)["stage"] != "locked":
                 desktop.append((i, "after the wake", seen(), lock_state(ctl)["stage"]))
         say(not desktop and slow == 3, f"200 sleeps, {slow} of them with the line gone before the frame: nothing of the desktop: {desktop[:5]}")
     finally:
