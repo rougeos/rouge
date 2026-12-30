@@ -115,7 +115,8 @@ export const Notes: FC<NotesProps> = props => {
   const { notes, note, failure, create, select, changeTitle, changeBody, retry } = useNotes(LOCAL_LIBRARY, usesDocuments);
   const hasDraft = failure === "save" || failure === "conflict";
   const [isListHidden, setListHidden] = useState(false);
-  const showsList = notes.length > 0 && !isListHidden;
+  const hasList = usesDocuments || notes.length > 0;
+  const showsList = hasList && !isListHidden;
   const [search, setSearch] = useState("");
   const query = search.trim().toLocaleLowerCase();
   const items = useMemo(() => notes.flatMap(row => {
@@ -158,7 +159,7 @@ export const Notes: FC<NotesProps> = props => {
             count={notes.length}
             canCreate={!hasDraft}
             showsList={showsList}
-            search={usesDocuments && notes.length > 0 ? {
+            search={usesDocuments ? {
               value: search,
               onChange: value => {
                 setSearch(value);
@@ -166,7 +167,7 @@ export const Notes: FC<NotesProps> = props => {
               },
             } : undefined}
             testID={`${testID}-toolbar`}
-            onToggleList={() => setListHidden(hidden => !hidden)}
+            onToggleList={hasList ? () => setListHidden(hidden => !hidden) : undefined}
             onCreate={() => {
               const id = create();
               if (id) {
@@ -187,7 +188,8 @@ export const Notes: FC<NotesProps> = props => {
                 reveal={note?.noteId}
                 contentKey={query}
                 look="accent"
-                emptyText={t`No matching notes`}
+                emptyText={query ? t`No matching notes` : t`No notes`}
+                shouldBounce={usesDocuments}
                 isInSidebar
                 testID={`${testID}-list`}
                 onSelectionChange={ids => {

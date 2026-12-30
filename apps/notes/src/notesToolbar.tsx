@@ -19,7 +19,7 @@ interface NotesToolbarProps {
     readonly onChange: (value: string) => void;
   };
   readonly testID: string;
-  readonly onToggleList: () => void;
+  readonly onToggleList: (() => void) | undefined;
   readonly onCreate: () => void;
 }
 
@@ -43,7 +43,7 @@ export const NotesToolbar: FC<NotesToolbarProps> = props => {
 
   return (
     <Toolbar label={t`Notes`} testID={testID}>
-      {count > 0 ? (
+      {onToggleList ? (
         <IconButton
           label={showsList ? t`Hide note list` : t`Show note list`}
           icon={panelLeft}
