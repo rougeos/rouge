@@ -706,14 +706,6 @@ impl CefView {
     }
 
     fn give(&self, input: Input) {
-        if let Ok(path) = std::env::var("KIT_WEB_TRACE")
-            && matches!(input, Input::Wheel { .. })
-        {
-            use std::io::Write;
-            if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
-                let _ = writeln!(f, "engine {input:?}");
-            }
-        }
         match input {
             Input::PointerMove { x, y, mods } => {
                 let e = self.mouse(x, y, mods);
