@@ -400,6 +400,10 @@ The owner, 2026-12-29: "The "Work" page doesn't really make sense. Let's go back
 
 The owner, 2026-12-31: "Let's go for progressive blur." The tabs are fixed over the top of the page, which scrolls under them; nothing is drawn behind them until something is under them, and then a blur that grows toward the top (in five steps, since the renderer has one radius for a blur and no mask). A blur that truly grows needs the renderer to take a radius that changes across an element. At the bottom the page fades where there is more to scroll, and not at its end. Every page opens at its top.
 
+### Back and forward by a swipe
+
+The owner, 2026-12-31: "Content should also support back gestures, using the overlay mode." A sideways stroke of two fingers over the page goes through the same history as the header's buttons, and does nothing where there is no page to go to. The page stays still and a round arrow comes in from the edge (look A of T973, its own files). A row that scrolls sideways under the fingers scrolls first. It is read as the arrow drawn over the page, not the page that slides away. The renderer part is T973's before its 4 point rule, which needs a renderer change that is not on our fork yet: a stroke is judged at its first movement.
+
 ### The Screen page
 
 The owner, 2026-12-29: "let's go for a mix of A and C. But it will reconfigure based on the situation".
