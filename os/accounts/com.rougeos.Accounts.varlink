@@ -160,6 +160,14 @@ type Account (
   # What is saved. Absent: the computer's holds. A new one holds at once.
   keyboard: ?Keyboard,
 
+  # The person's own answers about privacy. Absent: they have answered nothing.
+  privacy: ?Privacy,
+
+  # "due": the service made this account, and its person has not finished their
+  # personal setup. Absent: there is nothing to finish. Only Change takes it
+  # away. Take a word you do not know as absent.
+  personal_setup: ?string,
+
   # Stage 4. What an administrator knows, each until it is replaced: password,
   # recovery_key, which they typed or were shown when they added this account;
   # unknown, where the computer cannot say it of one or both, as for an account
@@ -192,6 +200,30 @@ type Account (
   event_counts: ?[]EventCount
 )
 
+# Each answer is on its own. Absent: never answered, which is not false; whoever
+# reads it treats it as off.
+# location: apps that are allowed may know roughly where the computer is.
+# usage, errors: usage data and error reports may be sent.
+# place: the city that the person chose by hand. Never there with location
+# true.
+type Privacy (
+  location: ?bool,
+  usage: ?bool,
+  errors: ?bool,
+  place: ?Place
+)
+
+# A city from the list that the desktop has. city: its number there, above 0.
+# name: 1 to 128 characters, none that display_name refuses. latitude: -90 to
+# 90. longitude: -180 to 180. Both are kept with two decimals. The service
+# checks the form alone.
+type Place (
+  city: int,
+  name: string,
+  latitude: float,
+  longitude: float
+)
+
 # what: password_by_administrator, an administrator gave them a new password
 # (ResetPassword); password_by_administrator_begun, one began to and it was not
 # finished, so their password is the one before; password_by_recovery_key, it was
@@ -201,8 +233,9 @@ type Account (
 # unlocked the screen with their recovery key; new_recovery_key; protection_on;
 # protection_off; protection_by_repair, the administrators' key to their folder was
 # of no use any more and the computer ended it, so advanced protection is on and
-# their recovery key is the one before. For a word that you do not know, say that
-# something about their password or recovery key changed.
+# their recovery key is the one before; privacy_changed, their privacy answers or
+# place changed (Change). For a word that you do not know, say that something
+# about their account changed.
 # own_password is for two readers. Whoever set it has nothing to do. Whoever did not:
 # somebody who knew their password changed it. Nothing here can tell the two apart, so
 # say both.
@@ -254,7 +287,15 @@ type Keyboard (
 # keyboard: layout "" and variant "" for the computer's again.
 # Of a language and a keyboard only the form is checked, not whether this
 # computer has them.
-method Change(revision: int, display_name: ?string, language: ?string, more_languages: ?[]string, formats: ?string, keyboard: ?Keyboard) -> (revision: int)
+# privacy: only what is named in it changes; no answer goes back to never
+# answered. location true takes a saved place away. A place of city 0, name "",
+# latitude 0 and longitude 0 takes the place away. A place in a call with
+# location true is Refused `value`, `privacy`, and so is a city while location
+# is saved as true and the call does not make it false. A change of privacy is
+# told in `events` (privacy_changed).
+# personal_setup: "" takes "due" away. Anything else is Refused `value`,
+# `personal_setup`: nobody can ask for it.
+method Change(revision: int, display_name: ?string, language: ?string, more_languages: ?[]string, formats: ?string, keyboard: ?Keyboard, privacy: ?Privacy, personal_setup: ?string) -> (revision: int)
 
 # Stage 2. new_password: 1 to 256 bytes, and not of a recovery key's form. Once
 # `password` was right, the same one again is Refused `value`, `new_password`.
