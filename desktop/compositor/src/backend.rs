@@ -866,7 +866,10 @@ impl Comp {
         for l in &layers {
             layer_map_for_output(&output).unmap_layer(l);
         }
-        let Some(mut gone) = self.screens.remove(screen) else { return Err("no such screen".into()) };
+        let Some(mut gone) = self.screens.remove(screen) else {
+            self.hold_gives_way(at);
+            return Err("no such screen".into());
+        };
         if let Some(token) = gone.overdue_timer.take() {
             self.handle.remove(token.0);
         }
