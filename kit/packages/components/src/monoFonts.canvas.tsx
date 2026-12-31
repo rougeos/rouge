@@ -1,0 +1,414 @@
+// Six monospace fonts in the places the system uses one, for the owner to pick (T2870). Preview only:
+// `style={{ face }}` names the family of the monospace text below it, a change of this branch alone.
+import { useEffect, useState, type FC } from "react";
+import { entry } from "@rouge-kit/canvas";
+import { tiwi } from "@rouge-kit/style";
+import { Column } from "./column.tsx";
+import { Preview } from "./preview.tsx";
+import { Row } from "./row.tsx";
+import { SegmentedControl } from "./segmentedControl.tsx";
+import { tokenize, drawnRuns, type SyntaxLanguage } from "./syntax.ts";
+import { TerminalView } from "./terminalView.tsx";
+import { useTerminal } from "./useTerminal.ts";
+
+//
+// Types.
+//
+
+interface Font {
+  readonly value: string;
+  readonly label: string;
+  /** The family's name as its file declares it. */
+  readonly face: string;
+}
+
+type Appearance = "light" | "dark";
+type Points = 11 | 12 | 13 | 14;
+
+//
+// Constants.
+//
+
+const FONTS: readonly Font[] = [
+  { value: "fira", label: "Fira Code", face: "Fira Code" },
+  { value: "jetbrains", label: "JetBrains Mono", face: "JetBrains Mono" },
+  { value: "geist", label: "Geist Mono", face: "Geist Mono" },
+  { value: "plex", label: "IBM Plex Mono", face: "IBM Plex Mono Var" },
+  { value: "commit", label: "Commit Mono", face: "CommitMonoV143" },
+  { value: "monaspace", label: "Monaspace Neon", face: "Monaspace Neon Var" },
+];
+
+const APPEARANCES: readonly Appearance[] = ["light", "dark"];
+
+const CHARACTERS = "0O 1lI| 5S 8B {}[]() -> != => :: === <= ~^@#$%&*";
+
+/** The stand-in terminal's own script (kit_core::terminal::stand_in): `p` prints, `n` ends a line,
+ *  `s` sets the style. */
+const SCRIPT = [
+  "s bold fg=2", "p dev@rouge", "s", "p :", "s fg=4", "p ~/kit", "s", "p $ git status", "n",
+  "p On branch kit/mono", "n",
+  "s fg=2", "p   new file:  fonts/Mono-VF.ttf", "s", "n",
+  "s fg=1", "p   modified:  src/paint.rs", "s", "n",
+  "s bold fg=1", "p error[E0308]", "s bold", "p : mismatched types", "s", "n",
+  "s fg=4", "p   --> ", "s", "p src/main.rs:14:9", "n",
+  "p 14 | let n: u32 = \"0O1lI\";  // != -> =>", "n",
+  "p ┌──────────┬────────┬─────────┐", "n",
+  "p │ file     │  lines │  ms     │", "n",
+  "p ├──────────┼────────┼─────────┤", "n",
+  "p │ paint.rs │  1,084 │  36.57  │", "n",
+  "p └──────────┴────────┴─────────┘ ▁▄█ ✓ → ●", "n",
+  "s bold fg=2", "p dev@rouge", "s", "p :", "s fg=4", "p ~/kit", "s", "p $ ",
+].join("\n");
+
+const RUST = `fn fit(size: f32, n: &[u8]) -> Option<(f32, u16)> {
+    let px = (size * 2.0).round().max(1.0);
+    match n.len() {
+        0 | 1 => None, // 0O1lI: != <= >= && ||
+        _ if px != 26.0 => Some((px / 2.0, 0xFF_u16)),
+        _ => Some((13.5e-1, 1_024 ^ 0b1010)),
+    }
+}`;
+
+const TYPESCRIPT = `export const sum = <T,>(xs: readonly T[]) => {
+  const re = /^[0-9a-f]{8}$/i;
+  return xs.reduce((a, x) => a + (x?.n ?? 0), 0);
+};
+if (a !== b && c >= 10) log(\`\${a}::\${b} -> \${c}\`);
+type Id = { [key: string]: number | null };`;
+
+/** The card's code is shorter than the page's, so that the six fit side by side. */
+const SHORT = `fn fit(n: &[u8]) -> Option<(f32, u16)> {
+    let px = (13.5 * 2.0).round().max(1.0);
+    match n.len() { // 0O1lI
+        0 | 1 => None,
+        _ => Some((px != 26.0, 0xFF ^ 0b10)),
+    }
+}`;
+
+//
+// Props.
+//
+
+interface InlineProps {
+  readonly points: Points;
+}
+
+interface SessionProps {
+  readonly points: Points;
+}
+
+interface CodeProps {
+  readonly code: string;
+  readonly language: SyntaxLanguage;
+  readonly points: Points;
+}
+
+interface SheetProps {
+  readonly appearance: Appearance;
+  readonly font: Font;
+}
+
+//
+// Style.
+//
+
+const Page = tiwi(Column)`
+  gap-5
+  p-6
+`;
+
+const Sheets = tiwi(Row)`
+  gap-5
+  items-start
+`;
+
+const Sheet = tiwi(Column)`
+  gap-4
+  w-[500px]
+  p-5
+  rounded-xl
+  corner-continuous
+  bg-surface-1
+  ring-[0.5px]
+  ring-line-2
+`;
+
+const Grid = tiwi(Column)`
+  gap-5
+`;
+
+const Card = tiwi(Column)`
+  gap-3
+  w-[430px]
+  p-4
+  rounded-xl
+  corner-continuous
+  bg-surface-1
+  ring-[0.5px]
+  ring-line-2
+`;
+
+const Name = tiwi.text`
+  h-[20px]
+  text-sm
+  leading-[20px]
+  font-semibold
+  text-primary
+`;
+
+const Heading = tiwi.text`
+  text-xs
+  text-secondary
+`;
+
+const Characters = tiwi.text`
+  h-[19px]
+  font-mono
+  text-[13px]
+  leading-[19px]
+  text-primary
+`;
+
+const Weights = tiwi(Row)`
+  gap-3
+  items-baseline
+  h-[19px]
+`;
+
+const Weight = tiwi.text`
+  font-mono
+  text-[13px]
+  leading-[19px]
+  text-primary
+
+  ${{
+    weight: {
+      regular: "font-normal",
+      medium: "font-medium",
+      semibold: "font-semibold",
+      bold: "font-bold",
+    },
+  }}
+`;
+
+const Screen = tiwi.view`
+  overflow-hidden
+  rounded-lg
+  corner-continuous
+  border-hairline
+  border-line-1
+
+  ${{
+    size: {
+      "11": "h-[212px]",
+      "12": "h-[232px]",
+    },
+  }}
+`;
+
+const Well = tiwi(Column)`
+  px-3
+  py-2
+  rounded-lg
+  corner-continuous
+  bg-surface-3
+  overflow-hidden
+`;
+
+const CodeLine = tiwi.text`
+  font-mono
+  text-primary
+
+  ${{
+    size: {
+      "12": `
+        h-[17px]
+        text-[12px]
+        leading-[17px]
+      `,
+      "13": `
+        h-[19px]
+        text-[13px]
+        leading-[19px]
+      `,
+    },
+  }}
+`;
+
+const Token = tiwi.text`
+  ${{
+    kind: {
+      plain: "text-primary",
+      keyword: "text-syntax-keyword",
+      string: "text-syntax-string",
+      number: "text-syntax-number",
+      comment: "text-syntax-comment",
+      type: "text-syntax-type",
+      function: "text-syntax-function",
+      tag: "text-syntax-tag",
+      attribute: "text-syntax-attribute",
+      punctuation: "text-syntax-punctuation",
+    },
+  }}
+`;
+
+const Sentence = tiwi.text`
+  text-primary
+
+  ${{
+    size: {
+      "11": `
+        h-[16px]
+        text-[11px]
+        leading-[16px]
+      `,
+      "13": `
+        h-[19px]
+        text-[13px]
+        leading-[19px]
+      `,
+      "14": `
+        h-[21px]
+        text-[14px]
+        leading-[21px]
+      `,
+    },
+  }}
+`;
+
+const Mono = tiwi.text`
+  font-mono
+`;
+
+//
+// Component.
+//
+
+const Session: FC<SessionProps> = props => {
+  const { points } = props;
+  const terminal = useTerminal({ onInput: async () => "written", onTitleChange: () => {}, onBell: () => {} });
+
+  useEffect(() => {
+    terminal.setSize({ columns: 48, rows: 14 });
+    void terminal.write(new TextEncoder().encode(SCRIPT));
+    terminal.goLive();
+  }, [terminal]);
+
+  return (
+    <Screen $size={`${points}` as "11" | "12"}>
+      <TerminalView terminal={terminal} label={`Terminal, ${points} pt`} textSize={points} onResize={async () => "taken"} onInputRefused={() => {}} onOpenLink={() => {}} />
+    </Screen>
+  );
+};
+
+const Code: FC<CodeProps> = props => {
+  const { code, language, points } = props;
+
+  return (
+    <Well role="none">
+      {tokenize(code, language).map((line, i) => (
+        <CodeLine key={i} $size={`${points}` as "12" | "13"}>
+          {drawnRuns(line).map((token, j) => <Token key={j} $kind={token.kind}>{token.text}</Token>)}
+        </CodeLine>
+      ))}
+    </Well>
+  );
+};
+
+const Inline: FC<InlineProps> = props => {
+  const { points } = props;
+  const size = `${points}` as "11" | "13" | "14";
+
+  return (
+    <Column role="none">
+      <Sentence $size={size}>Run <Mono>git status</Mono>, then open <Mono>~/.config/rouge</Mono> ({points} pt).</Sentence>
+      <Sentence $size={size}>Build 1284 took <Mono>36.5 s</Mono>; set <Mono>retries = 0</Mono> in <Mono>Il1.toml</Mono>.</Sentence>
+    </Column>
+  );
+};
+
+const Weighted: FC = () => (
+  <Weights role="none">
+    <Weight $weight="regular">Regular 0123</Weight>
+    <Weight $weight="medium">Medium 0123</Weight>
+    <Weight $weight="semibold">Semibold 0123</Weight>
+    <Weight $weight="bold">Bold 0123</Weight>
+  </Weights>
+);
+
+const Specimen: FC<SheetProps> = props => {
+  const { appearance, font } = props;
+
+  return (
+    <Sheet appearance={appearance} style={{ face: font.face }} role="none">
+      <Name>{font.label}</Name>
+      <Characters>{CHARACTERS}</Characters>
+      <Weighted />
+      <Heading>Terminal, 11 pt and 12 pt</Heading>
+      <Session points={11} />
+      <Session points={12} />
+      <Heading>Inside a sentence, 11, 13 and 14 pt</Heading>
+      <Inline points={11} />
+      <Inline points={13} />
+      <Inline points={14} />
+      <Heading>Rust and TypeScript, 13 pt</Heading>
+      <Code code={RUST} language="rust" points={13} />
+      <Code code={TYPESCRIPT} language="tsx" points={13} />
+      <Heading>Rust and TypeScript, 12 pt</Heading>
+      <Code code={RUST} language="rust" points={12} />
+      <Code code={TYPESCRIPT} language="tsx" points={12} />
+    </Sheet>
+  );
+};
+
+const Compared: FC<SheetProps> = props => {
+  const { appearance, font } = props;
+
+  return (
+    <Card appearance={appearance} style={{ face: font.face }} role="none">
+      <Name>{font.label}</Name>
+      <Characters>0O 1lI| 5S 8B {"{}[]"}() -&gt; != =&gt; :: ===</Characters>
+      <Weighted />
+      <Session points={12} />
+      <Code code={SHORT} language="rust" points={12} />
+      <Inline points={13} />
+    </Card>
+  );
+};
+
+const Switched: FC = () => {
+  const [value, setValue] = useState("fira");
+  const font = FONTS.find(f => f.value === value)!;
+
+  return (
+    <Page role="none">
+      <SegmentedControl label="Font" options={FONTS} value={value} onChange={setValue} testID="mono-font" />
+      <Sheets role="none">
+        {APPEARANCES.map(appearance => <Specimen key={appearance} appearance={appearance} font={font} />)}
+      </Sheets>
+    </Page>
+  );
+};
+
+const SideBySide: FC = () => (
+  <Page role="none">
+    {APPEARANCES.map(appearance => (
+      <Grid key={appearance} role="none">
+        {[0, 3].map(from => (
+          <Sheets key={from} role="none">
+            {FONTS.slice(from, from + 3).map(font => <Compared key={font.value} appearance={appearance} font={font} />)}
+          </Sheets>
+        ))}
+      </Grid>
+    ))}
+  </Page>
+);
+
+//
+// Entries.
+//
+
+const OPTIONS = { group: "Foundations/Type", size: "content", padding: 0, keywords: ["preview", "font", "mono"] } as const;
+
+export const Switching = entry("Monospace fonts", () => <Preview><Switched /></Preview>, OPTIONS);
+export const Cards = entry("Monospace fonts side by side", () => <Preview><SideBySide /></Preview>, OPTIONS);
