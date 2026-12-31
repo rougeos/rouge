@@ -8,7 +8,8 @@ service manager says what Force Quit asked of it.
   the keyboard, the app's name, "Wait" and "Force Quit". One at once on its button does nothing.
 - Return and Escape are "Wait": nothing is ended, a click at once brings nothing, one some seconds on does.
 - It goes by itself when the app answers, behind the lock, and with the app. None of the clicks reaches the app.
-- "Force Quit" by the keyboard ends that app and no other; of a program that is no app, that process.
+- "Force Quit" by the keyboard ends that app and no other; of a program that is no app, that process; of two
+  copies of an app, the stuck one alone.
 
     python3 ../desktop/apps/shell-questions/test/stuck_question.py
 
@@ -30,6 +31,8 @@ ESC, TAB, SPACE = 1, 15, 57
 ID = "stuck-question"
 SENTENCE = "{} is not answering. You can wait for it, or force it to quit. What it has not saved is then lost."
 TOOL = "org.example.Tool"
+FILM = "org.example.Film"
+COPIES = ("a" * 32, "b" * 32)
 
 
 class Desk(Dock):
@@ -55,7 +58,7 @@ class Desk(Dock):
 
     def of(self, window):
         """The compositor's record of that window."""
-        return next((w for w in ask(self.ctl, {"cmd": "windows"})["windows"] if w["app_id"] == window.name), None)
+        return next((w for w in ask(self.ctl, {"cmd": "windows"})["windows"] if w["id"] == window.id), None)
 
     def middle(self, window):
         w = self.of(window)
@@ -82,16 +85,28 @@ class Desk(Dock):
             return next((f for c in node.get("children") or [] if (f := find(c))), None)
         return find(self.tree())
 
-    def opened(self, name, unit=True):
-        """A window of an app, or of a program that is none."""
-        if unit:
+    def opened(self, name, unit=True, copy=None):
+        """A window of an app, or of a program that is none; `copy`: of that start of the app, in a unit of
+        its own."""
+        if copy is not None:
+            starts = self.at("starts")
+            os.makedirs(starts, exist_ok=True)
+            unit_name = f"app-{name}@{copy}.service"
+            os.symlink(COPIES[copy - 1], os.path.join(starts, f"invocation:{unit_name}"))
+            ask_ok(self.ctl, {"cmd": "test_units", "entries": self.at("image", "share", "applications"), "starts": starts,
+                              "group": f"/user.slice/user-1000.slice/user@1000.service/app.slice/{unit_name}"})
+        elif unit:
             self.names(name)
         else:
             ask_ok(self.ctl, {"cmd": "test_units", "entries": self.at("image", "share", "applications"), "group": "/user.slice/user-1000.slice/session-2.scope"})
+        before = {w["id"] for w in ask(self.ctl, {"cmd": "windows"})["windows"]}
         window = Window(self, name)
-        window.name = name
         self.windows.append(window)
-        assert wait_for(lambda: self.of(window) is not None, 10, 0.05), "no window"
+
+        def came():
+            window.id = next((w["id"] for w in ask(self.ctl, {"cmd": "windows"})["windows"] if w["app_id"] == name and w["id"] not in before), None)
+            return window.id is not None
+        assert wait_for(came, 10, 0.05), "no window"
         time.sleep(1)
         return window
 
@@ -130,6 +145,41 @@ def ended(manager):
         time.sleep(0.05)
     os.set_blocking(manager.p.stdout.fileno(), True)
     return any('"called"' in line and STARTED in line for line in manager.called)
+
+
+def two_copies(d, manager):
+    """Two copies of an app, one of them stuck: Force Quit ends that one. The stand-in only says what it
+    was asked, so the check ends the copies of the starts that it was asked to stop."""
+    for copy, start in enumerate(COPIES, 1):
+        manager.step({"unit": f"app-{FILM}@{copy}.service", "active": "active", "sub": "running", "start": start, "job": 0, "result": "success", "code": 0, "status": 0})
+    one = d.opened(FILM, copy=1)
+    d.freeze(one)
+    d.move(one, -230, -120)
+    two = d.opened(FILM, copy=2)
+    manager.called.clear()
+    d.click_in(one)
+    came = d.comes()
+    time.sleep(1.2)
+    named = SENTENCE.format("Film") in d.words()
+    d.key(TAB)
+    d.key(SPACE)
+    heard = manager.hears(COPIES[0])
+    # (Whatever else it is asked in the same breath.)
+    end = time.monotonic() + 1
+    os.set_blocking(manager.p.stdout.fileno(), False)
+    while time.monotonic() < end:
+        manager.called.append((manager.p.stdout.readline() or "").strip())
+        time.sleep(0.05)
+    os.set_blocking(manager.p.stdout.fileno(), True)
+    stopped = [start for start in COPIES if any('"Stop"' in line and start in line for line in manager.called)]
+    for copy, window in zip(COPIES, (one, two)):
+        if copy in stopped:
+            window.p.kill()
+            window.p.wait()
+    time.sleep(0.8)
+    there = [one.p.poll() is None, two.p.poll() is None and d.of(two) is not None]
+    check("stuck.force-quit-ends-the-stuck-copy-alone", came and named and heard and stopped == [COPIES[0]] and there == [False, True] and d.goes(),
+          {"came": came, "named": named, "stopped": stopped, "one_and_two_run": there, "the_manager_was_told": [line for line in manager.called if line]})
 
 
 def run(d, manager):
@@ -246,8 +296,10 @@ def main():
     try:
         d = Desk(manager)
         d.install(NOTES, "Notes", image=True)
+        d.install(FILM, "Film", image=True)
         d.is_there()
         run(d, manager)
+        two_copies(d, manager)
     finally:
         if d is not None:
             for window in d.windows:

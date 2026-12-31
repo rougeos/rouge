@@ -766,14 +766,16 @@ geometry, or what was granted before the person took the window out).
 ### A window whose app is not answering (D202 point 2, as built)
 
 **A click in it asks** (T2857, `src/questions.rs`). The primary button let go where it was pressed, in
-the window's content, asks the person whether to wait for the app or to force it to quit: the
-compositor tells the desktop's program which app, as one of the system's questions, and the program
-draws the message on the question's surface, which the compositor puts over the middle of the window.
-A drag moves the window as before, and the bar, the buttons and the edges ask nothing. (In fullscreen,
-where a drag moves nothing, the press asks.) One for an app, one at a time. It goes by itself when the
-app answers, the window is out of sight or gone, or the screen locks; after it was answered a click
-brings nothing for 5 s. No click reaches the app: it is given none while it is marked. Force Quit is
-the program's own, by the dock's way.
+the window's content, asks the person whether to wait for the app or to force it to quit: the click
+counts at the lift. (In fullscreen, where a drag moves nothing, it counts at the press.) The compositor
+tells the desktop's program which app, as one of the system's questions, and the program draws the
+message on the question's surface, which the compositor puts over the middle of the window. A drag moves
+the window as before, and the bar, the buttons and the edges ask nothing. One for a copy of an app, one
+at a time. It goes by itself when the app answers, the window is out of sight (minimized, its desktop
+left) or gone, or the screen locks; after it was answered a click brings nothing for 5 s. No click
+reaches the app: it is given none while it is marked. Force Quit is the program's own: of the start of
+the window's copy where the compositor can tell it (awake.rs, `copy_unit`; an X11 app's is its app's
+scope), so that the app's other copies and what they have not saved stay; else by the dock's way.
 
 **When.** The compositor pings a client only at an act of the person on one of its windows that
 the compositor itself saw: a press or a key it delivered to the window, a press on the window's

@@ -7,7 +7,7 @@ import os
 import socket
 import time
 
-SECONDS = (32, 32)
+SECONDS = (50, 50)
 
 APP = "org.example.Mail"
 
@@ -24,7 +24,7 @@ def step(hc, renderer, target, work):
     listener.bind(path)
     listener.listen(4)
     with open(os.path.join(folder, "desk.shell"), "w") as f:
-        f.write(f"command = {probe} --connect {path}\nfeed = yes\napps = yes\nquestions = question\n")
+        f.write(f"command = {probe} --connect {path}\nfeed = yes\napps = yes\nquestions = question\ndock = dock\n")
     env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_PING_MS": "600"}
     comp, ctl, cenv, log = hc.start(renderer, target, rt, "stuck-press", env, ("--shell-folders", folder))
     probes, boxes = [], []
@@ -109,8 +109,83 @@ def step(hc, renderer, target, work):
     def gone():
         desk("layer-destroy question")
 
+    starts = os.path.join(rt, "starts")
+    os.mkdir(starts, 0o700)
+
+    def unit(name, n):
+        """Who connects from now on is in this unit of the person's, which is its `n`th start of all."""
+        link = os.path.join(starts, f"invocation:{name}")
+        os.symlink(f"{n:032x}", link + ".new")
+        os.replace(link + ".new", link)
+        group = f"/user.slice/user-1000.slice/user@1000.service/app.slice/{name}"
+        hc.check(hc.ask(ctl, {"cmd": "test_units", "entries": entries, "group": group, "starts": starts}).get("ok"), f"{renderer}: the unit {name} (set-up) (T2857)")
+
+    def boxed(app, n, group, start, engine="org.flatpak"):
+        unit(group, start)
+        boxes.append(hc.Sandbox(rt, f"box-{len(boxes)}", os.path.join(rt, "stuck-press"), engine=engine, app=app, instance=str(n)))
+        return new(dict(cenv, WAYLAND_DISPLAY=boxes[-1].path))
+
+    def told_of(app, i):
+        """The click in it, once it is stuck: what is told."""
+        freeze(app, i)
+        click_in(i)
+        return becomes(True, lambda: stuck() is not None) and stuck() or {}
+
+    def answered(said):
+        shown(said.get("n", 0))
+        say(question="closed", number=f"stuck-{said.get('n', 0)}")
+        gone()
+
+    def which_copy():
+        """Which copy of an app the window is of: by the unit that its program connected from, and of an
+        X11 app by its app's scope, not by its X server's unit."""
+        film = "org.example.Film"
+        k = lambda n: "org.example.Film-%d" % n
+        scope = lambda n: f"app-flatpak-{k(n)}.scope"
+        unit(scope(3), 30)
+        # Each is moved aside before the next comes, once a drag moves it.
+        one, ione = boxed(film, 1, scope(1), 10)
+        freeze(one, ione)
+        drag(ione, -230, -120)
+        two, itwo = boxed(film, 2, scope(2), 20)
+        freeze(two, itwo)
+        drag(itwo, 230, -120)
+        x, ix = boxed(film, 3, f"rouge-x11@{k(3)}.service", 40)
+        click_in(ione)
+        first = becomes(True, lambda: stuck() is not None) and stuck() or {}
+        click_in(itwo)
+        time.sleep(0.3)
+        hc.check(first.get("id") == film and first.get("start") == f"{10:032x}" and stuck() == first,
+                 f"{renderer}: the copy is told by its unit's start: {first} {stuck()} (T2857)")
+        answered(first)
+        second = becomes(True, lambda: (stuck() or {}).get("start") == f"{20:032x}") and stuck()
+        hc.check(bool(second), f"{renderer}: another stuck copy of the app has a message of its own: {stuck()} (T2857)")
+        answered(second or {})
+        becomes(None, stuck)
+        third = told_of(x, ix)
+        hc.check(third.get("start") == f"{30:032x}", f"{renderer}: an X11 app's copy is told by its app's start, not its X server's: {third} (T2857)")
+        answered(third)
+        becomes(None, stuck)
+        for app, i in ((one, ione), (two, itwo), (x, ix)):
+            thaw(app, i)
+        # A unit that is not named after the app says nothing of a copy.
+        other, io = boxed(film, 4, "app-flatpak-org.example.Other-4.scope", 50)
+        said = told_of(other, io)
+        hc.check(said.get("id") == film and "start" not in said, f"{renderer}: with no unit of the app's own no copy is told: {said} (T2857)")
+        answered(said)
+        becomes(None, stuck)
+        thaw(other, io)
+        for app in (one, two, x, other):
+            app.close()
+            probes.remove(app)
+        time.sleep(0.5)
+
     try:
         desk = hc.ShellProbe(listener)
+        # (With no dock on the screen nothing is minimized.)
+        desk("layer dock top 200 40 222222 anchor=b keyboard=none")
+        which_copy()
+        hc.ask(ctl, {"cmd": "test_units", "entries": entries, "group": "/system.slice/none.service", "starts": starts})
         a, ia = new()
         click_in(ia)
         hc.check(stays_none(), f"{renderer}: a click in a window that answers is its own: {stuck()} (T2857)")
@@ -237,6 +312,32 @@ def step(hc, renderer, target, work):
         click(400, 300)
         hc.check(becomes(True, lambda: stuck() is not None), f"{renderer}: so does a click in a fullscreen one: {stuck()} (T2857)")
         thaw(c, ic)
+
+        # It goes with its window out of sight: the desktop left, or the window minimized.
+        def up_again():
+            d, i = new(decorated=True)
+            freeze(d, i)
+            click_in(i)
+            number = (becomes(True, lambda: stuck() is not None) and stuck() or {}).get("n", 0)
+            shown(number)
+            return d, i, told().get("up") == f"stuck-{number}"
+
+        d, i, was = up_again()
+        one = window(i)["desktop"]
+        two = hc.ask(ctl, {"cmd": "test_desktop_add"})["desktop"]
+        hc.ask(ctl, {"cmd": "test_desktop_go", "desktop": two})
+        left = becomes(None, stuck)
+        hc.check(was and not window(i)["in_sight"] and left is None and "up" not in told(), f"{renderer}: it goes when the window's desktop is left: {was} {told()} (T2857)")
+        gone()
+        hc.ask(ctl, {"cmd": "test_desktop_go", "desktop": one})
+        thaw(d, i)
+
+        d, i, was = up_again()
+        w = window(i)
+        click(w["x"] + 36, w["y"] - 16)
+        left = becomes(None, stuck)
+        hc.check(was and window(i)["minimized"] and left is None and "up" not in told(), f"{renderer}: it goes when the window is minimized: {was} {window(i)['minimized']} {told()} (T2857)")
+        gone()
     finally:
         for p in probes:
             p.close()

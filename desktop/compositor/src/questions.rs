@@ -37,8 +37,10 @@
 //! **A press on a window that does not answer** (T2857) is such a question too. The press that the
 //! compositor saw (decorations.rs: a click on the window's content, not a drag, which moves it) is told
 //! as `"stuck":{"n":3,"id":"org.example.App"}`, or `{"n":3,"program":7}` for a program that is no
-//! app, both as the feed names them in `apps` and `programs`, the oldest first and one at a time. One
-//! for an app. It goes by itself when the app answers, the window is out of sight or gone, or the
+//! app, both as the feed names them in `apps` and `programs`, the oldest first and one at a time. Of an
+//! app it also tells `"start"`, the start of the copy that the window is of (awake.rs, `copy_unit`; an
+//! X11 app's is its app's, not its X server's), so that Force Quit ends that copy and no other. It is
+//! left out where no unit of the app's own says it. One for a copy. It goes by itself when the app answers, the window is out of sight or gone, or the
 //! screen locks. The piece says
 //!
 //! - `{"question":"stuck","number":"stuck-3","of":3}`: the message for that press stands. It is an
@@ -67,7 +69,7 @@ use smithay::{
     },
 };
 
-use crate::{apps::Which, grabs::QuestionGrab, screens::ScreenId, state::Comp};
+use crate::{apps::Which, awake, grabs::QuestionGrab, screens::ScreenId, state::{ClientState, Comp}};
 
 /// The left button.
 const BTN_LEFT: u32 = 0x110;
@@ -115,6 +117,9 @@ struct Stuck {
     who: Which,
     client: ClientId,
     window: Window,
+    /// The service manager's id of the start of the app's copy that the window is of (awake.rs,
+    /// `copy_unit`). None: of a program that is no app, or where no unit of the app's own says it.
+    start: Option<String>,
     /// The person's last press as it was made.
     press: u64,
 }
@@ -241,6 +246,9 @@ impl Comp {
                 Which::App(id) => serde_json::json!({"n": first.number, "id": id}),
                 Which::Program(program) => serde_json::json!({"n": first.number, "program": program}),
             };
+            if let (Which::App(_), Some(start)) = (&first.who, &first.start) {
+                told["stuck"]["start"] = start.clone().into();
+            }
         }
         if let Some((press, counts)) = self.questions.judged {
             told["judged"] = serde_json::json!({"press": press, "counts": counts});
@@ -322,14 +330,26 @@ impl Comp {
         let now = Instant::now();
         self.questions.answered_stuck.retain(|(_, at)| now.saturating_duration_since(*at) < ASK_AGAIN);
         let Some(who) = self.shown_who(window) else { return };
-        if self.questions.answered_stuck.iter().any(|(c, _)| *c == client) || self.questions.stuck.iter().any(|s| s.who == who || s.client == client) {
+        // One for a copy of an app, which may have several connections; by the app where no copy is told.
+        let start = self.copy_start(&client);
+        if self.questions.answered_stuck.iter().any(|(c, _)| *c == client) || self.questions.stuck.iter().any(|s| s.client == client || (s.who == who && s.start == start)) {
             return;
         }
         self.questions.stuck_number = self.questions.stuck_number.wrapping_add(1);
         let (number, press) = (self.questions.stuck_number, self.activation.presses.number());
         tracing::info!("window {}: a press while it does not answer: the person is asked", crate::state::win_id(window));
-        self.questions.stuck.push(Stuck { number, who, client, window: window.clone(), press });
+        self.questions.stuck.push(Stuck { number, who, client, window: window.clone(), start, press });
         self.feed_area();
+    }
+
+    /// The start of the copy of its app that a connection is of, if the unit of that copy is named
+    /// after the app: what may be ended for this app alone.
+    fn copy_start(&self, client: &ClientId) -> Option<String> {
+        let data = self.dh.backend_handle().get_client_data(client.clone()).ok()?;
+        let client = data.downcast_ref::<ClientState>()?;
+        let app = awake::id_of(client)?;
+        client.copy_unit.as_deref().and_then(awake::app_of_unit).filter(|id| id == app)?;
+        client.start.clone()
     }
 
     fn question_stuck(&mut self, number: String, of: u32) {

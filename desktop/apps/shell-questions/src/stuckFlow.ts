@@ -9,6 +9,7 @@
 // - The app is shown only while the desktop, too, has it as not answering.
 // - "Wait" and Escape close it; "Force Quit" ends that app the way the dock does, once the compositor
 //   says that the press counts. Neither counts until the message has been in sight for half a second.
+//   Where the compositor tells which copy of the app the window is of, that copy is ended and no other.
 import { countsFrom, IN_SIGHT } from "@rouge-kit/components/in-sight";
 import type { InputBegan } from "@rouge-kit/react/platform";
 import type { AppState } from "@rouge-kit/shell-app-states/watch";
@@ -44,8 +45,8 @@ export interface StuckSurroundings {
   /** Whether another question of the system's stands, and each time that may have changed. */
   readonly isHeld: () => boolean;
   readonly watchHeld: (listener: () => void) => void;
-  /** Force Quit. False: it goes on. */
-  readonly end: (app: AppState) => Promise<boolean>;
+  /** Force Quit: of the copy of that start, or with none the app as the dock ends it. False: it goes on. */
+  readonly end: (app: AppState, start: string | undefined) => Promise<boolean>;
   readonly after: (ms: number, then: () => void) => () => void;
   /** `Date.now`. */
   readonly now: () => number;
@@ -69,7 +70,7 @@ export function stuckFlow(around: StuckSurroundings): StuckFlow {
   let states: readonly AppState[] = [];
   let feed: QuestionFeed | undefined;
   /** The click that is shown or waits to be, and the app it is of. */
-  let item: { readonly number: string; readonly of: number; readonly app: AppState } | undefined;
+  let item: { readonly number: string; readonly of: number; readonly app: AppState; readonly start: string | undefined } | undefined;
   /** The last click that was answered: a state that was on its way still names it. */
   let over: number | undefined;
   let isUpSaid = false;
@@ -138,22 +139,22 @@ export function stuckFlow(around: StuckSurroundings): StuckFlow {
     }
     if (app) {
       if (!item) {
-        item = { number: `stuck-${stuck!.number}`, of: stuck!.number, app };
+        item = { number: `stuck-${stuck!.number}`, of: stuck!.number, app, start: stuck!.start };
         restartWait();
       } else {
-        item = { ...item, app };
+        item = { ...item, app, start: stuck!.start };
       }
       sayUp();
     }
   };
 
   const answer = (isForced: boolean) => {
-    const { number, of, app } = item!;
+    const { number, of, app, start } = item!;
     over = of;
     say({ question: "closed", number });
     clear();
     if (isForced) {
-      void end(app).then((isOver) => {
+      void end(app, start).then((isOver) => {
         if (!isOver) {
           log("[stuck] an app goes on after it was ended");
         }

@@ -8,7 +8,7 @@ import { controller, log } from "@rouge-kit/react";
 import type { InputBegan } from "@rouge-kit/react/platform";
 import { endApp, watchAppStates, type AppState } from "@rouge-kit/shell-app-states/watch";
 import { sayOfQuestion, watchQuestionFeed } from "@rouge-kit/shell-feed";
-import { apps, foreignName, useSystemValue } from "@rouge-kit/system";
+import { apps, forceQuit as endStart, foreignName, useSystemValue } from "@rouge-kit/system";
 import { asker } from "./plainText.ts";
 import { stuckFlow, type StuckFlow } from "./stuckFlow.ts";
 import { diskQuestionStands, watchDiskQuestion } from "./useDiskQuestion.ts";
@@ -56,7 +56,8 @@ function theFlow(): StuckFlow {
       watchLink(listener);
       watchStartFail(listener);
     },
-    end: endApp,
+    // One copy where it is told (never the app's others, and what they have not saved), else as the dock.
+    end: (app, start) => (start === undefined ? endApp(app) : endStart(start).then((result) => result.kind === "done")),
     after: (ms, then) => {
       const timer = setTimeout(then, ms);
       return () => clearTimeout(timer);
@@ -76,7 +77,7 @@ export const useStuckQuestion = controller(function useStuckQuestion(): StuckQue
   const installed = useSystemValue(apps.names);
   const names = installed.kind === "value" ? installed.value.names : undefined;
 
-  // Of an entry of a package the whole package is named: Force Quit ends all of it.
+  // Of an entry of a package the whole package is named: its windows are all one program.
   const nameOf = ({ appId, of, claimed }: AppState): string => {
     const id = of ?? appId;
     if (id !== undefined) {

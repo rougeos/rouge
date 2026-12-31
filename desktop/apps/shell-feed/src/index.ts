@@ -186,11 +186,14 @@ export interface QuestionFeed {
   readonly judged?: { readonly press: number; readonly counts: boolean };
 }
 
-/** A click in a window that does not answer: its number, and the app's id or else the program's number. */
+/** A click in a window that does not answer: its number, and the app's id or else the program's number.
+ *  `start`: the start of the app's copy that the window is of (`AppRun.start`); undefined where the
+ *  compositor cannot tell the copy. */
 export interface StuckPress {
   readonly number: number;
   readonly appId: string | undefined;
   readonly program: number | undefined;
+  readonly start: string | undefined;
 }
 
 /** One thing that is paused: a unit of the person's service manager. An app can have several. */
@@ -616,7 +619,7 @@ function publishReopening(value: unknown): void {
 }
 
 function publishQuestion(next: QuestionFeed | undefined): void {
-  if (next?.mayShow === question?.mayShow && next?.hidden === question?.hidden && next?.up === question?.up && next?.isAsked === question?.isAsked && next?.judged?.press === question?.judged?.press && next?.stuck?.number === question?.stuck?.number) {
+  if (next?.mayShow === question?.mayShow && next?.hidden === question?.hidden && next?.up === question?.up && next?.isAsked === question?.isAsked && next?.judged?.press === question?.judged?.press && next?.stuck?.number === question?.stuck?.number && next?.stuck?.start === question?.stuck?.start) {
     return;
   }
   question = next;
@@ -635,9 +638,9 @@ function questionOf(value: unknown): QuestionFeed | undefined {
 }
 
 function stuckOf(value: unknown): StuckPress | undefined {
-  const { n, id, program } = (value !== null && typeof value === "object" ? value : {}) as { n?: unknown; id?: unknown; program?: unknown };
+  const { n, id, program, start } = (value !== null && typeof value === "object" ? value : {}) as { n?: unknown; id?: unknown; program?: unknown; start?: unknown };
   return typeof n === "number" && (typeof id === "string" || typeof program === "number")
-    ? { number: n, appId: typeof id === "string" ? id : undefined, program: typeof program === "number" ? program : undefined }
+    ? { number: n, appId: typeof id === "string" ? id : undefined, program: typeof program === "number" ? program : undefined, start: typeof start === "string" ? start : undefined }
     : undefined;
 }
 

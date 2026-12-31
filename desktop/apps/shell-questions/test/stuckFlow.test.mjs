@@ -5,11 +5,11 @@ import { stuckFlow, JUDGE_WAIT } from "../src/stuckFlow.ts";
 
 const PHOTOS = { appId: "org.example.Photos", program: undefined, condition: "notAnswering" };
 const PROGRAM = { appId: undefined, program: 7, condition: "notAnswering" };
-const CLICK = { number: 1, appId: PHOTOS.appId, program: undefined };
+const CLICK = { number: 1, appId: PHOTOS.appId, program: undefined, start: undefined };
 
 /** The flow over a compositor and apps of this test's. */
 function desk() {
-  const d = { lines: [], ended: [], held: false, clock: 1000, timers: [], stuck: undefined, states: [PHOTOS] };
+  const d = { lines: [], ended: [], starts: [], held: false, clock: 1000, timers: [], stuck: undefined, states: [PHOTOS] };
   let tellFeed, tellApps, tellHeld;
   const flow = stuckFlow({
     watchApps: (listener) => ((tellApps = listener), listener(d.states)),
@@ -17,7 +17,7 @@ function desk() {
     say: (line) => (d.lines.push(line), true),
     isHeld: () => d.held,
     watchHeld: (listener) => (tellHeld = listener),
-    end: (app) => (d.ended.push(app), Promise.resolve(true)),
+    end: (app, start) => (d.ended.push(app), d.starts.push(start), Promise.resolve(true)),
     after: (ms, run) => {
       const timer = { at: d.clock + ms, run };
       d.timers.push(timer);
@@ -155,4 +155,15 @@ test("it waits while another question stands", () => {
   d.hold(true);
   assert.equal(d.flow.view(), undefined);
   assert.deepEqual(d.lines.at(-1), { question: "down", number: "stuck-1" });
+});
+
+test("Force Quit ends the copy that the compositor told, and with none the app", () => {
+  for (const start of ["a".repeat(32), undefined]) {
+    const d = desk();
+    d.click({ ...CLICK, start });
+    d.settle();
+    d.press("forceQuit");
+    assert.deepEqual(d.starts, [start]);
+    assert.deepEqual(d.ended, [PHOTOS]);
+  }
 });
