@@ -66,11 +66,9 @@ def step(hc, renderer, target, work):
         def moved(wid, x, y):
             """The window dragged there, by the keys that move one from anywhere in it."""
             x0, y0, w, h = place(wid)
-            for code in (29, 125):
-                do("test_key", code=code, state="press")
+            do("test_take_out", on=True)
             do("test_drag", x=x0 + w / 2, y=y0 + h / 2, to_x=x + w / 2, to_y=y + h / 2)
-            for code in (125, 29):
-                do("test_key", code=code, state="release")
+            do("test_take_out", on=False)
             do("test_motion", x=1, y=size0[1] - 1)
 
         def seen(at):

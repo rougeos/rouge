@@ -352,6 +352,8 @@ pub struct Comp {
     pub next_window_id: u64,
     /// The person's last take-out of fullscreen (mode.rs: the quiet time).
     pub last_take_out: Option<Instant>,
+    /// The check's presses take windows out (`test_take_out`).
+    pub test_takes_out: bool,
     /// The way back to the desktop (way_back.rs).
     pub way_back: crate::way_back::WayBack,
     /// What is under a still pointer may have changed since the loop's last
@@ -771,6 +773,7 @@ impl Comp {
             control_path,
             next_window_id: 1,
             last_take_out: None,
+            test_takes_out: false,
             way_back: Default::default(),
             pointer_recheck: false,
             behind: Default::default(),
@@ -2114,31 +2117,13 @@ impl Comp {
         peer.map_or("a piece of the shell".into(), |p| format!("{p}, which has no window,"))
     }
 
-    /// A press with `window_modifiers` held on a window: the compositor
-    /// moves it (or resizes it from the edge or corner within `EDGE_BAND`),
-    /// and the press and its release go to no client.
-    fn window_drag(&mut self, w: &Window, button: u32, time: smithay::backend::input::InputTime) {
-        let pos = self.seat.get_pointer().unwrap().current_location();
-        let Some(loc) = self.space.element_location(w) else { return };
-        let rect = Rectangle::new(loc, crate::shape::geometry(w).size);
-        let (x0, y0) = (rect.loc.x as f64, rect.loc.y as f64);
-        let (x1, y1) = (x0 + rect.size.w as f64, y0 + rect.size.h as f64);
-        let mut edges = 0u32;
-        if pos.x < x0 + EDGE_BAND {
-            edges |= 4; // left
-        } else if pos.x >= x1 - EDGE_BAND {
-            edges |= 8; // right
-        }
-        if pos.y < y0 + EDGE_BAND {
-            edges |= 1; // top
-        } else if pos.y >= y1 - EDGE_BAND {
-            edges |= 2; // bottom
-        }
-        self.window_grab(w, button, time, edges);
-    }
-
     /// The compositor moves a window (`edges` 0) or resizes it from its
     /// edges, from a press of `button` that goes to no client.
+    /// Whether a press is to take out the window under it: the checks' command, never in the program for people.
+    pub fn test_press_takes_out(&self) -> bool {
+        cfg!(feature = "test-hooks") && self.test_takes_out
+    }
+
     pub fn window_grab(&mut self, w: &Window, button: u32, time: smithay::backend::input::InputTime, edges: u32) {
         use smithay::input::pointer::GrabStartData;
         self.stuck_pressed = None;
@@ -2149,7 +2134,7 @@ impl Comp {
         let start_data = GrabStartData { focus: None, button, location: pos };
         let serial = smithay::utils::SERIAL_COUNTER.next_serial();
         // A window maximized or fullscreen is moved, not resized (the
-        // modifier press took it out before this; a bar drag takes a
+        // checks' press took it out before this; a bar drag takes a
         // maximized one out at its first motion: grabs.rs, mode.rs).
         let edges = if crate::mode::mode_of(w) == crate::mode::Mode::Normal { edges } else { 0 };
         match xdg_toplevel::ResizeEdge::try_from(edges) {
@@ -2997,17 +2982,10 @@ impl Comp {
             self.press_kept(button);
             return;
         }
-        // The modifier press is the person's way out (mode.rs, `take_out`),
-        // first, whatever grab a client holds and whatever is under the
-        // pointer; then it moves the window under the pointer (a popup's:
-        // its toplevel's), or resizes it from its edges if it was `Normal`.
-        // A maximized one comes out under the pointer and is moved. The
-        // press goes to no client.
-        if state == smithay::backend::input::ButtonState::Pressed
-            && self.seat.get_keyboard().is_some_and(|k| window_modifiers(&k.modifier_state()))
-        {
+        // For the checks alone (`test_take_out`): a press takes out (mode.rs, `take_out`) and moves the
+        // window under it, and goes to no client.
+        if state == smithay::backend::input::ButtonState::Pressed && self.test_press_takes_out() {
             let under = self.window_at(pos);
-            let was_normal = under.as_ref().is_some_and(|w| crate::mode::mode_of(w) == crate::mode::Mode::Normal);
             self.take_out();
             if let Some(w) = under
                 && self.space.element_location(&w).is_some()
@@ -3016,11 +2994,7 @@ impl Comp {
                     self.mode_take_out(&w, pos);
                 }
                 self.press_on(&w);
-                if was_normal {
-                    self.window_drag(&w, button, time);
-                } else {
-                    self.window_grab(&w, button, time, 0);
-                }
+                self.window_grab(&w, button, time, 0);
             }
             self.press_kept(button);
             return;
@@ -3515,18 +3489,6 @@ pub const PING_EVERY: std::time::Duration = std::time::Duration::from_secs(1);
 /// How much later than asked for the compositor may look whether the answer
 /// came, and still judge the client by it.
 const OWN_LATENESS: std::time::Duration = std::time::Duration::from_millis(500);
-/// Within this many points of a window's edge, a modifier drag resizes
-/// from that edge (from the corner where two meet).
-pub const EDGE_BAND: f64 = 8.0;
-
-/// The keys held with a press that make the compositor move or resize the
-/// window, whatever its app does: Control and Command (Ctrl and Logo in
-/// xkb's terms), as macOS's own. A default awaiting the owner: the one
-/// place to change.
-pub fn window_modifiers(m: &smithay::input::keyboard::ModifiersState) -> bool {
-    m.ctrl && m.logo
-}
-
 /// A client's ping: the xdg_wm_base it went through (its pong comes back
 /// there), the one waiting for its pong, when the last was sent, and
 /// whether it answers.

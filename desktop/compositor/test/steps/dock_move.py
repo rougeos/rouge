@@ -352,11 +352,9 @@ class Moved:
 
     def bring(self, i, x, y):
         was = self.at(i)
-        for c in (CTRL, META):
-            self.key(c, "press")
+        self.ask("test_take_out", on=True)
         self.ask("test_drag", x=was[0] + 130, y=was[1] + 80, to_x=x + 130, to_y=y + 80)
-        for c in (META, CTRL):
-            self.key(c, "release")
+        self.ask("test_take_out", on=False)
         assert self.at(i) == (x, y), self.win(i)
 
     def press_at(self, x, y):

@@ -844,11 +844,9 @@ def popup_grabs(renderer, target, work):
         def way_out():
             w, o = (next(w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["id"] == i) for i in (wa["id"], wb["id"]))
             x, y = free(w, o)
-            for code in (29, 125):
-                ask(ctl, {"cmd": "test_key", "code": code, "state": "press"})
+            ask(ctl, {"cmd": "test_take_out", "on": True})
             r = ask(ctl, {"cmd": "test_click", "x": x, "y": y})
-            for code in (125, 29):
-                ask(ctl, {"cmd": "test_key", "code": code, "state": "release"})
+            ask(ctl, {"cmd": "test_take_out", "on": False})
             return r
 
         def hides():
@@ -8617,11 +8615,9 @@ def session_ready(renderer, target, work):
             if b in w:
                 x, y = w[b]["x"] + 10, w[b]["y"] + 10
                 to = (40, SIZE[1] - 120)
-                for code in (29, 125):
-                    ask(ctl, {"cmd": "test_key", "code": code, "state": "press"})
+                ask(ctl, {"cmd": "test_take_out", "on": True})
                 ask(ctl, {"cmd": "test_drag", "x": x, "y": y, "to_x": x + to[0] - w[b]["x"], "to_y": y + to[1] - w[b]["y"]})
-                for code in (125, 29):
-                    ask(ctl, {"cmd": "test_key", "code": code, "state": "release"})
+                ask(ctl, {"cmd": "test_take_out", "on": False})
             w0 = wins()
             c0 = pc("configures")
             a0 = pa("configures")
@@ -9292,69 +9288,7 @@ def stage1(renderer, target, work):
               f"{renderer}: after a press whose frame is slow, its ping is answered in time and a menu opened with its serial keeps its grab: "
               f"pings {n0} -> {n1}, 'did not answer' lines {late0} -> {late1}, menu {g} (T357)")
 
-        # The modifier drag moves a window whose client never reads its events.
-        p("freeze")
-        w = window(ctl)
-        keys("press", CTRL, LOGO)
-        drag(*mid(w), 50, 40)
-        keys("release", LOGO, CTRL)
-        w2 = window(ctl)
-        check((w2["x"] - w["x"], w2["y"] - w["y"]) == (50, 40),
-              f"{renderer}: Control-Command-drag moves a window whose client does not read: by {(w2['x'] - w['x'], w2['y'] - w['y'])} (modifier drag)")
-        p("thaw")
-        b0 = buttons()
-
-        # The modifier press does not reach the app; plain and Command-only presses do.
-        keys("press", CTRL, LOGO)
-        drag(*mid(w2), 0, 0)
-        keys("release", LOGO, CTRL)
-        b1 = buttons()
-        check(b1 == b0, f"{renderer}: the modifier press and its release do not reach the app: {b1 - b0} button events (modifier drag)")
-        click(*mid(w2))
-        b2 = buttons()
-        keys("press", LOGO)
-        click(*mid(w2))
-        keys("release", LOGO)
-        b3 = buttons()
-        check(b2 - b1 == 2 and b3 - b2 == 2 and window(ctl)["x"] == w2["x"],
-              f"{renderer}: a plain press and a Command press without Control reach the app: {b2 - b1}, {b3 - b2} (modifier drag)")
-
-        # A resize from the right edge, then from the bottom-left corner.
-        w = window(ctl)
-        keys("press", CTRL, LOGO)
-        drag(w["x"] + w["width"] - 3, w["y"] + w["height"] / 2, 40, 0)
-        keys("release", LOGO, CTRL)
-        p("frame 500")
-        r = window(ctl)
-        check((r["width"], r["height"], r["x"]) == (w["width"] + 40, w["height"], w["x"]),
-              f"{renderer}: a modifier drag at the right edge resizes from it: {r['width']}x{r['height']} at {r['x']} (resize)")
-        keys("press", CTRL, LOGO)
-        drag(r["x"] + 3, r["y"] + r["height"] - 3, -30, 20)
-        keys("release", LOGO, CTRL)
-        p("frame 500")
-        time.sleep(0.2)
         c = window(ctl)
-        check((c["width"], c["height"], c["x"], c["y"]) == (r["width"] + 30, r["height"] + 20, r["x"] - 30, r["y"]),
-              f"{renderer}: from the bottom-left corner: {c['width']}x{c['height']} at {c['x']},{c['y']} (resize)")
-
-        # A modifier move of a maximized window un-maximizes it.
-        p("maximize")
-        p("frame 500")
-        m = window(ctl)
-        keys("press", CTRL, LOGO)
-        drag(m["x"] + 100, m["y"] + 100, 60, 50)
-        keys("release", LOGO, CTRL)
-        p("frame 500")
-        time.sleep(0.2)
-        u = window(ctl)
-        # It is then at its saved size, under the pointer at the same
-        # proportion across it as across the maximized window (T263).
-        px, py = m["x"] + 160, m["y"] + 150
-        under = u["x"] <= px < u["x"] + u["width"] and u["y"] <= py < u["y"] + u["height"]
-        check(m.get("maximized") is True and u.get("maximized") is False and under,
-              f"{renderer}: a modifier move of a maximized window un-maximizes it, under the pointer at {px},{py}: {m.get('maximized')} at {m['x']},{m['y']}"
-              f" then {u.get('maximized')} at {u['x']},{u['y']} {u['width']}x{u['height']} (modifier drag)")
-
         # close ID sends the polite close. It reaches the probe when the
         # compositor next flushes, after the control socket has answered:
         # read until it has come, to a bound, then it is exactly one (T355).
@@ -9960,10 +9894,9 @@ def window_frames(renderer, target, work):
         id2 = next(w["id"] for w in ask(ctl, {"cmd": "windows"})["windows"] if w["id"] != id1)
         w2 = byid(id2)
         keys = lambda state, *codes: [ask(ctl, {"cmd": "test_key", "code": c, "state": state}) for c in codes]
-        ask(ctl, {"cmd": "test_key", "code": CTRL, "state": "press"})
-        ask(ctl, {"cmd": "test_key", "code": LOGO, "state": "press"})
+        ask(ctl, {"cmd": "test_take_out", "on": True})
         ask(ctl, {"cmd": "test_drag", "x": w2["x"] + 50, "y": w2["y"] + 40, "to_x": 110, "to_y": 100})
-        keys("release", LOGO, CTRL)
+        ask(ctl, {"cmd": "test_take_out", "on": False})
         w1 = byid(id1)
         ask(ctl, {"cmd": "test_click", "x": w1["x"] + 150, "y": w1["y"] + 100})
         w1, w2 = byid(id1), byid(id2)
@@ -10097,11 +10030,9 @@ def server_frames(renderer, target, work):
         p2, id2 = open_window(ctl, cenv, probes, "aa5533", "client")
         w1, w2 = byid(ctl, id1), byid(ctl, id2)
         # Move the second aside so that the first's frame is clear.
-        ask(ctl, {"cmd": "test_key", "code": 29, "state": "press"})
-        ask(ctl, {"cmd": "test_key", "code": 125, "state": "press"})
+        ask(ctl, {"cmd": "test_take_out", "on": True})
         ask(ctl, {"cmd": "test_drag", "x": w2["x"] + 150, "y": w2["y"] + 100, "to_x": 120, "to_y": 480})
-        ask(ctl, {"cmd": "test_key", "code": 125, "state": "release"})
-        ask(ctl, {"cmd": "test_key", "code": 29, "state": "release"})
+        ask(ctl, {"cmd": "test_take_out", "on": False})
         w2 = byid(ctl, id2)
         ask(ctl, {"cmd": "test_click", "x": w1["x"] + 150, "y": w1["y"] + 100})
         w1 = byid(ctl, id1)
@@ -10253,11 +10184,9 @@ def server_frames(renderer, target, work):
         under = d["x"] <= gx < d["x"] + d["width"] and d["y"] - BAR <= gy + 100 < d["y"]
         check(z3.get("maximized") and not d.get("maximized") and d["width"] == z2["width"] and under,
               f"{name}: a drag on a zoomed window's bar gives back its size with the bar under the pointer: {d['x']},{d['y']} {d['width']}x{d['height']} (move)")
-        ask(ctl, {"cmd": "test_key", "code": 29, "state": "press"})
-        ask(ctl, {"cmd": "test_key", "code": 125, "state": "press"})
+        ask(ctl, {"cmd": "test_take_out", "on": True})
         ask(ctl, {"cmd": "test_drag", "x": d["x"] + 150, "y": d["y"] + 100, "to_x": z2["x"] + 150, "to_y": z2["y"] + 100})
-        ask(ctl, {"cmd": "test_key", "code": 125, "state": "release"})
-        ask(ctl, {"cmd": "test_key", "code": 29, "state": "release"})
+        ask(ctl, {"cmd": "test_take_out", "on": False})
         mx_, my_ = points(z2)["minimize"]
         ask(ctl, {"cmd": "test_button", "x": mx_, "y": my_, "state": "press"})
         time.sleep(0.2)
@@ -10952,11 +10881,9 @@ def corner_grips(renderer, target, work):
         bx, by, bw, bh = outline(b)
         # B moved (Control and Command held) so that its content covers A's
         # top-left corner and the band around it; the drag raises it.
-        ask(ctl, {"cmd": "test_key", "code": 29, "state": "press"})
-        ask(ctl, {"cmd": "test_key", "code": 125, "state": "press"})
+        ask(ctl, {"cmd": "test_take_out", "on": True})
         ask(ctl, {"cmd": "test_drag", "x": bx + 150, "y": by + 100, "to_x": bx + 150 + (ax - 60 - bx), "to_y": by + 100 + (ay - 60 - by)})
-        ask(ctl, {"cmd": "test_key", "code": 125, "state": "release"})
-        ask(ctl, {"cmd": "test_key", "code": 29, "state": "release"})
+        ask(ctl, {"cmd": "test_take_out", "on": False})
         pb("frame 300")
         bx, by, bw, bh = outline(b)
         front = [w["id"] for w in windows()]
@@ -11268,11 +11195,9 @@ def grip_band(renderer, target, work):
             pb, b = new(["shape radius 18", "shape commit"])
             ax, ay, aw, ah = outline(a)
             bx, by, _, _ = outline(b)
-            ask(ctl, {"cmd": "test_key", "code": 29, "state": "press"})
-            ask(ctl, {"cmd": "test_key", "code": 125, "state": "press"})
+            ask(ctl, {"cmd": "test_take_out", "on": True})
             ask(ctl, {"cmd": "test_drag", "x": bx + 110, "y": by + 75, "to_x": bx + 110 + (ax - 60 - bx), "to_y": by + 75 + (ay + 20 - by)})
-            ask(ctl, {"cmd": "test_key", "code": 125, "state": "release"})
-            ask(ctl, {"cmd": "test_key", "code": 29, "state": "release"})
+            ask(ctl, {"cmd": "test_take_out", "on": False})
             pb("frame 300")
             bx, by, bw, bh = outline(b)
             px, py = ax + 1.5, ay + 60
@@ -11387,11 +11312,9 @@ def grip_band(renderer, target, work):
             # off the screen; from 1 point inside, a drag resizes it.
             pr, i = new(["shape radius 18", "shape commit"])
             x0, y0, w, h = outline(i)
-            ask(ctl, {"cmd": "test_key", "code": 29, "state": "press"})
-            ask(ctl, {"cmd": "test_key", "code": 125, "state": "press"})
+            ask(ctl, {"cmd": "test_take_out", "on": True})
             ask(ctl, {"cmd": "test_drag", "x": x0 + w / 2, "y": y0 + h / 2, "to_x": w / 2, "to_y": y0 + h / 2})
-            ask(ctl, {"cmd": "test_key", "code": 125, "state": "release"})
-            ask(ctl, {"cmd": "test_key", "code": 29, "state": "release"})
+            ask(ctl, {"cmd": "test_take_out", "on": False})
             pr("frame 300")
             x0, y0, w, h = outline(i)
             got = motion(1, y0 + h / 2)
@@ -11923,11 +11846,9 @@ def modes(renderer, target, work):
             return False
 
     def mod_drag(x, y, dx, dy):
-        ctl_ask({"cmd": "test_key", "code": 29, "state": "press"})
-        ctl_ask({"cmd": "test_key", "code": 125, "state": "press"})
+        ctl_ask({"cmd": "test_take_out", "on": True})
         ctl_ask({"cmd": "test_drag", "x": x, "y": y, "to_x": x + dx, "to_y": y + dy})
-        ctl_ask({"cmd": "test_key", "code": 125, "state": "release"})
-        ctl_ask({"cmd": "test_key", "code": 29, "state": "release"})
+        ctl_ask({"cmd": "test_take_out", "on": False})
 
     def follow(pr):
         pr("frame 500")
@@ -11938,12 +11859,10 @@ def modes(renderer, target, work):
         return pr("states").split()[4:5] == ["1"]
 
     def mod_down():
-        ctl_ask({"cmd": "test_key", "code": 29, "state": "press"})
-        ctl_ask({"cmd": "test_key", "code": 125, "state": "press"})
+        ctl_ask({"cmd": "test_take_out", "on": True})
 
     def mod_up():
-        ctl_ask({"cmd": "test_key", "code": 125, "state": "release"})
-        ctl_ask({"cmd": "test_key", "code": 29, "state": "release"})
+        ctl_ask({"cmd": "test_take_out", "on": False})
 
     try:
         fresh()
@@ -12294,11 +12213,9 @@ def modes(renderer, target, work):
         x, y = place(i)[:2]
         check(f.get("width") == 300 and f.get("height", 0) <= 200 + FRAME_BAR,
               f"{name}: a server-framed window taken out: its frame is the saved rectangle's: {f} (A: S9, C7)")
-        ctl_ask({"cmd": "test_key", "code": 29, "state": "press"})
-        ctl_ask({"cmd": "test_key", "code": 125, "state": "press"})
+        ctl_ask({"cmd": "test_take_out", "on": True})
         ctl_ask({"cmd": "test_drag", "x": x + 300 - 3, "y": y + 100, "to_x": x + 300 - 3 + 40, "to_y": y + 100})
-        ctl_ask({"cmd": "test_key", "code": 125, "state": "release"})
-        ctl_ask({"cmd": "test_key", "code": 29, "state": "release"})
+        ctl_ask({"cmd": "test_take_out", "on": False})
         s = pr("states")
         check(s.endswith("size 340 200"), f"{name}: and a resize from its right edge starts from the saved size: {s} (A: C7)")
         close_all()
@@ -12350,28 +12267,24 @@ def modes(renderer, target, work):
         pr, i = new()
         pr("fullscreen on")
         follow(pr)
-        ctl_ask({"cmd": "test_key", "code": 29, "state": "press"})
-        ctl_ask({"cmd": "test_key", "code": 125, "state": "press"})
+        ctl_ask({"cmd": "test_take_out", "on": True})
         ctl_ask({"cmd": "test_button", "x": 400, "y": 300, "state": "press"})
         pr("fullscreen off")
         ctl_ask({"cmd": "test_button", "x": 460, "y": 350, "state": "release"})
-        ctl_ask({"cmd": "test_key", "code": 125, "state": "release"})
-        ctl_ask({"cmd": "test_key", "code": 29, "state": "release"})
+        ctl_ask({"cmd": "test_take_out", "on": False})
         r = pr("fullscreen on")
         check(md(i).get("taken_out") and md(i).get("mode") == "normal" and pr("states").startswith("states max 0 full 0"),
               f"{name}: the client leaving fullscreen between the press and the motion: taken out, fullscreen refused: {md(i)} (B: S3, C14; N1)")
         close_all()
         pr, i = new()
-        ctl_ask({"cmd": "test_key", "code": 29, "state": "press"})
-        ctl_ask({"cmd": "test_key", "code": 125, "state": "press"})
+        ctl_ask({"cmd": "test_take_out", "on": True})
         p0 = place(i)
         ctl_ask({"cmd": "test_button", "x": p0[0] + 150, "y": p0[1] + 100, "state": "press"})
         pr("fullscreen on")
         ctl_ask({"cmd": "test_button", "x": p0[0] + 200, "y": p0[1] + 150, "state": "release"})
         during = md(i)
         ctl_ask({"cmd": "test_drag", "x": 400, "y": 300, "to_x": 460, "to_y": 350})
-        ctl_ask({"cmd": "test_key", "code": 125, "state": "release"})
-        ctl_ask({"cmd": "test_key", "code": 29, "state": "release"})
+        ctl_ask({"cmd": "test_take_out", "on": False})
         check(during.get("mode") == "normal" and during.get("taken_out") and md(i).get("mode") == "normal" and md(i).get("taken_out"),
               f"{name}: the client asking for fullscreen during the person's move of its normal window: refused, the window was flagged at the press; "
               f"the next modifier press leaves it out: {during}, {md(i)} (B: C14; the third reading)")
@@ -12389,11 +12302,9 @@ def modes(renderer, target, work):
         after_mod = md(i).get("taken_out")
         clicks(pr, x + 150, y - 14)
         after_bar = md(i).get("taken_out")
-        ctl_ask({"cmd": "test_key", "code": 29, "state": "press"})
-        ctl_ask({"cmd": "test_key", "code": 125, "state": "press"})
+        ctl_ask({"cmd": "test_take_out", "on": True})
         ctl_ask({"cmd": "test_click", "x": x + 150, "y": y + 100})
-        ctl_ask({"cmd": "test_key", "code": 125, "state": "release"})
-        ctl_ask({"cmd": "test_key", "code": 29, "state": "release"})
+        ctl_ask({"cmd": "test_take_out", "on": False})
         after_drag = md(i).get("taken_out")
         check(after_mod and after_bar and after_drag,
               f"{name}: a modifier key alone, a press on the bar, a press kept by the modifier drag: the mark stays: {after_mod}, {after_bar}, {after_drag} (B: S4, C5)")
@@ -12494,16 +12405,14 @@ def modes(renderer, target, work):
         pr, i = new()
         pr("noack on")
         x, y = place(i)[:2]
-        ctl_ask({"cmd": "test_key", "code": 29, "state": "press"})
-        ctl_ask({"cmd": "test_key", "code": 125, "state": "press"})
+        ctl_ask({"cmd": "test_take_out", "on": True})
         ctl_ask({"cmd": "test_button", "x": x + 300 - 3, "y": y + 100, "state": "press"})
         for k in range(1, 201):
             ctl_ask({"cmd": "test_motion", "x": x + 300 - 3 + k, "y": y + 100})
         ctl_ask({"cmd": "test_motion", "x": x + 300 - 3 + 150, "y": y + 100})
         n = out(i)
         ctl_ask({"cmd": "test_button", "x": x + 300 - 3 + 150, "y": y + 100, "state": "release"})
-        ctl_ask({"cmd": "test_key", "code": 125, "state": "release"})
-        ctl_ask({"cmd": "test_key", "code": 29, "state": "release"})
+        ctl_ask({"cmd": "test_take_out", "on": False})
         n2 = out(i)
         a = pr("ack-last")
         s = pr("states")
@@ -13511,11 +13420,9 @@ def scale_ways(renderer, target, work):
         return wait_for(ok, timeout, 0.4)
 
     def mod_drag(ctl, x, y, dx, dy):
-        q(ctl, {"cmd": "test_key", "code": 29, "state": "press"})
-        q(ctl, {"cmd": "test_key", "code": 125, "state": "press"})
+        q(ctl, {"cmd": "test_take_out", "on": True})
         q(ctl, {"cmd": "test_drag", "x": x, "y": y, "to_x": x + dx, "to_y": y + dy})
-        q(ctl, {"cmd": "test_key", "code": 125, "state": "release"})
-        q(ctl, {"cmd": "test_key", "code": 29, "state": "release"})
+        q(ctl, {"cmd": "test_take_out", "on": False})
 
     # The scales: asked, and nudged where the screen does not divide.
     STEPS = ((1.25, 1.25), (1.5, 1.5), (1.75, 5 / 3))
@@ -13798,11 +13705,9 @@ def scale_follow(renderer, target, work):
         return wait_for(ok, timeout, 0.4)
 
     def mod_drag(ctl, x, y, dx, dy):
-        q(ctl, {"cmd": "test_key", "code": 29, "state": "press"})
-        q(ctl, {"cmd": "test_key", "code": 125, "state": "press"})
+        q(ctl, {"cmd": "test_take_out", "on": True})
         q(ctl, {"cmd": "test_drag", "x": x, "y": y, "to_x": x + dx, "to_y": y + dy})
-        q(ctl, {"cmd": "test_key", "code": 125, "state": "release"})
-        q(ctl, {"cmd": "test_key", "code": 29, "state": "release"})
+        q(ctl, {"cmd": "test_take_out", "on": False})
 
     def content_box(rows, cx, cy):
         """The probe's pattern around (cx, cy), in pixels: its first and
@@ -14189,11 +14094,9 @@ def scale_follow_review(renderer, target, work):
             faults, seen = [], []
             for k in range(4):
                 if k and w:
-                    for c in (29, 125):
-                        q(ctl, {"cmd": "test_key", "code": c, "state": "press"})
+                    q(ctl, {"cmd": "test_take_out", "on": True})
                     q(ctl, {"cmd": "test_drag", "x": w["x"] + 50, "y": w["y"] + 40, "to_x": w["x"] + 57, "to_y": w["y"] + 45})
-                    for c in (125, 29):
-                        q(ctl, {"cmd": "test_key", "code": c, "state": "release"})
+                    q(ctl, {"cmd": "test_take_out", "on": False})
                 w = next((x for x in windows(ctl) if w and x["id"] == w["id"]), None)
                 if not w:
                     faults.append("no window")
@@ -14286,11 +14189,9 @@ def scale_after(renderer, target, work):
         stop(comp, log)
 
     def mod_drag(ctl, x, y, dx, dy):
-        q(ctl, {"cmd": "test_key", "code": 29, "state": "press"})
-        q(ctl, {"cmd": "test_key", "code": 125, "state": "press"})
+        q(ctl, {"cmd": "test_take_out", "on": True})
         q(ctl, {"cmd": "test_drag", "x": x, "y": y, "to_x": x + dx, "to_y": y + dy})
-        q(ctl, {"cmd": "test_key", "code": 125, "state": "release"})
-        q(ctl, {"cmd": "test_key", "code": 29, "state": "release"})
+        q(ctl, {"cmd": "test_take_out", "on": False})
 
     def rect(w):
         return (w["x"], w["y"], w["width"], w["height"]) if w else None
@@ -15045,11 +14946,9 @@ def scale_review(renderer, target, work):
         stop(comp, log)
 
     def mod_drag(ctl, x, y, dx, dy):
-        q(ctl, {"cmd": "test_key", "code": 29, "state": "press"})
-        q(ctl, {"cmd": "test_key", "code": 125, "state": "press"})
+        q(ctl, {"cmd": "test_take_out", "on": True})
         q(ctl, {"cmd": "test_drag", "x": x, "y": y, "to_x": x + dx, "to_y": y + dy})
-        q(ctl, {"cmd": "test_key", "code": 125, "state": "release"})
-        q(ctl, {"cmd": "test_key", "code": 29, "state": "release"})
+        q(ctl, {"cmd": "test_take_out", "on": False})
 
     def drawn(ctl):
         return frames(ctl) if q(ctl, {"cmd": "frames"}).get("ok") else -1
@@ -15721,12 +15620,10 @@ def lesser(renderer, target, work):
         # The same for the way out's press with no window under it.
         pr, i = new()
         w = byid(i)
-        ctl_ask({"cmd": "test_key", "code": 29, "state": "press"})
-        ctl_ask({"cmd": "test_key", "code": 125, "state": "press"})
+        ctl_ask({"cmd": "test_take_out", "on": True})
         b0 = presses(pr)
         ctl_ask({"cmd": "test_button", "x": 5, "y": SIZE[1] - 5, "state": "press"})
-        ctl_ask({"cmd": "test_key", "code": 125, "state": "release"})
-        ctl_ask({"cmd": "test_key", "code": 29, "state": "release"})
+        ctl_ask({"cmd": "test_take_out", "on": False})
         ctl_ask({"cmd": "test_motion", "x": w["x"] + 150, "y": w["y"] + 100})
         ctl_ask({"cmd": "test_button", "x": w["x"] + 150, "y": w["y"] + 100, "state": "release", "still": True})
         b1 = presses(pr)
@@ -16967,11 +16864,9 @@ def shadow_reach(renderer, target, work):
                     pr(c)
                 w = next(w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["id"] not in ids)
                 ids.append(w["id"])
-                for code in (29, 125):
-                    ask(ctl, {"cmd": "test_key", "code": code, "state": "press"})
+                ask(ctl, {"cmd": "test_take_out", "on": True})
                 ask(ctl, {"cmd": "test_drag", "x": w["x"] + 50, "y": w["y"] + 40, "to_x": lw // 2 - 120 + 120 * k, "to_y": 100})
-                for code in (125, 29):
-                    ask(ctl, {"cmd": "test_key", "code": code, "state": "release"})
+                ask(ctl, {"cmd": "test_take_out", "on": False})
             at = [(w["x"] + 50, w["y"] + 40) for i in ids for w in ask(ctl, {"cmd": "windows"})["windows"] if w["id"] == i]
             made = lambda: ask(ctl, {"cmd": "frames"})["frames"]["sliced_made"]
 
@@ -19956,11 +19851,10 @@ def wallpaper(renderer, target, work):
             over = wait_for(lambda: close(pixel(rows(ctl), *mid(win)), WIN))
             e = off(ctl, box(win))
             check(over and e[0] <= near, f"{name}: a window is over it, the rest is the gradient: {pixel(rows(ctl), *mid(win))}, {e} (T810)")
-            # The desktop's own move: Ctrl+Logo and a drag anywhere in it.
-            keys = lambda state, *codes: [ask(ctl, {"cmd": "test_key", "code": c, "state": state}) for c in codes]
-            keys("press", CTRL, LOGO)
+            # A move by a drag anywhere in it.
+            ask(ctl, {"cmd": "test_take_out", "on": True})
             ask(ctl, {"cmd": "test_drag", "x": win["x"] + 120, "y": win["y"] + 80, "to_x": win["x"] + 220, "to_y": win["y"] + 150})
-            keys("release", LOGO, CTRL)
+            ask(ctl, {"cmd": "test_take_out", "on": False})
             park(ctl, scale)
             time.sleep(0.3)
             now = window(ctl)
@@ -20421,11 +20315,9 @@ def focus_after_menu(renderer, target, work):
             check(stuck, f"{renderer}: A's app stopped answering with its menu open (T441)")
 
         def way_out():
-            for code in (29, 125):
-                ask(ctl, {"cmd": "test_key", "code": code, "state": "press"})
+            ask(ctl, {"cmd": "test_take_out", "on": True})
             press(in_a)
-            for code in (125, 29):
-                ask(ctl, {"cmd": "test_key", "code": code, "state": "release"})
+            ask(ctl, {"cmd": "test_take_out", "on": False})
 
         for what, ends, tells in (("its app closed it", lambda: a("popup-destroy"), False), ("a press outside closed it", lambda: press(in_b), False),
                                   ("its app stopped answering", stops_answering, True), ("the way out ended it", way_out, True),
@@ -20626,11 +20518,9 @@ def popup_keyboard(renderer, target, work):
             """Window `i` moved to (x, y) by the compositor's own drag (the
             Control and Command keys held), wherever it was placed."""
             w = by_id(i)
-            for code in (29, 125):
-                ask(ctl, {"cmd": "test_key", "code": code, "state": "press"})
+            ask(ctl, {"cmd": "test_take_out", "on": True})
             ask(ctl, {"cmd": "test_drag", "x": w["x"] + 20, "y": w["y"] + 20, "to_x": x + 20, "to_y": y + 20})
-            for code in (125, 29):
-                ask(ctl, {"cmd": "test_key", "code": code, "state": "release"})
+            ask(ctl, {"cmd": "test_take_out", "on": False})
             return by_id(i)
 
         def clear_at(at_, owner, what):
@@ -21274,15 +21164,13 @@ def desktop_press(renderer, target, work):
         # and activates it.
         b = byid(ib)
         pb("order")
-        ask(ctl, {"cmd": "test_key", "code": 29, "state": "press"})
-        ask(ctl, {"cmd": "test_key", "code": 125, "state": "press"})
+        ask(ctl, {"cmd": "test_take_out", "on": True})
         # A point of the window behind that the one in front does not cover.
         a = byid(ia)
         px, py = b["x"] + b["width"] - 10, b["y"] + b["height"] - 10
         bare = not (a["x"] <= px < a["x"] + a["width"] and a["y"] <= py < a["y"] + a["height"])
         ask(ctl, {"cmd": "test_drag", "x": px, "y": py, "to_x": px + 20, "to_y": py + 10})
-        ask(ctl, {"cmd": "test_key", "code": 125, "state": "release"})
-        ask(ctl, {"cmd": "test_key", "code": 29, "state": "release"})
+        ask(ctl, {"cmd": "test_take_out", "on": False})
         pb("frame 300")
         b2 = byid(ib)
         ob = pb("order")
@@ -22314,12 +22202,10 @@ def dialogs(renderer, target, work):
             ask(self.ctl, dict({"cmd": "test_key", "code": code}, **({"state": state} if state else {})))
 
         def drag(self, a, b, mods=True):
-            """A window moved from anywhere in it, with the modifiers."""
-            for k in (CTRL, LOGO) if mods else ():
-                self.key(k, "press")
+            """A window moved from anywhere in it (`mods`: else only where a press moves it anyway)."""
+            ask(self.ctl, {"cmd": "test_take_out", "on": mods})
             ask(self.ctl, {"cmd": "test_drag", "x": a[0], "y": a[1], "to_x": b[0], "to_y": b[1]})
-            for k in (LOGO, CTRL) if mods else ():
-                self.key(k, "release")
+            ask(self.ctl, {"cmd": "test_take_out", "on": False})
 
         def path(self, which, by):
             """From where to where the pointer moves a window by so much, held where there is the room for it."""
@@ -22334,8 +22220,7 @@ def dialogs(renderer, target, work):
         def pull(self, which, by):
             """The same, the button still down; where that is."""
             a, b = self.path(which, by)
-            for c in (CTRL, LOGO):
-                self.key(c, "press")
+            ask(self.ctl, {"cmd": "test_take_out", "on": True})
             self.button(a, "press")
             self.move(((a[0] + b[0]) // 2, (a[1] + b[1]) // 2))
             self.move(b)
@@ -22343,8 +22228,7 @@ def dialogs(renderer, target, work):
 
         def let_go(self, at):
             self.button(at, "release")
-            for c in (LOGO, CTRL):
-                self.key(c, "release")
+            ask(self.ctl, {"cmd": "test_take_out", "on": False})
 
         def inside(self, which):
             """Whether a window with no bar of ours is whole below the strip."""
@@ -23827,8 +23711,7 @@ def pointer_lookup(renderer, target, work):
             return (w["x"], w["y"], w["width"], w["height"])
 
         def keys(self, state):
-            for k in (CTRL, LOGO):
-                self.do("test_key", code=k, state=state)
+            self.do("test_take_out", on=state == "press")
 
         def drag(self, which, dx, dy, then=lambda: None, corner=False):
             """A window moved with the modifiers, from its middle, or from near its bottom left, where
@@ -30173,15 +30056,13 @@ def materials(renderer, target, work):
         time.sleep(0.2)
         s0, seen = stats(), set()
         x, y = w["x"] + 20, w["y"] + 20
-        for code in (125, 29):
-            ask(ctl, {"cmd": "test_key", "code": code, "state": "press"})
+        ask(ctl, {"cmd": "test_take_out", "on": True})
         for _ in range(24):
             ask(ctl, {"cmd": "test_drag", "x": x, "y": y, "to_x": x - 7, "to_y": y - 3})
             x, y = x - 7, y - 3
             time.sleep(0.05)
             seen |= {tuple(r) for r in stats()["regions"]}
-        for code in (29, 125):
-            ask(ctl, {"cmd": "test_key", "code": code, "state": "release"})
+        ask(ctl, {"cmd": "test_take_out", "on": False})
         s1 = stats()
         ask(ctl, {"cmd": "set_material", "on": True, "reblur": False})
         now = next(n for n in ask(ctl, {"cmd": "windows"})["windows"] if n["id"] == wid)
@@ -31390,13 +31271,11 @@ def material_shared(renderer, target, work):
     def place(wid, x, y):
         """The window taken by its top left part to (x, y)."""
         n = next(n for n in windows() if n["id"] == wid)
-        for code in (125, 29):
-            told("test_key", code=code, state="press")
+        told("test_take_out", on=True)
         told("test_button", x=n["x"] + 20, y=n["y"] + 20, state="press")
         told("test_motion", x=x + 20, y=y + 20)
         told("test_button", x=x + 20, y=y + 20, state="release")
-        for code in (29, 125):
-            told("test_key", code=code, state="release")
+        told("test_take_out", on=False)
         got = next(n for n in windows() if n["id"] == wid)
         say((got["x"], got["y"]) == (x, y), f"a window placed at {x}, {y}: {got['x']}, {got['y']}")
 
@@ -33287,12 +33166,10 @@ def row_windows(renderer, target, work):
             pictures.append((name, on_way(), rows or on.settled()))
 
         def key(code):
-            for k in (29, 125):
-                do("test_key", code=k, state="press")
+            do("test_take_out", on=True)
             do("test_key", code=code)
             told.setdefault("key", []).append(on_way())
-            for k in (29, 125):
-                do("test_key", code=k, state="release")
+            do("test_take_out", on=False)
             assert wait_for(lambda: not do("desktops")["moving"], 3), "a row still moves"
 
         RIGHT, LEFT = 106, 105
@@ -33364,11 +33241,9 @@ def row_windows(renderer, target, work):
         opened()
         at = max(on.windows(), key=lambda v: v["id"])
         x0, y0 = at["x"] + 150, at["y"] + 100
-        for k in (29, 125):
-            do("test_key", code=k, state="press")
+        do("test_take_out", on=True)
         do("test_button", x=x0, y=y0, state="press")
-        for k in (125, 29):
-            do("test_key", code=k, state="release")
+        do("test_take_out", on=False)
         do("test_motion", x=x0 + 30, y=y0 + 20)
         told["carried"] = [on_way()]
         do("test_row", at=0.5)
@@ -33402,11 +33277,9 @@ def row_windows(renderer, target, work):
         def drag(x):
             """The newest window, moved by its middle to `x`."""
             at = max(on.windows(), key=lambda v: v["id"])
-            for k in (29, 125):
-                do("test_key", code=k, state="press")
+            do("test_take_out", on=True)
             do("test_drag", x=at["x"] + 150, y=at["y"] + 100, to_x=x, to_y=at["y"] + 100)
-            for k in (125, 29):
-                do("test_key", code=k, state="release")
+            do("test_take_out", on=False)
             do("test_motion", x=W + 1, y=1)
         do("test_screen_add", width=W, height=H)
         b = opened()
@@ -35729,12 +35602,10 @@ class Desktops:
             self.do("test_key", code=k, state="release")
 
     def drag(self, a, b):
-        """A window moved from anywhere in it, with the modifiers."""
-        for k in (self.CTRL, self.LOGO):
-            self.do("test_key", code=k, state="press")
+        """A window moved from anywhere in it."""
+        self.do("test_take_out", on=True)
         self.do("test_drag", x=a[0], y=a[1], to_x=b[0], to_y=b[1])
-        for k in (self.LOGO, self.CTRL):
-            self.do("test_key", code=k, state="release")
+        self.do("test_take_out", on=False)
 
 
 def desktops(renderer, target, work):

@@ -47,11 +47,9 @@ def step(hc, renderer, target, work):
             """By the point `by` from its corner, its middle if not said."""
             fx, fy, w, h = at(what)
             i, j = by or (w // 2, h // 2)
-            for code in (CTRL, META):
-                ask("test_key", code=code, state="press")
+            ask("test_take_out", on=True)
             ask("test_drag", x=fx + i, y=fy + j, to_x=to_x + i, to_y=to_y + j)
-            for code in (META, CTRL):
-                ask("test_key", code=code, state="release")
+            ask("test_take_out", on=False)
 
         def put(what, x, y):
             """Dragged there, from further off: a point or two are no drag."""

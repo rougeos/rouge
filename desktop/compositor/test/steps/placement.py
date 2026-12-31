@@ -187,6 +187,12 @@ class World:
     def button(self, x, y, state):
         self.ask("test_button", x=x, y=y, state=state)
 
+    def moving(self, do):
+        """`do` with a press moving the window under it."""
+        self.ask("test_take_out", on=True)
+        do()
+        self.ask("test_take_out", on=False)
+
     def with_keys(self, do):
         for c in (CTRL, META):
             self.ask("test_key", code=c, state="press")
@@ -276,7 +282,7 @@ class World:
         if w and self.is_free():
             self.lit()
             at, to = self.grip(w, r[3]), self.point(r[1], r[2])
-            self.with_keys(lambda: self.ask("test_drag", x=at[0], y=at[1], to_x=to[0], to_y=to[1]))
+            self.moving(lambda: self.ask("test_drag", x=at[0], y=at[1], to_x=to[0], to_y=to[1]))
             return f"what is at {at[0]:.0f},{at[1]:.0f} is dragged to {to[0]:.0f},{to[1]:.0f} (meant: {w['title']})"
 
     def resize(self, r):
@@ -309,7 +315,7 @@ class World:
         if w and self.is_free():
             self.lit()
             x, y = self.grip(w, r[1])
-            self.with_keys(lambda: self.button(x, y, "press"))
+            self.moving(lambda: self.button(x, y, "press"))
             self.held = "drag"
             return f"a drag begins at {x:.0f},{y:.0f} (meant: {w['title']})"
 

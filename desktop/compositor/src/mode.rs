@@ -28,7 +28,7 @@
 //! - **Saved** is written only on leaving `Normal`, from the effective
 //!   rectangle brought onto the usable area, and brought onto it again when
 //!   consumed.
-//! - **The way out** (`take_out`): the person's modifier press, whatever
+//! - **Taking out** (`take_out`): whatever
 //!   is under the pointer and whatever its mode, at the press, before any
 //!   motion and whatever grab a client holds. It depends on no hit test and
 //!   no mode: it dismisses the popups of the windows it touches, ends every
@@ -36,8 +36,8 @@
 //!   with, brings every fullscreen window out, flags the windows it touches
 //!   (those brought out, the keyboard's, the one under the pointer) and
 //!   starts the quiet time. Nothing a client does before or after undoes
-//!   it. The key that locks calls it where nothing can be locked; a reserved
-//!   key will call it too, in one line.
+//!   it. The key that locks calls it where nothing can be locked. (The way back to
+//!   the desktop, way_back.rs, does not: it puts windows away with their modes.)
 //! - **After a take-out**, two small states (`Escape` on the toplevel,
 //!   `Comp::last_take_out`): a flagged window is refused fullscreen (the
 //!   reply alone, one log line per take-out), through unmap and map, until
@@ -499,9 +499,9 @@ impl Comp {
         true
     }
 
-    /// The person's way out: the modifier press now (`button_input`), the
-    /// key that locks where nothing can be locked (`key_input`), a
-    /// reserved key later (one call of this). It depends on no hit test
+    /// Every full screen window brought out: for the key that locks where
+    /// nothing can be locked (`key_input`), and the checks' press
+    /// (`test_take_out`). It depends on no hit test
     /// and on no window's mode, needs no motion, asks nothing of a client,
     /// and nothing a client did before or does after undoes it. In order:
     /// the popups of every window it touches are dismissed; every grab on

@@ -87,11 +87,9 @@ def step(hc, renderer, target, work):
         p("frame 500")
         i = next(w["id"] for w in windows() if w["id"] not in before)
         w = win(i)
-        for c in (CTRL, META):
-            ask(cmd="test_key", code=c, state="press")
+        ask(cmd="test_take_out", on=True)
         ask(cmd="test_drag", x=w["x"] + 130, y=w["y"] + 80, to_x=x + 130, to_y=y + 80)
-        for c in (META, CTRL):
-            ask(cmd="test_key", code=c, state="release")
+        ask(cmd="test_take_out", on=False)
         got = win(i)
         assert (got["x"], got["y"]) == (x, y), got
         return p, i

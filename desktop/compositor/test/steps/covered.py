@@ -94,11 +94,9 @@ def step(hc, renderer, target, work):
         """The person puts a window's top left corner there, with the keys that move it, taken at its middle."""
         w = next(w for w in windows() if w["title"] == title)
         x, y = w["x"] + w["width"] / 2, w["y"] + w["height"] / 2
-        for c in (CTRL, META):
-            ask("test_key", code=c, state="press")
+        ask("test_take_out", on=True)
         ask("test_drag", x=x, y=y, to_x=x + to[0] - w["x"], to_y=y + to[1] - w["y"])
-        for c in (META, CTRL):
-            ask("test_key", code=c, state="release")
+        ask("test_take_out", on=False)
         assert hc.wait_for(lambda: at(title) == tuple(to), 3), f"{title} was not moved to {to}: {at(title)}"
 
     def free(title):

@@ -520,6 +520,8 @@ enum Request {
     TestPiece { kind: u32, state: u32, width: u32, height: u32, text: Option<String>, x: i32, y: i32, dark: Option<bool> },
     /// The check's pieces taken off the screen.
     TestPieceClear,
+    /// While `on`, a press on a window takes it out of full screen (mode.rs, `take_out`) and moves it.
+    TestTakeOut { on: bool },
     /// Test only: the renderer's largest texture side taken as `size`
     /// (the shrink way's bound; T292's check of a picture over it).
     TestMaxTexture { size: i32 },
@@ -1323,6 +1325,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             | Request::TestPinch { .. }
             | Request::TestSwipe { .. }
             | Request::TestPieceClear
+            | Request::TestTakeOut { .. }
             | Request::TestMaxTexture { .. }
             | Request::TestDrawTime { .. }
             | Request::TestFailRenders { .. }
@@ -1744,6 +1747,10 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 }
                 None => json!({"ok": false, "error": "no shadow piece for this radius at this scale"}),
             }
+        }
+        Request::TestTakeOut { on } => {
+            state.test_takes_out = on;
+            json!({"ok": true})
         }
         Request::TestPieceClear => {
             state.painter.test_shown.clear();

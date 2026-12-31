@@ -158,16 +158,14 @@ class Desk:
         self.ask("test_focus", id=c.w["id"])
 
     def drag(self, c, x, y):
-        """Its window moved by the person to (x, y), with Control and Command: beside the others."""
+        """Its window moved by a press to (x, y): beside the others."""
         self.front(c)
         at = self.at(c, 20, 20)
-        self.key(CTRL, "press")
-        self.key(META, "press")
+        self.ask("test_take_out", on=True)
         self.button("press", **at)
         self.ask("test_motion", x=x + 20, y=y + 20)
         self.button("release", x=x + 20, y=y + 20)
-        self.key(META, "release")
-        self.key(CTRL, "release")
+        self.ask("test_take_out", on=False)
 
     def lock(self, c, what="lock keep"):
         """A window in front, clicked, with what it asked active."""
@@ -765,14 +763,12 @@ def keys(hc, say, renderer, target, work):
         leads_out("three fingers that swipe", lambda: d.ask("test_swipe", phase="begin", fingers=3), lambda: d.ask("test_swipe", phase="end", cancelled=True))
 
         def take_out():
-            d.key(CTRL, "press")
-            d.key(META, "press")
+            d.ask("test_take_out", on=True)
             d.button("press")
             d.button("release")
-            d.key(META, "release")
-            d.key(CTRL, "release")
+            d.ask("test_take_out", on=False)
 
-        leads_out("a press with Control and Command", take_out)
+        leads_out("a press that takes the window out (the checks' own)", take_out)
 
         # These take the window off the screen: each has a window of its own.
         for name, chord in (("Command-M", (META, M)), ("Command-H", (META, H)), ("Command-Option-H", (META, ALT, H))):

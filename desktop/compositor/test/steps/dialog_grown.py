@@ -33,8 +33,7 @@ def step(hc, renderer, target, work):
             return (before[0] + (before[2] - to[0]) // 2, before[1], *to)
 
         def keys(state):
-            for code in (CTRL, LOGO):
-                ask(cmd="test_key", code=code, state=state)
+            ask(cmd="test_take_out", on=state == "press")
 
         def drag(of, to):
             """The window moved by the person, so that its top left is at `to`."""

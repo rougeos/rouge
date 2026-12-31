@@ -168,11 +168,9 @@ def step(hc, renderer, target, work):
             # Past the caps: 32 apps' own materials, with this window in front of them all and with
             # the keyboard. They have their blur, and the bar the even tone, frame after frame.
             # (It is moved to the top left first: they open from the middle on, out from under it.)
-            for code in (29, 125):
-                hc.ask(ctl, {"cmd": "test_key", "code": code, "state": "press"})
+            hc.ask(ctl, {"cmd": "test_take_out", "on": True})
             hc.ask(ctl, {"cmd": "test_drag", "x": x + 150, "y": y + 100, "to_x": 170, "to_y": 150})
-            for code in (125, 29):
-                hc.ask(ctl, {"cmd": "test_key", "code": code, "state": "release"})
+            hc.ask(ctl, {"cmd": "test_take_out", "on": False})
             w = byid(wid)
             x, y = w["x"], w["y"]
             mid = (x + 200, y - BAR // 2)

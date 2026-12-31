@@ -564,10 +564,8 @@ impl Comp {
         match part {
             // The dialog that holds it has come forward.
             Part::Held => {}
-            // The modifier drag works from the backdrop as from anywhere on
-            // the window: it takes it out.
             Part::Backdrop => {
-                if self.seat.get_keyboard().is_some_and(|k| crate::state::window_modifiers(&k.modifier_state())) {
+                if self.test_press_takes_out() {
                     self.window_grab(w, button, time, 0);
                 }
             }
