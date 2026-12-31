@@ -289,7 +289,8 @@ impl Links {
 }
 
 /// Before the answer, so before the app is started: the compositor is told which app the link goes to
-/// (`press::goes_to`). `name` is that of the app's entry, without `.desktop`. A compositor that does not
+/// (`press::goes_to`). `name` is that of the app's entry, without `.desktop`. Only of a Flatpak's: the
+/// compositor knows no other by name, and another shows the token itself. A compositor that does not
 /// take it, or an entry that is not read in time, changes nothing else.
 async fn brings_forward(bus: &Connection, name: &str, token: &str) {
     if token.is_empty() {
@@ -297,8 +298,10 @@ async fn brings_forward(bus: &Connection, name: &str, token: &str) {
     }
     let name = name.to_owned();
     let _ = tokio::time::timeout(GOES_TO_WITHIN, async {
-        let app = tokio::task::spawn_blocking(move || entry::app_of(&name, &entry::folders())).await.map_err(io::Error::other)?;
-        press::goes_to(bus, token, &app).await
+        match tokio::task::spawn_blocking(move || entry::app_of(&name, &entry::folders())).await.map_err(io::Error::other)? {
+            Some(app) => press::goes_to(bus, token, &app).await,
+            None => Ok(()),
+        }
     })
     .await;
 }

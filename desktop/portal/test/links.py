@@ -144,9 +144,10 @@ def links_answer(scheme, kind="app", ids=(TALK,)):
     return json.dumps({"parameters": {"scheme": scheme, "kind": kind, "apps": declaring}})
 
 
-def apps(work, *browsers, chosen=None):
+def apps(work, *browsers, chosen=None, plain=()):
     """The person's installed browsers, each a stand-in that writes down what it is started with, and their
-    list of defaults. `LIAR` is what GIO's cache offers first and whose entry declares nothing."""
+    list of defaults. `LIAR` is what GIO's cache offers first and whose entry declares nothing. Each is a
+    Flatpak's, as its entry says, but those in `plain`."""
     folder = work / "home/.local/share/applications"
     folder.mkdir(parents=True, exist_ok=True)
     (work / "home/.config").mkdir(parents=True, exist_ok=True)
@@ -158,7 +159,8 @@ def apps(work, *browsers, chosen=None):
         program.write_text(f'#!/bin/sh\nprintf "%s\\n%s\\n" "$1" "$XDG_ACTIVATION_TOKEN" > {work}/opened-{id}.part\nmv {work}/opened-{id}.part {work}/opened-{id}\n')
         program.chmod(0o755)
         declares = "" if id == LIAR else f"MimeType={WEB};{HTTPS};\nCategories=Network;WebBrowser;\n"
-        (folder / f"{id}.desktop").write_text(f"[Desktop Entry]\nType=Application\nName={id}\nExec={program} %u\nStartupNotify=true\n{declares}")
+        of = "" if id in plain else f"X-Flatpak={id}\n"
+        (folder / f"{id}.desktop").write_text(f"[Desktop Entry]\nType=Application\nName={id}\nExec={program} %u\nStartupNotify=true\n{of}{declares}")
     offered = ";".join(f"{id}.desktop" for id in (LIAR, *browsers))
     (folder / "mimeinfo.cache").write_text(f"[MIME Cache]\n{WEB}={offered};\n{HTTPS}={offered};\n")
     default = f"[Default Applications]\n{WEB}={chosen}.desktop\n{HTTPS}={chosen}.desktop\n" if chosen else ""
@@ -337,10 +339,12 @@ def opens(desk):
         answer = desk.choose(app)
         check(f"{what}: canceled, and the compositor is not asked", answer == (CANCELED, {}) and not desk.compositor.asked, answer)
 
-    apps(desk.work, BROWSER, OTHER, chosen=OTHER)
+    apps(desk.work, BROWSER, OTHER, chosen=OTHER, plain=(OTHER,))
+    desk.compositor.gone.clear()
     desk.press()
     answer = desk.choose()
     check("the browser the person chose, and not the first offered", answer[1].get("choice") == OTHER, answer)
+    check("one that is no Flatpak: the compositor is not told of it, and the token is left to it", not desk.compositor.gone, desk.compositor.gone)
     # (Another sorts before Browser.)
     for what, chosen in (("two browsers and none chosen", None), ("the chosen browser is gone", "org.example.Gone")):
         apps(desk.work, BROWSER, OTHER, chosen=chosen)
@@ -629,7 +633,8 @@ def whole(desk, target):
             # service manager here, and the service connects anew for each question.)
             unit = "/user.slice/user-1000.slice/user@1000.service/session.slice/rouge-portal.service"
             assert hc.ask(ctl, {"cmd": "test_units", "entries": "/usr/share/applications", "group": unit}).get("ok")
-            browser, b = opened(cenv, "3355aa", 500)
+            boxes.append(hc.Sandbox(rt, f"first-{renderer}", f"{rt}/wayland-t", engine="org.flatpak", app=BROWSER, instance="3"))
+            browser, b = opened(dict(cenv, WAYLAND_DISPLAY=boxes[-1].path), "3355aa", 500)
             box = hc.Sandbox(rt, f"box-{renderer}", f"{rt}/wayland-t", engine="org.flatpak", app=FILM, instance="1")
             app, a = opened(dict(cenv, WAYLAND_DISPLAY=box.path), "aa3355", 300)
             code = asks(film, ADDRESS)
@@ -641,9 +646,9 @@ def whole(desk, target):
             code = asks(film, ADDRESS)
             said = started(desk)
             check(f"{renderer}: after a press in the app's window: the browser has the address and a token", code == str(DONE) and said and said[0] == ADDRESS and said[1], (code, said and said[0]))
-            check(f"{renderer}: the app's window still has the keyboard", focused() == [a], (focused(), a))
+            check(f"{renderer}: the browser's window comes to the front, before it has shown anything", hc.wait_for(lambda: focused() == [b] and windows()[-1]["id"] == b, 3), (focused(), b, a))
             browser(f"activate {said[1] if said else 'none'}")
-            check(f"{renderer}: and with that token the browser's window comes to the front", hc.wait_for(lambda: focused() == [b] and windows()[-1]["id"] == b, 3), (focused(), b))
+            check(f"{renderer}: and stays there when it then shows that token", not hc.wait_for(lambda: focused() != [b], 0.5), (focused(), b))
             code = asks(film, ADDRESS)
             check(f"{renderer}: the same press again: canceled", code == str(CANCELED), code)
             # A browser that the token never reaches (an X11 one; one that runs already and drops it).
@@ -683,7 +688,7 @@ def of_a_kind(desk, id, name, scheme="example"):
     program.write_text(f'#!/bin/sh\nprintf "%s\\n%s\\n" "$1" "$XDG_ACTIVATION_TOKEN" > {desk.work}/opened-{id}.part\nmv {desk.work}/opened-{id}.part {desk.work}/opened-{id}\n')
     program.chmod(0o755)
     folder = desk.work / "home/.local/share/applications"
-    (folder / f"{id}.desktop").write_text(f"[Desktop Entry]\nType=Application\nName={name}\nExec={program} %u\nStartupNotify=true\nMimeType=x-scheme-handler/{scheme};\n")
+    (folder / f"{id}.desktop").write_text(f"[Desktop Entry]\nType=Application\nName={name}\nExec={program} %u\nStartupNotify=true\nX-Flatpak={id}\nMimeType=x-scheme-handler/{scheme};\n")
 
 
 def asked(desk):
