@@ -30,7 +30,8 @@ const row = (id, extra) => ({ id, label: id, ...extra });
 const SECTIONS = [
   { id: "favorites", title: "Favorites", items: [
     row("home", { isMovable: true }),
-    row("documents", { isMovable: true, children: [row("invoices")] }),
+    // A child is not moved by the keys, whatever it says of itself.
+    row("documents", { isMovable: true, children: [row("invoices", { isMovable: true })] }),
     row("fixed"),
     row("projects", { isMovable: true }),
     row("off", { isMovable: true, isDisabled: true }),
@@ -57,6 +58,7 @@ function drawn(t, props) {
     asked, selected, shown,
     key: (key, mods) => act(() => tree().props.onKeyDown({ key, alt: false, shift: false, cmd: false, ctrl: false, repeat: false, ...mods })),
     standsOn: () => tree().props["aria-activedescendant"],
+    give: (sections) => act(() => r.update(element({ sections }))),
   };
 }
 const ALT = { alt: true };
@@ -100,6 +102,9 @@ test("with nothing selected, the moved row keeps the keyboard and is not chosen"
   s.key("ArrowDown", ALT);
   // Below the next movable row, and so before the one after it.
   assert.deepEqual(s.asked, ["home>projects"]);
+  const [favorites, more] = SECTIONS;
+  const [home, documents, fixed, ...rest] = favorites.items;
+  s.give([{ ...favorites, items: [documents, fixed, home, ...rest] }, more]);
   assert.equal(s.standsOn(), "sidebar-home");
   assert.deepEqual(s.selected, []);
 });

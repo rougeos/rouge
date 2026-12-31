@@ -187,8 +187,9 @@ def alt(a, arrow):
     """Option-Up or Option-Down, from vinput's keyboard: the US layout's, where Alt is a modifier. The
     keymap wtype makes for itself has none."""
     code = {"Up": 103, "Down": 108}[arrow]
-    for line in ((56, "down"), (code, "down"), (code, "up"), (56, "up")):
-        pointer("key", *line)
+    # Left Alt goes down, and since a virtual keyboard's key sets no modifier, Alt (8) is said.
+    for line in (("key", 56, "down"), ("mods", 8), ("key", code, "down"), ("key", code, "up"), ("mods", 0), ("key", 56, "up")):
+        pointer(*line)
     time.sleep(0.25)
     a.inspect.idle(5)
 
