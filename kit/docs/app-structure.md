@@ -810,14 +810,29 @@ const save = () => {
 - **A press counts from the button's going down**, and a double press from its first. A Return that was
   pressed early and is held confirms nothing.
 - **Ask before anything is awaited.** Outside of a press or a key there is nothing to judge, and the answer
-  is false. So it is in no `<Window>`, a shell surface included.
+  is false. So it is in what is in no `<Window>` and no shell surface.
 - **In development the log says why**: `mayConfirm() is false: of an input in the window "save": it began less
   than 500 ms after the window got the keyboard`.
 - **A test that presses a dialog as it opens** waits half a second first, as a person does.
 - **On the canvas nothing is in a `<Window>`**, so the answer is false there. Asked in the controller that
   saves, it is out of the way with the controller's fake.
 
-It is for a window. A `<Dialog>` that opens inside a window the person is using is not covered.
+**A shell surface is judged as a window is**, by the same line, when it takes the keyboard
+(`keyboard="whileShown"` or `"onPress"`): read "surface" for "window" above. It is held from its first frame
+on the screen, again when another element of its name takes it over, and again when it is shown anew after
+its display went. In a surface that never takes the keyboard (`never`, the default) the answer is always
+false.
+
+**A question that opens inside a window or a surface already in use** is a `<Dialog isUnasked>`. The rules
+above say nothing of it, as the window has been there and has had the keyboard: a key that was on its way
+would answer it. With `isUnasked` its buttons, Return and Escape (Cancel too) take a press only once it has
+been in sight for half a second, assistive technology's as any other; the function they run still asks
+`mayConfirm()`. It holds nothing of the app's own between the title and the buttons back: a field there whose
+Return confirms is not covered.
+
+```tsx
+<Dialog title={t`Join this network?`} confirmLabel={t`Join`} isUnasked onConfirm={join} onCancel={close} />
+```
 
 **What it does not see.** On Linux a press is timed when the window reads it, and not when the person made it. A
 window that is stuck as the dialog opens reads the press late, and one made too early can then count as made in

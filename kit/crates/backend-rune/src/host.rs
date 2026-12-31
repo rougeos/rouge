@@ -508,6 +508,10 @@ impl Host {
                 }
             });
         }
+        // A surface has no more to heed than what judges its inputs (signals.rs).
+        if crate::shell::active() && self.tree().has_content(self.root) {
+            crate::signals::has_content(self, tx);
+        }
         let is_drawn_again = !crate::shell::active() && crate::windows::heed(self, tx);
         share.is_changed || is_drawn_again || is_awaited || comes_to_rest
     }

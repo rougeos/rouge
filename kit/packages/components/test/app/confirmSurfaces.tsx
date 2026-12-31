@@ -6,16 +6,17 @@
 //   {"cmd":"fill","name":"ask"}          gives that one its content
 //   {"cmd":"swap","name":"ask"}          puts another element of the same name in its place
 //   {"cmd":"display","name":"tap","to":D}  puts it on the display D; without `to`, on the main one
+//   {"cmd":"inside"}                     opens a `<Dialog isUnasked>` in `ask`, which is long there
 //   {"cmd":"pid"}                        the app's process
 //
 // `ask` has the keyboard while it is shown, `tap` when it is pressed, `mute` never, and `thief` has it
 // while it is shown and asks nothing: it takes it from another. Each fills the display, takes the pointer
 // in its box alone, and asks `mayConfirm()` for Save, its field's Return, the key Y and its menu.
-// CONFIRM_OUT gets a JSON line each: `confirm`, `mounted` (a box came), `signal` (`focus`), `closed`.
+// CONFIRM_OUT gets a JSON line each: `confirm` (from the dialog's button: `by` "dialog"), `mounted` (a box came), `signal` (`focus`), `closed`.
 import { appendFileSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
 import { useContext, useEffect, useLayoutEffect, useState, type FC } from "react";
-import { Button, Menu, TextInput } from "@rouge-kit/components";
+import { Button, Dialog, Menu, TextInput } from "@rouge-kit/components";
 import { addKeyListener, addWindowSignalListener, mayConfirm, render, ShellSurface, SurfaceContext, type ShellSurfaceProps } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 
@@ -44,6 +45,11 @@ interface OneProps {
   readonly name: string;
   readonly isBlank: boolean;
   readonly display: string | undefined;
+  readonly isAsking: boolean;
+}
+
+interface InsideProps {
+  readonly name: string;
 }
 
 //
@@ -96,11 +102,18 @@ const Question: FC<QuestionProps> = props => {
   );
 };
 
+/** A question that opens in a surface the person is using. */
+const Inside: FC<InsideProps> = props => {
+  const { name } = props;
+  useLayoutEffect(() => note({ event: "asked", name }), [name]);
+  return <Dialog title="Join this network?" confirmLabel="Join" isUnasked onConfirm={() => note({ event: "confirm", name, by: "dialog", isConfirmed: mayConfirm() })} onCancel={() => note({ event: "cancel", name })} />;
+};
+
 const One: FC<OneProps> = props => {
-  const { name, isBlank, display } = props;
+  const { name, isBlank, display, isAsking } = props;
   return (
     <ShellSurface name={name} level="aboveAll" keyboard={KEYBOARDS[name]} pointer="regions" display={display} onClose={() => note({ event: "closed", name })}>
-      {isBlank ? undefined : name === "thief" ? <Screen><Aside takesPointer /></Screen> : <Screen><Question name={name} /></Screen>}
+      {isBlank ? undefined : name === "thief" ? <Screen><Aside takesPointer /></Screen> : <Screen><Question name={name} />{isAsking ? <Inside name={name} /> : undefined}</Screen>}
     </ShellSurface>
   );
 };
@@ -113,14 +126,15 @@ interface State {
   readonly blank: readonly string[];
   readonly swaps: Readonly<Record<string, number>>;
   readonly displays: Readonly<Record<string, string | undefined>>;
+  readonly isAsking: boolean;
 }
 
 const App: FC = () => {
-  const [state, setState] = useState<State>({ names: [], blank: [], swaps: {}, displays: {} });
+  const [state, setState] = useState<State>({ names: [], blank: [], swaps: {}, displays: {}, isAsking: false });
   useEffect(() => {
     fromSocket.change = setState;
   }, []);
-  return state.names.map(name => <One key={`${name} ${state.swaps[name] ?? 0}`} name={name} isBlank={state.blank.includes(name)} display={state.displays[name]} />);
+  return state.names.map(name => <One key={`${name} ${state.swaps[name] ?? 0}`} name={name} isBlank={state.blank.includes(name)} display={state.displays[name]} isAsking={state.isAsking && name === "ask"} />);
 };
 
 if (SOCK) {
@@ -132,9 +146,10 @@ if (SOCK) {
       const nl = buf.indexOf("\n");
       if (nl < 0) return;
       const { cmd, name, names, to } = JSON.parse(buf.slice(0, nl));
-      if (cmd === "set") fromSocket.change(now => ({ ...now, names, blank: [] }));
+      if (cmd === "set") fromSocket.change(now => ({ ...now, names, blank: [], isAsking: false }));
       else if (cmd === "blank") fromSocket.change(now => ({ ...now, names: [name], blank: [name] }));
       else if (cmd === "fill") fromSocket.change(now => ({ ...now, blank: [] }));
+      else if (cmd === "inside") fromSocket.change(now => ({ ...now, isAsking: true }));
       else if (cmd === "swap") fromSocket.change(now => ({ ...now, swaps: { ...now.swaps, [name]: (now.swaps[name] ?? 0) + 1 } }));
       else if (cmd === "display") fromSocket.change(now => ({ ...now, displays: { ...now.displays, [name]: to } }));
       c.end(JSON.stringify({ pid: process.pid }) + "\n");

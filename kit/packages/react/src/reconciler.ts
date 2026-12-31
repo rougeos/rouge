@@ -1347,6 +1347,11 @@ function inputOf(m: any): Input | undefined {
   let top = nodes.get(m.id ?? m.root);
   while (top?.parent) top = top.parent;
   const began = m.began === undefined ? undefined : { at: m.began, isRepeat: !!m.repeat };
+  // A shell surface that takes the keyboard is judged as a window is; one that never does, never confirms.
+  if (top?.type === "shell_surface") {
+    const { name, keyboard = "never" } = top.props.shell;
+    return { early: m.early, window: keyboard === "never" ? undefined : `the shell surface ${JSON.stringify(name)}`, began };
+  }
   if (top?.type !== "window") return { early: m.early, began };
   const id = top.props.window?.id;
   return { early: m.early, window: id === undefined ? "the app's window" : `the window ${JSON.stringify(id)}`, began };

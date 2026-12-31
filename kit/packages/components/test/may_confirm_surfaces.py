@@ -16,6 +16,8 @@ The app is test/app/confirmSurfaces.tsx: `ask` has the keyboard while it is show
 - `.first-click` (ours): a click on `tap`, which does not have the keyboard, with the pointer long on it
   confirms; `.came-just-now`: with the pointer just come it does not, and the next one does.
 - `.shown-again` (sway): a surface whose display went and that is shown on the main one: early again.
+- `.inside`: a `<Dialog isUnasked>` that opens in a surface long there: its button takes a press, by
+  Return and by assistive technology, only half a second on.
 - `.never`: nothing confirms on `mute`, however long it has been there.
 
 Linux, in the shard's sway session, after building test/app/confirmSurfaces.tsx:
@@ -337,6 +339,33 @@ def shown_again(s, p, at):
     judge(f"{at}.shown-again", ok, {"answers": seen(q, answers, began), "closed": len(s.events("closed", name="tap"))}, s)
 
 
+def inside(s, p, at):
+    """The way docs/app-structure.md says for a question that opens in a surface already in use."""
+    q = Surface(s, "ask")
+    for how in ("return", "assistive"):
+        q.alone()
+        q.settled()
+        n = len(q.answers())
+        before = len(s.events("asked", name="ask"))
+        s.cmd("inside")
+        wait_for(lambda: len(s.events("asked", name="ask")) > before, 5, 0.005)
+        asked = s.events("asked", name="ask")[-1]["at"]
+        if how == "return":
+            press = lambda: p.key(RETURN)
+        else:
+            reader = Client(s.pid)
+            path = wait_for(lambda: next((w["path"] for w in reader.walk() if w["name"] == "Join"), None), 10, 0.1)
+            press = lambda: reader.call(path, "org.a11y.atspi.Action.DoAction", "0")
+        tries, end = [], time.time() + 4
+        while time.time() < end and len(q.answers()) == n:
+            tries.append(round(time.time() * 1000 - asked))
+            press()
+            time.sleep(0.06)
+        got = q.answers(n)
+        judge(f"{at}.inside.{how}", bool(got) and got[0]["isConfirmed"] and got[0]["at"] - asked >= HALF_MS and tries[0] < HALF_MS,
+              {"answers": seen(q, got, asked), "tried_at": tries[:5]}, s)
+
+
 def never(s, p, at):
     q = Surface(s, "mute")
     q.alone()
@@ -357,7 +386,7 @@ def run(work, side):
     try:
         s = Surfaces(work, side)
         p = Person(types.SimpleNamespace(name=side, ctl=getattr(s, "ctl", None)))
-        parts = [appearing, changing, given_the_keyboard, assistively, keys_and_menu, never]
+        parts = [appearing, changing, given_the_keyboard, assistively, keys_and_menu, inside, never]
         parts += [first_click] if side == "ours" else [shown_again]
         for part in parts:
             try:

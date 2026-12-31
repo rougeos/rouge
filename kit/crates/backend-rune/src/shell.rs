@@ -190,6 +190,11 @@ pub(crate) fn requested() -> Vec<OverlayHandle<Host>> {
     table().surfaces.iter().filter(|s| s.is_requested()).map(|s| s.handle.clone()).collect()
 }
 
+/// Whether the surface `slot` is asked to be shown.
+pub(crate) fn is_requested(slot: Slot) -> bool {
+    table().of_slot(slot).is_some_and(|s| s.is_requested())
+}
+
 /// The surface drawn by the overlay of this name.
 pub(crate) fn slot_of(overlay: &str) -> Option<Slot> {
     table().surfaces.iter().find(|s| s.overlay == overlay).map(|s| s.slot)
@@ -436,6 +441,10 @@ fn zone(s: &ShellSurface) -> ExclusiveZone {
 fn show(s: &mut Surface, show: u32) {
     s.trace("show requested");
     let o = &s.handle;
+    o.update_if(|h: &mut Host, _tx: &mut Tx| {
+        crate::signals::surface_hidden(h);
+        false
+    });
     let delay = std::env::var("KIT_SHELL_TEST_SHOW_DELAY_MS").ok().and_then(|v| v.parse::<u64>().ok()).unwrap_or(0);
     if delay > 0 {
         let o = o.clone();
@@ -457,6 +466,7 @@ fn show(s: &mut Surface, show: u32) {
             }
             s.handle.clone()
         });
+        crate::signals::surface_presented(h, p);
         // A surface whose display goes is hidden by the renderer, which says no more of it.
         if let Some(o) = handle {
             o.after_hidden(move |_h: &mut Host, _tx: &mut Tx| taken_away(slot, Some(show)));
