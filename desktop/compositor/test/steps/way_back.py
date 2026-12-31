@@ -597,7 +597,7 @@ def pieces_go_along(w):
                    if min(x - x0, x0 + width - 1 - x) > 20 or min(y - y0, y0 + height - 1 - y) > 20]
             off = [(x, y) for x, y in its if 0 <= x + dx < hc.SIZE[0] and not hc.close(hc.pixel(now, x + dx, y), hc.pixel(at_rest, x, y), 4)]
             stays = [(x, y) for x, y in its if not x0 + dx - 1 <= x < x0 + dx + width + 1 and not hc.close(hc.pixel(now, x, y), hc.pixel(empty, x, y), 4)]
-            say(dx and not off and not stays, f"{what} takes all of itself with it: by {dx}, {len(off)} of {len(its)} points not with it {off[:3]}, {len(stays)} left behind {stays[:3]}")
+            say(dx and not off and not stays, f"{what} takes all of itself with it: by {dx}, {len(off)} of {len(its)} points not with it {[(p, hc.pixel(now, p[0] + dx, p[1]), hc.pixel(at_rest, *p)) for p in off[:3]]}, {len(stays)} left behind {[(p, hc.pixel(now, *p), hc.pixel(empty, *p)) for p in stays[:3]]}")
         d.ask("test_swipe", phase="end", cancelled=True, time_us=4_000_000)
         rests(hc, d.ask, False)
     finally:
@@ -608,11 +608,11 @@ def over_the_bar(w):
     """A full screen window slides over the bar and the dock, which it uncovers as it goes and covers as it
     comes; they take a press from the moment the desktop is shown."""
     say, hc = w.say, w.hc
-    d = w.desk("over", pieces="dock = dock\n")
+    d = w.desk("over", pieces="feed = yes\n")  # (not `dock =`: that one hides for a full screen window)
     try:
         BAR, DOCK_C, WIN = (0x22, 0x44, 0x66), (0xaa, 0xaa, 0x22), (0x33, 0xaa, 0x55)
         d.piece("layer bar top 800 30 224466 anchor=tlr exclusive=30")
-        d.piece("layer dock top 300 40 aaaa22 anchor=b keyboard=none exclusive=-1")
+        d.piece("layer shelf top 300 40 aaaa22 anchor=b keyboard=none exclusive=-1")
 
         def app(line, *then):
             p = hc.Probe(w.target, {k: v for k, v in d.cenv.items() if k != "PROBE_CONTROL"})
@@ -631,7 +631,7 @@ def over_the_bar(w):
         d.ask("test_take_out", on=True)
         d.ask("test_drag", x=low["x"] + 100, y=low["y"] + 75, to_x=190, to_y=475)
         d.ask("test_take_out", on=False)
-        front, full = app("toplevel 300 200 33aa55", "fullscreen on", "frame 500")
+        front, full = app("toplevel 300 200 33aa55", "fullscreen on", "frame 500", "buffer 800 600", "frame 500")
         d.ask("test_motion", x=2, y=300)
         time.sleep(0.5)
 
