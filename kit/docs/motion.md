@@ -26,6 +26,10 @@ switch animation, I like it as-is."
   appearance switch. Loops (spinner, shimmer, dots) are outside the set. The
   spinner is one component (`Spinner`): it turns once in 0.96 s, fades in place with reduced motion
   and shows after 0.3 s (T1609).
+- **One exception for hover: tabs.** The owner, 2026-12-31: "And let's have the same animation curve
+  for the opacity of the button and the tab itself on hover." A tab's fill, its ink and its close
+  button fade together on State (`motion-state`), coming and going; under Reduce Motion they keep a
+  short fade, as State's color does. Selecting a tab is still at once.
 
 ## The purposes
 
