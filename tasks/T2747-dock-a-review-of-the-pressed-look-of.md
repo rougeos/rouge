@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-31T01:08Z
+updated: 2026-12-31T06:59Z
 waiting: the owner
 preview: canvas kit/t2747-dock-pressed: Desktop/Dock/Dock, pressed (T2747): try it; Desktop/Dock/Dock, pressed (T2747): pressed, focused, folder open
 ---
@@ -55,3 +55,4 @@ The owner, 2026-12-29, using the M1 laptop (image 28): "The pressed state for a 
   - Tried in the focused canvas on a hosted runner at 1x and 2x, light and dark, with real input; Control+wheel zoom checked in a run of its own.
   - Dock behaviour part (hosted arm64): 19 checks fail without this change too (at b02f3028); 5 more fail with it, all on the old look (2 expect darkening, 3 sample the old ring's place). Left for after the owner's word.
   - The preview needs no build: the Mac module is already made.
+- 2026-12-31T06:59Z From T2613: the owner was asked there where the keyboard's ring in the dock should be, and wrote: "I already provided feedback on this elsewhere." That is the word given here: "the keyboard focus outline should be like A's", so around the item and not inside its edge. The ring's place is settled with this task.
