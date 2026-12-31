@@ -5,10 +5,10 @@ status: in-progress
 owner: t1974-sidebar-badge
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T16:13Z
+updated: 2026-12-31T06:51Z
 waiting: the owner
 parent: T1690
-preview: canvas kit/t1974-sidebar-badge: Sidebar: a long badge
+preview: canvas kit/t1974-today: Sidebar: a long badge
 ---
 
 ## Goal
@@ -26,6 +26,13 @@ The missing folder still has a shortcut. A person deciding whether to remove it 
   - In each, the button stays inside the row. Look at the sidebars of 160 and 200 points, that is where they differ.
   - your turn: A, B or C?
 - 2026-12-27T21:04Z agent: The entry has one more example, the last row of each sidebar: Vault unavailable with no button, as Files draws it once removal is in the menu. The question is unchanged.
+- 2026-12-31T02:00Z agent: The preview is on today's version and opens quickly again. B is what the system does today, so choosing it changes nothing; A and C are in the preview only. The question is the same: A, B or C?
+- 2026-12-31T06:51Z agent: The question again, complete, so that you need not look for it above. In the sidebar of Files you can keep folders you use often. When such a folder is away, for example on a disk that is not connected, its row shows the folder's name, the word "Unavailable" and a button to remove it. In a narrow sidebar the three do not fit. What should give way?
+  - A: the word fades out at its end, and the name keeps more room
+  - B: the word is left out unless all of it fits. The folder's icon still shows that it is away (my pick, since the name is what you need to decide)
+  - C: the name and the word both get shorter
+  - B is how the system works today, so choosing it changes nothing. Open Preview shows all three; they differ in the two narrow sidebars, 160 and 200 points
+  - Your turn: A, B or C?
 
 ## Done when
 
@@ -59,3 +66,5 @@ The missing folder still has a shortcut. A person deciding whether to remove it 
 - 2026-12-28T15:44Z For the 64th: 7de3de5e3 hides a word badge from a screen reader; the extra group and viewport of 931a5a008 are gone with it. Run gh-52328931695.
 - 2026-12-28T15:59Z Kit coordinator: on main with the 63rd build (0076a2596). Whole runs of kit and of the compositor green on arm64 but for one known line of a check (T2396); x86_64 runs on main now.
 - 2026-12-28T16:13Z gh-52332533840 (857765c15) green; with aria-hidden taken off the word, sidebar-badge.not-read alone goes red on all six word rows.
+- 2026-12-31T01:58Z The round is brought onto today's main on kit/t1974-today: entry 'Sidebar: a long badge' with A, B and C as posted; B is what main draws. Types and the structure test pass; looked at in the focused canvas off screen, light and dark. Not posted: the preview is still the old branch.
+- 2026-12-31T02:00Z preview: canvas kit/t1974-today: Sidebar: a long badge

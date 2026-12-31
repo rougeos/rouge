@@ -12,7 +12,7 @@ use napi::threadsafe_function::{ThreadsafeFunction, ThreadsafeFunctionCallMode};
 use napi_derive::napi;
 
 /// What a terminal tells JavaScript: `is` is `taken`, `input`, `resize`, `title`, `copy`, `bell`,
-/// `link` or `refused`, and the rest is what that kind has. `reset` is the number of the reset it was made
+/// `link`, `confirmPaste` ([`terminal_paste_answered`]), `pasteDropped`, `refused` or `left` ([`terminal_shown`]), and the rest is what that kind has. `reset` is the number of the reset it was made
 /// after ([`terminal_reset`]).
 #[napi(object)]
 #[derive(Default)]
@@ -23,6 +23,7 @@ pub struct TerminalNews {
     pub bytes: Option<Buffer>,
     pub columns: Option<u32>,
     pub rows: Option<u32>,
+    pub lines: Option<u32>,
     pub text: Option<String>,
 }
 
@@ -37,31 +38,51 @@ fn news(news: News) -> TerminalNews {
         News::Bell => of("bell"),
         News::Refused => of("refused"),
         News::Link(address) => TerminalNews { text: Some(address), ..of("link") },
+        News::ConfirmPaste { ticket, lines } => TerminalNews { ticket: Some(ticket as f64), lines: Some(lines.try_into().unwrap_or(u32::MAX)), ..of("confirmPaste") },
+        News::PasteDropped(ticket) => TerminalNews { ticket: Some(ticket as f64), ..of("pasteDropped") },
     }
 }
 
-/// By the number that JavaScript knows it by, with its name.
-static OPEN: Mutex<BTreeMap<u32, (String, Arc<Terminal>)>> = Mutex::new(BTreeMap::new());
+/// What JavaScript knows by a number: the terminal's name, the terminal and the way to tell of it.
+type Opened = (String, Arc<Terminal>, Arc<ThreadsafeFunction<TerminalNews, (), TerminalNews, Status, false>>);
+
+static OPEN: Mutex<BTreeMap<u32, Opened>> = Mutex::new(BTreeMap::new());
 static NEXT: AtomicU32 = AtomicU32::new(1);
 
 /// Nothing for one that was closed: every call on it does nothing.
 fn open(id: u32) -> Option<Arc<Terminal>> {
-    OPEN.lock().unwrap().get(&id).map(|(_, t)| t.clone())
+    OPEN.lock().unwrap().get(&id).map(|(_, t, _)| t.clone())
 }
 
 #[napi]
 pub fn terminal_open(source: String, on_news: Function<TerminalNews, ()>) -> Result<u32> {
-    let tell: ThreadsafeFunction<TerminalNews, (), TerminalNews, Status, false> = on_news.build_threadsafe_function().callee_handled::<false>().build()?;
+    let tell = Arc::new(on_news.build_threadsafe_function().callee_handled::<false>().build()?);
+    let told = tell.clone();
     kit_backend_rune::choose_terminal_engine();
     let terminal = terminal::open(
         &source,
         Arc::new(move |reset, n| {
-            tell.call(TerminalNews { reset: reset as f64, ..news(n) }, ThreadsafeFunctionCallMode::NonBlocking);
+            told.call(TerminalNews { reset: reset as f64, ..news(n) }, ThreadsafeFunctionCallMode::NonBlocking);
         }),
     );
+    // No view until one is said (`terminal_shown`).
+    terminal.set_view(false);
     let id = NEXT.fetch_add(1, Ordering::Relaxed);
-    OPEN.lock().unwrap().insert(id, (source, terminal));
+    OPEN.lock().unwrap().insert(id, (source, terminal, tell));
     Ok(id)
+}
+
+/// Whether a view shows the terminal (`Terminal::set_view`, whose number this gives). When one
+/// goes, `left` is told after everything that was said to it.
+#[napi]
+pub fn terminal_shown(id: u32, is_shown: bool) -> f64 {
+    let of = OPEN.lock().unwrap().get(&id).map(|(_, t, tell)| (t.clone(), tell.clone()));
+    let Some((terminal, tell)) = of else { return 0.0 };
+    let latest = terminal.set_view(is_shown);
+    if !is_shown {
+        tell.call(TerminalNews { is: "left".to_owned(), reset: terminal.resets() as f64, ..TerminalNews::default() }, ThreadsafeFunctionCallMode::NonBlocking);
+    }
+    latest as f64
 }
 
 #[napi]
@@ -100,19 +121,27 @@ pub fn terminal_answered(id: u32, ticket: f64, took: String) {
     }
 }
 
+/// The app's word on a paste it was asked about (`confirmPaste`).
+#[napi]
+pub fn terminal_paste_answered(id: u32, ticket: f64, is_pasted: bool) {
+    if let Some(t) = open(id) {
+        t.answer_paste(ticket as u64, is_pasted);
+    }
+}
+
 /// `copy`, `paste`, `selectAll` or `clearHistory`, as the app's menus ask.
 #[napi]
 pub fn terminal_act(id: u32, action: String) {
-    let source = OPEN.lock().unwrap().get(&id).map(|(source, _)| source.clone());
-    if let Some(source) = source {
-        kit_backend_rune::terminal_act(&source, &action);
+    let of = OPEN.lock().unwrap().get(&id).map(|(source, t, _)| (source.clone(), t.clone()));
+    if let Some((source, terminal)) = of {
+        kit_backend_rune::terminal_act(&source, &terminal, &action);
     }
 }
 
 #[napi]
 pub fn terminal_close(id: u32) {
     let closed = OPEN.lock().unwrap().remove(&id);
-    if let Some((source, t)) = closed {
+    if let Some((source, t, _)) = closed {
         terminal::close(&source, &t);
     }
 }

@@ -2,10 +2,10 @@
 id: T2816
 title: Share Peek’s PDF thumbnails and page navigation with Preview
 status: in-progress
-owner: Kit agent (shared pages)
+owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T23:13Z
+updated: 2026-12-31T03:47Z
 parent: T643
 ---
 
@@ -49,3 +49,14 @@ With a wide first page and a tall second one, fit the page width without shrinki
   - expected is what fstat with bigint gives (dev, ino, size, mtimeNs, ctimeNs). Compared at open and after every read, thumbnails too. A difference gives failure "changed" (new in DocumentPageFailure), lets every page go and stops; only another id starts again. A rename counts as a change. Left out, a changed file is read again, as before.
   - Called above a window with inView {first: 1, last: 1}, it reads page one first and gives count and shape.
   - Node tests 352 pass; the five new refusal tests fail with the comparison switched off.
+- 2026-12-31T00:16Z A base without Quick Look's page round: kit/t2816-base at 6f6f73fdf2, from kit/joint-83. ZoomView, PageThumbnails, pageLayout and useDocumentPages with expected, with the public interface of 3669634981.
+  - Quick Look is as on main but for three export words and one wider parameter type in useQuickLookPicture.ts. Its 18 canvas pictures and 22 panel pictures are the same bytes as on joint-83.
+  - Hosted, arm64 and x86_64: tsc, 343 node tests, zoom, pinch, lists, pages and Quick Look parts (gh-52865688724, gh-52865720969), core tests (gh-52865277773, gh-52865306837). All passed.
+  - The core interface check was red for fit-width, also on kit/t2816-pages; the fix is 6f6f73fdf2.
+- 2026-12-31T00:17Z kit/t2816-base at 6f6f73fdf2 read whole by the coordinator: right, green on arm64 (gh-52865688724, gh-52865277773) and x86_64 (gh-52865720969, gh-52865306837). Quick Look's pictures are the same bytes as before.
+  - One repair before it joins the 83rd build: when a shorter document takes the place of a longer one in the same strip of thumbnails, its place comes out as no number, and the strip no longer follows the page.
+- 2026-12-31T00:30Z Repair on kit/t2816-base, 7fff7b9aff: a shorter or empty document no longer leaves the thumbnail strip at no place; the node tests (345) and the zoom-pages and pages parts passed on arm64 (gh-52869349196) and x86_64 (gh-52869373801). It and the interface check fix are also on kit/t2816-pages (f28d9af4c5).
+- 2026-12-31T00:32Z Joined into the 83rd build (kit/joint-83, 5431187403), with the repair for a shorter document in the same strip. Passes on both processors. Left: the whole runs and the landing.
+- 2026-12-31T00:46Z In the 83rd build (kit/joint-83). Nothing is left for its author; it waits for that build's whole runs.
+- 2026-12-31T00:46Z assigned: kit-coordinator
+- 2026-12-31T03:47Z On main with the 83rd build of the desktop (6d5310e686). Quick Look uses the shared parts from the 84th build on; Preview is Apps'

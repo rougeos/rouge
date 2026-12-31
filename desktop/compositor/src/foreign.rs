@@ -132,8 +132,8 @@ fn past(client: &Client, what: &str) {
 }
 
 impl Comp {
-    /// A handle for a window that is there, if its app has room for one more.
-    fn handle_for(&mut self, client: &Client, surface: &WlSurface) -> Option<String> {
+    /// A handle for a window that is there, if `client` has room for one more.
+    pub(crate) fn handle_for(&mut self, client: &Client, surface: &WlSurface) -> Option<String> {
         let window = self.xdg_shell_state.toplevel_surfaces().iter().find(|t| t.wl_surface() == surface)?.clone();
         let by = key_of(client);
         if self.foreign.given.values().filter(|g| g.by == by).count() >= PER_APP {
@@ -160,7 +160,7 @@ impl Comp {
 
     /// The handle opens nothing from now on: who uses it is told, and the
     /// windows put above through it are let go.
-    fn handle_ends(&mut self, handle: &str) {
+    pub(crate) fn handle_ends(&mut self, handle: &str) {
         let Some(given) = self.foreign.given.remove(handle) else { return };
         for (_, imported) in given.uses {
             self.let_go(&imported.id());

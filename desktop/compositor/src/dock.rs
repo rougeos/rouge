@@ -29,6 +29,8 @@
 //!   brought it; `{"dock":"leave"}` gives it back.
 //! - **It says** `{"dock":"look"}` too, once for each app that could not open: a dock that hides is seen for a
 //!   while (hiding.rs). For one that does not hide it is nothing.
+//! - **It says** `{"starts":7}` at a press on it that starts or opens something, 7 being its own number for
+//!   that, and `{"unopened":7}` if nothing comes of it: the wait for its window ends (opening.rs).
 
 use std::time::{Duration, Instant};
 
@@ -70,6 +72,8 @@ pub struct Dock {
     is_old: bool,
     /// Makes it again, as its time has come.
     due: Option<RegistrationToken>,
+    /// What the piece last said that it starts: its own number, and the person's press that it was.
+    started: Option<(u64, u64)>,
 }
 
 #[derive(Debug, PartialEq, serde::Deserialize)]
@@ -79,6 +83,8 @@ pub enum Say {
     Move(Move),
     Look(Look),
     Leave(Leave),
+    Starts(Starts),
+    Unopened(Unopened),
 }
 
 /// `{"bring":12}`.
@@ -122,6 +128,20 @@ pub struct Leave {
 #[serde(rename_all = "lowercase")]
 enum Left {
     Leave,
+}
+
+/// `{"starts":7}`, at a press on the piece that starts or opens something; 7 is the piece's own number for it.
+#[derive(Debug, PartialEq, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Starts {
+    starts: u64,
+}
+
+/// `{"unopened":7}`: nothing comes of what it started as 7 (opening.rs).
+#[derive(Debug, PartialEq, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Unopened {
+    unopened: u64,
 }
 
 impl Dock {
@@ -225,6 +245,8 @@ impl Comp {
             Say::Move(Move { window }) => (window, true),
             Say::Look(_) => return self.hiding_shows(),
             Say::Leave(_) => return self.dock_keys_leave(),
+            Say::Starts(Starts { starts }) => return self.dock_starts(i, starts),
+            Say::Unopened(Unopened { unopened }) => return self.dock_unopened(unopened),
         };
         if !self.feed_is_pressed(i, "a window") {
             return;
@@ -247,5 +269,19 @@ impl Comp {
             self.switcher_to(&w);
         }
         self.pointer_recheck = true;
+    }
+
+    /// The person's last press is what the piece starts something with, if it went to it.
+    fn dock_starts(&mut self, i: usize, number: u64) {
+        let presses = &self.activation.presses;
+        let is_its = self.shell[i].client.as_ref().is_some_and(|c| presses.to() == Some(c));
+        self.dock.started = is_its.then(|| (number, presses.number()));
+    }
+
+    fn dock_unopened(&mut self, number: u64) {
+        match self.dock.started {
+            Some((n, press)) if n == number => self.opening_unopened(press),
+            _ => tracing::debug!("the piece says that nothing opens of what is not the last thing it started"),
+        }
     }
 }

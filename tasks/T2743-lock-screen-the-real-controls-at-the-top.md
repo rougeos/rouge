@@ -5,8 +5,9 @@ status: in-progress
 owner: Kit design agent (lock screen look)
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T23:40Z
-preview: canvas kit/t2743-look: Lock screen: the texts over bright pictures; Lock screen: one look for every picture; Lock screen: one look, the states close up; Lock screen: one look, the states close up, clear; Lock field: clear glass, live
+updated: 2026-12-31T00:03Z
+waiting: the owner
+preview: canvas kit/t2743-look: Lock screen: the texts over bright pictures; Lock screen: live; Lock screen: one look for every picture; Lock screen: one look, the states close up; Lock screen: one look, the states close up, clear
 ---
 
 ## Goal
@@ -63,6 +64,14 @@ If it is none of them, write what you remember: its color, its icons, or where y
   - Text over bright pictures: your idea is being drawn. The clock, the date, the name and the status lines turn light or dark by what is under them.
   - The password field from the other task goes on here.
 - 2026-12-30T23:40Z agent, state: The controls, the text that turns light or dark, and "Signed in" are done. The live one still had the old bar at the top; that is being put right, then you get it all.
+- 2026-12-31T00:03Z agent, iteration 4: The lock screen is ready to try, with your remarks in. Close the preview if it is open, then press Open Preview.
+  - "Signed in" looks as it did before.
+  - The controls are in the window now, above the picture: glass version, picture and the rest.
+  - Text over bright pictures: the clock, date, name and status line turn dark on a bright picture and light on a dark one. See "the texts over bright pictures".
+  - "live" is a lock screen you can use: click in and out of the password field, type, press Return. "open" is the right password, anything else is refused. The bar at the top right opens its menus.
+  - Two questions:
+  - 1. Should all the text change together, or each text by what is right under it? I would change it together: it is calmer.
+  - 2. Dense or Clear glass? I would take Dense: on a white picture the words in Clear are hard to read.
 
 ## Done when
 
@@ -115,3 +124,11 @@ If it is none of them, write what you remember: its color, its icons, or where y
 - 2026-12-30T23:39Z The preview now holds five entries, starting with the texts over bright pictures.
   - Each has plain controls in the window, glass version and picture first, fits beside the thread without sideways scrolling at 100%, and shows one large screen for one picture and one version.
   - Tried in the focused canvas drawn off screen at 1440x900, not in a window.
+- 2026-12-31T00:02Z preview: canvas kit/t2743-look: Lock screen: the texts over bright pictures; Lock screen: live; Lock screen: one look for every picture; Lock screen: one look, the states close up; Lock screen: one look, the states close up, clear
+- 2026-12-31T00:02Z The live entry is now "Lock screen: live", second in the preview, with the bar in the same new glass as the field and the gold drawing the time as the lock screen does.
+  - Tried on a hosted Linux runner with a real pointer and keys, in the focused canvas: clicking into the field, a wrong word refused, "open" passes, clicking beside, Tab, both bar menus, the ring's switch, and the version and picture menus.
+  - The empty Tab stop seen before was the prototype's own ground beside the field, not the bar. It is gone.
+  - The sheet of texts over bright pictures keeps its gold still now; the moving gold is in the large single screen and the live entry.
+- 2026-12-31T00:03Z Iteration 4 posted at af717fe107 (kit/t2743-look), looked at by the coordinator: the live entry in Dense over white and over the moving drawing, and in Clear over white.
+  - Driven with real input on hosted Linux: typing, a refused and a right password, leaving the field, Tab, both menus.
+  - Not seen: a real Mac window. Before it lands: the trial variants in the shared text field are decided.

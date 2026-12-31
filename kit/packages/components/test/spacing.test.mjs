@@ -36,6 +36,8 @@ function offSet(source) {
 const NOT_MOVED = {
   // List, table and sidebar (T454, family 4). The cell editor's -5 follows a cell's padding.
   "packages/components/src/list.tsx": { "py-[3px]": 1 },
+  // The mark round a page's thumbnail, as Quick Look's round drew it (T102).
+  "packages/components/src/pageThumbnails.tsx": { "p-[3px]": 1 },
   "packages/components/src/sidebar.tsx": { "px-0.75": 1, "ms-0.75": 1 },
   "packages/components/src/table.tsx": { "ps-[18px]": 1 },
   "packages/components/src/cellField.tsx": { "-mx-[5px]": 1 },
@@ -49,6 +51,8 @@ const NOT_MOVED = {
   "../tools/tasks/src/reportSection.tsx": { "pt-px": 1 },
   // Off the set on purpose, and staying.
   // The window controls on the corner's diagonal; a title a point lower.
+  // Quick Look's header is a window's, with its control on the same diagonal (T650).
+  "packages/components/src/quickLookContent.tsx": { "ps-[13px]": 1 },
   "packages/components/src/windowFrame.tsx": { "ps-[13px]": 1, "pe-[13px]": 1, "pt-px": 1 },
   // A ruler a point wider than what it measures, so that places which fit exactly are counted.
   // Places on a whole screen, and not spaces between things.

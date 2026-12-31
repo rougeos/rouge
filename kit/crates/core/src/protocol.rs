@@ -127,24 +127,31 @@ pub enum Op {
     Blur,
     /// Scroll a scroll area to an offset in points.
     ScrollTo { id: NodeId, x: f32, y: f32 },
-    /// Show a place in a list or scroll area (its start, its end, a template list's row), at
-    /// once, in the frame that draws this batch.
-    Show { id: NodeId, place: crate::props::ScrollPlace },
+    /// Show a place in a list or scroll area (its start, its end, a template list's row). At
+    /// once, in the frame that draws this batch, or by moving there: `animated`, and without it a
+    /// row moves and a place does not (kit/docs/scrolling.md, "Bringing into view").
+    Show { id: NodeId, place: crate::props::ScrollPlace, animated: Option<bool> },
     /// Insert text at a text input's caret, over its selection if it has one, as a paste does: one
     /// undo step, and an [`Event::Input`] to the interface.
     InsertText { id: NodeId, text: String },
     /// Zoom a zoomable scroll area about a place of it, or about its middle.
     ZoomTo { id: NodeId, zoom: crate::zoom_view::Zoom, about: Option<[f32; 2]> },
+    /// Bring a point of a zoomable scroll area's content to the top of the view, at its scale.
+    ZoomMove { id: NodeId, x: Option<f32>, y: f32, animated: bool },
     /// Do an edit in a text input, as the edit's key does there ([`Event::Edits`]).
     Edit { id: NodeId, edit: FieldEdit },
     /// Empty a password field ([`crate::props::Password`]).
     ClearPassword { id: NodeId },
     /// Bring a node into view by the smallest move, in the nearest scroll areas around it (one
-    /// up and down, one sideways), at once, in the frame that draws this batch.
+    /// up and down, one sideways), by moving there where the area was there before
+    /// (kit/docs/scrolling.md, "Bringing into view").
     Reveal { id: NodeId },
     /// Say these words to assistive technology, in the window that draws the node, also where nothing
     /// there has the keyboard or a modal menu is open over it.
     Say { id: NodeId, words: String },
+    /// Scroll a scroll area on by itself at this speed, in points a second (positive: further from
+    /// its start), until it reaches that end or something else moves it; 0 stops it where it is.
+    Fling { id: NodeId, speed: f32 },
     /// Give the keyboard's focus to a node, or to the first thing inside it that can take it, and
     /// bring the node into view (as [`Op::Reveal`]). Judged on the tree as the whole batch leaves
     /// it, and answered by [`Event::FocusedFirst`] with the same `ask`. When nothing can take the
@@ -484,11 +491,18 @@ pub fn decode_batch_with(styles: &mut StyleTable, s: &str) -> Result<Batch, Stri
             "sh" => Op::Show {
                 id: id_at(a, 1)?,
                 place: serde_json::from_value(a.get(2).cloned().unwrap_or(Value::Null)).map_err(|e| format!("show: {e}"))?,
+                animated: a.get(3).and_then(Value::as_bool),
             },
             "zt" => Op::ZoomTo {
                 id: id_at(a, 1)?,
                 zoom: serde_json::from_value(a.get(2).cloned().unwrap_or(Value::Null)).map_err(|e| format!("zt: {e}"))?,
                 about: a.get(3).and_then(|at| serde_json::from_value(at.clone()).ok()),
+            },
+            "zm" => Op::ZoomMove {
+                id: id_at(a, 1)?,
+                x: a.get(2).and_then(Value::as_f64).map(|x| x as f32),
+                y: f32_at(a, 3),
+                animated: a.get(4).and_then(Value::as_bool).unwrap_or(false),
             },
             "it" => Op::InsertText { id: id_at(a, 1)?, text: a.get(2).and_then(Value::as_str).ok_or("it: no text")?.to_string() },
             "ed" => Op::Edit {
@@ -498,6 +512,7 @@ pub fn decode_batch_with(styles: &mut StyleTable, s: &str) -> Result<Batch, Stri
             "cp" => Op::ClearPassword { id: id_at(a, 1)? },
             "rv" => Op::Reveal { id: id_at(a, 1)? },
             "sa" => Op::Say { id: id_at(a, 1)?, words: str_at(a, 2) },
+            "fl" => Op::Fling { id: id_at(a, 1)?, speed: f32_at(a, 2) },
             "ff" => Op::FocusFirst { id: id_at(a, 1)?, ask: u64_at(a, 2) },
             "fp" => Op::FocusPlace { id: id_at(a, 1)?, ask: u64_at(a, 2) },
             "pi" => Op::PresentedIn { id: id_at(a, 1)?, ask: u64_at(a, 2) },
@@ -544,13 +559,16 @@ pub fn encode_batch(b: &Batch) -> String {
             Op::Focus { id } => json!(["f", id]),
             Op::Blur => json!(["b"]),
             Op::ScrollTo { id, x, y } => json!(["s", id, x, y]),
-            Op::Show { id, place } => json!(["sh", id, place]),
+            Op::Show { id, place, animated: None } => json!(["sh", id, place]),
+            Op::Show { id, place, animated: Some(animated) } => json!(["sh", id, place, animated]),
             Op::ZoomTo { id, zoom, about } => json!(["zt", id, zoom, about]),
+            Op::ZoomMove { id, x, y, animated } => json!(["zm", id, x, y, animated]),
             Op::InsertText { id, text } => json!(["it", id, text]),
             Op::Edit { id, edit } => json!(["ed", id, edit]),
             Op::ClearPassword { id } => json!(["cp", id]),
             Op::Reveal { id } => json!(["rv", id]),
             Op::Say { id, words } => json!(["sa", id, words]),
+            Op::Fling { id, speed } => json!(["fl", id, speed]),
             Op::FocusFirst { id, ask } => json!(["ff", id, ask]),
             Op::FocusPlace { id, ask } => json!(["fp", id, ask]),
             Op::PresentedIn { id, ask } => json!(["pi", id, ask]),
@@ -762,6 +780,10 @@ pub enum Event {
         #[serde(flatten)]
         shown: crate::zoom_view::Shown,
     },
+    /// What a zoomable scroll area that tells its moves has in view now: x, y, width, height, in
+    /// its content's points, as in [`Event::Zoomed`].
+    #[serde(rename = "moved")]
+    Moved { id: NodeId, visible: [f32; 4] },
     /// The rows a virtual list shows, from `first` up to `last` (exclusive). Sent when they
     /// change; `first <= last <= count`, empty only for an empty list (T471). A list whose items lie
     /// side by side tells its items in view, and `columns`, how many stand in a line.

@@ -95,6 +95,8 @@ pub enum Looked {
     Changed(Vec<u32>),
     /// Items that no app can be given.
     NotAllowed(Vec<u32>),
+    /// Items to be opened that the person may not read.
+    NotReadable(Vec<u32>),
     /// New names that the folder's volume must not be given (FAT, exFAT, NTFS).
     NameRefused(Vec<u32>),
     /// Files to be saved over, on NTFS, with too little room for it.
@@ -131,7 +133,7 @@ fn look_with(picked: &Picked, goes_on: impl Fn() -> bool, meanwhile: impl Fn(), 
     if !is_same(&picked.folder_shown, &own) || picked.held(0).is_some_and(|held| !held.is_open_file(&folder)) {
         return Some(Looked::FolderUnavailable);
     }
-    let (mut items, mut changed, mut not_allowed, mut refused) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    let (mut items, mut changed, mut not_allowed, mut not_readable, mut refused) = (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
     // The files that a save replaces, and their bytes together.
     let (mut replaced, mut bytes) = (Vec::new(), 0_u64);
     for (at, (name, shown)) in (0..).zip(&picked.items) {
@@ -150,6 +152,7 @@ fn look_with(picked: &Picked, goes_on: impl Fn() -> bool, meanwhile: impl Fn(), 
             Err(Unfit::Released) => return Some(Looked::FolderUnavailable),
             Err(Unfit::Changed) => changed.push(at),
             Err(Unfit::NotAllowed) => not_allowed.push(at),
+            Err(Unfit::NotReadable) => not_readable.push(at),
         }
     }
     if !goes_on() {
@@ -160,6 +163,9 @@ fn look_with(picked: &Picked, goes_on: impl Fn() -> bool, meanwhile: impl Fn(), 
     }
     if !changed.is_empty() {
         return Some(Looked::Changed(changed));
+    }
+    if !not_readable.is_empty() {
+        return Some(Looked::NotReadable(not_readable));
     }
     if !refused.is_empty() {
         return Some(Looked::NameRefused(refused));
@@ -181,6 +187,8 @@ fn look_with(picked: &Picked, goes_on: impl Fn() -> bool, meanwhile: impl Fn(), 
 enum Unfit {
     Changed,
     NotAllowed,
+    /// The person may not read it.
+    NotReadable,
     /// A new item would have a name that the volume must not be given.
     NameRefused,
     /// What the dialog held of it was let go: nothing can be said of it.
@@ -213,8 +221,11 @@ fn look_at(folder: &File, name: &[u8], shown: &Shown, held: Option<&Held>, picke
     if !(if picked.are_folders { facts.is_dir() } else { facts.is_file() }) {
         return Err(Unfit::NotAllowed);
     }
+    // A save reads nothing of what it replaces.
+    let is_unreadable = !picked.may_be_new && is_refused_to_read(&found, facts.is_dir());
     if picked.are_folders && !path_of(&found).is_ok_and(|path| may_be_given(&found, &path, &picked.home)) {
-        return Err(Unfit::NotAllowed);
+        // Where a folder that cannot be entered is, cannot be told either.
+        return Err(if is_unreadable { Unfit::NotReadable } else { Unfit::NotAllowed });
     }
     meanwhile();
     // Of what is open, and not of what has its name: another item can have that for just this moment.
@@ -230,8 +241,21 @@ fn look_at(folder: &File, name: &[u8], shown: &Shown, held: Option<&Held>, picke
     if !pin(folder, &path, libc::O_NOFOLLOW).and_then(|again| again.metadata()).is_ok_and(|again| (again.dev(), again.ino()) == (facts.dev(), facts.ino())) {
         return Err(Unfit::Changed);
     }
+    if is_unreadable {
+        return Err(Unfit::NotReadable);
+    }
     let (there, device, inode) = if has_lasting_numbers(&found) { (There::Item, facts.dev(), facts.ino()) } else { (There::Unnumbered, 0, 0) };
     Ok((Item { name: name.to_vec(), there, device, inode }, picked.may_be_new.then_some(facts.len())))
+}
+
+/// Whether the person may not read this open item: its bytes, or a folder's names and what is in it. Asked and not
+/// tried, so nothing is opened. A failure of any other kind is no refusal: the service looks again, and has the last
+/// word.
+fn is_refused_to_read(item: &File, is_folder: bool) -> bool {
+    let how = if is_folder { libc::R_OK | libc::X_OK } else { libc::R_OK };
+    // SAFETY: the path is NUL-terminated, and the call keeps nothing.
+    let answer = unsafe { libc::syscall(libc::SYS_faccessat2, item.as_raw_fd(), c"".as_ptr(), how, libc::AT_EMPTY_PATH | libc::AT_EACCESS) };
+    answer != 0 && io::Error::last_os_error().raw_os_error() == Some(libc::EACCES)
 }
 
 /// The kernel's own path of what is open.
@@ -773,6 +797,38 @@ mod tests {
         if scratch.proves() {
             assert_eq!(changed(look_with(&picked, || true, swap, &REAL).expect("it goes on")), [0]);
         }
+    }
+
+    #[test]
+    fn what_cannot_be_read_is_said_and_a_save_over_it_is_not_held_up() {
+        use std::os::unix::fs::PermissionsExt;
+        // SAFETY: it only answers.
+        assert_ne!(unsafe { libc::geteuid() }, 0, "root reads everything: run this as a person");
+        let scratch = Scratch::new("unreadable");
+        let set = |name: &str, mode| fs::set_permissions(scratch.0.join(name), fs::Permissions::from_mode(mode)).expect("a mode");
+        let unreadable = |looked: Looked| if let Looked::NotReadable(items) = looked { items } else { panic!("{looked:?}") };
+        for (name, mode) in [("open", 0o600), ("closed", 0o000), ("write-only", 0o200)] {
+            scratch.write(name);
+            set(name, mode);
+        }
+        let files = scratch.shown(&["open", "closed", "write-only"]);
+        assert_eq!(unreadable(look(&files)), [1, 2]);
+        assert_eq!(same(look(&scratch.shown(&["open"]))).items.len(), 1);
+        assert_eq!(same(look(&Picked { may_be_new: true, ..files })).items.len(), 3);
+        // A folder is read when its names are, and what is in it.
+        for (name, mode) in [("folder", 0o700), ("no-names", 0o300), ("no-way-in", 0o600)] {
+            fs::create_dir(scratch.0.join(name)).expect("a folder");
+            set(name, mode);
+        }
+        let folders = Picked { are_folders: true, ..scratch.shown(&["folder", "no-names", "no-way-in"]) };
+        assert_eq!(unreadable(look(&folders)), [1, 2]);
+        // What changed is said first: it is another item that would be read.
+        let mut gone = scratch.shown(&["closed", "open"]);
+        fs::remove_file(scratch.0.join("open")).expect("removed");
+        gone.items.swap(0, 1);
+        assert_eq!(changed(look(&gone)), [0]);
+        set("no-names", 0o700);
+        set("no-way-in", 0o700);
     }
 
     #[test]

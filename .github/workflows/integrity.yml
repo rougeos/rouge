@@ -337,7 +337,7 @@ jobs:
           size=4G
           if [[ " $NEEDS " == *" webrepo "* ]]; then
             zstd -d -c webrepo/web-repo-x86_64.tar.zst | sudo tar -C /var/tmp/apprepo -xf -
-            sudo cp os/tests/web-delivery-guest.py /var/tmp/apprepo/
+            sudo cp os/tests/web-delivery-guest.py os/tests/web-walls.py /var/tmp/apprepo/
             size=8G
           fi
           sudo mkfs.ext4 -q -L apprepo -d /var/tmp/apprepo out/apprepo.raw "$size"

@@ -1,0 +1,158 @@
+diff --git a/crates/rune-runtime/src/runtime/scroll/reveal.rs b/crates/rune-runtime/src/runtime/scroll/reveal.rs
+index 0f843bf3d..a84d40d32 100644
+--- a/crates/rune-runtime/src/runtime/scroll/reveal.rs
++++ b/crates/rune-runtime/src/runtime/scroll/reveal.rs
+@@ -103,6 +103,9 @@ fn row_index(list: &VirtualList, candidate: &str) -> Option<usize> {
+     None
+ }
+ 
++/// The spring a revealed row or element comes into view on: 0.3 s, no bounce.
++#[doc(hidden)] pub const REVEAL: rune_motion::Spring = rune_motion::Spring::new(0.3, 0.0);
++
+ /// The offset that centres `[top, top + height)` in the viewport, or that scrolls it into view
+ /// from `offset`, before clamping.
+ #[doc(hidden)] pub fn place(center: bool, offset: f64, top: f64, height: f64, viewport: f64, margin: f64) -> f64 {
+@@ -194,8 +197,8 @@ impl RuntimeCore {
+                 let before = st.offset;
+                 st.offset = if !start.is_finite() { end } else if reach.is_finite() && reach > 0.0 { start.clamp(end - reach, end + reach) } else { start };
+                 let aim = if released.contains(&id) { GlideTo::OffsetDetached(end) } else { GlideTo::Offset(end) };
+-                st.mode = st.mode.to_glide(scroll_offset::retarget_v(crate::tok::motion::GLIDE, st.offset, v.unwrap_or(0.0), end), aim);
+-                st.spring = None;
++                st.mode = st.mode.to_glide(scroll_offset::retarget_v(REVEAL, st.offset, v.unwrap_or(0.0), end), aim);
++                st.spring = Some(REVEAL);
+                 st.moved();
+                 if (st.offset - before).abs() > 1e-6 { st.note_source(crate::ScrollSource::Programmatic); }
+                 let needs_window = if self.has_unhydrated_virtual_prefix() {
+@@ -230,7 +233,7 @@ impl RuntimeCore {
+                 }
+             }
+         }
+-        self.reveal_row_x(app, scope, key, highlight, instant || glide, exact_virtual);
++        self.reveal_row_x(app, scope, key, highlight, instant, glide, exact_virtual);
+     }
+ 
+     /// Cancels any active long-jump glide reveal and companion `sticky::Reveal` targeting `id`.
+@@ -354,10 +357,10 @@ impl RuntimeCore {
+             st.offset = launch;
+             let aim = if detached { GlideTo::OffsetDetached(estimated_end) } else { GlideTo::Offset(estimated_end) };
+             st.mode = st.mode.to_glide(
+-                scroll_offset::retarget_v(crate::tok::motion::GLIDE, st.offset, v0.unwrap_or(0.0), estimated_end),
++                scroll_offset::retarget_v(REVEAL, st.offset, v0.unwrap_or(0.0), estimated_end),
+                 aim,
+             );
+-            st.spring = None;
++            st.spring = Some(REVEAL);
+             st.moved();
+             if (st.offset - before).abs() > 1e-6 { st.note_source(crate::ScrollSource::Programmatic); }
+         }
+@@ -446,7 +449,6 @@ impl RuntimeCore {
+                             let v0 = st.glide().unwrap_or(0.0);
+                             let aim = if detached { GlideTo::OffsetDetached(target_offset) } else { GlideTo::Offset(target_offset) };
+                             st.mode = st.mode.to_glide(scroll_offset::retarget_v(st.glide_spring(), st.offset, v0, target_offset), aim);
+-                            st.spring = None;
+                             armed = true;
+                         }
+                     }
+@@ -476,7 +478,7 @@ impl RuntimeCore {
+             }
+             if self.scroll.requests.glide_reveal_is_idle() {
+                 if !g.estimated {
+-                    self.reveal_row_x(app, reveal.scope.as_deref(), &reveal.key, reveal.highlight.as_deref(), true, None);
++                    self.reveal_row_x(app, reveal.scope.as_deref(), &reveal.key, reveal.highlight.as_deref(), true, false, None);
+                 }
+                 if g.stick && !self.viewport_growing(g.s_idx) {
+                     let mut pinned_now = false;
+diff --git a/crates/rune-runtime/src/runtime/scroll/x/overflow.rs b/crates/rune-runtime/src/runtime/scroll/x/overflow.rs
+index 4993614cc..0d6726e66 100644
+--- a/crates/rune-runtime/src/runtime/scroll/x/overflow.rs
++++ b/crates/rune-runtime/src/runtime/scroll/x/overflow.rs
+@@ -218,6 +218,7 @@ impl RuntimeCore {
+ 
+     /// `Tx::scroll_into_view` on x: scrolls the nearest horizontal viewport around row `key`
+     /// (within `scope`, when given) just far enough to show it, leaving its `El::scroll_margin`.
++    /// With `glide`, it moves there from where it showed, as the vertical reveal does.
+     #[allow(clippy::too_many_arguments)]
+     #[doc(hidden)] pub fn reveal_row_x(
+         &mut self,
+@@ -226,8 +227,11 @@ impl RuntimeCore {
+         key: &str,
+         highlight: Option<&str>,
+         instant: bool,
++        glide: bool,
+         exact_virtual: Option<(&str, &str)>,
+     ) {
++        // Where a viewport that the passes move showed, its speed and its width.
++        let mut was: Option<(NodeId, f64, f32, f64)> = None;
+         for pass in 0..4 {
+             let mut estimated = false;
+             let geometry = exact_virtual
+@@ -289,10 +293,10 @@ impl RuntimeCore {
+                     }
+                 });
+             let Some((v, left, width, viewport)) = geometry else {
+-                return;
++                break;
+             };
+             if self.tree.node(v).hidden() {
+-                return;
++                break;
+             }
+             let (margin, id) = (
+                 f64::from(self.tree.node(v).scroll_edges.margin),
+@@ -304,6 +308,13 @@ impl RuntimeCore {
+                     return;
+                 };
+                 st.x.max = max;
++                if glide && was.is_none() {
++                    let speed = match st.x.motion {
++                        XMotion::Glide { v, .. } => v,
++                        _ => 0.0,
++                    };
++                    was = Some((id, st.x.offset, speed, viewport));
++                }
+                 st.x.offset
+             };
+             let raw_offset =
+@@ -322,7 +333,7 @@ impl RuntimeCore {
+                 cur
+             };
+             if (offset - cur).abs() < 1e-6 && pass > 0 {
+-                return;
++                break;
+             }
+             if offset.is_finite() && (!cur.is_finite() || (offset - cur).abs() > 1e-6) {
+                 self.interrupt_scroll_coast(Some((id, true)));
+@@ -341,12 +352,12 @@ impl RuntimeCore {
+                 self.virtual_viewport_uncovered()
+             };
+             if !window {
+-                return;
++                break;
+             }
+             self.commit_virtual_scroll(
+                 app,
+                 &Tx {
+-                    commit: if instant {
++                    commit: if instant || glide {
+                         Commit::Instant
+                     } else {
+                         Commit::Animate
+@@ -355,5 +366,18 @@ impl RuntimeCore {
+                 },
+             );
+         }
++        if let Some((id, start, speed, viewport)) = was
++            && let Some(st) = self.scroll.scrolls.get_mut(&id)
++            && (st.x.offset - start).abs() > 0.5
++        {
++            // A long trip cuts to a couple of viewports out first, as the vertical one does.
++            let end = st.x.offset;
++            let reach = super::scroll_bottom::GLIDE_REACH * viewport;
++            let from = if start.is_finite() && reach > 0.0 { start.clamp(end - reach, end + reach) } else { end };
++            let spring = super::super::reveal::REVEAL;
++            st.x.offset = from;
++            st.spring = Some(spring);
++            st.x.motion = XMotion::Glide { v: scroll_offset::retarget_v(spring, from, speed, end), aim: end, direct: false, snap: false };
++        }
+     }
+ }

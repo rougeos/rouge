@@ -64,6 +64,7 @@ mod menu_address;
 mod min_size;
 mod motion;
 mod motion_reduced;
+mod moves;
 mod multiline;
 #[cfg(target_os = "linux")]
 mod opaque;
@@ -93,6 +94,7 @@ mod edge_fade;
 mod field_edits;
 mod scroll_record;
 pub mod surface;
+mod surface_glide;
 mod system_menus;
 mod resized;
 #[cfg(test)]
@@ -276,6 +278,7 @@ pub(crate) fn emit(e: Event) {
     let e = template::translate(e);
     rows::note_event(&e);
     probe_log::sent(&e);
+    moves::sent(&e);
     let s = SINK.lock().unwrap().clone();
     if let Some(s) = s {
         let counted = busy::sent(&e);
@@ -856,7 +859,7 @@ impl Backend for RuneBackend {
                 // A node drawn in a popup of its own has its rect in the popup's points.
                 #[cfg(feature = "overlay-surfaces")]
                 let r = r.map(|r| crate::popups::rect_in_window(id, r));
-                json!(r)
+                json!(r.or_else(|| live::shared().windows.get(&id).map(|&[w, h]| [0.0, 0.0, w, h])))
             }
             Request::Zoom { id } => zoom_view::target(id),
             Request::Scroll { id } => json!(live::shared().scrolls.get(&id)),

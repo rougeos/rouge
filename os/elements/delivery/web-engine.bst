@@ -11,27 +11,40 @@
 # and no app is built again. PLATFORM is the stock Freedesktop Platform's
 # branch, which the program and its libraries are built against.
 #
-#   /files/kit-web-engine     the engine's program, kit's crate web-cef
-#   /files/libcef.so, ...     Chromium: what the program looks for beside itself
+#   /files/kit-web-engine     the launcher (files/web-engine/kit-web-engine),
+#                             which starts the engine of one build folder
+#                             through the helper that shuts pages in
+#   /files/BUILD/kit-web-engine   the engine's program, kit's crate web-cef
+#   /files/BUILD/libcef.so, ...   Chromium: what the program looks for beside itself
+#   /files/BUILD/zypak/       the helper (delivery/zypak.bst)
 #   /files/lib/web-engine/.ref  empty: Flatpak locks the deployed checkout only
 #                             when it is there, so that an update leaves an
 #                             open app its old files (test DL8)
 #   /files/share/licenses/    CEF's licence, Chromium's credits, ours and the
 #                             crates'
 #   /metadata, /branch, /ref  as the framework's extension
+#   /checks/walls             the framework's check that pages are shut in
+#                             (kit/crates/web/tests/walls.rs), for the TEST
+#                             repository; no part of the extension
 #
-# NOTHING HERE SHUTS A PAGE IN: the program runs Chromium with its own sandbox
-# off, so a page's processes may do what the app may do.
+# BUILD is the hash of everything in that folder (names, whether executable, and
+# bytes), so a newer extension that differs in any file has its files elsewhere:
+# those of an open app are never mixed with them. The same inputs give the same
+# name.
+#
+# Pages are shut in by the engine's own protection through the helper
+# (os/docs/web-engine-delivery.md). Without the helper the engine shows no page
+# in a package and says why.
 kind: manual
 
 sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: f148979be186796743d12d06106a40dde42e2fac
+  ref: c21330eeac00bb90cf1cebeceead90506e62b5cd
 - kind: cargo-vendor
   manifest: kit/Cargo.toml
-  ref: c4327dd817b5b597971613dd73226f730edf32018115bc5bb8c7a067feb6b0c9
+  ref: 47c313ec84d3b0c4a75c3214571f33b123fa8f269ee92de403527e6857cf14fc
 - kind: local
   path: files/web-engine
   directory: os-web
@@ -56,6 +69,9 @@ build-depends:
 - filename: delivery/cef-ready-made.bst
   config:
     location: /cef
+- filename: delivery/zypak.bst
+  config:
+    location: /zypak
 
 (@):
 - include/delivery.yml
@@ -90,17 +106,26 @@ config:
     cd kit
     rm -f rust-toolchain.toml
     CEF_PATH="%{cefdir}" cargo build --release --frozen --offline -p kit-web-cef --bin kit-web-engine --jobs "$MAXJOBS"
+    cargo test --release --frozen --offline -p kit-web --test walls --no-run --jobs "$MAXJOBS" > walls.log 2>&1 ||
+      { cat walls.log; exit 1; }
 
   install-commands:
   - |
     set -eu
-    install -Dm755 kit/target/release/kit-web-engine "%{out}/kit-web-engine"
+    folder="%{out}/build"
+    install -Dm755 kit/target/release/kit-web-engine "$folder/kit-web-engine"
     for f in libcef.so libvk_swiftshader.so libvulkan.so.1 vk_swiftshader_icd.json v8_context_snapshot.bin \
         chrome_100_percent.pak chrome_200_percent.pak resources.pak icudtl.dat; do
-      install -m644 "%{cefdir}/$f" "%{out}/$f"
+      install -m644 "%{cefdir}/$f" "$folder/$f"
     done
-    cp -R "%{cefdir}/locales" "%{out}/locales"
+    cp -R "%{cefdir}/locales" "$folder/locales"
+    cp -R "/zypak%{libdir}/rouge-zypak" "$folder/zypak"
     install -Dm644 /dev/null "%{out}/%{web-engine-directory}/.ref"
+
+  - |
+    set -eu
+    exe=$(sed -n 's/^ *Executable tests\/walls\.rs (\(.*\))$/\1/p' kit/walls.log)
+    install -Dm755 "kit/$exe" "%{install-root}/checks/walls"
 
   # Every library the engine links is in the stock Platform (os-web/libraries,
   # by name) or here. A new one stops the build: the engine would not start.
@@ -109,16 +134,38 @@ config:
     known=" "
     while read -r n _; do case "$n" in ''|'#'*) ;; *) known="$known$n " ;; esac; done < os-web/libraries
     bad=0
-    for b in "%{out}"/kit-web-engine "%{out}"/*.so "%{out}"/*.so.*; do
+    folder="%{out}/build"
+    for b in "$folder"/kit-web-engine "$folder"/*.so "$folder"/*.so.* "$folder"/zypak/*; do
       readelf -d "$b" > dynamic
       while read -r _ tag _ _ name; do
         [ "$tag" = "(NEEDED)" ] || continue
         name=${name#[}; name=${name%]}
-        [ -e "%{out}/$name" ] && continue
+        [ -e "$folder/$name" ] && continue
         case "$known" in *" $name "*) ;; *) echo "${b##*/} links $name, which is not in os/files/web-engine/libraries"; bad=1 ;; esac
       done < dynamic
     done
     exit $bad
+
+  # The folder takes the name of its own contents, and the launcher names it.
+  - |
+    set -eu
+    export LC_ALL=C
+    shopt -s globstar dotglob nullglob
+    cd "%{out}/build"
+    for f in **; do
+      [ -f "$f" ] || continue
+      mode=644; [ ! -x "$f" ] || mode=755
+      sum=$(sha256sum < "$f")
+      printf '%s %s %s\n' "$mode" "${sum%% *}" "$f"
+    done > "%{build-root}/engine-files"
+    id=$(sha256sum < "%{build-root}/engine-files")
+    id=${id:0:32}
+    cd "%{out}"
+    mv build "$id"
+    launcher=$(cat "%{build-root}/os-web/kit-web-engine")
+    printf '%s\n' "${launcher//@BUILD@/$id}" > kit-web-engine
+    chmod 755 kit-web-engine
+    echo "the engine's folder: $id"
 
   # Licences: CEF's and Chromium's, ours, and those of each crate compiled
   # into the program.
@@ -127,6 +174,7 @@ config:
     out="%{out}/share/licenses"
     install -d "$out"
     cp -R "/cef%{datadir}/licenses/rouge-cef" "$out/cef"
+    cp -R "/zypak%{datadir}/licenses/rouge-zypak" "$out/zypak"
     install -Dm644 -t "$out/rouge-kit" kit/LICENSE kit/LICENSE-MIT kit/LICENSE-APACHE
     v=.cargo-home/vendor
     (cd kit && cargo tree --frozen --offline -p kit-web-cef -e normal,build --prefix none --format '{p}|{l}') > compiled.raw
@@ -168,4 +216,4 @@ config:
       "$number" "$(cat "%{cefdir}/version")" "$mark" | tee "%{install-root}/metadata"
     echo "$branch" > "%{install-root}/branch"
     echo "runtime/%{web-engine-id}/%{arch}/$branch" | tee "%{install-root}/ref"
-    du -sb "%{out}" "%{out}/libcef.so" "%{out}/locales"
+    du -sb "%{out}" "%{out}"/*/libcef.so "%{out}"/*/locales "%{out}"/*/zypak

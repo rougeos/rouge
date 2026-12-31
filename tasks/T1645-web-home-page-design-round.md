@@ -5,7 +5,7 @@ status: in-progress
 owner: branding-coordinator
 area: branding
 created: 2026-12-26
-updated: 2026-12-30T02:12Z
+updated: 2026-12-31T06:57Z
 waiting: the owner
 preview: web branding/t1645-directions: /
 ---
@@ -65,6 +65,11 @@ Cover the product vision from specs/00-vision.md, core pillars, honest pre-relea
   - Undo Friday. Keep Saturday. You spent Saturday recording a song. On Sunday you discover Friday’s system update broke the connection to your microphone. Start up with the previous version of Rouge. Saturday’s recordings are still there.
   - Now change the whole computer. We’re planning to let you restore an encrypted Rouge backup on your next laptop. Your recordings, app data and favorite shortcuts come with you. Ready for another take?
   - Both routes close with what’s available and links to the guide and public decisions. The desktop and going back one OS version work in development builds. AI desktops, file history and restoring an account on a new PC are planned. There’s no public download yet.
+- 2026-12-31T06:57Z agent: Which story should introduce Rouge, our new PC operating system, on the homepage?
+  - A. Get two jobs done at once. While you finish a presentation, an AI assistant enters receipts on its own desktop. The everyday desktop works in development builds. The assistant’s separate desktop and undoing its edits are planned.
+  - B. Keep your work when your computer changes. In development builds, you can go back one system version after a bad update and keep the music you’ve recorded since. Restoring your whole setup on a new computer is planned.
+  - I’d lead with A because you can keep working while the assistant handles the paperwork. B also speaks to people who don’t use AI. Both stories close with what works today and links to the guide and decisions.
+  - Reply A, B or neither here. I’ll design around your choice or bring you another outline if you choose neither. Open Preview still shows the old page.
 
 ## Done when
 
@@ -137,3 +142,6 @@ Cover the product vision from specs/00-vision.md, core pillars, honest pre-relea
   - "More feedback: I don't think you understand the underlying value prop? What are these 5 principles? That makes no sense. We need marketing copy. We need people to understand what this is about."
 - 2026-12-30T02:09Z The first Fable outline led with rules shared by all apps. That repeats the problem the owner identified. Asked Fable to write two different openings and short sections in the language a visitor would actually read, including a reason to choose the system without using AI.
 - 2026-12-30T02:12Z Fable proposed two stories. One gives AI a separate desktop for the work you hand off. The other keeps your setup with you through changes of system and machine. A fresh reader could tell them apart but read some planned features as available now. I’ll mark those next to the example and make clear that going back means one OS version.
+- 2026-12-31T00:56Z Checked the homepage proposals, Cosmos copy and website previews against the owner’s T2096 answer (D572). None claims that agents already run on local models.
+  - The website may describe “Help that stays on your computer” as a goal. The plan includes using downloaded models in Agents, subject to hardware limits, with no automatic switch to an online service. No release date or promise that every model works.
+  - The separate desktop in story A describes where the agent works. It makes no promise about where the model runs. The preview stays unchanged until the owner approves the story.

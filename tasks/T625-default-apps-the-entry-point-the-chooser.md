@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-23
-updated: 2026-12-29T06:36Z
+updated: 2026-12-31T00:54Z
 ---
 
 ## Goal
@@ -326,3 +326,5 @@ Lean: 1
 - 2026-12-29T06:32Z Web links: the branch's own half is done on kit/t625-links (head b7d5b3fa48); the desktop run 52462369237 is green on both processors. Not on main: the portal does not name the interface until the base system's change to the front end.
 - 2026-12-29T06:36Z Our half is joined into kit/joint-70: a press on a web link in a sandboxed app opens the person's browser. Whole desktop run green on both processors (52462369237). The base's half, the portal's line and the front end's patch, comes with the image.
 - 2026-12-29T06:36Z assigned: kit-coordinator
+- 2026-12-31T00:54Z For step 2, what Files needs of the call (the apps coordinator, 2026-12-31): the opening and the saving of the default end as two separate outcomes, so that a file that opened is not told as failed because the choice could not be kept.
+  - The dialog is T2658's, and Files draws none of its own.

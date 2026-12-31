@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T15:33Z
+updated: 2026-12-31T02:20Z
 ---
 
 ## Goal
@@ -32,3 +32,11 @@ This changes one point of D225, by which Files has no Quit. Its program still st
   - Command-Q closes Files' windows and the process stays; with no window there is no dot.
   - Not yet tried on an installed system: Quit in the menu bar and in the dock, a press on the icon with no window, and a restart.
 - 2026-12-30T15:33Z What is built of this is on main with the desktop's 81st build (c0b80c9d85) and reaches a computer with image 33. Open until its last points are seen there.
+- 2026-12-31T02:05Z Seen on a test image with image 33 (run 52882159896), by the Apps team
+  - Files with no window: no dot under its icon; with one and two windows: a dot; both closed with Control-W: no dot again
+  - a press on the icon with no window opens Files at Home
+  - still to see on an image: Command-Q, Quit in the menu bar and in the dock, the switcher
+  - the run itself is red, for a check about an unavailable folder that is not part of this
+- 2026-12-31T02:20Z Seen on a test image with image 33 (run 52884300267, green), by the Apps team
+  - the Quit key closes both windows of Files, its dot goes, and a press on its icon opens one window at Home, with a dot
+  - still to see: Quit in the menu bar and in the dock, and the switcher

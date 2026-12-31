@@ -2,10 +2,10 @@
 id: T107
 title: Compositor: the action that always returns to the desktop (D84)
 status: queued
-owner: kit coordinator
+owner: kit-coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-23T19:35Z
+updated: 2026-12-31T09:20Z
 ---
 
 ## Goal
@@ -25,7 +25,7 @@ What it waits for: which action it is, on a keyboard, a touchpad and a touch scr
 
 ## Done when
 
-- [ ] Q99 is answered by the owner, through the OS coordinator (T114): the action on a keyboard, a touchpad and a touch screen, and what it shows.
+- [x] Q99 is answered by the owner, through the OS coordinator (T114): the action on a keyboard, a touchpad and a touch screen, and what it shows.
 - [ ] In the compositor: the action works over a full-screen app with the pointer locked and hidden and the keyboard grabbed, and over an app that has stopped responding; a check holds each case.
 - [ ] Checked by the coordinator and on main.
 
@@ -47,3 +47,18 @@ What it waits for: which action it is, on a keyboard, a touchpad and a touch scr
   - First a proposal for what the action is (Q99), from what other systems reserve and what games, remote desktops and virtual machines need.
   - For when the shell's compositor is built (D66); the proposal can come earlier.
 - 2026-12-23T19:35Z reworded item 1 of 'Done when'; it was: A proposal for the action on a keyboard, a touchpad and a touch screen, and what it shows, put to the owner (Q99).
+- 2026-12-31T09:19Z checked: Q99 is answered by the owner, through the OS coordinator (T114): the action on a keyboard, a touchpad and a touch screen, and what it shows.
+- 2026-12-31T09:19Z From the OS coordinator: the owner has answered, 2026-12-31 (D575). The action is Command-Escape, or a swipe up with three or four fingers on a touchpad. Nothing waits for the owner here any more.
+  - The app in front leaves full screen and lets go of the pointer and the keyboard. The windows slide away, and the wallpaper, the menu bar and the dock are seen. The same again brings the windows back. Nothing is closed.
+  - The desktop itself is shown, not an overview of the windows. If an overview comes later (T801, T629), it needs another gesture or has to share this one.
+  - Still open: a touch screen.
+- 2026-12-31T09:20Z assigned: kit-coordinator
+- 2026-12-31T09:20Z Taken into the plan by the coordinator: the next compositor piece after T2879, which changes the same files; for the 87th desktop build, or the 86th if it is ready in time.
+  - First the action itself, with the checks of this task: over a full-screen app with the pointer locked and the keyboard grabbed, over an app that takes all shortcuts, and over one that has stopped answering.
+  - How the windows slide away and come back is shown to the owner before it is final, as every movement is.
+  - The developers' way out (Control and Command with a press) goes in the same change.
+- 2026-12-31T09:20Z Settled with the OS coordinator:
+  - Over the locked screen and the sign-in screen the action does nothing.
+  - A question of the system (a permission, a password) stays in front and unanswered while the windows slide away, and nothing typed in it is sent.
+  - A dialog of an app's window, open and save too, goes away with its window and comes back with it, unanswered.
+  - The Escape of Command-Escape reaches no window and no question, neither its press nor its release, also when Command is let go first: Escape alone means Cancel there. This gets a check of its own.

@@ -177,10 +177,12 @@ impl Engine for Vt {
         if size == self.size {
             return;
         }
+        // SAFETY: a live handle.
+        if unsafe { ffi::kvt_resize(self.raw(), size.columns, size.rows) } == 0 {
+            return;
+        }
         self.size = size;
         self.cells.resize(usize::from(size.columns), ffi::Cell::default());
-        // SAFETY: a live handle.
-        unsafe { ffi::kvt_resize(self.raw(), size.columns, size.rows) }
     }
 
     fn size(&self) -> Size {
@@ -199,7 +201,9 @@ impl Engine for Vt {
         let columns = self.size.columns;
         // SAFETY: `cells` has `columns` cells, which is what kvt_next is told.
         unsafe {
-            ffi::kvt_begin(raw);
+            if ffi::kvt_begin(raw) == 0 {
+                return;
+            }
             let (mut at, mut is_wrapped, mut selected) = (0, 0, [1u16, 0]);
             while ffi::kvt_next(raw, &mut at, self.cells.as_mut_ptr(), columns, &mut is_wrapped, &mut selected) != 0 {
                 if at >= self.size.rows {
@@ -319,8 +323,17 @@ impl Engine for Vt {
             return Vec::new();
         }
         let raw = self.raw();
+        // The library keeps some control characters. The second half of the table (U+0080 to
+        // U+009F) has another way to say the start of a mark's end, so none of it passes. Where
+        // nothing marks the paste, each of the others is a key that a shell or an editor acts on.
+        let is_marked = self.mode(ffi::BRACKETED);
+        let text = if is_marked { text.to_owned() } else { text.replace("\r\n", "\n") };
+        let clean: String = text
+            .chars()
+            .map(|c| if c.is_control() && (c >= '\u{80}' || !is_marked && !matches!(c, '\t' | '\n' | '\r')) { ' ' } else { c })
+            .collect();
         // Changed in place by the encoder, the same way each time.
-        let mut data = text.as_bytes().to_vec();
+        let mut data = clean.into_bytes();
         // SAFETY: each pointer comes with its length.
         unsafe {
             let need = ffi::kvt_paste(raw, data.as_mut_ptr(), data.len(), std::ptr::null_mut(), 0);

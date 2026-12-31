@@ -12,8 +12,9 @@
 # declaration; nothing is added or edited here. What it asks for is checked
 # against files/delivery/core/rights/com.rougeos.Cosmos.
 #
-# NOTHING SHUTS A PAGE IN YET: delivery/web-engine.bst. Until the protection of
-# pages is in (T2732), this Cosmos is for test images and local pages only.
+# Its pages are shut in by the engine's own protection through a helper
+# (delivery/web-engine.bst, T2783). The engine is not our build yet: this Cosmos
+# is for test images only (D570).
 # License texts: none. `kit-react package` writes them into the package's own
 # files: the app's and those of the code in its bundle.
 kind: manual
@@ -22,7 +23,7 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: f148979be186796743d12d06106a40dde42e2fac
+  ref: c21330eeac00bb90cf1cebeceead90506e62b5cd
 - kind: local
   path: files/kit-launcher
   directory: os-launcher
@@ -36,7 +37,7 @@ sources:
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-make.bst
 - rouge/nodejs.bst
-# The catalogue's icons (os/tools/app-catalogue).
+# The catalogue's entry and icons (os/tools/app-catalogue).
 - freedesktop-sdk.bst:components/librsvg.bst
 - freedesktop-sdk.bst:components/python3.bst
 # For its source-commit: the bundle and the module must come from one commit.

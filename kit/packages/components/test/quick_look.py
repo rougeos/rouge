@@ -16,8 +16,8 @@ quickLook.test.mjs; here is what only a window shows:
     each row's own;
   - the picture drawn is the file's (its color, from the window's pixels);
   - dismissed and shown again at once, on the same item, the thumbnail is drawn again, whether its
-    picture was still loading or on screen; stepping between two items with the same thumbnail
-    draws it for the second as well;
+    picture was still loading or on screen; a step to an item whose file opens late keeps the
+    picture before it until its own is there;
   - in a window with a Cancel button, Escape goes from the top down, one thing at each: a menu or a
     dialog over the panel, then the panel, then Cancel (T1070).
 
@@ -82,14 +82,14 @@ def run(a, work):
     key("Down")
     wait_for(lambda: out(a, "selected") == "f2")
     check("quick-look.keys-after-press-on-picture", out(a, "selected") == "f2", out(a, "selected"))
-    click(a, "ql-next")
-    click(a, "ql-next")
-    check("quick-look.step-buttons", out(a, "selected") == "f4" and out(a, "said") == "1,1", {"selected": out(a, "selected"), "said": out(a, "said")})
+    # The panel has no buttons of its own to step or to open with: the list's arrows step.
+    check("quick-look.no-step-or-open-buttons", not any(shown(f"ql-{id}") for id in ("previous", "next", "open")), None)
+    key("Down")
+    key("Down")
+    wait_for(lambda: out(a, "selected") == "f4")
     key("Up")
     wait_for(lambda: out(a, "selected") == "f3")
-    check("quick-look.keys-after-press-on-control", out(a, "selected") == "f3", out(a, "selected"))
-    click(a, "ql-open")
-    check("quick-look.open", out(a, "said") == "1,1,open f3", out(a, "said"))
+    check("quick-look.keys-go-on", out(a, "selected") == "f3", out(a, "selected"))
 
     # A row beside the panel.
     lx = centre(a, "ql")[0] - p[2] / 2 - 40
@@ -180,9 +180,9 @@ def arrows(a, work, what):
 
 
 def reopened(a, work):
-    """The thumbnail of an item shown again just after the panel that drew it has left, and that of
-    the next one, which has the same. It starts on the row "f18": it and the last open late, so
-    that what is drawn before is the thumbnail."""
+    """The thumbnail of an item shown again just after the panel that drew it has left, and a step
+    to the next one. It starts on the row "f18": it and the last open late, so that what is drawn
+    before is the thumbnail."""
     shown = lambda id="ql": find(a.tree(), id) is not None
 
     def thumbnail(name):
@@ -210,7 +210,9 @@ def reopened(a, work):
     key("Down")
     stepped = wait_for(lambda: out(a, "selected") == "f19")
     check("quick-look.stepped-to-the-last", stepped, out(a, "selected"))
-    thumbnail("stepped-to")
+    # Its file opens late: the picture before it stands until its own is there (T650).
+    time.sleep(1)
+    check("quick-look.the-last-picture-stands", near(picture_color(a, work), RED), picture_color(a, work))
     drawn = wait_for(lambda: shown("ql-size") and near(picture_color(a, work), BLUE), 30)
     check("quick-look.picture-after-step", drawn, picture_color(a, work))
 

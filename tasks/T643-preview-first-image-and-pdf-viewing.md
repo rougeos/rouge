@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-31T00:32Z
-blocked: Await desktop 83 on main and review of the Files transfer notices in T1689 for the combined Apps checks. Installed document access still needs T844. T2646 tracks the packaged reader checks.
+updated: 2026-12-31T09:06Z
+blocked: Waiting for the combined run with Kit. An installed document from Files still needs the read-only grant in T844.
 parent: T103
 preview: canvas kit/t643-zoom81: Apps/Preview/Read a PDF; Apps/Preview/Read a landscape PDF; Apps/Preview/Read a PDF with thumbnails; Apps/Preview/View a large image in Fit; Apps/Preview/View an image; Apps/Preview/View a small image
 priority: high
@@ -352,3 +352,37 @@ Keep the viewing path useful whatever the editing decision in T103. Reuse the im
   - This measures the read, not window launch. Preview keeps the first picture visible during the second read. Sent Kit the measurement.
 - 2026-12-31T00:32Z I checked that Kit’s desktop 83 candidate at 5431187403 contains 7fff7b9aff unchanged in the four reader and layout files. Preview keys PdfReader by source identifier, so even a document with the same page count gets a fresh strip.
 - 2026-12-31T00:32Z blocked: Await desktop 83 on main and review of the Files transfer notices in T1689 for the combined Apps checks. Installed document access still needs T844. T2646 tracks the packaged reader checks.
+- 2026-12-31T02:27Z unblocked: Kit supplied the shared page column and page keys at c6a1505eb4. The reader can adopt them independently of the transfer notices and installed access.
+- 2026-12-31T02:27Z started: Use the same page column and commands as Peek on the approved reader branch. Keep this separate from the required Files change in T2849.
+- 2026-12-31T02:29Z Compared the two bases. Preview was unchanged between 7fff7b9aff and c6a1505eb4. The staged reader on kit/t643-reader84 matches 625d1102d7 exactly before switching to the shared page column and keys.
+- 2026-12-31T02:31Z The old canvas supplied SVG bytes. PageColumn needs decoded pixels, and the synchronous SVG helper is square only.
+  - The PDF samples will provide generated pixels at the existing portrait and landscape sizes. The image samples and the owner’s preview stay as they are.
+- 2026-12-31T02:32Z Preview now uses Kit’s page column and command declarations. The type check found one incompatibility in the generated canvas proofs. The reader itself type checks.
+- 2026-12-31T02:32Z No local Mac module matched c6a1505eb4 for kit/t643-reader84. The modules with the right Rust inputs were built for other branches.
+  - I recorded the approved page and thumbnail positions at 1× and 2× and am checking an offscreen Linux capture for the native trial.
+- 2026-12-31T02:33Z Prepared the Linux capture for the native trial. Canvas starts its own headless session in the test image.
+  - The selector found all three PDF examples. The output checks passed on iteration 12’s 12 images and six layout trees. The new reader still needs its own captures and visual review.
+- 2026-12-31T02:34Z The Preview type check and 39 of 41 local tests pass. Two native file-opening checks need Linux and Kit’s opener.
+  - The previous sheet test waited for an alert. It now checks the shared column’s loading text and damage message. A new test covers Page Up from a partial page and repeated page keys while moving.
+- 2026-12-31T02:34Z Kit’s style and motion checks passed all 18 tests. The 12 Preview source files passed the structure check, and the localization check and Vite+ lint passed.
+  - The formatter flagged the same 12 files as in 625d1102d7. This branch has no root format configuration. I kept the existing style so the reader change stays focused.
+- 2026-12-31T02:36Z Two Page Down commands before the next render both moved to page two. The new test caught that. The command now records its pending destination immediately.
+- 2026-12-31T02:36Z Handed off 3e83a5b1a8 on kit/t643-reader84, signed on c6a1505eb4. Only Preview changed. The worktree is clean.
+  - The two-command regression now passes. Preview again passed 39 tests with the same two native skips. Type, structure, style, motion, localization, lint and diff checks passed. The formatter finding is unchanged.
+  - The canvas proofs keep the portrait and landscape sizes and use simpler generated art. Linux, visual checks and installed file access are still outstanding.
+- 2026-12-31T02:36Z I checked the signed reader change at 3e83a5b1a8 against the previous Preview work and Kit’s c6a1505eb4. Hosted runs 52887576221 on arm64 and 52887591660 on x86_64 check the native opener, types and three PDF examples at two scales. Expect 2 to 5 minutes, with a deadline of 02:52 UTC.
+- 2026-12-31T02:39Z Run 52887576221 on arm64 passed 40 tests and types. Both Linux file-opening checks ran. The unsupported-decoder case skips on Linux.
+  - I checked the three PDF examples. At 1× and 2× the portrait window is 536 × 780 pt with a 520 × 728 page. Landscape is 744 × 572 with a 728 × 520 page. With thumbnails, the 104 pt strip leaves 632 pt for the page. The window and page sizes match iteration 12.
+  - These are canvas examples with generated images. The runner had no system picture decoder.
+- 2026-12-31T02:42Z The x86_64 run 52887591660 passed the same 40 tests with one platform skip and the type check. I compared both runs at 3e83a5b1a8. All 12 images and six layout trees were byte identical across processors.
+  - Both ran the regression for successive page keys, the damaged page message and the native opener. The x86_64 runner spent 170 of its 180 command seconds building the module. Arm64 reused a module and ran in 8 seconds.
+- 2026-12-31T02:42Z blocked: For the combined Apps checks, wait for the shared page column in desktop 84 and review of the transfer notices in T1689. Opening a file from a clean install with a read-only grant still needs T844.
+- 2026-12-31T03:49Z Desktop 83 has PageThumbnails, pageLayout and the version check for PDF reads. Preview at 3e83a5b1a8 also imports PageColumn. That export still needs T102 in desktop 84.
+- 2026-12-31T04:14Z One first-frame sample of the shared Pages example failed on arm64 in desktop 83 run 52896288187, before the Apps merge. I sent Kit the sample and job 163762586690. This was the component example, not a Preview launch.
+- 2026-12-31T04:17Z Kit is tracking the Pages example in T2855. Changing the label still left seven failures in 15 arm64 attempts and one in 15 x86_64 attempts. Kit is collecting pictures. No Apps failure has been identified.
+- 2026-12-31T04:27Z I checked the landed T2855 change at 77302e8e27. Kit now allows the example’s images to arrive a frame later and still checks the rest of the first frame. The example passed 20 repeats on each processor. The Apps landing run predates that change.
+- 2026-12-31T07:06Z I checked desktop 84 at fe5e9bc3b7. It exports PageColumn. Preview and the shared page sources match the parent of 3e83a5b1a8. Its 13 changed files are all under Preview. Transfer notices in Files are independent. Asked Kit to group this with the next Apps run if it fits.
+- 2026-12-31T07:06Z blocked: Waiting for the combined run with Kit. An installed document from Files still needs the read-only grant in T844.
+- 2026-12-31T07:07Z Joined into the 85th desktop build (8c8774d9c4 on kit/joint-85). There the types are right, Preview's tests pass on the Mac (39) and no translation is missing. It is not in that build's early runs, which had started before; the last whole runs have it.
+- 2026-12-31T07:07Z Kit joined Preview as 8c8774d9c4 in desktop 85. I verified all Preview files match 3e83a5b1a8. Kit reports the type check, Preview tests and translations passed. The early runs started before Preview joined. Wait for the final run.
+- 2026-12-31T09:06Z I checked the published desktop 85 group at cca17d2e9d. The Preview files still match the reviewed 3e83a5b1a8. The Files tree matches 53c8513d77, including the dock action and temporary window. The older transfer branch in T1689 is independent. The full run and installed read-only check remain open.

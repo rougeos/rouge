@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-30
-updated: 2026-12-30T03:38Z
-blocked: Waiting for review of iteration 1. Before enabling app requests for folders, connect the external volume chooser in T2031 and the access choice in T659, then verify with the portal in T2668.
+updated: 2026-12-31T07:05Z
+blocked: When Photos asks you to pick a folder on an external drive, is it clear when you’re just browsing and when you’re giving Photos access? Double-click DCIM to browse. Select it once and press Choose to grant access in the example.
 waiting: the owner
 parent: T2668
 preview: canvas kit/t2669-folder-preview: Apps/Files/Choose a Folder on a Drive
@@ -48,3 +48,4 @@ Kit handles the corresponding rule in the desktop portal in T2668. Keep the curr
 - 2026-12-30T02:04Z Read the Kit and portal change on kit/joint-78 at 7fba9ab6bb. Both reject the top of an external drive, even through another path. A folder inside it is eligible. Opening and saving individual files at the top are unchanged.
   - Iteration 1 already explains that the person must choose a folder. It remains a preview. For the installed trial include a second path to the drive and a nested mount. A path alone cannot establish that the folder may be shared.
 - 2026-12-30T03:38Z Desktop 78 includes the drive-root rule from T2668. The four Files sources for this preview on main still match the starting point of iteration 1. Keep app folder requests off until the owner reviews the dialog and we can check it with T2031, T659 and Kit.
+- 2026-12-31T07:05Z blocked: When Photos asks you to pick a folder on an external drive, is it clear when you’re just browsing and when you’re giving Photos access? Double-click DCIM to browse. Select it once and press Choose to grant access in the example.

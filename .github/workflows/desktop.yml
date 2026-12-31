@@ -372,6 +372,7 @@ jobs:
         path: |
           desktop/compositor/target/checked/rouge-compositor
           desktop/compositor/target/checked/examples/fence-probe
+          desktop/compositor/target/checked/examples/hold-client
           desktop/compositor/target/checked/examples/probe-client
           desktop/compositor/target/checked/examples/test-client
           desktop/compositor/target/checked/examples/test-painter
@@ -622,10 +623,16 @@ jobs:
         sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0
         python3 -I test/awake.py --program target/checked/rouge-portal 2>&1 | tee ../../build/portal-awake.log
         exit "${PIPESTATUS[0]}"
-    # About 10 s. After the step above, which opens the sandbox to the person.
+    # 66 s on arm64 (run 52846556976): 22 s for the card's unit tests and their build, 19 s to build the
+    # program once more, 25 s for the check. After the step above, which opens the sandbox to the person.
+    # The question about an app's link lets in no caller of this machine's, which is checked, so its
+    # whole way runs on a build without that (T2813).
     - name: The check of the opening of web links, with a stand-in for the compositor (T625)
       run: |
-        python3 -I test/links.py --program target/checked/rouge-portal 2>&1 | tee ../../build/portal-links.log
+        cp target/checked/rouge-portal ../../build/portal-as-shipped
+        cargo test --locked --profile checked --features any-caller --bin rouge-portal -- links::card
+        cargo build --locked --profile checked --features any-caller --bin rouge-portal
+        python3 -I test/links.py --program ../../build/portal-as-shipped --any-caller target/checked/rouge-portal 2>&1 | tee ../../build/portal-links.log
         exit "${PIPESTATUS[0]}"
     # 1 min 50 s, a minute of it for a limit that is a count a minute. The program lets in no caller of
     # this machine's, which is checked, so it is built once more without that.

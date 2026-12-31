@@ -1657,7 +1657,7 @@ def t_play():
     checks22, ev22 = {}, []
     title34 = "The image's apps are there, sandboxed, and stored once"
     crit34 = ("In the signed-in user's session: `flatpak list` names com.rougeos.TestSample in the installation \"rouge\", the "
-              "image's own (task T515); `flatpak info` finds it there and says its permissions; the user cannot remove it; the Platform's C library there and /usr's are one file "
+              "image's own (task T515); `flatpak info` finds it there and says its permissions; the apps service gives Cosmos and Software by those names (T2851); the user cannot remove it; the Platform's C library there and /usr's are one file "
               "(one inode), and every file of the installation reads, so composefs accepts it; `flatpak run` opens the "
               "app's window; inside it no font cache was built; its name typed in the launcher opens it again (G7-launcher-sample.png, for its icon). Recorded: how many of the installation's files and bytes "
               "are hard links. The step at sign-in (D403), with small stand-ins as an account's copies: an older copy goes, the image's runs and the data and permissions stay; a newer one and one of unknown age stay; "
@@ -3600,6 +3600,15 @@ def t_play():
         checks34["flatpak info finds it in the image's installation"] = (
             rc_n == 0 and re.search(r"Installation:.*rouge", o_n) is not None)
         checks34["flatpak info says what it may do"] = rc_p == 0 and "[Context]" in o_p and "wayland" in o_p
+        # T2851: the apps service gives the image's apps by their names, not their ids.
+        push_file(v, os.path.join(here, "software-guest.py"), "/run/g7/software-guest.py")
+        rc_m, o_m = rcrun(f"{mgr} systemd-run --user --quiet --collect --pipe --wait --expand-environment=no "
+                          "python3 -I /run/g7/software-guest.py named", timeout=120, lines=3)
+        said = re.search(r"^\{.*\}", o_m, re.M)
+        names = json.loads(said.group(0)) if said else {}
+        checks34["the apps service names Cosmos \"Cosmos\" and the store \"Software\""] = (
+            rc_m == 0 and names.get("com.rougeos.Cosmos") == "Cosmos" and names.get("com.rougeos.Store") == "Software")
+        ev34.append(f"--- the image's apps by name (rc {rc_m})\n{o_m}")
         # Word for word what the save dialog asks (desktop/portal/src/dialogs/entry.rs, T2410),
         # the architecture and branch from the entry's line. The sample's rights open no folder
         # of the person's, so Home and a folder in it are both hidden to it.
@@ -3965,6 +3974,14 @@ def t_play():
                 break
             time.sleep(3)
         first = asked()
+        # T2783: the page on the screen is shut in. A file of the person's in the
+        # app's own folder, which the app sees and a page's process may not.
+        push_file(v, os.path.join(here, "web-walls.py"), "/run/g7/web-walls.py")
+        _, o_k = rcrun(f"""{mgr} systemd-run --user --quiet --collect --pipe --wait --expand-environment=no flatpak run --command=sh {browser} -c 'echo the person > "$XDG_DATA_HOME/g7-canary" && echo "kept=$XDG_DATA_HOME/g7-canary"'""", timeout=90, lines=5)
+        kept = re.search(r"^kept=(/\S+)", o_k, re.M)
+        rc_w, o_w = rcrun(f"python3 -I /run/g7/web-walls.py {browser} {kept.group(1) if kept else '/nowhere'}", timeout=120, lines=25)
+        checks["the page that Cosmos shows is shut in: no file of the person's, no network of its own, no bus, no other process"] = rc_w == 0
+        ev.append(f"--- Cosmos's page, from outside its sandbox (rc {rc_w})\n{o_w}")
         checks["the typed address brings the test's page: its title on Cosmos's tab, its color on the screen (G7-cosmos.png)"] = (
             rc_v == 0 and "Rouge article one" in (tab or "") and green_before < 500 and shown >= 20000 and first.get("first.html", 0) >= 1)
         rc_i, o_i = rcrun(f"{mgr} systemd-run --user --quiet --collect --pipe --wait --expand-environment=no "

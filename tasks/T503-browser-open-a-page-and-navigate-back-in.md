@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T00:24Z
-blocked: Waiting for the installed package on the Air with page isolation in image 34. OS has the separate image 33 x86_64 navigation and Back check.
+updated: 2026-12-31T08:20Z
+blocked: Check Quit from the address field and from a focused page on an installed desktop 84 or later. Check first paint, an offline visit, address correction and Back on the Air.
 parent: T118
 priority: high
 ---
@@ -341,3 +341,64 @@ Use Kit’s Chromium web view and plan for Linux, macOS and Windows (D69). Confi
 - 2026-12-31T00:00Z OS has started image 34 in run 52866406580 at e38ed988ab. Cosmos and its framework both point to c7b8a5e273 with desktop 82. Check the installed engine, helper, launcher and page isolation together on the Air. Keep the image 33 navigation check separate and use no personal accounts.
 - 2026-12-31T00:00Z blocked: Waiting for the installed package on the Air with page isolation in image 34. OS has the separate image 33 x86_64 navigation and Back check.
 - 2026-12-31T00:24Z OS reports that the Cosmos checks passed on desktop 82 in a 16 KiB arm64 virtual machine with the final engine, run 52845632728 (T2783). This was a separate test pair. Still verify the matching image 34 build and the real Air. The Software catalog picture in that run predates the image 33 test repair.
+- 2026-12-31T03:03Z OS coordinator: checked on the test PC with image 33. The first page, the second page and Back work. A wrong address stays in the field, can be corrected, and the page then loads. One finding for the app: Ctrl+Q does not quit it, and its menu shows no key.
+- 2026-12-31T03:04Z unblocked: The image 33 PC trial passed navigation and retry. OS also found that Ctrl-Q does nothing, although the app menu can quit Cosmos.
+- 2026-12-31T03:04Z started: Check which component provides the Quit shortcut and whether the newer shared menus have already addressed the missing Ctrl-Q binding.
+- 2026-12-31T03:04Z I reviewed all six browser captures from the image 33 test PC. Cosmos showed both local pages, returned to the first with Back, kept the unavailable address focused and showed the second page after correcting the address. OS counted one request for the first page and two for the second. No account was used.
+- 2026-12-31T03:05Z The desktop supplies Quit Cosmos and deliberately leaves the shortcut blank because it cannot tell which apps handle the key (T2537). D489 covers showing the focused app’s menus.
+  - Cosmos has no command registry or Quit binding. Its sources, the menu and Kit’s command dispatch match across f148979be1, c7b8a5e273, 8ae83a9a08 and main.
+- 2026-12-31T03:06Z Apps can bind Kit’s standard Quit command under CommandWindow and call the window’s normal Quit action. T2537 says to keep one Quit row. T2754 grants the automatic key only to apps that run without a window.
+  - Kit’s web view consumes the key while a live page has focus. Check both shortcut modes in the address field and a page that tries to keep the key. Verify the page sees neither press nor release.
+  - This was a source comparison. No apps, builds or tests ran.
+- 2026-12-31T03:06Z Give Cosmos the standard Quit shortcut without adding a second menu entry. Check the address field and a focused local page separately. A page should still receive an ordinary Q. Only an observed difference with the command bound goes to Kit as a routing fault.
+- 2026-12-31T03:07Z started: Wiring the standard app Quit command in Cosmos on kit/t503-quit. Covering the command and window action locally while the live page check is prepared separately.
+- 2026-12-31T03:08Z The registry only falls back to a window’s Quit action when the app supplies a Quit menu role or runs without a window. Cosmos does neither.
+  - I will bind the standard shortcut to the window’s own action so Kit still asks before ending unfinished work. The menu stays with the desktop.
+- 2026-12-31T03:08Z The hosted trial will use the earlier Cosmos development engine recipe and Kit’s headless compositor. For each keyboard setting, record the active Quit command, a plain Q, the page’s events and the app’s exit.
+- 2026-12-31T03:09Z The new Cosmos regression failed on the old window because no CommandWindow was mounted. The test uses a fake web page and exercises the app’s actual command registry with and without field focus.
+- 2026-12-31T03:10Z The regression now passes. Mod+Q requests Quit with and without an editing field. Plain Q, Mod+Shift+Q and a preview without window actions leave the handler alone. The app adds no menu.
+  - The immutable offline install, lock check, Cosmos types, component structure, lint and all 54 Kit command tests passed. The new test passes vp check.
+  - Default vp formatting already flags the browser and manifest on this revision. I kept existing formatting to avoid unrelated changes. Native key delivery is a separate check.
+- 2026-12-31T03:11Z Signed ff31cc42bf on kit/t503-quit over 8ae83a9a08. Only Cosmos and its three dependency references in yarn.lock changed. The branch is local for the coordinator to review and run.
+- 2026-12-31T03:11Z Prepared the hosted Cosmos trial at ff31cc42bf for Control and logo, each in the address field and a local page. Shell, Python and page script syntax passed.
+  - The event check ignores a modifier alone and detects Q on press or release. The job retains raw events and retries in the address field of the same window if the page keeps it open.
+  - Handed the command to Apps. This preparation ran no window or workflow.
+- 2026-12-31T03:12Z I reviewed and pushed ff31cc42bf. The hosted checks started at 03:12 UTC with local pages only. The app has to accept plain Q and honor Quit with both keyboard settings in the address field and on the page.
+  - The arm64 trial 52892017370 uses the module from 52888502060. Allow seven minutes plus ten. The x86_64 trial 52892034523 rebuilds the module. Allow fifteen minutes plus ten.
+- 2026-12-31T03:17Z Both hosted checks are outstanding at five minutes. Kit confirmed its desktop 83 x86_64 module was still queued when the checks began. The separate Files run spent 270 seconds on the two builds that runner needs. Keep the initial deadlines.
+- 2026-12-31T03:21Z Arm64 52892017370 reproduced the remaining fault in Kit (T2852). I checked the page picture, window list, published commands and page events. Plain q typed. Quit had one enabled binding and no conflict with either keyboard setting.
+  - In the address field both Ctrl-Q and Command-Q exited normally. In a focused page both key events reached the page, and after six seconds the window was still open. In the same window I checked the retry from the address field. Both modes exited with code 0 and no window left.
+  - I sent Kit the example. Keep the binding on the branch and repeat with the framework fix.
+- 2026-12-31T03:22Z Kit took T2852 for desktop 84. The live page also reported Digit3 for plain q. Check for KeyQ in the repeat. Keep ff31cc42bf unchanged and combine the binding and Kit repair on a separate branch.
+- 2026-12-31T03:24Z The x86_64 run 52892034523 reproduced both faults. I checked the picture, events and command list. Plain q typed, with code Digit3. The focused page took the press and release of both shortcuts. Both retries from the address field exited normally.
+  - The Linux trials used generated local pages in development mode after verifying the engine refused to load a page without isolation. No personal accounts or installed image were used.
+- 2026-12-31T03:24Z blocked: Kit is repairing the focused page and the wrong physical key code in T2852. Repeat both keyboard settings on both Linux processors with the fix and ff31cc42bf together. Separately check page isolation on the installed Air with T2732 and T2783 before using accounts.
+- 2026-12-31T03:30Z unblocked: Preparing the live shortcut check for Kit’s T2852 repair. Require KeyQ on both edges of an ordinary q and keep the separate check for a Quit shortcut reaching the page. The combined run waits for Kit’s handoff.
+- 2026-12-31T03:32Z Prepared the desktop 84 check and verified Python, shell and page script syntax. Replayed the saved results from arm64 52892017370 and x86_64 52892034523. All four address cases passed.
+  - All four page cases typed one trusted q but reported Digit3 on both edges. Separately, both Quit edges reached the page without input. One window stayed mapped. Each address retry in that window exited with code 0 and no window left.
+  - The combined revision still needs a live run. No new job started.
+- 2026-12-31T03:32Z blocked: Waiting for Kit’s T2852 handoff. Run the stricter check on both Linux processors with ff31cc42bf and the Kit fix together. On the Air, verify page isolation with T2732 and T2783 before using accounts.
+- 2026-12-31T04:22Z On image 34 at 7ce0fed8bb the Cosmos, web engine, framework and node host elements all use c7b8a5e273. OS will send the matching image and web runtime after main run 52900441777. Keep personal accounts out of the Air trial until the installed pair is checked.
+- 2026-12-31T04:30Z unblocked: Kit confirmed 7cbc859d1e for the live page check. Combine it with the Cosmos binding on a separate branch, keeping ff31cc42bf frozen. Test ordinary q and both edges of Quit on both Linux processors and both shortcut settings.
+- 2026-12-31T04:30Z Pushed signed 7391cef2c2 on kit/t503-quit84 directly over 7cbc859d1e. Cosmos and the lockfile match ff31cc42bf exactly and the original branch is unchanged. Generated the scoped command for this build.
+- 2026-12-31T04:31Z Arm64 job 52901799585 and x86_64 job 52901822716 started at 04:31 UTC on 7391cef2c2. Both build the missing module. Allow eight and eleven minutes respectively, plus ten, before asking Kit. Only a generated page on loopback is used.
+- 2026-12-31T04:39Z Arm64 52901799585 passed all four cases at 7391cef2c2. I checked the page picture, the enabled Quit binding, the key events and each process exit. A plain q typed once with KeyQ on press and release. The page saw the modifier alone during Quit. No Q press, Q release or text reached it. Each window closed with exit 0.
+  - The runner had no user namespaces. Only a generated local page was used. This development check does not establish installed page isolation.
+- 2026-12-31T04:41Z The x86_64 run 52901822716 matched arm64. I checked the four cases, page events and address picture. Both keyboard settings typed q in the intended field and Quit closed the window. Neither Q edge reached the page on Quit. No user namespaces on this runner either.
+  - Sent Kit both results for the desktop 84 group. T2859 covers shortcuts other than Quit.
+- 2026-12-31T04:41Z blocked: Kit has 7391cef2c2 for desktop 84. Wait for the joint run and landing. Separately check the installed image 34 and web runtime on the Air before using accounts. Repeat Quit from the address and the page on an image containing desktop 84.
+- 2026-12-31T04:42Z Joined in kit/joint-84 (the 84th build): Apps' runs 52901799585 (arm64) and 52901822716 (x86_64) passed
+- 2026-12-31T04:46Z Kit joined the shortcut in 9cd163642c. I checked 0d38c2d19a after image 34 came in. Cosmos and its lockfile entry match 7391cef2c2. Kit will run both processors before the desktop 84 landing.
+- 2026-12-31T05:53Z The arm64 Software visit ran newer desktop checks on the image 33 disk. The Cosmos and link checks failed there. OS read image 34 on main at 52900441777 with G7 and G46 passing. The Air visit and Quit with desktop 84 are still needed.
+- 2026-12-31T06:03Z OS published image 34 at 7ce0fed8bb for both processors in run 52900441777. The update and account repeats remain separate. Record the Web runtime revision from the arm64 guest during T2069 and compare separately on the Air with its actual image. OS will send the PC revision.
+- 2026-12-31T06:03Z OS clarified that the commit tag 7ce0fed8bb identifies image 34. At 06:03 UTC latest still referred to image 33. Use run 52900441777 or the full image 34 commit until promotion is confirmed.
+- 2026-12-31T06:04Z Mac confirmed the installed Web revision check on the 16 KiB Air after the signed image build 52912880619 passes and the owner approves the update.
+- 2026-12-31T06:55Z OS reports that the second attempt of image 34 is promoted and installed on the test PC. Its Web extension is 058c3149241e253d2fa2546b73bc6ea3d7c7c5374cc532bf39eed91064c4bc87. I compared Cosmos on main at fe5e9bc3b7 with 7391cef2c2. All app files match. Quit landed at 4d92df1150. Image 34 still predates that binding.
+- 2026-12-31T06:55Z blocked: Desktop 84 is on main. Check the web runtime on the 16 KiB Air before using accounts. Check Quit from both the address field and the focused page once an installed image includes desktop 84.
+- 2026-12-31T07:00Z The x86_64 test PC on image 34 has Web 058c3149241e253d2fa2546b73bc6ea3d7c7c5374cc532bf39eed91064c4bc87 per OS. I read Web c71de6e7537e2768892965cb2144ebb1a77ae8524a701c02e6a032b232ca599a on installed arm64 image 34 in the 4 KiB VM. The 16 KiB laptop still needs its own check.
+- 2026-12-31T07:01Z Mac measured the same Web revision on signed image 34 on the Air with 16 KiB pages as in the 4 KiB arm64 VM. OS reports a public page opened from the launcher on the test PC and verified page isolation there.
+- 2026-12-31T07:01Z blocked: Wait for Mac to verify page isolation on the Air with OS and Kit before account use. Test Quit from both the address field and a focused page on an installed image with desktop 84.
+- 2026-12-31T08:18Z I checked the final T2783 evidence. The 16 KiB page isolation trial used a virtual machine. The physical Air has the matching runtime, but its own page check is still unconfirmed. Asked Mac for the result or timing alongside the Files checks.
+- 2026-12-31T08:20Z Mac verified Cosmos running on the physical M1 Air with 16 KiB pages on signed image 34. The Web revision matches the arm64 virtual machine. Mac observed page processes in nested process namespaces with no new privileges and system call filtering enabled.
+  - This was a read-only check of running processes. The desktop 84 Quit change was absent from that image.
+- 2026-12-31T08:20Z blocked: Check Quit from the address field and from a focused page on an installed desktop 84 or later. Check first paint, an offline visit, address correction and Back on the Air.

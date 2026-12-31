@@ -9,7 +9,10 @@ The focused canvas, as the preview script starts it, at that script's size:
 - started again with others, the sixth among them: the first of the new ones;
 - with one page: no tabs;
 - asked for the smallest window there is: every tab is inside it and none lies over the light and dark
-  switch, also with the longest title chosen.
+  switch, also with the longest title chosen;
+- with an entry that has knobs: a row of controls; a click on a switch and a value picked from a list
+  change the entry, Reset takes both back, D still switches the appearance, and typing a D in a field
+  does not.
 
 What is shown is read from the inspect tree. Run inside a headless session (tests/lib/session.sh), from
 kit/:
@@ -17,11 +20,12 @@ kit/:
     python3 apps/canvas/test/focus.py
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import json, os, sys, tempfile, time
+import json, os, subprocess, sys, tempfile, time
 
 import pan
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "tests", "lib"))
-from driving import key
+from driving import key, typed
+from kitapp import pointer, window_rect
 from pan import Canvas, check, failures, walk
 
 SIX = ["Foundations/Color/Colors", "Foundations/Focus/Focus ring", "Foundations/Icons/Icon twins", "Foundations/Color/Text colors",
@@ -135,5 +139,75 @@ check("focus.narrow-tabs-are-clear", *is_clear())
 press(c, "Progress bar")
 until(lambda: shown(c) == ["Progress bar"], 10, c)
 check("focus.narrow-tabs-are-clear-with-the-longest", *is_clear())
+c.stop()
+
+pan.WINDOW = (1000, 700)
+c = start(["Canvas/Knobs"])
+
+
+def click(name):
+    node = until(lambda: c.node(name), 10, c)
+    x, y = c.screen(node["bounds"], node["bounds"][2] / 2, node["bounds"][3] / 2)
+    pointer("move", x, y)
+    pointer("click")
+    time.sleep(0.4)
+
+
+def says(name, want):
+    """The entry's line for this knob, once it says `want` or after a while."""
+    def text():
+        return (c.node(f"value-{name}") or {}).get("label")
+    try:
+        until(lambda: text() == f"{name}: {want}", 5, c)
+    except RuntimeError:
+        pass
+    return text()
+
+
+def picture(name):
+    """The window as the display shows it, kept with a hosted job's files."""
+    if folder := os.environ.get("KIT_JOB_FILES"):
+        time.sleep(1)
+        o = window_rect(c.p.pid)
+        subprocess.run(["grim", "-g", f"{o['x']},{o['y']} {o['width']}x{o['height']}", os.path.join(folder, f"{name}.png")], check=True, timeout=20)
+
+
+def is_dark():
+    time.sleep(0.4)
+    with open(os.path.join(c.work, "state.json")) as f:
+        return json.load(f).get("dark", False)
+
+
+until(lambda: c.node("knobs"), 10, c)
+check("focus.knobs-no-reset-at-the-defaults", c.node("knobs-reset") is None, c.node("knobs-reset"))
+click("knob-yellowRing")
+seen = says("yellowRing", "true")
+check("focus.knobs-a-switch-changes-the-entry", seen == "yellowRing: true", seen)
+click("knob-picture")
+click("knob-picture-list-2")
+seen = says("picture", "forest")
+check("focus.knobs-a-pick-changes-the-entry", seen == "picture: forest", seen)
+picture("knobs-light")
+key("d")
+picture("knobs-dark")
+check("focus.knobs-d-is-still-the-appearance", is_dark() is True, is_dark())
+click("knob-title")
+typed("d")
+seen = (c.node("value-title") or {}).get("label", "")
+check("focus.knobs-a-field-keeps-its-letters", "d" in seen.removeprefix("title: Lock screen") and is_dark() is True, [seen, is_dark()])
+click("knobs-reset")
+seen = [says("yellowRing", "false"), says("picture", "gold"), says("title", "Lock screen")]
+check("focus.knobs-reset-takes-all-back", seen == ["yellowRing: false", "picture: gold", "title: Lock screen"] and c.node("knobs-reset") is None, seen)
+c.stop()
+
+pan.WINDOW = (720, 500)
+c = start(["Canvas/Knobs"], c.work)
+until(lambda: c.node("knobs"), 10, c)
+row, side = c.node("knobs")["bounds"], c.node("focus-thread")["bounds"]
+names = ["knob-yellowRing", "knob-size", "knob-picture", "knob-title", "knob-corners"]
+boxes = [(c.node(n) or {}).get("bounds") for n in names]
+check("focus.knobs-wrap-in-a-narrow-window", all(boxes) and len({round(b[1] / 16) for b in boxes}) > 1
+      and all(b[0] >= row[0] and b[0] + b[2] <= side[0] for b in boxes), [row, boxes])
+picture("knobs-narrow")
 c.stop()
 sys.exit(len(failures))

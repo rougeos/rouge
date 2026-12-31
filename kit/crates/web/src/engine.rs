@@ -26,7 +26,7 @@ use std::time::{Duration, Instant};
 
 #[cfg(target_os = "linux")]
 use kit_core::surface::DmabufPlane;
-use kit_core::surface::{Alpha, Caret, Cursor, Edit, Frame, FrameHandle, Input, Layer, Painter, SurfaceClient, SurfaceHold, SurfaceHost, SurfaceSize, painter};
+use kit_core::surface::{Alpha, Caret, Cursor, Edit, Frame, FrameHandle, Input, Layer, Painter, SurfaceClient, SurfaceHold, SurfaceHost, SurfaceSize, painter, WheelPhase};
 
 use crate::ViewOptions;
 use crate::folder::{self, Folder};
@@ -36,7 +36,7 @@ use crate::line::{Arrived, End, Ledger, Line, NUMBER, PROFILES, Picture, Room, U
 #[cfg(target_os = "linux")]
 use crate::line::{Opened, Pixels};
 use crate::program::{Far, How, Program, way};
-use crate::serve::OPEN_PAGES;
+use crate::serve::{MOMENTUM_ENDS, OPEN_PAGES};
 
 /// How long the engine may take to answer before its pages say so.
 pub const ANSWER: Duration = Duration::from_secs(5);
@@ -218,6 +218,8 @@ struct Run {
     /// Keyed by the app's number. A save survives the loss of the page and its view.
     downloads: HashMap<u64, Download>,
     has_greeted: bool,
+    /// The engine said in its hello that it takes [`MOMENTUM_ENDS`].
+    takes_momentum_ends: bool,
     /// Since when an answer, or the first word, is awaited.
     asked: Option<Instant>,
     /// Something was said since then, so the answer is followed by the next question.
@@ -317,6 +319,8 @@ struct After {
     ended: Vec<Arc<dyn SurfaceHold>>,
     /// Of pages that stopped in an engine that goes on. What such a page had open would stay until its reload.
     emptied: Vec<Arc<dyn SurfaceHold>>,
+    /// Of pages that now show another document.
+    moved_on: Vec<Arc<dyn SurfaceHold>>,
     wakes: Vec<Wake>,
     downloads: Vec<(Finished, bool)>,
     gone: Vec<Slot>,
@@ -326,6 +330,7 @@ struct After {
 impl After {
     fn tell(self) {
         self.ended.iter().for_each(|hold| hold.stop());
+        self.moved_on.iter().chain(&self.emptied).for_each(|hold| hold.moved_on());
         for hold in &self.emptied {
             hold.popup(None);
             hold.cursor(Cursor::Default);
@@ -643,8 +648,17 @@ impl View {
         self.load(None, |page| ToEngine::Do { page, what: Do::Reload });
     }
 
+    /// The page is about to show something else: what was on its way to what it shows stops.
+    fn moves_on(&self) {
+        let hold = self.shared.with(|s, _| s.views.get(&self.id).and_then(|slot| slot.hold.clone()));
+        if let Some(hold) = hold {
+            hold.moved_on();
+        }
+    }
+
     /// Asks the page of this view for it. A view without one gets a new page, at `address` or where it was.
     fn load(&self, address: Option<&str>, ask: impl FnOnce(u32) -> ToEngine) {
+        self.moves_on();
         // Told when nothing at all is locked: the app may ask for the next page at once.
         let mut after = After::default();
         {
@@ -739,11 +753,15 @@ impl View {
         });
         // With nothing held, as the surface gives pictures back.
         if let Some(hold) = hold {
+            hold.moved_on();
             clear(&*hold);
         }
     }
 
     fn command(&self, what: Do) {
+        if what != Do::Stop {
+            self.moves_on();
+        }
         self.to_page(|page| ToEngine::Do { page, what });
     }
 
@@ -851,6 +869,7 @@ impl SurfaceClient for Client {
             let (Some(run), Some(page)) = (&s.run, slot.page) else { return };
             // Not kept for later while the engine does not answer, or has not begun.
             if (run.has_greeted && !run.is_silent) || lets_go(&input) {
+                let Some(input) = as_taken(input, run.takes_momentum_ends) else { return };
                 in_parts(input, |input| self.shared.say(s, ToEngine::Input { page, input }));
             }
         });
@@ -901,6 +920,22 @@ impl SurfaceClient for Client {
             self.input(Input::Commit { text: text.into() });
         }
     }
+}
+
+/// The input as the engine can read it. One that did not say it takes the ends of the system's momentum
+/// (none has said anything before its hello) is given all of it as momentum that moves, and nothing for an
+/// end that moves nothing.
+fn as_taken(mut input: Input, takes_momentum_ends: bool) -> Option<Input> {
+    if let Input::Wheel { dx, dy, phase, .. } = &mut input
+        && !takes_momentum_ends
+        && matches!(phase, WheelPhase::MomentumBegan | WheelPhase::MomentumEnded)
+    {
+        if *phase == WheelPhase::MomentumEnded && *dx == 0.0 && *dy == 0.0 {
+            return None;
+        }
+        *phase = WheelPhase::Momentum;
+    }
+    Some(input)
 }
 
 /// What an input method gives has no limit, and the line has one. A text that is written comes in parts, up
@@ -1027,6 +1062,7 @@ impl Run {
             questions: HashMap::new(),
             downloads: HashMap::new(),
             has_greeted: false,
+            takes_momentum_ends: false,
             asked: Some(Instant::now()),
             asks_again: false,
             is_silent: false,
@@ -1510,6 +1546,9 @@ impl State {
         if run.ledger.take(&message)? == Verdict::Leave {
             return Ok(None);
         }
+        if let ToApp::Hello { can, .. } = &message {
+            run.takes_momentum_ends = can.iter().any(|c| c == MOMENTUM_ENDS);
+        }
         if matches!(&message, ToApp::Hello { can, .. } if can.iter().any(|c| c == OPEN_PAGES)) {
             eprintln!("kit: web pages are not shut in here: a development run asked for open pages (docs/web-view.md)");
         }
@@ -1545,6 +1584,10 @@ impl State {
                 if let Some(slot) = slot {
                     let (was_loading, was_at) = (slot.state.is_loading, slot.state.address.clone());
                     stops = slot.state.take(life, address, title, loading, can_back, can_forward, shows_error);
+                    // Another document, not a page that only rewrote its address (which loads nothing).
+                    if slot.state.address != was_at && (loading || was_loading) {
+                        after.moved_on.extend(slot.hold.clone());
+                    }
                     // A new document has not been late yet.
                     if (loading && !was_loading) || slot.state.address != was_at {
                         slot.is_late = false;

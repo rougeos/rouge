@@ -21,7 +21,7 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: f148979be186796743d12d06106a40dde42e2fac
+  ref: c21330eeac00bb90cf1cebeceead90506e62b5cd
 - kind: local
   path: files/kit-launcher
   directory: os-launcher
@@ -35,7 +35,7 @@ sources:
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-make.bst
 - rouge/nodejs.bst
-# The catalogue's icons (os/tools/app-catalogue).
+# The catalogue's entry and icons (os/tools/app-catalogue).
 - freedesktop-sdk.bst:components/librsvg.bst
 - freedesktop-sdk.bst:components/python3.bst
 # For its source-commit: the bundle and the module must come from one commit.

@@ -134,6 +134,7 @@ export const FileDialog: FC<FileDialogProps> = props => {
   const { title, isAppWindow, isInitiallyBrowsing, testID, onSimpleSizeChange } = props;
   const registry = useCommandRegistry(FILES_KEYMAP, isAppWindow ? FILES_MENUS : undefined);
   const [preview, setPreview] = useState<FilePreview>();
+  const [areThumbnailsShown, setAreThumbnailsShown] = useState(false);
   const view = useFileDialog(preview);
   const { state, links, navigation, check, acceptLabel, cancel, mayConfirm } = view;
   const { path, selected, name, snapshot, filters, filter, isMatching } = state;
@@ -421,8 +422,10 @@ export const FileDialog: FC<FileDialogProps> = props => {
                 {item && (
                   <QuickLook
                     item={item}
+                    areThumbnailsShown={areThumbnailsShown}
                     testID={`${testID}-quick-look`}
                     onStep={stepPreview}
+                    onThumbnailsChange={setAreThumbnailsShown}
                     onClose={dismiss}
                   />
                 )}

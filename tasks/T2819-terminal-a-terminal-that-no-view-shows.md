@@ -1,11 +1,11 @@
 ---
 id: T2819
 title: Terminal: a terminal that no view shows is ended
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T23:55Z
+updated: 2026-12-31T03:49Z
 parent: T2721
 ---
 
@@ -17,9 +17,9 @@ Terminal will make many of them: tabs, split panes and sessions that are kept wh
 
 ## Done when
 
-- [ ] It is written down when a terminal ends: with its hook, with a call of the app's, or both, and what happens to one that is kept while no view shows it
-- [ ] A handle that was never shown frees its terminal and its thread, with a check that is red without it
-- [ ] A session kept in the background keeps its screen, and Apps has said that this fits tabs and split panes (T507)
+- [x] It is written down when a terminal ends: with its hook, with a call of the app's, or both, and what happens to one that is kept while no view shows it
+- [x] A handle that was never shown frees its terminal and its thread, with a check that is red without it
+- [x] A session kept in the background keeps its screen, and Apps has said that this fits tabs and split panes (T507)
 
 ## Log
 
@@ -49,3 +49,17 @@ Terminal will make many of them: tabs, split panes and sessions that are kept wh
   - Two follow-ups: a paste that has begun is finished when its tab is left, and one drawn check that hides and shows a real terminal.
 - 2026-12-30T23:46Z Paste is now whole or not at all, and a drawn two-tab check (terminal-tabs) is added: 4c565d7ed9. Hosted: gh-52864631525 (arm64), gh-52864657096 (x86_64), gh-52864690628 (without), gh-52864724841 (drawn, real engine).
 - 2026-12-30T23:55Z Drawn check passed with the real engine (gh-52864724841, arm64), pictures looked at. Running it once on the stand-in (gh-52865993367), which a kit run's module has.
+- 2026-12-31T00:02Z Clippy on the new engine test fixed (35c012390d). Both processors again: gh-52866956304, gh-52866976448. Stand-in drawn check passed too (gh-52865993367).
+- 2026-12-31T00:19Z x86_64 green at 021f6c5285 (gh-52867994025); arm64 green at 35c012390d (gh-52866956304), since then one older core test's race fixed. Reported.
+- 2026-12-31T00:46Z In the 83rd build (kit/joint-83). Nothing is left for its author; it waits for that build's whole runs.
+- 2026-12-31T03:47Z On main with the 83rd build of the desktop (6d5310e686). Left: Apps' word that a session kept in the background fits tabs and split panes (T507)
+- 2026-12-31T03:49Z checked: It is written down when a terminal ends: with its hook, with a call of the app's, or both, and what happens to one that is kept while no view shows it
+- 2026-12-31T03:49Z checked: A handle that was never shown frees its terminal and its thread, with a check that is red without it
+- 2026-12-31T03:49Z checked: A session kept in the background keeps its screen, and Apps has said that this fits tabs and split panes (T507)
+- 2026-12-31T03:49Z done
+
+## Result
+
+On main with the 83rd build of the desktop (6d5310e686): a terminal that no view shows ends with the hook that started it, and frees its thread. One that is kept while no view shows it keeps its screen.
+
+Checked on both processors, red without it. Apps says that it fits tabs and split panes (T507): one terminal is kept for each pane, and only the views change.

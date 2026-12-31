@@ -35,6 +35,10 @@ const TILES: Readonly<Record<DockSize, number>> = { regular: 48, small: 40 };
 /** From the dock to the screen's bottom edge. */
 export const EDGE = 8;
 
+/** Between the dock and a window that ends on it, maximized or new: the point by which a dragged window
+ *  stops short of the dock too (the compositor's align.rs). */
+const MEETS = 1;
+
 /** The room over the dock for the name of an icon, which is drawn in the dock's own surface: a gap
  *  of 2, the name's 24 and its shadow. */
 const NAME_ROOM = 36;
@@ -55,12 +59,12 @@ export const SEPARATOR = "separator", END_SEPARATOR = "end-separator";
 
 export const isSeparator = (key: string): boolean => key === SEPARATOR || key === END_SEPARATOR;
 
-/** What the dock keeps of the screen's height: a zoomed window ends above it, with the same room
- *  between them as there is under the dock. */
-export const reservedHeight = (size: DockSize): number => heightOf(metricsOf(TILES[size])) + 2 * EDGE;
+/** What the dock keeps of the screen's height: down to its own drawn top edge, so that a maximized
+ *  window ends on the dock and not on the room for its shadow (the owner, 2026-12-30, T2892). */
+export const reservedHeight = (size: DockSize): number => EDGE + heightOf(metricsOf(TILES[size])) + MEETS;
 
 /** The height of the dock's surface, with the room for a name. */
-export const surfaceHeight = (size: DockSize): number => reservedHeight(size) - EDGE + NAME_ROOM;
+export const surfaceHeight = (size: DockSize): number => EDGE + heightOf(metricsOf(TILES[size])) + NAME_ROOM;
 
 /** The sizes for these items on a screen this wide: the chosen one's, or the largest at which they
  *  all fit. */

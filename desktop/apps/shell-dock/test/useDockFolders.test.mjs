@@ -17,6 +17,7 @@ const STAND_INS = {
   "@rouge-kit/live-query": "export const useLiveQuery = (sql, values, [table]) => globalThis.dock.rows(table);",
   "@rouge-kit/fs": "export const openRegularFile = undefined, identifyEntries = undefined;",
   "@rouge-kit/pictures": "export const readPicture = undefined;",
+  "@rouge-kit/shell-feed": "export const leaveDock = undefined, sayStarting = undefined;",
   "@rouge-kit/apps": "export const appsForFile = undefined, openFile = undefined, openFileWith = undefined, showInFiles = undefined;",
   "./foldersService.ts": "export const DOCK_INTERFACE = 'com.rougeos.Dock'; export const serveFolders = given => globalThis.dock.serve(given);",
   "./folderItems.ts": "export const MOST_ITEMS = 60; export const followFolder = (path, onReading) => { queueMicrotask(() => onReading({ kind: 'read', count: 0, items: [] })); return { end: () => {} }; };",

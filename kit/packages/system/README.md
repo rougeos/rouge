@@ -172,8 +172,11 @@ more outputs than the helper keeps (256) and the default is one it did not keep.
 The outputs and inputs there are (`SoundDevices`: `outputs` and `inputs`), each with its `id`,
 `name`, `kind`, `number` and `isDefault`. `useSystemWrite` chooses one, `{ output: id }` or `{ input: id }`; the
 session manager keeps the choice, over a restart too, and returns to a device that comes back. A
-device that comes or goes shows at once. A socket with nothing connected is not listed, unless it is
-the default; plugging it in shows it at once. Served only while watched.
+device that comes or goes shows at once. A socket with nothing connected is not in `outputs` or
+`inputs`, unless it is the default; it is in `disconnectedOutputs` or `disconnectedInputs`, to show
+gray (it cannot be chosen: the write is `unavailable`). Plugging it in moves it over at once, with its
+`id` and `number`. Both lists are left out where the system's helper does not name them: that is not
+"none". For a canvas or a test, `fakeSoundDevices` (`@rouge-kit/system/testing`). Served only while watched.
 
 **The name to show is `soundDeviceName(device)`**, the same in every app and in the person's
 language; undefined where a device has no name. The base system gives a socket of the computer its
@@ -708,6 +711,8 @@ const result = await keepInDock(path, !isKept);
   something mounted in it, or a path of more than 2,900 bytes), `notThere`, `noDock`, or `unknown`: it did not
   say, and the list has what is so. The dock tells the new list first and answers then, each over a connection
   of its own.
+- A folder's menu in the dock has Remove from Dock, which lets it go as `keepInDock(path, false)` does;
+  `dockFolders` tells that too.
 - What is told is what the person keeps. A folder that is moved or renamed stays in it, and is out of the dock
   until there is one at its path again. Two changes close together may be told as one.
 - The desktop's own program serves it, over a socket of its own in the person's runtime folder
@@ -947,17 +952,96 @@ The service is not on any image yet.
   `@rouge-kit/system/testing` puts the same behind a real file and socket.
 - On a built system: `test/bluetoothTrial.mjs`.
 
-## Apps linked to development environments (`@rouge-kit/system/environments`)
+## Development environments (`@rouge-kit/system/environments`)
 
-The client of the base's environments service (T2357, spec 43), for Settings and Software, and for the
-desktop's question. The service answers the person's programs outside a sandbox; dev mode is per
-account.
+The client of the base's environments service (spec 43; T2357, T2871), in two parts: the environments
+themselves, for Terminal and Settings, and [their links to apps](#apps-linked-to-development-environments).
+
+The service answers the person's programs outside a sandbox, and Terminal. Terminal may call `read`,
+`newSession` and `waitForSetup`, and follow `developmentEnvironments.list`; all else is refused to it
+(`notAllowed`), links too.
+
+### What there is
+
+- `developmentEnvironments.list` (`useSystemValue`): `{ kind: "read", environments }` or
+  `{ kind: "refused", reason }`; `noService` and `unknown` are the source's own.
+  `developmentEnvironmentsService.read()` reads it once, and can also say `noService` or `notRead`.
+- Each environment has its `id`, `name`, `folders`, `state` (`stopped`, `running`), `sessions`, `ended`
+  and `setup`.
+- `setup` is its image, which is downloaded at its first use and not before, about 400 MB: `waiting`,
+  `fetching` with `received` and `total` in bytes (either can be left out, and `total` can grow),
+  `ready`, or `failed` with `noNetwork`, `diskFull`, `notFound`, `broken` or `failed`. A service that
+  says nothing of it reads as `ready`.
+- The followed list is read at each change the service tells of, and about once a second while something
+  is `fetching`. Nothing is asked while nothing watches it.
+- **In a sandbox** (Terminal) the service's file of changes is not there. The list still follows a
+  download; for other changes call `developmentEnvironments.refresh()`, as when the window becomes active.
+
+### A session, and the first download
+
+```ts
+const open = () => developmentEnvironmentsService.newSession(id, { rows: 24, columns: 80 }, { signal });
+let start = await open();
+if (start.kind === "preparing") {
+  // The download has begun. onSetup hears { kind: "fetching", received, total } as it goes.
+  const end = await developmentEnvironmentsService.waitForSetup(id, { signal, onSetup: showSetup });
+  if (end.kind !== "ready") return showEnd(end);
+  start = await open();
+}
+```
+
+- `newSession` ends as `started` (attach to `session`), `preparing`, `refused` (certainly not done;
+  `noEnvironment`, `notInDevMode`, `notAllowed`, `failed`, `busy`, `notStarted`, `restartNeeded`,
+  `noService`, `notSent`, `other`) or `notKnown`.
+- **`preparing` is no fault.** Show the download, and ask again once when it is ready. Should it say
+  `preparing` once more, leave the next try to a press.
+- **`notKnown` is a lost reply:** a session may have been made. Read the list and let the person choose.
+  Never ask for a second one by itself.
+- `waitForSetup` ends as `ready`, `failed` with its reason, `waiting` (the download was stopped from
+  elsewhere), `noEnvironment` (it was removed), `unavailable` or `aborted`. The download has no limit.
+  Readings that fail for 15 seconds in a row end it as `unavailable`, with the last one's reason.
+- **Ending the wait never stops the download,** whether by its `signal` or by itself.
+- **Retry** after `failed`: `newSession` again, which starts the download anew and says `preparing`.
+  Settings uses `fetch`.
+
+### Changes, for Settings
+
+`create(name, folders)` (`done` has the new `environment`), `rename`, `setFolders` (`done` has
+`isRestartNeeded`: it runs with the old folders until stopped and started), `stop`, `remove` (the folders
+stay) and `fetch`. Each ends as `done`, `refused` (certainly not done) or `notKnown` (read the list; never
+send it again by itself). The refusals are `name`, `folder`, `noEnvironment`, `notInDevMode`,
+`notAllowed`, `failed`, `noService`, `notSent` and `other`. `folder` has the path that cannot be an
+environment's in `folder`, and none when no folder was given. The words for the person are the app's.
+
+### In a test
+
+`startFakeEnvironments()` of `@rouge-kit/system/testing` plays the service. Give the app its
+`developmentEnvironmentsService`, or set `XDG_RUNTIME_DIR` to its `folder` and use the package's own.
+
+```ts
+const fake = await startFakeEnvironments({
+  environments: [{ id: "0123456789ab", name: "Development", folders: ["/p"], setup: { kind: "waiting" } }],
+});
+// newSession now says "preparing", and the setup is fetching, 0 of 400000000.
+fake.setSetup("0123456789ab", { kind: "fetching", received: 120_000_000, total: 400_000_000 });
+fake.setSetup("0123456789ab", { kind: "failed", reason: "noNetwork" }); // newSession starts it again
+fake.setSetup("0123456789ab", { kind: "ready" });                       // newSession starts a session
+```
+
+`refusedFolders` names paths that are refused; `onCall` gives any call another end (`call.close()` is a
+lost reply). A canvas entry fakes the controller with `fakeDevelopmentEnvironments`.
+
+## Apps linked to development environments
+
+The same entry point and service (T2357), for Settings and Software, and for the desktop's question. Dev
+mode is per account.
 
 - `environmentLinks.list` (`useSystemValue`): `{ kind: "read", apps, environments }`, or
   `{ kind: "refused", reason }` (`notInDevMode`, `notAllowed`, `failed`, `other`). `noService` and
   `unknown` are the source's own. **None of the three is "nothing is linked".** Each app has its `id`,
   `isRefused` (the person said "Don't Link") and its `environments` in the order linked: the first is
-  where its commands run. An environment is its stable `id` and the `name` the person sees. It is read
+  where its commands run. An environment is its stable `id` and the `name` the person sees;
+  `environments` has each with all of [the above](#what-there-is), its setup kept current. It is read
   again at each change, also one made elsewhere; `environmentLinks.refresh()` reads it at a press of
   "Try Again".
 - `environmentLinksService.link(app, environment)` and `unlink(app, environment?)`: each ends as

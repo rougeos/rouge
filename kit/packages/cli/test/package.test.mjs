@@ -654,8 +654,8 @@ test("a permission's reason is in the package's metadata, in every language the 
   const metadata = read(out, "metadata");
   const keys = ["", "[de]", "[es]", "[fr]", "[it]", "[ko]", "[pt_BR]", "[zh_CN]"];
   // The words in one order whatever the declaration's, English first, then the languages by key.
-  assert.deepEqual(Object.keys(group(metadata, "X-Rouge-Permissions")), ["microphone", "camera", "location"].flatMap((w) => keys.map((k) => w + k)));
-  const values = group(metadata, "X-Rouge-Permissions");
+  assert.deepEqual(Object.keys(group(metadata, "X-Sandbox-Permissions")), ["microphone", "camera", "location"].flatMap((w) => keys.map((k) => w + k)));
+  const values = group(metadata, "X-Sandbox-Permissions");
   assert.equal(values.microphone, " To record a \\ voice; a=b");
   assert.equal(values["microphone[de]"], " Für Sprachnachrichten: \\ und {so}");
   assert.equal(values["microphone[pt_BR]"], "microphone in pt-BR");
@@ -669,7 +669,7 @@ test("a permission's reason is in the package's metadata, in every language the 
   assert.match(metadata, /^microphone\[de\]=\\sFür Sprachnachrichten: \\\\ und \{so\}$/m);
   // Nothing of Flatpak's own is added: a reason grants nothing (D184).
   assert.match(metadata, /\[Context\]\nsockets=wayland;\ndevices=dri;\n\n/);
-  assert.match(metadata, /\n\n\[X-Rouge-Permissions\]\n[^[]*(\[[a-z]+(_[A-Z]+)?\]=.*\n[^[]*)*\n\[Rouge Framework\]\n/);
+  assert.match(metadata, /\n\n\[X-Sandbox-Permissions\]\n[^[]*(\[[a-z]+(_[A-Z]+)?\]=.*\n[^[]*)*\n\[Rouge Framework\]\n/);
 
   // The check reads the section back against the declaration and the catalogs carried.
   const check = () => checkPackage({ dir, out, framework: SAID, arch: "x86_64" });
@@ -701,5 +701,5 @@ test("a reason that a shipped language lacks, or says too long or in two lines, 
   writeFileSync(file, readFileSync(file, "utf8").replace("To record voice messages", "To call your friends"));
   await assert.rejects(packaged(dir), /de {2}stale {2}kit\.permissions\.microphone\.reason/);
   // Without permissions, no group.
-  assert.equal(read(PACKAGE, "metadata").includes("X-Rouge-Permissions"), false);
+  assert.equal(read(PACKAGE, "metadata").includes("X-Sandbox-Permissions"), false);
 });

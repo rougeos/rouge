@@ -1,5 +1,6 @@
-// Whether the background moves: while somebody is there. It would else be drawn all night. It stands still
-// a minute after the last thing that was done, on battery, with reduced motion, and while nobody sees it.
+// Whether the background moves: while somebody is there, on battery as on the charger (T2837). It would else
+// be drawn all night. It stands still a minute after the last thing that was done, with reduced motion, and
+// while nobody sees it.
 import { useEffect, useState } from "react";
 import { controller, useIsMotionReduced } from "@rouge-kit/react";
 

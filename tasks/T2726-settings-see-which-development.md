@@ -5,11 +5,12 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-30
-updated: 2026-12-30T16:00Z
-blocked: Waiting for the owner’s review of the Environments page in iteration 1. The installed editor check needs T2356 and T2357.
+updated: 2026-12-31T10:11Z
+blocked: If you unlink VS Code from the Website development environment in Settings, is it clear where new commands will run and when VS Code loses access to the project folders? In the preview VS Code can run commands in two places, Website and Tools. Try disconnecting it from Website.
 waiting: the owner
 parent: T498
 preview: canvas kit/t2726-environment-links: Settings: Editor links
+priority: high
 ---
 
 ## Goal
@@ -25,6 +26,7 @@ Kit owns the automatic offer in T2357. Software’s offer after installation sta
 - 2026-12-30T05:38Z agent, iteration 1: VS Code is linked to Website and Tools. Changes in this preview won’t affect your computer.
   - Under VS Code, click Unlink next to Website. Read the dialog, then confirm and see what changed.
   - Your turn: Before you confirmed, was it clear where new VS Code commands would run and when VS Code would lose access to Website’s folders?
+- 2026-12-31T07:05Z agent: If you unlink VS Code from the Website development environment in Settings, is it clear where new commands will run and when VS Code loses access to the project folders? In the preview VS Code can run commands in two places, Website and Tools. Try disconnecting it from Website.
 
 ## Done when
 
@@ -75,3 +77,5 @@ Kit owns the automatic offer in T2357. Software’s offer after installation sta
 - 2026-12-30T15:05Z OS accepted the link service for image 33 after the x86_64 check in run 52765347155. The separate arm64 VM check is pending. The desktop interface and link prompt are in desktop 80.
   - Use image 33 for the editor trial. If Settings still shows no live page, record the VS Code and Zed behavior separately and repeat unlinking from Settings in the first image that includes it. Iteration 1 still uses sample links.
 - 2026-12-30T16:00Z OS included environment links in image 33 at 231cdf883a. Keep the Settings page in review and verify the installed editor workflow with T2356 and T2357.
+- 2026-12-31T07:05Z blocked: If you unlink VS Code from the Website development environment in Settings, is it clear where new commands will run and when VS Code loses access to the project folders? In the preview VS Code can run commands in two places, Website and Tools. Try disconnecting it from Website.
+- 2026-12-31T10:11Z priority: high

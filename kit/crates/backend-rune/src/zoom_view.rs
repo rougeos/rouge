@@ -84,14 +84,16 @@ struct Element {
     left: f32,
     /// What the bars were last told.
     told: Option<ScrollPos>,
+    /// The part in view as the app was last told while it moved.
+    moved: Option<[f32; 4]>,
 }
 
 impl Element {
     fn new(key: &str, declared: Zoomable) -> Element {
         Element {
+            view: View::new(declared.clone()),
             declared,
             key: key.to_string(),
-            view: View::new(declared),
             scale: Live::new(1.0),
             place: Live::new([0.0; 2]),
             scrolled: Scrolled::default(),
@@ -108,6 +110,19 @@ impl Element {
             spring: 0.0,
             left: 0.0,
             told: None,
+            moved: None,
+        }
+    }
+
+    /// Tells the app what the frame just drawn has in view, where it asked for that and it is news.
+    fn tells_move(&mut self, id: NodeId) {
+        if !self.declared.moves || !self.view.is_laid_out() {
+            return;
+        }
+        let (scale, at) = self.now();
+        let visible = self.view.visible(scale, at);
+        if self.moved.replace(visible) != Some(visible) {
+            crate::emit(Event::Moved { id, visible });
         }
     }
 
@@ -208,8 +223,9 @@ fn left(spring: f32, gone: Duration) -> f32 {
 
 /// The next frame of each view on its way, once one is drawn (platform.rs).
 pub(crate) fn step() {
-    for ((is_window, _), e) in elements().iter_mut() {
+    for ((is_window, id), e) in elements().iter_mut() {
         if *is_window {
+            e.tells_move(*id);
             e.step();
         }
     }
@@ -232,6 +248,11 @@ pub(crate) fn at_scale(scale: f32) {
     PIXEL.set(if scale > 0.0 { 1.0 / scale } else { 1.0 });
 }
 
+/// A device pixel of the view being built, in points.
+pub(crate) fn pixel() -> f32 {
+    PIXEL.get()
+}
+
 pub(crate) fn forget_deleted(gone: &[NodeId]) {
     let mut all = elements();
     if !all.is_empty() {
@@ -246,18 +267,20 @@ pub(crate) fn forget_deleted(gone: &[NodeId]) {
 /// around it is laid out.
 pub(crate) fn content(id: NodeId, n: &Node, is: &Zoomable) -> El {
     let mut all = elements();
-    let e = all.entry(key(id)).or_insert_with(|| Element::new(&n.key, *is));
+    let e = all.entry(key(id)).or_insert_with(|| Element::new(&n.key, is.clone()));
     e.key.clone_from(&n.key);
     if e.declared != *is {
-        let (was, size) = (e.declared, e.view.is.size);
-        e.declared = *is;
+        let (was_zoom, size, parts) = (e.declared.zoom, e.view.is.size, std::mem::take(&mut e.view.is.parts));
+        e.declared = is.clone();
         let (from, to) = (e.now(), (e.view.scale(), e.view.at()));
-        e.view.is = Zoomable { size, ..*is };
-        let is_resized = is.size != size;
+        let is_resized = is.size != size || is.parts != parts;
+        // Content in parts keeps what is at its top, and what is under way goes on.
+        let is_kept = is.parts.len() > 1 && parts.len() > 1;
+        e.view.is = Zoomable { size, parts, ..is.clone() };
         if is_resized {
-            e.view.content_sized(is.size);
+            e.view.content_sized(is.size, is.parts.clone());
         }
-        let is_new = was.zoom != is.zoom;
+        let is_new = was_zoom != is.zoom;
         let is_echo = is_new && e.telling.is_echo(is.zoom);
         let is_command = is_new && !is_echo && !e.view.zoom().is(is.zoom);
         if is_command {
@@ -265,7 +288,10 @@ pub(crate) fn content(id: NodeId, n: &Node, is: &Zoomable) -> El {
             e.scrolled.taken();
             e.telling.moved();
         }
-        if is_resized {
+        if is_resized && is_kept {
+            e.asked = None;
+            e.draw();
+        } else if is_resized {
             e.show();
         } else if (e.view.scale(), e.view.at()) != to {
             e.go(from);
@@ -464,11 +490,34 @@ pub(crate) fn command(id: NodeId, zoom: Zoom, about: Option<[f32; 2]>, tx: &mut 
     lay_out();
 }
 
+/// A point of the content to the top of the view, at its scale: a command, but for what it counts
+/// ([`target`] counts the zooms).
+pub(crate) fn move_to(id: NodeId, x: Option<f32>, y: f32, animated: bool, tx: &mut Tx) {
+    let mut all = elements();
+    let Some(e) = all.get_mut(&(true, id)) else { return };
+    if !e.view.is_laid_out() {
+        return;
+    }
+    e.telling.moved();
+    tx.stop_scroll(e.key.clone());
+    let from = e.now();
+    e.view.move_to(x, y);
+    e.scrolled.taken();
+    e.asked = None;
+    if animated {
+        e.go(from);
+    } else {
+        e.show();
+    }
+    rests(id, if animated { WAY } else { REST });
+    lay_out();
+}
+
 /// Where a view is going, or stands: what the app counts a step from.
 pub(crate) fn target(id: NodeId) -> Value {
     let all = elements();
     let Some(e) = all.get(&(true, id)) else { return Value::Null };
-    json!({"zoom": e.view.zoom(), "scale": e.view.scale(), "fit": e.view.resolve(Zoom::FIT), "commands": e.commands})
+    json!({"zoom": e.view.zoom(), "scale": e.view.scale(), "fit": e.view.resolve(Zoom::FIT), "fitWidth": e.view.resolve(Zoom::FIT_WIDTH), "commands": e.commands})
 }
 
 /// Nothing has moved a view for its time: the app is told ([`Telling`]). Whether it has to be laid

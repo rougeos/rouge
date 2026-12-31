@@ -92,7 +92,7 @@ Alive  () -> (a(su) requests)
 | Key | Type | Kinds | What it is | Limit |
 | --- | --- | --- | --- | --- |
 | `app` | `s` | all | the asking app's id | 255 bytes |
-| `parent` | `s` | all | the asking window's handle, `wayland:...`, as it came | 256 bytes; any other form is left out |
+| `parent` | `s` | all | the asking window's handle, `wayland:...`, as it came; where the app named none, one the compositor gives ("A request that names no window") | 256 bytes; any other form counts as none |
 | `modal` | `b` | all | whether the dialog holds the asking window; yes when left out | |
 | `title`, `accept` | `s` | all | the app's own words; in `accept` without the mark (`_`) before a key's letter | cleaned, and cut at 256 bytes |
 | `folder` | `ay` | open, save | where to begin. A hint: it may be missing | 4,095 bytes, or left out |
@@ -169,6 +169,28 @@ The asking app is told the same for all that end it. The log says which one it w
 - **Files gives no descriptor.** It gives the framework's half the folder, the names and what it knew of each item, byte for byte; that half opens the folder, compares, and sends.
 - **The types** that Files' code uses are in the older page, section 3 (T625).
 
+### A request that names no window
+
+An app may send an empty `parent_window`, or one of another system's form. The dialog would then be a window of
+Files' alone, which opens behind the window in front (`desktop/compositor/docs/activation.md`). So the service asks
+the compositor which of the app's windows it goes over (`rouge_parent_v1`, `src/dialogs/parent.rs`), by the app id
+that the front end gave, and passes the handle on as the request's `parent`. To Files it is a parent like any other.
+
+- **When:** at once as the request comes, while the person is still where they asked from. Files is asked once
+  the answer is there.
+- **How long it waits:** 250 ms at most from the request (`ASK_WITHIN`). No answer, no such global, or "none":
+  the request goes on with no parent, and a later answer is dropped. A request that ends stops its question.
+- **How many at once:** 8 (`LOOKUPS`), each on a connection; the others wait their turn inside their own 250 ms.
+  With 64 dialogs open the service has 64 connections for handles, one for the screen-on list, 8 for these
+  questions, of the 128 that the compositor takes from one process: more than 50 stay for its other questions.
+- **At the limit:** the compositor keeps 64 handles for the service, and 64 uses of them for Files, as many as
+  there can be requests. With 64 open, one that comes as another ends may be asked before the compositor has
+  taken the ended one's handle back, and then has no parent, as any request with none. Room for twice as many
+  would raise what every app may hold, for one dialog in that one moment.
+- **The handle is the request's:** a connection for each request, open as long as the request is. Its end
+  withdraws the handle: answered, closed, or the front end or the service gone.
+- **Which window**, and when there is none: `activation.md`, "A dialog that names no window".
+
 ## 5. How a chosen file is handed over
 
 **In Files, while the dialog is still open.** Files asks for what proves an item (`identifyEntries`) as its row is selected, and never first at the confirmation. When the person confirms, it hands the folder, the names and those identities to the framework's half (`pinChoice`). That half opens the folder anew, compares, and says which items are now another file or gone, **before the dialog closes**. Whether Files then stops or goes on with what is there now is the owner's to say (T929); the messages are the same either way.
@@ -181,6 +203,7 @@ The asking app is told the same for all that end it. The log says which one it w
 
 - **What has changed is never part of a choice.** `pinChoice` gives a choice only when nothing changed. Otherwise it says what did, and gives none. To go on with what is there now, Files asks for its identity again and calls once more. So a changed item cannot slip through because nobody looked at the list. *(A change to T625's types.)*
 - **A new name that is there by now** counts as changed.
+- **What the person may not read is said while the dialog is open** (T2840). `pinChoice` answers `notReadable` with the items to be opened that the kernel refuses to them, files and folders, and gives no choice. It asks the kernel and opens nothing. This service still looks itself, after the answer. A save over such a file is not held up here.
 - **A save looks at what the disk would do with it** (T2468). A new name that FAT, exFAT or NTFS must not be given is refused (`nameRefused`). A file to be saved over on NTFS needs room beside it, its own size and 8 MiB (`noRoom`, or `roomUnknown` where the disk does not say): with none left, the driver can lose the old file. No choice is held after any of them. It is no promise: another program can take the room afterwards.
 - **`pinChoice` has the look's times** (below), counted in the same steps: 5 seconds in which it got no further, and 30 in all. One try at a time for one mount, and the next waits its turn: two dialogs confirmed at the same moment on one disk are no fault. Past them the dialog says that the folder does not answer, and stays. Until then it shows that it is at work, and can be canceled.
 - **One choice for a request at a time.** `pinChoice` belongs to its request. A second attempt closes the folder of the first at once, though the dialog stays open, and a result that comes late never takes the place of a newer one. Files can also give a choice back without a new one.

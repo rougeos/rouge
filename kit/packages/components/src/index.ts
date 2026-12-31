@@ -87,14 +87,18 @@ export { Sidebar, SIDEBAR_ROW_HEIGHT, type SidebarProps, type SidebarItem, type 
 export { Table, type TableProps, type TableColumn, type TableEdit, type TableSort, type SortDirection } from "./table.tsx";
 export { IconGrid, type IconGridProps, type IconGridSize } from "./iconGrid.tsx";
 export type { ItemEdit } from "./cellField.tsx";
-export { List, type ListProps, type ListItem } from "./list.tsx";
+export { List, type ListProps, type PlainListProps, type FramedListProps, type ListSection, type ListItem } from "./list.tsx";
 export { type SelectionMode } from "./selection.ts";
 // An app's own list (one the library's List cannot draw yet) draws its selection as the library's do.
-export { ROW_INKS, rowInk, SelectionLookContext, selectionFamily, useSelectionLook, type RowInk, type SelectionLook, type SelectionLooks } from "./selection-look.ts";
+export { OnAccent, ROW_INKS, rowInk, SelectionLookContext, selectionFamily, useSelectionLook, type RowInk, type SelectionLook, type SelectionLooks } from "./selection-look.ts";
 export { contrast, luminance, over } from "./contrast.ts";
+export { PageColumn, type PageColumnProps } from "./pageColumn.tsx";
+export { PageThumbnails, type PageThumbnailsProps } from "./pageThumbnails.tsx";
+export { useDocumentPages, PAGES_LIMIT, type DocumentPage, type DocumentPageFailure, type DocumentPagesController, type DocumentPagesOptions, type PageSource } from "./useDocumentPages.ts";
+export { pageLayout, LARGEST_THUMBNAIL, THUMBNAILS_WIDTH, type PageLayout, type PageLayoutOptions, type PageRange, type PageShape, type PagesInView } from "./pageLayout.ts";
 export { ZoomView, type ZoomViewHandle, type ZoomViewPlace, type ZoomViewProps, type ZoomViewState } from "./zoomView.tsx";
 export { CodeView, COPIED_MS, type CodeViewProps } from "./codeView.tsx";
 export { TerminalView, type TerminalViewProps } from "./terminalView.tsx";
 export { useTerminal } from "./useTerminal.ts";
-export type { TerminalHandle, TerminalSize, Took } from "./terminal-session.ts";
+export type { TerminalHandle, TerminalInputHandler, TerminalListeners, TerminalPaste, TerminalSize, Took } from "./terminal-session.ts";
 export { drawnRuns, tokenize, type SyntaxLanguage, type TokenKind, type Token, type TokenLines } from "./syntax.ts";

@@ -1536,9 +1536,13 @@ def canvas_behind(root, branch):
     behind = [p for p in changed if not has(p, base, main)]
     alone, bundled = [], []
     if behind:
-        for line in (git("log", "--no-merges", "--reverse", "--format=%h %s", f"{base}..{main}", "--", *behind) or b"").decode().splitlines():
+        lines = (git("log", "--no-merges", "--topo-order", "--reverse", "--format=%h %s", f"{base}..{main}", "--", *behind) or b"").decode().splitlines()
+        for i, line in enumerate(lines):
             commit = line.split(" ", 1)[0]
-            if not all(has(p, commit + "^", commit) for p in behind):
+            # A later change of main's may have taken this one's place: the branch has it when it has
+            # all from here to any later one.
+            later = [l.split(" ", 1)[0] for l in lines[i:]]
+            if not all(any(has(p, commit + "^", to) for to in later) for p in behind):
                 (alone if stands_alone(commit) else bundled).append(line)
     return alone, bundled
 
@@ -1588,7 +1592,40 @@ def thread_append(folder, raw_id, who, kind, text, fyi=False):
     return update(folder, raw_id, change)
 
 
+def thread_settle(folder, raw_id, text, is_withdrawn):
+    """Takes a task that needs nothing more of the owner out of the inbox. The reason is told in the
+    thread and in the log; it is never written as an answer of the owner's."""
+    body = entry_lines(text, "the reason")
+
+    def change(t):
+        if t.get("status") == "done":
+            raise TaskError(f"{t.get('id') or t.name} is done")
+        if not is_waiting(t):
+            raise TaskError(f"{t.name}: it does not wait on the owner")
+        is_open = t.section("Choice")[1] is not None and not answered(t)
+        if is_open and not is_withdrawn:
+            raise TaskError(f"{t.name}: its question is not answered yet (--withdraw takes the question back)")
+        if is_withdrawn and not is_open:
+            raise TaskError(f"{t.name}: it has no open question to withdraw")
+        if is_open:
+            # Its words stay in the log, where `ask` wrote them.
+            t.remove_section("Choice")
+        t.remove("waiting")
+        if t.get("blocked") in (ASK_BLOCKED, OWNER):
+            t.remove("blocked")
+        said = ("question withdrawn: " if is_open else "no answer needed: ") + body[0]
+        t.append_to_section("Thread", [f"- {now_stamp()} agent, state: {said}"] + body[1:])
+        t.append_to_section("Log", [log_line(said)] + body[1:])
+    return update(folder, raw_id, change)
+
+
 def cmd_thread(folder, args):
+    if args.withdraw and args.action != "settle":
+        raise TaskError("--withdraw goes with thread settle")
+    if args.action == "settle":
+        t = thread_settle(folder, args.id, args.text, args.withdraw)
+        print(f"{t.get('id')} out of the inbox")
+        return 0
     if args.action in ("say", "state", "iteration", "owner"):
         who = "owner" if args.action == "owner" else "agent"
         kind = {"say": "message", "owner": "message"}.get(args.action, args.action)
@@ -2866,6 +2903,10 @@ A design round's back and forth with the owner, kept in the task's '## Thread' s
                                  main's that it can take as a patch: it names the commit and gives the
                                  command. One that needs a merge of main is only told.
                                  --older-canvas posts it all the same, and the thread says so
+  thread settle ID "why"         nothing more is needed of the owner (it is asked in another task, or
+                                 their word came another way): takes the task out of the inbox and
+                                 writes why in the thread and the log, never as an answer. Refused
+                                 while a question is unanswered; --withdraw takes that question back
   thread show ID                 the thread as it stands
   thread owner ID "text"         the owner's message: written by the Tasks app and the focused canvas,
                                  never by an agent
@@ -3010,16 +3051,17 @@ def main(argv=None):
     s.add_argument("--clear", action="store_true", help="remove the preview")
     s.add_argument("--print", action="store_true", help="print the target as JSON (for the preview script)")
 
-    s = sub.add_parser("thread", help="the design round's back and forth with the owner (say, state, iteration, wait, show)",
+    s = sub.add_parser("thread", help="the design round's back and forth with the owner (say, state, iteration, settle, wait, show)",
                        formatter_class=argparse.RawDescriptionHelpFormatter,
                        description=THREAD_HELP)
-    s.add_argument("action", choices=["say", "state", "iteration", "wait", "show", "owner"])
+    s.add_argument("action", choices=["say", "state", "iteration", "settle", "wait", "show", "owner"])
     s.add_argument("id")
     s.add_argument("text", nargs="?")
     s.add_argument("--timeout", type=int, metavar="SECONDS", help="wait: give up after this long (exit 3); default: wait as long as it takes")
     s.add_argument("--no-ack", action="store_true", help="wait: do not post the state 'seen' after printing the owner's messages")
     s.add_argument("--older-canvas", action="store_true", help="iteration: post it though the branch's canvas is older than main's")
     s.add_argument("--fyi", action="store_true", help="say: a message that needs no answer; it does not put the task in the owner's inbox")
+    s.add_argument("--withdraw", action="store_true", help="settle: take the unanswered question back")
 
     s = sub.add_parser("assign", help="give a task to someone (the owner field), a log line")
     s.add_argument("id")
@@ -3075,7 +3117,7 @@ def main(argv=None):
     sub.add_parser("validate", help="check every file against the spec")
 
     args = p.parse_args(argv)
-    if args.cmd == "thread" and (args.text is None) == (args.action in ("say", "state", "iteration", "owner")):
+    if args.cmd == "thread" and (args.text is None) == (args.action in ("say", "state", "iteration", "settle", "owner")):
         p.error(f"thread {args.action}: " + ("give the text" if args.text is None else "takes no text"))
     commands = {
         "new": cmd_new, "start": cmd_start, "log": cmd_log, "block": cmd_block,

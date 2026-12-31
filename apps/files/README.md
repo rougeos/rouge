@@ -17,6 +17,11 @@ serves as Command.
 Choose **Open Folder** in the dock to open that folder in a new window.
 Any Files windows already open keep their place.
 
+Right-click a single folder in Home in List view or its shortcut in the
+sidebar. Choose **Add to Dock** or **Remove from Dock**. Both menus
+follow the dock. Removing a shortcut leaves the folder and Favorites
+alone. The action is hidden when the dock is unavailable.
+
 In Home, use **New Folder** (Command+Shift+N or Ctrl+Shift+N) to create
 a folder in the current location. Select a single item and press Return
 to rename it in place in Large Icons, List or Columns. Return accepts
@@ -149,12 +154,19 @@ write and after reconnecting a different drive with the same label.
 
 ## Restoring a window
 
-Every new browser gets a fresh `window_key` in `windows.sqlite`. The
+A saved browser gets a fresh `window_key` in `windows.sqlite`. The
 row holds the folder, sort direction, exact selected keys, view, sidebar
 state and window size. A new browser copies the last focused browser’s
 view and preferred sidebar width. The first defaults are List and 200
 points. Restoring a saved browser instead keeps its own choices. Opening
 a row in the background does not count as focus.
+
+When a readable folder needs a new window and its row cannot be saved
+because storage is busy or full, choose **Retry**, **Cancel** or **Open
+Temporary Window**. Retry checks the folder again. A temporary browser
+keeps its own visits and layout in memory and goes away on close or quit.
+The next launch tries to save normally. File changes still apply and
+transfers still require a record in the session’s durable database.
 
 The store supports all three view names. Each browser currently draws List.
 
@@ -172,6 +184,14 @@ matching windows together. Each folder loads independently. A late offer
 can add windows without replacing a folder someone just opened
 (T426, T1684, T1709).
 
+Before the first frame of a desktop restore, Files checks the window key,
+placement and saved run. It records the current run when Kit knows it.
+If that write fails, Files can still show a window that Kit confirms it
+has taken out of the matching crash record. Otherwise the saved row stays
+untouched. A failed Close deletion blocks that key for this process and
+Files tries to record Close separately for the next one. If every write
+fails, the database alone cannot prove that the person closed the window.
+
 During a visit, a refresh or a trip Back or Forward keeps a highlight
 when the exact name and kind still match. A save that replaces a regular
 file with another can keep the highlight. Actions must check the item
@@ -186,7 +206,7 @@ or the app quits before capture finishes, the folder and sort order can
 still return without a highlight.
 
 The [window store](src/windowState.ts) upgrades older databases to
-version 7 in one transaction.
+version 8 in one transaction.
 
 | Version | What happens to an existing window |
 | --- | --- |
@@ -196,6 +216,7 @@ version 7 in one transaction.
 | 5 | The transfer queue gains a separate table for requests, claims, progress and results. Existing windows keep their state. |
 | 6 | Existing rows continue to use their window key as the placement ID. A new row may inherit the last closed placement. |
 | 7 | Existing rows keep their sidebar widths and start in List. Focus identifies the browser whose choices a new window inherits. Closing it retains just those choices. |
+| 8 | Existing rows have no known run. A desktop restore can give a window a new owner. A recorded Close excludes the row from restore if deletion failed. |
 
 An already open v1 connection can still update a row. A trigger clears
 an old selection proof or pending capture if the folder or ordered keys

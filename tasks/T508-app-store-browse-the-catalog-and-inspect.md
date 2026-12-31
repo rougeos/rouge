@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T00:20Z
-blocked: Waiting for review of the two cards in iteration 11. Integrate the installed defaults reader and verify artwork for the installed copy with T851 after approval.
+updated: 2026-12-31T10:21Z
+blocked: When you look at a listing in Software, can you tell which permissions you can refuse? Compare the sample app’s network access with the request to use your Home folder on first launch.
 waiting: the owner
 parent: T118
 preview: canvas kit/t508-catalog-states: Apps/Software/Featured app; Apps/Software/Default access; Apps/Software/Narrow featured app; Apps/Software/Metered connection; Apps/Software/Saved catalog offline; Apps/Software/Source unavailable; Apps/Software/Disk full; Apps/Software/App catalog; Apps/Software/Education; Apps/Software/Narrow app catalog; Apps/Software/Large app catalog; Apps/Software/Library; Apps/Software/Updates; Apps/Software/Automatic update
@@ -597,3 +597,12 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
 - 2026-12-31T00:20Z Image 33 installed Aardvark Reader through Software in 52867566082. Its icon fell back to a generic window on the product page and returned in Discover. The installed listing has no artwork or summary. Keep the verified source and build attached to any artwork read for the installed copy.
   - I checked the installed permissions path. The system withholds the person’s answers, and this version of Software hides the defaults to avoid describing them as the person’s choices. Integrate the defaults reader as well as the reviewed card after approval. An absent result still needs its own state.
 - 2026-12-31T00:20Z blocked: Waiting for review of the two cards in iteration 11. Integrate the installed defaults reader and verify artwork for the installed copy with T851 after approval.
+- 2026-12-31T02:09Z The owner in T2392, December 30, 2026
+  - “Not juste a rounded square, we also add a standard border.”
+  - Kit will draw the border in AppIcon. Use that shared component for the catalog and installed copy so they get the same border once.
+- 2026-12-31T03:08Z I checked the installed Text Editor example against the first-launch question. T851 will correct the data shown in the existing permission report without changing this design preview.
+  - When integrating iteration 11, distinguish the first-launch question about the person’s files from the separate denied requests for GVfs folders. The presence of a files question alone cannot turn every folder into a question.
+- 2026-12-31T03:15Z Use System App for an app supplied with the system. Keep the raw image source for matching, and avoid printing “image” again in Library, the product header, Details and access reports. The sample Files tile has no live source. T2851 supplies names. Keep an absent version out of the page.
+- 2026-12-31T07:05Z blocked: When you look at a listing in Software, can you tell which permissions you can refuse? Compare the sample app’s network access with the request to use your Home folder on first launch.
+- 2026-12-31T10:21Z The image 35 PC showed the generic icon for all eleven visible Library rows. Text Editor lost its icon and summary on install. The missing choices message also appeared on Calculator. The service deliberately keeps those choices in Settings.
+  - For the live integration check the installed build before showing its icon. Distinguish defaults, choices in Settings and an unreadable report. With details closed the offer still showed names such as fallback-x11 and xdg-run/gvfs. Check these against the plain-language summary and the separate folder question in T2891. The current preview is unchanged.

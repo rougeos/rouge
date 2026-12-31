@@ -5,7 +5,10 @@ menu_key.rs), and an ordinary window with a field in front (the shell part's tes
 - Control-Escape in the window opens the system menu, with Sleep in it, and the window no longer has
   the keyboard;
 - Escape closes it, the window has the keyboard again and what is typed goes to its field;
-- the same key closes it too.
+- the same key closes it too;
+- over an app in full screen (the compositor's probe client) the key opens the menu under the app's name
+  and not the system menu, and before that name stands the button that leaves full screen: a press on it
+  leaves, and it is gone too once the app leaves by itself (T1639).
 
 And the menu's Settings row, with an app installed as the image has one (launchers.py) and a stand-in
 for the user manager that runs its unit:
@@ -73,7 +76,7 @@ def run(work):
         # A piece's program gets few variables of the compositor's (src/shell.rs, PASSED), so those
         # this check needs are given in its command.
         f.write(f"command = /usr/bin/env {' '.join(f'{k}={v}' for k, v in given.items())} {NODE} {CLI} start --app {PROGRAM} --bundle {PROGRAM}/dist/app.mjs\n"
-                "order = 20\nreserves = yes\nfeed = yes\napps = yes\nmay_lock = yes\nmenu = com.rougeos.Shell.menu-bar\nlauncher = com.rougeos.Shell.launcher\n")
+                "order = 20\nreserves = yes\nfeed = yes\napps = yes\napp_menus = yes\nmay_lock = yes\nmenu = com.rougeos.Shell.menu-bar\nlauncher = com.rougeos.Shell.launcher\n")
     name = "menu-key"
     env = dict(os.environ, XDG_RUNTIME_DIR=rt, HOME=home, ROUGE_COMPOSITOR_TEST_INPUT="1")
     env.pop("WAYLAND_DISPLAY", None)
@@ -183,6 +186,62 @@ def run(work):
             key(HOME)
             key(ENTER)
 
+        def over_full_screen():
+            """The probe client over the whole screen: the key, and the button that leaves."""
+            app = "org.example.Film"
+            film = subprocess.Popen([os.path.join(os.path.dirname(COMPOSITOR), "probe-client")], env=dict(env, WAYLAND_DISPLAY=name),
+                                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
+
+            def say(line):
+                film.stdin.write(line + "\n")
+                film.stdin.flush()
+                film.stdout.readline()
+
+            def mode():
+                return next((w["mode"]["mode"] for w in windows() if w["app_id"] == app), None)
+
+            def full():
+                say("fullscreen on")
+                say(f"buffer {SCREEN[0]} {SCREEN[1]}")
+                return wait_for(lambda: mode() == "fullscreen" and find(tree(), "menu-bar-leave"), 10)
+
+            def down():
+                return ask(ctl, {"cmd": "full_screen_bar"})["full_screen_bar"]["down"]
+
+            try:
+                say(f"toplevel 300 200 33aa55 app={app}")
+                say("fullscreen on")
+                say(f"buffer {SCREEN[0]} {SCREEN[1]}")
+                wait_for(lambda: mode() == "fullscreen", 10)
+                wait_for(lambda: find(tree(), "menu-bar-leave"), 10)
+                chord()
+                named = wait_for(lambda: find(tree(), "menu-bar-app-menu-name-menu"), 5)
+                check("menu-key.full-screen-opens-the-apps-menu", bool(named) and rows() is None, {"the app's menu": bool(named), "the system menu": rows(), "mode": mode()})
+                key(ESC)
+                wait_for(lambda: down() == 0, 5)
+                ask(ctl, {"cmd": "test_motion", "x": SCREEN[0] / 2, "y": 0})
+                wait_for(lambda: down() > 0 and down() == ask(ctl, {"cmd": "full_screen_bar"})["full_screen_bar"]["height"], 5)
+                button = find(tree(), "menu-bar-leave")
+                said = button and button.get("label")
+                if button:
+                    click(button)
+                left = wait_for(lambda: mode() == "normal" and find(tree(), "menu-bar-leave") is None, 5)
+                has = next((w["focused"] for w in windows() if w["app_id"] == app), False)
+                check("menu-key.the-button-leaves-full-screen", said == "Leave Full Screen" and bool(left) and has,
+                      {"label": said, "mode": mode(), "button": bool(find(tree(), "menu-bar-leave")), "keyboard": has})
+                # (Refused until pressed in since the button: a press in the window lifts it.)
+                say("buffer 300 200")
+                w = next(w for w in windows() if w["app_id"] == app)
+                time.sleep(STILL_S)
+                ask(ctl, {"cmd": "test_click", "x": w["x"] + w["width"] / 2, "y": w["y"] + w["height"] / 2})
+                again = full()
+                say("fullscreen off")
+                gone = wait_for(lambda: find(tree(), "menu-bar-leave") is None, 5)
+                check("menu-key.the-button-goes-as-the-app-leaves", bool(again and gone), {"full again": bool(again), "mode": mode(), "gone": bool(gone)})
+            finally:
+                film.kill()
+                film.wait()
+
         def state():
             """The apps of the windows that have the keyboard, and of the one in front (the last)."""
             ws = windows()
@@ -238,6 +297,12 @@ def run(work):
         # Its window is a program's to this compositor, which finds no unit here: the dock has no place for it.
         shown = find(tree(), "dock") is not None
         check("menu-key.and-the-dock-no-longer-says-it", shown and in_dock() is None, {"the dock is there": shown, "it says": in_dock()})
+        # A window opened with no token opens behind the others, so they go first.
+        window.stop()
+        settings.quit()
+        window = settings = None
+        wait_for(lambda: not windows(), 10)
+        over_full_screen()
     except Exception as e:
         check("menu-key.run", False, {"error": str(e)[:600], "log": open(log_path, errors="replace").read()[-1500:]})
     finally:

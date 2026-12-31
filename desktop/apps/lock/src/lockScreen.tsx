@@ -72,10 +72,10 @@ export const LockScreen: FC<LockScreenProps> = props => {
   // time, the person, an empty field and "Signing in…".
   const isHandOver = isArriving || signIn?.isStarting === true;
   const isSharedClock = isArriving || signIn !== undefined;
-  const { person, isOnlyAccount } = usePerson(signIn);
+  const { person, hasOtherAccount } = usePerson(signIn);
   const color = person?.color ?? NOBODY;
   const { battery } = useBattery(!isResting);
-  const { isMoving } = useSceneMotion(number, !isResting && battery?.state !== "discharging");
+  const { isMoving } = useSceneMotion(number, !isResting);
   const now = useLockTime(isMain && !isResting);
   const { leaving } = useLockMove(state);
 
@@ -101,7 +101,7 @@ export const LockScreen: FC<LockScreenProps> = props => {
               <>
                 {person ? <LockPassword person={person} top={promptTop(h, PROMPT_HEIGHT)} state={state} onSubmit={onSubmit} /> : undefined}
                 {/* The bar and everybody's pictures, which the desktop that a sign-in brings does not have. */}
-                {isHandOver ? undefined : <LockStatus inset={barInset(CORNERS)} battery={battery} isOnlyAccount={isOnlyAccount} state={state} onChoose={onChoose} />}
+                {isHandOver ? undefined : <LockStatus inset={barInset(CORNERS)} battery={battery} hasOtherAccount={hasOtherAccount} state={state} onChoose={onChoose} />}
                 <LockLeave inset={barInset(CORNERS)} leave={leave} hasJoinFailed={join === "failed"} isSignIn={signIn !== undefined} />
                 <LockLevel w={w} h={h} isResting={isResting} />
               </>

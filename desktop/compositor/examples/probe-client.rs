@@ -275,6 +275,8 @@
 //!                                                this app asks
 //!   awake-ask-drop N                             the Nth of them there is, from 0, destroyed
 //!   press-ask ID                                 rouge_press_v1: "pressed TOKEN" or "not"
+//!   parent-ask ID | parent-drop                  rouge_parent_v1: "parent HANDLE" or "none", the answer's
+//!                                                object kept; every one destroyed
 //!   toplevel ... menus=SERVICE,PATH              the address of its menus, given before it is a window
 //!   app-menus give SERVICE PATH [extra]          org_kde_kwin_appmenu: one more object that gives the
 //!                                                window's surface this address (extra: the newest of the
@@ -550,6 +552,22 @@ use press_proto::{rouge_press_manager_v1::RougePressManagerV1, rouge_press_v1, r
 const _PRESS_PROTOCOL: &[u8] = include_bytes!("../protocols/rouge-press-v1.xml");
 
 #[allow(non_upper_case_globals, non_camel_case_types, dead_code, unused_imports, clippy::all)]
+mod parent_proto {
+    use wayland_client;
+    use wayland_client::protocol::*;
+    pub mod __interfaces {
+        use wayland_client::backend as wayland_backend;
+        use wayland_client::protocol::__interfaces::*;
+        wayland_scanner::generate_interfaces!("protocols/rouge-parent-v1.xml");
+    }
+    use self::__interfaces::*;
+    wayland_scanner::generate_client_code!("protocols/rouge-parent-v1.xml");
+}
+use parent_proto::{rouge_parent_manager_v1::RougeParentManagerV1, rouge_parent_v1, rouge_parent_v1::RougeParentV1};
+
+const _PARENT_PROTOCOL: &[u8] = include_bytes!("../protocols/rouge-parent-v1.xml");
+
+#[allow(non_upper_case_globals, non_camel_case_types, dead_code, unused_imports, clippy::all)]
 mod capture_proto {
     use wayland_client;
     use wayland_client::protocol::*;
@@ -652,6 +670,8 @@ use wayland_protocols::{
 struct State {
     /// What `press-ask` was answered.
     press_answer: Option<String>,
+    /// What `parent-ask` was answered.
+    parent_answer: Option<String>,
     /// Configure events of the toplevel's xdg_surface, and the last size.
     configures: u32,
     configured: bool,
@@ -1771,6 +1791,7 @@ fn main() {
     let mut notices: std::collections::HashMap<String, ExtIdleNotificationV1> = Default::default();
     let mut keepers: Vec<ZwpIdleInhibitorV1> = Vec::new();
     let mut asks: Vec<RougeAwakeAskV1> = Vec::new();
+    let mut parents: Vec<RougeParentV1> = Vec::new();
     let mut menus: Vec<OrgKdeKwinAppmenu> = Vec::new();
     let args: Vec<String> = std::env::args().collect();
     let (input_fd, mut output): (OwnedFd, Box<dyn std::io::Write>) = match args.get(1).map(String::as_str) {
@@ -4141,6 +4162,20 @@ fn main() {
                 }
                 Err(e) => format!("refused: {e}"),
             },
+            ["parent-ask", app] => match cx.globals.bind::<RougeParentManagerV1, _, _>(&cx.qh, 1..=1, ()) {
+                Ok(m) => {
+                    parents.push(m.ask(app.to_string(), &cx.qh, ()));
+                    cx.roundtrip();
+                    m.destroy();
+                    cx.state.parent_answer.take().unwrap_or_else(|| "no answer".into())
+                }
+                Err(e) => format!("refused: {e}"),
+            },
+            ["parent-drop"] => {
+                parents.drain(..).for_each(|p| p.destroy());
+                cx.roundtrip();
+                "ok".into()
+            }
             ["awake-ask-drop", n] => {
                 asks.remove(n.parse().unwrap()).destroy();
                 cx.roundtrip();
@@ -5810,6 +5845,17 @@ delegate_noop!(State: RougeMaterialV1);
 delegate_noop!(State: RougePopupExitManagerV1);
 delegate_noop!(State: RougeAwakeManagerV1);
 delegate_noop!(State: RougeAwakeAskV1);
+delegate_noop!(State: RougeParentManagerV1);
+
+impl Dispatch<RougeParentV1, ()> for State {
+    fn event(st: &mut Self, _: &RougeParentV1, ev: rouge_parent_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        st.parent_answer = Some(match ev {
+            rouge_parent_v1::Event::Parent { handle } => format!("parent {handle}"),
+            rouge_parent_v1::Event::None => "none".into(),
+        });
+    }
+}
+
 delegate_noop!(State: RougePressManagerV1);
 
 impl Dispatch<RougePressV1, ()> for State {

@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-30
-updated: 2026-12-30T16:36Z
-blocked: Waiting for image 33 with desktop 81 installed. Compare New Window from the menu, shortcut and dock with two differently sized windows. Check both close orders and restoration on both architectures, including the Air.
+updated: 2026-12-31T08:20Z
+blocked: Verify two different sizes with the menu, shortcut and dock on both processors. Check both close orders and the restored sizes. The Mac team has the Air steps.
 parent: T1709
 ---
 
@@ -47,3 +47,8 @@ The Mac coordinator reported this on the M1 Air with image 28. A person who resi
 - 2026-12-30T15:33Z What is built of this is on main with the desktop's 81st build (c0b80c9d85) and reaches a computer with image 33. Open until its last points are seen there.
 - 2026-12-30T16:36Z The window state code and launch tests from 94093cef32 match f148979be1. Run 52785374414 showed a 980 by 600 initial Files window on both processors. That measurement covers the default size only.
 - 2026-12-30T16:36Z blocked: Waiting for image 33 with desktop 81 installed. Compare New Window from the menu, shortcut and dock with two differently sized windows. Check both close orders and restoration on both architectures, including the Air.
+- 2026-12-31T02:20Z Image 33 trial 52884300267 opened Downloads in a second 980 by 600 window, 32 points from the original on each axis. Home kept its selection. After Ctrl-Q the next manual Home used the last placement with a new key.
+  - This only checks the default size. Asked Mac to compare two differently sized windows at the next Air visit. The menu, shortcut, both close orders and restored sizes remain open.
+- 2026-12-31T02:20Z blocked: Verify two different sizes with the menu, shortcut and dock on both processors. Check both close orders and the restored sizes. The Mac team has the Air steps.
+- 2026-12-31T06:04Z Mac confirmed the window size checks are queued for the next Air visit. The image build is 52912880619. The update still needs a passing build and the owner’s approval.
+- 2026-12-31T08:20Z Mac confirmed the Air has image 34 and queued this check alongside T2760 for the next Air update with desktop 84 or later. The installed window size and restoration checks on both processors remain open.

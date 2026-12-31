@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-30
-updated: 2026-12-31T00:54Z
+updated: 2026-12-31T08:20Z
 parent: T086
 ---
 
@@ -20,7 +20,7 @@ A trial first, in virtual machines only. Hibernation is its other half (T2713).
 ## Done when
 
 - [x] A design is written down: where the memory is encrypted, with which key, how files on the main partition grow and shrink, what happens when the disk is full, and how it works together with compressed memory, the memory guard and hibernation
-- [ ] A prototype runs in a virtual machine with 4 KiB and with 16 KiB pages: swap files on the main partition, and nothing readable in them on the disk
+- [x] A prototype runs in a virtual machine with 4 KiB and with 16 KiB pages: swap files on the main partition, and nothing readable in them on the disk
 - [ ] It never stands still or loses data with memory and disk both full, and with files being added and removed under load
 - [ ] Compared with the partition: speed, and how many apps fit (with T2780's way of measuring)
 - [ ] The size of the change to Linux is counted, and both outside readers have read it
@@ -48,3 +48,48 @@ A trial first, in virtual machines only. Hibernation is its other half (T2713).
   - Most of the time had gone into waking a second processor, not into the encryption.
   - Both outside readings have begun. Not known yet: how much of it holds on a real M1, which is measured there.
 - 2026-12-31T00:54Z Coordinator: both outside readings are in and judged. Neither found a way for readable pages to reach the disk. The review points are being repaired, and the fault tests are repeated on the final version.
+- 2026-12-31T01:51Z review points repaired
+- 2026-12-31T01:52Z Coordinator: the review points are repaired, and the fault tests hold on the final version with pages of 4 and 16 KiB. No readable page was found on the disk in the test that looks for one.
+  - One point of a reader, which I had accepted, was not a fault. A trial shows that the kernel already keeps that case apart.
+  - A correction to the entry of 00:5xZ on speed: this time the middle values did not confirm the gain for single pages. The build machine was busy, and the values jump by a factor of ten. The best runs are near the earlier figures. What it is worth is measured on a quiet computer, and on the first Mac.
+  - The difference goes to both outside readers now.
+- 2026-12-31T01:57Z Coordinator: both outside readers have read the difference. A correction to my last entry: the point I had withdrawn is a real one, reached in another order than the one that was tried. It is being repaired, with a test for that order, and is read again.
+- 2026-12-31T02:23Z Coordinator: the point of both readers is confirmed and repaired. The order they described makes the earlier version fail, and the repaired one holds. The fault tests ran again with pages of 4 and 16 KiB, without a failure. One more guard is added before the readers see it again, since our service will add and remove swap files while the computer runs.
+- 2026-12-31T02:37Z Coordinator: the further guard is in, with a test that fails without it. Both outside readers have the result for a third reading.
+- 2026-12-31T02:46Z Coordinator: neither outside reader could break the repaired path. They name further places with the same cause. Since this is the third round about it, the cause itself is to be removed: swapoff waits once more before it lets go of an area, and the single guards go out again. The agent first tries to refute that.
+- 2026-12-31T03:03Z Coordinator: the cause itself is gone: swapoff waits once more before it lets go of an area, which takes about 13 ms. The single guards are out again. One further fault of ours came up on the way and is repaired. The fault tests hold with pages of 4 and 16 KiB. Both outside readers have this one idea for a last look, and the speed is measured again while the machine is quiet.
+- 2026-12-31T03:10Z Coordinator: the outside reading is finished. In four rounds the readers found two faults of weight, both repaired at their cause. In the last one the second reader found no way for a page to reach a wrong area or the disk in clear; the first reader declined that part. One line for ARM processors is added, then comes the service that makes and removes the swap files.
+- 2026-12-31T03:37Z Coordinator: the speed is measured properly now, with every variant in one boot, in a virtual machine with 16 KiB pages.
+  - With one disk queue the extra change for faster single reads gives 10 to 12 % with one reader and nothing with eight. With processors that never sleep it even costs 8 % there.
+  - So it comes out, and the change to Linux gets smaller. With several queues, as in a PC's SSD, it gave about 45 %; it is kept aside and can come back after a measurement on real hardware.
+  - Encrypted against clear, without it: single pages 380 against 474 MiB/s with one reader; large reads in order 1.8 against 3.1 GB/s.
+  - Next: the service that makes and removes the swap files.
+- 2026-12-31T03:44Z Coordinator: the change to Linux is in its final form for this stage, about 260 lines in 6 files. The five main tests hold on it, with nothing readable on the disk.
+  - Still to repeat on this last version: a full disk, memory that runs out, faults of the disk and a power cut. They held on the versions before it.
+  - x86_64 has to be built again, and no real computer has run it.
+  - The next piece is the service, by a new agent, which begins with those repeats.
+- 2026-12-31T04:29Z Repeating the remaining tests on the final kernel change. The trial's source matches the pinned Linux plus the committed patch exactly; fresh kernels are being built.
+- 2026-12-31T04:31Z Writing the service that makes and removes the swap files, on a branch of its own; nothing of it is switched on in an image.
+- 2026-12-31T04:47Z The service is written; its rules have tests, and on a real btrfs the files, the disk floor and the refusal without the switch hold. Now trying it with real swap in a small virtual machine.
+- 2026-12-31T04:58Z The swap file service is committed on its branch, in no image. Its tests hold, and in a small virtual machine it made, kept and removed real swap files. As accounts hold nearly the whole disk, it would not yet find room on an installed computer.
+- 2026-12-31T05:00Z Coordinator: the first piece of the service that makes and removes the swap files is written and read. It is in no image, and it adds nothing on a Linux that does not encrypt swap.
+  - Its rules hold in tests, and on a real file system in a virtual machine. It has not run together with the encrypting Linux yet, nor on a real computer.
+  - An installed computer has no room for such files today: people's folders take nearly the whole disk from the start. How swap gets its room is being designed now.
+  - Also in work: what happens to the files at a restart and a shut-down.
+- 2026-12-31T05:04Z On the final version, in virtual machines with 4 and 16 KiB pages: allocation faults, full disk with full memory, disk faults, snapshot and resize, power cut, adding and removing files all held. x86_64 and the walk through start-up allocation failures still running.
+- 2026-12-31T05:07Z A design for where swap files get their room is written: the account service keeps a little room free for them and takes it back from open folders as it does today. Figures and questions are with the coordinator. No product code; only timing trials in the build machine.
+- 2026-12-31T05:10Z Coordinator: the design for the room on the disk is read and accepted. The account service keeps a small part free and refills it from the open folders by itself; the swap files take only from that. Room that is empty comes back in hundredths of a second in a virtual machine, 4 GiB with files in it in 8 to 19 seconds. How much may be taken is asked in T2865.
+- 2026-12-31T05:34Z x86_64 build of the final version, emulated: reading swapped memory back and allocation faults held. The long walk through start-up allocation failures goes on, one virtual machine at a time.
+- 2026-12-31T07:05Z x86_64 emulated: the file add-and-remove run ends some of its own programs when its memory limit is reached. The same happens with encryption off; a run on a kernel without the change is being made to confirm it is the test's own limit under emulation.
+- 2026-12-31T07:17Z Repeating the x86_64 file add-and-remove run, with and without the change in turn, to settle why it ends some of its own programs.
+- 2026-12-31T07:23Z Swap service follow-up done, local only.
+  - Shutdown after a restart of the service now switches the areas off and closes the file system (before: swapoff failed there). With or without areas of the first start, shutdown took 3.3 to 3.5 s in the trial machine.
+- 2026-12-31T07:23Z Swap service: read by the coordinator at its last state. The areas now keep their full names after the service restarts, so that a shutdown switches them off and closes their disk; compared with the state before, on one machine each.
+  - It waits for the answer on how much of the disk the files may take (T2865), then for both outside readings.
+- 2026-12-31T07:57Z Settled: in the emulated x86_64 run the programs were ended by their own memory limit before the first swap file was on; the kernel without the change does the same. The test now waits for the first files, and is being run again.
+- 2026-12-31T08:20Z All repeats on the final version held: 4 and 16 KiB pages and, emulated, x86_64. Three checks of the trial itself could not fail or raced, and are repaired on the work branch. Not tried on real hardware.
+- 2026-12-31T08:20Z checked: A prototype runs in a virtual machine with 4 KiB and with 16 KiB pages: swap files on the main partition, and nothing readable in them on the disk
+- 2026-12-31T08:20Z Coordinator: the repeats are read. The change to Linux holds in every trial asked for, on virtual machines with 4 and 16 KiB pages.
+  - Among them: memory and disk full together, disk errors, a power cut, every step of switching on and off made to fail once, and files added and removed under load. No data was lost and nothing readable was found in swap on the disk.
+  - The point on standing still stays open until the real service passes the same trials.
+  - Next: the answer on the share of the disk (T2865), then both outside readings of the service.

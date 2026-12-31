@@ -1,11 +1,11 @@
 ---
 id: T2783
 title: Web engine: the image brings what shuts its pages in
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-30
-updated: 2026-12-31T00:43Z
+updated: 2026-12-31T07:09Z
 parent: T2732
 ---
 
@@ -61,3 +61,10 @@ With it, the condition goes that nobody signs in to an account in Cosmos.
   - That the test goes red without the helper, and with one that runs pages open, was seen with the same package on hosted runners on both processors, not on the whole image. I accept that for the fourth item.
   - The engine's own delivery tests on an arm64 image run for the first time in image 34's full run.
   - Not tried on a real computer yet.
+- 2026-12-31T04:20Z Coordinator: on main with image 34 (7ce0fed8bb). main's own full run is going (52900441777); it is closed when that is green and what is left on its list is seen.
+- 2026-12-31T06:56Z Test PC, image 34: Cosmos, started from the launcher, opens a public page. Every page process has two system call filters, process numbers of its own and a network of its own that holds only the loopback.
+- 2026-12-31T07:09Z done
+
+## Result
+
+Cosmos opens real web pages, and every page is shut in: no files of the person, no network of its own, no view of other processes. It is in image 34, held by the image's own test, and seen on the test PC with a public page.

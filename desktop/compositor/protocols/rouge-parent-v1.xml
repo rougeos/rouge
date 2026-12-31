@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<protocol name="rouge_parent_v1">
+  <copyright>SPDX-License-Identifier: MIT OR Apache-2.0</copyright>
+
+  <interface name="rouge_parent_manager_v1" version="1">
+    <description summary="the window that another program's dialog for an app goes over">
+      For the portal service, where an app asks for a file dialog and names no
+      window of its own: the compositor knows which of the app's windows the
+      person is at.
+
+      It is offered to the portal service alone: a client in no sandbox that runs
+      in the unit rouge-portal.service of the person's session.slice.
+    </description>
+    <request name="destroy" type="destructor">
+      <description summary="the manager goes; what was answered still stands"/>
+    </request>
+    <request name="ask">
+      <description summary="a window of this app for a dialog to go over">
+        Answered at once, by one event of the new object: parent or none. The
+        app's clients are those in Flatpak's sandbox with that id. The window is
+        the one of them with the keyboard, or that a dialog with the keyboard
+        belongs to; else the topmost of them on a desktop in sight, then on one
+        out of sight. A minimized or hidden window is none.
+      </description>
+      <arg name="id" type="new_id" interface="rouge_parent_v1"/>
+      <arg name="app" type="string" summary="the app's id, as Flatpak's sandbox names it"/>
+    </request>
+  </interface>
+
+  <interface name="rouge_parent_v1" version="1">
+    <description summary="one answer, and its handle">
+      The handle of a parent event opens something for as long as this object
+      is there, and its window. Destroying the object, or ending the connection,
+      withdraws it, and lets go of every window put above through it.
+    </description>
+    <request name="destroy" type="destructor">
+      <description summary="the handle is withdrawn"/>
+    </request>
+    <event name="parent">
+      <description summary="the window">
+        A handle of xdg-foreign (zxdg_importer_v2) for that window.
+      </description>
+      <arg name="handle" type="string"/>
+    </event>
+    <event name="none">
+      <description summary="the app has no such window"/>
+    </event>
+  </interface>
+</protocol>

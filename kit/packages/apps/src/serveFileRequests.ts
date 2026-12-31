@@ -136,6 +136,7 @@ async function pin(
     }
     case "changed":
     case "notAllowed":
+    case "notReadable":
     case "nameRefused":
     case "noRoom":
     case "roomUnknown":

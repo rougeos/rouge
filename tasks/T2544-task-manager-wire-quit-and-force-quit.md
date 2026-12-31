@@ -1,12 +1,11 @@
 ---
 id: T2544
 title: Task Manager: wire Quit and Force Quit buttons so actions are not permanently disabled
-status: in-progress
+status: done
 owner: apps-coordinator
 area: apps
 created: 2026-12-29
-updated: 2026-12-31T00:00Z
-blocked: Waiting for image 33 on the x86_64 test PC. Compare Quit before T2798 and repeat on both processors after that change. Check that a failed request message clears on changing selection after the app exits.
+updated: 2026-12-31T08:46Z
 ---
 
 ## Goal
@@ -171,3 +170,26 @@ Coordinate with kit-coordinator (which is wiring Quit / Force Quit for running a
 - 2026-12-30T18:55Z Kit joined the X11 fix (02fe637d0d, T2798) in desktop 82. I checked that the early branch at 7748660cf8 includes that revision. Compare image 33 with desktop 81 against an installed image with this fix, retaining both the selected process and its window.
 - 2026-12-30T23:51Z OS will check the selected VLC copy on the x86_64 test PC after image 33 arrives. I asked for the window, process, Quit result and any stale message on changing selection before the X11 fix in T2798.
 - 2026-12-31T00:00Z Image 34 at e38ed988ab pins Task Manager to c7b8a5e273. It is the candidate for repeating the image 33 Quit trial with T2798.
+- 2026-12-31T02:57Z OS is taking the image 33 test PC checks after run 52864449733. The image pins Task Manager and the compositor to f148979be1, before desktop 82. Confirmed with OS that this check is the baseline for the repeat with T2798 on image 34.
+- 2026-12-31T03:10Z blocked: OS will check Quit with the X11 fix from T2798 on image 34 on the x86_64 PC. Repeat on arm64. Check that only the selected copy quits and that changing selection clears a failed request after the app exits.
+- 2026-12-31T04:23Z OS confirmed the x86_64 PC check on image 34 for the selected X11 window. Image 34 is on main at 7ce0fed8bb with the desktop 82 fix. The repeat on arm64 is separate.
+- 2026-12-31T06:03Z Image 34 is published on both processors. OS will take the test PC to that image after its update check passes. The selected X11 window and second copy still need the installed check.
+- 2026-12-31T07:03Z Test PC, image 34, two copies of VLC from Flathub: Task Manager shows one row with two processes, and opened, a row for each copy with its start time. Quit on one closes only that one; the other goes on. Choosing another row afterwards shows no old error.
+- 2026-12-31T07:04Z blocked: The x86_64 PC passed on image 34. Verify on arm64 that Quit closes only the selected X11 copy and that changing selection leaves no stale error.
+- 2026-12-31T08:39Z unblocked: The image 34 arm64 disk is still cached from run 52900441777. Repeat the two-copy VLC test on a fresh clone and compare it with the test PC.
+- 2026-12-31T08:40Z The cached arm64 TEST image from run 52900441777 matched 7ce0fed8bb. A fresh copy took one second. Checking the installed desktop with 2 GiB of memory.
+- 2026-12-31T08:43Z On installed arm64 image 34, the launcher opened Task Manager. Files stayed selected through four changes to sort order. Quit closed both Home windows. A second press reported that there were no windows to close. Selecting Demo cleared that message.
+  - VLC 3.0.24 is running in the same disposable account with folder access off. Checking two X11 copies.
+- 2026-12-31T08:44Z The two VLC rows showed 8:42 and 8:43 AM. Ordinary Quit on the 8:42 row closed its window and removed its five app processes and two X11 processes. The other window stayed open. Selecting Files and then VLC showed no stale warning and enabled both actions.
+  - Checking the refusal separately with a timed VLC launch that opens no window.
+- 2026-12-31T08:45Z A timed third VLC had no window. The refusal remained visible immediately after that copy exited. Selecting Demo cleared the message and enabled both actions. The other VLC kept its original window and seven processes throughout.
+  - Rechecked 31 snapshots and retained 32 pictures. The guest stopped at 08:44 UTC and its private disk was removed. This trial used ordinary Quit only.
+- 2026-12-31T08:46Z I checked the installed Task Manager sources against main, reviewed the pictures, launch identities, windows and process records, and verified the arm64 comparison. The 8:43 copy kept its original window and seven processes. The 8:42 copy and all seven of its processes exited.
+  - T2895 covers when to clear a refusal if its target exits while another copy with the same name keeps running. The confirmation for Force Quit stays separate.
+- 2026-12-31T08:46Z done
+
+## Result
+
+Task Manager enables Quit and Force Quit for a selected app. On image 34, Quit closed only the selected VLC copy on both processors. The other window kept running. Changing selection cleared the old message.
+
+Earlier installed checks verified that Cancel preserved unsaved edits and Save kept them on reopening. After confirmation, Force Quit stopped a hung copy and its helper while leaving another copy and another account alone.

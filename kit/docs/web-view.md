@@ -94,6 +94,22 @@ scrolls itself. Tab is the page's while it has focus; when the page gives focus 
 (`focus_next`), focus moves to our next or previous element, unless it is somewhere else by then. The page's
 cursor is shown over the element.
 
+**Quit is the window's.** While the window's Quit command can run, its chord (Control+Q, or Command+Q with the
+command key at the logo key, or what the app's table gives it) goes to the window's commands and not to the page:
+it runs once, as from a field, and the page hears neither the press, the repeats nor the release of that key,
+whichever key is let go first. A letter that the page has already, and that Control joins while it is held, stays
+the page's. Where the app declares no Quit, or it is switched off, the chord is the page's. No other command has
+this: a page gets every other chord, and the app's commands do not run while a page has the keyboard. The window
+knows the strokes from the published commands (`quit`, [commands.md](commands.md#keys)).
+
+**Which key.** A page is told two things of a key: the place (`event.code`, from the key itself) and what the
+layout makes of it (`event.key`). On Linux the input carries the kernel's code of the key, and the engine's
+program turns it into what Chromium reads (`kit_web::physical`). On macOS the place is still worked out from the
+character, as on a US layout. A modifier pressed by itself reaches a page on Linux only.
+
+`packages/web/test/web_keys.py` checks both: in the part `web-view` over the stand-in engine, which says what
+reached it, and by hand or in a job with `--real`, where a page's own script judges every key of the keyboard.
+
 **Copy, cut and paste** are the app's, not the engine's ([below](#copy-cut-and-paste)).
 
 **Input methods** (accents, Japanese, Chinese, a panel of emoji). The engine tells the app where text goes in the
@@ -433,12 +449,46 @@ Flatpak's portal for a smaller sandbox. Chromium asks only whether a helper is t
 nothing a page stays empty with nothing said. So the engine first asks Flatpak itself (`flatpak-spawn --sandbox`,
 10 s at most) for a sandbox that holds its own program, from a portal that is new enough for the helper. Flatpak
 starts one with the newest files of an extension, not with those the app was started with, which is why an engine
-that finds `.updated` beside itself or above it shows nothing. **We ship no helper yet** (T2732), so a packaged
-app shows no page; the changes that the helper needs are in `os/patches/zypak/`. On macOS nothing is shut in yet.
+that finds `.updated` beside itself or above it shows nothing. The helper comes with the
+web engine's extension (`os/elements/delivery/web-engine.bst`): zypak, with patches of ours (`os/patches/zypak/`).
+On macOS nothing is shut in yet.
 
 An engine that never says its first word leaves each page with an `error` that says that it did not start.
 
 The checks are `crates/web/tests/walls.rs`, run by hand or in a job.
+
+## The momentum after a flick
+
+On macOS the system sends the glide after a flick as events of its own, and the kit takes them from the whole
+window, as our lists glide themselves (`own_glide`, docs/scrolling.md). A surface has no glide of ours. So the
+window hands them to the surface whose stroke lifted (`glided`, crates/backend-rune/src/surface.rs), after that
+stroke's own events, and the page is given the system's momentum with its start and its end, as Safari's is. A
+stroke that the page let go (below) takes its momentum with it. A popup's window does not have this hook.
+
+Where the momentum begins and ends are values that an older engine cannot read. An engine says in its hello
+that it takes them (`MOMENTUM_ENDS`, crates/web/src/serve.rs); one that does not is given all of it as momentum
+that moves.
+
+On Linux the system sends no momentum, so the kit makes it (`crates/backend-rune/src/surface_glide.rs`) and
+gives it to the page as above: its start, one movement a frame, its end. The speed at the lift, the rule for
+whether a lift glides at all and the path are a list's (docs/scrolling.md, "When a lift glides"): the renderer's
+own tracker of the fingers and its glide, under the physics in effect, so there is one set of numbers. Each axis
+is let go from its own speed, as in a list that pans freely, since the page was given both. Under Reduce Motion it
+glides as a list does.
+
+The engine's own fling is not used: what drives the engine takes wheel events only, and its curve is not our
+lists'.
+
+It stops at once, with its end, when the fingers touch the pad again (on our desktop two that rest are enough), at
+a press, at a key, at a mouse wheel's click, when the view is hidden, when the page is asked to go elsewhere or
+shows another document (a page that only rewrites its address goes on gliding), and when the surface is gone. A
+mouse wheel gets none, nor does a stroke that the page let go. A page that can scroll no further is given the rest
+of the glide all the same, for as long as it lasts. A popup's window does not step it.
+
+What a page is given is measured with `packages/web/test/web_gestures.html` (served by `web_gestures.py`), the
+app `test/app/webGestures.tsx` and the strokes of `tests/conformance/mac/page_gestures.py`, posted with
+`mac/post_scroll.swift` on the macOS test machine and compared with Safari under the same ones. Not given yet: a
+pinch (the page hears nothing), the older `wheelDelta` (0), and the hold of one axis that browsers have on a Mac.
 
 ## A sideways stroke
 
@@ -498,6 +548,38 @@ in the timing run, and a wait of 100 ms lasted 120 to 190 ms on that machine.
 `KIT_WEB_ENGINE`, and no workflow runs it yet. The behaviour part `web-view` runs `packages/web/test/web_strokes.py`
 with the stand-in engine, and `engine_tests.rs` holds what a hostile answer can do: one that nobody asked for, a
 late one, a second one, another page's, and a flood.
+
+## Scroll bars
+
+On Linux a page's bars are the engine's own **overlay** bars: they lie over the page, take no room, show
+with a scroll and fade after it. The engine is started with `enable-features=OverlayScrollbar:mode/overlay`
+(`on_before_command_line_processing`, `crates/web-cef/src/main.rs`); left to itself it follows a system
+setting that says nothing here, and draws classic bars. The `mode/overlay` is needed: the feature alone
+changes nothing. On macOS nothing is set: the engine follows the system's "Show scroll bars".
+
+Against ours ([scrolling.md](scrolling.md), "The overlay scroll bar"), measured at scale 1:
+
+| | A page | Ours |
+| --- | --- | --- |
+| Thumb | 4 wide, 3 from the edge | 6 wide, 3 from the edge |
+| Shortest | 17 | 26 |
+| Color | over white `#8d8d8d`, over `#121212` `#939393` | black at 0.50, white at 0.55 (within a few steps of those) |
+| Light or dark | by the page's own background, also with no `color-scheme` | by the appearance |
+| Pointer on a shown bar | widens into a track **with an arrow at each end** | widens to an 11 point pill track, no arrows |
+| Pointer alone over a hidden bar | nothing | nothing |
+
+The sizes, the arrows and the timing are constants of the engine's: changing them takes a patch of
+Chromium. Drawing our own bar over the view instead would cover only the page's own scrolling, not a box
+inside the page. A style sheet cannot do it: the engine takes none at a user's rank, and a
+`scrollbar-color` of ours at the author's rank would beat a site's own bar styles.
+
+A site's own styles stand: `::-webkit-scrollbar` draws the site's bar, which takes room as in any browser,
+and `scrollbar-color` colors the overlay bar. A page can tell that its bars take no room, as in a browser on a
+Mac with overlay bars, and nothing else.
+
+**Check.** `crates/web-cef/tests/scrollbars.rs` (its first lines say how to run it) reads real pages' pictures
+and widths: light, dark, a dark page that says no scheme, both kinds of site styles, boxes both ways round,
+a right-to-left page, a sideways one and another site's frame. No workflow runs it yet.
 
 ## In React
 

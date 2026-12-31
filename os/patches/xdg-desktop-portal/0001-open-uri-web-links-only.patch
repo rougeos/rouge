@@ -15,7 +15,15 @@ request, and the front end:
    system's (system_kinds, and names that start with "rouge-" or
    "com.rougeos.");
 3. refuses OpenFile and OpenDirectory;
-4. answers SchemeSupported with true for http and https alone.
+4. answers SchemeSupported with true for http and https alone;
+5. does not close the request for a web link because its caller has left the
+   bus (xdp-request.c): the runtime's xdg-open ends as soon as it has asked,
+   and the backend would be told to give up before it had answered. A Close
+   from a caller that is there ends it as before, and so does the leaving of
+   the caller of every other request;
+6. ends a link's question with the app that asked: a request that is over
+   before its thread has it is not put to the backend, and one that is over
+   when the backend's answer is dealt with starts nothing and writes nothing.
 
 A refusal is org.freedesktop.portal.Error.NotAllowed, as for a system that
 has application handlers disabled.
@@ -23,7 +31,7 @@ has application handlers disabled.
 is_allowed_uri() is the one place where the kind of a link is judged.
 
 diff --git a/src/open-uri.c b/src/open-uri.c
-index 79e36f7..f4a8da3 100644
+index 79e36f7..f64fd93 100644
 --- a/src/open-uri.c
 +++ b/src/open-uri.c
 @@ -212,6 +212,78 @@ get_app_id (GAppInfo *info)
@@ -105,7 +113,19 @@ index 79e36f7..f4a8da3 100644
  static gboolean
  is_file_uri (const char *uri)
  {
-@@ -845,6 +917,9 @@ handle_open_in_thread_func (GTask *task,
+@@ -357,7 +429,10 @@ send_response_in_thread_func (GTask *task,
+   response = GPOINTER_TO_INT (g_object_get_data (G_OBJECT (request), "response"));
+   options = (GVariant *)g_object_get_data (G_OBJECT (request), "options");
+ 
+-  if (response != 0)
++  /* Rouge: a request that was ended after the backend's answer starts nothing
++   * and writes nothing.
++   */
++  if (response != 0 || !request->exported)
+     goto out;
+ 
+   if (g_variant_lookup (options, "choice", "&s", &choice))
+@@ -845,6 +920,9 @@ handle_open_in_thread_func (GTask *task,
  
    g_debug ("%s", reason);
  
@@ -115,7 +135,20 @@ index 79e36f7..f4a8da3 100644
    if (skip_app_chooser)
      {
        const char *app = NULL;
-@@ -938,7 +1013,11 @@ handle_scheme_supported (XdpDbusOpenURI *object,
+@@ -895,6 +973,12 @@ handle_open_in_thread_func (GTask *task,
+   if (activation_token)
+     g_variant_builder_add (&opts_builder, "{sv}", "activation_token", g_variant_new_string (activation_token));
+ 
++  /* Rouge: a link's question ends with the app that asked. The request was ended
++   * before this thread had its lock, and the backend would never hear of it.
++   */
++  if (!request->exported)
++    return;
++
+   impl_request =
+     xdp_dbus_impl_request_proxy_new_sync (g_dbus_proxy_get_connection (G_DBUS_PROXY (open_uri->impl)),
+                                           G_DBUS_PROXY_FLAGS_DO_NOT_LOAD_PROPERTIES,
+@@ -938,7 +1022,11 @@ handle_scheme_supported (XdpDbusOpenURI *object,
        return G_DBUS_METHOD_INVOCATION_HANDLED;
      }
  
@@ -128,7 +161,7 @@ index 79e36f7..f4a8da3 100644
  
    g_debug ("Handler for scheme: %s%s found.", arg_scheme, app_info ? "" : " not");
    g_dbus_method_invocation_return_value (invocation, g_variant_new ("(b)", app_info != NULL));
-@@ -970,6 +1049,10 @@ handle_open_uri (XdpDbusOpenURI *object,
+@@ -970,6 +1058,10 @@ handle_open_uri (XdpDbusOpenURI *object,
        return G_DBUS_METHOD_INVOCATION_HANDLED;
      }
  
@@ -139,7 +172,30 @@ index 79e36f7..f4a8da3 100644
    if (!g_variant_lookup (arg_options, "writable", "b", &writable))
      writable = FALSE;
  
-@@ -1006,6 +1089,9 @@ handle_open_file (XdpDbusOpenURI *object,
+@@ -987,7 +1079,21 @@ handle_open_uri (XdpDbusOpenURI *object,
+   if (activation_token)
+     g_object_set_data_full (G_OBJECT (request), "activation-token", g_strdup (activation_token), g_free);
+ 
+-  xdp_request_export (request, g_dbus_method_invocation_get_connection (invocation));
++  /* Rouge: a web link is opened though its caller has left the bus: xdg-open
++   * ends as soon as it has asked. An app's own kind of link (D473) still ends
++   * with its caller. Read in xdp-request.c, on_peer_disconnect.
++   */
++  if (g_str_has_prefix (arg_uri, "http://") || g_str_has_prefix (arg_uri, "https://"))
++    g_object_set_data (G_OBJECT (request), "outlives-caller", GINT_TO_POINTER (TRUE));
++
++  /* Rouge: a Close that is there as soon as the object is waits until the
++   * request says that it is exported. (Not in xdp_request_export: some portals
++   * hold the lock as they call it.)
++   */
++  {
++    REQUEST_AUTOLOCK (request);
++    xdp_request_export (request, g_dbus_method_invocation_get_connection (invocation));
++  }
+   xdp_dbus_open_uri_complete_open_uri (object, invocation, request->id);
+ 
+   task = g_task_new (open_uri, NULL, NULL, NULL);
+@@ -1006,6 +1112,9 @@ handle_open_file (XdpDbusOpenURI *object,
                   GVariant *arg_fd,
                   GVariant *arg_options)
  {
@@ -149,7 +205,7 @@ index 79e36f7..f4a8da3 100644
    OpenURI *open_uri = (OpenURI *) object;
    XdpRequest *request = xdp_request_from_invocation (invocation);
    g_autoptr(GTask) task = NULL;
-@@ -1067,6 +1153,9 @@ handle_open_directory (XdpDbusOpenURI *object,
+@@ -1067,6 +1176,9 @@ handle_open_directory (XdpDbusOpenURI *object,
                         GVariant *arg_fd,
                         GVariant *arg_options)
  {
@@ -159,3 +215,26 @@ index 79e36f7..f4a8da3 100644
    OpenURI *open_uri = (OpenURI *) object;
    XdpRequest *request = xdp_request_from_invocation (invocation);
    g_autoptr(GTask) task = NULL;
+diff --git a/src/xdp-request.c b/src/xdp-request.c
+index 34e5d41..84bd7cd 100644
+--- a/src/xdp-request.c
++++ b/src/xdp-request.c
+@@ -205,8 +205,18 @@ on_peer_disconnect (XdpContext *context,
+ {
+   XdpRequest *request = XDP_REQUEST (user_data);
+ 
++  /* Rouge: this request goes on without its caller (open-uri.c). The backend's
++   * answer ends it. Before the lock, which the request's own thread holds.
++   */
++  if (g_object_get_data (G_OBJECT (request), "outlives-caller"))
++    return;
++
+   REQUEST_AUTOLOCK (request);
+ 
++  /* Rouge: again, since the mark may have been set while this waited. */
++  if (g_object_get_data (G_OBJECT (request), "outlives-caller"))
++    return;
++
+   if (g_strcmp0 (request->sender, peer) != 0)
+     return;
+ 

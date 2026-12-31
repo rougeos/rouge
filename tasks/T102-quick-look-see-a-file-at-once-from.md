@@ -2,12 +2,10 @@
 id: T102
 title: Quick Look: see a file at once from anywhere files are shown (D168)
 status: in-progress
-owner: t102-quick-look
+owner: kit-coordinator
 area: kit
 created: 2026-12-17
-updated: 2026-12-28T13:23Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-31T05:32Z
 preview: canvas kit/t102-pages-round: PDF: Before and Now; Picture in a Panel: Over a List; Picture to the Edges: Over a List
 ---
 
@@ -40,6 +38,10 @@ If you choose 1, I write the checks and it goes into Files.
 
 Lean: 1
 
+## Answer
+
+- 2026-12-31T02:47Z wrote: In the thread, 2026-12-31T01:39Z: "Yes, new one is better."
+
 ## Thread
 
 - 2026-12-27T03:53Z agent, iteration 1: Quick Look now shows every page of a PDF, one under the other. The title bar says which page you are on.
@@ -71,6 +73,14 @@ Lean: 1
 - 2026-12-28T13:23Z agent, iteration 3: A wide page now fills the width of the panel and is as high as its own shape, so there is no gray above or below it (page 4). The next page is 8 points under it, as everywhere.
   - Its thumbnail follows the same rule.
   - your turn: is this right now, or what should change?
+- 2026-12-31T01:39Z owner: Yes, new one is better.
+  - Let's make sure the sidebar animates when moving to an out of view thumbnail (let's make it a standard feature of scrollviews to bring an item into view animated when done programmatically. When after a click, it should remain instant).
+  - Let's make sure we unify the logic with the preview app.
+- 2026-12-31T01:40Z agent: Good, the new one it is. Now it goes into the library and into Quick Look for real.
+  - An item that the program brings into view slides there, in every list, sidebar and scroll area. After a click it stays instant. I keep the arrow keys instant too: a held key would run ahead of the picture otherwise. Say so if you want them to slide.
+  - Preview and Quick Look will use the same parts for the pages, the thumbnails and the zoom. The parts are in the library already with the next build; Quick Look moves onto them now.
+  - The scroll bar that keeps clear of rounded corners is in for every list since a few days.
+- 2026-12-31T02:47Z agent, state: Settled by you on December 30: the new one. It is built, and goes into the 84th build with a small change in Files
 
 ## Done when
 
@@ -463,3 +473,35 @@ Lean: 1
   - A wide page fills the panel's width, as high as its own shape, with 8 points to the next page; its thumbnail too.
   - In a real window on hosted arm64: 58 of 58 points in light (gh-52301654795) and in dark (gh-52302822073): Page Up and Down, the page named, the marked thumbnail, and a page above the view that gets its height late moves nothing. No Rust changed.
 - 2026-12-28T13:23Z reworded: Quick Look for PDFs: is this design right? Open Preview shows the first version beside the new one. What changed is in this task's thread, iterations 2 and 3. If you choose 1, I write the checks and it goes into Files. (1: Yes, as it is; 2: Almost, see my note)
+- 2026-12-31T01:40Z The owner, 2026-12-31 01:39Z: "Yes, new one is better."
+  - "Let's make sure the sidebar animates when moving to an out of view thumbnail (let's make it a standard feature of scrollviews to bring an item into view animated when done programmatically. When after a click, it should remain instant)."
+  - "Let's make sure we unify the logic with the preview app."
+  - The design of the pages is settled. Next: Quick Look on the library's shared parts (T2816).
+- 2026-12-31T01:40Z started
+- 2026-12-31T01:40Z unblocked
+- 2026-12-31T01:52Z Quick Look's page round is on kit/t102-pages-land, over kit/joint-83, with the parts Preview shares.
+  - Added to the library: PageColumn (the column of pages) and pageLayout's turned (Page Up and Page Down).
+  - Node tests of the framework pass (362, 1 skipped), types and intl check are clean.
+  - Found: apps/files/test/fileDialog.test.mjs fails with this panel (no Previous button, the panel waits for its room's size). Apps has to change it in the same landing.
+  - Next: behaviour checks, hosted runs and pictures.
+- 2026-12-31T02:26Z Phase 2 is ready for the coordinator: kit/t102-pages-land at c6a1505eb4, over kit/joint-83.
+  - Hosted, the pages, zoom-pages, Quick Look, lists and (arm64) pinch and zoom parts pass: arm64 gh-52883933781, x86_64 gh-52883955313. pinch, zoom.jump and zoom.pixels were UNJUDGED on x86_64 (no compositor).
+  - The new quick-look-pages check was seen red three ways (gh-52882995052).
+  - Pictures match the approved preview (gh-52883963650 against gh-52882517346); the one difference is the delay control of the list entries, from main's newer base.
+  - Before landing: apps/files needs PreviousPage and NextPage in its keymap, and apps/files/test/fileDialog.test.mjs fails with the new panel.
+- 2026-12-31T02:27Z Quick Look with every page of a PDF is ready on kit/t102-pages-land (c6a1505eb4), looked at by the coordinator
+  - the same pictures as the preview the owner chose; pages, thumbnails, Page Up and Page Down checked in a window on arm64, and red with three faults put in
+  - on x86_64 nothing failed, but three zoom checks had no screen and are not judged; to run again
+  - the column of pages and the page keys are shared parts now, for Preview to use too
+  - Files needs a small change in the same landing (two shortcuts, the thumbnails choice, one test); Apps has the list. For Build 84
+  - left: an item brought into view by the program slides there (T2842)
+- 2026-12-31T02:33Z Files' part is ready too: kit/t2849-files84 (19c43cbb3f, T2849), on top of c6a1505eb4. Both join the 84th build together; Apps is running it on both processors
+- 2026-12-31T02:36Z Before the join: two quick presses of Page Down count from the same place and end on the same page, by the code (Apps found it in Preview). Being repaired with a check
+- 2026-12-31T02:47Z answered: In the thread, 2026-12-31T01:39Z: "Yes, new one is better."
+- 2026-12-31T02:53Z Repair on kit/t102-pages-land at d354e4cf23: a page key counts from the place asked for, also after a press on a thumbnail.
+  - Node tests seen red first, then 364 pass (1 skipped).
+  - Hosted: x86_64 gh-52887730137 with a compositor built in the job, pinch, zoom.jump and zoom.pixels judged and passing; arm64 gh-52887736984 passes.
+- 2026-12-31T02:53Z Two quick page keys, and a page key right after a thumbnail, count on from the page that was asked for (kit/t102-pages-land, d354e4cf23); the zoom checks that had no screen on x86_64 passed there too. Ready for the 84th build, with Files' part
+- 2026-12-31T03:51Z Joined in kit/joint-84 (the 84th build, f489c8a732); the quick checks pass, its early full runs are going
+- 2026-12-31T04:42Z The 84th build's early app run was red in the canvas samples of Quick Look alone, not in the panel: they did not say that the panel opens with its zoom, and the picture checks compared a title with the sidebar under it and read a list row that the panel covers. Repaired, with checks of the rule; judged again on the run's own pictures: clean. The before-and-now sample is gone, since it is settled
+- 2026-12-31T05:32Z assigned: kit-coordinator

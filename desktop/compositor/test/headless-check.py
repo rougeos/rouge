@@ -378,7 +378,7 @@ def run(renderer, target, work):
     ctl = os.path.join(rt, "wayland-check.control")
     client = None
     try:
-        if not check(wait_for(lambda: os.path.exists(ctl)) is not None, f"{renderer}: compositor ready"):
+        if not check(wait_for(lambda: listens(ctl)) is not None, f"{renderer}: compositor ready"):
             return
         info = ask(ctl, {"cmd": "info"})
         print("    " + info["backend"], flush=True)
@@ -572,6 +572,17 @@ def no_corners(ctl):
     assert r.get("ok") and r["desktop_corners"]["drawn"] is False, r
 
 
+def listens(ctl):
+    """Whether something listens at `ctl`. The socket's file is there from the bind, which is
+    before the listen: a request in between is refused (T2874)."""
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+        try:
+            s.connect(ctl)
+        except OSError:
+            return False
+    return True
+
+
 def start(renderer, target, rt, name, extra_env=None, extra_args=(), preexec_fn=None, plain=True, corners=True):
     """A compositor for a step; `plain`: with no wallpaper, so that what is
     behind windows is one color (BG) that a step can compare with. `corners`
@@ -587,7 +598,7 @@ def start(renderer, target, rt, name, extra_env=None, extra_args=(), preexec_fn=
          *(("--wallpaper", "none") if plain else ())],
         env=env, stdout=log, stderr=subprocess.STDOUT, preexec_fn=preexec_fn)
     ctl = os.path.join(rt, name + ".control")
-    wait_for(lambda: os.path.exists(ctl))
+    wait_for(lambda: comp.poll() is not None or listens(ctl))
     if not corners:
         no_corners(ctl)
     # PROBE_CONTROL: a probe's window opens as one the person asked for.
@@ -2073,7 +2084,7 @@ EVERYONE = {
     "wp_fractional_scale_manager_v1", "wp_viewporter", "wp_cursor_shape_manager_v1",
     "zxdg_decoration_manager_v1", "org_kde_kwin_server_decoration_manager", "rouge_window_shape_manager_v1", "rouge_capture_manager_v1",
     "zwp_idle_inhibit_manager_v1", "xdg_wm_dialog_v1", "zxdg_exporter_v2", "xdg_session_manager_v1",
-    "rouge_popup_exit_manager_v1"}
+    "rouge_popup_exit_manager_v1", "zwp_pointer_constraints_v1", "zwp_relative_pointer_manager_v1"}
 NOT_APPS = {"org_kde_kwin_appmenu_manager", "wp_security_context_manager_v1", "zxdg_importer_v2", "rouge_awake_manager_v1", "rouge_restore_manager_v1"}
 SHELLS = {"zwlr_layer_shell_v1", "rouge_painter_manager_v1", "rouge_window_pictures_manager_v1", "ext_idle_notifier_v1", "zwp_text_input_manager_v3"}
 
@@ -7566,14 +7577,20 @@ def late_pass(renderer, target, work):
               f"{half:.1f} ms after its callback, the middle of {len(after)} frames, {late} later than a refresh and a half (T1390)")
         check(abs(middle(told)) < 3, f"{renderer}: and hears of each refresh when it is one: {middle(told):.1f} ms after the last frame was shown (T1390)")
         check(unshown <= 1, f"{renderer}: and its frames are not drawn over before they are shown, but for one as it begins: {unshown} were not (T1390)")
-        # A pass that is suddenly long, and every one after it.
+        # A pass that is suddenly long, and every one after it. Long enough that it cannot be on the screen
+        # at the refresh it is for, however late passes were waiting by. They wait by the longest of the
+        # last passes, and less where one of those was slow: at 10.4 ms in place of 12.5, a set length of
+        # 6 ms ended before its refresh, and nothing was too late (T2795).
         passes_wait()
         before = frames()
-        draw_for(6)
+        long_ms = math.ceil(1000 / 60 - before["wait_us"] / 1000) + 1
+        draw_for(long_ms)
         waited, late = missed(500, before)
         check(late == 1 and waited <= 3,
-              f"{renderer}: a pass suddenly 6 ms long is too late once, and the passes after it draw at once: "
-              f"{late} too late, {waited} that had waited (T1390)")
+              f"{renderer}: a pass suddenly {long_ms} ms long, where passes waited {before['wait_us'] / 1000:.1f} ms, is too late once, "
+              f"and the passes after it draw at once: {late} too late, {waited} that had waited (T1390)")
+        # Every pass 6 ms from here: after a longer one, too little of a refresh might be left to wait in.
+        draw_for(6)
         # Counted from when it says that they wait. A runner that holds up one more pass in that
         # second makes it two, and one in the counted time begins it anew: counted again then.
         for tries in range(1, 4):
@@ -11930,7 +11947,7 @@ def modes(renderer, target, work):
         pr("noack off")
         follow(pr)
         rows = pic()
-        check(place(i) == (0, 0, 800, 600) and md(i).get("mode") == "fullscreen" and byid(i).get("frame") is None and close(pixel(rows, 0, 0), C),
+        check(place(i) == (0, 0, 800, 600) and md(i).get("mode") == "fullscreen" and byid(i).get("frame") is None and close(pixel(rows, 400, 0), C),
               f"{name}: and once it follows: the whole output, nothing of a frame: {place(i)} (R1)")
         close_all()
 
@@ -13398,6 +13415,7 @@ def scale_ways(renderer, target, work):
         try:
             return ask(ctl, req, timeout)
         except Exception as e:
+            print(f"    {name}: the request {req.get('cmd')} got no answer: {e!r}", flush=True)
             return {"ok": False, "error": f"({e})"}
 
     def comp_at(args, shell=False):
@@ -13495,7 +13513,8 @@ def scale_ways(renderer, target, work):
             got = q(ctl, {"cmd": "set_scale", "scale": step, "nudge": True, "way": "exact"})
             o = out(ctl)
             check(got.get("ok") and abs(o.get("scale", 0) - scale) < 1e-9 and o.get("way") == "exact" and o.get("logical") == [round(PX[0] / scale), round(PX[1] / scale)],
-                  f"{name}: {step} asked with nudge is {scale:.4f}, the screen {o.get('logical')} points (exact {step}, nudged)")
+                  f"{name}: {step} asked with nudge is {scale:.4f}, the screen {o.get('logical')} points (exact {step}, nudged)"
+                  + ("" if got.get("ok") else f"; set_scale was not done: {got.get('error')}"))
             corner(ctl, scale)
             # A fractional-scale client: told the exact scale, shown one for one.
             pr, w = open_probe(ctl, cenv, probes, "toplevel 101 61 33aa55 fractional")
@@ -13526,7 +13545,13 @@ def scale_ways(renderer, target, work):
             if c:
                 x0, x1, y = round_half_up(c["x"] * scale), round_half_up((c["x"] + c["width"]) * scale), round_half_up(c["y"] * scale)
                 mid = (x0 + x1) // 2
-                rows = wait_for(lambda: (r := pic(ctl)) and pixel(r, mid, y - 1) == GREEN and r, 5) or pic(ctl)
+                # The painter's pieces come one by one, the title before the rim, and until the
+                # rim's is here the rim made in code is drawn (white, at the bar's outer columns).
+                # The test painter's is clear: waited for low on the bar's side, above the row that is
+                # judged and below the top corner's curve (T2874).
+                side = y - round_half_up(5 * scale)
+                rows = wait_for(lambda: (r := pic(ctl)) and pixel(r, mid, y - 1) == GREEN
+                                and close(pixel(r, x0, side), bar_ground(), 3) and r, 5) or pic(ctl)
                 n = 0
                 while rows and n < 10 and pixel(rows, mid, y - 1 - n) == GREEN:
                     n += 1
@@ -15525,6 +15550,8 @@ def scale_review(renderer, target, work):
             layer = [pixel(rows, 1919, 500), pixel(rows, 900, 1079)] if rows else None
             print(f"    NOTE {name}: at 361/120 the {way} way, a background layer at the right and bottom edges: {layer}, its size {sh('layer-size')}", flush=True)
             if way == "shrink":
+                # (Its edges are judged to the last pixel, where the round corners would lie.)
+                no_corners(ctl)
                 pr, w = open_probe(ctl, cenv, probes, "toplevel 200 100 3355aa fullscreen")
                 q(ctl, {"cmd": "test_motion", "x": 5, "y": 5})
                 time.sleep(0.5)
@@ -20205,16 +20232,16 @@ def desktop_corners(renderer, target, work):
             seen = f"median on {med(on_ms):.2f} ms, off {med(off_ms):.2f} ms"
             print(f"MEASURE {name}: the frame drawn in full, {seen} (T431)", flush=True)
             check(med(on_ms) <= med(off_ms) + 1.2, f"{name}: the corners cost at most 1.2 ms a frame drawn in full: {seen} (T431)")
-            # A full-screen window is whole.
+            # Over a full-screen window too (T1639): all four, the top two at the screen's top.
             setc(ctl, radius=R)
             pr("fullscreen on")
             pr(f"buffer {pw} {ph}")
             time.sleep(0.4)
             dc = ask(ctl, {"cmd": "desktop_corners"})["desktop_corners"]
             _, _, fs = pic(ctl)
-            got = [pixel(fs, x, y) for x, y in ((0, 0), (pw - 1, 0), (pw - 1, ph - 1), (0, ph - 1), (0, top), (1, top + 1))]
-            check(dc.get("drawn") is False and all(close(g, WIN) for g in got),
-                  f"{name}: a full-screen window is whole: drawn {dc.get('drawn')}, its corner pixels {got} (T431)")
+            got = [pixel(fs, x, y) for x, y in ((0, 0), (pw - 1, 0), (pw - 1, ph - 1), (0, ph - 1), (pw // 2, 0), (1, top + 1))]
+            check(dc.get("drawn") is True and dc["area"]["y"] == 0 and all(close(g, (0, 0, 0)) for g in got[:4]) and all(close(g, WIN) for g in got[4:]),
+                  f"{name}: a full-screen window has the round corners over it, the app whole between them: drawn {dc.get('drawn')}, {dc.get('area')}, {got} (T431, T1639)")
             pr("fullscreen off")
             time.sleep(0.4)
             check(ask(ctl, {"cmd": "desktop_corners"})["desktop_corners"].get("drawn") is True, f"{name}: out of full screen, the corners are back (T431)")
@@ -30992,28 +31019,35 @@ def card_times(renderer, target, work):
         one = wait_for(lambda: (t := times()) and ((t.get("card") or {}).get("one") or {}).get("n", 0) >= 30 and t, 10) or times()
         read = {k: v["n"] for k, v in (one.get("card") or {}).items() if v}
         check(list(read) == ["one"] and read["one"] >= 30, f"{renderer}: one query round the whole pass, and no other: {read}")
-        # The blur's steps against what the blur adds to a benched frame, waited for. Roughly: on the software
-        # painter the steps' readings add up to more than the pass takes, and the frame without the material
-        # is another frame.
-        def benched(material):
-            ask(ctl, {"cmd": "set_material", "on": material})
+        # The blur's steps and the frame's own pass against the clock round the very same passes, waited
+        # for. Both from the same frames: against another run of frames, one without the material, a
+        # busy runner moved the two apart, from 0.55 to 1.1 (T2795). What another program takes between two
+        # steps is in the clock and in no step, so the parts can only fall short of the whole by it: of
+        # five rounds the one that comes nearest is read, and a step left out of the count is short in all.
+        def benched():
             times("steps")
             bench(30)
             return wait_for(lambda: (t := times()) and ((t.get("card") or {}).get("frame") or {}).get("n", 0) >= 30 and t, 10) or times()
 
-        floor, parts = benched(False), benched(True)
-        total = sum(((parts.get("card") or {}).get(k) or {}).get("median", 0) for k in ("behind", "halve", "double", "last"))
-        added = parts["whole"]["median"] - floor["whole"]["median"]
-        check(added > 0 and 0.6 * added <= total <= 1.6 * added,
-              f"{renderer}: the blur's steps add up to about what it adds to a frame: {total:.3f} ms against {added:.3f} ms "
-              f"({parts['whole']['median']:.3f} with the material, {floor['whole']['median']:.3f} without)")
-        # One query round the whole pass holds everything within it: the blur's steps and the frame.
         def median(of, name):
             return ((of.get("card") or {}).get(name) or {}).get("median", 0)
 
+        blur_steps = ("behind", "halve", "double", "last")
+        rounds = [benched() for _ in range(5)]
+        summed = [(sum(median(t, k) for k in blur_steps) + median(t, "frame")) / t["whole"]["median"] for t in rounds]
+        check(max(summed) >= 0.8 and min(summed) <= 1.2,
+              f"{renderer}: the blur's steps and the frame's own pass add up to about the whole pass: of it, in five rounds, "
+              f"{', '.join(f'{v:.3f}' for v in summed)}")
+        # And each step has its part of it. In readings on both processors, quiet and busy, what is behind was
+        # never under 0.036 of the pass, and none of the others under 0.13. A step left out has nothing: the
+        # smallest, what is behind, is too small a part for the sum above to miss.
+        shares = {k: max(median(t, k) / t["whole"]["median"] for t in rounds) for k in blur_steps}
+        check(all(shares[k] >= (0.015 if k == "behind" else 0.07) for k in blur_steps),
+              f"{renderer}: and each of the blur's steps is counted, with its part of the pass: "
+              f"{', '.join(f'{k} {v:.3f}' for k, v in shares.items())}")
+        # One query round the whole pass holds everything within it: the blur's steps and the frame.
         print(f"    NOTE {renderer}: ms a benched frame, medians: one {median(one, 'one'):.3f} (whole then {one['whole']['median']:.3f}); "
-              f"frame {median(parts, 'frame'):.3f}, the blur's steps {total:.3f} (whole then {parts['whole']['median']:.3f}; "
-              f"without the material: frame {median(floor, 'frame'):.3f}, whole {floor['whole']['median']:.3f})", flush=True)
+              + "; ".join(f"{', '.join(f'{k} {median(t, k):.3f}' for k in (*blur_steps, 'frame'))} (whole then {t['whole']['median']:.3f})" for t in rounds), flush=True)
         # Against the clock round the very same passes: the steps were timed in other frames,
         # and on the software painter those take what they take.
         check(median(one, "one") >= 0.8 * one["whole"]["median"] > 0,

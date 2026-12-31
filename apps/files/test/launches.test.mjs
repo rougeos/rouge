@@ -10,6 +10,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { serveFileRequests } from "@rouge-kit/apps";
 import { identifyEntries } from "@rouge-kit/fs";
 import { addonPath } from "@rouge-kit/react/addon";
+import { writeRecord } from "@rouge-kit/react/runs-record";
 import { styleCompilerEsbuild } from "@rouge-kit/style/plugins";
 import { build } from "esbuild";
 import { Children, createElement, useLayoutEffect } from "react";
@@ -33,6 +34,7 @@ await build({
       export { openFilesDb } from "./src/openFilesDb.ts";
       export { FilesWindows } from "./src/windowState.ts";
       export { LiveDb } from "@rouge-kit/live-query";
+      export { crashedRun } from "@rouge-kit/react";
       export { host } from "test-host";
     `,
     resolveDir: app,
@@ -49,6 +51,8 @@ await build({
     setup(b) {
       b.onResolve({ filter: /^(node:os|@rouge-kit\/apps)$/ }, ({ importer }) =>
         importer.endsWith("/main.tsx") ? { path: "host", namespace: "test" } : undefined);
+      b.onResolve({ filter: /^@rouge-kit\/components$/ }, ({ importer }) =>
+        importer.endsWith("/windowStorageDialog.tsx") ? { path: "host", namespace: "test" } : undefined);
       b.onResolve({ filter: /^(test-host|@rouge-kit\/react|\.\/(?:files|fileDialogs)\.tsx)$/ }, ({ path, importer }) =>
         path === "test-host" || /\/(?:startFiles|filesWindow)\.tsx$/.test(importer) ? { path: "host", namespace: "test" } : undefined);
       b.onLoad({ filter: /.*/, namespace: "test" }, () => ({
@@ -58,6 +62,7 @@ await build({
           import { useFolder } from "./src/useFolder.ts";
           import { useNavigation } from "./src/useNavigation.ts";
           import { FilesWindowContext, useWindowState } from "./src/useWindowState.ts";
+          export { currentRun, crashedRun, forgetCrashedWindow } from "@rouge-kit/react";
           const Surface = createContext(undefined);
           export const host = {
             windows: new Map(), launchMain: () => import("./src/main.tsx"), setUnfinishedWork: () => true, quit: () => {},
@@ -73,7 +78,7 @@ await build({
           export const render = element => host.render(element);
           export const log = message => host.log?.(message);
           export const useViewSize = () => host.shownSize;
-          export const Window = ({ id, children, initialSize, onResizeEnd, onClose, isShown = true }) => {
+          export const Window = ({ id, children, isRestorable = true, initialSize, onResizeEnd, onClose, isShown = true }) => {
             const surface = useRef({}).current;
             useLayoutEffect(() => {
               if (!isShown) return;
@@ -81,12 +86,20 @@ await build({
               return () => { host.windows.delete(id); };
             }, [id, isShown]);
             useLayoutEffect(() => {
-              const controls = { initialSize, resize: onResizeEnd, close: onClose };
+              const controls = { isRestorable, initialSize, resize: onResizeEnd, close: onClose };
               Object.assign(surface, controls, { id });
               Object.assign(host, controls, { isShown, window: surface, browserId: id });
             });
             return createElement(Surface.Provider, { value: surface }, children);
           };
+          export function Dialog(props) {
+            const surface = useContext(Surface);
+            useLayoutEffect(() => {
+              surface.dialog = props;
+              return () => { delete surface.dialog; };
+            });
+            return null;
+          }
           export function Files({ onVisit, onSearch, onNewWindow }) {
             const surface = useContext(Surface);
             const view = useWindowState();
@@ -105,7 +118,7 @@ await build({
     },
   }],
 });
-const { host, startFiles, openFilesDb, FilesWindows, useTransferWindow, LiveDb } =
+const { host, startFiles, openFilesDb, FilesWindows, useTransferWindow, LiveDb, crashedRun } =
   await import(pathToFileURL(bundle).href);
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -117,12 +130,12 @@ const frames = root => Children.toArray(root?.props.children);
 const browsers = root => frames(root).filter(frame => frame.props.children);
 
 // A launch can wait for the subscription that act flushes after the draw.
-function nextDraw(count = 1) {
+function nextDraw(count = 1, accept = () => true) {
   const ready = Promise.withResolvers();
   const render = host.render;
   host.render = element => {
     render(element);
-    if (browsers(element).length === count) {
+    if (browsers(element).length === count && accept(element)) {
       host.render = render;
       ready.resolve();
     }
@@ -497,6 +510,223 @@ test("closing a slow restore leaves its already usable neighbor open", { timeout
   assert.equal(second.window.get().path, "");
 });
 
+// The test process has no app unit. Supply its identity as Kit's runs tests
+// do, then use the real record reader and single-window operation.
+async function crashSession(t) {
+  const folder = await mkdtemp(join(dir, "runs-"));
+  const before = globalThis.__kitRun;
+  globalThis.__kitRun = { is: { folder, run: "current", written: "[]", isClosing: false } };
+  t.after(() => { globalThis.__kitRun = before; });
+  const state = await sizeSession(t, { retired: true });
+  const prior = new FilesWindows(state.db, "prior");
+  const work = prior.create("Work");
+  const home = prior.create();
+  const id = prior.placement(work);
+  assert.equal(id, state.key);
+  assert.notEqual(id, work);
+  assert.ok(writeRecord(folder, "crash.json", "prior", [id, home]));
+  return { ...state, folder, work, home, id, restore: { kind: "restore", windows: [id] } };
+}
+
+test("a restored browser changes owner before its first frame and leaves the crash record alone", async t => {
+  const { windows, work, home, id, restore, session, shown, folder } = await crashSession(t);
+  // Any attempted rewrite would drop the entire offer, including Home.
+  await mkdir(join(folder, "crash.json.new"));
+  const release = holdRead(t, session, "prepareForOpen");
+  const draw = host.render;
+  const render = t.mock.method(host, "render", root => {
+    if (frames(root).length) {
+      assert.deepEqual(windows.restoreKeys([id]), [{ id, key: work, run: "current" }]);
+    }
+    draw(root);
+  });
+  let answer;
+  await act(() => { answer = host.launch(restore); });
+  assert.equal(render.mock.callCount(), 1);
+  assert.equal(host.windows.get(id).window, undefined);
+  const crash = crashedRun();
+  assert.deepEqual(crash, { run: "prior", windows: [id, home] });
+  assert.deepEqual(windows.restoreKeys(crash.windows).filter(row => row.run === crash.run),
+    [{ id: home, key: home, run: "prior" }]);
+  await act(async () => { release(); await shown; });
+  assert.equal(await answer, id);
+  assert.equal(host.windows.get(id).window.get().path, "Work");
+  render.mock.restore();
+  await act(() => host.close());
+  await act(() => session.open());
+  const fresh = host.windows.get(id).window;
+  assert.notEqual(fresh.key, work);
+  assert.equal(fresh.get().path, "");
+  assert.deepEqual(windows.restoreKeys([id]), [{ id, key: fresh.key, run: "current" }]);
+  assert.deepEqual(crashedRun(), crash);
+});
+
+for (const isLoading of [false, true]) {
+  test("refused ownership and Close writes leave only Home in the crash, loading " + isLoading, async t => {
+    const { db, windows, work, home, id, restore, session, shown } = await crashSession(t);
+    const release = holdRead(t, session, "prepareForOpen");
+    const draw = host.render;
+    host.render = root => {
+      if (frames(root).length) {
+        assert.deepEqual(crashedRun(), { run: "prior", windows: [home] });
+      }
+      draw(root);
+    };
+    db.raw.exec("PRAGMA query_only = 1");
+    let answer;
+    await act(() => { answer = host.launch(restore); });
+    assert.ok(host.windows.has(id));
+    if (!isLoading) {
+      await act(async () => { release(); await shown; });
+      assert.equal(await answer, id);
+    }
+    await act(() => host.close());
+    if (isLoading) { await act(release); }
+    assert.equal(await answer, isLoading ? false : id);
+    db.raw.exec("PRAGMA query_only = 0");
+    assert.equal(host.launch(restore), undefined);
+    assert.equal(host.windows.size, 0);
+    assert.deepEqual(windows.restoreKeys([id]), [{ id, key: work, run: "prior" }]);
+    assert.equal(windows.get(work).path, "Work");
+    assert.deepEqual(crashedRun(), { run: "prior", windows: [home] });
+    assert.deepEqual(windows.restoreKeys(crashedRun().windows), [{ id: home, key: home, run: "prior" }]);
+  });
+}
+
+for (const outcome of ["newer", "unreadable", "missing", "legacy", "closed", "unsupported"]) {
+  test("a refused owner write needs the exact crash before showing a window, " + outcome, async t => {
+    const { db, windows, work, home, id, restore, session, folder } = await crashSession(t);
+    if (outcome === "legacy") {
+      db.raw.exec("UPDATE open_windows SET run_id = NULL WHERE path = 'Work'");
+    }
+    if (outcome === "closed") { writeRecord(folder, "crash.json", "prior", [home]); }
+    if (outcome === "missing") { writeRecord(folder, "crash.json", "prior", []); }
+    if (outcome === "unsupported") { db.raw.exec("PRAGMA user_version = 9"); }
+    db.raw.exec(`CREATE TEMP TRIGGER refuse_owner BEFORE UPDATE OF run_id ON open_windows
+      BEGIN SELECT RAISE(ABORT, 'refused'); END`);
+    const run = db.run.bind(db);
+    t.mock.method(db, "run", (...args) => {
+      if (outcome === "newer") { writeRecord(folder, "crash.json", "next", [id, home]); }
+      if (outcome === "unreadable") {
+        native.writeFileSync(join(folder, "crash.json"), "{");
+      }
+      return run(...args);
+    });
+    const before = db.raw.all("SELECT * FROM open_windows");
+    const prepare = t.mock.method(session.cache, "prepareForOpen");
+    let answer;
+    await act(() => { answer = host.launch(restore); });
+    assert.equal(host.windows.size, 0);
+    assert.equal(host.isShown, false);
+    assert.equal(prepare.mock.callCount(), 0);
+    assert.equal(await answer, false);
+    assert.deepEqual(db.raw.all("SELECT * FROM open_windows"), before);
+    assert.deepEqual(windows.keys(), [work, home]);
+    if (outcome === "unreadable") {
+      assert.equal(native.readFileSync(join(folder, "crash.json"), "utf8"), "{");
+    } else if (outcome === "missing") {
+      assert.equal(crashedRun(), undefined);
+    } else {
+      assert.deepEqual(crashedRun(), {
+        run: outcome === "newer" ? "next" : "prior", windows: outcome === "closed" ? [home] : [id, home],
+      });
+    }
+  });
+}
+
+test("a desktop restore without a run can only use an unowned legacy row", async t => {
+  const { db, windows, key, shown } = await sizeSession(t);
+  const work = new FilesWindows(db, "prior").create("Work");
+  let answer;
+  await act(async () => {
+    answer = host.launch({ kind: "restore", windows: [work, key] });
+    await shown;
+  });
+  assert.equal(await answer, key);
+  assert.deepEqual([...host.windows.keys()], [key]);
+  assert.deepEqual(windows.restoreKeys([work, key]), [
+    { key: work, id: work, run: "prior" }, { key, id: key, run: null },
+  ]);
+});
+
+test("the owner can change while a restored folder is loading", async t => {
+  const { db, windows, work, id, restore, session } = await crashSession(t);
+  const release = holdRead(t, session, "prepareForOpen");
+  let answer;
+  await act(() => { answer = host.launch(restore); });
+  assert.ok(host.windows.has(id));
+  db.raw.exec("UPDATE open_windows SET run_id = 'next' WHERE path = 'Work'");
+  await act(release);
+  assert.equal(await answer, false);
+  assert.equal(host.windows.size, 0);
+  assert.deepEqual(windows.restoreKeys([id]), [{ id, key: work, run: "next" }]);
+});
+
+test("a refused deletion can still record Close for the next process", async t => {
+  const { db, windows, work, home, id, restore, shown, session } = await crashSession(t);
+  await act(async () => { host.launch(restore); await shown; });
+  db.raw.exec("CREATE TEMP TRIGGER refuse_close BEFORE DELETE ON open_windows BEGIN SELECT RAISE(ABORT, 'refused'); END");
+  await act(() => host.close());
+  assert.deepEqual(windows.keys(), [work, home]);
+  const peer = await openPeer(db);
+  t.after(() => peer.raw.close());
+  const next = new FilesWindows(peer, "next");
+  assert.deepEqual(next.restoreKeys([id, home]), [{ id: home, key: home, run: "prior" }]);
+  assert.throws(() => next.open(work), /Unknown Files window/);
+  await act(() => session.open(work));
+  assert.equal(host.windows.size, 0);
+  assert.equal(next.get(work).path, "Work");
+});
+
+for (const isLoading of [false, true]) {
+  test("a late Close cannot delete a row taken by another run, loading " + isLoading, async t => {
+    const { db, windows, work, id, restore, shown, session } = await crashSession(t);
+    const release = holdRead(t, session, "prepareForOpen");
+    await act(() => { host.launch(restore); });
+    if (!isLoading) { await act(async () => { release(); await shown; }); }
+    const peer = await openPeer(db);
+    t.after(() => peer.raw.close());
+    const next = new FilesWindows(peer, "next");
+    const [saved] = next.restoreKeys([id]);
+    const transaction = db.transaction.bind(db);
+    t.mock.method(db, "transaction", change => {
+      // The handover completes just before Close gets the writer lock.
+      assert.equal(next.claim(saved).run, "next");
+      return transaction(change);
+    }, { times: 1 });
+    await act(() => host.close());
+    if (isLoading) { await act(release); }
+    assert.equal(host.windows.size, 0);
+    assert.deepEqual(windows.restoreKeys([id]), [{ id, key: work, run: "next" }]);
+  });
+}
+
+test("a saved-key shortcut cannot open a row marked closed by another process", async t => {
+  const { db, windows, work, id, session } = await crashSession(t);
+  const [saved] = windows.restoreKeys([id]);
+  windows.rememberClose(saved);
+  const refresh = t.mock.method(session.cache, "prepareForOpen");
+  await act(() => session.open(work));
+  assert.equal(refresh.mock.callCount(), 0);
+  assert.equal(host.windows.size, 0);
+  assert.equal(db.get("SELECT run_id FROM open_windows WHERE window_key = ?", [work]).run_id, "prior");
+});
+
+test("a deferred desktop request cannot take a key now owned by another run", async t => {
+  const { windows, db, work, id, restore, user, session } = await crashSession(t);
+  const release = holdRead(t, session, "prepareRequest");
+  let open, answer;
+  await act(() => {
+    open = host.launch({ kind: "open", paths: [join(user, "missing")] });
+    answer = host.launch(restore);
+  });
+  db.raw.exec("UPDATE open_windows SET run_id = 'next' WHERE path = 'Work'");
+  await act(async () => { release(); await open; });
+  assert.equal(await answer, false);
+  assert.equal(host.windows.size, 0);
+  assert.deepEqual(windows.restoreKeys([id]), [{ id, key: work, run: "next" }]);
+});
+
 // An offer from another desktop request can arrive before Open has answered.
 for (const first of ["Work", "missing"]) {
   test("late restore while opening " + first, { timeout: 5000 }, async t => {
@@ -599,6 +829,225 @@ test("a provisional Close during a late restore leaves the offered visit intact"
   assert.equal(await restore, false);
   assert.deepEqual(windows.keys(), [key]);
 });
+
+test("a busy Open waits for Retry, keeps the requested folder and takes the last place", { timeout: 5000 }, async t => {
+  const { db, windows, key, user, shown } = await sizeSession(t, { retired: true });
+  const peer = await openPeer(db);
+  t.after(() => peer.raw.close());
+  db.raw.exec("PRAGMA busy_timeout = 0");
+  peer.raw.exec("BEGIN IMMEDIATE");
+  let answer;
+  await act(async () => {
+    answer = host.launch({ kind: "open", paths: [join(user, "Work")] });
+    await shown;
+  });
+  const question = host.window;
+  assert.equal(question.isRestorable, false);
+  assert.notEqual(question.id, key);
+  assert.match(String(question.dialog.description), /busy.+Work/);
+  assert.deepEqual(windows.keys(), []);
+  peer.raw.exec("ROLLBACK");
+  const ready = nextDraw(1, root => frames(root)[0].props.id === key);
+  await act(async () => { question.dialog.onConfirm(); await ready; });
+  assert.equal(await answer, key);
+  assert.equal(host.window.isRestorable, true);
+  assert.equal(host.window.window.get().path, "Work");
+  assert.deepEqual(windows.keys(), [host.window.window.key]);
+  assert.equal(host.window.dialog, undefined);
+});
+
+test("a full Open can retry, then browse privately while a later Open saves normally", { timeout: 5000 }, async t => {
+  const { db, windows, key, user, shown } = await sizeSession(t, { retired: true });
+  // Give only the new row a space cost. Let SQLite itself refuse the write.
+  db.raw.exec(`CREATE TABLE extra (data BLOB);
+    CREATE TRIGGER full AFTER INSERT ON open_windows BEGIN INSERT INTO extra VALUES (zeroblob(131072)); END;
+    PRAGMA max_page_count = ${db.raw.get("PRAGMA page_count").page_count};`);
+  let answer;
+  await act(async () => {
+    answer = host.launch({ kind: "open", paths: [join(user, "Work")] });
+    await shown;
+  });
+  const first = host.window.dialog;
+  assert.match(String(first.description), /no space.+Work/);
+  const retry = nextDraw(1, root => frames(root)[0].props.children.props.retry === "failed");
+  await act(async () => { first.onConfirm(); await retry; });
+  assert.match(String(host.window.dialog.title), /Still/);
+  const ready = nextDraw();
+  await act(async () => { host.window.dialog.alternate.onPress(); await ready; });
+  const temporary = host.window;
+  assert.equal(await answer, temporary.id);
+  assert.equal(temporary.isRestorable, false);
+  assert.notEqual(temporary.id, key);
+  assert.equal(temporary.window.get().path, "Work");
+  assert.equal(temporary.dialog, undefined);
+  await act(() => {
+    temporary.window.activate();
+    temporary.window.sidebar.resize(244);
+    temporary.window.view.set("icons");
+    temporary.resize({ width: 800, height: 500 });
+    temporary.navigation.go("");
+    first.onConfirm();
+  });
+  assert.deepEqual(windows.keys(), []);
+  assert.equal(windows.nextPlacement(), key);
+  db.raw.exec("DROP TRIGGER full");
+  const saved = nextDraw(2);
+  await act(async () => {
+    answer = host.launch({ kind: "open", paths: [join(user, "Work")] });
+    await saved;
+  });
+  const durable = host.windows.get(await answer);
+  assert.equal(durable.isRestorable, true);
+  assert.equal(durable.window.get().path, "Work");
+  assert.equal(durable.window.view.get(), "list");
+  assert.equal(durable.window.sidebar.get().width, 200);
+  assert.equal(durable.initialSize, undefined);
+  assert.equal(temporary.window.get().path, "");
+  await act(() => temporary.close());
+  assert.equal(temporary.window.isOpen, false);
+  assert.deepEqual(windows.keys(), [durable.window.key]);
+  assert.equal(windows.nextPlacement(), key);
+});
+
+test("a canceled temporary open closes even a late memory connection", { timeout: 5000 }, async t => {
+  const { db, windows, key, user, shown } = await sizeSession(t);
+  const peer = await openPeer(db);
+  t.after(() => peer.raw.close());
+  db.raw.exec("PRAGMA busy_timeout = 0");
+  peer.raw.exec("BEGIN IMMEDIATE");
+  let answer;
+  await act(async () => {
+    answer = host.launch({ kind: "open", paths: [user] });
+    await shown;
+  });
+  const opened = Promise.withResolvers();
+  const give = Promise.withResolvers();
+  const open = LiveDb.open;
+  t.mock.method(LiveDb, "open", async path => {
+    assert.equal(path, ":memory:");
+    const memory = await open(path);
+    opened.resolve(memory);
+    await give.promise;
+    return memory;
+  });
+  await act(async () => { host.window.dialog.alternate.onPress(); await opened.promise; });
+  await act(async () => { host.window.dialog.onCancel(); give.resolve(); await answer; });
+  assert.equal(await answer, false);
+  const memory = await opened.promise;
+  assert.throws(() => memory.raw.get("SELECT 1"));
+  assert.deepEqual(windows.keys(), [key]);
+  assert.equal(host.windows.size, 0);
+});
+
+test("a database upgrade while a temporary window opens keeps the newer store intact", { timeout: 5000 }, async t => {
+  const { db, windows, key, user, shown } = await sizeSession(t);
+  const peer = await openPeer(db);
+  t.after(() => peer.raw.close());
+  db.raw.exec("PRAGMA busy_timeout = 0");
+  peer.raw.exec("BEGIN IMMEDIATE");
+  let answer;
+  await act(async () => {
+    answer = host.launch({ kind: "open", paths: [user] });
+    await shown;
+  });
+  const open = LiveDb.open;
+  let memory;
+  t.mock.method(LiveDb, "open", async path => {
+    assert.equal(path, ":memory:");
+    memory = await open(path);
+    peer.raw.exec("PRAGMA user_version = 9; COMMIT");
+    return memory;
+  });
+  await act(async () => {
+    host.window.dialog.alternate.onPress();
+    assert.equal(await answer, false);
+  });
+  assert.equal(host.windows.size, 0);
+  assert.equal(peer.raw.get("PRAGMA user_version").user_version, 9);
+  assert.deepEqual(windows.keys(), [key]);
+  assert.ok(memory);
+  assert.throws(() => memory.raw.get("SELECT 1"));
+});
+
+test("each temporary browser closes its own connection and lets Restore through", { timeout: 5000 }, async t => {
+  const { db, windows, key, user, shown } = await sizeSession(t);
+  const peer = await openPeer(db);
+  t.after(() => peer.raw.close());
+  const opened = t.mock.method(LiveDb, "open");
+  db.raw.exec("PRAGMA busy_timeout = 0");
+  peer.raw.exec("BEGIN IMMEDIATE");
+  let first, restore;
+  await act(async () => {
+    first = host.launch({ kind: "open", paths: [join(user, "Work")] });
+    await shown;
+    restore = host.launch({ kind: "restore", windows: [key] });
+  });
+  const ready = nextDraw(1, root => frames(root)[0].props.shownSize);
+  await act(async () => { host.window.dialog.alternate.onPress(); await ready; });
+  const browser = host.windows.get(await first);
+  if (!host.windows.has(key)) await act(() => nextDraw(2));
+  assert.equal(await restore, key);
+  assert.equal(host.windows.get(key).window.get().path, "");
+  const question = nextDraw(3);
+  let second;
+  await act(async () => {
+    second = host.launch({ kind: "open", paths: [user], isInNewWindow: true });
+    await question;
+  });
+  const both = nextDraw(3);
+  await act(async () => { host.window.dialog.alternate.onPress(); await both; });
+  const neighbor = host.windows.get(await second);
+  assert.equal(neighbor.isRestorable, false);
+  assert.notEqual(neighbor.id, browser.id);
+  const stores = await Promise.all(opened.mock.calls.map(({ arguments: args, result }) => {
+    assert.deepEqual(args, [":memory:"]);
+    return result;
+  }));
+  assert.equal(stores.length, 2);
+  assert.equal(stores[0].raw.get("SELECT path FROM open_windows").path, "Work");
+  assert.equal(stores[1].raw.get("SELECT path FROM open_windows").path, "");
+  assert.deepEqual(windows.keys(), [key]);
+  await act(() => browser.close());
+  assert.throws(() => stores[0].raw.get("SELECT 1"));
+  assert.equal(neighbor.window.get().path, "");
+  await act(() => host.finish("ended"));
+  assert.throws(() => stores[1].raw.get("SELECT 1"));
+});
+
+for (const choice of ["cancel", "unavailable", "end"]) {
+  test("a refused window preserves its queued Restore on " + choice, { timeout: 5000 }, async t => {
+    const { db, windows, key, user, shown } = await sizeSession(t);
+    const peer = await openPeer(db);
+    t.after(() => peer.raw.close());
+    db.raw.exec("PRAGMA busy_timeout = 0");
+    peer.raw.exec("BEGIN IMMEDIATE");
+    let open, restore;
+    await act(async () => {
+      open = host.launch({ kind: "open", paths: [join(user, "Work")] });
+      await shown;
+      restore = host.launch({ kind: "restore", windows: [key] });
+    });
+    const question = host.window.dialog;
+    peer.raw.exec("ROLLBACK");
+    if (choice === "unavailable") await fs.rename(join(user, "Work"), join(user, "Away"));
+    if (choice === "end") {
+      await act(() => host.finish("ended"));
+      assert.deepEqual(await Promise.all([open, restore]), [false, false]);
+      assert.equal(peer.raw.get("SELECT window_key FROM open_windows").window_key, key);
+    } else {
+      const ready = nextDraw();
+      await act(async () => {
+        if (choice === "cancel") question.onCancel();
+        else question.alternate.onPress();
+        await ready;
+      });
+      assert.deepEqual(await Promise.all([open, restore]), [false, key]);
+      assert.deepEqual(windows.keys(), [key]);
+      assert.equal(host.window.window.get().path, "");
+    }
+    await act(() => question.onConfirm());
+  });
+}
 
 test("a refused first Open leaves the last place available and its callbacks expire", async t => {
   const { windows, key, session, user } = await sizeSession(t, { retired: true });
@@ -1662,6 +2111,84 @@ async function transferSession(t, windowless = true) {
   const flush = render => tree.unstable_flushSync(render);
   return { db, session, queue, windows, key, calls, commits, start, show, user, flush };
 }
+
+test("temporary New Window keeps the caller and requires the durable journal", { timeout: 5000 }, async t => {
+  const { db, session, windows, key, start, show, calls } = await transferSession(t);
+  await show();
+  await act(() => session.open(key));
+  const original = host.windows.get(key);
+  original.window.activate();
+  await act(() => original.navigation.setSearch("not"));
+  await act(() => original.navigation.select(["note"]));
+  const size = { width: 800, height: 550 };
+  original.resize(size);
+  const peer = await openPeer(db);
+  t.after(() => peer.raw.close());
+  db.raw.exec("PRAGMA busy_timeout = 0");
+  peer.raw.exec("BEGIN IMMEDIATE");
+  await act(() => original.onNewWindow());
+  assert.match(String(original.dialog.description), /Home/);
+  assert.equal(host.windows.size, 1);
+  const ready = nextDraw(2);
+  await act(async () => { original.dialog.alternate.onPress(); await ready; });
+  const temporary = host.window;
+  assert.equal(temporary.isRestorable, false);
+  assert.deepEqual(temporary.initialSize, size);
+  assert.equal(original.dialog, undefined);
+  assert.deepEqual(original.window.get().selected, ["note"]);
+  assert.equal(original.navigation.search, "not");
+  assert.deepEqual(temporary.window.get().selected, []);
+  assert.equal(temporary.navigation.search, "");
+  assert.throws(() => start("refused"), { errcode: 5 });
+  peer.raw.exec("ROLLBACK");
+  assert.equal(calls.length, 0);
+  assert.deepEqual(windows.keys(), [key]);
+  await act(() => { start("note"); });
+  assert.equal(calls.length, 1);
+  assert.equal(db.raw.get("SELECT state FROM transfer_requests").state, "claimed");
+  await act(() => temporary.close());
+  assert.equal(calls[0].signal.aborted, false);
+  await act(async () => calls[0].finish({ kind: "copied", isShared: false, completedBytes: 8 }));
+  assert.equal(db.raw.get("SELECT state FROM transfer_requests").state, "answered");
+  assert.equal(calls.length, 1);
+  assert.deepEqual(windows.keys(), [key]);
+});
+
+for (const close of ["caller", "cancel"]) {
+  test("a pending New Window retry ends on " + close, { timeout: 5000 }, async t => {
+    const { db, windows, session } = await sizeSession(t);
+    await act(() => session.open());
+    const original = host.window;
+    const peer = await openPeer(db);
+    t.after(() => peer.raw.close());
+    db.raw.exec("PRAGMA busy_timeout = 0");
+    peer.raw.exec("BEGIN IMMEDIATE");
+    await act(() => original.onNewWindow());
+    peer.raw.exec("ROLLBACK");
+    const release = holdRead(t, session, "prepareForOpen");
+    const question = original.dialog;
+    await act(() => question.onConfirm());
+    assert.equal(original.dialog.isConfirmDisabled, true);
+    await act(() => close === "caller" ? original.close() : original.dialog.onCancel());
+    const kept = windows.keys();
+    await act(async () => { question.alternate.onPress(); await release(); });
+    assert.deepEqual(windows.keys(), kept);
+    assert.equal(host.windows.size, close === "caller" ? 0 : 1);
+    assert.equal(original.dialog, undefined);
+  });
+}
+
+test("Cancel after windowless startup removes the question without creating a browser", { timeout: 5000 }, async t => {
+  const { db, windows, key, shown } = await sizeSession(t, { windowless: true });
+  const peer = await openPeer(db);
+  t.after(() => peer.raw.close());
+  db.raw.exec("PRAGMA busy_timeout = 0");
+  peer.raw.exec("BEGIN IMMEDIATE");
+  await act(async () => { host.launch(activate); await shown; });
+  await act(() => host.window.dialog.onCancel());
+  assert.deepEqual(windows.keys(), [key]);
+  assert.equal(host.windows.size, 0);
+});
 
 for (const closesOriginal of [false, true]) {
   test("New Window keeps independent visits and transfers, closing " + (closesOriginal ? "original" : "new") + " first",

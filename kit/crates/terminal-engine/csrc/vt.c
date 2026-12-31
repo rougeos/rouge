@@ -73,9 +73,13 @@ static void on_title(GhosttyTerminal t, void *u) {
   Kvt *g = u;
   GhosttyString s = {0};
   if (ghostty_terminal_get(t, GHOSTTY_TERMINAL_DATA_TITLE, &s) != GHOSTTY_SUCCESS) return;
+  // Without room for it the title stays as it was: an empty one says that the program took it away.
+  size_t was = g->title.len;
   g->title.len = 0;
-  keep(&g->title, s.ptr, s.len < TITLE_MOST ? s.len : TITLE_MOST, TITLE_MOST);
-  g->has_title = true;
+  if (keep(&g->title, s.ptr, s.len < TITLE_MOST ? s.len : TITLE_MOST, TITLE_MOST))
+    g->has_title = true;
+  else
+    g->title.len = was;
 }
 
 static void on_clip_write(GhosttyTerminal t, void *u, const GhosttyClipboardWrite *w) {
@@ -126,6 +130,10 @@ static void drop_anchor(Kvt *g) {
   g->anchor = g->anchor_end = NULL;
 }
 
+static bool set(Kvt *g, GhosttyTerminalOption option, const void *value) {
+  return ghostty_terminal_set(g->t, option, value) == GHOSTTY_SUCCESS;
+}
+
 Kvt *kvt_new(uint16_t columns, uint16_t rows, size_t history_lines) {
   Kvt *g = calloc(1, sizeof *g);
   if (!g) return NULL;
@@ -141,22 +149,26 @@ Kvt *kvt_new(uint16_t columns, uint16_t rows, size_t history_lines) {
     return NULL;
   }
   size_t history_bytes = HISTORY_BYTES_MOST, copy_most = COPY_MOST;
-  ghostty_terminal_set(g->t, GHOSTTY_TERMINAL_OPT_SCROLLBACK_MAX_BYTES, &history_bytes);
-  ghostty_terminal_set(g->t, GHOSTTY_TERMINAL_OPT_SCROLLBACK_MAX_LINES, &history_lines);
-  ghostty_terminal_set(g->t, GHOSTTY_TERMINAL_OPT_CLIPBOARD_WRITE_MAX_BYTES, &copy_most);
-  ghostty_terminal_set(g->t, GHOSTTY_TERMINAL_OPT_USERDATA, g);
-  ghostty_terminal_set(g->t, GHOSTTY_TERMINAL_OPT_WRITE_PTY, (const void *)on_write);
-  ghostty_terminal_set(g->t, GHOSTTY_TERMINAL_OPT_BELL, (const void *)on_bell);
-  ghostty_terminal_set(g->t, GHOSTTY_TERMINAL_OPT_TITLE_CHANGED, (const void *)on_title);
-  ghostty_terminal_set(g->t, GHOSTTY_TERMINAL_OPT_CLIPBOARD_WRITE, (const void *)on_clip_write);
-  ghostty_terminal_set(g->t, GHOSTTY_TERMINAL_OPT_CLIPBOARD_READ, (const void *)on_clip_read);
-  ghostty_terminal_set(g->t, GHOSTTY_TERMINAL_OPT_DEVICE_ATTRIBUTES, (const void *)on_attributes);
   GhosttyString name = {.ptr = (const uint8_t *)"xterm-256color", .len = 14};
-  ghostty_terminal_set(g->t, GHOSTTY_TERMINAL_OPT_TERMINFO_NAME, &name);
   // A letter as a person sees it takes one place (a family or a flag emoji), until a program says
   // otherwise.
   GhosttyTerminalModeConfig clusters = {.mode = GHOSTTY_MODE_GRAPHEME_CLUSTER, .value = true};
-  ghostty_terminal_set(g->t, GHOSTTY_TERMINAL_OPT_MODE_DEFAULT, &clusters);
+  // A terminal that lacks a limit or a callback is none at all.
+  if (!set(g, GHOSTTY_TERMINAL_OPT_SCROLLBACK_MAX_BYTES, &history_bytes) ||
+      !set(g, GHOSTTY_TERMINAL_OPT_SCROLLBACK_MAX_LINES, &history_lines) ||
+      !set(g, GHOSTTY_TERMINAL_OPT_CLIPBOARD_WRITE_MAX_BYTES, &copy_most) ||
+      !set(g, GHOSTTY_TERMINAL_OPT_USERDATA, g) ||
+      !set(g, GHOSTTY_TERMINAL_OPT_WRITE_PTY, (const void *)on_write) ||
+      !set(g, GHOSTTY_TERMINAL_OPT_BELL, (const void *)on_bell) ||
+      !set(g, GHOSTTY_TERMINAL_OPT_TITLE_CHANGED, (const void *)on_title) ||
+      !set(g, GHOSTTY_TERMINAL_OPT_CLIPBOARD_WRITE, (const void *)on_clip_write) ||
+      !set(g, GHOSTTY_TERMINAL_OPT_CLIPBOARD_READ, (const void *)on_clip_read) ||
+      !set(g, GHOSTTY_TERMINAL_OPT_DEVICE_ATTRIBUTES, (const void *)on_attributes) ||
+      !set(g, GHOSTTY_TERMINAL_OPT_TERMINFO_NAME, &name) ||
+      !set(g, GHOSTTY_TERMINAL_OPT_MODE_DEFAULT, &clusters)) {
+    kvt_free(g);
+    return NULL;
+  }
   bool track = true;
   ghostty_mouse_encoder_set(g->mouse, GHOSTTY_MOUSE_ENCODER_OPT_TRACK_LAST_CELL, &track);
   g->is_all_damaged = true;
@@ -238,9 +250,9 @@ void kvt_feed(Kvt *g, const uint8_t *bytes, size_t len, int is_live) {
 #define CELL_WIDE 8
 #define CELL_HIGH 16
 
-void kvt_resize(Kvt *g, uint16_t columns, uint16_t rows) {
-  ghostty_terminal_resize(g->t, columns, rows, CELL_WIDE, CELL_HIGH);
+int kvt_resize(Kvt *g, uint16_t columns, uint16_t rows) {
   g->is_all_damaged = true;
+  return ghostty_terminal_resize(g->t, columns, rows, CELL_WIDE, CELL_HIGH) == GHOSTTY_SUCCESS;
 }
 
 void kvt_history_limit(Kvt *g, size_t lines) {
@@ -249,14 +261,12 @@ void kvt_history_limit(Kvt *g, size_t lines) {
 }
 
 void kvt_clear_history(Kvt *g) {
-  // "Erase saved lines", as a program's `clear` says it: the screen stays.
-  static const uint8_t erase[] = "\x1b[3J";
-  size_t replies = g->replies.len;
+  // With no room for history the older lines go, and the screen stays. Nothing is fed to the
+  // parser for it: a sequence that the program is in the middle of goes on.
+  size_t none = 0, history_bytes = HISTORY_BYTES_MOST;
   kvt_select_clear(g);
-  ghostty_terminal_vt_write(g->t, erase, sizeof erase - 1);
-  g->replies.len = replies;
-  // It cut off whatever sequence was open: nothing of that one is a copy.
-  g->is_in_osc = g->is_staged = g->is_awaiting_st = false;
+  set(g, GHOSTTY_TERMINAL_OPT_SCROLLBACK_MAX_BYTES, &none);
+  set(g, GHOSTTY_TERMINAL_OPT_SCROLLBACK_MAX_BYTES, &history_bytes);
   g->is_all_damaged = true;
 }
 
@@ -329,12 +339,17 @@ static void content_of(GhosttyCell c, KvtCell *out) {
 
 void kvt_damage_all(Kvt *g) { g->is_all_damaged = true; }
 
-void kvt_begin(Kvt *g) {
-  ghostty_render_state_update(g->render, g->t);
-  ghostty_render_state_get(g->render, GHOSTTY_RENDER_STATE_DATA_ROW_ITERATOR, &g->rows);
+int kvt_begin(Kvt *g) {
+  // Where the library has no room for it, what changed stays to be read by a later drawing.
+  if (ghostty_render_state_update(g->render, g->t) != GHOSTTY_SUCCESS ||
+      ghostty_render_state_get(g->render, GHOSTTY_RENDER_STATE_DATA_ROW_ITERATOR, &g->rows) != GHOSTTY_SUCCESS) {
+    g->is_all_damaged = true;
+    return 0;
+  }
   g->walks_all = g->is_all_damaged;
   g->is_all_damaged = false;
   g->at_row = 0;
+  return 1;
 }
 
 int kvt_next(Kvt *g, uint16_t *row, KvtCell *cells, uint16_t columns, int *is_wrapped, uint16_t selected[2]) {
@@ -397,7 +412,7 @@ KvtCursor kvt_cursor(Kvt *g) {
 
 void kvt_scroll(Kvt *g, intptr_t rows_up) {
   GhosttyTerminalScrollViewport to = {.tag = GHOSTTY_TERMINAL_SCROLL_VIEWPORT_DELTA};
-  to.value.delta = -rows_up;
+  to.value.delta = rows_up == INTPTR_MIN ? INTPTR_MAX : -rows_up;
   ghostty_terminal_scroll_viewport(g->t, to);
   g->is_all_damaged = true;
 }

@@ -138,6 +138,9 @@ export type PinResult =
   /** Items that no app can be given: a link, a pipe, a device; where folders are chosen, Home as a whole, a hidden
    *  folder in it, and what is neither in Home nor on a disk that was put in. Their indexes. */
   | { readonly kind: "notAllowed"; readonly items: readonly number[] }
+  /** Items to be opened that the person may not read: a file, or a folder whose names or content are closed to them.
+   *  Never for a save. Their indexes. Nothing is held. */
+  | { readonly kind: "notReadable"; readonly items: readonly number[] }
   /** A save: new names that the folder's disk does not take, as FAT, exFAT and NTFS do with `what?.txt`. Their
    *  indexes. Nothing is held. */
   | { readonly kind: "nameRefused"; readonly items: readonly number[] }

@@ -167,6 +167,7 @@ What sharing removes: a Bluetooth keyboard works at the sign-in screen; a networ
 1. The computer's name, and its language, keyboard and time zone (D421).
 2. Every saved Wi-Fi network: name, security type, password or certificates.
 3. Every paired Bluetooth device: address, name, link or long-term keys.
+4. Every certificate that an administrator added for a company or a school (D573): the certificate, who added it and when. Put in place at each start; not built yet (T2401).
 
 Nothing else is shared config. One further system item sits in the machine area but is not a setting: on machines without a usable TPM, homed's record-signing key pair, which cannot be derived there (section 8.4). That this sits beside "the whole of shared config" (D35) needs the owner's confirmation (section 15).
 

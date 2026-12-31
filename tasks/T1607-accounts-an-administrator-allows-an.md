@@ -5,8 +5,8 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-29T18:52Z
-blocked: Waits for image 30 (T2637), whose desktop has the question for an administrator's password; then tried with a second account
+updated: 2026-12-31T04:34Z
+blocked: Left: the password question tried on an image with a second account.
 parent: T1115
 ---
 
@@ -115,3 +115,4 @@ The mark lets Files offer changes. It gives nobody a view of another person's fi
 - 2026-12-29T18:21Z The task it named (T878) is closed. What is left is the wording of the question for a person who is no administrator; the desktop's coordinator is asked again.
 - 2026-12-29T18:29Z Kit has built the question for an administrator's password (T2380); it comes with their 75th version. Then: a second account that is no administrator switches it on, and a restart with another person signed in, on an image.
 - 2026-12-29T18:52Z blocked: Waits for image 30 (T2637), whose desktop has the question for an administrator's password; then tried with a second account
+- 2026-12-31T04:34Z blocked: Left: the password question tried on an image with a second account.

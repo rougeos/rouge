@@ -1,11 +1,11 @@
 ---
 id: T2802
 title: Apps: one that left a lock in /tmp when it was ended hard starts again
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-30
-updated: 2026-12-30T19:43Z
+updated: 2026-12-31T07:09Z
 ---
 
 ## Goal
@@ -20,10 +20,10 @@ D474 leaves this open: how the apps that break on finding their old files are he
 
 ## Done when
 
-- [ ] An app that was killed, or running at a power cut, with a lock file of its process number in /tmp, starts again
-- [ ] Files that an app keeps in /tmp for later (an export, a download's part) are still there after a close and a crash, as D474 says
-- [ ] A second copy started while the first runs still finds its lock
-- [ ] A row in the image's tests holds all three; Minecraft tried on the test PC
+- [x] An app that was killed, or running at a power cut, with a lock file of its process number in /tmp, starts again
+- [x] Files that an app keeps in /tmp for later (an export, a download's part) are still there after a close and a crash, as D474 says
+- [x] A second copy started while the first runs still finds its lock
+- [x] A row in the image's tests holds all three; Minecraft tried on the test PC
 
 ## Log
 
@@ -34,3 +34,22 @@ D474 leaves this open: how the apps that break on finding their old files are he
 - 2026-12-30T19:32Z A patch of ours is written: before an app's first copy starts, sockets and lock or process number files that an ended one left at the top of its /tmp are removed, and everything else stays. Its trial passes; the outside readings come next, then image 34.
 - 2026-12-30T19:42Z Review points repaired, on base/tmp-locks.
 - 2026-12-30T19:43Z Both outside readings are done and their points repaired: a start waits at most about 3 seconds for another one, and the clearing stops as soon as a copy begins. The trial passes with a case for each. Next: image 34, its own test there, and Minecraft on the test PC.
+- 2026-12-31T04:20Z Coordinator: on main with image 34 (7ce0fed8bb). main's own full run is going (52900441777); it is closed when that is green and what is left on its list is seen.
+- 2026-12-31T06:56Z Test PC, image 34, the Minecraft launcher from Flathub:
+  - Killed hard and started again: it opens.
+  - With an old lock file put in place, holding the number of a living process: the file is cleared, an unfinished download beside it stays, and the launcher opens.
+  - Not tried: a power cut, and a second copy beside the first there; both are in the image's own test, which is green on both processors.
+- 2026-12-31T06:56Z checked: An app that was killed, or running at a power cut, with a lock file of its process number in /tmp, starts again
+- 2026-12-31T06:56Z checked: Files that an app keeps in /tmp for later (an export, a download's part) are still there after a close and a crash, as D474 says
+- 2026-12-31T06:56Z checked: A second copy started while the first runs still finds its lock
+- 2026-12-31T06:56Z checked: A row in the image's tests holds all three; Minecraft tried on the test PC
+- 2026-12-31T07:09Z checked: An app that was killed, or running at a power cut, with a lock file of its process number in /tmp, starts again
+- 2026-12-31T07:09Z checked: Files that an app keeps in /tmp for later (an export, a download's part) are still there after a close and a crash, as D474 says
+- 2026-12-31T07:09Z checked: A second copy started while the first runs still finds its lock
+- 2026-12-31T07:09Z checked: A row in the image's tests holds all three; Minecraft tried on the test PC
+- 2026-12-31T07:09Z done
+- 2026-12-31T07:09Z Correction to the coordinator's entry of 06:5x: the image's test holds a hard kill, an old lock put in place, and a second copy beside the first. A real power cut was not tried anywhere. It leaves the same old file on the disk, which is what the next start clears.
+
+## Result
+
+An app that was ended hard while it kept a lock file in its temporary folder starts again. The old lock is cleared before the app's first copy starts; files the app keeps for later stay. It is in image 34, held by the image's own test on both processors, and tried with the Minecraft launcher on the test PC.

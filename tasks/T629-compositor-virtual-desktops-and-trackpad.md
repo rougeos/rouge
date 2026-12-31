@@ -5,7 +5,7 @@ status: in-progress
 owner: t369-scroll
 area: kit
 created: 2026-12-23
-updated: 2026-12-27T10:41Z
+updated: 2026-12-31T09:20Z
 blocked: Built and on main: waits for the owner's words after some real use; the touchpad library's stage (item 2) is not to be started yet.
 preview: canvas kit/t629-desktops: Several desktops: to try; Several desktops: held between two
 ---
@@ -255,3 +255,4 @@ What is the owner's to say when it starts: how the desktops are laid out and sho
   - Left: the owner's words after some real use (the page has the list), and the readings of both real machines with the last pieces.
 - 2026-12-27T09:01Z The repeat on one of the two real machines with its newer system is in, for the moving row and for windows that come and go: read, nothing in it asks for a change.
 - 2026-12-27T10:41Z blocked: Built and on main: waits for the owner's words after some real use; the touchpad library's stage (item 2) is not to be started yet.
+- 2026-12-31T09:20Z D575 (owner, 2026-12-31): a swipe up with three or four fingers returns to the desktop. An overview of the windows needs another gesture, or has to share this one.

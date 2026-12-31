@@ -2,10 +2,10 @@
 id: T2815
 title: TerminalView — Draw black panels in a light or dark window
 status: in-progress
-owner: Kit agent (black terminal)
+owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T23:06Z
+updated: 2026-12-31T03:47Z
 parent: T507
 ---
 
@@ -44,3 +44,6 @@ Let Terminal use the black content panel and matching text in either appearance.
   - The ground is the content panel's color in each appearance (white, #040404), after the owner's word on T507 of 22:37Z; the first "Done when" item, black in both, is replaced by it.
   - No prop was added; an app changes nothing.
   - Not checked yet: the whole workflow, a real window, a selection and a filled cursor, and the real engine on the new ground. These follow with the build.
+- 2026-12-31T00:46Z In the 83rd build (kit/joint-83). Nothing is left for its author; it waits for that build's whole runs.
+- 2026-12-31T00:46Z assigned: kit-coordinator
+- 2026-12-31T03:47Z On main with the 83rd build of the desktop (6d5310e686). Left: a real window with a selection and a filled cursor, and Apps' split panes (T507)

@@ -10,6 +10,7 @@ import { controller, useDisplayScale, type DecodedImage, type ImageErrorKind } f
 import { fstat, type BigIntStats } from "node:fs";
 import { useEffect, useRef, useState } from "react";
 import type { QuickLookItem } from "./quickLook.tsx";
+import { LARGEST_PICTURE } from "./quickLookSize.ts";
 
 //
 // Types.
@@ -41,14 +42,11 @@ export interface QuickLookPictureController {
 
 const WAITING: QuickLookPictureController = { picture: undefined, failure: undefined };
 
-/** The panel's picture area, in points (`Stage`, quickLookContent.tsx). */
-const AREA = { width: 520, height: 325 };
-
 /** Pictures alone: whether the panel shows a PDF's first page is for its design round (T650). */
 const FORMATS = PICTURE_FORMATS.filter(format => format !== "pdf");
 
 /** What the panel says for each answer that is no picture. */
-const FAILURES: Readonly<Record<Exclude<PictureResult["kind"], "picture" | "canceled">, ImageErrorKind>> = {
+export const FAILURES: Readonly<Record<Exclude<PictureResult["kind"], "picture" | "canceled">, ImageErrorKind>> = {
   unsupported: "unsupported",
   damaged: "corrupt",
   tooLarge: "tooLarge",
@@ -84,7 +82,7 @@ export function usePictureReadBy(item: QuickLookItem, read: typeof readPicture):
     setState(WAITING);
     readItem(item, signal, file => read({
       file,
-      size: { width: AREA.width * scale.current, height: AREA.height * scale.current },
+      size: { width: LARGEST_PICTURE.width * scale.current, height: LARGEST_PICTURE.height * scale.current },
       fit: "contain",
       formats: FORMATS,
       isBackground: false,
@@ -157,8 +155,8 @@ function shownFor(result: PictureResult): QuickLookPictureController {
 
 const failed = (failure: ImageErrorKind): QuickLookPictureController => ({ picture: undefined, failure });
 
-const isUnchanged = (a: BigIntStats, b: BigIntStats) => a.size === b.size && a.mtimeNs === b.mtimeNs && a.ctimeNs === b.ctimeNs;
+export const isUnchanged = (a: Pick<BigIntStats, "size" | "mtimeNs" | "ctimeNs">, b: BigIntStats) => a.size === b.size && a.mtimeNs === b.mtimeNs && a.ctimeNs === b.ctimeNs;
 
-const statOf = (file: OpenFile) => new Promise<BigIntStats>((resolve, reject) => {
+export const statOf = (file: OpenFile) => new Promise<BigIntStats>((resolve, reject) => {
   fstat(file.fd, { bigint: true }, (error, stats) => error ? reject(error) : resolve(stats));
 });

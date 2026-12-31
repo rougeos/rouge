@@ -5,10 +5,10 @@ status: in-progress
 owner: Kit design agent (Settings, round 13)
 area: kit
 created: 2026-12-22
-updated: 2026-12-30T23:53Z
+updated: 2026-12-31T06:51Z
 blocked: waiting for the owner's answer
 waiting: the owner
-preview: canvas kit/t372-settings-design: Settings: one subject an area; Settings: Account; Settings: Network; Settings: Keyboard and Language & Time; Settings: Screen; Settings: Screen, gone into one of several; Settings: Appearance; Settings: Wallpaper; Settings: Battery; Settings: Power, on a computer with no battery; Settings: Backup; Settings: Agents; Settings: Maintenance; Settings: search; Settings: at its smallest
+preview: canvas kit/t372-settings-design: Settings: Agents, spending; Settings: Maintenance; Settings: Backup; Settings: Agents; Settings: one subject an area; Settings: Account; Settings: Network; Settings: Keyboard and Language & Time; Settings: Screen; Settings: Screen, gone into one of several; Settings: Appearance; Settings: Wallpaper; Settings: Battery; Settings: Power, on a computer with no battery; Settings: search; Settings: at its smallest
 priority: high
 ---
 
@@ -30,16 +30,29 @@ The app itself, when it is built, is the apps coordinator's; this task is the de
 
 ## Choice
 
-Settings, iteration 13: two things to settle. Your remarks from the last round are all in; Open Preview shows them.
+Three things in the Settings app wait for your word. Open Preview shows the first and the third.
 
-(1) The Power page of a computer with no battery has three settings that I added and you did not ask for: what the power button does, waking for the network, and starting up after a power cut. See "Settings: Power, on a computer with no battery". Do they stay?
+(1) The Power page on a computer with no battery. I added three settings there that you had not asked for:
 
-(2) May the small pictures of wallpapers be built as planned? They would be made once and kept, in one store that Files uses too. The 35 photos take about a second to show today, and about 50 ms from small pictures (a trial on the Mac).
+- what the power button does
+- whether the network can wake the computer
+- whether it starts by itself after a power cut
+
+Do they stay? I would keep them.
+
+(2) Small pictures of the wallpapers. The Wallpaper page shows 35 photos, and today each is made small again whenever you open the page, which takes about a second. We could make the small ones once and keep them, in one place that Files uses too. In a trial on the Mac the page then took about 50 ms. May I build it? You suggested keeping such pictures; this is the plan for it.
+
+(3) Agents, the Spending tab. It shows what your agents spent this month, and you can set a limit for each account they use.
+
+- A: you set an account's limit right on that page
+- B: the page is a shorter list, and you open an account to set its limit
+
+I would take A.
 
 Anything else you see goes in the thread, as before.
 
-1. Yes to both: the three settings stay, and the small pictures are built
-2. Not both: I say which in the thread
+1. Yes to all, and A for Spending: the three settings stay, and the small pictures are built
+2. Not all of it: I say which in the thread
 
 Lean: 1
 
@@ -229,6 +242,18 @@ Lean: 1
   - Backup disks is too specific. Maybe destinations?
   - Yes, an agents spending/limits tab would be cool. Show me again what it could look like.
 - 2026-12-30T23:53Z agent: Read, all three: the line about admins goes (the channel is grayed out for the others, with a tooltip that says why), "Backup disks" becomes "Destinations", and Agents gets a tab for spending and limits, drawn for you to look at. I post it here.
+- 2026-12-31T00:12Z agent, iteration 14: Your three remarks are in. Close the preview if it is open, then press Open Preview.
+  - Agents has a Spending tab: what you spent this month and on which account, a monthly limit for all agents together, and one for a single account.
+  - At a limit, agents stop and ask you before they spend more. That is my proposal.
+  - A plan with a fixed price shows how much of it is used, not dollars.
+  - The channel: the sentence is gone. For somebody who is not an administrator it is grayed out, and the tooltip says "Only an administrator can change this." The switch above that window shows both.
+  - "Backup Disks" is "Destinations" now.
+  - Your turn: for Spending, A sets an account's limit right on the page, B has one shorter list and you go into an account to set it. I would take A.
+  - Still open from last time: do the three additions on the Power page stay, and may the wallpaper thumbnails be built?
+- 2026-12-31T01:35Z agent: The Settings preview has the new window header now, as you asked in T545. Close the preview if it is open, then press Open Preview.
+  - Back and Forward are joined at the start, the page's name is centered on the window, and search is at the end.
+  - Back now goes through every page you visited, also from one area to another. Before, it only left a page inside an area.
+  - Nothing else changed: the questions of iteration 14 stay.
 
 ## Done when
 
@@ -534,3 +559,21 @@ Lean: 1
 - 2026-12-30T23:11Z Removed the switch "Keep Running in the Background" from an app's page, with its footnote (the owner on T498, 2026-12-30T23:02Z: apps do not run in the background without a window or a status icon). The other rows and their ids are unchanged; the list of running apps stays. AREAS.md says so.
 - 2026-12-30T23:12Z Removed the "Background" row from Privacy's list of what apps can use, for the same rule (T498, 2026-12-30T23:02Z), and from AREAS.md. The list of running apps is unchanged. Looked at Privacy off screen, light and dark.
 - 2026-12-30T23:53Z The owner in the thread, 2026-12-30: "Let's remove "only an admin can change the channel". We'll just grey it out for non admins with a tooltip.", "Backup disks is too specific. Maybe destinations?" and "Yes, an agents spending/limits tab would be cool. Show me again what it could look like."
+- 2026-12-31T00:07Z preview: canvas kit/t372-settings-design: Settings: Agents, spending; Settings: Maintenance; Settings: Backup; Settings: Agents; Settings: one subject an area; Settings: Account; Settings: Network; Settings: Keyboard and Language & Time; Settings: Screen; Settings: Screen, gone into one of several; Settings: Appearance; Settings: Wallpaper; Settings: Battery; Settings: Power, on a computer with no battery; Settings: search; Settings: at its smallest
+- 2026-12-31T00:07Z Iteration 14 drawn and pushed (b19720b959).
+  - The line about who may change the update channel is gone; for who is no administrator the control is grayed with a tooltip, switched above the window.
+  - Backup Disks is now Destinations.
+  - Agents has a Spending tab, drawn two ways (A and B, switched above the window).
+  - Checked: type check, 49 prototype tests, pictures light and dark, focused canvas off screen at 1440×900.
+  - Not tried: resting the pointer on the grayed control.
+- 2026-12-31T00:11Z Hosted Linux run, real pointer: resting on the grayed Update Channel shows "Only an administrator can change this."; a click opens no list; a screen reader is told the control is disabled, but not why (the tooltip's words are not its description).
+- 2026-12-31T00:12Z Iteration 14 posted, looked at by the coordinator: Spending (A and B), the grayed channel with its tooltip, Destinations.
+  - The tooltip was seen with a real pointer on hosted Linux. The pages were looked at off screen, not in a real window.
+  - For the library, before this is built: a screen reader hears that the control is off, but not why.
+- 2026-12-31T01:34Z The preview uses the library's window header (T545), at 2f8ce5c652 (main merged into the branch first).
+  - Back and Forward joined, the page's name centred on the window, search at the end. The preview's own card header is gone.
+  - The page's place is in a controller, in memory, not in a database.
+  - All 41 Settings entries and the gallery draw; type check and 59 prototype tests pass. A preview that is already open should be closed and opened again.
+- 2026-12-31T01:35Z The preview uses the library's WindowHeader and NavigationButtons (T545), kit/t372-settings-design at 2f8ce5c652, with main merged in. Looked at by the coordinator in light and dark.
+  - Seen, not changed: at 600 pt width the pictures under Size on the Screen page are squeezed.
+- 2026-12-31T06:51Z reworded: Three things in the Settings app wait for your word. Open Preview shows the first and the third. (1) The Power page on a computer with no battery. I added three settings there that you had not asked for: - what the power button does - whether the network can wake the computer - whether it starts by itself after a power cut Do they stay? I would keep them. (2) Small pictures of the wallpapers. The Wallpaper page shows 35 photos, and today each is made small again whenever you open the page, which takes about a second. We could make the small ones once and keep them, in one place that Files uses too. In a trial on the Mac the page then took about 50 ms. May I build it? You suggested keeping such pictures; this is the plan for it. (3) Agents, the Spending tab. It shows what your agents spent this month, and you can set a limit for each account they use. - A: you set an account's limit right on that page - B: the page is a shorter list, and you open an account to set its limit I would take A. Anything else you see goes in the thread, as before. (1: Yes to all, and A for Spending: the three settings stay, and the small pictures are built; 2: Not all of it: I say which in the thread)

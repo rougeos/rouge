@@ -1,0 +1,63 @@
+---
+id: T2922
+title: Sound: USB speakers are completely silent below 25% volume
+status: in-progress
+owner: kit-coordinator
+area: kit
+created: 2026-12-31
+updated: 2026-12-31T10:12Z
+---
+
+## Goal
+
+USB speakers plugged into the M1 Air (Image 34) sound 100% muted below ~25% volume, whereas on macOS the same USB speakers remain audible and smooth below 25%.
+
+Owner, 2026-12-31 (M1 Air on Image 34):
+
+To debug on the M1 Air right now: I plugged in some USB speakers. They work, and volume control works, but anything under 25% volume sounds 100% muted. On mac the same speakers don't have the same problem.
+
+Inspect the live USB audio sink on the M1 Air (with mac-coordinator: wpctl inspect, pw-dump channelVolumes/softVolumes, ALSA mixer TLV/dB range) and check how Rouge's volume slider / desktop/system maps slider percentage to PipeWire/ALSA volume (checking for double cubic scaling, steep ALSA hardware dB curve, or hardware mixer mute cutoff) compared to macOS CoreAudio's volume taper.
+
+## Choice
+
+While your USB speakers are plugged in: is 40% on Rouge about as loud as 25% on your Mac?
+
+Why they go silent: Rouge turns speakers down much faster than macOS does at the low end of the slider. At 25% Rouge plays about as loud as your Mac does at 4%, which is why you hear nothing. Nothing is broken in the speakers.
+
+The repair makes the slider act as on the Mac for speakers like these. By our numbers, 25% will then sound like 40% does today. Playing some music at 40% now tells us if that is right.
+
+The laptop's own speakers do not change.
+
+1. About the same. That is the loudness we build.
+2. Still too quiet. We make the low end louder.
+3. Too loud. We make it a little quieter.
+
+Lean: 1
+
+## Answer
+
+- 2026-12-31T10:12Z wrote: Told through the lead coordinator, not pressed by the owner: match the volume curve of macOS on all outputs.
+
+## Done when
+
+- [ ] Capture live PipeWire node properties, channelVolumes, and ALSA hardware mixer TLV/dB range of the USB speakers at 10%, 20%, 25%, 50%, and 100% volume on the M1 Air.
+- [ ] Identify the exact cause of silence below 25% (e.g. double cubic scaling, ALSA hardware mixer dB range, or PipeWire soft-volume/channel-volume mapping) and fix cleanly across desktop/system and/or OS WirePlumber config.
+- [ ] Verify smooth audibility down to low percentages (e.g. 5-10%) on USB speakers without regressing built-in speakers, with automated checks on both architectures.
+
+## Log
+
+- 2026-12-31T10:03Z started
+- 2026-12-31T10:03Z What the code does: the slider asks the sound server for 25%, once, on the usual cubic scale. That is 36 dB below full; 20% is 42 dB below and 10% is 60 dB below. There is no second curve on top.
+  - So either the speakers' own volume control goes silent in its lower part, or it reports a range that is not true, or the usual curve is too low for these speakers.
+  - The Mac coordinator is asked for the live readings, without changing anything. Trying other levels needs the owner's yes, since they are listening.
+- 2026-12-31T10:06Z Cause found, from the live readings (nothing was changed on the laptop).
+  - The speakers' own volume control reaches from 0 down to 45 dB below full, and it does all the work. It is set exactly as we ask, and it is not muted.
+  - Our slider at 25% asks for 36 dB below full, at 18% the control is at its lowest. macOS, by the sample code that Apple published, spreads the slider over the range that the speakers report: 25% is about 22 dB below full, 10% about 31. So our 25% is about the 4% of macOS.
+  - Not known: whether the speakers go fully silent at 36 dB below, or are only too quiet to hear. The repair is the same.
+  - The repair: a gentler curve for outputs that report such a short range. The computer's own speakers keep theirs.
+- 2026-12-31T10:06Z asked: While your USB speakers are plugged in: is 40% on Rouge about as loud as 25% on your Mac? Why they go silent: Rouge turns speakers down much faster than macOS does at the low end of the slider. At 25% Rouge plays about as loud as your Mac does at 4%, which is why you hear nothing. Nothing is broken in the speakers. The repair makes the slider act as on the Mac for speakers like these. By our numbers, 25% will then sound like 40% does today. Playing some music at 40% now tells us if that is right. The laptop's own speakers do not change. (1: About the same. That is the loudness we build.; 2: Still too quiet. We make the low end louder.; 3: Too loud. We make it a little quieter.)
+- 2026-12-31T10:11Z Owner decided (2026-12-31): match macOS CoreAudio's volume taper (CAVolumeCurve) everywhere across all audio outputs (internal speakers, headphones, USB, Bluetooth), not just short-range USB devices. Measure macOS's exact scalar-to-dB curve on the macOS test machine and apply consistently in desktop/system.
+- 2026-12-31T10:12Z Owner, 2026-12-31, told through the lead coordinator: match the volume curve of macOS everywhere, on all outputs (the laptop's own speakers, headphones, USB, Bluetooth), not only on USB speakers. First macOS itself is asked what loudness it gives at each position; then all our volume controls take that curve.
+- 2026-12-31T10:12Z answered: Told through the lead coordinator, not pressed by the owner: match the volume curve of macOS on all outputs.
+- 2026-12-31T10:12Z The owner decided (2026-12-31): every output gets macOS's volume curve, not only the USB speakers with a short range.
+  - First step: read from macOS itself what each position of its slider means in decibels, only reading, on the test machine and, if that has only a virtual output, on the owner's Mac.

@@ -2,6 +2,8 @@
 //! keeps the screen they make; the control draws it and takes the keys. Nothing here names an
 //! engine, and nothing outside the one that implements [`Engine`] may.
 
+use std::hash::{Hash, Hasher};
+
 /// Columns and rows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Size {
@@ -82,7 +84,7 @@ pub struct Cell {
 /// A row as an engine hands it over: a cell a column, and the letters of all of them in one
 /// string, so that reading a row allocates nothing once the buffers have grown. The reader owns
 /// it and an engine fills it.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Debug, Default, PartialEq, Eq)]
 pub struct Row {
     cells: Vec<Cell>,
     text: String,
@@ -90,6 +92,52 @@ pub struct Row {
     pub is_wrapped: bool,
     /// The first and last selected column, both included.
     pub selected: Option<(u16, u16)>,
+}
+
+// By hand, so that `clone_from` fills the buffers a row already has.
+impl Clone for Row {
+    fn clone(&self) -> Self {
+        Row { cells: self.cells.clone(), text: self.text.clone(), is_wrapped: self.is_wrapped, selected: self.selected }
+    }
+
+    fn clone_from(&mut self, from: &Self) {
+        self.cells.clone_from(&from.cells);
+        self.text.clone_from(&from.text);
+        self.is_wrapped = from.is_wrapped;
+        self.selected = from.selected;
+    }
+}
+
+impl Cell {
+    /// All that a cell holds, in one number.
+    fn packed(&self) -> u128 {
+        let ink = |ink: Ink| -> u128 {
+            match ink {
+                Ink::Default => 0,
+                Ink::Indexed(n) => 1 << 24 | u128::from(n),
+                Ink::Rgb(r, g, b) => 2 << 24 | u128::from(r) << 16 | u128::from(g) << 8 | u128::from(b),
+            }
+        };
+        let s = &self.style;
+        let flags = [s.is_bold, s.is_italic, s.is_dim, s.is_inverse, s.is_struck, s.is_hidden].iter().fold(0, |all, &is| all << 1 | u128::from(is));
+        u128::from(self.end) | u128::from(self.width & 3) << 32 | (s.underline as u128) << 34 | flags << 37 | ink(s.fg) << 43 | ink(s.bg) << 69 | ink(s.underline_ink) << 95
+    }
+}
+
+// By hand, and in long runs of bytes: a screen hashes rows as it draws, and field by field costs
+// several times as much.
+impl Hash for Row {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        let mut run = [0; 1024];
+        for cells in self.cells.chunks(run.len() / 16) {
+            for (into, cell) in run.as_chunks_mut::<16>().0.iter_mut().zip(cells) {
+                into.copy_from_slice(&cell.packed().to_le_bytes());
+            }
+            state.write(&run[..cells.len() * 16]);
+        }
+        self.text.hash(state);
+        (self.is_wrapped, self.selected).hash(state);
+    }
 }
 
 impl Row {
@@ -293,7 +341,8 @@ pub trait Engine: Send {
         Vec::new()
     }
     /// The bytes of a paste: marked where the program asked for that, and with nothing in it
-    /// that could end the mark or type a control key.
+    /// that could end the mark. Where nothing marks it, it is as typed keys: no control character
+    /// but tab and the line breaks, and a carriage return with a line feed is one break.
     fn paste(&mut self, _text: &str) -> Vec<u8> {
         Vec::new()
     }

@@ -12,9 +12,9 @@
 # apps (delivery/repo.bst: Software and the TEST app), and Cosmos
 # (delivery/cosmos.bst) with the web engine's extension (delivery/web-engine.bst).
 # Those two are not in delivery/repo.bst: the engine is not our build of
-# Chromium yet and it shuts no page in. It is on the TEST/dev image only (D570),
-# never on a product image, and nobody signs in to an account with it until
-# pages are shut in (T2732).
+# Chromium yet. It is on the TEST/dev image only (D570), never on a product
+# image. Its pages are shut in by the engine's own protection through a helper
+# (delivery/zypak.bst, T2783).
 #
 # An app is in it only when its whole metadata is what its list under
 # files/delivery/core/rights says: a new right, or a new app, stops the build.
@@ -148,6 +148,19 @@ config:
     case "$status $said" in
       "1 $app asks for what its list does not have: [Context] filesystems=host;") echo "refused, as it must: $said" ;;
       *) echo "the rights check did not refuse the added line (status $status): $said"; exit 1 ;;
+    esac
+    # And an app with no name (T2851): the same, with the key of its name gone
+    # from what Flatpak wrote of it.
+    rm -r red
+    mkdir red
+    cp -a "%{core}/app" red/
+    python3 -I -c 'import sys; p = sys.argv[1]; d = open(p, "rb").read(); open(p, "wb").write(d.replace(b"appdata-name\0", b"appdata-nom?\0"))' \
+      "red/app/$app/current/active/deploy"
+    status=0
+    said=$(python3 -I check-rights.py rights red %{arch} "$(cat framework-branch)" %{platform-branch}) || status=$?
+    case "$status $said" in
+      "1 $app has no name: no catalogue entry in its files") echo "refused, as it must: $said" ;;
+      *) echo "the check did not refuse the app with no name (status $status): $said"; exit 1 ;;
     esac
     install -d "%{install-root}%{core}"
     cp -a "%{core}/." "%{install-root}%{core}/"

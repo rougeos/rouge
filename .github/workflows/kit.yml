@@ -84,6 +84,8 @@ on:
       # The system helper's crate from the base system: who holds a disk (T111).
       - os/who/**
       - '!os/who/**/*.md'
+      # What fetches GTK for the part drag-out (T2800).
+      - desktop/compositor/test/toolkits/fetch.sh
       # The crate from the base that reads the session's bus, for the helper and the portal (T2521).
       - os/bus/**
       - '!os/bus/**/*.md'
@@ -290,7 +292,7 @@ jobs:
             desktop/system/*.md|desktop/apps/*.md|tools/tasks/*.md|tools/website-shots/*.md|kit/*.md|kit/docs/*|kit/apps/canvas/docs/*|apps/*.md|desktop/portal/*.md|os/who/*.md|os/bus/*.md) return 1 ;;
             desktop/system/*|desktop/apps/*|tools/tasks/*|tools/website-shots/*|kit/*|package.json|yarn.lock|.yarnrc.yml|.yarn/*|tools/yarn|settings-notices.toml|os/files/license-texts/*|apps/*|tools/task|tools/task_test.py|.github/workflows/kit.yml|\
             .github/workflows/kit-mac-module.yml|.github/actions/kit-mac-checks/*|.github/workflows/kit-macos-27.yml|desktop/compositor/protocols/*.xml|desktop/portal/*|os/services/*/*.varlink|os/services/apps/examples.jsonl|os/services/disks/examples.jsonl|os/services/network/examples.jsonl|\
-            os/accounts/*.varlink|os/accounts/examples.jsonl|os/accounts/first-account.jsonl|os/tests/apps-service-answers/*|os/elements/kit/node-host.bst|os/tools/desktop-entries-check|os/who/*|os/bus/*|os/tools/libghostty-vt-tag|os/elements/rouge/libghostty-vt.bst|os/elements/rouge/zig.bst|os/patches/ghostty/*|os/patches/zig/*) return 0 ;;
+            os/accounts/*.varlink|os/accounts/examples.jsonl|os/accounts/first-account.jsonl|os/tests/apps-service-answers/*|os/elements/kit/node-host.bst|os/tools/desktop-entries-check|os/who/*|desktop/compositor/test/toolkits/fetch.sh|os/bus/*|os/tools/libghostty-vt-tag|os/elements/rouge/libghostty-vt.bst|os/elements/rouge/zig.bst|os/patches/ghostty/*|os/patches/zig/*) return 0 ;;
           esac
           return 1
         }
@@ -363,6 +365,7 @@ jobs:
             kit/packages/components/test/reader_rows_mac.py|kit/packages/components/test/macrows.swift|kit/packages/components/test/app/focusring.tsx|kit/packages/components/test/app/longLists.tsx|kit/packages/components/test/app/chosenResult.tsx|\
             kit/packages/components/test/edit_menu.py|kit/packages/components/test/app/editMenu.tsx|\
             kit/packages/components/test/first_click.py|kit/packages/components/test/app/firstClick.tsx|\
+            kit/packages/components/test/row_menu_mac.py|kit/packages/components/test/app/rowMenu.tsx|kit/packages/components/src/row-menu.ts|\
             tools/tasks/test/macpointer.swift) return 0 ;;
           esac
           return 1
@@ -816,6 +819,11 @@ jobs:
         kit/tests/ci/box.sh start ${{ matrix.suite == 'unit-rust' && '--card --rust' || '' }}
     - name: Run ${{ matrix.suite }}
       run: kit/tests/ci/suite.sh ${{ matrix.suite }}
+    - name: The launch checks that need a root of their own, in a box of their own
+      # In the job of the shard that has the part `launches`; the script says which that is (T2800).
+      if: ${{ !cancelled() && startsWith(matrix.suite, 'behaviour-') }}
+      timeout-minutes: 15
+      run: kit/tests/ci/launch-roots.sh ${{ matrix.suite }}
     - name: File operations on btrfs and ext4, and an item's identity after a remount
       # On the runner itself: mounting takes root, which the suites' container does not have. It uses
       # the unit-rust suite's test program, in that container's image.
