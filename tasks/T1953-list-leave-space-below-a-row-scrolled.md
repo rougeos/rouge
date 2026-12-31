@@ -1,11 +1,11 @@
 ---
 id: T1953
 title: List — Leave space below a row scrolled into view
-status: in-progress
+status: done
 owner: t1953-list-room
 area: kit
 created: 2026-12-27
-updated: 2026-12-31T00:53Z
+updated: 2026-12-31T02:33Z
 parent: T644
 preview: canvas kit/t1953-list-room: List: a row at the edge
 ---
@@ -42,8 +42,8 @@ Is 3 pt, the list's own padding, the right room for a row scrolled into view?
 
 ## Done when
 
-- [ ] Offer an isolated preview with enough rows to select a partly visible row by click or keyboard. Let the owner compare the space with the list’s bottom padding.
-- [ ] After the design is approved, check a middle row, the final row and a fully visible row that should stay put. Tell Apps how the Open With list can use the result.
+- [x] Offer an isolated preview with enough rows to select a partly visible row by click or keyboard. Let the owner compare the space with the list’s bottom padding.
+- [x] After the design is approved, check a middle row, the final row and a fully visible row that should stay put. Tell Apps how the Open With list can use the result.
 
 ## Log
 
@@ -69,3 +69,14 @@ Is 3 pt, the list's own padding, the right room for a row scrolled into view?
 - 2026-12-31T00:53Z The owner, in the thread, 2026-12-31T00:53Z: "For the table, 3 is good. For the Files list, 4 is good. Can we standardize the larger list as a kit component too?"
   - 3 pt is on main since the 63rd build; 4 pt is what the app chooser's list has.
   - The component is T2834.
+- 2026-12-31T02:33Z checked: Offer an isolated preview with enough rows to select a partly visible row by click or keyboard. Let the owner compare the space with the list’s bottom padding.
+- 2026-12-31T02:33Z checked: After the design is approved, check a middle row, the final row and a fully visible row that should stay put. Tell Apps how the Open With list can use the result.
+- 2026-12-31T02:33Z done
+
+## Result
+
+On main since the 63rd build: a row that is partly out of view comes in whole, with 3 pt to the edge, by a press as by the arrow keys, in the list, the table and the icon grid.
+
+A middle row, the last row and a row that is whole already are checked.
+
+The owner, 2026-12-31: "For the table, 3 is good. For the Files list, 4 is good. Can we standardize the larger list as a kit component too?" The larger list, with its 4 pt, is T2834.

@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T02:17Z
+updated: 2026-12-31T02:50Z
 parent: T1953
 ---
 
@@ -39,3 +39,8 @@ Its look is settled. It becomes one form of the library's list, so that each app
 - 2026-12-31T01:39Z checked: The keyboard, typing to a name, a screen reader and 150 rows work as in the ordinary list
 - 2026-12-31T01:39Z Step 2 accepted at fa3d8d01c9: the same pixels as the Open With dialog's list. The coordinator's word: the focus ring is to show by keyboard (it was clipped, in today's dialog too), and a chosen row far down opens centered, as in every list. Now the dialog moves to it, over the 83rd build.
 - 2026-12-31T02:17Z Open With is drawn by the framed list on kit/t2834-large-list; its hand-drawn list is deleted. Focus ring now shows (check framed-list.ring, seen red first). Snapshots of the dialog's 8 entries identical to before, light and dark. arm64 dialog and list parts and open_with pass (runs 52882333918, 52883951410); x86_64 run in progress.
+- 2026-12-31T02:49Z x86_64: dialog's open_with, portal-dialogs, questions, framed-list, lists, tables pass. link-question and web-link-question fail on hosted x86_64 in the same checks with the old dialog too (runs 52886160313, 52887724669): not judged there. Head 548c7764e5; handed to the coordinator.
+- 2026-12-31T02:50Z Accepted by the coordinator for the 84th build at 548c7764e5: the Open With dialog is drawn by the library's framed list, the same pixels in all 8 entries, light and dark
+  - the keyboard's ring shows; a name with direction marks round it is found by typing, in every list
+  - the two link questions are to be judged on x86_64 in the build's own run: this branch's job there showed no question at all, with the old dialog too
+  - then Apps is told: Files uses the desktop's dialog and draws no rows of its own

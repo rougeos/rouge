@@ -1,11 +1,11 @@
 ---
 id: T2837
 title: Locked screen: whether its background moves on battery
-status: queued
+status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T01:00Z
+updated: 2026-12-31T02:57Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -38,3 +38,4 @@ My pick is that it moves on battery as well. It already rests a minute after you
 ## Log
 
 - 2026-12-31T01:00Z asked: Should the background of the locked screen move on battery too? On battery it stands still today, to save power. That is very likely why you saw no movement on your laptop. Plug in the charger and lock again: it should move. My pick is that it moves on battery as well. It already rests a minute after you last did anything, so it only costs power while you are there. The cost is not measured yet; I would measure it on the laptop and tell you. (1: Yes, move on battery too, and rest after a minute (my pick); 2: On battery, move only for a few seconds after the screen lights up; 3: No, stand still on battery)
+- 2026-12-31T02:57Z started: The owner, 2026-12-31, through the Mac coordinator: "And yes, I still want to animate it on battery." The change is made for the 84th build; what it costs on battery is measured on the laptop afterwards

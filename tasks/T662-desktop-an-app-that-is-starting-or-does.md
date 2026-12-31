@@ -5,7 +5,7 @@ status: in-progress
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-23
-updated: 2026-12-31T01:27Z
+updated: 2026-12-31T02:35Z
 preview: canvas kit/t662-bar: Menu bar: an app that does not answer (try)
 ---
 
@@ -282,3 +282,4 @@ What exists: the launch knows when it was asked and when the first window came, 
 - 2026-12-31T00:46Z Building the approved design in the real bar (kit/t662-in-the-bar). On joint-83 already: the feed's states, the dock's look and Force Quit, the quit-unexpectedly notice, the compositor's spinner. Not there: the Wait / Force Quit message on a press of a stuck window.
 - 2026-12-31T00:52Z Committed on kit/t662-in-the-bar; a kit run started to build the modules and check it on both processors.
 - 2026-12-31T01:27Z Kit run 52873980799: unit-rust red on kit/joint-83 itself (the interface list lacks a text_size field, not from this piece); one red of this piece (an unused path to apps/) is fixed. Running the desktop check with its faults on arm64.
+- 2026-12-31T02:35Z Desktop check green on arm64 with red proof for all seven faults; dock, app-menus and menubar parts green. Merged kit/joint-83 (its interface-list fix) and started a full run with x86_64.
