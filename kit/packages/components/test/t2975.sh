@@ -3,6 +3,28 @@
 set -eu
 kit=$PWD
 (cd packages/components/test/app && node "$kit/packages/cli/node/cli.mjs" build --entry longMenus.tsx --css app.css --out dist/long_menus.mjs)
+if [ -z "${KIT_BUILT:-}" ] || [ "${KIT_BUILT}" != yes ]; then
+set -e; T=$(git rev-parse --show-toplevel); D=$T/build/compositor-libs
+mkdir -p "$D/rpms" "$D/root"
+[ -n "$(ls "$D/rpms")" ] || dnf download -q --setopt=cachedir="$D/cache" --destdir "$D/rpms" \
+  libseat-devel libseat systemd-devel libinput-devel libinput mesa-libgbm-devel mesa-libgbm \
+  libdrm-devel libevdev mtdev libwacom libgudev >/dev/null
+if [ ! -e "$D/root/done" ]; then
+  cd "$D/root"
+  for r in "$D"/rpms/*.rpm; do rpm2archive - <"$r" | tar xzf -; done
+  # A library link the packages leave dangling points at the copy in the image.
+  for l in usr/lib64/*.so*; do
+    if [ -L "$l" ] && [ ! -e "$l" ]; then t=$(readlink "$l"); [ -e "/usr/lib64/$t" ] && ln -sf "/usr/lib64/$t" "$l"; fi
+  done
+  sed -i "s|^prefix=/usr|prefix=$D/root/usr|; s|^libdir=/usr/lib64|libdir=$D/root/usr/lib64|; s|^includedir=/usr/include|includedir=$D/root/usr/include|" \
+    usr/lib64/pkgconfig/*.pc usr/share/pkgconfig/*.pc 2>/dev/null || true
+  touch done; cd "$T"
+fi
+export PKG_CONFIG_PATH=$D/root/usr/lib64/pkgconfig:$D/root/usr/share/pkgconfig:/usr/lib64/pkgconfig:/usr/share/pkgconfig
+export LIBRARY_PATH=$D/root/usr/lib64 LD_LIBRARY_PATH=$D/root/usr/lib64
+(cd "$T/desktop/compositor" && cargo build --release)
+export KIT_COMPOSITOR=$(cd "$T/desktop/compositor" && cargo metadata --format-version 1 --no-deps | python3 -c "import json,sys;print(json.load(sys.stdin)['target_directory'])")/release/rouge-compositor
+fi
 eval "$(tests/lib/session.sh start 1)"
 for i in $(seq 1 "$3"); do timeout 2400 sh -c 'while :; do :; done' & done
 nproc
