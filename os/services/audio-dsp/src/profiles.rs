@@ -52,7 +52,7 @@ pub struct Stage2aModelBounds {
     /// Required lookahead release time bounds in milliseconds (for j313: `20..=250`).
     pub min_lookahead_release_ms: u32,
     pub max_lookahead_release_ms: u32,
-    /// Required thermal time constant bounds in milliseconds (e.g. `1000..=10000`).
+    /// Required thermal time constant bounds in milliseconds (for j313: `1000..=3000`).
     pub min_thermal_tau_ms: u32,
     pub max_thermal_tau_ms: u32,
     /// Required governor-to-verifier headroom bounds in `cdB` (for j313: `50..=100`).
@@ -115,7 +115,7 @@ pub const J313_MODEL_BOUNDS: KnownModelBounds = KnownModelBounds {
         min_lookahead_release_ms: 20,
         max_lookahead_release_ms: 250,
         min_thermal_tau_ms: 1_000,
-        max_thermal_tau_ms: 10_000,
+        max_thermal_tau_ms: 3_000,
         min_verifier_headroom_cdb: 50,
         max_verifier_headroom_cdb: 100,
         max_sub_hp_cdb: -2200,
@@ -1424,6 +1424,11 @@ mod tests {
                 r#", "protection": {"excursion_hp_hz": 150, "rms_ceiling_db": "-18.00", "thermal_tau_ms": 500, "lookahead_frames": 96, "lookahead_release_ms": 60, "verifier_headroom_db": "0.50", "sub_hp_ceiling_db": "-22.00"}"#,
             ),
             (
+                "thermal_tau_ms above compiled max (3001 > 3000)",
+                "-15.00",
+                r#", "protection": {"excursion_hp_hz": 150, "rms_ceiling_db": "-18.00", "thermal_tau_ms": 3001, "lookahead_frames": 96, "lookahead_release_ms": 60, "verifier_headroom_db": "0.50", "sub_hp_ceiling_db": "-22.00"}"#,
+            ),
+            (
                 "verifier headroom below 0.50 dB",
                 "-15.00",
                 r#", "protection": {"excursion_hp_hz": 150, "rms_ceiling_db": "-18.00", "thermal_tau_ms": 3000, "lookahead_frames": 96, "lookahead_release_ms": 60, "verifier_headroom_db": "0.25", "sub_hp_ceiling_db": "-22.00"}"#,
@@ -1502,6 +1507,8 @@ mod tests {
     fn stage2a_bounds_enforce_lookahead_release_ms_verifier_headroom_max_and_period_relation() {
         let mut stage2a_bounds = J313_MODEL_BOUNDS;
         stage2a_bounds.max_ceiling_cdb = -1500;
+        assert_eq!(J313_MODEL_BOUNDS.stage2a.min_thermal_tau_ms, 1_000);
+        assert_eq!(J313_MODEL_BOUNDS.stage2a.max_thermal_tau_ms, 3_000);
         assert_eq!(J313_MODEL_BOUNDS.stage2a.min_lookahead_release_ms, 20);
         assert_eq!(J313_MODEL_BOUNDS.stage2a.max_lookahead_release_ms, 250);
         assert_eq!(J313_MODEL_BOUNDS.stage2a.min_verifier_headroom_cdb, 50);
