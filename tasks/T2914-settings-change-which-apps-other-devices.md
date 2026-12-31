@@ -5,23 +5,23 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2026-12-31T09:38Z
+updated: 2026-12-31T09:43Z
 blocked: Waiting for the owner’s decision in T2909 on finding devices, being found and accepting connections. Then match the desktop question in T2910 and show the Settings example.
 parent: T2334
 ---
 
 ## Goal
 
-Let someone who answered the desktop question change their mind in Settings → App Permissions. A phone should be able to find and connect to the music app after permission is granted and the system supports discovery.
+Let people control which apps other devices can find and connect to from Settings → App Permissions. A phone should be able to find the music app after permission is granted and the system supports discovery.
 
 The owner reported that the music app on the Air did not appear on another device (T2909). Kit is preparing the first question in T2910. The owner approved the per-app switch and the one-sentence public Wi-Fi warning in T498.
 
-Use the existing permissions page beside Microphone. Keep the separate proposal about apps finding other devices in T2820.
+Use the existing permissions page beside Microphone. Follow the answer to T2909 for both directions of access, including the proposal in T2820. The current proposal includes apps that have never asked.
 
 ## Done when
 
 - [ ] Show the proposed control with sample data. Match the wording agreed in T2910 and preserve the warning about public Wi-Fi. Confirm the design in the thread.
-- [ ] Show saved choices for current installations. Save only the chosen app’s incoming permission. Verify a refusal, a lost reply, a reinstall and an older system, without changing microphone or identity choices.
+- [ ] Follow the decision in T2909 on which choices to offer. Check an app that has never asked, a refusal, a lost reply, a reinstall and an older system. Save only the intended choice for the current installation. Keep microphone and identity choices intact.
 - [ ] Check both Linux processors and the installed Settings page. With T2909 and T2910, check that another device can find and connect to the allowed app, and that revoking permission takes effect.
 
 ## Log
@@ -32,3 +32,10 @@ Use the existing permissions page beside Microphone. Keep the separate proposal 
 - 2026-12-31T09:38Z OS and Kit confirmed how the current service distinguishes a refusal from a question that has never been asked. The list includes a saved yes or no. Closing the question counts as no. Until the first question exists, the group can be empty.
   - The owner will decide in T2909 whether an app that has never been asked gets a row. The existing T498 design for one app shows that case as off. No permission or interface changed.
 - 2026-12-31T09:38Z blocked: Waiting for the owner’s decision in T2909 on finding devices, being found and accepting connections. Then match the desktop question in T2910 and show the Settings example.
+- 2026-12-31T09:43Z reworded the goal; it was:
+  - Let someone who answered the desktop question change their mind in Settings → App Permissions. A phone should be able to find and connect to the music app after permission is granted and the system supports discovery.
+  - The owner reported that the music app on the Air did not appear on another device (T2909). Kit is preparing the first question in T2910. The owner approved the per-app switch and the one-sentence public Wi-Fi warning in T498.
+  - Use the existing permissions page beside Microphone. Keep the separate proposal about apps finding other devices in T2820.
+- 2026-12-31T09:43Z reworded item 2 of 'Done when'; it was: Show saved choices for current installations. Save only the chosen app’s incoming permission. Verify a refusal, a lost reply, a reinstall and an older system, without changing microphone or identity choices.
+- 2026-12-31T09:43Z OS combined the two questions in T2909 and withdrew the separate one in T2820. Each option in T2909 includes a Settings switch before an app has asked. An app that starts listening later without announcing itself may never trigger a question.
+  - Check how a person reaches that switch with no saved answers. The owner has yet to choose which permissions and prompts to use.
