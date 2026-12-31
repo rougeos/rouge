@@ -46,8 +46,9 @@ export interface NowPlayingRoom {
   readonly textMax: number;
   /** In the middle of the screen, or at the end of what the menus leave free. */
   readonly place: "middle" | "end";
-  /** It comes here without having been anywhere: it does not travel. */
-  readonly isArriving?: boolean;
+  /** It is there at once, without travelling: it was nowhere, or it only follows the screen's edge as
+   *  the screen is narrowed or widened. */
+  readonly isAtOnce?: boolean;
 }
 
 export interface BarPlaces {

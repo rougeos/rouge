@@ -190,7 +190,7 @@ export const NowPlayingIndicator: FC<NowPlayingIndicatorProps> = props => {
   };
   // The shape starts as a pill around the item, the bar's height.
   const fromW = size[0] + 2 * NOW_PLAYING_START_PAD;
-  const at = room ?? { x: (screenWidth - NOW_PLAYING_MAX) / 2, w: NOW_PLAYING_MAX, textMax: NOW_PLAYING_MAX - NOW_PLAYING_NOT_TEXT, isArriving: false };
+  const at = room ?? { x: (screenWidth - NOW_PLAYING_MAX) / 2, w: NOW_PLAYING_MAX, textMax: NOW_PLAYING_MAX - NOW_PLAYING_NOT_TEXT, isAtOnce: false };
   const itemX = at.x + (at.w - size[0]) / 2;
   const from = { x: itemX - NOW_PLAYING_START_PAD, y: 0, w: fromW, h: barHeight };
   // The panel under the item's middle, inside the screen.
@@ -237,7 +237,7 @@ export const NowPlayingIndicator: FC<NowPlayingIndicatorProps> = props => {
       {room && isExpanded && !hold ? (
         <Gap role="none" style={{ abs: [from.x, 0], w: from.w, h: barHeight }} onHoverChange={onGapHover} />
       ) : null}
-      <Middle role="none" $moves={at.isArriving ? "no" : "yes"} style={{ abs: [at.x, 0], w: at.w, h: barHeight }}>
+      <Middle role="none" $moves={at.isAtOnce ? "no" : "yes"} style={{ abs: [at.x, 0], w: at.w, h: barHeight }}>
         {isShown ? (
           <Place ref={place} measure role="none" $enter={hasBeenHidden ? "fade" : "none"} testID={`${testID}-place`} onHoverChange={onPlaceHover}>
             <NowPlayingAway grow={grow} isMoving={isMoving} from={from} to={to} grown={p} shown={shown} blur={grow.hasBlur ? AWAY_BLUR : 0}>

@@ -37,6 +37,16 @@ interface LaidOut {
   readonly layout: BarLayout;
 }
 
+/** Where the now playing item last went. */
+interface Went {
+  readonly room: NowPlayingRoom;
+  readonly wasShown: boolean;
+  /** The screen's width then. */
+  readonly width: number;
+  /** Until then it may still be on its way to another place. */
+  readonly travelsUntil: number;
+}
+
 //
 // Constants.
 //
@@ -64,6 +74,9 @@ const APPS: Readonly<Record<BarMenuList, { readonly name: string; readonly menus
 
 /** What plays has had no room yet: it is not drawn. */
 const NO_ROOM: NowPlayingRoom = { x: 0, w: NOW_PLAYING_SMALL_W, textMax: 0, look: "small", place: "end" };
+
+/** How long the item travels to a new place (Resize's 0.3 s, and its spring's last points). */
+const TRAVEL_MS = 450;
 
 /** How many status items the bar has before its clock. */
 const STATUS_ITEMS = 3;
@@ -168,12 +181,18 @@ export const BarScreen: FC<BarScreenProps> = props => {
   }
   const layout = laid.current?.layout;
   // The item's last place: it leaves from there, and comes back without travelling to the new one.
-  const last = useRef<{ readonly room: NowPlayingRoom; readonly wasShown: boolean }>({ room: NO_ROOM, wasShown: false });
+  const last = useRef<Went>({ room: NO_ROOM, wasShown: false, width, travelsUntil: 0 });
   const song = !hasHousing && playback !== "none" ? layout?.song : undefined;
   if (song) {
-    last.current = { room: { ...song, isArriving: !last.current.wasShown }, wasShown: true };
+    const before = last.current;
+    const isNewPlace = before.room.place !== song.place || before.room.look !== song.look;
+    const travelsUntil = isNewPlace ? Date.now() + TRAVEL_MS : before.travelsUntil;
+    // As the screen's width alone changes, the item keeps to the screen's edge as the icons do,
+    // unless it is on its way to another place.
+    const isFollowing = before.width === width ? before.room.isAtOnce === true && !isNewPlace : Date.now() >= travelsUntil;
+    last.current = { room: { ...song, isAtOnce: !before.wasShown || isFollowing }, wasShown: true, width, travelsUntil };
   } else {
-    last.current = { room: last.current.room, wasShown: false };
+    last.current = { ...last.current, wasShown: false, width };
   }
 
   return (

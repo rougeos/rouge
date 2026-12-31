@@ -155,7 +155,6 @@ export const BarTry: FC<BarTryProps> = props => {
         </Control>
       </Controls>
       <BarScreen
-        key={`${menuList}-${housing === "none"}`}
         width={width}
         height={SCREEN.h}
         shownHeight={SCREEN.shownH}
