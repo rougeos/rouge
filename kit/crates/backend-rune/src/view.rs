@@ -150,7 +150,14 @@ pub(crate) fn build(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Optio
         // The memo's id becomes the element's key, so it is the node's own key; for a scroll area
         // that draws a scroll bar, the key of the area the bar wraps it in (scroll_bar.rs), so the
         // node's key still names the scrolling element.
-        let key = if crate::scroll_bar::wraps(n) { crate::scroll_bar::area_key(&n.key) } else { n.key.clone() };
+        let key = if crate::scroll_bar::wraps(n) {
+            crate::scroll_bar::area_key(&n.key)
+        } else if n.kind == Kind::Scroll && n.props.end_strips.is_some() {
+            // And for a menu's list, the key of what masks its ends (`mask_ends`).
+            format!("{}-ends", n.key)
+        } else {
+            n.key.clone()
+        };
         rune::memo::memo_with_hash(key, ver, || build_inner(h, id, inh, env, flow, row_root))
     } else {
         build_inner(h, id, inh, env, flow, row_root)
