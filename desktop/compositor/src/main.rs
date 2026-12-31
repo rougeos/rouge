@@ -97,6 +97,7 @@ mod password;
 mod pieces;
 mod placed;
 mod places;
+mod pointer_hold;
 mod quit_orders;
 mod ready;
 mod recognize;
@@ -921,6 +922,8 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
                 state.word_list_turn();
                 state.menu_takes_pointer_back();
                 state.keyboard_follow();
+                // (Before the pointer's focus follows, and again after all that may take the input.)
+                state.hold_follow();
                 state.pointer_follow();
                 state.restore_turn();
                 state.leave_follow();
@@ -930,6 +933,7 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
                 state.behind_look();
                 state.alive_turn();
                 state.taken_turn();
+                state.hold_follow();
                 let _ = state.dh.flush_clients();
                 state.clients_cut_off();
             })

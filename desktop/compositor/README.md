@@ -262,6 +262,9 @@ shares no build with the renderer.
   only on a GPU with a render node, headless too (without it a client's window is drawn in software
   on a machine that has a card); on software paths clients get shared memory only, because the
   proof found Mesa crashing when dmabuf is offered on llvmpipe.
+- **A window can hold the pointer** (T1672, D487; `src/pointer_hold.rs`; `pointer_hold`): a lock or a
+  confinement, and the mouse's own movement, for the window in front once the person has pressed in it. Every
+  key that leads out gives the pointer back ([docs/pointer-lock.md](docs/pointer-lock.md)).
 - **Display scale** (T292; [the proposal](docs/proposals/display-scale.md), D205, D208; in
   `src/scale.rs`). The output has a scale: device pixels a point.
   - The default comes from the screen's density (D208): the step whose points per inch are nearest
