@@ -52,7 +52,7 @@ const OPENS: Duration = Duration::from_secs(60);
 /// How long an app waits to be started.
 const TURN: Duration = Duration::from_secs(120);
 /// How long before an end that nobody told an app may have gone by that end.
-const GOES: Duration = Duration::from_secs(5);
+pub const GOES: Duration = Duration::from_secs(5);
 /// How long what was set aside is offered, in seconds.
 const OFFERED: u64 = 7 * 24 * 3600;
 
