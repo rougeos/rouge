@@ -6,7 +6,7 @@ use kit_core::image::FailKind;
 use kit_core::launch::Launch;
 use std::ffi::OsString;
 use std::os::unix::ffi::OsStringExt;
-use kit_core::protocol::{ClosingReason, Event, FieldEdit, Hold, PressMods};
+use kit_core::protocol::{ClosingReason, Event, FieldEdit, Hold, PressMods, TextTop};
 use kit_core::zoom_view::{Shown, Zoom};
 use serde_json::{Value, json};
 
@@ -336,6 +336,7 @@ pub fn events() -> Vec<Event> {
     let zoom = |phase| Event::Zoom { id: 7, scale: 1.5, x: 1.5, y: 2.5, phase, wheel: true };
     let zoomed = |zoom| Event::Zoomed { id: 7, shown: Shown { zoom, scale: 1.5, visible: [1.5, 2.5, 30.5, 40.5], center: [15.5, 20.5] } };
     let track = |phase| Event::Track { id: 7, phase, x: 1.5, y: 2.5, w: 30.5, h: 40.5, dx: 5.5, dy: 6.5, canceled: false, input: 9, early: (phase == "up").then_some("focus"), activating: phase != "move" };
+    let swipe = |phase| Event::Swipe { id: 7, phase, dx: -5.5, w: 30.5 };
     let drag = |phase| Event::Drag { id: 7, phase, placed: [1.5, 2.5], room: [30.5, 40.5], canceled: false, input: 9 };
     let adjust = |step, limit, value| Event::Adjust { id: 7, step, limit, value };
     let mut all = vec![
@@ -359,6 +360,8 @@ pub fn events() -> Vec<Event> {
         Event::Edits { id: None, can: vec![], root: None },
         Event::Hover { id: 7, on: true },
         Event::Scroll { id: 7, x: 1.5, y: 2.5 },
+        Event::TextTop { id: 7, top: Some(TextTop { at: 3, into: 1.5 }) },
+        Event::TextTop { id: 7, top: None },
         zoom("begin"),
         zoom("change"),
         zoom("end"),
@@ -419,8 +422,12 @@ pub fn events() -> Vec<Event> {
         Event::Dismiss { id: 7 },
         Event::Load { id: 7, width: 640, height: 480 },
         Event::Context { id: 7, x: 1.5, y: 2.5 },
+        Event::DragOver { id: 7, is_over: true },
         Event::Drop { id: 7, files: vec!["/a".into(), OsString::from_vec(b"/a\xff".to_vec())], text: None },
         Event::Drop { id: 7, files: Vec::new(), text: Some("a".into()) },
+        Event::OfferStart { id: 7, drag: 1, files: vec!["/a".into(), OsString::from_vec(b"/a\xff".to_vec())], text: None },
+        Event::OfferStart { id: 7, drag: 2, files: Vec::new(), text: Some("a".into()) },
+        Event::OfferEnd { id: 7, drag: 1, is_dropped: true },
         adjust(Some(10), None, None),
         adjust(None, Some("min"), None),
         adjust(None, Some("max"), None),
@@ -431,6 +438,9 @@ pub fn events() -> Vec<Event> {
         drag("down"),
         drag("move"),
         drag("up"),
+        swipe("down"),
+        swipe("move"),
+        swipe("up"),
         Event::Pointer { id: 7, x: 1.5, y: 2.5 },
         Event::AltKey { id: 7, held: true },
         Event::SystemMenuClosed { id: 3, value: Some("copy".into()), early: Some("shown") },

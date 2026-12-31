@@ -458,6 +458,39 @@ momentum, stopping dead at the ends). The inspect request that switched them
 (`{op: "scrolling"}`), `KIT_PLATFORM_SCROLLING` and the classic physics were removed with the
 choice (T080). The measurements made with them stay above and below, marked.
 
+## A swipe along a control
+
+Two fingers swiped sideways over a slider move its value (T2900; the owner, 2026-12-30: "let me
+swipe with two fingers on the brightness/volume sliders to move their values"). An element asks
+with `onSwipe` (`crates/backend-rune/src/swipe.rs`); of the library's controls, `Slider` with
+`isSwipeable` (a menu's level row is one) and the Control Center's level bars do.
+
+- The stroke's first movement decides. More sideways than up or down, it is the control's until the
+  fingers lift: nothing scrolls, at the control's end or when the stroke turns. Otherwise it is
+  what is around's, for all of it. A stroke that began elsewhere never becomes the control's, so
+  one that scrolls a page goes on when a slider comes under the pointer.
+- The value moves by the fingers' travel over the knob's travel, from where it was, as a drag of
+  the knob. Past an end it stays at the end, and turning back moves it at once: nothing shows how
+  far past the fingers are.
+- Nothing coasts: the lift settles the value (`onChangeEnd`), and the page does not glide.
+- Another stroke's glide goes on over a control. Ours, a list's own, sends no events: a control that
+  comes under the pointer hears nothing of it. macOS's momentum events are dropped by the window
+  before any element (below). An element that does get momentum keeps it only after a stroke that
+  was its own.
+- A mouse's wheel is no swipe: over a slider it scrolls what is around, as before.
+- Not every slider: a long form's sliders do not take strokes unless it asks.
+- **Natural scrolling.** What we get is how the content is to move, which is the fingers' way only
+  with natural scrolling. On macOS the event says whether it is on, and the travel is turned back
+  when not. On Linux it is taken to be on, our compositor's default: a client is not told (the
+  renderer does not read `wl_pointer.axis_relative_direction`, and the compositor sends none), so
+  with `natural_scrolling` off a knob goes against the fingers.
+- **Right to left.** `dx` is rightward, as the slider is drawn (it is not mirrored yet, Q86).
+
+macOS, for comparison: Apple documents dragging these sliders and says nothing about swiping them.
+That the volume and brightness sliders of its menu bar and Control Center take a two-finger scroll
+is from memory and forum posts, and AppKit's `NSSlider` does not on its own. Up and down over them
+is not settled; here up and down stay what is around's.
+
 ## The system's momentum on macOS
 
 After a flick on a trackpad, macOS sends its own momentum: a begin a few milliseconds after the
