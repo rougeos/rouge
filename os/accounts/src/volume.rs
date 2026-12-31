@@ -1196,6 +1196,16 @@ os.chmod(".", 0o750)
 for kind in sys.argv[3:]: os.setxattr(".", "system.posix_acl_" + kind, acl)
 "#;
 
+    // What the kernel lets another account do with a folder, asked from inside,
+    // so that no folder above it counts. Not `test -r`: Ubuntu 26.04's goes by
+    // the mode and knows nothing of access lists.
+    const RIGHTS: &str = r#"
+import os, sys
+os.chdir(sys.argv[1])
+os.setgroups([]); os.setresgid(4712, 4712, 4712); os.setresuid(4712, 4712, 4712)
+print("".join(n for n, m in (("r", os.R_OK), ("w", os.W_OK), ("x", os.X_OK)) if os.access(".", m)), end="")
+"#;
+
     #[test]
     #[ignore = "needs root in a private mount namespace: sudo unshare -m --propagation private <test binary> --ignored"]
     fn another_account_has_the_rights_it_had() {
@@ -1203,10 +1213,7 @@ for kind in sys.argv[3:]: os.setxattr(".", "system.posix_acl_" + kind, acl)
             let v = Volume::new("move-acl", 300);
             let code = LISTS.replace("sys.argv[3:]", &format!("{:?}.split()", kinds));
             python(&v, &code, &v.user());
-            // Asked from inside, so that no folder above it counts.
-            let rights = |at: &str| {
-                sh(&format!("cd {at} && for r in r w x; do setpriv --reuid=4712 --regid=4712 --clear-groups test -$r . && printf $r || true; done"))
-            };
+            let rights = |at: &str| python(&v, RIGHTS, at);
             let lists = |at: &str| {
                 let fd = sys::open_dir_read(at).unwrap();
                 [c"system.posix_acl_access", c"system.posix_acl_default"].map(|n| xattr(&fd, n).unwrap())
