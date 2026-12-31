@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T16:26Z
+updated: 2026-12-31T16:40Z
 parent: T118
 preview: canvas kit/t497-round5: Apps/Onboarding/Privacy; Apps/Onboarding/Your first account; Apps/Onboarding/Personal setup; Apps/Onboarding/Welcome to Rouge; Apps/Onboarding/Wi-Fi; Apps/Onboarding/Choose a time zone
 priority: high
@@ -622,3 +622,24 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
 - 2026-12-31T16:26Z The x86_64 trial 52998600990 passed 71 of 71 and 64 snapshots. I compared all 32 pairs of trees with arm64. The roles and bounds of the controls match at both scales. Both bundles match the local build with the T2944 arguments.
   - The arm64 job took 58 seconds for preparation and 29 to run. Building the x86_64 module took the command to 170 seconds after 67 seconds of preparation.
   - Sent fe705aaead to Kit for desktop 87 and the test details to OS. These trials used generated inputs and a simulated service. Installed sign-in still needs image 38.
+- 2026-12-31T16:28Z Kit merged fe705aaead into the local desktop 87 branch at 2817a27445. I compared the whole Onboarding folder with the tested revision and found no difference.
+  - The combined run and the installed sign-in trial on image 38 are still ahead.
+- 2026-12-31T16:28Z First account, recovery key and sign-in (fe705aaead) read whole by the coordinator, accepted and joined into build 87 on the Mac (2817a27445).
+  - The installed entry stays on the stand-in until the sign-in was tried on an image (T2944).
+  - For later: the words that the passwords differ come up at the first letter of the second field; they should wait until it is as long as the first or is left.
+- 2026-12-31T16:29Z Kit accepted the first account screens. One follow-up for screen readers is to wait to announce a password mismatch while someone is still typing the confirmation.
+  - The signed-in program can now use the appearance service from T2949. Next, restore the person’s theme, picture and accent, keep manual colors on a restart and prevent Finish while a save is uncertain. Opening the page must leave every setting alone.
+- 2026-12-31T16:30Z Kit reports an explicit gradient separately from an unanswered picture. Matching is also a separate setting. Personal setup can keep manual colors, show a desktop copy as the current picture and save just the missing defaults on Finish.
+- 2026-12-31T16:31Z Connected the signed-in appearance controller to both live settings. The desktop helper sends its save reply and file update separately. Setup waits for both, and a failed explicit choice needs a fresh selection before Finish.
+- 2026-12-31T16:32Z Five generated-host appearance checks passed with Kit’s computer double. They cover early and repeated presses, five pictures, manual and matching colors, a copy with an unrelated name, a gradient, refused edits and restarting between default saves. Types passed.
+- 2026-12-31T16:32Z All six appearance checks and types passed after adding an unavailable wallpaper service. No matching change followed that failed write. A refused choice still shows its reason after editing a different setting. The installed helper and compositor remain untested.
+- 2026-12-31T16:33Z The new screen reader check caught the premature warning on the first letter. It now waits for a full confirmation or Return. All eleven account checks passed.
+  - Finish waits for the saved appearance before rereading the account. Two tests failed before the change and passed after it. The seven Finish tests cover a redraw while saving, lost answers and a newer account revision.
+- 2026-12-31T16:34Z I passed a real shell button press through both controllers with stand-ins for the services. After a refused wallpaper, no account change went out. On a fresh press the picture and matching preference saved before a single account change.
+  - Review caught that the desktop keeps a copy of a wallpaper under a different name. I’ll compare that copy with the shipped files so the chosen tile stays selected after a restart.
+- 2026-12-31T16:37Z The renamed Glacier check failed first, then passed with a comparison of the saved copy and the shipped pictures. An unrelated picture with the same size retained its own identity.
+  - All 83 local tests, six structure checks, types, lint and the computer bundle passed. Pushed 6884a8cfe6. Linux trials 53000933137 and 53000945045 started around 16:37 UTC. Check any delay by 16:50 UTC.
+  - The signed-in settings and account controllers now work together. The installed entry and the displays still need the signed-in program.
+- 2026-12-31T16:39Z Both Linux trials at 6884a8cfe6 passed 83 tests and six structure checks each, with no skips. All seven catalogs passed and both 451 KiB bundles match the local build. Arm64 took 39 seconds to prepare and 19 to run. The x86_64 times were 56 and 17 seconds.
+  - Sent the revision to Kit. These were generated inputs and simulated services. The signed-in program still needs the appearance page and the real compositor.
+- 2026-12-31T16:40Z Kit merged 6884a8cfe6 at 9bc5eafac1 on the local desktop 87 branch. I compared the Onboarding tree and it matches both trial runs.

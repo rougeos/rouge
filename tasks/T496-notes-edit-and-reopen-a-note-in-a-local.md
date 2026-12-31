@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T11:10Z
-blocked: Waiting for Kit to land the compatible change through 6788653b96 in desktop 86 and for the installed Notes checks in T2853. Check the text, selection and first visible line on both processors.
+updated: 2026-12-31T16:40Z
+blocked: Waiting for an installed image with desktop 86 or later (T2853). Check the text, selection and first visible line on both processors.
 parent: T118
 preview: canvas kit/t2738-notes: Apps/Notes/Local library; Apps/Notes/Empty library; Apps/Notes/Empty library at minimum size; Apps/Notes/Local library at minimum size; Apps/Notes/Long note; Apps/Notes/Long note at minimum size; Apps/Notes/Unsaved changes at minimum size
 priority: high
@@ -348,3 +348,9 @@ Start with durable notes in one local library. Preserve library identity so a se
 - 2026-12-31T10:07Z blocked: Waiting for Kit to land the compatible change through 6788653b96 in desktop 86 and for the installed Notes checks in T2853. Check the text, selection and first visible line on both processors.
 - 2026-12-31T10:47Z I compared the Notes tree in desktop 86 candidate 27eec6539c with 6788653b96. The files match and both commits are present together. The full run and installed checks are still pending.
 - 2026-12-31T11:10Z OS reported all 20 groups passing in the arm64 trial of image 36. The note kept its words after the app reopened. This was the earlier Notes revision. The position and selection checks need desktop 86.
+- 2026-12-31T11:50Z assigned: kit-coordinator
+- 2026-12-31T11:50Z The work is finished and joined with the other pieces of the next desktop build (86). It waits for that build's full runs and its landing; no agent is at work on it.
+- 2026-12-31T11:50Z assigned: apps-coordinator
+- 2026-12-31T11:50Z Correction by Kit's coordinator: this task stays with the apps coordinator; it was handed to me by mistake, and my line above speaks for Kit's part only. That part is joined into the next desktop build (86) and waits for its full runs.
+- 2026-12-31T16:40Z Notes on main at 77bfc5ef59 matches 6788653b96. I verified both final desktop 86 runs, 52989867073 and 52989870705, on both processors. The installed check remains.
+- 2026-12-31T16:40Z blocked: Waiting for an installed image with desktop 86 or later (T2853). Check the text, selection and first visible line on both processors.
