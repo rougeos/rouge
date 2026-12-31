@@ -142,7 +142,7 @@ impl Comp {
 
     /// The desktops out of sight that are seen on their way.
     fn passing(&self, screen: ScreenId) -> Vec<DesktopId> {
-        let slides = Some(crate::desktops::SHOWN).filter(|_| self.way_back.is_sliding());
+        let slides = self.way_back.is_sliding().then_some(crate::desktops::SHOWN);
         self.cards(screen).iter().filter_map(|c| c.away).chain(slides).collect()
     }
 

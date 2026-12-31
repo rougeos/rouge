@@ -130,6 +130,10 @@ impl Comp {
 
     /// Every window in sight goes.
     fn way_back_takes(&mut self) {
+        // (Personal setup with a question over it: what is under it stays.)
+        if self.desktop_is_covered() {
+            return;
+        }
         self.swipe_ends_for_good();
         if self.dock_move.is_some() {
             self.dock_move_back();

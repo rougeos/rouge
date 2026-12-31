@@ -843,7 +843,7 @@ shares no build with the renderer.
     a start. The person then gets the desktop, and it stays due. After two compositors that died while it showed, the
     next does not show it (`$XDG_RUNTIME_DIR/rouge-compositor-personal-setup`).
   - **Command-Escape** (`src/way_back.rs`; D575) puts it away until the next sign-in. The compositor takes it itself.
-    T107 takes the key over.
+    It is the same key as the way back to the desktop, which does this while setup is in front.
   - Step file `personal_setup`. The control socket's `personal_setup` says where it stands.
 
 - **The password** (T1516; `src/password.rs`, `src/check.rs`, `src/accounts_line.rs`; the page's sections 5 and 6).
@@ -2329,6 +2329,22 @@ shares no build with the renderer.
   5 s. One picture is made at a time for all connections together (the others are told `busy`),
   and none while the session is paused.
 
+### The way back to the desktop
+
+**Command-Escape, or a swipe up with three or four fingers on a touchpad** (`src/way_back.rs`; D84, D575;
+[docs/proposals/way-back.md](docs/proposals/way-back.md)) shows the desktop, whatever any program does, and the
+same again brings the windows back. The compositor takes both before any program.
+
+- Every window of the desktop that each screen shows slides out past the screen's side. No app keeps the pointer
+  or the keyboard, and no menu stays. Places, order, sizes and modes are kept.
+- **A window in full screen keeps that mode while it is away**: it is out of full screen on the screen, and its
+  app is told `suspended`, no more. That is how the same action brings everything back.
+- A person's act that leads to a window (the dock, the switcher, a link, another desktop, a window asked for
+  afterwards) brings all back with that one in front. A window that opens by itself stays away with the others
+  and asks for attention.
+- Nothing over the locked screen. A question of the system stays in front, with the input.
+- The key is seen as it arrives: it waits for no typing method and for no app.
+
 ## Security notes
 
 What a client can and cannot do today:
@@ -3431,21 +3447,17 @@ What a client can and cannot do today:
 
 ## Developer notes: the interim way out of fullscreen
 
-Not a feature, and not to be told to users (D202): until the reserved key exists, the only way to
-reach `mode::take_out` is a press with **Control and Command** held (Ctrl and Logo,
+Not a feature, and not to be told to users (D202), and it goes now that the way back exists (T107). Until it
+has, `mode::take_out` is also reached by a press with **Control and Command** held (Ctrl and Logo,
 `window_modifiers` in `src/state.rs`). Such a press goes to no client: it runs the way out, then
 moves the window under the pointer, or resizes it from an edge within 8 points (`EDGE_BAND`) if it
-was `Normal`. It exists only because the rule that an app can never trap the person needs a way
-out; when the reserved key comes, it calls `take_out` and this gesture is removed. The checks use
+was `Normal`. The checks use
 it (`mod_drag`), and docs/window-frames.md describes it as interim.
 
 ## Not in it yet
 
-A picture for each screen or for light and dark; panels; animations; the shape protocol (a window's own radius); several outputs; hot-plug;
-Xwayland; the lock's program; screen capture protocols; input injection; the pointer path of T106;
-the reserved action of T107; a server frame's hover look; a fade from the start-up
-picture; a configuration file for the shell's processes; the rule for a new window without an
-activation token (designed in `docs/activation.md`, T511); a BuildStream element.
+A picture for each screen or for light and dark; panels; screen capture protocols; input injection; the
+pointer path of T106; a server frame's hover look; a fade from the start-up picture.
 
 An agent's own desktop (T1927, D437) is designed, and nothing of it is built:
 [docs/proposals/an-agents-desktop.md](docs/proposals/an-agents-desktop.md) has every place that goes through all

@@ -302,7 +302,7 @@ where
 impl SceneInput<'_> {
     /// The windows of the pass, back to front.
     fn windows(&self) -> impl DoubleEndedIterator<Item = &Window> {
-        let sliding = Some(crate::desktops::SHOWN).filter(|_| self.is_sliding && self.away.is_none());
+        let sliding = (self.is_sliding && self.away.is_none()).then_some(crate::desktops::SHOWN);
         let under = sliding.into_iter().flat_map(|d| self.space.of(Some(d)));
         under.chain(self.space.of(self.away)).filter(|w| self.of_screen.is_none_or(|s| crate::screens::in_pass(w, s)) && self.carried.as_ref().is_none_or(|c| c.has(w)))
     }
