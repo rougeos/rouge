@@ -19,6 +19,13 @@ const WARM_MS = 400;
 // When a tooltip last closed, shared by every tooltip (the warm window above).
 let lastClosed = 0;
 
+/** How long the pointer rests before a tooltip opens now, and the note a tooltip leaves as it closes:
+ *  for what shows a tooltip over rows that are no React component's (sidebar-tooltip.tsx). */
+export const tooltipDelay = () => Date.now() - lastClosed < WARM_MS ? 0 : TOOLTIP_DELAY_MS;
+export const noteTooltipClosed = () => {
+  lastClosed = Date.now();
+};
+
 //
 // Props.
 //
@@ -72,15 +79,15 @@ export const Tooltip: FC<TooltipProps> = props => {
   const hover = (isOver: boolean) => {
     clear();
     if (isOver) {
-      const isWarm = Date.now() - lastClosed < WARM_MS;
-      if (isImmediate || isWarm) {
+      const delay = tooltipDelay();
+      if (isImmediate || delay === 0) {
         setIsOpen(true);
       } else {
-        timer.current = setTimeout(() => setIsOpen(true), TOOLTIP_DELAY_MS);
+        timer.current = setTimeout(() => setIsOpen(true), delay);
       }
     } else {
       if (isOpen) {
-        lastClosed = Date.now();
+        noteTooltipClosed();
       }
       setIsOpen(false);
     }

@@ -354,7 +354,7 @@ desktop with its blur, before and after a window was dragged (`materials-gpu.png
 
 - **Health**: `kit-canvas health --live` from inside the VM: 162 entries from 37 files, every file
   loaded.
-- **Text**: Inter and Fira Code from our own files, sharp and correctly shaped at scale 1.
+- **Text**: Inter and Commit Mono from our own files, sharp and correctly shaped at scale 1.
   fontconfig's default sans is DejaVu Sans; no CJK or Arabic was looked at.
 - **Blur**: the materials desktop draws its backdrop blur on the software Vulkan path (lavapipe).
 - **Window placement**: anvil puts a new window at a place of its own (often the screen's centre),

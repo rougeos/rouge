@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2026-12-31T16:40Z
+updated: 2026-12-31T17:48Z
 blocked: Does the Trash view make it clear which report you’ll get back and why you can’t put the notes back? In Open Preview, choose “Original folders” and try putting back the Report.pdf from Downloads. Only sample files change.
 waiting: the owner
 parent: T1451
@@ -170,3 +170,20 @@ Coordinate with OS on the second half of T783 (which currently blocks T1451 by l
 - 2026-12-31T15:04Z A check of the bar's menus still expected Files to have the File menu alone; Move to Trash brought Edit, for Undo. The check is corrected in builds 86 and 87 and passes on arm64 (hosted run 52986564795). Files itself was right.
 - 2026-12-31T16:22Z OS confirmed that image 36 will have the Trash folder but no Files menu commands. Use its own controller for the storage checks. The first trial of the installed commands needs image 37 and desktop 86.
 - 2026-12-31T16:40Z The Files tree on main at 77bfc5ef59 matches 545c66ee21. The final desktop 86 runs 52989867073 and 52989870705 passed on both processors. Check Move to Trash and Undo on image 37. Put Back still needs the review of Original folders, and permanent removal waits for T2889.
+- 2026-12-31T17:16Z The image 36 build at 9418578111 includes the T783 layout and desktop 85. T1451 will check Trash storage and Put Back with the controller on both TEST artifacts. The Files menu and shortcut still need image 37.
+- 2026-12-31T17:36Z Kit included the revised removal operation in the desktop 87 branch at aa1167916b. The Trash view and Put Back can follow in 88 after the review of Original folders. Kit can proceed with 87.
+  - The current reader drops the warning that a previous removal may have left a folder incomplete. Check the reader against the new record format and preserve this warning only for a matching item. Permanent commands still wait for the design and T2938.
+- 2026-12-31T17:37Z Merged the published desktop 87 branch at 7bc7500e27 into kit/t2885-restore at f97e69ae9d. Only the reader and its tests differ from Kit. Type checking passed. On the Mac, 84 folder and Trash checks passed and 22 skipped.
+  - With a generated matching record, changing isPartial from false to true gave identical rows and identical fresh Put Back reads. Carry the warning through both paths before wiring the view. A missing mark cannot prove the folder is complete. No removal was attempted.
+- 2026-12-31T17:40Z Kit’s mark warns that a folder may have lost contents. A matching item can still have no usable restore path. Keep the warning separate from the Put Back destination and check the current item on a fresh marked read.
+- 2026-12-31T17:41Z The new checks reproduced the lost warning. Both reads now keep it for a matching item with or without a usable restore path. An unreadable record, an absent mark and a changed item give no warning. Type checking and 49 local Trash checks passed. Two require Linux.
+- 2026-12-31T17:42Z The fresh read now checks the files folder after checking the item. A test replaced that folder and recreated the same name during identification. The replacement received no warning and the borrowed Trash handle stayed open.
+  - The focused suite passed 50 checks locally. Two Linux checks skipped. Type checking and the whitespace check passed. No preview or permanent action changed.
+- 2026-12-31T17:42Z Review found two distinct changes to check during a read. Either the Trash itself or the folder holding its items can move. The fresh read now checks both against their open folders. The item comparison reuses the same check as Put Back.
+- 2026-12-31T17:42Z Moved the replacement test’s checks outside the simulated file operation so a caught exception cannot hide a failure. The test confirmed the exact name and verified both folders on disk after the read. It passed on its own.
+- 2026-12-31T17:43Z Pushed fa814fb564 on kit/t2885-restore. I checked the change and the folder swap on disk. Types, lint and 87 local checks passed. The other 22 need Linux.
+  - Started the folder and Trash suites on arm64 (53010632804) and x86_64 (53010646427) at 17:43 UTC. Check delays by 17:57 UTC. No window or deletion change.
+- 2026-12-31T17:46Z Arm64 run 53010632804 at fa814fb564 passed all 110 checks, including the three new cases and the native move and restore. Preparation took 51 seconds and the command took nine seconds with an existing native module.
+  - The x86_64 trial did not find a matching module and must build it. The deadline is 17:57 UTC.
+- 2026-12-31T17:48Z Read x86_64 run 53010646427 and compared both test reports. All 110 passed on each processor at fa814fb564 with no skips. Preparation took 71 seconds and building and running took 146 seconds on x86_64.
+  - The reader is ready for the view after review of Original folders. The installed image trials are separate. Permanent actions remain in the preview.

@@ -310,7 +310,8 @@ impl Comp {
         if self.edge_swipe(&s) {
             return;
         }
-        if self.input_is_taken() {
+        // (Personal setup's page may be scrolled.)
+        if self.input_is_taken() && !self.personal_setup_in_front() {
             return;
         }
         self.release_comes();

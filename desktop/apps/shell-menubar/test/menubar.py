@@ -586,7 +586,9 @@ def full_height(bar, ours):
             # What is lit is the shape alone (T2745): the bar between two of them, and over and under, stays black.
             # (A title and the system menu's mark have all of the bar between them and the next on that side.)
             left = [] if id.startswith(("menu-bar-system", "menu-bar-app-menu")) else [(int(x), HEIGHT // 2)]
-            points = [*left, (math.ceil(x + w) - 1, HEIGHT // 2), (int(x + w / 2), 0), (int(x + w / 2), HEIGHT - 1)]
+            # (Rounded: words are parts of a point wide, and the clock's place and width can add up to a hair
+            # past the screen's edge, as with an hour of two figures.)
+            points = [*left, (math.ceil(round(x + w, 2)) - 1, HEIGHT // 2), (int(x + w / 2), 0), (int(x + w / 2), HEIGHT - 1)]
             colours = [colour_at(*point) for point in points]
             if not all(near(colour, (0, 0, 0), 8) for colour in colours):
                 spilled.append((id, colours))
@@ -595,7 +597,8 @@ def full_height(bar, ours):
             if not until(lambda: not is_open(id)):
                 missed.append((id, y, "stayed open"))
     check("menubar.full-height", len(found) >= 6 and not short and not holes and not missed,
-          {"items": [id for *_, id in found], "short": short, "holes": holes, "missed": missed})
+          {"items": [id for *_, id in found], "short": short, "holes": holes, "missed": missed,
+           "the last one ends at": found and found[-1][0] + found[-1][2]})
     check("menubar.pressed-shapes-apart", not spilled, {"lit past the shape": spilled})
 
 

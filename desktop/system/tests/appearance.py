@@ -165,7 +165,7 @@ report(account.file() == {"colorScheme": "dark", "fromALaterImage": {"a": [1, "b
 helper.write({"contrast": "high"})
 helper.write({"accentColor": "#0A84ff"})
 helper.write({"isColoringOtherApps": True})
-report(helper.told({"colorScheme": "dark", "contrast": "high", "accentColor": "#0A84ff", "isMotionReduced": True, "isColoringOtherApps": True}), "all-five-keys", helper.value)
+report(helper.told({"colorScheme": "dark", "contrast": "high", "accentColor": "#0A84ff", "accentFollowsWallpaper": False, "isMotionReduced": True, "isColoringOtherApps": True}), "every-key", helper.value)
 helper.write({"isColoringOtherApps": None})
 helper.write({"accentColor": None})
 report("accentColor" not in account.file() and (account.file() or {}).get("fromALaterImage"), "null-takes-the-key-out", account.file())
@@ -321,7 +321,7 @@ for i in range(100):
     second.send({"accentColor": f"#{i:06x}"})
 done = [helper.answer()[0], second.answer()[0]]
 report(all((a or {}).get("result") == "done" for a in done)
-       and account.file() == {"contrast": "high", "colorScheme": "dark", "isMotionReduced": True, "accentColor": "#000063"},
+       and account.file() == {"contrast": "high", "colorScheme": "dark", "isMotionReduced": True, "accentColor": "#000063", "accentFollowsWallpaper": False},
        "two-helpers-at-once", (done, account.file()))
 helper.stop()
 second.stop()

@@ -108,7 +108,7 @@ test("another program's record says what it has", { skip }, async (t) => {
     writeFileSync(join(h.info, "a.trashinfo"), text);
     return readTrashRecord(h.trash.handle, "a");
   };
-  const none = { parent: undefined, item: undefined };
+  const none = { parent: undefined, item: undefined, isPartial: false };
   assert.deepEqual(await readTrashRecord(h.trash.handle, "a"), { kind: "missing" });
   const outside = await read("[Trash Info]\nPath=/mnt/disk/a\nDeletionDate=2026-02-03T04:05:06\n");
   assert.deepEqual({ ...outside, path: Buffer.from(outside.path).toString() }, { kind: "read", path: "/mnt/disk/a", deletedAt: AT, ...none });

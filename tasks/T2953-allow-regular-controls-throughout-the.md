@@ -5,7 +5,7 @@ status: in-progress
 owner: t2953-dialog-size
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T16:17Z
+updated: 2026-12-31T17:57Z
 parent: T2726
 ---
 
@@ -38,3 +38,4 @@ A minimal example is a Dialog containing one TextInput with size="regular". Its 
 - 2026-12-31T14:55Z canvas.switch looked into for under an hour: no 100 ms timer on that page, not the collector; the time passes after the batch reaches the renderer. Written up as T2965. Branch head e42962c568; pictures are with the report to the coordinator.
 - 2026-12-31T14:56Z Pictures looked at by the coordinator, code read, joined into build 87 (56b00b67f3). Its x86_64 checks come with 87's whole run.
 - 2026-12-31T16:17Z No agent is at work on it: the library's part is finished and in build 87 (pushed, e61c9b154a). Its whole run on both processors is 52995873507; the task is looked at again when the build lands on main.
+- 2026-12-31T17:57Z No agent is at work on it: the piece is finished and in build 87 (7bc7500e27). Its desktop run 53009610166 is green; its framework run 53009606306 is going, nothing red so far. Looked at again when the build lands on main.

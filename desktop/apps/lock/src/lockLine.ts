@@ -14,7 +14,7 @@
 // level. What the line says is never written to a log.
 import { Socket } from "node:net";
 import { log, shellLock } from "@rouge-kit/react/platform";
-import type { SystemChange } from "@rouge-kit/shell-menubar/overlay";
+import { changeOfLevel, type SystemChange } from "@rouge-kit/shell-menubar/overlay";
 import { cleaned } from "@rouge-kit/system";
 
 //
@@ -422,15 +422,6 @@ function wordsOf(text: string): Record<string, unknown> | undefined {
   }
 }
 
-/** What a line says of a level, from 0 to 10,000; undefined for one that says nothing of it. */
-function changeOf({ level: kind, at, muted }: Record<string, unknown>): SystemChange | undefined {
-  if (!isCount(at) || at > 10_000 || typeof muted !== "boolean") {
-    return undefined;
-  }
-  const level = at / 10_000;
-  return kind === "volume" ? { kind, level, isMuted: muted } : kind === "brightness" || kind === "keyboard" ? { kind, level } : undefined;
-}
-
 function openLine(): void {
   const fd = shellLock();
   if (socket || fd === undefined) {
@@ -466,7 +457,7 @@ function openLine(): void {
       state = told;
       listeners.forEach(listener => listener(told));
     }
-    const change = level === undefined ? undefined : changeOf(wordsOf(level) ?? {});
+    const change = level === undefined ? undefined : changeOfLevel(wordsOf(level) ?? {});
     if (change) {
       levelListeners.forEach(listener => listener(change));
     }

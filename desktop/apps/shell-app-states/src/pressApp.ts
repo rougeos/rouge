@@ -2,8 +2,9 @@
 // does: the dock itself, and the picture and title of what plays (T2913).
 //
 // Its window used last comes forward, a minimized one if it has no other, with its desktop. With none to
-// bring it is started, which one that runs takes as "show yourself". One already in front, or still on
-// its way, is left alone.
+// bring it is started, which one that runs takes as "show yourself". One already in front is asked for
+// all the same, as its window may cover a dialog of its own that only the compositor knows (T2968); it
+// is not started. One still on its way is left alone.
 //
 // Call it first thing in the press's handler: the window comes in front, with the keyboard, for that press.
 import { startApp } from "@rouge-kit/apps";
@@ -76,7 +77,7 @@ export function pressApp({ id, state, isInFront, windows }: PressedApp, { by, on
     case "open":
       onAsk(state);
       // (One with no window opens one, as it is started.)
-      return isInFront || bring() ? undefined : start();
+      return bring() || isInFront ? undefined : start();
     case "opening":
       return undefined;
     case "takingLong":

@@ -170,6 +170,7 @@ field read gives a placeholder. What the function returns is walked, components 
 
 - our elements (`view`, `text`) become template nodes with their props;
 - a field used as a `<text>`'s content, inside a template string, or as `testID`, `aria-label`,
+  `aria-description`,
   `aria-checked`, `aria-selected` or `aria-expanded`, becomes a **binding** (a selected or
   expanded state selects the `selected` or `open` styles and is reported as such; an expanded
   field that is null or missing makes a leaf, which reports neither expanded nor collapsed);
@@ -420,7 +421,7 @@ Nothing of the renderer appears here (spec 13, section 2).
 | inspect `{"op":"lists"}` | Each list's visible rows in the last frame, which were empty slots, and how many row keys the renderer has asked for (`keys`; a scroll that changes no data adds none); `record: true` starts recording every presented frame, `record: false` stops and returns it. |
 | inspect `{"op":"scroll","id":S,"y":N,"glide":ms}` | Scroll by id, at once or gliding (a fling or a scroll-bar jump in a script). |
 
-A template node: `{kind, props, bind: {id, label, text, checked, selected, expanded, shown, glyph, filled, pixels, disabled}, styles:
+A template node: `{kind, props, bind: {id, label, description, text, checked, selected, expanded, shown, glyph, filled, pixels, disabled}, styles:
 [{by, cases}], on: {press: n, longPress: n, context: n, actions: [n]}, children}`, where `kind` is `view`, `text`, `icon` or `image`. An
 image draws decoded pixels only, which a field names (`pixels`): a file or bytes would be decoded
 after the row is drawn, and a row is whole in its first frame. Fitted whole (`contain`) in a box of

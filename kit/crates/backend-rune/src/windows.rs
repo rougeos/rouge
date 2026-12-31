@@ -905,6 +905,8 @@ pub(crate) fn released(slot: Slot) {
     crate::capture::released(slot);
     #[cfg(target_os = "linux")]
     crate::menu_address::forget(slot);
+    #[cfg(target_os = "linux")]
+    crate::bus::chooser::window_gone(slot);
     #[cfg(all(feature = "overlay-surfaces", target_os = "linux"))]
     crate::popup_exit::window_released();
 }

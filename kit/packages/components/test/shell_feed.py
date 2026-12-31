@@ -12,6 +12,8 @@ reads the feed (`readsShellFeed` in its declaration) and as one that does not.
   to the other end; the piece that does not gets no number, and no longer holds the feed;
 - the piece that draws the locked screen (`drawsLock`) holds its line (ROUGE_SHELL_LOCK) close-on-exec,
   and its children have neither that nor its variable; a piece that does not declare it gets none;
+- the piece that draws personal setup (`drawsPersonalSetup`; T2964) holds its line (ROUGE_SHELL_SETUP) the
+  same way;
 - a piece that draws nothing (the painter's kind, test/app/painterProbe.tsx): its children, as
   its script starts and after it asked to serve as the painter, have neither variable nor
   descriptor; it connects from the descriptor the launcher kept, and holds it no more after;
@@ -106,7 +108,7 @@ def child_checks(tag, seen, whens):
         check(f"shell-feed.{tag}.child-{when}-holds-no-descriptor", fds != [] and held == [], {"handed": handed, "child": fds})
         variables = [l for l in said if l.startswith("env ")]
         check(f"shell-feed.{tag}.child-{when}-has-no-variable",
-              variables == [f"env {k}=unset" for k in ("WAYLAND_SOCKET", "ROUGE_SHELL_FEED", "ROUGE_SHELL_LOCK")], variables)
+              variables == [f"env {k}=unset" for k in ("WAYLAND_SOCKET", "ROUGE_SHELL_FEED", "ROUGE_SHELL_LOCK", "ROUGE_SHELL_SETUP")], variables)
 
 
 def run(tag, reads_feed):
@@ -145,6 +147,16 @@ def run_lock(tag, draws_lock):
     else:
         # (The number may be another's by now.)
         check(f"shell-feed.{tag}.piece-gets-no-line", got == [] and seen["now"]["feed"] != seen["handed"]["feed"], {"got": got, "handed": seen["handed"]["feed"], "now": seen["now"]["feed"]})
+
+
+def run_setup():
+    """Personal setup's line, to the piece that declares it."""
+    tag = "setup"
+    kit = {"id": "com.rougeos.FeedProbe", "name": "Feed probe", "hasWindow": False, "drawsPersonalSetup": True}
+    seen = start(tag, kit, BUNDLE, "feed-probe shown: end", line="ROUGE_SHELL_SETUP")
+    child_checks(tag, seen, ("start", "shown"))
+    got = [l.split(": ", 1)[1] for l in seen["probe"] if l.startswith("feed-probe setup: ")]
+    check(f"shell-feed.{tag}.piece-holds-its-line-close-on-exec", len(got) == 1 and got[0].endswith(", close-on-exec true"), got)
 
 
 def run_painter():
@@ -203,6 +215,7 @@ run("reads", True)
 run("unread", False)
 run_lock("lock", True)
 run_lock("no-lock", False)
+run_setup()
 run_painter()
 run_not_a_socket()
 run_stale_module()

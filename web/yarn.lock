@@ -609,13 +609,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@fontsource-variable/fira-code@npm:6.0.0":
-  version: 6.0.0
-  resolution: "@fontsource-variable/fira-code@npm:6.0.0"
-  checksum: 10c0/8e6929e229cdf5b7d46c50db8ab522c5039872953befdf69f57e77212ebc4551c3c3a0307cf361bf3a1a3b80584cb7b932b5b050979950efe671c6b273363b88
-  languageName: node
-  linkType: hard
-
 "@fontsource-variable/inter@npm:6.0.1":
   version: 6.0.1
   resolution: "@fontsource-variable/inter@npm:6.0.1"
@@ -3861,7 +3854,6 @@ __metadata:
   dependencies:
     "@base-ui/react": "npm:1.10.0"
     "@cloudflare/vite-plugin": "npm:1.72.4"
-    "@fontsource-variable/fira-code": "npm:6.0.0"
     "@fontsource-variable/inter": "npm:6.0.1"
     "@tailwindcss/vite": "npm:4.3.5"
     "@tanstack/react-router": "npm:1.172.1"

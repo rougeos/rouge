@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-30
-updated: 2026-12-31T16:38Z
+updated: 2026-12-31T18:37Z
 blocked: Waiting for desktop 87 on an image with image choices and colors (T2937, T2951), the folder chooser (T659, T1701, T2943) and linked editors (T2358, T2970). Check terminal and command destinations, then unlink and reopen.
 parent: T498
 preview: canvas kit/t2726-picker: Settings: Environments; Settings: Editor links
@@ -273,3 +273,5 @@ Kit owns the automatic offer in T2357. Software’s offer after installation sta
 - 2026-12-31T16:38Z OS finished the image 35 trial. Commands sent to the host went to the linked environment. Zed failed to reopen once linked. With an experimental change, both editors’ terminals and a VS Code build task ran in the environment.
   - T2970 will bring that change to an image. Repeat the test with no editor settings changed. The sentence about command destinations depends on this working.
 - 2026-12-31T16:38Z blocked: Waiting for desktop 87 on an image with image choices and colors (T2937, T2951), the folder chooser (T659, T1701, T2943) and linked editors (T2358, T2970). Check terminal and command destinations, then unlink and reopen.
+- 2026-12-31T18:37Z Settings in desktop 87 at 538424b461 matches e98c1e27b6. I verified the build also includes 1d1085a3fd for dialogs and linked app restarts. The installed check still needs image 38.
+  - In VS Code use Ctrl+K followed by Ctrl+O. Try the Dock icon while the folder dialog is covered, then check the question after changing a setting. After linking, check that Start Again brings the editor forward. Record how long the editor takes to close because the focus request expires after ten seconds.

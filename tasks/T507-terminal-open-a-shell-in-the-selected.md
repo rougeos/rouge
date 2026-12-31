@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T12:27Z
+updated: 2026-12-31T18:40Z
 blocked: Waiting for the published image 36 from T2866 to verify Paste, Close Tab and focus on both processors after a clean install. The 11 and 12 pt comparison needs the fonts from T2934.
 parent: T118
 preview: canvas kit/t507-focus: Apps/Terminal/Paste one line; Apps/Terminal/Paste several lines; Apps/Terminal/Restored session; Apps/Terminal/Text size; Apps/Terminal/First shell; Apps/Terminal/Switch sessions
@@ -503,3 +503,4 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
 - 2026-12-31T12:27Z Terminal landed on main in 5721de66cb. I compared apps/terminal on the final image 36 desktop revision 08d9aadffa with ccb26e2734, including the Paste warning. They match. Kit run 52954528971 passed on 625e50dce7, whose apps, Kit, desktop and lock file match the landing.
   - The image 36 trial used an earlier build. The resize fix in T2916 is for image 37.
 - 2026-12-31T12:27Z blocked: Waiting for the published image 36 from T2866 to verify Paste, Close Tab and focus on both processors after a clean install. The 11 and 12 pt comparison needs the fonts from T2934.
+- 2026-12-31T18:40Z OS expects the image 36 TEST artifacts around 21:30 UTC at the earliest after a cache loss. Paste, Close Tab and focus still need the published build on both processors. The earlier trial image lacks the final changes.

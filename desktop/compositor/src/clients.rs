@@ -267,6 +267,17 @@ pub fn key_of(client: &ClientState) -> Option<Key> {
     Some(client.peer.as_ref()?.key.clone())
 }
 
+/// Whether two connections are one program's: one process, by the kernel's word,
+/// in one app (`Key`), never by what either says of itself. Two processes of an
+/// app are two: it may be a second copy of it, whose window asks as any other's.
+/// An app with no id, a process with no number and a piece of the shell are one
+/// with nobody by this: each connection is its own.
+pub fn is_one(a: &ClientState, b: &ClientState) -> bool {
+    let pid = |c: &ClientState| c.process.and_then(Process::pid);
+    // (The record and not the key: a process's number may be used again.)
+    matches!((&a.peer, &b.peer), (Some(x), Some(y)) if Arc::ptr_eq(x, y) && !matches!(x.key, Key::Context(_))) && pid(a).is_some() && pid(a) == pid(b)
+}
+
 /// The app a client is, if it came through a sandbox's socket (sandbox.rs):
 /// as that sandbox named it, its instance too.
 pub fn app_of(client: &Client) -> Option<&App> {
@@ -772,6 +783,30 @@ mod tests {
         let second = peers.one_more(Key::Process(7), || None).unwrap();
         assert_ne!(second.number, first.number);
         assert_eq!(peers.one_more(Key::Process(7), || None).unwrap().number, second.number);
+    }
+
+    #[test]
+    fn two_connections_are_one_only_where_it_is_known_to_be_one_process_of_one_app() {
+        let mut peers = Peers::new(1024);
+        let mut of = |key: Key, pid: libc::pid_t| ClientState { peer: peers.one_more(key, || None), process: Some(Process::connected_now(pid)), ..ClientState::default() };
+        let app = |id: Option<&str>| Key::of_app(&App { engine: Some("s".into()), id: id.map(str::to_string), instance: None, context: 1 });
+        let pairs = [
+            ((Key::Process(7), 7), (Key::Process(7), 7)),
+            ((Key::Process(7), 7), (Key::Process(8), 8)),
+            ((app(Some("a")), 7), (app(Some("a")), 7)),
+            ((app(Some("a")), 7), (app(Some("a")), 8)),
+            ((app(Some("a")), 7), (app(Some("b")), 7)),
+            ((app(Some("a")), 0), (app(Some("a")), 0)),
+            ((app(None), 7), (app(None), 7)),
+            // Two with no number, as `Peers::process` keys them.
+            ((Key::Process(-1), 0), (Key::Process(-2), 0)),
+        ];
+        let told = pairs.map(|((a, m), (b, n))| {
+            let (a, b) = (of(a, m), of(b, n));
+            is_one(&a, &b)
+        });
+        assert_eq!(told, [true, false, true, false, false, false, false, false]);
+        assert!(!is_one(&ClientState::default(), &ClientState::default()));
     }
 
     #[test]

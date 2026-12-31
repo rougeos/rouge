@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T16:35Z
+updated: 2026-12-31T18:36Z
 parent: T826
 ---
 
@@ -27,3 +27,15 @@ Likely cause, from the compositor's code: `opens_in_front` compares the client's
 
 - 2026-12-31T16:32Z started
 - 2026-12-31T16:35Z Rule for the second connection committed on kit/t2968-own-dialog: windows of one program or app (kernel or sandbox, never the window's own app id) count as one for the keyboard. Check step own_dialog added; hosted runs next.
+- 2026-12-31T16:58Z First hosted runs: the check is red without the rule. The rule by the app's id alone also broke existing checks (a second copy of an app must open behind), so it is narrowed to one process in one app. New runs on both processors.
+- 2026-12-31T17:22Z First half done on kit/t2968-own-dialog: a second connection of the same process takes the keyboard. Hosted checks green on arm64 and x86_64, red with the rule out. The Dock half is not built: its rule goes to the coordinator first. Not seen on a real computer with VS Code.
+- 2026-12-31T17:23Z The first half is read by the coordinator, accepted and joined into build 87 on the Mac (45ba1727d1): a dialog from a second connection of the same process, in the same sandbox, opens in front with the keyboard. A second copy of an app does not.
+  - Next: a press on the app's icon brings a covered dialog back, the dialog opens on its app's screen, and the keyboard goes back as it closes.
+  - To confirm on the test PC: that VS Code's dialog comes from the same process as its window.
+- 2026-12-31T17:25Z Seen on the test PC (image 35, VS Code 1.151.1): its window and its Open Folder dialog come from one process, over three connections that are all open before the dialog appears. So the rule in build 87 fits this dialog. The question after a changed setting was not looked at.
+- 2026-12-31T17:25Z Confirmed by OS on the test PC with VS Code 1.151.1 from Flathub: its three connections, the Open Folder dialog's among them, are all of its one main process. The rule fits. The dialog's connection is there from the app's start, which the rule does not mind: it looks at who a window belongs to, not at when it connected.
+  - Left for a real computer: the dialog in front, seen on an image with build 87; the question after a changed setting.
+- 2026-12-31T17:26Z Dock icon, two screens and closing built and pushed (1c691383e0); hosted runs on both processors going.
+- 2026-12-31T18:33Z Dock icon, a dialog's screen and closing done at 1d1085a3fd. Hosted arm64 and x86_64: green; red without the Dock rule, without its other-connection limit, and with the old screen rule. Neighbour checks and unit tests green. Keyboard goes back to the window under the dialog as it closes, and that window takes keys. Not seen on a real computer.
+- 2026-12-31T18:36Z Read whole by the coordinator, accepted and joined into build 87 (538424b461, pushed). Its last whole runs on both processors are going: kit 53018120466, desktop 53018124087.
+  - Left: VS Code itself on an image with 87, with its question after a changed setting.

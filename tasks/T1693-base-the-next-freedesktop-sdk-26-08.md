@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-31T16:29Z
+updated: 2026-12-31T17:14Z
 ---
 
 ## Goal
@@ -70,3 +70,6 @@ It brings small releases of systemd (261.6), the portal's front end (1.22.2, whi
 - 2026-12-31T15:58Z The run for G13 and G41 alone stopped before testing: G13 has no name of its own there, it is part of G7. Started again as G7 and G41: 52995112262.
 - 2026-12-31T16:19Z The repaired I9 and G41 pass on the built image (runs 52994569561 and 52995112262). G13 is still running.
 - 2026-12-31T16:29Z All four repaired tests pass on the built image: G13, with the whole of its group, was the last (run 52995112262). The second full run goes on.
+- 2026-12-31T17:14Z On main as 77407f1f68, alone.
+  - Last full run 52994557374: 67 jobs green, one red: the row "a join that a sleep cuts". It passed when repeated on the same image (53001994669) and was red once on image 34, before this move. It has its own task, T2972.
+  - Main's own run is 53006127401. This task closes when that is green.
