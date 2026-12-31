@@ -38,8 +38,10 @@ crit46 = ("os/tests/integrity_links.py and links-guest.py, in the signed-in user
           "nothing starts; right after a press the browser gets the link, with a token; two such callers after one "
           "press start one browser; after 200 that leave without a press the front end holds no request, no more "
           "descriptors than before and less than 16 MiB more memory, and the next link after a press opens. After a press, "
-          "200 requests each closed as soon as it is taken: nothing opens; after a press, a caller that leaves without "
-          "waiting for its reply: the browser gets the link. With the "
+          "200 requests each closed as soon as it is taken: nothing opens. A caller that leaves without waiting for "
+          "its reply may be gone before the portal can know who it is, and is then given nothing: after a press it "
+          "opens one browser with that address or none, the front end holds no request afterwards, and the next link "
+          "after a press opens. With the "
           "stand-in in the desktop's place and answers held back: a web link's request stays when its caller ends, an "
           "app's own link's goes with it, and a caller that stays can close its request. With no browser: answered 1, nothing hangs. An app's own kind of "
           "link (D473, T2597), declared by two more of the tests' Flatpak apps: the apps service names both with source, "
@@ -221,8 +223,15 @@ def g46_links(v, qsock, user, checks, ev):
         time.sleep(1)
         press_in("app", "other")
         link = LINK.format(len(checks))
-        row("after a press, a caller that does not wait for its reply: the browser gets the link", [["Bolt", link]],
-            ["gone"], SECOND, link)
+        got = guest("ask", json.dumps([["Bolt", link]]))
+        front = guest("front")
+        checks["after a press, a caller that does not wait for its reply: one browser with its address or none"] = (
+            got["answers"] == ["gone"] and (got["opened"] == [] or opened_is(got["opened"], SECOND, link))
+            and front["requests"] == 0)
+        ev.append(f"left without waiting: {json.dumps(got)}; the front end: {json.dumps(front)}")
+        time.sleep(1)
+        press_in("app", "other")
+        leaving("and the next link after it opens", SECOND)
         own_links(guest, press_in, row, checks, ev)
         ev.append(f"browsers: {json.dumps(guest('browsers', 'off'))}")
         press_in("app", "other")
