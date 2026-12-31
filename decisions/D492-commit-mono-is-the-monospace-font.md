@@ -14,9 +14,9 @@ specs:
 
 # D492: Commit Mono is the monospace font
 
-Terminal, code and all other monospace text is drawn in Commit Mono, with ligatures off. It takes the place of Fira Code. The characters that it lacks are drawn from JetBrains Mono.
+Terminal, code and all other monospace text is drawn in Commit Mono, with ligatures off. It takes the place of Fira Code. Which font draws the characters that it lacks is open.
 
-**Status:** decided on 2026-12-31 by the owner. Not built yet (task T2934).
+**Status:** decided on 2026-12-31 by the owner. Not built yet (task T2934, which waits for the open point below).
 
 ## Context
 
@@ -37,13 +37,16 @@ The owner chose the fifth and gave no reason beyond the comparison.
 
 ## What it lacks
 
-Commit Mono has no Cyrillic letters, and lacks a few signs, such as the ❯ of many prompts. The coordinator chose JetBrains Mono for these: its letters are exactly as wide as Commit Mono's (0.6 of the font's size), so columns stay straight. It has 94 of the 98 common Cyrillic letters.
+Commit Mono has no Cyrillic letters, and lacks a few signs, such as the ❯ of many prompts. The font behind it, for these, is the owner's to choose, from a second comparison (T2870). An earlier version of this record named JetBrains Mono; that was the coordinator's choice, made without asking, and not a decision of the owner.
 
 ## What it costs
 
 - Cyrillic code and text in a terminal is drawn in another design than the Latin letters beside it.
-- A second font file is shipped for it.
 - Letters are a little narrower than Fira Code's (0.6 of the size in place of 0.615), so what is laid out by monospace columns gets narrower.
+
+## Open
+
+- The font for the characters that Commit Mono lacks.
 
 ## Links
 
