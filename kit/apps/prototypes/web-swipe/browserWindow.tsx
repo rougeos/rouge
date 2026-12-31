@@ -1,7 +1,7 @@
 // A small browser: an address, Back, Forward and Reload over a real web page, which two fingers
 // sideways take back and forward (docs/proposals/back-swipe.md; the looks are those of T973,
-// back-swipe/). The stroke goes to the page first: what it does not use reaches the area around the
-// view, as a stroke beside the page does.
+// back-swipe/). The stroke goes to the page first: what it has no use for reaches the area around the
+// view (`hasFreeStrokes`, docs/web-view.md), as a stroke beside the page does.
 import { useRef, useState, type FC } from "react";
 import { t } from "@rouge-kit/intl";
 import { chevronLeft, chevronRight, rotateCw } from "@rouge-kit/icons";
@@ -127,7 +127,7 @@ export const BrowserWindow: FC<BrowserWindowProps> = props => {
           testID="browser-area"
         >
           <Page role="none">
-            <WebView ref={page} src={START_PAGE} testID="browser-page" onStateChange={setState} />
+            <WebView ref={page} src={START_PAGE} hasFreeStrokes testID="browser-page" onStateChange={setState} />
           </Page>
           {[-1 as const, 1 as const].map(way => (arrowShape === "tab"
             ? <SwipeTab key={`tab-${way}`} way={way} swipe={swipe} distance={VALUES.distance} width={TAB} size={ARROW} testID={`browser-tab-${way < 0 ? "back" : "forward"}`} />
