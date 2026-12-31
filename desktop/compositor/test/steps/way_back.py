@@ -634,6 +634,9 @@ def over_the_bar(w):
         d.ask("test_take_out", on=False)
         front, full = app("toplevel 300 200 33aa55")
         d.ask("test_focus", id=full["id"])
+        # (Refused for ten seconds after a take-out, until the person presses in it.)
+        full = next(x for x in d.windows() if x["id"] == full["id"])
+        d.ask("test_click", x=full["x"] + 20, y=full["y"] + 20)
         for line in ("fullscreen on", "frame 500", "buffer 800 600", "frame 500"):
             front(line)
         full = next(x for x in d.windows() if x["id"] == full["id"])
