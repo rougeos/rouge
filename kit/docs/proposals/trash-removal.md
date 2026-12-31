@@ -90,6 +90,9 @@ the removal goes on without it.
   the item's name at random times, up to one replacement in ten was lost this way.
 - **A folder above moved while open.** If `files`, or a folder on the way to an entry, is moved
   elsewhere after it was opened, what was listed in it is still removed there.
+- **Permissions changed by somebody else meanwhile.** A folder that got the owner's bits and stays gets the
+  permissions back that it had when it was listed: a change made to them in between is undone. One that is moved
+  away in between keeps the owner's bits.
 - **A record linked at the last moment.** A hard link made to the record between the look at it and
   the write gets the mark too.
 - **`info` that does not tell capitals apart** beside a `files` that does could give two items one
