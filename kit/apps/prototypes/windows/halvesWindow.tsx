@@ -9,8 +9,7 @@ import { instantly, type DragEvent, type HostNode, type TrackEvent } from "@roug
 import { tiwi } from "@rouge-kit/style";
 import { t, type Text } from "@rouge-kit/intl";
 import { Draggable, WINDOW_LIGHT_STEP } from "@rouge-kit/components";
-import { SCREEN_W } from "../dock/dock-geometry.ts";
-import { halfRect, heldAt, sideAt, UNDOCK_AFTER, WAIT_MS, type Gap, type Rect, type Side } from "./halves-geometry.ts";
+import { halfRect, heldAt, sideAt, UNDOCK_AFTER, WAIT_MS, type Gap, type Rect, type Screen, type Side } from "./halves-geometry.ts";
 import type { Kind } from "./halvesContent.tsx";
 import { HalvesPicture } from "./halvesPicture.tsx";
 
@@ -62,6 +61,7 @@ const NEVER_MS = 1e9;
 interface HalvesWindowProps {
   readonly window: WindowStart;
   readonly gap: Gap;
+  readonly screen: Screen;
   readonly delay: number;
   readonly hasWait: boolean;
   readonly isActive: boolean;
@@ -105,6 +105,18 @@ const Clip = tiwi.view`
   corner-continuous
 `;
 
+// The title bar goes on beside an old picture that is narrower than the window, with its line: the
+// compositor would repeat the picture's last column there.
+const BarBeside = tiwi.view`
+  absolute
+  inset-x-0
+  top-0
+  h-[38px]
+  border-b
+  border-line-0
+  bg-surface-2
+`;
+
 // The window's edge, over the picture that is cut.
 const Edge = tiwi.view`
   absolute
@@ -130,7 +142,7 @@ const Cover = tiwi.view`
 //
 
 export const HalvesWindow: FC<HalvesWindowProps> = props => {
-  const { window, gap, delay, hasWait, isActive, spring, fade, onFocus, onTarget } = props;
+  const { window, gap, screen, delay, hasWait, isActive, spring, fade, onFocus, onTarget } = props;
   const [place, setPlace] = useState<Place>({ x: window.at[0], y: window.at[1], side: window.side });
   const [held, setHeld] = useState<Held | undefined>(undefined);
   const [anchor, setAnchor] = useState<readonly [number, number] | undefined>(undefined);
@@ -159,7 +171,7 @@ export const HalvesWindow: FC<HalvesWindowProps> = props => {
     return () => clearTimeout(timer);
   }, [from]);
 
-  const rect: Rect = from ?? window.midway ?? (place.side ? halfRect(place.side, gap) : [place.x, place.y, window.size[0], window.size[1]]);
+  const rect: Rect = from ?? window.midway ?? (place.side ? halfRect(place.side, gap, screen) : [place.x, place.y, window.size[0], window.size[1]]);
   const [x, y, w, h] = rect;
   const share = held?.share ?? 0;
   const { title } = window;
@@ -226,17 +238,17 @@ export const HalvesWindow: FC<HalvesWindowProps> = props => {
       const width = window.size[0];
       const left = grab.anchor[0] + travel[0] - grab.share * width;
       const top = Math.max(0, grab.anchor[1] + travel[1]);
-      const pointerX = Math.min(SCREEN_W, Math.max(0, grab.pointerX + travel[0]));
-      point(sideAt(pointerX));
+      // Past the screen is at its edge too.
+      point(sideAt(grab.pointerX + travel[0], screen));
       setPlace({ x: left, y: top, side: undefined });
-      setAnchor([heldAt(left, width) + grab.share * width, top]);
+      setAnchor([heldAt(left, width, screen) + grab.share * width, top]);
       return;
     }
     // The release, or Escape.
     const side = aimed.current;
     point(undefined);
     press.current = undefined;
-    const docked = place.side ? halfRect(place.side, gap) : undefined;
+    const docked = place.side ? halfRect(place.side, gap, screen) : undefined;
     const drawn: Rect = docked ?? [(anchor?.[0] ?? x) - grab.share * w, anchor?.[1] ?? y, w, h];
     next.current = e.isCanceled
       ? grab.start
@@ -256,6 +268,7 @@ export const HalvesWindow: FC<HalvesWindowProps> = props => {
     <Anchor place={held && anchor ? anchor : [0, 0]} handle={handle} onDrag={onDrag}>
       <Box role="none" testID={`${testID}-box`} $focus={isActive ? "active" : "inactive"} spring={spring} style={{ w, h, off: held ? [-share * w, 0] : [x, y] }}>
         <Clip role="none">
+          <BarBeside role="none" />
           {picture}
         </Clip>
         <Edge role="none" inert />

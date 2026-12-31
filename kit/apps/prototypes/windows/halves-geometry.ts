@@ -1,6 +1,7 @@
-// The numbers of docking a window to a half (T2905), in points, on a screen of 1440 by 900 under a
-// 28-point menu bar, with the dock as settled (T780): 72 high, 8 from the bottom.
-import { AREA_H, METRICS, SCREEN_W } from "../dock/dock-geometry.ts";
+// The numbers of docking a window to a half (T2905), in points, on a screen under a 28-point menu
+// bar, with the dock as settled (T780): 72 high, 8 from the bottom. The screen is as large as the
+// room the entry is given, so that it is seen whole at 100%.
+import { BAR_H, METRICS } from "../dock/dock-geometry.ts";
 
 //
 // Types.
@@ -8,6 +9,10 @@ import { AREA_H, METRICS, SCREEN_W } from "../dock/dock-geometry.ts";
 
 export type Side = "left" | "right";
 export type Gap = "flush" | "gap";
+export interface Screen {
+  readonly w: number;
+  readonly h: number;
+}
 /** Start, top, width and height, in the area under the menu bar. */
 export type Rect = readonly [number, number, number, number];
 
@@ -16,8 +21,8 @@ export type Rect = readonly [number, number, number, number];
 //
 
 const DOCK = METRICS.regular;
-/** Where a maximized window ends (T2892): one point over the dock's drawn top edge. */
-export const USABLE_H = AREA_H - DOCK.edge - (DOCK.tile + 2 * DOCK.inset) - 1;
+/** The smallest screen: the dock fits in it. */
+export const MIN_SCREEN: Screen = { w: 920, h: 560 };
 /** The gap of the "gap" choice, around each half. */
 export const GAP = 8;
 /** The pointer, not the window, this close to the screen's edge shows the target. */
@@ -39,20 +44,23 @@ export const SLOW_APPEAR: [number, number] = [1, 0];
 // Functions.
 //
 
-export function halfRect(side: Side, gap: Gap): Rect {
+/** Where a maximized window ends (T2892): one point over the dock's drawn top edge. */
+export const usableHeight = (screen: Screen) => screen.h - BAR_H - DOCK.edge - (DOCK.tile + 2 * DOCK.inset) - 1;
+
+export function halfRect(side: Side, gap: Gap, screen: Screen): Rect {
   const g = gap === "gap" ? GAP : 0;
-  const w = (SCREEN_W - 3 * g) / 2;
-  return [side === "left" ? g : g + w + g, g, w, USABLE_H - 2 * g];
+  const w = Math.floor((screen.w - 3 * g) / 2);
+  return [side === "left" ? g : screen.w - g - w, g, w, usableHeight(screen) - 2 * g];
 }
 
-/** The side whose edge the pointer is at, if any. */
-export const sideAt = (pointerX: number): Side | undefined =>
-  pointerX <= ZONE ? "left" : pointerX >= SCREEN_W - ZONE ? "right" : undefined;
+/** The side whose edge the pointer is at or past, if any. */
+export const sideAt = (pointerX: number, screen: Screen): Side | undefined =>
+  pointerX <= ZONE ? "left" : pointerX >= screen.w - ZONE ? "right" : undefined;
 
 /** A window pushed past the screen's start or end edge stays on it for HOLD points of travel, then
  *  goes on from where the pointer has it, without a jump. */
-export function heldAt(x: number, width: number): number {
-  const end = SCREEN_W - width;
+export function heldAt(x: number, width: number, screen: Screen): number {
+  const end = screen.w - width;
   if (x < 0) {
     return Math.min(0, x + HOLD);
   }

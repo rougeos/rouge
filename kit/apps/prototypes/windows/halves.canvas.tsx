@@ -3,17 +3,17 @@
 //
 // Knobs (the switches set the same ones): look (auto, light, dark), speed (normal, slow), app (quick,
 // slow), gap (flush, gap), wait (none, short), and show, a state held for a picture.
-import type { FC } from "react";
+import { useRef, type FC } from "react";
+import { useViewSize, type HostNode } from "@rouge-kit/react";
 import { entry, knob, setKnobs, useKnobs } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
 import { t, Tr } from "@rouge-kit/intl";
 import { Column, Row, SegmentedControl } from "@rouge-kit/components";
-import { SCREEN_H, SCREEN_W } from "../dock/dock-geometry.ts";
 import { FIXTURE as FILES, NOW } from "../files/fixture.ts";
 import { FIXTURE as MESSAGES } from "../messages/fixture.ts";
-import { QUICK_MS, SLOW_APP_MS, SLOW_APPEAR, SLOW_RESIZE, SLOW_STATE, type Gap } from "./halves-geometry.ts";
+import { QUICK_MS, SLOW_APP_MS, SLOW_APPEAR, SLOW_RESIZE, SLOW_STATE, MIN_SCREEN, type Gap } from "./halves-geometry.ts";
 import { HalvesDesktop } from "./halvesDesktop.tsx";
-import { HELD, type HeldId } from "./halves-states.ts";
+import { heldState, type HeldId } from "./halves-states.ts";
 
 //
 // Types.
@@ -29,13 +29,23 @@ type Wait = "none" | "short";
 //
 
 const Page = tiwi(Column)`
-  items-start
+  w-full
+  h-full
   gap-3
 `;
 
 const Controls = tiwi(Row)`
+  flex-wrap
   items-center
-  gap-5
+  gap-3
+`;
+
+// Takes the rest of the room; the screen is laid over it, at its size, and does not stretch it.
+const Room = tiwi.view`
+  relative
+  grow
+  min-h-0
+  w-full
 `;
 
 const Control = tiwi(Row)`
@@ -63,7 +73,10 @@ const Halves: FC<{ readonly show: HeldId | "live" }> = props => {
     run: 0,
   });
   const isSlow = speed === "slow";
-  const held = show === "live" ? undefined : HELD[show];
+  const room = useRef<HostNode | null>(null);
+  const size = useViewSize(room);
+  const screen = size && { w: Math.max(MIN_SCREEN.w, Math.floor(size.width)), h: Math.max(MIN_SCREEN.h, Math.floor(size.height)) };
+  const held = show === "live" || !screen ? undefined : heldState(show, screen);
 
   return (
     <Page>
@@ -96,19 +109,24 @@ const Halves: FC<{ readonly show: HeldId | "live" }> = props => {
         <SegmentedControl label={t`Windows`} size="small" testID="halves-reset" value={"keep"} onChange={() => setKnobs({ run: run + 1 })}
           options={[{ value: "reset", label: t`Reset` }]} />
       </Controls>
-      <HalvesDesktop
-        key={`${run}-${show}`}
-        gap={gap}
-        delay={app === "slow" ? SLOW_APP_MS : QUICK_MS}
-        hasWait={wait === "short"}
-        wallpaper={look === "dark" ? "night" : "warm"}
-        appearance={look === "auto" ? undefined : look}
-        spring={isSlow ? SLOW_RESIZE : undefined}
-        fade={isSlow ? SLOW_STATE : undefined}
-        appear={isSlow ? SLOW_APPEAR : undefined}
-        windows={held?.windows}
-        shownTarget={held?.target}
-      />
+      <Room role="none" ref={room}>
+        {screen ? (
+          <HalvesDesktop
+              screen={screen}
+            key={`${run}-${show}`}
+            gap={gap}
+            delay={app === "slow" ? SLOW_APP_MS : QUICK_MS}
+            hasWait={wait === "short"}
+            wallpaper={look === "dark" ? "night" : "warm"}
+            appearance={look === "auto" ? undefined : look}
+            spring={isSlow ? SLOW_RESIZE : undefined}
+            fade={isSlow ? SLOW_STATE : undefined}
+            appear={isSlow ? SLOW_APPEAR : undefined}
+            windows={held?.windows}
+            shownTarget={held?.target}
+          />
+        ) : null}
+      </Room>
     </Page>
   );
 };
@@ -117,14 +135,18 @@ const Halves: FC<{ readonly show: HeldId | "live" }> = props => {
 // Entries.
 //
 
-const SCREEN = { group: "Prototypes/Windows", size: [SCREEN_W + 48, SCREEN_H + 112] as [number, number], padding: 24, db: `${FILES}\n${MESSAGES}`, now: NOW };
+const SCREEN = { group: "Prototypes/Windows", padding: 12, center: false, db: `${FILES}\n${MESSAGES}`, now: NOW };
 
+// The one to drag: as large as the stage it is shown in.
 export const HalvesEntry = entry("Windows: docking to a half", () => <Halves show="live" />, SCREEN);
 
-export const HalvesLeftEntry = entry("Windows: docking, held: target left", () => <Halves show="left" />, SCREEN);
+// The held states, for pictures, at the stage that a preview's window of 1440 by 900 gives.
+const PICTURE = { ...SCREEN, size: [1100, 850] as [number, number] };
 
-export const HalvesRightEntry = entry("Windows: docking, held: target right", () => <Halves show="right" />, SCREEN);
+export const HalvesLeftEntry = entry("Windows: docking, held: target left", () => <Halves show="left" />, PICTURE);
 
-export const HalvesMovingEntry = entry("Windows: docking, held: on the way to a half", () => <Halves show="moving" />, SCREEN);
+export const HalvesRightEntry = entry("Windows: docking, held: target right", () => <Halves show="right" />, PICTURE);
 
-export const HalvesFilledEntry = entry("Windows: docking, held: both halves", () => <Halves show="filled" />, SCREEN);
+export const HalvesMovingEntry = entry("Windows: docking, held: on the way to a half", () => <Halves show="moving" />, PICTURE);
+
+export const HalvesFilledEntry = entry("Windows: docking, held: both halves", () => <Halves show="filled" />, PICTURE);

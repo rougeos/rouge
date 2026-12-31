@@ -52,14 +52,41 @@ interface HalvesPictureProps {
 // Style.
 //
 
+// A point short of the picture, which leaves out the light line of its frame's own edge.
+
 const Layer = tiwi.view`
   absolute
   start-0
   top-0
   overflow-hidden
-  rounded-window
-  corner-continuous
   motion-state
+`;
+
+// The picture's own round corners inside the box, filled: the compositor rounds a window itself,
+// so an old picture has square corners there.
+const Corner = tiwi.view`
+  absolute
+  size-[18px]
+
+  ${{
+    at: {
+      topEnd: `
+        end-0
+        top-0
+        bg-surface-2
+      `,
+      bottomStart: `
+        start-0
+        bottom-0
+        bg-surface-1
+      `,
+      bottomEnd: `
+        end-0
+        bottom-0
+        bg-surface-1
+      `,
+    },
+  }}
 `;
 
 //
@@ -96,10 +123,13 @@ export const HalvesPicture: FC<HalvesPictureProps> = props => {
   return (
     <>
       {layers.map(d => (
-        <Layer key={d.id} role="none" style={{ w: d.w, h: d.h, opacity: d.isIn ? 1 : 0 }} spring={fade}>
+        <Layer key={d.id} role="none" style={{ w: d.w - 1, h: d.h - 1, opacity: d.isIn ? 1 : 0 }} spring={fade}>
           <WindowFrame title={title} width={d.w} height={d.h} isActive={isActive} testID={d.id === top.id ? testID : undefined}>
             <HalvesContent kind={kind} />
           </WindowFrame>
+          <Corner role="none" $at="bottomStart" />
+          <Corner role="none" $at="bottomEnd" />
+          <Corner role="none" $at="topEnd" />
         </Layer>
       ))}
     </>
