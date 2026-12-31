@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T15:38Z
+updated: 2026-12-30T20:35Z
 priority: high
 ---
 
@@ -122,3 +122,11 @@ Lean: 1
   - The library already did the decoding, the empty answer and the answer for Ms. It did not hold to the selection letter or to how the sequence ended: the framework does, from the library's own parser.
   - Checks on arm64: engine 19, hostile 2, control 24. Five of them are red without the change.
   - Main at Build 81 (c0b80c9d85) is joined into the branch (512baa0917); hosted checks on both processors and a full kit run are under way.
+- 2026-12-30T20:21Z Full kit run with x86_64 is green at 668961b056 (52818897628), Build 81 joined.
+  - The first run (52782628283) had two reds: one clippy finding of this branch, repaired, and one zoom check that does not touch the terminal and passed in the second run.
+  - Engine, hostile, control and view checks pass on both processors on the joined tree (52782646998, 52782667434, at 512baa0917).
+  - UNJUDGED until image 33 brings the base's tag tool: the kit workflow's terminal-engine stage, so that run compiles and checks nothing with the engine.
+- 2026-12-30T20:25Z assigned: kit-coordinator
+- 2026-12-30T20:25Z The engine is read by the framework's coordinator, accepted, and joined into the 82nd build's branch (fb0efc685d). Its full run 52818897628 is green. Until an image brings the engine's library the control still runs on its stand-in.
+- 2026-12-30T20:35Z The framework's Rust tests on the joined branch (68e616cf9f) pass on arm64, none failing (gh-52833243571). Two tests that need the engine's library stay for the image's pull.
+- 2026-12-30T20:35Z Correction to the entry before: this run does not build the engine itself (it needs the library), so it says nothing of the engine's own tests. Those passed on both processors on the engine's own branch, and run again in the framework's workflow once the image's library can be fetched.

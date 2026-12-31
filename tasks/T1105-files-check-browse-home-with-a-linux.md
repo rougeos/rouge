@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T16:09Z
-blocked: Awaiting the Files integration under T797 and the installed reader check with the updated Open behavior. Test the one-row and five-row cases without pressing Tab.
+updated: 2026-12-30T22:29Z
+blocked: Waiting for the Files group to land and reach the installed screen reader. Open folders with one and five rows without pressing Tab.
 parent: T118
 ---
 
@@ -180,3 +180,5 @@ Use an isolated Linux desktop, a private session bus and generated Home. Leave t
 - 2026-12-30T15:40Z Both Open-from-Back tests passed on the integrated desktop 81 Files sources, in List and Large Icons. The same run kept the selection on Back and allowed a direct open without selecting a child.
 - 2026-12-30T15:40Z blocked: Awaiting the Files integration under T797 and the installed reader check with the updated Open behavior. Test the one-row and five-row cases without pressing Tab.
 - 2026-12-30T16:09Z Confirmed both Linux runs at b82ccd1fc3 passed Open from toolbar Back in List and Large Icons. Each of the four checks focused the new folder once. This covers the command handler. The installed screen reader still needs the one-row and five-row visits after integration.
+- 2026-12-30T22:29Z Both Linux trials of eff6f969eb passed Open from the Back button in List and Large Icons. The transfer buttons also describe both paths in the accessibility tree. The installed reader has not been checked with these changes.
+- 2026-12-30T22:29Z blocked: Waiting for the Files group to land and reach the installed screen reader. Open folders with one and five rows without pressing Tab.

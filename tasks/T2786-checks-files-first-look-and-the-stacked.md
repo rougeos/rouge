@@ -2,10 +2,10 @@
 id: T2786
 title: Checks — Files' first look and the stacked accents were red once in Build 81
 status: in-progress
-owner: Kit agent (two reds)
+owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T15:33Z
+updated: 2026-12-30T18:52Z
 ---
 
 ## Goal
@@ -36,3 +36,4 @@ Build 81's early kit run had three red lines on arm64 that Build 80's did not ha
   - The planned 30 repeats of the whole Files check were stopped, so no 20-in-a-row is on record.
   - Not verified: the two files-show checks under the trial's own module (red with and without the repair, green in the early kit run), and the cause of the first large accents red.
 - 2026-12-30T15:33Z What is built of this is on main with the desktop's 81st build (c0b80c9d85) and reaches a computer with image 33. Open until its last points are seen there.
+- 2026-12-30T18:52Z assigned: kit-coordinator

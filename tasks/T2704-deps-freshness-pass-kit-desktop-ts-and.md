@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T10:38Z
+updated: 2026-12-30T18:54Z
 ---
 
 ## Goal
@@ -37,3 +37,4 @@ Owner request (2026-12-29): do a dependency freshness pass across Kit/Desktop TS
 - 2026-12-30T10:37Z TypeScript half ready at f2e3cab8bf (kit/t2704-ts-deps). Full runs read job by job: kit 52724303549 (arm64, x86_64, macOS, macOS 27) and desktop 52724308654 (arm64, x86_64), no FAIL line. Apps tested the same commit: five suites passed.
 - 2026-12-30T10:38Z TypeScript half read by the coordinator at f2e3cab8bf: right. Both full runs are green on both processors (52724303549, 52724308654), read job by job. It goes in Build 82, together with the base's pins of oxc-parser and magic-string, so that the image builds with what the checks tested.
   - Left as it is: the evaluation folder with Electron, which is outside the workspace and in no image.
+- 2026-12-30T18:54Z Read and accepted by the framework's coordinator; joined into the branch of the desktop's 82nd build (7748660cf8). Its early full runs on both processors go now: 52817658088, 52817662387.

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The hand-over of a sign-in (T2765): the sign-in screen's compositor and the person's, each with the program that
 draws the locked screen as it ships. The last picture of the first and the first of the second are one, to the
-pixel but for a few; no picture of the move that follows is empty; and the desktop is there at the end.
+pixel but for a few (with the move held where it starts); no picture of the move that follows is empty; and the desktop is there at the end.
 
 Both compositors draw with OpenGL, so the move is the one with the grown, blurred picture. Without a graphics card
 the gold is its still picture in both. With one it is at the same moment in both by the
@@ -11,7 +11,7 @@ for the locked screen's check (lock.py). Linux:
     python3 ../desktop/apps/lock/test/arrival.py
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import contextlib, json, os, shutil, socket, sys, tempfile, threading, time
+import contextlib, json, os, shutil, signal, socket, sys, tempfile, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", "..", "..", "kit"))
@@ -86,6 +86,27 @@ class Between:
 
 
 @contextlib.contextmanager
+def standing_still(compositor):
+    """What the compositor of this pid has started, the program of the locked screen among it, stopped meanwhile."""
+    parents = {}
+    for name in filter(str.isdigit, os.listdir("/proc")):
+        with contextlib.suppress(OSError), open(f"/proc/{name}/stat") as f:
+            parents[int(name)] = int(f.read().rsplit(")", 1)[1].split()[1])
+    all_of = [compositor]
+    for one in all_of:
+        all_of += [pid for pid, parent in parents.items() if parent == one]
+    assert all_of[1:], "the compositor runs no program"
+    try:
+        for pid in all_of[1:]:
+            os.kill(pid, signal.SIGSTOP)
+        yield
+    finally:
+        for pid in all_of[1:]:
+            with contextlib.suppress(ProcessLookupError):
+                os.kill(pid, signal.SIGCONT)
+
+
+@contextlib.contextmanager
 def screen(work, name, env, answer):
     folder = os.path.join(work, f"{name}.d")
     os.mkdir(folder, 0o700)
@@ -128,7 +149,7 @@ def screen(work, name, env, answer):
 
     try:
         assert wait_for(lambda: os.path.exists(ctl), 15) and wait_for(drawn, SOON), open(log_path, errors="replace").read()[-1500:]
-        yield told, picture, settled
+        yield told, picture, settled, comp.pid
     finally:
         shutil.copy(log_path, os.path.join(work, f"{name}.log"))
         stop(comp, log, log_path, f"arrival-{name}.log")
@@ -150,8 +171,8 @@ def run(work):
     between = Between()
     began = time.monotonic()
     # Both at once, as on a computer, where the person's is behind.
-    with screen(work, "person", {"USER": USER}, between) as (tell, look, rest), \
-            screen(work, "greeter", {"XDG_SESSION_CLASS": "greeter", "USER": "greeter-of-the-check"}, sign_ins()) as (told, picture, settled):
+    with screen(work, "person", {"USER": USER}, between) as (tell, look, rest, person), \
+            screen(work, "greeter", {"XDG_SESSION_CLASS": "greeter", "USER": "greeter-of-the-check"}, sign_ins()) as (told, picture, settled, _):
         print(f"  both programs' first pictures {time.monotonic() - began:.2f} s after the first compositor's start", flush=True)
         assert wait_for(lambda: between.to, SOON), between.heard
         tell(cmd="test_lock", event="away")
@@ -181,15 +202,31 @@ def run(work):
             time.sleep(0.002)
         print(f"  after `open`: the picture to arrive with is drawn at {drawn} s, `will_open` at {said} s", flush=True)
         check("arrival.will-open", said is not None and said < 0.8, {"drawn": drawn, "will_open": said})
-        frames, since = [], time.monotonic()
-        tell(cmd="test_lock", event="front")
+        # The move's first picture, with the move held where it starts and the program of the locked screen standing
+        # still. A picture is of the frame drawn last when the compositor gets to the request, and on a busy runner
+        # that was a later one of the move, or of the program's own movement in it.
+        tell(cmd="test_lock_move", at=1.0)
+        with standing_still(person):
+            tell(cmd="test_lock", event="front")
+            begins = look("first")
+            stage = tell(cmd="lock_state")["lock"]["stage"]
+        first = differing(last, begins)
+        # (With a picture that was not there in time the desktop would be here, or the screen as it was locked.)
+        check("arrival.the-move-begins-there", stage == "opening" and first < 0.006 and differing(last, behind) > first,
+              {"the first picture, of the sign-in screen's last": first, "the plain locked screen, of it": differing(last, behind), "stage": stage})
+        # Then it runs, from its start.
+        frames, record, since = [(0.0, begins)], [], time.monotonic()
+        tell(cmd="test_lock_move", at=None)
         while time.monotonic() - since < 2.5:
             at = time.monotonic() - since
             frames.append((round(at, 3), look(f"move-{int(at * 1000):04}")))
-        first = differing(last, frames[0][1])
-        # (With a picture that was not there in time the desktop would be here, or the screen as it was locked.)
-        check("arrival.the-move-begins-there", first < 0.006 and differing(last, behind) > first,
-              {"the first picture, of the sign-in screen's last": first, "the plain locked screen, of it": differing(last, behind), "at": frames[0][0]})
+            # The first pictures' record: when each was asked for and was here, and how much of the lock there was.
+            if len(record) < 5:
+                got = time.monotonic() - since
+                record.append({"asked": round(at, 3), "answered": round(got, 3), "lock": round(tell(cmd="lock_state")["lock"]["seen"], 4)})
+        for one, (_, rows) in zip(record, frames[1:]):
+            one["differs"] = differing(last, rows)
+        print(f"  the move's first pictures as it runs: {json.dumps(record)}", flush=True)
         empty = [at for at, rows in frames if is_empty(rows)]
         check("arrival.no-empty-picture", not empty and len(frames) > 3, {"empty at": empty, "pictures": len(frames)})
         stage = tell(cmd="lock_state")["lock"]["stage"]
@@ -217,6 +254,9 @@ def main():
         for at in (0, 250, 500, 750, 1000):
             for name in [n for n in moves if int(n[5:-4]) >= at][:1]:
                 shutil.copy(os.path.join(work, name), os.path.join(saved, f"at-{at:04}.png"))
+        # A red run keeps the first ones too, as they are named for their time.
+        for name in moves[:5] if failures else []:
+            shutil.copy(os.path.join(work, name), saved)
         shutil.rmtree(work, ignore_errors=True)
 
 

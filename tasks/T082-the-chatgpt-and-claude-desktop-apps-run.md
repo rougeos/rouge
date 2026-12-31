@@ -5,7 +5,7 @@ status: queued
 owner: apps coordinator
 area: apps
 created: 2026-12-17
-updated: 2026-12-18T22:46Z
+updated: 2026-12-28T08:00Z
 ---
 
 ## Goal
@@ -38,3 +38,4 @@ Created by the OS coordinator from the owner's message; the apps coordinator own
   - The first item (each vendor's terms) can be done at any time and comes first when this is picked up.
 - 2026-12-18T22:46Z Held, not worked on: the owner, 2026-12-18, "Actual apps will also be a different coordinator."
   - This task waits for the apps coordinator; the kit coordinator only keeps the watch on the area until then.
+- 2026-12-28T08:00Z From the day's reading (T2103): a report by a third party, not verified, says that desktop assistants can look at the computer they run on: hardware numbers, users, listening ports, loaded modules. So the package's permissions are chosen as for any app that may look around: nothing beyond what it needs, and what a sandboxed app sees anyway is what T1983 counted.

@@ -8,52 +8,118 @@ scripted stand-in, which is no terminal emulator ("Building", below).
 ## Using it
 
 ```tsx
-const terminal = useTerminal()
+const terminal = useTerminal({
+  onInput: bytes => stream.write(bytes),
+  onTitleChange: ...,
+  onBell: ...,
+})
 // For each attachment: reset(), then each event of the session in order:
 //   size -> terminal.setSize, output -> await terminal.write, replayed -> terminal.goLive()
 <TerminalView
   terminal={terminal}
   label="Terminal"
-  onInput={bytes => stream.write(bytes)}
   // The control names them. The apps' own stream (`environment sessions`) takes rows first:
   onResize={({ columns, rows }) => session.resize(rows, columns)}
-  onInputRefused={...} onTitleChange={...} onBell={...} onOpenLink={...}
+  onInputRefused={...} onOpenLink={...}
 />
 ```
+
+What is the terminal's goes to the hook, which owns it, and is told with a view and without; what is the
+view's goes to the view. The hook's functions are read when they are called, so new ones at each render are
+fine, and the handle stays the same. None is called before the component is mounted or after it is gone.
+`onInput` has the type `TerminalInputHandler`.
+
+## On a content panel
+
+The terminal's ground is the content panel's own color, `--color-window-content`: white in a light window,
+black in a dark one, so a terminal and its panel are one surface (T2815). Its text, cursor, selection and
+program colors follow the appearance too. It takes no prop for this. Put it in a `WindowContent`, or in a
+pane of a `SplitView`, which draws one:
+
+```tsx
+<WindowContent><TerminalView … /></WindowContent>
+
+// Split: two panels with the window's material between.
+<SplitView panes={[
+  { id: "first", label: t`First`, minWidth: 240, content: <TerminalView … /> },
+  { id: "second", label: t`Second`, width: sizes.second, minWidth: 240, content: <TerminalView … /> },
+]} … />
+```
+
+The panel keeps its corners and its edge.
 
 ## The contract
 
 - **`write` resolves when more can be taken.** Await it before reading the stream again. The control
   parses on a thread of its own and holds about 1 MiB; it draws once a frame whatever arrived.
+- **The hook owns the terminal; a view only shows it.** While the component of `useTerminal` is mounted
+  the terminal stays, with a `TerminalView` or without one: the screen, the scroll position, the
+  selection, and what is written meanwhile, which is parsed as it comes. When the hook's component goes,
+  the terminal and its thread end, also for a handle that no view ever showed; there is no call to make.
+  Ending it never ends the shell: the session is the app's.
 - **A pending `write` always settles.** It never rejects and never hangs, so an app's detach can finish.
-  At `reset()`, and when the view goes away, every pending `write` resolves at once, and its bytes that
-  were not yet parsed are dropped. A `write` after the view is gone resolves at once and does nothing.
-- **A call that is out is forgotten the same way.** If `onInput` or `onResize` has not answered at
-  `reset()`, or when the view goes, its answer is ignored.
-- **Nothing from before a reset is heard after it.** A call or a copy that was still on its way to the
-  app at `reset()`, or when the view went, is dropped: no old keys, size or clipboard text reach a new
-  session.
+  Without a view it resolves as with one, when there is room. At `reset()`, and when the hook goes, every
+  pending `write` resolves at once, and its bytes that were not yet parsed are dropped. A `write` after
+  the hook is gone resolves at once and does nothing.
+- **When the view goes**, the focus is taken, typed input that waits is dropped and a call of `onResize`
+  that is out is forgotten. A call of `onInput` that is out stays out and its answer counts, so nothing
+  passes it; if it carried typed input and answers `"full"`, that input is dropped with the rest. A long
+  paste that is still going is cut there.
+- **Nothing from before a reset is heard after it.** A call, an answer or a copy that was still on its way
+  to the app at `reset()` is dropped: no old keys, answer, size or clipboard text reach a new session.
+  Nothing said to a view that is gone is heard by the next one.
+- **The control cannot know that the app's stream detached.** Call `reset()` before the next session's
+  stream takes `onInput`'s place; answers that waited are dropped by it. To go on showing the last screen
+  while detached, answer `"over"` from `onInput` meanwhile: what waits is dropped, and `reset()` before
+  the next attachment opens input again.
 - **Replay is by order, not by time.** A new control, and one after `reset()`, is replaying until
   `goLive()`. A `write` made before `goLive()` is replay even when it is parsed after `goLive()` was
-  called: the last output and the end of the history often arrive together. While replaying, the control
-  draws only: it calls neither `onInput` nor `onResize`, answers no question, copies nothing and rings no
-  bell. What is typed then is not kept. The title is kept, the last one wins.
+  called: the last output and the end of the history often arrive together. The replay lasts until the
+  last of those writes is parsed. Until then the control draws only: it calls neither `onInput` nor
+  `onResize`, answers no question, copies nothing and rings no bell. What is typed then is not kept. The
+  title is kept, the last one wins.
+- **A reset is in force at once.** Nothing of the session before is shown, selected, opened, encoded or
+  done for a menu after it.
+- **A fault ends the terminal, it does not stall it.** If the engine gives up (out of memory), every
+  pending `write` resolves and the terminal does nothing more.
 - **One call at a time.** `onInput` and `onResize` answer `"written"` (the next goes), `"full"` (the same
   again shortly) or `"over"` (what waits is dropped; nothing more is sent until `reset()`). A piece is
   64 KiB at most. At most 4 MiB wait; more is refused whole (`onInputRefused`).
 - **Size.** Always by name, `{ columns, rows }`: `onResize` gives it and `setSize` takes it, as
   `terminal.setSize({ columns: 80, rows: 24 })`. Columns and rows follow the view's size, never below 2 by 1; only the latest is told.
-  `setSize` from the session holds until the view's size changes again.
+  `setSize` from the session holds until the view's size changes again: `goLive()` does not change it, and
+  the view's first layout is no change. After `reset()` the new session starts at the view's size.
+- **Titles** lose control characters, marks that turn the direction of text and line separators, and are
+  cut to 256 characters.
 - **Clipboard** (D435; the engine's answers: "Copy from a program", below). A program may copy. It never
   reads what was copied, and what it copies presses no key and is pasted by nobody but the person.
+
+## Without a view
+
+A tab that is not in front, or a split that is being rearranged. The terminal runs, and the hook's
+functions are called as with a view: the engine's answers go to `onInput` at once (none ever waits for a
+view), and `onTitleChange` and `onBell` are told. What needs a view is not there: nothing is typed, pasted
+or reported by the mouse, no size is told (the terminal keeps the one it had; `setSize` changes it), nothing
+reaches the clipboard, and a menu's action (`copy`, `paste`, `selectAll`, `clearHistory`) does nothing. The
+next view tells its size if it differs from the last one taken.
+
+One handle in two views at once is not supported: the view that came last listens, the two draw one screen
+badly, and when that one goes nobody listens although the other is still there.
+
+A part that React hides with `<Activity>` has its effects ended: its terminal ends then, and it has a new,
+empty one when it is shown again. Keep the hook in a component that stays mounted. A handle's calls made
+while a component renders, before it is mounted, can open a terminal that nothing ends: call them from
+effects and events.
 
 ## Copy from a program
 
 A program copies with OSC 52: `ESC ] 52 ; c ; base64` ended by BEL or ST. The selection is `c`, or left
 empty as tmux leaves it.
 
-- **Taken** only from live output, and only while this terminal has the keyboard in the window that has it.
-  Otherwise it is dropped; nothing is kept for later.
+- **Taken** only from live output, and only while this terminal has the keyboard in the window that has it:
+  both as the output is written and as it is parsed. Otherwise it is dropped; nothing is kept for later.
+  The control hears that the keyboard went as it goes: to another element, another window, or because the
+  element shows another terminal or none.
 - **Dropped whole**, so that nothing is half copied: another selection letter or more than one, base64 that
   is not clean (missing padding passes), bytes that are not UTF-8, an empty copy (a program cannot empty the
   clipboard), more than the limit, and a sequence that was cancelled or cut off by another. Copies of other
@@ -80,7 +146,9 @@ and Alacritty's damage still does (D483):
 - `damage_all` for a drawing that is new; `line(index)` for one line's text, for copying and reading.
 - An engine is `Send`: the control calls it under its own lock only.
 
-A row that only moved (output scrolling the screen) is not built again.
+A row that only moved (output scrolling the screen) is not built again. It is found by looking where the
+last one was found, then by a hash of the row (keyed anew for each screen), so a drawing's cost grows with
+the cells and not with rows times rows.
 
 ## Where it is
 
@@ -98,7 +166,7 @@ A row that only moved (output scrolling the screen) is not built again.
 | The handle | `packages/components/src/terminal-session.ts` |
 
 Checks: `crates/core/tests/terminal.rs` and `packages/components/test/terminal-session.test.mjs`. The
-canvas entry is "Terminal".
+canvas entries are "Terminal" and "Terminal panels".
 
 ## Keys
 
@@ -129,6 +197,9 @@ past an edge scrolls a row for each movement, not by itself while the pointer re
 for the mouse gets it, and Shift keeps it for selecting. The wheel is the program's if it asked for the
 mouse, types arrows on the alternate screen, and otherwise scrolls. A press with `cmd` on a link that the
 program marked (OSC 8) calls `onOpenLink`; an address in plain text is not found, and no hover shows it.
+Only `http`, `https` and `mailto` addresses reach the app. One of another scheme, one longer than 2048
+bytes, or one with a control, direction or line separator character is no link. The text in the cells
+stays as the program wrote it.
 
 ## A program's output is hostile
 

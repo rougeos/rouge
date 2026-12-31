@@ -2,10 +2,10 @@
 id: T2801
 title: Accessibility — Report where content moved when a scroll area has role none
 status: queued
-owner: unassigned
+owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T17:30Z
+updated: 2026-12-30T18:54Z
 parent: T2792
 ---
 
@@ -25,3 +25,4 @@ Use the backend sample at b649bc64cb. Compare the offset inherited by the child 
 ## Log
 
 - 2026-12-30T17:30Z I checked the empty List and Table in arm64 run 52802049103. They moved 60.11 and 59.30 pt, then returned to rest. With role none the tree reported no movement. Without that role it reported 60.1 and 59.3 pt. Turning off stretch kept the List still in both readings.
+- 2026-12-30T18:54Z assigned: kit-coordinator

@@ -5,7 +5,7 @@ status: in-progress
 owner: t448-resize-corners
 area: os
 created: 2026-12-23
-updated: 2026-12-30T15:35Z
+updated: 2026-12-30T15:59Z
 blocked: Waits for the environments' second piece on main (image 29) and for sessions (T2354), then tried in a real environment
 ---
 
@@ -131,3 +131,4 @@ Lean: 1
   - An environment has no socket of the desktop's; a new test holds that.
   - The Terminal app's part (answer a read at once with nothing) is with the apps coordinator.
 - 2026-12-30T15:35Z The row is EE41 beside the other new environment rows. The whole environments series passed on arm64 with the three joined; the installed Terminal's row is skipped there, as it needs the image.
+- 2026-12-30T15:59Z In image 33, whose full run goes since 16:01Z (52786450312).

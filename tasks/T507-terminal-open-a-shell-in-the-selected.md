@@ -5,11 +5,11 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T16:00Z
-blocked: Waiting for feedback on the session picker and shell in iteration 1. The installed app still needs the packaged engine and session grant.
+updated: 2026-12-30T23:08Z
+blocked: Waiting for feedback on iteration 5. Kit is finishing the tab control in T2814. Real sessions still need T2721.
 waiting: the owner
 parent: T118
-preview: canvas kit/t507-terminal: Apps/Terminal/Choose a session; Apps/Terminal/Running shell
+preview: canvas kit/t507-panels: Apps/Terminal/First shell; Apps/Terminal/Restored session; Apps/Terminal/Switch sessions
 priority: high
 ---
 
@@ -24,6 +24,33 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
 - 2026-12-30T14:30Z agent, iteration 1: This is the first Terminal design round. In Choose a session, open Documentation. Use Sessions to go back, then try Start and Open Shell for Rust.
   - The environments and output are examples. Nothing starts on your computer. Typing commands, copying and pasting, and reconnecting to a real shell come later.
   - Is it clear which environment you’re in and how to return to a running session or start a new one?
+- 2026-12-30T22:20Z owner: I'm not loving this. I think we should copy the Rex UI: have a dropdown to choose the host (in our case, we already have a "host" for each env). When opening a new terminal, we just either start a new terminal in the first session, or we restore where you were last time. Each host allows for multiple sessions (shown under the host un the dropdown) and each session can have multiple tabs (one by default), and each tab can have any number of panels.
+- 2026-12-30T22:21Z agent, state: I’ll open directly in a terminal and put the environments and their sessions in a dropdown. I’ll show tabs inside a session, split panes inside a tab, and how you return to where you left off.
+- 2026-12-30T22:27Z agent, iteration 2: Does switching between environments, sessions and tabs feel right here?
+  - Reopen the preview. First shell goes straight to a terminal. Press Web at the top left to switch sessions or create one under Rust.
+  - Restored session starts with two tabs and a split pane. Try adding a tab, splitting it, closing the window and choosing Reopen Terminal.
+  - The samples remember changes while open. They show scripted output and do not run commands.
+- 2026-12-30T22:31Z owner: Yes that's much better.
+  - Some feedback:
+  - We should have a standard tabs control, animated on new tab. Get an agent to work on that (we'll adopt here when ready).
+  - The text in the dropdown button is too tall.
+  - The actual content of the window should be black content panels, like Files. When splitting, a new black panel appears (with the window material in between.
+- 2026-12-30T22:32Z agent, state: I’ll ask Kit for a shared tab control that animates when a tab opens. I’ll shorten the environment button and give each terminal pane a black background with the window material showing between panes.
+- 2026-12-30T22:34Z agent, iteration 3: How do the shorter dropdown and the space between panes look?
+  - In Restored session, Web · Website fits on one line. The right column shows a split below as well as the side-by-side split. The window material shows between all three panels.
+  - Kit has agents working on the animated tabs and the black terminal background. This version still uses the temporary tabs and dark charcoal in both appearances.
+- 2026-12-30T22:37Z owner: Yeah that's better. But I think the Rex design for the dropdown could work: two lines, but smaller text or something. I'm not sure why our standard two line (Files) doesn't work here.
+  - Also, the terminal panel background should be the standard panel background in both light and dark mode (the text color should change based on theme).
+- 2026-12-30T22:40Z agent, state: I’ll use the same two-line title as Files inside the dropdown and let the panels and text follow the window appearance. I’ve sent the color clarification to Kit.
+- 2026-12-30T22:42Z agent, iteration 4: The dropdown uses Files’ two-line title. The old button was shorter than the two lines, so I gave the text room above and below. Try Switch sessions with the menu open.
+  - The terminal and text now follow the window theme. Dark mode still shows charcoal until Kit’s panel color change arrives.
+  - Does the title feel right at this size?
+- 2026-12-30T22:49Z owner: No, the dropdown button needs to match the tab height. Try with smaller text for the title, and less gap.
+  - The terminal background is still not the right color. Please check your work before asking for feedback.
+- 2026-12-30T22:50Z agent, state: I asked too early while the old charcoal background was still showing. I’ll wait for the new renderer and check the actual panel colors in both appearances. The dropdown will match the tabs’ height with smaller text and a tighter gap.
+- 2026-12-30T22:59Z agent, iteration 5: Reopen the preview to load the new Terminal renderer. In Restored session, the dropdown now matches the tabs at 28 points. The two lines of text are smaller and closer together.
+  - I checked all three panes in both appearances at 1× and 2×. Each is white in light mode and #040404 in dark mode. The + button uses Kit’s new tab animation. The sessions still use sample output.
+  - How do the title and pane colors look together now?
 
 ## Done when
 
@@ -155,3 +182,56 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
   - Asked Kit in T2721 to verify the exact reply, advertise copying to editors and accept the empty selector used by tmux. Check the installed app with a real session, including reattachment. The preview still has no live shell.
 - 2026-12-30T15:27Z Kit accepted the engine work for desktop 82. I added the focused and background copies, history replay, Neovim and tmux to the installed trial. I verified the two generated copy sequences byte for byte, including tmux’s empty selector. No live Terminal session has been checked yet.
 - 2026-12-30T16:00Z OS included the terminal engine element in the image 33 build at 231cdf883a. Verify which parts are in the installed package before testing a real shell.
+- 2026-12-30T20:29Z Correcting the image 33 expectation. At a8f197308b the OS has the library recipe from T2734. Its native module omits terminal-engine, so the control cannot send typed keys. Requested the installed engine in OS task T2811, with the first suitable desktop pin that includes T2721.
+  - Desktop 82 at 68e616cf9f has the same TerminalView and TerminalHandle interfaces as the preview. Links and menu actions still need app wiring. The multiline paste question (T2809) and recovery after a crash (T2810) remain open. T2354 already keeps the shell running separately.
+- 2026-12-30T22:21Z unblocked: The owner requested the host and session menu from Rex in place of the separate session chooser.
+- 2026-12-30T22:21Z started: Show the first session on a fresh open, resume the previous location after reopening, and nest sessions under each environment.
+- 2026-12-30T22:21Z The owner, 2026-12-30, on iteration 1
+  - “I'm not loving this. I think we should copy the Rex UI: have a dropdown to choose the host (in our case, we already have a "host" for each env). When opening a new terminal, we just either start a new terminal in the first session, or we restore where you were last time. Each host allows for multiple sessions (shown under the host un the dropdown) and each session can have multiple tabs (one by default), and each tab can have any number of panels.”
+- 2026-12-30T22:25Z The two proposed examples open a first shell and restore a previously used session. The menu groups sessions by environment. The preview uses sample output and makes no connections.
+- 2026-12-30T22:27Z On kit/t507-terminal at 549f2ca213, First shell opens the first session. Restored session shows the active tab with two panes. Switch sessions shows the dropdown with Web and Rust and the sessions beneath each.
+  - The first menu render timed out. Using Kit’s Preview keeps the menu inside the sample. All three examples rendered at 1× and 2× in light and dark. Types passed. No live shell runs and reopening only remembers changes within the sample.
+- 2026-12-30T22:27Z preview: canvas kit/t507-terminal: Apps/Terminal/First shell; Apps/Terminal/Restored session; Apps/Terminal/Switch sessions
+- 2026-12-30T22:28Z blocked: Waiting for feedback on the environment menu, tabs and split panes in iteration 2. The installed trial still needs the packaged engine in T2811 and a session grant.
+- 2026-12-30T22:32Z unblocked: The owner wants shorter text in the environment dropdown, black content panels and a shared animated tab control.
+- 2026-12-30T22:32Z started: Check existing Kit tab controls and the way Files separates content panels. Keep the session menu and restored layout.
+- 2026-12-30T22:32Z The owner, 2026-12-30, on iteration 2
+  - “Yes that's much better.
+  - Some feedback:
+  - We should have a standard tabs control, animated on new tab. Get an agent to work on that (we'll adopt here when ready).
+  - The text in the dropdown button is too tall.
+  - The actual content of the window should be black content panels, like Files. When splitting, a new black panel appears (with the window material in between.”
+- 2026-12-30T22:32Z I filed Kit T2814 for the standard control with animated tab insertion. Terminal will adopt it when ready. The current tabs stay in the sample while I check the shorter trigger and split panels.
+- 2026-12-30T22:33Z Kit assigned the shared tabs in T2814. TerminalView paints its own background over the black panel. I filed T2815 for that color and kept the standard terminal renderer in this design.
+- 2026-12-30T22:34Z On kit/t507-terminal at 929af9076a, the host and session now share one line. The restored sample has a tall pane and two stacked panes. Measured the window material between panes at 8 pt horizontally and vertically at both 1× and 2×. Types passed. I checked light and dark appearances.
+  - The renderer still draws charcoal over black. Kit has assigned T2815 for black and T2814 for the animated tabs.
+- 2026-12-30T22:34Z blocked: Waiting for feedback on the one-line menu and pane spacing in iteration 3. Adopt Kit’s animated tabs in T2814 and black terminal in T2815 when available. Installed shell checks need T2811.
+- 2026-12-30T22:40Z unblocked: The owner wants to try the standard Files title in the dropdown and normal panel colors in each appearance.
+- 2026-12-30T22:40Z started: Compare the dropdown with Files’ title and remove the forced dark palette.
+- 2026-12-30T22:40Z The owner, 2026-12-30, on iteration 3
+  - “Yeah that\x27s better. But I think the Rex design for the dropdown could work: two lines, but smaller text or something. I\x27m not sure why our standard two line (Files) doesn\x27t work here.
+  - Also, the terminal panel background should be the standard panel background in both light and dark mode (the text color should change based on theme).”
+- 2026-12-30T22:40Z Correction to the quotation above. I accidentally escaped apostrophes in the log. The owner’s exact words at 22:37 UTC were
+  - “Yeah that's better. But I think the Rex design for the dropdown could work: two lines, but smaller text or something. I'm not sure why our standard two line (Files) doesn't work here.
+  - Also, the terminal panel background should be the standard panel background in both light and dark mode (the text color should change based on theme).”
+- 2026-12-30T22:42Z The earlier button was 28 pt high. The heading started 1 pt above it. The new dropdown uses Files’ ToolbarTitle and takes its height from both lines with 4 pt above and below, 38 pt total. I checked First shell, Restored session and Switch sessions at 1× and 2× in both appearances, with a passing type check on kit/t507-terminal at 3686d2321e.
+  - The forced dark appearance is gone. Kit is preparing the final dark background in T2815. The light terminal is white and dark is still charcoal here.
+- 2026-12-30T22:42Z blocked: Waiting for review of the two-line menu in iteration 4. Kit is preparing standard panel colors in T2815 and animated tabs in T2814. Installed checks need T2811.
+- 2026-12-30T22:47Z Kit confirmed the new background needs no app setting. Its macOS module is tied to a branch. I will keep iteration 4 available while preparing a separate integration preview with T2814 and T2815. Only scripted terminal output is in scope.
+- 2026-12-30T22:48Z The integration draft replaces the local tab strip with Kit Tabs at a9cbbecc9c and uses T2815 at 061b80ceed. It passed the Terminal type check against desktop 82. I kept the draft separate from iteration 4. A drawing needs the branch’s own module with the terminal engine. Waiting for Kit to confirm the native revision.
+- 2026-12-30T22:50Z unblocked: The owner wants the dropdown to match the tabs’ height and the actual panel colors verified before the next review.
+- 2026-12-30T22:50Z started: Check the 28 pt dropdown and smaller title against the tabs. Hold the next preview until the new terminal surface is measured in both appearances.
+- 2026-12-30T22:50Z The owner, 2026-12-30, on iteration 4
+  - “No, the dropdown button needs to match the tab height. Try with smaller text for the title, and less gap.
+  - The terminal background is still not the right color. Please check your work before asking for feedback.”
+- 2026-12-30T22:51Z Kit confirmed the native revision 061b80ceed. Module run 52856544257 on kit/t507-panels includes the terminal engine. The current draft uses 11 pt and 10 pt text on two 12 pt lines within the same 28 pt height as the tabs. I will verify the dropdown bounds and sample the areas painted by each terminal before posting it. Check the run by 23:05 UTC.
+- 2026-12-30T22:52Z I measured the old rendering first. The dropdown was 38 pt next to 28 pt tabs. All three dark panes used #16171b. The same comparison now checks each pane against white and #040404 with contrasting text, and compares the button height and vertical position with the tabs.
+  - Local draft 667f107789 includes Kit Tabs from b0d3524fee. The type check passed. It is still a sample with scripted output.
+- 2026-12-30T22:52Z blocked: Waiting for native module 52856544257 for the new panel colors. Verify the rendering and button height at 1× and 2× before posting another preview. Check the run by 23:05 UTC.
+- 2026-12-30T22:58Z unblocked: The terminal engine module completed successfully at 061b80ceed in run 52856544257. Checking its actual colors and tab heights.
+- 2026-12-30T22:59Z I inspected the renderings from 667f107789 using terminal-engine module 52856544257. At 1× and 2× all three examples placed the dropdown and every tab at y=36 with height 28 pt. Each restored pane measured #ffffff in light and #040404 in dark with contrasting text. Both 8 pt gaps show the window material.
+  - The menu and sessions use scripted output. The shared tab control is still under review in T2814.
+- 2026-12-30T22:59Z preview: canvas kit/t507-panels: Apps/Terminal/First shell; Apps/Terminal/Restored session; Apps/Terminal/Switch sessions
+- 2026-12-30T22:59Z blocked: Waiting for feedback on iteration 5. Kit is finishing the tab control in T2814. Real sessions still need T2721.
+- 2026-12-30T23:08Z Kit accepted the control fixes and matching panel colors for desktop 83 (T2721, T2815). The preview still uses scripted output. I gave Kit the lifetime requirements in T2819.
+  - A hidden pane should keep its screen and incoming output without keyboard or clipboard access. Closing the window releases local resources and leaves the environment session available for reattachment.

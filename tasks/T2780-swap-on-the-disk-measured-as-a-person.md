@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-30
-updated: 2026-12-30T14:50Z
+updated: 2026-12-30T19:32Z
 parent: T086
 ---
 
@@ -30,3 +30,5 @@ Owner, 2026-12-30: "I don't understand how disk swap doesn't give more advantage
 - 2026-12-30T14:42Z The way to measure: the test PC with its memory held to 8 GB, real web pages and office documents, most of them left idle, in four set-ups from compressed memory only to a swap file that idle apps are sent to ahead of time. A script for it is being written and tried in a virtual machine first.
 - 2026-12-30T14:42Z started
 - 2026-12-30T14:50Z The measuring script is written; its trial in a virtual machine starts.
+- 2026-12-30T19:29Z The measuring script ran all four set-ups in a virtual machine and put everything back; it is ready for the test PC. Its figures from the virtual machine mean nothing.
+- 2026-12-30T19:32Z The script is read and the measurement runs on the test PC now, at most 40 minutes: four set-ups with the memory held to 7.8 GB.

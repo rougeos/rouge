@@ -5,7 +5,7 @@ status: queued
 owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-30T06:59Z
+updated: 2026-12-30T19:25Z
 ---
 
 ## Goal
@@ -72,3 +72,4 @@ Lean: 1
 - 2026-12-30T06:58Z answered: option 2 (Yes, for every app, without a question); Owner (2026-12-29): Allow without a per-app prompt (like macOS), but with heavy compositor guardrails so small floating pills like Spokenly are effectively the only possible use case: (1) strict z-order ceiling below lock/sign-in/password/permission dialogs/notifications/menu bar/dock (and hidden while locked or during secure prompts), (2) tight bounding-box size cap AND per-app surface count cap (1-2 max, preventing tiling bypass), (3) exclusive_zone clamped to 0, (4) keyboard_interactivity clamped to non-stealing/none, (5) ignore overlay/background layers (single floating-above-normal-windows layer only), (6) torn down immediately on app quit, and (7) a floating layer surface does NOT satisfy the core requirement that an app must have a real window OR a status icon to stay running.
 - 2026-12-30T06:59Z checked: The owner has chosen whether other makers' apps may show a small piece over the other windows, and how a person allows it
 - 2026-12-30T06:59Z The answer is recorded as D484, with the owner's seven limits; it lands with the 80th build. The work waits behind what the M1 needs.
+- 2026-12-30T19:25Z A real app to try this with: Spokenly's floating dictation bar uses gtk-layer-shell. Its package now chooses Wayland by itself where the desktop offers the interface, and X11 otherwise (from the app packages' coordinator).

@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-28T08:20Z
+updated: 2026-12-28T08:36Z
 blocked: Waiting for the T372 Settings design and the installed T2160 preference and T1897 desktop menu. Check both accounts through a session restart, then the manual sign-in action with automatic checks off.
 parent: T498
 ---
@@ -68,3 +68,5 @@ Start with checks on for a person who has never chosen. When checks are off, kee
 - 2026-12-28T08:14Z D453 permits a network check during initial setup. The signed-in account’s choice remains separate. The preference is on main in T2160. I checked both Settings design branches and asked the T372 designer to add Check for sign-in pages under Network.
   - Start on only when the preference is absent. A read failure leaves it unknown and automatic checks off. The manual action remains available. Verify with T2161 once installed.
 - 2026-12-28T08:20Z The T372 designer accepted Check for Sign-In Pages for Network in iteration 9. The design will show the initial on state, the unreadable case and the option to sign in manually. Owner review and the installed test remain open.
+- 2026-12-28T08:36Z Read the T372 iteration 9 draft. The Network page now includes Check for Sign-In Pages, initially on, and explains that manual sign-in remains available. A separate canvas example shows an unreadable choice and says automatic checks are paused.
+  - This is a source check of the draft with sample data. The control still needs design approval and an installed test with the shared preference and sign-in window.

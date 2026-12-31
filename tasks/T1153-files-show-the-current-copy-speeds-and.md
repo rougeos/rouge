@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-30T16:12Z
-blocked: Waiting for the T797 conflict labels. Both processors now have real speed, Stop, Close, keyboard and Keep Both evidence. Repeat after the wording is approved, then verify on an installed desktop.
+updated: 2026-12-30T22:29Z
+blocked: Both processors passed the approved window and live queue. Waiting for the Files group to land on main. Installed coverage remains in T797 and T856.
 parent: T797
 ---
 
@@ -20,7 +20,7 @@ Keep every transfer simulated. Preserve the choices under review, including the 
 
 - [x] Show how the last window stays open for unresolved work. Keep the controls for returning an individual transfer to the group. Use the shared meter for the full queue and each visible group, including an empty copy.
 - [x] Keep the source name distinct from the proposed and final destinations in Keep Both. Draw the result at the usual and narrow sizes and review it in T797.
-- [ ] After the owner approves, verify with the native windows and live queue under T856. Check keyboard, close and stop paths and Linux on both architectures before landing.
+- [x] After the owner approves, verify with the native windows and live queue under T856. Check keyboard, close and stop paths and Linux on both architectures before landing.
 
 ## Log
 
@@ -50,3 +50,6 @@ Keep every transfer simulated. Preserve the choices under review, including the 
 - 2026-12-30T16:09Z blocked: Waiting for the arm64 rate check gh-52788329136 by 16:24 UTC and for the conflict labels in T797. Both Linux trials found a copy and a move with the same proposed name hard to tell apart.
 - 2026-12-30T16:12Z I checked the arm64 pictures and results from gh-52788329136. The 1,536 MiB batch sample lasted 5.42 seconds. Both the copying row and the total showed 253.5 MB/s. Stop canceled F.bin alone. The check failed only on the two live conflicts with indistinguishable sources.
 - 2026-12-30T16:12Z blocked: Waiting for the T797 conflict labels. Both processors now have real speed, Stop, Close, keyboard and Keep Both evidence. Repeat after the wording is approved, then verify on an installed desktop.
+- 2026-12-30T22:29Z checked: After the owner approves, verify with the native windows and live queue under T856. Check keyboard, close and stop paths and Linux on both architectures before landing.
+- 2026-12-30T22:29Z I verified the native Files window with the live queue after the owner approved T797 iteration 17. At eff6f969eb the two trials gh-52852556837 and gh-52852556627 each passed 549 checks and the window scenarios. The total matched the row rate, Stop canceled one file, and the last window stayed open. Tab and Space chose North. South advanced to Same 3.txt and stayed pending.
+- 2026-12-30T22:29Z blocked: Both processors passed the approved window and live queue. Waiting for the Files group to land on main. Installed coverage remains in T797 and T856.

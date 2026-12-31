@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-26
-updated: 2026-12-28T02:51Z
-blocked: Waiting for the owner to review adding and removing shortcuts in iteration 2. Kit T2060 covers drag reordering separately.
+updated: 2026-12-28T12:46Z
+blocked: Waiting for the owner to review the wording of the right-click menu in iteration 2. Kit tracks dragging to reorder favorites in T2060.
 waiting: the owner
 parent: T658
 preview: canvas kit/t1690-favorite-menus: Apps/Files/Favorites/Add and remove favorites; Apps/Files/Favorites/An unavailable favorite
@@ -29,6 +29,10 @@ Review how to add a folder, remove a shortcut and bring it back. Account for a f
 - 2026-12-27T20:54Z agent, iteration 2: Right-click Downloads in the sidebar and choose Remove from Favorites. Then right-click Downloads in the Home list and choose Add to Favorites. Only the temporary shortcuts change.
   - In An unavailable favorite, try removing Vault and adding Maps from Atlas. Dragging to reorder comes separately with Kit.
   - your turn: Is it clear which folder the menu acts on, even when another row is selected?
+- 2026-12-28T10:21Z owner: I understand almost nothing of what you wrote.
+- 2026-12-28T12:46Z agent: Should the right-click menu say “Add Desktop to Favorites” or just “Add to Favorites”?
+  - In the Files preview, Documents is already selected. Right-click the Desktop folder in the list on the right. A yellow outline appears around Desktop while Documents stays highlighted.
+  - The shorter label relies on that outline. Including the folder name makes the menu longer but tells you exactly which shortcut you’re adding.
 
 ## Done when
 
@@ -90,3 +94,8 @@ Review how to add a folder, remove a shortcut and bring it back. Account for a f
 - 2026-12-27T23:56Z Kit 96456b415 landed the sidebar row menu and isOpenable. I checked the component and menu against the reviewed example. An unavailable folder can keep its Remove action without taking the selection. Drag ordering and the screen reader command remain separate.
 - 2026-12-28T02:43Z The T2193 List example at d7b8312b6 is part of this review. Recheck the clicked folder by key and distinguish removal of a shortcut from removal of the folder. Owner review, Kit integration and installed verification remain here.
 - 2026-12-28T02:51Z assigned: apps-coordinator
+- 2026-12-28T12:46Z unblocked: Clarifying the menu question from iteration 2. No design change requested yet.
+- 2026-12-28T12:46Z The owner, 28 December 2026
+  - “I understand almost nothing of what you wrote.”
+  - I checked the preview and the two menu drawings. The earlier instructions mixed several examples together. A fresh reader understood the revised question about Desktop and Documents on the first reading. The preview has not changed.
+- 2026-12-28T12:46Z blocked: Waiting for the owner to review the wording of the right-click menu in iteration 2. Kit tracks dragging to reorder favorites in T2060.

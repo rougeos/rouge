@@ -5,11 +5,11 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T18:46Z
-blocked: Waiting for feedback on the five screens in iteration 8. Image 33 is the next installed trial for catalog browsing and for Install, Update and Remove with the signed Software package (T851).
+updated: 2026-12-30T23:14Z
+blocked: Waiting for review of the fuller app page in iteration 10. The installed catalog and management checks still need image 33 (T851).
 waiting: the owner
 parent: T118
-preview: canvas kit/t508-catalog-states: Apps/Software/Metered connection; Apps/Software/Saved catalog offline; Apps/Software/Source unavailable; Apps/Software/Default access; Apps/Software/Disk full; Apps/Software/App catalog; Apps/Software/Education; Apps/Software/Narrow app catalog; Apps/Software/Large app catalog; Apps/Software/Featured app; Apps/Software/Library; Apps/Software/Updates; Apps/Software/Automatic update
+preview: canvas kit/t508-catalog-states: Apps/Software/Featured app; Apps/Software/Default access; Apps/Software/Narrow featured app; Apps/Software/Metered connection; Apps/Software/Saved catalog offline; Apps/Software/Source unavailable; Apps/Software/Disk full; Apps/Software/App catalog; Apps/Software/Education; Apps/Software/Narrow app catalog; Apps/Software/Large app catalog; Apps/Software/Library; Apps/Software/Updates; Apps/Software/Automatic update
 ---
 
 ## Goal
@@ -82,6 +82,18 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
 - 2026-12-30T08:08Z agent, iteration 8: Should Software offer a separate Load Anyway button for each catalog on a connection that may cost money?
   - In Metered connection, try loading just Flatport. Flathub stays paused. Saved catalog offline and Source unavailable show what you can still browse.
   - Default access shows what the app gets before you answer any questions. Disk full shows a failed update. These five examples use sample data and make no network requests. The earlier catalog previews follow them.
+- 2026-12-30T22:56Z owner: - Yes, the metered connection logic is good.
+  - I don't like the permission card. Too busy, too complex, too many font sizes and colors. Also, the button is offset from the details one level up. That also needs a better design (those details look very random directly on the background like this. Reword that whole part of the app page.
+- 2026-12-30T22:57Z agent, state: I’ll keep Load Anyway separate for each catalog. I’ll group the app details, simplify the wording and colors, and line up the access button with the other rows.
+- 2026-12-30T23:04Z agent, iteration 9: Open Default access. Star Atlas now shows what it can use and what it can’t read in two sentences. Installed sits beside the app name.
+  - Open Permission details and App information. Both rows line up, and the details appear just below the row you opened. I kept the separate Load Anyway choice for each catalog.
+  - Is the app page easier to scan now, including with both rows open?
+- 2026-12-30T23:07Z owner: - I don't think we need to show the size next to the install button as long as it's easy to find elsewhere.
+  - To redo the app page: take inspiration from what we do in Flatport. We're going to need to show more information than what you have now.
+- 2026-12-30T23:08Z agent, state: I’ll compare the page with Flatport, give the missing details room and move the size away from Install while keeping it easy to find.
+- 2026-12-30T23:14Z agent, iteration 10: In Featured app, Star Atlas now shows its size with the category, version and license. The screenshots lead into About and What’s New, with access and the Flatport report alongside.
+  - Compare Default access for the installed version and Narrow featured app for the smaller window. Open App information to see languages and supported processors. These are sample listings.
+  - your turn: Is the information you’d want before installing easy to find?
 
 ## Done when
 
@@ -526,3 +538,31 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
 - 2026-12-30T15:54Z blocked: Waiting for feedback on the five sample screens in iteration 8. Image 32 has the catalog browser. The first installed trial of Install, Update and Remove needs the signed package from f148979be1 in image 33 (T851).
 - 2026-12-30T18:46Z OS is combining images 32 and 33. I compared the two G7 Software scripts. Both have the separate source name. Image 32 lacks the export directory from the earlier arm64 trial. The script in image 33 restores it. OS is checking the image 33 script on the image 32 disk.
 - 2026-12-30T18:46Z blocked: Waiting for feedback on the five screens in iteration 8. Image 33 is the next installed trial for catalog browsing and for Install, Update and Remove with the signed Software package (T851).
+- 2026-12-30T22:57Z unblocked: The owner approved the metered connection behavior and asked for another pass on the app page.
+- 2026-12-30T22:57Z The owner, 2026-12-30, on iteration 8
+  - Yes, the metered connection logic is good.
+  - I don't like the permission card. Too busy, too complex, too many font sizes and colors. Also, the button is offset from the details one level up. That also needs a better design (those details look very random directly on the background like this. Reword that whole part of the app page.
+- 2026-12-30T22:57Z started: Review the current details and permissions together and simplify the app page.
+- 2026-12-30T23:00Z The old default access example put its two actions 16 pt apart horizontally and used three text sizes. I’ll use one group with two aligned rows and show the usual permissions in plain language above them. The full report will keep exact names, access levels, conditions and any part the system refused.
+- 2026-12-30T23:04Z Iteration 9 at 329df4d669 groups the permission summary and app information in one panel. The Installed label moved up beside the app name. Each disclosure now opens beneath its own row.
+  - Types passed and 20 examples rendered in both appearances at 1× and 2×. I inspected the default view, the compact view and a separate sample with both rows open. The two buttons start at x=238, both are 40 pt tall and both labels start at x=274. The first button stayed at y=293 after expansion. The metered download controls have not changed.
+  - This is still a local design preview. After approval, carry it to the current Software branch and adapt the permission behavior checks to the new rows.
+- 2026-12-30T23:04Z preview: canvas kit/t508-catalog-states: Apps/Software/Default access; Apps/Software/Metered connection; Apps/Software/Saved catalog offline; Apps/Software/Source unavailable; Apps/Software/Disk full; Apps/Software/App catalog; Apps/Software/Education; Apps/Software/Narrow app catalog; Apps/Software/Large app catalog; Apps/Software/Featured app; Apps/Software/Library; Apps/Software/Updates; Apps/Software/Automatic update
+- 2026-12-30T23:04Z blocked: Waiting for feedback on the revised app page in iteration 9. The metered connection behavior is approved. The installed trial of Software management needs image 33 (T851).
+- 2026-12-30T23:08Z unblocked: The owner asked for a fuller app page using Flatport as a reference.
+- 2026-12-30T23:08Z started: Compare the information and layout with Flatport before revising the preview.
+- 2026-12-30T23:08Z The owner, 2026-12-30, on iteration 9
+  - “I don't think we need to show the size next to the install button as long as it's easy to find elsewhere.
+  - To redo the app page: take inspiration from what we do in Flatport. We're going to need to show more information than what you have now.”
+- 2026-12-30T23:09Z Compared the Flatport app page with Software. Flatport puts size with package details and keeps the app description, pictures, release notes and verification distinct. The sample will separate what the app does from what it can access.
+  - Keep Install beside the app name, make size visible without opening a disclosure and use samples for information the live catalog does not yet supply.
+- 2026-12-30T23:10Z The installed Star Atlas sample had no pictures, description or developer. Its icon also differed from the featured listing.
+  - I’ll share the fictional app details and original pictures between the examples. Keep the selected source separate from the developer, and keep Flatport hardware tests separate from permission requests.
+- 2026-12-30T23:13Z First drawings exposed a 49 pt offset between the right screenshot and the permission panel. They now share one edge at x=635 in the 1× preview.
+  - I checked the two disclosures open together using temporary samples at 1024 and 640 pt. The list of languages wraps within its row. The narrow page stacks the sections. Checking the final drawings at both scales.
+- 2026-12-30T23:14Z Checked both Star Atlas pages with the developer and Flatport source side by side. The featured page keeps the publisher link. Size appears with category, version and license. About and What’s New sit beside the access summary and the separate Flatport report.
+  - All 20 entries drew in light and dark at 1× and 2×. Type checking and the whitespace check passed. The six languages fit in three lines in a 178.5 pt column and two in a 284 pt column. I checked the narrow page below the fold with both disclosures open.
+  - Sample data provides the pictures, release notes, languages, supported architectures and test result here. No live permission changes, installation, user input or workflow run.
+- 2026-12-30T23:14Z I reviewed the full page at 7bc7025da8, the Installed version in dark mode with both detail rows open and the narrow view down through the hardware report. The information bar shows 48 MB without opening another section. The report stays separate from permissions.
+- 2026-12-30T23:14Z preview: canvas kit/t508-catalog-states: Apps/Software/Featured app; Apps/Software/Default access; Apps/Software/Narrow featured app; Apps/Software/Metered connection; Apps/Software/Saved catalog offline; Apps/Software/Source unavailable; Apps/Software/Disk full; Apps/Software/App catalog; Apps/Software/Education; Apps/Software/Narrow app catalog; Apps/Software/Large app catalog; Apps/Software/Library; Apps/Software/Updates; Apps/Software/Automatic update
+- 2026-12-30T23:14Z blocked: Waiting for review of the fuller app page in iteration 10. The installed catalog and management checks still need image 33 (T851).

@@ -5,7 +5,7 @@ status: in-progress
 owner: t2356-links
 area: os
 created: 2026-12-28
-updated: 2026-12-30T15:50Z
+updated: 2026-12-30T15:59Z
 parent: T826
 ---
 
@@ -68,3 +68,4 @@ It waits for dev mode's switch, the environments and the service that answers fo
 - 2026-12-30T15:50Z Green on arm64 too: all 19 points of F38, the same as on x86_64. It goes on main with image 33.
   - An editor that is open while its link is taken away keeps the folders until it quits; its commands end at once. Settings says so before.
   - Open: a link after a restart of the whole computer, seen on image 33.
+- 2026-12-30T15:59Z In image 33, whose full run goes since 16:01Z (52786450312).

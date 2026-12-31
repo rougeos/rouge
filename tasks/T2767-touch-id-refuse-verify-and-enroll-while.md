@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-30
-updated: 2026-12-30T10:22Z
+updated: 2026-12-30T19:19Z
 ---
 
 ## Goal
@@ -52,3 +52,7 @@ Enforce Touch ID refusal while the laptop lid is closed in hardware/apple/biomet
 - 2026-12-30T10:17Z Warm Apple variant-only CI run 52724401420 on mac/biometrics-lid-guard (14f7e04a9f) passed 100% green in 28.6 min (lint sources 1.4 min, variant apple aarch64 28.1 min). Handed to os-coordinator for merge onto main.
 - 2026-12-30T10:21Z On main (92f03df663). The variant's run 52724401420 was green on exactly this version. It is still to be tried on the laptop: a scan refused with the lid closed, and one that works after it is opened.
 - 2026-12-30T10:22Z Merged onto main at 92f03df663 (os-coordinator #19508, run 52724401420 100% green; 5fe5a2e2bc preserved in main history). Verified ancestry and cleaned up merged mac/biometrics-lid-guard worktree, branch, and Actions caches. Waiting to publish with Image 31 (rev10 + T2766 + T2767) for bare-metal M1 lid-close, mid-scan close, reopen, and logind-restart verification.
+- 2026-12-30T19:19Z Verified automated part of T2767 live on the M1 laptop running 1.20261230.10080:
+  - Startup transitioned lid state unknown -> open cleanly.
+  - Live systemctl restart systemd-logind transitioned open -> unknown (immediately aborting an in-flight Enroll with status=lid_unknown), then automatically recovered unknown -> open within 1 s and subsequent open-lid Enroll scans worked normally.
+  - Remaining: physical 5-second lid-close mid-scan check with owner to mark touchid-lid-disable PASS and close T2767.

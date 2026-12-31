@@ -5,9 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T16:17Z
-blocked: Waiting for review of the two same-name conflicts in iteration 15. Then check the revised wording, keyboard and screen reader descriptions with live transfers on both architectures. Keep the installed sign-out check in T856.
-waiting: the owner
+updated: 2026-12-30T23:12Z
+blocked: Waiting for desktop 82 to land the group and verify the transfer queue on a clean install.
 parent: T117
 preview: canvas kit/t797-conflict: Apps/Files/Same name in two folders
 priority: high
@@ -111,6 +110,24 @@ In iteration 7 the owner chose one window for all transfers (D550). Show the sam
 - 2026-12-30T16:17Z agent, iteration 15: Can you tell which original would move if you chose Keep Both?
   - The Linux trial showed two files named Same.txt going to the same folder. Both rows offered Same 2.txt and neither said where the file came from.
   - The sample now shows “Copy from North” and “Move from South” beside the buttons. The window and buttons stay where you approved them. This is a still example. The buttons don’t change any files.
+- 2026-12-30T22:06Z owner: Show me the normal copy dialog under so that I can compare.
+- 2026-12-30T22:06Z agent, state: I’ll put the regular copy window directly below the two conflicts at the same size, so you can compare them in one view.
+- 2026-12-30T22:08Z agent, iteration 16: The regular copy window now sits directly below the two conflicts. Both are the same width.
+  - Compare the name, progress bar and speed below with the file name, source and choices above. Both examples are still images of the layout. No files change.
+  - your turn: Does the conflict layout work alongside the regular copy window?
+- 2026-12-30T22:11Z owner: I think we could keep the first line the same, and then on the second line replace the bar with "X/z.txt already exists".
+  - Third line can say Keep both as X, but no need for X bytes vs Y bytes.
+- 2026-12-30T22:11Z agent, state: I’ll keep the normal Copying or Moving line, put “Target/Same.txt already exists” where the bar was and leave just the suggested name on the third line. I’ll keep the regular copy below for comparison.
+- 2026-12-30T22:14Z agent, iteration 17: The first line keeps the regular copy or move title. North and South show which original each row refers to.
+  - “Target/Same.txt already exists” replaces the bar. The last line just says “Keep both as Same 2.txt”.
+  - The regular copy window is still below for comparison. No files change in this preview.
+  - your turn: Does this layout make it clear which file you’re keeping?
+- 2026-12-30T22:16Z owner: Yes that's good. Though if I click keep both on the first one, does the 2nd one update to proposing Same 3?
+- 2026-12-30T22:16Z agent, state: I’ll check how the live queue handles the second suggestion when the first transfer takes Same 2.txt. This preview uses fixed examples.
+- 2026-12-30T22:17Z agent: No. In the live app the second row still offers Same 2.txt after the first takes it. You have to click Keep Both again to find out it’s taken. Files protects the first copy and then offers Same 3.txt.
+  - I’ll fix the stale suggestion and check that the second row updates before you click it. It will still wait for you to choose Keep Both or Skip.
+- 2026-12-30T22:28Z agent: It now updates automatically. I checked live transfers on both processors. As soon as North took Same 2.txt, South offered Same 3.txt. It kept that suggestion when the first row disappeared. South stayed where it was, waiting for your choice.
+  - This is in the tested Files branch. The static preview still shows the starting state.
 
 ## Done when
 
@@ -424,3 +441,37 @@ In iteration 7 the owner chose one window for all transfers (D550). Show the sam
   - The mixed-script proposal now keeps 2.txt together. A second conflict shows Same 2.txt is taken and offers Same 3.txt. Very long folder paths may still shorten in the middle. The static preview does not exercise a live transfer or an installed screen reader.
 - 2026-12-30T16:17Z preview: canvas kit/t797-conflict: Apps/Files/Same name in two folders
 - 2026-12-30T16:17Z blocked: Waiting for review of the two same-name conflicts in iteration 15. Then check the revised wording, keyboard and screen reader descriptions with live transfers on both architectures. Keep the installed sign-out check in T856.
+- 2026-12-30T22:06Z unblocked: The owner, 2026-12-30 at 22:06 UTC, on iteration 15: “Show me the normal copy dialog under so that I can compare.”
+- 2026-12-30T22:06Z started: Adding the standard copy window under the two conflicts in the same preview. Keep the approved transfer controls and layout.
+- 2026-12-30T22:08Z On kit/t797-conflict at 18fd5a0171, Same name in two folders shows the regular 428 × 108 pt copy window 24 pt below the conflicts. Both use the Files transfer row. I checked both appearances at 1× and 2×. Both windows start at the same edge. The titles and progress bar start 64 pt inside the frame. The stop button and bar are centered on the same line.
+  - Files types passed. The examples use fixed sample data. The change is confined to the preview.
+- 2026-12-30T22:08Z blocked: Waiting for feedback on the conflict and copy comparison in iteration 16. Then verify live copy and move conflicts on both architectures. Installed sign-out remains in T856.
+- 2026-12-30T22:11Z unblocked: The owner, 2026-12-30 at 22:11 UTC, on iteration 16: “I think we could keep the first line the same, and then on the second line replace the bar with \"X/z.txt already exists\". Third line can say Keep both as X, but no need for X bytes vs Y bytes.”
+- 2026-12-30T22:11Z started: Keep the regular transfer title in the first line. Put the conflict next to the actions and remove the size comparison. Check the new order and the space for the full message in the focused preview.
+- 2026-12-30T22:14Z The owner on iteration 16, 2026-12-30
+  - “I think we could keep the first line the same, and then on the second line replace the bar with "X/z.txt already exists".
+  - Third line can say Keep both as X, but no need for X bytes vs Y bytes.”
+- 2026-12-30T22:14Z On kit/t797-conflict at 26f0719be5, the first line uses the regular transfer title and includes the source folder. The second line names the existing file beside Skip and Keep Both. The third line shows the proposed name without sizes.
+  - Files types passed. I checked the comparison in light and dark at 1× and 2×. The German and Korean drafts cut off the sample path beside the buttons. Shortening those drafts let the full path fit in both languages.
+- 2026-12-30T22:14Z blocked: Waiting for review of iteration 17 against the regular copy window. Then check live copy and move conflicts on both processors, including keyboard focus and screen reader descriptions. Installed sign-out stays in T856.
+- 2026-12-30T22:16Z started: Check how Files handles two transfers suggesting the same name. Follow both actions through the live queue and check the approved layout.
+- 2026-12-30T22:16Z The owner, 2026-12-30, on iteration 17
+  - “Yes that's good. Though if I click keep both on the first one, does the 2nd one update to proposing Same 3?”
+- 2026-12-30T22:16Z unblocked: The owner approved the layout. Check what happens when the first row takes the name proposed by both rows.
+- 2026-12-30T22:17Z The queue currently keeps the second suggestion until a second attempt collides. No files are replaced. Check that accepting the first name refreshes competing suggestions in the same folder and an old click cannot authorize a different name.
+- 2026-12-30T22:20Z Both Linux trials gh-52788329136 and gh-52787810558 show Keep both as Same 2.txt after North finished. A new window check failed on that exact stale name before a second click.
+- 2026-12-30T22:23Z The window check now sees Same 3.txt while North is still copying. A stale press cannot accept or skip South. A further collision on Same 3.txt offers Same 4.txt. Files types passed. Four focused suites passed 105 checks with one Linux-only skip.
+- 2026-12-30T22:24Z On kit/t797-conflict at eff6f969eb, 472 checks passed across 17 suites on macOS with 77 skips. Types, component structure and message extraction passed. A rolled back choice leaves both suggestions alone. The tests also cover another folder, a later arrival, byte names, and accepting the move before the copy.
+- 2026-12-30T22:24Z Started the live Files comparison at eff6f969eb on arm64 in gh-52852556837 and x86_64 in gh-52852556627. Both use native modules from Kit run 52785374414. Check by 22:39 UTC.
+- 2026-12-30T22:28Z I read the two live sessions on eff6f969eb. Both gh-52852556837 on arm64 and gh-52852556627 on x86_64 passed 549 checks with no skips. Preparation took 63 and 62 seconds, the checks and Files trial 67 and 81 seconds.
+  - Tab reached Skip and Keep Both. Both buttons described full paths. When North took Same 2.txt, South offered Same 3.txt before the first row disappeared and kept that choice afterward. South stayed pending without another attempt. The original and existing target remained intact.
+  - Stop canceled only its own copy. Row and window rates matched in the same frame. Closing the browser kept the transfer window open and reopening did not replay the unresolved move. The installed desktop and an actual screen reader are still outstanding.
+- 2026-12-30T22:30Z I verified the entire Files tree in kit/apps-transfer-zoom at 70974afd5f matches the two live runs. The desktop file provider stays disabled. Run 52853406710 checks Files and Preview together on both processors. Read it by 22:47 UTC. Coordinate landing with desktop 82.
+- 2026-12-30T22:30Z blocked: Waiting for run 52853406710 and the desktop 82 landing. After the Apps group lands, check the transfer window on a clean installation.
+- 2026-12-30T22:38Z I read run 52853406710 at 70974afd5f. Apps unit and screen checks passed on both architectures. Units took 7m32s on x86_64 and 7m19s on arm64. Screens took 6m11s and 4m51s respectively. The Apps run reused the built Kit files from main. Kit will signal when desktop 82 lands.
+- 2026-12-30T22:38Z blocked: The combined run passed. Wait for desktop 82, then land the Apps group and check transfers on a clean installation.
+- 2026-12-30T22:49Z The combined Apps branch advanced to 219fab65c9 after run 52853406710 passed. Only Preview’s first-page sizing and related checks changed. I verified that the complete tree matches a13da7d885 from the two Linux trials. The new run has a deadline of 23:08 UTC. Desktop 82 lands first.
+- 2026-12-30T22:49Z blocked: Waiting for the combined check at 219fab65c9 and the desktop 82 landing. Then verify transfers in a clean installation.
+- 2026-12-30T22:59Z I read run 52856335493 on 219fab65c9. Both Apps unit jobs and both screen jobs passed on x86_64 and arm64. The longest was the x86_64 unit job at 8 minutes 55 seconds. This run covers the combined Files and Preview changes. Desktop 82 lands first.
+- 2026-12-30T22:59Z blocked: Waiting for desktop 82 to land the group and verify the transfer queue on a clean install.
+- 2026-12-30T23:12Z Reviewing the combined branch after the T1689 feedback, I confirmed that conflict rows have only Skip and Keep Both. The third line can still extend under the buttons. On reopening Files the same branch can show “Result unknown” for a saved transfer. Keep the T1689 review attached to the integration check.

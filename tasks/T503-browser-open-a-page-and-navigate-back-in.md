@@ -2,11 +2,11 @@
 id: T503
 title: Browser — Open a page and navigate back in the Kit web view
 status: in-progress
-owner: apps coordinator
+owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T18:14Z
-blocked: Waiting for the installed image 33 trial on the Air. Check first paint, offline address correction, navigation and Back. Keep personal accounts out until T2732 and T2783 are verified together.
+updated: 2026-12-30T21:45Z
+blocked: Both desktop 82 trials passed. Waiting for installed navigation, offline correction and Back on the Air with image 33. Keep personal accounts out until the packaged T2732 and T2783 pair is verified.
 parent: T118
 priority: high
 ---
@@ -323,3 +323,17 @@ Use Kit’s Chromium web view and plan for Linux, macOS and Windows (D69). Confi
 - 2026-12-30T17:59Z Both desktop 82 web trials passed on the combined T2732, T2796 and T2799 sources with the missing field added to T2732. Arm64 52806303092 and x86_64 52806312812 each passed 127 enabled tests and refused to show a page without isolation.
   - A separate development run on each processor used local articles to check delayed loads and recovery. The installed image with T2783 still needs checking before accounts are used.
 - 2026-12-30T18:14Z The desktop 82 development engine and native module passed all seven live download cases on arm64 (52808370152) and x86_64 (52808372541) after the test retained the runner settings. This verifies the Kit interface with a loopback server. The installed app and the choice of destination remain separate.
+- 2026-12-30T18:55Z Kit and OS plan to include T2732 and T2783 together in image 34. Image 33 still covers first paint, address correction, navigation and Back with local test pages. Keep personal accounts out until the packaged pair has been verified.
+- 2026-12-30T18:58Z The updated T2732 keeps the refused address and reason in page state, even if no page opened. I checked the dry merge against the earlier download and recovery trials. T2796 is testing this behavior with the desktop 82 changes. The installed check remains separate.
+- 2026-12-30T19:09Z The updated startup refusal check passed on both Linux targets in the desktop 82 web trial (T2796). The page state kept both the address and the reason. The next installed check for that pair still needs image 34.
+- 2026-12-30T20:29Z Image 33 run 52833758607 uses fc3f451f9a. I checked that Cosmos, the framework and its native module all pin f148979be1. The installed trial still uses test pages only.
+- 2026-12-30T21:18Z unblocked: Desktop 82 now includes T2732. Kit asked for the live download, refusal and recovery checks on the actual combined revision e145773f87. The installed trial remains separate.
+- 2026-12-30T21:18Z started: I compared the final web engine, web client, module interface and download test with the earlier combined trial. They match. Running the final branch without source changes on both processors. Use generated local pages and disposable profiles.
+- 2026-12-30T21:19Z Started the final desktop 82 trials on arm64 (52842158139) and x86_64 (52842166639). Each checks e145773f87 before building its engine and module. The refusal check runs before the local article tests. Check recovery, seven downloads, cancellation after the last tab closes and one Reload in a Cosmos window. Review by 21:44 UTC.
+- 2026-12-30T21:19Z blocked: Waiting for final desktop 82 trials 52842158139 and 52842166639. Check by 21:44 UTC. Installed navigation needs image 33. Keep personal accounts out until the paired T2732 and T2783 image is verified.
+- 2026-12-30T21:35Z I verified x86_64 run 52842166639 on e145773f87. All five Cosmos screenshots and window trees show the same address. A slow article stayed open. A stalled page warned at 4.89 s and stopped at 29.82 s. One Reload brought it back with one new engine. All seven downloads and the separate cancellation after closing the last tab passed.
+  - The engine first refused to display a page without isolation. The other tests used local pages in development mode. The installed image and arm64 run are separate.
+- 2026-12-30T21:35Z blocked: Waiting for arm64 trial 52842158139 until 21:44 UTC. Installed navigation needs image 33. Keep personal accounts out until T2732 and T2783 are verified together.
+- 2026-12-30T21:37Z Arm64 passed in 52842158139 at e145773f87. I checked the five pictures and window trees against x86_64. The address stayed put. The warning appeared after 5.13 s, Stop became Reload at 29.84 s and one Reload brought back the article. The refusal test preserved the address and reason. The local development checks used generated pages only.
+- 2026-12-30T21:37Z blocked: Both desktop 82 trials passed. Waiting for installed navigation, offline correction and Back on the Air with image 33. Keep personal accounts out until the packaged T2732 and T2783 pair is verified.
+- 2026-12-30T21:45Z Kit accepted both trials. I verified the only change from e145773f87 to 24bdc24fb2 is the compositor test for restored window positions. The browser and framework sources are identical. The new desktop run is 52846192263.

@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-30
-updated: 2026-12-30T15:33Z
+updated: 2026-12-30T20:26Z
 parent: T2757
 ---
 
@@ -29,3 +29,4 @@ On the Air, Settings can confirm that Wi-Fi joined a network but cannot show the
   - An IPv6 address that is no longer used for new connections, or is still being checked, can be in the list too: the source does not say which.
 - 2026-12-30T14:54Z In image 32, whose full run goes since 14:56Z (52774644614).
 - 2026-12-30T15:33Z What is built of this is on main with the desktop's 81st build (c0b80c9d85) and reaches a computer with image 33. Open until its last points are seen there.
+- 2026-12-30T20:26Z Image 32's red NW4, G35 and NC8 rows were faults of the tests; fixes are ready for image 33, tried on hosted runners (NW4 once, G35 and NC8 five times each, all passed).
