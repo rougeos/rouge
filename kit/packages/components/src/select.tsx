@@ -31,6 +31,8 @@ export interface SelectOption {
  *  separator 8.5 pt. A row has the trigger's side padding, so one laid over the trigger is its
  *  shape (T454). */
 const LIST_PAD = 4.5;
+/** What an overlay keeps from the window's edges (docs/overlays.md). */
+const ROOM_MARGIN = 8;
 
 //
 // Props.
@@ -107,8 +109,8 @@ const Point = tiwi.view`
  * row lies over the trigger, its label exactly where the trigger's is, and the list goes on above
  * and below it; its rows are the trigger's size and text. Where the window has no room above or
  * below, the list shifts to stay inside it, and the chosen row is then no longer over the trigger
- * (AppKit moves a pop-up menu onto the screen the same way; it also scrolls a list taller than
- * the screen, which ours cannot yet: docs/overlays.md).
+ * (AppKit moves a pop-up menu onto the screen the same way). A list taller than its room scrolls
+ * (docs/overlays.md, "A menu longer than its room"), its chosen row still over the trigger.
  */
 export const Select: FC<SelectProps> = props => {
   const { label, options, value, defaultValue, size: sizeGiven, width, isDisabled, isInitiallyOpen, forceState, testID, onChange } = props;
@@ -116,7 +118,7 @@ export const Select: FC<SelectProps> = props => {
   const m = useMetrics(size);
   const [own, setOwn] = useState(defaultValue ?? value ?? "");
   const current = value ?? own;
-  const [open, setOpen] = useState<{ width: number } | undefined>(isInitiallyOpen ? { width: width ?? 0 } : undefined);
+  const [open, setOpen] = useState<{ width: number; y?: number } | undefined>(isInitiallyOpen ? { width: width ?? 0 } : undefined);
   const key = useAnchorKey(testID);
   const ref = useRef<any>(null);
   const items = options.filter((o): o is SelectOption => "value" in o);
@@ -126,7 +128,7 @@ export const Select: FC<SelectProps> = props => {
   // drawn so its first frame is the right size (D70).
   const show = () => {
     const r = ref.current ? native.rect(ref.current) : null;
-    setOpen({ width: r ? r[2] : width ?? 0 });
+    setOpen({ width: r ? r[2] : width ?? 0, y: r?.[1] });
   };
   const hold = useHold(ref, { open: () => show(), close: () => setOpen(undefined) });
   const pick = (v: string) => {
@@ -143,6 +145,11 @@ export const Select: FC<SelectProps> = props => {
     above += "separator" in o ? 8.5 : m.height;
   }
   const at = { abs: [-LIST_PAD, -(LIST_PAD + above)] };
+  // A list longer than its room starts at the room's top, scrolled so that the chosen row is still
+  // over the trigger, and clear of the strip there. One that fits takes no scroll, whatever is
+  // asked (the core holds the offset to what there is to scroll).
+  const top = ROOM_MARGIN + LIST_PAD;
+  const scrolled = open?.y === undefined ? undefined : Math.max(0, top + above - Math.max(open.y, top + m.height));
   const host = usePressable({
     label, isDisabled, forceState, testID, popup: "listbox", isOpen: !!open,
     onPress: () => { if (!hold.isOurs()) show(); }, onTrack: hold.onTrack,
@@ -172,6 +179,7 @@ export const Select: FC<SelectProps> = props => {
           overlay={{ anchor: `${key}-at`, side: "end", align: "start", gap: 0, modal: !hold.isHeld, restore: false }}
           initial={current || undefined}
           selected={current}
+          initialScroll={scrolled}
           minWidth={open.width + 2 * LIST_PAD}
           size={size}
           drive={hold.drive}

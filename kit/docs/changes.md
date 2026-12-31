@@ -665,6 +665,16 @@ Format it as you draw, or draw `Shortcut`; a component that formats it itself ca
 
 ## 2026-12-25
 
+- **Note** A press that closes a menu, a select's list or another modal popup drawn in a surface
+  of its own reaches no control of the window, also while the app has an event to answer (T1553).
+  An overlay that is not modal is no longer closed by a press in its own window, as inside the
+  window it never was.
+
+- **Note** A menu, a submenu, a context menu, a menu bar's menu and a select's list longer than the
+  room they have now scroll, with a mark at an end that has more (T1543, [overlays.md](overlays.md)).
+  A native `<scroll>` takes `endStrips`, any element takes `inert`, and `native.fling` scrolls an
+  area on by itself.
+
 - **Note. A `<VirtualList>` row renders again only when its item, its place or `renderRow` changes**
   (T1576). Scrolling renders only the rows that come in, and a tall window no longer waits for rows or
   asks without end. An app that changes what a row shows without a new item or a new `renderRow`

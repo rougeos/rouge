@@ -285,6 +285,9 @@ pub struct Host {
     pub root: NodeId,
     /// Which of the program's states this is.
     pub(crate) slot: Slot,
+    /// The scroll areas the app has on their way by themselves (`Effect::Fling`), by their keys,
+    /// and their speeds.
+    pub(crate) flinging: HashMap<String, f32>,
     /// Rune's editor for each text input: the text, caret, selection and composition.
     pub editors: HashMap<NodeId, TextEdit>,
     /// The inputs whose initial selection (`initial_selection`, T639) is not spent: set on the
@@ -606,6 +609,12 @@ impl Host {
         let mut sh = shared();
         for id in gone {
             sh.scrolls.remove(id);
+            if let Some(name) = sh.strips.remove(id) {
+                for value in [format!("{name}.above"), format!("{name}.below"), name] {
+                    sh.values.remove(&value);
+                }
+            }
+            sh.erasers.remove(id);
             sh.at_end.remove(id);
             sh.ranges.remove(id);
             sh.rects.remove(id);
@@ -822,6 +831,29 @@ impl Host {
         self.editors.keys().copied().collect::<Vec<_>>().into_iter().for_each(|id| self.forget_input(id));
     }
 
+    /// Scrolls the area `key` on by itself at this speed, in points a second (positive: further
+    /// from its start), to that end; 0 stops it. A menu's list that was on its way stops on a row.
+    fn fling(&mut self, key: String, speed: f32, tx: &mut Tx) {
+        // The fling's velocity is the content's, so it is the offset's turned round.
+        if speed != 0.0 {
+            self.flinging.insert(key.clone(), speed);
+            // So small a deceleration that the speed stays as asked for as long as any menu is long.
+            let steady = rune::ScrollFling::deceleration(0.01).keep_under_reduced_motion(true).without_snap();
+            return tx.fling_with(key, [0.0, -speed], steady);
+        }
+        let was = self.flinging.remove(&key);
+        let row = self.tree().nodes.values().find(|n| n.key == key).and_then(|n| n.props.end_strips);
+        match (was, row) {
+            // A deceleration that would rest half a row on: the list snaps to the row that way, and
+            // keeps its speed into it (`snap_on_glide`).
+            (Some(was), Some(row)) => {
+                let stop = rune::ScrollFling::deceleration(was * was / row).keep_under_reduced_motion(true);
+                tx.fling_with(key, [0.0, -was], stop)
+            }
+            _ => tx.stop_scroll(key),
+        }
+    }
+
     pub(crate) fn effect(&mut self, fx: Effect, tx: &mut Tx) {
         match fx {
             // Focus the app moves (a list a click selected in, a field a dialog opens on) shows
@@ -880,6 +912,7 @@ impl Host {
             // Any element, in the nearest scroll areas around it, both ways.
             Effect::Reveal(key) => tx.scroll_into_view(key),
             Effect::Say(_, words) => tx.announce(words, rune::LiveRegion::Polite),
+            Effect::Fling(key, speed) => self.fling(key, speed, tx),
             // The renderer finds the first in the node by the same rule; the core's answer says
             // whether there is one, so that nothing scrolls when there is none. A column that
             // comes in with its motion takes the focus once it shows.

@@ -9,6 +9,7 @@ use kit_core::protocol::{Event, Kind, PressMods, listen};
 use kit_core::role::Role;
 use kit_core::style::{Direction, Env, Inherited, Length, Style, single_line_input_padding};
 use kit_core::theme;
+use kit_core::tree::{Node, Tree};
 use rune::{Cx, El, Live, Phase, ScrollSpec, Spring, TextEdit, Tx, col, el, row, text, text_input};
 
 use crate::icons;
@@ -171,7 +172,14 @@ pub(crate) fn build(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Optio
         // The memo's id becomes the element's key, so it is the node's own key; for a scroll area
         // that draws a scroll bar, the key of the area the bar wraps it in (scroll_bar.rs), so the
         // node's key still names the scrolling element.
-        let key = if crate::scroll_bar::wraps(n) { crate::scroll_bar::area_key(&n.key) } else { n.key.clone() };
+        let key = if crate::scroll_bar::wraps(n) {
+            crate::scroll_bar::area_key(&n.key)
+        } else if n.kind == Kind::Scroll && n.props.end_strips.is_some() {
+            // And for a menu's list, the key of what masks its ends (`mask_ends`).
+            format!("{}-ends", n.key)
+        } else {
+            n.key.clone()
+        };
         rune::memo::memo_with_hash(key, ver, || build_inner(h, id, inh, env, flow, row_root))
     } else {
         build_inner(h, id, inh, env, flow, row_root)
@@ -228,7 +236,16 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
                 (true, false) => row().scroll_x(),
                 _ => col().scroll(ScrollSpec::default()),
             };
-            reports_scroll(s.min_h(0.0), id, p)
+            let mut s = reports_scroll(s.min_h(0.0), id, p);
+            if let Some(strip) = p.end_strips {
+                // A menu's list: nothing bounces or goes on to what is under it, and a row brought
+                // into view stands clear of the arrows' room (`mask_ends`).
+                s = s.overscroll_behavior(rune::OverscrollBehavior::None).scroll_margin(strip);
+                // At rest both ends stand on a whole row.
+                let snap = rune::ScrollSnapType::Mandatory(rune::ScrollSnapAxis::Y);
+                s = s.scroll_snap_type(snap).scroll_padding_sides([strip, 0.0, strip, 0.0]);
+            }
+            s
         }
         Kind::VList => {
             let count = p.count.unwrap_or(0);
@@ -598,6 +615,9 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     {
         e = e.live_offset(&offset);
     }
+    if p.inert {
+        e = e.inert();
+    }
     let is_parent_of_dragged = n.children.iter().any(|c| tree.nodes.get(c).is_some_and(|c| c.props.draggable.is_some()));
     if p.listens(listen::MEASURE) || p.measure || p.zoomable.is_some() || p.draggable.is_some() || is_parent_of_dragged || p.handle_of.is_some() {
         let live = shared().rects.entry(id).or_insert_with(|| Live::new([0.0; 4])).clone();
@@ -959,6 +979,10 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     if group {
         e = crate::group_press::group(e, id);
     }
+    // What such a list comes to rest on: any of its rows and headings.
+    if p.role != Some(Role::Separator) && tree.nodes.get(&n.parent).is_some_and(|p| p.props.end_strips.is_some()) {
+        e = e.scroll_snap_align(rune::ScrollSnapAlign::Start);
+    }
     if matches!(n.kind, Kind::View | Kind::Scroll | Kind::ShellSurface | Kind::Window | Kind::Image) {
         let flow = kit_core::motion::flow(&plan, n.children.iter().map(|c| tree.nodes.get(c).and_then(|n| crate::at_once::curve(h, *c, n))));
         if group {
@@ -1054,6 +1078,11 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     if (matches!(n.kind, Kind::Input | Kind::Surface | Kind::Terminal) || is_text || p.is_destructive) && !crate::shell::active() {
         e = e.waits_on_activating_press(true)
     }
+    if n.kind == Kind::Scroll
+        && let Some(strip) = p.end_strips
+    {
+        e = mask_ends(e, id, strip)
+    }
     e
 }
 
@@ -1076,10 +1105,32 @@ fn content_padding(h: &Host, n: &kit_core::tree::Node, st: &kit_core::style::Sty
     most(st) + held
 }
 
+/// A menu's list with its ends masked: at an end with more, the rows in the arrow's room, `strip`
+/// points from the list's edge, are erased, so that the menu's own material is what is under the
+/// arrow. Each mask is that room's size in every frame and comes in by its opacity alone, as the
+/// arrow does (`reports_scroll`). Not the renderer's scroll fade: a hard-edged one has no partial
+/// strength, it hid more than a row and a half until the list was a row from the end.
+fn mask_ends(list: El, id: NodeId, strip: f32) -> El {
+    let [above, below] = shared().erasers(id);
+    // The static opacity is the Live's own: the renderer draws a new binding at the element's
+    // static value until the source next changes, and an end's may not (a popup's top, at 0).
+    let eraser = |opacity: &Live<f32>, top: Option<f32>, bottom: Option<f32>| {
+        let e = el().pin(Some(0.0), top, Some(0.0), bottom).h(strip).fill(rune::Color::srgba_u8(0, 0, 0, 255));
+        e.blend_mode(rune::BlendMode::DstOut).opacity(opacity.get()).live_opacity(opacity).inert()
+    };
+    // The list and its masks are drawn together and then over the menu, or the masks would erase
+    // the menu's ground with the rows. A layer's own opacity is what asks for that here; one that
+    // rounds to whole is drawn without it. A screen reader is told nothing of it: the rows stay the
+    // menu's own (T535).
+    let group = col().role(role(Role::None)).shrink().min_h(0.0).layer_opacity(0.999).child(list);
+    group.child(eraser(&above, Some(0.0), None)).child(eraser(&below, None, Some(0.0)))
+}
+
 /// A scrolling element whose offset the app follows: told as it scrolls (`onScroll`), published as
 /// a shared value (`scroll_value`), and kept for the `scroll` request.
 fn reports_scroll(e: El, id: NodeId, p: &kit_core::props::Props) -> El {
     let report = p.listens(listen::SCROLL);
+    let strip = p.end_strips;
     if p.scroll_value.is_none() && !report {
         return e;
     }
@@ -1088,12 +1139,24 @@ fn reports_scroll(e: El, id: NodeId, p: &kit_core::props::Props) -> El {
     shared().scrolls.entry(id).or_insert([0.0, 0.0]);
     e.on_scroll_offset(move |pos| {
         let mut sh = shared();
-        sh.scrolls.insert(id, pos.offset);
+        let was = sh.scrolls.insert(id, pos.offset);
+        // A menu's list says nothing until it moves. A press is held while the app has an event to
+        // answer, so one sent as a menu opens lets a press beside the menu arrive after the menu
+        // has closed, on what was under it.
+        let is_moved = strip.is_none() || (sh.strips.contains_key(&id) && was != Some(pos.offset));
         if let Some(name) = &name {
-            sh.set_value(name, pos.offset[1], true)
+            sh.set_value(name, pos.offset[1], true);
+            if let Some(strip) = strip {
+                let [above, below] = sh.erasers(id);
+                above.snap((pos.offset[1] / strip).clamp(0.0, 1.0));
+                below.snap(((pos.max[1] - pos.offset[1]) / strip).clamp(0.0, 1.0));
+                sh.strips.insert(id, name.clone());
+                sh.set_value(&format!("{name}.above"), pos.offset[1], true);
+                sh.set_value(&format!("{name}.below"), pos.max[1] - pos.offset[1], true);
+            }
         }
         drop(sh);
-        if report {
+        if report && is_moved {
             emit(Event::Scroll { id, x: pos.offset[0], y: pos.offset[1] })
         }
     })
@@ -1151,10 +1214,27 @@ fn child(h: &Host, parent: El, c: NodeId, inh: &Inherited, env: Env, flow: Optio
     match overlay {
         Some(o) => {
             let place = h.program.overlays.borrow().place(c);
-            overlay::attach(parent, built, o, c, h.field_under(c), place, node.is_some_and(|n| n.props.listens(listen::DISMISS)))
+            // A menu or a select's list is never longer than the window leaves it; what is in it
+            // then scrolls. In a surface of its own the screen is its room instead (popups.rs).
+            let list = node
+                .filter(|n| matches!(n.props.role, Some(Role::Menu | Role::ListBox)))
+                .map(|n| (env.height - 2.0 * o.margin, list_step(&tree, n)));
+            overlay::attach(parent, built, o, c, h.field_under(c), place, node.is_some_and(|n| n.props.listens(listen::DISMISS)), list)
         }
         None => parent.child(built),
     }
+}
+
+/// What a menu or a select's list keeps above and below its rows (`py-1`, menuList.tsx).
+const LIST_EDGE: f32 = 4.0;
+
+/// The heights the menu `menu` may be shortened to, `[fixed, step]`: its padding and its border
+/// (half a point at each end), and whole rows. Its scroll area, a child's child, says the
+/// height of a row by the strip it keeps at an end.
+fn list_step(tree: &Tree, menu: &Node) -> [f32; 2] {
+    let frames = menu.children.iter().filter_map(|c| tree.nodes.get(c));
+    let strip = frames.flat_map(|frame| &frame.children).find_map(|c| tree.nodes.get(c)?.props.end_strips);
+    strip.map_or([0.0; 2], |row| [2.0 * LIST_EDGE + 1.0, row])
 }
 
 /// Adds to `parent` what the root this state draws holds (`Tree::drawn_in`).

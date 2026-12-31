@@ -93,6 +93,14 @@ const LONG = [
   { value: "h", label: "Helvetica" }, { value: "i", label: "Inter" },
 ];
 
+// More items than any window has room for (docs/overlays.md, "A menu longer than its room").
+const MANY_FONTS = Array.from({ length: 80 }, (_, i) => ({ value: `f${i + 1}`, label: `Font ${i + 1}` }));
+const MANY: MenuEntry[] = [
+  ...ARRANGE.slice(0, 2),
+  { value: "fonts", label: "Font", submenu: MANY_FONTS },
+  ...Array.from({ length: 80 }, (_, i) => ({ value: `i${i + 1}`, label: `Item ${i + 1}` })),
+];
+
 const VIEW: MenuEntry[] = [
   { value: "icons", label: "As Icons", icon: icons.layoutGrid, shortcut: "Mod+1" },
   { value: "list", label: "As List", icon: icons.list, shortcut: "Mod+2", isChecked: true },
@@ -251,6 +259,12 @@ const OpenRoom = tiwi.view`
 
 const SelectRoom = tiwi.view`
   h-[140px]
+`;
+
+// What a long menu and its submenu cover, so that the note beside them is not under them.
+const LongRoom = tiwi.view`
+  shrink-0
+  w-[440px]
 `;
 
 const ContextRoom = tiwi.view`
@@ -598,6 +612,46 @@ export const MenuBarOpen = entry("Menu bar", () => (
     <BarRoom />
   </Stage>
 ), { group: "Components/Menu", size: [640, 580], keywords: ["dropdown"] });
+
+// Names long enough to pass under an arrow.
+const LONG_NAMES = ["Avenir Next Condensed", "American Typewriter", "Baskerville Old Face", "Big Caslon Display", "Bodoni Seventy-Two", "Century Schoolbook", "Franklin Gothic Medium", "Garamond Premier Pro", "Helvetica Neue Condensed", "Hoefler Text Ornaments", "Iowan Old Style Titling", "Letter Gothic Standard", "Lucida Sans Typewriter", "News Gothic Extended", "Palatino Linotype", "Rockwell Nova Condensed", "Source Serif Display", "Times New Roman", "Trebuchet Humanist", "Zapf Humanist Narrow"]
+  .flatMap((name) => ["Regular", "Italic", "Semibold", "Bold Italic"].map((cut) => ({ value: `${name} ${cut}`, label: `${name} ${cut}` })));
+
+// Both are as tall as the snapshot's window, the room a menu is held to there, so that a picture
+// shows both ends of the list.
+export const MenuLong = entry("Menu: long", () => (
+  <Stage>
+    <Top6>
+      <LongRoom>
+        <Menu label="Typeface" entries={LONG_NAMES} onAction={() => {}} isInitiallyOpen testID="long"
+          trigger={<Button>Typeface</Button>} />
+      </LongRoom>
+      <LongRoom>
+        <Labeled>
+          <Text $weight="medium">Font</Text>
+          <OpenRoom />
+          <Select label="Font" options={MANY_FONTS} defaultValue="f60" width={140} isInitiallyOpen testID="long-beside" />
+        </Labeled>
+      </LongRoom>
+      <Labeled><Note>A menu and a select's list longer than their room scroll. At an end with more, the rows in the arrow's room are masked out and the menu's own ground is under the arrow; the two come in together over a row of scroll, and go at the end. Scroll with two fingers or a wheel, rest the pointer on an arrow, or use the arrow keys.</Note></Labeled>
+    </Top6>
+  </Stage>
+), { group: "Components/Menu", size: [1060, 1096], keywords: ["dropdown", "scroll"] });
+
+export const SelectLong = entry("Select: long", () => (
+  <Stage>
+    <Top6>
+      <LongRoom>
+        <Labeled>
+          <Text $weight="medium">Font</Text>
+          <OpenRoom />
+          <Select label="Font" options={MANY_FONTS} defaultValue="f60" width={140} isInitiallyOpen testID="long-select" />
+        </Labeled>
+      </LongRoom>
+      <Labeled><Note>A list longer than its room opens scrolled so that the chosen row is over the trigger, where the room allows. Shown already open here, it only brings the chosen row into view: press Escape, then the trigger, to see it open as it does in an app.</Note></Labeled>
+    </Top6>
+  </Stage>
+), { group: "Components/Select", size: [1060, 1096], keywords: ["dropdown", "scroll"] });
 
 // The list opens over its trigger, as AppKit's pop-up button: the chosen row over the trigger,
 // its label where the trigger's is.
