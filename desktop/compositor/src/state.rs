@@ -476,6 +476,9 @@ pub struct Comp {
     /// being sent on one of them.
     pub control_conns: usize,
     pub control_picture_busy: bool,
+    /// The rectangle whose frames the check has counted (control.rs, `watch`).
+    #[cfg(feature = "test-hooks")]
+    pub watched: Option<crate::control::Watched>,
     /// The check's test input (`ROUGE_COMPOSITOR_TEST_INPUT=1`, headless
     /// only): clicks and keys through the control socket.
     pub test_input: bool,
@@ -821,6 +824,8 @@ impl Comp {
             repeat_limit: REPEAT_LIMIT,
             control_conns: 0,
             control_picture_busy: false,
+            #[cfg(feature = "test-hooks")]
+            watched: None,
             test_input: false,
             test_fault: None,
             scroll_feel: crate::scroll::Feel::DEFAULT,

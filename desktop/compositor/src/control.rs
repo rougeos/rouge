@@ -35,6 +35,10 @@
 //!                       `mode`, what was counted, and the screen's formats
 //!   {"cmd":"frames"}    the frame log: frames drawn since start, first-frame
 //!                       times, the last frames, the last frame's filters
+//!   {"cmd":"watch","rect":[x,y,w,h]}  headless: from now on, for each frame
+//!                       drawn, how many pixels of the rectangle differ from
+//!                       what it shows now. Without "rect" it stops, and says
+//!                       them: "differing", a number a frame
 //!   {"cmd":"display_properties"}  each connector of the screen's device:
 //!                       its properties, its CRTC's and primary plane's,
 //!                       and its EDID's colour (display_props.rs); read
@@ -280,6 +284,8 @@ enum Request {
     /// takes pictures of the screen may have it, drawn again.
     Picture { rect: Option<[i32; 4]>, output: Option<String>, #[serde(default)] captured: bool },
     Frames { output: Option<String> },
+    /// What each frame shows of one rectangle (headless).
+    Watch { rect: Option<[i32; 4]>, output: Option<String> },
     /// What a frame is made of (cost.rs): `mode` "off", "times" or "pixels" switches the
     /// looking; without it, what was counted. Nothing drawn changes.
     FrameCost { mode: Option<String>, age: Option<usize>, output: Option<String> },
@@ -897,6 +903,46 @@ fn close(conn: &Shared, state: &mut Comp) {
     state.control_conns = state.control_conns.saturating_sub(1);
 }
 
+/// The part `rect` of an RGBA picture; all of it without one.
+fn cut((w, h, data): (u32, u32, Vec<u8>), rect: Option<[i32; 4]>) -> (u32, u32, Vec<u8>) {
+    let Some([x, y, cw, ch]) = rect else { return (w, h, data) };
+    let (x0, y0) = (x.clamp(0, w as i32) as usize, y.clamp(0, h as i32) as usize);
+    let (x1, y1) = (x.saturating_add(cw).clamp(0, w as i32) as usize, y.saturating_add(ch).clamp(0, h as i32) as usize);
+    let (cw, ch) = (x1.saturating_sub(x0), y1.saturating_sub(y0));
+    let mut out = Vec::with_capacity(cw * ch * 4);
+    for row in y0..y0 + ch {
+        let at = (row * w as usize + x0) * 4;
+        out.extend_from_slice(&data[at..at + cw * 4]);
+    }
+    (cw as u32, ch as u32, out)
+}
+
+/// A rectangle of one screen, whose frames are counted for the check (`watch`).
+pub(crate) struct Watched {
+    screen: ScreenId,
+    rect: [i32; 4],
+    /// What it showed as the count began.
+    before: Vec<u8>,
+    /// For each frame since, how many of its pixels are other than those.
+    differing: Vec<u32>,
+}
+
+fn watched_part(state: &mut Comp, screen: ScreenId, rect: [i32; 4]) -> Result<Vec<u8>, String> {
+    state.picture(screen, false).map(|p| cut(p, Some(rect)).2)
+}
+
+/// A frame of `screen` was drawn.
+pub(crate) fn frame_watched(state: &mut Comp, screen: ScreenId) {
+    let Some(rect) = state.watched.as_ref().filter(|w| w.screen == screen).map(|w| w.rect) else { return };
+    let Ok(now) = watched_part(state, screen, rect) else { return };
+    let Some(w) = state.watched.as_mut() else { return };
+    // (A picture holds some thousands of frames' worth of numbers at most.)
+    if w.differing.len() < 4096 {
+        let differing = now.chunks_exact(4).zip(w.before.chunks_exact(4)).filter(|(a, b)| a.iter().zip(b.iter()).any(|(a, b)| a.abs_diff(*b) > 2)).count();
+        w.differing.push(differing as u32);
+    }
+}
+
 fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
     // The requests that stand in for a device are the person's input, as
     // that device's events are (udev.rs, `of_the_person`).
@@ -1308,6 +1354,20 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             // `due`: something changed that no frame shows yet (`picture` reads the last one).
             Ok(screen) => json!({"ok": true, "frames": state.screens[screen].frames, "due": state.screens[screen].dirty, "uptime_ms": state.ms_since_start(), "held": state.held.report()}),
             Err(e) => json!({"ok": false, "error": e}),
+        },
+        Request::Watch { rect: Some(rect), output } => match named_screen(state, output.as_deref()) {
+            Ok(screen) => match watched_part(state, screen, rect) {
+                Ok(before) => {
+                    state.watched = Some(Watched { screen, rect, before, differing: Vec::new() });
+                    json!({"ok": true})
+                }
+                Err(e) => json!({"ok": false, "error": e}),
+            },
+            Err(e) => json!({"ok": false, "error": e}),
+        },
+        Request::Watch { rect: None, .. } => match state.watched.take() {
+            Some(w) => json!({"ok": true, "differing": w.differing}),
+            None => json!({"ok": false, "error": "nothing is watched"}),
         },
         Request::FrameCost { mode, age, output } => match named_screen(state, output.as_deref()) {
             Ok(screen) => state.frame_cost(screen, mode.as_deref(), age),
@@ -1829,19 +1889,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 Ok(screen) => screen,
                 Err(e) => return (json!({"ok": false, "error": e}), None),
             };
-            let cut = |(w, h, data): (u32, u32, Vec<u8>)| -> (u32, u32, Vec<u8>) {
-                let Some([x, y, cw, ch]) = rect else { return (w, h, data) };
-                let (x0, y0) = (x.clamp(0, w as i32) as usize, y.clamp(0, h as i32) as usize);
-                let (x1, y1) = (x.saturating_add(cw).clamp(0, w as i32) as usize, y.saturating_add(ch).clamp(0, h as i32) as usize);
-                let (cw, ch) = (x1.saturating_sub(x0), y1.saturating_sub(y0));
-                let mut out = Vec::with_capacity(cw * ch * 4);
-                for row in y0..y0 + ch {
-                    let at = (row * w as usize + x0) * 4;
-                    out.extend_from_slice(&data[at..at + cw * 4]);
-                }
-                (cw as u32, ch as u32, out)
-            };
-            match state.picture(screen, captured).map(cut).and_then(|(w, h, data)| Ok((w, h, crate::render::encode_png(w, h, &data)?))) {
+            match state.picture(screen, captured).map(|p| cut(p, rect)).and_then(|(w, h, data)| Ok((w, h, crate::render::encode_png(w, h, &data)?))) {
                 Err(e) => json!({"ok": false, "error": e}),
                 Ok((w, h, png)) => {
                     return (json!({"ok": true, "width": w, "height": h, "bytes": png.len(), "launcher_frames": state.launcher.frames()}), Some(png));

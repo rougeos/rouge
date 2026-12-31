@@ -48,6 +48,8 @@ WINDOW_ITEM = re.compile(r"^dock-window-\d+$")
 SYSTEM = "menu-bar-system"
 TITLE = re.compile(r"^menu-bar-app-menu-(-?\d+)$")
 MENU = re.compile(r"^menu-bar-app-menu--?\d+-menu$")
+# The fewest of the 1600 watched pixels that a menu changes: its words and its tone.
+MENU_PIXELS = 40
 ROW = re.compile(r"^menu-bar-app-menu--?\d+-menu(-row:-?\d+-menu)*-row:-?\d+$")
 
 
@@ -109,6 +111,68 @@ class Bar(Commands):
 
     def windows(self):
         return ask(self.ctl, {"cmd": "windows"})["windows"]
+
+
+def watch(d):
+    """Has the compositor count, in each frame from now on, the pixels that are not as now, where the menu under
+    Text and the one under Edit both lie: under Edit's title, in their first row."""
+    x, y, _, height = d.node(d.title("Edit"))["bounds"]
+    time.sleep(QUIET_S)
+    ask_ok(d.ctl, {"cmd": "watch", "rect": [round(x) + 4, round(y + height) + 8, 80, 20]})
+
+
+def watched(d):
+    time.sleep(QUIET_S)
+    return ask(d.ctl, {"cmd": "watch"})["differing"]
+
+
+def is_one_step(frames):
+    """From the first frame with a menu on, every frame has one. (The counts that were read with none are all 0.)"""
+    first = next((n for n, pixels in enumerate(frames) if pixels >= MENU_PIXELS), None)
+    return first is not None and min(frames[first:]) >= MENU_PIXELS
+
+
+def point_at(d, name):
+    x, y, width, height = d.node(d.title(name))["bounds"]
+    ask(d.ctl, {"cmd": "test_motion", "x": x + width / 2, "y": y + height / 2})
+
+
+def along_the_bar(d, first, *then):
+    """A menu opened, and the pointer on to the next titles with it open: what was drawn."""
+    watch(d)
+    d.opens_menu(first)
+    for name in then:
+        time.sleep(QUIET_S)
+        point_at(d, name)
+        wait_for(lambda: d.open() == [name] and d.rows(), 5, 0.01)
+    frames = watched(d)
+    d.key(ESC)
+    d.is_shut("Window a")
+    return frames
+
+
+def not_answering_along(d, w):
+    """The same, to a menu of an app that does not answer: what the tree said, and what was drawn."""
+    watch(d)
+    d.opens_menu("Text", "Bold")
+    os.kill(w.a.p.pid, signal.SIGSTOP)
+    said, start = [], time.monotonic()
+    try:
+        point_at(d, "Edit")
+        while time.monotonic() < start + 2:
+            tree = d.tree()
+            now = [*d.open(tree), *(n.get("label") for n in walk(tree) if (n.get("role") or "") == "menuitem" and "app-menu" in (n.get("id") or ""))]
+            # (The new menu is a surface of its own, whose elements are in the tree from its first layout: for a
+            # moment the tree may hold neither. What is seen is what was drawn, below.)
+            if now and (not said or said[-1] != now):
+                said.append(now)
+            time.sleep(0.005)
+        frames = watched(d)
+    finally:
+        os.kill(w.a.p.pid, signal.SIGCONT)
+    d.key(ESC)
+    d.is_shut("Window a")
+    return said, frames
 
 
 def an_app(d):
@@ -235,28 +299,16 @@ def an_app(d):
         d.is_shut("Window a")
         check("app-menus.window-went", bool(away) and mine and ran == [] and bool(its) and "checked" in its[0][1], {"away": bool(away), "in front": mine, "ran": ran, "rows": its})
 
-        # An app that does not answer: the menu before stays for a moment, and the next one says so in the end.
+        # An app that does not answer: the menu before stays until the next one says so, and in the end.
         d.is_shut("Window a")
-        d.opens_menu("Text", "Bold")
-        os.kill(w.a.p.pid, signal.SIGSTOP)
-        said, start = [], time.monotonic()
-        try:
-            x, y, width, height = d.node(d.title("Edit"))["bounds"]
-            ask(d.ctl, {"cmd": "test_motion", "x": x + width / 2, "y": y + height / 2})
-            while time.monotonic() < start + 2:
-                tree = d.tree()
-                now = [*d.open(tree), *(n.get("label") for n in walk(tree) if (n.get("role") or "") == "menuitem" and "app-menu" in (n.get("id") or ""))]
-                if not said or said[-1] != now:
-                    said.append(now)
-                time.sleep(0.005)
-        finally:
-            os.kill(w.a.p.pid, signal.SIGCONT)
-        d.key(ESC)
-        d.is_shut("Window a")
+        along = [along_the_bar(d, "Text", "Edit", "Text", "Edit") for _ in range(3)]
+        check("app-menus.along-the-bar", all(is_one_step(frames) for frames in along), {"pixels of a menu, a frame each": along})
+        said, frames = not_answering_along(d, w)
         settled(d)
         again = d.opens_menu("Edit", "Erase_All")
         d.key(ESC)
-        check("app-menus.slow", said == [["Text", "Bold", "Recent"], ["Edit", "Loading…"], ["Edit", "Not Answering"]] and again, {"said": said, "then": again})
+        check("app-menus.slow", said == [["Text", "Bold", "Recent"], ["Edit", "Loading…"], ["Edit", "Not Answering"]] and is_one_step(frames) and again,
+              {"said": said, "pixels of a menu, a frame each": frames, "then": again})
 
         w.set({"key": "none", "hasMenus": False})
         wait_for(lambda: d.in_front() == "Window none", 5, 0.02) or d.front("Window none")
