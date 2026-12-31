@@ -104,10 +104,11 @@ impl AnecHeader {
         let row_bytes = w
             .checked_mul(2)
             .ok_or_else(|| "ANEC row byte size overflow".to_string())?;
-        let row_stride_bytes = if row[4] == 0 {
+        // ANEC v2 nchw[slot] layout: [N, C, H, W, plane_stride_bytes, row_stride_bytes].
+        let row_stride_bytes = if row[5] == 0 {
             row_bytes
         } else {
-            usize::try_from(row[4]).map_err(|_| "ANEC row_stride overflow".to_string())?
+            usize::try_from(row[5]).map_err(|_| "ANEC row_stride overflow".to_string())?
         };
         if row_stride_bytes < row_bytes || row_stride_bytes % 2 != 0 {
             return Err(format!("ANEC slot {slot} invalid row_stride"));
@@ -116,10 +117,10 @@ impl AnecHeader {
         let min_plane_stride = h
             .checked_mul(row_stride_bytes)
             .ok_or_else(|| "ANEC plane stride overflow".to_string())?;
-        let plane_stride_bytes = if row[5] == 0 {
+        let plane_stride_bytes = if row[4] == 0 {
             min_plane_stride
         } else {
-            usize::try_from(row[5]).map_err(|_| "ANEC plane_stride overflow".to_string())?
+            usize::try_from(row[4]).map_err(|_| "ANEC plane_stride overflow".to_string())?
         };
         if plane_stride_bytes < min_plane_stride {
             return Err(format!("ANEC slot {slot} invalid plane_stride"));

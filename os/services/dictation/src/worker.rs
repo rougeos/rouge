@@ -447,6 +447,22 @@ fn write_worker_result(mut result_file: File, outcome: &WorkerOutcome) {
     let _ = result_file.flush();
 }
 
+/// Compute the number of valid (non-padded) encoder frames corresponding to
+/// `valid_mel_frames` inside a fixed-window encoder compiled for
+/// `total_mel_frames -> total_enc_frames`.
+pub(crate) fn valid_encoder_frames(
+    valid_mel_frames: usize,
+    total_mel_frames: usize,
+    total_enc_frames: usize,
+) -> usize {
+    if total_mel_frames == 0 || total_enc_frames == 0 {
+        return total_enc_frames;
+    }
+    ((valid_mel_frames as u64).saturating_mul(total_enc_frames as u64))
+        .div_ceil(total_mel_frames as u64)
+        .clamp(1, total_enc_frames as u64) as usize
+}
+
 /// Core verified worker execution pipeline.
 ///
 /// Streams encoder subgraphs one-by-one from `model_dir_fd` FIRST (dropping
@@ -566,6 +582,8 @@ where
     // Phase 1: Stream encoder subgraphs one-by-one BEFORE loading decoder weights
     // or tokenizer so the ~700 MB encoder bundle and 160 MB decoder never overlap
     // in memory.
+    let valid_mel_frames = mel.valid_frames;
+    let total_mel_frames = mel.frames;
     let enc_hidden = match run_encoder(model_dir_fd.as_fd(), &manifest, &mel.data, mel.frames) {
         Ok(out) => out,
         Err((error, code)) => {
@@ -692,9 +710,14 @@ where
         }
     }
 
+    // Slice encoder output to the valid (non-padded) audio span so right-padded
+    // silence frames in fixed-window bundles do not enter decoder cross-attention.
+    let valid_t_enc = valid_encoder_frames(valid_mel_frames, total_mel_frames, t_enc);
+    let enc_slice = &enc_hidden[..valid_t_enc * enc_proj_size];
+
     let generated = match decoder.greedy_decode_with_eos(
-        &enc_hidden,
-        t_enc,
+        enc_slice,
+        valid_t_enc,
         &prompt_ids,
         MAX_DECODE_TOKENS,
         WORKER_DECODER_THREADS,
@@ -932,8 +955,8 @@ mod tests {
                 buf[off..off + 8].copy_from_slice(&val.to_le_bytes());
             }
         };
-        write_nchw(&mut buf, 4, [1, 1, in_h, in_w, in_w * 2, in_h * in_w * 2]);
-        write_nchw(&mut buf, 5, [1, 1, out_h, out_w, out_w * 2, out_h * out_w * 2]);
+        write_nchw(&mut buf, 4, [1, 1, in_h, in_w, in_h * in_w * 2, in_w * 2]);
+        write_nchw(&mut buf, 5, [1, 1, out_h, out_w, out_h * out_w * 2, out_w * 2]);
 
         buf[0x6b0 + 4] = BAR_ROLE_INPUT;
         buf[0x6b0 + 5] = BAR_ROLE_OUTPUT;
@@ -1140,5 +1163,18 @@ mod tests {
         .map(String::from)
         .collect();
         assert_eq!(parse_worker_cli(&argv2).unwrap_err(), "missing_arg_value");
+    }
+
+    #[test]
+    fn valid_encoder_frames_trims_right_padded_window() {
+        // 10.02s speech (1002 valid mel frames) inside 35.2s window (3520 -> 440)
+        assert_eq!(valid_encoder_frames(1002, 3520, 440), 126);
+        // Full 35.2s window stays 440
+        assert_eq!(valid_encoder_frames(3520, 3520, 440), 440);
+        // 5s window (512 -> 64)
+        assert_eq!(valid_encoder_frames(500, 512, 64), 63);
+        assert_eq!(valid_encoder_frames(512, 512, 64), 64);
+        // Very short audio clamps to at least 1 frame
+        assert_eq!(valid_encoder_frames(2, 3520, 440), 1);
     }
 }

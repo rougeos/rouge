@@ -784,9 +784,9 @@ fn r1_surface_stride_pack_unpack_and_multisubgraph_bundle() {
             b[off..off + 8].copy_from_slice(&val.to_le_bytes());
         }
     };
-    // 1x1x2x4 FP16 (logical=16 bytes), row_stride=16 (8 bytes padding per row), plane_stride=64
-    write_nchw(&mut buf, 4, [1, 1, 2, 4, 16, 64]);
-    write_nchw(&mut buf, 5, [1, 1, 2, 4, 16, 64]);
+    // 1x1x2x4 FP16 (logical=16 bytes), plane_stride=64, row_stride=16 (8 bytes padding per row)
+    write_nchw(&mut buf, 4, [1, 1, 2, 4, 64, 16]);
+    write_nchw(&mut buf, 5, [1, 1, 2, 4, 64, 16]);
     buf[0x6b0 + 4] = BAR_ROLE_INPUT;
     buf[0x6b0 + 5] = BAR_ROLE_OUTPUT;
 

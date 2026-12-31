@@ -3,6 +3,7 @@
 //! [`crate::accel::AccelBackend`].
 
 pub mod anec;
+pub mod plan;
 pub mod uapi;
 
 use crate::accel::{AccelBackend, AccelError, AccelProfile, MAX_PROFILE_BO_BYTES};
@@ -10,6 +11,8 @@ use crate::math::{f16_to_f32, f32_to_f16};
 use crate::mel::N_MELS;
 use crate::models::{load_verified_file, ModelError, ModelManifest};
 use anec::parse_anec_header;
+use plan::{execute_bundle_plan, parse_bundle_plan, parse_host_consts};
+use std::collections::HashMap;
 use std::os::fd::BorrowedFd;
 use uapi::{accelerator_matches_chip_family, linux_client::AneDevice, AneError};
 
@@ -90,6 +93,50 @@ impl AccelBackend for AppleAneBackend {
         })?;
         if !accelerator_matches_chip_family(&manifest.accelerator, dev.caps.chip_family) {
             return Err(AccelError::Unavailable("accelerator_mismatch"));
+        }
+
+        if let Some(plan_path) = manifest.plan_json.as_deref() {
+            let plan_bytes =
+                load_verified_file(model_dir_fd, manifest, plan_path).map_err(|e| match e {
+                    ModelError::NotFound => AccelError::ModelInvalid("not_found"),
+                    ModelError::Invalid(c) => AccelError::ModelInvalid(c),
+                })?;
+            let plan = parse_bundle_plan(&plan_bytes, manifest)?;
+            drop(plan_bytes);
+
+            let host_consts = if plan.host_consts.is_empty() {
+                HashMap::new()
+            } else {
+                let hc_path = manifest
+                    .host_consts_bin
+                    .as_deref()
+                    .ok_or(AccelError::ModelInvalid("missing_host_consts"))?;
+                let hc_bytes =
+                    load_verified_file(model_dir_fd, manifest, hc_path).map_err(|e| match e {
+                        ModelError::NotFound => AccelError::ModelInvalid("not_found"),
+                        ModelError::Invalid(c) => AccelError::ModelInvalid(c),
+                    })?;
+                let parsed = parse_host_consts(&plan.host_consts, &hc_bytes)?;
+                drop(hc_bytes);
+                parsed
+            };
+
+            let hidden = execute_bundle_plan(
+                &plan,
+                model_dir_fd,
+                manifest,
+                mel_data,
+                host_consts,
+                |anec_bytes, in_refs| {
+                    dev.run_anec(anec_bytes, in_refs).map_err(|e| match e {
+                        AneError::Unavailable(c) => AccelError::Unavailable(c),
+                        AneError::Failed(_) => AccelError::Failed("accel_submit"),
+                    })
+                },
+            )?;
+            // Release device descriptor before loading decoder weights.
+            drop(dev);
+            return Ok(hidden);
         }
 
         let mut current_tensor = Vec::with_capacity(mel_data.len() * 2);

@@ -360,8 +360,8 @@ fn minimal_anec() -> Vec<u8> {
             buf[off..off + 8].copy_from_slice(&val.to_le_bytes());
         }
     };
-    write_nchw(&mut buf, 4, [1, 1, 16, 128, 256, 16 * 256]);
-    write_nchw(&mut buf, 5, [1, 1, 2, 4, 8, 16]);
+    write_nchw(&mut buf, 4, [1, 1, 16, 128, 16 * 256, 256]);
+    write_nchw(&mut buf, 5, [1, 1, 2, 4, 16, 8]);
 
     buf[0x6b0 + 4] = BAR_ROLE_INPUT;
     buf[0x6b0 + 5] = BAR_ROLE_OUTPUT;

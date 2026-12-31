@@ -52,6 +52,7 @@ pub struct ModelManifest {
     /// bundles using `encoder_anec`, or >= 1 for `encoder_subgraphs`).
     pub encoder_subgraphs: Vec<String>,
     pub plan_json: Option<String>,
+    pub host_consts_bin: Option<String>,
     pub decoder_cad2: String,
     pub tokenizer_json: String,
     pub files: Vec<ManifestFileEntry>,
@@ -68,6 +69,7 @@ pub struct VerifiedModel {
     pub manifest: ModelManifest,
     pub encoder_subgraphs: Vec<Vec<u8>>,
     pub plan_json: Option<Vec<u8>>,
+    pub host_consts_bin: Option<Vec<u8>>,
     pub decoder_cad2: Vec<u8>,
     pub tokenizer_json: Vec<u8>,
 }
@@ -316,6 +318,7 @@ fn parse_manifest(bytes: &[u8], expected_model_id: &str) -> Result<ModelManifest
             "encoder_anec",
             "encoder_subgraphs",
             "plan_json",
+            "host_consts_bin",
             "decoder_cad2",
             "tokenizer_json",
             "files",
@@ -482,6 +485,22 @@ fn parse_manifest(bytes: &[u8], expected_model_id: &str) -> Result<ModelManifest
         None => None,
     };
 
+    let host_consts_bin = match root
+        .get_opt("host_consts_bin")
+        .map_err(|_| ModelError::Invalid("manifest_files"))?
+    {
+        Some(v) => {
+            let s = v
+                .as_str()
+                .map_err(|_| ModelError::Invalid("manifest_files"))?;
+            if !is_safe_filename(s) {
+                return Err(ModelError::Invalid("unsafe_path"));
+            }
+            Some(s.to_string())
+        }
+        None => None,
+    };
+
     let decoder_cad2 = root
         .get_str("decoder_cad2")
         .map_err(|_| ModelError::Invalid("manifest_files"))?;
@@ -545,6 +564,11 @@ fn parse_manifest(bytes: &[u8], expected_model_id: &str) -> Result<ModelManifest
             return Err(ModelError::Invalid("missing_required_file"));
         }
     }
+    if let Some(ref hc) = host_consts_bin {
+        if !files.iter().any(|f| f.path == *hc) {
+            return Err(ModelError::Invalid("missing_required_file"));
+        }
+    }
     for required in [decoder_cad2, tokenizer_json] {
         if !files.iter().any(|f| f.path == required) {
             return Err(ModelError::Invalid("missing_required_file"));
@@ -562,6 +586,7 @@ fn parse_manifest(bytes: &[u8], expected_model_id: &str) -> Result<ModelManifest
         supported_languages,
         encoder_subgraphs,
         plan_json,
+        host_consts_bin,
         decoder_cad2: decoder_cad2.to_string(),
         tokenizer_json: tokenizer_json.to_string(),
         files,
@@ -668,6 +693,10 @@ pub fn verify_and_load_model_from_dir_fd(
         Some(p) => Some(load_verified_file(model_dir_fd, &manifest, p)?),
         None => None,
     };
+    let host_consts_bin = match manifest.host_consts_bin.as_deref() {
+        Some(hc) => Some(load_verified_file(model_dir_fd, &manifest, hc)?),
+        None => None,
+    };
     let decoder_cad2 = load_verified_file(model_dir_fd, &manifest, &manifest.decoder_cad2)?;
     let tokenizer_json = load_verified_file(model_dir_fd, &manifest, &manifest.tokenizer_json)?;
 
@@ -676,6 +705,7 @@ pub fn verify_and_load_model_from_dir_fd(
         let already = entry.path == manifest.decoder_cad2
             || entry.path == manifest.tokenizer_json
             || manifest.plan_json.as_deref() == Some(entry.path.as_str())
+            || manifest.host_consts_bin.as_deref() == Some(entry.path.as_str())
             || manifest.encoder_subgraphs.iter().any(|s| s == &entry.path);
         if !already {
             let _ = load_verified_file(model_dir_fd, &manifest, &entry.path)?;
@@ -686,6 +716,7 @@ pub fn verify_and_load_model_from_dir_fd(
         manifest,
         encoder_subgraphs,
         plan_json,
+        host_consts_bin,
         decoder_cad2,
         tokenizer_json,
     })
@@ -762,6 +793,7 @@ mod tests {
         }
         for (name, content) in [
             ("plan.json", b"{}" as &[u8]),
+            ("host_consts.bin", &[0u8; 16]),
             ("decoder_fp16.bin", b"CAD2-stub"),
             ("tokenizer.json", b"{}"),
         ] {
@@ -781,6 +813,7 @@ mod tests {
   "mel_frames": 3520,
   "encoder_subgraphs": [{}],
   "plan_json": "plan.json",
+  "host_consts_bin": "host_consts.bin",
   "decoder_cad2": "decoder_fp16.bin",
   "tokenizer_json": "tokenizer.json",
   "files": [{}]
@@ -796,7 +829,8 @@ mod tests {
         let dir_fd = open_model_dir(&models_root, "cohere-nano-35s").unwrap();
         let manifest = verify_manifest_in_dir(dir_fd.as_fd(), "cohere-nano-35s", &keys).unwrap();
         assert_eq!(manifest.encoder_subgraphs.len(), 98);
-        assert_eq!(manifest.files.len(), 101);
+        assert_eq!(manifest.host_consts_bin.as_deref(), Some("host_consts.bin"));
+        assert_eq!(manifest.files.len(), 102);
         check_manifest_files_present(dir_fd.as_fd(), &manifest).unwrap();
 
         // Stream-verify every subgraph one by one via open_and_verify_model_file.
@@ -804,7 +838,46 @@ mod tests {
             let bytes = open_and_verify_model_file(dir_fd.as_fd(), &manifest, sg).unwrap();
             assert_eq!(bytes, format!("subgraph-payload-{i:03}").into_bytes());
         }
+        let hc = open_and_verify_model_file(dir_fd.as_fd(), &manifest, "host_consts.bin").unwrap();
+        assert_eq!(hc, vec![0u8; 16]);
 
         let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn host_consts_bin_validation_rejects_unsafe_name_and_missing_file_entry() {
+        let base_json = |hc_field: &str| {
+            format!(
+                r#"{{
+  "format_version": 1,
+  "model_id": "m1",
+  "accelerator": "apple-h13",
+  "mel_frames": 16,
+  "encoder_anec": "sg_000.anec",
+  "plan_json": "plan.json",
+  "host_consts_bin": "{hc_field}",
+  "decoder_cad2": "decoder.cad2",
+  "tokenizer_json": "tokenizer.json",
+  "files": [
+    {{"path": "sg_000.anec", "sha256": "{}", "size": 4}},
+    {{"path": "plan.json", "sha256": "{}", "size": 2}},
+    {{"path": "decoder.cad2", "sha256": "{}", "size": 4}},
+    {{"path": "tokenizer.json", "sha256": "{}", "size": 2}}
+  ]
+}}"#,
+                sha256_hex(b"anec"),
+                sha256_hex(b"{}"),
+                sha256_hex(b"cad2"),
+                sha256_hex(b"{}"),
+            )
+        };
+        assert_eq!(
+            parse_manifest(base_json("../evil.bin").as_bytes(), "m1").unwrap_err(),
+            ModelError::Invalid("unsafe_path")
+        );
+        assert_eq!(
+            parse_manifest(base_json("host_consts.bin").as_bytes(), "m1").unwrap_err(),
+            ModelError::Invalid("missing_required_file")
+        );
     }
 }
