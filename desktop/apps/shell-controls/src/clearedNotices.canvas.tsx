@@ -55,14 +55,13 @@ const view = (id: number, app: string, title: string, body: string, time: string
 const CURRENT: readonly NoticeView[] = [
   { ...view(1, "Messages", "Mia", "Lunch at noon? The place by the river has a table outside.", "9:41 AM"), isUnread: true },
   view(2, "Calendar", "Design review in 10 minutes", "Room 2, or join from your desk.", "9:30 AM"),
-  view(3, "Sketch", "Export finished", "12 drawings are in your Exports folder.", "8:55 AM"),
 ];
 
 // The latest cleared first.
 const CLEARED: readonly NoticeView[] = [
-  view(4, "Mail", "Invoice for March", "The studio sent the invoice you asked for.", "8:12 AM"),
-  view(5, "Photos", "A new shared album", "Sam added 24 photos to Harbor weekend.", "Sat"),
-  view(6, "Files", "Download finished", "handbook.pdf is in Downloads.", "Sat"),
+  view(3, "Mail", "Invoice for March", "The studio sent the invoice you asked for.", "8:12 AM"),
+  view(4, "Photos", "A new shared album", "Sam added 24 photos to Harbor weekend.", "Sat"),
+  view(5, "Files", "Download finished", "handbook.pdf is in Downloads.", "Sat"),
 ];
 
 const APPS = ["Messages", "Calendar", "Sketch", "Mail", "Photos", "Files", "Music", "Notes", "Tasks", "Weather", "Maps", "Podcasts"];
