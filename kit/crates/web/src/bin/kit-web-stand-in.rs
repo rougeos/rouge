@@ -68,7 +68,7 @@ mod stand_in {
     use kit_web::folder::Folder;
     use kit_web::line::message::{Answer, Asks, Cause, Command, Editing, Ended, Life, Profile, ToApp, ToEngine, Want};
     use kit_web::line::{Handle, Picture, Pixels, Put, Way};
-    use kit_web::serve::{MOMENTUM_ENDS, Lender, Served, serve};
+    use kit_web::serve::{Lender, MOMENTUM_ENDS, Served, serve};
 
     struct Page {
         profile: Profile,
