@@ -184,7 +184,7 @@ class Desk:
 
 def step(hc, renderer, target, work):
     say = lambda ok, what: hc.check(ok, f"{renderer}: pointer_hold: {what} (T1672)")
-    for part in (who_may, locked, confined, hint, keys, other_ends, hangs, desktops_pieces, control_chosen):
+    for part in (who_may, locked, confined, hint, places, keys, other_ends, hangs, desktops_pieces, control_chosen):
         part(hc, say, renderer, target, work)
 
 
@@ -375,8 +375,9 @@ def hint(hc, say, renderer, target, work):
         a("hint 30 40")
         mark = a.mark()
         a("free")
-        got = a.wait("motion", mark)
-        say(got == ["motion", "30", "40"], f"let go by its app, the pointer is where the lock's hint said: {got}")
+        a.wait("motion", mark)
+        got = a.since(mark, "motion")
+        say(got == [["motion", "30", "40"]], f"let go by its app, the pointer is where the lock's hint said, told once: {got}")
         d.lock(a)
         a("hint 9999 -50")
         mark = a.mark()
@@ -387,8 +388,10 @@ def hint(hc, say, renderer, target, work):
         a("hint 100 90")
         mark = a.mark()
         d.chord(META, TAB)
-        got = a.wait("motion", mark)
-        say(got == ["motion", "100", "90"], f"and when the desktop ends it: {got}")
+        a.wait("motion", mark)
+        d.ask("info")
+        got = a.since(mark, "motion")
+        say(got == [["motion", "100", "90"]], f"and when the desktop ends it, told once: {got}")
         a("free")
 
         # The cursor: an app that hides it loses that at once when the pointer is taken back.
@@ -401,6 +404,84 @@ def hint(hc, say, renderer, target, work):
         say(hidden is None and shown == "default", f"taken back, the pointer is seen at once, also if the app hides it again: {hidden}, {shown}")
         d.click(a)
         say(d.move(0)["cursor"] is None, f"and is the app's again at the next press in its window")
+
+        d.chord(META, TAB)
+        d.ask("test_motion", **d.at(a))
+        a("shape")
+        d.click(a)
+        cursor = d.move(0)["cursor"]
+        say(cursor == "default", f"the last cursor the app asked for is the one it gets, the default too: {cursor}")
+        a("free")
+
+        d.lock(a)
+        a("hint 30 40")
+        mark = a.mark()
+        d.ask("set_scale", scale=1.25)
+        got = a.since(mark, "motion")
+        say(got == [["motion", "30", "40"]], f"a change of scale leaves the pointer at the lock's hint, told once: {got}")
+        d.ask("set_scale", scale=1)
+        a("free")
+    finally:
+        d.close()
+
+
+def places(hc, say, renderer, target, work):
+    d = Desk(hc, renderer, target, work, "hold-places", pieces=f"banners = {BANNERS}\n")
+    try:
+        a = d.client()
+        d.lock(a)
+        a("free")
+        d.ask("test_motion", **d.at(a, 250, 150))
+        mark = a.mark()
+        a("lock keep")
+        assert a.wait("locked", mark), a.events[mark:]
+        mark = a.mark()
+        a("size 100 80")
+        gone = a.wait("unlocked", mark, 3)
+        mark = a.mark()
+        a("size 300 200")
+        again = a.wait("locked", mark, 3)
+        say(gone and again, f"a window that leaves a locked pointer's place keeps the press: gone {bool(gone)}, locked again {bool(again)}")
+
+        mark = a.mark()
+        d.piece("layer over overlay 700 500 00ff00 keyboard=none")
+        gone = a.wait("unlocked", mark, 3)
+        d.piece("layer-destroy over")
+        d.ask("test_motion", **d.at(a))
+        say(gone and not a.is_held(), f"a piece of the desktop's over a locked pointer takes the press with it: {a.since(mark)[-4:]}")
+        a("free")
+
+        d.lock(a)
+        a("free")
+        a("sub 10 10 80 80")
+        d.ask("test_motion", **d.at(a, 40, 40))
+        mark = a.mark()
+        a("lock-sub keep")
+        assert a.wait("locked", mark), a.events[mark:]
+        a("submove 30 30")
+        a("hint 40 20")
+        mark = a.mark()
+        a("free")
+        a.wait("motion", mark)
+        got = a.since(mark, "motion")
+        say(got == [["motion", "40", "20"]], f"a hint is from where its surface is now: {got}")
+
+        d.ask("test_motion", **d.at(a, 250, 150))
+        a("submove 300 300")
+        d.ask("test_motion", **d.at(a, 50, 100))
+        mark = a.mark()
+        a("confine keep")
+        assert a.wait("confined", mark), a.events[mark:]
+        a("region 0 0 100 200 200 0 100 200")
+        mark = a.mark()
+        d.move(200, 0)
+        last = [float(v) for v in a.since(mark, "motion")[-1][1:]]
+        say(99 <= last[0] < 100, f"a confined pointer stops at the first edge of its region, and jumps no gap: {last}")
+
+        a("region none")
+        d.ask("test_motion", **d.at(a))
+        r = d.ask("test_motion", **d.at(a, a.w["width"] + 2, 100))
+        say(r["edges"] == 0, f"the motion's report is of where the pointer is: edges {r['edges']}")
     finally:
         d.close()
 

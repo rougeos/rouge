@@ -12,7 +12,10 @@
 //!   lock keep|once [X Y W H]    lock_pointer on the window (`lock-sub`: on the sub's surface),
 //!   confine keep|once [X Y W H]   persistent or oneshot, with a region
 //!   free                        destroy the constraint
-//!   region X Y W H | region none
+//!   region X Y W H [X Y W H ..] | region none
+//!   size W H                    the window's picture at another size
+//!   submove X Y                 the sub's surface elsewhere on the window
+//!   shape                       the default cursor, by wp_cursor_shape_v1
 //!   hint X Y                    the lock's cursor position hint, committed
 //!   nocursor                    set_cursor with no surface
 //!   minimize | unmap | nap MS | sync | quit
@@ -30,6 +33,10 @@ use wayland_client::{
 };
 use wayland_protocols::{
     wp::{
+        cursor_shape::v1::client::{
+            wp_cursor_shape_device_v1::{Shape, WpCursorShapeDeviceV1},
+            wp_cursor_shape_manager_v1::WpCursorShapeManagerV1,
+        },
         pointer_constraints::zv1::client::{
             zwp_confined_pointer_v1::{self, ZwpConfinedPointerV1},
             zwp_locked_pointer_v1::{self, ZwpLockedPointerV1},
@@ -233,7 +240,9 @@ impl Client {
             ["region", rest @ ..] => {
                 let region = (rest != ["none"]).then(|| {
                     let region = self.compositor.create_region(&self.qh, ());
-                    region.add(n(1), n(2), n(3), n(4));
+                    for i in (1..words.len()).step_by(4) {
+                        region.add(n(i), n(i + 1), n(i + 2), n(i + 3));
+                    }
                     region
                 });
                 match &self.constraint {
@@ -255,6 +264,23 @@ impl Client {
                 }
             }
             ["nocursor"] => self.pointer.set_cursor(self.state.entered, None, 0, 0),
+            ["size", ..] => {
+                let surface = self.window.as_ref().expect("a window").surface.clone();
+                self.draw(&surface, n(1), n(2), 0x3344aa);
+            }
+            ["submove", ..] => {
+                if let Some((_, sub)) = &self.sub {
+                    sub.set_position(n(1), n(2));
+                }
+                self.window.as_ref().expect("a window").surface.commit();
+            }
+            ["shape"] => {
+                let manager: WpCursorShapeManagerV1 = self.globals.bind(&self.qh, 1..=1, ()).expect("wp_cursor_shape_manager_v1");
+                let device = manager.get_pointer(&self.pointer, &self.qh, ());
+                device.set_shape(self.state.entered, Shape::Default);
+                device.destroy();
+                manager.destroy();
+            }
             ["minimize"] => {
                 if let Some(t) = self.window.as_ref().and_then(|w| w.toplevel.as_ref()) {
                     t.set_minimized();
@@ -443,4 +469,6 @@ delegate_noop!(State: XdgWmDialogV1);
 delegate_noop!(State: XdgDialogV1);
 delegate_noop!(State: XdgActivationV1);
 delegate_noop!(State: ZwpPointerConstraintsV1);
+delegate_noop!(State: WpCursorShapeManagerV1);
+delegate_noop!(State: WpCursorShapeDeviceV1);
 delegate_noop!(State: ZwpRelativePointerManagerV1);
