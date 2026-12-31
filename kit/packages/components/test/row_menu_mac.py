@@ -176,7 +176,7 @@ def run(name, path, pointer, tool, rounds, tag):
         frame = [float(v) for v in win.run("win", app.p.pid).stdout.split()]
         tree = app.tree()
         bar = frame[3] - tree["bounds"][3]
-        print(f"REPORT {part}: window {frame}, root {tree['bounds']}, window says {app.inspect.call('window')}, selected {find(tree, spec['selected'])['bounds']}", flush=True)
+        print(f"REPORT {part}: window {frame}, root {tree['bounds']}, window says {app.inspect.call('window')}, selected {find(tree, spec['selected'])}, away {find(tree, spec['away'])}, other {find(tree, spec['other'])['bounds']}", flush=True)
         x, y = middle(win, spec["selected"], 0.8)
         screen = Screen(tool, app.p.pid, x, y + bar)
         if screen.error:
