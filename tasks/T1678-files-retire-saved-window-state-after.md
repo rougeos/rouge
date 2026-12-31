@@ -2,11 +2,10 @@
 id: T1678
 title: Files — Retire saved window state after the restore offer expires
 status: in-progress
-owner: Files restore review
+owner: apps-coordinator
 area: apps
 created: 2026-12-26
-updated: 2026-12-31T01:53Z
-blocked: Waiting for a TEST image with desktop 83 to repeat the keyboard check (T2827). With T2835 available, verify a partial restore, a refused save, Close, manual launch and expiry separately in installed Files.
+updated: 2026-12-31T03:08Z
 parent: T1490
 ---
 
@@ -168,3 +167,32 @@ Lean: 1
   - Shell, Python and read-only database reader syntax passed. I checked the order of input and the assertions against the earlier records. No guest or hosted job ran.
   - The installed result still needs the first TEST image with desktop 83. This trial covers a direct desktop stop and start only.
 - 2026-12-31T01:53Z blocked: Waiting for a TEST image with desktop 83 to repeat the keyboard check (T2827). With T2835 available, verify a partial restore, a refused save, Close, manual launch and expiry separately in installed Files.
+- 2026-12-31T02:46Z unblocked: Desktop 83 is in final checks at 8ae83a9a08. I confirmed that it contains T2835, its unreadable record fix and T2827. We can now connect Files to the single-window operation independently of the installed keyboard trial.
+- 2026-12-31T02:46Z started: Check the owner of the saved window before its first frame. If Files cannot save the new owner, use the single-window result from Kit to keep that folder out of a later crash offer. Preserve uncertain rows. The keyboard check still needs a TEST image with desktop 83.
+- 2026-12-31T02:47Z At 8ae83a9a08 the desktop path reserves a saved row, draws its frame and then awaits its folder. I will check its run, key and placement both at reservation and after the read.
+  - The version 7 database has no run field. Use the existing migration transaction and Kit backup, leaving older rows without a guessed owner.
+- 2026-12-31T02:49Z Kit can lose the whole crash list if it cannot rewrite one entry. A committed change of run already excludes the restored window, so ask Kit to change the list only after a refused owner write.
+  - The launch test host can use Kit’s exported record operations with generated runtime data. The existing slow-restore check passed locally.
+- 2026-12-31T02:49Z The Files startup check at 8ae83a9a08 starts from version 1, retries after a refused backup, then changes the version number to test refusal. It never opens a real version 7 database in the new app.
+  - The Linux restore check also needs the test compositor on each architecture. Without it the script can exit successfully after skipping restore.
+- 2026-12-31T02:50Z The new storage path records a fresh run on creation and transfers a saved window under the SQLite writer lock before the first desktop frame. After a refused deletion it remembers Close in memory and tries a separate marker.
+  - I am exercising delayed offers and folder reads against the real run reader. An unsupported database must never trigger the fallback.
+- 2026-12-31T02:52Z Nine new startup checks passed. SQLite refused all writes during both a loading Close and a mounted Close. Kit kept Home and dropped only Work. A successful owner write left Kit’s record intact.
+  - A newer or unreadable record during the failed write showed no named frame. I am tightening the Close transaction and the direct saved-key path before handoff.
+- 2026-12-31T02:54Z Prepared a hosted command for both Linux architectures. It checks Files types and native tests, startup refusals and restoring one and two windows under the test compositor.
+  - The separate upgrade trial opens Work in version 7, selects a file and restarts without a window on version 8. It checks the saved row and backup, then checks that old Files refuses version 8 without changing either file.
+  - The generated shell and Python parsed. No hosted jobs or installed tests ran for this preparation.
+- 2026-12-31T02:55Z The writer-lock race passed for a loading frame and an active browser. A second connection took the same key and placement just before Close. Its new owner and row survived.
+  - The version 7 rollback and retry kept both window rows and the pending transfer. 201 checks passed, 20 platform checks skipped locally. Files types, lint and 25 structure and style checks passed.
+- 2026-12-31T02:57Z Signed 031f7ea963 on kit/t1678-ownership from desktop 83 at 8ae83a9a08. No push. The version 8 migration keeps older windows without inferring which run opened them.
+  - The final local checks passed 241 tests with 20 platform skips across Files, Kit run records and structure. Strict Files types, lint, the Files component and controller checks and the Python startup script’s syntax passed.
+  - The launch host and app unit identity were supplied by the tests. Installed startup, refusal, manual recovery and expiry remain open. If all Close writes fail, the in-memory guard ends with the process. No offer UI or cleanup was added.
+- 2026-12-31T02:58Z I reviewed 031f7ea963 on the desktop 83 candidate. Close now rechecks the owner under the same writer lock as deletion. The fallback touches the matching crash record only after the ownership write fails.
+  - Linux trials 52890230086 on arm64 and 52890245337 on x86_64 have started. Arm64 reuses the module from 52888502060. The x86_64 job needs a fresh build. Allow 5 or 13 minutes respectively, with deadlines at 03:13 and 03:21 UTC.
+- 2026-12-31T03:01Z Arm64 run 52890230086 passed types. Two test bundles could not start. The file edit and navigation tests supply a window host without the three new Kit run operations. Asked for a test-only fix. The run stopped before the headless window and upgrade tests.
+- 2026-12-31T03:01Z The arm64 Files run at 031f7ea963 found two launch hosts that lacked the new Kit run exports. I am checking all Files test hosts and the complete local suite.
+- 2026-12-31T03:02Z Signed 8495b2bee4 changes only the editing and navigation test hosts. All three Files startup hosts now export Kit’s real run functions. The two affected suites passed 41 tests with 3 platform skips. Lint passed.
+- 2026-12-31T03:02Z The full local Files suite finished in 22 seconds at 8495b2bee4. It passed 808 of 908 tests, skipped 100 and had no failures. Linux still needs the updated test hosts.
+- 2026-12-31T03:03Z I checked that x86_64 run 52890245337 stopped at the same two missing exports. Both tests now use the real Kit run functions. Nothing in the app changed in the follow-up.
+  - At 8495b2bee4, repeats 52890924951 on arm64 and 52890936009 on x86_64 started at 03:03 UTC. Allow around five and thirteen minutes respectively, with deadlines at 03:19 and 03:27 UTC.
+- 2026-12-31T03:08Z The arm64 repeat 52890924951 passed 908 tests with one macOS-only skip, plus types, the Files window checks and one- and two-window restores under the compositor. I read the older app’s update warning and the upgrade results. The selection survived the upgrade, the older row gained no invented owner, and starting version 7 again left the database and backup byte identical.

@@ -5,8 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-31T00:20Z
-blocked: The x86_64 TEST install and reopening passed. OS has the launch, removal and retained-document check for the test PC. A running update needs a launchable app in two versions. Also check a lost reply, first catalog load and arm64.
+updated: 2026-12-31T03:10Z
 parent: T508
 ---
 
@@ -302,3 +301,22 @@ Show when an update is installed while the earlier version is still running. Kee
   - T508 iteration 11 shows defaults separately in a sample. It still needs review and integration with the live controller.
   - The icon is a separate gap. The installed listing omits artwork and the summary in useMarket.ts. Discover uses the catalog, which explains the magenta icon after reopening.
 - 2026-12-31T00:20Z blocked: The x86_64 TEST install and reopening passed. OS has the launch, removal and retained-document check for the test PC. A running update needs a launchable app in two versions. Also check a lost reply, first catalog load and arm64.
+- 2026-12-31T03:03Z OS coordinator: checked on the test PC with image 33. An app is installed with one press, starts from the launcher, and is removed through Software. The document that it had saved is still there.
+  - It was removed while it ran: it goes on running, and Software says nothing of it.
+  - After the install the page has no icon and says that permission information is unavailable. The Library shows the system's apps by their technical names.
+- 2026-12-31T03:04Z unblocked: OS checked install, launch, editing an existing document and removal on the image 33 test PC. Software says a request for host files was refused. The first launch question offers access to files in a person’s own folders. Trace the two descriptions and whether the app’s identity survives install and removal.
+- 2026-12-31T03:04Z started: Compare the two permission descriptions at the shipped revision and check what happens after install and after removal while the app stays open. Keep the T508 design review separate.
+- 2026-12-31T03:04Z I checked the Text Editor pictures from image 33. The install page shows the pencil icon and description. After install it shows a generic icon and no summary. The first launch question offers access to files in personal folders. After removal the title is the application ID and the running app has a generic dock icon.
+  - OS changed and saved an existing document. OS confirmed that both the document and the app data directory remained after removal. This does not establish saving a new document.
+- 2026-12-31T03:05Z Image 33 shows a wording bug in Software. The broad host request and the first-launch question about the person’s own files have different scopes.
+  - On f148979be1 and main, ProductAccess ignores Look.asks and labels each empty refused part as Request Refused. The service contract says to show the pending question instead.
+  - OS patch 0014 maps host to the files question about ~/user. The first-launch switch starts on for the confirmed publisher. The pictures cannot establish the person’s recorded answer or actual access.
+  - T508 iteration 11 reads Look.asks but would also label xdg-run/gvfs and xdg-run/gvfsd as questions. Show one question about the person’s files and keep those separate in the details.
+- 2026-12-31T03:07Z I checked all twelve test PC pictures against the pinned code. The installed page and Library rebuild each row from List without a summary or icon. Kit already offers readInstalledArt for the exact build.
+  - Library echoes the image source name alongside System App. It uses the app ID if List gives no usable name. Check the raw name fields for the image’s apps before deciding on a packaging change.
+  - After removal Library still selects the ID. With no listed copy or offer, Software shows the ID and an empty permission report. Keep the app’s name with the result and retire that report.
+  - The service leaves an open app running. Software omits that fact in the question and result. Check the current List and Watch readings including kept apps. The dock uses only installed icons.
+  - Software has no Open action. Kit refuses startApp inside a sandbox. The PC user opened Text Editor through the launcher. No live checks or code changes here.
+- 2026-12-31T03:08Z Correct the first-launch report on the shipped layout using the existing question text. Follow the scope in T1733 and T2441, including a separate refusal for unrelated folders. Keep the card redesign in T508 unchanged.
+  - The dock icon after removal is with Kit in T2850. An app may keep running after removal. The confirmation and result still need to tell the person when it does.
+- 2026-12-31T03:10Z OS confirmed that List supplies neither a name nor a version for the three bundled apps on the image 33 test PC. T2851 covers the package data and an installed recheck. No service fields change. Software still needs to omit the internal “image” source label and show the app icons.
