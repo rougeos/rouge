@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T10:38Z
-blocked: Should Terminal warn only for line breaks when it can’t tell whether a paste will run? Claude Code asked for pastes as a block on startup, so with that signal there’s no warning. In “Switch sessions”, check the lighter tab counts too.
+updated: 2026-12-31T10:51Z
+blocked: Should Terminal warn only when a paste has a line break and the program hasn’t asked for pasted text as a block? Codex asked for a block and kept all three lines in the draft until I pressed Return. Without that signal, a line break could run a command.
 waiting: the owner
 parent: T118
 preview: canvas kit/t507-focus: Apps/Terminal/Paste one line; Apps/Terminal/Paste several lines; Apps/Terminal/Restored session; Apps/Terminal/Text size; Apps/Terminal/First shell; Apps/Terminal/Switch sessions
@@ -99,6 +99,14 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
   - I checked Claude Code twice. It asked for pastes as a block on startup. With that signal, even a whole paragraph goes straight through. Bash at its prompt also sent the signal. My Claude Code check was offline, so I couldn’t try a signed-in prompt.
   - Without the signal, Terminal can’t predict every case. A simple shell could run the command. A program that just displays text can look exactly the same. I’d warn in that uncertain case, including a single command ending in Return.
   - In “Switch sessions”, I made the tab counts slightly lighter. They already matched shortcuts exactly. How does the new shade look?
+- 2026-12-31T10:42Z owner: - Actually it's too busy with the tab count, let's omit that.
+  - Can you ACTUALLY test the signal? You're giving me no info to properly make a call here. Test with codex if claude doesn't work.
+- 2026-12-31T10:42Z agent, state: seen
+- 2026-12-31T10:42Z agent, state: I’ll remove the counts and test a real Codex prompt with two lines and a final Return. I’ll check what the program requests, what reaches the prompt and whether anything is submitted.
+- 2026-12-31T10:44Z agent, iteration 12: I tested the actual Codex prompt. It asked for bracketed paste. I pasted “one” and “two” with a final line break, waited, and typed “three” on the next line. Nothing was submitted. Only after I pressed Return did Codex send all three lines together.
+  - I used Codex 0.180.0 in a terminal with a local recorder in place of the model. The paste used the exact bytes our Terminal tests send. With that signal our Terminal skips the warning.
+  - Should we warn only when a paste includes a line break and the program hasn’t requested bracketed paste? Without that signal, the same line break can run a command in one program and simply add a line in another.
+  - I removed the tab counts in “Switch sessions”.
 
 ## Done when
 
@@ -444,3 +452,17 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
 - 2026-12-31T10:38Z I compared light and dark Switch sessions at d5afc6eeb2 and posted iteration 11. This local preview changes just the shared menu detail drawing. Do not merge the preview. Kit will own any shared control change.
   - The warning question covers unmarked line breaks only. We cannot infer execution from the absence of a signal, even with the shell name. No change to paste behavior in the image 36 trial.
 - 2026-12-31T10:38Z blocked: Should Terminal warn only for line breaks when it can’t tell whether a paste will run? Claude Code asked for pastes as a block on startup, so with that signal there’s no warning. In “Switch sessions”, check the lighter tab counts too.
+- 2026-12-31T10:42Z unblocked: The owner wants the count removed and an actual prompt test.
+- 2026-12-31T10:42Z Owner in T507, December 31, 2026
+  - “Actually it's too busy with the tab count, let's omit that.”
+  - “Can you ACTUALLY test the signal? You're giving me no info to properly make a call here. Test with codex if claude doesn't work.”
+- 2026-12-31T10:43Z Removed the tab counts from the session menu in Switch sessions. The selected session still has a checkmark and the tab bar still shows both tabs. Restored the shared menu styling to the original version.
+  - The eight preview examples drew in light and dark at 1× and 2×. All 28 pictures outside Switch sessions matched the prior version byte for byte, including First download and Retry download.
+- 2026-12-31T10:43Z The live Terminal change only removes the count from each menu entry. No menu check required a count. The scoped type check and all 45 Terminal tests passed on macOS. The app bundle built with zero warnings. The installed check remains separate.
+- 2026-12-31T10:46Z I tested Codex 0.180.0 at its interactive prompt. It enabled bracketed paste. The first attempt stopped before the prompt when the background service could not start. I reran without the daemon, with only a local recorder in place of the model.
+  - I sent the Terminal engine test bytes for “one”, CRLF, “two” and a final LF inside paste markers. I waited 2.2 seconds, typed “three” and waited 1.2 seconds. There were no requests. After Return the recorder received all three lines as a single draft. This tested a real prompt in a pseudo-terminal. The installed clipboard path still needs checking.
+  - Posted iteration 12 at 3710571e77. The live menu change e4659d5dac only touches Terminal. Both Linux checks are running for image 36.
+- 2026-12-31T10:48Z Read the hosted results at e4659d5dac for arm64 52950644217 and x86_64 52950650505. Both passed the type check and built identical bundles with zero warnings. All 46 tests passed on each processor, including a mounted session with a checkmark and no counts.
+  - The three linked engine tests passed on both. A marked paste skips the warning. The image trial still declines an unmarked paste containing any line break pending review. Sent the menu commit to Kit for image 36. The combined run and installed checks remain.
+- 2026-12-31T10:48Z blocked: Should Terminal warn only when a paste has a line break and the program hasn’t asked for pasted text as a block? Codex asked for a block and kept all three lines in the draft until I pressed Return. Without that signal, a line break could run a command.
+- 2026-12-31T10:51Z Kit took the menu change. I compared the Terminal files in the combined image 36 candidate a5f51c6c77 with e4659d5dac. They match. The combined runs 52949869768 and 52949873917 cover the parent ecfaf25ace. Wait for Kit to name the revision on main before the installed trial.

@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2026-12-31T10:31Z
+updated: 2026-12-31T10:47Z
 blocked: Waiting for the app to join Kit T2918 after image 36 and OS T2917 in image 37. Repeat the installed resize and reopen trial with the running shell, including both Linux architectures.
 parent: T507
 ---
@@ -62,3 +62,4 @@ Compare the pictures before resizing, after resizing and after reopening. Identi
 - 2026-12-31T10:28Z The Kit coordinator accepted 24c8eb9336 over T2918 for desktop 86. Leave the image 36 app on 3db52b5605.
 - 2026-12-31T10:30Z I compared T2918 at b9a6ba3168 against decb0bef62. Only tests and documentation changed. Kit measured 200 to 360 ms for 256 changes in 10,000 lines, compared with 5 ms for a single size. Kit asked OS to bound the count at 64. The app accepts any count in sequence. When dropping older sizes check the first retained text and the final grid.
 - 2026-12-31T10:31Z OS confirmed 999b873e37 limits each screen to 64 changes, up to 128 across both screens. It joins changes with no intervening output and keeps the sizes of the first retained byte and the current grid. At the limit an intermediate change with the least output is dropped. Check real redraws at that boundary in image 37.
+- 2026-12-31T10:47Z I checked the three-way merge of the new session menu in e4659d5dac with the resize work in 24c8eb9336. It is clean. Keep resize replay for desktop 86 after image 36.

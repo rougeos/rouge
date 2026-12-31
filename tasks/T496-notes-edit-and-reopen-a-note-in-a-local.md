@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T10:07Z
+updated: 2026-12-31T10:47Z
 blocked: Waiting for Kit to land the compatible change through 6788653b96 in desktop 86 and for the installed Notes checks in T2853. Check the text, selection and first visible line on both processors.
 parent: T118
 preview: canvas kit/t2738-notes: Apps/Notes/Local library; Apps/Notes/Empty library; Apps/Notes/Empty library at minimum size; Apps/Notes/Local library at minimum size; Apps/Notes/Long note; Apps/Notes/Long note at minimum size; Apps/Notes/Unsaved changes at minimum size
@@ -346,3 +346,4 @@ Start with durable notes in one local library. Preserve library identity so a se
   - The five launches kept both documents through old, new, narrower new, old and new. Switching notes restored 700 points. The narrower editor went from 637 to 547 points and reopened at 430 points. Both comparisons matched every text pixel in the sampled column. Typing replaced exactly the selected digits. The earlier app saved another edit, visible again in the new app.
   - Sent the two commits together to Kit for 86. These were hosted tests. The installed image still needs its check.
 - 2026-12-31T10:07Z blocked: Waiting for Kit to land the compatible change through 6788653b96 in desktop 86 and for the installed Notes checks in T2853. Check the text, selection and first visible line on both processors.
+- 2026-12-31T10:47Z I compared the Notes tree in desktop 86 candidate 27eec6539c with 6788653b96. The files match and both commits are present together. The full run and installed checks are still pending.

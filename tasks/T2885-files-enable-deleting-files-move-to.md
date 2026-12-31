@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2026-12-31T10:11Z
+updated: 2026-12-31T10:49Z
 blocked: Is it clear from the warnings that “Delete Immediately” deletes just the chosen folder and its contents, while “Empty Trash” deletes all four items? Open the “Delete Immediately” example. Read the warning for “Trip photos” and click Cancel. Then read the warning in the “Empty Trash” example. Both examples use sample files.
 waiting: the owner
 parent: T1451
@@ -78,3 +78,4 @@ Coordinate with OS on the second half of T783 (which currently blocks T1451 by l
 - 2026-12-31T09:45Z Added two checks to the proposed Files and dock behavior. Close the last browser while Files is emptying a large sample folder after confirmation. Check that work continues and the person can see its progress. The presentation still needs review.
   - Separately, verify that the count follows folder changes without polling. At sign-out, release the watch and close the folders before acknowledging release of the volume. Check that a missing mount never appears as empty.
 - 2026-12-31T10:11Z priority: high
+- 2026-12-31T10:49Z OS confirmed how to handle a missing Trash mount. Show unavailable until the next sign-in. A lost connection to Files is different. While reconnecting, the dock does not know the count. Keep the count private to desktop programs and release the watch and open folders before sign-out.

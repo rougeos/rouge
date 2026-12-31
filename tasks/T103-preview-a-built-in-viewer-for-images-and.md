@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-17
-updated: 2026-12-31T09:11Z
+updated: 2026-12-31T10:50Z
 blocked: Waiting for the Files handoff in T2904 and installed read-only checks in T844. Verify the launcher, first-page size and two independent windows with the T643 viewer.
 ---
 
@@ -138,3 +138,5 @@ Lean: 1
 - 2026-12-31T09:11Z OS and Kit confirmed that Files can still give write access to a viewer. Kit is adding the read-only handoff in T2904 for desktop 86. This does not block the desktop 85 viewer changes.
   - OS can check the Files route independently in T844. Include a neighboring file the viewer and editor cannot read. Check the Open dialog with T659 separately.
 - 2026-12-31T09:11Z blocked: Waiting for the Files handoff in T2904 and installed read-only checks in T844. Verify the launcher, first-page size and two independent windows with the T643 viewer.
+- 2026-12-31T10:50Z Read the T2904 packaging change at a926ec8df5. Rebuild the viewer package with the matching desktop 86 tools. A package made with the earlier tools lacks the installed read-only entry even when its source requested one.
+  - Kit reports read-only handoff from Files with the rebuilt test viewer on both processors. The actual Preview package, neighboring file check, PDF launch and two-window trial are pending with OS.
