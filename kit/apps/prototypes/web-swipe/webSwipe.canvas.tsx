@@ -17,7 +17,7 @@ const SHAPES: { value: ArrowShape; label: string }[] = [
   { value: "tab", label: "Edge tab" },
 ];
 
-const HOW = "Swipe two fingers on the gray strips beside the page: to the right goes back, to the left goes forward, and it counts when you lift. For now a swipe over the page itself only scrolls the page. The page that slides over is not offered: the app cannot get a picture of the page you came from, and a made-up one would mislead.";
+const HOW = "Swipe two fingers sideways over the page or beside it: to the right goes back, to the left goes forward, and it counts when you lift. Over something in the page that scrolls sideways, the stroke scrolls that first. The page that slides over is not offered: the app cannot get a picture of the page you came from, and a made-up one would mislead.";
 
 //
 // Style.
