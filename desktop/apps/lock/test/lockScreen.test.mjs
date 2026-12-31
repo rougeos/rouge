@@ -246,7 +246,9 @@ test("somebody else is the bar's first stop, where there is a way to them", t =>
 test("with no other account known there is nothing for somebody else, to press, to reach or to hear", t => {
   const between = { hasField: true, hasOthers: true, isChanging: false, why: undefined };
   const s = screen(t, { state: { between }, isAlone: true });
-  assert.equal(s.host("lock-somebody-else"), undefined);
+  // (Not the element itself: a diff of all it has is too large to be written.)
+  const isDrawn = () => s.host("lock-somebody-else") !== undefined;
+  assert.equal(isDrawn(), false);
   assert.ok(!s.spoken().includes("Someone Else"), s.spoken());
   s.key("tab");
   assert.deepEqual(s.ringed(), ["lock-power"]);
@@ -258,7 +260,7 @@ test("with no other account known there is nothing for somebody else, to press, 
   s.said();
   // It goes with the keys on it: they are the field's again.
   s.accounts(1);
-  assert.deepEqual([s.host("lock-somebody-else"), s.ringed(), s.said()], [undefined, [], ["bar is left"]]);
+  assert.deepEqual([isDrawn(), s.ringed(), s.said()], [false, [], ["bar is left"]]);
 });
 
 test("the field has nothing of what is typed but that something is, locked and at a sign-in", t => {
