@@ -483,6 +483,9 @@ to 1,650 pt past the fingers at the fixed pin and 0 at the port's pin without th
 is not an exact copy: the system merges and re-times posted events, which changes the speed a
 stroke is measured at, so a few replayed lifts went much further than the recording's.
 
+A web view and any other surface has no scrolling of ours: on macOS it is given the system's momentum, and on
+Linux the kit makes one for it from the same tracker and glide (docs/web-view.md, "The momentum after a flick").
+
 ## Under Reduce Motion
 
 A flick glides as usual when the system asks for reduced motion (T469). The owner, 2026-12-22:
