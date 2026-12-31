@@ -2,11 +2,10 @@
 id: T662
 title: Desktop: an app that is starting, or does not respond, shows in the dock and the menu bar
 status: in-progress
-owner: t486-app-lifetime
+owner: kit-coordinator
 area: kit
 created: 2026-12-23
-updated: 2026-12-28T13:07Z
-waiting: the owner
+updated: 2026-12-31T05:31Z
 preview: canvas kit/t662-bar: Menu bar: an app that does not answer (try)
 ---
 
@@ -54,6 +53,10 @@ What exists: the launch knows when it was asked and when the first window came, 
   - You do not need to answer my last question, whether Force Quit asks first. Here only an app that does not answer can be forced to quit, and that happens at once. It comes back with the dock.
   - Your turn, one question: when an app cannot open at all, should that be the same kind of notification as one that quit unexpectedly? My pick: yes.
   - And is the design right otherwise, or is there anything to change?
+- 2026-12-31T00:42Z owner: When an app cannot open at all: a different task is tracking this and I already replied.
+  - Rest looks good.
+  - Let's just make sure to use the new standard spinner control.
+- 2026-12-31T00:43Z agent, state: Read: the design is right, and the spinner becomes the library's standard one. Building it now.
 
 ## Done when
 
@@ -272,3 +275,19 @@ What exists: the launch knows when it was asked and when the first window came, 
 - 2026-12-27T09:01Z The base team asks for it from a trial with real apps (T1138): an app that is opened and ends without ever showing a window should be said to the person. It is the page's "could not open"; the reading of how a start ends is on main, and the notice waits for the answer to the round's one question.
 - 2026-12-28T13:07Z Step 4's hook (kit/t662-hook, b36e16017) moved to T780: it comes to main with the dock's row, on kit/t780-row, on the coordinator's word.
   - Its own tests and its first run against the real feed are part of that piece. The bar's two places stay here.
+- 2026-12-31T00:43Z The owner declared the design right, in the thread, 2026-12-31T00:42Z:
+  - "When an app cannot open at all: a different task is tracking this and I already replied." (T2794)
+  - "Rest looks good."
+  - "Let's just make sure to use the new standard spinner control."
+- 2026-12-31T00:46Z Building the approved design in the real bar (kit/t662-in-the-bar). On joint-83 already: the feed's states, the dock's look and Force Quit, the quit-unexpectedly notice, the compositor's spinner. Not there: the Wait / Force Quit message on a press of a stuck window.
+- 2026-12-31T00:52Z Committed on kit/t662-in-the-bar; a kit run started to build the modules and check it on both processors.
+- 2026-12-31T01:27Z Kit run 52873980799: unit-rust red on kit/joint-83 itself (the interface list lacks a text_size field, not from this piece); one red of this piece (an unused path to apps/) is fixed. Running the desktop check with its faults on arm64.
+- 2026-12-31T02:35Z Desktop check green on arm64 with red proof for all seven faults; dock, app-menus and menubar parts green. Merged kit/joint-83 (its interface-list fix) and started a full run with x86_64.
+- 2026-12-31T03:46Z Run 52887398660 (9bc723382c) passed on arm64 and x86_64, the not-answering part among them (unit-first passed on its second try: a PDF thumbnails memory test from T2816 failed once, unrelated).
+  - Ready for the coordinator. Still missing from the approved design: the Wait / Force Quit message on a press of a stuck window (needs compositor work).
+- 2026-12-31T03:47Z Accepted by the coordinator for the 84th build (kit/t662-in-the-bar, 9bc723382c), looked at in light and dark
+  - the front app's name and menus go gray while it does not answer; one button has the icons of all such apps, with a section and Force Quit for each; the dock has the standard spinner
+  - its whole run passes on both processors, and seven faults put in turn its checks red
+  - still missing of what the owner approved: the message with Wait and Force Quit at a press on a stuck window; it has a task of its own
+- 2026-12-31T03:51Z Joined in kit/joint-84 (the 84th build, f489c8a732); the quick checks pass, its early full runs are going
+- 2026-12-31T05:31Z assigned: kit-coordinator

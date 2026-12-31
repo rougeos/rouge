@@ -39,6 +39,8 @@ function drawn(t, wrap) {
   LEVELS.length = 0;
   t.mock.method(native, "hasSystemMenus", () => false);
   t.mock.method(native, "rect", (node) => (node.at === undefined ? null : [node.at, 0, 50, 24]));
+  // What a list asks as its rows come into view: there is no host to scroll.
+  t.mock.method(native, "reveal", () => {});
   // A title's place by its id: its element is asked for again at each drawing.
   const places = new Map();
   const placeOf = ({ testID = `box ${places.size}` }) => ({ at: places.get(testID) ?? places.set(testID, 100 * places.size).get(testID) });

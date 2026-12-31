@@ -5,9 +5,11 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T10:28Z
-blocked: Waiting for Kit T2721 to verify the preview module selection and correct the control’s input failures. Then check the two entries again and post the design round. The installed shell and 16 KiB check still need T2734.
+updated: 2026-12-31T05:50Z
+blocked: Waiting for the owner to review the paste warnings in iteration 10. Workspace approval from iteration 9 stands. Connect the warnings with T2809 after review. The installed check still needs T2814, T2866, T2867 and T2868.
+waiting: the owner
 parent: T118
+preview: canvas kit/t507-focus: Apps/Terminal/Paste one line; Apps/Terminal/Paste several lines; Apps/Terminal/Restored session; Apps/Terminal/Text size; Apps/Terminal/First shell; Apps/Terminal/Switch sessions
 priority: high
 ---
 
@@ -17,9 +19,79 @@ Open a shell in the selected development environment and restore the same sessio
 
 Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose Ghostty’s text engine in T2721. The remaining multiplexer questions are in Q150.
 
+## Thread
+
+- 2026-12-30T14:30Z agent, iteration 1: This is the first Terminal design round. In Choose a session, open Documentation. Use Sessions to go back, then try Start and Open Shell for Rust.
+  - The environments and output are examples. Nothing starts on your computer. Typing commands, copying and pasting, and reconnecting to a real shell come later.
+  - Is it clear which environment you’re in and how to return to a running session or start a new one?
+- 2026-12-30T22:20Z owner: I'm not loving this. I think we should copy the Rex UI: have a dropdown to choose the host (in our case, we already have a "host" for each env). When opening a new terminal, we just either start a new terminal in the first session, or we restore where you were last time. Each host allows for multiple sessions (shown under the host un the dropdown) and each session can have multiple tabs (one by default), and each tab can have any number of panels.
+- 2026-12-30T22:21Z agent, state: I’ll open directly in a terminal and put the environments and their sessions in a dropdown. I’ll show tabs inside a session, split panes inside a tab, and how you return to where you left off.
+- 2026-12-30T22:27Z agent, iteration 2: Does switching between environments, sessions and tabs feel right here?
+  - Reopen the preview. First shell goes straight to a terminal. Press Web at the top left to switch sessions or create one under Rust.
+  - Restored session starts with two tabs and a split pane. Try adding a tab, splitting it, closing the window and choosing Reopen Terminal.
+  - The samples remember changes while open. They show scripted output and do not run commands.
+- 2026-12-30T22:31Z owner: Yes that's much better.
+  - Some feedback:
+  - We should have a standard tabs control, animated on new tab. Get an agent to work on that (we'll adopt here when ready).
+  - The text in the dropdown button is too tall.
+  - The actual content of the window should be black content panels, like Files. When splitting, a new black panel appears (with the window material in between.
+- 2026-12-30T22:32Z agent, state: I’ll ask Kit for a shared tab control that animates when a tab opens. I’ll shorten the environment button and give each terminal pane a black background with the window material showing between panes.
+- 2026-12-30T22:34Z agent, iteration 3: How do the shorter dropdown and the space between panes look?
+  - In Restored session, Web · Website fits on one line. The right column shows a split below as well as the side-by-side split. The window material shows between all three panels.
+  - Kit has agents working on the animated tabs and the black terminal background. This version still uses the temporary tabs and dark charcoal in both appearances.
+- 2026-12-30T22:37Z owner: Yeah that's better. But I think the Rex design for the dropdown could work: two lines, but smaller text or something. I'm not sure why our standard two line (Files) doesn't work here.
+  - Also, the terminal panel background should be the standard panel background in both light and dark mode (the text color should change based on theme).
+- 2026-12-30T22:40Z agent, state: I’ll use the same two-line title as Files inside the dropdown and let the panels and text follow the window appearance. I’ve sent the color clarification to Kit.
+- 2026-12-30T22:42Z agent, iteration 4: The dropdown uses Files’ two-line title. The old button was shorter than the two lines, so I gave the text room above and below. Try Switch sessions with the menu open.
+  - The terminal and text now follow the window theme. Dark mode still shows charcoal until Kit’s panel color change arrives.
+  - Does the title feel right at this size?
+- 2026-12-30T22:49Z owner: No, the dropdown button needs to match the tab height. Try with smaller text for the title, and less gap.
+  - The terminal background is still not the right color. Please check your work before asking for feedback.
+- 2026-12-30T22:50Z agent, state: I asked too early while the old charcoal background was still showing. I’ll wait for the new renderer and check the actual panel colors in both appearances. The dropdown will match the tabs’ height with smaller text and a tighter gap.
+- 2026-12-30T22:59Z agent, iteration 5: Reopen the preview to load the new Terminal renderer. In Restored session, the dropdown now matches the tabs at 28 points. The two lines of text are smaller and closer together.
+  - I checked all three panes in both appearances at 1× and 2×. Each is white in light mode and #040404 in dark mode. The + button uses Kit’s new tab animation. The sessions still use sample output.
+  - How do the title and pane colors look together now?
+- 2026-12-30T23:35Z agent, iteration 6: Terminal now uses the same tabs as Kit’s preview. In Restored session, the selected tab’s shadow continues below the tab. The dropdown and tabs are still the same height.
+  - The session examples still use sample output. How do the title and pane colors look together?
+- 2026-12-30T23:40Z owner: Ok that's much better!
+  - Dropdown is good for now. Might tweak later.
+  - Default text size in terminal is too big.
+  - Yellow ring on focused terminal is too big. Let's make the content in non-focused terminal slightly less opaque.
+- 2026-12-30T23:44Z agent, state: I’ll leave the dropdown alone, reduce the text size and make the focus ring thinner. I’ll dim only the contents of the other panes slightly and check both appearances.
+- 2026-12-30T23:53Z agent, state: The thinner focus ring measures 1 pt at both scales. The terminal currently fixes the text at 13 pt. Kit is adding a way to make it smaller and dim the inactive text and cursor while keeping the panel color. I’ll post the three changes together.
+- 2026-12-31T00:15Z agent, iteration 7: Restored session now uses 12 pt text, a 1 pt yellow ring and slightly dimmer text and cursors in the other panes. The backgrounds and dropdown are unchanged.
+  - In Text size, the same output is shown at 12 pt on the left and 11 pt on the right. The difference is visible at 2×. At 1× both sizes fit the same grid. These are still sample sessions.
+  - Which size feels right? How does the focus ring look with the dimmer panes?
+- 2026-12-31T00:49Z owner: 11pt feels good. But it looks like we have a strong sizing difference between our serif font and our mono font. Could we maybe do something to scale the mono font so that it can be used on the same scale? Get a new agent on it with a new task.
+  - Yellow outline is very faint in light mode. And could maybe be 1px instead of 0.5.
+- 2026-12-31T00:49Z agent, state: I’ll use 11 pt in the Terminal preview and have the outline checked at both scales before adjusting it for light mode. A separate agent will compare the two fonts at the same size and check what changing the monospace scale would do to spacing.
+- 2026-12-31T00:52Z agent, state: I measured the yellow line. It’s already one pixel at 1× and two pixels at 2×, but the yellow is at half strength. I’m checking full yellow in light mode while keeping the same width. The separate font comparison is in T2833.
+- 2026-12-31T00:53Z agent, iteration 8: In Restored session, the upper right pane now has a solid yellow outline in light mode. It stays one pixel wide at 1× and two at 2×. Dark mode keeps its previous outline.
+  - The sessions use the 11 pt text you picked. The Text size example still has both sizes for comparison.
+  - Is the focused pane easy to spot now?
+- 2026-12-31T00:57Z agent: The new agent compared the fonts in T2833. At 11 pt, the same command was 13 pixels tall in both the interface and Terminal at 1×. At 2× it was 24 and 25 pixels tall.
+  - The difference is mostly spacing. The command took 88 pt across in Inter and 126 pt in Terminal, where even a narrow letter gets a full cell. Ten zeroes took almost the same width in both.
+  - I recommend keeping Terminal at 11 pt and leaving the shared scale alone. Shrinking all monospace text would make digits and letters smaller even where they already match.
+- 2026-12-31T04:55Z owner: I still want a different task to review font sizes. The goal is to see mixed Inter/Mono text, and make sure that at a same font size they look roughly the same size. But that's a different task.
+  - In the current design, I'm not sure why but the yellow outline of the two panels on the right looks good. The outline of the panel on the left looks buggy in the corners. Let's improve.
+- 2026-12-31T04:57Z agent, state: I’ll compare the left pane’s corners with the two on the right and keep the 11 pt text unchanged. The mixed-font comparison gets its own preview task.
+- 2026-12-31T04:57Z agent: T2864 is the separate review for Inter and monospace together on the same line at the same point size.
+- 2026-12-31T05:03Z agent, iteration 9: The left pane now draws the same rounded yellow outline as the panes on the right. A second rounded frame was clipping its corners.
+  - In Restored session, click the left pane and compare the corners with the right panes. The text stays at 11 pt and the gaps at 8 pt.
+  - Do the corners look right now?
+- 2026-12-31T05:10Z owner: Yes, much better. That's good for a v1. I want to tweak the tabs look a little, but that will be in the other task.
+  - And we're using our standard mono font for the terminal right?
+  - Looks like we're ready to start implementation. Next feature to ship after that will be allowing connection to remote rex hosts. But that's not in the critical path (and will need tailscale anyway, which we don't have) just make a note of it.
+- 2026-12-31T05:11Z agent, state: I’ll start the live Terminal connection and keep the tab styling separate. I’ll verify the font against Kit’s setting, and record remote rex hosts as a later feature.
+- 2026-12-31T05:11Z agent: Yes. Terminal uses Kit’s standard monospace font, Fira Code, at 11 pt. It fits each character into a whole number of pixels so the columns line up. The separate comparison with Inter is in T2864.
+  - I’ve recorded the v1 approval. I’ll connect the approved tabs and panes to real shells in development environments. Remote rex hosts will follow later, once Tailscale is available.
+- 2026-12-31T05:40Z agent, iteration 10: Does the paste warning explain when a command could run right away?
+  - Try Paste one line and Paste several lines. The first example includes a final Return. In both, Cancel is the default. Terminal will skip the warning when the program can tell a paste from typing.
+  - These examples use only a line count. Neither button reads your clipboard or runs a command. The four approved examples are unchanged.
+
 ## Done when
 
-- [ ] Show the chosen environment and handle its disappearance without falling back to a host shell. Keep system terminal access exclusive to development images.
+- [x] Show the chosen environment and handle its disappearance without falling back to a host shell. Keep system terminal access exclusive to development images.
 - [ ] Check the running app from a clean installation on main.
 
 ## Log
@@ -119,3 +191,210 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
 - 2026-12-30T10:28Z The two views in local commit 7d0cb9260d passed strict TypeScript and drew in light and dark at 1× and 2×. I saw the running Documentation session under Web, the stopped Rust environment and the shell with sample output. The first render caught two translation placeholders with the same name. I fixed the names and removed the extra dark border around the shell.
   - The real engine drew the sample. The preview runs no commands, and the module’s own keyboard checks have failures. Kit is tracing the missing events.
 - 2026-12-30T10:28Z blocked: Waiting for Kit T2721 to verify the preview module selection and correct the control’s input failures. Then check the two entries again and post the design round. The installed shell and 16 KiB check still need T2734.
+- 2026-12-30T11:01Z Ran Kit’s feature selector at b151b09d3f against the actual Terminal preview at 7d0cb9260d. Both display titles, both full canvas paths and the Running export requested terminal-engine. The Files transfer preview requested the default. I also read Kit’s checks for rejecting mismatched modules in both directions. Still waiting for the real module workflow and input checks.
+- 2026-12-30T11:04Z Kit’s next arm64 check, 52734880094 at b151b09d3f, stopped while preparing the Ghostty library. The native module did not build, so this gives no new input result. The earlier preview stays offscreen.
+- 2026-12-30T11:34Z Kit repaired library preparation at 268b2cffe5. Three of four view checks still fail. OS supplied libghostty-vt from base/zig in hosted jobs 52732448861 and 52732454609. Sent both to Kit for the engine check. Leave Open Preview off until the real input check and module fetch pass.
+- 2026-12-30T11:35Z Kit will compare the OS library with its own build after the input checks. The Apps plan now covers one installed check in a disposable environment. Print 120 numbered lines, verify the new size, scroll back and copy one line, then reattach to a program that was waiting for input when the window closed.
+- 2026-12-30T12:08Z unblocked: Preparing the commands for the installed window check with the tools that the session test environment actually supplies. The module and package checks remain with Kit and OS.
+- 2026-12-30T12:09Z Prepared one installed Terminal check for both processors. The session fixture supplies sh and stty. The commands produced rows 001 through 120 and checked the foreground child’s ID before and after input. The clipboard check distinguishes a prompt empty reply from silence. No window or installed engine was exercised here.
+- 2026-12-30T12:09Z blocked: Waiting for Kit T2721 to check input and preview module loading. Installed testing needs T2722, T2734 and a desktop package. Keep the preview closed until Kit confirms.
+- 2026-12-30T14:06Z unblocked: All four input checks passed on arm64. Kit accepted the module loader at f9dbcf616b. Preparing the application on that revision. Wait for the hosted macOS module check before sharing the design.
+- 2026-12-30T14:07Z Merged Kit f9dbcf616b into the local Terminal preview at 3d7e8968ad. Both entries select the engine, the control entry outside Terminal does not, and the Kit files exactly match the reviewed revision. App type checking and all 33 tests passed. Awaiting the hosted module and its offscreen check.
+- 2026-12-30T14:09Z Started 52766591615 for the Terminal preview at 3d7e8968ad. The macOS module stamp must match this branch and include terminal-engine. Kit’s hosted window check is separate.
+- 2026-12-30T14:15Z blocked: Waiting for the Terminal module on kit/t507-terminal in 52766591615 and Kit’s hosted window check in T2721. Inspect the two offscreen entries before opening the design round. Installed input still needs the OS grant and engine package.
+- 2026-12-30T14:16Z Kit module 52766145712 passed on f9dbcf616b. The hosted window and the module for the Terminal app’s own branch are still pending.
+- 2026-12-30T14:21Z The hosted Mac run 52766441383 exited successfully but drew zero entries. It searched apps/canvas and the Terminal sample lives under packages/components. It also built its own module. Asked Kit for a hosted draw from the correct folder with the feature module. Holding Open Preview.
+- 2026-12-30T14:21Z blocked: Kit confirmed that the empty run cannot clear the preview. Waiting for both hosted pictures of Terminal using module 52766145712, plus the separate Terminal branch module. No owner review has been requested.
+- 2026-12-30T14:24Z unblocked: The Terminal feature module built in 14 min 25 s in 52766591615. Fetch failed because the loader puts a literal plus sign into the artifact query. The same query with the plus encoded returned both modules. Reproducing the corrected fetch on the preview branch. Kit has the two results for T2721.
+- 2026-12-30T14:25Z With only the artifact name percent-encoded in a scratch copy of the loader, a clean fetch selected 52766591615 at 3d7e8968ad. The original source, feature and branch checks passed. The same module failed the default feature check as intended. Sent the reproduction and successful trial to Kit.
+- 2026-12-30T14:25Z blocked: Waiting for the shared fetch fix and the hosted Mac draw in T2721. Repeat the fetch with the reviewed loader and inspect the two Terminal entries before opening the design round.
+- 2026-12-30T14:26Z unblocked: Kit supplied f0c4f3cb14, which encodes the query and includes a regression for feature names. Repeat the real module fetch on the Terminal preview branch while the hosted Mac draws the sample.
+- 2026-12-30T14:28Z The shared fix from f0c4f3cb14 is now on the local preview at 58eed695b4. The corrected loader fetched the branch module from 52766591615 and verified its inputs and engine. With the default feature set the same module was rejected. Waiting for Kit’s hosted rendering check.
+- 2026-12-30T14:28Z blocked: Waiting for Kit to confirm the hosted Terminal pictures in T2721 before showing the two app entries. The branch module now loads correctly.
+- 2026-12-30T14:29Z unblocked: Kit verified both hosted pictures in 52769731521 with the real engine and approved the corrected loader. Checking the Terminal app entries with its own branch module before the first design round.
+- 2026-12-30T14:30Z Kit approved the preview after hosted Mac run 52769731521 drew Terminal output in both appearances with module 52766145712. In the app worktree at 58eed695b4, the two Terminal entries rendered with the branch module 52766591615. I checked the pictures and labels in light and dark, with both scales rendering successfully. They show sample sessions. No shell is attached.
+- 2026-12-30T14:30Z preview: canvas kit/t507-terminal: Apps/Terminal/Choose a session; Apps/Terminal/Running shell
+- 2026-12-30T14:30Z blocked: Waiting for feedback on the session picker and shell in iteration 1. The installed app still needs the packaged engine and session grant.
+- 2026-12-30T15:25Z OS tried Fedora 43 and Debian trixie on image 31 with a stand-in terminal in T1031. Neovim 0.11 waits 10 seconds if a read receives no reply. An immediate empty answer lets it continue. A program may copy text from the active session. Only the person may paste.
+  - Asked Kit in T2721 to verify the exact reply, advertise copying to editors and accept the empty selector used by tmux. Check the installed app with a real session, including reattachment. The preview still has no live shell.
+- 2026-12-30T15:27Z Kit accepted the engine work for desktop 82. I added the focused and background copies, history replay, Neovim and tmux to the installed trial. I verified the two generated copy sequences byte for byte, including tmux’s empty selector. No live Terminal session has been checked yet.
+- 2026-12-30T16:00Z OS included the terminal engine element in the image 33 build at 231cdf883a. Verify which parts are in the installed package before testing a real shell.
+- 2026-12-30T20:29Z Correcting the image 33 expectation. At a8f197308b the OS has the library recipe from T2734. Its native module omits terminal-engine, so the control cannot send typed keys. Requested the installed engine in OS task T2811, with the first suitable desktop pin that includes T2721.
+  - Desktop 82 at 68e616cf9f has the same TerminalView and TerminalHandle interfaces as the preview. Links and menu actions still need app wiring. The multiline paste question (T2809) and recovery after a crash (T2810) remain open. T2354 already keeps the shell running separately.
+- 2026-12-30T22:21Z unblocked: The owner requested the host and session menu from Rex in place of the separate session chooser.
+- 2026-12-30T22:21Z started: Show the first session on a fresh open, resume the previous location after reopening, and nest sessions under each environment.
+- 2026-12-30T22:21Z The owner, 2026-12-30, on iteration 1
+  - “I'm not loving this. I think we should copy the Rex UI: have a dropdown to choose the host (in our case, we already have a "host" for each env). When opening a new terminal, we just either start a new terminal in the first session, or we restore where you were last time. Each host allows for multiple sessions (shown under the host un the dropdown) and each session can have multiple tabs (one by default), and each tab can have any number of panels.”
+- 2026-12-30T22:25Z The two proposed examples open a first shell and restore a previously used session. The menu groups sessions by environment. The preview uses sample output and makes no connections.
+- 2026-12-30T22:27Z On kit/t507-terminal at 549f2ca213, First shell opens the first session. Restored session shows the active tab with two panes. Switch sessions shows the dropdown with Web and Rust and the sessions beneath each.
+  - The first menu render timed out. Using Kit’s Preview keeps the menu inside the sample. All three examples rendered at 1× and 2× in light and dark. Types passed. No live shell runs and reopening only remembers changes within the sample.
+- 2026-12-30T22:27Z preview: canvas kit/t507-terminal: Apps/Terminal/First shell; Apps/Terminal/Restored session; Apps/Terminal/Switch sessions
+- 2026-12-30T22:28Z blocked: Waiting for feedback on the environment menu, tabs and split panes in iteration 2. The installed trial still needs the packaged engine in T2811 and a session grant.
+- 2026-12-30T22:32Z unblocked: The owner wants shorter text in the environment dropdown, black content panels and a shared animated tab control.
+- 2026-12-30T22:32Z started: Check existing Kit tab controls and the way Files separates content panels. Keep the session menu and restored layout.
+- 2026-12-30T22:32Z The owner, 2026-12-30, on iteration 2
+  - “Yes that's much better.
+  - Some feedback:
+  - We should have a standard tabs control, animated on new tab. Get an agent to work on that (we'll adopt here when ready).
+  - The text in the dropdown button is too tall.
+  - The actual content of the window should be black content panels, like Files. When splitting, a new black panel appears (with the window material in between.”
+- 2026-12-30T22:32Z I filed Kit T2814 for the standard control with animated tab insertion. Terminal will adopt it when ready. The current tabs stay in the sample while I check the shorter trigger and split panels.
+- 2026-12-30T22:33Z Kit assigned the shared tabs in T2814. TerminalView paints its own background over the black panel. I filed T2815 for that color and kept the standard terminal renderer in this design.
+- 2026-12-30T22:34Z On kit/t507-terminal at 929af9076a, the host and session now share one line. The restored sample has a tall pane and two stacked panes. Measured the window material between panes at 8 pt horizontally and vertically at both 1× and 2×. Types passed. I checked light and dark appearances.
+  - The renderer still draws charcoal over black. Kit has assigned T2815 for black and T2814 for the animated tabs.
+- 2026-12-30T22:34Z blocked: Waiting for feedback on the one-line menu and pane spacing in iteration 3. Adopt Kit’s animated tabs in T2814 and black terminal in T2815 when available. Installed shell checks need T2811.
+- 2026-12-30T22:40Z unblocked: The owner wants to try the standard Files title in the dropdown and normal panel colors in each appearance.
+- 2026-12-30T22:40Z started: Compare the dropdown with Files’ title and remove the forced dark palette.
+- 2026-12-30T22:40Z The owner, 2026-12-30, on iteration 3
+  - “Yeah that\x27s better. But I think the Rex design for the dropdown could work: two lines, but smaller text or something. I\x27m not sure why our standard two line (Files) doesn\x27t work here.
+  - Also, the terminal panel background should be the standard panel background in both light and dark mode (the text color should change based on theme).”
+- 2026-12-30T22:40Z Correction to the quotation above. I accidentally escaped apostrophes in the log. The owner’s exact words at 22:37 UTC were
+  - “Yeah that's better. But I think the Rex design for the dropdown could work: two lines, but smaller text or something. I'm not sure why our standard two line (Files) doesn't work here.
+  - Also, the terminal panel background should be the standard panel background in both light and dark mode (the text color should change based on theme).”
+- 2026-12-30T22:42Z The earlier button was 28 pt high. The heading started 1 pt above it. The new dropdown uses Files’ ToolbarTitle and takes its height from both lines with 4 pt above and below, 38 pt total. I checked First shell, Restored session and Switch sessions at 1× and 2× in both appearances, with a passing type check on kit/t507-terminal at 3686d2321e.
+  - The forced dark appearance is gone. Kit is preparing the final dark background in T2815. The light terminal is white and dark is still charcoal here.
+- 2026-12-30T22:42Z blocked: Waiting for review of the two-line menu in iteration 4. Kit is preparing standard panel colors in T2815 and animated tabs in T2814. Installed checks need T2811.
+- 2026-12-30T22:47Z Kit confirmed the new background needs no app setting. Its macOS module is tied to a branch. I will keep iteration 4 available while preparing a separate integration preview with T2814 and T2815. Only scripted terminal output is in scope.
+- 2026-12-30T22:48Z The integration draft replaces the local tab strip with Kit Tabs at a9cbbecc9c and uses T2815 at 061b80ceed. It passed the Terminal type check against desktop 82. I kept the draft separate from iteration 4. A drawing needs the branch’s own module with the terminal engine. Waiting for Kit to confirm the native revision.
+- 2026-12-30T22:50Z unblocked: The owner wants the dropdown to match the tabs’ height and the actual panel colors verified before the next review.
+- 2026-12-30T22:50Z started: Check the 28 pt dropdown and smaller title against the tabs. Hold the next preview until the new terminal surface is measured in both appearances.
+- 2026-12-30T22:50Z The owner, 2026-12-30, on iteration 4
+  - “No, the dropdown button needs to match the tab height. Try with smaller text for the title, and less gap.
+  - The terminal background is still not the right color. Please check your work before asking for feedback.”
+- 2026-12-30T22:51Z Kit confirmed the native revision 061b80ceed. Module run 52856544257 on kit/t507-panels includes the terminal engine. The current draft uses 11 pt and 10 pt text on two 12 pt lines within the same 28 pt height as the tabs. I will verify the dropdown bounds and sample the areas painted by each terminal before posting it. Check the run by 23:05 UTC.
+- 2026-12-30T22:52Z I measured the old rendering first. The dropdown was 38 pt next to 28 pt tabs. All three dark panes used #16171b. The same comparison now checks each pane against white and #040404 with contrasting text, and compares the button height and vertical position with the tabs.
+  - Local draft 667f107789 includes Kit Tabs from b0d3524fee. The type check passed. It is still a sample with scripted output.
+- 2026-12-30T22:52Z blocked: Waiting for native module 52856544257 for the new panel colors. Verify the rendering and button height at 1× and 2× before posting another preview. Check the run by 23:05 UTC.
+- 2026-12-30T22:58Z unblocked: The terminal engine module completed successfully at 061b80ceed in run 52856544257. Checking its actual colors and tab heights.
+- 2026-12-30T22:59Z I inspected the renderings from 667f107789 using terminal-engine module 52856544257. At 1× and 2× all three examples placed the dropdown and every tab at y=36 with height 28 pt. Each restored pane measured #ffffff in light and #040404 in dark with contrasting text. Both 8 pt gaps show the window material.
+  - The menu and sessions use scripted output. The shared tab control is still under review in T2814.
+- 2026-12-30T22:59Z preview: canvas kit/t507-panels: Apps/Terminal/First shell; Apps/Terminal/Restored session; Apps/Terminal/Switch sessions
+- 2026-12-30T22:59Z blocked: Waiting for feedback on iteration 5. Kit is finishing the tab control in T2814. Real sessions still need T2721.
+- 2026-12-30T23:08Z Kit accepted the control fixes and matching panel colors for desktop 83 (T2721, T2815). The preview still uses scripted output. I gave Kit the lifetime requirements in T2819.
+  - A hidden pane should keep its screen and incoming output without keyboard or clipboard access. Closing the window releases local resources and leaves the environment session available for reattachment.
+- 2026-12-30T23:31Z Kit’s terminal lifetime checks passed on both processors. The follow-up moves input, title and bell handlers to useTerminal in the pane controller (T2819). Update the connection types when the revised interface arrives. Keep resize, links and refused keystrokes with the view. Sample Terminal remains unchanged.
+- 2026-12-30T23:33Z unblocked: Kit has shared the repaired tabs from T2814 for the scripted preview.
+- 2026-12-30T23:33Z started: Compare the corrected tab drawing with the existing Terminal preview. Leave the session menu and panes as reviewed.
+- 2026-12-30T23:33Z Compared the existing preview tabs with b0d3524fee. The scripted preview now takes just Kit’s updated tabs file at ac59606394. No change to the terminal, session button or sample output. Checking the tab bounds and selected shadow against iteration 5.
+- 2026-12-30T23:34Z With the updated tabs, all three Terminal examples drew in light and dark at 1× and 2×. The focused type check passed. The tab and dropdown stayed at y=36, height 28 pt. The panes kept white and #040404 backgrounds and both gaps stayed 8 pt.
+  - Comparing all 12 pictures with iteration 5, the selected tab’s shadow now extends below the tab where it was cut off. The session menu and pane pixels stayed the same. These are still scripted examples. No live session, input or tab motion tested.
+- 2026-12-30T23:35Z Reviewed 80fd26e880 on kit/t507-panels. The tab control matches Kit ac59606394 byte for byte. I checked Restored session and Switch sessions. The 28 pt menu, terminal panels and text positions are unchanged. The selected tab now shows its full shadow. No production changes.
+- 2026-12-30T23:35Z blocked: Waiting for review of iteration 6 and Kit’s tab design in T2814. Real sessions still need the control changes in T2819 and the terminal engine in T2811.
+- 2026-12-30T23:44Z unblocked: The owner approved the dropdown for now and asked for smaller text and a lighter focus treatment.
+- 2026-12-30T23:44Z started: Check the shared terminal text size, focus ring and dimming of inactive panes in the preview.
+- 2026-12-30T23:44Z The owner, 2026-12-30, on iteration 6
+  - “Ok that's much better!
+  - Dropdown is good for now. Might tweak later.
+  - Default text size in terminal is too big.
+  - Yellow ring on focused terminal is too big. Let's make the content in non-focused terminal slightly less opaque.”
+- 2026-12-30T23:46Z Kit’s renderer fixes the terminal font at 13 pt before fitting to whole pixels. I flagged the smaller size for Kit and will check the 1 pt focus ring and inactive panes with the current engine.
+- 2026-12-30T23:47Z Kit accepted T2819 at 1102251348. The terminal belongs to the mounted pane controller. Keep it mounted when switching tabs and reset it before another session takes over the input stream.
+  - T2822 will let the preview try smaller text and dim inactive content while keeping the panel color. Kit is measuring the fitted cells at three scales. The default remains 13 pt pending review.
+- 2026-12-30T23:48Z Kit is providing textSize and isDimmed in T2822 with the new T2819 listeners. After waiting for memory pressure to ease, the 1 pt ring drew at both scales with the current module. The owner’s preview remains on iteration 6 while I prepare the combined draft.
+- 2026-12-30T23:51Z OS accepted the linked terminal engine in T2811 for image 34. Typed text reached a test shell and changed its screen. The check failed without the engine. The engine tests passed with 16 KiB pages. Still to check on arm64 are the packaged terminal and the app’s own session, input and reattachment.
+- 2026-12-30T23:52Z In the ring-only comparison, the yellow edge changed from 2 to 1 px at 1× and from 4 to 2 px at 2×. First shell and the toolbar were identical.
+  - The 28 pt tabs and button, both 8 pt gaps, white and #040404 stayed in place.
+  - The draft passed a focused type check with T2819 and the first textSize change at 9c19d8a86f. The 13 pt baseline cells were 8 × 18 px at 1× and 16 × 35 px at 2×. Smaller text and dimming still need the T2822 module.
+- 2026-12-30T23:53Z blocked: Waiting for Kit T2822 to provide the text size and inactive content changes in the Mac preview module. Check the combined preview at both scales. The shared tabs are still under review in T2814.
+- 2026-12-31T00:02Z unblocked: Kit documented how to dim the inactive text and supplied an updated tab control.
+- 2026-12-31T00:02Z started: Combine the new tab control, 1 pt ring, smaller text and dimmed content in one preview.
+- 2026-12-31T00:02Z Kit’s terminal guidance at 9fdf936f3b calls for 80% opacity over a matching panel color. The shared tab revision 9f3f9574b0 also waits for space before fading in a tab name. Verify the terminal grid and the unchanged background with the matching native module.
+- 2026-12-31T00:04Z The current pane already uses Kit’s panel color. The draft applies 80% opacity to its inner screen and asks the view for 12 pt text.
+  - The preview needs a module made for its own branch and matching source history. Iteration 6 is still available.
+- 2026-12-31T00:04Z A prebuilt native module must match the preview branch. The new branch kit/t507-focus is on Kit 9fdf936f3b. Run 52867266145 includes the terminal engine. The previous preview stays available while this runs. Check the run by 00:19 UTC.
+- 2026-12-31T00:05Z The draft on kit/t507-focus passed the focused Terminal type check. The Kit base is 9fdf936f3b and the shared tabs match 9f3f9574b0.
+  - The Mac module for this branch is in run 52867266145. Waiting for it before measuring text and color. The current preview still uses iteration 6.
+- 2026-12-31T00:12Z The Mac module has taken over seven minutes so far. T2822 measured 7 × 15 px at 1× and 15 × 33 px at 2× for 12 pt.
+  - I confirmed the earlier preview’s 8 × 18 and 16 × 35 px cells from its cursor outline. I’ll compare the same outline and identical prompts across the three panes.
+- 2026-12-31T00:13Z Module run 52867266145 passed at 9fdf936f3b in 7.7 minutes. The initial 12 pt render measured 7 × 15 px per cell at 1× and 15 × 33 px at 2×. The inactive prompts measured 80% of the active color difference. I checked the light split layout. Include an 11 pt comparison because the two sizes look different at 2×.
+- 2026-12-31T00:14Z The Mac module matched run 52867266145. The three samples rendered at both scales. All the scripted text fit.
+  - I removed the sample’s fixed 80 × 24 grid. Each grid now fits its pane, with identical pictures. Adding a side-by-side comparison of 12 and 11 pt at Kit’s suggestion.
+- 2026-12-31T00:14Z All four samples passed the focused type check and rendered in both appearances at 1× and 2× with module 52867266145. The sample text fits.
+  - Text size shows 12 pt on the left and 11 pt on the right. Both use 7 × 15 px cells at 1×. At 2× they use 15 × 33 and 14 × 31 px respectively.
+  - In Restored session the active ring is 1 pt. Inactive prompts measured 80% of the active prompt against the same white or #040404 background. Both gaps stayed 8 pt and the tabs and button stayed 28 pt high.
+  - Only scripted output was checked. Live shells, interaction and tab motion remain unverified.
+- 2026-12-31T00:15Z I reviewed 5fb40e057a on kit/t507-focus. The 1 pt ring, 12 pt text and dimmed inactive panes are shown together. Kit's tab source matches 9f3f9574b0. The dropdown and panel colors stayed the same. I checked the split, menu and side-by-side comparison.
+  - All four samples rendered in both appearances at 1× and 2×. At 2× the comparison shows 15 × 33 px cells on the left and 14 × 31 px on the right. At 1× the fitted cells match. No live shell or input check.
+- 2026-12-31T00:15Z preview: canvas kit/t507-focus: Apps/Terminal/Restored session; Apps/Terminal/Text size; Apps/Terminal/First shell; Apps/Terminal/Switch sessions
+- 2026-12-31T00:15Z blocked: Waiting for review of iteration 7 and the shared tabs in T2814. The installed app still needs live session, input and restore checks.
+- 2026-12-31T00:49Z unblocked: The owner chose 11 pt for the preview and asked for a clearer outline and a separate font comparison.
+- 2026-12-31T00:49Z started: Check the focused pane in both appearances and at both scales with 11 pt text.
+- 2026-12-31T00:49Z The owner, 2026-12-30, on iteration 7
+  - “11pt feels good. But it looks like we have a strong sizing difference between our serif font and our mono font. Could we maybe do something to scale the mono font so that it can be used on the same scale? Get a new agent on it with a new task.”
+  - “Yellow outline is very faint in light mode. And could maybe be 1px instead of 0.5.”
+- 2026-12-31T00:50Z T2833 has a separate agent comparing the actual fonts and letter heights. In this round the 11 pt sample is the reference. Check the outline’s color and width on the rendered pane before adjusting it.
+- 2026-12-31T00:51Z I sampled all four straight edges in iteration 7. Each is 1 pixel at 1× and 2 pixels at 2×.
+  - The 50% accent paints #f7d87f in light mode. Contrast is 1.39 to 1 against the white pane and 1.11 to 1 against the window.
+  - I’ll use the full accent on the selected pane in light mode, keeping dark mode and the width as they are.
+- 2026-12-31T00:52Z I reviewed all four scripted samples in both appearances at 1× and 2× with module 52867266145. The focused Terminal type check passed.
+  - First shell, Restored session and Switch sessions now use 11 pt. The cells measure 7 × 15 px at 1× and 14 × 31 px at 2×. All sample text fits. Text size keeps the two sizes for reference.
+  - The 1 pt outline now uses the full accent in light mode. All four straight edges measured #f0b100, with contrast of 1.91 to 1 against white and 1.52 to 1 against the window. Dark mode stayed #6a4602.
+  - Inactive prompts stayed at 80% over white or #040404. The gaps stayed 8 pt and the tabs and dropdown stayed 28 pt high.
+  - Only the scripted preview changed. No live shell, input or tab motion was tested.
+- 2026-12-31T00:53Z Reviewed ac1a91c0d9 on kit/t507-focus. I checked the split panes in both appearances, the light outline at both scales, the session menu, the first shell and the comparison.
+  - The light ring is solid yellow at 1 pt. The menu and tabs still measure 28 pt, with 8 pt between the panels. The three session examples use the requested 11 pt. This is still a scripted preview.
+- 2026-12-31T00:53Z blocked: Waiting for review of the light outline in iteration 8 and Kit’s shared tabs in T2814. Live session, input and restore checks still need the installed app.
+- 2026-12-31T03:49Z Reviewed T2819 on desktop 83 at 6d5310e686. A pane can keep its screen, selection and incoming output when its view disappears. Hidden panes lose keyboard and clipboard access.
+  - For the live app, keep each pane’s terminal hook mounted above the selected tab’s split view. The scripted preview at ac1a91c0d9 replaces that view on a switch. Closing the window should detach and leave the environment’s shell running.
+  - This was a source and test review. The live switch, focus, clipboard and reattachment checks remain open.
+- 2026-12-31T04:22Z The Kit host in image 34 on main at 7ce0fed8bb enables terminal-engine and depends on the Ghostty library. This confirms the build inputs only. The installed arm64 engine trial and the live Terminal app are separate checks.
+- 2026-12-31T04:57Z unblocked: Inspect the corner rendering on the tall left pane. Keep the two right panes for comparison.
+- 2026-12-31T04:57Z Owner, 2026-12-31 04:55 UTC
+  - I still want a different task to review font sizes. The goal is to see mixed Inter/Mono text, and make sure that at a same font size they look roughly the same size. But that's a different task.
+  - In the current design, I'm not sure why but the yellow outline of the two panels on the right looks good. The outline of the panel on the left looks buggy in the corners. Let's improve.
+- 2026-12-31T04:58Z The left column has one pane with an inset ring inside SplitView’s rounded WindowContent. Both right panes draw their own rounded surface directly on the window. Compare the same focused corner on both paths before changing the layout.
+- 2026-12-31T05:00Z With the left pane focused in a temporary Restored session sample, the yellow edge disappears at 1× and only one pixel remains at 2×. SplitView adds a second rounded frame around that pane.
+- 2026-12-31T05:01Z Local preview 54edba59ba on kit/t507-focus draws each split pane directly on the window. Terminal’s type check passed and all four scripted samples rendered in both appearances at 1× and 2×.
+  - The focused left edge now measures one pixel at 1× and two at 2×. Its straight edges use #f0b100 in light and #6a4602 in dark. At 2× the sampled corner pixels matched the focused right pane.
+  - Both 8 pt gaps, the 11 pt text and the default selection stayed in place. The right panes and First shell were unchanged pixel for pixel. No live input or resizing was tested.
+- 2026-12-31T05:03Z Reviewed 54edba59ba against the prior preview. The tall pane now draws its edge once. Both right panes stayed in place. The 10 pt divider overlaps the left pane by 2 pt, leaving 8 pt visible. Still to check with live input is dragging the divider.
+  - Kit has posted the separate mixed-text comparison on T2864.
+- 2026-12-31T05:03Z blocked: Waiting for the owner to compare the left pane’s focus outline with the two on the right in iteration 9.
+- 2026-12-31T05:11Z unblocked: The owner accepted the first Terminal design in iteration 9. Start the live development environment connection.
+- 2026-12-31T05:11Z Owner, 2026-12-31 05:10 UTC
+  - Yes, much better. That's good for a v1. I want to tweak the tabs look a little, but that will be in the other task.
+  - And we're using our standard mono font for the terminal right?
+  - Looks like we're ready to start implementation. Next feature to ship after that will be allowing connection to remote rex hosts. But that's not in the critical path (and will need tailscale anyway, which we don't have) just make a note of it.
+- 2026-12-31T05:12Z Confirmed that Kit fits its standard monospace font, Fira Code, to whole pixel cells. This preview requests 11 pt. The session chooser in the trial executable still predates the approved workspace. Bringing the approved panes and the tested environment transport together on kit/t507-live from main. Preserve the preview.
+  - Keep remote rex hosts for after v1 and Tailscale.
+- 2026-12-31T05:13Z Terminal’s approved toolbar needs the shared Tabs from T2814, still outside main. Checking compatibility separately while implementing live panes on the current Kit.
+- 2026-12-31T05:13Z started: Implement live sessions and save their workspace on kit/t507-live, leaving the approved preview on kit/t507-focus.
+- 2026-12-31T05:14Z Kit’s shared Tabs is still in design review in T2814. Took just that branch’s eight files from 9f3f9574b0 as a separate local dependency at f3fba2d104. The live app can now be checked independently and transferred onto the accepted control later. OS has T2866 for the installed package.
+- 2026-12-31T05:15Z The service supplies a separate shell for each pane. Added window state for grouping, selection, widths and window size. Reopening checks the saved pairs against List before mounting a terminal. Closed panes stay available as detached sessions.
+- 2026-12-31T05:15Z Kit confirmed the trial version of Tabs. It targets desktop 85 if the separate review finishes in time, otherwise 86. Kit plans T2809 for 85 and T2810 for 86. The first passes the number of unmarked pasted lines to the app for a dialog. The second needs recovery state kept with the history. Both remain open before shipping.
+- 2026-12-31T05:16Z started: Prepare a hosted app check with a disposable environment fixture and the real terminal engine.
+- 2026-12-31T05:16Z Kit’s ordinary hosted module lacks the terminal engine. The hosted trial will link the image’s pinned Ghostty library and use real keyboard and pointer events in a disposable desktop.
+- 2026-12-31T05:18Z Prepared a disposable hosted check for launch, keyboard input, tab switches, divider motion, replay, reopening and a missing environment. The fixture sends a distinct colored response only after receiving input. No hosted run yet.
+- 2026-12-31T05:19Z The live app now uses the approved toolbar and panes with the shared tabs. The scoped type and component checks and all 33 transport tests passed. Next check the whole workspace through the Kit fakes and a temporary window database.
+- 2026-12-31T05:20Z Bash and both embedded Python sections passed syntax checks. Confirmed the IDs against the live source. The separate G7 helper reads a shell response from the display and checks an unsaved shell variable after reopening. Neither trial has run.
+- 2026-12-31T05:20Z Six workspace checks passed with the real Kit components, a fake terminal host and a scratch SQLite database. Reopening restored the selected session, tab, split panes, width and window size.
+  - A stopped environment required a press. A duplicate press sent one request, and an uncertain reply attached no shell. Missing and empty environments stayed distinct.
+- 2026-12-31T05:23Z Signed local c17d4e8784 on kit/t507-live combines the approved workspace with real environment sessions. The preview is unchanged.
+  - All 45 Terminal tests passed, including retry of only a lost pane, no start after a lost reply and a Developer Mode refusal. No unwrapped React updates remained.
+  - The scoped type and component checks, offline immutable install and message check passed. The 372 KiB bundle built without warnings. Terminal has no translation files yet.
+  - The app still needs Linux and installed checks for focus, real input, reattachment, resizing and clipboard access. No window or user shell was opened on the Mac.
+- 2026-12-31T05:24Z I reviewed the saved layout, pane attachment and the reconnect change. The latter now requires a running environment on the fresh list. The final 45 local tests passed. Trial branch kit/t507-live at c17d4e8784 includes T2814 as its own commit.
+  - Linux trials 52908188824 on arm64 and 52908196739 on x86_64 started at 05:23 UTC. They use the real engine with a disposable service fixture. Allow ten minutes to build and run, then another ten at most before checking with Kit.
+- 2026-12-31T05:28Z I read the arm64 pictures, accessibility trees and events from 52908188824 at c17d4e8784. Types, 45 tests and the bundle passed. The built Terminal used the real engine and a test session service. One double press sent one creation. Both tabs kept their terminals and the first displayed output received while hidden. Dragging the divider changed both grids.
+  - The left pane received input after reconnect and after reopening with the split layout. A missing environment opened no shell. The notice suggests asking another administrator for Developer Mode. Only the signed-in administrator can turn it on for their account. Correct that wording.
+- 2026-12-31T05:28Z started: Correct the administrator guidance in Terminal’s empty list and Developer Mode refusal. An empty list alone does not say whether Developer Mode is on.
+- 2026-12-31T05:28Z Read hosted x86_64 52908196739. The 45 tests and all six input checks matched arm64 with the real terminal engine. The two commands took 145 and 156 seconds. In the accessibility trees the environmental row and the empty state expose their text at the label and detail children. Sent the exact IDs to OS for the installed trial.
+  - The fixture owns no program. The packaged app still needs the real foreground process, clipboard, quit, resize and reattach checks on the image.
+- 2026-12-31T05:28Z Signed local bdef6f784c corrects the empty list and Developer Mode messages. Both explain that the person needs an administrator account and point to Settings → General.
+  - The empty list asks them to check their setting without promising to restore a removed environment. All 45 Terminal tests passed, along with the scoped type and message checks.
+- 2026-12-31T05:29Z checked: Show the chosen environment and handle its disappearance without falling back to a host shell. Keep system terminal access exclusive to development images.
+- 2026-12-31T05:29Z I verified bdef6f784c. Both messages now name the administrator account and point to Settings → General. The two local notices and their tests are the only changes. The earlier package trial can keep its own commit. Repeating both Linux checks at the new revision with an assertion on the empty screen, arm64 52908845436 and x86_64 52908852485. The previous runs took under four minutes each. Check with Kit at 05:43 UTC if delayed.
+- 2026-12-31T05:34Z I read the Linux repeats at bdef6f784c, arm64 52908845436 and x86_64 52908852485. Each passed 45 tests and the six input checks. The commands took 152 and 157 seconds. Both empty screens point to Settings → General and say an administrator account is required. Reopening sent input to the restored left pane again.
+  - Kit keeps Fira Code until the separate font review in T2870. The installed trial will use the earlier package pin with the same behavior. OS plans to try it with Notes after image 35.
+- 2026-12-31T05:34Z blocked: Kit is building the paste question interface (T2809). Wait for the shared tabs review (T2814) and combined Linux check before merging the app. The clean install still needs OS packaging (T2866), the first environment (T2867) and its Settings switch (T2868).
+- 2026-12-31T05:37Z unblocked: Kit proposed the paste confirmation interface in T2809. Prepare two preview cases for the owner in Terminal, including one command with a final Return. Keep the live workspace separate.
+- 2026-12-31T05:37Z Only ask if the paste includes a line break and the program has not requested marked pastes. Show the count, never the clipboard text. Cancel is the default. The preview uses examples and sends no input. The live app still waits for the Kit control.
+- 2026-12-31T05:37Z Kit confirmed onConfirmPaste will receive a line count and an AbortSignal. Close the dialog on reset, end of input or removal of the view. A later answer must have no effect. Use the existing Terminal preview, keeping all four approved examples intact.
+- 2026-12-31T05:39Z The approved workspace is still at 54edba59ba. Kit’s Dialog can make Cancel the default and handle Escape with the same action. I’ll show a final line break and a four-line paste over sample sessions.
+- 2026-12-31T05:40Z Terminal’s scoped type check passed. All six examples rendered offscreen in light and dark at 1× and 2× with the existing module. Every PNG of the four approved examples matched iteration 9 byte for byte.
+- 2026-12-31T05:40Z Signed local 733c705db9 on kit/t507-focus adds Apps/Terminal/Paste one line and Apps/Terminal/Paste several lines. Cancel is the default in both.
+  - The dialog takes only a count. Either answer dismisses it in the sample. No clipboard access, shell or input test. Kit previews draw dialogs in place, so modal focus and Escape still need live verification.
+- 2026-12-31T05:40Z preview: canvas kit/t507-focus: Apps/Terminal/Paste one line; Apps/Terminal/Paste several lines; Apps/Terminal/Restored session; Apps/Terminal/Text size; Apps/Terminal/First shell; Apps/Terminal/Switch sessions
+- 2026-12-31T05:41Z I reviewed both warnings in light and dark, checked that the previous 16 pictures are identical and posted iteration 10. The preview retains its own version of the canvas. It lacks a combined desktop 83 change that the board says needs a merge. The live control in T2809 at 17b306fcae will require onConfirmPaste with lines and signal.
+- 2026-12-31T05:41Z blocked: Waiting for the owner to review the paste warnings in iteration 10. Workspace approval from iteration 9 stands. Connect the warnings with T2809 after review. The installed check still needs T2814, T2866, T2867 and T2868.
+- 2026-12-31T05:50Z OS started trial 52911273677 independently of image 35. I checked that Terminal, Notes and the Kit host share the trial pin c17d4e8784. T2872 covers the first-use download introduced in T2867. The trial uses an environment whose download is already complete.

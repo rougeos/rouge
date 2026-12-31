@@ -48,6 +48,7 @@ mod group_focus;
 mod group_press;
 mod caret;
 mod carried;
+mod document;
 mod host;
 #[cfg(target_os = "linux")]
 mod hung;
@@ -63,6 +64,7 @@ mod menu_address;
 mod min_size;
 mod motion;
 mod motion_reduced;
+mod moves;
 mod multiline;
 #[cfg(target_os = "linux")]
 mod opaque;
@@ -114,6 +116,8 @@ mod signals;
 mod start;
 mod template;
 mod terminal;
+pub use terminal::act as terminal_act;
+pub use terminal::choose_engine as choose_terminal_engine;
 mod unfinished;
 mod view;
 mod view_size;
@@ -273,6 +277,7 @@ pub(crate) fn emit(e: Event) {
     let e = template::translate(e);
     rows::note_event(&e);
     probe_log::sent(&e);
+    moves::sent(&e);
     let s = SINK.lock().unwrap().clone();
     if let Some(s) = s {
         let counted = busy::sent(&e);
@@ -510,7 +515,7 @@ pub(crate) fn app_for(slot: Slot) -> App<Host> {
         })
         .on_window_released(move |_: &rune::WindowHandle| windows::released(slot));
     // Text that an input method makes, where no field of ours takes it (surface.rs).
-    let app = app.on_ime(surface::composed);
+    let app = app.on_ime(|h, ime, tx| terminal::composed(h, ime, tx) || surface::composed(h, ime, tx));
     // The display server's word on whether the window is the active one (activation.rs).
     app.on_activated(activation::activated)
 }
@@ -853,7 +858,7 @@ impl Backend for RuneBackend {
                 // A node drawn in a popup of its own has its rect in the popup's points.
                 #[cfg(feature = "overlay-surfaces")]
                 let r = r.map(|r| crate::popups::rect_in_window(id, r));
-                json!(r)
+                json!(r.or_else(|| live::shared().windows.get(&id).map(|&[w, h]| [0.0, 0.0, w, h])))
             }
             Request::Zoom { id } => zoom_view::target(id),
             Request::Scroll { id } => json!(live::shared().scrolls.get(&id)),

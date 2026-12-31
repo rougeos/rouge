@@ -22,7 +22,7 @@ setup() {
 # package, and the checks of our own tools, need nothing built (T1394): in the workflow they are a job
 # that starts with the run, `unit-first`. A package whose tests come to need the module is red there
 # ("kit_node_host.node not found"), and goes into this list.
-needs_module=(apps/files apps/preview kit/packages/apps kit/packages/fs kit/packages/system)
+needs_module=(apps/files apps/notes apps/preview kit/packages/apps kit/packages/fs kit/packages/system)
 unit_first() {
   stage typecheck "../tools/yarn run typecheck" || failed=1
   # No translation file of the library or an app is broken (kit-react intl; docs/making-an-app.md).
@@ -37,6 +37,7 @@ unit_first() {
   stage hosted-job "python3 tests/ci/unittest-lines.py ci.hosted-job tests/ci/hosted_job_test.py" || failed=1
   # The build machine makes room when its disk is too full for a run (tests/tools/remote, T2498).
   stage remote-disk "python3 tests/ci/unittest-lines.py ci.remote-disk tests/ci/remote_disk_test.py" || failed=1
+  stage terminal-engine-pull "python3 tests/ci/unittest-lines.py ci.terminal-engine-pull tests/ci/terminal_engine_pull_test.py" || failed=1
   # How the behaviour shards are evened, and what says that they are not (tests/ci/shards.py, T1127).
   stage shards "python3 tests/ci/unittest-lines.py ci.shards tests/ci/shards_test.py" || failed=1
   # Every picture check runs, whatever the one before it said (packages/components/test/snapshots.sh, T2415).
@@ -88,8 +89,16 @@ build)
   # No --lib: with it cargo builds the module's package a test program though it says `test = false`,
   # an empty one linked against the whole renderer, 74 to 83 s (T2140). Without it the examples are
   # built too: the scrolling tool is there from above, and the macOS window is nothing on Linux.
-  stage backend-tests "cargo test --release --locked -p kit-node-host -p kit-backend-rune \
+  stage backend-tests "cargo test --release --locked --no-fail-fast -p kit-node-host -p kit-backend-rune \
     --config profile.release.package.kit-backend-rune.opt-level=0" || failed=1
+  # The terminal control's engine and the view over it (T2721), against the library OS built from
+  # source for this tree (tests/ci/terminal-engine-pull.py, which says so when its tag is missing).
+  # Until OS's half is in the tree there is nothing to fetch, and the stage says that it judged nothing.
+  stage terminal-engine "if [ ! -e ../os/tools/libghostty-vt-tag ]; then echo 'UNJUDGED terminal-engine: os/tools/libghostty-vt-tag is not in this tree, so there is no library to fetch'; exit 0; fi
+    v=\$(python3 tests/ci/terminal-engine-pull.py) && eval \"\$v\" \
+    && cargo test --release --locked -p kit-terminal-engine --features linked \
+    && cargo test --release --locked -p kit-backend-rune --features terminal-engine \
+      --config profile.release.package.kit-backend-rune.opt-level=0 --lib terminal::" || failed=1
   wait "$helper" || failed=1
   cat "$KIT_CI_LOGS/system-helper.log"
   # What the unit-rust job's cargo needs, so that it runs offline (tests/ci/cargo-offline.sh).
@@ -115,6 +124,9 @@ unit)
     # Each in its own folder, the next one also after a failure.
     stage npm-test "r=\$(cd .. && pwd); bad=0; for f in ${needs_module[*]}; do (cd \$r/\$f && \$r/tools/yarn run test) || bad=1; done; exit \$bad" || failed=1
   fi
+  # The library's tests that need the built module, apart from its others, which need nothing built
+  # (packages/components/test/every-test-runs.test.mjs holds that each test file is in one of the two).
+  stage native-tests "cd packages/components && ../../../tools/yarn run test:native" || failed=1
   ;;
 unit-rust)
   setup
@@ -124,7 +136,7 @@ unit-rust)
   if [ -f "$here/../../target/cargo-offline.tar.zst" ]; then
     stage cargo-sources "bash tests/ci/cargo-offline.sh unpack target/cargo-offline.tar.zst" && offline="CARGO_NET_OFFLINE=true "
   fi
-  stage cargo-test "${offline}cargo test -p kit-core -p kit-style-resolve -p kit-macros -p kit-autocorrect -p kit-intl -p kit-web" || failed=1
+  stage cargo-test "${offline}cargo test --no-fail-fast -p kit-core -p kit-style-resolve -p kit-macros -p kit-autocorrect -p kit-intl -p kit-web" || failed=1
   # The video player (crates/video): generated clips through play, pause, seek and the end, and what it
   # refuses. It needs the GStreamer of the container (setup-fedora.sh) and nothing built.
   stage video "${offline}cargo test -p kit-video --features test-hooks" || failed=1
@@ -205,9 +217,12 @@ debug-check)
   stage debug-check "cargo check --locked -p kit-node-host" || failed=1
   # And with the features that the image names for itself, read where it names them: code that only
   # the default ones have must not be called without them. (No warning counts: what is left without
-  # a caller there is no fault.)
-  stage image-features 'f=$(sed -nE "s/.*-p kit-node-host --no-default-features --features ([a-z,-]+) .*--jobs.*/\1/p" ../os/elements/kit/node-host.bst)
+  # a caller there is no fault.) The line has the list, or the element's variable that holds it (T2811). The
+  # terminal's engine is the library as OS built it, as in the build job.
+  stage image-features 'f=$(sed -nE "s/.*-p kit-node-host --no-default-features --features (%\{[a-z-]+\}|[a-z,-]+) .*--jobs.*/\1/p" ../os/elements/kit/node-host.bst)
+    case $f in "%{"*) v=${f#??}; f=$(sed -nE "s/^  ${v%?}: ([a-z,-]+)$/\1/p" ../os/elements/kit/node-host.bst);; esac
     [ -n "$f" ] || { echo "FAIL image-features: no features read from os/elements/kit/node-host.bst"; exit 1; }
+    case ,$f, in *,terminal-engine,*) v=$(python3 tests/ci/terminal-engine-pull.py) && eval "$v" || { echo "FAIL image-features: no terminal engine to check against"; exit 1; };; esac
     echo "the image builds with: $f"; cargo check --locked -p kit-node-host --no-default-features --features "$f"' || failed=1
   # Clippy, tests and tools too, a warning as an error: a finding is repaired, or gets an `allow`
   # with its reason. Here because the dependencies have just been checked with the same profile.

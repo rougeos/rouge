@@ -11,6 +11,7 @@
 //! - **What it is for:** a window placed by the compositor, and one that borrows or takes again a place that was
 //!   kept, such as that of the window closed last. Not one that comes back by itself at a sign-in, and no move of
 //!   the person's. The step is not kept as the person's place: that stays the one it was (sessions.rs, `place_now`).
+//!   After a restart the window stands where it did, step and all (restore.rs, `restore_stands`).
 
 use smithay::utils::{Logical, Point, Rectangle, Size};
 

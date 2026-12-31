@@ -6,7 +6,7 @@ import { createContext, createElement, type ReactNode, type RefObject } from "re
 // intl depends on nothing of ours (only on react): keep it so, or this import makes a cycle.
 import { onLanguageChange, t, textEngineTag } from "@rouge-kit/intl";
 import { commandLogoChanged, inWorker, loadHost, log, shellLock, useSyncConsole, type NativeHost } from "./platform.ts";
-import type { AccessibleAction, FocusPlace, Glyph, ScrollPlace, TextCaret, Zoom, ZoomTarget } from "./elements.ts";
+import type { AccessibleAction, FocusPlace, Glyph, ScrollPlace, TextCaret, ZoomOrWidth, ZoomTarget } from "./elements.ts";
 import { answerCopy, askCopy } from "./copyText.ts";
 import { answerCutText, askCutText } from "./cutText.ts";
 import { answerHeldWindows, knowWindow } from "./forgottenWindows.ts";
@@ -547,6 +547,7 @@ function wireWindow(w: Props): Props {
     ...(first && { first_size: [first.width, first.height] }),
     ...(size && { size: [size.width, size.height] }),
     ...(width !== undefined && { size_content: width }),
+    ...((size || width !== undefined) && w.shouldAnimateResize && { should_animate_resize: true }),
     ...(content && { content_size: { width: content.width, height: content.height, ...(content.isProportional && { is_proportional: true }) } }),
     // In development, one that comes after the window is shown is said by the backend, which knows.
     ...((content || width !== undefined) && process.env.NODE_ENV !== "production" && { tells_late_size: true }),
@@ -562,7 +563,7 @@ function wireWindow(w: Props): Props {
  *  desktop has of it. */
 function withAskedSize(node: HostNode, wire: Props): Props {
   if (!askedSizes.has(node) || !wire.window) return wire;
-  const { first_size: _first, size: _size, size_content: _byContent, content_size: _content, tells_late_size: _tells, ...rest } = wire.window;
+  const { first_size: _first, size: _size, size_content: _byContent, should_animate_resize: _motion, content_size: _content, tells_late_size: _tells, ...rest } = wire.window;
   return { ...wire, window: { ...rest, restorable: false } };
 }
 
@@ -955,7 +956,9 @@ export function toWire(type: string, p: Props, share = false): Props {
     }
     if (p.revealed) w.revealed = true;
     if (p.multiline) w.multiline = true;
+    if (p.document) w.document = true;
     if (p.returnSubmits) w.return_submits = true;
+    if (p.insertsTab) w.inserts_tab = true;
     if (p.spelling === "check" || p.spelling === "correct") w.spelling = p.spelling;
     if (p.initialSelection) w.initial_selection = [p.initialSelection.start, p.initialSelection.end];
   }
@@ -968,6 +971,7 @@ export function toWire(type: string, p: Props, share = false): Props {
     if (p.stroke != null) w.stroke = p.stroke;
     if (p.filled) w.filled = true;
   }
+  if (type === "terminal" && p.textSize != null) w.text_size = p.textSize;
   if (p.window) w.window = wireWindow(p.window);
   for (const k of ["spring", "matched", "count", "estimate", "index", "bind", "drag", "measure", "source", "scene", "params", "shape", "shell"]) if (p[k] != null) w[k] = p[k];
   // Its handle is another element's prop (`handle_of`), sent by `syncHandles`.
@@ -990,6 +994,8 @@ export function toWire(type: string, p: Props, share = false): Props {
   if (p.zoomable) w.zoomable = p.zoomable;
   if (p.scrollBar === false) w.no_scroll_bar = true;
   if (p.scrollValue) w.scroll_value = p.scrollValue;
+  if (p.endStrips != null) w.end_strips = p.endStrips;
+  if (p.inert) w.inert = true;
   if (p.initialScroll != null) w.scroll_start = wirePlace(p.initialScroll);
   if (p.followEnd) w.follow_end = true;
   if (p.endRoom != null) w.end_room = p.endRoom;
@@ -1115,7 +1121,7 @@ export interface KeyPress {
   repeat: boolean;
 }
 interface KeyListener {
-  readonly hear: (e: KeyPress) => void;
+  readonly hear: (e: KeyPress) => boolean | void;
   readonly surface: Surface | undefined;
 }
 const keyListeners = new Set<KeyListener>();
@@ -1127,7 +1133,7 @@ const isFor = (own: Surface | undefined, surface: Surface | undefined) => !surfa
 /** Listen to window-level keys; returns the function that stops listening. `surface`: the window or
  *  the surface that the listener is for (`SurfaceContext`): it hears a key only when that one has the
  *  keyboard. A listener for none hears every key. */
-export function addKeyListener(hear: (e: KeyPress) => void, surface?: Surface): () => void {
+export function addKeyListener(hear: (e: KeyPress) => boolean | void, surface?: Surface): () => void {
   const listener = { hear, surface };
   keyListeners.add(listener);
   return () => {
@@ -1135,18 +1141,19 @@ export function addKeyListener(hear: (e: KeyPress) => void, surface?: Surface): 
   };
 }
 
-/** A key that no element of `surface` used. */
-function hearKey(e: KeyPress, surface: Surface | undefined) {
-  for (const l of [...keyListeners]) if (isFor(l.surface, surface)) l.hear(e);
+/** A key that no element of `surface` used. Returns whether a listener says it did something. */
+function hearKey(e: KeyPress, surface: Surface | undefined): boolean {
+  return [...keyListeners].filter(l => isFor(l.surface, surface)).map(l => l.hear(e)).includes(true);
 }
 
 /** Hands a key that an element took on to the window, or to the surface the element is in, as if
  *  the element had not taken it: for a key it wants only at times (a list's Space, which is
- *  type-select's while a name is typed). */
-export function passKey(e: KeyPress, element?: HostNode | null) {
+ *  type-select's while a name is typed). Returns whether it did something there: if not, the element
+ *  can still use it. */
+export function passKey(e: KeyPress, element?: HostNode | null): boolean {
   let top = element ?? undefined;
   while (top?.parent) top = top.parent;
-  hearKey(e, surfaceOf(top?.id));
+  return hearKey(e, surfaceOf(top?.id));
 }
 
 /** Where a mouse's back or forward button asks to go. */
@@ -1485,7 +1492,7 @@ function handle(m: any, traced = false) {
   }
   const p = node.props;
   const prev = currentPriority;
-  currentPriority = m.t === "scroll" || m.t === "hover" || m.t === "range" || m.t === "zoom" || m.t === "zoomed" || m.t === "pointer" || m.t === "size" ? ContinuousEventPriority : DiscreteEventPriority;
+  currentPriority = m.t === "scroll" || m.t === "hover" || m.t === "range" || m.t === "zoom" || m.t === "zoomed" || m.t === "moved" || m.t === "pointer" || m.t === "size" ? ContinuousEventPriority : DiscreteEventPriority;
   if (m.t === "rows" && !node.props.onRows && !node.props.onRange) {
     // Nobody renders rows for this list: answer so the frame stops waiting.
     answering = Math.max(answering ?? 0, m.req);
@@ -1564,6 +1571,7 @@ function handle(m: any, traced = false) {
         break;
       }
       case "zoomed": p.onZoomSettled?.({ zoom: m.zoom, scale: m.scale, visible: m.visible, center: m.center }); break;
+      case "moved": p.onZoomMoved?.(m.visible); break;
       case "zoom": p.onZoom?.({ scale: m.scale, x: m.x, y: m.y, phase: m.phase, wheel: !!m.wheel }); break;
       case "keydown": p.onKeyDown?.({ key: m.key, shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, ctrl: !!m.ctrl, repeat: !!m.repeat, target: node }); break;
     }
@@ -2251,6 +2259,14 @@ export const native = {
   /** The recent drags' delay from input to frame (docs/protocol.md, "Drag delay"). */
   drags: () => request<Record<string, unknown>>({ op: "drags" }),
   rect: (n: HostNode) => request<[number, number, number, number] | null>({ op: "rect", id: n.id }),
+  /** The size of the window `n` is in, as last drawn; `null` before that. */
+  windowSize: (n: HostNode): ViewSize | null => {
+    let top = n;
+    while (top.parent) top = top.parent;
+    const isRoot = top.type === "window" || top.type === "shell_surface";
+    const r = request<[number, number, number, number] | null>({ op: "rect", id: isRoot ? top.id : 0 });
+    return r && { width: r[2], height: r[3] };
+  },
   scroll: (n: HostNode) => request<[number, number] | null>({ op: "scroll", id: n.id }),
   /** The text inside `n` that is drawn cut under the point `at` (window points), as the last
    *  frame shows it: the whole of it and its rectangle (cutText.ts). For a pointer at rest. */
@@ -2282,24 +2298,37 @@ export const native = {
   setValue: (name: string, value: number) => { ops.push(["sv", name, value]); scheduleFlush(); },
   focus: (n: HostNode) => { ops.push(["f", n.id]); scheduleFlush(); },
   scrollTo: (n: HostNode, x: number, y: number) => { ops.push(["s", n.id, x, y]); scheduleFlush(); },
-  /** Shows a place in a list, a scroll area or a multi-line input at once, in the frame that draws
-   *  this update: its start, its end, so many points from its start, or a template list's row by
-   *  key (`ScrollPlace` says how each lands). Called from a layout effect, it travels with the
-   *  commit that changed the rows. */
-  show: (n: HostNode, place: ScrollPlace) => { ops.push(["sh", n.id, wirePlace(place)]); scheduleFlush(); },
+  /** Shows a place in a list, a scroll area or a multi-line input: its start, its end, so many
+   *  points from its start, or a template list's row by key (`ScrollPlace` says how each lands).
+   *  Called from a layout effect, it travels with the commit that changed the rows. A row
+   *  (`{ row }`, `{ visible }`) is brought into view with movement; a start, an end or an offset is
+   *  there at once, in that frame. `isAnimated` says otherwise, but for `{ top }`, which always
+   *  jumps. After a press or a key, and in a list that has just got its rows, all are at once
+   *  (docs/scrolling.md, "Bringing into view"). */
+  show: (n: HostNode, place: ScrollPlace, isAnimated?: boolean) => {
+    ops.push(isAnimated === undefined ? ["sh", n.id, wirePlace(place)] : ["sh", n.id, wirePlace(place), isAnimated]);
+    scheduleFlush();
+  },
   /** Zooms a `zoomable` scroll area, about a place of it (its own points) or its middle. */
-  zoomTo: (n: HostNode, zoom: Zoom, about?: readonly [number, number]) => { ops.push(["zt", n.id, zoom, about ?? null]); scheduleFlush(); },
+  zoomTo: (n: HostNode, zoom: ZoomOrWidth, about?: readonly [number, number]) => { ops.push(["zt", n.id, zoom, about ?? null]); scheduleFlush(); },
+  /** Brings a point of a `zoomable` scroll area's content (its points at 100%) to the top of the
+   *  area at the zoom it has, held within the edges; `x`, where given, to the left edge. */
+  zoomMove: (n: HostNode, to: { readonly x?: number; readonly y: number }, isAnimated: boolean) => { ops.push(["zm", n.id, to.x ?? null, to.y, isAnimated]); scheduleFlush(); },
   /** Where a `zoomable` scroll area is going, or stands; `fit` is the scale that shows all of the
    *  content, and `commands` how many `zoomTo` it has carried out. `null` before it is drawn. */
   zoom: (n: HostNode) => request<ZoomTarget | null>({ op: "zoom", id: n.id }),
   /** Brings an element into view by the smallest move, both ways: in the nearest area around it
    *  that scrolls up and down and the nearest that scrolls sideways. No move if it is already
-   *  fully visible. At once, in the frame that draws this update: called from a layout effect, it
-   *  travels with the commit that added the element. (A template list's row: `show`.) */
+   *  fully visible. With movement (at once after a press or a key, in an area that is new, and
+   *  under Reduce Motion): called from a layout effect, it travels with the commit that added the
+   *  element. (A template list's row: `show`.) */
   reveal: (n: HostNode) => { ops.push(["rv", n.id]); scheduleFlush(); },
   /** Says words to a screen reader, in the window of this element, whether or not anything there has the
    *  focus. For a surface that never has the keyboard; elsewhere the focus and a live region say it. */
   say: (n: HostNode, words: string) => { ops.push(["sa", n.id, words]); scheduleFlush(); },
+  /** Scrolls a scroll area on by itself at this many points a second (positive: further from its
+   *  start) until it reaches that end or something else moves it; 0 stops it where it is. */
+  fling: (n: HostNode, speed: number) => { ops.push(["fl", n.id, speed]); scheduleFlush(); },
   /** Gives the keyboard's focus to an element, or to the first thing inside it that can take it,
    *  and brings the element you name into view, as `reveal` does. Resolves to whether there was
    *  one: with none, neither the focus nor any scroll moves. The focus ring shows if the last
@@ -2309,9 +2338,10 @@ export const native = {
   focusFirst: (target: HostNode | RefObject<HostNode | null>): Promise<boolean> =>
     new Promise((answer) => { focusAsks.push({ target, answer }); scheduleFlush(); }),
   /** Where what has the keyboard's focus inside an element is, in the frame now on screen: all of
-   *  it, and the part in view. `undefined` when nothing in the element has the focus. */
+   *  it, and the part in view. `undefined` when nothing in the element has the focus, and where
+   *  nothing is drawn at all: a component's test with no renderer. */
   focusPlace: (n: HostNode): Promise<FocusPlace | undefined> =>
-    new Promise((answer) => { focusPlaceAnswers.set(++lastAsk, answer); ops.push(["fp", n.id, lastAsk]); scheduleFlush(); }),
+    !host ? Promise.resolve(undefined) : new Promise((answer) => { focusPlaceAnswers.set(++lastAsk, answer); ops.push(["fp", n.id, lastAsk]); scheduleFlush(); }),
   /** Runs `run` once the next frame is drawn (`n`: any element of it), for what is to be seen
    *  before it is done: a menu's chosen row. A window that draws nothing waits 50 ms at most, and a
    *  press or a key that comes meanwhile is held until it is done (on macOS, where nothing is held,

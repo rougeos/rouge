@@ -67,7 +67,7 @@ T2143's trial showed the shared `localhost` with containers from a Podman starte
 
 **Offered at the first host command** of an app with no link:
 
-1. **How the call reaches us.** Today the app's bus filter refuses the name before anyone hears it. With dev mode on, the account service writes a root-owned grant for that account, `talk org.freedesktop.Flatpak`, which applies to every app of the account **whose package asks for that name**. No other app, no other account. This needs our Flatpak ceiling patch to read grants per account (today they are per app for the whole machine, which links need changed anyway).
+1. **How the call reaches us.** Without dev mode the app's bus filter refuses the name before anyone hears it. With dev mode on, our Flatpak (patch 0021) lets an app **whose package asks for that name** talk to it: no other app, no other account. Dev mode is read from the account service's list, which only root writes. A linked app's folders come from the link itself, a file of the person's in the app's record, `~/apps/<id>/rouge-link`; there is no root-owned grant of a link. The reason: an app sees only its own folders inside `~/apps/<id>` and never the record ([spec 03](03-apps.md), sections 4.2 and 4.4), so no app can write its own link, and the right to dev mode comes from root's list. Any program of the person's outside a sandbox can write the file, and can as well answer "yes" to the question about `~/user`, which holds every folder a link can give.
 2. **Refused at once, not held.** The call gets "Access denied: this app is not linked to a dev environment", which `flatpak-spawn` prints. A D-Bus call gives up after 25 s by default, too short to read a dialog and choose; editors also fire several such calls at start. The person runs the command again after linking. It works then without a restart, unless the app was already open when dev mode was turned on. The dialog keeps two things apart: the command can be run again now; the folders and the engine need the app to be opened again.
 3. **No nagging.** One open request for an app, one dialog at a time. "Don't Link" (`Answer` with no environment) is remembered until the person links the app in Settings or removes it. Closing the dialog is not that (`Dismiss`): it holds until sign-out. A request also ends by itself: app removed, link made in Settings, dev mode off, sign-out.
 4. **What the desktop is told:** the app id and installation, the copy's id, the reason and the environments. Never the command, its folder or other text the app sent. The dialog's last state says that the command has to be run again.
@@ -75,13 +75,15 @@ T2143's trial showed the shared `localhost` with containers from a Podman starte
 
 **The copy's id is the compositor's too: yes.** `flatpak run` gives the same instance id to the sandbox's security context (`common/flatpak-run-wayland.c`, `set_instance_id`, line 238) and to `.flatpak-info`, and our compositor keeps it (`desktop/compositor/src/sandbox.rs`). It holds for apps on Wayland.
 
-**Locks.** A linked app has two: the grant and the helper's own check. An app that asks for the name and has no link has one in a dev account: the helper's check. So the name must be ours or nobody's. The patch can also narrow the grant to the host-command interface alone.
+**Locks.** A host command has two: the bus name, by dev mode, and our service's own check of the link. An app that asks for the name and has no link has one in a dev account: the helper's check. So the name must be ours or nobody's. The patch can also narrow the grant to the host-command interface alone.
 
 **The change to the permissions, for the owner (D190):** "When dev mode is on for your account, any app whose package asks to run commands on the computer may send that request to Rouge's environment service, which runs nothing until you have linked the app, and never outside an environment."
 
 **What the dialog says:** "Editor can read and change everything in work, including what you type in its terminals." With "Link" and "Don't Link", and the environment to choose if there are several.
 
-**What a link gives.** For that account and app: host commands (if the package asks), a `filesystem` grant for each folder, and the engine's socket. The last two apply at the app's next start. The helper listens in the folder Flatpak already shares with that app, `$XDG_RUNTIME_DIR/app/<app id>/rouge-environments/<environment id>.sock`: one socket an environment, removed with the link. If the app is open when a link is made or removed, Settings says so and offers to start it again: a new link's folders and socket count from that start, and a removed link's folders stay open to the app until then, while its socket and its commands stop at once. What stays, and is said on unlink: the linked folders, files already open in them included, until the app closes. Nothing is closed, started again or run again by itself, so no work is lost. `DOCKER_HOST` names the first. An app that can use several sees both; one that cannot uses that one. Grant files must learn names with spaces. The link names the app's installation (the apps service's identifier): removing the app ends its links and remembered refusals, also when its data stays.
+**What unlinking promises.** It ends the commands that the app started, as far as they did not hide on purpose, and from its answer on none of the app's commands is taken or begins. What a program left in the environment stays there, as with anything that ran in it: no system can promise otherwise to someone who has a shell there.
+
+**What a link gives.** For that account and app: host commands (if the package asks), each folder of the environments (opened through no link, beneath `~/user`, and mounted by that descriptor; one inside another is left out), and the engine's socket. The last two apply at the app's next start. The helper listens in the folder Flatpak already shares with that app, `$XDG_RUNTIME_DIR/app/<app id>/rouge-environments/<environment id>.sock`: one socket an environment, removed with the link. If the app is open when a link is made or removed, Settings says so and offers to start it again: a new link's folders and socket count from that start, and a removed link's folders stay open to the app until then, while its socket and its commands stop at once. What stays, and is said on unlink: the linked folders, files already open in them included, until the app closes. Nothing is closed, started again or run again by itself, so no work is lost. `DOCKER_HOST` names the first. An app that can use several sees both; one that cannot uses that one. Grant files must learn names with spaces. The link names the app's installation (the apps service's identifier): removing the app ends its links and remembered refusals, also when its data stays.
 
 **The app's own icon** opens the environment linked first. The link writes that environment into the person's Flatpak override for the app (`ROUGE_ENVIRONMENT`, `DOCKER_HOST`, the folders), so **every start gets it**: the icon, a file that is opened, another app, a terminal. No start waits for a call. The desktop follows the list of linked apps, so it knows the label before the press.
 
@@ -94,7 +96,7 @@ T2143's trial showed the shared `localhost` with containers from a Podman starte
 
 | The person… | At once | Stays |
 | --- | --- | --- |
-| takes a link away | open socket connections close, host commands are killed, the next is refused | containers the app started. A process that cleared its variables runs on inside the environment, cut off (tried); "Stop" ends it |
+| takes a link away | open socket connections close, host commands are killed, the next is refused | what a program left in the environment, such as containers it started or a process that hid from the app's commands (tried); "Stop" ends it |
 | removes the environment | sessions and containers stop, links and grants go, its store is deleted | the folders |
 | removes the app | links and grants go | the environment |
 | signs out | everything stops | records and links |
@@ -153,6 +155,8 @@ Each piece is of use without the later ones.
 8. An engine for one app alone.
 
 **Built (T2353):** the record, the engine in its limited view, one main container on the person's network, containers with networks of their own beside it, and the command `rouge-env`. Folders are at or under the person's own files; an engine and its containers are in `app.slice`, so they are paused and ended as an app is.
+
+**Built (T2356, the first part):** links, their requests and calls, a linked app's host commands in the environment, and the environment's folders at the app's next start, as section 3 says. The engine's socket is not built.
 
 **Not verified:** a real editor's window; a real Terminal at a session; a start made from a link's override; grants of single folders; the limited view inside the person's network, and `localhost` from it; x86_64.
 

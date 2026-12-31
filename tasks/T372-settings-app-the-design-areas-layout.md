@@ -2,12 +2,13 @@
 id: T372
 title: Settings app: the design (areas, layout, first screens)
 status: in-progress
-owner: kit-coordinator
+owner: Kit design agent (Settings, round 13)
 area: kit
 created: 2026-12-22
-updated: 2026-12-29T11:12Z
+updated: 2026-12-31T01:35Z
+blocked: waiting for the owner's answer
 waiting: the owner
-preview: canvas kit/t372-settings-design: Settings: one subject an area; Settings: Account; Settings: Network; Settings: Keyboard and Language & Time; Settings: search; Settings: Screen; Settings: Screen, gone into one of several; Settings: Agents; Settings: Agents, a third tab or none (compare); Settings: Maintenance; Settings: Appearance; Settings: Wallpaper; Settings: at its smallest
+preview: canvas kit/t372-settings-design: Settings: Agents, spending; Settings: Maintenance; Settings: Backup; Settings: Agents; Settings: one subject an area; Settings: Account; Settings: Network; Settings: Keyboard and Language & Time; Settings: Screen; Settings: Screen, gone into one of several; Settings: Appearance; Settings: Wallpaper; Settings: Battery; Settings: Power, on a computer with no battery; Settings: search; Settings: at its smallest
 priority: high
 ---
 
@@ -29,22 +30,18 @@ The app itself, when it is built, is the apps coordinator's; this task is the de
 
 ## Choice
 
-Settings, iteration 9: three things to choose. Open Preview shows each side by side.
+Settings, iteration 13: two things to settle. Your remarks from the last round are all in; Open Preview shows them.
 
-(1) The Screen page, and the way to choose the size. A: one page, with five pictures. B: a tab for each screen, with a slider under one large picture. C: a list to go into, with words over a real piece of a window. The page and the size can be mixed. I lean to A.
+(1) The Power page of a computer with no battery has three settings that I added and you did not ask for: what the power button does, waking for the network, and starting up after a power cut. See "Settings: Power, on a computer with no battery". Do they stay?
 
-(2) The name for System & Updates. Two areas (Updates, and About This Computer), This Computer, Maintenance, or System. I lean to the two areas.
+(2) May the small pictures of wallpapers be built as planned? They would be made once and kept, in one store that Files uses too. The 35 photos take about a second to show today, and about 50 ms from small pictures (a trial on the Mac).
 
-(3) The languages you type in: with the keyboard, and offered when you choose a new system language; or in Language & Time. I lean to the keyboard.
+Anything else you see goes in the thread, as before.
 
-1. All three as you lean: A with five pictures; Updates and About This Computer; with the keyboard
-2. Not all three: I say which in the thread
+1. Yes to both: the three settings stay, and the small pictures are built
+2. Not both: I say which in the thread
 
 Lean: 1
-
-## Answer
-
-- 2026-12-29T07:15Z wrote: I gave feedback.
 
 ## Thread
 
@@ -188,6 +185,62 @@ Lean: 1
   - I lean to A: one place to follow their work, and Settings keeps who they are and what they can reach.
   - your turn: A, B or C for Agents, and what is wrong elsewhere?
 - 2026-12-29T11:11Z agent: Repaired: a screen's place now names the screen it stands beside, and the search field (now the small size) has room around it.
+- 2026-12-30T11:39Z owner: - Let's have internet accounts be at the end of You.
+  - Can we try 1px more of space between title and subtitle in the rows?
+  - Help with public wifi desc is too long. Also, no semi colons.
+  - Screen is good. But the scale picker looks too much like the theme picker. Let's have a zoomed out top left corner of a window maybe, with some text visible inside?
+  - Appearance should have automatic first.
+  - Wallpaper screen is good. Let's have an agent curate some high quality wallpapers on unsplash so that we also have real photos. Ideally in various dominant colors so that they can match accent colors. Let's scrollfade the horizontal wallpaper strips.
+  - Keyboard: let's integrate typing into keyboard. Only three tabs.
+  - The battery bar should look more like the storage bar.
+  - Rest is pretty good.
+- 2026-12-30T11:42Z agent, state: All of it is in hand: the changes on screen as the next round, and an agent looking for wallpaper photos.
+- 2026-12-30T11:55Z agent, iteration 12: Your points are drawn. Press Open Preview.
+  - Account: Internet Accounts is at the end of You. Two tabs are left, You and Other Users.
+  - Rows: 1 px more between title and subtitle. It is a change to the shared row, so every app would get it. Keep it?
+  - Help With Public Wi-Fi now says "Opens a café or hotel network's sign-in page for you." No semicolons are left in Settings.
+  - Screen: the sizes are now the top left corner of a window with some text in it. A screen turned upright gets upright pictures.
+  - Appearance: Automatic is first. The small windows also have our own window buttons now.
+  - Wallpaper: the strips fade where there is more. Photos has its place and is empty until the photos are found.
+  - Keyboard: three tabs, Keyboard, Trackpad and Mouse. Typing is a section of Keyboard, "Help While Typing".
+  - Battery: its bar is the storage bar.
+  - Your turn: is the 1 px right, and which for Agents? A: no third tab. B: Usage, what each account used and a limit. C: While Away, when it tells you. I would take A.
+- 2026-12-30T14:25Z agent: The Wallpaper page has real photos now: 35, sorted by color. To choose from them, see the task "Wallpapers: curate real photos" (T2788).
+- 2026-12-30T22:48Z owner: - "encrypted so that only they can read them" is not a valid sentence. Also, make it so that this only takes one line.
+  - When toggling "Blur the Lock Screen", fade animate the preview between the two options.
+  - The lock screen date/time needs to be in a font material that also works on very bright images. Pass this to the task currently tracking the new transparent controls on lock screen.
+  - We might want to generate thumbnails of wallpapers that we store in cache so that we don't resize live when opening this page.
+  - We will need a slightly different Power screen for computers without batteries.
+  - In backup, instead of "automatically", let's have a dropdown with frequency, and one choice is manually.
+  - In maintenance, let's try combining start over and about in a System tab.
+- 2026-12-30T22:48Z agent, state: Read, all seven. Starting on the next round now; the lock screen's date and time go to the lock screen task.
+- 2026-12-30T23:05Z agent, iteration 13: Your remarks are in. Close the preview if it is open, then press Open Preview.
+  - Account: "Only you can read your synced passwords, notes and settings.", on one line. Two other sentences like the old one are repaired too.
+  - Wallpaper: switching the blur of the lock screen fades the preview.
+  - The lock screen date and time are being worked on in the lock screen task (T2743).
+  - Thumbnails: a plan is written, one store for Files and wallpapers. The 35 photos take about a second to show today, and about 50 ms from thumbnails (a trial on the Mac).
+  - New: "Power, on a computer with no battery". Three things there are my additions: what the power button does, waking for the network, and starting up after a power cut.
+  - Backup: "Back Up" is a list now: Every Hour, Every Day, Every Week, Manually.
+  - Maintenance has two tabs, Updates and System. System holds About This Computer, and Start Over below it.
+  - Agents has no third tab now. You had not picked one, so I took A; say so if you want another.
+  - Your turn: do the three additions on the Power page stay? And may the thumbnails be built as planned?
+- 2026-12-30T23:12Z agent: One small change since iteration 13: an app's page no longer has the switch to keep it running in the background, as you said on T498. In Privacy, the "Background" row goes for the same reason: it reads as something an app can be allowed.
+- 2026-12-30T23:52Z owner: - Let's remove "only an admin can change the channel". We'll just grey it out for non admins with a tooltip.
+  - Backup disks is too specific. Maybe destinations?
+  - Yes, an agents spending/limits tab would be cool. Show me again what it could look like.
+- 2026-12-30T23:53Z agent: Read, all three: the line about admins goes (the channel is grayed out for the others, with a tooltip that says why), "Backup disks" becomes "Destinations", and Agents gets a tab for spending and limits, drawn for you to look at. I post it here.
+- 2026-12-31T00:12Z agent, iteration 14: Your three remarks are in. Close the preview if it is open, then press Open Preview.
+  - Agents has a Spending tab: what you spent this month and on which account, a monthly limit for all agents together, and one for a single account.
+  - At a limit, agents stop and ask you before they spend more. That is my proposal.
+  - A plan with a fixed price shows how much of it is used, not dollars.
+  - The channel: the sentence is gone. For somebody who is not an administrator it is grayed out, and the tooltip says "Only an administrator can change this." The switch above that window shows both.
+  - "Backup Disks" is "Destinations" now.
+  - Your turn: for Spending, A sets an account's limit right on the page, B has one shorter list and you go into an account to set it. I would take A.
+  - Still open from last time: do the three additions on the Power page stay, and may the wallpaper thumbnails be built?
+- 2026-12-31T01:35Z agent: The Settings preview has the new window header now, as you asked in T545. Close the preview if it is open, then press Open Preview.
+  - Back and Forward are joined at the start, the page's name is centered on the window, and search is at the end.
+  - Back now goes through every page you visited, also from one area to another. Before, it only left a page inside an area.
+  - Nothing else changed: the questions of iteration 14 stay.
 
 ## Done when
 
@@ -459,3 +512,54 @@ Lean: 1
 - 2026-12-29T11:11Z Two repairs after the coordinator's look, pushed to kit/t372-settings-design: a screen's place names its neighbor (list and Position row); the header's search field is the small size, 4 pt above and to the right.
   - Checked: types; several screens, one of them, and Account at 720 wide, light and dark.
 - 2026-12-29T11:12Z assigned: kit-coordinator
+- 2026-12-30T11:42Z assigned: Kit design agent (Settings, round 12)
+- 2026-12-30T11:42Z The owner, 2026-12-30T11:39Z, of iteration 11:
+  - "Let's have internet accounts be at the end of You."
+  - "Can we try 1px more of space between title and subtitle in the rows?"
+  - "Help with public wifi desc is too long. Also, no semi colons."
+  - "Screen is good. But the scale picker looks too much like the theme picker. Let's have a zoomed out top left corner of a window maybe, with some text visible inside?"
+  - "Appearance should have automatic first."
+  - "Wallpaper screen is good. Let's have an agent curate some high quality wallpapers on unsplash so that we also have real photos. Ideally in various dominant colors so that they can match accent colors. Let's scrollfade the horizontal wallpaper strips."
+  - "Keyboard: let's integrate typing into keyboard. Only three tabs."
+  - "The battery bar should look more like the storage bar."
+  - "Rest is pretty good."
+  - Not answered: A, B or C for Agents. It is asked again with the next round.
+- 2026-12-30T11:53Z Iteration 12 is pushed to kit/t372-settings-design (fa1072cfa9), not yet shown to the owner: the nine remarks of 2026-12-30, rendered off screen, 49 prototype tests and the type check pass. One point between title and subtitle is a trial in the library's SectionRow. A, B or C for Agents is still open. No photos yet for the wallpaper strip.
+- 2026-12-30T11:55Z preview: canvas kit/t372-settings-design: Settings: one subject an area; Settings: Account; Settings: Network; Settings: Keyboard and Language & Time; Settings: Screen; Settings: Screen, gone into one of several; Settings: Appearance; Settings: Wallpaper; Settings: Battery; Settings: Agents, a third tab or none (compare); Settings: Agents; Settings: Maintenance; Settings: search; Settings: at its smallest
+- 2026-12-30T22:48Z The owner, 2026-12-30T22:48Z, on iteration 12:
+  - ""encrypted so that only they can read them" is not a valid sentence. Also, make it so that this only takes one line."
+  - "When toggling "Blur the Lock Screen", fade animate the preview between the two options."
+  - "The lock screen date/time needs to be in a font material that also works on very bright images. Pass this to the task currently tracking the new transparent controls on lock screen."
+  - "We might want to generate thumbnails of wallpapers that we store in cache so that we don't resize live when opening this page."
+  - "We will need a slightly different Power screen for computers without batteries."
+  - "In backup, instead of "automatically", let's have a dropdown with frequency, and one choice is manually."
+  - "In maintenance, let's try combining start over and about in a System tab."
+  - Agents, A, B or C, is not answered a second time. The coordinator goes on with A (no third tab), which can still be changed.
+- 2026-12-30T22:48Z assigned: Kit design agent (Settings, round 13)
+- 2026-12-30T22:51Z Iteration 13 started: the seven points of 2026-12-30T22:48Z, with Agents on A.
+- 2026-12-30T23:05Z preview: canvas kit/t372-settings-design: Settings: one subject an area; Settings: Account; Settings: Network; Settings: Keyboard and Language & Time; Settings: Screen; Settings: Screen, gone into one of several; Settings: Appearance; Settings: Wallpaper; Settings: Battery; Settings: Power, on a computer with no battery; Settings: Backup; Settings: Agents; Settings: Maintenance; Settings: search; Settings: at its smallest
+- 2026-12-30T23:05Z Iteration 13 built on kit/t372-settings-design (head 780194a9b5): the sentence on one line, the lock screen picture fades, Power without a battery, how often to back up, Maintenance with Updates and System, Agents with two tabs, a proposal for wallpaper thumbnails with today's cost measured. Fade, dropdown and tabs clicked on headless Linux. The preview's entries are updated. With the coordinator to look at and post.
+- 2026-12-30T23:05Z Iteration 13 is with the owner (kit/t372-settings-design, 780194a9b5), looked at by the coordinator. The proposal for thumbnails is kit/docs/proposals/wallpaper-thumbnails.md on that branch; Apps reads it once the owner agrees, since it would share the store of Files.
+- 2026-12-30T23:06Z asked: Settings, iteration 13: two things to settle. Your remarks from the last round are all in; Open Preview shows them. (1) The Power page of a computer with no battery has three settings that I added and you did not ask for: what the power button does, waking for the network, and starting up after a power cut. See "Settings: Power, on a computer with no battery". Do they stay? (2) May the small pictures of wallpapers be built as planned? They would be made once and kept, in one store that Files uses too. The 35 photos take about a second to show today, and about 50 ms from small pictures (a trial on the Mac). Anything else you see goes in the thread, as before. (1: Yes to both: the three settings stay, and the small pictures are built; 2: Not both: I say which in the thread)
+- 2026-12-30T23:08Z The owner, on T498, 2026-12-30T23:02Z: "I don't think we want a "keep running in background" toggle. Apps are not allowed to run in background in Rouge without either a window or a status icon."
+  - The switch goes from the app's page here too. The list of apps that are running now stays: it only shows them.
+- 2026-12-30T23:11Z Removed the switch "Keep Running in the Background" from an app's page, with its footnote (the owner on T498, 2026-12-30T23:02Z: apps do not run in the background without a window or a status icon). The other rows and their ids are unchanged; the list of running apps stays. AREAS.md says so.
+- 2026-12-30T23:12Z Removed the "Background" row from Privacy's list of what apps can use, for the same rule (T498, 2026-12-30T23:02Z), and from AREAS.md. The list of running apps is unchanged. Looked at Privacy off screen, light and dark.
+- 2026-12-30T23:53Z The owner in the thread, 2026-12-30: "Let's remove "only an admin can change the channel". We'll just grey it out for non admins with a tooltip.", "Backup disks is too specific. Maybe destinations?" and "Yes, an agents spending/limits tab would be cool. Show me again what it could look like."
+- 2026-12-31T00:07Z preview: canvas kit/t372-settings-design: Settings: Agents, spending; Settings: Maintenance; Settings: Backup; Settings: Agents; Settings: one subject an area; Settings: Account; Settings: Network; Settings: Keyboard and Language & Time; Settings: Screen; Settings: Screen, gone into one of several; Settings: Appearance; Settings: Wallpaper; Settings: Battery; Settings: Power, on a computer with no battery; Settings: search; Settings: at its smallest
+- 2026-12-31T00:07Z Iteration 14 drawn and pushed (b19720b959).
+  - The line about who may change the update channel is gone; for who is no administrator the control is grayed with a tooltip, switched above the window.
+  - Backup Disks is now Destinations.
+  - Agents has a Spending tab, drawn two ways (A and B, switched above the window).
+  - Checked: type check, 49 prototype tests, pictures light and dark, focused canvas off screen at 1440×900.
+  - Not tried: resting the pointer on the grayed control.
+- 2026-12-31T00:11Z Hosted Linux run, real pointer: resting on the grayed Update Channel shows "Only an administrator can change this."; a click opens no list; a screen reader is told the control is disabled, but not why (the tooltip's words are not its description).
+- 2026-12-31T00:12Z Iteration 14 posted, looked at by the coordinator: Spending (A and B), the grayed channel with its tooltip, Destinations.
+  - The tooltip was seen with a real pointer on hosted Linux. The pages were looked at off screen, not in a real window.
+  - For the library, before this is built: a screen reader hears that the control is off, but not why.
+- 2026-12-31T01:34Z The preview uses the library's window header (T545), at 2f8ce5c652 (main merged into the branch first).
+  - Back and Forward joined, the page's name centred on the window, search at the end. The preview's own card header is gone.
+  - The page's place is in a controller, in memory, not in a database.
+  - All 41 Settings entries and the gallery draw; type check and 59 prototype tests pass. A preview that is already open should be closed and opened again.
+- 2026-12-31T01:35Z The preview uses the library's WindowHeader and NavigationButtons (T545), kit/t372-settings-design at 2f8ce5c652, with main merged in. Looked at by the coordinator in light and dark.
+  - Seen, not changed: at 600 pt width the pictures under Size on the Screen page are squeezed.

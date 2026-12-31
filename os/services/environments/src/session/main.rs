@@ -2,6 +2,9 @@
 //! "Terminal and the session keeper"; task T2354).
 //!
 //!     rouge-session --socket PATH --rows N --columns N [--name NAME] [-- COMMAND...]
+//!     rouge-session --run PROGRAM [WORD...]
+//!
+//! `--run` is how a linked app's command starts (spec 43 section 3): see `run`.
 //!
 //! It runs a shell, or the command, at a terminal of its own and listens on the
 //! socket for windows (`frame`). It reads what the program writes whether a
@@ -24,7 +27,7 @@ mod screen;
 
 use keeper::Keeper;
 use std::collections::BTreeMap;
-use std::ffi::CStr;
+use std::ffi::{CStr, OsStr, OsString};
 use std::fs::File;
 use std::io::{Error, ErrorKind, Read, Write};
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
@@ -594,7 +597,64 @@ fn hold(a: Asked) -> Result<(), String> {
     Ok(())
 }
 
+/// A linked app's command, as a child of this one, which stays until it ends.
+/// It was started with the variable that marks the command, and shows it
+/// whatever the program keeps of its variables and whichever user it runs as:
+/// what the program starts is found by its parent. Gives the program's status,
+/// as `podman exec` gives it.
+fn run(program: &OsStr, words: impl Iterator<Item = OsString>) -> u8 {
+    // What a child of the command's leaves behind stays below this one.
+    // SAFETY: no conditions.
+    unsafe { libc::prctl(libc::PR_SET_CHILD_SUBREAPER, 1) };
+    // What a terminal or the program's group is sent is the program's: the
+    // service sends the app's to it. All that can be ignored is, but the one
+    // that tells of children.
+    let ignorable = || (1..=64).filter(|&s| ![libc::SIGKILL, libc::SIGSTOP, libc::SIGCHLD].contains(&s));
+    for signal in ignorable() {
+        // SAFETY: no handler of ours.
+        unsafe { libc::signal(signal, libc::SIG_IGN) };
+    }
+    let mut command = Command::new(program);
+    command.args(words);
+    // SAFETY: only calls that may be made between fork and exec.
+    unsafe {
+        command.pre_exec(move || {
+            for signal in ignorable() {
+                libc::signal(signal, libc::SIG_DFL);
+            }
+            Ok(())
+        })
+    };
+    let child = match command.spawn() {
+        Ok(child) => child.id() as libc::pid_t,
+        Err(e) => {
+            let _ = writeln!(std::io::stderr(), "{}: {e}", program.display());
+            return if e.kind() == ErrorKind::NotFound { 127 } else { 126 };
+        }
+    };
+    loop {
+        let mut status = 0;
+        // SAFETY: as much room as the call writes.
+        let ended = unsafe { libc::waitpid(-1, &mut status, 0) };
+        if ended == child {
+            return if libc::WIFSIGNALED(status) {
+                (128 + libc::WTERMSIG(status)) as u8
+            } else {
+                libc::WEXITSTATUS(status) as u8
+            };
+        }
+        if ended < 0 && Error::last_os_error().kind() != ErrorKind::Interrupted {
+            return 126;
+        }
+    }
+}
+
 fn main() -> ExitCode {
+    let mut words = std::env::args_os().skip(1);
+    if words.next().is_some_and(|w| w == "--run") {
+        let Some(program) = words.next() else { return ExitCode::from(2) };
+        return ExitCode::from(run(&program, words));
+    }
     let Some(asked) = asked(std::env::args().skip(1)) else {
         let _ = writeln!(std::io::stderr(), "usage: rouge-session --socket PATH --rows N --columns N [--name NAME] [-- COMMAND...]");
         return ExitCode::from(2);

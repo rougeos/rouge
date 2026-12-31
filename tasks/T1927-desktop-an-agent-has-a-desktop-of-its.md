@@ -5,7 +5,7 @@ status: in-progress
 owner: t1927-agents-desktop
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T10:05Z
+updated: 2026-12-31T00:26Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T629
@@ -51,6 +51,12 @@ What an agent cannot do at first: use a map or a drawing, drag something, press 
 4. Explain more
 
 Lean: 1
+
+## Thread
+
+- 2026-12-31T00:26Z agent: Also combined from T2828 (Branding) so you can answer both behavior and name together:
+  - What should we call the mode that lets you watch an agent work (kept in English across languages)?
+  - Options: (1) Stage [recommended] — the agent's work is on display; (2) Deck — a separate surface; (3) Backstage — a workspace behind the desktop; (4) Vantage — a place to watch; (5) Wait for a prototype before naming it (or suggest another name).
 
 ## Done when
 

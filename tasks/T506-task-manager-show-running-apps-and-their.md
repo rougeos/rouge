@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T10:01Z
-blocked: Waiting for Kit to include 75a85dac38 after desktop 81. Verify Quit with two Files windows, then none. The clean image 31 launch and sorting checks on both processors remain open.
+updated: 2026-12-31T04:22Z
+blocked: Verify the installed launcher, sorting and Quit with two Files windows and then none. Check both processors once an image includes desktop 82.
 parent: T118
 preview: canvas kit/t506-disclosure: Apps/Task Manager/Running apps
 ---
@@ -386,3 +386,10 @@ Use T464 and Q503 to agree on which processes appear. Reuse desktop activity inf
 - 2026-12-30T09:56Z Published 75a85dac38 on kit/t506-windowless-quit, based on f4e0c39230. The focused Linux jobs 52725321670 on arm64 and 52725340831 on x86_64 passed the type check, all 33 tests, both catalogs and the 383 KiB bundle with no warnings. Each took four seconds to run after setup. Sent Kit the commit for the next group after 81.
 - 2026-12-30T09:56Z blocked: Waiting for Kit to include 75a85dac38 after desktop 81. Verify Quit with two Files windows, then none. The clean image 31 launch and sorting checks on both processors remain open.
 - 2026-12-30T10:01Z Kit confirmed the Task Manager change is scheduled for the desktop 82 group.
+- 2026-12-30T17:18Z I verified that Kit joined 75a85dac38 in desktop 82 at 75c0f1113a. The Task Manager tree at 771f99a111 still matches that branch. Image 33 carries desktop 81, so it cannot verify the new Quit status.
+- 2026-12-30T17:18Z blocked: Waiting for desktop 82 to land and reach an installed image. Verify Quit with two Files windows and then none. Verify clean launch and sorting on both processors.
+- 2026-12-30T18:55Z The early desktop 82 branch at 7748660cf8 contains both the Task Manager changes (75a85dac38) and the X11 fix for Quit (T2798). Kit and desktop runs 52817658088 and 52817662387 started. The installed checks still need the delivered build.
+- 2026-12-30T23:24Z What is built of this is on main with the desktop's 82nd build (3fe5ae3bbe), checked on both processors. It reaches a computer with the image that takes this build, which OS decides. Open for the points left under "Done when".
+- 2026-12-30T23:25Z Compared the complete Task Manager folder on main at 3fe5ae3bbe with 75a85dac38. They match. The two desktop 82 runs passed. Image 33 still uses desktop 81.
+- 2026-12-30T23:25Z blocked: Verify the installed launcher, sorting and Quit with two Files windows and then none. Check both processors once an image includes desktop 82.
+- 2026-12-31T04:22Z Image 34 landed at 7ce0fed8bb. The Task Manager folder at its c7b8a5e273 pin matches 75a85dac38. Check the installed launcher, sorting and Quit once the verified image is available on both processors.

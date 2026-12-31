@@ -1,9 +1,9 @@
 import type { FC } from "react";
-import { useCommandHandler } from "@rouge-kit/commands";
-import { CommandButton, CommandIconButton, JoinedButtons, Toolbar, ToolbarSpace, ToolbarTitle } from "@rouge-kit/components";
-import { chevronLeft, chevronRight, maximize, zoomIn, zoomOut } from "@rouge-kit/icons";
+import { NextPage, PreviousPage, useCommandHandler, useCommandPlace } from "@rouge-kit/commands";
+import { Button, CommandButton, CommandIconButton, CommandMenuBar, IconButton, JoinedButtons, Toolbar, ToolbarSpace, ToolbarTitle } from "@rouge-kit/components";
+import { panelLeft, maximize, zoomIn, zoomOut } from "@rouge-kit/icons";
 import { t, type Text } from "@rouge-kit/intl";
-import { ActualSize, NextPage, PreviousPage, ZoomIn, ZoomOut, ZoomToFit } from "./commands.ts";
+import { ActualSize, ZoomIn, ZoomOut, ZoomToFit } from "./commands.ts";
 
 //
 // Props.
@@ -14,11 +14,14 @@ interface PreviewToolbarProps {
   readonly subtitle: Text | undefined;
   readonly page: number;
   readonly count: number;
+  readonly canReturnToTop?: boolean;
+  readonly isSidebarVisible?: boolean;
   readonly scale: number | undefined;
   readonly canZoomOut: boolean;
   readonly canZoomIn: boolean;
   readonly testID: string;
-  readonly onPage: (page: number) => void;
+  readonly onToggleSidebar?: () => void;
+  readonly onTurn?: (by: -1 | 1) => void;
   readonly onZoom: (step: -1 | 1) => void;
   readonly onScale: (scale: number | undefined) => void;
 }
@@ -28,10 +31,11 @@ interface PreviewToolbarProps {
 //
 
 export const PreviewToolbar: FC<PreviewToolbarProps> = props => {
-  const { title, subtitle, page, count, scale, canZoomOut, canZoomIn, testID, onPage, onZoom, onScale } = props;
+  const { title, subtitle, page, count, canReturnToTop, isSidebarVisible, scale, canZoomOut, canZoomIn, testID, onToggleSidebar, onTurn, onZoom, onScale } = props;
+  const { registry } = useCommandPlace();
   const canScale = canZoomIn || canZoomOut;
-  useCommandHandler(PreviousPage, () => onPage(page - 1), { isEnabled: page > 1 });
-  useCommandHandler(NextPage, () => onPage(page + 1), { isEnabled: page < count });
+  useCommandHandler(PreviousPage, () => onTurn?.(-1), { isEnabled: !!onTurn && (page > 1 || !!canReturnToTop) });
+  useCommandHandler(NextPage, () => onTurn?.(1), { isEnabled: !!onTurn && page < count });
   useCommandHandler(ZoomOut, () => onZoom(-1), { isEnabled: canZoomOut });
   useCommandHandler(ZoomIn, () => onZoom(1), { isEnabled: canZoomIn });
   useCommandHandler(ActualSize, () => onScale(1), { isEnabled: canScale });
@@ -39,14 +43,22 @@ export const PreviewToolbar: FC<PreviewToolbarProps> = props => {
 
   return (
     <Toolbar label={title} testID={testID}>
-      {count > 1 ? (
-        <JoinedButtons label={t`Pages`} testID={`${testID}-pages`}>
-          <CommandIconButton command={PreviousPage} icon={chevronLeft} testID={`${testID}-previous`} />
-          <CommandIconButton command={NextPage} icon={chevronRight} testID={`${testID}-next`} />
-        </JoinedButtons>
+      {count > 1 && onToggleSidebar ? (
+        <IconButton
+          icon={panelLeft}
+          label={t`Page Thumbnails`}
+          isChecked={isSidebarVisible}
+          testID={`${testID}-sidebar`}
+          onPress={onToggleSidebar}
+        />
       ) : undefined}
       <ToolbarTitle title={title} subtitle={subtitle} testID={`${testID}-title`} />
       <ToolbarSpace />
+      <CommandMenuBar
+        registry={registry}
+        testID={`${testID}-menus`}
+        title={menu => <Button variant="light" isBare>{menu.title}</Button>}
+      />
       <JoinedButtons label={t`Zoom`} testID={`${testID}-zoom`}>
         <CommandIconButton command={ZoomOut} icon={zoomOut} testID={`${testID}-out`} />
         <CommandButton command={ActualSize} testID={`${testID}-actual`} />

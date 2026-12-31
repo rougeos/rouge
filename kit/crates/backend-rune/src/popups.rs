@@ -60,7 +60,7 @@ use rune::popup::{
     PopupNotification, PopupOutcome, PopupParent, PopupPlacement, PopupSpec,
 };
 use rune::WakeKey;
-use rune::{Cx, El, OverlayHandle, OverlayTarget, Tx, WindowHandle, el};
+use rune::{Cx, El, OverlayHandle, OverlayTarget, Tx, WindowHandle, col, el};
 
 use crate::emit;
 use crate::host::{OWN_WINDOW, Slot};
@@ -105,6 +105,9 @@ struct Wanted {
     /// Its element has an exit: the compositor shows it leaving (popup_exit.rs).
     #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     leaves: bool,
+    /// A menu or a select's list, which the screen may shorten on either axis, and the heights it
+    /// may then take (`overlay::step_down`).
+    list: Option<[f32; 2]>,
     /// The corners its blur is told with, if its element is a material (material.rs).
     #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     corner: Option<i32>,
@@ -522,8 +525,8 @@ fn popup_of(h: &Host, id: NodeId) -> Option<NodeId> {
 pub(crate) fn route(h: &Host, fx: Effect) -> Option<Effect> {
     let find = |key: &str| h.tree().find_key_in(h.root, key);
     let node = match &fx {
-        Effect::Focus(key) | Effect::Reveal(key) => find(key),
-        Effect::ScrollTo(_, id, ..) | Effect::Show(_, id, _) | Effect::Follow(_, id) | Effect::EndRoom(_, id) => Some(*id),
+        Effect::Focus(key) | Effect::Reveal(key, _) | Effect::Fling(key, _) => find(key),
+        Effect::ScrollTo(_, id, ..) | Effect::Show(_, id, ..) | Effect::Follow(_, id) | Effect::EndRoom(_, id) => Some(*id),
         Effect::InsertText(id, _) | Effect::Edit(id, _) => Some(*id),
         // Not `FocusPlace` or `PresentedIn`: they ask and move nothing, and a choice waits for the
         // window's own answer to the first as its sign that a frame is drawn (`afterDrawn`): from
@@ -640,7 +643,7 @@ fn run_asked(h: &mut Host, popups: &Popups, tx: &mut Tx) {
 /// the overlay would be drawn: `watch`, a zero-size element placed against the anchor as the
 /// overlay would be, drawn nothing of and taking no input, whose layout says where the anchor is.
 /// For one inside another popup's overlay, the watch is laid out in that popup.
-pub(crate) fn want(id: NodeId, o: &Overlay, anchor: String, content: El, watch: El) -> El {
+pub(crate) fn want(id: NodeId, o: &Overlay, anchor: String, content: El, watch: El, list: Option<[f32; 2]>) -> El {
     // Inside an overlay that goes to a popup: built by `child` for that overlay's content.
     let parent = building_in().map(|(p, _)| p);
     // A popup of the window takes the keyboard as it opens (`spec`), modal or not: a menu is not
@@ -654,20 +657,21 @@ pub(crate) fn want(id: NodeId, o: &Overlay, anchor: String, content: El, watch: 
             s.since.insert(id, Instant::now());
             eprintln!("kit: overlay-step id={id} view ms=0.00 wall={:.1}", crate::now_ms());
         }
-        s.wanted.insert(id, Wanted { anchor: anchor.clone(), parent, overlay: o.clone(), content, leaves: false, corner: None, needs_state: false, has_secret: false });
+        s.wanted.insert(id, Wanted { anchor: anchor.clone(), parent, overlay: o.clone(), content, leaves: false, list, corner: None, needs_state: false, has_secret: false });
     }
     let (at, key) = (popups.at, anchor);
+    let opener = o.opener.clone();
     watch.inert().on_layout_any(move |_r, tx: &mut Tx| {
         // Where the anchor is, after this layout: in the window, or in the parent's popup. The
         // popup opens, or moves, from here: the view does not run again for a layout.
-        let anchor = key.clone();
+        let opener = opener.clone().unwrap_or_else(|| key.clone());
         // Asked here: what `read_layout` runs is told of no focus, whatever has it.
         let is_nowhere = tx.focused().is_none();
         tx.read_layout(key.clone(), move |h: &mut Host, rect: Option<[f32; 4]>, tx: &mut Tx| {
             // A press on what opens a menu leaves the focus where it is (view.rs). With the focus
             // nowhere, that element takes it, to have it once the menu has closed.
-            if is_nowhere && h.opens_menu(&anchor) {
-                tx.focus(anchor.clone(), false);
+            if is_nowhere && h.opens_menu(&opener) {
+                tx.focus(opener.clone(), false);
             }
             // Followed at the window's next poll, not here: a popup opened from inside the
             // window's layout was asked for only after the next input arrived, seconds later, and
@@ -825,7 +829,7 @@ fn side(o: &Overlay, anchor: [f32; 4], window: (f32, f32), is_at_bottom: bool) -
 /// Where the overlay is asked to go: on `side` of its anchor's rect in its parent (the window, or the
 /// popup it opens in), flipping on that side's axis and sliding along the other, shortened on that
 /// side's axis with `fit`.
-fn placement(o: &Overlay, side: Side, anchor: [f32; 4], size: [f32; 2], window: (f32, f32)) -> PopupPlacement {
+fn placement(o: &Overlay, side: Side, anchor: [f32; 4], size: [f32; 2], window: (f32, f32), is_list: bool) -> PopupPlacement {
     let (edge, gravity) = edges(side, o.align);
     let vertical = matches!(side, Side::Top | Side::Bottom);
     let mut c = PopupConstraintAdjustment::NONE;
@@ -833,6 +837,10 @@ fn placement(o: &Overlay, side: Side, anchor: [f32; 4], size: [f32; 2], window: 
     c = c.set(if vertical { PopupConstraintAdjustment::SLIDE_X } else { PopupConstraintAdjustment::SLIDE_Y }, true);
     if o.fit {
         c = c.set(if vertical { PopupConstraintAdjustment::RESIZE_Y } else { PopupConstraintAdjustment::RESIZE_X }, true);
+    }
+    // Longer than the screen: shortened, and what is in it scrolls.
+    if is_list {
+        c = c.set(PopupConstraintAdjustment::RESIZE_Y, true);
     }
     // A gap below zero (a submenu overlapping its menu) is not a positioner's gap, which must
     // not be negative: the anchor's rect is narrowed by it on both sides of that axis instead, so
@@ -888,24 +896,33 @@ const FITTED_MAX: (f32, f32) = (2048.0, 2048.0);
 /// shadow needs) at the size it takes, held to `held` points high when the display server gave
 /// it less than that, with an overlay layer of its own for what the element puts in one. Its
 /// laid-out size is reported for the overlay `id` of `at` (`apply`).
-fn root(at: Slot, id: NodeId, content: El, margin: f32, held: Option<f32>, corner: Option<i32>) -> El {
+/// `is_first`: the element of a popup being opened, whose size the display server has not answered
+/// yet. It is held to its surface by the layout itself, so that the frame drawn as the answer comes
+/// is already shortened; it reports no size, which is the one it was opened at.
+fn root(at: Slot, id: NodeId, content: El, margin: f32, held: Option<f32>, corner: Option<i32>, is_first: bool) -> El {
     #[cfg(not(target_os = "linux"))]
     let _ = corner;
     let content = match held {
         Some(h) => content.max_h(h),
+        None if is_first => content.shrink().min_h(0.0),
         None => content,
     };
-    let fit = el().key("kit-popup-content").pin(Some(margin), Some(margin), None, None).child(content).on_layout_any(move |r, tx: &mut Tx| {
+    let bottom = is_first.then_some(margin);
+    let fit = el().key("kit-popup-content").pin(Some(margin), Some(margin), None, bottom);
+    // Around the content, so that what is told is its size and not the room's.
+    let sized = col().key("kit-popup-size").shrink().min_h(0.0).child(content).on_layout_any(move |r, tx: &mut Tx| {
         // Now, in the frame that has this size, so that its commit carries it.
         #[cfg(target_os = "linux")]
         crate::material::popup_laid(at, id, margin, [r[2], r[3]], corner);
         let popups = of(at);
-        popups.laid.borrow_mut().push((id, [r[2], r[3]]));
-        popups.is_dirty.set(true);
-        follow(&popups);
+        if !is_first {
+            popups.laid.borrow_mut().push((id, [r[2], r[3]]));
+            popups.is_dirty.set(true);
+            follow(&popups);
+        }
         tx.live_only();
     });
-    crate::signals::notes_presses(el().key("kit-popup-root").w_full().h_full(), false).child(fit).child(crate::overlay::layer())
+    crate::signals::notes_presses(el().key("kit-popup-root").w_full().h_full(), false).child(fit.child(sized)).child(crate::overlay::layer())
 }
 
 /// Whether a change of focus of node `id` (of what is within it, when `is_within`) is the app's to
@@ -994,7 +1011,7 @@ fn sync(popups: &Popups, s: &mut State, opening_only: bool, is_lent: bool) {
                 if let Some(t) = s.since.get(&id).filter(|_| tracing()) {
                     eprintln!("kit: overlay-step id={id} opening ms={:.2} parent={parent:?} after-layout={opening_only}", t.elapsed().as_secs_f64() * 1e3);
                 }
-                let spec = spec(&w.overlay, placement(&w.overlay, side, anchor, [1.0, 1.0], room), parent);
+                let spec = spec(&w.overlay, placement(&w.overlay, side, anchor, [1.0, 1.0], room, w.list.is_some()), parent);
                 MEASURING.set(Some(id));
                 let (outcome, fitted) = host.open_fitted(&spec, FITTED_MAX, w.content.clone());
                 MEASURING.set(None);
@@ -1023,8 +1040,8 @@ fn sync(popups: &Popups, s: &mut State, opening_only: bool, is_lent: bool) {
                     }
                     #[cfg(target_os = "linux")]
                     crate::capture::popup(popups.at, id, host.wayland_surface(handle.id()), w.has_secret);
-                    host.set_content(handle.id(), root(popups.at, id, w.content.clone(), margin, None, w.corner));
-                    let asked = placement(&w.overlay, side, anchor, size, room);
+                    host.set_content(handle.id(), root(popups.at, id, w.content.clone(), margin, None, w.corner, true));
+                    let asked = placement(&w.overlay, side, anchor, size, room, w.list.is_some());
                     s.shown.insert(id, Shown { popup: handle.id(), asked, size, margin, held: None, lingers: 0.0, is_finished: false });
                     woken = true;
                 } else if let PopupOutcome::FallbackInWindow(reason) = outcome {
@@ -1034,7 +1051,7 @@ fn sync(popups: &Popups, s: &mut State, opening_only: bool, is_lent: bool) {
             }
             continue;
         };
-        let asked = placement(&w.overlay, side, anchor, size, room);
+        let asked = placement(&w.overlay, side, anchor, size, room, w.list.is_some());
         if let Some(sh) = s.shown.get_mut(&id) {
             if sh.asked != asked {
                 let _ = host.reposition(sh.popup, asked);
@@ -1043,7 +1060,7 @@ fn sync(popups: &Popups, s: &mut State, opening_only: bool, is_lent: bool) {
             if !opening_only {
                 #[cfg(target_os = "linux")]
                 crate::capture::popup(popups.at, id, host.wayland_surface(sh.popup), w.has_secret);
-                host.set_content(sh.popup, root(popups.at, id, w.content.clone(), sh.margin, sh.held, w.corner));
+                host.set_content(sh.popup, root(popups.at, id, w.content.clone(), sh.margin, sh.held, w.corner, false));
                 woken = true;
             }
         }
@@ -1394,7 +1411,8 @@ pub(crate) fn poll(h: &mut Host, tx: &mut Tx) -> bool {
                         frames().entry(popups.at).or_default().frames.insert(node, ([rx, ry], sh.margin));
                         // Shorter than asked (the screen's usable area): the content is held
                         // to it and scrolls; as tall as asked again, it is let go.
-                        let held = (h + 0.5 < sh.size[1]).then_some(h);
+                        let step = s.wanted.get(&node).and_then(|w| w.list).unwrap_or_default();
+                        let held = (h + 0.5 < sh.size[1]).then(|| crate::overlay::step_down(h, step));
                         if held != sh.held {
                             sh.held = held;
                             reheld.push(node);
@@ -1449,7 +1467,7 @@ pub(crate) fn poll(h: &mut Host, tx: &mut Tx) -> bool {
         if let Some(host) = s.host.as_mut() {
             for node in reheld {
                 if let (Some(sh), Some(w)) = (s.shown.get(&node), s.wanted.get(&node)) {
-                    host.set_content(sh.popup, root(popups.at, node, w.content.clone(), sh.margin, sh.held, w.corner));
+                    host.set_content(sh.popup, root(popups.at, node, w.content.clone(), sh.margin, sh.held, w.corner, false));
                 }
             }
         }
@@ -1569,7 +1587,7 @@ mod tests {
     fn a_submenu_overlapping_its_menu_is_a_valid_placement() {
         // A positioner's gap may not be negative: the overlap narrows the anchor instead.
         let o = Overlay { side: Side::End, gap: -4.0, ..Default::default() };
-        let p = placement(&o, o.side, [10.0, 40.0, 150.0, 24.0], [120.0, 90.0], (160.0, 115.0));
+        let p = placement(&o, o.side, [10.0, 40.0, 150.0, 24.0], [120.0, 90.0], (160.0, 115.0), false);
         assert!(p.is_valid());
         assert_eq!(p.anchor_rect().to_array(), [14.0, 40.0, 142.0, 24.0]);
     }

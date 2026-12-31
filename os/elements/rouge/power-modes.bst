@@ -14,7 +14,7 @@ sources:
   directory: files
 - kind: cargo-vendor
   manifest: services/power-modes/Cargo.toml
-  ref: f3a5ce75ace8e00206e55516ba75b7d9eba31760ce369043239ef061a5d522db
+  ref: 07ac02a61eec467dadbdd6e9bee000ca2aaba4b6a84f19ffdbff1eba29900451
 - kind: local
   path: files/license-texts/collect
   directory: license-texts

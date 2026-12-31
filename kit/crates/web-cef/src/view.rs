@@ -13,7 +13,7 @@ use kit_web::focus::{Ask, Focus};
 use kit_web::line::message::{ADDRESS, Cause, Command as Do, Editing, Ended, Profile, written};
 use kit_web::line::within;
 
-use crate::{Sent, keys, offered_view, page, say_offered, string, stroke};
+use crate::{Sent, keys, offered_view, page, paint, say_offered, string, stroke};
 
 /// The platform's cursor handle in `on_cursor_change` (unused: we map the cursor type).
 #[cfg(target_os = "macos")]
@@ -28,6 +28,8 @@ pub enum Event {
     Title(String),
     Loading { loading: bool, can_back: bool, can_forward: bool },
     LoadFailed { address: String, reason: String },
+    /// Whether the engine's own page about the last failure is what the page shows.
+    ErrorPage(bool),
     /// The page's own process is gone; a reload brings it back.
     Crashed(Ended),
     /// The page is gone, whoever closed it. The last event.
@@ -56,6 +58,8 @@ pub struct CefView {
     buttons: Mutex<u32>,
     /// Where text goes in the page, and what the app was told of it.
     focus: Mutex<(Focus, Option<Caret>)>,
+    /// A load that failed, until it is known whether the engine shows a page about it.
+    failing: Mutex<Option<(String, String)>>,
     /// The frame that was asked what it has selected, and for which ticket, until it says.
     copying: Mutex<Option<(String, u64)>>,
     /// The same of a cut, until the app has the text and asks for it to be removed, with that text.
@@ -81,13 +85,18 @@ struct Offer {
     opener: u32,
     address: String,
     from_press: bool,
+    is_nested: bool,
     failed: Mutex<Option<(String, String)>>,
 }
 
 impl CefView {
     pub fn new(surface: Sent, size: SurfaceSize, events: Events, options: ViewOptions) -> CefView {
         let profile = options.profile.clone();
-        CefView { surface, events, size: Mutex::new(within(size)), buttons: Mutex::new(0), focus: Mutex::default(), copying: Mutex::default(), cutting: Mutex::default(), offer: None, options: Mutex::new(options), profile, is_waiting: AtomicBool::new(true), has_focus: AtomicBool::new(false), is_hidden: AtomicBool::new(false), is_watched: AtomicBool::new(false) }
+        CefView { surface, events, size: Mutex::new(within(size)), buttons: Mutex::new(0), focus: Mutex::default(), copying: Mutex::default(), cutting: Mutex::default(), failing: Mutex::default(), offer: None, options: Mutex::new(options), profile, is_waiting: AtomicBool::new(true), has_focus: AtomicBool::new(false), is_hidden: AtomicBool::new(false), is_watched: AtomicBool::new(false) }
+    }
+
+    pub fn address(&self) -> String {
+        self.options.lock().unwrap().url.clone()
     }
 
     pub fn profile(&self) -> &Profile {
@@ -263,6 +272,7 @@ wrap_client! {
         fn focus_handler(&self) -> Option<FocusHandler> { Some(self.focus.clone()) }
         fn life_span_handler(&self) -> Option<LifeSpanHandler> { Some(self.life.clone()) }
         fn request_handler(&self) -> Option<RequestHandler> { Some(self.request.clone()) }
+        fn download_handler(&self) -> Option<DownloadHandler> { Some(crate::download::Handler::new(self.view.page())) }
         fn frame_handler(&self) -> Option<FrameHandler> { Some(KitFrames::new(self.view.clone())) }
         fn on_process_message_received(&self, browser: Option<&mut Browser>, frame: Option<&mut Frame>, _source: ProcessId, message: Option<&mut ProcessMessage>) -> ::std::os::raw::c_int {
             let (Some(browser), Some(frame), Some(message)) = (browser, frame, message) else { return 0 };
@@ -304,13 +314,16 @@ wrap_render_handler! {
             }
         }
         fn on_accelerated_paint(&self, _browser: Option<&mut Browser>, type_: PaintElementType, _dirty: Option<&[Rect]>, info: Option<&AcceleratedPaintInfo>) {
+            if paint::waiting(self.view.page()) {
+                return;
+            }
             let Some(info) = info else { return };
             let layer = if type_ == PaintElementType::POPUP { Layer::Popup } else { Layer::Main };
             self.view.present(layer, info);
         }
         fn on_paint(&self, _browser: Option<&mut Browser>, type_: PaintElementType, _dirty: Option<&[Rect]>, buffer: *const u8, width: ::std::os::raw::c_int, height: ::std::os::raw::c_int) {
             // The software path, when the engine has no GPU (or shared textures are off).
-            if buffer.is_null() || width <= 0 || height <= 0 {
+            if buffer.is_null() || width <= 0 || height <= 0 || paint::waiting(self.view.page()) {
                 return;
             }
             let len = width as usize * height as usize * 4;
@@ -360,7 +373,22 @@ wrap_load_handler! {
     struct KitLoad { view: Arc<CefView> }
     impl LoadHandler {
         fn on_loading_state_change(&self, _browser: Option<&mut Browser>, loading: ::std::os::raw::c_int, back: ::std::os::raw::c_int, forward: ::std::os::raw::c_int) {
+            // A failure that no page of the engine's followed: the document stays what it was.
+            if loading == 0 {
+                self.view.ended(None);
+            }
             (self.view.events)(Event::Loading { loading: loading != 0, can_back: back != 0, can_forward: forward != 0 })
+        }
+        fn on_load_start(&self, _browser: Option<&mut Browser>, frame: Option<&mut Frame>, _transition: TransitionType) {
+            // A document is there. Not said of the engine's own page about a failure.
+            if frame.is_some_and(|f| f.is_main() == 1) {
+                self.view.arrived();
+            }
+        }
+        fn on_load_end(&self, _browser: Option<&mut Browser>, frame: Option<&mut Frame>, _status: ::std::os::raw::c_int) {
+            if let Some(frame) = frame.filter(|f| f.is_main() == 1) {
+                self.view.ended(Some(&string(&frame.url())));
+            }
         }
         fn on_load_error(&self, _browser: Option<&mut Browser>, frame: Option<&mut Frame>, code: Errorcode, message: Option<&CefString>, url: Option<&CefString>) {
             // A load that was given up, by `stop` or for another address, did not fail.
@@ -383,6 +411,9 @@ wrap_focus_handler! {
 wrap_request_handler! {
     struct KitRequest { view: Arc<CefView> }
     impl RequestHandler {
+        fn on_document_available_in_main_frame(&self, browser: Option<&mut Browser>) {
+            paint::document(self.view.page(), browser.as_deref());
+        }
         fn on_render_process_terminated(&self, browser: Option<&mut Browser>, status: TerminationStatus, code: ::std::os::raw::c_int, _error: Option<&CefString>) {
             if let Some(browser) = browser {
                 self.view.update_focus(browser, |f| {
@@ -413,8 +444,10 @@ wrap_life_span_handler! {
     struct KitLife { view: Arc<CefView> }
     impl LifeSpanHandler {
         fn on_after_created(&self, browser: Option<&mut Browser>) {
+            let Some(browser) = browser else { return };
+            paint::opened(self.view.page(), browser);
             // One that we asked for is known already, by what the call gave back.
-            let (Some(browser), Some(offer)) = (browser, &self.view.offer) else { return };
+            let Some(offer) = &self.view.offer else { return };
             let page = self.view.surface.page;
             BROWSERS.with(|b| b.borrow_mut().insert(page, browser.clone()));
             if let Some(host) = browser.host() {
@@ -425,9 +458,25 @@ wrap_life_span_handler! {
                 self.view.close();
             }
         }
+        fn do_close(&self, browser: Option<&mut Browser>) -> ::std::os::raw::c_int {
+            // In a windowless browser destroying this object also stops the download callbacks.
+            // Let the app release the page now. The last transfer releases the browser.
+            let page = self.view.page();
+            if let Some(browser) = browser && crate::download::keep_for_save(page, browser) {
+                self.view.surface.is_held.store(true, Ordering::Relaxed);
+                if let Some(host) = browser.host() {
+                    host.was_hidden(1);
+                }
+                crate::closed(page);
+                return 1;
+            }
+            0
+        }
         fn on_before_close(&self, _browser: Option<&mut Browser>) {
             // Here already for a view that we closed; still there for a page that closed itself.
+            crate::download::closed(self.view.page());
             BROWSERS.with(|b| b.borrow_mut().remove(&self.view.surface.page));
+            paint::closed(self.view.page());
             stroke::closed(self.view.surface.page);
             crate::opener_closed(self.view.surface.page);
             (self.view.events)(Event::Closed)
@@ -452,11 +501,15 @@ wrap_life_span_handler! {
             _extra: Option<&mut Option<DictionaryValue>>,
             _no_js: Option<&mut ::std::os::raw::c_int>,
         ) -> ::std::os::raw::c_int {
-            // Offered to the app, for a site or an empty page that its opener writes. A page that nobody has
-            // taken opens none, as nothing but its state may be said of it.
+            // One nested level may open before adoption. Its offer and any download wait together
+            // at the app, so that accepting a tab after it closed still delivers both, in order.
             let address = text(target_url);
             let is_site = written(&address) <= ADDRESS && (address == "about:blank" || ["http://", "https://"].iter().any(|scheme| address.starts_with(scheme)));
-            let (true, false, Some(info), Some(client), Some(settings)) = (is_site, self.view.is_offered(), window_info, client, settings) else { return 1 };
+            let (true, Some(info), Some(client), Some(settings)) = (is_site, window_info, client, settings) else { return 1 };
+            if self.view.is_offered() && (!crate::SERVED.get().is_some_and(|s| s.takes_downloads())
+                || self.view.offer.as_ref().is_some_and(|o| o.is_nested)) {
+                return 1;
+            }
             let opener = self.view.surface.page;
             if !crate::may_open(opener) {
                 return 1;
@@ -467,7 +520,7 @@ wrap_life_span_handler! {
             settings.javascript_access_clipboard = NO_CLIPBOARD;
             settings.javascript_dom_paste = NO_CLIPBOARD;
             let size = *self.view.size.lock().unwrap();
-            let popup = offered_view(size, opener, self.view.profile.clone(), address, user_gesture == 1);
+            let popup = offered_view(size, opener, self.view.profile.clone(), address, user_gesture == 1, self.view.is_offered());
             if !crate::is_coming(popup.page(), opener, popup_id, &self.view.profile) {
                 return 1;
             }
@@ -524,8 +577,8 @@ fn cursor(t: CursorType) -> ks::Cursor {
 
 impl CefView {
     /// A page that `opener` opened, which nobody has taken yet.
-    pub fn offered(mut self, opener: u32, address: String, from_press: bool) -> CefView {
-        self.offer = Some(Offer { is_open: AtomicBool::new(true), opener, address, from_press, failed: Mutex::default() });
+    pub fn offered(mut self, opener: u32, address: String, from_press: bool, is_nested: bool) -> CefView {
+        self.offer = Some(Offer { is_open: AtomicBool::new(true), opener, address, from_press, is_nested, failed: Mutex::default() });
         self.surface.is_held.store(true, Ordering::Relaxed);
         // Chromium makes its browser: none of ours is waited for, and a close goes to it.
         self.is_waiting.store(false, Ordering::Relaxed);
@@ -558,6 +611,35 @@ impl CefView {
     }
 
     fn failed(&self, address: String, reason: String) {
+        // Said when it is known whether a page of the engine's comes to show it.
+        let before = self.failing.lock().unwrap().replace((address, reason));
+        if let Some((address, reason)) = before {
+            self.fails(address, reason);
+        }
+    }
+
+    /// A document is there, so what failed before is not shown.
+    fn arrived(&self) {
+        let failing = self.failing.lock().unwrap().take();
+        if let Some((address, reason)) = failing {
+            self.fails(address, reason);
+        }
+        (self.events)(Event::ErrorPage(false));
+    }
+
+    /// The main frame has ended loading `at`, or all loading has ended.
+    fn ended(&self, at: Option<&str>) {
+        let failing = self.failing.lock().unwrap().take_if(|(address, _)| at.is_none_or(|at| at == address));
+        if let Some((address, reason)) = failing {
+            self.fails(address, reason);
+            // The engine's page about a failure has the address that failed.
+            if at.is_some() {
+                (self.events)(Event::ErrorPage(true));
+            }
+        }
+    }
+
+    fn fails(&self, address: String, reason: String) {
         match self.offer.as_ref().filter(|_| self.is_offered()) {
             Some(offer) => *offer.failed.lock().unwrap() = Some((address, reason)),
             None => (self.events)(Event::LoadFailed { address, reason }),
@@ -651,9 +733,14 @@ impl CefView {
                     ks::WheelPhase::Began => WheelEventPhase::BEGAN,
                     ks::WheelPhase::Moved => WheelEventPhase::CHANGED,
                     ks::WheelPhase::Ended => WheelEventPhase::ENDED,
-                    ks::WheelPhase::Momentum => WheelEventPhase::CHANGED,
+                    ks::WheelPhase::MomentumBegan | ks::WheelPhase::Momentum | ks::WheelPhase::MomentumEnded => WheelEventPhase::NONE,
                 };
-                let momentum = phase == ks::WheelPhase::Momentum;
+                let momentum_phase = match phase {
+                    ks::WheelPhase::MomentumBegan => WheelEventPhase::BEGAN,
+                    ks::WheelPhase::Momentum => WheelEventPhase::CHANGED,
+                    ks::WheelPhase::MomentumEnded => WheelEventPhase::ENDED,
+                    ks::WheelPhase::Began | ks::WheelPhase::Moved | ks::WheelPhase::Ended => WheelEventPhase::NONE,
+                };
                 let e = WheelInputEvent {
                     modifiers: keys::flags(mods),
                     x,
@@ -661,13 +748,13 @@ impl CefView {
                     delta_x: dx,
                     delta_y: dy,
                     delta_units: if precise { GestureScrollUnits::PRECISE_PIXEL } else { GestureScrollUnits::PIXEL },
-                    phase: if precise && !momentum { ph(phase) } else { WheelEventPhase::NONE },
-                    momentum_phase: if momentum { WheelEventPhase::CHANGED } else { WheelEventPhase::NONE },
+                    phase: if precise { ph(phase) } else { WheelEventPhase::NONE },
+                    momentum_phase,
                     ..Default::default()
                 };
                 self.with_host(|h| h.send_wheel_event(Some(&e)));
             }
-            Input::Key { key, down, mods, text, .. } => {
+            Input::Key { key, down, mods, native: place, text, .. } => {
                 // Editing shortcuts are menu commands on macOS; a windowless browser has no
                 // menu, so they go to the frame directly. Copy, Cut and Paste are not among them: the
                 // app does those (`edit`).
@@ -689,7 +776,10 @@ impl CefView {
                     return;
                 }
                 let (native, win, ch) = keys::codes(&key);
-                let flags = keys::flags(mods);
+                // The codes above are a Mac's. On Linux the engine takes the key's place from its X keycode.
+                let at = if cfg!(target_os = "linux") { kit_web::physical::physical(place, win) } else { kit_web::physical::Physical { native, windows: win, flags: 0 } };
+                let (native, win) = (at.native, at.windows);
+                let flags = keys::flags(mods) | at.flags;
                 let ev = |t: KeyEventType, c: u16| KeyEvent { type_: t, modifiers: flags, windows_key_code: win, native_key_code: native, character: c, unmodified_character: c, ..Default::default() };
                 let mut events = Vec::new();
                 if down {

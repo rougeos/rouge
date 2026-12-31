@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T10:50Z
+updated: 2026-12-30T23:24Z
 parent: T2603
 ---
 
@@ -50,3 +50,8 @@ Sign-in also remembers that the reader was on, so that it speaks by itself after
   - The head a5a56a4b37 adds one check only, run alone on arm64 (gh-52727056780): green, and red with the wrong order put back.
   - The material for the two outside readings is written and not sent.
 - 2026-12-30T10:50Z Joined with T2710 on kit/reader-82 (a5a56a4b37); the full kit and desktop runs are green on both processors. The outside readings have begun. For Build 82.
+- 2026-12-30T13:52Z Same head for this task: ea402944d3 on kit/reader-82, hosted arm64 checks pass.
+- 2026-12-30T13:55Z The round of ten repairs is in, kit/reader-82 at ea402944d3. Hosted arm64: 800 unit tests, clippy and six steps green; with each old behaviour put back, its own check goes red (one of the ten has no such check). Next: the coordinator reads the round, then it joins desktop 82.
+- 2026-12-30T13:56Z The coordinator has read the round of repairs: accepted for desktop 82.
+- 2026-12-30T19:20Z Joined into the branch of the desktop's 82nd build (41f3ef31ac).
+- 2026-12-30T23:24Z What is built of this is on main with the desktop's 82nd build (3fe5ae3bbe), checked on both processors. It reaches a computer with the image that takes this build, which OS decides. Open for the points left under "Done when".

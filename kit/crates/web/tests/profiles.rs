@@ -6,7 +6,8 @@
 //!
 //!     KIT_WEB_ENGINE=$CEF_PATH/Release/kit-web-engine cargo test -p kit-web --test profiles -- --ignored --test-threads=1 --nocapture
 //!
-//! With no screen, `KIT_WEB_FLAGS=--ozone-platform=headless` on Linux.
+//! With no screen, `KIT_WEB_FLAGS=--ozone-platform=headless` on Linux,
+//! with `--no-sandbox` in it as root or where the system gives no namespaces.
 #![cfg(any(target_os = "linux", target_os = "macos"))]
 
 use std::collections::HashMap;
@@ -22,7 +23,7 @@ use std::time::{Duration, Instant};
 
 use kit_core::surface::{Button, Caret, Cursor, Edit, Frame, Input, Layer, Lent, Mods, SurfaceClient, SurfaceHold, SurfaceHost, SurfaceSize};
 use kit_web::ViewOptions;
-use kit_web::engine::{Engine, Event, Standing, View};
+use kit_web::engine::{Engine, Event, SILENCE, Standing, View};
 use kit_web::line::message::Profile;
 
 const LIMIT: Duration = Duration::from_secs(60);
@@ -122,6 +123,10 @@ fn answer(mut stream: TcpStream, counted: &AtomicUsize) {
         "/sw.js" => ("text/javascript", "no-store", "".into()),
         "/link" => ("text/html", "no-store", LINK.into()),
         "/field" => ("text/html", "no-store", FIELD.into()),
+        "/slow" => {
+            std::thread::sleep(SILENCE + Duration::from_secs(2));
+            ("text/html", "no-store", "<title>arrived</title>".into())
+        }
         "/many" => ("text/html", "no-store", MANY.into()),
         // How often the server was asked: the same number again is the browser's own cache.
         "/counted" => ("text/plain", "max-age=3600", (counted.fetch_add(1, Ordering::SeqCst) + 1).to_string()),
@@ -313,6 +318,67 @@ fn folder(name: &str) -> PathBuf {
 const NOTHING: [&str; 5] = ["-", "-", "-", "-", "0"];
 
 // ---------------------------------------------------------------------------------------------
+
+/// A slow server, then an engine held during the same slow visit. Only the second stops the pages.
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "needs a real engine: KIT_WEB_ENGINE"]
+fn a_slow_visit_and_an_engine_that_stops_answering() {
+    let (server, folder) = (serve(), folder("recovery"));
+    let app = App::new(&folder, &server);
+    let mut work = app.open("work", "/field");
+    let ready = |p: &Page| p.title == "ready" && !p.view.state().unwrap().is_loading;
+    work.until("the field", ready);
+    let mut private = app.open(":1", "/page");
+    private.found();
+    // Only our own direct child, never another app's engine or a page's process.
+    let pid = || {
+        let parent = format!("PPid:\t{}", std::process::id());
+        processes().into_iter().find(|pid| {
+            std::fs::read_to_string(format!("/proc/{pid}/status")).is_ok_and(|s| s.lines().any(|l| l == parent))
+        }).expect("this app's engine")
+    };
+    let first = pid();
+    let start = Instant::now();
+    let mut slow = app.open("work", "/slow");
+    slow.until("the slow response", |p| {
+        assert!(p.view.state().unwrap().standing == Standing::Live);
+        p.title == "arrived"
+    });
+    assert!(start.elapsed() > SILENCE);
+    assert_eq!(pid(), first);
+    eprintln!("slow page loaded after {:?} in the original engine", start.elapsed());
+    drop(slow);
+
+    work.view.go(&format!("{server}/slow"));
+    work.until("the next visit is loading", |p| p.view.state().unwrap().is_loading);
+    // SAFETY: only our child, which is still running.
+    assert_eq!(unsafe { libc::kill(first as libc::pid_t, libc::SIGSTOP) }, 0);
+    let start = Instant::now();
+    private.view.script("document.title = 'late'");
+    for standing in [Standing::Silent, Standing::Stopped] {
+        for page in [&work, &private] {
+            while !page.view.hear().iter().any(|e| matches!(e, Event::State(s) if s.standing == standing)) {
+                page.news.recv_timeout(LIMIT.saturating_sub(start.elapsed())).expect("both pages are told");
+            }
+        }
+        eprintln!("both pages {} after {:?}", if standing == Standing::Silent { "silent" } else { "stopped" }, start.elapsed());
+    }
+    let state = work.view.state().unwrap();
+    assert!(!state.is_loading);
+    assert_eq!(state.address, format!("{server}/field"));
+    work.view.reload();
+    work.until("the field again", ready);
+    let next = pid();
+    assert_ne!(next, first);
+    assert!(!processes().contains(&first));
+    assert!(private.view.state().unwrap().standing == Standing::Stopped);
+    private.view.reload();
+    assert_eq!(private.found()[..5], NOTHING);
+    assert_eq!(pid(), next);
+    app.quit();
+    std::fs::remove_dir_all(folder).ok();
+}
 
 #[test]
 #[ignore = "needs a real engine: KIT_WEB_ENGINE"]

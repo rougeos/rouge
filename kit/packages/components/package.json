@@ -29,6 +29,7 @@
     "@rouge-kit/cli": "workspace:*"
   },
   "scripts": {
-    "test": "node --test test/*.test.mjs"
+    "test": "node --test test/*.test.mjs",
+    "test:native": "node --test test/native/*.test.mjs"
   }
 }

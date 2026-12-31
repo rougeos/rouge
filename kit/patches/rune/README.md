@@ -5,7 +5,7 @@ source is never committed here. `kit/Cargo.toml` pins it by commit from our own 
 `rougeos/rune`, branch `patched`: upstream at a chosen commit, plus one commit per patch below.
 We make no requests to Rune's maintainers for now (D67).
 
-This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (`wgpu-hal-vulkan-no-robust-buffer-access.patch`; spec 13, section 8.1), the fallback fonts' change as the port to a newer upstream needs it (`fallback-fonts-before-drawing-port.patch`; its note is below), and two for emoji, meant for one pin: their size by their text's (`emoji-by-text-size.patch`) and a sharper filter (`emoji-sharper-downscale.patch`), both against `918b033e`, their notes at the end.
+This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (`wgpu-hal-vulkan-no-robust-buffer-access.patch`; spec 13, section 8.1), the fallback fonts' change as the port to a newer upstream needs it (`fallback-fonts-before-drawing-port.patch`; its note is below), what is scaled in a box with a fractional offset (`scaled-in-an-offset.patch`; its note is at the end), and two for emoji, meant for one pin: their size by their text's (`emoji-by-text-size.patch`) and a sharper filter (`emoji-sharper-downscale.patch`), both against `918b033e`, their notes at the end. And a sideways reveal that glides (`sideways-reveal-glides.patch`, against `eace46eb`; note at the end).
 
 ## Building with a proposed patch
 
@@ -17,7 +17,7 @@ the patch applied, on the remote build machine (`docs/remote.md`), with nothing 
 ```sh
 set -e
 R=$PWD/../build/rune-proposed
-PIN=pin-2026-12-28a   # the tag of the commit kit/Cargo.toml pins (git tag --points-at REV)
+PIN=pin-2026-12-31a   # the tag of the commit kit/Cargo.toml pins (git tag --points-at REV)
 [ -d $R/.git ] || git clone -q --depth 1 --branch $PIN https://github.com/rougeos/rune $R
 git -C $R fetch -q --depth 1 origin tag $PIN
 git -C $R checkout -q -f $PIN
@@ -413,6 +413,15 @@ Patches added after this base, with the checks their authors named (not reverted
 | Fingers that pan both ways go on from where an app scrolled (`free-pan-goes-on-after-a-jump.patch`, `f110fd92`, in the pin from `f110fd92`): their next movement does not take the view back to where they took it | unit test `renderer_faults::fingers_go_on_from_where_an_app_scrolled`, and behaviour `zoom-jump` (`zoom.jump.scrolled …`, "jumped"), red without it | T1118 |
 | A virtual grid holds the item that is named when its columns change (`virtual-grid-kept-item.patch`, `749c9af0`, in the pin from `6dc0e9b9`) | unit test `what_the_person_was_at_keeps_its_height_in_the_view` (`kit-backend-rune`), red without it | T2395 |
 | A cell of a virtual grid has a row and a column for a reader (`virtual-grid-cell-places.patch`, `d0c59187`, in the pin from `6dc0e9b9`) | behaviour `icon-grid` (`icon-grid.reader`), red without it | T2395 |
+| A field's first line can be its document's title, and the field gives the headings' sizes (`title-line.patch`, `2e88e34b`, in the pin from `7070a906`): an emptied title keeps its height | behaviour `document-lists`: `an-empty-title-is-as-tall`, `not-in-the-title` | T791 |
+| A task is a third kind of list item, whose box is pressed (`task-items.patch`, `61a4d0fc`, in the pin from `7070a906`); Return in an empty nested item goes up one level | behaviour `document-lists`: `a-press-…`, `return-goes-up-a-level` | T791 |
+| A task in a text field is a checkbox for assistive clients (`task-items-accessible.patch`, `d44cdcf4`, in the pin from `7070a906`) | behaviour `document-lists`: `a-task-is-a-checkbox`, `a-reader-presses-…` | T791 |
+| A numbered list starts at any number, and keeps it when its first item goes (`list-numbers.patch`, `7070a906`, in the pin from `7070a906`); two lists that meet go on from the upper | behaviour `document-lists`: `another-number…`, `the-first-…`, `two-lists-meet`, `numbers-pasted…` | T791 |
+| A one-line field wider than its room starts at its start when it is aligned at its end or centered, and fades at its end at rest (`field-starts-when-too-long.patch`, `831390ff`, in the pin from `831390ff`) | the row field's check: a password and a long value in `TextInput variant="row"` | T2791 |
+| A flick lands on a snap point on its own glide, and a fling an app asks for can leave the snap out (`snap-on-glide.patch`, `fc660a83`, in the pin from `eace46eb`, tag `pin-2026-12-31a`) | behaviour `long-menus` | T1543 |
+| A fling can wait for the fingers to lift (`fling-after-lift.patch`, `c9818e7a`, in the pin from `eace46eb`) | behaviour `long-menus`: `long.*.held-*`, red without it | T1543 |
+| A scroll area left out of the accessibility tree tells its content where it is drawn (`scroll-left-out.patch`, `df36ae95`, in the pin from `eace46eb`) | unit tests `scroll_with_role_none` and `nested_scrolls_tell_each_offset_once` (`kit-backend-rune`), red without it | T2801 |
+| A shortened `anchored_fit` box ends on a snap area (`anchored-fit-snap-areas.patch`, `eace46eb`, in the pin from `eace46eb`) | behaviour `long-menus` | T1543 |
 | A clamp with a kept tail fills the lines before its last (`middle-tail-clamp-last-line.patch`, `e5120854`, in the pin from `f17fb003`): a long name over two lines is cut in the second | behaviour `truncate-middle`, its cases of two lines: the first line whole, the cut in the second | T861 |
 | A clamp with a kept tail breaks its earlier lines at words (`middle-tail-clamp-breaks-at-words.patch`, `59caf08a`, in the pin from `59caf08a`): the cut is on the last line | behaviour `truncate-middle` (`tm.*.words.*`), red without it | T1603 |
 | A text color moves on its element's own spring (`text-color-on-its-own-spring.patch`, `04443baa`, in the pin from `04443baa`) | behaviour `color-motion`, red without it | T2346 |
@@ -457,6 +466,7 @@ Patches added after this base, with the checks their authors named (not reverted
 | A window can launch another app with a token that names it (`window-launch-token.patch`, `bb6af1ef`, in the pin from `be2f9afa`) | behaviour `launch-token`, `system-menu-key` (from a menu of the bar), `packages/apps/test/openFile.test.mjs`. Without the patch kit does not build (`launches.rs`) | T1191 |
 | A list box on Linux says the size of its set, also with few rows built (`linux-list-box-size.patch`, `be3eb972`, in the pin from `be2f9afa`) | behaviour `assistive` (`assistive.rows.list`), which fails without it; heard with Orca | T1213 |
 | A box that only arranges is a generic container, which readers skip (`generic-boxes.patch`, `ecfb01a3`) | behaviour `assistive` (`assistive.boxes.unnamed`, the stored trees) and conformance `a11y.tree-unchanged` | T2612 |
+| A frame that paints nothing keeps what is shown (`shown-through-a-reused-frame.patch`, `2d3ca9f3`): a picture stays after a rest | behaviour `rest-pictures` (our compositor): without it `rest-pictures.shipped.hovered-after-a-scroll` shows one color (hosted run 52742496171) | T2749 |
 | The caret's blink wakes only for a change that shows (`caret-blink-unchanged-wakes.patch`, `b034f397`, in the pin from `be2f9afa`) | behaviour `main` (`caret.frames-a-cycle`), which fails without it | T520 |
 | VoiceOver says a column header that takes a press as a sort button (`voiceover-sort-button-macos.patch`, `39db39f1`, in the pin from `be2f9afa`) | `os.mac.reader-rows` (`.table.rows`), which fails without it | T1213 |
 | A table on Linux says when its row count changes, so a screen reader asks for it again (`linux-table-row-count.patch`, `657d2fc3`, in the pin from `be2f9afa`) | behaviour `assistive` (`assistive.table.count`), which fails without it; heard with Orca | T1226 |
@@ -559,6 +569,15 @@ This is the renderer's part of the running list of patches that their own projec
 | Fingers that pan both ways go on from where an app scrolled (`free-pan-goes-on-after-a-jump.patch`, `f110fd92`) | with the free pan | it repairs our own `El::free_pan`; upstream has none |
 | A virtual grid holds the item that is named when its columns change (`virtual-grid-kept-item.patch`, `749c9af0`) | yes | it always holds the first visible one, so the keyboard's item can leave the view |
 | A cell of a virtual grid has a row and a column for a reader (`virtual-grid-cell-places.patch`, `d0c59187`) | yes | a grid's cells have no place for a reader today |
+| A field's first line can be its document's title, and the field gives the headings' sizes (`title-line.patch`, `2e88e34b`) | the sizes and the empty heading's height: yes; the title line: ours | an emptied heading moved the page; a title that is no heading in the model is what our documents ask for |
+| A task is a third kind of list item (`task-items.patch`, `61a4d0fc`) | yes | beside bullets and numbers, as every notes app has it |
+| A task in a text field is a checkbox for assistive clients (`task-items-accessible.patch`, `d44cdcf4`) | yes, with the one before it | without it only a pointer turns a task |
+| A numbered list starts at any number (`list-numbers.patch`, `7070a906`) | yes | an ordered list has a start in HTML and in Markdown, and the editor loses it |
+| A one-line field wider than its room starts at its start (`field-starts-when-too-long.patch`, `831390ff`) | yes | a right-aligned field hid its caret and its beginning |
+| A flick lands on a snap point on its own glide (`snap-on-glide.patch`, `fc660a83`) | yes | a snapping list loses the feel of its glide; off unless asked for |
+| A fling can wait for the fingers to lift (`fling-after-lift.patch`, `c9818e7a`) | yes | a scroll an app starts runs under fingers that hold the view; off unless asked for |
+| A presentational scroller does not move its content's place for a reader (`scroll-left-out.patch`, `df36ae95`) | yes | a plain fault: the tree has the content where it is not |
+| An anchored_fit box can end on a snap area (`anchored-fit-snap-areas.patch`, `eace46eb`) | perhaps | nothing changes without the call |
 | A clamp with a kept tail fills the lines before its last (`middle-tail-clamp-last-line.patch`, `e5120854`) | yes | a search that takes for granted what does not hold; no change of interface |
 | A clamp with a kept tail breaks its earlier lines at words (`middle-tail-clamp-breaks-at-words.patch`, `59caf08a`) | yes | the longest beginning can end a line with the ellipsis; no change of interface |
 | A text color moves on its element's own spring (`text-color-on-its-own-spring.patch`, `04443baa`) | yes, with the rule stated | its half duration is meant for theme crossfades and caught every change |
@@ -604,6 +623,7 @@ This is the renderer's part of the running list of patches that their own projec
 | A window can launch another app with a token that names it (`window-launch-token.patch`, `bb6af1ef`) | yes | an overlay has the call already |
 | A list box on Linux says the size of its set, also with few rows built (`linux-list-box-size.patch`, `be3eb972`) | yes | a plain fault: a long list was said to have one item |
 | A box that only arranges is a generic container (`generic-boxes.patch`, `ecfb01a3`) | yes | every keyed box was read as a panel |
+| A frame that paints nothing keeps what is shown (`shown-through-a-reused-frame.patch`, `2d3ca9f3`) | yes | a plain fault: pictures on the screen vanished |
 | The caret's blink wakes only for a change that shows (`caret-blink-unchanged-wakes.patch`, `b034f397`) | yes | fewer wakes, nothing to see |
 | VoiceOver says a column header that takes a press as a sort button (`voiceover-sort-button-macos.patch`, `39db39f1`) | yes | the system's own tables tell theirs so |
 | A table on Linux says when its row count changes, so a screen reader asks for it again (`linux-table-row-count.patch`, `657d2fc3`) | yes | a plain fault: a screen reader goes on saying the count it first read |
@@ -1890,8 +1910,8 @@ that fades or moves", below, is its successor, written anew (T1123).
 - **Why**: T1543. A scroll asked of the window's `Tx` does not reach a list in a popup, so it could only be asked
   from inside the popup, by a layout callback, after the frame that already had the new highlight: frames with
   no highlighted row as the arrow keys scrolled a long menu.
-- **Used by**: `popups.rs` (`ScrollAsk`), with T1543.
-- **Tests**: none in the renderer. In the framework, with T1543: behaviour `long-menus`, the arrows in a surface.
+- **Used by**: `popups.rs` (`run_asked`).
+- **Tests**: none in the renderer. In the framework: behaviour `long-menus`, the arrows in a surface.
 - **Upstream**: a candidate.
 - **In the pin** since 2026-12-25: `d851b8a4` (tag `pin-2026-12-25p`), on `9d246b59`.
 
@@ -3197,6 +3217,60 @@ size.
 - **Proof**: behaviour `row-menu` and `row-menu-sidebar`. The renderer's unit tests for it are written and not run here.
 - **macOS**: changes it. Heard with VoiceOver on the test machine, in a table and a sidebar.
 - **In the pin** since 2026-12-28: four commits, `20fcc443` to `00f47828` (in `04443baa`, tag `pin-2026-12-28i`), on `59caf08a`.
+### Text: a title line, and the sizes of headings from the field (T791)
+
+- **What**: `title-line.patch`. A field's first line may be its document's title
+  (`TextEdit::set_title_line`): drawn as a heading of level 1, a paragraph in the model, never an
+  item of a list, and nothing about it to undo. `RichStyle` takes the headings' sizes, as multiples
+  of the text's, and their weight.
+
+  An empty heading above other lines is as tall as one with words. It was as tall as the text, so the
+  page moved when a title's last letter went.
+- **Defaults**: the sizes and the weight that were built in. A field without a title line changes
+  only where a heading is empty.
+- **Tests**: none in the renderer but the literal of one. In the framework: behaviour
+  `document-lists` (`an-empty-title-is-as-tall`, `not-in-the-title`).
+- **Upstream**: the headings' sizes and the empty heading, a candidate; the title line, ours.
+- **In the pin**: `2e88e34b` (in `7070a906`, tag `pin-2026-12-30b`), on `2d3ca9f3`.
+
+### Text: a task as a third kind of list item (T791)
+
+- **What**: `task-items.patch`. `Block::Task` beside bullets and numbers, with the same
+  nesting, Return and Backspace. Its box is drawn where a bullet is; a press on it reaches the field's
+  `on_input_press` with its line (`InputPress::task`) and leaves the caret.
+
+  Return in an empty nested item, of any kind, goes up one level. It ended the whole list.
+- **Defaults**: nothing draws a task unless the app sets one; Return in an empty nested item changes
+  for every rich field.
+- **Tests**: none in the renderer. In the framework: behaviour `document-lists`.
+- **Upstream**: a candidate.
+- **In the pin**: `61a4d0fc` (in `7070a906`), on `2e88e34b`.
+
+### A task in a text field is a checkbox for assistive clients (T791)
+
+- **What**: `task-items-accessible.patch`. Each task is a node round its line's text, as a
+  heading is: a checkbox with the line as its name, whose press is the press on the box.
+- **Unchanged**: bullets and numbers; a field past 64 KB, whose lines are no nodes.
+- **Tests**: none in the renderer. In the framework: behaviour `document-lists`
+  (`a-task-is-a-checkbox`, `a-reader-presses-it`), read over AT-SPI.
+- **Upstream**: a candidate, with the one before it.
+- **In the pin**: `d44cdcf4` (in `7070a906`), on `61a4d0fc`.
+
+### Text: a numbered list starts at any number (T791)
+
+- **What**: `list-numbers.patch`. `Block::NumberedFrom { level, number }` is a numbered item with
+  a number of its own; the `Numbered` items under it go on from it. The editor keeps the numbers
+  right as the text changes:
+  - the first item deleted or made text gives its number to the next one;
+  - two lists that meet, by the line between them going or becoming an item, go on from the upper;
+  - a number of its own that the list comes to by counting is an ordinary one.
+- **Defaults**: nothing makes such an item unless the app sets one, and nothing else changes.
+- **Not covered**: a copy as HTML does not carry the number (our documents copy plain text), and a
+  line made by Shift+Return keeps a list's numbers from being settled as the last rule says.
+- **Tests**: none in the renderer. In the framework: behaviour `document-lists`, and the core's
+  `document` tests for what is typed, pasted and copied.
+- **Upstream**: a candidate, with the start number in its HTML.
+- **In the pin**: `7070a906`, on `d44cdcf4`.
 
 ## Open
 
@@ -3776,3 +3850,131 @@ checked by `basis_auto_tests` in `crates/backend-rune/src/paint.rs`.
 - **Tests**: none run in the renderer. In the framework: behaviour `assistive`, conformance `a11y.tree-unchanged`.
 - **Upstream**: a candidate, not reported.
 - **In the pin** since 2026-12-29: `ecfb01a3` (tag `pin-2026-12-29e`), on `fd8ee54f`.
+
+### Pictures stay after a rest (T2749)
+
+- **What**: `shown-through-a-reused-frame.patch`. A pure scroll's frame draws the last frame's instances
+  again and places no image; it now says so (`ImageAtlas::hold_shown`), and the frame's end keeps what
+  was shown. The idle rest also drops the pure scroll's stamp, since it may free an image painted out
+  of view (read from the source; no check shows that case).
+- **Why**: the frame's end took every image's slot for unused, the rest (2 s without a frame) freed
+  them, and the next such frame drew without them. In a window with something that scrolls, a pointer
+  moved over bare room was enough on macOS. `RUNE_SPATIAL_NODES=0` also removed it there, at a cost to
+  scrolling. A backdrop blur on screen keeps a window off the path.
+- **On Linux**: seen only with the window as it ships (the CPU first), after a scroll and a move. Not
+  with the GPU painter, and not from moves over bare room alone; why is not known.
+- **What it costs**: the rest no longer frees images that are on the screen, which it was not meant to;
+  the first scroll or move after a rest paints the window anew.
+- **To take it out**: pictures vanish on macOS after a move, a rest and a move.
+- **Tests**: none run in the renderer. In the framework: `rest-pictures`. On macOS it was shown by
+  hand in the test VM; a check on the hosted runner passed without the repair too, and is not kept.
+- **Upstream**: a candidate, not reported.
+- **In the pin** since 2026-12-30: `2d3ca9f3` (tag `pin-2026-12-30a`), on `ecfb01a3`.
+
+### Something scaled in a box that is off by a part of a pixel keeps its width (T1118)
+
+- **What**: `proposed/scaled-in-an-offset.patch`, in `rune-runtime-paint`'s `scroll_pose.rs`. In a scroller, the
+  whole-pixel delta of an offset from above moves a scaled element's drawn left and right edges. Before, those
+  edges were taken anew from its box without the scale; the top and the bottom had it.
+- **Why**: after a pinch the zoom view's picture was painted up to 200 points beside where the renderer said
+  that it was, and in a pinch out from there it left the view. Seen on macOS, in a window, and not under Linux.
+  That this place in the renderer is the cause is read from its source; the patch has never been seen to
+  repair it.
+- **It takes three things at once**: a scroller, something unscaled in it whose offset is no whole number of
+  pixels, and something scaled below that.
+- **Without it**: the zoom view puts the whole offset on the scaled element itself (`zoom_view.rs`), which is
+  right with and without the patch.
+- **Tests**: none shows the fault. The patch carries one for the renderer, never run. A headless one of ours
+  (a scroll area, a moved box, a scaled one in it, painted by the CPU) was right without the patch on macOS
+  and on Linux, so it was not kept. Before the patch goes to the pin, a test has to be red without it.
+- **Upstream**: not reported.
+- **Status**: proposed, against `f110fd92`; not in the pin.
+
+### Field: a line longer than a one-line field starts at its start (T2791)
+
+- **What**: `field-starts-when-too-long.patch`. A one-line field whose text, entered or placeholder,
+  is wider than its room is aligned at its start, whatever its alignment. One aligned at its end or
+  centered also fades at its end while it rests; with the keyboard it scrolls to the caret.
+- **Why**: a field aligned at its end drew such a line with its start cut off, and the scroll to the
+  caret, counted from the start edge, put the caret out of sight.
+- **What could notice**: a field aligned at its end or centered, holding more than it has room for. A
+  field that fits, one aligned at its start and plain text are unchanged.
+- **To take it out**: a password typed past a settings row's field is drawn with its caret out of sight.
+- **Tests**: none in the renderer.
+- **Upstream**: a candidate, not reported.
+- **In the pin**: `831390ff` (tag `pin-2026-12-30d`), on `7070a906`.
+
+### A presentational scroll area: its content is told where it is drawn (T2801)
+
+- **What**: `scroll-left-out.patch`, in `rune-runtime-a11y`. A scrolling element with role
+  `none` is no node of the accessibility tree, but `enter_with_exiting` (`a11y/tree/scroll.rs`) still
+  added its offset to what is in it. Only its own node takes that offset back, so the tree kept the
+  content at its starting position. The offset is now added only for a scroller that is a node
+  (there and in `tree/cache/incremental.rs`), and a tree with a presentational scroller does not
+  take the scroll-only update, which rewrites scroller nodes alone (`tree/update/fast.rs`).
+- **Why**: a tool that acts by the tree's positions acts on the wrong row.
+- **What could notice**: only what is inside a scrolling element with role `none` or
+  `presentation`. An app with one takes the longer update while it scrolls.
+- **Tests**: none in the renderer. Ours in `crates/backend-rune/src/view.rs`
+  (`scroll_with_role_none`, `nested_scrolls_tell_each_offset_once`) fail without it and pass with it.
+- **Upstream**: a candidate, not reported.
+- **In the pin**: `df36ae95` (tag `pin-2026-12-31a`), on `831390ff`.
+
+### A flick lands on a snap point on its own glide (T1543)
+
+- **What**: `snap-on-glide.patch`. `ScrollPhysics::snap_on_glide`: a flick on a scroll-snapping view keeps
+  the physics' curve and speed and runs it a little longer or shorter, so that it comes to rest on the snap
+  point, where the renderer otherwise pulls it there on a spring. A slow lift with more than twice its own
+  distance to go still settles on the spring. `ScrollFling::without_snap`: a fling an app asks for that does
+  not snap; a steady scroll with almost no deceleration is otherwise sent straight to the far end.
+- **Why**: a long menu scrolls as any list does and ends on a whole row, also after the scroll of a pointer
+  resting on an arrow.
+- **What could notice**: nothing that asks for neither.
+- **Used by**: `kit-backend-rune` (a long menu's list, `host.rs`).
+- **Tests**: none in the renderer. Behaviour `long-menus`.
+- **Upstream**: a candidate, not reported.
+- **In the pin**: `fc660a83` (tag `pin-2026-12-31a`), on `831390ff`.
+
+### A fling that waits for the fingers to lift (T1543)
+
+- **What**: `fling-after-lift.patch`, two options of `Tx::fling_with`, both off unless asked for.
+  `ScrollFling::after_lift`: asked while a trackpad gesture is open (began, not ended, however long the
+  fingers rest), the fling waits and starts at the lift; a lift that throws the view drops it, as the glide
+  is the hand's; with no gesture open, as with a mouse wheel, it starts at once. `ScrollFling::unless_held`:
+  asked while a gesture is open, the fling is dropped, with a waiting one for the same key.
+- **Why**: the scroll of a pointer resting on a long menu's arrow started under two fingers that held a
+  scroll still.
+- **What could notice**: nothing that asks for neither.
+- **Used by**: `kit-backend-rune` (`host.rs`, `fling`).
+- **Tests**: none in the renderer. Behaviour `long-menus`, `long.*.held-*`.
+- **Upstream**: a candidate, not reported.
+- **In the pin**: `c9818e7a` (tag `pin-2026-12-31a`), on `831390ff`.
+
+### Popup: an anchored_fit box can end on a snap area (T1543)
+
+- **What**: `anchored-fit-snap-areas.patch`. `El::anchored_fit_to_snap_areas(after)`: where `anchored_fit`
+  shortens an overlay in height, it ends `after` points below a snap area inside it, the lowest the room
+  takes. An overlay that is not shortened is not touched.
+- **Why**: a menu under or over its trigger, and a submenu, whose list is longer than the room then opens
+  ending on a whole row, whatever else is between them, in the first frame it is drawn.
+- **What could notice**: nothing that does not call it.
+- **Limits**: a list held by a `max_h` instead of a placement (context menu, select) or in a surface of its
+  own is not covered; the framework rounds those to a whole number of rows from the top, so a separator or a
+  heading can leave their end area taller as they open.
+- **Used by**: `kit-backend-rune` (`overlay.rs`).
+- **Tests**: none in the renderer. Behaviour `long-menus`.
+- **Upstream**: a candidate, not reported.
+- **In the pin**: `eace46eb` (tag `pin-2026-12-31a`), on `831390ff`.
+
+
+### Scrolling: a sideways reveal glides (T2842)
+
+- **Status**: proposed, not in the pin.
+- **What**: `proposed/sideways-reveal-glides.patch`, against `eace46eb`. A reveal asked to glide
+  (`ScrollReveal::animated`) glides sideways too, cut to two views from its target as up and down
+  is, and both ways take a spring of 0.3 s with no bounce in place of the 0.32 s scroll spring.
+- **Why**: kit brings what a program asks for into view with movement (kit/docs/scrolling.md,
+  "Bringing into view"); a strip of columns or of cells jumped, since `reveal_row` placed x at once.
+- **What could notice**: `Tx::scroll_center` and its kin on a sideways viewport now glide on x.
+- **Used by**: `kit-backend-rune` (`moves.rs`), which needs no change for it.
+- **Tests**: none in the renderer. Behaviour `reveal-moves.strip.program`, KNOWN without it.

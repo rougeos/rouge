@@ -184,6 +184,7 @@ Not a component in the reference (it uses plain text nodes), but every component
 - **Item:** optional icon, label, optional shortcut, optional check (shown when selected). Activating it runs its action and closes the menu.
 - **Command item:** an item bound to a command: label given, shortcut from the command, action from the command.
 - **Alignment:** start of the trigger by default; centre or end.
+- **Least width (ours, T2748):** a menu is as wide as its widest row, and never under 160. `minWidth` raises that for one whose rows come and go while it is open, so that it does not change its width; submenus keep their own.
 - **Behaviour:**
   - Opens on trigger press, or Enter, Space or Down Arrow on the focused trigger (highlighting the first item), or Up Arrow (the last).
   - Arrow keys move the highlight, Home and End jump, typeahead moves to the next item whose label starts with the typed letters, Enter and Space activate, disabled items are skipped.

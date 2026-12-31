@@ -31,6 +31,8 @@ fn to_engine() -> Vec<(ToEngine, &'static str)> {
         (ToEngine::Script { page: 1, script: "1".into() }, r#"{"is":"script","page":1,"script":"1"}"#),
         (ToEngine::Resize { page: 1, size }, r#"{"is":"resize","page":1,"size":{"width":640.0,"height":480.5,"scale":2.0}}"#),
         (ToEngine::PictureDone { page: 1, picture: 7 }, r#"{"is":"picture-done","page":1,"picture":7}"#),
+        (ToEngine::Save { download: 1, path: "/chosen".into() }, r#"{"is":"save","download":1,"path":"/chosen"}"#),
+        (ToEngine::Cancel { download: 1 }, r#"{"is":"cancel","download":1}"#),
         (ToEngine::Answer { question: 3, answer: Answer::Refuse }, r#"{"is":"answer","question":3,"answer":"refuse"}"#),
         (ToEngine::Heard { page: 1, count: 2 }, r#"{"is":"heard","page":1,"count":2}"#),
         (ToEngine::StillThere { mark: 4 }, r#"{"is":"still-there","mark":4}"#),
@@ -79,15 +81,15 @@ fn to_app() -> Vec<(ToApp, &'static str)> {
         (ToApp::Hello { number: 1, can: vec![] }, r#"{"is":"hello","number":1,"can":[]}"#),
         (ToApp::Here { mark: 4 }, r#"{"is":"here","mark":4}"#),
         (
-            ToApp::State { page: 1, life: Life::Live, address: Some(address()), title: "T".into(), loading: true, can_back: false, can_forward: true, ended: None },
+            ToApp::State { page: 1, life: Life::Live, address: Some(address()), title: "T".into(), loading: true, can_back: false, can_forward: true, ended: None, shows_error: false },
             r#"{"is":"state","page":1,"life":"live","address":"https://a.example/","title":"T","loading":true,"can_back":false,"can_forward":true}"#,
         ),
         (
-            ToApp::State { page: 1, life: Life::Live, address: None, title: "".into(), loading: true, can_back: false, can_forward: false, ended: None },
+            ToApp::State { page: 1, life: Life::Live, address: None, title: "".into(), loading: true, can_back: false, can_forward: false, ended: None, shows_error: false },
             r#"{"is":"state","page":1,"life":"live","title":"","loading":true,"can_back":false,"can_forward":false}"#,
         ),
         (
-            ToApp::State { page: 1, life: Life::Crashed, address: None, title: "".into(), loading: false, can_back: false, can_forward: false, ended: Some(Ended { cause: Cause::OutOfMemory, code: -9 }) },
+            ToApp::State { page: 1, life: Life::Crashed, address: None, title: "".into(), loading: false, can_back: false, can_forward: false, ended: Some(Ended { cause: Cause::OutOfMemory, code: -9 }), shows_error: false },
             r#"{"is":"state","page":1,"life":"crashed","title":"","loading":false,"can_back":false,"can_forward":false,"ended":{"cause":"out-of-memory","code":-9}}"#,
         ),
         (ToApp::LoadFailed { page: 1, address: address(), reason: "R".into() }, r#"{"is":"load-failed","page":1,"address":"https://a.example/","reason":"R"}"#),
@@ -108,6 +110,7 @@ fn to_app() -> Vec<(ToApp, &'static str)> {
         ),
         (ToApp::Offered { page: 2, opener: 1, address: address(), from_press: true }, r#"{"is":"offered","page":2,"opener":1,"address":"https://a.example/","from_press":true}"#),
         (ToApp::Visit { page: 1, address: address() }, r#"{"is":"visit","page":1,"address":"https://a.example/"}"#),
+        (ToApp::Downloaded { download: 1, saved: true }, r#"{"is":"downloaded","download":1,"saved":true}"#),
         (ToApp::Download { page: 1, download: 1, address: address(), name: "n".into() }, r#"{"is":"download","page":1,"download":1,"address":"https://a.example/","name":"n"}"#),
         (ToApp::Closed { page: 1 }, r#"{"is":"closed","page":1}"#),
         (ToApp::Copied { page: 1, ticket: 5, text: "a".into(), more: false, too_long: false }, r#"{"is":"copied","page":1,"ticket":5,"text":"a"}"#),
@@ -170,7 +173,7 @@ fn a_profile_is_a_plain_name_or_a_number() {
 #[test]
 fn every_limit_holds() {
     let long = |n: usize| "x".repeat(n + 1);
-    let state = |address: String, title: String| ToApp::State { page: 1, life: Life::Live, address: Some(address), title, loading: false, can_back: false, can_forward: false, ended: None };
+    let state = |address: String, title: String| ToApp::State { page: 1, life: Life::Live, address: Some(address), title, loading: false, can_back: false, can_forward: false, ended: None, shows_error: false };
     let ask = |wants: usize, origin: String, top: String| ToApp::Question { page: 1, question: 1, asks: Asks::Permission { wants: vec![Want::Camera; wants], origin, top } };
     let card = |fourcc: u32, modifier: u64, planes: &[(u32, u32)]| picture(Pixels::Card { fourcc, modifier, planes: planes.iter().map(|&(offset, stride)| Plane { offset, stride }).collect() });
     let sized = |width: u32, height: u32, stride: u32| ToApp::Picture(Picture { page: 1, layer: Layer::Main, picture: 1, width, height, pixels: Pixels::Memory { stride } });
@@ -270,7 +273,7 @@ fn a_text_is_as_long_as_it_is_written() {
         assert!(written(part) <= most && written(part) + written(&next) > most && all.starts_with(part));
     }
     // The longest that there is of each fits in one message.
-    let state = ToApp::State { page: u32::MAX, life: Life::Crashed, address: Some("\"".repeat(ADDRESS / 2)), title: "\0".repeat(WORDS / 6), loading: true, can_back: true, can_forward: true, ended: None };
+    let state = ToApp::State { page: u32::MAX, life: Life::Crashed, address: Some("\"".repeat(ADDRESS / 2)), title: "\0".repeat(WORDS / 6), loading: true, can_back: true, can_forward: true, ended: None, shows_error: false };
     assert!(write(&state, 0).is_ok());
 }
 
@@ -288,6 +291,10 @@ fn only_what_the_newer_one_replaces_is_merged() {
     assert!(m.merge(&wheel(-6.0, WheelPhase::Moved)));
     assert_eq!(m, wheel(-10.0, WheelPhase::Moved), "no part of a scroll is lost");
     assert!(!m.merge(&wheel(0.0, WheelPhase::Ended)), "nor its end");
+    let mut m = wheel(-4.0, WheelPhase::Momentum);
+    assert!(m.merge(&wheel(-6.0, WheelPhase::Momentum)), "as all of it is, for an engine that takes no ends");
+    assert!(!m.merge(&wheel(0.0, WheelPhase::MomentumEnded)), "nor where the momentum ends");
+    assert!(!wheel(-4.0, WheelPhase::MomentumBegan).merge(&wheel(-6.0, WheelPhase::Momentum)), "nor where it begins");
     let key = ToEngine::Input { page: 1, input: Input::Key { key: Key::Enter, down: true, repeat: false, mods, native: 0, text: None } };
     assert!(!key.clone().merge(&key), "nor a key");
     let mut m = ToEngine::Heard { page: 1, count: 2 };

@@ -1,6 +1,6 @@
 import { currentLanguage, languageTag } from "@rouge-kit/intl";
 import { controller, type DecodedImage } from "@rouge-kit/react";
-import { appsServiceError, callService, followService, type InstalledApp } from "@rouge-kit/system";
+import { callService, followService, type InstalledApp } from "@rouge-kit/system";
 import type { Listing as CatalogRow } from "./listings.ts";
 import { readCatalog } from "./readCatalog.ts";
 import { updateStatus } from "./updateStatus.ts";
@@ -113,9 +113,7 @@ export function marketSession(
   const source = storeJobs(follow);
   return { mode, source, shared: storeRefreshes(source, follow, mode), call, follow, read, readIcon };
 }
-// The first package has List, Watch, Text and Art only. Management
-// is exercised with test services until the system supports those requests.
-const session = marketSession("browse");
+const session = marketSession("manage");
 
 export const useMarket = controller(function useMarket(route: Route, services = session): MarketController {
   const { mode, call, follow, source, shared, read, readIcon } = services;
@@ -154,8 +152,7 @@ export const useMarket = controller(function useMarket(route: Route, services = 
   const description = offer ? index.pageCatalog?.offeredFor(catalog)
     : page?.choices?.available.find(row => row.origin === page.source) ??
       index.matches.find(row => row.id === choice?.id && row.origin === page?.source);
-  const isReadOnly = !store.canManage || page?.isLookDeferred ||
-    (page?.offered?.kind === "failed" && appsServiceError(page.offered.error) === "NotAllowed");
+  const isReadOnly = !store.canManage || page?.isLookDeferred;
   const icons = useStoreIcons(catalog, !local && !choice ? index.matches : [],
     !local ? index.pageCatalog : undefined, readIcon, !local && isReadOnly ? description : undefined);
   const items: Listing[] = local ? [...installed.values()].filter(app =>

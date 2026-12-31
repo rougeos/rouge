@@ -37,6 +37,13 @@ shares no build with the renderer.
     letters, digits, a few signs, Return, clicks and scrolls; a terminal for C and V only, with Shift.
     Every other client, and one whose metadata is not read, gets the keys as typed. Only the modifiers
     told change. See `kit/docs/proposals/command-key.md`.
+  - **The menu bar over an app in full screen** (T1639, D488; `src/full_screen_bar.rs`; `full_screen_bar`,
+    `game_mode`). It comes 0.15 s after the pointer is at the screen's top, or at the menu's key, as far as
+    it is down crops the app, and goes 0.3 s after the pointer has left it, at a press in the app, or, after
+    the key, as its menu closes. The corners are over a full screen window too, but not while a game has game
+    mode. The bar's button there leaves full screen by `take_out`, with no window moved under the pointer
+    (`{"full_screen":"leave"}` on its feed). The control socket's `full_screen_bar` says how far down it is. The rules, on one page:
+    [menu-bar-over-full-screen](../../kit/docs/proposals/menu-bar-over-full-screen.md).
   - **With Control chosen, Alt-F4 closes the window with the keyboard** (`src/shortcut_key.rs`), as
     its red button does; with Command chosen the key is the app's. An account with no
     `keyboard.json` is given one at its first session on a screen: Command where a keyboard of a
@@ -262,6 +269,9 @@ shares no build with the renderer.
   only on a GPU with a render node, headless too (without it a client's window is drawn in software
   on a machine that has a card); on software paths clients get shared memory only, because the
   proof found Mesa crashing when dmabuf is offered on llvmpipe.
+- **A window can hold the pointer** (T1672, D487; `src/pointer_hold.rs`; `pointer_hold`): a lock or a
+  confinement, and the mouse's own movement, for the window in front once the person has pressed in it. Every
+  key that leads out gives the pointer back ([docs/pointer-lock.md](docs/pointer-lock.md)).
 - **Display scale** (T292; [the proposal](docs/proposals/display-scale.md), D205, D208; in
   `src/scale.rs`). The output has a scale: device pixels a point.
   - The default comes from the screen's density (D208): the step whose points per inch are nearest
@@ -628,9 +638,11 @@ shares no build with the renderer.
   at `{"dock":"leave"}` on its feed. Its feed's state line says `dockKeys`; the launcher asks for it with
   `{"toDock":true}`, on a press of its own. Not while the screen is locked, while another grab is open or a surface
   holds the keyboard for itself, while a button is held, or over a full screen window.
-- **The screen reader's keys** (T2603; `src/reader.rs`, whose top has the rules): in a person's
-  session the compositor serves `org.freedesktop.a11y.KeyboardMonitor` under the name
-  `org.freedesktop.a11y.Manager`, for the unit `rouge-screen-reader.service` alone. Not there:
+- **The screen reader's keys** (T2603, T2710; `src/reader.rs`, whose top has the rules): in a person's
+  session, the first setup of a computer and on the installer's stick the compositor serves `org.freedesktop.a11y.KeyboardMonitor` under the name
+  `org.freedesktop.a11y.Manager` (the one bus name it owns), for the unit `rouge-screen-reader.service` alone:
+  its main process. On the stick, whose session no user manager serves, that is the system manager's unit of
+  the name: asked at the system bus, its files under /usr, and in `/rouge.slice/rouge-reader.slice/`. Not there:
   `PointerLocator`, and key repeat for a grabbed key.
 - **Turning the screen reader on and off** (T2603, D478; `src/reader_switch.rs`, whose top has the
   rules and what the unit has to hold; step `reader_switch`): **Command-F5** or **Command-Option-S**,
@@ -640,19 +652,43 @@ shares no build with the renderer.
   choice is kept in `~/config/desktop/screen-reader.json` (`{"isOn": true}`). The piece with
   `keys = system` is told `"reader"` in its state line and can say `{"reader":"on"}` or `"off"`.
   A reader that does not stay up is started 5 times in 60 s at most, then it is off until asked
-  again. The image has no such unit yet. **Where nobody is signed in** (the sign-in screen, the
-  setup of a new computer) the keys change the wish alone: off at the start, in memory only, no
-  unit; while it is on the lock's line says so (`"reader": true`).
+  again. **At the sign-in screen** the keys change the wish alone: off at the start unless the
+  computer's kept word says on, in memory only, no reader; while it is on the lock's line says so (`"reader": 3`,
+  the number of times it has come on). **In the first setup of a computer
+  and on the installer's stick** (T2710) the reader itself runs, off at the start and kept in memory: in
+  the setup the unit at that session's own user manager (one left from before is stopped first; before each
+  start the same thread orders `rouge-voice.target` on the same connection, without waiting for its job, since
+  a voice's socket asked for before the target is skipped; a refused target is ordered again and the reader
+  restarted after it), on the stick
+  by a connection to the socket that `ROUGE_READER_SOCKET` names, which starts it. The compositor closing
+  the connection ends it; the connection closing by itself means it ended, and it is connected again under
+  the same rule of five, a second apart: the base's socket holds one connection, and closes a new one at once
+  while the one before is ending. A reader that is not there 30 s after it was asked for gets one spoken sentence.
 - **What the compositor has said aloud** (T2603; `src/voice.rs`, whose top has the rules; step `voice`):
   at the locked screen, the sign-in screen and in setup, with the reader on, it speaks to the voice's
-  socket itself (`$XDG_RUNTIME_DIR/speech-dispatcher/speechd.sock`). So far "Screen reader on" and "off";
-  the screens' sentences follow. A voice that is missing or wrong costs silence alone. Where nobody is signed
-  in, `rouge-voice.target` runs while the reader is on and ten seconds after, and is ordered again where the
+  socket itself (`$XDG_RUNTIME_DIR/speech-dispatcher/speechd.sock`). "Screen reader on" and "off", and in the
+  setups "Starting the screen reader" in the place of "on" (the reader says that itself, up to 20 s later) and
+  that it did not start, in the session's language (`src/reader_words.rs`); the screens' sentences are below.
+  In the setups it says nothing else: the reader speaks for itself, and the volume's figure has speech's lowest
+  priority there once the reader is up, so that it is dropped rather than cut the reader off. A voice that is missing or wrong costs silence alone. Where nobody is signed
+  in, `rouge-voice.target` runs while the reader is on and ten seconds after (in the setup of a computer it stays
+  once started, as the reader's own thread orders it too), and is ordered again where the
   voice is gone. On the installer's stick
   nothing is ordered: connecting starts the voice, at the socket that `ROUGE_VOICE_SOCKET` names, read in
   the setup's session alone. Where nobody is signed in and the reader is on, the volume keys set the output with
   `wpctl` in steps of 5 percent, never below 30, the mute key only unmutes, and each press says the figure
   (`src/volume.rs`, whose top has the rules).
+- **What the lock and the sign-in screen say** (T2709; `src/spoken.rs`, whose top has the rules; step
+  `screen_speaks`): the drawing program sends the sentences that it draws (`say` on its line), and the compositor
+  has those that wait said as one, only at those screens and with the reader on, and nothing on a screen that is
+  dark. Typing is heard as marks: at sign-in one for
+  each character and another for one taken back; at a person's lock one as the field fills and one as it empties.
+  Under a program that does not draw, the name on the cover is said, after "Screen reader on" where nothing of
+  the screen has been said since the reader came on.
+- **Sign-in remembers the reader** (`src/reader_kept.rs`, whose top has the rules): the sign-in screen reads
+  `/run/rouge-computer/screen-reader` (on only where it holds `on` and a line end), and each press of the two keys
+  is said to the account service (T2712) with a rising number, never on the connection that checks passwords: in
+  a person's session to `/run/rouge/accounts-reader`, on a connection that is kept. The base has to have it.
 - **The lock** (T1360; `src/lock.rs`, `docs/proposals/lock-and-sign-in.md`). Whether the screen is locked is a
   state of the compositor and of nobody else: open, locking (1.2 s), locked, opening (1 s).
   - **It holds from the order on**, not from the end of the move. No client gets a key, the pointer or a
@@ -2096,9 +2132,8 @@ shares no build with the renderer.
   service manager on the session's bus.
   - **Which app.** One in a Flatpak sandbox whose entry has the category `Game`, with its window in front, full
     screen and in sight: not behind the lock, nor with another session in front. The id is the sandbox's, and
-    the unit is the one that the window's program connected from. For an app of X11, whose connection comes from
-    its server's unit (`rouge-x11@….service`), it is the app's own with the same name. A launcher counts for
-    what it starts. No app can ask for the mode.
+    the unit is that of the window's copy (below, "Which copy of an app a window is of"), which for an app of
+    X11 is its own and not its X server's. A launcher counts for what it starts. No app can ask for the mode.
   - **It is on when the service manager says that the unit is active**, not when it was asked for. A start that
     failed is not tried again until the window has left the front or full screen and come back.
   - **It ends** 2 s after the game is no longer in front and full screen, so that a glance at something else does
@@ -2381,7 +2416,10 @@ What a client can and cannot do today:
       the move, whose keys these still are, and the press that puts the window down is no answer to it.
     - The window has `"moving":true` in the line while it lasts. The dock's program has a screen reader say that it
       has begun, and the keys that end it.
-  - Its last word is `{"dock":"look"}`, for an app that could not open: a dock that hides (below) is shown for
+  - It writes `{"starts":7}` at a press on it that starts or opens something, and `{"unopened":7}` if nothing
+    comes of it (T2848, `src/opening.rs`): the keyboard, which nobody has while a window is waited for, goes
+    back at once. It ends only the wait of that press.
+  - Its `{"dock":"look"}`, for an app that could not open, has a dock that hides (below) shown for
     4 s. It needs no press, and is heard once in 10 s.
   - The feed goes to the process that the compositor started, as a descriptor. Another that runs the same command
     has none, and is an ordinary client. The limit is the one named at the focused window's feed, below.
@@ -2679,8 +2717,8 @@ What a client can and cannot do today:
     window is closed), any client's new window takes it.
 - An open window comes forward by itself only with an activation token (xdg-activation,
   `src/activation.rs`; the rule and its reasons are in `docs/activation.md`). A token stands for
-  the person's last press, a click or a key: it is good once, for at most 10 s, and only while
-  that press is still the last one. A request that names no such press gets a token that looks the
+  the person's last press, a click or a key: it is good once, for at most 10 s (60 s for an app
+  that the press started from the desktop), and only while that press is still the last one. A request that names no such press gets a token that looks the
   same and opens nothing; a window that uses one keeps its place and is marked as asking for
   attention (`attention` in the control socket's `windows`) until it has the keyboard. At most 16
   tokens are kept for a process, whatever its connections, or for an app in a sandbox with all its
@@ -2837,6 +2875,8 @@ What a client can and cannot do today:
   - **What is written** beside the places, in the same file: each open window of an app, from the front to the
     back, with its place and whether it had the keyboard; and the person's setting. No dialog, and no program
     that is no app. Of an app that names its windows, those that have a name or had one. Of another, the one in front.
+    The place there is where the window stands, so that one that had stepped aside as it opened (T2589) comes
+    back to the step; the place that is kept for opening it again stays the one without it (T2793).
   - **Only a window that a person has seen** (T2165): 50 by 50 points of it or more, once in the session, in a picture
     that the display was given, and not covered by another window, as far as that one says that it is opaque, nor under
     the lock or at the sign-in screen. Once is enough.
@@ -3036,6 +3076,14 @@ What a client can and cannot do today:
     meanwhile.
   - What it asked for and has not read that is a descriptor of ours (a keymap, a format table)
     counts with what its process or app holds (`src/clients.rs`, `relieve`).
+- **Which copy of an app a window is of** (`src/awake.rs`, `copy_unit`): the unit that its program
+  connected from, and that unit's start as it was then. An app of X11 has its windows from its X server,
+  which runs in a unit of its own (`rouge-x11@K.service`,
+  [os/docs/x11-apps.md](../../os/docs/x11-apps.md)): for a connection from that unit that also came through
+  Flatpak's security context of the same start, the copy is the app's scope, `app-flatpak-K.scope`.
+  A window's title, class or X11 properties count for nothing. Task Manager's order to quit
+  (`rouge_quit_v1`, `src/quit_orders.rs`, T1151), game mode and the paused apps all go by it. Whether such
+  a window answers is its X server's word, not its app's.
 - Paused apps (`src/paused.rs`, T1485; step `paused`): when memory runs out the base's guard
   (`os/memory-guard`) freezes the person's apps, and they read nothing until they go on. The guard
   tells the compositor which units those are.
@@ -3043,7 +3091,8 @@ What a client can and cannot do today:
     disconnected however long it stands. It has neither the pointer nor the keyboard; a window's
     size, a word to close and its scale wait, and each goes once, as it is by then, as the app goes
     on. In the check, after some 600 acts of the person's, that is 11 events. It is not called hung.
-  - Its last picture stays, and its windows are moved, put away and laid out as any.
+  - Its last picture stays, and its windows are moved, put away and laid out as any. An X11 app whose
+    scope is paused stands the same, though its X server runs on.
   - It is told of a release where a button was down, and of what the library sends every client
     by itself: that a screen changed, came or went, or that a window is on another screen. Some
     430 screens that come and go would fill its store.
@@ -3424,6 +3473,7 @@ Only in a build with `test-hooks`:
 | `ROUGE_COMPOSITOR_LOG` | The log's filter (below) |
 | `ROUGE_REDUCED_MOTION` | `1`: less motion |
 | `ROUGE_VOICE_SOCKET` | The voice's socket on the installer's stick, which has no person's service manager. Read in the setup's session alone |
+| `ROUGE_READER_SOCKET` | The screen reader's socket on the installer's stick: connected while the reader is wanted. Read with `ROUGE_SETUP=stick` in the setup's session alone |
 | `ROUGE_COMPOSITOR_RENDERER` | `gles` or `pixman`, in place of the renderer's own choice |
 | `ROUGE_COMPOSITOR_SCANOUT` | An app's picture on the screen's own plane (off by default) |
 | `ROUGE_COMPOSITOR_SCREENS` | `all`: a screen for every connected connector (off by default) |

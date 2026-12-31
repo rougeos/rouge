@@ -18,6 +18,12 @@
 # own, in an extension that only an app with a web view names
 # (delivery/web-engine.bst): nothing of Chromium is in the module or an image.
 #
+# And with the terminal control's engine (`terminal-engine`, T2811):
+# libghostty-vt as rouge/libghostty-vt.bst builds it, linked into the module
+# from its static library (KIT_VT_PREFIX and KIT_VT_LIBDIR,
+# kit/crates/terminal-engine/build.rs). Without it the control draws a script
+# and sends no keys. Its licence texts go where the module's others go.
+#
 # The dictionaries are not this element's: the checker reads the ones the
 # image already carries from freedesktop-sdk (components/dictionaries.bst),
 # with their own licences. What the renderer at the pinned commit does
@@ -45,7 +51,8 @@
 # renderer's fork included, at fetch time and pins the tree by a digest.
 # Moving the commit: `os/tools/bst source track kit/node-host.bst`.
 #
-# The module links only libc, libm and libgcc_s; the libraries below are
+# The module links only libc, libm and libgcc_s and has no text relocation, and
+# on aarch64 loads on 16 KiB pages (the install step holds all three); the libraries below are
 # loaded by name at run time (dlopen), so no link step finds them and each
 # is named as a run-time dependency (T042, from the module built at
 # 1ae1efae). On Linux the renderer draws through Vulkan only; with no
@@ -57,10 +64,10 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: 904a450a45fefdf8e063ed8cdb88d721a6c29b6c
+  ref: c7b8a5e27302282206c1a4ee814bbc354c0f55c0
 - kind: cargo-vendor
   manifest: kit/Cargo.toml
-  ref: 76817513e34932ce81260de133c1749ee2e0e9ecd7b8e6e55e0292ce72ad1a84
+  ref: 47c313ec84d3b0c4a75c3214571f33b123fa8f269ee92de403527e6857cf14fc
 - kind: local
   path: files/kit
   directory: os-files
@@ -70,6 +77,8 @@ build-depends:
 # wayland-sys is still compiled, and looks for Wayland's .pc file.
 - freedesktop-sdk.bst:components/pkg-config.bst
 - freedesktop-sdk.bst:components/wayland.bst
+# The terminal control's engine: a static library and headers.
+- rouge/libghostty-vt.bst
 
 depends:
 - freedesktop-sdk.bst:public-stacks/runtime-minimal.bst
@@ -100,6 +109,8 @@ variables:
   # Compile jobs; the measurement may set it lower (proposal section 1,
   # the first lever).
   kit-jobs: '${MAXJOBS}'
+  # What is compiled, for the build and for the licence step alike.
+  kit-features: hunspell,overlay-surfaces,web,terminal-engine
 
 environment:
   MAXJOBS: '%{max-jobs}'
@@ -110,6 +121,8 @@ environment:
   # a crash's offsets can be named (T1888). In RUSTFLAGS and not in the
   # profile, which Cargo hashes into every symbol: the code stays as it was.
   RUSTFLAGS: '%{rust_target_flags} -C strip=none'
+  KIT_VT_PREFIX: '%{prefix}'
+  KIT_VT_LIBDIR: '%{libdir}'
 
 environment-nocache:
 - MAXJOBS
@@ -131,16 +144,46 @@ config:
     {
       echo "rustc=$(rustc --version)"; echo "cargo=$(cargo --version)"
       echo "processors=$(nproc)"; echo "jobs=%{kit-jobs}"
-      echo "features=--no-default-features --features hunspell,overlay-surfaces,web (rune-hunspell, T042; menus in a surface of their own, T535; web views, T1662)"
+      echo "features=--no-default-features --features %{kit-features} (rune-hunspell, T042; menus in a surface of their own, T535; web views, T1662; the terminal's engine, T2811)"
       echo "kit's release profile:"; while IFS= read -r l; do case "$l" in '[profile.release'*) p=1 ;; '') p= ;; esac; [ -n "${p:-}" ] && echo "$l"; done < Cargo.toml
     }
     # What the compile took (T257) is printed in the log and never installed:
     # its seconds and processors differ from one build to the next (T264).
     bash ../os-files/build-measured ../kit-build-memory.txt \
-      cargo build --release --frozen --offline -p kit-node-host --no-default-features --features hunspell,overlay-surfaces,web --jobs "%{kit-jobs}"
+      cargo build --release --frozen --offline -p kit-node-host --no-default-features --features %{kit-features} --jobs "%{kit-jobs}"
 
   install-commands:
   - install -Dm755 kit/target/release/libkit_node_host.so "%{install-root}%{kitdir}/kit_node_host.node"
+  # What the head says of its linking. aarch64 has kernels with 4 and 16 KiB
+  # pages among our images, and a segment aligned for less than a kernel's
+  # page does not load on it; x86_64's pages are 4 KiB.
+  - |
+    set -eu
+    m=kit/target/release/libkit_node_host.so
+    readelf -dW "$m" > dynamic.txt
+    readelf -lW "$m" > segments.txt
+    bad=0; needed=0; loads=0
+    while read -r _ tag rest; do
+      case "$tag" in
+        '(NEEDED)')
+          needed=$((needed + 1)); lib=${rest#*\[}; lib=${lib%\]}
+          case "$lib" in
+            libc.so.6|libm.so.6|libgcc_s.so.1|ld-linux*) ;;
+            *) echo "linking: the module needs $lib"; bad=1 ;;
+          esac ;;
+        '(TEXTREL)') echo "linking: the module has text relocations"; bad=1 ;;
+        '(FLAGS)') case "$rest" in *TEXTREL*) echo "linking: the module has text relocations"; bad=1 ;; esac ;;
+      esac
+    done < dynamic.txt
+    while read -r kind rest; do
+      [ "$kind" = LOAD ] || continue
+      loads=$((loads + 1)); align=${rest##* }
+      [ "%{arch}" != aarch64 ] || [ $((align)) -ge 16384 ] || { echo "linking: a segment is aligned to $align only"; bad=1; }
+    done < segments.txt
+    [ "$needed" -gt 0 ] && [ "$loads" -gt 0 ] || { echo "linking: readelf said nothing"; bad=1; }
+    [ "$bad" -eq 0 ] || exit 1
+    while read -r kind rest; do case "$kind $rest" in *NEEDED*|LOAD*) echo "linking: $kind $rest" ;; esac; done < segments.txt
+    while read -r a tag rest; do case "$tag" in '(NEEDED)') echo "linking: $tag $rest" ;; esac; done < dynamic.txt
   # The commit of our repository this module was built from (the git_repo
   # source stages it as .git), so that kit/launcher.bst, whose bundles talk
   # to this module, can refuse to build from another one (task T257).
@@ -163,6 +206,14 @@ config:
   - install -Dm644 kit/fonts/files/FiraCode-LICENSE.txt "%{install-root}%{licensedir}/fonts/FiraCode-LICENSE.txt"
   - install -Dm644 kit/fonts/files/RougeSystemThai-LICENSE.txt "%{install-root}%{licensedir}/fonts/RougeSystemThai-LICENSE.txt"
   - install -Dm644 kit/fonts/files/RougeSystemKorean-LICENSE.txt "%{install-root}%{licensedir}/fonts/RougeSystemKorean-LICENSE.txt"
+  # The terminal's engine, with uucode's (and its Unicode data's) and Zig's,
+  # which are compiled into it (rouge/libghostty-vt.bst).
+  - |
+    set -eu
+    from="%{datadir}/licenses/rouge/libghostty-vt"
+    for f in LICENSE uucode/LICENSE.md uucode/LICENSE_unicode uucode/LICENSE_Bjoern_Hoehrmann zig/LICENSE; do
+      install -Dm644 "$from/$f" "%{install-root}%{licensedir}/libghostty-vt/$f"
+    done
   # Autocorrect's word lists (T343), where kit-autocorrect reads them
   # (crates/autocorrect/src/load.rs: /usr/share/rouge-kit/autocorrect), each
   # checked against the folder's SHA256SUMS. They are not under the
@@ -208,7 +259,7 @@ config:
     [ "$have" -eq "$want" ] || { echo "licences: $have vendored folders, $want packages in the lock file"; exit 1; }
     # To a file first: in a pipe, a failed cargo tree would leave an empty
     # list and a check that passes.
-    (cd kit && cargo tree --frozen --offline -p kit-node-host --no-default-features --features hunspell,overlay-surfaces,web -e normal,build \
+    (cd kit && cargo tree --frozen --offline -p kit-node-host --no-default-features --features %{kit-features} -e normal,build \
        --prefix none --format '{p}|{l}') > compiled.raw
     sort -u compiled.raw > compiled.txt
     mkdir -p "$out"

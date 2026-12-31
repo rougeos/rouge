@@ -1,6 +1,6 @@
 // The controller of the question whether an app may be linked to a development environment
 // (kit/docs/app-structure.md): one flow for the process (linkFlow.ts), over the environments service,
-// the compositor's feed and the two other questions that it waits for. The app's name and icon are
+// the compositor's feed and the three other questions that it waits for. The app's name and icon are
 // what is installed, never what the app says of itself.
 import { useSyncExternalStore } from "react";
 import { startApp } from "@rouge-kit/apps";
@@ -14,6 +14,7 @@ import { linkFlow, type LinkFailure, type LinkFlow } from "./linkFlow.ts";
 import { asker, plain } from "./plainText.ts";
 import { diskQuestionStands, watchDiskQuestion } from "./useDiskQuestion.ts";
 import { questionStands, watchQuestion } from "./useQuestion.ts";
+import { watchWebLinkQuestion, webLinkQuestionStands } from "./useWebLinkQuestion.ts";
 
 //
 // Types.
@@ -65,10 +66,11 @@ function theFlow(): LinkFlow {
     watchFeed: watchQuestionFeed,
     watchKey: watchWaitingKey,
     say: sayOfQuestion,
-    isHeld: () => questionStands() || diskQuestionStands(),
+    isHeld: () => questionStands() || diskQuestionStands() || webLinkQuestionStands(),
     watchHeld: (listener) => {
       watchQuestion(listener);
       watchDiskQuestion(listener);
+      watchWebLinkQuestion(listener);
     },
     watchWindows: (listener) => {
       const tell = (told: ToldApps | undefined) => listener(told && new Map(told.apps.map(({ id, windows }) => [id, windows])));
@@ -90,6 +92,10 @@ function theFlow(): LinkFlow {
     log,
   }));
 }
+
+/** For what waits while this dialog stands (useStartFailQuestion.ts). */
+export const linkStands = (): boolean => theFlow().isTaken();
+export const watchLink = (listener: () => void): void => void theFlow().subscribe(listener);
 
 //
 // Controller.

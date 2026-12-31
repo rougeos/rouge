@@ -18,7 +18,7 @@ sources:
   directory: peer
 - kind: cargo-vendor
   manifest: services/network/Cargo.toml
-  ref: "3e573498626039b047837f459d5c97a6882da39f8f004bc00dbb2bbbd898d4da"
+  ref: "5c7963170a24b34fb079d194ee47852435e227911c0519b5bd1fade94ba27ff1"
 - kind: local
   path: files/license-texts/collect
   directory: license-texts

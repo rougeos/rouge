@@ -2,12 +2,10 @@
 id: T741
 title: One key shows every shortcut, and the quick launcher finds an app's menu items
 status: in-progress
-owner: t741-commands
+owner: kit-coordinator
 area: kit
 created: 2026-12-23
-updated: 2026-12-28T23:41Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-31T03:54Z
 preview: canvas kit/t741-round-2: Launcher: an app's commands
 ---
 
@@ -75,6 +73,10 @@ app cannot.
 3. No, only the apps that come with the system
 
 Lean: 1
+
+## Answer
+
+- 2026-12-31T02:13Z option 1: Yes for every app, with no question; It's only when the app is focused, so the risk is minimal.
 
 ## Thread
 
@@ -145,11 +147,12 @@ Lean: 1
   - Keys that the list cannot run for you, such as Command-Tab, are not in it.
   - A command that is on has its check in the launcher. In the list it has none, and a screen reader says "On".
   - From the launcher the shortcut key goes to the list, and from the list the launcher's key goes back.
+- 2026-12-31T02:14Z agent: Recorded: every app shows its menus at the top and in the launcher, without asking. It already works this way, so nothing changes on your computers. Open is only your trial: whether an app's commands stay in the launcher after you have used them for a while.
 
 ## Done when
 
-- [ ] The interface between an app and the desktop is written: what an app says of its commands, when, and what the desktop may ask it to do
-- [ ] A design round in the canvas for the list of shortcuts, and one for menu items in the quick launcher, each judged by the owner
+- [x] The interface between an app and the desktop is written: what an app says of its commands, when, and what the desktop may ask it to do
+- [x] A design round in the canvas for the list of shortcuts, and one for menu items in the quick launcher, each judged by the owner
 - [ ] Built for our own apps, checked by behavior, and the owner has said whether menu items stay in the quick launcher
 
 ## Log
@@ -361,3 +364,11 @@ Lean: 1
   - The launcher's part passed three times on each processor (gh-52406182071, gh-52406205663), and so did the compositor's steps, its 632 unit tests and clippy (gh-52406230313, gh-52406252296)
   - The one fault that had been missed, a list that does not wait for the app's menus, is caught now on both
 - 2026-12-28T23:41Z The list of the shortcuts of the app in front (Command-?) is read by the coordinator and in the 68th's joint tree.
+- 2026-12-31T02:13Z answered: option 1 (Yes for every app, with no question); It's only when the app is focused, so the risk is minimal.
+- 2026-12-31T02:14Z The owner's answer is recorded as D489: every app shows its menus in the bar and the launcher, with no question
+  - nothing to build: the desktop works this way already, and nothing in the system holds an installed app's menus back
+  - left for the owner: whether an app's commands stay in the launcher, once used for a while
+- 2026-12-31T03:54Z checked: The interface between an app and the desktop is written: what an app says of its commands, when, and what the desktop may ask it to do
+- 2026-12-31T03:54Z checked: A design round in the canvas for the list of shortcuts, and one for menu items in the quick launcher, each judged by the owner
+- 2026-12-31T03:54Z Everything is built and on main, and nobody is at work on it. It stays open for one word of the owner, after some use: whether an app's commands stay in the launcher
+- 2026-12-31T03:54Z assigned: kit-coordinator

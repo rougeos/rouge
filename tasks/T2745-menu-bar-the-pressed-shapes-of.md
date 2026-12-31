@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T09:43Z
+updated: 2026-12-30T15:33Z
 ---
 
 ## Goal
@@ -25,3 +25,6 @@ Each item's pressed shape reaches 8 points into the space of its neighbor on eit
 - 2026-12-30T07:18Z started
 - 2026-12-30T07:18Z Built on kit/t2745-pressed: each item's room is its pressed shape, 4 pt of bar between status items, 2 pt between titles. The status is 76 pt narrower with everything on (695.5 to 619.5). Canvas entry 'Menu bar: pressed shapes (T2745)'. Seen: with many app icons the status already runs into what plays in the middle, before and after.
 - 2026-12-30T09:43Z Taken over by a new agent: the work on the branch was read against this task's list. Scales 1 and 1.5 and the fit beside the notch on the laptop itself are not checked by eye.
+- 2026-12-30T11:39Z Still open: with many app icons and something playing, the status runs into what plays and the dots at 1280 and 1463 points (as before this change), so shapes do overlap there.
+- 2026-12-30T11:46Z Joined to Build 81 with T2746, T2748, T2756. Still open: with many app icons and something playing the status items run into the middle of the bar at small widths, as before.
+- 2026-12-30T15:33Z What is built of this is on main with the desktop's 81st build (c0b80c9d85) and reaches a computer with image 33. Open until its last points are seen there.

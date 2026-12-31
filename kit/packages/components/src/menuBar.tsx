@@ -40,6 +40,15 @@ export interface MenuBarProps {
   /** Renders a title: a pressable control, which takes the press that opens its menu, its open
    *  state and its key from the menu bar by itself, as Menu's trigger. */
   readonly title: (menu: MenuBarMenu) => ReactNode;
+  /** As Menu's `anchor`, from a title's key: the element its menu opens under, where the title takes presses
+   *  past its shape. */
+  readonly anchorOf?: (key: string) => string;
+  /** For a key that leads to the menus, as Menu's: each new number above 0 opens the first with its
+   *  first item highlighted, or closes the one that is open. */
+  readonly openRequest?: number;
+  /** Nothing of it can be used now, as of a program that does not answer: the titles take no press, a menu
+   *  that is open closes, and Left and Right of the row pass them by. The titles' look is the caller's. */
+  readonly isDisabled?: boolean;
   readonly onAction: (value: string) => void;
   /** Told the id of the menu that opens, and undefined as none is open any more, also when the bar goes from the
    *  screen: for what an app does only while a menu's entries are seen. */
@@ -86,11 +95,11 @@ const LiveTitle = tiwi.view`
  * hear the pointer and the press.
  */
 export const MenuBar: FC<MenuBarProps> = props => {
-  const { menus, defaultOpen, testID, title, onAction, onOpenChange } = props;
+  const { menus, defaultOpen, testID, title, anchorOf, openRequest, isDisabled, onAction, onOpenChange } = props;
   const first = defaultOpen ? menus.find((m) => sourceOf(m.title) === defaultOpen) : undefined;
   const [wanted, setOpen] = useState<Open | undefined>(first && { id: idOf(first), isByKeys: false });
   // One that went from the bar while it was open is not open.
-  const menu = wanted && menus.find((m) => idOf(m) === wanted.id);
+  const menu = wanted && !isDisabled ? menus.find((m) => idOf(m) === wanted.id) : undefined;
   const open = menu && wanted;
   useEffect(() => { if (wanted && !menu) setOpen(undefined); }, [wanted, !menu]);
   const refs = useRef(new Map<string, any>());
@@ -116,6 +125,13 @@ export const MenuBar: FC<MenuBarProps> = props => {
     tryMeasure();
     return () => clearTimeout(timer);
   }, []);
+  // A number that stood at the mount is an old request.
+  const requestAtMount = useRef(openRequest);
+  useEffect(() => {
+    if (!openRequest || openRequest === requestAtMount.current) return;
+    if (open) setOpen(undefined);
+    else if (menus[0] && !isDisabled) show(idOf(menus[0]), true);
+  }, [openRequest]);
   const tell = useRef(onOpenChange);
   tell.current = onOpenChange;
   const hasTold = useRef(false);
@@ -132,10 +148,10 @@ export const MenuBar: FC<MenuBarProps> = props => {
   const stops = useRef(new Map<string, MenuRowStop>());
   const ids = menus.map(idOf);
   useEffect(() => {
-    stops.current = new Map(ids.map((id) => [id, { node: () => refs.current.get(id) ?? null, open: () => showNow.current(id, true), close: () => setOpen(undefined) }]));
+    stops.current = new Map((isDisabled ? [] : ids).map((id) => [id, { node: () => refs.current.get(id) ?? null, open: () => showNow.current(id, true), close: () => setOpen(undefined) }]));
     const ways = [...stops.current.values()].map(walk.add);
     return () => ways.forEach((takeOut) => takeOut());
-  }, [walk, JSON.stringify(ids)]);
+  }, [walk, JSON.stringify(ids), isDisabled]);
   const step = (by: 1 | -1) => { const stop = open && stops.current.get(open.id); if (stop) walk.step(stop, by); };
   // The menu that is drawn: the open one, and until its entries are here the one that was drawn before it.
   const drawnBefore = useRef<{ readonly open: Open; readonly menu: MenuBarMenu; readonly entries: MenuEntry[] }>(undefined);
@@ -161,7 +177,7 @@ export const MenuBar: FC<MenuBarProps> = props => {
         const id = idOf(m);
         return (
           <TitleBox key={id} ref={(n: any) => { if (n) refs.current.set(id, n); else refs.current.delete(id); }} measure role="none" testID={`${keyOf(id)}-at`}>
-            <PressableContext.Provider value={{ isOpen: open?.id === id, popup: "menu", testID: keyOf(id), onPress: () => { if (!hold.isOurs()) show(id, false); }, onTrack: (e) => { if (e.phase === "down") pressed.current = id; hold.onTrack(e); } }}>
+            <PressableContext.Provider value={{ isOpen: open?.id === id, popup: "menu", testID: keyOf(id), isDisabled, onPress: () => { if (!hold.isOurs()) show(id, false); }, onTrack: (e) => { if (e.phase === "down") pressed.current = id; hold.onTrack(e); } }}>
               {title(m)}
             </PressableContext.Provider>
           </TitleBox>
@@ -175,7 +191,7 @@ export const MenuBar: FC<MenuBarProps> = props => {
           description={placeOf(drawn.open.id)}
           entries={drawn.entries}
           role="menu"
-          overlay={{ anchor: keyOf(drawn.open.id), side: "bottom", align: "start", gap: 2, modal: !hold.isHeld, fit: true }}
+          overlay={{ anchor: anchorOf?.(keyOf(drawn.open.id)) ?? keyOf(drawn.open.id), opener: anchorOf === undefined ? undefined : keyOf(drawn.open.id), side: "bottom", align: "start", gap: 2, modal: !hold.isHeld, fit: true }}
           initial={drawn.open.isByKeys ? drawn.entries.filter(isMenuItem).find((e) => !e.isDisabled)?.value : undefined}
           size={MENU_SIZE}
           drive={hold.drive}

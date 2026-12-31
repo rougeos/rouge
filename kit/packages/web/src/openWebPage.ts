@@ -1,6 +1,8 @@
 // A web page as an object (docs/web-view.md, "In React"): it lives from `openWebPage` until `close`, keeps
 // its history and what was typed in it, and is shown by whichever `<WebView page={page}/>` is there. With none
 // it keeps running and draws nothing.
+import { link, lstat, mkdtemp, rm } from "node:fs/promises";
+import { dirname, isAbsolute, join } from "node:path";
 import { loadHost } from "@rouge-kit/react/platform";
 import type { WebProfile } from "./profile.ts";
 
@@ -24,7 +26,8 @@ export interface WebState {
   readonly isLoading: boolean;
   readonly canGoBack: boolean;
   readonly canGoForward: boolean;
-  /** The page itself failed to load. */
+  /** The page itself failed to load: what failed, for as long as the engine's page about that is what the
+   *  page shows. `address` stays the last document's. Undefined while a `go` is on its way. */
   readonly error: WebError | undefined;
   /** "crashed": its process or the engine is gone, and `reload` brings it back. "closed": for good. */
   readonly life: "live" | "crashed" | "closed";
@@ -37,11 +40,28 @@ export interface WebPageHandlers {
   /** The page opened another, by a link or a script. To be answered before this returns: without an answer,
    *  as without this handler, the new page is refused. */
   readonly onNewPage?: (offer: WebOffer) => void;
+  /** Call save inside the handler to accept. Without an answer or without this handler, the download is canceled. */
+  readonly onDownload?: (download: WebDownload) => void;
   /** The page is gone, by itself or by `close`. Once. */
   readonly onClosed?: () => void;
 }
 
+export interface WebDownload {
+  /** The page's original profile, even after the page closes. */
+  readonly profile: WebProfile;
+  readonly address: string;
+  /** Suggested by the site, for display only. */
+  readonly name: string;
+  readonly result: Promise<"saved" | "canceled" | "failed">;
+  /** Save to this absolute file name, once, without replacing anything. */
+  save(path: string): void;
+  /** Decline the download or stop one in progress. */
+  cancel(): void;
+}
+
 export interface WebOffer {
+  /** The opener's profile. */
+  readonly profile: WebProfile;
   /** What is opened. */
   readonly address: string;
   /** Whether a person's press asked for it, as the engine says. A browser declines the others: pop-ups. */
@@ -97,7 +117,10 @@ export interface OwnWebPageOptions extends WebPageOptions {
 interface WebHost {
   webOpen(source: string, url: string, isTransparent: boolean, profile: string, onSaid: () => void): number;
   /** What the page said since the last call: `Said[]`. */
-  webHear(id: number): string;
+  webHear(id: number, takesDownloads: boolean): string;
+  webHasClosed?(id: number): boolean;
+  webSave(download: number, path: string, finished: (saved: boolean) => void): void;
+  webCancel(download: number): void;
   webNavigate(id: number, url: string): void;
   webCommand(id: number, command: "back" | "forward" | "reload" | "stop"): void;
   webShow(id: number, isShown: boolean): void;
@@ -115,11 +138,14 @@ interface SaidState {
   readonly isLoading: boolean;
   readonly canGoBack: boolean;
   readonly canGoForward: boolean;
+  readonly error: WebError | null;
 }
 
 type Said =
-  | { readonly is: "state"; readonly life: "live" | "silent" | "stopped" | "closed"; readonly state: SaidState }
+  | { readonly is: "state"; readonly life: "live" | "silent" | "stopped"; readonly state: SaidState }
+  | { readonly is: "state"; readonly life: "closed" }
   | { readonly is: "first-frame"; readonly ms: number }
+  | { readonly is: "download"; readonly download: number; readonly url: string; readonly name: string }
   | { readonly is: "offered"; readonly offer: number; readonly url: string; readonly isFromPress: boolean }
   | { readonly is: "error"; readonly url: string; readonly message: string };
 
@@ -136,6 +162,80 @@ let next = 1;
 /** An address as the engine writes it back, to tell two apart. */
 const written = (address: string) => (URL.canParse(address) ? new URL(address).href : address);
 
+// Chromium only receives a fresh file in a private folder beside the destination. A hard link publishes
+// the complete file without ever replacing an existing name. The engine supplies neither path.
+function offerDownload(host: WebHost, profile: WebProfile, said: Extract<Said, { is: "download" }>, handler: WebPageHandlers["onDownload"]) {
+  const { download, url, name } = said;
+  let isTaken = false;
+  let isCanceled = false;
+  let isPublishing = false;
+  let finish: (status: Awaited<WebDownload["result"]>) => void;
+  const result: WebDownload["result"] = new Promise((resolve) => { finish = resolve; });
+
+  const cancel = () => {
+    if (isCanceled || isPublishing) {
+      return;
+    }
+    isCanceled = true;
+    host.webCancel(download);
+    if (!isTaken) {
+      finish("canceled");
+    }
+  };
+
+  const save = async (path: string) => {
+    let folder: string | undefined;
+    let isSaved = false;
+    try {
+      if (!isAbsolute(path) || path.includes("\0")) {
+        host.webCancel(download);
+        return;
+      }
+      folder = await mkdtemp(join(dirname(path), ".kit-download-"));
+      const file = join(folder, "data");
+      if (isCanceled || !await new Promise<boolean>((resolve) => host.webSave(download, file, resolve))) {
+        return;
+      }
+      if ((await lstat(file)).isFile() && !isCanceled) {
+        isPublishing = true;
+        await link(file, path);
+        isSaved = true;
+      }
+    } catch {
+      if (!isCanceled) {
+        host.webCancel(download);
+      }
+    } finally {
+      if (folder) {
+        await rm(folder, { recursive: true, force: true }).catch(() => {});
+      }
+      isPublishing = true;
+      finish(isSaved ? "saved" : isCanceled ? "canceled" : "failed");
+    }
+  };
+
+  try {
+    handler?.({
+      profile,
+      address: url,
+      name,
+      result,
+      save(path) {
+        if (isTaken || isCanceled) {
+          throw new Error("a web download is saved once, inside onDownload");
+        }
+        isTaken = true;
+        void save(path);
+      },
+      cancel,
+    });
+  } finally {
+    if (!isTaken) {
+      cancel();
+    }
+  }
+}
+
 export function openWebPage(options: WebPageOptions): WebPage {
   const host = loadHost() as unknown as WebHost;
   return pageOf(host, options, (source, onSaid) => host.webOpen(source, options.address, !!options.isTransparent, options.profile?.id ?? "default", onSaid));
@@ -143,15 +243,17 @@ export function openWebPage(options: WebPageOptions): WebPage {
 
 /** A page that `open` asks the native module for, or takes from it. */
 function pageOf(host: WebHost, options: WebPageOptions, open: (source: string, onSaid: () => void) => number): WebPage {
-  const { address, onNewPage, onClosed, onFirstFrame, onLoadError } = options as OwnWebPageOptions;
+  const { address, profile = { id: "default" }, onNewPage, onDownload, onClosed, onFirstFrame, onLoadError } = options as OwnWebPageOptions;
   const source = `web-${process.pid}-${next++}`;
   const listeners = new Set<() => void>();
   const viewers: object[] = [];
   let isShown = true;
-  let isClosed = false;
+  let hasToldClose = false;
   let id = 0;
   // What a later `go` took the place of while it was on its way: what is said of those is not of that one.
   const replaced = new Set<string>();
+  // What the engine says that the page shows of a failure. The state has it while no `go` is on its way.
+  let failed: WebError | undefined;
   let state: WebState = {
     address,
     pending: undefined,
@@ -168,20 +270,21 @@ function pageOf(host: WebHost, options: WebPageOptions, open: (source: string, o
 
   const become = (changes: Partial<WebState>) => {
     state = { ...state, ...changes };
+    state = { ...state, error: state.pending || state.life === "closed" ? undefined : failed };
     tell();
   };
 
   // What one view lets go of another may take in the same breath, so the page is told of the end of it only.
   const settle = () => {
-    if (!isClosed && isShown !== viewers.length > 0) {
+    if (state.life !== "closed" && isShown !== viewers.length > 0) {
       isShown = !isShown;
       host.webShow(id, isShown);
     }
   };
 
   const end = () => {
-    if (!isClosed) {
-      isClosed = true;
+    if (!hasToldClose) {
+      hasToldClose = true;
       host.webClose(id);
       become({ life: "closed", pending: undefined, isLoading: false, canGoBack: false, canGoForward: false, isAnswering: true });
       onClosed?.();
@@ -199,12 +302,13 @@ function pageOf(host: WebHost, options: WebPageOptions, open: (source: string, o
     };
     try {
       onNewPage?.({
+        profile,
         address: to,
         isFromPress,
         accept: (handlers = {}) => {
           answer();
           try {
-            return pageOf(host, { ...handlers, address: to }, (its, onSaid) => host.webTake(offer, its, onSaid));
+            return pageOf(host, { ...handlers, address: to, profile }, (its, onSaid) => host.webTake(offer, its, onSaid));
           } catch (error) {
             // Nobody has it: it is not left open.
             host.webRefuse(offer);
@@ -226,12 +330,16 @@ function pageOf(host: WebHost, options: WebPageOptions, open: (source: string, o
 
   const hear = (said: Said) => {
     // Also of a page that was closed meanwhile: what it opened outlives it, as on the web.
+    if (said.is === "download") {
+      offerDownload(host, profile, said, onDownload);
+      return;
+    }
     if (said.is === "offered") {
       offered(said.offer, said.url, said.isFromPress);
       return;
     }
     // One of the calls below may have closed the page.
-    if (isClosed) {
+    if (hasToldClose) {
       return;
     }
     if (said.is === "first-frame") {
@@ -240,12 +348,14 @@ function pageOf(host: WebHost, options: WebPageOptions, open: (source: string, o
       if (isOfReplaced(said.url)) {
         return;
       }
-      become({ error: { address: said.url, reason: said.message }, pending: undefined });
+      become({ pending: undefined });
       onLoadError?.(said.url, said.message);
     } else if (said.life === "closed") {
       end();
     } else {
-      const { url, title, isLoading, canGoBack, canGoForward } = said.state;
+      const { url, title, isLoading, canGoBack, canGoForward, error } = said.state;
+      // The same object while it is the same failure: an app may compare.
+      failed = error ? (failed?.address === error.address && failed.reason === error.reason ? failed : error) : undefined;
       // The wait is over when another document is there, or the loading has ended.
       const hasEnded = state.isLoading && !isLoading;
       // A replaced address that arrives is shown, and ends no wait; one that was there and ends its load does.
@@ -258,7 +368,6 @@ function pageOf(host: WebHost, options: WebPageOptions, open: (source: string, o
         canGoBack,
         canGoForward,
         pending: isDone || isStopped ? undefined : state.pending,
-        error: isLoading && !state.isLoading ? undefined : state.error,
         life: isStopped ? "crashed" : "live",
         isAnswering: said.life !== "silent",
       });
@@ -267,23 +376,37 @@ function pageOf(host: WebHost, options: WebPageOptions, open: (source: string, o
 
   const isOfReplaced = (at: string) => !!state.pending && replaced.has(written(at)) && written(at) !== written(state.pending.address);
 
-  // Asked for by hand: it takes the place of what was on its way, and of what failed.
+  // Asked for by hand: it takes the place of what was on its way. What failed stays until a document is there.
   const command = (what: "back" | "forward" | "reload" | "stop") => {
-    if (!isClosed) {
+    if (state.life !== "closed") {
       replaced.clear();
-      become({ pending: undefined, error: undefined });
+      become({ pending: undefined });
       host.webCommand(id, what);
     }
   };
 
   id = open(source, () => {
-    (JSON.parse(host.webHear(id)) as Said[]).forEach(hear);
+    // A handler that throws must not strand the remaining offers or the page's last notification.
+    const errors: unknown[] = [];
+    (JSON.parse(host.webHear(id, !!onDownload)) as Said[]).forEach((event) => {
+      try {
+        hear(event);
+      } catch (error) {
+        errors.push(error);
+      }
+    });
+    if (errors.length) {
+      throw errors[0];
+    }
   });
   if (id === 0) {
     // It closed itself before it was taken. Told after the handler has stored it.
-    isClosed = true;
+    hasToldClose = true;
     state = { ...state, life: "closed", isLoading: false };
     queueMicrotask(() => onClosed?.());
+  } else if (host.webHasClosed?.(id)) {
+    // Already closed, with its events still to come. Only the last one releases its native handle.
+    state = { ...state, life: "closed", isLoading: false };
   }
   settle();
 
@@ -313,19 +436,19 @@ function pageOf(host: WebHost, options: WebPageOptions, open: (source: string, o
     },
     viewer: () => viewers.at(-1),
     setFreeStrokes(isWanted) {
-      if (!isClosed) {
+      if (state.life !== "closed") {
         host.webFreeStrokes(id, isWanted);
       }
     },
     go(to) {
-      if (!isClosed) {
+      if (state.life !== "closed") {
         if (state.pending) {
           replaced.add(written(state.pending.address));
         } else {
           replaced.clear();
         }
         replaced.delete(written(to));
-        become({ pending: { address: to, isFromPerson: true }, error: undefined });
+        become({ pending: { address: to, isFromPerson: true } });
         host.webNavigate(id, to);
       }
     },
@@ -334,11 +457,15 @@ function pageOf(host: WebHost, options: WebPageOptions, open: (source: string, o
     reload: () => command("reload"),
     stop: () => command("stop"),
     eval(script) {
-      if (!isClosed) {
+      if (state.life !== "closed") {
         host.webEval(id, script);
       }
     },
-    close: end,
+    close() {
+      if (state.life !== "closed") {
+        end();
+      }
+    },
   };
   return page;
 }

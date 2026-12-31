@@ -132,7 +132,7 @@ pub fn opaque() -> Vec<Opaque> {
         ),
         o(
             "zoom_view::Zoom",
-            json!(["fit", 1.5]),
+            json!(["fit", "fit-width", 1.5]),
             |v| json!({"zoomable": {"size": [300.0, 200.0], "zoom": v, "min": 0.1, "max": 3.0}}),
             &[(ZOOM, "pub enum Fit {")],
         ),
@@ -145,6 +145,7 @@ pub const TEXTS: &[(&str, &[&str])] = &[
     ("drag::Drives.name", &[]),
     ("image::Source.path", &[]),
     ("overlay::Overlay.anchor", &[]),
+    ("overlay::Overlay.opener", &[]),
     ("overlay::Overlay.within", &[]),
     ("props::AssistiveRefusal.with_keyboard", &[]),
     ("props::AssistiveRefusal.without", &[]),
@@ -235,6 +236,8 @@ pub fn batches() -> Vec<Value> {
             ["sh", 6, "end"],
             ["zt", 6, "fit"],
             ["zt", 6, 1.5, [1.5, 2.5]],
+            ["zm", 6, 1.5, 2.5, true],
+            ["zm", 6, null, 2.5, false],
             ["it", 5, "pasted"],
             ["ed", 5, "undo"],
             ["ed", 5, "redo"],
@@ -242,9 +245,11 @@ pub fn batches() -> Vec<Value> {
             ["ed", 5, "copy"],
             ["ed", 5, "paste"],
             ["ed", 5, "selectAll"],
+            ["ed", 5, "taskList"],
             ["cp", 5],
             ["rv", 4],
             ["sa", 4, "said"],
+            ["fl", 4, -400.0],
             ["ff", 1, 7],
             ["fp", 1, 8],
             ["pi", 1, 9],
@@ -350,7 +355,7 @@ pub fn events() -> Vec<Event> {
         Event::Focus { id: 7, on: true, keyboard: true },
         Event::FocusWithin { id: 7, on: true },
         Event::Selection { id: 7, start: 1, end: 3 },
-        Event::Edits { id: Some(7), can: vec![FieldEdit::Undo, FieldEdit::Redo, FieldEdit::Cut, FieldEdit::Copy, FieldEdit::Paste, FieldEdit::SelectAll], root: Some(1) },
+        Event::Edits { id: Some(7), can: vec![FieldEdit::Undo, FieldEdit::Redo, FieldEdit::Cut, FieldEdit::Copy, FieldEdit::Paste, FieldEdit::SelectAll, FieldEdit::TaskList], root: Some(1) },
         Event::Edits { id: None, can: vec![], root: None },
         Event::Hover { id: 7, on: true },
         Event::Scroll { id: 7, x: 1.5, y: 2.5 },
@@ -359,6 +364,7 @@ pub fn events() -> Vec<Event> {
         zoom("end"),
         zoomed(Zoom::FIT),
         zoomed(Zoom::Scale(1.5)),
+        Event::Moved { id: 7, visible: [1.5, 2.5, 30.5, 40.5] },
         Event::Range { id: 7, first: 1, last: 20, columns: None },
         Event::Range { id: 7, first: 1, last: 20, columns: Some(4) },
         Event::Reorder { id: 7, key: "r1".into(), before: Some("r2".into()), input: 4 },
@@ -458,7 +464,7 @@ pub fn events() -> Vec<Event> {
 #[allow(dead_code)]
 fn every_word(e: FieldEdit, h: Hold, r: ClosingReason, k: FailKind, l: Launch) {
     match e {
-        FieldEdit::Undo | FieldEdit::Redo | FieldEdit::Cut | FieldEdit::Copy | FieldEdit::Paste | FieldEdit::SelectAll => {}
+        FieldEdit::Undo | FieldEdit::Redo | FieldEdit::Cut | FieldEdit::Copy | FieldEdit::Paste | FieldEdit::SelectAll | FieldEdit::TaskList => {}
     }
     match h {
         Hold::Asked | Hold::Over => {}

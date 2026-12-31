@@ -9,7 +9,8 @@
 import { log } from "@rouge-kit/react/platform";
 import { giveTables } from "@rouge-kit/shell-db";
 import { sayOfOffer, watchAppsOffered, watchDesktopArea, watchGameMode, watchLocked } from "@rouge-kit/shell-feed";
-import { apps, current, notices as said, power, storage, takeAppNotices, watch, type Source } from "@rouge-kit/system";
+import { watchAppStates } from "@rouge-kit/shell-app-states/watch";
+import { apps, current, fileDialogFailure, notices as said, power, storage, takeAppNotices, watch, type AppEnd, type Source } from "@rouge-kit/system";
 import { disks, disksAt } from "@rouge-kit/system/disks";
 import { followApps } from "./appNotices.ts";
 import { createNotices, NOTICE_TABLES, type Notices } from "./rules.ts";
@@ -56,17 +57,33 @@ async function start(): Promise<Notices> {
   notices.setLocked(watchLocked(notices.setLocked).now !== false);
   watchDesktopArea(area => notices.setColumnOpen((area?.end ?? 0) > 0));
 
+  // The ends come from where windows are known too: one that the dialog of a failed start has is not
+  // said here as well.
+  let quits: readonly AppEnd[] = [];
   const ends = () => {
-    const runs = current(apps.runs);
     const names = current(apps.names);
-    if (runs.kind === "value") {
-      // An app is one that is installed: any program can have a unit of any name.
-      notices.runs(runs.value.ends, names.kind === "value" ? id => names.value.apps.has(id) : undefined);
-    }
+    // An app is one that is installed: any program can have a unit of any name.
+    notices.runs(quits, names.kind === "value" ? id => names.value.apps.has(id) : undefined);
   };
-  watch(apps.runs, ends);
+  quits = watchAppStates(states => {
+    quits = states.quits;
+    ends();
+  }).now.quits;
   watch(apps.names, ends);
   ends();
+
+  const dialog = () => {
+    const failed = current(fileDialogFailure);
+    const names = current(apps.names);
+    if (failed.kind === "value") {
+      // An app that is in a list that is not whole yet is installed all the same.
+      const isKnown = names.kind === "value" && (names.value.isWhole || names.value.apps.has(failed.value.app));
+      notices.fileDialog(failed.value, isKnown ? id => names.value.apps.has(id) : undefined);
+    }
+  };
+  watch(fileDialogFailure, dialog);
+  watch(apps.names, dialog);
+  dialog();
 
   // The offer of the apps the person had open: told once it is known which of them are still here.
   let offered: readonly string[] = [];

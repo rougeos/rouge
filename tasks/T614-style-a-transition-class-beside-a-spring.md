@@ -5,9 +5,9 @@ status: in-progress
 owner: t451-window-align
 area: kit
 created: 2026-12-23
-updated: 2026-12-28T21:56Z
+updated: 2026-12-31T02:37Z
 waiting: the owner
-preview: canvas kit/t614-notch-title: Desktop: a new song's title under the notch, three speeds
+preview: canvas kit/t614-notch-shape: Desktop: a new song's title under the notch, three speeds
 ---
 
 ## Goal
@@ -69,6 +69,23 @@ Lean: 1
   - the slider still holds any frame, and the three speeds are kept
   - at the fastest speed (0.15 s), a faint trace of the old artwork shows for a moment beside the black, around 0.03 s
   - your turn: does the title come down the way you meant?
+- 2026-12-31T01:53Z owner: Can't open preview.
+- 2026-12-31T01:54Z agent, state: Seen: the preview does not open. Finding out why.
+- 2026-12-31T01:57Z agent, iteration 4: It opens now. It was my fault: the folder that this preview runs from had been cleaned away. Press Open Preview again.
+  - What you see is what I posted on December 28: the title comes down out of the notch with the black, its blur clearing on the way, and the artwork and the level come down with it.
+  - It plays by itself. The slider holds any frame, and the three speeds are one above the other.
+  - your turn: Does the title come down the way you meant? And which speed? (my pick: 0.3 s, our standard for a change of size)
+- 2026-12-31T02:07Z owner: If you look at frame 4, you can see that the animation is buggy in two different ways:
+  - 1. The menu bar items that are going down overflow the menu bar. They should be clipped by the menu bar.
+  - 2. The inverse rounded corners appear by themselves, detached from the pill shape.
+- 2026-12-31T02:08Z agent, state: Seen, both: the items must be cut off at the bar's edge, and the round corners must stay part of the pill in every frame. Working on it.
+- 2026-12-31T02:37Z agent, iteration 5: Both faults are repaired. Close the preview if it is open, then press Open Preview.
+  - The artwork and the level of the bar are cut off at the bar's lower edge now. Below it you only see the new ones, inside the black.
+  - The black and its round corners are one shape in every frame: the corners grow with it, from nothing, and shrink with it on the way back.
+  - So the black's lower corners are smaller too while it is still small. At rest it looks as before.
+  - I looked at every frame, growing and going back, at the three speeds. It was in pictures, not in a window.
+  - The desktop's own menu bar has the same fault with the corners today. The repair goes there too, with your word on this.
+  - your turn: Is it right now? And which speed? (my pick: 0.3 s, our standard for a change of size)
 
 ## Done when
 
@@ -157,3 +174,20 @@ Lean: 1
 - 2026-12-28T21:56Z When the owner has answered: the way around in the title's start can go (T2394, fbb0eee353 on kit/t2394-title, two files).
   - Merge main into this branch first: its framework is older than the repair, and without the repair the title's start goes wrong again.
   - The branch stays as posted until then.
+- 2026-12-31T01:56Z The preview did not open for the owner: its worktree had been removed. Restored at 823d1ab1b1 with a ready module, and drawn off screen. Five other rounds had the same fault and are restored.
+- 2026-12-31T01:57Z The preview did not open for the owner: its worktree had been removed. It is back, on 072a0e0338 (the preview window's tabs of main added), with a ready module, and was drawn off screen. Five other rounds had the same fault.
+- 2026-12-31T02:08Z The owner, 2026-12-31, at frame 4 of the slider:
+  - "The menu bar items that are going down overflow the menu bar. They should be clipped by the menu bar."
+  - "The inverse rounded corners appear by themselves, detached from the pill shape."
+  - being repaired on kit/t614-notch-shape, on today's main; the corners are separate pieces that fade by themselves today, they become part of the shape
+- 2026-12-31T02:37Z The two faults the owner saw at frame 4 are repaired on kit/t614-notch-shape, not yet shown to the owner
+  - the corners were a separate box of fixed size that faded on its own, and the pill's lower corners did not shrink with what hung below the bar
+  - now the drop, the lower corners and the two fillets come from one value on one spring
+  - the bar's artwork and level moved down and out before the black had grown; they are now cut at the bar's lower edge
+  - every frame of the slider, both ways, three speeds, and real frames read by pixel: one black shape, nothing outside it
+  - the desktop's own menu bar has both faults and is not changed
+- 2026-12-31T02:37Z preview: canvas kit/t614-notch-shape: Desktop: a new song's title under the notch, three speeds
+- 2026-12-31T02:37Z Iteration 5 posted at 3a9e48b175 (kit/t614-notch-shape), looked at by the coordinator: frames 0 to 90 both ways, three speeds
+  - one value moves the drop, the lower corners and the joining corners; the bar's own items are clipped at the bar's edge while the title is out
+  - after the word: the speed as our standard, the trial's switch goes, the same repair in the desktop's bar (barFillet, nowPlayingNewSong, nowPlayingItem), its checks
+  - the check of the standard motions names two files until a speed is chosen

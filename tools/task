@@ -1536,9 +1536,13 @@ def canvas_behind(root, branch):
     behind = [p for p in changed if not has(p, base, main)]
     alone, bundled = [], []
     if behind:
-        for line in (git("log", "--no-merges", "--reverse", "--format=%h %s", f"{base}..{main}", "--", *behind) or b"").decode().splitlines():
+        lines = (git("log", "--no-merges", "--topo-order", "--reverse", "--format=%h %s", f"{base}..{main}", "--", *behind) or b"").decode().splitlines()
+        for i, line in enumerate(lines):
             commit = line.split(" ", 1)[0]
-            if not all(has(p, commit + "^", commit) for p in behind):
+            # A later change of main's may have taken this one's place: the branch has it when it has
+            # all from here to any later one.
+            later = [l.split(" ", 1)[0] for l in lines[i:]]
+            if not all(any(has(p, commit + "^", to) for to in later) for p in behind):
                 (alone if stands_alone(commit) else bundled).append(line)
     return alone, bundled
 

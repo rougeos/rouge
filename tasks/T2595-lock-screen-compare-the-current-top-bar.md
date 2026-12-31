@@ -1,11 +1,11 @@
 ---
 id: T2595
 title: Lock screen — Compare the current top bar with softer controls
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-30T04:35Z
+updated: 2026-12-31T03:47Z
 parent: T497
 preview: canvas kit/t2595-lock-controls: Lock controls: several people; Lock controls: four ways side by side; Lock controls A: today; Lock controls B: setup's soft controls; Lock controls C: dark smoke; Lock controls D: softer shape; Lock controls: states, dark background; Lock controls: states, bright picture; Lock controls: states, busy picture
 priority: high
@@ -37,8 +37,8 @@ Owner, 2026-12-29, in T497
 
 ## Done when
 
-- [ ] Give the owner lock screen options in Open Preview. Show the existing controls and the softer alternative against both bright and dark backgrounds with a menu open.
-- [ ] Record the owner’s choice and tell Apps. Setup keeps the current standard bar while the comparison is open.
+- [x] Give the owner lock screen options in Open Preview. Show the existing controls and the softer alternative against both bright and dark backgrounds with a menu open.
+- [x] Record the owner’s choice and tell Apps. Setup keeps the current standard bar while the comparison is open.
 
 ## Log
 
@@ -63,3 +63,12 @@ Owner, 2026-12-29, in T497
 - 2026-12-30T04:35Z The owner, 2026-12-30T04:25Z, in the thread: "Let's keep what we have today."
   - So look A, today's controls, stays; B, C and D are dropped.
   - What the owner said at 03:51Z still holds: with one person on the computer there is no users icon. That is built on the real locked screen in T2316.
+- 2026-12-31T03:47Z checked: Give the owner lock screen options in Open Preview. Show the existing controls and the softer alternative against both bright and dark backgrounds with a menu open.
+- 2026-12-31T03:47Z checked: Record the owner’s choice and tell Apps. Setup keeps the current standard bar while the comparison is open.
+- 2026-12-31T03:47Z done
+
+## Result
+
+The owner, 2026-12-30: "Let's keep what we have today." The controls stay as they are.
+
+What went with it, no icon for others where the computer has one person, is on main with the 83rd build (6d5310e686). Apps is told: Setup keeps the standard bar.

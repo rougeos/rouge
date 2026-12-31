@@ -62,6 +62,8 @@ The task's details in the Tasks app then show **Open Preview**. Pressing it runs
 - opens the focused canvas from that worktree: only the named entries (a switch between them when
   there are several), light or dark and the zoom, the entry's own controls, hot reload, and the
   task's thread at the right. The window's title is the task's id and title.
+  An entry's knobs are a row of controls under the toolbar. The coordinator opens the entry as the
+  owner will, and looks, before posting it.
 
 While it is open, the button cannot yet bring it forward (an open item, below): the window is
 found in the Dock or with Command-Tab ("node"). Closing the window ends its process. It is a

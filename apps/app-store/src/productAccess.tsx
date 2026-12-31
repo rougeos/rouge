@@ -126,6 +126,26 @@ function permissionName({ kind, name }: AppPermission) {
   })} — ${identifier}`;
 }
 
+// Look lists the package's requests separately from the first-start questions.
+// Match only the names behind those questions (Flatpak patches 0014 and 0018).
+function isPendingRequest({ kind, name, level }: AppPermission, questions: readonly string[]) {
+  if (kind === "folder" && questions.includes("files")) {
+    if (name === "home" || name === "host" || name === "host-root" || /^~\/[^.]/.test(name)) {
+      return true;
+    }
+    return [
+      "xdg-desktop", "xdg-documents", "xdg-download", "xdg-music", "xdg-pictures",
+      "xdg-public-share", "xdg-templates", "xdg-videos", "/home", "/var/home", "/media", "/run/media", "/mnt",
+    ].some(root => name === root || name.startsWith(`${root}/`));
+  }
+  if (level !== "talk" && level !== "own") {
+    return false;
+  }
+  // A wildcard can trigger the question, but the wider bus request stays refused.
+  return (kind === "session_name" && name === "org.freedesktop.Notifications" && questions.includes("notifications")) ||
+    (kind === "system_name" && name === "org.freedesktop.PolicyKit1" && questions.includes("reauthentication"));
+}
+
 export const ProductAccess: FC<ProductAccessProps> = props => {
   const { page } = props;
   const { language } = useLocale();
@@ -177,13 +197,13 @@ export const ProductAccess: FC<ProductAccessProps> = props => {
         const rights = app && ("access" in app ? app.access : app.permissions);
         const grants = rights?.kind === "value" ? rights.value.gets : undefined;
         const visible = isExpanded ? grants : app?.summaryGrants;
-        const installed = app && "access" in app ? app : undefined;
-        const pending = installed?.isFirstStart.kind === "value" && installed.isFirstStart.value &&
-          installed.asks.kind === "value" ? installed.asks.value : [];
+        const pending = app?.asks.kind === "value" &&
+          ("permissions" in app || (app.isFirstStart.kind === "value" && app.isFirstStart.value))
+          ? [...new Set(app.asks.value)] : [];
         const questions = pending.length > 0 && new Intl.ListFormat(languageTag(language)).format(pending.map(word => {
           switch (word) {
             case "notifications": return t.string`notifications`;
-            case "files": return t.string`files`;
+            case "files": return isInstalled ? t.string`files` : t.string`seeing and changing files in your folders`;
             case "camera": return t.string`camera`;
             case "microphone": return t.string`microphone`;
             case "reauthentication": return t.string`letting the computer confirm it’s you`;
@@ -232,18 +252,24 @@ export const ProductAccess: FC<ProductAccessProps> = props => {
                   </Column>
                 ))}
                 {grants && visible && grants.length > visible.length && <Meta><Tr>Shared appearance files · Read only</Tr></Meta>}
-                {rights.value.refused.map(({ what, part }, index) => (
-                  <Column key={index}>
-                    <Meta>{part.length ? t`Partially Allowed` : t`Request Refused`}</Meta>
-                    {permission(what)}
-                    {part.length > 0 && (
-                      <>
-                        <Meta><Tr>Only the following access is allowed</Tr></Meta>
-                        {part.map((item, key) => <Column key={key}>{permission(item)}</Column>)}
-                      </>
-                    )}
-                  </Column>
-                ))}
+                {rights.value.refused.map(({ what, part }, index) => {
+                  const isPending = !isInstalled && part.length === 0 && isPendingRequest(what, pending);
+                  if (isPending && !isExpanded) {
+                    return undefined;
+                  }
+                  return (
+                    <Column key={index}>
+                      <Meta>{isPending ? t`Requested by the app` : part.length ? t`Partially Allowed` : t`Request Refused`}</Meta>
+                      {permission(what)}
+                      {part.length > 0 && (
+                        <>
+                          <Meta><Tr>Only the following access is allowed</Tr></Meta>
+                          {part.map((item, key) => <Column key={key}>{permission(item)}</Column>)}
+                        </>
+                      )}
+                    </Column>
+                  );
+                })}
               </>
             )}
             {questions && <Body><Tr>When you open the app, you’ll be asked about {questions}.</Tr></Body>}

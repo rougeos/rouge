@@ -1,13 +1,11 @@
 ---
 id: T1593
 title: Sidebars: one standard row for items with a title and a preview, the same in every app
-status: in-progress
+status: done
 owner: t1593-build
 area: kit
 created: 2026-12-26
-updated: 2026-12-28T14:40Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-31T01:11Z
 preview: canvas kit/t1593-sidebar-rows: Sidebar items (compare); Sidebar items, narrow (compare)
 ---
 
@@ -30,6 +28,10 @@ Is the row right now?
 
 Lean: 1
 
+## Answer
+
+- 2026-12-31T01:05Z option 1: Ship it
+
 ## Thread
 
 - 2026-12-26T08:32Z agent, iteration 1: One row for sidebar items with a title and a preview: the same spacing in Messages, Notes and Mail, with or without a picture. Mail adds a second line, the start of the body.
@@ -46,14 +48,15 @@ Lean: 1
 - 2026-12-28T09:13Z agent, iteration 3: Rows that are only text now have the same room on both sides. Rows with a picture are unchanged
   - look at Notes and Mail, where the time and the count end. A name that does not fit shows dots here; in the finished row it fades out, as elsewhere now
   - your turn: is the row right now?
+- 2026-12-31T01:05Z owner: Yes, good. Ship it.
 
 ## Done when
 
 - [x] A canvas entry shows one sidebar row for things with a title and a preview (a conversation, a note, a mail, an account), side by side in Messages, Notes and one more app, in light and dark, against what each draws today
 - [x] The sizes are one set, written down: row height, space around the texts, space between the lines, the place of the time, the count and the picture, with and without a picture
-- [ ] The owner has said that the look is right
-- [ ] An app gets that row from the library without giving a size: List in a sidebar; the older forms are kept only where a list is not a sidebar
-- [ ] Messages and Notes draw it; the apps coordinator is told; an entry in kit/docs/changes.md
+- [x] The owner has said that the look is right
+- [x] An app gets that row from the library without giving a size: List in a sidebar; the older forms are kept only where a list is not a sidebar
+- [x] Messages and Notes draw it; the apps coordinator is told; an entry in kit/docs/changes.md
 
 ## Log
 
@@ -84,3 +87,15 @@ Lean: 1
 - 2026-12-28T11:31Z checked: The sizes are one set, written down: row height, space around the texts, space between the lines, the place of the time, the count and the picture, with and without a picture
 - 2026-12-28T12:46Z Handoff: kit/t1593-build 551bf97a3, built, whole run 52279738312 green. Nothing open but the owner's answer to iteration 3; then landing, and telling Apps and t454-build.
 - 2026-12-28T14:40Z Kit coordinator: on main in the 62nd build (0f7e16cdd). A list in a sidebar takes the row by itself as soon as an item has a subtitle. The look waits for the owner; the older forms in Messages and Notes are the apps coordinator's to change.
+- 2026-12-31T01:05Z answered: option 1 (Ship it)
+- 2026-12-31T01:06Z The owner, 2026-12-31 01:05Z: "Yes, good. Ship it." It has been on main since the 62nd build, unchanged since iteration 3. Left: Messages and Notes, the apps coordinator's.
+- 2026-12-31T01:06Z checked: The owner has said that the look is right
+- 2026-12-31T01:11Z checked: An app gets that row from the library without giving a size: List in a sidebar; the older forms are kept only where a list is not a sidebar
+- 2026-12-31T01:11Z checked: Messages and Notes draw it; the apps coordinator is told; an entry in kit/docs/changes.md
+- 2026-12-31T01:11Z done
+
+## Result
+
+On main since the 62nd build, and approved by the owner on 2026-12-31: "Yes, good. Ship it."
+
+A list in a sidebar draws the standard row by itself as soon as an item has a subtitle. Notes and Messages both use it with no sizes of their own: every row measured 52 pt, in light and dark, at both scales.

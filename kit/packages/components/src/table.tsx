@@ -416,8 +416,8 @@ export interface TableProps<T> {
    *  0.5 pt line-1 hairline with 10 pt corners, which clip the header's press. Off by default: the
    *  table fills its area edge to edge (a window's content card), the area's edge its own. */
   readonly isFramed?: boolean;
-  /** When its rows fit, a drag still stretches the table and springs it back (`bounce-always-y` on
-   *  its rows). Off by default: a table with nothing to scroll does not move, and a bouncing one
+  /** When its rows fit, or it has none, a drag still stretches the table and springs it back
+   *  (`bounce-always-y` on its rows, or on the empty state's area). Off by default: a table with nothing to scroll does not move, and a bouncing one
    *  takes a trackpad scroll its page could use (T523, measured: a short table set in a 500 pt
    *  page, two fingers over it toward the end; with this on the table stretched 21 pt and the page
    *  did not move, without it the page scrolled 120 pt; a mouse wheel scrolls the page either
@@ -659,12 +659,6 @@ const Body = tiwi.view`
   grow
   min-h-0
   w-full
-`;
-
-const EmptyLayout = tiwi.view`
-  grow
-  items-center
-  justify-center
 `;
 
 const Empty = tiwi.text`
@@ -1162,7 +1156,8 @@ export function Table<T>(props: TableProps<T>) {
       return;
     }
     if (was.content !== contentKey) {
-      native.show(list, shown !== undefined ? { row: shown } : "start");
+      // Other content is opened, not scrolled to: at once.
+      native.show(list, shown !== undefined ? { row: shown } : "start", false);
       // Where the list goes, as far as is known before it is laid out there: as many rows as it
       // showed, from its start or around the row. The list's own range follows and corrects it
       // (it sends none when its indexes do not change, at the start again).
@@ -1545,9 +1540,9 @@ export function Table<T>(props: TableProps<T>) {
       </Header>
       <Body ref={s.bodyRef} measure role="none">
         {hasEmptyContent ? (
-          <EmptyContent holder={s.wrapRef}>{emptyContent}</EmptyContent>
+          <EmptyContent holder={s.wrapRef} shouldBounce={shouldBounce}>{emptyContent}</EmptyContent>
         ) : rows.length === 0 ? (
-          <EmptyLayout role="none"><Empty testID={`${testID}-empty`}>{emptyText}</Empty></EmptyLayout>
+          <EmptyContent holder={s.wrapRef} shouldBounce={shouldBounce}><Empty testID={`${testID}-empty`}>{emptyText}</Empty></EmptyContent>
         ) : (
           <CutNames isEnabled={cols.some(c => c.cut === "middle")} testID={testID}>
             <Scroller

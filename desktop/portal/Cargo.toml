@@ -33,7 +33,8 @@ tokio = { version = "1", default-features = false, features = ["test-util"] }
 
 [features]
 # For checks on a machine without login sessions, where `rouge-peer` refuses everybody: the socket of
-# `rouge-portal-notices` takes any caller. The system is never built with it.
+# `rouge-portal-notices` and that of the question about an app's link take any caller, and the latter's
+# store of choices can be a stand-in's. The system is never built with it.
 any-caller = []
 
 # What an app sends reaches this program: nothing in it may panic, wrap or read past an end.

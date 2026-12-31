@@ -120,7 +120,7 @@ started from the prepared image when there is one.
 | web engine, arm64 and x86_64 | only when the program changed (below). `tests/ci/engine-check.sh`: clippy, warnings as errors, on the web engine's own program (`kit/crates/web-cef`), on the hosted runner itself, with no engine, container or cache; then that the plan's list holds every file that was compiled. A job takes 50 s on arm64 and 60 s on x86_64: checkout 4 to 8 s, the toolchain 6 to 8 s, the script 37 to 39 s, of which about 27 s fetch the renderer's repository and the crates that Cargo needs to read the lock and 8 to 10 s compile. The macOS step takes 16 s. No Actions cache (run 52662602170) |
 | build | frees disk and adds a 24 GB swap file (`tests/ci/host-prepare.sh`); restores the renderer build of an earlier run; `crates/node-host/build-addon.sh` with the checks' hooks (`KIT_ADDON_FEATURES='test-hooks kit-node-host/web'`, the hooks never in the image's build), `vinput` and the stand-in web engine, `kit-web-stand-in` (for the `web-view` part, T2054), `cargo build --release -p kit-backend-rune --example scroll_trace` with the optimizer off for that crate; the backend crate's own tests (stage `backend-tests`, both below); the system helper, beside all of these (stage `system-helper`, below: `cargo build --release --locked` in its own workspace, `desktop/system`, with network, put beside the native module as `target/addon/kit-system`, where the package's lookup finds it; for the `menubar` part, T555), with the helper's three stand-ins installed beside it (`kit-system-fake-helper`, `-units`, `-power`, for the `notices` part, T1781; the same cargo build makes them, and the image installs none), 32 s on arm64 and 29 s on x86_64 from an empty cargo home (hosted run 51231011661, 2026-12-23); hands the seven files to the other jobs |
 | unit | what needs no cargo: `tests/ci/yarn-install.sh` (the install, red on any warning), `yarn run typecheck`, `yarn test`, `kit-react intl check --all` (no translation file of the library or an app is broken; under a second), the Python tests of the checks' own tools (`tests/ci/*_test.py`; `run_folder_test.py`: importing the checks' library makes no folder on the machine; T1171), then the image's own package resolver on a clean copy of the commit's tree (`tests/ci/image-resolver.sh`: `os/files/kit-launcher/node-modules.mjs` run with a stand-in for the build tools made from `yarn.lock`; 0.2 to 0.4 s, Node only, no network). The fast check in `yarn test` (`tests/tools/lock-check.mjs`) and the image resolver both require a `package.json` in every visible folder under `apps/` (T257, T2114) |
-| unit-first (arm64 only) | the part of `unit` that needs nothing built, from the start of the run and beside the build (T1394): the types, the translations, the Python tests, the package resolver, and the tests of every package but those named in `needs_module` in `tests/ci/suite.sh` (`tests/ci/packages.py`, two minutes a package at most). `unit (arm64)` then runs the named ones alone; on x86_64 and on the short path `unit` runs all of it. A package whose tests come to need the native module is red here with "kit_node_host.node not found": add it to `needs_module` |
+| unit-first (arm64 only) | the part of `unit` that needs nothing built, from the start of the run and beside the build (T1394): the types, the translations, the Python tests, the package resolver, and the tests of every package but those named in `needs_module` in `tests/ci/suite.sh` (`tests/ci/packages.py`, two minutes a package at most). `unit (arm64)` then runs the named ones alone; on x86_64 and on the short path `unit` runs all of it. A package whose tests come to need the native module is red here with "kit_node_host.node not found": add it to `needs_module`, or put the files that need it in the package's `test/native/` with a `test:native` script, as `kit/packages/components` does, whose `test:native` `unit` runs after the build on every way |
 | unit-rust | what needs cargo (the unit tests are two jobs side by side; T2140): `yarn install`, `cargo test -p kit-core -p kit-style-resolve -p kit-macros -p kit-autocorrect -p kit-intl -p kit-web` (offline, below), `cargo test -p kit-video --features test-hooks` (the video player against generated clips, with the container's GStreamer; about 20 s of playing; the behaviour part `video` plays into a PulseAudio of its own), the autocorrect lists' hashes (`sha256sum -c`), `tests/style-conformance/run.sh` (the two style resolvers give the same style for a class list and for components: two lines), `tools/task_test.py` (the task tool the Tasks app runs, one line per test, through `tests/ci/unittest-lines.py`), Cargo.lock unchanged and the three Cargo workspaces apart (`tests/ci/locks.py`: kit's, the compositor's and the system helper's share no path dependency, and zbus and Tokio are not in kit's), the system helper's crates against their list of record (`desktop/system/tests/licences.py`, from the lock alone, 26 ms with locks.py), the list of notices against the repository and every lock file that ships (`tests/ci/notices.py`, [notices.md](notices.md); about 30 s, most of it fetching crates), the system helper's own check (`desktop/system/tests/run.sh`, with network: its build, its unit tests, the power family against a stand-in power service on a private bus, an app's side with 10 s at rest, opened once every process has been still for 3 s, the sound family against stand-ins of its tools with 10 s at rest, the player family against stand-in players on a private session bus with 10 s at rest, the licences as cargo reads them; 84 lines, 2 m 01 s in the workflow's arm64 unit job (one job then) and 2 m 02 s in its x86_64 one, from an empty cargo home with the helper's build (36 s and 34 s; run 51225879831), and 76 s on the remote build machine with a warm cargo home; T570, T587). Then the two steps on the runner below |
 | behaviour-1 to -10 | the behaviour checks in ten shards (below): the parts of `packages/components/test/behaviour.sh` (the components, the prototypes' behaviour, the settled checks, the lists, the caret's height, blur), `tools/tasks/test/behaviour.sh`, `apps/canvas/test/worker.sh` (the app's thread does not stop behind a live window) |
 | behaviour (arm64 only) | no container, about 10 s once the shards end: every part ran in exactly one shard and every shard passed (`tests/ci/shards.py check`); the shards' counts summed in one line, and every FAIL line |
@@ -268,6 +268,31 @@ warning, every check (by architecture) that was unjudged in each of the last fiv
 and passed or failed in none of them (`tests/ci/judged.py`). What each of those runs left unjudged
 is carried in the Actions cache (a few kilobytes; no call of the API's budget), written by `main`
 alone. It decides nothing. A name there is a task.
+
+## The launch checks' own box
+
+Four checks of `launches` need a caller with a root of its own, or an app in a user namespace of its
+own: `launches.private-tmp.real` and `launches.serving.chroot`, `.chroot-sandbox`,
+`.own-namespace`. The shard's box refuses a process both. After the shard, its job starts a second
+box, `kit-box-roots` (`box.sh start --roots`, `tests/ci/launch-roots.sh`), and runs those four
+alone in it (`KIT_LAUNCH_ROOTS`; T2800). It differs from the shard's box in one thing,
+`--security-opt seccomp=unconfined`: Docker's filter refuses a process without `CAP_SYS_ADMIN` a
+new user or mount namespace, and the four each take one (a chroot by an ordinary user is made
+inside its own). Nothing else is loosened. Tried on 2026-12-30 on both processors, one by one
+(run 52858152566): without the flag the four fail whatever else is set; with it alone they pass;
+AppArmor unconfined with the host's `kernel.apparmor_restrict_unprivileged_userns` at its 1 makes
+them fail again, so AppArmor's profile stays; the masked system paths and the host's setting change
+nothing.
+
+It has no `--privileged`, mounts the checkout and nothing else of the runner's (not cargo's home,
+which the shard's box has), has no card and is given no token. `--roots` refuses anywhere but a
+GitHub runner. So on the remote build machine and in OrbStack the four stay `UNJUDGED`, unless the
+box there lets an ordinary process make a user namespace.
+
+On a GitHub runner `drag-out.gtk` also must be decided: the part `drag-out` fetches GTK 4 and
+PyGObject there (`fetch.sh` with `TOOLKITS_ONLY`; Fedora's current packages, as the toolkit check
+takes them; nothing is cached). The job `behaviour (arm64)` is red when the shard of either part
+left none of the five with a `PASS` or a `FAIL` (`tests/ci/shards.py`, `DECIDED`).
 
 ## A wait that runs out says so
 
@@ -726,6 +751,12 @@ Shift-Control-Tab as an app's shortcuts, from a field and with nothing focused, 
 as before. The keys are posted through the system (`mac_input.py`). UNJUDGED, with why, where a press or
 a key did not reach the window. About 15 s.
 
+Another, `os.mac.document-tab` (T791; `packages/components/test/document_tab_mac.py`), holds the keys of
+a document's editor: Tab types a tab there, Control-Tab goes on to the field after it and Shift-Tab goes
+back to the one before, neither writing anything. Its neighbours are text fields: a Mac's Tab stops at
+buttons only with "Keyboard navigation" on. The keys are posted through the system (`mac_input.py`). UNJUDGED, with
+why, where a press or a key did not reach the window.
+
 Another, `os.mac.several` (T820; `packages/components/test/several_windows_mac.py`), opens two windows of
 the app that the Linux part `several-windows` uses, and holds what is AppKit's in each: its own three
 buttons, one of them off in one window and on in the other, which of the two is in front, and the app's
@@ -886,6 +917,15 @@ kit/tests/tools/ci module --branch kit/NAME   # says the run
   no new source of code. The worktree that fetches it writes the branch into the stamp, so no other
   branch's checkout takes it, and never the main checkout.
 - The branch needs this workflow in its own copy: merge `main` first.
+
+**A module with a feature** (T2721). Some entries need more than the module's defaults. The canvas file
+says so on a line of its own, `// addon-features: terminal-engine`, and Open Preview asks for that
+module (`dev/addon-features`). Its features are part of its key, its artifact's name and its stamp, so
+no other preview takes it. It is made only by hand, on the branch, and never compiled on the Mac:
+
+```sh
+kit/tests/tools/ci module --branch kit/NAME --features terminal-engine
+```
 
 ## The renderer's compile on a 16 GB runner
 

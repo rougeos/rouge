@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-28T02:13Z
+updated: 2026-12-31T01:10Z
 blocked: Review the localized names and editable sidebar together in the T1690 sample before verifying the installed window.
 parent: T493
 preview: canvas kit/t658-files-folders: Browse Home
@@ -136,3 +136,5 @@ Start with the path and display model. Keep the active Quick Look and Files acti
 - 2026-12-27T21:03Z In the T2194 private copy, the German standard folder reads Dokumente (Documents) beside a literal Dokumente in Home. Opening the ordinary folder shows Invoice.pdf. The account folder has a different title and contents. Korean likewise distinguishes 문서 (Documents) from 문서.
   - Carry the displayed names through sorting and measured rows while keeping the original keys for actions. At 160 points the German sidebar truncates the hint.
 - 2026-12-28T02:13Z For OS T172, use the three configured D407 roles. Desktop is ordinary. Check Documents, Downloads and Projects in all eight D262 languages before release. A translated label must leave the exact name intact on disk, including when a role has been moved or a literal name matches it.
+- 2026-12-31T01:10Z T1690 iteration 3 uses the shared sidebar from Kit with a movable Home and sample shortcuts. It shows the unavailable folder and the paths of three folders named Maps.
+  - The translated and literal names in T2194 still need to be checked together with the final actions. Verify that reordering preserves the account’s folder keys and that Home always remains available.

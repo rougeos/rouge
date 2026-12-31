@@ -1,11 +1,11 @@
 ---
 id: T2647
 title: Preview — Deliver the PDF page decoder in the shared Flatpak extension
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-30T04:53Z
+updated: 2026-12-31T00:36Z
 parent: T2646
 ---
 
@@ -19,9 +19,9 @@ Keep the PDF programs separate as in the image. Use the same confined helper and
 
 ## Done when
 
-- [ ] Report the pinned versions, licenses and extra installed bytes on arm64 and x86_64 before changing the package. Identify any additional libraries the stock Platform lacks.
-- [ ] With the package change, check a generated two-page PDF through the Kit reader on both stock Platforms. Check page count, distinct pages, cancellation and the existing image formats without broader access.
-- [ ] Record the build Apps can use for the installed Preview check in T2646.
+- [x] Report the pinned versions, licenses and extra installed bytes on arm64 and x86_64 before changing the package. Identify any additional libraries the stock Platform lacks.
+- [x] With the package change, check a generated two-page PDF through the Kit reader on both stock Platforms. Check page count, distinct pages, cancellation and the existing image formats without broader access.
+- [x] Record the build Apps can use for the installed Preview check in T2646.
 
 ## Log
 
@@ -44,3 +44,16 @@ Keep the PDF programs separate as in the image. Use the same confined helper and
 - 2026-12-30T01:19Z The extension was built whole on x86_64 and its delivery test passes: an app that uses it installs, updates and starts. The run's one red check was a known fault of the check itself, repaired since. It lands with image 31.
 - 2026-12-30T03:19Z Built and accepted; it waits in image 31, which goes out for its full run once image 30 is on main.
 - 2026-12-30T04:53Z In image 31, whose full run goes since 04:35Z. Nobody works on it meanwhile.
+- 2026-12-30T14:39Z checked: Report the pinned versions, licenses and extra installed bytes on arm64 and x86_64 before changing the package. Identify any additional libraries the stock Platform lacks.
+- 2026-12-30T14:39Z checked: Record the build Apps can use for the installed Preview check in T2646.
+- 2026-12-30T14:39Z On main with image 31 (302c7af90c, run 52733309392): this is the build Apps can use for the installed Preview check in T2646. Open here: the two-page PDF read through the apps' own reader.
+- 2026-12-31T00:36Z checked: With the package change, check a generated two-page PDF through the Kit reader on both stock Platforms. Check page count, distinct pages, cancellation and the existing image formats without broader access.
+- 2026-12-31T00:36Z done
+
+## Result
+
+PDF pages open in packaged apps on both processors, with the decoder that every app shares.
+  - On the stock Platform, inside an app's sandbox, both pages of a two-page document are read through the apps' own reader, and another document opens after one was cancelled (Apps, hosted runs 52870625691 and 52871143387, image 33).
+  - After a cancellation all three programs behind it were gone in 12 ms on x86_64 and in under 4 ms on arm64.
+  - JPEG, PNG and AVIF and the closed sandbox were checked with the same package before it landed.
+  - Not part of this: opening a document from Files in installed Preview (T844).

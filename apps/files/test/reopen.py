@@ -92,8 +92,8 @@ def database_start(root):
     with closing(sqlite3.connect(path)) as db:
         saved = db.execute("SELECT path FROM open_windows WHERE window_key = 'saved'").fetchone()
         check("files-startup.retry", kept.read_bytes() == original and saved == ("Work",)
-              and db.execute("PRAGMA user_version").fetchone() == (7,), saved)
-        db.execute("PRAGMA user_version = 8")
+              and db.execute("PRAGMA user_version").fetchone() == (8,), saved)
+        db.execute("PRAGMA user_version = 9")
     newer = path.read_bytes()
     app = App(bundle=bundle, cwd=APP, size=None, env=env)
     try:

@@ -56,6 +56,7 @@ mod finished;
 mod first_click;
 mod foreign;
 mod frames;
+mod full_screen_bar;
 mod game;
 mod glide;
 mod globals;
@@ -89,12 +90,15 @@ mod painter;
 mod parts;
 mod questions;
 mod reader;
+mod reader_kept;
 mod reader_switch;
+mod reader_words;
 mod opening;
 mod password;
 mod pieces;
 mod placed;
 mod places;
+mod pointer_hold;
 mod quit_orders;
 mod ready;
 mod recognize;
@@ -107,6 +111,7 @@ mod scale;
 mod pace;
 mod pasted;
 mod press_asked;
+mod parent_asked;
 mod paused;
 mod schedule;
 mod speed;
@@ -142,6 +147,7 @@ mod state;
 mod swipe;
 mod switcher;
 mod switcher_row;
+mod taken;
 mod text_input;
 mod theme_cursor;
 mod typing;
@@ -158,6 +164,7 @@ mod unused;
 mod udev;
 mod waiting;
 mod waiting_key;
+mod spoken;
 mod voice;
 mod voice_machine;
 mod volume;
@@ -593,8 +600,9 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     }
     // Windows fade in where somebody looks, and where the check asks for it (entering.rs).
     state.entering.is_on = !args.headless || test_hooks::is_one(Hook::Entering);
-    // Test input for the check: headless only, never on the screen.
-    state.test_input = args.headless && test_hooks::is_one(Hook::Input);
+    // Test input for the check: headless only, never on the screen, but in the build that only the check
+    // of the screen's plane makes, on its virtual card (test/scanout-check.py).
+    state.test_input = (args.headless || cfg!(feature = "scanout-check")) && test_hooks::is_one(Hook::Input);
     if state.test_input {
         state.test_fault = test_hooks::var(Hook::Fault);
         state.held.no_wake = test_hooks::is_one(Hook::HeldNoWake);
@@ -702,6 +710,16 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
         false => Some(check::SOCKET.into()),
         true => test_hooks::var_os(Hook::Check).filter(|_| state.test_input).map(PathBuf::from),
     };
+    // Where a press of the screen reader's keys is said for keeping (reader_kept.rs). The hook is the check's.
+    let keeper = match () {
+        () if is_greeter => service.clone().map(|socket| (socket, false)),
+        () => {
+            let real = if is_setup { reader_kept::SETUP } else { reader_kept::SESSION };
+            let socket = if args.headless { test_hooks::var_os(Hook::ReaderKeeper).map(PathBuf::from) } else { Some(real.into()) };
+            socket.map(|socket| (socket, !is_setup))
+        }
+    };
+    state.reader_kept.says_to(keeper);
     match service {
         Some(socket) if state.lock.is_greeter => state.greet_start(socket),
         Some(socket) => state.check_start(socket),
@@ -747,8 +765,10 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     // Who says that the session ends. (Without them our own order to stop is the word.)
     let is_session = notify.is_some();
     state.manager = session::Manager::new(notify);
-    // The screen reader's keys: a person's session alone, so none at the sign-in screen or in setup.
-    if !is_nobodys && let Err(e) = reader::start(&state.handle, &mut state.reader) {
+    // The screen reader's keys: none at the sign-in screen. In the two setups it is the reader that the
+    // keys start there (reader_switch.rs); the stick's has no service manager to be known by.
+    let is_stick = is_setup && std::env::var_os("ROUGE_SETUP").is_some_and(|v| v == "stick");
+    if !is_greeter && let Err(e) = reader::start(&state.handle, &mut state.reader, is_stick) {
         tracing::warn!("no screen reader gets keys: {e}");
     }
     let _ending_file = is_session.then(|| {
@@ -781,11 +801,17 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     if let Err(e) = shortcut_key::start(&mut state, test_hooks::var_os(Hook::ShortcutKeyFolder), wait, devices) {
         tracing::warn!("the key for shortcuts is not followed: {e}");
     }
-    // The screen reader's two keys (reader_switch.rs). Its unit and the kept choice are a person's alone.
+    // The screen reader's two keys (reader_switch.rs). The kept choice is a person's alone.
     if is_nobodys {
-        state.reader_switch.keeps_keys_for_nobody();
         if is_setup {
             state.voice.is_setup();
+        }
+        reader_switch::start_for_nobody(&mut state, is_setup, is_stick);
+        // (After the keys are ours: the voice starts for nobody's screen alone. Before the first picture,
+        // and nothing waits for it.)
+        if !is_setup && reader_kept::was_on() {
+            state.reader_switch.remembers();
+            state.voice_reader_remembered();
         }
     } else if let Err(e) = reader_switch::start(&mut state, test_hooks::var_os(Hook::ShortcutKeyFolder)) {
         tracing::warn!("whether the screen reader is on is not kept: {e}");
@@ -834,11 +860,21 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
         let status = if is_greeter {
             "the sign-in screen".into()
         } else {
-            match session::export_environment(&socket_name, session.as_deref()) {
-                // The stick that installs has no service manager for its one user: nothing but the
-                // setup's program runs there, and we start that ourselves (T2512).
-                Err(e) if is_setup => tracing::warn!("the setup goes on with no service manager of its own: {e}"),
-                told => told?,
+            // The stick that installs has no service manager for its one user: nothing but the setup's
+            // program runs there, and we start that ourselves (T2512). No setup waits for a manager or a
+            // bus that is late: the first picture and the keys come first.
+            if is_setup {
+                let (socket, session) = (socket_name.clone(), session.clone());
+                let tells = move || {
+                    if let Err(e) = session::export_environment(&socket, session.as_deref()) {
+                        tracing::warn!("the setup goes on with no service manager of its own: {e}");
+                    }
+                };
+                if let Err(e) = std::thread::Builder::new().name("environment".into()).spawn(tells) {
+                    tracing::warn!("the service manager is not told our display: {e}");
+                }
+            } else {
+                session::export_environment(&socket_name, session.as_deref())?;
             }
             format!("listening on {socket_name}")
         };
@@ -879,6 +915,7 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
                 state.drag_follow();
                 state.drag_recheck();
                 state.lock_program_turn();
+                state.spoken_turn();
                 state.sleep_turn();
                 state.early_turn();
                 state.between_turn();
@@ -886,7 +923,10 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
                 state.launcher_turn();
                 state.word_list_turn();
                 state.menu_takes_pointer_back();
+                state.full_screen_bar_look();
                 state.keyboard_follow();
+                // (Before the pointer's focus follows, and again after all that may take the input.)
+                state.hold_follow();
                 state.pointer_follow();
                 state.restore_turn();
                 state.leave_follow();
@@ -895,6 +935,8 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
                 state.sessions_follow();
                 state.behind_look();
                 state.alive_turn();
+                state.taken_turn();
+                state.hold_follow();
                 let _ = state.dh.flush_clients();
                 state.clients_cut_off();
             })

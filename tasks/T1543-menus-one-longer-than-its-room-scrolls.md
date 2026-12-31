@@ -5,10 +5,9 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-25
-updated: 2026-12-30T10:55Z
-waiting: the owner
+updated: 2026-12-31T05:32Z
 parent: T535
-preview: canvas kit/t1543-arrow-blur: Menu: long, blur or fade
+preview: canvas kit/t1543-arrow-blur: Menu: long
 priority: high
 ---
 
@@ -96,6 +95,34 @@ Lean: 1
   - With long names I would now take the fade: the arrow stands alone, while with the blur it stands on smeared letters.
   - Your turn: the blur or the fade?
   - the canvas around it is older than main's
+- 2026-12-30T11:29Z owner: One more try, side by side: fade in the chevron with an opaque background, no fade no blur.
+  - Also there's a bug when scrolling slowly and keeping the scroll even when not moving. After a while the list scrolls by itself.
+- 2026-12-30T11:30Z agent, state: On it: an opaque ground that fades in with the arrow, beside the other two. I'm also finding out why the list moves by itself when you hold still.
+- 2026-12-30T11:32Z agent, iteration 6: A third menu, Opaque, stands beside the other two: no blur and no fade, and its ground comes in with the arrow over one row.
+  - Close the preview if it is open, then press Open Preview: "Menu: long, three ways".
+  - Scroll each menu a few rows and look at the arrow.
+  - Opaque is the cleanest here. Its one weakness: menus are slightly see-through, so in dark a faint edge shows above and below, and over a colorful wallpaper it would show more. The fade has no edge.
+  - The list that scrolls by itself while you hold still is being fixed separately; it can still happen in this preview.
+  - Your turn: Opaque, Scroll fade or Progressive blur?
+  - the canvas around it is older than main's
+- 2026-12-30T11:43Z owner: The opaque option should be more like a mask, because we need to retain the transparency of the background material. Also, it could just fade, without blur.
+- 2026-12-30T11:44Z agent, state: Yes: a mask, so the menu's own material stays, and it only fades in. Building it now, about 15 minutes.
+- 2026-12-30T11:51Z agent, iteration 7: It is a mask now: the rows go away under the arrow and the menu's own see-through background stays. The arrow and the mask fade in together over one row of scrolling. No blur anywhere.
+  - Press Open Preview. Two menus: "Mask" cuts the rows cleanly. "Mask with a soft edge" lets the nearest row fade out.
+  - I would take Mask: with the soft edge, cut-off bits of letters stay visible beside the arrow.
+  - The list that scrolls by itself while you hold still is being fixed separately and can still happen here.
+  - Your turn: Mask or soft edge? If it is Mask, I finish it and it ships.
+  - the canvas around it is older than main's
+- 2026-12-30T22:15Z owner: Yes, mask without soft edge is better. But the version here is buggy, it starts by displaying a larger mask (2x item size) before taking the right size.
+- 2026-12-30T22:16Z agent, state: Mask it is, without the soft edge. Finding out why it starts at twice an item's height
+- 2026-12-31T01:11Z agent: The mask is one row high from the first frame now, and only its strength follows the scrolling. You were right: it hid about 42 points at any strength before, where one arrow's row is 28.
+  - Measured in every frame while a menu opens and scrolls, in a window and on the desktop, on both processors.
+  - It goes into the 83rd build, together with the repair for the list that scrolled by itself while you held still.
+  - If you want to look first: Open Preview, "Menu: long". It has to build on your Mac first, some minutes. No answer is needed.
+- 2026-12-31T03:59Z agent: It comes with the 84th build, not the 83rd as I told you.
+  - Its new checks found two more faults, both repaired: an arrow key at the end of a very long menu could jump a whole page, and a long list of choices did not open with the chosen one over its button.
+  - The mask is as you chose it, one row high from the first frame.
+  - No answer is needed.
 
 ## Done when
 
@@ -315,3 +342,62 @@ Lean: 1
   - "We need longer text so that we can see how it interacts when under the chevron."
   - "We need scrollfade to be darker so that it actually hide the first element almost entirely (don't change core component for that)."
   - Done in the comparison alone; the library's fade is as it was.
+- 2026-12-30T11:32Z preview: canvas kit/t1543-arrow-blur: Menu: long, three ways
+- 2026-12-30T11:32Z The owner, 2026-12-30T11:29Z, of the comparison:
+  - "One more try, side by side: fade in the chevron with an opaque background, no fade no blur."
+  - "Also there's a bug when scrolling slowly and keeping the scroll even when not moving. After a while the list scrolls by itself."
+  - The third side is posted (iteration 6). The bug has an agent of its own, on kit/t1543-held-scroll.
+- 2026-12-30T11:35Z Held-scroll bug: reproducing it with a check in long_menus.py on a hosted runner (branch kit/t1543-held-scroll).
+- 2026-12-30T11:51Z preview: canvas kit/t1543-arrow-blur: Menu: long, two ways
+- 2026-12-30T11:51Z The owner, 2026-12-30T11:43Z: "The opaque option should be more like a mask, because we need to retain the transparency of the background material. Also, it could just fade, without blur."
+  - Iteration 7 (d588f66622): the renderer masks the rows in the arrow's room, no blur; beside it one with a soft edge. Looked at off screen, light and dark, at rest and in mid-list. The fading itself was not watched moving.
+- 2026-12-30T11:53Z Held-scroll bug: cause found. The menu asks a resting pointer's scroll as soon as a finger scroll brings an arrow under a pointer that has not moved, and it runs under fingers that hold still.
+  - Repair on kit/t1543-held-scroll 0013cb45bc (a proposed renderer patch, fling-after-lift, not pushed to the fork). Hosted runs for the check without and with it are going.
+- 2026-12-30T14:10Z Held-scroll repair done on kit/t1543-held-scroll c9151da630.
+  - The check is red without it (run 52763877008, 8 fails) and green with it (run 52763906283, all 24 held results pass).
+  - The whole long-menus suite has the same 41 other failures with and without the repair (run 52763891754): the branch's older checks, not yet updated.
+- 2026-12-30T14:11Z The list that scrolled by itself: repaired on kit/t1543-held-scroll at c9151da630.
+  - Cause: when a finger scroll brought the arrow under a pointer that had not moved, the menu began its own scroll at once, under fingers that held still. It now waits for the fingers to lift.
+  - The check for it is red without the repair and green with it (22 of 22), on hosted Linux with the look of iteration 7. Not tried on a real trackpad, nor on macOS.
+  - 41 older checks of long menus are red with and without the repair. They are gone through after the owner's choice of look, and before this lands.
+  - It needs a change in the renderer, so this task goes into desktop 82, not 81.
+- 2026-12-30T22:16Z The owner, in the thread, 2026-12-30T22:15Z: "Yes, mask without soft edge is better. But the version here is buggy, it starts by displaying a larger mask (2x item size) before taking the right size."
+  - The look is settled: Mask, no soft edge, no blur, the arrow and the mask fading in together over one item's height. The mask's size at the start is repaired first and shown again.
+- 2026-12-30T22:16Z assigned: Kit agent (long menus)
+- 2026-12-30T22:19Z Mask's wrong size at the start: cause found by reading the sources. The renderer's scroll fade has no partial opacity for a hard-edged mask: while the arrow is coming in it draws the ramp 200 times wider and places it with a 1/127 offset, which hides 1.57 rows' worth instead of one. Next: a check that reads each frame's pixels, red on iteration 7, then the repair.
+- 2026-12-30T22:21Z Repair written and pushed (kit/t1543-arrow-blur 409afdfb61), no renderer change: each end's rows are erased by a mask one row high (4 pt under the menu's edge, 28 pt in all) whose opacity follows the scroll, as the arrow's does. The preview entry is now 'Menu: long' alone, long names and the long list beside it. Runs going: the frame check without the repair (52851781600), with it on arm64 (52851984643) and x86_64 (52852015867).
+- 2026-12-30T22:36Z Seen off screen on the Mac and repaired: the first form of the mask let the list grow past the menu (ecc9cef2c8). The entry now draws with the list in its panel, both arrows' rooms clear. Frame check running: arm64 52854360843, x86_64 52854379498, and without the repair 52853931460. tsc in kit is clean.
+- 2026-12-30T22:57Z Still working: the mask is right in the window in every finger-scroll frame looked at, but in a popup surface in the check's taller window the first row is missing while the menu rests at the top. Cause not yet known; a traced hosted run (52857486740) is looking at it. Not ready to show.
+- 2026-12-30T23:28Z Found more: in a popup surface the masks are not given their strength until the first scroll, so a menu opens with the first row erased. Tracing why (run 52862065834).
+  - The older long-menu checks on the same commit (run 52858942553): many fail, some of them about resting the pointer on an arrow. A run with the old backend (52861813475) will say which of them the mask caused.
+- 2026-12-30T23:45Z Cause of the erased first row in a popup: the renderer draws a new live binding at the element's static value until its source next changes, and the top mask's value (0 at rest at the top) never changes. Repaired by giving each mask that value as its static opacity (6ecf79d85d).
+  - The mask also broke things the old backend does not (resting on an arrow, a select opening at its chosen row, keys): a run is narrowing down which part (wrapper or masks). Not ready to show.
+- 2026-12-31T00:04Z Masks now right in the pictures looked at from a popup surface: strength rises by about 1/28 a point of scroll (old backend: 0.95 at the first point). Also fixed: the masked list lost its own key, so resting on an arrow, keys and a select's opening row stopped scrolling (a140c2b1b7). Final runs on both processors and one with the old backend are going. Not ready to show.
+- 2026-12-31T00:35Z Old backend run (52869226300) is red on every mask check in window and popup; the repaired one was green on all but one opening, which read the list where an earlier opening had put it (check fixed). It also showed the mask's wrapper coming between the menu and its items for a screen reader: fixed (c9518ab904). Last full runs on both processors going.
+- 2026-12-31T00:57Z Full runs on both processors (c9518ab9: 52871766051, 52871663902): every mask check green but one surface opening, and nothing fails that does not also fail with the old backend (52869226300).
+  - The one: a select's list in a popup opens 800 points tall and shrinks to 776 a moment later, with the old backend too, while its rect still says 800; the check now reads the drawn height (a472eda476). Mask-only runs going.
+- 2026-12-31T01:11Z Masks right in every frame of the check, window and popup, both processors (a472eda476: runs 52874640926 and 52874666494, 18 of 18). Branch head dcd9c94f08 only puts the lock file back.
+  - Waiting for the coordinator to look before the owner does. Other long-menu checks still failing also fail with the old backend (52869226300).
+- 2026-12-31T01:11Z preview: canvas kit/t1543-arrow-blur: Menu: long
+- 2026-12-31T01:11Z The mask's repair is accepted (kit/t1543-arrow-blur dcd9c94f08): the pictures of the first frames and of the resting menus were looked at, light and dark. Next: one branch of it, of kit/t1543-held-scroll c9151da630 and of T2801, on the 83rd build, with one renderer pin; and the 33 older checks of long_menus.py that are red with and without it, each explained.
+- 2026-12-31T01:13Z started
+- 2026-12-31T01:17Z Join: the pin df36ae95 does not hold anchored-fit-snap-areas, which the long-menus code calls (menus under or over their trigger, and submenus, are cut to whole rows by it). Asked kit-coordinator to add it as a fourth renderer commit; proofs run meanwhile on a patched copy of the pin.
+- 2026-12-31T01:25Z Join done on kit/t1543-join: the mask repair, the held-scroll repair and T2801 merged over the 83rd build; a popup's scrolls now go by the framework's one route (route/run_asked), not the branch's own queue. Pin at eace46eb (four renderer commits). Hosted runs on 098a7c17a3: static checks, long-menus and the other menu parts, arm64 and x86_64.
+- 2026-12-31T01:48Z Joined branch 4e6e76ba31: hosted static run 52879828098 is green (kit-core and backend-rune tests, clippy, typecheck, component and plan checks). Behaviour runs on both processors are going.
+- 2026-12-31T02:44Z Moved to the 84th build: menus open from a submenu still fail in the new checks, and the 83rd has waited for this long enough
+- 2026-12-31T02:45Z Causes of the long menus' red checks on the joined branch, so far.
+  - Menus in a surface of their own: the popup is as tall as the screen allows, the list in it ends on a whole row, and the checks placed the strips by the popup's height. They now read the list as drawn.
+  - Short-of-the-end checks: since the arrow fades in over a row, its strip is there only from half a row short of the end (the row showing is the pointer's before that), and the list rests on whole rows. The check moved it 0.3 pt. It now moves it past half a row, a second check holds the other side of the rule, and docs/overlays.md says it.
+- 2026-12-31T02:57Z A cause in the renderer, not yet repaired: when a key moves past the end of a long menu's view, the snap of the reveal can fall short of the row, and the renderer then takes the snap point nearest the far end of the allowed range (runtime/scroll/snap.rs, resolve_snap_reveal_hit): the list jumps a page and the row lands at the other end. Seen in a menu in a surface of its own, by the arrows and by typing a name. Measuring what makes the list's height miss the rows by a point.
+- 2026-12-31T03:14Z Found it: a menu in a surface of its own was held 1 pt short of whole rows at scale 1 (its half-point edge is laid out as a whole pixel), so a key that passed the view's end fell short of the snap point and the renderer threw the list to the other end. view.rs list_step counts the edge as laid out; a new check holds the row at the end it left by. Runs on both processors started.
+- 2026-12-31T03:49Z State for whoever picks this up: branch kit/t1543-join at c6b31f92d7, pushed.
+  - Repaired: the reveal that threw a long menu a page (list height a point short of whole rows at scale 1); a long select's chosen row over its trigger; six wrong assumptions in the long menus' checks.
+  - Checked: on 54bb566716 shell-menus, slow-press, overlay-surfaces and assistive green on both processors; faults put in turn the checks red (mask height, held scroll, list height, select, resting scroll, wheel, T2801's view.rs check).
+  - Left: read long-menus runs gh-52895140083 (arm64), gh-52895152118 (x86_64) and the near-end red proof gh-52895163780; then merge origin/kit/joint-84 and run long-menus and its neighbours again; take the pictures from the long runs' files.
+- 2026-12-31T03:59Z Long menus' part green on both processors before the new base: gh-52895140083 (arm64) and gh-52895152118 (x86_64), 150 passed, none red, none unjudged, on c6b31f92d7. kit/joint-84 is merged in: head d2b25dc4ac, pushed (typecheck and component unit tests green here).
+  - Still to read on d2b25dc4ac: gh-52897743861 (static, arm64), gh-52897753861 and gh-52897764301 (long menus, arm64 and x86_64), gh-52897774287 and gh-52897784434 (slow press, overlay surfaces, shell menus, assistive).
+- 2026-12-31T03:59Z Looked at by the coordinator, light and dark, in a window and in a surface of its own; accepted for the 84th build at d2b25dc4ac once its five runs on the new base are read
+- 2026-12-31T04:26Z Joined in kit/joint-84 (the 84th build). Five runs on the new base read: four green; on x86_64 one check red (gh-52897764301), whose two pictures show the same rows in the same places and only the row under the pointer lit later. The check now tells a late highlight from a list that moves (58e183f294)
+- 2026-12-31T05:22Z Found by the whole app run of the 84th build: a short select near a window's top, with its last value chosen, opened a row too low (gesture.select.click-stays and two more, run 52903415949). It took itself as longer than its room without knowing the window's height.
+  - The host now says a window's size, and the list scrolls only when it is longer than that. The final app run judges it
+- 2026-12-31T05:32Z assigned: kit-coordinator

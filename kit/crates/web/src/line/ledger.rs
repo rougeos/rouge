@@ -88,10 +88,14 @@ impl Ledger {
         if let ToApp::Here { mark } = message {
             return if self.mark.take() == Some(*mark) { Ok(Verdict::Take) } else { Err(End::Broken("an answer to no question")) };
         }
+        // A download outlives its page. The run matches this against its outstanding saves.
+        if matches!(message, ToApp::Downloaded { .. }) {
+            return Ok(Verdict::Take);
+        }
         let Some(page) = message.page() else { return Ok(Verdict::Leave) };
         let Some(known) = self.pages.get_mut(&page) else { return Err(End::Broken("a page that is not open")) };
-        if matches!(known.stage, Stage::Offered(_)) && !matches!(message, ToApp::State { .. } | ToApp::Closed { .. }) {
-            return Err(End::Broken("more than its state of a page that nobody has taken"));
+        if matches!(known.stage, Stage::Offered(_)) && !matches!(message, ToApp::State { .. } | ToApp::Closed { .. } | ToApp::Download { .. } | ToApp::Offered { .. }) {
+            return Err(End::Broken("an event of a page that nobody has taken"));
         }
         let leaving = known.stage == Stage::Closing;
         match message {

@@ -94,6 +94,22 @@ scrolls itself. Tab is the page's while it has focus; when the page gives focus 
 (`focus_next`), focus moves to our next or previous element, unless it is somewhere else by then. The page's
 cursor is shown over the element.
 
+**Quit is the window's.** While the window's Quit command can run, its chord (Control+Q, or Command+Q with the
+command key at the logo key, or what the app's table gives it) goes to the window's commands and not to the page:
+it runs once, as from a field, and the page hears neither the press, the repeats nor the release of that key,
+whichever key is let go first. A letter that the page has already, and that Control joins while it is held, stays
+the page's. Where the app declares no Quit, or it is switched off, the chord is the page's. No other command has
+this: a page gets every other chord, and the app's commands do not run while a page has the keyboard. The window
+knows the strokes from the published commands (`quit`, [commands.md](commands.md#keys)).
+
+**Which key.** A page is told two things of a key: the place (`event.code`, from the key itself) and what the
+layout makes of it (`event.key`). On Linux the input carries the kernel's code of the key, and the engine's
+program turns it into what Chromium reads (`kit_web::physical`). On macOS the place is still worked out from the
+character, as on a US layout. A modifier pressed by itself reaches a page on Linux only.
+
+`packages/web/test/web_keys.py` checks both: in the part `web-view` over the stand-in engine, which says what
+reached it, and by hand or in a job with `--real`, where a page's own script judges every key of the keyboard.
+
 **Copy, cut and paste** are the app's, not the engine's ([below](#copy-cut-and-paste)).
 
 **Input methods** (accents, Japanese, Chinese, a panel of emoji). The engine tells the app where text goes in the
@@ -212,6 +228,7 @@ download's name is counted in its own bytes, as a folder does.
 | An address | 32 KiB | one that is longer is told as whose it is: `https://a.example/`, `blob:https://a.example/`, or `data:` | `an_address_is_told_whole_or_as_whose_it_is` |
 | A title, a name, a reason | 1 KiB | cut, between two letters | `a_page_at_its_limits_takes_no_other_along` |
 | Who asks | 1 KiB | the question is refused: a part of an origin is somebody else's | `what_does_not_fit_is_made_to_or_left_out` |
+| Downloads pending or in progress across all profiles | 65 | the 33rd is refused | `downloads_have_room_across_pages_until_canceled_or_finished` |
 | A download's name | one that is no name in a folder: with `/` or a control character, empty, `.`, `..`, or more than 255 bytes; and one with a character that cannot be seen or turns the direction of writing, as those make an ending look like another | `/` and control characters become `_`, what cannot be seen is left out, and of a long name the ending stays when it is 63 bytes or less | the same two |
 | Questions of a page without an answer | 17 | the ninth is refused unasked | `a_page_at_its_limits_takes_no_other_along` |
 | Pages on offer that a page opened | 17 | the ninth is not opened | the same |
@@ -228,6 +245,11 @@ download's name is counted in its own bytes, as a folder does.
 | Pictures of one layer that the app holds | a fourth | none is made until one is back; then the page as it is now | `a_picture_is_the_apps_until_it_gives_it_back` |
 
 - **After a page's address was too long, a reload in a new engine opens only whose it was.**
+- **A failure and its page are told apart.** The engine tells of a failure (`load-failed`), and the page's state
+  says whether its own page about the newest one is shown (`shows_error`): from when that page has loaded until a
+  document starts. With the real engine on Linux a refused address is told in this order: the loading starts, the
+  failure, the title (the host), the end of the engine's page (no start of a load, no new address), the end of the
+  loading. About a second later the engine's page loads once more and gives that up.
 - **A page has an address once it has shown a document.** Until then the engine says that there is none,
   and the app shows the one that it asked for.
 - **Nothing is taken that was not asked for** (`line/ledger.rs`): a page that nobody opened, an
@@ -264,7 +286,7 @@ download's name is counted in its own bytes, as a folder does.
 ### Its start and its end
 
 - **One engine an app**, whatever number of windows it has. The first page starts it. It ends 10 s after
-  the last page of all windows closed; asked to end, it has 3 s, and then it is killed with all that it
+  the last page closes and the last download ends. Asked to end, it has 3 s, and then it is killed with all that it
   started.
 - **The app never waits for the engine**, at quit neither, but once a sideways stroke and for at most 100 ms, over
   a view that asked for free strokes ([A sideways stroke](#a-sideways-stroke)). Its drawing thread takes one lock that other
@@ -285,8 +307,14 @@ download's name is counted in its own bytes, as a folder does.
 - **When it does not answer for 5 s its pages say so**; a start may take 30 s, until the engine says that it has
   started (`an_engine_that_starts_slowly_has_the_time_to`). The question goes along with input, a command or a
   load, so an app that is left alone has no timer. What a person does over the page meanwhile is not done
-  later. The page and its window close at once all the same. Reload is the way out: it ends that engine,
-  with every page in it, and opens this page in a new one.
+  later. The page and its window close at once all the same. Reload ends that engine with every page in it,
+  and opens this page in a new one.
+  - A running engine that answers again before the person reloads can carry on. If the same question
+    goes unanswered for **30 s in all**, the app ends the engine. Its pages stop, even those still loading.
+    Reload opens the last document, or the first address if the page had no document yet.
+  - The engine's main thread answers the question independently of the site. A slow page can take as long as
+    it needs. The Linux check `a_slow_visit_and_an_engine_that_stops_answering` in `crates/web/tests/profiles.rs`
+    holds a local response past that limit, then holds the engine instead.
 - **It gets nothing else of the app's**: its end of the line (on Linux as standard input), a process group of its own,
   the variables listed in `PASSED_ON` (`engine.rs`), and no other descriptor. Its own errors go nowhere,
   as they may hold addresses; `KIT_WEB_ENGINE_ERRORS=1` lets them through for a trial. On macOS nobody who looks
@@ -395,7 +423,59 @@ engine's files, which are its own. Nothing here guards a page from the app that 
 somebody else's account belongs in the person's browser. Another app's pages are out of its reach, as each
 app has an engine and a folder of its own.
 
-What today's engine does not do yet, so nobody builds on it: neither visits, downloads nor questions are told.
+Today's engine does not report visits or ask permission questions yet.
+
+## What shuts a page in
+
+On Linux, Chromium shuts each page's process in twice: a place of its own, and a filter on what it may ask of
+the kernel. The engine runs with both on (`crates/web-cef/src/walls.rs`).
+
+| Where it runs | What a page's process gets |
+| --- | --- |
+| Outside a package, on a system that lets a program make namespaces | Chromium's own, both |
+| Outside a package, on a system that does not, or as root | No page. Its `error` says why and names the switch that asks for open pages |
+| Outside a package, with `--no-sandbox` in `KIT_WEB_FLAGS` | Nothing, as asked. The app's output says that pages are not shut in |
+| In a package, with a helper beside the engine where Chromium looks for its own (`chrome-sandbox`) | Whatever the helper gives |
+| In a package without one | No page. Its `error` says why, and the page counts as stopped |
+| In a package with a helper, where Flatpak gives no smaller sandbox that holds this program | No page, and why |
+| In a package whose engine was updated while the app was open | No page, and why: the app is to be restarted |
+
+Every switch that takes a wall away or makes one weaker counts as `--no-sandbox` does, however it is written
+(`WEAKENING` in `walls.rs`). A package takes none of them: it reads no `KIT_WEB_FLAGS`, and an engine that
+was started with one shows no page.
+
+Flatpak lets nothing inside it make a namespace, so in a package the first wall needs a helper that asks
+Flatpak's portal for a smaller sandbox. Chromium asks only whether a helper is there, and where the helper then gets
+nothing a page stays empty with nothing said. So the engine first asks Flatpak itself (`flatpak-spawn --sandbox`,
+10 s at most) for a sandbox that holds its own program, from a portal that is new enough for the helper. Flatpak
+starts one with the newest files of an extension, not with those the app was started with, which is why an engine
+that finds `.updated` beside itself or above it shows nothing. The helper comes with the
+web engine's extension (`os/elements/delivery/web-engine.bst`): zypak, with patches of ours (`os/patches/zypak/`).
+On macOS nothing is shut in yet.
+
+An engine that never says its first word leaves each page with an `error` that says that it did not start.
+
+The checks are `crates/web/tests/walls.rs`, run by hand or in a job.
+
+## The momentum after a flick
+
+On macOS the system sends the glide after a flick as events of its own, and the kit takes them from the whole
+window, as our lists glide themselves (`own_glide`, docs/scrolling.md). A surface has no glide of ours. So the
+window hands them to the surface whose stroke lifted (`glided`, crates/backend-rune/src/surface.rs), after that
+stroke's own events, and the page is given the system's momentum with its start and its end, as Safari's is. A
+stroke that the page let go (below) takes its momentum with it. A popup's window does not have this hook.
+
+Where the momentum begins and ends are values that an older engine cannot read. An engine says in its hello
+that it takes them (`MOMENTUM_ENDS`, crates/web/src/serve.rs); one that does not is given all of it as momentum
+that moves.
+
+On Linux the system sends no momentum, and nothing makes one for a page: a flick stops where the fingers leave
+it.
+
+What a page is given is measured with `packages/web/test/web_gestures.html` (served by `web_gestures.py`), the
+app `test/app/webGestures.tsx` and the strokes of `tests/conformance/mac/page_gestures.py`, posted with
+`mac/post_scroll.swift` on the macOS test machine and compared with Safari under the same ones. Not given yet: a
+pinch (the page hears nothing), the older `wheelDelta` (0), and the hold of one axis that browsers have on a Mac.
 
 ## A sideways stroke
 
@@ -483,9 +563,20 @@ return isSideways ? <SideTabs><WebView page={page} label={title} /></SideTabs>
 
 The state: `address` (the document on screen; the one asked for until the first), `pending` (what `go` asked for
 that is not there yet, `{ address, isFromPerson }`), `title`, `isLoading`, `canGoBack`, `canGoForward`,
-`error` (`{ address, reason }`: the page itself failed to load), `life` (`live`, `crashed`, `closed`) and
-`isAnswering`.
+`error` (`{ address, reason }`: the page itself failed to load, below), `life` (`live`, `crashed`, `closed`)
+and `isAnswering`.
 
+- **`error` is there for as long as the engine's page about the failure is what the page shows**, also after it
+  is hidden, moved to another view or taken from an offer. `address` stays the last document's meanwhile (a
+  first address that failed: `about:blank`, or the one that the page was opened at), so an address bar shows
+  `pending?.address ?? error?.address ?? address`.
+  - A page that was never opened, because it may not be or the engine did not start, has it too, with nothing on
+    screen.
+  - It ends when another document is there. A newer failure takes its place.
+  - `back`, `forward`, `reload` and `stop` leave it until then. It is undefined while a `go` is on its way, and
+    there again if that comes to nothing and the engine's page is still shown.
+  - A failure that the engine shows no page about sets none: the document stays what it was.
+  - An address that is too long, or a profile too many, was never opened: `error.address` is empty.
 - **`pending` ends** when the page shows another address, when a loading ends, when a load fails, and when the
   app asks for something else. An address that a later `go` replaced on its way, arriving or failing, does not
   end the later one's. It is only ever the app's own words, so a bar that shows it shows nothing of
@@ -498,11 +589,39 @@ that is not there yet, `{ address, isFromPerson }`), `title`, `isLoading`, `canG
   turn does not hide it.
 - **`close()` is for good.** A page that closed itself is the same: `life` is `closed`, `onClosed` is called
   once, and nothing that is asked of it is done. Its views are empty.
-- **What a page opens** comes to `onNewPage` as an offer: `address`, `isFromPress` (the engine's word),
-  `accept(handlers)` and `decline()`. It is answered inside the handler: a handler that returns without an
-  answer, and no handler, refuse the new page. A second answer throws. Until it is taken the page is held: it
-  loads, keeps its opener (`window.opener`), is not drawn, and opens no page itself. Offered are `http`,
-  `https` and `about:blank`. One that closed itself meanwhile is accepted closed.
+- **What a page opens** comes to `onNewPage` as an offer with `address`, the opener's `profile`,
+  `isFromPress` (the engine's word), `accept(handlers)` and `decline()`. Without an answer inside the
+  handler, the offer is refused. A second answer throws. Offered are `http`, `https` and `about:blank`.
+- **Until accepted**, a page loads without drawing and keeps its opener (`window.opener`). It can start a
+  download and open another tab. That tab must itself be accepted before it can open any more. After the
+  handler returns, the page reports its downloads and offers in order. A page that closed itself meanwhile
+  already has `page.state.life === "closed"` at acceptance. Leave that tab hidden. Its `onClosed` comes once,
+  after the held events. Declining the page declines its held events too.
+
+### Downloads
+
+Give `onDownload` to `openWebPage`, `useWebPage` or `offer.accept`. Inside that handler, call `download.save(path)`
+once to accept, or `download.cancel()` to decline. Returning without an answer or omitting the handler declines.
+A later `cancel()` stops a transfer until the file starts to be published. Closing the source page does
+not cancel the download.
+
+- `download.profile` is the profile of the page that started the download, even if the app switched profiles.
+  `address` and the suggested `name` come from the engine. Treat them as display data and never make a path
+  from them.
+- The app supplies an absolute path in a folder it can already write. The engine gets a fresh file in a
+  private folder alongside it. On success the framework links the completed file into place, so an existing
+  name is never replaced. A file system without hard links cannot take the file this way.
+- `await download.result` gives `"saved"`, `"canceled"` or `"failed"`. A destination already in use, an
+  interrupted transfer or an engine that stops during it means `"failed"`.
+- The app's greeting advertises `downloads`. An older engine offers none, and a newer one refuses downloads
+  and early nested offers when the app lacks that capability.
+
+With the native module built for web and `KIT_WEB_ENGINE` set to the pinned engine,
+`node packages/web/test/download.mjs` in `kit/` runs a loopback server and checks both event orders.
+One response finishes before the app accepts the page. For the others the server withholds the end
+of the file until the source tab has closed, and checks for a disconnect on cancellation or refusal.
+
+### A view with an address
 
 `<WebView src>` is the older form: a view with a page of its own.
 
@@ -519,8 +638,19 @@ that is not there yet, `{ address, isFromPerson }`), `title`, `isLoading`, `canG
 | `testID` | |
 | `ref` | A `WebViewHandle`: `navigate`, `back`, `forward`, `reload`, `stop`, `eval`. |
 | `onStateChange` | The address, title, whether it is loading, and whether it can go back or forward (`WebViewState`). |
-| `onFirstFrame` | The milliseconds to the page's first frame. |
+| `onFirstFrame` | Milliseconds from opening the view to the first picture of the page given to its surface. |
 | `onLoadError` | An address that failed to load, and why. |
+
+**The first picture.** The app’s own background shows until the page paints. The engine can send an
+empty canvas before that, even after it has reported the title. The view passes over those pictures.
+A page that paints only white or black, or leaves its background transparent, counts just the same.
+The callback fires once per view, when its surface has received the page’s first main picture. A popup
+cannot trigger it. A page can still be loading when it first paints.
+
+In the main document the engine asks for two successive animation callbacks in its own script context.
+The browser can draw between them. The engine then asks for a fresh picture, even on a still page.
+If the document or a reply never arrives, it asks for the picture a second after loading ends. A new
+document cancels that recovery.
 
 **`src` is the first address, not the present one.** A page goes on by itself: by a link, a redirect, a
 script. Show the address that the view reports, and never give it back as `src`: each step of the page would
@@ -585,6 +715,7 @@ cargo build --release -p kit-web-cef -p web-probe
 cp target/release/kit-web-engine "$CEF_PATH/Release/"     # it finds the engine's files beside itself
 export KIT_WEB_ENGINE=$CEF_PATH/Release/kit-web-engine    # how an app finds the engine's program
 target/release/web-probe show         # the browser-like scene; `measure` runs the measurements
+cargo test --release -p kit-web --test first_picture -- --ignored --nocapture
 ```
 
 The probe itself needs no engine to be built. The React demo (`apps/web-demo`) needs the native module built
@@ -652,10 +783,10 @@ machine. A check that takes a picture waits for the picture: the demo writes "fi
   mode did not ask us to take focus back in our tests.
 - **Accessibility.** The page's accessibility tree is not delivered to ours.
 - **Profiles** cannot be listed or removed, and nothing of one can be cleared.
-- **Drag and drop, context menus, file choosers, dialogs (`alert`), permissions, downloads.**
+- **Drag and drop, context menus, file choosers, dialogs (`alert`), permissions, download progress.**
 - **Of the design's page object** (section 8, first version): the lists of the visits back and forward and
   `back(steps)`; `icon`, `progress`, `origin`, `security`; a `pending` address for what the page itself starts;
-  `refused`, `stays`, `endsAt`; `onVisit`, `onDownload`; questions; `offer.profile`; a still picture for
+  `refused`, `stays`, `endsAt`; `onVisit`; questions; a still picture for
   `fakeWebPage`; the Rust form. `src`'s `eval` is still there.
 - **Input methods.** Text that is written already is not taken back to be composed again (T2303). A script in a page
   sees the composition and the input, and no key press for them, where a browser tells it of one.

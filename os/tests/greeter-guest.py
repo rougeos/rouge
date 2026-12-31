@@ -191,13 +191,16 @@ def leaving():
     check("a sign-out leaves the greeter in front", rc == 0 and wait(greeter_front, 10), f"rc={rc} {took} s {state()}")
     # What the wait adds is told against a screen's unit that returns at once,
     # in both runs with nothing done at the session's end (the marks wait).
+    # That the wait took place is told by its own 2 s, not by the difference:
+    # a usual sign-out that was slow once (1.16 s for 0.6) hid half of it.
     sh("systemctl stop rouge-screen-ended.path")
     drop_in("rouge-screen@.service", "g20", "[Service]\nExecStart=\nExecStart=/usr/bin/true\n")
     _, usual = signout()
     drop_in("rouge-screen@.service", "g20", "[Service]\nExecStart=\nExecStart=/usr/bin/sleep 60\n")
     rc, broken = signout()
     check("a sign-out with the screen's unit hanging takes 2 s more at most, and succeeds",
-          rc == 0 and not open_folder() and 1.5 <= broken - usual <= 3.5, f"rc={rc} {broken} s, usual {usual} s")
+          rc == 0 and not open_folder() and broken >= 1.9 and usual < broken <= usual + 3.5,
+          f"rc={rc} {broken} s, usual {usual} s")
     sh(f"systemctl stop rouge-screen@{USER}.service")
     undo("rouge-screen@.service", "g20")
     sh("systemctl start rouge-screen-ended.path")

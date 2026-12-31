@@ -116,6 +116,23 @@ test("each is an element of its own with what the app says of it, and a change i
   assert.deepEqual(requests, [], "the tree says all of it");
 });
 
+test("the resize motion belongs to the window that asks for it with a size", async () => {
+  const kit = await load();
+  const window = (id, height, shouldAnimateResize) => h(kit.Window, {
+    key: id, id, size: { width: 428, height }, shouldAnimateResize, onClose() {},
+  }, h("view", {}));
+  await show(kit, [window("a", 108, true), window("b", 108)]);
+  assert.deepEqual(top.map((n) => props.get(n).window), [
+    { id: "a", size: [428, 108], should_animate_resize: true },
+    { id: "b", size: [428, 108] },
+  ]);
+  batches.length = 0;
+  await show(kit, [window("a", 182, true), window("b", 108, false)]);
+  assert.deepEqual(batches.flatMap((x) => x.ops), [["u", rootOf("a"), { window: { id: "a", size: [428, 182], should_animate_resize: true } }]]);
+  await show(kit, [window("a", 108, false), window("b", 108)]);
+  assert.deepEqual(props.get(rootOf("a")).window, { id: "a", size: [428, 108] });
+});
+
 test("a close reaches the window that was closed, in any order, and the others stay", async () => {
   const kit = await load();
   const seen = [];
@@ -549,11 +566,11 @@ test("an element in no <Window> is said once there are two", async () => {
 test("a start's own --size is of the window that opens alone, for as long as it is there", async () => {
   const kit = await load({ env: { KIT_RUNS_WITHOUT_WINDOW: "1", KIT_SIZE_ASKED: "1" } });
   const size = { width: 640, height: 480 };
-  const window = (id, title) => h(kit.Window, { key: id, id, title, initialContentSize: size, onClose() {} });
+  const window = (id, title) => h(kit.Window, { key: id, id, title, initialContentSize: size, size, shouldAnimateResize: true, onClose() {} });
   await show(kit, window("a"));
   await show(kit, [window("a", "A"), window("b", "B")]);
   assert.deepEqual(top.map((n) => props.get(n).window), [
     { id: "a", title: "A", restorable: false },
-    { id: "b", title: "B", content_size: size, tells_late_size: true },
+    { id: "b", title: "B", size: [640, 480], should_animate_resize: true, content_size: size, tells_late_size: true },
   ], "the desktop has no say in the size of that one either, and it has in the other's");
 });

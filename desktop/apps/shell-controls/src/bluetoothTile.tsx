@@ -7,6 +7,7 @@ import { t } from "@rouge-kit/intl";
 import { deviceName } from "@rouge-kit/system/bluetooth";
 import { bluetoothEntries, bluetoothGlyph, bluetoothPick } from "./bluetoothMenu.ts";
 import { connectedDevices, lostInput } from "./bluetoothModel.ts";
+import { DEVICE_MENU_WIDTH } from "./menuNote.ts";
 import { QuickTile, type QuickTileState } from "./quickTile.tsx";
 import { useBluetooth } from "./useBluetooth.ts";
 import { useSettingsRow } from "./useSettingsRow.ts";
@@ -57,6 +58,7 @@ export const BluetoothTile: FC<BluetoothTileProps> = props => {
       state={state}
       menuLabel={t`Bluetooth Options`}
       menu={bluetoothEntries(controller, settings)}
+      menuMinWidth={DEVICE_MENU_WIDTH}
       isMenuInitiallyOpen={isMenuInitiallyOpen}
       toggleRef={toggleRef}
       isFixedWidth

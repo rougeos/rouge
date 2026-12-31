@@ -184,6 +184,14 @@ text = ["kit/patches/rune/NOTICE"]
 elsewhere = "the crate's own files"
 
 [[notice]]
+name = "zypak, with nickle"
+license = "BSD-3-Clause"
+used = "the web engine's extension, on the development image: the helper that shuts its pages in"
+keeper = "os"
+text = ["os/patches/zypak/NOTICE", "os/patches/zypak/COPYING"]
+elsewhere = "the extension's share/licenses/zypak"
+
+[[notice]]
 name = "Chromium pointer pictures, in the renderer"
 license = "BSD-3-Clause"
 used = "inside the native module (the pointers of middle-click scrolling)"
@@ -363,6 +371,23 @@ keeper = "os"
 text = ["os/patches/flatpak/NOTICE", "os/patches/flatpak/COPYING"]
 elsewhere = "/usr/share/licenses/rouge/flatpak on the image"
 decision = "D423"
+
+[[notice]]
+name = "libghostty-vt, with our changes"
+license = "MIT"
+used = "the engine of the Terminal"
+keeper = "os"
+text = ["os/patches/ghostty/NOTICE", "os/patches/ghostty/COPYING"]
+elsewhere = "/usr/share/licenses/rouge/libghostty-vt on the image"
+image = "not in the image until the framework's module links it (T2721)"
+
+[[notice]]
+name = "Zig, with our change"
+license = "MIT"
+used = "the compiler that libghostty-vt is built with"
+keeper = "os"
+text = ["os/patches/zig/NOTICE", "os/patches/zig/COPYING"]
+ships = false
 
 [[notice]]
 name = "xdg-dbus-proxy, with our patch"

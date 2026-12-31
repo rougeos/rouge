@@ -62,6 +62,8 @@ def bus_with(hc):
             # While `holding`, what a caller's check asks first is answered at `release`; `then_main`: the manager
             # says that the main process is another just before it answers with the one it was.
             self.holding, self.held, self.then_main = False, [], None
+            # How many times it was asked to tell of changes, and how many of the next it refuses.
+            self.subscribed, self.not_yet = 0, 0
             super().__init__(path)
 
         def serve(self, conn):
@@ -94,6 +96,13 @@ def bus_with(hc):
                     if first == MANAGER:
                         self.ours = conn
                     reply("u", struct.pack("<I", 1))
+                elif member == "Subscribe":
+                    self.subscribed += 1
+                    if self.not_yet:
+                        self.not_yet -= 1
+                        self.message(3, [*back, (4, "s", "org.freedesktop.DBus.Error.NoReply")], conn=conn)
+                    else:
+                        reply()
                 elif member in ("AddMatch", "RemoveMatch"):
                     self.asked.append((member, first))
                     reply()
@@ -171,6 +180,11 @@ def bus_with(hc):
             body = pad(body, 4) + struct.pack("<I", 0)
             self.message(4, [(1, "o", UNIT_PATH), (2, "s", "org.freedesktop.DBus.Properties"),
                              (3, "s", "PropertiesChanged"), (7, "s", MANAGER_NAME)], "sa{sv}as", body, conn=self.ours)
+
+        def manager_came(self):
+            body = string(string(string(b"", "org.freedesktop.systemd1"), ":1.90"), ":1.91")
+            self.message(4, [(1, "o", "/org/freedesktop/DBus"), (2, "s", "org.freedesktop.DBus"), (3, "s", "NameOwnerChanged"),
+                             (7, "s", "org.freedesktop.DBus")], "sss", body, conn=self.ours)
 
         def gone(self, name):
             del self.pids[name]
@@ -317,6 +331,14 @@ def step(hc, renderer, target, work):
         bus.main_is(sleepers[2].pid)
         say(hc.wait_for(lambda: typed(H) == press(H), timeout=3), "what was asked is forgotten as the unit's main process changes")
         bus.main_is(sleepers[0].pid)
+        asks("WatchKeyboard"), grabs([CAPS_SYM], [(0x68, 0)])
+        # A manager that comes and does not take our asking at once: the main process changed with nothing told.
+        asked_before, bus.not_yet, bus.main = bus.subscribed, 2, sleepers[2].pid
+        bus.manager_came()
+        freed = hc.wait_for(lambda: typed(H) == press(H), timeout=8)
+        say(freed and bus.subscribed - asked_before == 3,
+            f"a manager that came is asked until it takes it, and the main process is then read: {bool(freed)}, {bus.subscribed - asked_before}")
+        bus.main = sleepers[0].pid
         asks("WatchKeyboard"), grabs([CAPS_SYM], [(0x68, 0)])
         bus.gone(READER)
         freed = hc.wait_for(lambda: typed(H) == press(H), timeout=3)

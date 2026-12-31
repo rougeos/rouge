@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-30T03:32Z
+updated: 2026-12-30T19:18Z
 parent: T2530
 ---
 
@@ -47,3 +47,4 @@ The base's half asks the desktop over the lock's connection, version 2, as the q
 - 2026-12-30T03:32Z On main with the desktop's 78th build (4a6fe5f21b), 2026-12-30: green in every job on both processors (kit run 52663864143, desktop run 52662798587).
 - 2026-12-30T03:32Z checked: Each of the four questions (it is you, unlock, a command as administrator, a key of ssh) has its own sentence, with the app's name as sure as the computer is of it; an unknown one has a general sentence
 - 2026-12-30T03:32Z checked: The keys go to the prompt at once only where the asking app's window is in front, and after a click otherwise
+- 2026-12-30T19:18Z Image test G49 now expects the desktop to draw an app's question (words, no answer by itself, password gives yes, Escape a no). Passed twice on a hosted x86_64 runner against image 32's test image (trial runs, not a check). The commits wait for the OS coordinator.

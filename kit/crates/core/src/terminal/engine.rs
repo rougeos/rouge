@@ -2,6 +2,8 @@
 //! keeps the screen they make; the control draws it and takes the keys. Nothing here names an
 //! engine, and nothing outside the one that implements [`Engine`] may.
 
+use std::hash::{Hash, Hasher};
+
 /// Columns and rows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Size {
@@ -82,12 +84,60 @@ pub struct Cell {
 /// A row as an engine hands it over: a cell a column, and the letters of all of them in one
 /// string, so that reading a row allocates nothing once the buffers have grown. The reader owns
 /// it and an engine fills it.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Debug, Default, PartialEq, Eq)]
 pub struct Row {
     cells: Vec<Cell>,
     text: String,
     /// The line runs on into the next row.
     pub is_wrapped: bool,
+    /// The first and last selected column, both included.
+    pub selected: Option<(u16, u16)>,
+}
+
+// By hand, so that `clone_from` fills the buffers a row already has.
+impl Clone for Row {
+    fn clone(&self) -> Self {
+        Row { cells: self.cells.clone(), text: self.text.clone(), is_wrapped: self.is_wrapped, selected: self.selected }
+    }
+
+    fn clone_from(&mut self, from: &Self) {
+        self.cells.clone_from(&from.cells);
+        self.text.clone_from(&from.text);
+        self.is_wrapped = from.is_wrapped;
+        self.selected = from.selected;
+    }
+}
+
+impl Cell {
+    /// All that a cell holds, in one number.
+    fn packed(&self) -> u128 {
+        let ink = |ink: Ink| -> u128 {
+            match ink {
+                Ink::Default => 0,
+                Ink::Indexed(n) => 1 << 24 | u128::from(n),
+                Ink::Rgb(r, g, b) => 2 << 24 | u128::from(r) << 16 | u128::from(g) << 8 | u128::from(b),
+            }
+        };
+        let s = &self.style;
+        let flags = [s.is_bold, s.is_italic, s.is_dim, s.is_inverse, s.is_struck, s.is_hidden].iter().fold(0, |all, &is| all << 1 | u128::from(is));
+        u128::from(self.end) | u128::from(self.width & 3) << 32 | (s.underline as u128) << 34 | flags << 37 | ink(s.fg) << 43 | ink(s.bg) << 69 | ink(s.underline_ink) << 95
+    }
+}
+
+// By hand, and in long runs of bytes: a screen hashes rows as it draws, and field by field costs
+// several times as much.
+impl Hash for Row {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        let mut run = [0; 1024];
+        for cells in self.cells.chunks(run.len() / 16) {
+            for (into, cell) in run.as_chunks_mut::<16>().0.iter_mut().zip(cells) {
+                into.copy_from_slice(&cell.packed().to_le_bytes());
+            }
+            state.write(&run[..cells.len() * 16]);
+        }
+        self.text.hash(state);
+        (self.is_wrapped, self.selected).hash(state);
+    }
 }
 
 impl Row {
@@ -95,6 +145,7 @@ impl Row {
         self.cells.clear();
         self.text.clear();
         self.is_wrapped = false;
+        self.selected = None;
     }
 
     /// The next column. `letter` is one letter as a person sees it, with its combining marks:
@@ -147,6 +198,8 @@ pub struct Modes {
     pub is_application_keypad: bool,
     pub is_focus_reporting: bool,
     pub is_mouse_reporting: bool,
+    /// On the alternate screen the wheel types arrows.
+    pub is_alternate_scroll: bool,
 }
 
 /// What bytes did besides changing the screen. Of [`Source::Replay`] only the title is set.
@@ -158,6 +211,94 @@ pub struct Effects {
     pub copy: Option<String>,
     pub title: Option<String>,
     pub has_bell: bool,
+}
+
+/// Modifier keys, as held. `meta` is the logo key (Command on a Mac).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct KeyMods {
+    pub shift: bool,
+    pub ctrl: bool,
+    pub alt: bool,
+    pub meta: bool,
+}
+
+/// A key that types no letter of its own, or a letter's key.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum KeyName {
+    /// The letter the key types with Shift as held, such as `a`, `A` or `%`.
+    Char(char),
+    Enter,
+    Tab,
+    Backspace,
+    Escape,
+    Delete,
+    Insert,
+    Home,
+    End,
+    PageUp,
+    PageDown,
+    Up,
+    Down,
+    Left,
+    Right,
+    /// F1 to F24.
+    Function(u8),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct KeyPress {
+    pub key: KeyName,
+    pub mods: KeyMods,
+    /// Held down and said again.
+    pub is_repeat: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Pointer {
+    Press,
+    Release,
+    Motion,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Button {
+    Left,
+    Middle,
+    Right,
+    WheelUp,
+    WheelDown,
+    WheelLeft,
+    WheelRight,
+}
+
+/// The pointer over a cell of the view.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MouseEvent {
+    pub action: Pointer,
+    /// The button that changed, or the one held while moving.
+    pub button: Option<Button>,
+    pub column: u16,
+    pub row: u16,
+    pub mods: KeyMods,
+}
+
+/// What a selection grows by.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Unit {
+    Cell,
+    Word,
+    Line,
+}
+
+/// A change of the selection. Columns and rows are of the view.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Select {
+    /// A new one begins here. With [`Unit::Cell`] nothing is selected until it is extended.
+    Start { column: u16, row: u16, unit: Unit },
+    /// Its other end moves here.
+    Extend { column: u16, row: u16 },
+    All,
+    Clear,
 }
 
 /// A terminal engine.
@@ -191,4 +332,41 @@ pub trait Engine: Send {
     /// The cursor in the view; not visible while the view is scrolled away from it.
     fn cursor(&self) -> CursorState;
     fn modes(&self) -> Modes;
+
+    // What a person does with it. An engine that is no terminal emulator (the stand-in) leaves
+    // these as they are: it sends nothing and selects nothing.
+
+    /// The bytes that a key sends to the program, as its modes ask; empty for none.
+    fn key(&mut self, _press: KeyPress) -> Vec<u8> {
+        Vec::new()
+    }
+    /// The bytes of a paste: marked where the program asked for that, and with nothing in it
+    /// that could end the mark. Where nothing marks it, it is as typed keys: no control character
+    /// but tab and the line breaks, and a carriage return with a line feed is one break.
+    fn paste(&mut self, _text: &str) -> Vec<u8> {
+        Vec::new()
+    }
+    /// A mouse report; empty when the program asked for none of this kind.
+    fn mouse(&mut self, _event: MouseEvent) -> Vec<u8> {
+        Vec::new()
+    }
+    /// The keyboard came or went, if the program asked to hear.
+    fn focus(&mut self, _has_keyboard: bool) -> Vec<u8> {
+        Vec::new()
+    }
+    /// The changed rows are given by the next `read_changes`.
+    fn select(&mut self, _select: Select) {}
+    /// Whether anything is selected.
+    fn has_selection(&self) -> bool {
+        false
+    }
+    /// The selected text, wrapped lines joined; `None` with nothing selected or more than can
+    /// be held.
+    fn selected_text(&mut self) -> Option<String> {
+        None
+    }
+    /// The address of the link that the program put on this cell of the view.
+    fn link_at(&mut self, _column: u16, _row: u16) -> Option<String> {
+        None
+    }
 }

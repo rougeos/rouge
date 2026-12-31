@@ -1,12 +1,13 @@
 # The Branding part's plan, in order
 
-**Working plan, updated 2026-12-29.** The [website spec](39-website.md) records the owner's choices. The board holds the state of each task.
+**Working plan, updated 2026-12-30.** The [website spec](39-website.md) records the owner's choices. The board holds the state of each task.
 
 ## First review
 
 - **Home (T1645).** The fourth round showed the desktop but gave visitors little reason to switch. Get the owner's approval on the story, opening copy and section order before changing the design. Explain what Rouge is and what someone could do with it in everyday language. Leave the current preview in place. When design resumes, keep the header and laptop in view and give the text more room.
 - **Cosmos (T1663).** Get the owner's approval on factual browser copy before adapting it for A, C or D. Explain how Cosmos handles open tabs and bookmarks. State performance targets clearly and give one example of a question an AI assistant could answer using selected pages. Keep tab placement secondary.
-- **Feature icons (T2374).** With Kit and Apps, try one SVG per approved feature in a Settings example and in the tour. Reuse the T224 tile, material and small-size checks. Keep this study separate from the outstanding name and localization choices (T1675).
+- **Feature names (T1675).** Apply [D600](../decisions/D600-feature-names-across-languages.md) across the site, guide and desktop. T2828 asks separately about the name for the focused agent mode (Q600). The owner can leave it open until there is a prototype.
+- **Feature icons (T2374).** Six proposals are in the Settings example and tour. Keep their labels separate from the shared SVGs. Wait for visual approval before landing the artwork with Kit and Apps.
 - **Next.** Settle the home direction before adapting it for other audiences or building out the rest of the site. Leave the guide, audience pages and decision archive available for review on their own branches. Keep previews local under T1647.
 
 The owner, 2026-12-26: "As the branding coordinator, you'll also be responsible for the public website for rouge. This will be in the monorepo, deployed as a cloudlfare worker. We'll use tanstack start as the framework, with Vite/React. We're still quite a ways to a release, but we need to start the work now so that we can iterate."
@@ -54,7 +55,7 @@ For Cosmos, try keeping the same page in view as the visitor moves tabs from the
 ## After the first review
 
 1. Review the curated decision pages (T1669) and guide (T1649) against the chosen home direction. Keep the source records read-only.
-2. Revisit the audience pages (T1665) and standalone products (T1663). Verify platform and availability claims with their owners. Keep the feature naming and localization choices on T1675.
+2. Revisit the audience pages (T1665) and standalone products (T1663). Verify platform and availability claims with their owners. Check the localized labels against the [feature names](39-website.md#feature-names-and-icons).
 3. Check the loading costs again when the preview routes join the site (T2122). The weekly performance and organization reviews were T2119 and T2120.
 4. Revisit deployment after homepage approval. Check the permanent domain with OS, Apps and Communications before publishing links. Hardware pages follow measured results cleared for publication.
 

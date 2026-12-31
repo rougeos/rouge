@@ -7,6 +7,11 @@
 //
 //   <Preview><Button forceState={["press"]}>Save</Button></Preview>
 //
+// A control that a component draws itself, where no prop reaches it (an item of the bar, a tile's
+// chevron), is named by its testID instead, so that a canvas entry shows a whole screen held pressed:
+//
+//   <Preview forced={{ "menu-bar-wifi": ["press"] }}><TopBar /></Preview>
+//
 // The mechanism is one host prop (`forceState` on the element that paints the state, which the
 // core turns into the press or focus look; docs/protocol.md) plus `open`, which is the component
 // state the control already has (aria-expanded). A tool outside React can set the same host prop
@@ -24,13 +29,16 @@ export type ForcedState = "press" | "focus" | "open";
 // Constants.
 //
 
-const PreviewContext = createContext(false);
+/** Undefined outside a preview; in one, the states forced on controls by their testID. */
+const PreviewContext = createContext<Readonly<Record<string, readonly ForcedState[]>> | undefined>(undefined);
 
 //
 // Props.
 //
 
 export interface PreviewProps {
+  /** By a control's testID (under a menu, the menu's): the states it is drawn in. */
+  readonly forced?: Readonly<Record<string, readonly ForcedState[]>>;
   readonly children: ReactNode;
 }
 
@@ -40,14 +48,17 @@ export interface PreviewProps {
 
 /** Marks a subtree as a preview: components inside honour `forceState`. */
 export const Preview: FC<PreviewProps> = props => {
-  const { children } = props;
-  return <PreviewContext.Provider value={true}>{children}</PreviewContext.Provider>;
+  const { forced, children } = props;
+  const outer = useContext(PreviewContext);
+  return <PreviewContext.Provider value={{ ...outer, ...forced }}>{children}</PreviewContext.Provider>;
 };
 
 /** The states to force on a control, or nothing outside a preview. */
-export function useForced(force: readonly ForcedState[] | undefined) {
-  const isPreview = useContext(PreviewContext);
-  const on = isPreview && force?.length ? force : undefined;
+export function useForced(force: readonly ForcedState[] | undefined, testID?: string) {
+  const preview = useContext(PreviewContext);
+  const named = testID === undefined ? undefined : preview?.[testID];
+  const all = named ? [...named, ...(force ?? [])] : force;
+  const on = preview && all?.length ? all : undefined;
   const host = on?.filter((s): s is "press" | "focus" => s !== "open");
   return {
     /** The host prop for the element that paints press and focus. */
@@ -59,5 +70,5 @@ export function useForced(force: readonly ForcedState[] | undefined) {
 /** Whether this is a preview. An overlay shown open in a preview is not modal, so it does not
  *  take the canvas's own controls (or a snapshot's reading of the window) away. */
 export function useInPreview() {
-  return useContext(PreviewContext);
+  return useContext(PreviewContext) !== undefined;
 }

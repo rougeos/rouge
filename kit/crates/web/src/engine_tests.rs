@@ -156,6 +156,11 @@ impl Both {
 
     /// A new engine, with numbers that begin again.
     fn starts(&mut self) {
+        self.starts_as(vec![]);
+    }
+
+    /// A new engine that says in its hello that it `can`.
+    fn starts_as(&mut self, can: Vec<String>) {
         let (ours, theirs) = pair().unwrap();
         self.engine = Served::new(Line::new(Way::new(theirs).unwrap()));
         (self.pages, self.on_offer, self.questions, self.offered) = (BTreeSet::new(), BTreeSet::new(), 0, 0);
@@ -163,7 +168,7 @@ impl Both {
         s.runs += 1;
         s.run = Some(Run::new(s.runs, Arc::new(Line::new(Way::new(ours).unwrap()))));
         drop(s);
-        self.engine.line.send(ToApp::Hello { number: NUMBER, can: vec![] }, vec![]).unwrap();
+        self.engine.line.send(ToApp::Hello { number: NUMBER, can }, vec![]).unwrap();
         self.app_reads().unwrap();
     }
 
@@ -268,7 +273,7 @@ fn each_page_has_a_hold_of_its_own() {
     assert_eq!(surface.said(), ["4 attach", "4 clear"], "another one");
     // Its own process is gone, and the engine keeps the page.
     let page = page_of(&both, &view).unwrap();
-    let state = ToApp::State { page, life: Life::Crashed, address: None, title: String::new(), loading: false, can_back: false, can_forward: false, ended: None };
+    let state = ToApp::State { page, life: Life::Crashed, address: None, title: String::new(), loading: false, can_back: false, can_forward: false, ended: None, shows_error: false };
     both.app.0.take(2, state, vec![], &mut Room::default()).unwrap();
     assert_eq!(surface.said(), ["4 no popup", "4 no cursor", "4 no caret"]);
     view.reload();
@@ -498,6 +503,103 @@ fn an_offer_goes_with_its_page() {
     assert!(surface.said().is_empty(), "whoever has that surface keeps it");
 }
 
+/// A closes after B starts a download, opens C and closes itself, all before A's handler returns.
+/// Taking B later delivers its events once. Refusing it releases everything the app cannot hear.
+#[test]
+fn a_download_and_child_wait_for_their_closed_page() {
+    for (first, take) in [(true, true), (false, true), (true, false)] {
+        let mut both = Both::new();
+        let profile = Profile::parse("personal").unwrap();
+        let a = both.app.open(Arc::new(Nothing), ViewOptions { profile: profile.clone(), ..ViewOptions::default() }, Arc::new(|| {}));
+        both.engine_reads();
+        assert!(both.offers(1, "a:b".into()));
+        let request = ToApp::Download { page: 2, download: 1, address: "a:file".into(), name: "name".into() };
+        if first {
+            assert!(both.engine.say(request.clone(), vec![]));
+        }
+        assert!(both.offers(2, "a:c".into()));
+        if !first {
+            assert!(both.engine.say(request, vec![]));
+        }
+        both.closes(2);
+        both.app_reads().unwrap();
+        let id = a.hear().into_iter().find_map(|e| if let Event::Offered { offer, .. } = e { Some(offer) } else { None }).unwrap();
+        a.close();
+        if !take {
+            both.app.refuse(id);
+            both.engine_reads();
+            assert!(both.done.contains(&ToEngine::Cancel { download: 1 }));
+            assert!(both.on_offer.is_empty());
+            assert!(both.app.0.lock().run.as_ref().unwrap().idle.is_some());
+            continue;
+        }
+        let b = both.app.take(id, Arc::new(Nothing), Arc::new(|| {})).unwrap();
+        assert!(b.state().unwrap().standing == Standing::Closed);
+        let events = b.hear();
+        assert_eq!(events.len(), 3);
+        let Event::Download { download, .. } = events[usize::from(!first)] else { panic!("missing download") };
+        let Event::Offered { offer, .. } = events[usize::from(first)] else { panic!("missing child") };
+        assert!(matches!(events[2], Event::Closed));
+        assert!(b.hear().is_empty());
+        b.close();
+        b.close();
+        let c = both.app.take(offer, Arc::new(Nothing), Arc::new(|| {})).unwrap();
+        assert!(c.state().unwrap().standing == Standing::Live);
+        assert_eq!(both.app.0.lock().views[&c.id].options.profile, profile);
+        c.close();
+        let (tx, rx) = mpsc::channel();
+        let path = "/chosen".to_owned();
+        both.app.save(download, path.clone(), move |saved| tx.send(saved).unwrap());
+        both.engine_reads();
+        assert!(both.done.contains(&ToEngine::Save { download: 1, path }));
+        assert!(both.app.0.lock().run.as_ref().unwrap().idle.is_none());
+        if !first {
+            // Answer the save and any earlier heartbeat, then let the engine fall silent.
+            both.app_reads().unwrap();
+            both.engine_reads();
+            both.app_reads().unwrap();
+            assert!(both.app.0.lock().run.as_ref().unwrap().asked.is_none());
+            both.app.cancel(download);
+            assert!(both.app.0.lock().run.as_ref().unwrap().asked.is_some(), "cancel asks for life even without a page");
+            both.engine_reads();
+            assert!(both.done.contains(&ToEngine::Cancel { download: 1 }));
+        }
+        let result = ToApp::Downloaded { download: 1, saved: first };
+        assert!(both.engine.say(result.clone(), vec![]));
+        both.app_reads().unwrap();
+        assert_eq!(rx.try_recv().unwrap(), first);
+        assert!(both.app.0.lock().run.as_ref().unwrap().idle.is_some());
+        assert!(both.engine.say(result, vec![]));
+        assert!(both.app_reads().is_err(), "a second result");
+        assert!(rx.try_recv().is_err());
+    }
+}
+
+#[test]
+fn a_stopped_engine_fails_its_download_and_a_new_one_ignores_a_late_cancel() {
+    let mut both = Both::new();
+    let mut last = None;
+    for _ in 0..2 {
+        let a = both.open();
+        both.engine_reads();
+        assert!(both.engine.say(ToApp::Download { page: 1, download: 1, address: "a:file".into(), name: "name".into() }, vec![]));
+        both.app_reads().unwrap();
+        let id = a.hear().into_iter().find_map(|e| if let Event::Download { download, .. } = e { Some(download) } else { None }).unwrap();
+        let (tx, rx) = mpsc::channel();
+        both.app.save(id, "/chosen".into(), move |saved| tx.send(saved).unwrap());
+        if let Some(previous) = last {
+            assert_ne!(id, previous);
+            both.app.cancel(previous);
+            both.engine_reads();
+            assert!(!both.done.contains(&ToEngine::Cancel { download: 1 }));
+        }
+        both.stops();
+        assert!(!rx.try_recv().unwrap());
+        last = Some(id);
+        both.starts();
+    }
+}
+
 /// What the app takes for a page's address: an address bar shows it.
 #[test]
 fn an_address_never_outlives_its_page() {
@@ -506,7 +608,7 @@ fn an_address_never_outlives_its_page() {
     both.engine_reads();
     let page = page_of(&both, &view).unwrap();
     let says = |address: Option<&str>| {
-        let state = ToApp::State { page, life: Life::Live, address: address.map(String::from), title: String::new(), loading: false, can_back: false, can_forward: false, ended: None };
+        let state = ToApp::State { page, life: Life::Live, address: address.map(String::from), title: String::new(), loading: false, can_back: false, can_forward: false, ended: None, shows_error: false };
         both.app.0.take(1, state, vec![], &mut Room::default())
     };
     let shown = || view.state().unwrap().address;
@@ -516,6 +618,38 @@ fn an_address_never_outlives_its_page() {
     says(Some("")).unwrap();
     assert_eq!(shown(), "", "nobody can say it, and it is not the one before");
     assert!(says(None).is_err());
+}
+
+/// The failure and the state that says it is shown are two messages: in either order, and none of an old
+/// failure is shown over a document.
+#[test]
+fn a_failure_is_shown_only_while_the_engine_says_that_it_is() {
+    let mut both = Both::new();
+    let view = both.open();
+    both.engine_reads();
+    let page = page_of(&both, &view).unwrap();
+    let take = |message: ToApp| both.app.0.take(1, message, vec![], &mut Room::default()).unwrap();
+    let state = |shows_error| take(ToApp::State { page, life: Life::Live, address: Some("a:".into()), title: String::new(), loading: false, can_back: false, can_forward: false, ended: None, shows_error });
+    let fails = |at: &str| take(ToApp::LoadFailed { page, address: at.into(), reason: "no".into() });
+    let shown = || view.state().unwrap().error.map(|e| e.address);
+    state(false);
+    fails("b:");
+    assert_eq!(shown(), None, "not shown yet");
+    state(true);
+    assert_eq!(shown().as_deref(), Some("b:"));
+    state(true);
+    assert_eq!(shown().as_deref(), Some("b:"));
+    // The newest one, over the same page of the engine's.
+    fails("c:");
+    assert_eq!(shown().as_deref(), Some("c:"));
+    state(false);
+    assert_eq!(shown(), None);
+    fails("late:");
+    assert_eq!(shown(), None);
+    // The state first: its failure comes after.
+    state(true);
+    fails("d:");
+    assert_eq!(shown().as_deref(), Some("d:"));
 }
 
 /// Both sides count a text the same way, and nothing that is too long goes without a word.
@@ -534,6 +668,7 @@ fn what_is_too_long_is_said_or_comes_in_parts() {
     both.engine_reads();
     view.go(&quotes(ADDRESS / 2 + 1));
     assert!(view.hear().contains(&Event::LoadFailed { address: String::new(), reason: TOO_LONG.into() }));
+    assert_eq!(view.state().unwrap().error.unwrap().reason, TOO_LONG, "and the page says so");
     assert!(!view.script(&quotes(ADDRESS / 2 + 1)) && view.script(&quotes(ADDRESS / 2)));
     let client = Client { id: view.id, shared: both.app.0.clone() };
     let long = "é\"".repeat(TYPED);
@@ -775,6 +910,29 @@ fn an_engine_and_its_pages_fall_silent_in_one_go() {
     }
     drop(go);
     looks.join().unwrap();
+}
+
+/// The next engine uses the same page and question numbers. Nothing still on its way from the old one counts.
+#[test]
+fn an_old_answer_cannot_wake_a_new_engine() {
+    let mut both = Both::new();
+    let view = both.open();
+    let shared = both.app.0.clone();
+    let old = shared.lock().runs;
+    let page = page_of(&both, &view).unwrap();
+    both.stops();
+    both.starts();
+    view.reload();
+    assert_eq!(page_of(&both, &view), Some(page));
+    drop(shared.fall_silent(shared.lock()));
+    for late in [ToApp::Here { mark: 1 }, ToApp::Closed { page }] {
+        shared.take(old, late, vec![], &mut Room::default()).unwrap();
+    }
+    assert!(view.state().unwrap().standing == Standing::Silent);
+    both.engine_reads();
+    both.app_reads().unwrap();
+    assert!(view.state().unwrap().standing == Standing::Live);
+    assert!(shared.lock().run.as_ref().unwrap().asked.is_none());
 }
 
 /// An app whose engine's program is not there. It counts the starts that got as far as asking for a folder.
@@ -1070,7 +1228,7 @@ fn a_pages_end_is_written_once_for_each_stop_that_the_app_sees() {
     both.engine_reads();
     let page = page_of(&both, &view).unwrap();
     let says = |life, ended| {
-        let state = ToApp::State { page, life, address: None, title: String::new(), loading: false, can_back: false, can_forward: false, ended };
+        let state = ToApp::State { page, life, address: None, title: String::new(), loading: false, can_back: false, can_forward: false, ended, shows_error: false };
         let mut after = After::default();
         let mut s = both.app.0.lock();
         let number = s.runs;
@@ -1164,6 +1322,34 @@ fn a_hidden_page_is_told_so_and_has_no_keyboard() {
     view.show(true);
     both.engine_reads();
     assert!(both.done == [ToEngine::Show { page, on: true }]);
+}
+
+/// Where the system's momentum begins and ends are new values of the line: an engine is given them only when
+/// its hello said that it takes them. No movement is lost to one that did not.
+#[test]
+fn only_an_engine_that_takes_the_ends_of_momentum_is_given_them() {
+    use WheelPhase::{Momentum, MomentumBegan, MomentumEnded};
+    for (can, given) in [
+        (vec![], vec![(Momentum, -20.0), (Momentum, -10.0)]),
+        (vec![crate::serve::MOMENTUM_ENDS.to_string()], vec![(MomentumBegan, -20.0), (Momentum, -10.0), (MomentumEnded, 0.0)]),
+    ] {
+        let mut both = Both::new();
+        both.stops();
+        both.starts_as(can);
+        let surface = Noted::new(&both.app);
+        let _view = both.app.open(surface.clone(), ViewOptions::default(), Arc::new(|| {}));
+        both.engine_reads();
+        let client = surface.client.lock().unwrap().clone().unwrap();
+        both.done.clear();
+        let mut heard = vec![];
+        for (phase, dy) in [(MomentumBegan, -20.0), (Momentum, -10.0), (MomentumEnded, 0.0)] {
+            client.input(Input::Wheel { x: 1.0, y: 1.0, dx: 0.0, dy, precise: true, phase, mods: Mods::default() });
+            // Read one at a time: what waits on the line may be joined.
+            both.engine_reads();
+            heard.extend(both.done.drain(..).filter_map(|m| if let ToEngine::Input { input: Input::Wheel { dy, phase, .. }, .. } = m { Some((phase, dy)) } else { None }));
+        }
+        assert_eq!(heard, given);
+    }
 }
 
 /// A view that wants to know of strokes, on a page that the engine has, and its surface's side of it.
@@ -1274,13 +1460,42 @@ fn a_page_that_comes_back_is_watched_again() {
 
 /// What an engine says of a page's list, cursor, caret and picture.
 fn draws(both: &mut Both, page: u32) {
-    // SAFETY: a new block of memory, taken over at once.
-    let file = unsafe { OwnedFd::from_raw_fd(libc::memfd_create(c"small".as_ptr(), libc::MFD_CLOEXEC)) };
-    File::from(file.try_clone().unwrap()).set_len(4).unwrap();
     assert!(both.engine.say(ToApp::Popup { page, place: Some([1.0, 2.0, 3.0, 4.0]) }, vec![]));
     assert!(both.engine.say(ToApp::Cursor { page, cursor: Cursor::Text }, vec![]));
     assert!(both.engine.say(ToApp::Caret { page, place: Some([1.0, 2.0, 3.0, 4.0]), is_secret: false }, vec![]));
-    assert!(both.engine.say(ToApp::Picture(Picture { page, layer: Layer::Main, picture: 1, width: 1, height: 1, pixels: Pixels::Memory { stride: 4 } }), vec![file]));
+    picture(both, page, Layer::Main, 1);
+}
+
+fn picture(both: &Both, page: u32, layer: Layer, picture: u64) {
+    // SAFETY: a new block of memory, taken over at once.
+    let file = unsafe { OwnedFd::from_raw_fd(libc::memfd_create(c"small".as_ptr(), libc::MFD_CLOEXEC)) };
+    File::from(file.try_clone().unwrap()).set_len(4).unwrap();
+    assert!(both.engine.say(ToApp::Picture(Picture { page, layer, picture, width: 1, height: 1, pixels: Pixels::Memory { stride: 4 } }), vec![file]));
+}
+
+#[test]
+fn only_a_main_picture_given_to_the_surface_is_the_first() {
+    let mut both = Both::new();
+    let surface = Noted::new(&both.app);
+    let seen = surface.clone();
+    let view = both.app.open(surface.clone(), ViewOptions::default(), Arc::new(move || seen.note(1, "wake")));
+    both.engine_reads();
+    let page = page_of(&both, &view).unwrap();
+    view.hear();
+    surface.said();
+    for (number, layer) in [(1, Layer::Popup), (2, Layer::Main), (3, Layer::Main)] {
+        picture(&both, page, layer, number);
+        both.app_reads().unwrap();
+        let events = view.hear();
+        if number == 2 {
+            assert_eq!(surface.said(), ["1 present", "1 wake"]);
+            assert!(matches!(events.front(), Some(Event::FirstPicture { .. })) && events.len() == 1);
+        } else {
+            assert_eq!(surface.said(), ["1 present"]);
+            assert!(events.is_empty());
+        }
+        both.engine_reads();
+    }
 }
 
 #[test]
@@ -1336,7 +1551,7 @@ fn a_page_that_did_not_answer_in_time_is_not_waited_for_again() {
     assert!(strokes(&mut both, &client, long, says), "it is waited for again");
     // And so does a new document.
     assert!(!strokes(&mut both, &client, short, |_, _| {}));
-    let next = ToApp::State { page, life: Life::Live, address: Some("new:".into()), title: String::new(), loading: true, can_back: false, can_forward: false, ended: None };
+    let next = ToApp::State { page, life: Life::Live, address: Some("new:".into()), title: String::new(), loading: true, can_back: false, can_forward: false, ended: None, shows_error: false };
     assert!(both.engine.say(next, vec![]));
     both.app_reads().unwrap();
     assert!(strokes(&mut both, &client, long, says), "a new document");
@@ -1389,5 +1604,13 @@ fn a_stroke_that_is_waited_for_is_let_go_with_its_page() {
         }
         assert!(!asked.join().unwrap());
         assert!(from.elapsed() < Duration::from_secs(5), "{ends}: it waited on");
+    }
+}
+
+/// What steers a loader, a shell or the helper that shuts pages in never goes to the engine's program.
+#[test]
+fn nothing_that_steers_a_helper_goes_along() {
+    for name in PASSED_ON {
+        assert!(!name.starts_with("ZYPAK_") && !name.starts_with("CHROME_") && !["LD_PRELOAD", "LD_AUDIT", "IFS"].contains(&name), "{name}");
     }
 }

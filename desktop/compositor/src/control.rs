@@ -13,6 +13,11 @@
 //! It is not the product's way to read the screen (README, "Security notes").
 //!
 //!   {"cmd":"info"}      the backend, renderer, output, pid
+//!   {"cmd":"input"}     who takes the pointer and the keys now and since when
+//!                       (`pointer`, `keys`: `by` a state, "app", "desktop" or
+//!                       "nobody"; `since_s`), where the pointer is (`at`), and
+//!                       every state that holds or drops input (`states`;
+//!                       taken.rs). No key and no text is said
 //!   {"cmd":"windows"}   title, app id, geometry, focus of each window, and
 //!                       whether its client answers its pings (`answering`),
 //!                       is maximized, and has a frame drawn (`framed`)
@@ -106,6 +111,8 @@
 //!                       `output` may name it (there is one); `way`:
 //!                       "exact" or "shrink" (scale.rs); `nudge`: true to
 //!                       move it to the nearest scale the screen divides by
+//!   {"cmd":"full_screen_bar"}   the menu bar over a full screen window (full_screen_bar.rs):
+//!                               how far down it is, in points
 //!   {"cmd":"desktop_corners"}   the desktop's rounded corners (corners.rs):
 //!                       `radius`, `corners`, the `area` they round (points),
 //!                       whether they are `drawn` now, `square_px`, and how
@@ -215,6 +222,8 @@ const DEADLINE: Duration = Duration::from_secs(5);
 #[serde(tag = "cmd", rename_all = "snake_case", deny_unknown_fields)]
 enum Request {
     Info,
+    /// Who takes the pointer and the keys now (taken.rs).
+    Input,
     /// The materials' blurs (blur.rs): whether drawn, and their work.
     Material,
     /// Materials drawn or not; clients are told (material.rs).
@@ -313,6 +322,8 @@ enum Request {
     /// The desktop's rounded corners (corners.rs): the setting, the area,
     /// whether they are drawn now, a square's side in pixels.
     DesktopCorners,
+    /// The menu bar over a full screen window (full_screen_bar.rs): how far down it is.
+    FullScreenBar,
     /// Either or both set now: `radius` in points (a whole number from 0,
     /// off, to `RADIUS_MAX`, or "default": the windows'), `corners` "all" or
     /// "top".
@@ -359,8 +370,9 @@ enum Request {
     /// The pointer moved to (x, y), or by (dx, dy) as a touchpad's motion
     /// moves it (T478: a trace's replay), no button changed; answers the
     /// cursor shown there, whether a client has the pointer, and a frame's
-    /// edges. `time_us` as for `test_scroll`.
-    TestMotion { x: Option<f64>, y: Option<f64>, dx: Option<f64>, dy: Option<f64>, time_us: Option<u64> },
+    /// edges. `raw`: the same amount without acceleration (else as `dx`, `dy`). `time_us` as for
+    /// `test_scroll`.
+    TestMotion { x: Option<f64>, y: Option<f64>, dx: Option<f64>, dy: Option<f64>, raw: Option<[f64; 2]>, raise: Option<u64>, time_us: Option<u64> },
     /// A button (default the left, 0x110) pressed or released at (x, y);
     /// `still`: where the pointer stands, with no motion first (x and y
     /// unused), so that a focus the scene left stale is what a press meets.
@@ -920,6 +932,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 },
             })
         }
+        Request::Input => state.taken_report(),
         Request::Windows => json!({"ok": true, "windows": windows(state)}),
         Request::Desktops => {
             let row = |s: ScreenId| {
@@ -1090,6 +1103,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             }
         }
         Request::DesktopCorners => json!({"ok": true, "desktop_corners": state.corners_report()}),
+        Request::FullScreenBar => json!({"ok": true, "full_screen_bar": state.full_screen_bar_report()}),
         Request::Wallpaper => {
             let (w, s) = (&state.wallpaper, state.backend.wallpaper_stats());
             json!({"ok": true, "wallpaper": {
@@ -1440,20 +1454,33 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             state.button_input(BTN_LEFT, ButtonState::Released, InputTime::now());
             json!({"ok": true})
         }
-        Request::TestMotion { x, y, dx, dy, time_us } => {
+        Request::TestMotion { x, y, dx, dy, raw, raise, time_us } => {
             // To a place, or by an amount from where the pointer stands, as
             // the seat moves it for a touchpad's motion (udev.rs).
-            let (x, y) = match (x, y, dx, dy) {
-                (Some(x), Some(y), None, None) => (x, y),
+            let time = time_us.map_or_else(smithay::backend::input::InputTime::now, smithay::backend::input::InputTime::from_micros);
+            let pos = match (x, y, dx, dy) {
+                (Some(x), Some(y), None, None) => {
+                    let pos = state.in_screens((x, y).into());
+                    state.hold_follow();
+                    state.test_pointer_to(pos, time);
+                    // (A held pointer does not go where it is told.)
+                    if state.hold.is_held() { state.seat.get_pointer().unwrap().current_location() } else { pos }
+                }
                 (None, None, Some(dx), Some(dy)) if dx.is_finite() && dy.is_finite() && dx.abs() <= 1e6 && dy.abs() <= 1e6 => {
-                    let at = state.seat.get_pointer().unwrap().current_location();
-                    (at.x + dx, at.y + dy)
+                    // (As a device's motion, udev.rs: nothing on a dark screen.)
+                    // (`raise`: that window comes on top just before, with no turn of the
+                    // loop between: the pointer's focus has not followed yet.)
+                    if let Some(w) = raise.and_then(|id| state.windows().find(|w| crate::state::win_id(w) == id).cloned()) {
+                        state.raise_group(&w);
+                    }
+                    if !state.unused.only_lights {
+                        let [ux, uy] = raw.unwrap_or([dx, dy]);
+                        state.pointer_moves((dx, dy).into(), (ux, uy).into(), time);
+                    }
+                    state.seat.get_pointer().unwrap().current_location()
                 }
                 _ => return (json!({"ok": false, "error": "x and y, or dx and dy (numbers within a million)"}), None),
             };
-            let pos = state.in_screens((x, y).into());
-            let time = time_us.map_or_else(smithay::backend::input::InputTime::now, smithay::backend::input::InputTime::from_micros);
-            state.test_pointer_to(pos, time);
             // What the pointer shows there (our cursor's name, null for a
             // client's own), whether a client has it, and a frame's edges
             // under it (T448: the shape and the press agree).

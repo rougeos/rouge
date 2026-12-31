@@ -483,6 +483,56 @@ to 1,650 pt past the fingers at the fixed pin and 0 at the port's pin without th
 is not an exact copy: the system merges and re-times posted events, which changes the speed a
 stroke is measured at, so a few replayed lifts went much further than the recording's.
 
+## Bringing into view
+
+What a program brings into view slides there; what answers the person is there at once. The owner,
+2026-12-31, on T102: "let's make it a standard feature of scrollviews to bring an item into view
+animated when done programmatically. When after a click, it should remain instant". Every
+scrolling part does it, and an app writes nothing.
+
+**What moves:**
+
+- `native.reveal(node)`: an element of a scroll area;
+- `native.show(list, { row })` and `{ visible }`, so also the `reveal` prop of `List`, `Table` and
+  `IconGrid`;
+- the strip of thumbnails, to the page that comes to be marked (`PageThumbnails`);
+- `native.show(node, place, true)` with `"start"`, `"end"` or `{ offset }`, which otherwise jump.
+
+**What is at once**, each told apart where the backend can see it:
+
+| Case | How it is known |
+| --- | --- |
+| After a press or a key: a row cut off that was pressed, the arrows, a typed name, a command | a press's, key's or typed text's event was sent to the app less than a second ago, and no wheel since (`ANSWERS`, `crates/backend-rune/src/moves.rs`: the one place to change) |
+| An area or a list that is new, or gets its first rows: a window, a menu, a folder's listing | it had nothing in it before this batch (`Tree::note_standing`, core) |
+| Other content in the same list (`contentKey`), another document in the strip | the component says so (`isAnimated` false) |
+| The app's first frame, a hot reload, `instantly` | the change lands at once |
+| Under Reduce Motion | the renderer's own rule ("Under Reduce Motion", below) |
+| A place restored or kept: `{ offset }`, `"start"`, `"end"`, `{ top }`, `native.scrollTo`, a list following its end | places, not items: they jump unless asked to move; `top` and `scrollTo` always |
+| What the renderer brings in itself: Tab, the arrows in a group | it only jumps |
+
+So a press anywhere counts, not only one on the item: a button that says "go to" is at once. A
+program that answers a press more than a second later moves.
+
+**The move.** A spring with no bounce: the standard's Resize, 0.3 s, for an offset; a row or an
+element takes the renderer's own scroll spring, 0.32 s (0.3 s with our patch below). A second
+request while it moves turns from where the view is and keeps its speed; one for a row already in
+view stops it there. The wheel and the fingers take over, as at any time, and a button of the
+pointer going down stops it where it is.
+
+**Far away.** The view does not run through the rows between: it cuts to two views from the target
+and travels those, the renderer's rule for every programmatic glide. AppKit's animated scroll
+(`animator()` on the clip view) runs the whole distance in its fixed time, so thousands of rows
+pass as a blur and are all laid out on the way; this is from AppKit's interface, not measured here.
+
+**Sideways areas jump**, until the renderer carries
+`patches/rune/proposed/sideways-reveal-glides.patch`: its reveal glides only up and down. Both
+ways by offset (`native.show` with `isAnimated`) moves already.
+
+The sidebar has no way for a program to name a row to bring into view (no `reveal` prop), so
+nothing of it moves; its rows under the arrows and a typed name are at once.
+
+**Checks.** `scroll-into-view` part, `reveal-moves.*` (`packages/components/test/reveal_moves.py`).
+
 ## Under Reduce Motion
 
 A flick glides as usual when the system asks for reduced motion (T469). The owner, 2026-12-22:
@@ -722,6 +772,20 @@ continuous corners and one under a 44 point bar, the knob stays between the inse
 at the end, dragged up past the top, and stretched past either end, where it is held against the
 inset end.
 
+## The scroll area's role
+
+Leave the role off `<scroll>` to expose a scroll area to assistive technology. On a plain
+`<scroll role="none">`, the contents still appear in the accessibility tree but the area itself
+does not. Trackpad and touch drags scroll it as usual, including the stretch and return when
+`bounce-always-y` is set and the content fits.
+
+**Known limitation (T2801).** With `role="none"`, the accessibility tree can report the contents
+at their original positions even after they move. Leave the role off when those positions matter.
+To check movement, ask the [inspect interface](backend.md#the-inspect-interface) for the child’s
+drawn bounds with `drawn`.
+The backend test `scroll_with_role_none` (T2792) compares drawn positions with and without the
+role for both inputs, during a drag and after release.
+
 ## Bounce when the content fits
 
 `bounce-always-y`, `bounce-always-x` and `bounce-always` (off by default) let a `<scroll>` whose
@@ -739,9 +803,13 @@ ends is all of it). Details:
   pan recognizer begins wins); AppKit has no such option and was not compared.
 - A list's insets (`scroll-bar-inset-*`) still hold for the bar where there is one.
 - The virtual lists take it too, written on the list (`<TemplateList className="... bounce-always-y">`);
-  List and Table take a `shouldBounce` prop that puts it on their rows (off by default), and
+  List and Table take a `shouldBounce` prop that puts it on their rows (off by default), or, when
+  they have none, on the area their empty state stands in, and
   Sidebar the same prop, on by default: a sidebar stretches under a drag whether or not its rows
   fit.
+- A multi-line field scrolls inside itself, and `bounce-always-y` on it does the same there:
+  `<DocumentEditor shouldBounce>` (off by default). A drag of the pointer over the text still
+  selects it: only a trackpad or a touch scroll stretches.
 - Which views stretch when their content fits, kind by kind, is in one table under "Both ways"
   ("One behavior, one way or both").
 - AppKit: an `NSScrollView` whose content fits stretches under a two-finger drag by default.
@@ -755,7 +823,12 @@ over a five-row list with `bounce-always-y`, the same list without it, and a 100
 top, down and then up. The first stretches as far as the long list at its top, within 15%, both
 ways, shows no bar and comes back to rest; the second never moves. `bounce.always.lists` does
 the same on "Bounce when it fits: lists": a five-row List with `shouldBounce` and a five-row template
-list with `bounce-always-y`, each beside the same list without it.
+list with `bounce-always-y`, each beside the same list without it. `bounce.always.empty` does it on
+"Bounce when it fits: empty": a List and a Table with no rows and `shouldBounce`, each beside the
+same without it, the stretch read from where the empty text is drawn. `bounce.always.editor` does it on
+"Bounce when it fits: editor", a `DocumentEditor` of one line with `shouldBounce` beside one
+without, and then `.selects` (a drag of the pointer over that line selects it, moves nothing, and
+what is typed replaces it) and `.long-bar` (100 lines with `shouldBounce` keep their bar).
 
 ## Both ways
 
@@ -893,7 +966,7 @@ wider than the view; "allowed" stretches either way, "none" neither.
 
 | View | Pulled vertically, content fits | Pulled horizontally, content fits | Content larger than the view |
 |---|---|---|---|
-| Scrolls one way, vertically (`<scroll>`, List, Table, the virtual lists) | stretches only with `bounce-always-y` (List and Table: `shouldBounce`; Sidebar: on by default, T267) | | stretches at both ends |
+| Scrolls one way, vertically (`<scroll>`, List, Table, the virtual lists) | stretches only with `bounce-always-y` (List and Table, with rows or none: `shouldBounce`; Sidebar: on by default, T267) | | stretches at both ends |
 | Scrolls one way, horizontally (`<scroll horizontal>`) | | stretches only with `bounce-always-x` | stretches at both ends |
 | Both ways, locked (the default `panning`) | stretches only with `bounce-always-y` | stretches only with `bounce-always-x` | each axis at both ends |
 | Both ways, free (`panning="free"`, the canvas's stage) | **stretches, as AppKit's** | **never** (with `bounce-always-x`, it does) | each axis at both ends |

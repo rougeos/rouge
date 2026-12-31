@@ -5,9 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T10:57Z
-blocked: Waiting for feedback on the empty sidebar in iteration 7 and Kit T2778 for bounce in short notes and empty lists. The installed check still needs the shared editor.
-waiting: the owner
+updated: 2026-12-31T05:50Z
+blocked: OS plans to include Notes in test image 36 (T2853). Verify the installed name, then edit a note, quit and reopen on both processors. Check that text and selection survive.
 parent: T118
 preview: canvas kit/t2738-notes: Apps/Notes/Local library; Apps/Notes/Empty library; Apps/Notes/Empty library at minimum size; Apps/Notes/Local library at minimum size; Apps/Notes/Long note; Apps/Notes/Long note at minimum size; Apps/Notes/Unsaved changes at minimum size
 priority: high
@@ -60,6 +59,27 @@ Start with durable notes in one local library. Preserve library identity so a se
   - Local library now asks the short list to bounce. Short notes and an empty list still need Kit’s update.
   - The database already keeps edits and selections separate for each library. I checked that both survive closing unexpectedly and that upgrading keeps both libraries. The interface still shows one.
   - the canvas around it is older than main's
+- 2026-12-30T10:58Z owner: Empty state is good. Short note still doesn't bounce scroll. Unsaved changes warning... I still think we don't know that, but if you really MUST let's try under the black content with the same width.
+- 2026-12-30T10:59Z agent, state: I’ll move the warning below the editor and match its width. It only appears when a save fails or another edit conflicts with yours. Kit is working on bounce for short notes and empty lists.
+- 2026-12-30T11:03Z agent, iteration 8: In Unsaved changes at minimum size, the warning now sits below the editor and matches its width. Does that placement work for you?
+  - This example simulates a failed save. The words you just typed are still in memory, and closing Notes could lose them. Retry gives you another chance to save. You won’t see this warning during a normal save.
+  - Short-note bounce still needs Kit’s update.
+  - the canvas around it is older than main's
+- 2026-12-30T11:15Z owner: Again, like I said, I don't think a failed save should be possible with this architecture. Unless maybe the OS is out of memory, but then the app would freeze or something. In general, I think all app local DBs should reserve space to allow small writes, like we did for windows, that way we don't have to overdesign for the case where a write truly fails. Because now that means that we also need to support local state for this, in addition to the DB backed state.
+  - Like collapsing the sidebar would also fail in that case. So reserving at least 1MB extra per app db doesn't seem like a very expensive solution to ensure this pretty much never happens.
+  - But if you really think it CAN still happen, and it worth the extra complexity, then sure go ahead.
+  - Though I don't like this UI. It's too big. It shouldn't need to be taller that the toolbar since the controls are the same size.
+- 2026-12-30T11:15Z agent, state: I’ll check what the window database reserves and what Notes actually keeps in memory. I’ll take the shared reserve idea to Kit and try the warning at toolbar height.
+- 2026-12-30T11:16Z agent, state: I tried a save while a second connection held the database busy. Notes kept responding and showed the words I typed, but the database still had the old text. Retry saved the edit once I released the lock. A full disk isn’t required. I forced this case to check it, so that tells us it can happen, not how often.
+  - The window reserve works because window positions and sidebar widths stay out of backups and history. A snapshot of a note can make the next edit need fresh disk space. I asked Kit in T2781 to test your 1 MB idea while keeping notes backed up.
+  - I’d keep the small safeguard. Normal edits go straight to the database. Only a refused edit stays in memory for Retry. There’s no second copy of the library. I’m checking the shorter row now.
+- 2026-12-30T11:17Z agent, iteration 9: In Unsaved changes at minimum size, the warning is now 44 pt tall, the same as the toolbar. Retry is 28 pt tall. The row still matches the width of the editor and sits 8 pt below it.
+  - Does the shorter row work for you? A normal save shows no message.
+  - the canvas around it is older than main's
+- 2026-12-30T11:21Z owner: I still don't like it. But go for now, we've spent way too much time on this for something that shouldn't be needed, the architecture should ensure it doesn't make sure to relay that to Kit.
+  - And for this, get another agent to start work on standardized banners, this one is terrible.
+  - Ship the rest, I can't look at more basic UI that for some reason takes forever to get right.
+- 2026-12-30T11:21Z agent, state: I’ll end this design round and move the approved Notes work into integration. I’ll ask Kit to put a different agent on shared banners and make preventing failed saves the priority. The current warning is temporary.
 
 ## Done when
 
@@ -207,3 +227,88 @@ Start with durable notes in one local library. Preserve library identity so a se
   - I inspected the empty sidebar at both window sizes. The preview’s existing 720 × 400 canvas minimum is unchanged since iteration 6, so I kept its matching canvas and module.
 - 2026-12-30T10:55Z blocked: Waiting for feedback on the empty sidebar in iteration 7 and Kit T2778 for bounce in short notes and empty lists. The installed check still needs the shared editor.
 - 2026-12-30T10:57Z Kit is adding shouldBounce to DocumentEditor and extending the same option on List to its empty state. The shared editor change needs a new Mac module. Waiting for the checked revision in T2778.
+- 2026-12-30T10:59Z unblocked: The owner approved the empty state and asked to try the warning below the editor.
+- 2026-12-30T10:59Z The owner, December 30, 2026 UTC
+  - “Empty state is good. Short note still doesn't bounce scroll. Unsaved changes warning... I still think we don't know that, but if you really MUST let's try under the black content with the same width.”
+- 2026-12-30T11:00Z The warning currently takes space inside the note. I’ll keep the editor mounted and put the notice after its card, with the card’s own spacing at the window edges whether the list is open or hidden.
+- 2026-12-30T11:01Z The warning is now a sibling of the editor’s card. The shared check paused under memory pressure. I prepared temporary examples of conflicting saves and of both warnings with the sidebar hidden.
+- 2026-12-30T11:02Z Signed 63576a58f7 on kit/t2738-notes. The Notes and focused canvas type checks passed. The 12 views without warnings at 1× matched iteration 7 exactly.
+  - At 600 × 390 the editor viewport and warning are both 412 points wide with 8 points between them. At 860 × 550 they are 637 points wide. Retry fits on one line.
+  - Waiting for memory pressure to clear again to draw at 2× and check the temporary conflict examples.
+- 2026-12-30T11:03Z blocked: Waiting for review of the warning below the editor in iteration 8 and the new Mac module for short-note bounce in T2778.
+- 2026-12-30T11:03Z The 2× drawings passed. All 24 views without a notice matched iteration 7 byte for byte across both scales and themes.
+  - Twelve extra offscreen pictures covered a conflicting edit and both warnings with the list hidden. The 8-point gap held throughout. The narrow conflict message wraps to two lines beside Save a Copy.
+  - The save logic and actions are unchanged. I did not use live input. Short note bounce still needs T2778.
+- 2026-12-30T11:15Z unblocked: The owner asked how a database reserve would change the need for a save warning, and asked for a shorter warning.
+- 2026-12-30T11:15Z The owner, December 30, 2026 UTC
+  - “Again, like I said, I don't think a failed save should be possible with this architecture. Unless maybe the OS is out of memory, but then the app would freeze or something. In general, I think all app local DBs should reserve space to allow small writes, like we did for windows, that way we don't have to overdesign for the case where a write truly fails. Because now that means that we also need to support local state for this, in addition to the DB backed state.”
+  - “Like collapsing the sidebar would also fail in that case. So reserving at least 1MB extra per app db doesn't seem like a very expensive solution to ensure this pretty much never happens.”
+  - “But if you really think it CAN still happen, and it worth the extra complexity, then sure go ahead.”
+  - “Though I don't like this UI. It's too big. It shouldn't need to be taller that the toolbar since the controls are the same size.”
+- 2026-12-30T11:16Z Both toolbar controls and recovery buttons are already 28 points tall. The extra height comes from the warning’s padding and border, plus the wrapped conflict message. I’ll use the toolbar’s 8-point spacing and keep its action size.
+- 2026-12-30T11:16Z I ran the normal edit, locked edit and competing revision checks on the Notes branch. All three passed. A second connection held a write open. The list kept the stored title while the editor kept the new text. Retry saved it once. With a competing revision, Save a Copy kept both versions.
+  - Kit T2781 covers the proposed space for ordinary databases. The window reserve is outside history and backups (D554). There is no new storage policy.
+- 2026-12-30T11:17Z Signed 3a58d3cc2c on kit/t2738-notes. Both notices now measure 44 points, the same as the toolbar, down from 54 for Retry and 60 for a narrow conflict. Both recovery buttons stay 28 points high.
+  - The warning matches the editor’s 412 or 637 points of width, with an 8-point gap. The accessibility tree still marks it as a live status. Recovery logic is unchanged.
+  - Both type checks passed. I checked 48 offscreen pictures across both themes, including competing edits and a hidden list. All 24 pictures without notices match iteration 8. No live input.
+- 2026-12-30T11:17Z Signed 3a58d3cc2c on kit/t2738-notes. I checked the Retry and Save a Copy examples at 600 × 390 offscreen. Both messages fit on one line at toolbar height, 44 pt. The button is 28 pt tall. The warning measures 412 pt across, matching the editor.
+  - Both type checks and 48 offscreen examples passed. All 24 without notices were unchanged. Recovery, the live status and the 8 pt gap are unchanged. No live input. The short-note bounce still needs T2778.
+- 2026-12-30T11:17Z blocked: Waiting for review of the toolbar-height warning in iteration 9 and the native module for short-note bounce in T2778. T2781 covers room for small writes.
+- 2026-12-30T11:21Z unblocked: Owner ended the design round. Move the accepted Notes work forward. Follow up with Kit on reliable writes and standard banners separately.
+- 2026-12-30T11:21Z The owner, December 30, 2026 UTC
+  - “I still don't like it. But go for now, we've spent way too much time on this for something that shouldn't be needed, the architecture should ensure it doesn't make sure to relay that to Kit.”
+  - “And for this, get another agent to start work on standardized banners, this one is terrible.”
+  - “Ship the rest, I can't look at more basic UI that for some reason takes forever to get right.”
+- 2026-12-30T11:23Z Kit assigned a new designer for T2784 and has begun the T2781 reserve measurements. The main branch has no Notes package yet. The approved window uses DocumentEditor only in the preview. It needs the actual application and closing checks in T978 and Kit’s T791 editor on the shared branch. Preparing that integration separately.
+- 2026-12-30T11:24Z Kit confirmed that T791 is being prepared for desktop 82, with the same document interface plus T2778 bounce. T978 integration starts from 3a58d3cc2c on kit/t496-notes-integrate. Kit assigned T2784 to a different designer.
+- 2026-12-30T11:40Z The local Notes application and the approved examples now share the editor in b0143c6194. The 32 checks included recovery after a failed save, checkbox changes and refusing an old library without converting it. Native Close and Quit and the installed app still need checking.
+- 2026-12-30T11:40Z blocked: Waiting for Kit’s tested T791 editor revision to bring the application onto the desktop 82 branch with T978. The temporary warning remains until T2784.
+- 2026-12-30T11:50Z Kit accepted T2781 for desktop 82. Its trial on a full btrfs volume saved 300 of 300 edits after a snapshot with 1 MiB set aside per app. A competing writer left room for only four. Notes must retain a rejected draft for Retry. The new-note transaction creates its ID before the retried work. Neither Notes transaction changes anything outside the database.
+- 2026-12-30T12:02Z The draft at b0143c6194 already uses the app’s private data folder and the repository license. Preparing the Yarn manifest, lock and database open handling on the current workspace in T978. No change to the temporary warning or owner preview.
+- 2026-12-30T12:10Z The package on kit/t496-package now includes the current workspace dependencies and a version check before opening a library. The 34 local tests passed with Kit’s native SQLite extension, including recovery of an edit and selection after a crash. Newer libraries and their backups stayed byte-for-byte unchanged. Unsupported prototypes retained their contents and schema, although SQLite can change journal bookkeeping.
+- 2026-12-30T14:04Z unblocked: Kit supplied the checked T2778 branch and macOS module. Verify short-note and empty-list scrolling in the approved Notes window. Keep the accepted layout and leave the design round closed.
+- 2026-12-30T14:09Z Applied the approved scrolling behavior at 97717b29cc on the Notes preview branch. The supplied module matches every source file but is restricted to Kit’s branch. Requested a Notes build in 52766663865. No new design round.
+- 2026-12-30T14:11Z Started the Notes window trial on hosted arm64 in 52766862668. It sends vertical swipes in both directions to the editor, the short list and the empty list. Check the distance the content moves and whether it returns to the starting point.
+- 2026-12-30T14:15Z blocked: Waiting for the branch module in 52766663865 and the Notes window swipe trial on arm64 in 52766862668. The approved design round stays closed.
+- 2026-12-30T14:17Z The first Linux trial showed the Notes window, then stopped before the first gesture. The pane used as a reference has no entry in the window tree. Use the window itself and a named note row as the reference points. The build took 314 seconds.
+- 2026-12-30T14:17Z blocked: Repeating the swipe check in 52768223959 on arm64 with the corrected window references. Still need the Mac module and offscreen pictures on this branch.
+- 2026-12-30T14:18Z The Notes branch module from 52766663865 passed its source, feature and branch checks. Notes and the focused canvas passed type checking. All 32 light and dark pictures at 1× and 2× are byte-for-byte identical to the approved layout. Checked the local library and compact empty window by eye.
+- 2026-12-30T14:22Z blocked: All 32 macOS pictures match. Waiting for the Linux swipe result in 52768223959 before handing the scroll change to T978 for desktop 82.
+- 2026-12-30T14:24Z The corrected arm64 trial 52768223959 passed. In the actual Notes canvas, swipes in both directions moved a short document 62.9 points, a sidebar row 63.0 points and the empty list message 63.0 to 63.1 points. All six returned exactly to rest. The document text was unchanged. This used the virtual pointer on Linux.
+- 2026-12-30T14:24Z blocked: Scrolling and the approved layout passed. Waiting for Kit’s T791 editor in desktop 82 and the integrated package checks in T978. The clean installation remains open.
+- 2026-12-30T15:30Z unblocked: Kit supplied the joined Notes editor with scrolling at cebc2bee0d. Prepare the real Linux window check with an isolated library, separate from the installed launcher check.
+- 2026-12-30T15:30Z The editor’s public options now match the approved Notes view. Its placeholder keeps Kit’s secondary text color. Plan the rejected edit check with a second writer on a disposable SQLite library. Check the draft survives an ordinary Close and Quit until Retry saves it.
+- 2026-12-30T15:30Z assigned: apps-t496-window
+- 2026-12-30T15:30Z started: Preparing the isolated Notes check for a real Linux window, a rejected draft, ordinary Close and Quit, Retry and reopen on both processors. The check will run after handoff.
+- 2026-12-30T15:32Z The Notes keymap routes Control-W and Control-Q through Kit’s Close Window and Quit commands. I found the native quit-asked trace for held requests. The trial will require a separate event for each press, the same visible draft and unchanged saved text.
+- 2026-12-30T15:33Z Notes opens SQLite with the unix-excl file driver. A separate Python process cannot acquire its write lock. The test will use a second SQLite connection in a test-only Node worker in the same process, as the controller tests do. The app bundle stays untouched.
+- 2026-12-30T15:35Z The Linux command is ready for both processors. It runs Notes package tests with the native SQLite extension, launches the app bundle on a private seat, and checks that each held Close and Quit keeps the draft visible and the saved row unchanged. Retry must advance that row once. A fresh process must reopen the same note.
+  - Bash, both Node modules and the Python driver passed syntax checks. No hosted run, installed launch or live recovery verdict yet.
+- 2026-12-30T15:35Z assigned: apps-coordinator
+- 2026-12-30T15:35Z I reviewed the Linux window driver and the staged Notes code. Run the actual bundle with generated text in an isolated library, then require an uninstrumented relaunch to show the text that Retry saved.
+- 2026-12-30T15:36Z The hosted tool stopped before dispatch. The generated folder name looked like a personal path. Renamed the disposable test folder to fixture in both parts of the driver.
+- 2026-12-30T15:36Z Started 52782384825 on arm64 and 52782407762 on x86_64 at f35d9f033f. These runs compile the matching editor and its native module before the window checks. Review by 15:53 UTC.
+- 2026-12-30T15:36Z blocked: Waiting for the two Linux window trials. A clean installation and launcher check will follow integration with desktop 82.
+- 2026-12-30T15:42Z Reviewed arm64 run 52782384825. All 34 tests passed and the real window kept the rejected text and Retry button after Control-W and Control-Q. The native log records both requests. The saved row stayed at revision 6 until Retry saved revision 7 once. A new process opened the same note, with no warning, then Quit exited cleanly.
+  - I checked all six window trees, the Close, Quit and reopened pictures and both native logs. The second connection held a lock only in the first process. No installed launcher test here.
+- 2026-12-30T15:44Z I verified x86_64 run 52782407762. All 34 checks passed. All six window trees, both native logs, the warning and reopened pictures and the two database reads agree with arm64. The first process held the draft on both requests and Retry changed the revision just once. The second process reopened that note and exited normally.
+- 2026-12-30T15:44Z blocked: Both Linux bundle trials passed. Kit has f35d9f033f for desktop 82. Verify opening and reopening from the installed launcher on a clean image after integration.
+- 2026-12-30T19:14Z Kit replaced the Notes placeholder icon in desktop 82. The Notes branch now has the same icon at 69b9835020. All 19 service file tests passed and I checked the desktop entry and its SVG. The installed launcher check is still open.
+- 2026-12-30T23:24Z Notes and the shared editor landed with desktop 82 at 3fe5ae3bbe. The full app matches 69b9835020. T970 and T978 cover the recovery checks on both processors.
+- 2026-12-30T23:25Z blocked: Waiting for an image with desktop 82. Open Notes from the installed launcher, edit a note, close and reopen it on both processors.
+- 2026-12-30T23:56Z Kit is reviewing the floating banner in T2784. Notes will need room for the last line of its own document editor. Keep the current warning until the owner approves the shared control and the editor supports it.
+- 2026-12-31T00:00Z OS started the image 34 build with desktop 82 in 52866406580. Check Notes from the installed launcher after delivery.
+- 2026-12-31T01:08Z The owner, 2026-12-30, in T1593
+  - “Yes, good. Ship it.”
+  - Notes and the Messages prototype already use the shared sidebar row in the source on main. Check the drawings for row height and text insets. The launcher check still needs desktop 82 installed.
+- 2026-12-31T01:11Z I checked the light and dark drawings of Notes and Messages on main at a3fd2f3009. At both scales all six notes and sixteen conversations have 52 pt rows. Notes leaves 12 pt on both sides. In Messages the picture, time and unread count sit 6 pt inside the row. Neither app overrides Kit’s sizing.
+  - These are offscreen canvas examples using the matching local module. Sent the evidence to Kit for T1593. The installed launcher check remains open.
+- 2026-12-31T03:27Z unblocked: Checking how Notes reaches the launcher. The framework in image 34 has the editor, but the image’s app lists omit Notes.
+- 2026-12-31T03:27Z Image 34 at e38ed988ab and d76edba02d pins a revision containing apps/notes. The image’s Flatpak list contains Cosmos, Software and TestSample. Neither the system apps nor the development set includes Notes.
+  - OS task T2853 covers installing Notes. Checking the app’s packaging requirements separately before the launcher trial.
+- 2026-12-31T03:29Z Notes and the Kit packaging code match between main c1a568b5145b and image 34’s pin c7b8a5e27302. The launcher and metainfo templates both take the name Notes. The app opens notes.sqlite in its private data folder.
+  - Expected rights match TestSample with the Notes ID. Only Wayland and DRI on Freedesktop 26.08 with Kit interface 1.0. No helper, web engine, network, audio or shared folders.
+  - No cached framework.json matched either revision. T2853 still needs to build the package with the image’s framework, check the rights and installed name, and open Notes from the launcher on both processors.
+- 2026-12-31T03:29Z blocked: OS plans to include Notes in test image 36 (T2853). Verify the installed name, then edit a note, quit and reopen on both processors. Check that text and selection survive.
+- 2026-12-31T05:33Z OS prepared Notes and Terminal for a combined trial after image 35. Check the launch, edit and reopen pictures when available. The installed selection check remains separate.
+- 2026-12-31T05:50Z The package trial started earlier than planned. OS began run 52911273677 on both processors at 80a02e56ba without waiting for image 35. I verified the Notes and framework pins agree at c17d4e8784.

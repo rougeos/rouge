@@ -153,6 +153,8 @@ export interface BaseProps {
   /** Shared-element transition id: an element leaving and one arriving with the same id morph into each other. */
   matched?: string;
   bind?: Binding[];
+  /** Drawn, and passed through by the pointer, the keyboard and assistive tools. */
+  inert?: boolean;
   /** Drag this element; it springs back on release and publishes its travel as `value`. */
   drag?: { axis?: "x" | "y" | "xy"; value?: string; spring?: [number, number] };
   /** The user drags this element (docs/drags.md): the interface thread draws it where its
@@ -337,6 +339,8 @@ export interface OverlaySpec {
   outside?: boolean;
   /** Focus goes back to the anchor when it closes (default true). */
   restore?: boolean;
+  /** The key of the control that opened it, where that is not its anchor: focus goes back to it. */
+  opener?: string;
   /** Pointer and keyboard pass through it (a tooltip). */
   passive?: boolean;
 }
@@ -464,8 +468,19 @@ export interface InputProps extends BaseProps {
    *  its own. */
   password?: Password;
   multiline?: boolean;
+  /** A multi-line field whose text is a document: its first line is drawn as the title, and the value
+   *  carries its lists as marks at a line's start, two spaces before them for each level: `- `, `1. `,
+   *  `- [ ] ` and `- [x] `. The field draws them, and typing one starts a list. A backslash before what
+   *  looks like a mark says that it is text. The value is this field's own to read: it looks like
+   *  Markdown and is not, so give it to no Markdown reader. Every offset (`initialSelection`,
+   *  `onSelectionChange`) is the value's. */
+  document?: boolean;
   /** A multi-line field where Return submits and Shift+Return or Option+Return starts a new line. */
   returnSubmits?: boolean;
+  /** A multi-line field where Tab types a tab, as in a document, and Control-Tab goes on to the next
+   *  control (Shift-Tab or Shift-Control-Tab to the one before). A person cannot guess that, so say
+   *  it in `aria-description`. Nothing in a one-line or a secure field. */
+  insertsTab?: boolean;
   /** What the field does with misspelled words, with the platform's spell checker: nothing
    *  (`off`, the default here), mark them (`check`), or also correct a typing slip when the
    *  correction is near certain (`correct`; until that rule exists it marks as `check` does). A
@@ -518,20 +533,29 @@ export interface FocusPlace {
  *  the content's. */
 export type Zoom = "fit" | number;
 
+/** A `Zoom`, or all of the content's width in view, for a column that is read downward. A type of
+ *  its own, so that code that knows the two others still holds. */
+export type ZoomOrWidth = Zoom | "fit-width";
+
 /** The `zoomable` prop of a scroll area (docs/protocol.md). Its content is laid out once, at `size`. */
 export interface Zoomable {
   readonly size: readonly [width: number, height: number];
-  readonly zoom: Zoom;
+  readonly zoom: ZoomOrWidth;
   readonly min: number;
   readonly max: number;
   readonly inset: number;
   readonly starts: "center" | "top";
-  readonly place?: { readonly zoom: Zoom; readonly center: readonly [x: number, y: number] };
+  readonly place?: { readonly zoom: ZoomOrWidth; readonly center: readonly [x: number, y: number] };
+  /** Where each part of the content begins, down it, and where one after the last would: a new size
+   *  keeps what is at the top of the view. */
+  readonly parts?: readonly number[];
+  /** `onZoomMoved` is told. */
+  readonly moves?: boolean;
 }
 
 /** What a zoomable area shows, at rest. Places are the content's own points. */
 export interface ZoomShown {
-  readonly zoom: Zoom;
+  readonly zoom: ZoomOrWidth;
   readonly scale: number;
   readonly visible: readonly [x: number, y: number, width: number, height: number];
   readonly center: readonly [x: number, y: number];
@@ -539,9 +563,10 @@ export interface ZoomShown {
 
 /** Where a zoomable area is going, or stands (`native.zoom`). */
 export interface ZoomTarget {
-  readonly zoom: Zoom;
+  readonly zoom: ZoomOrWidth;
   readonly scale: number;
   readonly fit: number;
+  readonly fitWidth: number;
   readonly commands: number;
 }
 
@@ -559,6 +584,8 @@ export interface ScrollProps extends BaseProps {
   zoomable?: Zoomable;
   /** A `zoomable` area came to rest and shows something else than last told. */
   onZoomSettled?: (shown: ZoomShown) => void;
+  /** What a `zoomable` area with `moves` has in view while it moves, at most once a frame. */
+  onZoomMoved?: (visible: ZoomShown["visible"]) => void;
   /** Where it shows from when it is built, before its first frame is drawn. Without it, one built
    *  under the `testID` another just had starts where that one was left (docs/lists.md). */
   initialScroll?: ScrollPlace;
@@ -574,6 +601,11 @@ export interface ScrollProps extends BaseProps {
   scrollBar?: boolean;
   /** Publish the vertical offset as a shared value for `bind`. */
   scrollValue?: string;
+  /** Ends shown by strips this many points high, as a long menu's: no bounce and nothing passed
+   *  on; under a strip at an end with more, nothing is drawn; a row brought into view stops clear
+   *  of them; and the points hidden at each end are the shared values `<scrollValue>.above` and
+   *  `.below`. */
+  endStrips?: number;
   /** It scrolled: how far its content is from its start, each way. `initialScroll` takes it back as
    *  `{ offset: pos }`. */
   onScroll?: (pos: { x: number; y: number }) => void;
@@ -626,6 +658,8 @@ export interface SurfaceProps extends BaseProps {
 /** A terminal's screen: the grid of the terminal open under the name `source` (docs/terminal.md). */
 export interface TerminalElementProps extends BaseProps {
   source: string;
+  /** In points (docs/terminal.md, "Text size"). */
+  textSize?: number;
 }
 
 /** A moving picture drawn on the GPU by one of the framework's built-in scenes (a lock screen's or
@@ -659,7 +693,7 @@ export interface ShellSurfaceElementProps extends BaseProps {
 /** A window of the app (window.tsx): at the top of the tree. `window` is what the app says of it, as
  *  `<Window>` has it. */
 export interface WindowElementProps extends BaseProps {
-  window?: Partial<Pick<WindowProps, "id" | "title" | "isClosable" | "isMinimizable" | "isLoading" | "initialSize" | "size" | "initialContentSize" | "minSize" | "parent" | "isModal" | "isRestorable" | "isHiddenFromCaptures">>;
+  window?: Partial<Pick<WindowProps, "id" | "title" | "isClosable" | "isMinimizable" | "isLoading" | "initialSize" | "size" | "shouldAnimateResize" | "initialContentSize" | "minSize" | "parent" | "isModal" | "isRestorable" | "isHiddenFromCaptures">>;
 }
 
 /** A picture fitted to its box (image.tsx): `image` on the wire as docs/protocol.md gives it,

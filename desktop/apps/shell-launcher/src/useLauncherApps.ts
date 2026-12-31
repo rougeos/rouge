@@ -8,6 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { startApp, type StartResult } from "@rouge-kit/apps";
 import { useLocale } from "@rouge-kit/intl";
 import { controller, log } from "@rouge-kit/react";
+import { isSaidInDialog } from "@rouge-kit/shell-app-states/watch";
 import { askForLauncher, launcherOpening, watchLauncher } from "@rouge-kit/shell-feed";
 import { noteStart } from "./startsUnderWay.ts";
 import { apps as installedApps, useSystemValue, type AppIconFile } from "@rouge-kit/system";
@@ -95,17 +96,23 @@ export const useLauncherApps = controller(function useLauncherApps(): LauncherAp
     setFailed(undefined);
     const asked = startApp(app.id);
     noteStart(app.id, asked);
+    const say = () => {
+      if (attempt === started.current) {
+        setFailed({ app, opening });
+      }
+    };
     asked.then(
       result => {
-        if (attempt === started.current && FAILURES.has(result.kind)) {
-          setFailed({ app, opening });
+        if (result.kind === "startFailed") {
+          // One that had started and closed is said in the desktop's dialog (T2794), and not here too.
+          void isSaidInDialog(app.id).then(isSaid => { if (!isSaid) say(); });
+        } else if (FAILURES.has(result.kind)) {
+          say();
         }
       },
       (e: unknown) => {
         log(`[launcher] an app could not be asked to start: ${String(e)}`);
-        if (attempt === started.current) {
-          setFailed({ app, opening });
-        }
+        say();
       },
     );
   }, []);

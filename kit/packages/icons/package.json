@@ -11,7 +11,7 @@
     "./manifest.json": "./manifest.json"
   },
   "devDependencies": {
-    "lucide-static": "1.92.0"
+    "lucide-static": "1.96.0"
   },
   "scripts": {
     "generate": "node scripts/generate.mjs ../../../node_modules/lucide-static",

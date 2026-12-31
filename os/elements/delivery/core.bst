@@ -8,14 +8,21 @@
 # What it holds, all from our own build, nothing downloaded: freedesktop-sdk's
 # Platform, its translations and its graphics drivers at our pin (its own
 # flatpak-images elements, so their files are the image's, and the image step
-# stores them once: include/oci-image.yml), and our framework's extension and
-# apps (delivery/repo.bst).
+# stores them once: include/oci-image.yml), our framework's extension and
+# apps (delivery/repo.bst: Software and the TEST app), and Cosmos
+# (delivery/cosmos.bst) with the web engine's extension (delivery/web-engine.bst).
+# Those two are not in delivery/repo.bst: the engine is not our build of
+# Chromium yet. It is on the TEST/dev image only (D570), never on a product
+# image. Its pages are shut in by the engine's own protection through a helper
+# (delivery/zypak.bst, T2783).
 #
 # An app is in it only when its whole metadata is what its list under
 # files/delivery/core/rights says: a new right, or a new app, stops the build.
-# License texts: none. It builds nothing: each app and the framework carry theirs in
+# License texts: it builds nothing. Each app and the framework carry theirs in
 # their files (delivery/test-app.bst, delivery/framework.bst), and the
-# Platform's pieces are the image's own files, whose texts are in it.
+# Platform's pieces are the image's own files, whose texts are in it. The web
+# engine's two, its licence and Chromium's credits, are also put in the image's
+# own list, /usr/share/licenses/rouge-web-engine (D570).
 #
 # A script element, for one reason: its root can be written. Our Flatpak puts an
 # app under one of our ids in the image's installation and nowhere else (patch
@@ -30,6 +37,9 @@ build-depends:
 - freedesktop-sdk.bst:components/desktop-file-utils.bst
 - freedesktop-sdk.bst:components/gtk3.bst
 - rouge/flatpak.bst
+# The loaders with which gdk-pixbuf reads an SVG: Flatpak's export checks
+# Cosmos's icon.
+- freedesktop-sdk.bst:components/glycin.bst
 # The ids that only the image's apps may use, which our Flatpak reads: without
 # the list it refuses everything, the Platform too.
 - rouge/flatpak-config.bst
@@ -44,6 +54,12 @@ build-depends:
 - filename: delivery/repo.bst
   config:
     location: /delivery/repo
+- filename: delivery/cosmos.bst
+  config:
+    location: /delivery/cosmos
+- filename: delivery/web-engine.bst
+  config:
+    location: /delivery/web-engine
 - filename: freedesktop-sdk.bst:flatpak-images/platform.bst
   config:
     location: /delivery/platform
@@ -78,21 +94,33 @@ config:
       flatpak build-export --disable-sandbox --no-update-summary --arch=%{arch} --files=files \
         --timestamp=2011-11-11T11:11:11Z --subject="as built" source /delivery/$d %{platform-branch}
     done
+    # Cosmos and the web engine, each under the branch its element says. As in
+    # delivery/repo.bst, which says why: a stand-in for bwrap, for the export's
+    # check of the icon alone.
+    mkdir bin
+    printf '#!/bin/sh\necho "bwrap: No permissions to create a new namespace" >&2\nexit 1\n' > bin/bwrap
+    chmod 755 bin/bwrap
+    for d in cosmos web-engine; do
+      PATH="$PWD/bin:$PATH" flatpak build-export --disable-sandbox --no-update-summary --arch=%{arch} --files=files \
+        --timestamp=%{app-date} --subject="as built" source /delivery/$d "$(cat /delivery/$d/branch)"
+    done
     flatpak build-update-repo source
     # No grep in this sandbox: the shell picks them.
     all=$(ostree --repo=source refs | sort)
-    apps= framework=
+    apps= framework= engine=
     for r in $all; do
       case "$r" in
         app/*) apps="$apps $r" ;;
         runtime/%{framework-id}/*) framework=$r ;;
+        runtime/%{web-engine-id}/*) engine=$r ;;
       esac
     done
-    [ -n "$apps" ] && [ -n "$framework" ] || { echo "no app or no framework in the repository:"; echo "$all"; exit 1; }
+    [ -n "$apps" ] && [ -n "$framework" ] && [ -n "$engine" ] || { echo "no app, no framework or no web engine in the repository:"; echo "$all"; exit 1; }
     refs="runtime/org.freedesktop.Platform/%{arch}/%{platform-branch}
     runtime/org.freedesktop.Platform.Locale/%{arch}/%{platform-branch}
     runtime/org.freedesktop.Platform.GL.default/%{arch}/%{platform-branch}
     $framework
+    $engine
     $apps"
     ./make-installation "%{core}" "$PWD/source" %{arch} $refs
     # Every service file an app carries is exported: it is what starts the app by
@@ -124,3 +152,8 @@ config:
     install -d "%{install-root}%{core}"
     cp -a "%{core}/." "%{install-root}%{core}/"
     install -Dm644 rouge.conf "%{install-root}%{sysconfdir}/flatpak/installations.d/rouge.conf"
+    for f in LICENSE.txt CREDITS.html; do
+      to="%{install-root}%{datadir}/licenses/rouge-web-engine/$f"
+      install -Dm644 "/delivery/web-engine/files/share/licenses/cef/$f" "$to"
+      [ -s "$to" ] || { echo "the web engine's $f is empty"; exit 1; }
+    done

@@ -9,6 +9,7 @@ use kit_core::protocol::{Event, Kind, PressMods, listen};
 use kit_core::role::Role;
 use kit_core::style::{Direction, Env, Inherited, Length, Style, single_line_input_padding};
 use kit_core::theme;
+use kit_core::tree::{Node, Tree};
 use rune::{Cx, El, Live, Phase, ScrollSpec, Spring, TextEdit, Tx, col, el, row, text, text_input};
 
 use crate::icons;
@@ -171,7 +172,14 @@ pub(crate) fn build(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Optio
         // The memo's id becomes the element's key, so it is the node's own key; for a scroll area
         // that draws a scroll bar, the key of the area the bar wraps it in (scroll_bar.rs), so the
         // node's key still names the scrolling element.
-        let key = if crate::scroll_bar::wraps(n) { crate::scroll_bar::area_key(&n.key) } else { n.key.clone() };
+        let key = if crate::scroll_bar::wraps(n) {
+            crate::scroll_bar::area_key(&n.key)
+        } else if n.kind == Kind::Scroll && n.props.end_strips.is_some() {
+            // And for a menu's list, the key of what masks its ends (`mask_ends`).
+            format!("{}-ends", n.key)
+        } else {
+            n.key.clone()
+        };
         rune::memo::memo_with_hash(key, ver, || build_inner(h, id, inh, env, flow, row_root))
     } else {
         build_inner(h, id, inh, env, flow, row_root)
@@ -236,7 +244,16 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
                 (true, false) => row().scroll_x(),
                 _ => col().scroll(ScrollSpec::default()),
             };
-            reports_scroll(s.min_h(0.0), id, p)
+            let mut s = reports_scroll(s.min_h(0.0), id, p);
+            if let Some(strip) = p.end_strips {
+                // A menu's list: nothing bounces or goes on to what is under it, and a row brought
+                // into view stands clear of the arrows' room (`mask_ends`).
+                s = s.overscroll_behavior(rune::OverscrollBehavior::None).scroll_margin(strip);
+                // At rest both ends stand on a whole row.
+                let snap = rune::ScrollSnapType::Mandatory(rune::ScrollSnapAxis::Y);
+                s = s.scroll_snap_type(snap).scroll_padding_sides([strip, 0.0, strip, 0.0]);
+            }
+            s
         }
         Kind::VList => {
             let count = p.count.unwrap_or(0);
@@ -281,7 +298,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
                 .child(list)
         }
         Kind::Surface => crate::surface::element(id, &n.key, p.source.as_deref().unwrap_or(""), st.bws.unwrap_or([st.bw.unwrap_or(0.0); 4])),
-        Kind::Terminal => crate::terminal::element(id, &n.key, p.source.as_deref().unwrap_or(""), env.dark),
+        Kind::Terminal => crate::terminal::element(id, &n.key, p.source.as_deref().unwrap_or(""), p.text_size, env.dark, h.window_in_use),
         Kind::Scene => crate::scene::element(id, p.scene.as_deref(), p.params.as_ref(), p.shape.as_deref()),
         Kind::TList => crate::template::list(h, id, n.ver, &n.key, st.pl.unwrap_or(0.0) + st.pr.unwrap_or(0.0), &inh2, env),
         // A text with runs inside: one paragraph (paragraph.rs). Its runs are drawn by it and
@@ -350,8 +367,16 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             if let Some((composed, _)) = edit.preedit() {
                 crate::script_fonts::prepare(composed);
             }
-            let mut e = text_input(edit, paint::text_style(&ts));
+            let style = if p.document { crate::document::text_style(&ts, edit.text.is_empty()) } else { paint::text_style(&ts) };
+            let mut e = text_input(edit, style);
             e = paint::apply_text(e, &st, &inh2, dark);
+            if p.document {
+                let ink = color(inh2.color.as_ref().map(|c| c.resolve(dark)).unwrap_or(theme::text(dark)));
+                e = e
+                    .rich_style(crate::document::rich_style(style.size, ink, dark))
+                    .on_input_press(move |h: &mut Host, press: &rune::InputPress, _tx: &mut Tx| press.task().is_some_and(|line| h.press_task(id, line)))
+                    .on_input_copy(move |h: &mut Host, _is_cut, _tx: &mut Tx| h.copied_document(id));
+            }
             if let Some(ph) = &p.placeholder {
                 crate::script_fonts::prepare(ph);
                 let c = match &st.ph {
@@ -401,15 +426,19 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
                 // A multi-line field: Return starts a new line; Command (Ctrl) + Return submits.
                 e = e.return_inserts_newline(true)
             }
+            // The renderer moves the focus itself on Control+Tab, by the order Tab goes in.
+            if p.inserts_tab {
+                e = e.tab_inserts(true)
+            }
             e = e.on_edit_opt(rune::edit_access_opt(move |h: &mut Host| h.editors.get_mut(&id))).on_input_change(move |h: &mut Host, _tx: &mut Tx| h.tell_text(id));
             if p.password.is_some() {
                 e = e.on_input_paste(move |h: &mut Host, content, _tx| !crate::password::admits(h, id, content.text()));
             }
             if p.listens(listen::SUBMIT) {
                 e = e.on_submit(move |h: &mut Host, tx: &mut Tx| {
-                    let seq = h.tree().inputs.get(&id).map(|i| i.seq);
-                    if let (Some(ed), Some(seq)) = (h.editors.get(&id), seq) {
-                        let v = if h.is_password(id) { String::new() } else { ed.text.clone() };
+                    let told = h.tree().inputs.get(&id).map(|i| (i.seq, i.document.then(|| i.value.clone())));
+                    if let (Some(ed), Some((seq, document))) = (h.editors.get(&id), told) {
+                        let v = if h.is_password(id) { String::new() } else { document.unwrap_or_else(|| ed.text.clone()) };
                         emit(Event::Submit { id, v, seq, early: crate::signals::early(h, tx, 0) })
                     }
                     tx.live_only();
@@ -593,6 +622,9 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         && let Some(offset) = crate::draggable::built(h.slot, id, n.parent)
     {
         e = e.live_offset(&offset);
+    }
+    if p.inert {
+        e = e.inert();
     }
     let is_parent_of_dragged = n.children.iter().any(|c| tree.nodes.get(c).is_some_and(|c| c.props.draggable.is_some()));
     if p.listens(listen::MEASURE) || p.measure || p.zoomable.is_some() || p.draggable.is_some() || is_parent_of_dragged || p.handle_of.is_some() {
@@ -955,6 +987,10 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     if group {
         e = crate::group_press::group(e, id);
     }
+    // What such a list comes to rest on: any of its rows and headings.
+    if p.role != Some(Role::Separator) && tree.nodes.get(&n.parent).is_some_and(|p| p.props.end_strips.is_some()) {
+        e = e.scroll_snap_align(rune::ScrollSnapAlign::Start);
+    }
     if matches!(n.kind, Kind::View | Kind::Scroll | Kind::ShellSurface | Kind::Window | Kind::Image) {
         let flow = kit_core::motion::flow(&plan, n.children.iter().map(|c| tree.nodes.get(c).and_then(|n| crate::at_once::curve(h, *c, n))));
         if group {
@@ -1058,6 +1094,11 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     if (matches!(n.kind, Kind::Input | Kind::Surface | Kind::Terminal) || is_text || p.is_destructive) && !crate::shell::active() {
         e = e.waits_on_activating_press(true)
     }
+    if n.kind == Kind::Scroll
+        && let Some(strip) = p.end_strips
+    {
+        e = mask_ends(e, id, strip)
+    }
     e
 }
 
@@ -1088,10 +1129,32 @@ fn content_padding(h: &Host, n: &kit_core::tree::Node, st: &kit_core::style::Sty
     most(st) + held
 }
 
+/// A menu's list with its ends masked: at an end with more, the rows in the arrow's room, `strip`
+/// points from the list's edge, are erased, so that the menu's own material is what is under the
+/// arrow. Each mask is that room's size in every frame and comes in by its opacity alone, as the
+/// arrow does (`reports_scroll`). Not the renderer's scroll fade: a hard-edged one has no partial
+/// strength, it hid more than a row and a half until the list was a row from the end.
+fn mask_ends(list: El, id: NodeId, strip: f32) -> El {
+    let [above, below] = shared().erasers(id);
+    // The static opacity is the Live's own: the renderer draws a new binding at the element's
+    // static value until the source next changes, and an end's may not (a popup's top, at 0).
+    let eraser = |opacity: &Live<f32>, top: Option<f32>, bottom: Option<f32>| {
+        let e = el().pin(Some(0.0), top, Some(0.0), bottom).h(strip).fill(rune::Color::srgba_u8(0, 0, 0, 255));
+        e.blend_mode(rune::BlendMode::DstOut).opacity(opacity.get()).live_opacity(opacity).inert()
+    };
+    // The list and its masks are drawn together and then over the menu, or the masks would erase
+    // the menu's ground with the rows. A layer's own opacity is what asks for that here; one that
+    // rounds to whole is drawn without it. A screen reader is told nothing of it: the rows stay the
+    // menu's own (T535).
+    let group = col().role(role(Role::None)).shrink().min_h(0.0).layer_opacity(0.999).child(list);
+    group.child(eraser(&above, Some(0.0), None)).child(eraser(&below, None, Some(0.0)))
+}
+
 /// A scrolling element whose offset the app follows: told as it scrolls (`onScroll`), published as
 /// a shared value (`scroll_value`), and kept for the `scroll` request.
 fn reports_scroll(e: El, id: NodeId, p: &kit_core::props::Props) -> El {
     let report = p.listens(listen::SCROLL);
+    let strip = p.end_strips;
     if p.scroll_value.is_none() && !report {
         return e;
     }
@@ -1100,12 +1163,24 @@ fn reports_scroll(e: El, id: NodeId, p: &kit_core::props::Props) -> El {
     shared().scrolls.entry(id).or_insert([0.0, 0.0]);
     e.on_scroll_offset(move |pos| {
         let mut sh = shared();
-        sh.scrolls.insert(id, pos.offset);
+        let was = sh.scrolls.insert(id, pos.offset);
+        // A menu's list says nothing until it moves. A press is held while the app has an event to
+        // answer, so one sent as a menu opens lets a press beside the menu arrive after the menu
+        // has closed, on what was under it.
+        let is_moved = strip.is_none() || (sh.strips.contains_key(&id) && was != Some(pos.offset));
         if let Some(name) = &name {
-            sh.set_value(name, pos.offset[1], true)
+            sh.set_value(name, pos.offset[1], true);
+            if let Some(strip) = strip {
+                let [above, below] = sh.erasers(id);
+                above.snap((pos.offset[1] / strip).clamp(0.0, 1.0));
+                below.snap(((pos.max[1] - pos.offset[1]) / strip).clamp(0.0, 1.0));
+                sh.strips.insert(id, name.clone());
+                sh.set_value(&format!("{name}.above"), pos.offset[1], true);
+                sh.set_value(&format!("{name}.below"), pos.max[1] - pos.offset[1], true);
+            }
         }
         drop(sh);
-        if report {
+        if report && is_moved {
             emit(Event::Scroll { id, x: pos.offset[0], y: pos.offset[1] })
         }
     })
@@ -1163,10 +1238,31 @@ fn child(h: &Host, parent: El, c: NodeId, inh: &Inherited, env: Env, flow: Optio
     match overlay {
         Some(o) => {
             let place = h.program.overlays.borrow().place(c);
-            overlay::attach(parent, built, o, c, h.field_under(c), place, node.is_some_and(|n| n.props.listens(listen::DISMISS)))
+            // A menu or a select's list is never longer than the window leaves it; what is in it
+            // then scrolls. In a surface of its own the screen is its room instead (popups.rs).
+            let list = node
+                .filter(|n| matches!(n.props.role, Some(Role::Menu | Role::ListBox)))
+                .map(|n| (env.height - 2.0 * o.margin, list_step(&tree, n)));
+            overlay::attach(parent, built, o, c, h.field_under(c), place, node.is_some_and(|n| n.props.listens(listen::DISMISS)), list)
         }
         None => parent.child(built),
     }
+}
+
+/// What a menu or a select's list keeps above and below its rows (`py-1`, menuList.tsx).
+const LIST_EDGE: f32 = 4.0;
+
+/// The heights the menu `menu` may be shortened to, `[fixed, step]`: its padding and its border,
+/// and whole rows. Its scroll area, a child's child, says the height of a row by the strip it
+/// keeps at an end. A scroll area a point short of its rows is one no key's reveal lands in: the
+/// renderer then takes the snap point at the far end.
+fn list_step(tree: &Tree, menu: &Node) -> [f32; 2] {
+    let frames = menu.children.iter().filter_map(|c| tree.nodes.get(c));
+    let strip = frames.flat_map(|frame| &frame.children).find_map(|c| tree.nodes.get(c)?.props.end_strips);
+    // The hairline (`border-hairline`, half a point) is laid out as whole pixels, one at least.
+    let pixel = crate::zoom_view::pixel();
+    let border = (0.5 / pixel).round().max(1.0) * pixel;
+    strip.map_or([0.0; 2], |row| [2.0 * (LIST_EDGE + border), row])
 }
 
 /// Adds to `parent` what the root this state draws holds (`Tree::drawn_in`).
@@ -1187,11 +1283,18 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     let t0 = Instant::now();
     h.built.set(0);
     crate::accent::before_view(h);
+    // A test's stand-in for the system's reduced-motion setting (inspect `reduced_motion`): the
+    // renderer then drops travel and keeps a short fade, as it does for the real setting.
+    if let Some(on) = h.program.reduced_motion_override.get() {
+        cx.reduced_motion(on);
+    }
     let (width, height) = cx.window_size();
+    if h.root != kit_core::NOWHERE {
+        crate::live::shared().windows.insert(h.root, [width, height]);
+    }
     if !crate::shell::active() {
         crate::resized::seen(h.slot, cx, (width, height));
         crate::app_size::seen(h.slot, cx);
-        crate::min_size::seen(h.slot, (width, height));
     }
     let mut env = Env {
         dark: h.program.dark_override.get().unwrap_or_else(|| cx.system_dark()),
@@ -1206,11 +1309,6 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     crate::capture::before_build(h, &env);
     #[cfg(target_os = "linux")]
     crate::window_pictures::before_build(h, cx, &env);
-    // A test's stand-in for the system's reduced-motion setting (inspect `reduced_motion`): the
-    // renderer then drops travel and keeps a short fade, as it does for the real setting.
-    if let Some(on) = h.program.reduced_motion_override.get() {
-        cx.reduced_motion(on);
-    }
     // The checks' own clock (inspect `motion_scale`, T2600): every motion of the window, and the
     // waits before one, take 1 / scale times as long.
     // Said at every run: the renderer keeps the last value it was given.
@@ -1271,6 +1369,7 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     }
     crate::motion_reduced::after_view(h);
     crate::image::prune(h);
+    crate::document::tell(h);
     crate::caret::tell(h);
     crate::field_edits::tell(h);
     let us = t0.elapsed().as_secs_f64() * 1e6;
@@ -1295,11 +1394,12 @@ pub(crate) fn picture_view(h: &Host, cx: &mut Cx<Host>) -> El {
     content(h, col().key("kit-picture").w_full().h_full().min_h(0.0).motion(Spring::NONE), env)
 }
 
-pub fn poll(_h: &mut Host, _now: f64, _tx: &mut Tx) -> bool {
+pub fn poll(h: &mut Host, now: f64, tx: &mut Tx) -> bool {
+    let changed = crate::app_size::poll(h, now, tx);
     #[cfg(feature = "overlay-surfaces")]
-    return crate::popups::poll(_h, _tx);
+    return crate::popups::poll(h, tx) || changed;
     #[cfg(not(feature = "overlay-surfaces"))]
-    false
+    changed
 }
 
 #[cfg(test)]
@@ -1335,5 +1435,168 @@ mod whole_tests {
         ] {
             assert!(!is_whole(&e), "{how}");
         }
+    }
+}
+
+#[cfg(test)]
+mod scroll_tests {
+    use super::Host;
+    use rune::{App, AppSpec, Env, GesturePhase, Runtime, TouchPhase, WheelEvent};
+
+    /// Where the accessibility tree puts the top of an element: its box, moved by its own
+    /// transform and by that of every node above it.
+    fn told(rt: &Runtime<Host>, id: &str) -> f32 {
+        let tree = rt.accessibility_tree();
+        let (mut at, mut rect) = tree.nodes.iter().find(|(_, n)| n.author_id() == Some(id)).map(|(at, n)| (*at, n.bounds().unwrap())).unwrap();
+        loop {
+            let node = &tree.nodes.iter().find(|(i, _)| *i == at).unwrap().1;
+            if let Some(t) = node.transform() {
+                rect = t.transform_rect_bbox(rect);
+            }
+            match tree.nodes.iter().find(|(_, n)| n.children().contains(&at)) {
+                Some((parent, _)) => at = *parent,
+                None => return rect.y0 as f32,
+            }
+        }
+    }
+
+    /// Where an element is drawn, and a note in `wrong` when the tree puts it elsewhere.
+    fn drawn(rt: &Runtime<Host>, id: &str, when: &str, wrong: &mut Vec<String>) -> f32 {
+        let y = rt.presented(id).unwrap().0[1];
+        let said = told(rt, id);
+        if (said - y).abs() > 0.5 {
+            wrong.push(format!("{when}: `{id}` drawn at {y}, told at {said}"));
+        }
+        y
+    }
+
+    fn open(batch: serde_json::Value) -> Runtime<Host> {
+        let size = (200.0, 300.0);
+        let spec = AppSpec::<Host>::new("scroll", size, Host::default, super::view);
+        let mut rt = App::new(spec).presence_opt_in(true).headless_runtime(size, Env::new(false, 1.0));
+        rt.update(move |h, _| h.program.apply(kit_core::protocol::decode_batch(&batch.to_string()).unwrap().ops));
+        rt.set_trackpad_momentum(true);
+        rt.frame(0.0);
+        rt
+    }
+
+    /// Move a finger up from `y`, hold and release, and call `look` after every frame.
+    fn swipe(rt: &mut Runtime<Host>, is_touch: bool, y: f32, by: f32, mut look: impl FnMut(&Runtime<Host>, &str)) {
+        rt.pointer_move(100.0, y);
+        for i in 0..=5 {
+            if is_touch {
+                let phase = if i == 0 { TouchPhase::Started } else { TouchPhase::Moved };
+                rt.touch(1, phase, 100.0, y - i as f32 * by / 5.0, i as f64 * 0.016);
+            } else {
+                let (phase, dy) = if i == 0 { (GesturePhase::Began, 0.0) } else { (GesturePhase::Moved, -by / 5.0) };
+                rt.wheel_event(WheelEvent::new(0.0, dy).at(100.0, y).phase(phase).precise(true));
+            }
+            rt.frame(0.016);
+            look(rt, "moving");
+        }
+        // Lift at rest, so only a stretched area moves after the lift.
+        for _ in 0..19 {
+            rt.frame(0.016);
+        }
+        look(rt, "held");
+        if is_touch {
+            rt.touch(1, TouchPhase::Ended, 100.0, y - by, 0.4);
+        } else {
+            rt.wheel_event(WheelEvent::new(0.0, 0.0).at(100.0, y).phase(GesturePhase::Ended).precise(true));
+        }
+        for i in 0..100 {
+            rt.frame(0.016);
+            look(rt, if i < 99 { "returning" } else { "released" });
+        }
+    }
+
+    fn area(id: &str, h: u32, is_bouncing: bool, is_presentational: bool) -> serde_json::Value {
+        let mut scroll = serde_json::json!({"id":id, "tw":{"w":200, "h":h, "shrink":0, "bounce_y":is_bouncing}});
+        if is_presentational {
+            scroll["role"] = "none".into();
+        }
+        scroll
+    }
+
+    fn block(id: &str, h: u32) -> serde_json::Value {
+        serde_json::json!({"id":id, "role":"status", "tw":{"h":h, "shrink":0}})
+    }
+
+    /// Move a finger up 100 points, hold and release. Read where the content is drawn, even
+    /// when the scroll area itself is left out of the accessibility tree (T2792), and where the
+    /// tree puts it (T2801).
+    fn drag(is_touch: bool, is_short: bool, is_presentational: bool, wrong: &mut Vec<String>) -> (f32, f32) {
+        let height = if is_short { 100 } else { 900 };
+        let mut rt = open(serde_json::json!({"ops":[
+            ["c",1,"scroll",area("area", 300, is_short, is_presentational)], ["c",2,"view",block("content", height)],
+            ["a",1,2,0], ["a",0,1,0]
+        ]}));
+        let tree = rt.accessibility_tree();
+        let includes = |id| tree.nodes.iter().any(|(_, n)| n.author_id() == Some(id));
+        assert_eq!(includes("area"), !is_presentational);
+        assert!(includes("content"));
+
+        let case = format!("touch={is_touch}, short={is_short}, none={is_presentational}");
+        let start = drawn(&rt, "content", &case, wrong);
+        let (mut moved, mut released) = (0.0, 0.0);
+        swipe(&mut rt, is_touch, 200.0, 100.0, |rt, when| {
+            let at = start - drawn(rt, "content", &format!("{case}, {when}"), wrong);
+            match when {
+                "moving" => moved = at,
+                "released" => released = at,
+                _ => {}
+            }
+        });
+        (moved, released)
+    }
+
+    #[test]
+    fn scroll_with_role_none() {
+        rune::credentials::scoped_headless(|| {
+            let mut wrong = Vec::new();
+            for is_touch in [false, true] {
+                for is_short in [false, true] {
+                    let plain = drag(is_touch, is_short, false, &mut wrong);
+                    let none = drag(is_touch, is_short, true, &mut wrong);
+                    let (held, released) = plain;
+                    assert!(held > 0.0, "touch={is_touch}, short={is_short}, held={held}");
+                    assert_eq!(released, if is_short { 0.0 } else { held }, "touch={is_touch}, short={is_short}");
+                    assert_eq!(none, plain, "touch={is_touch}, short={is_short}");
+                }
+            }
+            assert!(wrong.is_empty(), "{} places told wrong:\n{}", wrong.len(), wrong.join("\n"));
+        });
+    }
+
+    /// An area in an area, each scrolled by its own swipe: the tree counts each offset once,
+    /// whichever of the two is presentational (T2801).
+    #[test]
+    fn nested_scrolls_tell_each_offset_once() {
+        rune::credentials::scoped_headless(|| {
+            let mut wrong = Vec::new();
+            for is_touch in [false, true] {
+                for outer in [false, true] {
+                    for inner in [false, true] {
+                        let mut rt = open(serde_json::json!({"ops":[
+                            ["c",1,"scroll",area("outer", 300, false, outer)], ["c",2,"scroll",area("inner", 150, false, inner)],
+                            ["c",3,"view",block("content", 400)], ["c",4,"view",block("after", 600)],
+                            ["a",2,3,0], ["a",1,2,0], ["a",1,4,0], ["a",0,1,0]
+                        ]}));
+                        let case = format!("touch={is_touch}, outer none={outer}, inner none={inner}");
+                        // The inner area under the first swipe, the outer alone under the second.
+                        for (y, by) in [(100.0, 40.0), (250.0, 60.0)] {
+                            swipe(&mut rt, is_touch, y, by, |rt, when| {
+                                for id in ["content", "after"] {
+                                    drawn(rt, id, &format!("{case}, {when}"), &mut wrong);
+                                }
+                            });
+                        }
+                        let at = |id| rt.presented(id).unwrap().0[1];
+                        assert_eq!((at("content"), at("after")), (-100.0, 90.0), "{case}");
+                    }
+                }
+            }
+            assert!(wrong.is_empty(), "{} places told wrong:\n{}", wrong.len(), wrong.join("\n"));
+        });
     }
 }

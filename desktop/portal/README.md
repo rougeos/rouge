@@ -107,7 +107,7 @@ A sandboxed app calls `org.freedesktop.portal.OpenURI`, and the front end asks `
 - **The address is looked at for one thing**: its kind, what stands before the first colon, has to be the one that `content_type` names. Nothing else of it is taken, logged or kept.
 - **Bounds:** one open request for an app and 8 for web links in all; the offered apps as many as one message holds; two looks for the browser at a time, 3 s for each; 2 s for the compositor. A `Close` ends a request, and so does the front end's going. Each request has a number of its own beside its path (`links/requests.rs`): an answer belongs to the request it was asked for, and no task goes on after its request has ended.
 
-**A link of an app's own kind**, such as `example://`, which leads from a browser back into an app (D473), has its own page: [docs/app-links.md](docs/app-links.md). The question it needs is not drawn yet, so none is opened.
+**A link of an app's own kind**, such as `example://`, which leads from a browser back into an app (D473), has its own page: [docs/app-links.md](docs/app-links.md). The person is asked by the desktop's program, which takes the question from a socket of ours (`links/card.rs`).
 
 ## Files on external disks
 
@@ -144,6 +144,8 @@ Between a press on "Open with" and the app's having the file, nothing may use th
 - **A chosen volume that closed before the dialog answered** is opened again (`Open`), each held before the next is opened, and the files are found by their place in it; the answer has their new addresses. Where that fails, or what was chosen leads out of the volume, the dialog ends without a choice. All of it has 45 s.
 - **A file of the disks that is missing or not understood** says nothing: what is held stays.
 - **What cannot be watched** is looked at again after 60 s. Otherwise no time of ours runs.
+
+**For the desktop's notice of a file dialog that failed** there is `failed-dialog.json` in the same folder ([docs/file-dialogs.md](docs/file-dialogs.md), section 13).
 
 **For the desktop**, which finds this program as the user of the drive: `$XDG_RUNTIME_DIR/rouge-portal/holds.json`, only the person's to read and out of a sandbox's reach, replaced whole: `{"version":1,"written":N,"holds":[{"volume":"...","apps":["..."]}]}`. `written` is the number of the disks' file that was read last. The program clears the list itself as it starts, before it takes its name (of a link it removes the link); if it cannot, it ends with an error.
 

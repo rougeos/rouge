@@ -57,7 +57,7 @@ A push to a work branch runs every job (about 70, 45 to 60 minutes; a full run o
 | `[integrity:T1,tamper-2]` | only those integrity tests or groups (`os/tests/integrity_groups.py`); an unknown name fails the run at its first job. NW0, a measurement of 15 minutes that judges nothing, runs only when it is named here or in a run by hand (`only=NW0`), never in a full run |
 | `[updates]` | the update tests (`updates.yml`) |
 | `[accounts]` | the accounts tests (`accounts.yml`) |
-| `[web-engine]` | the web engine's job (`web-engine.yml`), which otherwise runs only when its files changed |
+| `[web-engine]` | the web engine's jobs (`web-engine.yml`) for both architectures, and the aarch64 image that the second one needs; without the word they run only when their files changed |
 | `[lint]` | the lint and measurements of the x86_64 images (of both architectures, with `[aarch64]`) |
 | `[aarch64]` | the aarch64 image and its lint |
 | `[image]` | nothing more: the x86_64 images alone (the TEST image, and the product images' job) |
@@ -192,7 +192,7 @@ The group `graphics` (`os/tests/integrity_groups.py`) boots its own machines for
 | G7's step on the launcher (T972): Command-Space on the VM's keyboard, Escape, `files` and Return, then Command-Space twice; the time from the key to the panel's first frame is printed, not judged (no graphics card) | not timed apart: G7's machine with it, G8's step on the session and G15 was 441 s and 375 s (base runs 51492199995 and 51504923165) |
 | G8's step on the session (T1032): the compositor killed four times and Files back each time, a launch, then one kill with a copy of the unit that lacks its two lines | 13 s, of which 6.4 s for the four kills and the launch (base runs 51492199995 and 51504923165) |
 | G12, recorded from G7's machine (T657): what an app of the image starts: a Flatpak app, a file handed to it, Podman | 1.5 s for the opener; the rest not measured by itself. G7 to G10 and this together 251 s, before the picture helper's G11 (base run 51338353759) |
-| G46, recorded from G7's machine in G8's second session (T2055): web links from the tests' Flatpak app, opened after a press on the VM's pointer and not without one, with two stand-in browsers and with none; and an app's own kind of link, with two apps that declare one | 107 s on a hosted x86_64 runner with the rows for an app's own kind of link (T2597; 40 s before them, with image 27); G46 prints it |
+| G46, recorded from G7's machine in G8's second session (T2055): web links from the tests' Flatpak app, opened after a press on the VM's pointer and not without one, with two stand-in browsers and with none; and an app's own kind of link, with two apps that declare one | 167 s on a hosted x86_64 runner with the rows for a caller that ends at once (T2812; 107 s before them, with the rows for an app's own kind of link, T2597); G46 prints it |
 | G14, recorded from G7's machine in G8's second session (T882): the picture of the song that plays, for a made-up player outside a sandbox and one inside the tests' Flatpak app, the unit's limits, a crash, 60 songs one after the other, 300 connections at once | 36 s (base run 51511654341), of which 12 s are the socket's wait after the connections |
 | G10, recorded from G7's machine in G8's second session (T591): the tests' Flatpak app made and installed, its sandboxed Activate to Files refused with Files running and with Files stopped (the bus starting it), 75 s for what that start does, then the session's own Activate | 100 s, of which 8 s make the repository, install the app and write the grant, and 75 s wait after the second refusal (base run 51231885539); at most about 3 minutes more when Files does not answer (10 s of readings for each state, 15 s for its stop, 30 s for the last window) |
 | G15, recorded from G7's machine at the end of G8's second session (T899, T1620): the power modes with nothing to drive and with a processor's files made for it, who may change them, a sandboxed app, a switch to the text console and back, a charger, a processor that comes back, a kill and a two-mode profile | 10 s for the parts before T1620, of which 5 s are its own waits (base run 51388618222); not timed since |
@@ -287,18 +287,31 @@ When a run of `main` is red on a test that its change does not touch (a flake), 
 - Seen on base run 50711155166 (base/delivery-install, 2026-12-21): the first attempt failed in one integrity group; the second ran that group (its matrix entry built again from the plan job's output, kept from the first attempt), the integrity verdict, which read the call's result as `success`, and the job `lab tag`, since removed (skipped there because a branch has no lab job). Nothing needed changing.
 - A second attempt long after the first moves the tags only if no newer commit holds them (the rule never moves them backwards).
 
-## The native module from a branch's run
+## What main takes from a branch's run
 
-A new desktop build moves `kit/node-host.bst`, and main's cache has no entry for it, though the branch compiled it: a run cannot read another branch's cache, but it can read another run's artifact (task T1491).
+A new desktop build moves `kit/node-host.bst` and a kernel change moves `kernel/linux.bst`. Main's cache has no entry for either, though the branch compiled it: a run cannot read another branch's cache, but it can read another run's artifact (the module: task T1491; the kernel: task T2679). `os/tools/from-branch` does both.
 
-- A branch's image job that **compiled** the module uploads it as `module-<KIT_KEY>` (5 days). One that restored it from a cache never does: an earlier commit could have filled that cache.
-- A branch's image job restores the module only under its exact key, never an older entry by prefix: it compiles whenever the key moved, so that it has a module to hand on (task T2107: a key moved by `project.conf` alone found the module in an older entry, and `main` compiled it).
-- On `main`, when the cache has no exact entry, `os/tools/kit-module take` uses it only if: the run is this repository's `base.yml`, started by a push or by hand; main holds its commit, and `base.yml`, `os/tools`, `os/plugins` and the module's key inputs are the same there and at the commit main builds (task T2107: a joint branch compiles the module in an early run and restores it later); the key and the file's checksum match; the image job that made it succeeded. Anything else, an API failure included, compiles it. `cache-ARCH.txt` says which (`kit_module=`, `kit_before_build=`).
-- The check draws the line at what was read and merged, no further: whoever can fill a branch's cache with a tampered build input can also push a branch that gets merged, and whoever may push a branch here may push main.
-- `base.yml`, a tool, a plugin or the module changed after the run that compiled it: main compiles.
-- So a joint branch that changes a tool after its module was compiled leaves main to compile: the pin and the tools go in first.
-- A taken module is compared by the reproducibility check up to a day later, after it is published: main saves it to its cache, and the group `rust` builds it again.
-- A difference shows as `kit/node-host.bst: DIFFERENT` in that job's `report.txt`.
+- A branch's image job that **compiled** the element uploads it as `module-<KIT_KEY>` or `kernel-<KERNEL_KEY>` (5 days). One that restored it from a cache never does: an earlier commit could have filled that cache.
+- The kernel goes with its relink kit, both compiled in that job, or not at all. A partial entry is never handed on.
+- A branch's image job restores the module only under its exact key, never an older entry by prefix: it compiles whenever the key moved, so that it has a module to hand on (task T2107: a key moved by `project.conf` alone found the module in an older entry, and `main` compiled it). The kernel is still restored by prefix on a branch.
+- On `main`, when the cache has no exact entry, what was uploaded is used only if: the run is this repository's `base.yml`, started by a push or by hand; main holds its commit, and `base.yml`, `os/tools`, `os/plugins` and the element's key inputs are the same there and at the commit main builds (task T2107: a joint branch compiles in an early run and restores later; for the kernel, all of `os/include` counts); the key and the file's checksum match, and the file holds every element; the image job that made it succeeded. Anything else, an API failure included, compiles it. `cache-ARCH.txt` says which (`kit_module=` and `kit_before_build=`, `kernel_handed=` and `kernel_before_build=`).
+
+**What the check shows.** The file was uploaded by a run of this repository's own workflow, at a commit that main holds, with the same workflow, tools and key inputs as main's; it arrived as it was written; BuildStream uses it only under the key it computes itself on main.
+
+**What it does not show.** That the bytes are what the sources compile to. That rests on the branch's run, its runner and what that job had restored from its caches, as main's own compile rests on main's run. The checksum is written by the job that made the file. The line is drawn at what was read and merged: whoever may push a branch here may push main.
+
+The kernel is what gets signed and what Secure Boot measures, so taking it has conditions (decided by lead-coordinator, 2026-12-30): the commit, the workflow, the tools and the inputs match exactly, the reproducibility check compiles it again, and a kernel that a branch's run compiled is never signed with release keys. It is taken only where the workflow says `SIGNING_KEYS: development`; its origin travels with the cache entry and the sealing tools, and `os/tools/seal-image` signs with other than test certificates only a kernel marked `compiled`, which a run of main alone writes (no mark counts as taken). `cache-ARCH.txt` has `kernel_origin=`.
+
+- `base.yml`, a tool, a plugin or a key input changed after the run that compiled it: main compiles.
+- So a joint branch that changes a tool after its module or kernel was compiled leaves main to compile: the pin and the tools go in first.
+- The reproducibility check compares what was taken up to a day later, after it is published: main saves it to its cache, and the group `rust` (the module) or `kernel` (the kernel and its relink kit) builds it again.
+- A difference shows as `kit/node-host.bst: DIFFERENT` or `kernel/linux.bst: DIFFERENT` in that job's `report.txt`.
+
+## The terminal's engine for the desktop: `vt-tag.yml`
+
+The desktop's workflows link the very libghostty-vt that our element builds, without building Zig. They pull `ghcr.io/rougeos/rouge-kit-box:libghostty-vt-PROCESSOR-HASH` (public, no token), where the tag is what `os/tools/libghostty-vt-tag aarch64|x86_64` prints in their checkout (T2734). The image is from scratch and holds the element's files under `/usr`: `include/ghostty`, `lib/<triplet>/libghostty-vt.a` and its pkg-config file, and the licence texts under `share/licenses/rouge/libghostty-vt`. To take them: `id=$(docker create REF); docker cp "$id:/usr" DIR; docker rm "$id"`.
+
+`vt-tag.yml` runs on `main` and `base/**` when an input of the tag changed. A tag that is there ends the job in seconds. A missing one is built in the job, about 35 minutes a processor, and not taken from `base`'s run, whose image jobs take far longer. It is a workflow of its own for that reason, and so that only it may write packages. A tag is never pushed again (looked for again right before the push).
 
 ## GitHub's cache: the families
 

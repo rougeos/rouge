@@ -15,6 +15,8 @@
 //! - **Not before the session is in front** once, with its input devices open
 //!   (udev.rs): after a sign-in it starts behind the sign-in screen. That is also when
 //!   it is seen whether Shift is held, which sets aside all of it, at a sign-in alone.
+//! - **It comes back where it stood,** which after a step aside (uncovered.rs) is not its place: the
+//!   entry has where it stood, and the place stays as it is (sessions.rs).
 //! - **A window comes back if a person has seen it:** once in the session, `LEAST`
 //!   points each way of it on a screen, in a picture that the display was given, and
 //!   not covered by a window that says it is opaque, nor under the lock or at the sign-in screen. One that
@@ -31,7 +33,9 @@
 //!   it, and under all that the person has opened or used since.
 //! - **The keyboard** goes to the one that had it and to no other, if nobody has it
 //!   and the person has not gone elsewhere (a button pressed, or a key that asks for
-//!   something), and only with no key down. Under the lock (lock.rs) it has it as
+//!   something), and only with no key down. One that has it before the person's first
+//!   press took it by itself (a program that opens at the session's start), and counts
+//!   as nobody. Under the lock (lock.rs) it has it as
 //!   that opens. No window that comes back asks for attention. What the person's own
 //!   press opened comes forward as ever.
 //! - **An app that asks which of its windows come back** (waiting.rs) is answered once
@@ -58,7 +62,8 @@
 //!   themselves by its own menu, or that ended by a fault, comes back once, by that.
 //!   (An end of ours is always told, or is the compositor's alone. In one that is
 //!   neither, and takes longer than the time between two writes, what went early is
-//!   written as gone.)
+//!   written as gone.) The keyboard goes on from window to window as they go: it is
+//!   written as had by the one that had it first, and by no later one.
 //! - **One clock:** the date is that of the start with our own time since, so that a
 //!   clock that is set meanwhile changes nothing here.
 //! - **What is written of all this,** and when, is disk.rs's.
@@ -83,7 +88,7 @@ use smithay::{
         },
         wayland_server::{Client, Resource},
     },
-    utils::{Logical, Rectangle, Size},
+    utils::{Logical, Point, Rectangle, Size},
     wayland::compositor::{TraversalAction, with_surface_tree_downward},
 };
 
@@ -91,12 +96,14 @@ use crate::{
     apps::{self, Which},
     dialogs,
     disk::{self, Disk, End, State, Wanted},
-    entries::{Entries, Entry, Name, Verdict, Went},
+    entries::{Entries, Entry, GOES, Name, Verdict, Went},
     guard::Started,
+    mode::{Mode, mode_of},
+    places::Place,
     record::{self, Kept, Opened, Record},
     screens::ScreenId,
     sessions,
-    state::{ClientState, Comp},
+    state::{ClientState, Comp, WinData},
     waiting::{self, HeldQuestion, Question},
 };
 
@@ -204,6 +211,11 @@ pub struct Restore {
     is_under_way: bool,
     settles: Duration,
     went: Went,
+    /// When a window went with the keyboard, and the number of the person's last
+    /// press then: until the next one, what has it since has it from that one.
+    passed: Option<(Duration, u64)>,
+    /// The end that nobody told found it so: no open window is written as having it.
+    is_passed_on: bool,
     /// The session has been in front, and its input devices open.
     is_in_front: bool,
     /// Since when.
@@ -684,6 +696,7 @@ impl Comp {
         let (name, now) = (sessions::name_of(w), self.restore.now());
         self.restore.is_changed = true;
         self.restore.went.comes(&app, name.as_ref());
+        self.restore.passed = None;
         let entry = self.restore.entries.is_here(&app, name.as_ref(), now)?;
         // (One with a name has it back already, unless its place had to go for another's.)
         if sessions::with(w, |s| s.is_returned) != Some(true)
@@ -715,7 +728,13 @@ impl Comp {
 
     fn may_have_keyboard(&self, w: &Window) -> bool {
         let is_elsewhere = self.activation.presses.commands() != self.restore.commands;
-        w.toplevel().is_some_and(|t| t.alive()) && !is_elsewhere && matches!(self.keyboard_window(), Ok(None))
+        // Before their first press whoever has it was given it without them.
+        let is_free = match self.keyboard_window() {
+            Ok(None) => true,
+            Ok(Some(_)) => self.activation.presses.number() == 0,
+            Err(()) => false,
+        };
+        w.toplevel().is_some_and(|t| t.alive()) && !is_elsewhere && is_free
     }
 
     fn is_key_down(&self) -> bool {
@@ -754,7 +773,35 @@ impl Comp {
         if name.is_none() && client.as_ref().is_some_and(has_named) {
             return None;
         }
-        Some(Entry { app, name, place: self.place_now(w)?, desktop: self.desktop_position(w), had_keyboard, aside: None, is_taken: false })
+        Some(Entry { app, name, place: self.place_stood(w)?, desktop: self.desktop_position(w), had_keyboard, aside: None, is_taken: false })
+    }
+
+    /// The place that an entry has: that of the window, but where it stands, which is elsewhere after a step
+    /// aside (uncovered.rs). Only in the room that the place is of: in another, where it stands says nothing.
+    fn place_stood(&self, w: &Window) -> Option<Place> {
+        let mut place = self.place_now(w)?;
+        let at = self.space.element_location(w)?;
+        if let Some(rect) = &mut place.rect
+            && mode_of(w) == Mode::Normal
+            && place.room == sessions::rect_of(self.usable_rect(self.window_screen(w)))
+        {
+            (rect[0], rect[1]) = (at.x, at.y);
+        }
+        Some(place)
+    }
+
+    /// Where a window that comes back by itself stands: where it did, if that was in the room of now, else `at`.
+    /// Its own place stays what it was, and it counts as one that stepped aside from that (uncovered.rs).
+    pub fn restore_stands(&self, w: &Window, entry: &Entry, at: Point<i32, Logical>) -> Point<i32, Logical> {
+        let Some([x, y, ..]) = entry.place.rect else { return at };
+        let room = sessions::rect_of(self.usable_rect(self.window_screen(w)));
+        if at == (x, y).into() || entry.place.room != room {
+            return at;
+        }
+        if let Some(data) = w.user_data().get::<std::cell::RefCell<WinData>>() {
+            data.borrow_mut().is_aside = true;
+        }
+        (x, y).into()
     }
 
     /// The window that has the keyboard, or gets it back: from the desktop's own
@@ -773,7 +820,7 @@ impl Comp {
 
     /// The same of those open windows that `which` takes.
     fn entries_of(&self, which: fn(&Window) -> bool) -> Vec<Entry> {
-        let focus = self.window_with_keyboard();
+        let focus = self.window_with_keyboard().filter(|_| !self.restore.is_passed_on);
         let name_of = |w: &Window| sessions::with(w, |s| s.last_name()).flatten();
         self.windows().rev().filter(|w| which(w)).filter_map(|w| self.entry_of(w, name_of(w), focus.as_ref() == Some(w))).collect()
     }
@@ -828,11 +875,16 @@ impl Comp {
         let now = self.restore.now();
         self.restore.keyboard_for.take_if(|k| k == w);
         let Some((name, closed)) = sessions::with(w, |s| (s.last_name(), s.closed)) else { return };
-        let had_keyboard = self.window_with_keyboard().as_ref() == Some(w);
+        let presses = self.activation.presses.number();
+        let is_passed_on = self.restore.passed.is_some_and(|(at, then)| now < at + GOES && then == presses);
+        let had_keyboard = !is_passed_on && self.window_with_keyboard().as_ref() == Some(w);
         if closed.is_none_or(|at| now >= at + CLOSES)
             && is_to_come_back(w)
             && let Some(entry) = self.entry_of(w, name, had_keyboard)
         {
+            if had_keyboard {
+                self.restore.passed = Some((now, presses));
+            }
             self.restore.went.push(entry, now);
         }
     }
@@ -899,7 +951,9 @@ impl Comp {
             self.places_noted(true);
             let (now, is_there) = (self.restore.now(), self.apps_there());
             self.restore.keeps_open.take_if(|(until, _)| now >= *until);
-            let went = self.restore.went.at(now).filter(|e| !is_there(&e.app)).cloned().collect();
+            let went: Vec<Entry> = self.restore.went.at(now).filter(|e| !is_there(&e.app)).cloned().collect();
+            let presses = self.activation.presses.number();
+            self.restore.is_passed_on = went.iter().any(|e| e.had_keyboard) && self.restore.passed.is_some_and(|(_, then)| then == presses);
             self.restore.end = if is_asked { End::Untold(went) } else { End::Fault };
         }
         let mut is_over = self.record_wrote(left());

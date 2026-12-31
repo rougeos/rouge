@@ -55,6 +55,13 @@ pub struct Switcher {
     used: i64,
 }
 
+impl Switcher {
+    /// Whether an app is being chosen (taken.rs).
+    pub fn is_choosing(&self) -> bool {
+        self.gesture.is_some()
+    }
+}
+
 struct Gesture {
     /// The apps as they were when it began, the one used last first.
     order: Vec<Which>,

@@ -596,6 +596,11 @@ impl Lock {
         self.permit = None;
     }
 
+    /// The name over the field, where the cover has one.
+    pub fn name(&self) -> Option<&str> {
+        self.name.as_deref()
+    }
+
     /// How many characters the field shows, and its sign.
     pub fn typed(&self) -> (usize, Option<Sign>) {
         (self.field.dots, self.field.sign)
@@ -1059,9 +1064,12 @@ impl Comp {
             self.reader_switch_settle();
         }
         // What the locked screen says stops as it opens, at a sleep and behind another session (voice.rs).
+        if was_shut != self.lock.is_shut() || is_taken_back || matches!(event, Event::Sleep | Event::Away) {
+            self.spoken_hushes();
+        }
         if was_shut && !self.lock.is_shut() {
             self.voice_close();
-        } else if matches!(event, Event::Sleep | Event::Away) {
+        } else if is_taken_back || matches!(event, Event::Sleep | Event::Away) {
             self.voice_cancel();
         }
         if was_shut != self.lock.is_shut() || event == Event::Away {
@@ -1271,7 +1279,9 @@ impl Comp {
         if self.check.runs() && syms != [Keysym::new(keysyms::KEY_Escape)] {
             return Did::Nothing;
         }
+        let before = self.password.dots(For::Lock);
         let did = self.password.key(For::Lock, syms, held);
+        self.spoken_mark(before);
         self.lock_program.typed(&did);
         if did != Did::Nothing {
             self.leave_asks_no_more();
@@ -1315,7 +1325,9 @@ impl Comp {
         let timer = self.handle.insert_source(Timer::from_duration(self.lock.typed_life), |_, _, state| {
             state.lock.typed_clock = None;
             if !state.check.is_busy() {
+                let before = state.password.dots(For::Lock);
                 state.password.wipe();
+                state.spoken_mark(before);
                 state.lock_field();
             }
             TimeoutAction::Drop
@@ -1946,6 +1958,8 @@ mod tests {
         for (event, to) in [(Event::Order, Stage::Locking), (Event::Sleep, Stage::Locked), (Event::Away, Stage::Locked), (Event::MoveOver, Stage::Open)] {
             let (is, arriving, mut l) = front(told(), true);
             assert_eq!((is, arriving), (Stage::Opening, true));
+            // Its move starts with the whole of the lock there: the picture the sign-in screen showed last.
+            assert_eq!(l.strength(l.since), 1.0);
             assert_eq!(l.on(event, Instant::now(), SEC, false).1, to, "{event:?}");
             assert!(!l.is_arriving(), "{event:?}");
         }

@@ -1,0 +1,27 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>gestures</title>
+<style>
+  body { margin: 0; width: 4000px; height: 20000px; background: repeating-linear-gradient(45deg, #eee 0 40px, #bcd 40px 80px) }
+  h1 { position: fixed; left: 20px; top: 10px; font: 20px system-ui }
+</style>
+<h1 id="who">gestures</h1>
+<script>
+  // Everything a page is given of a gesture, sent to the server that serves it (web_gestures.py).
+  const who = new URL(location.href).searchParams.get("who") ?? "page";
+  let held = [];
+  const note = (k, more) => held.push({ k, at: Math.round(performance.now() * 10) / 10, sx: scrollX, sy: scrollY, ...more });
+  addEventListener("wheel", e => note("wheel", { dx: e.deltaX, dy: e.deltaY, mode: e.deltaMode, wdx: e.wheelDeltaX, wdy: e.wheelDeltaY, ctrl: e.ctrlKey, shift: e.shiftKey, cancelable: e.cancelable, ts: Math.round(e.timeStamp * 10) / 10, x: e.clientX, y: e.clientY }), { passive: !new URL(location.href).searchParams.has("active") });
+  addEventListener("scroll", () => note("scroll", {}), { passive: true });
+  addEventListener("scrollend", () => note("scrollend", {}), { passive: true });
+  for (const t of ["gesturestart", "gesturechange", "gestureend"]) addEventListener(t, e => note(t, { scale: e.scale }));
+  visualViewport.addEventListener("resize", () => note("zoom", { scale: visualViewport.scale }));
+  addEventListener("keydown", e => { if (e.key === "r") { scrollTo(0, 0); note("reset", {}); } });
+  setInterval(() => {
+    if (!held.length) return;
+    const body = JSON.stringify({ who, events: held });
+    held = [];
+    fetch("/log", { method: "POST", body });
+  }, 100);
+  note("ready", { w: innerWidth, h: innerHeight });
+</script>

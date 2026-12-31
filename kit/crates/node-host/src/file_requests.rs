@@ -191,6 +191,7 @@ fn pin(id: &str, attempt: u32, picked: Picked) -> PinAnswer {
         }
         Some(Looked::Changed(items)) => of_items("changed", items),
         Some(Looked::NotAllowed(items)) => of_items("notAllowed", items),
+        Some(Looked::NotReadable(items)) => of_items("notReadable", items),
         Some(Looked::NameRefused(items)) => of_items("nameRefused", items),
         Some(Looked::NoRoom(items)) => of_items("noRoom", items),
         Some(Looked::RoomUnknown(items)) => of_items("roomUnknown", items),

@@ -7,6 +7,7 @@ import { styleCompilerEsbuild } from "@rouge-kit/style/plugins";
 import { build } from "esbuild";
 import { createElement } from "react";
 import { act, create } from "react-test-renderer";
+import lookReplies from "../../../os/tests/apps-service-answers/look.json" with { type: "json" };
 
 const app = join(import.meta.dirname, "..");
 const scratch = join(app, "../../build");
@@ -70,7 +71,7 @@ test("a partially refused offer and an installed account grant stay separate", a
       gets: [{ what: graphics, from: "app", asked: true }],
       refused: [{ what: all, part: [graphics] }, { what: { kind: "folder", name: "home", level: "write" }, part: [] }],
     } },
-    installed: { access: { gets: [{ what: all, from: "account", asked: true }], refused: [] } },
+    installed: { first_start: false, access: { gets: [{ what: all, from: "account", asked: true }], refused: [] } },
   });
   const [proposed, current] = card.text().split("Current Access");
   assert.match(proposed, /Permission Requests.*store.*beta.*Partially Allowed.*All devices.*Graphics.*Request Refused.*Home folder.*Read and write/s);
@@ -78,6 +79,104 @@ test("a partially refused offer and an installed account grant stay separate", a
   assert.doesNotMatch(current, /Refused|Graphics|Home folder/);
   await card.toggle();
   assert.match(card.text(), /Build next.*device · dri.*folder · home · write.*Current Access.*Build old/s);
+});
+
+test("the recorded Look asks about personal files and refuses the session bus", async t => {
+  const { asks, permissions } = lookReplies[0].parameters;
+  const card = await render(t, { look: { asks, permissions } });
+  assert.match(card.text(), /Shared appearance files · Read only.*Request Refused\nAccess the entire session bus/s);
+  assert.doesNotMatch(card.text(), /Home folder/);
+  await card.toggle();
+  assert.match(card.text(), /Requested by the app\nHome folder\nRead and write\nfolder · home · write/);
+  assert.equal(card.text().match(/Request Refused/g)?.length, 1);
+  assert.match(card.text(), /you’ll be asked about seeing and changing files in your folders\./);
+});
+
+test("Text Editor’s host request gives one files question and keeps unrelated folder refusals", async t => {
+  const personal = ["host", "host-root", "~/user", "~/Projects", "xdg-pictures/Trips", "/run/media/disk"];
+  const other = ["xdg-run/gvfs", "xdg-run/gvfsd", "xdg-config/example", "~/.hidden", "xdg-pictures-other", "/mnt-backup"];
+  const refused = [...personal, ...other].map(name => ({ what: { kind: "folder", name, level: "read" }, part: [] }));
+  const card = await render(t, { look: { asks: ["files"], permissions: { gets: [], refused } } });
+  assert.doesNotMatch(card.text(), /Host files|host-root|Pictures|Projects/);
+  for (const isExpanded of [false, true]) {
+    if (isExpanded) {
+      await card.toggle();
+    }
+    const text = card.text();
+    assert.equal(text.match(/seeing and changing files in your folders/g)?.length, 1);
+    assert.equal(text.match(/Request Refused/g)?.length, other.length);
+    for (const name of other) {
+      assert.ok(text.includes("Request Refused\nFiles — " + name + "\nRead only"), name);
+    }
+  }
+  assert.match(card.text(), /Requested by the app\nHost files\nRead only\nfolder · host · read/);
+});
+
+test("pending questions belong to their build and preserve partial grants and an installed refusal", async t => {
+  const home = { kind: "folder", name: "home", level: "write" };
+  const read = { kind: "folder", name: "~/user", level: "read" };
+  const card = await render(t, {
+    look: { asks: ["notifications", "files", "reauthentication"], permissions: {
+      gets: [{ what: read, from: "app", asked: true }],
+      refused: [
+        { what: home, part: [read] },
+        { what: { kind: "session_name", name: "org.freedesktop.Notifications", level: "talk" }, part: [] },
+        { what: { kind: "system_name", name: "org.freedesktop.PolicyKit1", level: "talk" }, part: [] },
+        { what: { kind: "system_name", name: "org.freedesktop.Notifications", level: "talk" }, part: [] },
+        { what: { kind: "session_name", name: "org.freedesktop.*", level: "own" }, part: [] },
+      ],
+    } },
+    installed: { first_start: false, asks: ["files"], access: { gets: [], refused: [{ what: home, part: [] }] } },
+  });
+  const [proposed, current] = card.text().split("Current Access");
+  assert.match(proposed, /Partially Allowed\nHome folder.*Only the following access is allowed\nFiles — ~\/user\nRead only/s);
+  assert.match(proposed, /Request Refused\nSystem bus — org.freedesktop.Notifications/);
+  assert.match(proposed, /Request Refused\nSession bus — org\.freedesktop\.\*/);
+  assert.equal(proposed.match(/Request Refused/g)?.length, 2);
+  assert.match(proposed, /you’ll be asked about notifications, seeing and changing files in your folders, and letting the computer confirm it’s you\./);
+  assert.match(current, /Request Refused\nHome folder/);
+  assert.doesNotMatch(current, /you’ll be asked/);
+});
+
+test("an empty or unavailable Look question list leaves refusals in place", async t => {
+  const { permissions } = lookReplies[0].parameters;
+  for (const fields of [{ asks: [] }, {}, { asks_missing: "not-readable" }, { asks_missing: "not-given" }]) {
+    const card = await render(t, { look: { ...fields, permissions } });
+    assert.match(card.text(), /Request Refused\nHome folder/);
+    assert.doesNotMatch(card.text(), /you’ll be asked/);
+  }
+});
+
+test("Look questions survive a missing report but never a changed offer", async t => {
+  const look = { asks: ["files"], permissions_missing: "rules-not-readable" };
+  const proposed = await render(t, { look });
+  assert.match(proposed.text(), /rules couldn’t be read.*you’ll be asked about seeing and changing files in your folders/s);
+  const changed = await render(t, { look: { ...look, commit: "replacement" } });
+  assert.match(changed.text(), /app changed/);
+  assert.doesNotMatch(changed.text(), /you’ll be asked|rules couldn’t be read/);
+});
+
+test("withheld answers leave installed access unavailable while the offer can still be reviewed", async t => {
+  const card = await render(t, {
+    look: { permissions: { gets: [{ what: { kind: "share", name: "network" }, from: "app", asked: true }], refused: [] } },
+    installed: {
+      first_start_missing: "not-for-you", asks: ["files"],
+      access: {
+        gets: [{ what: { kind: "folder", name: "xdg-config/gtk-3.0/gtk.css", level: "read" }, from: "image", asked: false }],
+        refused: [{ what: { kind: "folder", name: "home", level: "write" }, part: [] }],
+      },
+    },
+  });
+  for (const isExpanded of [false, true]) {
+    if (isExpanded) {
+      await card.toggle();
+    }
+    const [proposed, current] = card.text().split("Current Access");
+    assert.match(proposed, /Permission Requests.*store.*beta.*Network/s);
+    assert.match(current, /Installed from previous · stable.*Permission information is unavailable/s);
+    assert.doesNotMatch(current, /without asking|Shared appearance|gtk.css|Request Refused|Home folder|you’ll be asked/);
+  }
+  assert.match(card.text(), /Build next.*Current Access.*Build old/s);
 });
 
 test("system defaults stay visible even with no requests, and details restore the shared styles", async t => {
@@ -119,12 +218,14 @@ test("a prompt needs both a pending first start and a declared question, indepen
     installed: { first_start: true, asks: ["notifications", "files"], access_missing: "rules-not-readable" },
   });
   assert.match(card.text(), /No access without asking.*Current Access.*rules couldn’t be read.*notifications and files/s);
-  for (const fields of [{ first_start: true, asks: [] }, { first_start: false, asks: ["files"] },
-    { first_start: true }, { asks: ["files"] }]) {
+  for (const fields of [{ first_start: true, asks: [] }, { first_start: false, asks: ["files"] }, { first_start: true }]) {
     const current = await render(t, { installed: { ...fields, access: empty } });
     assert.match(current.text(), /Current Access.*no permission requests/s);
     assert.doesNotMatch(current.text(), /Permission Requests|you’ll be asked/);
   }
+  const unknown = await render(t, { installed: { asks: ["files"], access: empty } });
+  assert.match(unknown.text(), /Current Access.*unavailable/s);
+  assert.doesNotMatch(unknown.text(), /you’ll be asked|no permission requests/);
 });
 
 test("Software describes identity checks only as a pending question for the installed app", async t => {

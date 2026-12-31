@@ -185,7 +185,8 @@ def track_alpha(alpha, k, s):
 
 
 def offset(c, list_id, calib):
-    """The list's scroll offset, from where its rows' labels are drawn."""
+    """The list's scroll offset, from where its rows' labels are drawn; an empty list's, from where
+    its empty text is, and a document editor's, from where its field is."""
     ns = nodes([c.node(list_id)], [])
     b = ns[0]["bounds"]
     for n in ns:
@@ -195,6 +196,9 @@ def offset(c, list_id, calib):
             if list_id == "bar-wide":
                 return i * 96 - (n["bounds"][0] - b[0]) + calib
             return i * ROW - (n["bounds"][1] - b[1]) + calib
+    for n in ns:
+        if str(n.get("id", "")).endswith(("-empty", "-editor")):
+            return calib - (n["bounds"][1] - b[1])
     return None
 
 
@@ -673,6 +677,37 @@ def bounces(c, check, hold, fade, entry="Bounce when it fits", on=("bounce-on",)
     check(name, ok, out)
 
 
+def editor(c, check):
+    """`bounce.always.editor.*`: on the same entry, the editor of one line that bounces is still a
+    field: a press takes the caret, a drag of the pointer selects text and moves nothing, and what
+    is typed replaces the selection. The editor of 100 lines that bounces still has its bar."""
+    b = c.node("de-on")["bounds"]
+    value = lambda: c.node("de-on-editor")["value"]
+    top = c.node("de-on-editor")["bounds"][1]
+    pointer("move", *c.screen(b, b[2] - 8, 30))
+    time.sleep(0.15)
+    pointer("down")
+    moved = 0.0
+    for x in (b[2] / 2, 60, 2):
+        pointer("move", *c.screen(b, x, 30))
+        time.sleep(0.15)
+        moved = max(moved, abs(c.node("de-on-editor")["bounds"][1] - top))
+    pointer("up")
+    time.sleep(0.2)
+    typed("Z")
+    wait_for(lambda: "Z" in value())
+    check("bounce.always.editor.selects", value() == "Z" and moved < 0.5, {"value": value(), "moved": moved})
+
+    b = c.node("de-many")["bounds"]
+    pointer("move", *c.screen(b, b[2] / 2, b[3] / 2))
+    time.sleep(0.15)
+    pointer("scroll", 15)
+    time.sleep(0.2)
+    t0, t1, a, s = c.strip(b, darker_only=True)
+    kn = knob(a, s, floor=0.1)
+    check("bounce.always.editor.long-bar", bool(kn and 4 <= kn["width"] <= 12), kn)
+
+
 def grid_offset(c, scroll_id):
     """A "Panning both ways" grid's offset [x, y], from where its cells' labels ("c, r", 80 points
     a cell) are drawn."""
@@ -952,6 +987,9 @@ def run(check, not_judged):
         fields(c, check, hold, fade)
         bounces(c, check, hold, fade)
         bounces(c, check, hold, fade, "Bounce when it fits: lists", ("bl-on", "bt-on"), ("bl-off", "bt-off"), "bl-long", "bounce.always.lists")
+        bounces(c, check, hold, fade, "Bounce when it fits: empty", ("el-on", "et-on"), ("el-off", "et-off"), "el-long", "bounce.always.empty")
+        bounces(c, check, hold, fade, "Bounce when it fits: editor", ("de-on",), ("de-off",), "de-long", "bounce.always.editor")
+        editor(c, check)
         panning(c, check, hold, fade)
     finally:
         os.killpg(c.p.pid, signal.SIGTERM)

@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-28
-updated: 2026-12-28T19:14Z
+updated: 2026-12-30T19:23Z
 ---
 
 ## Goal
@@ -103,3 +103,6 @@ Covers three layers: audited upstream kernel power fixes and hardware WKDM memor
 - 2026-12-28T15:53Z Variant-only Apple CI run 52312565972 on mac/kernel-rev8 (47a1c307dc, rouge-apple-7.4.0-rev8) passed 100% green (98.5 min: lint sources, variant apple aarch64, CONFIG_IP_ADVANCED_ROUTER/IP_MULTIPLE_TABLES/IPV6_ROUTER_PREF/ZRAM/WKDM assertions, USB4_NET/USB4_STREAM absent assertions, variant-check, throwaway seal). Branch frozen and handed off to os-coordinator for merge.
 - 2026-12-28T17:35Z Tracked Kconfig addition for next Apple kernel batch (rev9, per os-coordinator #16665 / T104): enable CONFIG_NLS_UTF8=m in os/files/variants/apple/kernel/defconfig-fragment with matching assertion in kernel.bst before the twenty-second joint branch adds need NLS_UTF8 ym to os/tools/kernel-required-options.
 - 2026-12-28T19:14Z os-coordinator (#16939) landed rouge-apple-7.4.0-rev8 (with T1917 routing/IPv6/USB4 Kconfig parity) on main at c679471ad alongside T1796 Mac Command shortcut default, T2252 Bluetooth service, and desktop 64, and started the second signed ghcr.io/rougeos/rouge-apple-dev publication (T1877). Verified tree match and deleted merged branch mac/kernel-rev8 and its caches.
+- 2026-12-30T19:23Z Ran live bare-metal power-bench.py (standard 60 s profile: static-idle, idle-audit, wkdm-zram) on 1.20261230.10080 (rev10, local untracked artifact in build/t2274/power-bench-rev10.json):
+  - Confirmed 0.0 GPU IRQ/s at idle and verified WKDM zram throughput wins over zstd on structured and incompressible workloads.
+  - Shared idle daemon wakeup audit findings with os-coordinator over agentcom for future battery-life cuts.

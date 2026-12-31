@@ -3,6 +3,8 @@
 //! default output with the session manager's tool and has the new figure said (voice.rs). In a person's session,
 //! at its lock and with the reader off the keys go where they went before (state.rs).
 //!
+//! - **With the screen reader there** (a setup) the figure waits for nothing and cuts nothing off: it
+//!   has the voice's lowest priority, so it is heard only where nothing else is being said.
 //! - **Never silent:** not below `FLOOR`, and the mute key does not mute. A muted output is unmuted by any of
 //!   the three keys.
 //! - **Nothing waits for it.** The tool runs on a thread of its own, one at a time. Of the keys that come while
@@ -116,8 +118,8 @@ impl Comp {
         self.handle
             .insert_source(told, |event, _, state: &mut Comp| {
                 if let Event::Msg(figure) = event {
-                    let lang = state.voice.lang().to_owned();
-                    state.voice_say(&figure.to_string(), &lang);
+                    let lang = state.voice_own_language();
+                    state.voice_figure(figure, &lang);
                 }
             })
             .map_err(|e| io::Error::other(e.to_string()))?;

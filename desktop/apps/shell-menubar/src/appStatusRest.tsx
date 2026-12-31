@@ -2,10 +2,11 @@
 // of them by their apps' names, each with what the icon says of itself: an app may have several. One
 // picked there comes into the bar, so that none is out of reach.
 import type { FC } from "react";
-import { Menu, Pressable } from "@rouge-kit/components";
+import { Menu } from "@rouge-kit/components";
 import { plural, t } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
 import { AppStatusDot } from "./appStatusDot.tsx";
+import { BarItem } from "./barItem.tsx";
 import type { AppStatusIcon } from "./useAppStatusIcons.ts";
 
 //
@@ -22,21 +23,6 @@ interface AppStatusRestProps {
 //
 // Style.
 //
-
-// The bar's own ink with no tile, as the system's items: it is the bar's, and no app's.
-const ItemBox = tiwi(Pressable)`
-  relative
-  flex
-  flex-row
-  items-center
-  justify-center
-  h-[22px]
-  px-1
-  rounded-md
-  corner-continuous
-  active:bg-white/12
-  open:bg-white/12
-`;
 
 const Count = tiwi.text`
   text-xs
@@ -68,11 +54,12 @@ export const AppStatusRest: FC<AppStatusRestProps> = props => {
       align="end"
       isInitiallyOpen={isMenuInitiallyOpen}
       testID="menu-bar-app-rest"
+      anchor="menu-bar-app-rest-shape"
       trigger={
-        <ItemBox label={label} description={wantsAttention ? t`Wants attention` : undefined} testID="menu-bar-app-rest-item">
+        <BarItem look="count" label={label} description={wantsAttention ? t`Wants attention` : undefined} testID="menu-bar-app-rest-item">
           <Count>{t`+${count}`}</Count>
           {wantsAttention ? <AppStatusDot /> : undefined}
-        </ItemBox>
+        </BarItem>
       }
       onAction={(value) => onPick(Number(value))}
     />

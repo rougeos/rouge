@@ -5,11 +5,10 @@ status: in-progress
 owner: t224-icons
 area: kit
 created: 2026-12-24
-updated: 2026-12-28T16:06Z
-blocked: waiting for the owner's answer
+updated: 2026-12-31T01:59Z
 waiting: the owner
 parent: T775
-preview: canvas kit/t1128-file-icons: File icons: 1 Gray signs; File icons: 2 Signs in the accent; File icons: 3 A color for each kind
+preview: canvas kit/t1128-kinds: File icons: in a list
 ---
 
 ## Goal
@@ -39,6 +38,10 @@ I would take gray: the folders stay the only color in the window, and the signs 
 
 Lean: 1
 
+## Answer
+
+- 2026-12-31T01:45Z option 3: A color for each kind; Provided some feedback.
+
 ## Thread
 
 - 2026-12-26T11:49Z agent, iteration 1: Four options for the folder, beside the documents you have already seen (Open Preview).
@@ -58,6 +61,19 @@ Lean: 1
   - Look at the small list first. At that size PDF is only a band across the sheet, since the letters do not fit.
   - Seen in pictures, light and dark, with made-up files; not yet in the Files app.
   - Your turn: which color for the signs, or what to change in the drawings?
+- 2026-12-31T01:45Z owner: Color for each kind looks good. I would try that and then depending on how it feels to use I'll tweak further. Good start!
+  - For icons in the small list, I think the icons could be a little bit bigger (take more of the item height).
+  - For icons in the small list:
+  - When a folder is selected, there's a weird shadow artifact that shows up.
+  - When a file is selected, it has a weird outline. Probably same cause.
+- 2026-12-31T01:46Z agent, state: A color for each kind, then. Making the icons bigger in the small list, and finding out what draws the shadow and the outline on a selected row.
+- 2026-12-31T01:59Z agent, iteration 3: Every kind has its color, the icons in the small list are bigger, and the shadow and the outline on a selected row are gone.
+  - You were right, it was the same cause: both drawings had dark edges made for a white background, and they showed on the yellow. On a selected row the icons now have no dark edge.
+  - The icons are 20 pt in a 24 pt row; they were 16. The names in the list did not move.
+  - In Columns, a name now sits as far from its icon as in the list.
+  - Size and Drawing at the top show the other sizes, and today's drawing to compare.
+  - Seen in pictures, light and dark, with made-up files; not yet in the Files app.
+  - Your turn: is 20 the right size? If yes, I finish it and it goes into Files, for you to use and tweak.
 
 ## Done when
 
@@ -174,3 +190,19 @@ Lean: 1
   - Now waiting for the owner's choice of the signs' color, and for the rows that show the icons (T2386).
 - 2026-12-28T14:25Z Kit coordinator: on main in the 61st build (9b130f5b7): the kinds of file. The question of the color stays open for the owner; what is on main is the choice the task leans to.
 - 2026-12-28T16:06Z The set is on main, unchanged since c206a677b. Still waiting for the owner's choice of the signs' color; no answer yet.
+- 2026-12-31T01:45Z answered: option 3 (A color for each kind); Provided some feedback.
+- 2026-12-31T01:46Z The owner, 2026-12-31 01:45Z, chose a color for each kind: "Color for each kind looks good. I would try that and then depending on how it feels to use I'll tweak further. Good start!"
+  - "For icons in the small list, I think the icons could be a little bit bigger (take more of the item height)."
+  - "When a folder is selected, there's a weird shadow artifact that shows up." and "When a file is selected, it has a weird outline. Probably same cause."
+  - Next: kit/t1128-kinds, over the 83rd build.
+- 2026-12-31T01:49Z kit/t1128-kinds started on the 83rd build; finding the cause of the selected-row shadow and outline, then color per kind and the list's size
+- 2026-12-31T01:56Z Round on the size and the selected row ready for the coordinator: kit/t1128-kinds at 6856ac5884, canvas entry 'File icons: in a list'.
+  - Cause, seen in the pixels: the drawings put dark tones around pale paper on an accent ground (the selected folder's back in the accent's deep shades; the file's edge, a 34% shade, turned olive).
+  - Repaired in the two drawings; a hue for each kind; sizes 16, 18 and 20 to compare, 20 picked. Two existing tests still expect the old behaviour, to be changed once the look is settled.
+- 2026-12-31T01:58Z In the column, names now sit as far from a drawn icon as in the list view (6 pt at 20); only lists with drawn icons move. kit/t1128-kinds pushed; checked off screen, light and dark.
+- 2026-12-31T01:59Z preview: canvas kit/t1128-kinds: File icons: in a list
+- 2026-12-31T01:59Z The look of step 1 is on kit/t1128-kinds (de66120198) and posted
+  - the owner, 2026-12-31: "Color for each kind looks good. I would try that and then depending on how it feels to use I'll tweak further."
+  - the cause of the shadow and the outline: dark edges drawn for a pale ground; on the accent they are pale tints now, and the folder has no ground shadow
+  - after the word: the size as a constant, two old tests that expect the old drawing, thumbnails beside 20 pt icons, the change note, the cost measured
+  - to know: the selected folder has 1.78:1 against the yellow, and less on a very light accent

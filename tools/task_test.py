@@ -1225,6 +1225,40 @@ class TaskToolTest(unittest.TestCase):
         self.ok("preview", tid, "--branch", "kit/late", "--entry", "X")
         self.assertIn("Canvas: no pan", self.fails("thread", "iteration", tid, "seven").stderr)
 
+    def test_a_canvas_change_that_a_later_one_replaced_is_not_missed(self):
+        path = "kit/apps/canvas/src/tabs.ts"
+
+        def git(*args):
+            return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", *args],
+                                  cwd=self.dir, check=True, capture_output=True, text=True).stdout.strip()
+
+        def commit(message, first, last="end\n", more=None):
+            for name, text in {path: first + "middle\n" * 9 + last, **(more or {})}.items():
+                os.makedirs(os.path.dirname(os.path.join(self.dir, name)), exist_ok=True)
+                with open(os.path.join(self.dir, name), "w") as f:
+                    f.write(text)
+            git("add", "-A", "kit")
+            git("commit", "-q", "-m", message)
+
+        git("init", "-q", "-b", "main")
+        commit("the canvas", "tabs\n")
+        start = git("rev-parse", "HEAD")
+        commit("Canvas: a menu of pages", "tabs, a menu\n")
+        commit("Canvas: a menu, wider", "tabs, a wider menu\n")
+        # With the framework, so the file stays behind main's whatever a patch brings.
+        commit("Framework: rows", "tabs, a wider menu\n", "end of rows\n", {"kit/packages/react/src/index.ts": "rows\n"})
+        tid, _ = self.new()
+        self.ok("preview", tid, "--branch", "kit/round", "--entry", "X")
+        # The round has the later menu: neither menu is missing.
+        git("checkout", "-q", "-b", "kit/round", start)
+        commit("the round", "tabs, a wider menu\n")
+        self.assertRegex(self.ok("thread", "iteration", tid, "one").stderr, r"to kit/round: \w+ Framework: rows\n$")
+        # With the first menu alone, the wider one is what it lacks.
+        commit("the round, back", "tabs, a menu\n")
+        r = self.fails("thread", "iteration", tid, "two")
+        self.assertIn("a menu, wider", r.stderr)
+        self.assertNotIn("a menu of pages", r.stderr)
+
     def test_thread_iterations_and_the_inbox(self):
         tid, path = self.new()
         self.ok("start", tid)

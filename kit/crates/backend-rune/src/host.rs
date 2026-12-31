@@ -15,6 +15,7 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::time::Instant;
 
+use kit_core::document::text_offset;
 use kit_core::props::{ScrollOffset, WindowProps};
 use kit_core::protocol::{Batch, Event, Kind, Op};
 use kit_core::style::Env;
@@ -284,6 +285,9 @@ pub struct Host {
     pub root: NodeId,
     /// Which of the program's states this is.
     pub(crate) slot: Slot,
+    /// The scroll areas the app has on their way by themselves (`Effect::Fling`), by their keys,
+    /// and their speeds.
+    pub(crate) flinging: HashMap<String, f32>,
     /// Rune's editor for each text input: the text, caret, selection and composition.
     pub editors: HashMap<NodeId, TextEdit>,
     /// The inputs whose initial selection (`initial_selection`, T639) is not spent: set on the
@@ -292,6 +296,8 @@ pub struct Host {
     pub initial_selections: HashSet<NodeId>,
     /// Each input's anchor, focus and edit count when its caret was last looked at (caret.rs).
     pub(crate) carets: RefCell<HashMap<NodeId, (usize, usize, u64)>>,
+    /// What each document's lines were when the app was last told its text (document.rs).
+    pub(crate) told_blocks: RefCell<HashMap<NodeId, Vec<rune::Block>>>,
     /// Texts the app inserts at an input's caret and that are not in it yet (`insert_waiting`).
     pub(crate) waiting_inserts: Vec<(NodeId, String)>,
     /// The input with the focus, for the edits asked of it from outside it (field_edits.rs).
@@ -545,7 +551,20 @@ impl Host {
         if self.is_password(id) {
             return crate::password::edited(self, id);
         }
-        let Some(v) = self.editors.get(&id).map(|e| e.text.clone()) else { return };
+        let document = self.tree().inputs.get(&id).filter(|i| i.document).map(|i| i.value.clone());
+        let Some(e) = self.editors.get_mut(&id) else { return };
+        let v = match document {
+            Some(before) => crate::document::read(e, &before),
+            None => e.text.clone(),
+        };
+        if e.has_title_line() {
+            self.told_blocks.get_mut().insert(id, e.blocks().to_vec());
+        }
+        self.tell_input(id, v);
+    }
+
+    /// Tells the app that an input has the text `v` now.
+    pub(crate) fn tell_input(&self, id: NodeId, v: String) {
         let seq = self.tree_mut().input_edited(id, &v);
         if let Some(seq) = seq {
             emit(Event::Input { id, v, seq })
@@ -560,8 +579,13 @@ impl Host {
             return;
         }
         let Some(sel) = self.tree().nodes.get(&id).and_then(|n| n.props.initial_selection) else { return };
-        if let Some(e) = self.editors.get_mut(&id) {
-            let (start, end) = sel.byte_range(&e.text);
+        if let (Some(i), Some(e)) = (self.program.tree().inputs.get(&id), self.editors.get_mut(&id)) {
+            let (start, end) = if i.document {
+                let (start, end) = sel.byte_range(&i.value);
+                (text_offset(&i.value, start), text_offset(&i.value, end))
+            } else {
+                sel.byte_range(&e.text)
+            };
             e.set_selection(start, end);
         }
     }
@@ -585,6 +609,13 @@ impl Host {
         let mut sh = shared();
         for id in gone {
             sh.scrolls.remove(id);
+            sh.windows.remove(id);
+            if let Some(name) = sh.strips.remove(id) {
+                for value in [format!("{name}.above"), format!("{name}.below"), name] {
+                    sh.values.remove(&value);
+                }
+            }
+            sh.erasers.remove(id);
             sh.at_end.remove(id);
             sh.end_places.remove(id);
             sh.ranges.remove(id);
@@ -614,7 +645,14 @@ impl Host {
         self.program.hear(&b);
         let had_nodes = !self.tree().nodes.is_empty();
         let is_animated = b.is_moving();
-        self.program.tree.borrow_mut().animate(b.animate);
+        {
+            let mut tree = self.program.tree.borrow_mut();
+            tree.animate(b.animate);
+            // What an area held before the batch says whether bringing into view moves there.
+            if b.ops.iter().any(|op| matches!(op, Op::Show { .. } | Op::Reveal { .. })) {
+                tree.note_standing();
+            }
+        }
         self.program.apply(b.ops);
         // Which window draws what from here on, before what is asked of each: those that close at once
         // are deleted from the tree by it.
@@ -702,6 +740,25 @@ impl Host {
         }
     }
 
+    /// The keys of the scroll areas and lists around the element keyed `key`.
+    fn areas_around(&self, key: &str) -> Vec<String> {
+        let tree = self.tree();
+        let mut areas = Vec::new();
+        let Some(mut at) = tree.nodes.values().find(|n| n.key == key).map(|n| n.parent) else {
+            return areas;
+        };
+        while let Some(n) = tree.nodes.get(&at) {
+            if matches!(n.kind, Kind::Scroll | Kind::VList | Kind::TList) {
+                areas.push(n.key.clone());
+            }
+            if at == ROOT || n.parent == at {
+                break;
+            }
+            at = n.parent;
+        }
+        areas
+    }
+
     /// A node's key, while it is in the tree.
     pub(crate) fn key(&self, id: NodeId) -> Option<String> {
         self.tree().nodes.get(&id).map(|n| n.key.clone())
@@ -764,6 +821,9 @@ impl Host {
             edit.set_single_line(!i.multiline);
             edit.set_secure(i.secure);
             edit.set_revealed(i.revealed);
+            if i.document {
+                crate::document::fill(&mut edit, &i.value);
+            }
             self.editors.insert(id, edit);
         }
         if self.editors.contains_key(&id) {
@@ -778,6 +838,7 @@ impl Host {
         self.initial_selections.remove(&id);
         self.waiting_inserts.retain(|(i, _)| *i != id);
         self.carets.get_mut().remove(&id);
+        self.told_blocks.get_mut().remove(&id);
         if let Some(e) = self.editors.remove(&id) {
             crate::autocorrect::set_correcting(e.model_id(), false);
         }
@@ -798,6 +859,31 @@ impl Host {
         self.editors.keys().copied().collect::<Vec<_>>().into_iter().for_each(|id| self.forget_input(id));
     }
 
+    /// Scrolls the area `key` on by itself at this speed, in points a second (positive: further
+    /// from its start), to that end; 0 stops it. A menu's list that was on its way stops on a row.
+    fn fling(&mut self, key: String, speed: f32, tx: &mut Tx) {
+        // The fling's velocity is the content's, so it is the offset's turned round.
+        if speed != 0.0 {
+            self.flinging.insert(key.clone(), speed);
+            // So small a deceleration that the speed stays as asked for as long as any menu is long.
+            // Nothing moves by itself under the fingers: it starts when they lift.
+            let steady = rune::ScrollFling::deceleration(0.01).keep_under_reduced_motion(true).without_snap().after_lift();
+            return tx.fling_with(key, [0.0, -speed], steady);
+        }
+        let was = self.flinging.remove(&key);
+        let row = self.tree().nodes.values().find(|n| n.key == key).and_then(|n| n.props.end_strips);
+        match (was, row) {
+            // A deceleration that would rest half a row on: the list snaps to the row that way, and
+            // keeps its speed into it (`snap_on_glide`).
+            (Some(was), Some(row)) => {
+                // With two fingers on the pad that scroll never ran: nothing is left to stop.
+                let stop = rune::ScrollFling::deceleration(was * was / row).keep_under_reduced_motion(true).unless_held();
+                tx.fling_with(key, [0.0, -was], stop)
+            }
+            _ => tx.stop_scroll(key),
+        }
+    }
+
     pub(crate) fn effect(&mut self, fx: Effect, tx: &mut Tx) {
         match fx {
             // Focus the app moves (a list a click selected in, a field a dialog opens on) shows
@@ -810,6 +896,7 @@ impl Host {
             }
             Effect::Blur => tx.blur(),
             Effect::ZoomTo(id, zoom, about) => crate::zoom_view::command(id, zoom, about, tx),
+            Effect::ZoomMove(id, x, y, animated) => crate::zoom_view::move_to(id, x, y, animated, tx),
             Effect::InsertText(id, text) => {
                 self.waiting_inserts.push((id, text));
                 self.insert_waiting();
@@ -848,34 +935,68 @@ impl Host {
                     }
                 }
             }
-            // A place shown at once, in the frame that draws this batch (a list built already
-            // scrolled, or moved with its new rows): a row by its virtual slot's key, centred
-            // unless it is already in view.
-            Effect::Show(key, id, place) => match place {
-                // Its first and last edge along the way it scrolls: up and down, unless it
-                // scrolls sideways only (an end past the content is held to it).
-                kit_core::props::ScrollPlace::Start if self.is_sideways(id) => tx.scroll_to_x(key, 0.0),
-                kit_core::props::ScrollPlace::End if self.is_sideways(id) => tx.scroll_to_x(key, f32::MAX),
-                kit_core::props::ScrollPlace::Start => tx.scroll_to_y(self.scroller(key, id), 0.0),
-                kit_core::props::ScrollPlace::End => tx.scroll_to_bottom_instant(self.scroller(key, id)),
-                kit_core::props::ScrollPlace::Offset(ScrollOffset::Along(x)) if self.is_sideways(id) => tx.scroll_to_x(key, x),
-                kit_core::props::ScrollPlace::Offset(ScrollOffset::Along(y)) => tx.scroll_to_y(self.scroller(key, id), y),
-                // By the call that leaves out a way the area does not scroll: `scroll_to_x` and
-                // `scroll_to_y` move the nearest area around it that does.
-                kit_core::props::ScrollPlace::Offset(ScrollOffset::Both { x, y }) => tx.scroll_to_with(self.scroller(key, id), x, y, Spring::NONE),
-                kit_core::props::ScrollPlace::Row(k) => tx.scroll_center_unless_visible_in_instant(key, crate::template::record_key(self, id, &k)),
-                // The smallest move, at once (the renderer's reveal is not animated).
-                kit_core::props::ScrollPlace::Visible(k) => tx.scroll_into_view_in(key, crate::template::record_key(self, id, &k)),
-                // The row's top at the list's, wherever the list was: from the rows as laid out in
-                // this commit, one not built yet included (the renderer builds it and places it again).
-                kit_core::props::ScrollPlace::Top { key: k, inset } => {
-                    let below = inset.unwrap_or_else(|| self.start_fade(id));
-                    tx.scroll_key_to(crate::template::record_key(self, id, &k), below)
+            // A place shown, in the frame that draws this batch (a list built already scrolled, or
+            // moved with its new rows), or moved to (moves.rs): a row by its virtual slot's key,
+            // centred unless it is already in view.
+            Effect::Show(key, id, place, moves) => {
+                let moves = crate::moves::may_move(moves);
+                match place {
+                    // Its first and last edge along the way it scrolls: up and down, unless it
+                    // scrolls sideways only (an end past the content is held to it).
+                    kit_core::props::ScrollPlace::Start if moves && self.is_sideways(id) => crate::moves::to(tx, key, 0.0, f32::NAN),
+                    kit_core::props::ScrollPlace::End if moves && self.is_sideways(id) => crate::moves::to(tx, key, f32::MAX, f32::NAN),
+                    kit_core::props::ScrollPlace::Start if moves => crate::moves::to(tx, self.scroller(key, id), f32::NAN, 0.0),
+                    kit_core::props::ScrollPlace::End if moves => crate::moves::to(tx, self.scroller(key, id), f32::NAN, f32::MAX),
+                    kit_core::props::ScrollPlace::Offset(ScrollOffset::Along(x)) if moves && self.is_sideways(id) => crate::moves::to(tx, key, x, f32::NAN),
+                    kit_core::props::ScrollPlace::Offset(ScrollOffset::Along(y)) if moves => crate::moves::to(tx, self.scroller(key, id), f32::NAN, y),
+                    kit_core::props::ScrollPlace::Offset(ScrollOffset::Both { x, y }) if moves => crate::moves::to(tx, self.scroller(key, id), x, y),
+                    kit_core::props::ScrollPlace::Start if self.is_sideways(id) => tx.scroll_to_x(key, 0.0),
+                    kit_core::props::ScrollPlace::End if self.is_sideways(id) => tx.scroll_to_x(key, f32::MAX),
+                    kit_core::props::ScrollPlace::Start => tx.scroll_to_y(self.scroller(key, id), 0.0),
+                    kit_core::props::ScrollPlace::End => tx.scroll_to_bottom_instant(self.scroller(key, id)),
+                    kit_core::props::ScrollPlace::Offset(ScrollOffset::Along(x)) if self.is_sideways(id) => tx.scroll_to_x(key, x),
+                    kit_core::props::ScrollPlace::Offset(ScrollOffset::Along(y)) => tx.scroll_to_y(self.scroller(key, id), y),
+                    // By the call that leaves out a way the area does not scroll: `scroll_to_x` and
+                    // `scroll_to_y` move the nearest area around it that does.
+                    kit_core::props::ScrollPlace::Offset(ScrollOffset::Both { x, y }) => tx.scroll_to_with(self.scroller(key, id), x, y, Spring::NONE),
+                    kit_core::props::ScrollPlace::Row(k) => {
+                        let row = crate::template::record_key(self, id, &k);
+                        if moves {
+                            crate::moves::to_middle(tx, key, row);
+                        } else {
+                            tx.scroll_center_unless_visible_in_instant(key, row);
+                        }
+                    }
+                    // The smallest move.
+                    kit_core::props::ScrollPlace::Visible(k) => {
+                        let row = crate::template::record_key(self, id, &k);
+                        if moves {
+                            let around = self.areas_around(&key);
+                            crate::moves::into_view(tx, Some(key), row, around);
+                        } else {
+                            tx.scroll_into_view_in(key, row);
+                        }
+                    }
+                    // The row's top at the list's, wherever the list was: from the rows as laid out
+                    // in this commit, one not built yet included (the renderer builds it and places
+                    // it again). Always at once.
+                    kit_core::props::ScrollPlace::Top { key: k, inset } => {
+                        let below = inset.unwrap_or_else(|| self.start_fade(id));
+                        tx.scroll_key_to(crate::template::record_key(self, id, &k), below)
+                    }
                 }
-            },
+            }
             // Any element, in the nearest scroll areas around it, both ways.
-            Effect::Reveal(key) => tx.scroll_into_view(key),
+            Effect::Reveal(key, moves) => {
+                if crate::moves::may_move(moves) {
+                    let around = self.areas_around(&key);
+                    crate::moves::into_view(tx, None, key, around);
+                } else {
+                    tx.scroll_into_view(key);
+                }
+            }
             Effect::Say(_, words) => tx.announce(words, rune::LiveRegion::Polite),
+            Effect::Fling(key, speed) => self.fling(key, speed, tx),
             // The renderer finds the first in the node by the same rule; the core's answer says
             // whether there is one, so that nothing scrolls when there is none. A column that
             // comes in with its motion takes the focus once it shows.
@@ -900,9 +1021,14 @@ impl Host {
             Effect::InputCreated(id) => self.make_editor(id),
             Effect::InputReplaced(id) => {
                 if let (Some(i), Some(e)) = (self.program.tree().inputs.get(&id), self.editors.get_mut(&id)) {
-                    e.replace_text(&i.value);
+                    if i.document {
+                        crate::document::fill(e, &i.value);
+                    } else {
+                        e.replace_text(&i.value);
+                    }
                     // The edit count is unchanged, and the caret may be at the same byte.
                     self.carets.get_mut().remove(&id);
+                    self.told_blocks.get_mut().remove(&id);
                 }
                 self.select_initially(id);
             }
@@ -911,6 +1037,13 @@ impl Host {
                     e.set_secure(i.secure);
                     e.set_revealed(i.revealed);
                     e.set_single_line(!i.multiline);
+                    if i.document != e.has_title_line() {
+                        e.set_title_line(i.document);
+                        e.set_blocks(Vec::new());
+                        if i.document {
+                            crate::document::fill(e, &i.value);
+                        }
+                    }
                 }
             }
             Effect::InputRemoved(id) => self.forget_input(id),

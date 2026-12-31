@@ -528,6 +528,7 @@ impl Comp {
         {
             self.activation.presses.led_to(&client);
         }
+        self.note_came(w);
         self.focus_window(w);
     }
 

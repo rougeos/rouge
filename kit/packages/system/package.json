@@ -18,7 +18,8 @@
     "./environments": "./src/environments.ts",
     "./first-account": "./src/firstAccount.ts",
     "./first-account/testing": "./src/firstAccountTesting.ts",
-    "./installer": "./src/installer.ts"
+    "./installer": "./src/installer.ts",
+    "./web-link-questions": "./src/webLinkQuestions.ts"
   },
   "dependencies": {
     "@rouge-kit/fs": "workspace:*",
@@ -28,6 +29,6 @@
     "test": "tsc -p tsconfig.json && node --test test/*.test.mjs"
   },
   "devDependencies": {
-    "typescript": "7.0.2"
+    "typescript": "7.1.2"
   }
 }

@@ -21,6 +21,8 @@
 // - `openState` is the database of an app's small state, which has to take a write on a full disk:
 //   in the folder that is not copied on write (`appFolders().reserved`), with its log kept when it
 //   closes and with room in the file and in the log that was written once, so that it stays taken.
+// - A database in the app's `data` has 1 MiB kept for it outside history (`spare`): where a write is
+//   told the disk is full, the file is removed and the write made once more (T2781).
 // - A query run inside a write transaction reads what the transaction wrote so far. When that is
 //   undone (the transaction, or the savepoint it was run in, fails), it is run again at once, so
 //   its next read is what SQLite holds, and its readers are told when the transaction ends (T509).
@@ -169,6 +171,8 @@ export class LiveDb {
   private everything = 0;
   /** Begins a write transaction of the app's small state (`openState`), and no other database's. */
   private beginWithinRoom: (() => void) | undefined;
+  /** The room kept for a write of this database on a full disk (`spareRoom`). */
+  private spare: Spare | undefined;
   /** Starts following the commits of other connections (`watchExternal`), and what stops it. */
   private follow: (() => () => void) | undefined;
   private stopFollowing: (() => void) | undefined;
@@ -200,7 +204,12 @@ export class LiveDb {
         return { reason: "noRoom", found, newest };
       }
     }
-    return new LiveDb(await openSqlite(path, options));
+    const db = new LiveDb(await openSqlite(path, options));
+    db.spare = spareRoom(path);
+    // The log is written into the file early, and starts over, so that it stays short: what a
+    // snapshot holds of it is written again in new room, and 1 MiB goes a few times round a short one.
+    if (db.spare) db.raw.exec(`PRAGMA wal_autocheckpoint = ${LOG_PAGES}`);
+    return db;
   }
 
   /** Opens `name`, a database of the app's small state (its windows, open folders, panel sizes), whose
@@ -420,9 +429,13 @@ export class LiveDb {
     let r: { changes: number };
     try {
       r = this.raw.run(sql, params);
+    } catch (error) {
+      if (this.depth > 0 || !this.takeSpare(error)) throw error;
+      r = this.raw.run(sql, params);
     } finally {
       over?.();
     }
+    if (this.depth === 0) this.spare?.keep();
     if (r.changes > 0) {
       for (const t of tables) {
         this.pending.add(t);
@@ -451,6 +464,24 @@ export class LiveDb {
     if (this.depth > 0) {
       return this.savepoint(fn);
     }
+    let value: T;
+    try {
+      value = this.outermost(fn);
+    } catch (error) {
+      // Undone whole, so it can be made again from its start.
+      if (!this.takeSpare(error)) throw error;
+      return this.outermost(fn);
+    }
+    this.spare?.keep();
+    return value;
+  }
+
+  /** Gives up the spare room where `error` says the disk is full, and there is room to give. */
+  private takeSpare(error: unknown) {
+    return isDiskFull(error) && this.spare?.release() === true;
+  }
+
+  private outermost<T>(fn: () => T): T {
     // A process that is told to end waits from the lock's wait to the commit, or to the undoing.
     const over = writeBegins();
     try {
@@ -679,6 +710,63 @@ export class LiveDb {
       this.publish(true);
     }
   }
+}
+
+/** The spare room of an app's ordinary databases. */
+const SPARE = 1024 * 1024;
+/** The disk's free space below which the room is not made again: it would be taken from what another
+ *  program has just freed, to be given straight back. */
+const SPARE_NEEDS_FREE = 16 * SPARE;
+/** How long after a try to make the room again the next one is made. */
+const SPARE_AGAIN_MS = 60_000;
+
+interface Spare {
+  /** Removes the file; true where it was there to remove. */
+  release(): boolean;
+  /** Makes the file again where it was removed and the disk has room. */
+  keep(): void;
+}
+
+/** 1 MiB for the databases in an app's `data`, one file for the app, in the folder that no snapshot
+ *  takes (`appFolders().reserved`): in `data` a snapshot would hold on to what is removed, and removing
+ *  it would free nothing. None for any other database, or where the system gives no such folder. It is
+ *  no promise: what is freed goes to whoever writes first. */
+function spareRoom(path: string): Spare | undefined {
+  const { data, reserved } = appFolders();
+  if (reserved === undefined || data === undefined || !path.startsWith(`${data}/`)) return undefined;
+  const { rmSync, statfsSync, statSync, writeFileSync } = process.getBuiltinModule("node:fs");
+  const file = `${reserved}/spare`;
+  let isThere = statSync(file, { throwIfNoEntry: false })?.size === SPARE;
+  let triedAt = -SPARE_AGAIN_MS;
+  const spare: Spare = {
+    release() {
+      if (!isThere) return false;
+      isThere = false;
+      triedAt = performance.now();
+      try {
+        rmSync(file);
+      } catch (error) {
+        // Gone already: another of the app's databases or processes gave it up, and the room it
+        // freed may still be there. A file that cannot be removed frees nothing.
+        return (error as { code?: string }).code === "ENOENT";
+      }
+      return true;
+    },
+    keep() {
+      if (isThere || performance.now() - triedAt < SPARE_AGAIN_MS) return;
+      triedAt = performance.now();
+      try {
+        const { bavail, bsize } = statfsSync(reserved);
+        if (bavail * bsize < SPARE_NEEDS_FREE) return;
+        writeFileSync(file, new Uint8Array(SPARE));
+        isThere = true;
+      } catch (error) {
+        console.error(`[live-query] ${file} could not be made:`, error);
+      }
+    },
+  };
+  spare.keep();
+  return spare;
 }
 
 /** Sets the room of the database at `path` aside, once: zeros written through the file and the log,

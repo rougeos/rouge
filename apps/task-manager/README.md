@@ -21,6 +21,11 @@ Force Quit asks for confirmation first. It stops the selected copies and
 their helpers, which can lose unsaved changes. When the desktop cannot
 match a helper to one copy, only the group is available.
 
+Some apps, including Files, stay ready in the background after their
+windows close. Task Manager keeps showing their resource use. If you
+choose Quit again with no windows open, it tells you there are no
+windows to close.
+
 If a copy stays open, Task Manager follows the desktop’s latest reply for
 that copy. It points to Force Quit while a copy is unresponsive. A reply
 from another copy cannot clear the warning. If the desktop cannot tell
@@ -53,3 +58,7 @@ copy and the other account's apps keep running.
 Quit a group with one unresponsive copy. Check that the warning goes
 away when that copy responds or exits and that Force Quit still needs
 its own press and confirmation.
+
+Open two Files windows. Select Files in Task Manager and choose Quit.
+Check that both windows close, Files stays listed and the message
+explains why. Choose Quit again and check the message for no windows.

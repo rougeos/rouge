@@ -273,6 +273,9 @@ impl Comp {
     /// The pointer moved to `pos`.
     pub fn hiding_pointer(&mut self, pos: Point<f64, Logical>) {
         let Some(l) = &self.hiding.dock else { return };
+        if self.hold.is_held() {
+            return;
+        }
         if !self.hiding.is_out {
             let out = self.output_rect(self.surface_screen(l.wl_surface())).to_f64();
             if pos.y < out.loc.y + out.size.h - EDGE {
@@ -319,7 +322,7 @@ impl Comp {
             return true;
         }
         let pos = self.seat.get_pointer().map(|p| p.current_location()).unwrap_or_default();
-        self.hiding_reach(l).is_some_and(|r| if self.hiding.is_out { r.contains(pos) } else { calls(r, pos) && self.buttons_down.is_empty() })
+        self.hiding_reach(l).is_some_and(|r| if self.hiding.is_out { r.contains(pos) } else { calls(r, pos) && self.buttons_down.is_empty() && !self.hold.is_held() })
     }
 
     /// The piece's word: something is to be seen in it.

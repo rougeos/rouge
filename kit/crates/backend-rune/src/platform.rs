@@ -172,11 +172,25 @@ pub(crate) fn on_scroll_event<S>(_: &mut S, ev: &WindowEvent, tx: &mut Tx) -> bo
         crate::zoom_view::fingers(ev);
     }
     probe_log::event(ev, os_momentum, tx.input_time());
+    match ev {
+        WindowEvent::Wheel { .. } if !os_momentum => crate::moves::scrolled(),
+        WindowEvent::PointerButton { pressed: true, .. } => crate::moves::pressed(tx),
+        _ => {}
+    }
     crate::rows::note_button(ev);
     if crate::busy::hold_trace()
         && let Some(kind) = discrete(ev)
     {
         crate::busy::input_reached(kind, tx.input_time().map_or(0.0, |t| t.elapsed().as_secs_f64() * 1000.0));
+    }
+    // A surface has no glide of ours: the system's momentum is its, when the stroke was (surface.rs,
+    // `glided`).
+    if let WindowEvent::Wheel { delta, phase, .. } = ev {
+        match delta {
+            rune::WheelDelta::Points { dx, dy } if os_momentum => crate::surface::glided(*dx, *dy, *phase),
+            _ if *phase == rune::GesturePhase::Began => crate::surface::fingers_began(),
+            _ => {}
+        }
     }
     // Our scrolling drops the system's momentum: the renderer's own glide, started when the
     // fingers lift, is the only one.
@@ -316,7 +330,7 @@ pub(crate) fn scroll_physics(p: ScrollPhysics) -> rune::ScrollPhysics {
         ScrollPhysics::MacList => with_launch(rune::ScrollPhysics::APPKIT_NATIVE, GlideLaunch::default()),
         ScrollPhysics::Renderer => rune::ScrollPhysics::RUNE,
     };
-    physics.with_own_glide(true).with_glide_under_reduced_motion(true)
+    physics.with_own_glide(true).with_glide_under_reduced_motion(true).with_snap_on_glide(true)
 }
 
 /// Whether the window scrolls with a native list's physics, whose launch `set_launch` changes.

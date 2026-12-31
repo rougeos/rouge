@@ -371,6 +371,11 @@ pub struct Drawn<'a> {
 }
 
 impl Asking {
+    /// Whether the keys are nobody's for a moment, after one that ended by itself (taken.rs).
+    pub fn keys_rest(&self) -> bool {
+        self.quiet.is_some_and(|since| since.elapsed() < PAUSE)
+    }
+
     /// Whether it has the person's input: the pointer at least.
     pub fn has_input(&self) -> bool {
         self.stand.as_ref().is_some_and(|s| s.has_input)

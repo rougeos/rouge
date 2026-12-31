@@ -50,6 +50,11 @@ interface SpinnerProps {
   /** No wait and no fade: the ring is there in the frame it is mounted in. Only where the spinner
    *  takes the place of what was just pressed, which would otherwise be left empty. */
   readonly isImmediate?: boolean;
+  /** It stops where it is and stays a sign, so that a wait that may never end does not keep a display
+   *  drawing. */
+  readonly isStill?: boolean;
+  /** Only drawn: what holds it says what is waited for. */
+  readonly isDecorative?: boolean;
   readonly testID?: string;
 }
 
@@ -98,7 +103,7 @@ const Arc = tiwi.icon`
 //
 
 export const Spinner: FC<SpinnerProps> = props => {
-  const { size = 16, tone = "text", label = t`Loading`, value, isImmediate, testID } = props;
+  const { size = 16, tone = "text", label = t`Loading`, value, isImmediate, isStill, isDecorative, testID } = props;
   const side = { w: size, h: size };
   const { share, percent, seconds } = useShareMotion(value);
   const isTurning = share === undefined;
@@ -109,10 +114,10 @@ export const Spinner: FC<SpinnerProps> = props => {
   const arc = share ?? (hasKnown.current ? TURNING : undefined);
 
   return (
-    <Box $waits={!isImmediate} $tone={tone} style={side} role={isTurning ? "status" : "progressbar"} aria-label={label}
+    <Box $waits={!isImmediate} $tone={tone} style={side} role={isDecorative ? "none" : isTurning ? "status" : "progressbar"} aria-label={isDecorative ? undefined : label}
       range={percent === undefined ? undefined : { v: percent, min: 0, max: 100 }} testID={testID}>
       <Track glyph={RING} filled={false} stroke={STROKES[size]} style={side} role="none" />
-      <Arc $turning={isTurning} glyph={ARC} filled={false} stroke={STROKES[size]} role="none"
+      <Arc $turning={isTurning && !isStill} glyph={ARC} filled={false} stroke={STROKES[size]} role="none"
         style={{ ...side, arc, motion: seconds === undefined ? undefined : { d: seconds, e: [0, 0, 1, 1] } }} />
     </Box>
   );

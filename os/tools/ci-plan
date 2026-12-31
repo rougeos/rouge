@@ -30,7 +30,8 @@ x86_64 lint, or an integrity group of the half that boots a product image
 (integrity_groups.half_of); [image] asks for it too.
     [updates]    the update tests
     [accounts]   the accounts tests
-    [web-engine] the web engine's extension (web-engine.yml). Without a word
+    [web-engine] the web engine's extension (web-engine.yml), for both
+                 architectures, with the aarch64 image it needs. Without a word
                  it runs only when the push changes its files (WEB_PATHS;
                  the list of changed files is CHANGED_FILES, and with none it
                  runs)
@@ -72,13 +73,15 @@ JOBS = [
     ("updates", "updates (x86_64)", ("updates",)),
     ("accounts", "accounts (x86_64)", ("accounts",)),
     ("web-engine", "web engine (x86_64)", ("web-engine",)),
+    ("web-engine-aarch64", "web engine (aarch64)", ("web-engine",)),
 ]
 # What the web engine's job checks: the engine, the delivery and the apps
 # service (T1662). A folder ends in "/".
 WEB_PATHS = (
     ".github/workflows/web-engine.yml", "os/elements/delivery/", "os/files/delivery/", "os/files/web-engine/",
     "os/include/delivery.yml", "os/services/apps/", "os/elements/services/apps/", "os/tools/app-publish",
-    "os/tools/app-catalogue", "os/tests/app-delivery-guest.py", "os/tests/web-delivery-guest.py", "os/elements/kit/node-host.bst",
+    "os/tools/app-catalogue", "os/tests/app-delivery-guest.py", "os/tests/web-delivery-guest.py", "os/tests/web-walls.py",
+    "os/elements/kit/node-host.bst",
 )
 WORDS = ("image", "aarch64", "lint", "integrity", "updates", "accounts", "web-engine", "all")
 # What [dev] needs (base.yml: dev-x86_64 waits for lint-x86_64, dev-aarch64
@@ -154,9 +157,10 @@ def plan(ref, event, message, variant="none", variant_only=False, changed=None):
     """plan_words, less the web engine's job where nothing of its own changed
     and no word names it."""
     p = plan_words(ref, event, message, variant, variant_only)
-    runs, why = p["jobs"]["web-engine"]
-    if runs and not why.startswith("named:") and not web_changed(changed):
-        p["jobs"]["web-engine"] = (False, "skipped: nothing of the web engine, the delivery or the apps service changed")
+    for job in ("web-engine", "web-engine-aarch64"):
+        runs, why = p["jobs"][job]
+        if runs and not why.startswith("named:") and not web_changed(changed):
+            p["jobs"][job] = (False, "skipped: nothing of the web engine, the delivery or the apps service changed")
     return p
 
 
@@ -225,6 +229,8 @@ def plan_words(ref, event, message, variant="none", variant_only=False):
                 jobs[n] = (True, f"named: [integrity:...], tests {','.join(mine)} of this half only")
             else:
                 jobs[n] = (False, f"skipped: [integrity:...] names no test of this half")
+    if jobs["web-engine-aarch64"][0] and not jobs["aarch64"][0]:
+        jobs["aarch64"] = (True, "the web engine's aarch64 job needs it")
     if jobs["integrity-product"][0] and not jobs["products-x86_64"][0]:
         jobs["products-x86_64"] = (True, "the integrity groups that boot a product image need it")
     p["jobs"] = jobs
@@ -408,13 +414,14 @@ def self_test():
     fails += not ok
     print(f"{'ok  ' if ok else 'FAIL'} an unknown word is reported: {p['unknown']}")
     # The web engine's job: only for its own files, or by its word.
-    but_web = dict(every, **{"web-engine": False})
+    but_web = dict(every, **{"web-engine": False, "web-engine-aarch64": False})
     expect("no word, nothing of the web engine changed", B, "push", "x", but_web, changed=["os/elements/rouge/a.bst"])
     expect("no word, a service of the delivery changed", B, "push", "x", every, changed=["os/services/apps/src/main.rs"])
     expect("main, the engine's element changed", M, "push", "x", every, changed=["os/elements/delivery/web-engine.bst"])
     expect("main, nothing changed", M, "push", "x", but_web, changed=[])
     expect("a file's name that only begins alike", B, "push", "x", but_web, changed=["os/tools/app-publisher"])
-    expect("[web-engine] runs it whatever changed", B, "push", "x [web-engine]", runs(web_engine=True), changed=[])
+    expect("[web-engine] runs it whatever changed, with the aarch64 image", B, "push", "x [web-engine]",
+           runs(web_engine=True, web_engine_aarch64=True, aarch64=True), changed=[])
     expect("[integrity] does not", B, "push", "x [integrity]",
            runs(integrity=True, integrity_product=True, products_x86_64=True), changed=["os/services/apps/a"])
 

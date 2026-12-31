@@ -39,9 +39,15 @@ const OnRest = tiwi.view`
   bg-accent
 `;
 
+// The tile's accent under the arrow's shade.
 const OnPressed = tiwi.view`
   size-6
-  bg-accent-active
+  bg-accent
+`;
+
+const OnShade = tiwi.view`
+  size-full
+  bg-black/12
 `;
 
 const OffRest = tiwi.view`
@@ -79,7 +85,9 @@ const App: FC = () => (
     </Line>
     <Swatches role="none">
       <OnRest testID="on-rest" />
-      <OnPressed testID="on-pressed" />
+      <OnPressed testID="on-pressed">
+        <OnShade />
+      </OnPressed>
       <OffRest testID="off-rest" />
       <OffRest role="none">
         <OffPressed testID="off-pressed" />

@@ -131,6 +131,9 @@ def recovery(app, home, documents):
 def exercise(app, home):
     app.wait_first_frame()
     app.wait_sockets()
+    # A window never opens blank (T590): its first frame has the sidebar in it. Nothing is waited for here.
+    shown = [item.get("id") for item in walk(app.tree())]
+    check("files-home.opens-with-its-content", "files-sidebar-list" in shown, len(shown))
     app.inspect.idle(5)
     check_size(app, "files-home.window-size")
     # The sidebar's list, and with it its fade and its scroll bar, starts on the content card's top line (T539).

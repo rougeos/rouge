@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T10:29Z
+updated: 2026-12-30T15:33Z
 ---
 
 ## Goal
@@ -34,3 +34,4 @@ Until now this was meant so: on a dark locked screen a key lit the screen and wa
   - On a dark locked screen the first key only lights it. The key that woke the computer is dropped too when it is read late: told by the time it was pressed.
   - Every key after it is typed, also before the picture is there. A press of the pointer or the lid takes no key away.
   - Left for the laptop: whether the key that wakes it comes in time, and whether opening the lid is reported.
+- 2026-12-30T15:33Z What is built of this is on main with the desktop's 81st build (c0b80c9d85) and reaches a computer with image 33. Open until its last points are seen there.

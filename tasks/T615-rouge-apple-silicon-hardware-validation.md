@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-30T07:31Z
+updated: 2026-12-30T23:30Z
 ---
 
 ## Goal
@@ -52,3 +52,4 @@ Tracks every applicable hardware feature on M1 (47 features, starting with J313)
   - rouge-only-install: untested -> PASS (T474 Phase 3a --source auto verified live with macOS partition hidden: source=recovery staged 29 core + 8 ISP files offline).
   - speaker-dsp-tuning remains partial with Phase 2 profile j313.json active at -30.00 dB pending brief owner listening check; ext-display and touchid-lid-disable are queued for the next physical check.
 - 2026-12-30T07:31Z Verified speaker-dsp-tuning live on the M1 laptop (1.20261229.9471, Phase 2 j313.json DSP at -30.00 dB ceiling, 0 daemon errors; owner confirmed clean sound). Updated j313.json and SUPPORT.md on main to 51/58 PASS (87.9%).
+- 2026-12-30T23:30Z Verified touchid-lid-disable (T2767) live on the M1 laptop running 1.20261230.10080: mid-scan lid close immediately aborted active capture with com.rougeos.Biometrics.Unavailable, new Verify/Enroll refused while closed, Status/ListEnrolled kept working, and normal scans resumed on reopen. Updated j313.json and SUPPORT.md on main to 52/58 PASS (89.7%, Security & SEP 6/6 = 100%).

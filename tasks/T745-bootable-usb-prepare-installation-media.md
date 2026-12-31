@@ -5,7 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-28T11:44Z
+updated: 2026-12-28T18:24Z
+blocked: Waiting for Kit’s Windows feasibility study (T2371) and a published PC image to write (T1759). The owner chose all three host systems. Keep the installed Apps work first.
 parent: T118
 ---
 
@@ -64,3 +65,5 @@ Lean: 1
 - 2026-12-28T11:41Z The owner chose “Windows, Linux and macOS” on 28 December 2026. All three make a drive for a PC. This leaves the design and physical verification on each host ahead.
 - 2026-12-28T11:43Z Recorded the three writing systems in D562. PC startup remains under D428. The proposed checks from T2182 still require a Kit build on Windows and evidence of direct readback on macOS. The app can follow launch.
 - 2026-12-28T11:44Z Kit T2371 covers what a Windows build needs before running the destination picker. OS T1759 supplies the image. Keep these alongside the review of the erase confirmation and the disposable-drive checks.
+- 2026-12-28T12:51Z Kit accepted the Windows feasibility study T2371 and has yet to begin it. The installed workflows in the Apps plan come first.
+- 2026-12-28T18:24Z blocked: Waiting for Kit’s Windows feasibility study (T2371) and a published PC image to write (T1759). The owner chose all three host systems. Keep the installed Apps work first.

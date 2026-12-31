@@ -372,12 +372,20 @@ def nobody(hc, renderer, target, work, say):
             # The first answer of a voice that was just started is slow: the first sentence is said all the same.
             voice.slow = 2
             hc.press(ctl, F5, held=(META,))
-            say(hc.wait_for(lambda: voice.texts() == ["Screen reader on"], 4), f"{name}: Command-F5 says so, to a voice that takes two seconds to answer: {voice.texts()}")
+            # (With no program to draw the screen the compositor says the cover's name with it, T2709; in the
+            # setup the reader itself says that it is on.)
+            on = "Screen reader on. annwyl" if is_sign_in else "Starting the screen reader"
+            say(hc.wait_for(lambda: voice.texts() == [on], 4), f"{name}: Command-F5 says so, to a voice that takes two seconds to answer: {voice.texts()}")
             voice.slow = 0
             if is_sign_in:
                 types(SECRET[5:])
             hc.press(ctl, F5, held=(META,))
-            say(hc.wait_for(lambda: voice.texts() == ["Screen reader on", "Screen reader off"]), f"{name}: and off: {voice.texts()}")
+            # (At sign-in each character typed is a mark.)
+            def is_off():
+                t = voice.texts()
+                marks = t[1:-1]
+                return t[:1] == [on] and t[-1:] == ["Screen reader off"] and set(marks) <= {"tick"} and bool(marks) is is_sign_in and len(marks) <= len(SECRET[5:])
+            say(hc.wait_for(is_off), f"{name}: and off: {voice.texts()}")
             if is_sign_in:
                 hc.press(ctl, hc.ENTER)
                 # (The password was in the field: it is what the service is sent.)
@@ -499,7 +507,10 @@ def volume_nobodys(hc, renderer, target, work, say):
 
             def reads(is_on):
                 hc.press(ctl, F5, held=(META,))
-                word = "Screen reader on" if is_on else "Screen reader off"
+                on = "Screen reader on" if how == "locked" else "Starting the screen reader"
+                word = on if is_on else "Screen reader off"
+                if is_on and name == "volume-sign-in":
+                    word += ". annwyl"
                 return bool(hc.wait_for(lambda: voice.texts()[-1:] == [word], 5, 0.02))
 
             def says(code, figure):

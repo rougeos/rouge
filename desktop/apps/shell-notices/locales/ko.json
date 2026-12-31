@@ -312,10 +312,42 @@
         "other": "지난번에 앱 {$count}개가 열려 있었습니다."
       }
     },
+    "v2Mz8Jj_": {
+      "source": "Try again.",
+      "where": [
+        "src/noticeView.ts:97"
+      ],
+      "state": "draft",
+      "translation": "다시 시도하십시오."
+    },
+    "05OgM6K1": {
+      "source": "{$appName} did not get the file you chose.",
+      "where": [
+        "src/noticeView.ts:99"
+      ],
+      "state": "draft",
+      "translation": "{$appName}에서 선택한 파일을 받지 못했습니다."
+    },
+    "d3dpoDdb": {
+      "source": "{$appName} wanted to save a file, but Files is not responding.",
+      "where": [
+        "src/noticeView.ts:102"
+      ],
+      "state": "draft",
+      "translation": "{$appName}에서 파일을 저장하려고 했지만 ‘파일’ 앱이 응답하지 않습니다."
+    },
+    "fUosN1uj": {
+      "source": "{$appName} asked for a file, but Files is not responding.",
+      "where": [
+        "src/noticeView.ts:102"
+      ],
+      "state": "draft",
+      "translation": "{$appName}에서 파일을 요청했지만 ‘파일’ 앱이 응답하지 않습니다."
+    },
     "ZaDIp0z1": {
       "source": "Couldn’t Join {$name}",
       "where": [
-        "src/noticeView.ts:95"
+        "src/noticeView.ts:107"
       ],
       "state": "draft",
       "translation": "{$name}에 연결할 수 없음"
@@ -323,7 +355,7 @@
     "QPLsRm1j": {
       "source": "Battery is low",
       "where": [
-        "src/noticeView.ts:98"
+        "src/noticeView.ts:110"
       ],
       "state": "draft",
       "translation": "배터리 부족"
@@ -331,7 +363,7 @@
     "Qze32pjS": {
       "source": "Plug in the power adapter.",
       "where": [
-        "src/noticeView.ts:99"
+        "src/noticeView.ts:111"
       ],
       "state": "draft",
       "translation": "전원 어댑터를 연결하십시오."
@@ -344,7 +376,7 @@
         "other": "{$percent}% is left. Plug in the power adapter."
       },
       "where": [
-        "src/noticeView.ts:99"
+        "src/noticeView.ts:111"
       ],
       "state": "draft",
       "translation": {
@@ -357,7 +389,7 @@
     "D-NlUCFN": {
       "source": "System",
       "where": [
-        "src/noticeView.ts:112"
+        "src/noticeView.ts:124"
       ],
       "state": "draft",
       "translation": "시스템"
@@ -365,7 +397,7 @@
     "n7laGhbv": {
       "source": "Open Again",
       "where": [
-        "src/noticeView.ts:117"
+        "src/noticeView.ts:129"
       ],
       "state": "draft",
       "translation": "다시 열기"
@@ -373,7 +405,7 @@
     "1TNIigcr": {
       "source": "Open",
       "where": [
-        "src/noticeView.ts:118"
+        "src/noticeView.ts:130"
       ],
       "state": "draft",
       "translation": "열기"
@@ -381,7 +413,7 @@
     "3_XRacQ5": {
       "source": "Not Now",
       "where": [
-        "src/noticeView.ts:118"
+        "src/noticeView.ts:130"
       ],
       "state": "draft",
       "translation": "나중에"

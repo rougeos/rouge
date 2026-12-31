@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-28
-updated: 2026-12-30T10:00Z
+updated: 2026-12-30T15:33Z
 ---
 
 ## Goal
@@ -243,3 +243,4 @@ It belongs to the rule that no app runs in the background unseen (D85), and to t
   - Quit in an icon's menu closes the app's windows first. One that then goes on in its icon alone is asked to end, and never killed for it.
   - A question answered with Cancel leaves Quit as it is. Force Quit takes its place only where the app hangs, its menu is silent, or it could not be ended.
   - Still to be seen: a real chat app and a sync app from the store, on an installed system.
+- 2026-12-30T15:33Z What is built of this is on main with the desktop's 81st build (c0b80c9d85) and reaches a computer with image 33. Open until its last points are seen there.

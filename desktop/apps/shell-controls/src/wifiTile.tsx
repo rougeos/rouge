@@ -4,6 +4,7 @@ import { useState, type FC, type Ref } from "react";
 import type { HostNode } from "@rouge-kit/react";
 import { wifi } from "@rouge-kit/icons";
 import { t } from "@rouge-kit/intl";
+import { DEVICE_MENU_WIDTH } from "./menuNote.ts";
 import { QuickTile, type QuickTileState } from "./quickTile.tsx";
 import { useWifi } from "./useWifi.ts";
 import { useSettingsRow } from "./useSettingsRow.ts";
@@ -55,6 +56,7 @@ export const WifiTile: FC<WifiTileProps> = props => {
         state={state}
         menuLabel={t`Wi-Fi Options`}
         menu={wifiEntries(controller, settings)}
+        menuMinWidth={DEVICE_MENU_WIDTH}
         isMenuInitiallyOpen={isMenuInitiallyOpen}
         toggleRef={toggleRef}
         isFixedWidth

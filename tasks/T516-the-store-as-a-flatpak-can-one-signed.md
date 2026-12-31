@@ -1,12 +1,11 @@
 ---
 id: T516
 title: The store as a Flatpak: can one signed app be given the right to install, safely (D191's second trial)
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-30T06:58Z
-blocked: The reading half is in the twentieth joint branch, whose tests run now. After it is on main: a look at Software on the test PC, then the half that installs, updates and removes (stage C's changing calls).
+updated: 2026-12-31T04:34Z
 priority: high
 ---
 
@@ -47,9 +46,9 @@ The part that only reads (what is installed, what an app would get) is being bui
 
 ## Done when
 
-- [ ] What the store must reach, shown with a stand-in that installs, updates and removes an app
-- [ ] The narrowest grant that allows it, as a line of the ceiling, with a test that another app id does not get it
-- [ ] What an impostor could do, tried
+- [x] What the store must reach, shown with a stand-in that installs, updates and removes an app
+- [x] The narrowest grant that allows it, as a line of the ceiling, with a test that another app id does not get it
+- [x] What an impostor could do, tried
 - [x] The answer put to the owner and to the apps coordinator; Q212 updated
 
 ## Log
@@ -248,3 +247,32 @@ The part that only reads (what is installed, what an app would get) is being bui
 - 2026-12-30T05:39Z Both outside readings are in. The check that the caller is the image's own Software held. The points on limits and on the lists fetched by themselves are being repaired.
 - 2026-12-30T06:53Z Review points repaired and pushed; image and accounts-root runs started. Unit: 223 of 224 under load, the last passed alone; shared proof 80 and 4.
 - 2026-12-30T06:58Z Each repair's test seen red without it.
+- 2026-12-30T07:16Z Terminal and Software-stand-in proof: the Terminal's rows passed on a hosted VM with the repaired check. The image run with F31 is still going.
+- 2026-12-30T07:18Z The points of the second outside reading are repaired and read. One more case is being repaired before image 32: when a person's own apps have brought their own graphics files. The first run on a real image goes.
+- 2026-12-30T07:29Z The first image runs stopped in the service's own tests: one of them fails in the image's build on both processors, a second one on x86_64. Both are looked into; the installing itself has not been tried on an image yet.
+- 2026-12-30T09:07Z apps.bst built three times on each processor; pushed, image run 52717847856 with F31.
+- 2026-12-30T09:08Z Software's calls go to an image run on both processors (run 52717847856). The case of the person's own graphics files needs no repair: our apps get none of them.
+- 2026-12-30T10:30Z Run 52717847856: the images and everything older are green. The new test F31 is red for one reason: the service does not recognise the test's stand-in for Software as an app of the image, and refuses each of its calls.
+  - It is not known yet whether the real app would be refused too, or only the stand-in. That comes first. F16, the other red one, is a fault of the test that is repaired in image 31.
+- 2026-12-30T10:31Z F31's first run: every call from the stand-in refused. A short run of that group alone is going, with the mounts printed.
+- 2026-12-30T10:40Z The real Software is accepted by the service: opened after a first sign-in it shows its catalogue, with no refusal in the log. So the refusal in F31 is probably the stand-in's own.
+  - Software fails only later in the full check, after a sign-out and a new sign-in. That is looked for separately.
+- 2026-12-30T10:57Z The real Software's sandbox mounts, read on a VM, are what the check accepts. F31's stand-in is being looked at.
+- 2026-12-30T11:35Z F31: the stand-in was mounted where the service could not find it, now repaired; the check itself unchanged. Then an install found too little room on the small test disk, and two rows had faults of their own. A second short run is going.
+- 2026-12-30T13:42Z F31: the stand-in and two rows of its own repaired; one row still finds too little room on the test machine. A short run that says the room is going.
+- 2026-12-30T14:06Z F31: the test's account folder holds at most 1 GiB, under what an install has to leave free; u2 gets a larger one. A full run of that group is going (about 30 minutes).
+- 2026-12-30T14:50Z F31 green with its 21 rows in a short run on the image of the last build; pushed with the image and accounts words.
+- 2026-12-30T14:50Z Read by the coordinator and accepted for image 32: Software may install, update and remove apps for the person who uses it, and nothing else may.
+  - All 21 checks of it pass on an image (hosted run 52766205824). The refusals seen before came from the test's own stand-in; the service's rule is unchanged.
+  - An install wants 2 GiB free beside the download, and says so when there is less room.
+  - Not run yet: the real Software and Terminal apps against the finished image. Image 32's full run and the visit to the test PC come next.
+- 2026-12-30T14:54Z In image 32, whose full run goes since 14:56Z (52774644614).
+- 2026-12-30T14:55Z Correction: with image 32 the system's side is there, but the Software app in it only shows apps. Its Install, Update and Remove buttons come with a later version of the app (T851).
+- 2026-12-31T04:34Z checked: What the store must reach, shown with a stand-in that installs, updates and removes an app
+- 2026-12-31T04:34Z checked: The narrowest grant that allows it, as a line of the ceiling, with a test that another app id does not get it
+- 2026-12-31T04:34Z checked: What an impostor could do, tried
+- 2026-12-31T04:34Z done
+
+## Result
+
+Only Software gets the right to install, update and remove apps for the person who uses it. It is a rule about one socket, not a line of the ceiling. Test F31 shows that no other app gets it, on main with image 33.
