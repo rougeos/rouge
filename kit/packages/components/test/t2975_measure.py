@@ -18,8 +18,12 @@ os.makedirs(kept, exist_ok=True)
 
 
 def text(img, rect):
+    """Where the list's text is, whatever its row's ground: what is much darker than the ground at
+    the end of its own line."""
     x, y, w, h = (int(v) for v in rect)
-    return img.crop((x, y, x + w, y + h)).convert("L").point(lambda v: 255 if v < 140 else 0).tobytes()
+    g = img.convert("L")
+    px = g.load()
+    return bytes(px[x + w - 14, j] - px[i, j] > 90 for j in range(y + 6, y + h - 6) for i in range(x + 8, x + 70))
 
 
 def since(values, times):
@@ -87,7 +91,7 @@ try:
         # A highlight that stood on one row and then on another, after the rows had stopped.
         stopped = [b for b, t in zip(bands, times) if t >= rows and b]
         jump = len(set(stopped)) > 1
-        kind = "none" if bands[-1] is None else "jump" if jump else "late" if hi - rows > 0.3 else None
+        kind = "none" if bands[-1] is None else "jump" if jump else "late" if hi - rows > 0.3 else "slow" if hi > 0.6 else None
         done += 1
         rows_t.append(rows)
         hi_t.append(hi)
