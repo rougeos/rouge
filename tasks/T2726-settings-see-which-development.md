@@ -5,7 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-30
-updated: 2026-12-31T13:12Z
+updated: 2026-12-31T13:15Z
+blocked: Waiting for T2940, T2943, T2952 and T2953 on the desktop 87 branch for the live page. Then connect the approved Add and Rename dialogs, folder picker, colors and app links. Check two installed editors after T2937 and T2951.
 parent: T498
 preview: canvas kit/t2726-picker: Settings: Environments; Settings: Editor links
 priority: high
@@ -223,3 +224,10 @@ Kit owns the automatic offer in T2357. Software’s offer after installation sta
 - 2026-12-31T13:11Z Kit took the regular Dialog size from f3f1f5cabc alone for T2953. Kit will provide one environment icon for Settings and Terminal. Linked app icon placement still needs review.
   - Started kit/t2726-settings from the combined desktop 87 at 9f10333ff8. The original preview stays separate. I’m using the final T2940 interface locally for eligibility checks until Kit includes it in the combined branch.
 - 2026-12-31T13:12Z The existing controller shows every installed app. I’m limiting the list and the link action to the intersection with the service’s eligible apps, including those with no previous decision. The eligibility read should survive link-only changes.
+- 2026-12-31T13:13Z Four focused checks failed against the unfiltered controller. All seven now pass with the eligible app list. A refusal, unsupported call, unavailable service and failed read each stay distinct from an empty list. I’m checking that reinstalling retires the old eligibility result.
+- 2026-12-31T13:14Z The replacement test caught a reinstall without an installation notification. Settings now compares the installation identities in each new inventory before reusing an eligibility reading.
+  - The type check and all eight focused tests passed with Kit’s local service double. Changing only the links reused the one eligibility read. A new installation, deliberate retry or closed page retired it. The installed page remains to check.
+- 2026-12-31T13:15Z Local commit 3df9c855cd on kit/t2726-settings contains only the Settings controller and tests. The first full run exposed a stale eligibility result when an installation changed without a notification. The controller now checks installation identity before reusing the result.
+  - With T2940 at 9bbfe4db4f applied locally, all 141 Settings tests, including eight for links, passed. Type checking and 15 style and structure checks passed. The Settings bundle built with zero warnings. The local test service supplied the app list. No installed editor or page was tested.
+  - The trial Kit files were removed. The Settings commit depends on T2940 and stays local until it is in the combined branch. The approved preview stays separate.
+- 2026-12-31T13:15Z blocked: Waiting for T2940, T2943, T2952 and T2953 on the desktop 87 branch for the live page. Then connect the approved Add and Rename dialogs, folder picker, colors and app links. Check two installed editors after T2937 and T2951.
