@@ -357,6 +357,8 @@ fn a_folder_that_takes_the_name_keeps_its_permissions() {
         });
         assert!(matches!(removal, Removal::Changed), "{removal:?}");
         assert_eq!(bin.mode("f"), 0o300);
+        // A folder that cannot be listed would stay behind, under a name that a later run may take.
+        set_mode(&bin.at("f"), 0o700);
     }
 }
 
