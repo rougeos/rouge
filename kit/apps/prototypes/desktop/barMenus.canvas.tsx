@@ -51,6 +51,12 @@ const CASES: readonly Case[] = [
   many("With a housing, too many menus: the same last menu", 1180, "outlined"),
 ];
 
+const NOTES: readonly string[] = [
+  "No menu moves when a song starts, stops or changes. The song takes the room the menus leave: the middle, then beside the status icons, then as its artwork and level alone.",
+  "While a song plays, Wi-Fi, sound and the battery give way before the last of it does; the Control Center has all three. Paused, the song gives way first. The clock always stays.",
+  "The volume, Caps Lock and the song's panel come out from under the bar, so they never cover a menu's title.",
+];
+
 const noop = () => undefined;
 
 //
@@ -68,6 +74,13 @@ const Cell = tiwi(Column)`
 const Label = tiwi.text`
   text-xs
   text-secondary
+`;
+
+const Note = tiwi.text`
+  w-[1480px]
+  text-xs
+  text-tertiary
+  whitespace-normal
 `;
 
 //
@@ -112,5 +125,9 @@ export const EachCase = entry("Menu bar: many menus", () => <Preview><Cases /></
   { group: GROUP, size: [BAR_WIDEST + 48, CASES.length * (STRIP_H + 32) + 48], padding: 24, background: "sunken", db: FIXTURE, now: NOW });
 
 // The level moves by itself, so the first-frame check leaves it out.
-export const ToTry = entry("Menu bar: many menus (try)", () => <BarTry isLive={!isSnapshot()} isBarAlone={false} />,
+export const ToTry = entry("Menu bar: many menus (try)", () => (
+  <BarTry isLive={!isSnapshot()} isBarAlone={false}>
+    {NOTES.map(n => <Note key={n}>{n}</Note>)}
+  </BarTry>
+),
   { group: GROUP, size: [BAR_WIDEST + 48, 690], padding: 24, background: "sunken", db: FIXTURE, now: NOW, moving: true });

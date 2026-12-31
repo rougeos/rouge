@@ -1,6 +1,6 @@
 // The live screen of the design round on how the menu bar gives out its room (T606), with its
 // controls: the canvas's second entry and the behaviour test (test/bar_room.py) draw the same page.
-import { useEffect, useRef, useState, type FC } from "react";
+import { useEffect, useRef, useState, type FC, type ReactNode } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { Button, Column, Row, SegmentedControl, Slider } from "@rouge-kit/components";
 import { BarScreen, type BarHousing, type BarMenuList } from "./barScreen.tsx";
@@ -41,12 +41,6 @@ const WALLPAPERS: { value: Wallpaper; label: string }[] = [
   { value: "light", label: "Light" },
 ];
 
-const NOTES: readonly string[] = [
-  "No menu moves when a song starts, stops or changes. The song takes the room the menus leave: the middle, then beside the status icons, then as its artwork and level alone.",
-  "While a song plays, Wi-Fi, sound and the battery give way before the last of it does; the Control Center has all three. Paused, the song gives way first. The clock always stays.",
-  "The volume, Caps Lock and the song's panel come out from under the bar, so they never cover a menu's title.",
-];
-
 //
 // Props.
 //
@@ -56,6 +50,8 @@ interface BarTryProps {
   readonly isLive: boolean;
   /** The bar alone over the wallpaper: no windows and no dock, which need the apps' data. */
   readonly isBarAlone: boolean;
+  /** What the page says under the screen. */
+  readonly children?: ReactNode;
 }
 
 //
@@ -86,19 +82,12 @@ const SliderBox = tiwi.view`
   w-[200px]
 `;
 
-const Note = tiwi.text`
-  w-[1480px]
-  text-xs
-  text-tertiary
-  whitespace-normal
-`;
-
 //
 // Component.
 //
 
 export const BarTry: FC<BarTryProps> = props => {
-  const { isLive, isBarAlone } = props;
+  const { isLive, isBarAlone, children } = props;
   const [width, setWidth] = useState<number>(BAR_WIDEST);
   const [housing, setHousing] = useState<BarHousing>("none");
   const [menuList, setMenuList] = useState<BarMenuList>("many");
@@ -186,7 +175,7 @@ export const BarTry: FC<BarTryProps> = props => {
         onPlayPause={() => setPlayback(isPlaying ? "paused" : "playing")}
         onNext={() => step(1)}
       />
-      {NOTES.map(n => <Note key={n}>{n}</Note>)}
+      {children}
     </Page>
   );
 };
