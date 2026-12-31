@@ -5,10 +5,11 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T12:27Z
-blocked: Waiting for the published image 36 from T2866 to verify Paste, Close Tab and focus on both processors after a clean install. The 11 and 12 pt comparison needs the fonts from T2934.
+updated: 2026-12-31T20:13Z
+blocked: Which text size should Terminal use by default with Commit Mono? In Open Preview, compare 12 pt on the left with the current 11 pt on the right. Use 100% zoom on a Retina display to see the difference.
+waiting: the owner
 parent: T118
-preview: canvas kit/t507-focus: Apps/Terminal/Paste one line; Apps/Terminal/Paste several lines; Apps/Terminal/Restored session; Apps/Terminal/Text size; Apps/Terminal/First shell; Apps/Terminal/Switch sessions
+preview: canvas kit/t507-mono: Apps/Terminal/Text size
 priority: high
 ---
 
@@ -110,6 +111,10 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
   - Rest looks good. We'll test with new font soon to decide font size. You can check on that task (decision was made).
 - 2026-12-31T10:57Z agent, state: seen
 - 2026-12-31T10:57Z agent: I’ll connect the approved warning. It will appear only for a paste with a line break when the program hasn’t requested bracketed paste. I checked T2870. We’ll compare text sizes with Commit Mono once Kit has it in T2934.
+- 2026-12-31T20:12Z agent, iteration 13: Which text size should Terminal use by default with its new font, Commit Mono?
+  - In the Tasks app, click Open Preview. Both windows show the same command and results. Compare them at 100% zoom on a Retina display, such as a MacBook’s built-in screen. The text looks identical at both sizes on a standard 1× display.
+  - On the left, 12 pt gives you larger letters. In this preview it fits 9 lines of 52 characters each. On the right, the current 11 pt fits 10 lines of 56 characters each.
+  - your turn: Reply in this task’s thread with “11 pt” or “12 pt”.
 
 ## Done when
 
@@ -503,3 +508,16 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
 - 2026-12-31T12:27Z Terminal landed on main in 5721de66cb. I compared apps/terminal on the final image 36 desktop revision 08d9aadffa with ccb26e2734, including the Paste warning. They match. Kit run 52954528971 passed on 625e50dce7, whose apps, Kit, desktop and lock file match the landing.
   - The image 36 trial used an earlier build. The resize fix in T2916 is for image 37.
 - 2026-12-31T12:27Z blocked: Waiting for the published image 36 from T2866 to verify Paste, Close Tab and focus on both processors after a clean install. The 11 and 12 pt comparison needs the fonts from T2934.
+- 2026-12-31T18:40Z OS expects the image 36 TEST artifacts around 21:30 UTC at the earliest after a cache loss. Paste, Close Tab and focus still need the published build on both processors. The earlier trial image lacks the final changes.
+- 2026-12-31T19:58Z unblocked
+- 2026-12-31T19:58Z started
+- 2026-12-31T19:58Z Desktop 87 landed at 8c1d063d72 with the D492 fonts. Compare the approved Terminal sample at 11 and 12 pt with those fonts at 1× and 2×. The installed Paste and focus checks still require image 36.
+- 2026-12-31T20:00Z Created the comparison worktree on 8c1d063d72, preserving iteration 12. The terminal engine for this preview needs its own hosted Mac module. Run 53029557321 uses b98b7a0502, whose Apps, Kit and lock file match the landing. Check by 20:17 UTC.
+- 2026-12-31T20:01Z The preview type check passed. Both panes run the same scripted prompt and aligned test results, including a Cyrillic file name and the ❯ symbol. Only the Text size preview changes. The installed default remains 11 pt while the size is open.
+- 2026-12-31T20:04Z The preview launcher selected terminal-engine for Text size. A fresh reader understood the size choice but found the display instructions unclear. Check the actual 1× and 2× output before posting it. The hosted module has been building for four minutes.
+- 2026-12-31T20:09Z Mac run 53029557321 passed. The module matched the preview branch, inputs and terminal engine. Four entries rendered in both appearances at 1× and 2×. The 1× text matches. At 2× these panes fit 56 columns by 10 rows at 11 pt and 52 by 9 at 12 pt. Removing Noto changes the Cyrillic letters. Removing DejaVu alone did not change the prompt, so I’m checking the fallback before posting.
+- 2026-12-31T20:12Z Saved the Text size comparison locally at d96a2f728d. Commit Mono supplies the Latin text and Noto Sans Mono supplies the Cyrillic letters. At 1× both sizes use 7 × 16 pixel cells. At 2× the 11 pt cells are 13 × 29 pixels and the 12 pt cells are 14 × 32.
+  - The Mac’s Menlo and the bundled DejaVu Sans Mono have identical outlines for ❯. I confirmed that changing only the DejaVu files changed a separate ⟷ sample at both sizes, then removed that sample. The symbol alone cannot identify the face on the Mac. Recheck font selection on the installed system.
+- 2026-12-31T20:12Z preview: canvas kit/t507-mono: Apps/Terminal/Text size
+- 2026-12-31T20:13Z blocked: Waiting for the owner’s size choice in iteration 13 and image 36 for the installed Paste, Close Tab and focus checks on both processors. Check Commit Mono on image 38.
+- 2026-12-31T20:13Z blocked: Which text size should Terminal use by default with Commit Mono? In Open Preview, compare 12 pt on the left with the current 11 pt on the right. Use 100% zoom on a Retina display to see the difference.

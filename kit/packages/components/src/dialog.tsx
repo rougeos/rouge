@@ -91,6 +91,8 @@ export interface DialogProps {
   readonly isConfirmDisabled?: boolean;
   /** A destructive confirmation: the default button is then Cancel, as the Mac's guidelines ask. */
   readonly isDestructive?: boolean;
+  /** The size of every control in the dialog that is given none, its own buttons included. Large unless given (T286). */
+  readonly size?: "regular" | "large";
   readonly isWide?: boolean;
   /** The focus starts at the last row's buttons and not at the first control between them and the
    *  title: where Space must not press that one, for somebody who types on as the dialog comes up.
@@ -273,7 +275,7 @@ const Pair = tiwi.view`
  *  container, and is not modal. */
 export const Dialog: FC<DialogProps> = props => {
   const {
-    title, description, confirmLabel = t`OK`, cancelLabel = t`Cancel`, isConfirmDisabled, isDestructive, isWide, shouldFocusButtons, hasNoDefaultButton, isUnasked, hasOwnSurface, alternate, testID,
+    title, description, confirmLabel = t`OK`, cancelLabel = t`Cancel`, isConfirmDisabled, isDestructive, size, isWide, shouldFocusButtons, hasNoDefaultButton, isUnasked, hasOwnSurface, alternate, testID,
     children, onConfirm, onCancel,
   } = props;
   const isPreview = useInPreview();
@@ -341,7 +343,7 @@ export const Dialog: FC<DialogProps> = props => {
       <Panel $width={isWide ? "wide" : "regular"} role="dialog" aria-label={title} testID={testID}>
         {/* Opaque: a dialog put up from a control on the material is not on it (material-context.ts). */}
         <OnMaterial.Provider value={false}>
-          <ControlSizeContext.Provider value={DIALOG_SIZE}>
+          <ControlSizeContext.Provider value={size ?? DIALOG_SIZE}>
             <Title>{title}</Title>
             {/* onScroll: without it native.scroll has no answer for it. */}
             {hasMiddle ? (

@@ -29,6 +29,7 @@ pub mod drive_hold;
 pub mod entries;
 pub mod file_requests;
 pub mod filters;
+pub mod folder_choice;
 #[cfg(unix)]
 pub mod fs;
 pub mod globs;

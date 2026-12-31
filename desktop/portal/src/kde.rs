@@ -30,7 +30,7 @@ include!("kde-colors.rs");
 /// `QFont`'s sixteen fields, for the families and sizes that GTK is told (`appearance.rs`). With ten,
 /// Qt takes the weight for one of Qt 5's, and 400 for the blackest.
 const FONT: &str = "Inter Variable,9.75,-1,5,400,0,0,0,0,0,0,0,0,0,0,1";
-const FIXED: &str = "Fira Code,9,-1,5,400,0,0,0,0,0,0,0,0,0,0,1";
+const FIXED: &str = "CommitMonoV143,9,-1,5,400,0,0,0,0,0,0,0,0,0,0,1";
 
 const GENERAL: &str = "org.kde.kdeglobals.General";
 const MANAGER: &str = "org.kde.kdeglobals.WM";

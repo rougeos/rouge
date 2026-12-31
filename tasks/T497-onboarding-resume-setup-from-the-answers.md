@@ -5,7 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T16:50Z
+updated: 2026-12-31T20:16Z
+blocked: Waiting for OS T2944 and the installed desktop 87 build on both processors. Check setup and sign-in on a fresh TEST installation, spoken feedback with the screen reader, first visible frame, saved choices and restart.
 parent: T118
 preview: canvas kit/t497-round5: Apps/Onboarding/Privacy; Apps/Onboarding/Your first account; Apps/Onboarding/Personal setup; Apps/Onboarding/Welcome to Rouge; Apps/Onboarding/Wi-Fi; Apps/Onboarding/Choose a time zone
 priority: high
@@ -649,3 +650,58 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
   - For the next panel review, show what happens if a wallpaper cannot be saved. Kit suggested a deliberate choice to continue with the desktop defaults and change the picture later in Settings. This is a proposal. A failed save still leaves setup due.
 - 2026-12-31T16:47Z Rechecked the image 38 walkthrough against 6884a8cfe6 and the local desktop 87 merge 9bc5eafac1. The package list, headings, keyboard steps and defaults still match what OS accepted for the offline and wired tests. The normal entry still uses the stand-in.
 - 2026-12-31T16:50Z Added both review cases to the Apps plan. Check a short confirmation on Tab and a click. In the next Personal setup review, show Retry and a separate way to finish with the settings already saved. The latter remains a proposal.
+- 2026-12-31T17:40Z Started the signed-in Personal setup program on kit/t497-program at 6884a8cfe6. I’ll use the approved appearance screen from 57992a692b and check that only the main display gets its controls.
+- 2026-12-31T17:41Z The signed-in program is next. Keep one appearance controller across displays and put the panel on the main one. Leave the image entry off pending the compositor test.
+  - A short confirmation gets no alert on Tab or a click. TextInput handles loss of focus internally. Asked Kit for the missing notification in T2973.
+- 2026-12-31T17:42Z Kit plans an onLeave notification for desktop 88 (T2973). Use it when a short, nonempty confirmation loses focus. Keep Return and the existing error handling. The exact behavior when a window goes behind another needs checking.
+- 2026-12-31T17:43Z Prepared the second bundle and the T2964 declaration. The appearance controls now use the shipped WebPs for the tiles and theme previews, plus the desktop gradient for an explicit gradient choice.
+- 2026-12-31T17:46Z Both entries build locally with no warnings, 455 KiB for computer setup and 378 KiB for Personal setup. Types and six structure checks pass. I added 31 draft translations in each catalog, including the way out when setup cannot read settings or the account.
+- 2026-12-31T17:48Z The signed-in program passed a two-display trial with a real setup socket and simulated inputs and services. The panel moved during Finish without a second account change. Volume, mute and both light controls appeared only on the main display.
+  - A refused wallpaper save kept setup open. A failed decode and a late reply kept the previous background. Missing account information disabled Finish and explained Command-Escape. A confirmed account change released input after a lost reply.
+- 2026-12-31T17:48Z I checked the local package. Computer and Personal setup each have all seven translations. The five wallpapers each have their matching accent. The generated shell entry names the personal bundle.
+  - I am preparing a hosted check with the compositor and a generated account. The image still starts the stand-in.
+- 2026-12-31T17:50Z The latest signed-in checks passed, including another preview attempt on the same picture, missing settings and how to defer from each error. The program now distinguishes waiting for the first reading from an unavailable service.
+  - All 85 app tests and six structure checks passed with no skips. Types, immutable install, bundle syntax and seven catalogs passed. Both bundles have all seven languages. The README documents the two entries.
+  - The program is ready for Apps review. No matching Mac module was available locally. The real compositor, installed sign-in, timing and screen reader still need verification.
+- 2026-12-31T17:51Z Pushed b497ce5778 on kit/t497-program after reviewing the signed-in entry. I repeated 85 app checks, six structure checks, types, lint, the workspace lock, notices and both builds. All seven draft catalogs have 152 messages and no missing or stale text.
+  - Linux package checks are running on arm64 (53011736769) and x86_64 (53011744487). The arm64 compositor trial is 53011749789. Both use generated inputs. Check package delays by 18:03 UTC and the compositor by 18:08 UTC.
+- 2026-12-31T17:53Z Read arm64 run 53011736769. Both bundles matched the local builds byte for byte. All 85 tests and six structure checks passed, along with the catalogs, shell declaration and notices file checks. Preparation took 41 seconds and the command took 26.
+  - The desktop trial and x86_64 results are pending.
+- 2026-12-31T17:55Z Hosted x86_64 53011744487 passed all 85 tests and 6 structure checks. Both bundles match the local and arm64 builds byte for byte.
+  - The arm64 compositor check 53011749789 opened Personal Setup with focus and the expected screen, but Go to Desktop showed retry guidance and the test account saw no answer. Tracing the first failed step.
+- 2026-12-31T17:58Z Trace 53012408043 showed an unavailable wallpaper write. The hosted Kit job has the native settings program but lacks the image’s picture helper. The account stayed due.
+  - Repeating with the native settings test program, a decoder fixture restricted to the exact shipped Sunset bytes, the real compositor and a generated account (53012662867 and 53012669580). Check by 18:10 UTC. Image testing still needs the installed picture helper.
+- 2026-12-31T18:00Z My two decoder trials stopped before confirmation. The compositor passes only named session variables to shell pieces and my fixture paths never reached the launcher. The next runs (53013034493, 53013043561) set them inside the test launcher and require saved settings at the instant the account receives the request. No product changes.
+- 2026-12-31T18:03Z 53013034493 and 53013043561 reached the test launcher with the decoder in place but no picture reached the decoder. I had created the test config folder beside the home instead of inside it.
+  - The base provides that folder at sign-in (os/accounts). The settings helper only creates the desktop subfolder. Testing that boundary before the two compositor trials in 53013521318 and 53013528545. Check by 18:16 UTC.
+- 2026-12-31T18:06Z Read 53013521318 and 53013528545. The write failed without the account config folder and succeeded with it on both processors. No changes to the app. The real compositor showed one panel, with the first frame after 239 ms on arm64 and 297 ms on x86_64.
+  - The native helper with a test decoder copied Sunset and wrote the matching accent before the generated account received its one update. Input returned to the desktop. The early x86_64 picture still had a dark background and I stopped the trial before the fade finished. Checking the settled picture, normal exit and Command-Escape in 53013837965 and 53013846149.
+- 2026-12-31T18:06Z Sent the candidate, test scope and image instructions to Kit and OS. The first start still uses the stand-in. The signed-in shell entry stays out of the default session until the installed trial.
+- 2026-12-31T18:08Z Read the compositor logs and pictures from 53013837965 and 53013846149. On both processors, Go to Desktop returned input and the compositor ended setup after its two-second fade. Command-Escape ended it without saving choices or clearing the account flag.
+  - Both panels and the Sunset background matched byte for byte at eight seconds. With software rendering, the panel was sharp but the background was still dark at 5.59 s on arm64 and 5.02 s on x86_64. Check the gold transition and first usable frame on the installed system, plus the screen reader and both display scales.
+- 2026-12-31T18:08Z blocked: Waiting for Kit T2973 to check a short password confirmation when focus moves, and for OS T2944 on a clean TEST installation with both setup programs. Check sign-in, the gold transition, the saved choices and a restart on both processors.
+- 2026-12-31T18:10Z Personal setup's own program (b497ce5778) is read by the coordinator, accepted and joined into build 87 on the Mac. No image starts it by itself yet (T2944).
+  - The components' color check needed one line for the white check mark on a wallpaper's tile. The new test is being repeated under load on both processors.
+- 2026-12-31T18:10Z unblocked
+- 2026-12-31T18:10Z started
+- 2026-12-31T18:10Z Kit accepted Personal setup and onLeave in desktop 87 at 83ec9fe86e. Checking the short password confirmation and its announcement on that build.
+- 2026-12-31T18:11Z Personal setup's new test, twelve at a time: 0 red of 72 on arm64 and 0 of 72 on x86_64 (hosted 53014212073, 53014219408).
+- 2026-12-31T18:11Z On the joint build with the wallpaper color check, the short-confirmation test failed before the change and passed after. Leaving a partial confirmation now uses the existing alert. Empty, matching and still-typing confirmations stay quiet.
+  - Local types, lint, 86 app tests, six structure tests and four color tests passed. Next check the Linux accessibility announcement with actual keyboard and pointer input.
+- 2026-12-31T18:13Z Pushed 00dbc91619 on kit/t497-program over Kit’s accepted 83ec9fe86e. Hosted package and color checks are 53014692101 and 53014704517. The accessibility trials are 53014787923 and 53014801808. Check delays by 18:24 UTC.
+  - Kit confirms that software GL paints the gold once. I will mark the layer behind it on one hosted trial to see whether the dark frame is an empty layer.
+- 2026-12-31T18:13Z Kit joined the short-confirmation change at 294b87b55f on the desktop 87 branch. I read both hosted package runs. Each passed 86 app tests, six structure checks and four color checks. The two bundles match the local builds byte for byte.
+  - In run 53014896579 only, a bright green background marks an empty layer during the gold transition.
+- 2026-12-31T18:15Z The first arm64 reader trial found the field and heard nothing while typing, then my harness checked the wrong property for disabled. The inspect tree puts it in states. Corrected trials 53014963749 and 53014977148 also build the virtual pointer if the runner lacks it. The x86_64 job needs a native build. Check by 18:26 UTC.
+- 2026-12-31T18:16Z The arm64 accessibility client found the actual secure confirmation on the setup surface (53014963749). I checked the announcement text and count. Tab and clicking Computer name each gave one mismatch announcement, with none while typing.
+  - In the software renderer trial 53014896579, none of 12 frames showed the test green. The compositor was black except for the pointer at 2.1 s despite the first-frame log at 327 ms. The sharp panel was over dark brown at 3.2–5.3 s and Sunset appeared by 6.2 s. Sent the pictures to Kit for review.
+- 2026-12-31T18:18Z The first x86_64 reader run stopped on the same mistaken disabled check. The corrected run 53014977148 passed. In both architectures the AT-SPI client saw one mismatch announcement per Tab or click and none while typing. The x86_64 command took 164 seconds with the native build, against 17 seconds on arm64 with matching modules.
+  - Kit corrected the earlier explanation of the gold. I verified that the software renderer fills the scene with a flat ground color under the veil. That explains the brown. On hardware measure from sign-in to the first visible gold, the panel and the tile pictures before deciding whether smaller previews would help.
+- 2026-12-31T18:18Z blocked: Waiting for OS T2944 and the installed desktop 87 build on both processors. Check setup and sign-in on a fresh TEST installation, spoken feedback with the screen reader, first visible frame, saved choices and restart.
+- 2026-12-31T18:37Z I compared the closed desktop 87 branch at 538424b461 with 00dbc91619. Onboarding and both field components match. The signed-in program remains off by default. Kit is checking the combined build in 53018120466 and 53018124087. The installed trial still needs image 38.
+- 2026-12-31T19:58Z On main with the desktop's 87th build (8c1d063d72), green on both processors.
+  - The first account, the recovery key, signing in and the look are in. Setup is not started by itself until signing in was tried on image 38 (T2944).
+- 2026-12-31T20:14Z I compared G52 at 1168395e44 on the image 38 branch with the setup walkthrough. The TEST package pins 8c1d063d72 and the stand-in keeps the normal start path. The two trials cover offline and wired setup, Tab and click away from a short confirmation, recovery acknowledgement, sign-in and restart. Neither has run on the image yet.
+  - I asked OS to check the guest exit status and complete results. A partial set of passing results can currently count as a complete run. Keep personal setup separate and both entry points off.
+- 2026-12-31T20:16Z I verified OS’s G52 correction at 03f2efe55f on the image 38 branch. The host keeps the sign-in and restart results separate and requires a successful exit and a completion line for each.
+  - I exercised the result reader directly. It accepted the complete report and rejected all six incomplete or failed reports, including an early exit with status zero. This checks the reader only. The installed trials on both processors are still pending.

@@ -1,0 +1,41 @@
+---
+id: T2972
+title: Networks: a join that a sleep cuts sometimes runs on to 'no address' (NW8)
+status: in-progress
+owner: os-coordinator
+area: os
+created: 2026-12-31
+updated: 2026-12-31T17:55Z
+---
+
+## Goal
+
+One row of the network test NW8 was red in two full runs: image 34 (30 December) and the new base system (31 December, run 52994557374). Everything else in both runs of the group passed, and image 34 changed nothing of the network.
+
+The test joins a network that gives no address, and puts the computer to sleep in the middle. The join should end at once with 'interrupted'. In the red runs it ran its whole 45 seconds and ended with 'no address', as if NetworkManager had not heard of the sleep. The network came back afterwards both times.
+
+Just before that step the test restarts NetworkManager. The report does not show NetworkManager's or the login service's journal, so the cause is not known: a fault of the test, of our service, or of NetworkManager after a restart. The last would matter to a person whose laptop sleeps right after it.
+
+## Done when
+
+- [ ] NW8 shows both journals from the sleep on when this row is red
+- [ ] The cause is shown by a run that has it, and not only guessed
+- [ ] It is repaired where it belongs, and the step passes many times in a row
+
+## Log
+
+- 2026-12-31T16:44Z started
+- 2026-12-31T16:52Z NW8 now writes both services' journals when this row is red. A first trial run repeats the step with NetworkManager started anew before each: run 53002749904. NetworkManager 1.58.1 subscribes to the login service's sleep signal only once its proxy is there, a short time after its start
+- 2026-12-31T16:55Z Three trials running side by side on the finished image (each repeats the step for 30 minutes): 53002749904 (NetworkManager started anew, machine busy), 53003062980 (left running, busy), 53003250238 (started anew, idle). Cause not known yet
+- 2026-12-31T17:12Z The first trials stopped after one round on a fault of the trial's own log reading; repaired and tried on stand-ins. Running anew: 53005334779 (NetworkManager started anew, busy), 53005648629 (left running, busy), 53006088187 (started anew, idle)
+- 2026-12-31T17:14Z The first trial (53002749904) ended on a fault of its own loop. The repaired loop repeats the step in three runs: 53005334779, 53005648629, 53006088187. No cause is proven yet.
+- 2026-12-31T17:31Z Reproduced: 4 of 24 rounds with NetworkManager restarted each time (53005334779), 4 of 9 with it left running (53005648629).
+  - NetworkManager did get the sleep signal in the round read so far. It arrived in the few milliseconds after a new join had begun and before the device showed it, and the join went on through the sleep.
+  - Next: check this against every round, then a small repair in our own network service, and the loop again.
+- 2026-12-31T17:32Z Both finished trials reproduce it (4 red of 24, 4 of 9). NetworkManager does hear the sleep. Its takedown is a queued state change, and an activation step already scheduled runs first and discards it. Next: a table of every round, then the repair in our service, which already hears the sleep and needs no new right
+- 2026-12-31T17:53Z Repair pushed on base/join-sleep: the service ends a join under way as 'interrupted' when the login service says the computer is going to sleep, and takes it back. Service tests 121 passed, the three new ones red without the repair. Runs: 53009346252 (table of every round, old image), 53011976175 (image with the repair, the step repeated)
+- 2026-12-31T17:53Z Cause found and repaired on the branch; the coordinator has read the repair and accepts it for image 37.
+  - NetworkManager hears of the sleep, but where a join has just begun it goes on with it: a step already planned throws away the order to stop. Eight red rounds fit this.
+  - Our network service now ends such a join itself and answers "interrupted". It needs no new right. A saved network that joins by itself still does so after waking.
+  - Its three new tests are red without the repair. The proof on an image runs now (53011976175): the same step for 30 minutes.
+- 2026-12-31T17:55Z The branch to land is ready, local only: from main, the journals and the repair, no trial commit; source checks and the 121 service tests green on it. Waiting for the two runs

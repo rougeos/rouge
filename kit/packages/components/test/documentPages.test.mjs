@@ -114,12 +114,12 @@ function document({ count = 12, scale = 2, shapes = {}, isMissing = false } = {}
   };
   /** Answers what is asked for until `isThere`, however long the machine takes to ask: for a test of
    *  many steps, where one that is slower than `settle` would come. */
-  d.readUntil = async isThere => {
+  d.readUntil = async (isThere, what = "read in time") => {
     for (let n = 0; n < 400 && !isThere(); n++) {
       const ask = d.asked.at(-1);
       await (ask.isAnswered ? settle() : ask.gives());
     }
-    assert.ok(isThere(), "read in time");
+    assert.ok(isThere(), what);
   };
   /** `strip`: the thumbnails in view, where they show. */
   d.look = async (first, last = first, strip = undefined) => { d.reading.look({ first, last }, strip); await settle(); };
@@ -194,13 +194,10 @@ test("memory: through a long document and back, never over the limit, with long 
     await d.readAll();
     for (const page of [...Array.from({ length: 38 }, (_, n) => n + 1), 20, 3, 40, 1]) {
       await d.look(page, Math.min(40, page + 1));
-      if (d.running) await d.readAll();
-      assert.ok(d.now().pages.has(page), `${name}: page ${page}`);
       // Two pages in view, one before and two after: at this size there is room for them all, so the
       // ones let go are always farther.
       const near = name === "letter" ? [page - 1, page, page + 1, page + 2, page + 3].filter(each => each >= 1 && each <= 40) : [page];
-      assert.deepEqual(near.filter(each => !d.now().pages.has(each)), [], `${name}: around page ${page}`);
-      assert.equal(d.running, 0);
+      await d.readUntil(() => d.running === 0 && near.every(each => d.now().pages.has(each)), `${name}: around page ${page}`);
     }
     assert.ok(d.most <= PAGES_LIMIT, `${name}: ${d.most}`);
     assert.ok(d.most > PAGES_LIMIT / 2, `${name}: the room is used`);

@@ -1,11 +1,11 @@
 ---
 id: T2889
 title: Files — Remove only the confirmed item when emptying Trash
-status: in-progress
-owner: t2889-trash-remove
+status: done
+owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T16:18Z
+updated: 2026-12-31T19:58Z
 parent: T2885
 ---
 
@@ -77,3 +77,17 @@ Start with a review of what is needed and tell Apps the supported scope. Use gen
   - Measuring on a btrfs volume now; then a whole kit run.
 - 2026-12-31T15:41Z Timed on a btrfs volume: the ordinary tree 2.1 to 2.2 times rm -r, 1,000 small items 0.7 s with the new sync against 0.07 s without. A folder still went on a volume with no room for a new file. The whole kit run 52992592009 is under way at the head, 1d06235362.
 - 2026-12-31T16:18Z Kit run 52992592009: one red, files.new-window, a known fault of the base since repaired. Merged the newer kit/joint-87; the whole run 52998151039 is under way at 04a327431c.
+- 2026-12-31T16:55Z Kit run 52998151039: arm64 green but menubar.run, a screenshot taken past the screen's edge in the menu bar's check, which this branch does not touch. The failed job is rerun.
+- 2026-12-31T17:18Z The hand-started runs had not run the x86_64 test jobs, and a rerun stays red before 19:30 UTC for the menu bar check's own clock fault. The x86_64 checks of this branch run as a hosted job, gh-53007001533, at 04a327431c.
+- 2026-12-31T17:31Z x86_64 at 04a327431c, hosted job gh-53007001533: removal tests (three times), all of kit-core, clippy, package tests, interface and notices pass. Still missing: one whole kit run with its x86_64 test jobs, after the menu bar check is repaired in kit/joint-87.
+- 2026-12-31T17:34Z Read whole by the coordinator, accepted and joined into build 87 on the Mac (8112d33e80). Every point of the two outside readings is repaired or stands on the page of what it cannot promise; no third reading.
+  - The time is accepted: an ordinary folder of 100,000 files takes about 3.3 s on btrfs, twice what rm -r takes, because each entry is compared with what was listed before it goes.
+  - Left: the check of the volumes on x86_64, which build 87's last whole run brings; then Files' own part, Delete Immediately and Empty Trash.
+- 2026-12-31T19:14Z No agent is at work on it: the library's part is finished and in build 87 (538424b461), whose last whole runs are going (kit 53018120466, with the check of the volumes on x86_64). Files' own part follows once the owner has chosen in T2938.
+- 2026-12-31T19:21Z assigned: kit-coordinator
+- 2026-12-31T19:58Z done
+
+## Result
+
+On main with the desktop's 87th build (8c1d063d72), green on both processors.
+The library removes only the item that the person confirmed, follows no link, crosses no volume and finishes later what a power cut broke off. Files' own commands follow the owner's choice in T2938.

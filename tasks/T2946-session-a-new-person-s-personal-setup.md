@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T16:17Z
+updated: 2026-12-31T19:58Z
 parent: T497
 ---
 
@@ -51,3 +51,5 @@ For desktop 87. The privacy answers' place is T2945, the installed program T2944
 - 2026-12-31T14:29Z kit/joint-87 (856353551b) merged: head 1163dc45d0. One whole desktop run with x86_64 at it: run 52981962843. Processes left after a part of the check: T2963. The level overlay over setup is not drawn: it is part of the bar's own surface, and the lock shows its own from figures, so it is more than letting one surface through; told to the coordinator.
 - 2026-12-31T14:44Z In build 87 (72733f3c11). Whole desktop run 52981962843: every job green on both processors. Left: the setup program (Apps), its line for displays and levels (T2964), the base's half in image 38, and a look on a real screen.
 - 2026-12-31T16:17Z No agent is at work on it: the library's part is finished and in build 87 (pushed, e61c9b154a). Its whole run on both processors is 52995873507; the task is looked at again when the build lands on main.
+- 2026-12-31T19:58Z On main with the desktop's 87th build (8c1d063d72), green on both processors.
+  - Left: setup's program on a real screen, image 38.

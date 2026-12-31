@@ -698,7 +698,8 @@ JSON strings passed to `onEvent`, with `t` naming the event.
 A press or a key can be meant for what was there a moment before: a dialog opens over the window the person is
 typing in. `early` says so of each input that can confirm something (T949; `signals.rs`). The input does all
 it did; `mayConfirm()` of the React client answers by it. It is absent for an input that did not come too
-early, and in a window that has no node or a shell surface, where nothing is judged.
+early, and in a window that has no node. In a shell surface "window" below is the surface; it is judged
+whatever its keyboard, and the client answers no in one that never takes the keyboard.
 
 | `early` | The input began |
 | --- | --- |

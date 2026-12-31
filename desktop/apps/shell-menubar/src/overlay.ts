@@ -101,3 +101,13 @@ export const overlayStay = (change: SystemChange) => (change.kind === "capsLock"
 /** What says the overlay's content is another one, to cross-fade to: the kind for a level (a new
  *  level of the volume moves in place), the state for words. */
 export const overlayContentKey = (change: SystemChange) => (change.kind === "capsLock" ? `caps-${change.isOn ? "on" : "off"}` : change.kind);
+
+/** What a line of the compositor's says of a level, from 0 to 10,000 (the lock's line and personal
+ *  setup's); undefined for one that says nothing of it. */
+export function changeOfLevel({ level: kind, at, muted }: Readonly<Record<string, unknown>>): SystemChange | undefined {
+  if (typeof at !== "number" || !Number.isSafeInteger(at) || at < 0 || at > 10_000 || typeof muted !== "boolean") {
+    return undefined;
+  }
+  const level = at / 10_000;
+  return kind === "volume" ? { kind, level, isMuted: muted } : kind === "brightness" || kind === "keyboard" ? { kind, level } : undefined;
+}

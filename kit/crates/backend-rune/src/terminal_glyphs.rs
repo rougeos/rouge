@@ -439,13 +439,12 @@ mod pictures {
             .collect()
     }
 
-    /// The monospace families that the lines are checked beside: the one of today, and Commit
-    /// Mono (D492) where its file is in kit/fonts (T2934).
+    /// The monospace families that the lines are checked beside (D492).
     fn fonts() -> &'static [String] {
         static FONTS: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
         FONTS.get_or_init(|| {
             let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fonts/files");
-            ["FiraCode-VF.ttf", "CommitMono-VF.ttf"]
+            ["CommitMono-VF.ttf"]
                 .iter()
                 .filter_map(|file| std::fs::read(folder.join(file)).ok())
                 .filter_map(|bytes| rune::text::add_font(bytes).into_iter().next().map(|f| f.to_string()))

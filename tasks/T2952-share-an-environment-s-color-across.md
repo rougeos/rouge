@@ -2,10 +2,10 @@
 id: T2952
 title: Share an environment’s color across Settings, Terminal and linked app icons
 status: in-progress
-owner: t2953-dialog-size
+owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T16:17Z
+updated: 2026-12-31T19:58Z
 parent: T2726
 ---
 
@@ -39,3 +39,7 @@ Agree with OS and Apps on the value and the way Settings changes it. A linked ap
 - 2026-12-31T13:25Z EnvironmentIcon drawn off screen beside the approved preview's own tile, all eight colors and none, at 20, 28 and 40 pt: 0 pixels differ in light and in dark.
 - 2026-12-31T14:56Z EnvironmentIcon and environmentColorName are in build 87 (56b00b67f3), the icon with no pixel of difference from the approved preview. Settings and Terminal still have to use them; the seven translations of the colors are drafts.
 - 2026-12-31T16:17Z No agent is at work on it: the library's part is finished and in build 87 (pushed, e61c9b154a). Its whole run on both processors is 52995873507; the task is looked at again when the build lands on main.
+- 2026-12-31T17:57Z No agent is at work on it: the piece is finished and in build 87 (7bc7500e27). Its desktop run 53009610166 is green; its framework run 53009606306 is going, nothing red so far. Looked at again when the build lands on main.
+- 2026-12-31T19:21Z assigned: kit-coordinator
+- 2026-12-31T19:58Z On main with the desktop's 87th build (8c1d063d72), green on both processors.
+  - Left: Settings and Terminal on an image, and how a linked app shows its environment, which gets a look of its own.

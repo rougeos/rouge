@@ -42,6 +42,8 @@ export interface PasswordInputProps {
   readonly onSubmit?: () => void;
   /** Escape in the field; it then stops there. Without it, Escape goes on (a dialog's Cancel). */
   readonly onCancel?: () => void;
+  /** The person has left the field, as a text input's `onLeave`. It is given nothing. */
+  readonly onLeave?: () => void;
 }
 
 //
@@ -49,7 +51,7 @@ export interface PasswordInputProps {
 //
 
 export const PasswordInput: FC<PasswordInputProps> = props => {
-  const { label, password, placeholder, variant, size, error, isInvalid, isRevealed, isDisabled, shouldAutoFocus, forceState, testID, onSubmit, onCancel } = props;
+  const { label, password, placeholder, variant, size, error, isInvalid, isRevealed, isDisabled, shouldAutoFocus, forceState, testID, onSubmit, onCancel, onLeave } = props;
 
   return (
     <TextInput
@@ -68,6 +70,7 @@ export const PasswordInput: FC<PasswordInputProps> = props => {
       testID={testID}
       onSubmit={onSubmit && (() => onSubmit())}
       onCancel={onCancel}
+      onLeave={onLeave}
     />
   );
 };

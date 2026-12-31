@@ -9,13 +9,18 @@ FAMILY = "Noto Color Emoji"
 
 def tables():
     """Our code font's tables that the made font keeps, and where each glyph's outline is."""
-    src = open(os.path.join(KIT, "fonts", "files", "FiraCode-VF.ttf"), "rb").read()
+    src = open(os.path.join(KIT, "fonts", "files", "CommitMono-VF.ttf"), "rb").read()
     at = {src[i:i + 4]: struct.unpack(">2I", src[i + 8:i + 16]) for i in range(12, 12 + 16 * struct.unpack(">H", src[4:6])[0], 16)}
     t = {k: src[at[k][0]:at[k][0] + at[k][1]] for k in (b"head", b"hhea", b"maxp", b"OS/2", b"hmtx", b"loca", b"glyf", b"post")}
     t[b"head"] = t[b"head"][:8] + bytes(4) + t[b"head"][12:]  # the whole file's sum, not kept
     n = struct.unpack(">H", t[b"maxp"][4:6])[0]
     is_long = struct.unpack(">h", t[b"head"][50:52])[0]
     loca = struct.unpack(f">{n + 1}I", t[b"loca"][:4 * n + 4]) if is_long else [2 * v for v in struct.unpack(f">{n + 1}H", t[b"loca"][:2 * n + 2])]
+    # A monospace font may give its one width once: a width for each glyph, for `write` to change.
+    widths = struct.unpack(">H", t[b"hhea"][34:36])[0]
+    last = t[b"hmtx"][4 * widths - 4:4 * widths - 2]
+    t[b"hmtx"] = t[b"hmtx"][:4 * widths] + b"".join(last + t[b"hmtx"][4 * widths + 2 * i:4 * widths + 2 * i + 2] for i in range(n - widths))
+    t[b"hhea"] = t[b"hhea"][:34] + struct.pack(">H", n)
     return t, loca
 
 

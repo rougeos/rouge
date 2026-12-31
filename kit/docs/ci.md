@@ -1176,7 +1176,7 @@ Both need a `gh` token with the `read:packages` and `delete:packages` scopes
   as the desktop's first window opens on x86_64, up to 1.1 s at its first blur on arm64 (T2517). That
   thread is called as the main one is, for on Linux a thread starts with the name of the one that made
   it. So a profile tells threads apart by number (the main one has the process's), not by name.
-- Fonts: the same Fedora font packages as the build machine plus Inter and Fira Code from `kit/fonts/files`.
+- Fonts: the same Fedora font packages as the build machine plus Inter and Commit Mono from `kit/fonts/files`.
 - The session's `stop` prints "Permission denied" for the container's own processes, which run
   as another user; it is harmless.
 - Counts on `main` at the time of writing (arm64 and x86_64 alike; run 50185720021, and the
