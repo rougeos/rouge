@@ -49,7 +49,7 @@ interface Way {
 
 const WAYS: readonly Way[] = [
   { label: "A. Today: 25 readings a second, each a step", lines: TODAY, glide: undefined },
-  { label: "B. Recommended: 12 to 15 readings, gliding, a calmer range", lines: CALM, glide: GLIDE },
+  { label: "B. Recommended: about 12 readings a second, gliding, a calmer range", lines: CALM, glide: GLIDE },
   { label: "C. Calmer still: a wider range and a slower glide", lines: CALMER, glide: { rise: 70, fall: 200 } },
 ];
 
