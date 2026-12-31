@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2026-12-31T07:45Z
+updated: 2026-12-31T07:49Z
 blocked: Can you tell which folders the sample app Paper Trail can use before and after you change its access in Settings?
 waiting: the owner
 parent: T2882
@@ -71,3 +71,4 @@ Use the shared first-launch wording from Kit where it applies. Keep what an app 
 - 2026-12-31T07:45Z OS clarified that a build requests at most eight folders. To narrow access or turn it off, send files, the current requested folders, then older allowed folders up to 24 folder entries in the same call. The service trims unmentioned answers if needed. Use the confirmed reply.
   - A previous folder-specific grant can cover only part of a request. For example, if the app requests Documents but only its Zoom subfolder is allowed, the app can use Zoom. If an app now requests only reading, an older folder-specific write grant supplies only reading.
 - 2026-12-31T07:45Z OS reconfirmed the Paper Trail example. A blanket yes to files still allows reading and changing all folders while the installed build asks for any folder at all. A build requesting none gets none. The restriction to overlapping folders and levels applies to individual folder answers only.
+- 2026-12-31T07:49Z Kit has supplied foldersBuildGets, grantedFolders and folderSaveWords at 21ba0d690e for desktop 86. I read the interface. Use foldersBuildGets with Access and the confirmed reply for the Allowed column. Use the three-argument save helper with the installed build’s list. The preview still awaits review.

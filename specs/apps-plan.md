@@ -13,6 +13,8 @@
 
 **Task Manager on the Air (T2887).** The Memory column drops the decimal on whole values. The preview at `2d7db28f40` aligns the values by showing one decimal place in MB for each app and process. After review, check small and large inputs, missing readings and sorting on both processors.
 
+**Sound outputs on the Air (T2899, T498).** Show the available outputs in Settings and distinguish unplugged ones with gray text and a label. The quick menu already filters unplugged devices (T2614). Match Kit’s separate list of disconnected outputs (T2898) and check the two external display outputs on the Air after T2897. Check connecting a screen without moving sound away from the speakers.
+
 **Owner reviews (T2877).** A fresh reader checked the 20 design reviews then open. Trash, Task Manager and the folder permission previews followed. First come the location explanation during setup (T497) and the paste warning in Terminal (T507). Compare the three ways Favorites can work with tabs in the T2064 preview.
 
 **Desktop 82 (December 30).** Scrolling, web recovery, downloads, Notes and Task Manager landed on main at `3fe5ae3bbe`. Both processors passed the Kit and desktop checks. Image 34 carries this desktop. On both Linux architectures the web view kept a download with its original profile after the tab closed (T2799). It could cancel with no tabs open. Saving needs a writable folder with hard-link support. Cosmos recovered a stalled page on Reload and let a slow page finish (T2796). Touch and trackpad dragging already worked with the scroll area’s role set to none (T2792). T2801 tracks stale child positions reported to accessibility.
