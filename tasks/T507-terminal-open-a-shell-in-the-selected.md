@@ -5,7 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T11:01Z
+updated: 2026-12-31T11:13Z
+blocked: Waiting for Kit to land the warning and OS to publish image 36. Check keyboard and Edit menu Paste, Cancel and tab focus on both processors. Compare 11 and 12 pt after T2870 and T2934.
 parent: T118
 preview: canvas kit/t507-focus: Apps/Terminal/Paste one line; Apps/Terminal/Paste several lines; Apps/Terminal/Restored session; Apps/Terminal/Text size; Apps/Terminal/First shell; Apps/Terminal/Switch sessions
 priority: high
@@ -482,3 +483,16 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
 - 2026-12-31T11:00Z Connected the approved PasteDialog unchanged to the live shell on kit/t507-paste. Scoped macOS type checking and all 48 Terminal tests passed with no skips. The bundle built with zero warnings. I compared the dialog with the approved preview byte for byte.
   - The mounted tests use the actual Kit terminal hook and dialog. They simulate the native paste events, including a dropped request, tab switch, unmount and reconnect. Linux, real clipboard and installed checks remain with the coordinator.
 - 2026-12-31T11:01Z I checked the warning against the approved preview and reviewed all three new tests. Signed ccb26e2734 is on kit/t507-paste. Hosted runs 52952546721 on arm64 and 52952553666 on x86_64 exercise the real app, terminal engine, keyboard and clipboard with a test session service.
+- 2026-12-31T11:05Z Kit paused T2934 while the owner compares fonts for the characters missing from Commit Mono in T2870. I have made no fallback choice. Revisit 11 and 12 pt with the selected pair once the real fonts are available.
+- 2026-12-31T11:05Z At four minutes the hosted trials have not returned results. The previous linked-engine trials took 258 and 299 seconds including setup. The app retries a broken connection once, so the disconnect check must cover both that recovery and the loss notice if the second connection fails.
+- 2026-12-31T11:06Z The first two Linux trials failed at reconnect after all paste and cancellation cases passed. I had supplied multiple size changes to a client that asked for only one. It rejected the extra size and the test expected an error on the first loss, before the automatic retry.
+  - Both runs passed 48 app tests, 21 Kit terminal tests and nine linked engine tests. The app bundles and the one-line, three-line split and four-line screenshots matched between processors. I inspected the dialogs. Cancel had focus.
+  - Repeating the same commit in 52953324531 and 52953330473. The test service now sends just the current size. Require the first failure to reconnect without pasting the old text, a fresh paste to work, then a second loss to remove a second question and show the error.
+- 2026-12-31T11:07Z The full Kit run 52949869768 stopped the x86_64 jobs when the arm64 tab check lost keyboard focus after a tab was closed with confirmation. Kit owns this fix in T2814. The paste warning leaves the tab open. The earlier Linux checks found the keyboard back in the terminal after each choice.
+- 2026-12-31T11:10Z OS reports the earlier image 36 trial passed all 20 groups on arm64, including showing an empty environment list and returning to the same shell. The full image run still needs the final revision. Kit will repeat its full run with the shared tabs repair.
+  - Terminal moves a closed tab’s panes back to sessions. It does not ask a close question. Check keyboard focus after canceling Paste and closing a tab, then return to the detached shell.
+- 2026-12-31T11:11Z The corrected arm64 trial 52953324531 passed. A pending paste disappeared on reconnect and the new clipboard content worked. A second interrupted paste left the loss notice and no dialog. The other pane received no input. The x86_64 result is pending at five minutes.
+- 2026-12-31T11:13Z The corrected x86_64 trial 52953330473 passed too. Both processors passed 48 app, 21 control and nine engine tests. The one-line and three-line warnings, reconnected panes and connection loss notice matched pixel for pixel.
+  - With the Linux clipboard and a test session service, Return, Escape and Cancel sent nothing. Paste sent the text once to the chosen pane. Plain text and bracketed paste went straight through. Reconnecting or losing the connection dismissed the warning.
+  - I verified that kit/joint-36 contains the tested Terminal at ccb26e2734. Kit owns the next full run. The installed trials so far used an earlier revision.
+- 2026-12-31T11:13Z blocked: Waiting for Kit to land the warning and OS to publish image 36. Check keyboard and Edit menu Paste, Cancel and tab focus on both processors. Compare 11 and 12 pt after T2870 and T2934.

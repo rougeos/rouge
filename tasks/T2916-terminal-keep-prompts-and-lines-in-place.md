@@ -5,7 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2026-12-31T11:03Z
+updated: 2026-12-31T11:10Z
+blocked: Waiting for desktop 86 and image 37 with the session service in T2917. Test live resize and restore with an installed shell, including 64 size changes per screen and the first retained line on both processors.
 parent: T507
 ---
 
@@ -66,3 +67,8 @@ Compare the pictures before resizing, after resizing and after reopening. Identi
 - 2026-12-31T11:01Z A trial merge of 24c8eb9336 onto ccb26e2734 found two conflicts. The old branch adds the interim paste refusal, which would override the new dialog. Each branch also registers terminal events separately in the mounted test. Keep the approved shell and share one event listener per terminal. Asked Kit to hold the old revision.
 - 2026-12-31T11:02Z I paired the approved paste change with Kit’s measurement support at b9a6ba3168. The six resize paths include the merged test listener. The live dialog and menu match ccb26e2734. The size and replay sources match 24c8eb9336. All 52 local tests, the type check and bundle passed.
 - 2026-12-31T11:03Z Hosted runs 52952885619 and 52952890762 are checking 9a0688740d on kit/t2916-paste. Check both prompt coordinates before and after reconnect. In a split, cancel a multiline paste with Return, then after reconnect confirm a new one-line paste and require the input only in the selected pane.
+- 2026-12-31T11:07Z The combined runs are still active after four minutes. The last pair took just over four minutes on arm64 and five minutes on x86_64. This revision needs the native Terminal module built on the runner.
+- 2026-12-31T11:08Z I read arm64 52952885619 and x86_64 52952890762. Both passed 52 tests, type checking and the bundle build. Both markers kept the same coordinates after narrowing and replay. At 87 columns they were at (6, 51) and (6, 81) before and after. The two builds and the three pictures I compared matched.
+  - In the running split, Return canceled the warning without sending anything to either pane. After reconnect, Paste sent one line to the chosen pane only. All eight attachments and the restored hidden tab passed against the test service. Sent Kit only 9a0688740d after the warning and T2918 for desktop 86.
+- 2026-12-31T11:08Z blocked: Waiting for desktop 86 and image 37 with the session service in T2917. Test live resize and restore with an installed shell, including 64 size changes per screen and the first retained line on both processors.
+- 2026-12-31T11:10Z OS reproduced misplaced prompts on arm64 after resizing and reopening, as on x86_64. The trial included the earlier Terminal and session service. Kit confirmed that the only resize commit for desktop 86 is 9a0688740d after the paste warning and T2918.

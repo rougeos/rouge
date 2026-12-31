@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T10:47Z
+updated: 2026-12-31T11:10Z
 blocked: Waiting for Kit to land the compatible change through 6788653b96 in desktop 86 and for the installed Notes checks in T2853. Check the text, selection and first visible line on both processors.
 parent: T118
 preview: canvas kit/t2738-notes: Apps/Notes/Local library; Apps/Notes/Empty library; Apps/Notes/Empty library at minimum size; Apps/Notes/Local library at minimum size; Apps/Notes/Long note; Apps/Notes/Long note at minimum size; Apps/Notes/Unsaved changes at minimum size
@@ -347,3 +347,4 @@ Start with durable notes in one local library. Preserve library identity so a se
   - Sent the two commits together to Kit for 86. These were hosted tests. The installed image still needs its check.
 - 2026-12-31T10:07Z blocked: Waiting for Kit to land the compatible change through 6788653b96 in desktop 86 and for the installed Notes checks in T2853. Check the text, selection and first visible line on both processors.
 - 2026-12-31T10:47Z I compared the Notes tree in desktop 86 candidate 27eec6539c with 6788653b96. The files match and both commits are present together. The full run and installed checks are still pending.
+- 2026-12-31T11:10Z OS reported all 20 groups passing in the arm64 trial of image 36. The note kept its words after the app reopened. This was the earlier Notes revision. The position and selection checks need desktop 86.

@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-28
-updated: 2026-12-30T20:29Z
+updated: 2026-12-31T11:13Z
 blocked: Waiting for T507 with working keyboard and selection. Repeat with both shortcut settings and check Command-C and Command-V. Selection clearing and passing a literal Control-V remain open.
 priority: high
 ---
@@ -45,3 +45,6 @@ Worth settling on the way: whether a copy takes the selection away, so that the 
 - 2026-12-30T14:14Z Read f9dbcf616b and the arm64 output from 52764042289. The control copied exactly “hello” into its in-memory clipboard, cleared the selection, sent byte 3 on the next Control-C and pasted “hello” on Control-V. The test runs in one configuration and reads bytes. A foreground program and both desktop shortcut settings are still needed.
 - 2026-12-30T14:31Z The first T507 preview draws sample output. It has no live shell to check foreground interruption or paste. Keep the real-program check on the installed app with each shortcut setting.
 - 2026-12-30T20:29Z Kit included the terminal engine in the desktop 82 branch. The image 33 framework still omits it. T2811 now tracks the packaged engine. Test the keyboard and Edit menu against the same foreground program when the installed Terminal can send keys.
+- 2026-12-31T11:06Z In the live Terminal trials 52952546721 and 52952553666, Control-V read the test clipboard on both processors. The test service received plain text and a bracketed multiline paste directly. It received unmarked lines only after an explicit Paste click, in the chosen pane.
+  - Those runs stopped at a later reconnect check. The second desktop shortcut configuration and the installed foreground child are still pending.
+- 2026-12-31T11:13Z The repeated runs 52953324531 and 52953330473 passed on arm64 and x86_64. Control-V read fresh clipboard text after reconnecting and sent nothing from the abandoned paste. This covered one shortcut setting with a test session service. Check both settings and a foreground program after installation.
