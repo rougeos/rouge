@@ -1,0 +1,175 @@
+#!/usr/bin/env python3
+"""Makes os/files/cities/cities.tsv.xz from GeoNames's dump files (os/docs/cities.md).
+
+    python3 -I os/tools/cities-make FOLDER DATE OUTPUT
+
+FOLDER holds cities5000.zip, alternateNamesV2.zip, admin1CodesASCII.txt and
+countryInfo.txt as downloaded from https://download.geonames.org/export/dump/, and
+https://www.unicode.org/Public/17.0.0/ucd/Unihan.zip (Chinese names in simplified characters).
+DATE (YYYY-MM-DD) is the day the GeoNames files were downloaded. The same files give the same
+OUTPUT, byte for byte. Their sha256 sums are written to OUTPUT without ".xz", + ".inputs".
+When OUTPUT already exists, a number that now stands for a place somewhere else
+stops the script.
+"""
+import hashlib
+import io
+import lzma
+import math
+import os
+import re
+import sys
+import unicodedata
+import zipfile
+
+LEVEL = "cities5000"
+INPUTS = (LEVEL + ".zip", "alternateNamesV2.zip", "admin1CodesASCII.txt", "countryInfo.txt", "Unihan.zip")
+# The columns of a name in a language of the first release after "name" (English), and the tags of
+# the dump that fill each, the best first.
+LANGUAGES = (("de", ("de",)), ("fr", ("fr",)), ("es", ("es",)), ("pt", ("pt-BR", "pt")),
+             ("it", ("it",)), ("zh", ("zh-CN", "zh-Hans", "zh")), ("ko", ("ko",)))
+# Sections of a town, and places that are no longer lived in.
+LEFT_OUT = {"PPLX", "PPLH", "PPLQ", "PPLW", "PPLCH"}
+# Marks that only steer the direction of text.
+DIRECTION = dict.fromkeys(map(ord, "\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069\ufeff"))
+
+
+def clean(name):
+    """The name as type Place takes it: 1 to 128 characters, no control character, colon,
+    double quote or backslash. A name that cannot be made so is "" (not used)."""
+    name = unicodedata.normalize("NFC", name.translate(DIRECTION))
+    name = re.sub(r'"([^"]*)"', "\u201c\\1\u201d", name).replace('"', "\u201d")
+    name = " ".join(name.split())
+    if len(name) > 128 or any(c in ':\\' or unicodedata.category(c) == "Cc" for c in name):
+        return ""
+    return name
+
+
+def traditional(name):
+    """True when a Chinese name has a character that the simplified set of 1980 lacks."""
+    try:
+        name.encode("gb2312")
+    except UnicodeEncodeError:
+        return True
+    return False
+
+
+def simplified(folder):
+    """Unihan's simplified form of each character that has one and is not itself simplified."""
+    table = {}
+    for f in lines(folder, "Unihan.zip", "Unihan_Variants.txt"):
+        if len(f) == 3 and f[1] == "kSimplifiedVariant":
+            char, forms = chr(int(f[0][2:], 16)), [chr(int(x[2:], 16)) for x in f[2].split()]
+            if char not in forms and traditional(char):
+                table[ord(char)] = forms[0]
+    return table
+
+
+def lines(folder, archive, member):
+    with zipfile.ZipFile(os.path.join(folder, archive)) as z:
+        with z.open(member) as f:
+            for line in io.TextIOWrapper(f, "utf-8", newline="\n"):
+                yield line.rstrip("\n").split("\t")
+
+
+def table(folder, name):
+    with open(os.path.join(folder, name), encoding="utf-8", newline="\n") as f:
+        return [l.rstrip("\n").split("\t") for l in f if not l.startswith("#")]
+
+
+def distance(a, b):
+    """Kilometres, roughly: enough to tell one town from another."""
+    x = (b[1] - a[1]) * math.cos(math.radians((a[0] + b[0]) / 2))
+    x = (x + 180) % 360 - 180 if abs(x) > 180 else x
+    return 111 * math.hypot(b[0] - a[0], x)
+
+
+def unsure():
+    """The numbers whose zone the sources do not agree on."""
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "files", "cities", "zones-unsure.txt"), encoding="utf-8") as f:
+        return {int(l.split("\t")[0]) for l in f if not l.startswith("#")}
+
+
+def make(folder, date):
+    no_zone = unsure()
+    regions = {r[0]: clean(r[1]) for r in table(folder, "admin1CodesASCII.txt")}
+    # The first language that countryInfo names for a country: its own name for a town.
+    own = {r[0]: r[15].split(",")[0].split("-")[0] for r in table(folder, "countryInfo.txt")}
+    cities = {int(r[0]): r for r in lines(folder, LEVEL + ".zip", LEVEL + ".txt")
+              if r[7] not in LEFT_OUT and "DUPLICATE" not in r[1]}
+
+    wanted = {tag for _, tags in LANGUAGES for tag in tags} | {"en"} | set(own.values())
+    # (city, tag) -> the best (rank, name): a preferred name, then a full one, then the oldest.
+    best = {}
+    to_simplified = simplified(folder)
+    for r in lines(folder, "alternateNamesV2.zip", "alternateNamesV2.txt"):
+        city = int(r[1])
+        if city not in cities or r[2] not in wanted:
+            continue
+        r += [""] * (10 - len(r))
+        preferred, short, colloquial, historic, until = r[4], r[5], r[6], r[7], r[9]
+        name = clean(r[3].translate(to_simplified) if r[2].startswith("zh") else r[3])
+        if not name or colloquial == "1" or historic == "1" or until:
+            continue
+        rank = (r[2].startswith("zh") and traditional(name), preferred != "1", short == "1", int(r[0]))
+        if (city, r[2]) not in best or rank < best[city, r[2]][0]:
+            best[city, r[2]] = (rank, name)
+
+    rows = []
+    for number, r in cities.items():
+        name = best.get((number, "en"), (None, ""))[1]
+        if not (name and best[number, "en"][0][1] is False):
+            name = clean(r[1]) or clean(r[2])
+        if not name:
+            print(f"left out, no usable name: {number} {r[1]!r}")
+            continue
+        names = []
+        for _, tags in LANGUAGES:
+            # The first tag that has a name; for Chinese a simplified one before the order of the tags.
+            having = [best[number, t] for t in tags if (number, t) in best]
+            found = min(having, key=lambda b: b[0][0])[1] if having else ""
+            names.append("" if found == name else found)
+        local = best.get((number, own.get(r[8], "")), (None, ""))[1] or clean(r[1])
+        local = "" if local == name or local in names else local
+        rows.append((int(r[14] or 0), number, [str(number), name, *names, local, r[8],
+                     regions.get(f"{r[8]}.{r[10]}", ""), f"{float(r[4]):.2f}", f"{float(r[5]):.2f}", "" if number in no_zone else r[17], r[14] or "0"]))
+    rows.sort(key=lambda row: (-row[0], row[1]))
+    columns = ["number", "name", *(c for c, _ in LANGUAGES), "local", "country", "region",
+               "latitude", "longitude", "zone", "population"]
+    head = "\t".join(["#rouge-cities", "1", date, *columns])
+    return head + "\n" + "".join("\t".join(row) + "\n" for _, _, row in rows)
+
+
+def places(text):
+    all_ = {}
+    for line in text.split("\n")[1:-1]:
+        f = line.split("\t")
+        all_[f[0]] = (f[10], float(f[12]), float(f[13]))
+    return all_
+
+
+def main():
+    if len(sys.argv) != 4 or not re.fullmatch(r"\d{4}-\d\d-\d\d", sys.argv[2]):
+        raise SystemExit(__doc__)
+    folder, date, output = sys.argv[1:]
+    text = make(folder, date)
+    if os.path.exists(output):
+        with lzma.open(output, "rt", encoding="utf-8", newline="\n") as f:
+            before = places(f.read())
+        now = places(text)
+        moved = [n for n, p in before.items() if n in now and distance(p[1:], now[n][1:]) > 50]
+        if moved:
+            raise SystemExit(f"cities-make: these numbers are now somewhere else, read them: {moved[:20]} ({len(moved)})")
+        print(f"gone: {len(before.keys() - now.keys())}, new: {len(now.keys() - before.keys())}")
+    with open(output, "wb") as f:
+        f.write(lzma.compress(text.encode(), preset=9))
+    sums = []
+    for name in INPUTS:
+        with open(os.path.join(folder, name), "rb") as f:
+            sums.append(f"{hashlib.file_digest(f, 'sha256').hexdigest()}  {name}\n")
+    with open(output.removesuffix(".xz") + ".inputs", "w", encoding="utf-8", newline="\n") as f:
+        f.write(f"# Downloaded on {date} from https://download.geonames.org/export/dump/;\n"
+                f"# Unihan.zip is Unicode 17.0.0's.\n" + "".join(sums))
+
+
+if __name__ == "__main__":
+    main()
