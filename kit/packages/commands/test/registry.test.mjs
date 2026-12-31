@@ -656,3 +656,13 @@ test("a destructive item says so in the drawn menu and in the publication, and n
   assert.deepEqual(r.snapshot().menus[0].items.map((i) => i.isDestructive), [undefined, true]);
 });
 
+
+test("the publication names the strokes of Quit only while Quit can run", () => {
+  const { r } = make("other");
+  assert.equal(r.snapshot().quit, undefined);
+  const off_ = r.register(r.root, Quit, () => {}, off);
+  assert.equal(r.snapshot().quit, undefined);
+  off_.remove();
+  r.register(r.root, Quit, () => {}, on);
+  assert.deepEqual(r.snapshot().quit, [{ keys: ["q"], modifiers: ["mod"] }]);
+});

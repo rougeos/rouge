@@ -317,6 +317,10 @@ How a key reaches the registry:
    the key is consumed; more than one is a `key-conflict` error and nothing runs; none, and the key
    goes on to the app's other listeners.
 
+**A web page takes every key** that the steps above would give the window, but Quit's: while Quit can run, the
+published document lists its strokes (`quit`, each with the keys it may type and its modifiers), and a web
+view leaves a press that matches one to step 3 ([web-view.md](web-view.md)).
+
 **Matching.** A stroke matches when its modifiers match exactly (Shift on a letter must match;
 on a character typed with Shift, such as `?` or `{`, Shift is not counted), and its key matches
 the key as typed. `Mod` is Command on macOS and Control elsewhere; on macOS, `Ctrl` is the

@@ -35,8 +35,8 @@ import { titleOf, type Command, type InputOf } from "./command.ts";
 import { inOrder, itemAt, itemNamer, ROLE_COMMANDS, submenu, type MenuBarMenu, type MenuItem, type PublishedMenuItem, type ResolvedMenuItem } from "./menu.ts";
 import { defineShortcuts, type Keymap } from "./shortcuts.ts";
 import { Back, CloseWindow, Copy, Cut, Forward, Paste, Quit, Redo, SelectAll, STANDARD_SHORTCUTS, Undo } from "./standard.ts";
-import { currentPlatform, strokeText, type Platform } from "./notation.ts";
-import { matches } from "./stroke.ts";
+import { currentPlatform, strokeText, type Platform, type Modifier } from "./notation.ts";
+import { matches, keysOf } from "./stroke.ts";
 
 //
 // Types.
@@ -725,6 +725,12 @@ export class CommandRegistry {
   /** What the window publishes to the core, and the inspect interface reports, its titles
    *  written in the current language
    *  (`{"op":"commands"}`; docs/commands.md, "What the inspect interface reports"). */
+  /** The strokes that run Quit here and now: none unless the app's table names it and it can run. */
+  private quitStrokes(): PublishedStroke[] {
+    const r = this.keymap.commands.has(Quit.id) ? this.resolveOutside(Quit.id) : undefined;
+    return r?.handler ? this.keymap.strokes(Quit.id, this.platform).filter((s) => s.on !== "up").map((s) => ({ keys: keysOf(s), modifiers: s.modifiers })) : [];
+  }
+
   snapshot(): CommandsDocument {
     const commands = [...this.keymap.commands.values()].map((c) => {
       const r = this.resolveOutside(c.id);
@@ -742,8 +748,10 @@ export class CommandRegistry {
     });
     let number = this.firstNumber;
     const next = () => number++;
+    const quit = this.quitStrokes();
     return {
       platform: this.platform,
+      ...(quit.length ? { quit } : undefined),
       focus: this.focusPath(),
       commands,
       menus: this.resolveMenuBar().map((m) => ({ number: next(), title: String(m.title), items: written(m.items, next) })),
@@ -752,9 +760,18 @@ export class CommandRegistry {
   }
 }
 
+/** A stroke as the publication writes it: what its key may type, its own first, and its modifiers. */
+export interface PublishedStroke {
+  readonly keys: readonly string[];
+  readonly modifiers: readonly Modifier[];
+}
+
 /** The publication: the commands, their state and shortcuts, the menus and recent errors. */
 export interface CommandsDocument {
   readonly platform: Platform;
+  /** The strokes that run Quit now, absent while none would: an element that takes every key (a web
+   *  page) leaves these to the window. */
+  readonly quit?: readonly PublishedStroke[];
   /** The current focus scopes from the window down, by name: the panel keys and the menu bar
    *  reach (empty before the focus has entered one). */
   readonly focus: readonly string[];

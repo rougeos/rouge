@@ -886,6 +886,34 @@ impl Props {
     }
 }
 
+/// Whether a press runs Quit in a window whose published commands are `doc` (docs/commands.md, "Keys and
+/// focus"): the document's `quit` lists the strokes that would, and is there only while Quit can run. An
+/// element that otherwise takes every key (a web page's surface) leaves such a press to the window. The
+/// arguments are the `key` event's.
+pub fn runs_quit(doc: &serde_json::Value, key: &str, cmd: bool, ctrl: bool, alt: bool, shift: bool) -> bool {
+    let is_mac = doc["platform"] == "mac";
+    let typed = if key.chars().count() == 1 { key.to_lowercase() } else { key.to_string() };
+    doc["quit"].as_array().into_iter().flatten().any(|stroke| {
+        let has = |m: &str| stroke["modifiers"].as_array().is_some_and(|all| all.iter().any(|x| x == m));
+        // As `matches` in @rouge-kit/commands (stroke.ts).
+        let is_held = if is_mac {
+            cmd == (has("mod") || has("meta")) && ctrl == has("ctrl")
+        } else {
+            !has("meta") && (cmd || ctrl) == (has("mod") || has("ctrl"))
+        };
+        let is_key = stroke["keys"].as_array().is_some_and(|all| all.iter().enumerate().any(|(at, x)| {
+            let is_own = x.as_str() == Some(typed.as_str());
+            // The first is the stroke's own; another is what a US layout types for it with Shift.
+            if at > 0 {
+                return is_own && has("shift") && shift;
+            }
+            let needs_no_shift = !has("shift") && typed.chars().count() == 1 && !typed.chars().all(|c| c.is_ascii_lowercase());
+            is_own && (shift == has("shift") || needs_no_shift)
+        }));
+        is_held && alt == has("alt") && is_key
+    })
+}
+
 /// Whether an element's `keys` claim a key event: `key` as the `key` event names it, `cmd` the
 /// shortcut modifier (Command on macOS, Control elsewhere), `ctrl` the Control key, `typed`
 /// whether it is a printable character typed without either (`*` claims those). A focused list
@@ -900,4 +928,29 @@ pub fn claims_key(keys: &[String], key: &str, cmd: bool, ctrl: bool, typed: bool
         key.to_string()
     };
     keys.iter().any(|x| *x == name || (x == "*" && typed && !cmd && !ctrl))
+}
+
+#[cfg(test)]
+mod quit_tests {
+    use super::runs_quit;
+    use serde_json::json;
+
+    #[test]
+    fn the_published_strokes_of_quit_are_matched_as_the_commands_match_them() {
+        let other = json!({"platform": "other", "quit": [{"keys": ["q"], "modifiers": ["mod"]}]});
+        assert!(runs_quit(&other, "q", true, true, false, false));
+        assert!(runs_quit(&other, "Q", true, false, false, false));
+        assert!(!runs_quit(&other, "q", false, false, false, false), "a letter typed");
+        assert!(!runs_quit(&other, "q", true, true, false, true), "with Shift it is another chord");
+        assert!(!runs_quit(&other, "q", true, true, true, false), "with Alt it is another chord");
+        assert!(!runs_quit(&other, "w", true, true, false, false), "another key");
+        let mac = json!({"platform": "mac", "quit": [{"keys": ["q"], "modifiers": ["mod"]}]});
+        assert!(runs_quit(&mac, "q", true, false, false, false));
+        assert!(!runs_quit(&mac, "q", false, true, false, false), "Control is the page's there");
+        let shifted = json!({"platform": "other", "quit": [{"keys": ["/", "?"], "modifiers": ["shift", "mod"]}]});
+        assert!(runs_quit(&shifted, "?", true, true, false, true));
+        assert!(!runs_quit(&shifted, "?", true, true, false, false));
+        assert!(!runs_quit(&json!({"platform": "other"}), "q", true, true, false, false), "no Quit that can run");
+        assert!(!runs_quit(&serde_json::Value::Null, "q", true, true, false, false), "no commands at all");
+    }
 }
