@@ -5,8 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-26
-updated: 2026-12-31T03:13Z
-blocked: Waiting for the first TEST image with desktop 83 to check the restore keys in T2827. Group the Files change with the next Apps run after desktop 83 lands. The installed check still needs partial recovery, a refused save, Close, manual relaunch and expiry.
+updated: 2026-12-31T03:49Z
 parent: T1490
 ---
 
@@ -201,3 +200,6 @@ Lean: 1
   - Both trials preserved the new database and the version 7 backup byte for byte when the older app tried to reopen. This checks the migration and window ownership. It does not activate a crash offer or remove expired rows.
   - The x86_64 command took 468 s including 123 s for the module and 147 s for the compositor. Arm64 used the existing builds and took 139 s. Kit’s desktop 83 x86_64 artifacts were still queued.
 - 2026-12-31T03:13Z blocked: Waiting for the first TEST image with desktop 83 to check the restore keys in T2827. Group the Files change with the next Apps run after desktop 83 lands. The installed check still needs partial recovery, a refused save, Close, manual relaunch and expiry.
+- 2026-12-31T03:47Z unblocked: Desktop 83 landed at 6d5310e686 with T2835. Grouping 031f7ea963 and its test fix 8495b2bee4 with Software for the Apps checks. Installed restore checks remain separate.
+- 2026-12-31T03:48Z Signed e139cdc0b7 on kit/apps-short83 with T851. The Files tree matches 8495b2bee4. Desktop 83 on main matches the tested 8ae83a9a08 outside Markdown. Waiting for the native and compositor builds in 52896288187.
+- 2026-12-31T03:49Z Checked run 52896288187 at 03:49 UTC. Neither architecture had both artifacts yet. The build normally takes four to six minutes. Check until 04:03 UTC, then ask Kit if the builds are still missing.

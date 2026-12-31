@@ -16,9 +16,10 @@ import { BarHeightContext } from "./barShape.ts";
 //
 
 /** What the shape looks like, and so how much bar beside it is its item's: a status glyph, the system menu's
- *  mark, an app's menu title, the clock, the tile of an app's icon, the count of the other apps, what plays
+ *  mark, an app's menu title, the clock, the tile of an app's icon, the icons of the apps that do not answer,
+ *  the count of the other apps, what plays
  *  (with and without the camera housing), and a button of a message in the bar. */
-export type BarItemLook = "status" | "mark" | "title" | "clock" | "tile" | "count" | "playing" | "housing" | "action";
+export type BarItemLook = "status" | "mark" | "title" | "clock" | "tile" | "apps" | "count" | "playing" | "housing" | "action";
 
 //
 // Props.
@@ -60,6 +61,7 @@ const Target = tiwi(Pressable)`
       title: `pe-0.5`,
       clock: `px-0.5`,
       tile: `px-0.5`,
+      apps: `px-0.5`,
       count: `px-0.5`,
       playing: ``,
       housing: ``,
@@ -100,6 +102,11 @@ const Shape = tiwi(Row)`
         h-[22px]
         bg-white/14
         group-active:bg-white/28
+      `,
+      apps: `
+        gap-1.5
+        px-1.5
+        group-active:bg-white/12
       `,
       count: `
         relative

@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T23:23Z
+updated: 2026-12-31T03:47Z
 ---
 
 ## Goal
@@ -51,3 +51,4 @@ The moves for locking, waking and unlocking were built in T2220. The one from th
 - 2026-12-30T23:23Z The repaired arrival check is read and accepted for the 83rd build (kit/t2765-arrival-check, daea66d6cb): 0 red in 84 repeats, quiet and with busy processors, where 7 in 84 were red before; three faults put in are each red.
   - The desktop was never at fault: the check took its first picture late on a busy machine.
   - To watch on the laptop: whether the sign-in picture holds and then jumps. With software drawing the first moments of the move are slow; on a real graphics card this is not known.
+- 2026-12-31T03:47Z On main with the 83rd build of the desktop (6d5310e686): the parts of the move that this build has. Left: the owner on the M1 laptop

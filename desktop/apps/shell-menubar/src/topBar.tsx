@@ -6,7 +6,8 @@
 // Between two pressed shapes there is bar, 4 pt in the status and 2 pt between the titles (T2745), and
 // each item takes its share of it and the bar's whole height as its press target (barItem.tsx, T2768):
 // targets stand against each other in a row, and the status reaches out of the band's padding by its half. Before the status, a
-// dot for each desktop while there are several (T629).
+// dot for each desktop while there are several (T629). An app that does not answer has its icon at the
+// start of those, and in front its name and menus are gray (T662).
 //
 // Only what is true is drawn: an app whose menus are not known has its name alone. The clock opens the Control
 // Center (desktop/apps/shell-controls), where the compositor can make room.
@@ -35,11 +36,13 @@ import { GameStatus } from "./gameStatus.tsx";
 import { RecordingStatus } from "./recordingStatus.tsx";
 import { SessionWaitingItem } from "./sessionWaitingItem.tsx";
 import { SoundStatus } from "./soundStatus.tsx";
+import { StuckAppsItem } from "./stuckAppsItem.tsx";
 import { SystemMenu } from "./systemMenu.tsx";
 import { TypingStatus } from "./typingStatus.tsx";
 import { useAppName } from "./useAppName.ts";
 import { useAppNameMenu } from "./useAppNameMenu.ts";
 import { useFocusedApp } from "./useFocusedApp.ts";
+import { useStuckApps } from "./useStuckApps.ts";
 import { WifiStatus } from "./wifiStatus.tsx";
 
 //
@@ -117,7 +120,9 @@ export const TopBar: FC<TopBarProps> = props => {
   const { app } = useFocusedApp();
   const { name } = useAppName(app?.appId);
   const isToApp = useRef(false);
-  isToApp.current = isFullScreen && name !== undefined;
+  // (An app that does not answer has its menus off: the key then opens the system menu.)
+  const { apps: stuck } = useStuckApps();
+  isToApp.current = isFullScreen && name !== undefined && !stuck.some((one) => one.isInFront);
   useEffect(() => surface ? addKeyListener((key) => {
     if (key.ctrl && !key.repeat && key.key === "Escape") {
       (isToApp.current ? setAppKeys : setSystemKeys)((n) => n + 1);
@@ -138,6 +143,8 @@ export const TopBar: FC<TopBarProps> = props => {
             <AppMenus initiallyOpen={openAppMenu} openRequest={appKeys} />
           </Start>
           <Spacer role="none" />
+          {/* First of what stands at the end: as it comes and goes, nothing else moves. */}
+          <StuckAppsItem testID="menu-bar-stuck" />
           <SessionWaitingItem />
           <DesktopDots />
           <End role="group" aria-label={t`Status`}>

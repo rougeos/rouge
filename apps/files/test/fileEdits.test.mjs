@@ -46,7 +46,7 @@ await build({
       b.onLoad({ filter: /.*/, namespace: "test" }, () => ({
         resolveDir: app,
         contents: `
-          export { quit, setUnfinishedWork } from "@rouge-kit/react";
+          export { crashedRun, currentRun, forgetCrashedWindow, quit, setUnfinishedWork } from "@rouge-kit/react";
           export const host = {};
           export const onLaunch = () => () => {};
           export const onClosing = fn => { host.finish = fn; return () => {}; };

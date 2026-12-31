@@ -2081,7 +2081,8 @@ mod tests {
         // The dock's words.
         assert_eq!(heard(b"{\"bring\":3}\n{\"move\":3}\n", CHUNK), (2, Ok(())));
         assert_eq!(heard(b"{\"dock\":\"look\"}\n", CHUNK), (1, Ok(())));
-        for bad in [&br#"{"bring":-3}"#[..], br#"{"bring":"3"}"#, br#"{"bring":3,"move":3}"#, br#"{"move":-3}"#, br#"{"close":3}"#, br#"{"dock":"stay"}"#, br#"{"dock":"look","bring":3}"#] {
+        assert_eq!(heard(b"{\"starts\":3}\n{\"unopened\":3}\n", CHUNK), (2, Ok(())));
+        for bad in [&br#"{"bring":-3}"#[..], br#"{"bring":"3"}"#, br#"{"bring":3,"move":3}"#, br#"{"move":-3}"#, br#"{"close":3}"#, br#"{"dock":"stay"}"#, br#"{"starts":-1}"#, br#"{"unopened":"3"}"#, br#"{"starts":3,"unopened":3}"#, br#"{"dock":"look","bring":3}"#] {
             assert_eq!(heard(&[bad, b"\n"].concat(), CHUNK), (0, Err(NOT_KNOWN)));
         }
         // The longest line, and one byte more, with and without its end.

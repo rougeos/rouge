@@ -1,11 +1,11 @@
 ---
 id: T774
 title: Dock: a folder can be pinned, Downloads first
-status: in-progress
+status: done
 owner: t061-frost
 area: kit
 created: 2026-12-23
-updated: 2026-12-31T02:06Z
+updated: 2026-12-31T03:47Z
 preview: canvas kit/t774-folders: A folder in the dock: four files; A folder in the dock: forty files
 ---
 
@@ -79,3 +79,10 @@ It should open at once: Files already keeps folders ready and has the pictures o
 - 2026-12-28T19:56Z On main with the 65th build (3d698d72c). Downloads is in the dock, as a card or a menu. Left: any folder, a drag out, Space, a file dropped on it.
 - 2026-12-31T00:26Z Cleared waiting: the owner (lead-coordinator inbox sweep, 2026-12-30): preview was FYI only ('Nothing waits for your answer'); branch kit/t774-folders stays intact.
 - 2026-12-31T02:06Z Nobody at work on it now: the folder in the dock is on main. Left for later: any folder, a drag out, Space, a file dropped on it, and the owner's word on Downloads being there from the start.
+- 2026-12-31T03:47Z done
+
+## Result
+
+On main since the 65th build: Downloads is in the dock, as a card or a menu.
+
+What was left goes on in a task of its own.

@@ -89,10 +89,10 @@ impl FullScreenBar {
 }
 
 impl Comp {
-    /// Whether a window holds the pointer, so that it has no place on the screen: the one seam to
-    /// T1672's hold (`self.hold.is_locked()` there).
+    /// Whether a window holds the pointer by a lock (pointer_hold.rs), so that it has no place on the
+    /// screen. A confined one has its place, and reaches the top and the bar there.
     fn bar_pointer_held(&self) -> bool {
-        false
+        self.hold.is_locked()
     }
 
     /// The bar's surfaces on a screen: those that keep room at its top edge.

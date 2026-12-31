@@ -47,6 +47,8 @@ const BLURS = ["blur-fade", "blur-fade-1", "blur-fade-12", "blur-fade-2", "blur-
 // same file fails, and so does one that is gone. A piece the owner settled in a round of its own
 // keeps what was settled (D229: "places the owner has settled in their own rounds are left").
 const KEPT = {
+  // Quick Look opens and closes from three quarters, as its design round has it (T650).
+  "kit/packages/components/src/quickLook.tsx": ["enter-scale-75", "exit-scale-85"],
   // The one exception of the set itself. The owner, 2026-12-23: "Don't update the current switch
   // animation, I like it as-is." (T147, D229)
   "kit/packages/components/src/switch.tsx": ["duration-250", "duration-250", "ease-out", "ease-overshoot", "transition", "transition"],

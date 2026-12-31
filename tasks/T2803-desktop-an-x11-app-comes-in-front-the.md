@@ -1,11 +1,11 @@
 ---
 id: T2803
 title: Desktop: an X11 app comes in front the first time it is opened, also after the question whether to open it
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T21:47Z
+updated: 2026-12-31T03:47Z
 ---
 
 ## Goal
@@ -16,9 +16,9 @@ A Wayland app after the same question, and the same X11 app's second start witho
 
 ## Done when
 
-- [ ] The cause is shown by a check that fails without the repair
-- [ ] An X11 app that a person opened, and allowed in the question Open New App, comes in front with the keyboard
-- [ ] An app that nobody asked for still does not take the front
+- [x] The cause is shown by a check that fails without the repair
+- [x] An X11 app that a person opened, and allowed in the question Open New App, comes in front with the keyboard
+- [x] An app that nobody asked for still does not take the front
 
 ## Log
 
@@ -43,3 +43,13 @@ A Wayland app after the same question, and the same X11 app's second start witho
 - 2026-12-30T21:47Z Read whole by the coordinator at bf6e7a8037: accepted for the 83rd build.
   - A start counts 60 s for that app only, and the next press or any typing ends it at once.
   - The two full hosted runs were red in the pictures step and in one step that ran out of file handles in a single long process. The first is red without this change too; both steps pass in the workflow, which cuts the checks into parts. The workflow's run with the 83rd build decides.
+- 2026-12-31T03:47Z checked: The cause is shown by a check that fails without the repair
+- 2026-12-31T03:47Z checked: An X11 app that a person opened, and allowed in the question Open New App, comes in front with the keyboard
+- 2026-12-31T03:47Z checked: An app that nobody asked for still does not take the front
+- 2026-12-31T03:47Z done
+
+## Result
+
+On main with the 83rd build of the desktop (6d5310e686): an X11 app comes in front with the keyboard the first time a person opens it, also after the question whether to open it. One that nobody asked for still does not.
+
+The workflow's checks pass on both processors, and the new one was red without the repair.

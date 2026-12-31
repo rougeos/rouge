@@ -1,6 +1,7 @@
 """The menu bar over an app in full screen (T1639, D488, full_screen_bar.rs): it comes at the top edge after a short
 wait or at the menu's key, crops the app without moving it, and no app can keep it away or get a press meant for it.
 The corners over a full screen app while game mode is on are game_mode.py's."""
+import importlib.util
 import json
 import os
 import socket
@@ -20,6 +21,10 @@ def step(hc, renderer, target, work):
     say = lambda ok, what: hc.check(bool(ok), f"{renderer}: full_screen_bar: {what} (T1639)")
     probe = os.path.abspath(os.path.join(target, "examples", "probe-client"))
     W, H = hc.SIZE
+    # (pointer_hold's client, which asks to hold the pointer.)
+    spec = importlib.util.spec_from_file_location("pointer_hold", os.path.join(os.path.dirname(os.path.abspath(__file__)), "pointer_hold.py"))
+    holds = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(holds)
 
     def run(name, env, body):
         rt = os.path.join(work, f"{renderer}-{name}")
@@ -41,7 +46,7 @@ def step(hc, renderer, target, work):
             app = hc.Probe(target, cenv)
             opened.append(app)
             app("toplevel 300 200 33aa55")
-            body(Desk(hc, ctl, app, desk))
+            body(Desk(hc, ctl, app, desk, cenv))
         finally:
             for p in opened:
                 p.close()
@@ -49,8 +54,8 @@ def step(hc, renderer, target, work):
             hc.stop(comp, log)
 
     class Desk:
-        def __init__(self, hc, ctl, app, bar):
-            self.hc, self.ctl, self.app, self.bar = hc, ctl, app, bar
+        def __init__(self, hc, ctl, app, bar, cenv):
+            self.hc, self.ctl, self.app, self.bar, self.cenv = hc, ctl, app, bar, cenv
 
         def ask(self, cmd, **words):
             return self.hc.told_to(self.ctl, {"cmd": cmd, **words})
@@ -325,6 +330,50 @@ def step(hc, renderer, target, work):
         time.sleep(0.3)
         say(window()[0] == "normal", f"and the app that asks again at once does not get it back: {window()}")
 
+    def held(d):
+        game = holds.Client(target, d.cenv)
+        try:
+            d.move(400, 300)
+            before = d.focused()
+            game("window 300 200")
+            assert d.hc.wait_for(lambda: d.focused() and d.focused() != before, 5), "the game has no keyboard"
+            game(f"full {W} {H}")
+            time.sleep(0.3)
+
+            # A lock that begins with the pointer already at the top: no place, no bar.
+            d.click(400, 300)
+            d.move(700, 0)
+            mark = game.mark()
+            game("lock keep")
+            locked = game.wait("locked", mark)
+            time.sleep(WAIT + 0.4)
+            say(locked and d.told()["down"] == 0, f"a locked pointer does not bring the bar at the top: {locked}, {d.told()}")
+            d.ask("test_motion", dx=0, dy=-5000)
+            time.sleep(WAIT + 0.3)
+            say(d.told()["down"] == 0, f"nor as its mouse moves on up: {d.told()}")
+            game("free")
+
+            mark = game.mark()
+            game("confine keep")
+            d.click(400, 300)
+            confined = game.wait("confined", mark)
+            mark = game.mark()
+            d.ask("test_motion", dx=300, dy=-5000)
+            came = d.down(HIGH)
+            freed = game.wait("unconfined", mark)
+            say(confined and came and freed, f"a confined one brings it at the top, and is let out to it: {confined}, {came}, {freed}")
+            bars = d.presses(d.bar)
+            d.ask("test_motion", dx=0, dy=10)
+            d.click(700, 10)
+            say(d.presses(d.bar) == bars + 2, f"and reaches it: the bar had {d.presses(d.bar) - bars}")
+            mark = game.mark()
+            d.move(400, 300)
+            d.click(400, 300)
+            again = game.wait("confined", mark)
+            say(again and d.down(0), f"back in the window and pressed there, it is confined again: {again}, {d.told()}")
+        finally:
+            game.close()
+
     def reduced(d):
         d.move(400, 300)
         d.full()
@@ -337,4 +386,5 @@ def step(hc, renderer, target, work):
         say((first, then) == (HIGH, 0), f"with Reduce Motion it is there at once, and gone at once: {first}, {then}")
 
     run("full-screen-bar", {}, whole)
+    run("full-screen-bar-held", {}, held)
     run("full-screen-bar-still", {"ROUGE_REDUCED_MOTION": "1"}, reduced)

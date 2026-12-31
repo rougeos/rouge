@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-31T00:46Z
+updated: 2026-12-31T03:47Z
 parent: T2743
 ---
 
@@ -36,3 +36,4 @@ Every entry's own controls appear in that window, and in the full canvas.
 - 2026-12-30T23:23Z Read by the coordinator, with its pictures: right, for the 83rd build (kit/t2818-preview-controls, f225a0d995). Not tried in a window on macOS.
 - 2026-12-31T00:46Z In the 83rd build (kit/joint-83). Nothing is left for its author; it waits for that build's whole runs.
 - 2026-12-31T00:46Z assigned: kit-coordinator
+- 2026-12-31T03:47Z On main with the 83rd build of the desktop (6d5310e686). Left: the controls from the command line, and a window on a Mac

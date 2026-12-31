@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T01:44Z
+updated: 2026-12-31T03:47Z
 ---
 
 ## Goal
@@ -41,3 +41,4 @@ The compositor means to do this already: the window that had the keyboard gets i
 - 2026-12-31T01:44Z Read by the coordinator and joined into the 83rd build (kit/t2827-keyboard-back, 4e1521f751).
   - Cause: a window that opened by itself at the session's start took the keyboard before the restored one was there. It counts as nobody now, until the person's first press.
   - Left: the same trial on an image that has it.
+- 2026-12-31T03:47Z On main with the 83rd build of the desktop (6d5310e686). Left: signing out and in again on an image that has it (35)

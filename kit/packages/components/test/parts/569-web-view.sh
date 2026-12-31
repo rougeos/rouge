@@ -5,12 +5,16 @@ build() {
   (cd "$kit/packages/web/test/app" &&
     timeout 120 node "$cli" build --entry webView.tsx --css app.css --out dist/webView.mjs &&
     timeout 120 node "$cli" build --entry webPages.tsx --css app.css --out dist/webPages.mjs &&
-    timeout 120 node "$cli" build --entry webStrokes.tsx --css app.css --out dist/webStrokes.mjs)
+    timeout 120 node "$cli" build --entry webStrokes.tsx --css app.css --out dist/webStrokes.mjs &&
+    timeout 120 node "$cli" build --entry webKeys.tsx --css app.css --out dist/webKeys.mjs)
 }
 run() {
   timeout 300 python3 packages/web/test/web_view.py
   local view=$?
   timeout 120 python3 packages/web/test/web_strokes.py
   local strokes=$?
-  return $((view + strokes))
+  # Quit from a page and the keys' places (T2852): about half a minute.
+  timeout 300 python3 packages/web/test/web_keys.py
+  local keys=$?
+  return $((view + strokes + keys))
 }

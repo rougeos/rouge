@@ -94,6 +94,22 @@ scrolls itself. Tab is the page's while it has focus; when the page gives focus 
 (`focus_next`), focus moves to our next or previous element, unless it is somewhere else by then. The page's
 cursor is shown over the element.
 
+**Quit is the window's.** While the window's Quit command can run, its chord (Control+Q, or Command+Q with the
+command key at the logo key, or what the app's table gives it) goes to the window's commands and not to the page:
+it runs once, as from a field, and the page hears neither the press, the repeats nor the release of that key,
+whichever key is let go first. A letter that the page has already, and that Control joins while it is held, stays
+the page's. Where the app declares no Quit, or it is switched off, the chord is the page's. No other command has
+this: a page gets every other chord, and the app's commands do not run while a page has the keyboard. The window
+knows the strokes from the published commands (`quit`, [commands.md](commands.md#keys)).
+
+**Which key.** A page is told two things of a key: the place (`event.code`, from the key itself) and what the
+layout makes of it (`event.key`). On Linux the input carries the kernel's code of the key, and the engine's
+program turns it into what Chromium reads (`kit_web::physical`). On macOS the place is still worked out from the
+character, as on a US layout. A modifier pressed by itself reaches a page on Linux only.
+
+`packages/web/test/web_keys.py` checks both: in the part `web-view` over the stand-in engine, which says what
+reached it, and by hand or in a job with `--real`, where a page's own script judges every key of the keyboard.
+
 **Copy, cut and paste** are the app's, not the engine's ([below](#copy-cut-and-paste)).
 
 **Input methods** (accents, Japanese, Chinese, a panel of emoji). The engine tells the app where text goes in the

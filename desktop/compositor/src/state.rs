@@ -316,6 +316,8 @@ pub struct Comp {
     /// The touchpad's gestures: a hold (T449) and a pinch of two fingers (T1025) are forwarded
     /// (scroll.rs) to the surface under the pointer; swipes are not.
     pub pointer_gestures_state: smithay::wayland::pointer_gestures::PointerGesturesState,
+    /// The window that holds the pointer (pointer_hold.rs).
+    pub hold: crate::pointer_hold::Hold,
     pub seat: Seat<Comp>,
 
     pub cursor_status: CursorImageStatus,
@@ -633,6 +635,9 @@ impl Comp {
         let presentation_state = PresentationState::new::<Self>(&dh, clock.id() as u32);
         let cursor_shape_state = CursorShapeManagerState::new::<Self>(&dh);
         let pointer_gestures_state = smithay::wayland::pointer_gestures::PointerGesturesState::new::<Self>(&dh);
+        // (A window holds the pointer: pointer_hold.rs. The globals stay without their states.)
+        smithay::wayland::pointer_constraints::PointerConstraintsState::new::<Self>(&dh);
+        smithay::wayland::relative_pointer::RelativePointerManagerState::new::<Self>(&dh);
         // The painter's protocol (painter.rs).
         let painter = crate::painter::Painter::new(&dh);
         let shape_global = crate::shape::ShapeGlobal::new(&dh);
@@ -651,6 +656,7 @@ impl Comp {
         let idle = crate::idle::Idle::new(&dh);
         let awake = crate::awake::Awake::new(&dh);
         crate::press_asked::create(&dh);
+        crate::parent_asked::create(&dh);
         let text = crate::text_input::TextInputs::new(&dh);
 
         let mut seat_state = SeatState::new();
@@ -736,6 +742,7 @@ impl Comp {
             presentation_state,
             cursor_shape_state,
             pointer_gestures_state,
+            hold: Default::default(),
             seat,
             cursor_status: CursorImageStatus::default_named(),
             grab_cursor: None,
@@ -1240,8 +1247,10 @@ impl Comp {
                     .map(|(s, p)| (s, (p + geo.loc + corner).to_f64()))
             })
         };
-        // What lies beside the desktop's area has its own place, below.
-        let layer_hit = |layer: Layer| layer_hit_among(layer, &|l| !self.edge.is_it(l.wl_surface()));
+        // What lies beside the desktop's area has its own place, below. A banner came by itself:
+        // while a window holds the pointer, the pointer goes through it (pointer_hold.rs).
+        let is_held = self.hold.is_held();
+        let layer_hit = |layer: Layer| layer_hit_among(layer, &|l| !self.edge.is_it(l.wl_surface()) && !(is_held && self.is_banners_layer(l)));
         // The overlay layer is above everything; the top layer is above
         // windows unless the front window is fullscreen (mode.rs).
         // (Nothing but the question about the paused apps, while it is there: paused.rs.)
@@ -2473,6 +2482,11 @@ impl Comp {
                 }
             }
         });
+        // A key that the desktop keeps for itself leads out of the app, and gives the pointer
+        // back first. (The volume's and its like, and what is typed through a method, do not.)
+        if pressed && matches!(self.key_fates.get(&code), Some(KeyFate::Vt | KeyFate::Launcher | KeyFate::Dropped | KeyFate::Locked | KeyFate::Moves)) {
+            self.hold_leaves();
+        }
         if let Some((sym, modifiers)) = heard {
             self.reader.says(code.raw(), pressed, sym, modifiers, is_readers);
         }
@@ -2817,6 +2831,11 @@ impl Comp {
         // After it, by what the person saw under the pointer.
         // (`last_press` is still an older one if this one went to nobody.)
         let press = self.last_press.as_ref().filter(|p| is_down && Some(p.serial) != before).map(|p| (p.serial, tree_root(&p.surface)));
+        if is_down {
+            // The window it was delivered to, and not to a menu of it: it may hold the pointer now.
+            let pressed = press.as_ref().zip(self.last_press.as_ref()).filter(|(_, p)| !self.in_popup(&p.surface));
+            self.hold_pressed(pressed.and_then(|(_, p)| self.window_of(&p.surface)));
+        }
         self.opening_button(is_down, self.activating.as_ref().is_some_and(|a| a.button == button), press);
         if state == smithay::backend::input::ButtonState::Released && self.buttons_down.is_empty() {
             self.launcher_released();
@@ -3304,7 +3323,8 @@ impl Comp {
     /// and before a press, never while a grab holds the pointer (the flags
     /// wait for it to end), never from inside a grab.
     pub fn pointer_follow(&mut self) {
-        if !self.pointer_recheck && !self.pointer_moved {
+        // (A locked pointer keeps its focus, and what changed under it waits.)
+        if self.hold.is_locked() || !self.pointer_recheck && !self.pointer_moved {
             return;
         }
         self.hiding_rule();
@@ -3321,6 +3341,8 @@ impl Comp {
 
     /// The pointer moved to `pos`.
     pub fn pointer_to(&mut self, pos: Point<f64, Logical>, time: smithay::backend::input::InputTime) {
+        // (A locked pointer stays, a confined one stops at its region: pointer_hold.rs.)
+        let Some(pos) = self.hold_constrains(pos) else { return };
         if self.typing.waits(crate::typing::Waiting::Pointer(pos, time)) {
             return;
         }
@@ -3477,6 +3499,12 @@ pub struct Activating {
     serial: Serial,
     /// The popups it has asked for since the press, shown or not (`popup_answers`).
     popups: Vec<WlSurface>,
+}
+
+impl Activating {
+    pub(crate) fn window_id(&self) -> u64 {
+        win_id(&self.window)
+    }
 }
 
 pub struct LastPress {
@@ -4358,6 +4386,16 @@ impl Comp {
     /// client hears the release wherever it is: a menu pressed open, dragged
     /// away from and let go.
     pub(crate) fn pointer_motion(&mut self, pointer: &smithay::input::pointer::PointerHandle<Self>, pos: Point<f64, Logical>, under: Option<(WlSurface, Point<f64, Logical>)>, time: smithay::backend::input::InputTime) {
+        // While the pointer is locked no motion is sent. If that ends here, the end has told the
+        // pointer's place already, so a motion to where it stood would take it back.
+        if self.hold.is_locked() {
+            let was = pointer.current_location();
+            self.hold_follow();
+            // (Nor one to nobody at the old place, if the end has moved the pointer.)
+            if self.hold.is_locked() || pos == was && (under.is_some() || pointer.current_location() != was) {
+                return;
+            }
+        }
         if self.motion_waits(pos, under.as_ref().map(|u| &u.0), time) {
             return;
         }
@@ -5064,6 +5102,9 @@ impl SeatHandler for Comp {
         if let CursorImageStatus::Surface(s) = &image {
             self.tell_scale_tree(s, self.scale(self.pointer_screen()));
         }
+        if !self.hold.cursor_asked(&image) {
+            return;
+        }
         self.cursor_status = image;
         if self.screens.is_one() {
             self.schedule_redraw();
@@ -5086,6 +5127,8 @@ impl SeatHandler for Comp {
         }
         self.translate_focus(client.as_ref());
         self.copy_follows(client);
+        // (Each change, also one that is undone before the loop's turn: pointer_hold.rs.)
+        self.hold_front_is(focused.and_then(|f| self.window_of(f)).map(|w| win_id(&w)));
         if let Some(f) = focused {
             crate::behind::keep_more(&self.dh, f);
             self.text_moves();
@@ -5190,7 +5233,6 @@ impl OutputHandler for Comp {
         self.kept_bound(&output, &bound);
     }
 }
-impl smithay::wayland::pointer_constraints::PointerConstraintsHandler for Comp {}
 
 // As Smithay's `delegate_dispatch2!` writes them, with `after_request`.
 impl<I: Resource + 'static, U: Dispatch2<I, Comp>> Dispatch<I, U> for Comp

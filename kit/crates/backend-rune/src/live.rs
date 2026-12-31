@@ -21,6 +21,11 @@ pub enum Slot {
 
 #[derive(Default)]
 pub struct Shared {
+    /// The scroll areas with end strips, each with the name it publishes under: a menu's values go
+    /// with it (host.rs `forget_deleted`).
+    pub strips: HashMap<NodeId, String>,
+    /// How strongly each of those lists' two masks erases, above and below (view.rs `mask_ends`).
+    pub erasers: HashMap<NodeId, [Live<f32>; 2]>,
     pub values: HashMap<String, f32>,
     pub targets: HashMap<(NodeId, BindTarget), (Bind, Slot)>,
     pub offsets: HashMap<NodeId, Live<[f32; 2]>>,
@@ -72,6 +77,10 @@ impl Shared {
                 }
             }
         }
+    }
+
+    pub fn erasers(&mut self, id: NodeId) -> [Live<f32>; 2] {
+        self.erasers.entry(id).or_insert_with(|| [Live::new(0.0), Live::new(0.0)]).clone()
     }
 
     pub fn offset(&mut self, id: NodeId) -> Live<[f32; 2]> {

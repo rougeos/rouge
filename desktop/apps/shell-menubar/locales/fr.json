@@ -4,7 +4,7 @@
     "Pwqkdw1v": {
       "source": "Loading…",
       "where": [
-        "src/appMenus.tsx:76"
+        "src/appMenus.tsx:86"
       ],
       "state": "draft",
       "translation": "Chargement…"
@@ -12,7 +12,7 @@
     "CSzi3mag": {
       "source": "No Items",
       "where": [
-        "src/appMenus.tsx:79"
+        "src/appMenus.tsx:89"
       ],
       "state": "draft",
       "translation": "Aucun élément"
@@ -20,7 +20,7 @@
     "n6PpTGCj": {
       "source": "Not Answering",
       "where": [
-        "src/appMenus.tsx:82"
+        "src/appMenus.tsx:92"
       ],
       "state": "draft",
       "translation": "Ne répond pas"
@@ -28,7 +28,7 @@
     "k4uk1nf5": {
       "source": "Hide {$name}",
       "where": [
-        "src/appMenus.tsx:93"
+        "src/appMenus.tsx:103"
       ],
       "state": "draft",
       "translation": "Masquer {$name}"
@@ -36,7 +36,7 @@
     "vO2v-0tZ": {
       "source": "Hide Others",
       "where": [
-        "src/appMenus.tsx:94"
+        "src/appMenus.tsx:104"
       ],
       "state": "draft",
       "translation": "Masquer les autres"
@@ -44,7 +44,7 @@
     "MWB7fVW6": {
       "source": "Show All",
       "where": [
-        "src/appMenus.tsx:95"
+        "src/appMenus.tsx:105"
       ],
       "state": "draft",
       "translation": "Tout afficher"
@@ -52,7 +52,7 @@
     "YhDVQU2t": {
       "source": "Quit {$name}",
       "where": [
-        "src/appMenus.tsx:96"
+        "src/appMenus.tsx:106"
       ],
       "state": "draft",
       "translation": "Quitter {$name}"
@@ -77,7 +77,8 @@
     "h3wZdcxK": {
       "source": "Force Quit",
       "where": [
-        "src/appStatusMenu.ts:12"
+        "src/appStatusMenu.ts:12",
+        "src/stuckAppsItem.tsx:41"
       ],
       "state": "draft",
       "translation": "Forcer à quitter"
@@ -85,7 +86,9 @@
     "wX_R2MIS": {
       "source": "{$name} is not answering",
       "where": [
-        "src/appStatusMenu.ts:13"
+        "src/appStatusMenu.ts:13",
+        "src/stuckAppsItem.tsx:47",
+        "src/stuckAppsItem.tsx:83"
       ],
       "state": "draft",
       "translation": "{$name} ne répond pas"
@@ -912,6 +915,22 @@
       "state": "draft",
       "translation": "Volume {$percent} %"
     },
+    "aGxPQrjU": {
+      "source": "Force Quit {$packageName}",
+      "where": [
+        "src/stuckAppsItem.tsx:41"
+      ],
+      "state": "draft",
+      "translation": "Forcer {$packageName} à quitter"
+    },
+    "duNmlagL": {
+      "source": "{$names} are not answering",
+      "where": [
+        "src/stuckAppsItem.tsx:83"
+      ],
+      "state": "draft",
+      "translation": "{$names} ne répondent pas"
+    },
     "RF3zJcpf": {
       "source": "About This Computer",
       "where": [
@@ -1004,7 +1023,7 @@
     "H09FjAtE": {
       "source": "Menu bar",
       "where": [
-        "src/topBar.tsx:128"
+        "src/topBar.tsx:116"
       ],
       "state": "draft",
       "translation": "Barre des menus"
@@ -1020,7 +1039,7 @@
     "uAQUqIoZ": {
       "source": "Status",
       "where": [
-        "src/topBar.tsx:143"
+        "src/topBar.tsx:128"
       ],
       "state": "draft",
       "translation": "État"
@@ -1096,6 +1115,14 @@
       ],
       "state": "draft",
       "translation": "{$label} utilise le micro"
+    },
+    "T3Mld1qj": {
+      "source": "Window",
+      "where": [
+        "src/useStuckApps.ts:46"
+      ],
+      "state": "draft",
+      "translation": "Fenêtre"
     },
     "v05deFvr": {
       "source": "Network: connected by cable",
