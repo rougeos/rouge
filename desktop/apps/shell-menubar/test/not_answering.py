@@ -155,7 +155,7 @@ def pictures(d, name):
 
 def run(d, manager, writer, notes):
     front, behind = App(writer.a.p), App(notes.p, notes)
-    d.press(WRITER)
+    # The one opened last is in front.
     ready = bool(wait_for(lambda: d.front() == WRITER and len(d.titles()) == 3, 30, 0.05))
     time.sleep(1.5)
     rests, frames = d.rests()
@@ -279,7 +279,7 @@ def main():
         manager.tells(NOTES, STARTED)
         manager.tells(WRITER, WRITER_STARTED)
         d = Bar(manager)
-        d.install(WRITER, WRITERS)
+        d.install(WRITER, WRITERS, image=True)
         d.is_there()
         notes = d.open(NOTES)
         d.names(WRITER)
