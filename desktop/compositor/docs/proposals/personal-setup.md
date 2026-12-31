@@ -19,7 +19,7 @@ It is not the lock. The lock opens with the password alone, and its program has 
 
 ## 2. What is kept, and how the session learns it
 
-**Agreed with OS.** The account service writes the field for every account that it makes. The person's own `Change` can only take it away, never set it. Missing means nothing to do. It survives a return to the previous image (OS says so; how is theirs, since an earlier image drops unknown record fields when it writes a record, R, spec 26 section 3).
+**Agreed with OS.** The account service writes the field for every account that it makes. The person's own `Change` can only take it away, never set it. Missing means nothing to do. It does **not** survive an older image that writes the account's record: such an image drops the fields it does not know (spec 26 section 3). OS accepts this: the person then gets the desktop.
 
 **Reading.** The row with `own: true` in `/run/rouge/accounts-list/<uid>.json` has it. The compositor runs as the person, who may read that file (R, `os/accounts/src/people.rs`). It reads once at its start, then follows the file, as it follows `wallpaper.json` (R, `shortcut_key::follow`).
 
@@ -90,9 +90,9 @@ No new move in the compositor. The wallpaper stays still if both crop the pictur
 | **Command-Escape** (D575) | Puts it away for this session. It stays due |
 | **Sign Out, Restart, Shut Down** | In the bar's Power menu |
 
-**The way out** (OS's wish). A person must be able to sign out and shut down also under a cover that will not go. The bar's menu serves while the program works; the program asks the services as other programs of the person do, and OS names the sign-out call. For a program that hangs, Command-Escape is the compositor's own: the desktop, with its menu. D575 is not built (T107), so this piece takes the key itself. The approved bar has no Sign Out: for Apps.
+**The way out** (OS's wish). A person must be able to sign out and shut down also under a cover that will not go. The bar's menu serves while the program works; the program asks the services as other programs of the person do. Signing out is `com.rougeos.Leave`: `Prepare(what: "signOut")`, then the call on the same connection. For a program that hangs, Command-Escape is the compositor's own: the desktop, with its menu. D575 is not built (T107), so this piece takes the key itself. The approved bar has no Sign Out: for Apps.
 
-**Open, coordinator or owner:** Command-Escape lets a person skip setup until the next sign-in. The other answer is that it does nothing here, as on the lock screen, and then a hung program leaves the power button alone. Lean: put it away.
+**Settled:** Command-Escape puts setup away until the next sign-in. The compositor takes it itself, so that a program that hangs cannot keep the person from the desktop.
 
 ## 6. Displays
 
@@ -134,7 +134,6 @@ Only the field's removal, by `Change`, or putting it away. A program of the pers
 - The field, its write at account creation and `Change`'s removal, with the row written before the session starts.
 - The program and piece file in the image, and Apps' pictures with them.
 - `kit-system`, the settings helper, in every image that has this.
-- The call for Sign Out.
 - Test accounts that existing checks make will be due. In an image with the program, a check that wants the desktop clears the field first.
 
 ## 11. Checks
