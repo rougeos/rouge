@@ -5,7 +5,7 @@ status: in-progress
 owner: t791-note-place
 area: kit
 created: 2026-12-23
-updated: 2026-12-31T09:03Z
+updated: 2026-12-31T09:33Z
 parent: T496
 preview: canvas kit/t791-editor: Components/Document/Document editor; Components/Document/Lists; Components/Document/Empty; Components/Document/Long title
 ---
@@ -299,3 +299,4 @@ The Notes sample in T496 uses TextArea with a fixed maximum line count. At 860 Ã
 - 2026-12-31T08:35Z assigned: t791-note-place
 - 2026-12-31T08:42Z kit/t791-note-place 59625a4779: DocumentEditor takes place and onPlaceChange (caret or selection, and the line at the top with how far into it). Hosted trials started, both processors, with and without the change.
 - 2026-12-31T09:03Z First trials of the place (59625a4779): on arm64, place checks 18 of 20; field-caret, document-tab and document-lists green; the Mac's document-tab green. Both fails were the check's own (frames watched by a key the recorder lacks; a width change does move what is at the top). Fixed, running again at 287d1ad682 on arm64, x86_64 and macOS, with runs without the change.
+- 2026-12-31T09:33Z texttop's listen bit is now 16777216, as the coordinator asked. The first green runs on both processors: every place check passes (22), the editor's parts too; without the change 19 fail. Running kit-core whole and the typecheck at fffe766dbf, and the workspace tests at the base to compare.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t2879-link-front
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T09:04Z
+updated: 2026-12-31T09:38Z
 parent: T2812
 ---
 
@@ -37,3 +37,4 @@ Chromium runs there as an X11 program, and Affinity is a Windows program. Whethe
   - Among them: a browser that still runs with no window open, a browser started from the dock and closed before, and a browser that shows a startup window before the page's own.
   - The second reading is still running. The change is read again after the repairs, and does not land before that.
 - 2026-12-31T09:04Z The second outside reading is in. It confirms the first one's main faults and adds some, all in which window comes forward; the agent repairs them. The three notes that the desktop kept about one link become one, since most of the faults came from their not agreeing. A second round of reading follows.
+- 2026-12-31T09:38Z Second round after the outside readings, at ed2e7535c8: the compositor keeps one note of the last link; its app's window now comes forward also after an earlier start from the desktop, while it is not yet known who started it, after a late answer of the portal, and after the guessed window closed; a later window of the app opens where the person is; a second screen is left as it is; the portal takes the app's id from the entry. New cases in test/steps/link_front.py, red before. Full runs still going.

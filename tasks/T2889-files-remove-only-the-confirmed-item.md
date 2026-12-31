@@ -5,7 +5,7 @@ status: in-progress
 owner: t2889-trash-remove
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T09:06Z
+updated: 2026-12-31T09:29Z
 parent: T2885
 ---
 
@@ -37,3 +37,5 @@ Start with a review of what is needed and tell Apps the supported scope. Use gen
   - Not landed. For the coordinator to review.
 - 2026-12-31T09:06Z checked: Agree with Apps on the smallest operation that can remove a confirmed Trash item without following a link, crossing volumes or taking a replacement.
 - 2026-12-31T09:06Z checked: Check success and refusal with generated files and folders on both Linux architectures. Report partial work and preserve anything that was not confirmed.
+- 2026-12-31T09:15Z Read whole by the coordinator: ba192ba162. The structure is right. Before it joins: files with a change time in the future (from a computer whose clock was wrong once) must be removable too, the time for 100,000 files is measured, and one case of the recovery after a crash is made exact. Then two outside readings, since it deletes for good.
+- 2026-12-31T09:29Z Coordinator's three points done on the branch: files from a clock that was ahead now go; a recovered item never takes another item's record; timed beside rm -r on ext4 (1.2 to 3.1 times). btrfs timing runs in kit run 52939810526 with a temporary step, to be reverted.

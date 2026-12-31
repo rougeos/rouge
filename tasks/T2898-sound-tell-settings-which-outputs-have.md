@@ -2,10 +2,10 @@
 id: T2898
 title: Sound: tell Settings which outputs have nothing connected
 status: in-progress
-owner: t2898-sound-unplugged
+owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T08:13Z
+updated: 2026-12-31T09:16Z
 parent: T2614
 ---
 
@@ -40,3 +40,5 @@ The second half is this task: Settings cannot show what it is not told about. Th
 - 2026-12-31T08:12Z checked: Tested with a socket that is unplugged, plugged in and unplugged again, red without the change
 - 2026-12-31T08:13Z Read by the coordinator and joined to the 85th build. Both processors green (runs gh-52928114222, gh-52928140214), each check red without the change. Routes in the tests are written by hand; a real screen on the laptop shows it once the sound cards there report their plugs (T2897).
 - 2026-12-31T08:13Z checked: A change note says it, and Apps is told, who shows them gray in Settings
+- 2026-12-31T09:16Z assigned: kit-coordinator
+- 2026-12-31T09:16Z In the 85th desktop build, whose last whole runs on both processors are going now. It reaches main when they are green.

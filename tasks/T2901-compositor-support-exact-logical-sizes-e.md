@@ -2,10 +2,10 @@
 id: T2901
 title: Compositor: support exact logical sizes (e.g. 1440x900) in shrink scaling mode
 status: queued
-owner: t2901-exact-shrink
+owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T09:00Z
+updated: 2026-12-31T09:16Z
 ---
 
 ## Goal
@@ -33,3 +33,5 @@ Allow shrink mode (via set_scale and compositor scaling state) to target an exac
   - The Mac coordinator has the commit and the steps for a trial on the M1 Air.
   - Not tried yet: a real graphics chip, two screens side by side, what it costs in watts. The locked screen is still drawn for 1.775 and scaled a little.
 - 2026-12-31T09:00Z Joined to the 85th desktop build, which is meant for image 36. Its whole run on both processors comes with that build's last one.
+- 2026-12-31T09:16Z assigned: kit-coordinator
+- 2026-12-31T09:16Z In the 85th desktop build, whose last whole runs on both processors are going now. It reaches main when they are green.

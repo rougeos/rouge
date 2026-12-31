@@ -2,10 +2,10 @@
 id: T2869
 title: Web view: gestures over a page are glitchy
 status: in-progress
-owner: t2869-page-gestures
+owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T08:22Z
+updated: 2026-12-31T09:16Z
 parent: T2691
 ---
 
@@ -62,3 +62,5 @@ First step: a measurement. Record what the trackpad sends and what the page is g
 - 2026-12-31T08:22Z The glide on Linux is read by the coordinator and joined to the 85th build. After a flick, a web page goes on as far as one of our lists does after the same stroke (107, 535 and 1575 points for three strokes, before: 0), with the real engine on both processors.
   - A new touch, a press, a key or another page stops it.
   - Not yet: a real trackpad, which the owner's laptop shows; the build on macOS, which is running now.
+- 2026-12-31T09:16Z assigned: kit-coordinator
+- 2026-12-31T09:16Z In the 85th desktop build, whose last whole runs on both processors are going now. It reaches main when they are green.

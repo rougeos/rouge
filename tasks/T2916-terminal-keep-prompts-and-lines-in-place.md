@@ -1,0 +1,39 @@
+---
+id: T2916
+title: Terminal — Keep prompts and lines in place after resizing and reopening a shell
+status: in-progress
+owner: apps-coordinator
+area: apps
+created: 2026-12-31
+updated: 2026-12-31T09:56Z
+parent: T507
+---
+
+## Goal
+
+Reopen a session at a new width without splitting prompts or adding blank rows. Preserve the running shell and its history.
+
+In the installed x86_64 trial of image 36 (52937945187), shrink Terminal from 30 rows by 110 columns to 22 by 87. The shell answers after reopening. The first prompt starts near the right edge and breaks across rows. Several empty rows precede the second size command.
+
+Compare the pictures before resizing, after resizing and after reopening. Identify what the app, editor and environment service each retain.
+
+## Done when
+
+- [ ] Reproduce the misplaced output with generated text. Separate a live resize from replay of the same session. Identify where the first difference enters.
+- [ ] Keep prior prompts, line breaks and new input in the expected positions after reopening wider or narrower. Preserve session identity and avoid replaying input.
+- [ ] Check both Linux targets and compare the installed pictures and session behavior after the fix.
+
+## Log
+
+- 2026-12-31T09:50Z started
+- 2026-12-31T09:50Z I checked the original pictures in run 52937945187. The prompt starts normally in G7-terminal-answer. After the resize, both size commands are left aligned in G7-terminal. On reopening, G7-terminal-reopened-before already shows split prompts and blank lines before the test asks for the saved variable.
+- 2026-12-31T09:52Z At 23b9fabd6d, useShell starts each fresh Attach at 24 rows by 80 columns. In 619ddc093a, Keeper adopts that size for a lone window and replays filtered output after one size. Screen keeps no resize history.
+  - The Apps frame reader rejects any second size during replay. Kit orders sizes with output and reports the measured window after replay.
+  - Both reopened pictures put the first prompt 80 cells from the left. The seven blank rows and 31 cells before the second size command span 640 cells at 87 columns, exactly eight rows at 80. Compare the same generated redraw bytes at their live widths and at 80 then 87 to verify the mechanism.
+- 2026-12-31T09:55Z Preparing a comparison using the pinned Terminal engine and its control. Feed the same generated redraws at the live sizes, replay them at 80 or 87 columns and repeat with the original sizes in order. Measure the column of each prompt and count the blank rows.
+- 2026-12-31T09:55Z OS tracks the recorded sizes in T2917 for image 37. A window will request sizes along with replay. Older windows keep their current stream.
+  - Kit confirmed the engine can apply sizes in order during replay and stay silent. I requested a way to learn the measured pane size before Attach. A lone attachment today also changes the running shell to 24 rows by 80 columns before the real size arrives.
+  - Apps needs to request the sizes, accept the additional size frames and defer attaching until the pane is measured. New Shell asks the service to create a session before that pane exists. Check both paths.
+- 2026-12-31T09:56Z Prepared eight measurements with the pinned engine and the Kit control. One redraw fits both real widths. A longer one fits only the original 110 columns, so it can distinguish using the final width throughout from replaying changes in order.
+  - The shell and embedded Rust parsed. No hosted result yet. The redraws are generated and the installed shell’s exact output remains unknown.
+- 2026-12-31T09:56Z Started x86_64 trial 52943608071 with the pinned engine and the Terminal control. Kit tracks the measured size before connecting in T2918.

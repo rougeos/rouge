@@ -1,0 +1,40 @@
+---
+id: T2908
+title: Scrolling: separate Toolkit::Ours from Unknown and calibrate GPUI (Sonora) scroll multiplier
+status: in-progress
+owner: t2908-toolkit-scroll
+area: kit
+created: 2026-12-31
+updated: 2026-12-31T09:35Z
+parent: T271
+---
+
+## Goal
+
+Separate Toolkit::Ours from Toolkit::Unknown in the compositor's toolkit classifier, and investigate/fix overly fast scrolling in GPUI apps (such as Sonora and Zed) on Linux/Wayland.
+
+Owner, 2026-12-31 (M1 Air on Image 34):
+
+Scrolling on the M1 Air feels off in the Sonora app. Can you check why? Is it a multiplier problem again?
+Yes let's separate ours, and let's research gpui to see what multiplier they use. In Sonora, scroll was too fast, but still had inertia.
+
+Scope:
+1. Separate Toolkit::Ours (our own Kit apps, detected via kit_node_host.node in desktop/compositor/src/toolkit.rs) from Toolkit::Unknown so our own apps never share a classification bucket with unrecognized third-party toolkits.
+2. Research GPUI's Linux/Wayland scroll handling (wl_pointer::axis / axis_discrete / axis_value120 / axis_stop) and inspect Sonora's real /proc/<pid>/maps and compositor toolkit classification to determine:
+   - What Toolkit our compositor currently assigns Sonora (e.g. Unknown vs misclassified GTK3/GTK4/etc.)
+   - Whether GPUI applies its own scroll multiplier (and/or its own inertia vs compositor glide)
+3. Calibrate scroll handling/multiplier (and toolkit detection if GPUI can be reliably identified or if misclassification caused it) so GPUI apps like Sonora and Zed match Rouge's standard scroll distance and feel.
+
+## Done when
+
+- [ ] Separate Toolkit::Ours from Toolkit::Unknown in desktop/compositor/src/toolkit.rs and glide.rs with unit tests.
+- [ ] Research GPUI's Wayland scroll multiplier and measure Sonora's real toolkit classification, scroll distance per finger mm, and inertia source on Linux.
+- [ ] Calibrate GPUI / Sonora scroll speed and glide cleanly (with red-before-fix checks on both architectures) and verify on Linux.
+
+## Log
+
+- 2026-12-31T09:33Z assigned: t2908-toolkit-scroll
+- 2026-12-31T09:33Z started
+- 2026-12-31T09:35Z Cause, from reading the source of the latest Sonora release (0.55.2) and of the GPUI copy it pins (6dbe4a7); not yet run under our compositor.
+  - The app's own GPUI multiplies a finger's scroll by 4.5 (our lists and most toolkits after correction: 1). Sonora 0.55.1 and Zed's GPUI use 3.0; Sonora raised it on 2026-12-21, released in 0.55.2.
+  - The movement after the lift is the app's own: that GPUI copy coasts by itself on Wayland, on the 4.5x distance. Zed's GPUI has no coasting at all.

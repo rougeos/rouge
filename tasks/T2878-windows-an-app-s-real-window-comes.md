@@ -2,10 +2,10 @@
 id: T2878
 title: Windows: an app's real window comes behind the others after its loading window closed
 status: in-progress
-owner: t2878-loading-window
+owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T08:21Z
+updated: 2026-12-31T09:16Z
 ---
 
 ## Goal
@@ -39,3 +39,5 @@ Seen three times out of three. The app is an X11 program, and its two windows ha
   - Shown with the real launcher: behind with image 34's compositor, in front with main's.
   - New checks of this case, green on both processors, red with image 34's compositor. They join the 86th build.
   - Open: the launcher on the test PC, with an image that holds the rule.
+- 2026-12-31T09:16Z assigned: kit-coordinator
+- 2026-12-31T09:16Z The new checks wait for the 86th build. The try with the real launcher on the test PC waits for image 35.

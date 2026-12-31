@@ -5,7 +5,7 @@ status: in-progress
 owner: t2888-drag-files
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T08:41Z
+updated: 2026-12-31T09:41Z
 parent: T1627
 ---
 
@@ -40,3 +40,5 @@ Today a row of a `List` and any single element can be dragged out (T1627). Files
 - 2026-12-31T08:41Z Measured 10,000 files (gh-52931899680, arm64, 5 rounds), none -> offered by a kept function. First draw: table 111 -> 125 ms, grid 95 -> 112 ms (not repaired: it is the offers themselves). Arrow key: 12.9 -> 13.0 and 11.3 -> 10.9 ms (was +75% before the repair; an inline offer function still gives 17 ms). Select All: 56 -> 60 and 41 -> 48 ms. Start of a drag of all: 12.5 ms, no pause.
   - A Rouge window takes at most 1 MiB of file addresses (about 8,000 files with long names): over it, nothing is taken, never some. Head e482b07df3; merged kit/joint-85 passed the type check and the drag part (gh-52930448562).
 - 2026-12-31T08:41Z Measured with 10,000 files: an arrow key costs the same as before, the first draw of the folder 14 to 17 ms more, and a drag of all of them starts in 12.5 ms. A window of ours takes at most 1 MiB of file addresses in one drop, about 8,000 long names; over that it takes nothing.
+- 2026-12-31T09:30Z Its agent found that one of the framework's own tests, the list of what the core and the apps say to each other, was not brought up to date. The repair is running; the 86th build takes the repaired version.
+- 2026-12-31T09:41Z Repaired and ready for the 86th build (26da93f6b3): the framework's own tests pass on both processors, and a new test finds two events that share one number.

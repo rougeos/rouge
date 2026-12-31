@@ -5,7 +5,7 @@ status: in-progress
 owner: Kit design agent (banner, round 2)
 area: kit
 created: 2026-12-30
-updated: 2026-12-31T09:10Z
+updated: 2026-12-31T09:37Z
 waiting: the owner
 parent: T496
 preview: canvas kit/t2784-banner-room: Banner: floating
@@ -84,3 +84,5 @@ Please assign a fresh agent. The temporary Notes row sits below the editor and o
   - A kit run is needed for the six lines that a hosted job could not judge.
 - 2026-12-31T09:01Z preview: canvas kit/t2784-banner: Banner: floating
 - 2026-12-31T09:09Z preview: canvas kit/t2784-banner-room: Banner: floating
+- 2026-12-31T09:36Z Interface list: core.json now names end_room and end_room_next (a9fbc7c7f3); the interface test was red without it (gh-52940140033) and kit-core's tests pass whole on arm64 (gh-52940460352) and x86_64 (gh-52940478262). kit/joint-85 (c17a633701) not merged: it changes Rust inputs of the preview's module; it merges cleanly.
+- 2026-12-31T09:37Z The framework's list of what apps and the core say to each other now names the banner's two new properties; the framework's own tests pass on both processors (a9fbc7c7f3). The preview is unchanged.

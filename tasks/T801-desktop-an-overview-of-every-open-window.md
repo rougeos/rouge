@@ -5,7 +5,7 @@ status: in-progress
 owner: t2315-between-people
 area: kit
 created: 2026-12-23
-updated: 2026-12-31T00:16Z
+updated: 2026-12-31T09:20Z
 waiting: the owner
 preview: canvas kit/t801-preview: Overview: choose; Overview: A and B side by side
 ---
@@ -77,3 +77,4 @@ What it builds on: virtual desktops and the touchpad's gestures (T629), the moti
 - 2026-12-31T00:16Z Iteration 1 posted at 2fcdd053ab, looked at by the coordinator: the working entry at 100% beside the thread, and both layouts side by side.
   - Driven with real input on hosted Linux. Not seen in a real window on a Mac.
   - The layout and the name are asked together. The compositor's part starts after the answer.
+- 2026-12-31T09:20Z D575 (owner, 2026-12-31): a swipe up with three or four fingers returns to the desktop. An overview of the windows needs another gesture, or has to share this one.

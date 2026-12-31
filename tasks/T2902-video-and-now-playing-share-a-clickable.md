@@ -5,7 +5,7 @@ status: in-progress
 owner: t2902-playback-bar
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T09:11Z
+updated: 2026-12-31T09:18Z
 parent: T504
 ---
 
@@ -41,3 +41,6 @@ ProgressBar only displays a value. Slider has a knob. Now Playing already handle
 - 2026-12-31T09:10Z The owner, through Apps (09:07Z): the click controls of Video are approved, and the fill is to move smoothly while a video plays, as on transfers. It goes into the shared bar, so the song line in the menu bar gets the same movement.
 - 2026-12-31T09:11Z Correction to my transcription of the owner’s T504 request at 09:07 UTC on 2026-12-31.
   - “Looks good! Can we smoothly animate the progress bar as we play? File transfers already so that, so I believe it's a builtin feature no?”
+- 2026-12-31T09:12Z The owner wants the fill to move smoothly while something plays (relayed by the coordinator, from Apps). Written: the bar moves the fill a screen pixel at a time through a shared value, with no render of the app per step, takes a small error up gently, and keeps once a second under Reduce Motion, as ProgressBar sets new shares at once there. Checks and cost measurements running.
+- 2026-12-31T09:16Z The owner liked the movement in Video's preview and wants the bar to move immediately on Play (T504, 09:15Z, through Apps). Added to the shared bar: it moves from the moment the app says that it plays, before the player's next report; the total time as an option at the end of the line, with hours.
+- 2026-12-31T09:18Z Added what the owner and Apps asked: the time after the line as the time left or the length, hours, labels that keep their width and give way in a narrow bar, movement from the moment of Play, and a fill that ends at the place from 0 on. The props: times is "left" or "total", position is a point in time and a rate. Checks running on both processors.

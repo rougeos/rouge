@@ -2,10 +2,10 @@
 id: T2768
 title: Menu bar: every item takes a click over the bar's full height
 status: in-progress
-owner: t2768-bar-corners
+owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-31T09:09Z
+updated: 2026-12-31T09:16Z
 ---
 
 ## Goal
@@ -38,3 +38,5 @@ The owner, 2026-12-29, using the M1 laptop: "make it so that all menu bar items 
 - 2026-12-31T09:07Z Ready for the coordinator: kit/t2768-bar-corners at 22c77169a6. The first and last items take a press to the screen's edges, corner pixels included.
   - The menubar part passes on arm64 (run 52931418164) and x86_64 (run 52935077272); the corner checks fail without the change (runs 52932649396, 52932642073). 'pressed shapes' is pixel for pixel as before on both. Not tried on a real computer.
 - 2026-12-31T09:09Z Read by the coordinator and joined to the 85th desktop build, meant for image 36. The bar's first and last item now reach the screen's corners, at every scale tried and with a second screen beside it; red without the change on both processors. Not tried on a real computer yet.
+- 2026-12-31T09:16Z assigned: kit-coordinator
+- 2026-12-31T09:16Z In the 85th desktop build, whose last whole runs on both processors are going now. It reaches main when they are green.

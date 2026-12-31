@@ -2,10 +2,10 @@
 id: T2863
 title: Context menu — Keep the folder row highlighted when picking an action
 status: in-progress
-owner: t2863-mac
+owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T08:56Z
+updated: 2026-12-31T09:16Z
 parent: T2417
 ---
 
@@ -73,3 +73,5 @@ The entry is Apps/Files/Keep a folder in the dock on kit/t2417-keep-dock at 892f
 - 2026-12-31T08:56Z The repair for the Mac is read by the coordinator and joined to the 85th build. With a menu that we draw ourselves the row flashed for one frame on a Mac, and the first repair did not hold there; the new one does, ten rounds of ten. With the Mac's own menu, which an app gets by default, no flash was seen with or without a repair.
   - When a choice opens a dialog, the row goes gray about 0.1 s later than before.
   - Open: the owner looks again in the Files preview. If it still flashes there, that preview differs from what was tested.
+- 2026-12-31T09:16Z assigned: kit-coordinator
+- 2026-12-31T09:16Z In the 85th desktop build, whose last whole runs on both processors are going now. It reaches main when they are green.

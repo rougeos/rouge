@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T06:15Z
+updated: 2026-12-31T09:16Z
 parent: T2867
 ---
 
@@ -44,3 +44,5 @@ What an app needs of `@rouge-kit/system`:
 - 2026-12-31T06:13Z assigned: kit-coordinator
 - 2026-12-31T06:13Z Read by the coordinator and accepted for the 85th build at 1322b7e6d5. What the base's service still needs went to its coordinator.
 - 2026-12-31T06:15Z Joined into the 85th build. The base's side repairs the endless "preparing"; the words of the interface stay. A size that comes as null is read as not known, as it asks.
+- 2026-12-31T09:16Z assigned: kit-coordinator
+- 2026-12-31T09:16Z In the 85th desktop build, whose last whole runs on both processors are going now. It reaches main when they are green.

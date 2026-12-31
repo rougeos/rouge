@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-31T06:52Z
+updated: 2026-12-31T09:16Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T2596
@@ -169,3 +169,5 @@ Lean: 1
   - Green on hosted x86_64 (gh-52913778724) and arm64 (gh-52913781937): 33 unit tests, clippy, links.py with the real front end; each new check for a repair goes red without it.
   - Flatport's apps are untouched (with the owner).
 - 2026-12-31T06:52Z The six repairs from the reading are in and read by the coordinator (0daf529241); its tests pass on arm64 and x86_64, and each check turns red with its repair taken out. Joined into kit/joint-85. Flatport's apps still ask, until the owner has answered.
+- 2026-12-31T09:16Z assigned: kit-coordinator
+- 2026-12-31T09:16Z In the 85th desktop build, whose last whole runs on both processors are going now. It reaches main when they are green.
