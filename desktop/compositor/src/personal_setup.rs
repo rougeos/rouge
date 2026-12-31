@@ -258,13 +258,12 @@ impl Comp {
         Drawn { is_cover, surfaces, black: self.personal_setup.black.clone() }
     }
 
-    /// The shell's dot for a microphone in use on `screen` (render.rs). A shell piece's alone: any other
-    /// program could draw over setup by taking the name.
+    /// The shell's dot for a microphone in use on `screen` (render.rs). Only pieces have layer surfaces
+    /// (globals.rs), so no other program draws over setup by taking the name.
     fn recording_dots(&self, screen: ScreenId) -> Vec<LayerSurface> {
         let map = layer_map_for_output(&self.screens[screen].output);
         map.layers()
             .filter(|l| l.namespace().rsplit('.').next() == Some(crate::render::RECORDING_DOT))
-            .filter(|l| l.wl_surface().client().is_some_and(|c| shell::is_shell(&c)))
             .cloned()
             .collect()
     }

@@ -3667,8 +3667,8 @@ goes and the bar's sign is seen in one frame: the shell is told nothing about fu
 program that draws the dot learns no app's name by it. Another surface of that name is drawn no
 differently. It takes no press.
 
-While Personal setup covers the desktop (and fades out over it) the bar is not seen, so the dot of a shell piece is drawn
-over it on its screen; another program's surface of that name is not.
+While Personal setup covers the desktop (and fades out over it) the bar is not seen, so the dot is drawn over it on its
+screen.
 
 ## Check
 
