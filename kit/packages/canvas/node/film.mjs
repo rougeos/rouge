@@ -1,6 +1,6 @@
 // kit-canvas film: a movement as pictures at exact times, with no window on screen (T2924;
-// docs/pictures.md, "A movement"). A canvas entry, or an app's bundle, is started off screen as
-// `snapshot` starts it; the window's animation clock is then moved by the tool alone (inspect's
+// docs/pictures.md, "A movement"). A canvas entry, or an app's bundle, is started on the renderer's
+// off-screen host, on a Mac and on Linux alike; the window's animation clock is then moved by the tool alone (inspect's
 // `clock`), so every frame is exactly at its time however slow the machine, and two runs of the
 // same film are the same pictures. The app's own timers go by real time.
 import { spawn } from "node:child_process";

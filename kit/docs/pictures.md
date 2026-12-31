@@ -38,11 +38,12 @@ choice of accents does.
 ## A movement: `kit-canvas film`
 
 A movement (a glide, a fade, a press) as pictures at exact times, with no window, no Dock icon and no
-change of focus (T2924). A canvas entry, or an app's built bundle, is started off screen as
-`kit-canvas snapshot` starts it, and the tool then moves the window's animation clock itself
+change of focus (T2924). A canvas entry, or an app's built bundle, is started on the renderer's
+off-screen host, and the tool then moves the window's animation clock itself
 (inspect's `clock`, [backend.md](backend.md)): every frame is exactly at its time however slow the
 machine, and two runs give the same pictures. On a Mac, `kit/apps/canvas/dev/film-mac`; on Linux
-(sway, as for snapshots), `node kit/packages/canvas/node/cli.mjs film`. Both take the same options.
+`node kit/packages/canvas/node/cli.mjs film`, with no compositor (it draws on Vulkan; lavapipe where
+there is no GPU). Both take the same options.
 
 ```sh
 # A press: 37 frames over 600 ms, with the rectangle of the block in each.

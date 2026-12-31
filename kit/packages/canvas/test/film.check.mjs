@@ -1,6 +1,7 @@
 // `kit-canvas film` on a movement known to the pixel (film/glide.canvas.tsx): the positions at their
 // times, two runs the same pictures, and nothing left running after a success, an error, a kill or
-// the death of the program that started it. Needs the native module, and on Linux sway.
+// the death of the program that started it. Needs the native module; no compositor, on Linux a
+// Vulkan driver (lavapipe where there is no GPU).
 //
 //   node kit/packages/canvas/test/film.check.mjs
 import assert from "node:assert/strict";
