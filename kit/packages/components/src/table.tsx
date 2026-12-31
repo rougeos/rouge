@@ -435,7 +435,8 @@ export interface TableProps<T> {
    *  window"). A drag that begins on a selected row carries what every selected row offers, in
    *  their order here; on another row, that row's alone, and the selection stays. `undefined`:
    *  the row is not dragged. Read for every row when the table renders, as `picture` is: an app
-   *  offers what it knew when it drew. */
+   *  offers what it knew when it drew. In a long list keep it the same function (`useCallback`, or
+   *  one outside the component): a new one is read for every row again. */
   readonly offer?: (row: T) => Offer | undefined;
 
   /** One cell edited in its row (a file's name), for as long as this is given. Until it is given no

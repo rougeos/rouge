@@ -272,6 +272,29 @@ press's travel on, with a picture of the element under the pointer.
 - A list of an app's own, built on the template list, gets the same when its rows carry `offer`
   and `aria-selected`.
 
+### A large folder
+
+`offer` is read for every row, so keep it the same function (`useCallback`, or one outside the
+component). One written inline is a new function at every render and is read for every row again.
+
+Measured with 10,000 files (`tests/bench/large_offer.py`, a hosted Linux arm64 runner, medians of
+five rounds, none against offered by a kept function):
+
+| | table | grid |
+| --- | --- | --- |
+| first draw | 111 → 125 ms | 95 → 112 ms |
+| selection moved by an arrow key | 12.9 → 13.0 ms | 11.3 → 10.9 ms |
+| Select All | 56.5 → 60.1 ms | 41.1 → 47.8 ms |
+| start of a drag of all of them | 12.5 ms | 12.5 ms |
+
+Written inline, an arrow key takes 17 ms in either. The first draw's extra is the 10,000 offers
+being made and sent.
+
+The drag carries every file or none. A Rouge window reads at most 1 MiB of file addresses from a
+drag (about 100 bytes a file in a long folder's name, so some 8,000 files; about 30,000 under a
+short one). Over that it takes none of them: it does not light up for the drag, and nothing is
+dropped. Raising the limit is a change on the renderer's fork.
+
 ### The picture, and the end
 
 - The picture under the pointer is the row or item that was pressed. It shows no count of the
