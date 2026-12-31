@@ -522,6 +522,10 @@ enum Request {
     TestPieceClear,
     /// While `on`, a press on a window takes it out of full screen (mode.rs, `take_out`) and moves it.
     TestTakeOut { on: bool },
+    /// Film branch only: the movements' clock (0: the real one), a window full screen, motion reduced.
+    FilmClock { us: u64 },
+    FilmFull { id: u64 },
+    FilmReduced { on: bool },
     /// Test only: the renderer's largest texture side taken as `size`
     /// (the shrink way's bound; T292's check of a picture over it).
     TestMaxTexture { size: i32 },
@@ -1750,6 +1754,25 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
         }
         Request::TestTakeOut { on } => {
             state.test_takes_out = on;
+            json!({"ok": true})
+        }
+        Request::FilmClock { us } => {
+            crate::glide::FILM_CLOCK.store(us, std::sync::atomic::Ordering::Relaxed);
+            state.schedule_redraw();
+            json!({"ok": true})
+        }
+        Request::FilmFull { id } => {
+            let w = state.windows().find(|w| crate::state::win_id(w) == id).cloned();
+            match w.as_ref().and_then(|w| w.toplevel()) {
+                Some(t) => {
+                    state.mode_ask(t, crate::mode::Ask::Fullscreen);
+                    json!({"ok": true})
+                }
+                None => json!({"ok": false, "error": "no such window"}),
+            }
+        }
+        Request::FilmReduced { on } => {
+            state.reduced_motion = on;
             json!({"ok": true})
         }
         Request::TestPieceClear => {

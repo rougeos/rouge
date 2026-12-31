@@ -224,9 +224,15 @@ fn rests(toolkit: Toolkit) -> bool {
     !matches!(toolkit, Toolkit::Gtk3 | Toolkit::Wx | Toolkit::Firefox | Toolkit::Gpui)
 }
 
+pub static FILM_CLOCK: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
 impl Comp {
     fn now_us(&self) -> u64 {
-        Duration::from(self.clock.now()).as_micros() as u64
+        // The film's clock (a film branch only): stepped frame by frame.
+        match FILM_CLOCK.load(std::sync::atomic::Ordering::Relaxed) {
+            0 => Duration::from(self.clock.now()).as_micros() as u64,
+            us => us,
+        }
     }
 
     /// The fingers moved, `by` so many points after the feel.
