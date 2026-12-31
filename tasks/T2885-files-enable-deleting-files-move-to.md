@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2026-12-31T07:40Z
+updated: 2026-12-31T08:21Z
 blocked: In Files, is it clear how to get a file back and that emptying Trash deletes everything in it permanently?
 waiting: the owner
 parent: T1451
@@ -53,3 +53,6 @@ Coordinate with OS on the second half of T783 (which currently blocks T1451 by l
 - 2026-12-31T07:40Z Kit is working on selected drags in T2888 and confirmed removal in T2889. Asked for the outcome of each confirmed item, retaining its restoration record until the item is gone. Leave later arrivals and replacements alone. If a folder cannot be removed safely, keep it and say why. The current design covers permanent removal only through Empty Trash.
 - 2026-12-31T07:40Z Kit and Apps agreed on a proposed scope for T2889. Confirm each top-level item by identity. For a folder, the warning must cover everything in it at the start of removal. Do not add another top-level item.
   - Kit is checking how to keep later additions and leave remaining contents visible in Trash after a stop, a conflict or a crash. Verify the guarantees with generated items before enabling any permanent action. The warning still needs owner review.
+- 2026-12-31T08:21Z Kit accepted selected drags at 846f66aa90 for desktop 86. Its 25 drag checks passed on both processors using a test panel. The real dock was not exercised. Keep the offer function stable. A selected row carries the selection in screen order. An unselected row carries itself and leaves the selection unchanged. The offer supports copies and UTF-8 names.
+  - I opened T2903 because Files still needs to identify which drag reached Trash. A path on screen cannot establish that Files started the drag. Check the item identities separately. Keep the drop disabled until both checks are possible. Opening, restoring and requesting Empty Trash can proceed separately.
+- 2026-12-31T08:21Z Kit confirmed the current drag source has no start or end notice. T2903 will check whether reporting the exact offer and its outcome lets Files accept one matching request. I asked Kit to include the case where the drag has already ended by the time the dock request arrives.
