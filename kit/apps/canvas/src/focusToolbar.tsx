@@ -1,12 +1,12 @@
-// The focused canvas's toolbar: the entry shown (and, when the task names several, a switch
-// between them; a menu for more than three, whose titles do not fit side by side), light or dark,
-// and the zoom. No sidebar, size or background: the focused canvas
+// The focused canvas's toolbar: the entry shown, light or dark, and the zoom; under it, when the task
+// names several, a tab for each (pageTabs.tsx). No sidebar, size or background: the focused canvas
 // shows the entries as their files set them.
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
-import { Column, Row, SegmentedControl, Select, Tooltip } from "@rouge-kit/components";
+import { Column, Row, SegmentedControl, Tooltip } from "@rouge-kit/components";
 import { moon, sun } from "@rouge-kit/icons";
 import type { Item } from "./entries.ts";
+import { PageTabs } from "./pageTabs.tsx";
 import { ZoomControls } from "./zoomControls.tsx";
 
 //
@@ -28,13 +28,16 @@ interface FocusToolbarProps {
 // Style.
 //
 
+const Layout = tiwi(Column)`
+  bg-surface-1
+`;
+
 const Bar = tiwi(Row)`
   items-center
   gap-2
   h-11
   ps-4
   pe-3
-  bg-surface-1
 `;
 
 const Heading = tiwi(Column)`
@@ -54,43 +57,27 @@ const Subtitle = tiwi.text`
   truncate
 `;
 
-const Switcher = tiwi(Row)`
-  grow
-  shrink
-`;
-
 //
 // Component.
 //
 
-/** The most entries shown side by side. */
-const TABS_MAX = 3;
-
 export const FocusToolbar: FC<FocusToolbarProps> = props => {
   const { items, current, isDark, scale, onSelect, onDark, onScale } = props;
-  const options = items.map((it) => ({ value: it.id, label: it.title }));
   return (
-    <Bar role="toolbar">
-      {items.length > TABS_MAX ? (
-        <Switcher role="none">
-          <Select testID="focus-entries" label="Entry" value={current?.id ?? ""} size="small" options={options} onChange={onSelect} />
-        </Switcher>
-      ) : items.length > 1 ? (
-        <Switcher role="none">
-          <SegmentedControl testID="focus-entries" label="Entry" value={current?.id ?? ""} size="small" options={options} onChange={onSelect} />
-        </Switcher>
-      ) : (
+    <Layout>
+      <Bar role="toolbar">
         <Heading role="none">
           <Title testID="canvas-title">{current?.title ?? ""}</Title>
           <Subtitle>{current ? `${current.group} · ${current.rel}` : ""}</Subtitle>
         </Heading>
-      )}
-      <Tooltip label="Light or Dark (D)">
-        <SegmentedControl testID="appearance" label="Appearance" value={isDark ? "dark" : "light"}
-          options={[{ value: "light", label: "Light", icon: sun, isIconOnly: true }, { value: "dark", label: "Dark", icon: moon, isIconOnly: true }]}
-          onChange={(v) => onDark(v === "dark")} />
-      </Tooltip>
-      <ZoomControls scale={scale} onScale={onScale} />
-    </Bar>
+        <Tooltip label="Light or Dark (D)">
+          <SegmentedControl testID="appearance" label="Appearance" value={isDark ? "dark" : "light"}
+            options={[{ value: "light", label: "Light", icon: sun, isIconOnly: true }, { value: "dark", label: "Dark", icon: moon, isIconOnly: true }]}
+            onChange={(v) => onDark(v === "dark")} />
+        </Tooltip>
+        <ZoomControls scale={scale} onScale={onScale} />
+      </Bar>
+      {items.length > 1 ? <PageTabs items={items} current={current?.id} onSelect={onSelect} /> : undefined}
+    </Layout>
   );
 };
