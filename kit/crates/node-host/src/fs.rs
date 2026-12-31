@@ -14,7 +14,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use kit_core::fs::{
     Copied, CopyControl, CopyError, CopyPhase, CreateFolderError, Held, Holds, Identities, IdentityError, Item, LinkTarget, MoveError, OpenError, OpenFolderError,
-    RecordError, RenameError, Side, Still, Ticket, TrashError, TrashRecord, Unavailable, Unproven, Which,
+    Reason, RecordError, Recovery, Removal, RemoveControl, RemoveError, RenameError, Side, Still, Ticket, TrashError, TrashRecord, Unavailable, Unproven, Which,
 };
 use napi::bindgen_prelude::*;
 use napi::{Env, Task};
@@ -838,6 +838,7 @@ pub struct TrashRecordAnswer {
     pub deleted_at: Option<String>,
     pub parent: Option<Uint8Array>,
     pub item: Option<Uint8Array>,
+    pub is_partial: Option<bool>,
     pub errno: Option<i32>,
 }
 
@@ -858,13 +859,22 @@ impl Task for ReadTrashRecord {
     }
 
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<TrashRecordAnswer> {
-        let of = |kind: &str| TrashRecordAnswer { kind: kind.into(), path: None, deleted_at: None, parent: None, item: None, errno: None };
+        let of = |kind: &str| TrashRecordAnswer {
+            kind: kind.into(),
+            path: None,
+            deleted_at: None,
+            parent: None,
+            item: None,
+            is_partial: None,
+            errno: None,
+        };
         Ok(match output {
             Ok(record) => TrashRecordAnswer {
                 path: record.path.map(|p| OsStringExt::into_vec(p).into()),
                 deleted_at: record.deleted_at,
                 parent: record.parent.map(Into::into),
                 item: record.item.map(Into::into),
+                is_partial: Some(record.is_partial),
                 ..of("read")
             },
             Err(RecordError::Missing) => of("missing"),
@@ -881,6 +891,189 @@ impl Task for ReadTrashRecord {
 #[napi]
 pub fn read_trash_record(trash: i32, name: Uint8Array) -> AsyncTask<ReadTrashRecord> {
     AsyncTask::new(ReadTrashRecord { trash: duplicate(trash), name: name.to_vec() })
+}
+
+/// What a running removal shares with the thread that shows it, for one removal; one that is
+/// dropped, as when its app ends, stops it.
+#[napi]
+pub struct NativeRemoveControl {
+    control: Arc<RemoveControl>,
+}
+
+/// The entries removed, of those listed so far.
+#[napi(object)]
+pub struct RemoveProgress {
+    pub removed: f64,
+    pub listed: f64,
+}
+
+#[napi]
+impl NativeRemoveControl {
+    /// JavaScript thread.
+    #[napi(constructor)]
+    #[allow(clippy::new_without_default)]
+    pub fn new() -> NativeRemoveControl {
+        NativeRemoveControl { control: Arc::new(RemoveControl::new()) }
+    }
+
+    /// JavaScript thread: asks the removal to stop; its promise tells how it ended.
+    #[napi]
+    pub fn cancel(&self) {
+        self.control.cancel();
+    }
+
+    /// JavaScript thread: reads two numbers, and waits for nothing.
+    #[napi]
+    pub fn progress(&self) -> RemoveProgress {
+        let (removed, listed) = self.control.progress();
+        RemoveProgress { removed: removed as f64, listed: listed as f64 }
+    }
+}
+
+impl Drop for NativeRemoveControl {
+    fn drop(&mut self) {
+        self.control.cancel();
+    }
+}
+
+/// How a removal ended, as the package reads it: `kind` is `removed` (with `entries` and
+/// `is_record_left`), `missing`, `changed`, `partial` (with `removed`, `listed` and `reason`: `kept`,
+/// `otherVolume` or `failed`), `stopped` (with the two counts) or `failed` (with `reason`: `noTrash`,
+/// `invalidName`, `otherVolume`, `unsupported`, `tooMany` or `system`). `now` is the item's name in
+/// `files` where it survives there. `errno` goes with a system's error.
+#[napi(object)]
+pub struct RemoveAnswer {
+    pub kind: String,
+    pub entries: Option<f64>,
+    pub is_record_left: Option<bool>,
+    pub now: Option<Uint8Array>,
+    pub removed: Option<f64>,
+    pub listed: Option<f64>,
+    pub reason: Option<String>,
+    pub errno: Option<i32>,
+}
+
+impl RemoveAnswer {
+    fn of(kind: &str) -> RemoveAnswer {
+        RemoveAnswer { kind: kind.into(), entries: None, is_record_left: None, now: None, removed: None, listed: None, reason: None, errno: None }
+    }
+
+    fn from(removal: Removal) -> RemoveAnswer {
+        let name = |now: Option<OsString>| now.map(|n| Uint8Array::from(n.into_vec()));
+        match removal {
+            Removal::Removed { entries, is_record_left } => {
+                RemoveAnswer { entries: Some(entries as f64), is_record_left: Some(is_record_left), ..RemoveAnswer::of("removed") }
+            }
+            Removal::Missing => RemoveAnswer::of("missing"),
+            Removal::Changed { now } => RemoveAnswer { now: name(now), ..RemoveAnswer::of("changed") },
+            Removal::Partial { now, removed, listed, reason } => {
+                let (reason, errno) = match reason {
+                    Reason::Kept => ("kept", None),
+                    Reason::OtherVolume => ("otherVolume", None),
+                    Reason::Other(e) => ("failed", Some(errno(&e))),
+                };
+                let counted = RemoveAnswer { now: name(now), removed: Some(removed as f64), listed: Some(listed as f64), ..RemoveAnswer::of("partial") };
+                RemoveAnswer { reason: Some(reason.into()), errno, ..counted }
+            }
+            Removal::Stopped { now, removed, listed } => {
+                RemoveAnswer { now: name(now), removed: Some(removed as f64), listed: Some(listed as f64), ..RemoveAnswer::of("stopped") }
+            }
+            Removal::Failed { now, error } => {
+                let (reason, errno) = match error {
+                    RemoveError::NoTrash => ("noTrash", None),
+                    RemoveError::InvalidName => ("invalidName", None),
+                    RemoveError::OtherVolume => ("otherVolume", None),
+                    RemoveError::Unsupported => ("unsupported", None),
+                    RemoveError::TooMany => ("tooMany", None),
+                    RemoveError::Other(e) => ("system", Some(errno(&e))),
+                };
+                RemoveAnswer { now: name(now), reason: Some(reason.into()), errno, ..RemoveAnswer::of("failed") }
+            }
+        }
+    }
+}
+
+/// JavaScript thread: removes the item `name` of the open Trash folder `trash` (a descriptor) for
+/// good, only if it has the identity `item` and its record the identity `record` (kit_core::fs), on a
+/// thread of its own.
+#[napi(ts_return_type = "Promise<RemoveAnswer>")]
+pub fn remove_from_trash<'a>(
+    env: &'a Env,
+    trash: i32,
+    name: Uint8Array,
+    item: Uint8Array,
+    record: Option<Uint8Array>,
+    control: &NativeRemoveControl,
+) -> Result<Object<'a>> {
+    let (deferred, promise) = env.create_deferred::<RemoveAnswer, _>()?;
+    let trash = duplicate(trash);
+    let (name, item, record) = (name.to_vec(), item.to_vec(), record.map(|r| r.to_vec()));
+    let control = control.control.clone();
+    std::thread::Builder::new()
+        .name("kit-remove".into())
+        .spawn(move || {
+            let removal = match trash {
+                Ok(trash) => kit_core::fs::remove_from_trash(trash.as_fd(), OsStr::from_bytes(&name), &item, record.as_deref(), &control),
+                Err(e) => Removal::Failed { now: None, error: RemoveError::Other(e) },
+            };
+            deferred.resolve(move |_env| Ok(RemoveAnswer::from(removal)));
+        })
+        .map_err(|e| Error::from_reason(format!("no thread for the removal: {e}")))?;
+    Ok(promise)
+}
+
+/// What a recovery did: `kind` is `done` (with `names` and where each is now), `busy` or `failed`
+/// (with `reason` as a removal's).
+#[napi(object)]
+pub struct RecoverAnswer {
+    pub kind: String,
+    pub items: Option<Vec<RecoveredItem>>,
+    pub reason: Option<String>,
+    pub errno: Option<i32>,
+}
+
+#[napi(object)]
+pub struct RecoveredItem {
+    pub name: Uint8Array,
+    pub now: Option<Uint8Array>,
+}
+
+pub struct RecoverRemovals {
+    trash: io::Result<OwnedFd>,
+}
+
+impl Task for RecoverRemovals {
+    type Output = std::result::Result<Recovery, RemoveError>;
+    type JsValue = RecoverAnswer;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(match &self.trash {
+            Ok(trash) => kit_core::fs::recover_trash_removals(trash.as_fd()),
+            Err(e) => Err(RemoveError::Other(again(e))),
+        })
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<RecoverAnswer> {
+        let of = |kind: &str| RecoverAnswer { kind: kind.into(), items: None, reason: None, errno: None };
+        Ok(match output {
+            Ok(Recovery::Busy) => of("busy"),
+            Ok(Recovery::Done(found)) => {
+                let item = |r: kit_core::fs::Recovered| RecoveredItem { name: r.name.into_vec().into(), now: r.now.map(|n| n.into_vec().into()) };
+                RecoverAnswer { items: Some(found.into_iter().map(item).collect()), ..of("done") }
+            }
+            Err(e) => {
+                let answer = RemoveAnswer::from(Removal::Failed { now: None, error: e });
+                RecoverAnswer { reason: answer.reason, errno: answer.errno, ..of("failed") }
+            }
+        })
+    }
+}
+
+/// JavaScript thread: moves what removals that did not end left behind in the open Trash folder
+/// `trash` (a descriptor) back to its `files`, removing nothing (kit_core::fs).
+#[napi]
+pub fn recover_trash_removals(trash: i32) -> AsyncTask<RecoverRemovals> {
+    AsyncTask::new(RecoverRemovals { trash: duplicate(trash) })
 }
 
 /// What a running copy shares with the thread that shows it. Made before the copy and given to it,

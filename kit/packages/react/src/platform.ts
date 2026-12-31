@@ -148,6 +148,12 @@ export interface PasswordCallAnswer {
   readonly answer?: string;
 }
 
+/** What a running removal from the Trash shares with its app. */
+export interface NativeRemoveControl {
+  cancel(): void;
+  progress(): { removed: number; listed: number };
+}
+
 export interface NativeHost {
   run(title: string, width: number, height: number, args: string[]): void;
   runOnThread(title: string, width: number, height: number, args: string[]): void;
@@ -368,9 +374,30 @@ export interface NativeHost {
   NativeCopyControl?: new () => NativeCopyControl;
   /** The record of an item of an open Trash folder (`@rouge-kit/fs`; absent from older modules). */
   readTrashRecord?(trash: number, name: Uint8Array): Promise<
-    | { kind: "read"; path?: Uint8Array; deletedAt?: string; parent?: Uint8Array; item?: Uint8Array }
+    | { kind: "read"; path?: Uint8Array; deletedAt?: string; parent?: Uint8Array; item?: Uint8Array; isPartial?: boolean }
     | { kind: "missing" | "unreadable" | "invalidName" | "noTrash" }
     | { kind: "failed"; errno: number }
+  >;
+  /** Removes an item of an open Trash folder for good, only if it and its record are the ones with
+   *  these identities, on a thread of its own (`@rouge-kit/fs`; absent from older modules). */
+  removeFromTrash?(trash: number, name: Uint8Array, item: Uint8Array, record: Uint8Array | undefined, control: NativeRemoveControl): Promise<
+    | { kind: "removed"; entries: number; isRecordLeft: boolean }
+    | { kind: "missing" }
+    | { kind: "changed"; now?: Uint8Array }
+    | { kind: "partial"; now?: Uint8Array; removed: number; listed: number; reason: "kept" | "otherVolume" }
+    | { kind: "partial"; now?: Uint8Array; removed: number; listed: number; reason: "failed"; errno: number }
+    | { kind: "stopped"; now?: Uint8Array; removed: number; listed: number }
+    | { kind: "failed"; now?: Uint8Array; reason: "noTrash" | "invalidName" | "otherVolume" | "unsupported" | "tooMany" }
+    | { kind: "failed"; now?: Uint8Array; reason: "system"; errno: number }
+  >;
+  NativeRemoveControl?: new () => NativeRemoveControl;
+  /** Moves what removals that did not end left behind back to a Trash folder's `files`
+   *  (`@rouge-kit/fs`; absent from older modules). */
+  recoverTrashRemovals?(trash: number): Promise<
+    | { kind: "done"; items: { name: Uint8Array; now?: Uint8Array }[] }
+    | { kind: "busy" }
+    | { kind: "failed"; reason: "noTrash" | "unsupported" }
+    | { kind: "failed"; reason: "system"; errno: number }
   >;
   /** Sends a call of the system's services that takes passwords, with what `fields` hold: of each password its
    *  field, and after it all that have to hold the same. `others` is a JSON object (D248; absent from older
