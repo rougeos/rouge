@@ -9,6 +9,7 @@ A proposal, before building. Code is as on the 87th build.
 - **The queue before it:** `key_input` holds keys behind a slow typing method. `is_way_out` already counts Escape, so no app's reading is waited for (`typing_reads_no_more`); the method can still cost up to `ENDED_AFTER` (2 s).
 - **Escape:** `KeyFate::Dropped`, so `release_is_kept` keeps the release by key code, whichever key goes up first. A later `enter` lists forwarded keys only (Smithay), so it is not in it.
 - **Swipe:** udev.rs hands swipes to `swipe_begins`; no client is sent one.
+- What keeps an app from holding the keyboard itself: specs/32, section 5.
 
 ## What it does and keeps (way_back.rs)
 - `Comp.shown: Option<Shown>`: the windows taken (bottom to top), who had the keyboard (`keyboard_had`), the number of the person's last press, and the movement (one `Spring`, 0 to 1).
