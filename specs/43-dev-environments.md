@@ -24,6 +24,10 @@ Dev mode is one account's, for administrators. With it on, the account has envir
 
 With dev mode off, apps are refused exactly as today. It never loosens D413.
 
+**The first environment (built, T2867).** It is called Development and has the folder `~/user/Projects`. It is made once for a person, right after the switch and without a network. A mark beside the records remembers that, so it does not come back when it is removed or when the mode is turned off and on. A person who already has an environment is given no other.
+
+**The image is downloaded at the first use (built, T2867):** at the first terminal session, or when Settings asks for it. The switch therefore costs no download that nobody asked for; the price is that the first session waits. `List` says how far it is, or why it failed, and a new try takes up what is there already. Which image it is stays open (T2867); the proposal is named in one file of the image and nowhere else.
+
 **Who says whether it is on:** the account's file, `/run/rouge/accounts-list/<uid>.json`, and nothing of ours besides (T2352). Settings, the desktop and the helper each read it; the environments' interface has no call for it. Three states: on, off, not known (no file, for a moment while the account service starts again). The helper reads it again before it begins anything, begins only at "on", ends only at "off", and at "not known" does neither.
 
 ## 2. The parts
@@ -134,7 +138,7 @@ Varlink, with errors as `Refused(reason)`, `NotKnown` and `BadRequest`, as in th
 
 | Who | Calls |
 | --- | --- |
-| Settings | `List` (with each session's id, name and windows; no right to attach), `Create`, `Rename`, `SetFolders`, `Stop`, `Remove`, `Link`, `Unlink`, `Links` |
+| Settings | `List` (with each session's id, name and windows, and how far the image is; no right to attach), `Create`, `Rename`, `SetFolders`, `Stop`, `Remove`, `Fetch`, `Link`, `Unlink`, `Links` |
 | The desktop | The same, and `Apps`, `Requests`, `Answer`, `Dismiss`, `Prepare`, `CopyEnvironment` |
 | App Store | `OfferLink(app, job, installation)`: checked when offered and when answered, once a job |
 | Terminal | `List`, `Sessions`, `NewSession`, `EndSession`, `Attach` |
@@ -155,6 +159,8 @@ Each piece is of use without the later ones.
 8. An engine for one app alone.
 
 **Built (T2353):** the record, the engine in its limited view, one main container on the person's network, containers with networks of their own beside it, and the command `rouge-env`. Folders are at or under the person's own files; an engine and its containers are in `app.slice`, so they are paused and ended as an app is.
+
+**Built (T2867):** the first environment, the image's download with its progress, and the calls of Settings. The Terminal may call its five and no other.
 
 **Built (T2356, the first part):** links, their requests and calls, a linked app's host commands in the environment, and the environment's folders at the app's next start, as section 3 says. The engine's socket is not built.
 

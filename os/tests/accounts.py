@@ -50,7 +50,7 @@ The parts and what they share are in accounts_*.py beside this file, which keeps
   accounts_flatpak.py: the Flatpak parts of the accounts test, FP and F4,
     with their judges.
   accounts_services.py: the parts of the accounts test for services: SV, AN,
-    RP, AD and SP.
+    RP, AD, DT and SP.
 """
 import argparse
 import atexit
@@ -879,20 +879,17 @@ def part_c_ended(cr):
 
 
 def died_ok(s):
-    """No try left anything worse, and one cancelled a shrink by the end of
-    the service. "unjudged" where all is well and none did: not tried, which
-    is neither a pass nor a fault of the product."""
-    tries = [t for t in s.get("tries") or [] if "not_tried" not in t]
-    ok = ("error" not in s and s.get("signout") == "closed"
+    """A shrink was cancelled by the end of the service, and no try left
+    anything worse. A run in which none was under way, or each had ended
+    before it could be cancelled, fails (T2875)."""
+    tries = s.get("tries") or []
+    return ("error" not in s and s.get("cancelled_a_shrink") is True and s.get("signout") == "closed"
             # The resizer ended by itself each time: cancelled (10), no room
             # (11), not started (12) or done (0); and nothing else crashed.
-            and all(not t["running_at_kill"] or t["resizer_status"] in (0, 10, 11, 12) for t in tries)
+            and all(t["resizer_status"] in (0, 10, 11, 12) for t in tries)
             and not any(t["other_crashes"] for t in tries)
             and all(t["writable"] and t["whole"] and not t["read_only"] and not t["kernel"]
                     and t["answers_s"] is not None and t["answers_s"] < 30 for t in tries))
-    if not ok:
-        return False
-    return True if s.get("cancelled_a_shrink") is True else "unjudged"
 
 
 def part_cde(only=("C", "D", "E")):
@@ -974,11 +971,9 @@ def run_part_e(b):
                ev_e, json.dumps(r, indent=1), extra_fail=r["ok"] != COUNTS["E"])
     # Task T178. Last, after the parts' crash scans: the ABRT is its own.
     s = b.ag("shrinkDied", timeout=3600)["result"]
-    died = died_ok(s)
     record("S-C-died", "The account service ended during a shrink (T178)",
-           "it answers again within 30 s, the folder is writable, its files are whole",
-           died, ("not tried: no try ended the service while a shrink ran\n" if died == "unjudged" else "")
-           + json.dumps(s, indent=1))
+           "a shrink under way is cancelled; it answers again within 30 s, the folder is writable, its files are whole",
+           died_ok(s), json.dumps(s, indent=1))
 
 
 def finish_sub(b, part, counts, evs, note, extra_fail=False):
@@ -1705,12 +1700,12 @@ def part_gb():
            "the disk held to 10 MiB of writes a second, 128 MiB written into a folder, each part handed to the disk and waited for, nothing flushed: "
            "all of it has reached the disk when the program is told so, and no sooner than the disk can take it; the folder's loop device has direct I/O and 4096-byte blocks",
            gb_told_ok(r), json.dumps(r, indent=1))
-    # g1 keeps the first layout; g2 is made one of the second (task T783), so
-    # that one boot has both. From GB3 on, g2 is the one signed out.
+    # g2 is given a file in its Trash (task T783). From GB3 on, g2 is the one
+    # signed out.
     r = b.ag("gb-back", "g1", "g2", timeout=1800)["result"]
     record("GB2", "With another account, a sign-out gives back what an emptied folder holds",
            "the same folder once a second account exists: at least 1 GiB more is given back than by the cut, in under 15 s; the account reads active, closing, inactive meanwhile, "
-           "and nothing else; the same person signs in right after, every file whole; once for a folder of each layout, "
+           "and nothing else; the same person signs in right after, every file whole; once for each of two folders, "
            "the second with its file in the Trash whole",
            gb_back_ok(r) and gb_back_ok(r["second"]) and r["second"]["trash"] is True, json.dumps(r, indent=1))
     r = b.ag("gb-during", "g2", "g1", timeout=1800)["result"]
@@ -1764,7 +1759,7 @@ def part_gb():
     r = b.ag("gb-wipe", "g2", timeout=300)["result"]
     record("GB7", "A wipe of a signed-in person gives nothing back first",
            "with another account on the machine: the wipe succeeds, and its sign-out cuts and moves nothing of the folder that is removed next; "
-           "the folder is one of the second layout, whose second mount is gone with it",
+           "the folder's second mount, with its Trash, is gone with it",
            gb_wipe_ok(r), json.dumps(r, indent=1))
     r = b.ag("gb-waits", "g1", "g3", "g4", timeout=900)["result"]
     record("GB9", "A sign-in, a sign-out and a creation do not wait for a resize that nobody waits for",
@@ -1959,8 +1954,8 @@ def part_ct():
 
 TRG = os.path.join(HERE, "trash-guest.py")
 TR_TITLES = {
-    "TR1": ("A folder of the first layout opens as before", "~/user is the volume, the person's, 0700; no mount but the "
-            "folder's four; a second sign-in changes nothing; closed at sign-out"),
+    "TR1": ("A new account has its Trash", "~/user is `files` with the standard folders, the person's, 0700; the volume "
+            "with its Trash at /home/.volume/<uid>; a file goes there in one rename; closed at sign-out"),
     "TR2": ("A folder of the second layout opens with its Trash", "~/user is `files`; the whole volume is at "
             "/home/.volume/<uid>, root's, 0750, which another person cannot enter and a unit with ProtectHome= does not see; one rename without replacing moves a "
             "file to the Trash and back; kept through a killed service and a repair; closed at sign-out with a program in "
@@ -1969,20 +1964,28 @@ TR_TITLES = {
             "mark this version does not know, and a missing `files`, refuse in words and leave nothing open"),
     "F21": ("A sandboxed app sees no Trash", "with ~/user and every grant the ceiling gives, nothing of the Trash is in its "
             "view, and a folder it holds open while the folder is moved to the Trash leads nowhere"),
+    "TR4": ("An account from before the Trash is moved at a sign-in", "once; names, contents, dates, modes, attributes, "
+            "hard links, subvolumes and sparse files compare equal; a move that fails signs in the old way, with a line in "
+            "the journal, and is tried again"),
 }
 
 
 def part_tr():
-    """TR1 to TR3 and F21 (task T783): the two layouts of the `user` volume,
+    """TR1 to TR5 and F21 (task T783): the two layouts of the `user` volume,
     in one machine; os/tests/trash-guest.py does the checks."""
     b = Box("TR")
     b.netdev = ",restrict=on"
-    b.boot()
-    b.run("mkdir -p /run/tr && chmod 755 /run/tr", check=True)
-    b.push(TRG, "/run/tr/trash-guest.py")
-    b.push(FG, "/run/tr/fg.py")
-    b.push(FG_REPO, "/run/tr/flatpak-repo.sh")
-    b.run("chmod 644 /run/tr/*", check=True)
+
+    def start():
+        # /run is in memory: the files are put there at each boot.
+        b.boot()
+        b.run("mkdir -p /run/tr && chmod 755 /run/tr", check=True)
+        b.push(TRG, "/run/tr/trash-guest.py")
+        b.push(FG, "/run/tr/fg.py")
+        b.push(FG_REPO, "/run/tr/flatpak-repo.sh")
+        b.run("chmod 644 /run/tr/*", check=True)
+
+    start()
     rc, out = b.run("python3 /run/tr/trash-guest.py 2>/run/tr/err", timeout=1500)
     try:
         r = last_json(out)
@@ -1996,6 +1999,24 @@ def part_tr():
         bad = [k for k, v in t["checks"].items() if not v]
         record(tid, title, criterion, bool(t["checks"]) and not bad,
                f"failed: {bad}\n" + json.dumps(t, indent=1)[:5000])
+    # The power cut after each step of the move, a boot each.
+    failed, seen = [], {}
+    for step in range(1, 6):
+        try:
+            _, out = b.run(f"python3 /run/tr/trash-guest.py cut {step} 2>/run/tr/err", timeout=900)
+            assert last_json(out)["paused"], "the sign-in did not stop there: " + out[-2000:]
+            b.power_cut()
+            start()
+            _, out = b.run(f"python3 /run/tr/trash-guest.py after {step} 2>/run/tr/err", timeout=900)
+            t = last_json(out)
+            failed += [f"step {step}: {k}" for k, v in t["checks"].items() if not v]
+            seen[step] = t["seen"].get("differences")
+        except Exception:  # noqa: BLE001 - this row's own
+            _, err = b.run("tail -c 2000 /run/tr/err", timeout=60)
+            failed.append(f"step {step}: {traceback.format_exc()[-1500:]} {err}")
+            break
+    record("TR5", "A power cut at each step of the move", "at the next sign-in the account is moved, once, everything "
+           "compares equal and no copy is left", not failed, f"failed: {failed}\n" + json.dumps(seen, indent=1)[:3000])
     b.poweroff()
 
 
@@ -2105,9 +2126,10 @@ TABLE = [
     stressed("P-kill", functools.partial(part_p, "kill"), "short-3"),
     Part("RP", part_rp, "short-3", "O2", ids=numbered("RP", 9)),
     stressed("A", part_a, "short-3"),
-    # 400 s and 160 s.
+    # 400 s and 160 s, plus dictation service (T2621).
     stressed("B-power", functools.partial(part_b, "power"), "short-4"),
     stressed("B-frontend", functools.partial(part_b, "frontend"), "short-4"),
+    Part("DT", part_dt, "short-4", "O2", ids=numbered("DT", 3)),
     # 350 to 500 s.
     stressed("CDE", part_cde, "short-5", lines=("C", "D", "E")),
     # What a person's own programs ask of the accounts (110 s).
@@ -2127,7 +2149,7 @@ TABLE = [
     Part("SP", part_sp, "short-7", "O2", ids=numbered("SP", 6)),
     # The two layouts of a folder (370 s), and the services, by the skeleton
     # rouge-example (190 s).
-    Part("TR", part_tr, "short-8", "O2", ids=numbered("TR", 3) + ("F21",)),
+    Part("TR", part_tr, "short-8", "O2", ids=numbered("TR", 5) + ("F21",)),
     Part("SV", part_sv, "short-8", "O2", ids=numbered("SV", 14) + ("SV17", "SV18")),
     # Part F (350 s), the account service restarted during requests (150 s),
     # and what each person said an app may do.

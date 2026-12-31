@@ -1,12 +1,12 @@
 //! Why an app wants something, in its own words: the section
-//! `[X-Rouge-Permissions]` of its package (D450, "The form"). Flatpak passes
+//! `[X-Sandbox-Permissions]` of its package (D450, "The form"). Flatpak passes
 //! over it, and nobody has checked what stands there.
 
 use crate::flatpak::KeyFile;
 use crate::permissions::METADATA_MAX;
 use serde::{Deserialize, Serialize};
 
-const SECTION: &str = "X-Rouge-Permissions";
+const SECTION: &str = "X-Sandbox-Permissions";
 /// The words that may have a reason.
 const WORDS: [&str; 6] = ["files", "notifications", "microphone", "camera", "location", "reauthentication"];
 /// In characters. A longer one is passed over, never cut: a part of a sentence

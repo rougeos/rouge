@@ -1,24 +1,33 @@
 #!/usr/bin/env python3
-"""Guest side of TR1 to TR3 and F21 (task T783): the two layouts of a
-folder's `user` volume. Runs as root inside the booted TEST image, standard
-library only; it makes its own accounts. Copied beside fg.py and
-flatpak-repo.sh (os/tests/accounts.py, part TR).
+"""Guest side of TR1 to TR5 and F21 (task T783): the two layouts of a
+folder's `user` volume (os/accounts/src/volume.rs). Runs as root inside the
+booted TEST image, standard library only; it makes its own accounts. Copied
+beside fg.py and flatpak-repo.sh (os/tests/accounts.py, part TR).
 
-Nothing makes the second layout yet, so it is made here by hand, as
-os/accounts/src/volume.rs describes it.
+A new account has the second layout; one of the first is made here by hand
+(`make_old`), since nothing makes it any more.
 
-    trash-guest.py
+    trash-guest.py             TR1 to TR4, F21
+    trash-guest.py cut N       an old account, its sign-in stopped after step
+                               N of the move; the host then cuts the power
+    trash-guest.py after N     what is left of it, at the next sign-in
+    trash-guest.py back OLD    by hand: the account service at OLD, of the
+                               version that the system can go back to, opens a
+                               moved account and a new one
 
 Prints one JSON object on its last line: {test: {"checks": {name: bool},
 "seen": ...}}.
 """
 import ctypes
 import errno
+import hashlib
 import importlib.util
 import json
 import os
 import pwd
+import stat
 import subprocess
+import sys
 import time
 import traceback
 
@@ -31,6 +40,11 @@ sh, drop, as_user = fg.sh, fg.drop, fg.as_user
 CLIENT = "/usr/bin/rouge-accounts"
 TOP = "/run/tr/top"
 MARK = "trusted.rouge.layout"
+# The test hook's (the service of the TEST image has it).
+PAUSE, PAUSED = "/run/rouge/accounts/test-pause", "/run/rouge/accounts/test-paused"
+# Kept over a power cut: /var is memory on a TEST image, the users' partition
+# is not.
+KEPT = "/var/lib/rouge/homes/.trash-guest"
 PW = {}
 libc = ctypes.CDLL(None, use_errno=True)
 
@@ -93,37 +107,6 @@ def closed(user):
     return mounts(user) == {} and device(user) == [] and not os.path.exists(second(user))
 
 
-def reshape(user):
-    """The second layout, by hand, on a folder that is open."""
-    uid = uid_of(user)
-    os.makedirs(TOP, mode=0o700, exist_ok=True)
-    rc, out = sh(f"mount -o nosuid,nodev /dev/mapper/{device(user)[0]} {TOP}")
-    assert rc == 0, out
-    try:
-        v = f"{TOP}/home/user"
-        names = os.listdir(v)
-        os.mkdir(f"{v}/.new")
-        for n in names:
-            os.rename(f"{v}/{n}", f"{v}/.new/{n}")
-        os.rename(f"{v}/.new", f"{v}/files")
-        for d in ("files", "trash", "trash/files", "trash/info"):
-            if d != "files":
-                os.mkdir(f"{v}/{d}")
-            os.chown(f"{v}/{d}", uid, uid)
-            os.chmod(f"{v}/{d}", 0o700)
-        os.chown(v, 0, uid)
-        os.chmod(v, 0o750)
-        os.setxattr(v, MARK, b"2")
-    finally:
-        sh(f"umount {TOP}")
-
-
-def rename_new(a, b):
-    """renameat2 with RENAME_NOREPLACE; 0 or the error's name."""
-    r = libc.renameat2(-100, a.encode(), -100, b.encode(), 1)
-    return 0 if r == 0 else errno.errorcode[ctypes.get_errno()]
-
-
 def person(user, code):
     """Python run as the person, with `second` and `home` set; its output."""
     head = (f"import ctypes, errno, os\nlibc = ctypes.CDLL(None, use_errno=True)\n"
@@ -138,20 +121,250 @@ def journal(since, needle):
     return needle in sh(f"journalctl -u rouge-accounts --since @{since} -o cat")[1]
 
 
-def old_layout(seen):
+def on_top(user, fn):
+    """`fn` with the btrfs top of the open folder of `user`."""
+    os.makedirs(TOP, mode=0o700, exist_ok=True)
+    rc, out = sh(f"mount -o nosuid,nodev /dev/mapper/{device(user)[0]} {TOP}")
+    assert rc == 0, out
+    try:
+        return fn(TOP)
+    finally:
+        sh(f"umount {TOP}")
+
+
+def copies(top):
+    return os.listdir(f"{top}/rouge/move") if os.path.isdir(f"{top}/rouge/move") else []
+
+
+def make_old(user):
+    """The signed-in new account `user` made one from before the Trash: its
+    `user` volume made again as the first layout had it, and signed out."""
+    uid = uid_of(user)
+    sh(f"umount -l /home/{user}/user; umount -l {second(user)}")
+
+    def again(top):
+        v = f"{top}/home/user"
+        rc, out = sh(f"btrfs subvolume delete --recursive {v} && btrfs subvolume create {v}")
+        assert rc == 0, out
+        for d in ("", "/Documents", "/Downloads", "/Projects"):
+            if d:
+                os.mkdir(v + d)
+            os.chown(v + d, uid, uid)
+            os.chmod(v + d, 0o700)
+    on_top(user, again)
+    r = signout(user)
+    assert r.get("ok"), r
+
+
+def old_account(user, filled=True):
+    """An account of the first layout, signed out; what it holds, if any."""
+    create(user)
+    make_old(user)
+    # The sign-in that would move it is told to stop at its first step, so the
+    # account is opened as it is and can be filled.
+    with open(PAUSE, "w") as f:
+        f.write(f"fail move {user} 1\n")
+    r = signin(user)
+    assert r.get("ok"), r
+    if filled:
+        fill(user)
+    seen = manifest(f"/home/{user}/user")
+    assert signout(user).get("ok")
+    os.unlink(PAUSE)
+    return seen
+
+
+def fill(user):
+    """What a person's folder can hold that a move could lose."""
+    r = person(user, """
+import socket, subprocess
+os.chdir(home)
+def put(n, data=b'x'):
+    with open(n, 'wb') as f: f.write(data)
+for d in ('files', 'trash', 'Documents/deep/er'): os.makedirs(d, exist_ok=True)
+put('files/mine'); put('trash/mine'); put('Documents/deep/er/a', b'a' * 100000); put(b'not-utf8-\\xff'); put('empty', b'')
+os.chmod('Documents/deep/er/a', 0o755)
+with open('sparse', 'wb') as f: f.truncate(1 << 30); f.seek(1 << 29); f.write(b'middle')
+put('large', os.urandom(1 << 20) * 100)
+put('linked'); os.link('linked', 'Documents/linked-again')
+os.symlink('/etc/passwd', 'link'); os.mkfifo('pipe'); socket.socket(socket.AF_UNIX).bind('sock')
+os.setxattr('empty', 'user.note', b'kept'); os.setxattr('.', 'user.top', b'on the folder')
+subprocess.run(['btrfs', '-q', 'subvolume', 'create', 'Documents/sub'], check=True)
+put('Documents/sub/in', b'in a subvolume')
+subprocess.run(['btrfs', '-q', 'subvolume', 'snapshot', '-r', 'Documents/sub', 'sub-kept'], check=True)
+os.utime('Documents/deep', ns=(1000000001, 2000000002))
+print('filled')
+""")
+    assert r == ["filled"], r
+    os.sync()
+
+
+def manifest(at):
+    """Everything a person could tell of the folder at `at`, as a digest a
+    path: the same at the old `~/user` and at the new one."""
+    out = {}
+
+    def one(path):
+        s = os.lstat(path)
+        x = [oct(s.st_mode), s.st_uid, s.st_gid, s.st_mtime_ns, s.st_nlink]
+        if path != at:
+            x.append(s.st_ino)
+        if stat.S_ISREG(s.st_mode):
+            h = hashlib.sha256()
+            with open(path, "rb") as f:
+                while block := f.read(1 << 20):
+                    h.update(block)
+            x += [s.st_size, s.st_blocks, h.hexdigest()]
+        if stat.S_ISLNK(s.st_mode):
+            x.append(os.readlink(path))
+        x.append(sorted((n, os.getxattr(path, n, follow_symlinks=False).hex())
+                        for n in os.listxattr(path, follow_symlinks=False) if not n.startswith("trusted.")))
+        out[os.path.relpath(path, at)] = repr(x)
+
+    one(at)
+    for root, dirs, files in os.walk(at):
+        for n in dirs + files:
+            one(os.path.join(root, n))
+    return out
+
+
+def differences(a, b):
+    return [(k, a.get(k), b.get(k)) for k in sorted(set(a) | set(b)) if a.get(k) != b.get(k)][:8]
+
+
+def moved(user, before, seen):
+    """What must hold of an old account once it is moved and signed in."""
+    uid = uid_of(user)
+    m = seen["mounts"] = mounts(user)
+    now = manifest(f"/home/{user}/user")
+    seen["differences"] = differences(before, now)
+    top = seen["top"] = on_top(user, lambda top: [sorted(os.listdir(f"{top}/home/user")),
+                                                  copies(top)])
+    return {
+        "~/user is files": m.get("/user", [""])[0] == "/home/user/files",
+        "the second mount is the volume": m.get("second", [""])[0] == "/home/user" and m["second"][2:] == [f"0:{uid}", "0o750"],
+        "everything compares equal": bool(before) and now == before,
+        "the volume holds the two and no copy is left": top == [["files", "trash"], []],
+        "and a move to the Trash is one rename": person(user, "os.makedirs(home + '/away')\n"
+                                                              "move(second + '/files/away', second + '/trash/files/away')") == ["0"],
+    }
+
+
+def move(seen):
+    """TR4: an old account at a sign-in."""
+    since = int(time.time())
+    before = old_account("u5")
+    c = {}
+    with open(PAUSE, "w") as f:
+        f.write("fail move u5 2\n")
+    r = signin("u5")
+    m = seen["mounts, failed"] = mounts("u5")
+    c["a move that fails signs in the old way"] = (r.get("ok") is True and sorted(m) == ["/", "/apps", "/config", "/user"]
+                                                   and m["/user"][0] == "/home/user")
+    c["with everything as it was"] = manifest("/home/u5/user") == before
+    c["and no copy left"] = on_top("u5", copies) == []
+    c["and a line in the journal"] = journal(since, "signed in the old way, without a Trash")
+    assert signout("u5").get("ok")
+    os.unlink(PAUSE)
+    since = int(time.time())
+    r = seen["sign-in"] = signin("u5")
+    c["the next sign-in moves it"] = r.get("ok") is True and journal(since, "the folder has its Trash now")
+    c.update(moved("u5", before, seen))
+    assert signout("u5").get("ok")
+    since = int(time.time())
+    signin("u5")
+    c["once"] = not journal(since, "the folder has its Trash now")
+    assert signout("u5").get("ok") and closed("u5")
+    return c
+
+
+def cut(step):
+    user = f"c{step}"
+    before = old_account(user)
+    os.makedirs(KEPT, mode=0o700, exist_ok=True)
+    with open(f"{KEPT}/{user}.json", "w") as f:
+        json.dump(before, f)
+    os.sync()
+    with open(PAUSE, "w") as f:
+        f.write(f"move {user} {step}\n")
+    subprocess.Popen([CLIENT, "signin", user], env=dict(os.environ, PASSWORD=PW[user]), stdin=subprocess.DEVNULL,
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    for _ in range(600):
+        if os.path.exists(PAUSED):
+            return True
+        time.sleep(0.1)
+    return False
+
+
+def after_cut(step):
+    user, seen = f"c{step}", {}
+    PW[user] = f"{user}-trash-test-password"
+    with open(f"{KEPT}/{user}.json") as f:
+        before = json.load(f)
+    assert wait_service()
+    r = seen["sign-in"] = signin(user)
+    checks = {"the sign-in after the cut opens it": r.get("ok") is True}
+    checks.update(moved(user, before, seen))
+    assert signout(user).get("ok")
+    return {"checks": checks, "seen": seen}
+
+
+def back(old):
+    """By hand (the version before is not on a TEST image of this one): its
+    account service opens what this one made and moved."""
+    before = old_account("b1")
+    assert signin("b1").get("ok")
+    create("b2")
+    person("b2", "open(home + '/note', 'w').write('kept')")
+    new = manifest("/home/b2/user")
+    places = {user: second(user) for user in ("b1", "b2")}
+    for user in ("b1", "b2"):
+        person(user, "open(second + '/trash/files/gone', 'w').write('gone')")
+        assert signout(user).get("ok")
+    program = "/usr/libexec/rouge/rouge-accounts-test-hook"
+    rc, out = sh(f"mount --bind {old} {program} && systemctl restart rouge-accounts")
+    assert rc == 0 and wait_service(), out
+    # The restart starts the greeter again, and on a small machine a password's
+    # 512 MiB at the same moment has the kernel kill the service.
+    time.sleep(30)
+    seen, checks = {}, {}
+    try:
+        for user, was in (("b1", before), ("b2", new)):
+            r = seen[user] = signin(user)
+            now = manifest(f"/home/{user}/user")
+            seen[f"{user} differences"] = differences(was, now)
+            checks[f"{user} opens with everything"] = r.get("ok") is True and now == was
+            with open("/proc/self/mountinfo") as f:
+                shown = {x.split()[4]: x.split()[3] for x in f}
+            checks[f"{user} has its Trash"] = (os.path.isfile(f"{places[user]}/trash/files/gone")
+                                               and shown.get(places[user]) == "/home/user"
+                                               and shown.get(f"/home/{user}/user") == "/home/user/files")
+            assert signout(user).get("ok")
+    finally:
+        sh(f"systemctl stop rouge-accounts; umount {program}; systemctl start rouge-accounts")
+    return {"checks": checks, "seen": seen}
+
+
+def new_account(seen):
     create("u1")
-    m = seen["mounts"] = mounts("u1")
     uid = uid_of("u1")
+    m = seen["mounts"] = mounts("u1")
+    at = second("u1")
     again = signin("u1")
     after = mounts("u1")
-    out = signout("u1")
-    return {
-        "the four mounts and no other": sorted(m) == ["/", "/apps", "/config", "/user"],
-        "~/user is the volume": m.get("/user", [""])[0] == "/home/user",
+    checks = {
+        "the four mounts and the Trash's": sorted(m) == ["/", "/apps", "/config", "/user", "second"],
+        "~/user is files": m.get("/user", [""])[0] == "/home/user/files",
         "the person's, 0700": m.get("/user", ["", "", "", ""])[2:] == [f"{uid}:{uid}", "0o700"],
+        "with the standard folders": sorted(os.listdir("/home/u1/user")) == ["Documents", "Downloads", "Projects"],
+        "a Trash": all(os.path.isdir(f"{at}/trash/{d}") for d in ("files", "info")),
+        "a file goes there in one rename": person("u1", "open(home + '/x', 'w').close()\n"
+                                                        "move(second + '/files/x', second + '/trash/files/x')") == ["0"],
         "a second sign-in changes nothing": again.get("already") is True and after == m,
-        "closed": out.get("ok") is True and closed("u1"),
     }
+    out = signout("u1")
+    checks["closed"] = out.get("ok") is True and closed("u1")
+    return checks
 
 
 def wait_service():
@@ -182,11 +395,8 @@ def new_layout(seen):
     # A hardened unit as root, one started before the sign-in that mounts the
     # Trash and one after: neither is to see it, or to hold the folder open.
     hardened("before")
-    assert signin("u2").get("ok")
-    person("u2", "open(home + '/note', 'w').write('kept')")
-    reshape("u2")
-    assert signout("u2").get("ok")
     r = signin("u2")
+    person("u2", "open(home + '/note', 'w').write('kept')")
     hardened("after")
     m = seen["mounts"] = mounts("u2")
     at = second("u2")
@@ -293,8 +503,6 @@ def sandbox(seen):
 
 def odd_accounts(seen):
     create("u2b")
-    reshape("u2b")
-    assert signout("u2b").get("ok") and signin("u2b").get("ok")
     uid = uid_of("u2b")
     at = second("u2b")
     person("u2b", "os.rmdir(second + '/trash/info')")
@@ -309,8 +517,6 @@ def odd_accounts(seen):
 
     def refused(user, change):
         create(user)
-        reshape(user)
-        assert signout(user).get("ok") and signin(user).get("ok")
         change(second(user))
         assert signout(user).get("ok")
         since = int(time.time())
@@ -328,6 +534,15 @@ def odd_accounts(seen):
 
 
 def main():
+    if sys.argv[1:2] == ["cut"]:
+        print(json.dumps({"paused": cut(int(sys.argv[2]))}))
+        return
+    if sys.argv[1:2] == ["after"]:
+        print(json.dumps(after_cut(int(sys.argv[2]))))
+        return
+    if sys.argv[1:2] == ["back"]:
+        print(json.dumps(back(sys.argv[2])))
+        return
     result = {}
 
     def test(tid, fn):
@@ -339,10 +554,11 @@ def main():
             seen["error"] = traceback.format_exc()[-2000:]
         result[tid] = {"checks": checks, "seen": seen}
 
-    test("TR1", old_layout)
+    test("TR1", new_account)
     test("TR2", new_layout)
     test("F21", sandbox)
     test("TR3", odd_accounts)
+    test("TR4", move)
 
     def wipe(seen):
         at = second("u2")

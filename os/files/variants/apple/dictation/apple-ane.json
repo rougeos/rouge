@@ -1,0 +1,9 @@
+{
+  "format_version": 1,
+  "vendor": "apple",
+  "backend": "apple-ane-v1",
+  "device": "/dev/accel/apple-ane",
+  "fallback_device": "/dev/accel/accel0",
+  "drm_driver_name": "ane",
+  "max_total_bo_bytes": 268435456
+}

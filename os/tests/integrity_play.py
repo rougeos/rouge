@@ -3609,8 +3609,9 @@ def t_play():
                           "python3 -I /run/g7/software-guest.py named", timeout=120, lines=3)
         said = re.search(r"^\{.*\}", o_m, re.M)
         names = json.loads(said.group(0)) if said else {}
-        checks34["the apps service names Cosmos \"Cosmos\" and the store \"Software\""] = (
-            rc_m == 0 and names.get("com.rougeos.Cosmos") == "Cosmos" and names.get("com.rougeos.Store") == "Software")
+        checks34["the apps service names Cosmos \"Cosmos\", the store \"Software\", Notes \"Notes\" and Terminal \"Terminal\""] = (
+            rc_m == 0 and names.get("com.rougeos.Cosmos") == "Cosmos" and names.get("com.rougeos.Store") == "Software"
+            and names.get("com.rougeos.Notes") == "Notes" and names.get("com.rougeos.Terminal") == "Terminal")
         ev34.append(f"--- the image's apps by name (rc {rc_m})\n{o_m}")
         # Word for word what the save dialog asks (desktop/portal/src/dialogs/entry.rs, T2410),
         # the architecture and branch from the entry's line. The sample's rights open no folder
@@ -4037,6 +4038,105 @@ def t_play():
                   f"--- with it again (rc {rc_a}) {o_a}: typed {typed_again!r}, tab {again_tab!r}, asked {again}; "
                   f"cleanup (rc {rc_c}) {o_c}\n--- Cosmos took {round(time.time() - t_cosmos)} s")
 
+        # T2853: Notes, a Flatpak of the image's own installation, opened from the
+        # launcher. A window alone proves nothing: one opens too with a library error
+        # when the app's own data folder is missing. So a new note is made, words are
+        # typed into it on the machine's keyboard, Notes is closed and opened again,
+        # and the note holds the words.
+        t_notes = time.time()
+        notes, words = "com.rougeos.Notes", "seven green apples"
+        notes_sock = f"/run/user/{uid}/app/{notes}/inspect.sock"
+
+        def is_notes(w):
+            return (w.get("sandbox") or {}).get("app") == notes and w.get("mapped")
+
+        def notes_node(node):
+            _, t = v.run(f"{mgr} python3 /run/g7/spelling.py {notes_sock} states {node} 2>&1 | tail -1", timeout=60)
+            try:
+                return json.loads(t.strip().splitlines()[-1])
+            except (ValueError, IndexError):
+                return {"error": t.strip()[-200:]}
+
+        def notes_text():
+            return str((notes_node("notes-editor") or {}).get("value") or "").lower()
+
+        def wait_for(ok, seconds=60):
+            end = time.time() + seconds
+            while True:
+                got = ok()
+                if got or time.time() >= end:
+                    return bool(got)
+                time.sleep(2)
+
+        def notes_has(node):
+            return "value" in (notes_node(node) or {})
+
+        def app_open(app, typed, sock):
+            """By its name in the launcher; true once its window has the keyboard."""
+            def is_it(w):
+                return (w.get("sandbox") or {}).get("app") == app and w.get("mapped")
+            v.run(f"{mgr} systemctl --user set-environment KIT_INSPECT={sock}")
+            set_keys(("meta_l", True), ("spc", True), ("spc", False), ("meta_l", False))
+            time.sleep(1)
+            set_keys(*[(k, down) for k in typed for down in (True, False)])
+            time.sleep(1)
+            set_keys(("ret", True), ("ret", False))
+            seen, _ = wait_windows({"it": is_it}, seconds=90)
+            v.run(f"{mgr} systemctl --user unset-environment KIT_INSPECT")
+            if not seen["it"]:
+                # A panel that found nothing is still up.
+                set_keys(("esc", True), ("esc", False))
+                return False
+            return wait_for(lambda: any(is_it(w) and w.get("focused") for w in windows()), 15)
+
+        def app_gone(app):
+            """No window of it, and no process: the next start is a new one."""
+            read, ws, _ = windows_checked()
+            rc, o = rcrun(f"{mgr} flatpak ps --columns=application", timeout=60, lines=20)
+            return read and rc == 0 and not any((w.get("sandbox") or {}).get("app") == app and w.get("mapped") for w in ws) and app not in o
+
+        def notes_seen():
+            """What there is, for a failure to say."""
+            # Every node's id and label: a library error is a line of text in the window.
+            _, tree = v.run(f"{mgr} python3 /run/g7/spelling.py {notes_sock} rows '' 2>&1 | tail -1 | cut -c1-1500", timeout=60)
+            return (f"editor {notes_node('notes-editor')}, empty page {notes_node('notes-empty')}; "
+                    f"windows: {json.dumps(windows())[:1000]}\n{tree}")
+
+        fresh = app_gone(notes)
+        opened = app_open(notes, "notes", notes_sock)
+        ready = opened and wait_for(lambda: notes_has("notes-empty") or notes_has("notes-editor"))
+        checks["Notes, typed in the launcher, opens its window from the image, with an empty library"] = (
+            fresh and ready and notes_has("notes-empty") and not notes_has("notes-editor"))
+        ev.append(f"--- Notes, first start: {notes_seen()}")
+        made = False
+        if ready:
+            set_keys(("ctrl", True), ("n", True), ("n", False), ("ctrl", False))
+            made = wait_for(lambda: notes_has("notes-editor"), 30)
+        if made:
+            set_keys(*[("spc" if k == " " else k, down) for k in words for down in (True, False)])
+        typed = made and wait_for(lambda: words in notes_text(), 30)
+        checks["words typed into a new note stand in it"] = typed
+        ev.append(f"--- Notes, typed: {notes_seen()}")
+        screendump(qsock, "G7-notes")
+        set_keys(("ctrl", True), ("w", True), ("w", False), ("ctrl", False))
+        closed = wait_for(lambda: app_gone(notes), 30)
+        checks["Notes ends when its window is closed"] = opened and closed
+        ev.append(f"--- Notes after Control and W: windows {json.dumps(windows())[:1000]}")
+        again = closed and app_open(notes, "notes", notes_sock)
+        kept = again and wait_for(lambda: words in notes_text())
+        checks["opened again, Notes shows the note with its words (G7-notes-again.png)"] = typed and kept
+        ev.append(f"--- Notes, opened again: {notes_seen()}")
+        screendump(qsock, "G7-notes-again")
+        set_keys(("ctrl", True), ("w", True), ("w", False), ("ctrl", False))
+        if not wait_for(lambda: app_gone(notes), 30):
+            rcrun(f"{mgr} flatpak kill {notes}", timeout=60, lines=3)
+        # The library that the test itself made.
+        rc_x, o_x = rcrun(f"""{mgr} systemd-run --user --quiet --collect --pipe --wait --expand-environment=no sh -c 'ls -l "$HOME/apps/{notes}/data"; rm -rf "$HOME/apps/{notes}" "$HOME/.var/app/{notes}"'""", timeout=60, lines=10)
+        ev.append(f"--- Notes's data folder, then removed (rc {rc_x})\n{o_x}\n--- Notes took {round(time.time() - t_notes)} s")
+
+        g7_terminal(v, qsock, mgr, u, password, uid, windows, set_keys, qmp_input, app_open, app_gone, wait_for,
+                    rcrun, checks, ev)
+
         # T853: Task Manager, an app of the image as Settings is, opened by its
         # entry's name in the launcher ("task" alone would find Tasks too) and gone
         # with its window. The state is read as Settings' is, under its own names.
@@ -4339,6 +4439,199 @@ def t_play():
     record("G22", title22, crit22, all(checks22.values()) and bool(checks22), f"checks: {checks22}\n" + "\n".join(ev22))
     record("G34", title34, crit34, all(checks34.values()) and bool(checks34), f"checks: {checks34}\n" + "\n".join(ev34))
     record("G16", title16, crit16, all(checks16.values()) and bool(checks16), f"checks: {checks16}\n" + "\n".join(ev16))
+
+
+# US keyboard: the keys of what G7 types into a shell that are not their own name.
+G7_SHELL_KEYS = {" ": ("spc",), "'": ("apostrophe",), '"': ("shift", "apostrophe"), "$": ("shift", "4"),
+                 "\\": ("backslash",), "[": ("bracket_left",), ";": ("semicolon",), ":": ("shift", "semicolon"),
+                 "=": ("equal",), ">": ("shift", "dot")}
+# The shell's two answers, as colours that the typed lines do not have (Apps' trial of T507).
+G7_ANSWERED, G7_RESUMED = (183, 55, 155), (46, 167, 109)
+
+
+def g7_terminal(v, qsock, mgr, u, password, uid, windows, set_keys, qmp_input, app_open, app_gone, wait_for,
+                rcrun, checks, ev):
+    """T2866: Terminal, a Flatpak of the image's own installation, first with no dev environment
+    and then with one made for this. The grid gives no text, so a shell's answer is read from the
+    screen as a colour and from the files it writes into the environment's folder."""
+    t0 = time.time()
+    app = "com.rougeos.Terminal"
+    sock = f"/run/user/{uid}/app/{app}/inspect.sock"
+    push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "terminal-guest.py"), "/run/g7/terminal-guest.py")
+    v.run("chmod 644 /run/g7/terminal-guest.py")
+
+    def guest(what, variables="", timeout=300):
+        _, o = v.run(f"{mgr} systemd-run --user --quiet --collect --pipe --wait --expand-environment=no {variables} "
+                     f"python3 -I /run/g7/terminal-guest.py {what} 2>&1 | tail -1 | cut -c1-6000", timeout=timeout)
+        try:
+            return json.loads(o.strip().splitlines()[-1])
+        except (ValueError, IndexError):
+            return {"error": o.strip()[-600:]}
+
+    def nodes():
+        """Terminal's nodes with a test ID: id to label."""
+        _, o = v.run(f"{mgr} python3 /run/g7/spelling.py {sock} rows terminal 2>&1 | tail -1 | cut -c1-3000", timeout=60)
+        try:
+            return dict(json.loads(o.strip().splitlines()[-1]))
+        except (ValueError, IndexError, TypeError):
+            return {}
+
+    def screens():
+        # A session's id alone: the parts inside a screen have longer names.
+        return [m[1] for k in nodes() if (m := re.fullmatch(r"terminal-screen-([0-9a-f]+)", k))]
+
+    def seen_now():
+        """What there is, for a failure to say."""
+        return f"nodes {json.dumps(nodes())[:1500]}; windows {json.dumps(windows())[:800]}"
+
+    def open_terminal():
+        return app_open(app, "terminal", sock)
+
+    def close_terminal():
+        set_keys(("ctrl", True), ("shift", True), ("w", True), ("w", False), ("shift", False), ("ctrl", False))
+        return wait_for(lambda: app_gone(app), 30)
+
+    def line(text):
+        """Control and U, the line, Return."""
+        keys = [("ctrl", True), ("u", True), ("u", False), ("ctrl", False)]
+        for ch in text + "\n":
+            names = ("ret",) if ch == "\n" else G7_SHELL_KEYS.get(ch, (ch,))
+            keys += [(k, True) for k in names] + [(k, False) for k in reversed(names)]
+        set_keys(*keys)
+
+    def read(folder, name):
+        _, o = v.run(f"{mgr} cat {folder}/{name} 2>/dev/null; echo", timeout=60)
+        return o.strip()
+
+    def shell_listens(folder, mark):
+        """What is typed before a window is attached is lost: a line that leaves a file is
+        typed until the file is there."""
+        def typed():
+            line(f":>{mark}")
+            time.sleep(1)
+            return v.run(f"{mgr} test -e {folder}/{mark}", timeout=60)[0] == 0
+        return wait_for(typed, 60)
+
+    def cells(name, rgb):
+        _, _, data = screendump(qsock, name)
+        return data.count(bytes(rgb) * 4)
+
+    fresh = app_gone(app)
+    opened = open_terminal()
+    said = opened and wait_for(lambda: {"terminal-empty-label", "terminal-error"} & nodes().keys())
+    there = nodes()
+    checks["Terminal, typed in the launcher, opens its window from the image and says that there is no environment"] = (
+        fresh and bool(said) and "terminal-empty-label" in there and "terminal-error" not in there
+        and not any(k.startswith("terminal-environment-") for k in there))
+    ev.append(f"--- Terminal with no environment: {seen_now()}")
+    screendump(qsock, "G7-terminal-empty")
+    checks["Terminal ends when its window is closed"] = opened and close_terminal()
+
+    row = guest("row")
+    was_admin = row.get("administrator") is True
+    if not was_admin:
+        rcrun(f"rouge-accounts admin {u} on", lines=3)
+    env, folder, session, its = "", "", "", []
+    try:
+        _, o_i = v.run("python3 -I /run/g7/terminal-guest.py image /run/g7/term.tar 2>&1 | tail -3", timeout=300)
+        dev = guest("dev-on", f"--setenv=PW='{password}'")
+        first = dev.get("first") or {}
+        its = first.get("made") or []
+        checks["the switch of development mode makes the first environment, with the folder Projects"] = (
+            first.get("mark") is True and first.get("folder") is True and [e.get("name") for e in its] == ["Development"])
+        made = guest("env", timeout=600)
+        env, folder = made.get("id", ""), made.get("folder", "")
+        ready = dev.get("dev_mode") is True and bool(folder) and "error" not in made
+        checks["an environment is made with rouge-env create as the person, its image from this machine's programs"] = ready
+        ev.append(f"--- the environment's image {o_i}; dev mode {dev}; made {made}")
+
+        press = f"terminal-new-{env}"
+        opened = ready and open_terminal()
+        offered = opened and wait_for(lambda: press in nodes())
+        if offered:
+            v.run(f"{mgr} python3 /run/g7/spelling.py {sock} act {press} press", timeout=60)
+        started = offered and wait_for(lambda: len(screens()) == 1, 180)
+        session = screens()[0] if started else ""
+        listed = [s["id"] for e in guest("list").get("parameters", {}).get("environments", []) if e["id"] == env
+                  for s in e["sessions"]]
+        checks["a press on New Shell starts a session of the environment and shows it"] = bool(session) and listed == [session]
+        ev.append(f"--- Terminal with an environment: {seen_now()}; sessions {listed}")
+        listens = bool(session) and shell_listens(folder, "ready1")
+        unmarked = listens and cells("G7-terminal-before", G7_ANSWERED) < 25
+        if unmarked:
+            # The second colour is kept in a variable of this shell, not exported.
+            line(r"p507='\033[48;2;46;167;109m   resumed   \033[0m\n';printf '\033[48;2;183;55;155m   answered   \033[0m\n'")
+        answered = unmarked and wait_for(lambda: cells("G7-terminal-answer", G7_ANSWERED) >= 25, 30)
+        checks["a command typed into the shell is answered on the screen (G7-terminal-answer.png)"] = answered
+
+        sizes = ["", ""]
+        if answered:
+            line("stty size>size1")
+            wait_for(lambda: re.fullmatch(r"\d+ \d+", read(folder, "size1")), 30)
+            sizes[0] = read(folder, "size1")
+        mine = [w.get("frame") or w for w in windows() if (w.get("sandbox") or {}).get("app") == app and w.get("mapped")]
+        if re.fullmatch(r"\d+ \d+", sizes[0]) and mine:
+            f = mine[0]
+            # Its lower right corner, dragged inward: taken in the notch between the rounded
+            # corner and the rectangle's, past which there is nothing to take (T448).
+            start, end = (f["x"] + f["width"] - 3, f["y"] + f["height"] - 3), (f["x"] + f["width"] - 160, f["y"] + f["height"] - 120)
+
+            def at(x, y):
+                return [{"type": "abs", "data": {"axis": a, "value": round(c * 32767 / (n - 1))}}
+                        for a, c, n in (("x", x, 1280), ("y", y, 800))]
+
+            def button(down):
+                return [{"type": "btn", "data": {"down": down, "button": "left"}}]
+            qmp_input([at(*start), button(True),
+                       *[at(*(s + (e - s) * i / 8 for s, e in zip(start, end))) for i in range(1, 9)], button(False)])
+
+            def smaller():
+                line("stty size>size2")
+                time.sleep(1)
+                sizes[1] = read(folder, "size2")
+                return (re.fullmatch(r"\d+ \d+", sizes[1])
+                        and all(int(b) < int(a) for a, b in zip(sizes[0].split(), sizes[1].split())))
+            checks["the window, made smaller by its corner, reaches the program: stty size gives fewer rows and columns"] = (
+                wait_for(smaller, 30))
+        else:
+            checks["the window, made smaller by its corner, reaches the program: stty size gives fewer rows and columns"] = False
+        ev.append(f"--- stty size before {sizes[0]!r}, after {sizes[1]!r}; frame before {mine[:1]}; "
+                  f"after {[w.get('frame') for w in windows() if (w.get('sandbox') or {}).get('app') == app]}")
+        screendump(qsock, "G7-terminal")
+
+        closed = answered and close_terminal()
+        listed = [s["id"] for e in guest("list").get("parameters", {}).get("environments", []) if e["id"] == env
+                  for s in e["sessions"]]
+        checks["with the window closed the session goes on"] = closed and listed == [session]
+        again = closed and open_terminal() and wait_for(lambda: screens() == [session])
+        listens = again and shell_listens(folder, "ready2")
+        unmarked = listens and cells("G7-terminal-reopened-before", G7_RESUMED) < 25
+        if unmarked:
+            line('printf "$p507"')
+        resumed = unmarked and wait_for(lambda: cells("G7-terminal-reopened", G7_RESUMED) >= 25, 30)
+        checks["opened again it is the same shell, its variable still there, and it answers anew (G7-terminal-reopened.png)"] = resumed
+        ev.append(f"--- Terminal opened again: {seen_now()}; sessions {listed}")
+
+        # T2722, with the real Terminal: another app that asks for its socket.
+        found = guest("beside", timeout=900)
+        heard = found.get("terminal", [1, ""])
+        checks["Terminal's own sandbox has the socket, and the service answers it"] = (
+            heard[0] == 0 and env in heard[1] and bool(env))
+        checks["another app that asks for the socket does not get it, by its package or on the command line"] = (
+            found.get("installed") is True
+            and all(found.get(k, [1, ""])[0] == 0 and found[k][1].endswith("no socket")
+                    for k in ("asked by its package", "asked on the command line too")))
+        ev.append(f"--- beside another app: {json.dumps(found)[:2500]}")
+    finally:
+        # Only what this made: the window, the environment, dev mode and the mark of an administrator.
+        if not app_gone(app):
+            rcrun(f"{mgr} flatpak kill {app}", timeout=60, lines=3)
+        removed = guest(" ".join(["remove", *([env] if env else []), *(e["id"] for e in its if e.get("id"))]))
+        off = guest("dev-off")
+        if not was_admin:
+            rcrun(f"rouge-accounts admin {u} off", lines=3)
+        rcrun(f"""{mgr} systemd-run --user --quiet --collect --pipe --wait --expand-environment=no sh -c 'rm -rf "$HOME/apps/{app}" "$HOME/.var/app/{app}"'""", timeout=60, lines=3)
+        ev.append(f"--- environment removed {removed}; dev mode off {off}\n--- Terminal took {round(time.time() - t0)} s")
 
 
 def x11_apps(v, qsock, user, checks, ev):

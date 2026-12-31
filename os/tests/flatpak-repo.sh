@@ -370,7 +370,7 @@ if [ "$with_wayland" = wayland ]; then
   for app in Sound Listen; do
     snd="$dir/sound"
     mkdir -p "$snd/files" "$snd/export"
-    printf '[Application]\nname=org.rouge.Test.%s\nruntime=org.rouge.Test.Platform/%s/1\nsdk=org.rouge.Test.Platform/%s/1\ncommand=bash\n\n[Context]\nsockets=pulseaudio;\n\n[X-Rouge-Permissions]\nmicrophone=To test the microphone\n' \
+    printf '[Application]\nname=org.rouge.Test.%s\nruntime=org.rouge.Test.Platform/%s/1\nsdk=org.rouge.Test.Platform/%s/1\ncommand=bash\n\n[Context]\nsockets=pulseaudio;\n\n[X-Sandbox-Permissions]\nmicrophone=To test the microphone\n' \
       "$app" "$arch" "$arch" > "$snd/metadata"
     flatpak build-export --gpg-sign="$fpr" --gpg-homedir="$GNUPGHOME" "$dir/repo" "$snd" stable >/dev/null
     rm -rf "$snd"

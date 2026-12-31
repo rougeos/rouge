@@ -514,9 +514,11 @@ impl PowerEngine {
     }
 
     /// True when the sensor task should hold an ambient-light claim:
-    /// `auto_brightness` is on AND at least one available light has a curve.
+    /// the session is active, `auto_brightness` is on, AND at least one
+    /// available light has a curve.
     pub fn wants_sensor_claim(&self) -> bool {
-        self.prefs.auto_brightness
+        self.session_active
+            && self.prefs.auto_brightness
             && ((self.disp.is_available() && self.profile.display.is_some())
                 || (self.kbd.is_available() && self.profile.keyboard.is_some()))
     }

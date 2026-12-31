@@ -494,10 +494,10 @@ Who an installed app is from. `rouge-permissions` asks it for the question at a 
 
 ### `reasons`
 
-Why the app wants what it wants, in its own words (D450): the section `[X-Rouge-Permissions]` of its package's metadata, which Flatpak elsewhere passes over.
+Why the app wants what it wants, in its own words (D450): the section `[X-Sandbox-Permissions]` of its package's metadata, which Flatpak elsewhere passes over.
 
 ```ini
-[X-Rouge-Permissions]
+[X-Sandbox-Permissions]
 microphone=To join calls
 microphone[fr]=Pour participer aux appels
 ```

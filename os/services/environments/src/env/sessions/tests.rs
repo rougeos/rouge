@@ -209,7 +209,7 @@ fn attached(name: &str, says: Option<Vec<u8>>) -> (Value, Vec<u8>) {
     holder(&holders(&person, &id), "aaaaaaaaaaaa", says);
     let (mut window, ours) = UnixStream::pair().unwrap();
     window.set_read_timeout(Some(Duration::from_secs(20))).unwrap();
-    let serving = std::thread::spawn(move || connection(&person, ours));
+    let serving = std::thread::spawn(move || connection(&person, Who::Person, ours));
     let call = json!({"method": format!("{INTERFACE}.Attach"), "upgrade": true,
                       "parameters": {"environment": id, "session": "aaaaaaaaaaaa", "rows": 24, "columns": 80}});
     window.write_all(format!("{call}\0").as_bytes()).unwrap();
@@ -377,17 +377,57 @@ fn who_is_answered() {
             Kind::User { sandbox: Sandbox::Flatpak { app_id } } => app_id.clone(),
             _ => String::new(),
         };
-        is_answered(&kind, &terminal, &reserved, core, &|| mounts(&id))
+        who(&kind, &terminal, &reserved, core, &|| mounts(&id))
     };
-    let app = |id: &str| is(Sandbox::Flatpak { app_id: id.into() });
-    assert!(is(Sandbox::None) && !app("com.rougeos.Terminal"), "an image that names no Terminal");
+    let app = |id: &str| is(Sandbox::Flatpak { app_id: id.into() }) == Some(Who::Terminal);
+    assert!(is(Sandbox::None) == Some(Who::Person) && !app("com.rougeos.Terminal"), "an image that names no Terminal");
     std::fs::write(&terminal, "rouge-terminal 1\ncom.rougeos.Terminal\n").unwrap();
-    assert!(is(Sandbox::None) && app("com.rougeos.Terminal"));
+    assert!(is(Sandbox::None) == Some(Who::Person) && app("com.rougeos.Terminal"));
     for id in ["com.rougeos.Store", "com.rougeos.Files", "org.example.Terminal"] {
         assert!(!app(id), "{id}");
     }
     for kind in [Kind::Root, Kind::System { unit: "x.service".into() }] {
-        assert!(!is_answered(&kind, &terminal, &reserved, core, &|| mounts("com.rougeos.Terminal")), "{kind:?}");
+        assert!(who(&kind, &terminal, &reserved, core, &|| mounts("com.rougeos.Terminal")).is_none(), "{kind:?}");
     }
     let _ = std::fs::remove_dir_all(dir);
+}
+
+/// Spec 43 section 5: the Terminal's calls, and every other one is the
+/// person's alone.
+#[test]
+fn the_terminal_has_its_calls_and_no_other() {
+    let declared: Vec<&str> = DESCRIPTION.lines().filter_map(|l| l.strip_prefix("method ")?.split('(').next()).collect();
+    assert!(declared.len() > 12, "{declared:?}");
+    let may = |m: &str| Who::Terminal.may_call(&format!("{INTERFACE}.{m}"));
+    let its: Vec<&str> = declared.iter().copied().filter(|m| may(m)).collect();
+    assert_eq!(its, ["List", "Sessions", "NewSession", "EndSession", "Attach"]);
+    assert!(declared.iter().all(|m| Who::Person.may_call(&format!("{INTERFACE}.{m}"))));
+    assert!(Who::Terminal.may_call("org.varlink.service.GetInfo"));
+    assert!(!Who::Terminal.may_call("Create") && !Who::Terminal.may_call("com.example.List"));
+}
+
+/// What a connection of `who` hears to one call, with a person's environment.
+fn called(name: &str, who: Who, method: &str) -> (Value, bool) {
+    let (dir, person, id) = someone(name);
+    let (mut caller, ours) = UnixStream::pair().unwrap();
+    caller.set_read_timeout(Some(Duration::from_secs(20))).unwrap();
+    let call = json!({"method": format!("{INTERFACE}.{method}"), "parameters": {"environment": id}});
+    caller.write_all(format!("{call}\0").as_bytes()).unwrap();
+    caller.shutdown(std::net::Shutdown::Write).unwrap();
+    let kept = person.folder_of(&id);
+    connection(&person, who, ours);
+    let heard = all(&caller);
+    let end = heard.iter().position(|&b| b == 0).unwrap();
+    let there = kept.join("environment.json").exists();
+    let _ = std::fs::remove_dir_all(dir);
+    (serde_json::from_slice(&heard[..end]).unwrap(), there)
+}
+
+#[test]
+fn a_call_that_is_not_the_terminals_is_refused_and_not_done() {
+    for method in ["Create", "Rename", "SetFolders", "Stop", "Remove", "Fetch", "Link", "Unlink"] {
+        let (said, there) = called("not-its", Who::Terminal, method);
+        assert_eq!(said["parameters"]["reason"], "not_allowed", "{method}: {said}");
+        assert!(there, "{method}");
+    }
 }
