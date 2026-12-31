@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T09:50Z
+updated: 2026-12-31T09:56Z
 parent: T118
 preview: canvas kit/t2738-notes: Apps/Notes/Local library; Apps/Notes/Empty library; Apps/Notes/Empty library at minimum size; Apps/Notes/Local library at minimum size; Apps/Notes/Long note; Apps/Notes/Long note at minimum size; Apps/Notes/Unsaved changes at minimum size
 priority: high
@@ -322,3 +322,13 @@ Start with durable notes in one local library. Preserve library identity so a se
 - 2026-12-31T09:49Z Kit keeps a copy before any earlier schema, including a prototype Notes refuses. The Notes upgrade will check for an accepted version 3 library before asking Kit to keep it. Cursor movement will write a separate row by library and note so it does not refresh the document or advance its revision.
 - 2026-12-31T09:50Z The repeated x86_64 trial 52937945187 passed all four Notes checks. I saw “seven green apples” in the reopened note and sidebar. The trial used the earlier editor and did not measure the caret or scrolling.
   - Kit confirmed the interface for desktop 86. Add checks for a delayed update after deletion and two windows on the same note. Use the latest reported position.
+- 2026-12-31T09:50Z Preparing a hosted check with two generated notes in a private data directory. It will compare the rendered editor offset and check which text keystrokes replace after switching notes and reopening Notes.
+- 2026-12-31T09:52Z The first branch check passed Notes type checking and 38 tests. Two readers moved through a 120 KB note without any list or document query running again. Switching notes restored the selection and top line. After an abrupt exit the same note ID had separate positions in two libraries.
+  - Local tests used a rollback journal for that exit. The Mac lacks the Kit module, so the upgrade test copied the closed version 3 fixture at the guarded open. The native backup still needs the hosted check.
+- 2026-12-31T09:54Z The hosted Notes interaction trial is ready for review. Shell and Python syntax passed. The trial compares rendered text and scroll position, then checks the exact characters replaced after a switch and a narrower relaunch. The native run is still pending.
+- 2026-12-31T09:54Z The final branch check passed type checking and all 39 Notes tests. Interrupting the upgrade after creating the table rolled back both table and version. A refused backup left the library on version 3. Deleting a note discarded its position and a late move left it deleted. Missing or damaged positions and refused writes left edits and Retry usable.
+  - Handed the branch back for review and hosted checks of the native backup and editor.
+- 2026-12-31T09:55Z I reviewed the four Notes files, reran type checking and all 39 tests and built the bundle without warnings. Signed commit 5c5366d9bc on kit/t496-place changes only Notes above 5888438e0b.
+  - Hosted trials 52943469842 on arm64 and 52943470070 on x86_64 check the native backup, crash recovery and the running editor.
+- 2026-12-31T09:56Z I checked Notes from the image 36 trial against the planned library change. On going back to that app after opening the newer one, it would ask the person to update Notes. It leaves both files alone and has no way to choose the old copy.
+  - I flagged this to OS, Kit and the lead before the first image ships. Consider keeping positions separately or including the table from the first release.
