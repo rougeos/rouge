@@ -22,6 +22,7 @@ const terminal = useTerminal({
   // The control names them. The apps' own stream (`environment sessions`) takes rows first:
   onResize={({ columns, rows }) => session.resize(rows, columns)}
   onInputRefused={...} onOpenLink={...}
+  onConfirmPaste={({ lines, signal }) => askToPaste(lines, signal)}
 />
 ```
 
@@ -222,6 +223,46 @@ nothing with Control chosen, what the window keeps and that a program gets no re
 of the control's proposal, not yet the owner's word. Each is a line of `keys::action`.
 
 Typing goes back to the newest line and lets the selection go.
+
+## Paste
+
+A program can ask for pastes to be marked (bracketed paste). Then line breaks in a paste are text to it,
+and a paste goes to it at once, between the marks. A program that did not ask would run each line as it
+arrives. So a paste with a line break is **held**, nothing of it is sent, and the app is asked:
+
+```tsx
+onConfirmPaste: (paste: { lines: number; signal: AbortSignal }) => Promise<boolean>
+```
+
+```tsx
+const [asked, setAsked] = useState<{ lines: number; answer: (isPasted: boolean) => void }>()
+
+<TerminalView
+  onConfirmPaste={({ lines, signal }) =>
+    new Promise(answer => {
+      setAsked({ lines, answer })
+      signal.addEventListener("abort", () => setAsked(undefined))
+    })}
+  ...
+/>
+// The app's dialog: "These lines may run at once"; Cancel, the default, answers false; Paste answers true.
+```
+
+- Only `true` sends it. `false`, a rejected promise and a function that throws send nothing.
+- **A line break** is a carriage return, a line feed, or the two together, also one alone at the very
+  end. `lines` counts what would run or be typed: `"ls\n"` is 1, `"a\nb"` is 2.
+- The app is not handed the text: the question needs the number only, and the clipboard may hold a password.
+- **It is dropped**, and `signal` aborts, at `reset()`, when the view goes, and when `onInput` or `onResize`
+  answers `"over"` (or the hook goes, or the terminal gave up). An answer after that does nothing.
+  `signal` does not abort once the app has answered.
+- While one is held, another paste is let go, of one line too.
+- If the program asks for marked pastes meanwhile, a yes sends it marked: the modes are read as it goes.
+- **What is in it.** No paste can end its own mark: escape and the controls U+0080 to U+009F become spaces,
+  with those that the library replaces (Control-C and others). Where nothing marks it, every control
+  character but tab and the line breaks becomes a space, since each is a key to a shell, and a carriage
+  return with a line feed is one Return.
+- The paste keys, `handle.paste()` and so an app's menu go this way. There is no paste by the middle
+  button, and the control takes no drops.
 
 ## Pointer
 

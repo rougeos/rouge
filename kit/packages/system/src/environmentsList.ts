@@ -1,28 +1,33 @@
-// Who is linked to which development environment, kept current (T2357): `Links()` and `List()` in one
-// value (environments.ts). The service replaces its `requests` file at every change of the links and of
-// the environments; the file's words mean nothing, and each replacement is a reason to read. It is
-// followed as stateFile.ts says, so nothing polls.
+// The environments, and who is linked to which, kept current (T2357, T2871): the two followed values
+// of environments.ts. The service replaces its `requests` file at every change of the links and of the
+// environments; the file's words mean nothing, and each replacement is a reason to read. It is
+// followed as stateFile.ts says. The bytes of an image's download do not replace it, so while one is
+// being downloaded it is also read about once a second.
 //
 // One reading at a time; what comes meanwhile is one more after it. A reading that fails leaves the
-// value `unknown`, never the links from before, and a refusal is a value of its own, never an empty
-// list. One that was closed with no answer is tried again after a pause; any other waits for the
-// file's next word, or `refresh`.
+// value `unknown`, never what was there before, and a refusal is a value of its own, never an empty
+// list. One that was closed with no answer, or lost during a download, is tried again after a pause; any
+// other waits for the file's next word, or `refresh`.
 //
-// The value names apps and environments: it is in no log line and no error.
-import type { LinksRead, LinksState } from "./environments.ts";
+// The value names apps, folders and environments: it is in no log line and no error.
+import type { EnvironmentsRead, EnvironmentsState, LinksRead, LinksState } from "./environments.ts";
 import { FIRST_PAUSE_MS, LAST_PAUSE_MS } from "./followAlways.ts";
 import { followStateFile, type Followed } from "./stateFile.ts";
 import type { OwnSource } from "./sources.ts";
 
 /** The file holds one number. */
 const MAX_FILE = 256;
+/** How often it is read while an image is being downloaded. */
+const FETCH_PAUSE_MS = 1000;
 
 /** The source over `read`, asked again as `file` says. `following` gets each watch of it, for who has
  *  to have it read again (`reread`, stateFile.ts). */
-export function environmentLinksListOf(file: string, read: () => Promise<LinksRead>, following: Set<Followed>): OwnSource<LinksState> {
+export function environmentsListOf<S extends LinksState | EnvironmentsState>(
+  name: string, file: string, read: () => Promise<S | Exclude<LinksRead | EnvironmentsRead, LinksState | EnvironmentsState>>, following: Set<Followed>,
+): OwnSource<S> {
   return {
-    family: `environments ${file}`,
-    name: "environments.links",
+    family: `${name} ${file}`,
+    name,
     observe: (onValue, onNoService, onUnknown) => {
       let isOver = false;
       let isReading = false;
@@ -35,6 +40,8 @@ export function environmentLinksListOf(file: string, read: () => Promise<LinksRe
       let told: string | undefined;
       let pauseMs = FIRST_PAUSE_MS;
       let retry: ReturnType<typeof setTimeout> | undefined;
+      /** The last reading that was understood had a download under way. */
+      let isFetching = false;
 
       const ask = async () => {
         if (isReading) {
@@ -45,6 +52,7 @@ export function environmentLinksListOf(file: string, read: () => Promise<LinksRe
         clearTimeout(retry);
         isReading = true;
         let isClosedNow = false;
+        let isLost = false;
         do {
           hasNews = false;
           asked = waiting;
@@ -52,6 +60,8 @@ export function environmentLinksListOf(file: string, read: () => Promise<LinksRe
           const answer = await read();
           if (isOver) return;
           isClosedNow = answer.kind === "notRead" && (answer.reason === "closed" || answer.reason === "noConnection");
+          isLost = answer.kind === "notRead";
+          if (answer.kind !== "notRead") isFetching = answer.kind === "read" && answer.environments.some(({ setup }) => setup.kind === "fetching");
           if (answer.kind === "read" || answer.kind === "refused") {
             pauseMs = FIRST_PAUSE_MS;
             const text = JSON.stringify(answer);
@@ -65,9 +75,12 @@ export function environmentLinksListOf(file: string, read: () => Promise<LinksRe
           for (const resolve of asked) resolve();
         } while (hasNews || waiting.length > 0);
         isReading = false;
-        if (isClosedNow) {
+        // One that was lost during a download is asked again too: nothing else would say its end.
+        if (isClosedNow || (isLost && isFetching)) {
           retry = setTimeout(ask, pauseMs);
           pauseMs = Math.min(LAST_PAUSE_MS, pauseMs * 2);
+        } else if (!isLost && isFetching) {
+          retry = setTimeout(ask, FETCH_PAUSE_MS);
         }
       };
 

@@ -6,6 +6,7 @@ build() {
     timeout 120 node "$cli" build --entry webView.tsx --css app.css --out dist/webView.mjs &&
     timeout 120 node "$cli" build --entry webPages.tsx --css app.css --out dist/webPages.mjs &&
     timeout 120 node "$cli" build --entry webStrokes.tsx --css app.css --out dist/webStrokes.mjs &&
+    timeout 120 node "$cli" build --entry webGlide.tsx --css app.css --out dist/webGlide.mjs &&
     timeout 120 node "$cli" build --entry webKeys.tsx --css app.css --out dist/webKeys.mjs)
 }
 run() {
@@ -16,5 +17,8 @@ run() {
   # Quit from a page and the keys' places (T2852): about half a minute.
   timeout 300 python3 packages/web/test/web_keys.py
   local keys=$?
-  return $((view + strokes + keys))
+  # A flick over a page glides as over a list (T2869): about half a minute.
+  timeout 200 python3 packages/web/test/web_glide.py
+  local glide=$?
+  return $((view + strokes + keys + glide))
 }

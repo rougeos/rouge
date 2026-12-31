@@ -4,7 +4,7 @@
 import { useEffect, useRef, type FC } from "react";
 import { askCopy } from "@rouge-kit/react";
 import { sessions } from "./useTerminal.ts";
-import type { TerminalHandle, TerminalSize, Took } from "./terminal-session.ts";
+import type { TerminalHandle, TerminalPaste, TerminalSize, Took } from "./terminal-session.ts";
 
 //
 // Props.
@@ -23,6 +23,9 @@ export interface TerminalViewProps {
   readonly onInputRefused: () => void;
   /** A link that the program printed was pressed with the shortcut key. The app decides what opens. */
   readonly onOpenLink: (url: string) => void;
+  /** A paste with a line break, for a program that did not ask for marked pastes: each line would
+   *  run at once. Nothing is sent unless this resolves true (docs/terminal.md, "Paste"). */
+  readonly onConfirmPaste: (paste: TerminalPaste) => Promise<boolean>;
 }
 
 //
@@ -30,10 +33,10 @@ export interface TerminalViewProps {
 //
 
 export const TerminalView: FC<TerminalViewProps> = props => {
-  const { terminal, label, testID, textSize, onResize, onInputRefused, onOpenLink } = props;
+  const { terminal, label, testID, textSize, onResize, onInputRefused, onOpenLink, onConfirmPaste } = props;
   const session = sessions.get(terminal)!;
-  const listeners = useRef({ onResize, onInputRefused, onOpenLink });
-  listeners.current = { onResize, onInputRefused, onOpenLink };
+  const listeners = useRef({ onResize, onInputRefused, onOpenLink, onConfirmPaste });
+  listeners.current = { onResize, onInputRefused, onOpenLink, onConfirmPaste };
 
   useEffect(() => session.attach(() => ({ ...listeners.current, onCopy: text => void askCopy(text) })), [session]);
 
