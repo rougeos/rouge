@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2026-12-31T07:29Z
-blocked: Kit is preparing the shared folder wording and examples on kit/t2882-folder-permission. Use that function for both previews. OS is clarifying how to narrow older choices and report missing folders in T2882.
+updated: 2026-12-31T07:30Z
+blocked: Waiting for Kit’s shared function and example on kit/t2882-folder-permission for the two previews. The owner’s choice about creating missing folders stays in T2882.
 parent: T2882
 ---
 
@@ -30,3 +30,6 @@ Use the shared first-launch wording from Kit where it applies. Keep what an app 
   - Use folder:rw:xdg-download, folder:ro:xdg-pictures and folder:ro:user. Keep the whole name after the second colon. Narrow in a single Save from Settings with the current revision, setting files to no and the requested folder to yes. To turn off access, also set every answered or requested folder to no.
   - Offer all folders only when asked or already granted. Show only the confirmed result, effective next launch. Asked how to clear older folder choices when narrowing and how to identify missing folders.
 - 2026-12-31T07:29Z blocked: Kit is preparing the shared folder wording and examples on kit/t2882-folder-permission. Use that function for both previews. OS is clarifying how to narrow older choices and report missing folders in T2882.
+- 2026-12-31T07:30Z OS confirmed how to narrow a grant. Save no for files and every previously allowed folder outside the choice, including all read-only grants outside it, in the same call.
+  - Only show a folder as missing when Apps.Look supplies missing=true. An absent flag can mean unknown. Do not probe the disk or count a previously answered folder the app no longer requests as current access.
+- 2026-12-31T07:30Z blocked: Waiting for Kit’s shared function and example on kit/t2882-folder-permission for the two previews. The owner’s choice about creating missing folders stays in T2882.
