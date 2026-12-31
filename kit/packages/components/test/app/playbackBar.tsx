@@ -50,6 +50,11 @@ const Dark = tiwi.view`
   py-4
 `;
 
+const Tight = tiwi(Column)`
+  gap-6
+  px-4
+`;
+
 const Said = tiwi.text`
   text-xs
 `;
@@ -154,7 +159,7 @@ const Narrow: FC = () => {
     <Page>
       <Button testID="show" onPress={() => setShown(true)}>Show</Button>
       {isShown ? (
-        <Column className="gap-6 px-4">
+        <Tight>
           {NARROW.map(w => (
             <view key={w} style={{ w }}>
               <PlaybackBar label="Position" itemKey={1} position={FILM.at} length={FILM.length} canSeek times="total" testID={`n${w}`}
@@ -164,7 +169,7 @@ const Narrow: FC = () => {
           <view style={{ w: 301 }}>
             <PlaybackBar label="Position" itemKey={1} position={paused} length={LENGTH} canSeek times="left" testID="paused" onSeek={() => {}} />
           </view>
-        </Column>
+        </Tight>
       ) : undefined}
       <Out id="out-asked" v={asked} />
     </Page>
