@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T14:42Z
+updated: 2026-12-31T15:28Z
 parent: T2946
 ---
 
@@ -37,3 +37,6 @@ ShellSurface takes a display name. The lock gets the list from its own connectio
   - `SystemChange` is the type of `@rouge-kit/shell-menubar/overlay`, which `OverlayPill` of `@rouge-kit/shell-menubar/overlayPill` takes.
 - 2026-12-31T14:42Z Compositor half built and checked on arm64 (hosted): the step personal_setup with the new line part and lock_levels, pixman and gles, 220 passes, no failure; 831 unit tests. Next: the Kit side's tests and interface lists, then checks shown red.
   - T2946's whole desktop run 52981962843 at 1163dc45d0 ended green, both processors.
+- 2026-12-31T15:12Z Checks shown red, each on its own (hosted arm64): screen changes not sent, main not first, key not noted, bar not asked, no gate, told after locking, told while leaving. Whole runs of desktop and kit started by hand at d9d1603e61, both processors.
+- 2026-12-31T15:28Z Read whole by the coordinator, the lock screen's part included: its rules for a level's key only moved to a shared file, and setup's program hears nothing while the screen is locked over it.
+  - Before it joins build 87: the new variable goes on the list of the names that the shipped compositor may hold (the one red of desktop run 52988294941), and a check that a program started by setup does not get its line.

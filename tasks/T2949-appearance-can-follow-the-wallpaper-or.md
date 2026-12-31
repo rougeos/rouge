@@ -5,7 +5,7 @@ status: in-progress
 owner: t2949-match-wallpaper
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T14:16Z
+updated: 2026-12-31T15:26Z
 parent: T497
 ---
 
@@ -18,7 +18,7 @@ Kit exposes the accent color and the path of a wallpaper copy. Apps needs to dis
 ## Done when
 
 - [x] Agree with Apps how the setting and the matching accent for a built-in picture are stored and read. Describe what happens for a picture chosen outside the collection.
-- [ ] Check both directions, an unchanged color, a restart and a refused write. Provide the interface and its fake for setup and Settings.
+- [x] Check both directions, an unchanged color, a restart and a refused write. Provide the interface and its fake for setup and Settings.
 
 ## Log
 
@@ -37,3 +37,12 @@ Kit exposes the accent color and the path of a wallpaper copy. Apps needs to dis
 - 2026-12-31T13:06Z checked: Agree with Apps how the setting and the matching accent for a built-in picture are stored and read. Describe what happens for a picture chosen outside the collection.
 - 2026-12-31T13:29Z Helper checks pass on both processors but for two clippy complaints found by the first run, fixed in 4dd94a3de8 (arm64: clippy clean, 1062 PASS, no FAIL). The desktop run on e028662bd0 is green; the kit run is started again on 4dd94a3de8.
 - 2026-12-31T14:16Z Tried with the real picture helper on arm64: Apps' five lossless WebP pictures are taken and get exactly their side files' colors. Choosing a 6000x4000 picture takes 0.17 s (JPEG), 0.31 s (PNG), 0.49 s (WebP); the helper's peak memory is 8 MB. kit/joint-87 is merged into the branch (a585a2486f) for the repaired checks, and the kit run with x86_64 is started again.
+- 2026-12-31T15:03Z Read whole by the coordinator. One fault to repair before it joins build 87: if the second of the two files cannot be put in place, the new wallpaper's copy was removed although it had been chosen. Three small points besides.
+- 2026-12-31T15:06Z The coordinator's four points are done on 66f4d29a1e (kit/joint-87 merged): an accent that fails after the wallpaper's file is in place no longer fails the choice; a start takes the lock only where something is to be put right (both red first); the computer's stand-in is as it was, behind a new small file.
+  - The red job 52973289797 was my own diagnostic for the disk tests, a grep that matched nothing; it was not the helper's check.
+  - Without their side files, through the real picture helper: Glacier gets blue, Sunset red; Fog, Spectrum and Night have no clear color and leave the accent. The five are smooth gradients, not photographs.
+- 2026-12-31T15:16Z The repair is read, accepted and joined into build 87 (549b6d7b9b). On both processors: 63 accent, 44 wallpaper and 104 appearance checks pass, clippy clean (hosted runs 52987400647 and 52987414776; they are marked failed only because the command ends with a search for failures that found none).
+  - Left: seen on an image, with Settings and setup.
+- 2026-12-31T15:26Z checked: Check both directions, an unchanged color, a restart and a refused write. Provide the interface and its fake for setup and Settings.
+- 2026-12-31T15:26Z Finished for landing at 66f4d29a1e. On both processors: clippy clean, 199 unit tests, 63 accent, 44 wallpaper and 104 appearance checks, no FAIL; the system package's typecheck and 713 tests, 0 fail (arm64). Those three jobs show red only because their last command was a search that found nothing.
+  - Kit run 52984934040 (before the four last changes): one red, app-menus.slow in behaviour-9, a menu timing check that was green on the same code in two runs before; its x86_64 framework jobs did not run.

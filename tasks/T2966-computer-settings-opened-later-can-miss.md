@@ -1,11 +1,11 @@
 ---
 id: T2966
 title: Computer settings opened later can miss their first reading
-status: queued
+status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T15:12Z
+updated: 2026-12-31T15:15Z
 parent: T497
 ---
 
@@ -19,5 +19,14 @@ In kit/packages/system/src/family.ts, onLine drops an initial answer whose sourc
 
 ## Done when
 
-- [ ] Watch only the computer name until the first answers arrive, then the time zone. The time zone shows the system answer without a write or restart.
-- [ ] A check fails before the repair and passes afterwards. Reading the on-demand list of time zones still starts only when requested.
+- [x] Watch only the computer name until the first answers arrive, then the time zone. The time zone shows the system answer without a write or restart.
+- [x] A check fails before the repair and passes afterwards. Reading the on-demand list of time zones still starts only when requested.
+
+## Log
+
+- 2026-12-31T15:15Z started
+- 2026-12-31T15:15Z Cause: the library threw away what the helper said of a value that no page read yet, and the helper says a value once, then only when it changes. It can happen with any two values of one helper, in every app and on main too, not only in setup.
+  - Repair: the last word is kept until the helper ends, and a first reader gets it, with the time that it came. The new test was red before and is green after; the steps from the goal now give UTC, unanswered, and the list.
+  - In builds 86 (9716be8b25) and 87 (e891e5ca30).
+- 2026-12-31T15:15Z checked: Watch only the computer name until the first answers arrive, then the time zone. The time zone shows the system answer without a write or restart.
+- 2026-12-31T15:15Z checked: A check fails before the repair and passes afterwards. Reading the on-demand list of time zones still starts only when requested.

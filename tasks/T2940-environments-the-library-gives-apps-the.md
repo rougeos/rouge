@@ -5,7 +5,7 @@ status: in-progress
 owner: t2940-environments
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T14:56Z
+updated: 2026-12-31T15:04Z
 parent: T2937
 ---
 
@@ -19,10 +19,10 @@ It starts when the service's calls are final.
 
 ## Done when
 
-- [ ] The list says which image each environment was made with
-- [ ] Settings can read the images to choose from, with the default marked, and make an environment with one of them
-- [ ] Settings can read which installed apps can be linked
-- [ ] The fake service answers all of it, a service without these calls is told apart from an empty answer, and Apps is told
+- [x] The list says which image each environment was made with
+- [x] Settings can read the images to choose from, with the default marked, and make an environment with one of them
+- [x] Settings can read which installed apps can be linked
+- [x] The fake service answers all of it, a service without these calls is told apart from an empty answer, and Apps is told
 
 ## Log
 
@@ -47,3 +47,9 @@ It starts when the service's calls are final.
 - 2026-12-31T14:56Z Third run 52980320086, both processors at once: every job read. Red: first-frame.entries on x86_64 (Playback bar only, T2902); files.new-window on both (not from this change's files; comparing with another branch that has the Move to Trash change); canvas.switch on arm64.
   - canvas.switch: WindowAndToolbar first visit 6.24 frames, limit 6, runner gauge 0.94. On fast runners on the base it took 4.9 to 5.2 frames (5 runs).
   - The same entry has a visit about 1.4 frames over its usual, with the same render time, in 5 runs of other branches on slower runners, where the gauge excuses it. So it looks like a missed frame near the limit, not extra work, but no same-machine comparison was made.
+- 2026-12-31T15:01Z Done, on kit/t2940-environments, for the coordinator to read. kit/joint-87 is merged, and EnvironmentIcon takes EnvironmentColor as a type from the service library; its word list stays, held equal by a test, so that drawing an icon loads no client. Typecheck and both packages' tests pass on the Mac; no further whole run, as agreed. Run 52980320086's three reds are T2885's check (repaired), T2965 and T2902. The fake and the types were read against OS's interface and code for image 37; nothing was run against the real service.
+- 2026-12-31T15:01Z checked: The list says which image each environment was made with
+- 2026-12-31T15:01Z checked: Settings can read the images to choose from, with the default marked, and make an environment with one of them
+- 2026-12-31T15:01Z checked: Settings can read which installed apps can be linked
+- 2026-12-31T15:01Z checked: The fake service answers all of it, a service without these calls is told apart from an empty answer, and Apps is told
+- 2026-12-31T15:04Z Read whole, accepted and joined into build 87 (408e1a5202). Not tried against the real service yet: that comes with image 37.

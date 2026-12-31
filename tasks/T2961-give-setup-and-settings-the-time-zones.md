@@ -5,7 +5,7 @@ status: in-progress
 owner: t2961-time-zones
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T13:49Z
+updated: 2026-12-31T15:09Z
 parent: T497
 ---
 
@@ -17,8 +17,8 @@ Use the system list described in os/docs/computer-answers.md (ListTimezones). On
 
 ## Done when
 
-- [ ] Apps can ask for the available time zone identifiers before and after sign-in. It can distinguish an unavailable service from a list.
-- [ ] Check an explicit Etc/UTC choice and a missing service. Give Apps the names of the interface and the test double.
+- [x] Apps can ask for the available time zone identifiers before and after sign-in. It can distinguish an unavailable service from a list.
+- [x] Check an explicit Etc/UTC choice and a missing service. Give Apps the names of the interface and the test double.
 
 ## Log
 
@@ -36,3 +36,7 @@ Use the system list described in os/docs/computer-answers.md (ListTimezones). On
   - The computer's real list (Fedora 44, systemd 259): 598 names, 8.5 KB, a call 3 to 32 ms. It holds old spellings too (Asia/Calcutta beside Asia/Kolkata) and names that are no place (Factory, which Intl refuses).
 - 2026-12-31T13:22Z Done on the branch (head 5db4344171). Hosted runs on 90f43da42f passed on both processors (arm64 52970922138, x86_64 52970935281): computer.py 49 cases, cargo tests, clippy; package tests 18 of 18 (runs 52969443122, 52969457701). The whole kit run with x86_64 is started: 52972278506.
 - 2026-12-31T13:49Z Kit run 52972278506: arm64 behaviour-8 red on sound-menu.swipe only, a known fault of the base since repaired on kit/joint-87. Merged joint-87 into the branch (96f32e22b7) and started the whole run again with x86_64.
+- 2026-12-31T15:08Z checked: Apps can ask for the available time zone identifiers before and after sign-in. It can distinguish an unavailable service from a list.
+- 2026-12-31T15:08Z checked: Check an explicit Etc/UTC choice and a missing service. Give Apps the names of the interface and the test double.
+- 2026-12-31T15:08Z Kit run 52976057786 (96f32e22b7, both processors), every job read: all green except x86_64 conformance-frames, red only on first-frame.entries for the Playback bar, the known fault T2902. For Apps: computer.timeZones gives TimeZoneList (listed with zones, or failed); no answer yet is unknown, no service is noService; the double is startFakeComputer({ timeZones }) and FAKE_TIME_ZONES. The call was run as an unprivileged user on Fedora, not as setup's user on our image. Ready for the coordinator.
+- 2026-12-31T15:09Z Read whole by the coordinator, accepted and joined into build 87 (56acc13e25). Leaving the bare UTC out of the list is right: the base's own page says to offer Etc/UTC. Left: the call made as setup's user on our image.

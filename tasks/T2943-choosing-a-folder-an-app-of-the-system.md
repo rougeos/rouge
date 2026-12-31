@@ -5,7 +5,7 @@ status: in-progress
 owner: t2943-choose-folder
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T14:39Z
+updated: 2026-12-31T15:25Z
 parent: T2726
 ---
 
@@ -44,3 +44,8 @@ It can be built and used with a fake now. On a computer it works once the dialog
 - 2026-12-31T14:39Z checked: A window that closes, a second request and a dialog service that ends are handled, each with a check that was red before
 - 2026-12-31T14:39Z checked: A fake for the canvas, a page in the docs, and Apps is told
 - 2026-12-31T14:39Z Removed a second way of picking the window that no check could tell from the first (used last is noted whenever a window gets the keyboard); the other-app check now makes sure the keyboard is in the other app. Whole run restarted at the new head a30bd43ae0: 52983382127.
+- 2026-12-31T15:06Z Without the window used last, the window checks go red (gh-52985859722); with it, all pass and clippy is clean. Whole run 52983903661 at 1e73e675f1 is running with x86_64 at once.
+- 2026-12-31T15:06Z Read whole by the coordinator, accepted and joined into build 87 (a38b34bca1). Its own whole run 52983903661 is still going. Left: tried once from Settings on an image that has the dialogs.
+- 2026-12-31T15:21Z Whole run 52983903661 read to its end, both processors. Nothing red is from this change: both new parts pass on arm64 and x86_64. Red: the Playback bar first frame (known), and Files' two files-startup checks in behaviour-7, which the base had before this branch.
+- 2026-12-31T15:25Z Run 52983903661 read to its end on both processors: nothing red from this change. Each mechanism was taken out in turn and a check went red. In build 87.
+  - Left: tried from Settings on an image that names the service for choosing files.

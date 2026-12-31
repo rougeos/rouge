@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T14:12Z
+updated: 2026-12-31T15:09Z
 parent: T504
 ---
 
@@ -58,3 +58,5 @@ ProgressBar only displays a value. Slider has a knob. Now Playing already handle
   - Being repaired for build 86: the layout itself decides, in the same frame.
 - 2026-12-31T14:06Z First-frame repair of PlaybackBar (kit/t2902-first-frame): started. Plan: let the layout decide which times show, in the first frame; see the fault red every time first.
 - 2026-12-31T14:12Z First-frame repair pushed on kit/t2902-first-frame (cdac75f828): the layout leaves out a time that does not fit, with no measured width. Unit tests red before and green after; off-screen pictures of the canvas entry are byte for byte as before, light and dark. Linux red/green now on a hosted job (run 52979484415).
+- 2026-12-31T15:06Z Red and green on Linux (hosted run 52986259607): the frame-by-frame check of narrow bars fails 5 of 5 times with the old component (two squeezed frames) and passes 5 of 5 with the new one. The first-frame entry check, run on this entry alone, passed 12 of 12 even with the old one, so it cannot show the fault by itself. Head 275d's successor pushed; a whole kit run with x86_64 started.
+- 2026-12-31T15:09Z First-frame repair read whole by the coordinator, accepted and joined into build 86 (on the Mac; it is pushed when the build's present run has ended). The layout now decides which times a narrow bar shows. The menu bar's pictures are looked at in the build's last run.

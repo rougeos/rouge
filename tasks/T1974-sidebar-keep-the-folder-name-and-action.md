@@ -5,7 +5,7 @@ status: in-progress
 owner: t1974-row-tooltip
 area: kit
 created: 2026-12-27
-updated: 2026-12-31T13:56Z
+updated: 2026-12-31T15:25Z
 parent: T1690
 preview: canvas kit/t1974-today: Sidebar: a long badge
 ---
@@ -83,3 +83,6 @@ The missing folder still has a shortcut. A person deciding whether to remove it 
 - 2026-12-31T13:24Z Name for Apps: SidebarItem.tooltip?: Text. No list, table or grid of the library has such a field yet; 'description' is taken for words a screen reader hears and nothing draws (Button, menu entries), and this is drawn too. It is also the row's description to a screen reader. Being built on kit/t1974-row-tooltip; not on main yet.
 - 2026-12-31T13:31Z Built on kit/t1974-row-tooltip (26e069faa3): a row's tooltip, shown by one listener on the whole sidebar and none for a sidebar without tooltips. It needed one small change under the library: a row template can now bind aria-description. Hosted trial gh-52973585542 running (the sidebar checks, green and then with the change taken out).
 - 2026-12-31T13:56Z Head 81c25517e4. Hosted trial gh-52975437326: the tooltip check is green (11 lines), red with the change taken out, and red on the button lines with the exception for buttons removed. Looked at the pictures, light and dark. Whole kit run 52977126417 started (with x86_64 and macOS).
+- 2026-12-31T15:17Z Ready for the Kit coordinator, head 81c25517e4 on kit/t1974-row-tooltip. Whole kit run 52977126417 green on every job run, x86_64, arm64 and macOS; no FAIL lines. The tooltip check's 11 lines pass on both processors. Canvas entry 'Sidebar: a long badge' has a folder that is away the new way (looked at off screen, light and dark). Not proven: right-to-left, a real screen reader.
+- 2026-12-31T15:25Z The row's tooltip is read, its pictures looked at, and joined into build 87 (95c3c375a9): SidebarItem.tooltip. Its whole run 52977126417 passed on both processors.
+  - Left: Files uses it (Apps), then seen on an image. Known gap: on a row that expands, the tooltip also shows over its arrow.

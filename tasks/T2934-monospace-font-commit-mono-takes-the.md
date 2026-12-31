@@ -5,7 +5,7 @@ status: in-progress
 owner: t2870-commit-mono
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T14:38Z
+updated: 2026-12-31T15:25Z
 parent: T2870
 ---
 
@@ -85,3 +85,8 @@ So: Commit Mono, then Noto Sans Mono, then DejaVu Sans Mono (D492).
 - 2026-12-31T14:07Z The coordinator's choice: the fonts behind the code font load when a program first draws code text. Its text is then laid out again once, unseen, as Thai and Korean already do. No change to our fork of the renderer. It goes into build 86 if it is proven in time, otherwise into 87.
 - 2026-12-31T14:21Z Built the accepted way (one re-shaping per program): the two fonts behind the code font are now read at the first code text or terminal (kit/crates/backend-rune/src/code_font.rs). Checked here off screen: in a code view, inline code and a terminal, the first frame is pixel for pixel that of a window that had all the fonts from the start, and earlier text is unchanged. Pushed c775b89727; whole kit run with x86_64 started. Next: frame times and memory against main on hosted runners.
 - 2026-12-31T14:38Z Hosted measurement (gh-52981659205, 15 starts, medians), main 08d9aadffa -> this work, PSS MB: no code text 113.4 -> 113.0; with code text 124.7 -> 121.8; long page of 400 paragraphs 128.1 -> 127.7 and 141.5 -> 138.1. Press to presented frame for the first code text, ms: small window 42.7 -> 34.8, long page 64.9 -> 61.4 (a later code press: 43.9 -> 45.1). The image fonts checks image-fonts.mono.* pass, runs of Cyrillic and the prompt sign included. New whole kit run with x86_64 started at 5fec490f19.
+- 2026-12-31T15:17Z Whole kit run 52983293463 at 5fec490f19: every arm64 job passed except behaviour-9, whose one failure is files.new-window, a known fault of the base (repaired in kit/joint-86 4ce690067f, not yet on origin). So the x86_64 behaviour and picture jobs did not run. image-fonts.mono.* all pass; the two new unit tests pass in the build job. Branch is ready for review; not merged.
+- 2026-12-31T15:25Z Read and joined into build 87 (95c3c375a9), not 86: its x86_64 behaviour and picture jobs had not run, and 87's whole run covers them.
+  - The memory limit is met: 0.4 MB less than main without code text, about 3 MB less with it. The first code text is drawn right in its first frame.
+  - Not met: 'each file is opened only when such a character is drawn'. The two fonts behind are opened with the first code text or terminal.
+  - Left: the image's own lines (sent to the OS coordinator), specs/39-website.md, and seen on an image.

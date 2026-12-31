@@ -5,7 +5,7 @@ status: in-progress
 owner: t2962-city-search
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T13:27Z
+updated: 2026-12-31T15:11Z
 parent: T2948
 ---
 
@@ -40,3 +40,11 @@ One reader in the library serves both, so that a city is found and named the sam
   - each later search: 0.2 to 7 ms median; one letter 0.2 to 0.4 ms;
   - longest stretch with nothing else running: 4 to 5 ms, but once in a process about 13 to 15 ms, when the system's country names are first asked for (one call of ICU);
   - memory while held: 13 MB (heap 1, buffers 12); all of the buffers go after letting go, and eight loads in a row do not grow the process.
+- 2026-12-31T15:02Z Whole run 52975310865 with x86_64, head 5dd4852859 (kit/joint-87 merged in): all jobs passed but conformance-frames (x86_64), whose one failed check is the known Playback bar first frame (2390 pixels, T2902). UNJUDGED lines are the known macOS display-scale and external-disk ones. An earlier run found the spacing check reading 'pt:' in the reader; fixed.
+- 2026-12-31T15:03Z Tried by the coordinator on the system's real list (64,820 cities, on the Mac only): the list is read in 0.17 s, a search takes 0.1 to 4 ms.
+  - Names typed the way people type them are not all found yet: 'saint denis', 'st petersburg', 'laquila', 'muenchen', 'Cambridge UK'. One more round for that, then it joins build 87.
+- 2026-12-31T15:10Z What people type is now found (head f30bf6647b, kit/joint-87 408e1a5202 merged):
+  - separators count the same, dots do not count, 'st' finds Saint, a name with an apostrophe is also one word, ae oe ue for German names, 'USA' and 'UK'. No change to any name Apps uses.
+  - Tests red first, then green, with a letter-at-a-time test; the type test holds a city's place to AccountPlace.
+  - Mac, real list: first search about 0.19 s (before 0.17 s), buffers held 10.3 MB as before. Hosted, made list: 0.46 s arm64, 0.36 s x86_64, buffers 12 MB.
+- 2026-12-31T15:11Z Accepted and joined into build 87 (100e96d261). Tried again on the system's real list: 'saint denis', 'st petersburg', 'laquila', 'muenchen', 'winston salem' and 'Cambridge UK' all find the city that is meant, still in a few milliseconds. Known gaps: 'ft worth', and old names that the list does not have (Bombay).

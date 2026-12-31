@@ -5,7 +5,7 @@ status: in-progress
 owner: t2889-trash-remove
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T14:21Z
+updated: 2026-12-31T15:27Z
 parent: T2885
 ---
 
@@ -71,3 +71,7 @@ Start with a review of what is needed and tell Apps the supported scope. Use gen
   - What Linux gives no way to close is said in the page. The faults are repaired before anything uses it.
 - 2026-12-31T14:21Z Correction to the last entry: the point about JavaScript collecting the control does not happen. Measured with a control that must be collected in the same run: the waiting call keeps ours. The other repairs stand.
 - 2026-12-31T14:21Z The base's coordinator read the code of the one-time change of the home folder: no Trash is ever moved or copied, so an item cannot lose its record there. The page is to say that the item is gone for the person, not that its data has left the disk.
+- 2026-12-31T15:27Z Repairs from the two readings are on the branch: the record goes last and only as confirmed, nothing of another's is cut from it, one removal of an item at a time.
+  - 29 faults put in on purpose, all red (one needed its check changed).
+  - Removal tests pass on arm64 and x86_64; package checks, clippy, interface and notices pass. kit/joint-87 is merged.
+  - Measuring on a btrfs volume now; then a whole kit run.
