@@ -1201,11 +1201,11 @@ for kind in sys.argv[3:]: os.setxattr(".", "system.posix_acl_" + kind, acl)
     fn another_account_has_the_rights_it_had() {
         for (kinds, had) in [("default", ""), ("access", "rwx"), ("default access", "rwx")] {
             let v = Volume::new("move-acl", 300);
-            sh(&format!("chmod 755 {} {}", v.dir.display(), v.top));
             let code = LISTS.replace("sys.argv[3:]", &format!("{:?}.split()", kinds));
             python(&v, &code, &v.user());
+            // Asked from inside, so that no folder above it counts.
             let rights = |at: &str| {
-                sh(&format!("for r in r w x; do setpriv --reuid=4712 --regid=4712 --clear-groups test -$r {at} && printf $r || true; done"))
+                sh(&format!("cd {at} && for r in r w x; do setpriv --reuid=4712 --regid=4712 --clear-groups test -$r . && printf $r || true; done"))
             };
             let lists = |at: &str| {
                 let fd = sys::open_dir_read(at).unwrap();
@@ -1215,13 +1215,7 @@ for kind in sys.argv[3:]: os.setxattr(".", "system.posix_acl_" + kind, acl)
             assert_eq!(before, had, "{kinds}");
             move_old(&v.top, "u", UID, UID, None, &no_step);
             let files = format!("{}/files", v.user());
-            // The top lets the person's group and nobody else in; `files`
-            // is asked as it is attached, on its own.
-            sh(&format!("mkdir {d}/shown && mount --bind {files} {d}/shown", d = v.dir.display()));
-            let shown = format!("{}/shown", v.dir.display());
-            let after = rights(&shown);
-            sh(&format!("umount {shown}"));
-            assert_eq!(after, before, "{kinds}");
+            assert_eq!(rights(&files), before, "{kinds}");
             assert_eq!(lists(&files), lists_before, "{kinds}");
             for trash in ["trash", "trash/files", "trash/info"] {
                 assert_eq!(lists(&format!("{}/{trash}", v.user())), [None, None], "{kinds}: {trash}");
