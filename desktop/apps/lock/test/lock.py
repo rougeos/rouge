@@ -21,7 +21,7 @@ this program; this one holds the program:
   anything (T2219; what the menu, the question and the sentences say: lockScreen.test.mjs);
 - a wrong password is said; Caps Lock too; a wait is said while it runs and somebody sees it, and it ends
   with no word from the compositor;
-- locked, lit and left alone on battery, nothing is drawn once nobody has done anything for a minute;
+- locked, lit and left alone on battery, nothing is drawn;
 - a second display has the background alone, and its going leaves the first as it was, also one that
   comes just as the program starts;
 - while nobody sees it (another session in front here; a sleep is the same to it) no frame is made; the first
@@ -40,7 +40,8 @@ workflow, where a missing one is a FAIL. Linux:
 
 What is drawn here is what changed, as the program draws without a graphics card: the background is then one
 still picture (kit/crates/backend-rune/src/scene.rs). With one it moves for a minute after the last thing done,
-on battery too (T2837; lockScreen.test.mjs holds that rule).
+on battery too (T2837; lockScreen.test.mjs holds that rule). No check here waits that minute out: with no input for
+it the compositor turns a locked screen dark and drops what was typed (unused.rs, lock.rs).
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
 import base64, collections, contextlib, glob, json, os, platform, re, shutil, signal, socket, subprocess, sys, tempfile, threading, time
@@ -73,8 +74,6 @@ FIELD_Y = H - round(H * 0.1) - 212 + 156 + 14
 BUTTON = (W // 2 + 110, FIELD_Y)
 # A shared runner is slow: how long something may take that is not timed here.
 SOON = 20
-# How long the background moves after the last thing done (src/useSceneMotion.ts, MOVES_MS), and a little more.
-MOVES = 60 + 2
 
 
 class Accounts:
@@ -413,13 +412,12 @@ def run(work, built):
         six = once(dots_in, lambda n: True)
         check("lock.a-dot-for-each-letter", bool(empty < 6 and three and three > 18 and six and abs(six - 2 * three) <= 8 and is_seen()), {"dark in the field": [empty, three, six], "program": program()})
 
-        # Alone, lit, on battery, until nobody has done anything for a minute. The minute's turn draws the new time, with its move, which takes longer the
+        # Alone, lit, on battery. The minute's turn draws the new time, with its move, which takes longer the
         # slower the machine: between two turns, once it rests.
         def rests():
             n = drawn_frames()
             time.sleep(1)
             return drawn_frames() == n
-        time.sleep(MOVES)
         if (left := 60 - time.time() % 60) < 20:
             n = drawn_frames()
             time.sleep(left)
