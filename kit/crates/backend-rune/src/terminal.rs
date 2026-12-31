@@ -325,7 +325,9 @@ fn metrics(scale: f32, asked: Option<f32>, face: Option<&str>) -> Metrics {
     let style = |size: f32| {
         let mut s = TextStyle::new(size, 400.0).mono();
         if let Some(face) = face {
+            // A family by name does not get the monospace slot's ligatures off by itself.
             s.family = rune::Family::intern(face);
+            s.features = "'liga' 0, 'calt' 0";
         }
         s
     };
