@@ -111,6 +111,7 @@ mod sandbox;
 mod scale;
 mod pace;
 mod pasted;
+mod personal_setup;
 mod press_asked;
 mod parent_asked;
 mod paused;
@@ -165,6 +166,7 @@ mod unseen;
 mod unused;
 mod udev;
 mod waiting;
+mod way_back;
 mod waiting_key;
 mod spoken;
 mod voice;
@@ -900,6 +902,14 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
         start_scale,
         state.ms_since_start()
     );
+
+    // Whether this person is to set their desktop up first (personal_setup.rs): read before anything is
+    // shown, and nothing is started for it but then. The hook is the check's.
+    if !is_nobodys {
+        let list = test_hooks::var_os(Hook::AccountsList).map(PathBuf::from).or_else(|| (!args.headless).then(|| personal_setup::LIST.into()));
+        state.personal_setup_draws = test_hooks::parsed(Hook::PersonalSetupDrawsMs).map(std::time::Duration::from_millis);
+        personal_setup::start(&mut state, list, &runtime);
+    }
 
     // The shell's processes, each on a connection of its own.
     shell::start_all(&mut state);

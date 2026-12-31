@@ -264,6 +264,8 @@ pub struct SceneInput<'a> {
     /// The surface of the program that draws the locked screen, over the cover
     /// (lock_program.rs).
     pub lock: Option<&'a LayerSurface>,
+    /// Personal setup's surfaces on this screen (personal_setup.rs).
+    pub setup: crate::personal_setup::Drawn,
     /// The question for an administrator, over all of the desktop (administrator.rs).
     pub question: Option<crate::administrator::Drawn<'a>>,
     /// How the desktop is seen behind it, on the lock's move (lock_move.rs).
@@ -377,6 +379,7 @@ macro_rules! scene_input {
             cover: $c.lock.cover($c.screens[screen].output.current_scale().fractional_scale()),
             lock: $c.lock_program.shown(&$c.screens[screen].output, $c.lock.stage()),
             question: $c.asking.drawn(&$c.lock_program, &$c.screens[screen].output),
+            setup: $c.personal_setup_drawn(screen),
             moved: $c.lock.moved(),
             dim: $c.unused.dim().cloned(),
             early: $c.early.as_ref(),
@@ -2376,13 +2379,30 @@ where
     let mut out = Vec::new();
     // (The desktops that move were walked before: nothing of theirs is an element of this pass.)
     s.entering.begin();
+    // **While personal setup covers the desktop, its surfaces over black and what is dragged are all there
+    // is:** no window, piece or wallpaper (which lies under the black) is looked at.
+    if s.setup.is_cover {
+        over_everything(r, &mut out, &SceneInput { pieces: &[], ..s.clone() }, scale);
+        let map = layer_map_for_output(s.output);
+        layers(r, &mut out, s, &map, &s.setup.surfaces.iter().collect::<Vec<_>>(), scale);
+        if let (Some(id), Some(px)) = (&s.setup.black, pass_size(s.output, scale, s.max_side)) {
+            let black = SolidColorRenderElement::new(id.clone(), Rectangle::from_size(px), CommitCounter::default(), [0.0, 0.0, 0.0, 1.0], Kind::Unspecified);
+            out.push(OutElems::Solid(black));
+        }
+        return out;
+    }
     over_everything(r, &mut out, s, scale);
     // As Smithay's space draws it (space_render_elements), with frames:
     // the layers above windows, the windows from the top, the layers below.
     let Some(out_geo) = s.space.output_geometry(s.output) else { return out };
     let map = layer_map_for_output(s.output);
-    let (lower, upper): (Vec<&LayerSurface>, Vec<&LayerSurface>) =
-        map.layers().rev().partition(|l| matches!(l.layer(), Layer::Background | Layer::Bottom));
+    // (Personal setup as it fades out over the desktop: over all of it.)
+    layers(r, &mut out, s, &map, &s.setup.surfaces.iter().collect::<Vec<_>>(), scale);
+    let (lower, upper): (Vec<&LayerSurface>, Vec<&LayerSurface>) = map
+        .layers()
+        .rev()
+        .filter(|l| !crate::personal_setup::is_of_setup(l.wl_surface()))
+        .partition(|l| matches!(l.layer(), Layer::Background | Layer::Bottom));
     // The overlay above everything; the top layer above the windows, unless
     // the front window is fullscreen (mode.rs): then below it. What lies
     // beside the desktop's edge has its own place, whichever it asks for.

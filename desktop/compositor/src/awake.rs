@@ -490,7 +490,7 @@ impl Comp {
     /// another session, nor with the screens dark (unused.rs) or all gone.
     /// Whatever the last frame showed then: there may be none after it.
     pub fn is_desktop_seen(&self) -> bool {
-        !(self.is_behind() || self.lock.is_shut() || self.unused.is_off() || self.screens.ids().all(|s| self.screens[s].is_dark))
+        !(self.is_behind() || self.desktop_is_covered() || self.unused.is_off() || self.screens.ids().all(|s| self.screens[s].is_dark))
     }
 
     /// Whether something on the screen keeps it on, looked at again: right
