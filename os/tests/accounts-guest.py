@@ -5953,7 +5953,7 @@ def ac2(say):
     on = asks(ACB, account_call("Change", revision=revision + 2, privacy={"location": True}))
     row = (on["file"].get("accounts") or [{}])[0]
     say("location on takes the place away", row.get("privacy"), row.get("privacy") == {"location": True, "usage": True, "errors": False})
-    for what, more, field in (("a city with location on", {"privacy": {"place": place}}, "privacy"),
+    for what, more, field in (("a city with location on", {"privacy": {"place": place}}, "place"),
                               ("asking for the setup", {"personal_setup": "due"}, "personal_setup")):
         r = asks(ACB, account_call("Change", revision=revision + 3, **more))
         say(f"{what} is refused", r["reply"], r["reply"] == refusal("value", field=field))

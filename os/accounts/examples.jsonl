@@ -78,6 +78,7 @@
 {"name":"refused-value-formats","answer":{"error":"com.rougeos.Accounts.Refused","parameters":{"reason":"value","field":"formats"}}}
 {"name":"refused-value-keyboard","answer":{"error":"com.rougeos.Accounts.Refused","parameters":{"reason":"value","field":"keyboard"}}}
 {"name":"refused-value-privacy","answer":{"error":"com.rougeos.Accounts.Refused","parameters":{"reason":"value","field":"privacy"}}}
+{"name":"refused-value-place","answer":{"error":"com.rougeos.Accounts.Refused","parameters":{"reason":"value","field":"place"}}}
 {"name":"refused-value-personal-setup","answer":{"error":"com.rougeos.Accounts.Refused","parameters":{"reason":"value","field":"personal_setup"}}}
 {"name":"refused-value-new-password","stage":2,"answer":{"error":"com.rougeos.Accounts.Refused","parameters":{"reason":"value","field":"new_password"}}}
 {"name":"refused-value-account","stage":3,"answer":{"error":"com.rougeos.Accounts.Refused","parameters":{"reason":"value","field":"account"}}}

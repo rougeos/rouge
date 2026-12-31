@@ -222,6 +222,8 @@ impl Change {
             Some("formats")
         } else if !self.keyboard.as_ref().is_none_or(keyboard) {
             Some("keyboard")
+        } else if self.privacy.as_ref().is_some_and(|p| p.location == Some(true) && p.place.is_some()) {
+            Some("place")
         } else if !self.privacy.as_ref().is_none_or(Privacy::is_askable) {
             Some("privacy")
         } else if !self.personal_setup.as_ref().is_none_or(String::is_empty) {
@@ -818,7 +820,7 @@ pub fn change(ctx: &Ctx, uid: u32, name: &str, want: &Change, begin: impl FnOnce
             }
             // A city while the computer is to find the place itself.
             if after.privacy.location == Some(true) && after.privacy.place.is_some() {
-                return Said::Value("privacy");
+                return Said::Value("place");
             }
             put(op, ctx, &r, after, begin)
         }
@@ -1417,6 +1419,7 @@ mod tests {
             ("refused-value-formats", Said::Value("formats")),
             ("refused-value-keyboard", Said::Value("keyboard")),
             ("refused-value-privacy", Said::Value("privacy")),
+            ("refused-value-place", Said::Value("place")),
             ("refused-value-personal-setup", Said::Value("personal_setup")),
             ("refused-value-new-password", Said::Value("new_password")),
             ("set-password-done", Said::Done(8)),
@@ -2023,7 +2026,7 @@ mod tests {
         assert_eq!(ask(json!({"revision": start + 4, "privacy": {"location": true}})), Said::Done(start + 5));
         assert_eq!(record().privacy, Privacy { location: Some(true), place: None, ..full.clone() });
         // A city meanwhile is refused, also in a call that does not name location.
-        assert_eq!(changed(&ctx, first.uid, "ann", json!({"revision": start + 5, "privacy": {"place": zurich}})), (Said::Value("privacy"), false));
+        assert_eq!(changed(&ctx, first.uid, "ann", json!({"revision": start + 5, "privacy": {"place": zurich}})), (Said::Value("place"), false));
         assert_eq!(ask(json!({"revision": start + 5, "privacy": {"place": none}})), Said::Done(start + 5));
         assert_eq!(ask(json!({"revision": start + 5, "privacy": {"location": false, "place": zurich}})), Said::Done(start + 6));
         assert_eq!((record().privacy.place, told()), (Some(kept), 6));
@@ -2062,8 +2065,8 @@ mod tests {
             (json!({"personal_setup": ""}), None),
             (json!({"privacy": {}}), None),
             (json!({"privacy": {"location": true}}), None),
-            (json!({"privacy": {"location": true, "place": {"city": 1, "name": "A", "latitude": 0, "longitude": 0}}}), Some("privacy")),
-            (json!({"privacy": {"location": true, "place": {"city": 0, "name": "", "latitude": 0, "longitude": 0}}}), Some("privacy")),
+            (json!({"privacy": {"location": true, "place": {"city": 1, "name": "A", "latitude": 0, "longitude": 0}}}), Some("place")),
+            (json!({"privacy": {"location": true, "place": {"city": 0, "name": "", "latitude": 0, "longitude": 0}}}), Some("place")),
             (json!({"privacy": {"place": {"city": 0, "name": "", "latitude": 0, "longitude": 0}}}), None),
             (json!({"privacy": {"place": {"city": 0, "name": "A", "latitude": 0, "longitude": 0}}}), Some("privacy")),
             (json!({"privacy": {"place": {"city": 1, "name": "", "latitude": 0, "longitude": 0}}}), Some("privacy")),

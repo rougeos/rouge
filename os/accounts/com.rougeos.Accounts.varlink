@@ -290,7 +290,7 @@ type Keyboard (
 # privacy: only what is named in it changes; no answer goes back to never
 # answered. location true takes a saved place away. A place of city 0, name "",
 # latitude 0 and longitude 0 takes the place away. A place in a call with
-# location true is Refused `value`, `privacy`, and so is a city while location
+# location true is Refused `value`, `place`, and so is a city while location
 # is saved as true and the call does not make it false. A change of privacy is
 # told in `events` (privacy_changed).
 # personal_setup: "" takes "due" away. Anything else is Refused `value`,
@@ -439,7 +439,8 @@ method ResetPassword(password: string, account: string, revision: int, new_passw
 #   repair: the account's password slot is damaged. SetAppDataChanges and SetDevMode
 #     go off all the same, but not where a change of the password was cut as well
 #   failed: an error; the journal says which
-# field: with value and taken, the parameter's own name, such as new_password.
+# field: with value and taken, the parameter's own name, such as new_password; place
+#   for a city given while location is on (Change).
 # seconds: with wrong and early.
 # account: with needs_sign_in.
 error Refused (reason: string, field: ?string, seconds: ?int, account: ?string)
