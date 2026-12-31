@@ -5,7 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-29
-updated: 2026-12-31T00:28Z
+updated: 2026-12-31T00:36Z
+blocked: The packaged read, cancellation and next document passed on both processors. Opening installed Preview from Files and changing pages with the original read-only grant waits for T844.
 ---
 
 ## Goal
@@ -50,3 +51,16 @@ The way a confined helper gets one file is settled and seen (T701). For PDF the 
 - 2026-12-31T00:26Z The package sources for readPicture, decodedImage and native file opening match the image 33 pin. Preparing a hosted x86_64 trial that watches for Poppler drawing before cancellation and checks that the next document yields a native image.
 - 2026-12-31T00:28Z Started x86_64 trial 52870625691 on 625d1102d7 with TEST image 33. Expect 3 to 5 minutes, with a deadline of 00:43 UTC.
   - The bundle uses the exact picture, native file and React package sources from f148979be1. It opens generated PDFs through Preview’s documentSource and uses the shared readDocumentPages for a second scan read.
+- 2026-12-31T00:32Z Run 52870625691 passed on x86_64. TestSample opened page one through readPicture. On a slow PDF the observer saw picture-helper, page and pdftoppm before abort.
+  - The request returned canceled in 6.05 ms. All three processes were gone by 12.08 ms from the request to abort. Page two of the other PDF returned a new native image. A truncated PDF returned damaged.
+  - The generated scan used a 2400 × 1800 JPEG. Medians over three reads at 1× were 125 ms for the size, 239 ms for the first image and another 220 ms for the shared reader. Both images were 600 × 450.
+  - At 2× the medians were 127, 256 and 237 ms, with both images 1200 × 900. The trial used the 600 × 840 pt test box. It measured reads, without drawing a window.
+  - Started identical arm64 trial 52871143387 at 00:32 UTC. Expect 3 to 5 minutes, with a deadline of 00:47 UTC.
+- 2026-12-31T00:35Z The arm64 run finished in 2.1 minutes and reports success. A timeout interrupted the first read of its output. Checking the process and timing records before accepting the result.
+- 2026-12-31T00:35Z Read the log for arm64 run 52871143387. The trial passed. The observer saw picture-helper, page and pdftoppm drawing and found all three gone by 3.49 ms from the abort request.
+  - The read returned canceled in 3.57 ms. Page two of another PDF then yielded a native image, and the truncated document returned damaged.
+  - Three trials per scale gave medians of 103 ms for size, 258 ms for the first image and another 245 ms for the shared reader at 1×. At 2× they were 101, 269 and 263 ms.
+  - All twelve pairs of scan reads across both runs returned distinct native images at the same resolution within each pair. The 1× reads yielded 600 × 450 pixels and the 2× reads 1200 × 900.
+  - These were trials inside TestSample using the framework from image 33 and the app’s own data folder. Opening an installed Preview window from Files with a read-only grant still needs T844.
+- 2026-12-31T00:36Z I read both logs and checked the twelve scan pairs. Each pair produced two different native images of the same size. The second read took 220 to 237 ms on x86_64 and 245 to 263 ms on the arm64 hosted runner. Kit opened T2830 to reuse the first picture. Neither run timed a window.
+- 2026-12-31T00:36Z blocked: The packaged read, cancellation and next document passed on both processors. Opening installed Preview from Files and changing pages with the original read-only grant waits for T844.

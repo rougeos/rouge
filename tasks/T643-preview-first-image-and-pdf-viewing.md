@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-31T00:28Z
-blocked: Awaiting the packaged readPicture trial in T2646 and desktop 83’s shared controls before the combined Apps checks. Opening the installed app with a read-only file grant still needs T844.
+updated: 2026-12-31T00:32Z
+blocked: Await desktop 83 on main and review of the Files transfer notices in T1689 for the combined Apps checks. Installed document access still needs T844. T2646 tracks the packaged reader checks.
 parent: T103
 preview: canvas kit/t643-zoom81: Apps/Preview/Read a PDF; Apps/Preview/Read a landscape PDF; Apps/Preview/Read a PDF with thumbnails; Apps/Preview/View a large image in Fit; Apps/Preview/View an image; Apps/Preview/View a small image
 priority: high
@@ -348,3 +348,7 @@ Keep the viewing path useful whatever the editing decision in T103. Reuse the im
   - Only the unsupported-without-decoder test skipped, as it does on Linux. Neither runner had the picture helper. Real scan timing, window behavior and installed access to files remain to be checked.
 - 2026-12-31T00:28Z I checked both native run logs. Each ran 625d1102d7 with TypeScript 7.1.2. The tests that could not run locally both passed. Linux alone skips the case for platforms with no decoder. The packaged PDF check is in T2646.
 - 2026-12-31T00:28Z blocked: Awaiting the packaged readPicture trial in T2646 and desktop 83’s shared controls before the combined Apps checks. Opening the installed app with a read-only file grant still needs T844.
+- 2026-12-31T00:32Z In x86_64 trial 52870625691 the opening read and the shared reader created separate native pictures for the same page. Both returned 600 × 450 at 1× or 1200 × 900 at 2×. The second read took a median 220 ms or 237 ms respectively over three tries per scale.
+  - This measures the read, not window launch. Preview keeps the first picture visible during the second read. Sent Kit the measurement.
+- 2026-12-31T00:32Z I checked that Kit’s desktop 83 candidate at 5431187403 contains 7fff7b9aff unchanged in the four reader and layout files. Preview keys PdfReader by source identifier, so even a document with the same page count gets a fresh strip.
+- 2026-12-31T00:32Z blocked: Await desktop 83 on main and review of the Files transfer notices in T1689 for the combined Apps checks. Installed document access still needs T844. T2646 tracks the packaged reader checks.
