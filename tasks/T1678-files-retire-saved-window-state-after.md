@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-26
-updated: 2026-12-31T06:55Z
-blocked: The normal restart and close sequence passed on image 35. Coordinate the remaining installed expiry, refused-write and crash cases with the reserved storage and temporary window work in T2370. A full sign-out and sign-in is still untested.
+updated: 2026-12-31T10:21Z
+blocked: Coordinate installed expiry, a refused write and a crash during restore with T2370. Preserve pending offers through the version mismatch in T2920. A normal sign-out and sign-in passed on the image 35 PC.
 parent: T1490
 ---
 
@@ -229,3 +229,6 @@ Lean: 1
   - All 11 samples through 10.519 seconds kept the keyboard in Reports even with Tasks and Demo mapped. Ctrl-N opened a second, focused Reports. Closing Plans removed only its own row. Closing Reports left none. A manual launch opened Home with a fresh key at the same position.
   - The account stayed signed in. A refused save, expiry and a crash during restore remain separate checks.
 - 2026-12-31T06:55Z blocked: The normal restart and close sequence passed on image 35. Coordinate the remaining installed expiry, refused-write and crash cases with the reserved storage and temporary window work in T2370. A full sign-out and sign-in is still untested.
+- 2026-12-31T10:21Z On image 35 the OS coordinator signed out and back in on the x86_64 PC. Files had the keyboard after three seconds. Typing selected a file with no earlier click. Six other windows came back without focus (T2827).
+  - This check did not cover a crash. In the separate rollback test the saved Projects row survived but Files received no usable restore on return. Preserve uncertain rows while following T2920.
+- 2026-12-31T10:21Z blocked: Coordinate installed expiry, a refused write and a crash during restore with T2370. Preserve pending offers through the version mismatch in T2920. A normal sign-out and sign-in passed on the image 35 PC.

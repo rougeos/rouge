@@ -341,7 +341,8 @@ pub trait Engine: Send {
         Vec::new()
     }
     /// The bytes of a paste: marked where the program asked for that, and with nothing in it
-    /// that could end the mark or type a control key.
+    /// that could end the mark. Where nothing marks it, it is as typed keys: no control character
+    /// but tab and the line breaks, and a carriage return with a line feed is one break.
     fn paste(&mut self, _text: &str) -> Vec<u8> {
         Vec::new()
     }

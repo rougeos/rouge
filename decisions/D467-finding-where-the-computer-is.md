@@ -6,7 +6,7 @@ date: 2026-12-28
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: [D565]
+refined_by: [D565, D576]
 refines: []
 specs:
   - specs/03-app-model.md
@@ -14,7 +14,7 @@ specs:
 
 # D467: Finding where the computer is
 
-The first start offers to switch location services on. With them on, the computer asks a cloud service of ours, which works out roughly where it is. With them off, a person can type a place instead.
+The first start offers a choice about location services. The switch starts on under [D576](D576-first-setup-privacy.md). With them on, the computer asks a cloud service of ours, which works out roughly where it is. With them off, a person can type a place instead.
 
 **Status:** decided on 2026-12-28 by the owner, in the answer to task T2056. Not built. Whether Google's service is one of the sources is left open.
 

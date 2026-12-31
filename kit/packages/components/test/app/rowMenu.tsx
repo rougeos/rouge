@@ -2,11 +2,11 @@
 // entries are made for the rows, and one inside a ContextMenu with a plain list, as before. The entries
 // are asked for by the keys of the rows, which the readouts tell: what the menu that is open is about,
 // what was chosen for which rows, and every answer the function was asked for since the last time.
-// "Soon" buttons act a moment later, while a menu is open, and "On Choice" in the frame a choice waits for.
+// "Rename" opens a dialog, which takes the keyboard. "Soon" buttons act a moment later, while a menu is open, and "On Choice" in the frame a choice waits for.
 import { useState, type FC } from "react";
 import { native, render } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { Button, Column, ContextMenu, Row as Line, Table, type MenuEntry, type TableColumn } from "../../src/index.ts";
+import { Button, Column, ContextMenu, Dialog, Row as Line, Table, type MenuEntry, type TableColumn } from "../../src/index.ts";
 
 //
 // Types.
@@ -94,6 +94,7 @@ const App: FC = () => {
   const [done, setDone] = useState("");
   const [plain, setPlain] = useState("");
   const [told, setTold] = useState("");
+  const [isAsking, setAsking] = useState(false);
 
   const entriesFor = (keys: readonly string[]): MenuEntry[] => {
     asked.add(keys.join("+") || "none");
@@ -114,7 +115,7 @@ const App: FC = () => {
   return (
     <Page>
       <Pane>
-        <ContextMenu label="File" entries={entriesFor} shouldFill testID="area" onAction={(value, keys) => setDone(`${value}:${keys.join("+")}`)}>
+        <ContextMenu label="File" entries={entriesFor} shouldFill testID="area" onAction={(value, keys) => { setDone(`${value}:${keys.join("+")}`); setAsking(value === "rename"); }}>
           <Table testID="t" label="Files" rows={rows} rowKey={keyOf} columns={COLUMNS} className="grow"
             isDisabled={row => shut.includes(row.id)}
             edit={draft === undefined ? undefined : {
@@ -145,6 +146,7 @@ const App: FC = () => {
         <Button testID="on-choice-remove-r7" onPress={() => { onNextChoice = remove("r7"); }}>On Choice</Button>
         <Button testID="soon-reverse" onPress={soon(() => setRows(was => [...was].reverse()))}>Reverse</Button>
       </Line>
+      {isAsking ? <Dialog title="Rename" onConfirm={() => setAsking(false)} onCancel={() => setAsking(false)} /> : undefined}
       <Out id="out-selected" value={selected.join("+")} />
       <Out id="out-done" value={done} />
       <Out id="out-plain" value={plain} />

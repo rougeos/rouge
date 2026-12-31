@@ -5,7 +5,7 @@ status: queued
 owner: t2884-dock-trash
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T07:40Z
+updated: 2026-12-31T11:35Z
 waiting: the owner
 parent: T780
 preview: canvas kit/t2884-dock-trash: Desktop/Dock/Trash in the dock (T2884): try it; Desktop/Dock/Trash in the dock (T2884): the three ideas
@@ -53,3 +53,4 @@ Design and build the Dock Trash item: shows empty vs full icon state, opens Tras
   - Drag, press, menu, Empty Trash and Cancel, keyboard, every switch, Start Over and Reduce Motion behaved as meant.
   - Repaired: the dragged file's picture hid the lifting lid, and the third drawing was cut off on the ideas sheet. A button now stands for the dock's keyboard key (Control-F3).
   - Still a design round over made-up data, nothing wired. The text for iteration 1 is not posted.
+- 2026-12-31T11:35Z Empty Trash in the dock's menu waits for permanent removal (T2889), which is being redesigned. The Trash icon, opening it and the look that the owner chooses do not wait for it.

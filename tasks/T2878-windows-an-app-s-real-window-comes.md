@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T09:16Z
+updated: 2026-12-31T10:15Z
 ---
 
 ## Goal
@@ -41,3 +41,5 @@ Seen three times out of three. The app is an X11 program, and its two windows ha
   - Open: the launcher on the test PC, with an image that holds the rule.
 - 2026-12-31T09:16Z assigned: kit-coordinator
 - 2026-12-31T09:16Z The new checks wait for the 86th build. The try with the real launcher on the test PC waits for image 35.
+- 2026-12-31T10:15Z OS coordinator, on the test PC with image 35: the repair works. The Minecraft launcher, started from the launcher with a maximized window behind, came five times out of five with its real window in front and with the keyboard.
+  - With image 34 the same steps failed three times out of three.

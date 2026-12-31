@@ -20,7 +20,9 @@ after(() => rm(dir, { recursive: true, force: true }));
 const bundle = join(dir, "edits.mjs");
 await build({
   stdin: {
-    contents: `export { Actions, Columns } from "./src/files.canvas.tsx";
+    contents: `export { Actions, Columns, KeepInDock } from "./src/files.canvas.tsx";
+      export { dockFolders } from "@rouge-kit/system/dock-folders";
+      export { folders } from "@rouge-kit/system";
       export { Files } from "./src/files.tsx";
       export { FilesWindowContext } from "./src/useWindowState.ts";
       export { FolderCacheContext } from "./src/useFolder.ts";
@@ -44,7 +46,7 @@ await build({
   plugins: [styleCompilerEsbuild()],
 });
 const {
-  Actions, Columns, Files, FilesWindowContext, FilesWindows, FolderCacheContext, FolderCache, LiveDb,
+  Actions, Columns, KeepInDock, dockFolders, folders, Files, FilesWindowContext, FilesWindows, FolderCacheContext, FolderCache, LiveDb,
   FilesToolbar, CommandWindow, Button, ContextMenu, Dialog, EmptyState, IconGrid, List, Sidebar, Table, native,
 } = await import(pathToFileURL(bundle).href);
 
@@ -89,7 +91,8 @@ async function preview(t, screen = Actions.render()) {
   return {
     table, field, host, focus: native.focus, registry, focusPane,
     sidebar: () => tree.root.findByType(Sidebar).props,
-    menu: () => tree.root.findByType(ContextMenu).props,
+    menu: () => tree.root.findAllByType(ContextMenu).find(menu => menu.props.testID.endsWith("-context")).props,
+    sidebarMenu: () => tree.root.findAllByType(ContextMenu).find(menu => menu.props.testID === "files-sidebar-folder-menu").props,
     hasHost: testID => tree.root.findAll(node => typeof node.type === "string" && node.props.testID === testID).length > 0,
     recoveryActions: () => tree.root.findAllByType(EmptyState)
       .flatMap(state => state.findAllByType(Button).map(button => button.props.testID)),
@@ -589,6 +592,142 @@ for (const view of ["list", "icons", "columns"]) {
     assert.equal(prepareRename.mock.calls[0].arguments[3].aborted, true);
   });
 }
+
+// Exercise the real subscriptions and both menus with changes delivered
+// independently of the writer's answer, as with a change in the dock itself.
+async function dockPreview(t, listing, parent = "") {
+  let show, away, standard;
+  t.mock.method(dockFolders, "observe", (read, missing) => {
+    show = read;
+    away = missing;
+    return () => {};
+  });
+  t.mock.method(folders.standard, "observe", read => {
+    standard = read;
+    return () => {};
+  });
+  const writes = [];
+  const cache = {
+    get: () => listing, subscribe: () => () => {}, preload: async () => {},
+    edits: { prepareRename: async () => assert.fail() },
+    keepInDock: async (path, isKept) => {
+      writes.push([path, isKept]);
+      return isKept ? "notAllowed" : "unknown";
+    },
+  };
+  const { browser, ui } = await browserPreview(t, cache, parent);
+  await act(() => standard({ downloads: "Downloads" }));
+  return {
+    browser, ui, writes,
+    show: next => act(() => show(next)),
+    away: () => act(() => away()),
+    redirect: path => act(() => standard({ downloads: path })),
+    replace: next => { listing = next; },
+  };
+}
+
+const labels = (menu, ...keys) => menu.entries(keys).map(item => String(item.label));
+const pick = (menu, value, key) => act(() => menu.onAction(value, [key]));
+
+test("the Dock preview changes only its sample, in the list and sidebar together", async t => {
+  t.mock.method(dockFolders, "observe", () => assert.fail("preview consulted the real dock"));
+  const ui = await preview(t, KeepInDock.render());
+  assert.deepEqual(labels(ui.sidebarMenu(), "Downloads"), ["Remove from Dock"]);
+  await pick(ui.sidebarMenu(), "removeFromDock", "Downloads");
+  assert.deepEqual(labels(ui.menu(), "Downloads"), ["Rename", "Add to Dock"]);
+  await pick(ui.menu(), "addToDock", "Downloads");
+  assert.deepEqual(labels(ui.sidebarMenu(), "Downloads"), ["Remove from Dock"]);
+  assert.deepEqual(ui.table().selected, ["Documents"]);
+});
+
+test("both menus follow the dock, including a missing helper and a stale Add or Remove", async t => {
+  const listing = { entries: [
+    { name: "Downloads", kind: "directory" }, { name: "Documents", kind: "directory" },
+    { name: "Work", kind: "directory" }, { name: "Note", kind: "file" }, { name: "Alias", kind: "symlink" },
+  ] };
+  const { browser, ui, writes, show, away, redirect } = await dockPreview(t, listing);
+  await ui.select("Documents");
+  const before = browser.get();
+  const favorites = ui.sidebar().sections[0].items;
+  assert.deepEqual(labels(ui.menu(), "Downloads"), ["Rename"]);
+  await away();
+  assert.deepEqual(labels(ui.sidebarMenu(), "Downloads"), []);
+  await show([{ word: "downloads" }]);
+  assert.deepEqual(labels(ui.menu(), "Downloads"), ["Rename", "Remove from Dock"]);
+  assert.deepEqual(labels(ui.sidebarMenu(), "Downloads"), ["Remove from Dock"]);
+  for (const key of ["/", "disk-d", "Work", "Note"]) assert.deepEqual(labels(ui.sidebarMenu(), key), []);
+  for (const keys of [[], ["Alias"], ["Work", "Downloads"], ["gone"]]) assert.deepEqual(labels(ui.menu(), ...keys), []);
+  assert.deepEqual(labels(ui.menu(), "Note"), ["Rename"]);
+  await pick(ui.sidebarMenu(), "removeFromDock", "Downloads");
+  assert.deepEqual(labels(ui.menu(), "Downloads"), ["Rename", "Remove from Dock"]);
+  await show([]);
+  await pick(ui.sidebarMenu(), "removeFromDock", "Downloads");
+  assert.deepEqual(labels(ui.menu(), "Downloads"), ["Rename", "Add to Dock"]);
+  await pick(ui.menu(), "addToDock", "Downloads");
+  assert.deepEqual(labels(ui.sidebarMenu(), "Downloads"), ["Add to Dock"]);
+  await show([{ word: "downloads" }]);
+  await pick(ui.menu(), "addToDock", "Downloads");
+  await redirect("Work");
+  assert.deepEqual(labels(ui.sidebarMenu(), "Downloads"), ["Add to Dock"]);
+  assert.deepEqual(labels(ui.menu(), "Work"), ["Rename", "Remove from Dock"]);
+  await away();
+  await pick(ui.menu(), "removeFromDock", "Work");
+  assert.deepEqual(writes, [["Downloads", false], ["Downloads", true]]);
+  assert.equal(browser.get(), before);
+  assert.deepEqual(ui.sidebar().sections[0].items, favorites);
+  assert.equal(ui.table().edit, undefined);
+});
+
+test("the open folder menu follows the dock without reversing a press in flight", async t => {
+  t.mock.method(native, "hasSystemMenus", () => false);
+  const listing = { entries: [{ name: "Work", kind: "directory" }] };
+  const { ui, writes, show } = await dockPreview(t, listing);
+  await ui.select("Work");
+  await show([]);
+  const open = () => act(() => ui.host("files-table").onKeyDown({ key: "ContextMenu" }));
+  await open();
+  const held = ui.host("files-table-context-menu-addToDock").onPress;
+  await show([{ path: "Work" }]);
+  assert.equal(String(ui.host("files-table-context-menu-removeFromDock")["aria-label"]), "Remove from Dock");
+  await act(() => held());
+  assert.deepEqual(writes, []);
+  await open();
+  await act(() => ui.host("files-table-context-menu-removeFromDock").onPress());
+  assert.deepEqual(writes, [["Work", false]]);
+  assert.deepEqual(ui.table().selected, ["Work"]);
+});
+
+test("when the dock is full only removal is available, including from the sidebar keyboard menu", async t => {
+  t.mock.method(native, "hasSystemMenus", () => false);
+  const listing = { entries: [{ name: "Downloads", kind: "directory" }, { name: "Work", kind: "directory" }] };
+  const { ui, writes, show } = await dockPreview(t, listing, "Downloads");
+  await show([{ word: "downloads" }, ...Array.from({ length: 31 }, (_, i) => ({ path: "Project " + i }))]);
+  assert.deepEqual(labels(ui.menu(), "Work"), ["Rename"]);
+  await act(() => ui.host("files-sidebar").onKeyDown({ key: "ContextMenu" }));
+  await act(() => ui.host("files-sidebar-folder-menu-menu-removeFromDock").onPress());
+  assert.deepEqual(writes, [["Downloads", false]]);
+  assert.equal(ui.sidebar().selected, "Downloads");
+});
+
+test("a Dock choice uses every byte in its parent and row, and expires with that listing", async t => {
+  const listing = { entries: [
+    { name: "\\xFF", kind: "directory" },
+    { name: "\0ff", kind: "directory" },
+  ] };
+  const { browser, ui, writes, show, replace } = await dockPreview(t, listing, "Work/\0fe");
+  const path = Buffer.concat([Buffer.from("Work/"), Buffer.of(254, 47, 255)]);
+  await show([{ path }]);
+  assert.deepEqual(labels(ui.menu(), "\0ff"), ["Rename", "Remove from Dock"]);
+  assert.deepEqual(labels(ui.menu(), "\\xFF"), ["Rename", "Add to Dock"]);
+  await pick(ui.menu(), "removeFromDock", "\0ff");
+  await act(() => ui.menu().onOpenChange(true));
+  await act(() => browser.update({ path: "Other" }));
+  await pick(ui.menu(), "addToDock", "\0ff");
+  await act(() => ui.menu().onOpenChange(false));
+  replace({ entries: [{ name: "\0ff", kind: "file" }] });
+  await pick(ui.menu(), "addToDock", "\0ff");
+  assert.deepEqual(writes, [[path, false]]);
+});
 
 test("dismissing a menu or changing folders leaves no pending rename, even with the same name", async t => {
   t.mock.method(native, "hasSystemMenus", () => false);

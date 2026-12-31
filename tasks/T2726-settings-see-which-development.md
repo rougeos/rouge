@@ -1,22 +1,23 @@
 ---
 id: T2726
-title: Settings — See which development environments an editor can use and unlink one
+title: Settings — Create development environments and choose folders and apps for each one
 status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-30
-updated: 2026-12-31T07:05Z
-blocked: If you unlink VS Code from the Website development environment in Settings, is it clear where new commands will run and when VS Code loses access to the project folders? In the preview VS Code can run commands in two places, Website and Tools. Try disconnecting it from Website.
+updated: 2026-12-31T12:23Z
+blocked: Waiting for the owner to review the eight colors, folder and app counts and the Add and Rename dialogs in iteration 7. T2951, T2952 and T2953 cover the shared changes.
 waiting: the owner
 parent: T498
-preview: canvas kit/t2726-environment-links: Settings: Editor links
+preview: canvas kit/t2726-picker: Settings: Environments; Settings: Editor links
+priority: high
 ---
 
 ## Goal
 
-On the Environments page in Settings, show the environments linked to each app and where its commands run. Start with an editor linked to two environments on an M1 MacBook Air (D457, T2356).
+Show the default Development environment after enabling Developer Mode. Let the person choose a name, a base image and folders for a new environment. Select Projects by default.
 
-Explain what linking shares before saving a choice. When removing one link, explain which commands stop and why the editor can still see folders until it closes. Keep the other link intact.
+Open an environment to change folders and turn individual app links on or off. Show only installed apps that ask to run host commands. Explain which environment runs commands and what linking shares (D457). Removing one link must preserve others.
 
 Kit owns the automatic offer in T2357. Software’s offer after installation stays with T508.
 
@@ -26,11 +27,60 @@ Kit owns the automatic offer in T2357. Software’s offer after installation sta
   - Under VS Code, click Unlink next to Website. Read the dialog, then confirm and see what changed.
   - Your turn: Before you confirmed, was it clear where new VS Code commands would run and when VS Code would lose access to Website’s folders?
 - 2026-12-31T07:05Z agent: If you unlink VS Code from the Website development environment in Settings, is it clear where new commands will run and when VS Code loses access to the project folders? In the preview VS Code can run commands in two places, Website and Tools. Try disconnecting it from Website.
+- 2026-12-31T11:11Z owner: I don't think this works. The settings should let people create environments (with a default one after enabling dev mode), and then maybe within each environment settings they can toggle apps on (only apps that enable host run appear in that list). And we also let them pick the base image when creating + the folders it has access to (by default the Projects folder). Folders can be changed after the fact, just like the links.
+- 2026-12-31T11:14Z agent, state: seen
+- 2026-12-31T11:14Z agent, state: I’ll start with a list of environments. Open one to change its folders and switch apps on or off. When you create one, you’ll choose its base image and start with Projects selected. I’ll show only apps that can run commands there.
+- 2026-12-31T11:19Z agent, iteration 2: Is it easy to see which folders and apps each development environment can use?
+  - In Environments, choose New Environment, give it a name, pick a base image and leave the Projects folder selected. Click Create. Try changing a folder and switching on an editor.
+  - In Editor links, open Website and switch off VS Code. It stays linked to Tools. Everything is sample data.
+- 2026-12-31T11:23Z owner: Better. But the new environment UI should be consistent with other places in the settings where we can add a new item. Not at the bottom.
+  - The folders should be a list where things can be added/removed. With projects as default item.
+  - New environment should be a dialog.
+  - Enviroment details should let you rename too.
+  - Apps don't need to have a description.
+- 2026-12-31T11:23Z agent, state: seen
+- 2026-12-31T11:23Z agent, state: I’ll move New Environment to the same place as Add elsewhere in Settings and open a dialog. I’ll start the folder list with Projects, add controls to add or remove folders, make the name editable and remove the app descriptions.
+- 2026-12-31T11:28Z agent, iteration 3: Does adding and editing an environment now feel consistent with the rest of Settings?
+  - Open Environments and click Add… at the top. Name the environment. Under Folders, leave Projects in the list and add Downloads. Click Create.
+  - In the new environment, try Rename… and the minus button beside Downloads. Under Apps, each switch now shows just the app name. The preview uses sample data.
+- 2026-12-31T11:38Z agent, iteration 4: Does adding and editing a development environment feel consistent with the rest of Settings?
+  - In Environments, choose Add… at the top. Ubuntu and Projects are selected in this example. Enter a name, add Downloads and click Create.
+  - The new environment’s page opens. Use the minus button beside Downloads to remove it from the list. Try Rename… to change the environment’s name.
+  - This preview uses sample data. The choice of Linux for new environments is a separate decision.
+- 2026-12-31T11:49Z owner: Ok that's better.
+  - No need for the "Developer mode is on..." message.
+  - In the new dialog: use the new borderless right aligned input we introduced with onboarding.
+  - The rename row also could use some love. And the dialog too.
+  - The add button should open a standard folder picker.
+  - We could have a secondary text that shows a full path next to the folder name.
+- 2026-12-31T11:50Z agent, state: seen
+- 2026-12-31T11:50Z agent, state: I’ll remove the Developer Mode note, use the onboarding name field in both dialogs and simplify the Rename row. Add a Folder will open the folder picker over sample data. I’ll show the full path beside each folder name.
+- 2026-12-31T11:55Z agent, iteration 5: Do the name fields and folder picker feel right in Settings?
+  - Open Preview again for this version. In Environments, click Add… at the top. Name the environment. Under Folders, click Add…, select Downloads and click Choose. Click Create, then try Rename… on the page that opens.
+  - In Editor links, open Website. Can you tell the two Assets folders apart from their paths?
+  - The picker uses sample folders. Nothing on your computer changes.
+- 2026-12-31T11:59Z agent, iteration 6: The folder picker now puts keyboard focus on the list as a whole until you select a folder. Return should choose the same folder as the Choose button.
+  - Reopen the preview. In Environments, click Add… and enter a name. Under Folders, click Add… and double-click Downloads. With no row selected, press Return. Does it add Downloads as you expected?
+  - Try Create and Rename…, then open Website in Editor links. Do the fields feel right and can you tell the two Assets folders apart?
+  - These are sample folders. Nothing on your computer changes.
+- 2026-12-31T12:08Z owner: For rename, let's use a full length standard input in the dialog instead.
+  - For the create environment dialog: use regular size controls.
+  - For the icon next to project, use the standard folder icon we use in Files (the one for project is different, so depending on the folder).
+  - We should be consistent in naming things. If the button is Add, then the dialog title should also start with Add. Check for consistency in the rest of the settings.
+- 2026-12-31T12:09Z owner: In environments list, don't show the folders. Instead say "X folders, Y apps".
+- 2026-12-31T12:10Z owner: Give them a random color each that we will also show in the terminal app. Add the possibility to edit the color.
+  - (Same terminal icon, with a color. This way we can show the color on the linked app icons too).
+- 2026-12-31T12:17Z agent, state: seen
+- 2026-12-31T12:17Z agent, state: I’ll use a full-width Rename field, regular controls and matching Add labels, then show the Files icons and folder and app counts. I’ll try a randomly assigned color you can edit and check how Terminal and linked apps can use it.
+- 2026-12-31T12:23Z agent, iteration 7: Do the colors, counts and Add and Rename dialogs look right?
+  - Reopen Preview and choose Editor links. Open Website, change its color and try Rename. Go back to see the updated icon and the folder and app counts.
+  - Click Add… and give the environment a name. Projects has its Files icon. Click Add to see the color picked for you. There are eight colors to try.
+  - The preview uses samples in Settings. The same colors in Terminal and on linked app icons will come separately.
 
 ## Done when
 
-- [ ] The owner has reviewed the page with a linked editor and a second environment.
-- [ ] Read List and Links together. Show where commands run, keep a refusal distinct from a failed read and refresh after a change elsewhere.
+- [ ] Review the Add row and New Environment dialog, renaming, adding and removing folders, and switching an editor on or off for one of two environments.
+- [ ] Read the image choices, eligible apps, environments and links. Create with the chosen image and folders. Change folders and show when the change takes effect. Keep a refusal distinct from a failed read. Refresh after a change elsewhere.
 - [ ] Link one environment and unlink just that environment. Confirm with a running editor on the installed system that its other link remains and folder access changes after reopening it.
 
 ## Log
@@ -77,3 +127,87 @@ Kit owns the automatic offer in T2357. Software’s offer after installation sta
   - Use image 33 for the editor trial. If Settings still shows no live page, record the VS Code and Zed behavior separately and repeat unlinking from Settings in the first image that includes it. Iteration 1 still uses sample links.
 - 2026-12-30T16:00Z OS included environment links in image 33 at 231cdf883a. Keep the Settings page in review and verify the installed editor workflow with T2356 and T2357.
 - 2026-12-31T07:05Z blocked: If you unlink VS Code from the Website development environment in Settings, is it clear where new commands will run and when VS Code loses access to the project folders? In the preview VS Code can run commands in two places, Website and Tools. Try disconnecting it from Website.
+- 2026-12-31T10:11Z priority: high
+- 2026-12-31T11:14Z unblocked
+- 2026-12-31T11:14Z The owner, 2026-12-31, on the latest preview
+  - I don't think this works. The settings should let people create environments (with a default one after enabling dev mode), and then maybe within each environment settings they can toggle apps on (only apps that enable host run appear in that list). And we also let them pick the base image when creating + the folders it has access to (by default the Projects folder). Folders can be changed after the fact, just like the links.
+- 2026-12-31T11:15Z The current preview already remembers which environment an editor linked first. I’ll keep that order and the saved Don’t Link example when moving app switches inside each environment.
+- 2026-12-31T11:17Z The sample account opens with Development and Projects. A second example retains Website and Tools. New environments open directly to their folders and app switches. The folder note explains when changes take effect.
+- 2026-12-31T11:17Z OS T2937 will supply the supported images and eligible apps. In image 36, Create always uses the system image. The folder change already reports whether a running environment needs to restart. An open linked app gets the new folders when it next opens.
+- 2026-12-31T11:17Z reworded the title; it was: Settings — See which development environments an editor can use and unlink one
+- 2026-12-31T11:17Z reworded the goal; it was:
+  - On the Environments page in Settings, show the environments linked to each app and where its commands run. Start with an editor linked to two environments on an M1 MacBook Air (D457, T2356).
+  - Explain what linking shares before saving a choice. When removing one link, explain which commands stop and why the editor can still see folders until it closes. Keep the other link intact.
+  - Kit owns the automatic offer in T2357. Software’s offer after installation stays with T508.
+- 2026-12-31T11:17Z reworded item 1 of 'Done when'; it was: The owner has reviewed the page with a linked editor and a second environment.
+- 2026-12-31T11:17Z reworded item 2 of 'Done when'; it was: Read List and Links together. Show where commands run, keep a refusal distinct from a failed read and refresh after a change elsewhere.
+- 2026-12-31T11:17Z Focused TypeScript passed. Both Settings entries drew in light and dark at 1× and 2×. I inspected the new form, Website and Tools, and both confirmations separately at 1× with the sample states selected.
+  - The images and folders are examples. Changes stay in the preview. No installed apps, services or permissions were changed or tested.
+- 2026-12-31T11:18Z preview: canvas kit/t2726-environment-links: Settings: Environments; Settings: Editor links
+- 2026-12-31T11:18Z I inspected the list, the creation form, Website and the warning for VS Code. At 3bdd1ca387 the preview offers the same two examples as OS T2867. Debian matches the current test image. The final default is still open. The focused type check passed and both entries drew again in light and dark.
+  - OS T2937 will tell Kit which apps to show. The preview uses sample names, images and folders. No download, folder access or permission changes occur.
+- 2026-12-31T11:19Z blocked: Is it easy to see which folders and apps each development environment can use? Try creating one and switching an editor on. The images and folders are examples.
+- 2026-12-31T11:23Z The owner, December 31, on iteration 2
+  - Better. But the new environment UI should be consistent with other places in the settings where we can add a new item. Not at the bottom.
+  - The folders should be a list where things can be added/removed. With projects as default item.
+  - New environment should be a dialog.
+  - Enviroment details should let you rename too.
+  - Apps don’t need to have a description.
+- 2026-12-31T11:23Z unblocked
+- 2026-12-31T11:23Z The owner’s exact last line in the thread was “Apps don't need to have a description.”
+- 2026-12-31T11:24Z I checked the Add rows for users, accounts and agents in the Settings design. I’ll use the same top row and Add… button for environments, with the same folder list in the dialog and details.
+- 2026-12-31T11:26Z reworded item 1 of 'Done when'; it was: Review creating an environment, changing folders and toggling a linked editor in one of two environments with the owner.
+- 2026-12-31T11:26Z The installed check now covers creating with a chosen image, canceling changes, retaining links on rename and changing folders during a running session. Check the command destination in the link confirmation and verify a saved refusal in the service. The app rows only need names and switches.
+- 2026-12-31T11:26Z The sample now opens Add and Rename as dialogs. Both folder lists show only shared items. Add offers the other sample folders, and the minus button removes a row. App switches show names alone. Link and Unlink still explain command routing.
+- 2026-12-31T11:28Z Focused TypeScript passed. Both list entries drew at 1× and 2× in light and dark. The name dialog is outside the search key handler.
+  - Starting with an active modal timed out in the snapshot tool. I used Kit’s Preview wrapper for the separate dialog pictures and checked that all three sample folders and both buttons fit. I did not test live interaction.
+- 2026-12-31T11:28Z Reviewed d82f25953e on kit/t2726-environment-links. The Add row matches the Settings examples for users and accounts. The dialog sits outside the search key handler, and search ignores typing while it is open.
+  - The direct modal snapshot timed out. I inspected the off-screen Preview drawings with one and three folders, the Rename dialog, the folder menu and the app switches. All rows and buttons fit. Keyboard interaction and the service calls remain unverified.
+- 2026-12-31T11:28Z blocked: Does adding and editing an environment now feel consistent with the rest of Settings? Try Add… at the top, add Downloads to the folder list, then rename the environment and remove Downloads.
+- 2026-12-31T11:37Z OS withdrew the separate default question in T2867. T2939 is evaluating Ubuntu with Homebrew and Podman. Image 36 still tests Debian. The two choices in preview 3 are examples.
+  - For live Settings, select the default marked by the service in T2937, even if it is not first. Asked OS and Kit to identify the image of each existing environment after a change of default or available choices.
+- 2026-12-31T11:37Z unblocked
+- 2026-12-31T11:37Z OS asked to show Ubuntu first and selected in the sample while T2939 is open. Update Development and the creation example. Keep the older Website and Tools examples on their own images. No changes to the installed system.
+- 2026-12-31T11:38Z In the OS work for image 36, List includes the full image name for each environment. I checked the interface at bd51e084a0. Kit T2940 will expose it alongside the choices from T2937. Match by full image name. If a choice has gone away, display the recorded full name.
+  - I reviewed the two sample changes in 539c85c0e0. The focused type check passed. Both lists drew at 1× and 2× in light and dark. I inspected the New Environment dialog in the preview wrapper with Ubuntu and Projects selected. Website kept Debian and Tools kept Fedora. No real downloads or keyboard checks.
+- 2026-12-31T11:38Z blocked: Does adding and editing a development environment feel consistent with the rest of Settings? Try Add…, remove a folder from the new environment and rename it. Ubuntu is an example.
+- 2026-12-31T11:50Z unblocked
+- 2026-12-31T11:50Z The owner, 2026-12-31, on iteration 4
+  - Ok that's better.
+  - No need for the "Developer mode is on..." message.
+  - In the new dialog: use the new borderless right aligned input we introduced with onboarding.
+  - The rename row also could use some love. And the dialog too.
+  - The add button should open a standard folder picker.
+  - We could have a secondary text that shows a full path next to the folder name.
+- 2026-12-31T11:51Z The current preview predates the onboarding field from T2787. Keep iteration 4 available while bringing its Settings screens onto the current framework. Use the Files chooser with sample folders for this round.
+- 2026-12-31T11:52Z The prototype now type-checks on the current Kit in a separate preview worktree. It reuses a matching native module. The existing Files dialog says “Choose a file” even when showing folders, so this preview will use a folder choice with the Files browser. All locations and selections are examples.
+- 2026-12-31T11:55Z preview: canvas kit/t2726-picker: Settings: Environments; Settings: Editor links
+- 2026-12-31T11:55Z I reviewed the signed local preview at 88bf4dda9c on kit/t2726-picker. The new and rename dialogs use the onboarding field. The details row shows the name and image. The extra Developer Mode text is gone.
+  - The sample opens the Files chooser from both folder lists. Two Assets folders in Website show their different paths. Choosing the same path twice is disabled. The controller uses sample data only.
+  - The focused type check passed. Both entries drew at 1× and 2× in light and dark. I inspected seven additional states with the preview wrapper, including both dialogs and a folder selection. Keyboard and pointer behavior and real folder access have not been tested.
+- 2026-12-31T11:55Z blocked: Do the name fields and folder picker feel right in Settings? Open Website in Editor links to compare two folders named Assets.
+- 2026-12-31T11:58Z OS expects the system chooser to return the real path to Settings without a grant to a linked app. The service checks the directory again. A refusal must identify the folder and preserve the draft. The installed path still needs a check with Kit and Files.
+  - Reading the table showed that Return with no selection can select the first child while Choose names the current folder. Keep the focus on the list until a row is selected, then check this behavior on the installed system.
+- 2026-12-31T11:59Z The local preview at 94eda60f71 uses list focus for the folder picker so the first child no longer claims Return by default. The focused type check passed and both entries drew again in light and dark. The keyboard check remains open.
+  - Kit confirmed T2943. Use the standard request from Settings and keep Add under Folders disabled while availability is unknown or the chooser is unavailable. Keep Projects as the default. Handle a failure after pressing Add without losing the draft. The live request needs T659 and T1701.
+- 2026-12-31T12:00Z I checked the T2943 proposal against the environment service types. Create and SetFolders accept text paths. If chooseFolder returns bytes for a name that is not valid UTF-8, explain that the folder cannot be used. Never substitute text for those bytes.
+  - A second attempt while the dialog is busy must leave the original request alone. Canceled or unavailable leaves the list unchanged. Keep Add available for a retry once folderChooser reports availability. The Kit call is still in development.
+- 2026-12-31T12:17Z unblocked
+- 2026-12-31T12:17Z The owner, 2026-12-31, on iteration 6
+  - For rename, let's use a full length standard input in the dialog instead.
+  - For the create environment dialog: use regular size controls.
+  - For the icon next to project, use the standard folder icon we use in Files (the one for project is different, so depending on the folder).
+  - We should be consistent in naming things. If the button is Add, then the dialog title should also start with Add. Check for consistency in the rest of the settings.
+  - In environments list, don't show the folders. Instead say "X folders, Y apps".
+  - Give them a random color each that we will also show in the terminal app. Add the possibility to edit the color.
+  - (Same terminal icon, with a color. This way we can show the color on the linked app icons too).
+- 2026-12-31T12:19Z The current Settings app already pairs Add Keyboard with Add Keyboard Layout and Join with Join Wi-Fi Network. Forget, Disconnect and Turn Off also match. The environment preview had Add, New Environment and Create in the same action. Change all three to Add.
+  - Filed T2951 with OS and T2952 with Kit for a shared color that survives renaming and restarting. Keep the preview on sample data. Check linked apps with more than one environment separately.
+- 2026-12-31T12:19Z The sample list now counts folders and linked apps. Development is blue, Website violet and Tools orange.
+  - Each new environment picks a color once. Its details show the selected name and the Settings swatches. Colors stay in the preview.
+- 2026-12-31T12:19Z The sample Add Environment form uses regular controls and confirms with Add. Rename uses a full-width field. Folder icons follow the picker’s exact standard paths, keeping nested folders distinct.
+  - Kit’s Dialog sets its own footer buttons to large and exposes no size override. The form controls can set their own size.
+- 2026-12-31T12:23Z I checked iteration 7 at a1207edb0b on kit/t2726-picker. Projects has its Files icon. Rename has a full-width field. The controls in Add Environment including its buttons now use the regular size. The Dialog change is isolated at f3f1f5cabc for T2953. The folder picker opens from Add a Folder.
+  - The list shows folder and app counts. The eight colors are red, orange, yellow, green, teal, blue, purple and pink. New sample environments use an unused color while one remains. The color name is localized and the selected swatch is marked. A change follows the environment through a rename.
+  - Focused types passed. I reviewed the two entries at 1× and 2× in both appearances and inspected the dialogs and details in isolation. Real keyboard input, saved colors, Terminal and linked app icons remain to check.
+- 2026-12-31T12:23Z blocked: Waiting for the owner to review the eight colors, folder and app counts and the Add and Rename dialogs in iteration 7. T2951, T2952 and T2953 cover the shared changes.

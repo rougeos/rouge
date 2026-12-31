@@ -89,6 +89,8 @@ rune = { git = "https://github.com/rougeos/rune", rev = "eace46eb1808789af260bac
     "x11",
 ] }
 rune-core = { git = "https://github.com/rougeos/rune", rev = "eace46eb1808789af260bac68645e57e94c46977" }
+# For the glide that the kit makes over a surface, from the renderer's own tracker and curve.
+rune-runtime = { git = "https://github.com/rougeos/rune", rev = "eace46eb1808789af260bac68645e57e94c46977", default-features = false }
 # The session bus, for an app's name and the launches that reach it (crates/backend-rune/src/bus.rs,
 # Linux; T486): the renderer's own client, already in the lock through its `dbus` feature.
 rune-dbus = { git = "https://github.com/rougeos/rune", rev = "eace46eb1808789af260bac68645e57e94c46977" }

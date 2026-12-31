@@ -17,6 +17,11 @@ serves as Command.
 Choose **Open Folder** in the dock to open that folder in a new window.
 Any Files windows already open keep their place.
 
+Right-click a single folder in Home in List view or its shortcut in the
+sidebar. Choose **Add to Dock** or **Remove from Dock**. Both menus
+follow the dock. Removing a shortcut leaves the folder and Favorites
+alone. The action is hidden when the dock is unavailable.
+
 In Home, use **New Folder** (Command+Shift+N or Ctrl+Shift+N) to create
 a folder in the current location. Select a single item and press Return
 to rename it in place in Large Icons, List or Columns. Return accepts
@@ -149,12 +154,19 @@ write and after reconnecting a different drive with the same label.
 
 ## Restoring a window
 
-Every new browser gets a fresh `window_key` in `windows.sqlite`. The
+A saved browser gets a fresh `window_key` in `windows.sqlite`. The
 row holds the folder, sort direction, exact selected keys, view, sidebar
 state and window size. A new browser copies the last focused browser’s
 view and preferred sidebar width. The first defaults are List and 200
 points. Restoring a saved browser instead keeps its own choices. Opening
 a row in the background does not count as focus.
+
+When a readable folder needs a new window and its row cannot be saved
+because storage is busy or full, choose **Retry**, **Cancel** or **Open
+Temporary Window**. Retry checks the folder again. A temporary browser
+keeps its own visits and layout in memory and goes away on close or quit.
+The next launch tries to save normally. File changes still apply and
+transfers still require a record in the session’s durable database.
 
 The store supports all three view names. Each browser currently draws List.
 

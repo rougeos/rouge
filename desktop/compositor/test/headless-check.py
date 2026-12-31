@@ -378,7 +378,7 @@ def run(renderer, target, work):
     ctl = os.path.join(rt, "wayland-check.control")
     client = None
     try:
-        if not check(wait_for(lambda: os.path.exists(ctl)) is not None, f"{renderer}: compositor ready"):
+        if not check(wait_for(lambda: listens(ctl)) is not None, f"{renderer}: compositor ready"):
             return
         info = ask(ctl, {"cmd": "info"})
         print("    " + info["backend"], flush=True)
@@ -572,6 +572,17 @@ def no_corners(ctl):
     assert r.get("ok") and r["desktop_corners"]["drawn"] is False, r
 
 
+def listens(ctl):
+    """Whether something listens at `ctl`. The socket's file is there from the bind, which is
+    before the listen: a request in between is refused (T2874)."""
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+        try:
+            s.connect(ctl)
+        except OSError:
+            return False
+    return True
+
+
 def start(renderer, target, rt, name, extra_env=None, extra_args=(), preexec_fn=None, plain=True, corners=True):
     """A compositor for a step; `plain`: with no wallpaper, so that what is
     behind windows is one color (BG) that a step can compare with. `corners`
@@ -587,7 +598,7 @@ def start(renderer, target, rt, name, extra_env=None, extra_args=(), preexec_fn=
          *(("--wallpaper", "none") if plain else ())],
         env=env, stdout=log, stderr=subprocess.STDOUT, preexec_fn=preexec_fn)
     ctl = os.path.join(rt, name + ".control")
-    wait_for(lambda: os.path.exists(ctl))
+    wait_for(lambda: comp.poll() is not None or listens(ctl))
     if not corners:
         no_corners(ctl)
     # PROBE_CONTROL: a probe's window opens as one the person asked for.
@@ -13404,6 +13415,7 @@ def scale_ways(renderer, target, work):
         try:
             return ask(ctl, req, timeout)
         except Exception as e:
+            print(f"    {name}: the request {req.get('cmd')} got no answer: {e!r}", flush=True)
             return {"ok": False, "error": f"({e})"}
 
     def comp_at(args, shell=False):
@@ -13501,7 +13513,8 @@ def scale_ways(renderer, target, work):
             got = q(ctl, {"cmd": "set_scale", "scale": step, "nudge": True, "way": "exact"})
             o = out(ctl)
             check(got.get("ok") and abs(o.get("scale", 0) - scale) < 1e-9 and o.get("way") == "exact" and o.get("logical") == [round(PX[0] / scale), round(PX[1] / scale)],
-                  f"{name}: {step} asked with nudge is {scale:.4f}, the screen {o.get('logical')} points (exact {step}, nudged)")
+                  f"{name}: {step} asked with nudge is {scale:.4f}, the screen {o.get('logical')} points (exact {step}, nudged)"
+                  + ("" if got.get("ok") else f"; set_scale was not done: {got.get('error')}"))
             corner(ctl, scale)
             # A fractional-scale client: told the exact scale, shown one for one.
             pr, w = open_probe(ctl, cenv, probes, "toplevel 101 61 33aa55 fractional")
@@ -13532,7 +13545,13 @@ def scale_ways(renderer, target, work):
             if c:
                 x0, x1, y = round_half_up(c["x"] * scale), round_half_up((c["x"] + c["width"]) * scale), round_half_up(c["y"] * scale)
                 mid = (x0 + x1) // 2
-                rows = wait_for(lambda: (r := pic(ctl)) and pixel(r, mid, y - 1) == GREEN and r, 5) or pic(ctl)
+                # The painter's pieces come one by one, the title before the rim, and until the
+                # rim's is here the rim made in code is drawn (white, at the bar's outer columns).
+                # The test painter's is clear: waited for low on the bar's side, above the row that is
+                # judged and below the top corner's curve (T2874).
+                side = y - round_half_up(5 * scale)
+                rows = wait_for(lambda: (r := pic(ctl)) and pixel(r, mid, y - 1) == GREEN
+                                and close(pixel(r, x0, side), bar_ground(), 3) and r, 5) or pic(ctl)
                 n = 0
                 while rows and n < 10 and pixel(rows, mid, y - 1 - n) == GREEN:
                     n += 1

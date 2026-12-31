@@ -4,7 +4,8 @@ program under our compositor, asked over its socket by a program beside it (askD
 
 - a folder that is kept stands after the others with its own name, and opens as any other; one whose name is
   no text too;
-- who follows the list is told of each change;
+- who follows the list is told of each change, also of one made in the dock;
+- one taken out from its own menu in the dock, or let go by the program, is gone from the dock and the file;
 - one that is moved away drops out and is back with its folder;
 - a link, a file, what is not there and what is outside Home are refused, and the dock is as it was;
 - the socket is the person's alone, and there is one again after the program ended by a fault, or once what
@@ -24,7 +25,7 @@ Each check prints PASS or FAIL with what it saw; the exit status is the number o
 import base64, json, os, signal, subprocess, sys, threading, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from folders import COMPOSITOR, FILES, FOLDER, KEPT, KIT, Folders, check, copy_of, failures, wait_for, within, write  # noqa: E402
+from folders import COMPOSITOR, FILES, FOLDER, KEPT, KIT, RIGHT, Folders, check, copy_of, failures, wait_for, within, write  # noqa: E402
 from launcher import NODE  # noqa: E402
 
 ASK = os.path.join(KIT, "..", "desktop", "apps", "shell-dock", "test", "askDock.mjs")
@@ -72,6 +73,16 @@ class Keeping(Folders):
         """The folders' items, from the start of the row."""
         found = [n for n in within(self.bar() or {}) if (n.get("id") or "").startswith("dock-folder-") and n.get("role") == "button" and n.get("label")]
         return [n["label"] for n in sorted(found, key=lambda n: n["bounds"][0])]
+
+    def take_out(self, id):
+        """Remove from Dock, in the folder's own menu."""
+        self.still(id)
+        self.press(id, RIGHT)
+        row = f"dock-{id}-place-menu-remove"
+        is_there = wait_for(lambda: self.node(row), 5, 0.02)
+        if is_there:
+            self.app.act(row, surface="dock")
+        return bool(is_there)
 
     def running(self):
         """The program's processes; none between one that ended and the next."""
@@ -137,10 +148,13 @@ def keeps():
         back = wait_for(lambda: len(d.shown()) == 3, 5, 0.05)
         check("keepfolder.drops-out-while-it-is-away", bool(gone) and still == ["downloads", SECRET, ODD] and bool(back) and d.shown()[1] == "Été surprise", {"gone": bool(gone), "told": still, "back": d.shown()})
 
-        # Let go, a standard folder too.
-        said = [d.asked("letGo", path) for path in (ODD, b"Downloads")]
+        # Taken out in the dock: one that the program kept. And let go by the program, a standard folder.
+        chosen = d.take_out(f"folder-path:{ODD.decode('latin1')}")
+        out = wait_for(lambda: d.told() == ["downloads", SECRET] and len(d.shown()) == 2, 5, 0.02)
+        check("keepfolder.taken-out-from-its-menu", chosen and bool(out), {"chosen": chosen, "told": d.told(), "shown": d.shown()})
+        said = d.asked("letGo", b"Downloads")
         only = wait_for(lambda: d.told() == [SECRET] and d.shown() == ["Été surprise"], 5, 0.02)
-        check("keepfolder.let-go", said == ["letGo"] * 2 and bool(only), {"told": d.told(), "said": said, "shown": d.shown()})
+        check("keepfolder.let-go", said == "letGo" and bool(only), {"told": d.told(), "said": said, "shown": d.shown()})
 
         # The program ends by a fault, and the compositor starts it again.
         old = d.processes()
@@ -163,7 +177,8 @@ def keeps():
 
     second = Keeping(is_blocked=True, file=file)
     try:
-        for path in (SECRET, b"Projects/plain"):
+        # The one taken out is on the disk too: only the file keeps it away.
+        for path in (SECRET, ODD, b"Projects/plain"):
             os.makedirs(second.home(path))
         second.is_there()
         there = wait_for(lambda: second.shown() == ["Été surprise", "plain"], 10, 0.05)

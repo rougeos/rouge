@@ -106,6 +106,9 @@
 //!                       any of them set now, the others kept (a drag in
 //!                       progress takes them at its next motion);
 //!                       "default":true alone for the defaults; hold 0: off
+//!   {"cmd":"set_scale","logical":[1440,900]}   an output made that many points,
+//!                                   exactly, drawn the shrink way (scale.rs);
+//!                                   kept for the next start
 //!   {"cmd":"set_scale","scale":2}   an output's scale changed now (a number
 //!                       from 0.25 to 8, kept in 120ths, or "default");
 //!                       `output` may name it (there is one); `way`:
@@ -280,7 +283,7 @@ enum Request {
     /// An output's scale set: a number, or "default". `slow_frame_ms`, with
     /// the test input only: the loop then held that long (at most 5000), as
     /// a slow first picture holds it (T830).
-    SetScale { scale: Option<Value>, output: Option<String>, way: Option<String>, nudge: Option<bool>, slow_frame_ms: Option<u64> },
+    SetScale { scale: Option<Value>, logical: Option<(i32, i32)>, output: Option<String>, way: Option<String>, nudge: Option<bool>, slow_frame_ms: Option<u64> },
     /// The touchpads' settings (touchpad.rs).
     Touchpad,
     /// Any of them set, or `default: true` for all of them back to the
@@ -940,7 +943,9 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 json!({"output": output.name(), "in_sight": row.in_sight().number(), "desktops": row.desktops().iter().map(|d| d.number()).collect::<Vec<_>>()})
             };
             let moving: Vec<String> = state.screens.ids().filter(|s| state.screens[*s].row.goes()).map(|s| state.screens[s].output.name()).collect();
-            json!({"ok": true, "rows": state.screens.ids().map(row).collect::<Vec<_>>(), "moving": moving})
+            // Where each row is, in desktops from the first: under the fingers too.
+            let at: Vec<f64> = state.screens.ids().map(|s| state.screens[s].row.place()).collect();
+            json!({"ok": true, "rows": state.screens.ids().map(row).collect::<Vec<_>>(), "moving": moving, "at": at})
         }
         Request::Scale => json!({"ok": true, "outputs": state.screens.ids().map(|s| scale_report(state, s)).collect::<Vec<_>>()}),
         Request::DisplayProperties => {
@@ -955,25 +960,36 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             json!({"ok": false, "error": "way is \"exact\" or \"shrink\""})
         }
         Request::SetScale { slow_frame_ms: Some(_), .. } if !state.test_input => json!({"ok": false, "error": "test input is off"}),
-        Request::SetScale { scale, way, nudge, slow_frame_ms, output } => {
+        Request::SetScale { scale, logical, way, nudge, slow_frame_ms, output } => {
             // (An unknown name was answered above.)
             let screen = output.and_then(|n| state.screen_named(&n)).unwrap_or_else(|| state.main_screen());
             let way = way.as_deref().and_then(crate::scale::Way::parse);
-            let want = match &scale {
-                // The way alone: the scale as it is.
-                None if way.is_some() => Some(state.scale(screen)),
-                Some(Value::String(s)) if s == "default" => state.screens[screen].output.user_data().get::<crate::scale::Defaults>().map(|d| d.default),
-                Some(v) => v.as_f64(),
-                None => None,
+            let set = match (logical, &scale, way) {
+                // An exact size in points.
+                (Some(size), None, way) if nudge != Some(true) => state.set_size(screen, size, way),
+                (Some(_), ..) => Err("logical is an exact size: it goes without scale and nudge".to_string()),
+                // The way alone: the scale, or the size asked, as it is.
+                (None, None, Some(way)) if nudge != Some(true) => state.set_way_asked(screen, way),
+                (None, scale, way) => {
+                    let want = match scale {
+                        None if way.is_some() => Some(state.scale(screen)),
+                        Some(Value::String(s)) if s == "default" => state.screens[screen].output.user_data().get::<crate::scale::Defaults>().map(|d| d.default),
+                        Some(v) => v.as_f64(),
+                        None => None,
+                    };
+                    // Nudged for the output's size: none, nothing to nudge for.
+                    let px = crate::scale::mode_px(&state.screens[screen].output);
+                    let want = want.ok_or_else(|| "scale is a number or \"default\"".to_string()).and_then(|s| match (nudge == Some(true), px) {
+                        (false, _) => Ok(s),
+                        (true, Some(px)) => Ok(crate::scale::nudge(s, px)),
+                        (true, None) => Err("the output has no size to nudge for".to_string()),
+                    });
+                    want.and_then(|s| state.set_scale(screen, s, way))
+                }
             };
-            // Nudged for the output's size: none, nothing to nudge for.
-            let px = crate::scale::mode_px(&state.screens[screen].output);
-            let want = want.ok_or_else(|| "scale is a number or \"default\"".to_string()).and_then(|s| match (nudge == Some(true), px) {
-                (false, _) => Ok(s),
-                (true, Some(px)) => Ok(crate::scale::nudge(s, px)),
-                (true, None) => Err("the output has no size to nudge for".to_string()),
-            });
-            let set = want.and_then(|s| state.set_scale(screen, s, way));
+            if set.is_ok() {
+                state.keep_size(screen);
+            }
             if let Some(ms) = slow_frame_ms {
                 std::thread::sleep(std::time::Duration::from_millis(ms.min(5000)));
             }
@@ -1895,6 +1911,7 @@ fn scale_report(state: &Comp, screen: ScreenId) -> Value {
         "way": state.scale_way(screen).name(),
         "way_note": state.scale_way_note(screen),
         "drawn_at": state.draw_scale(screen),
+        "asked_logical": state.asked_size(screen).map(|(w, h)| [w, h]),
         "pointer": state.seat.get_pointer().map(|p| { let at = p.current_location(); [at.x, at.y] }),
         "steps": mode.map(|m| crate::scale::steps((m.size.w, m.size.h))).unwrap_or_default(),
         "size": mode.map(|m| [m.size.w, m.size.h]),
