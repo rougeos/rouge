@@ -1312,6 +1312,70 @@ await fake.stop();
 
 A canvas entry fakes the controller: `<Fakes fakes={[fake(useComputerName, …)]}>`.
 
+## Choosing a folder
+
+`chooseFolder` asks the person for one folder with the desktop's standard dialog, and `folderChooser` says
+whether there is one here. It is the request that every app makes (`org.freedesktop.portal.FileChooser`,
+[the dialogs' page](../../../desktop/portal/docs/file-dialogs.md)): no other app is given access to
+anything. An app of the system is in no sandbox, so what it gets is the folder's real path.
+
+```ts
+// src/useAddFolder.ts
+export const useAddFolder = controller(function useAddFolder(environment: string): AddFolderController {
+  const chooser = useSystemValue(folderChooser);
+  const isAddOn = chooser.kind === "value" && chooser.value.isAvailable;   // off until known
+
+  const add = async () => {
+    const chosen = await chooseFolder({ title: t.string`Add a Folder` });
+    if (chosen.kind === "chosen" && typeof chosen.folder === "string") {
+      // Ask the service. It checks the folder again, and has the last word.
+    }
+  };
+  return { isAddOn, add };
+});
+```
+
+### Whether there is a dialog
+
+| `useSystemValue(folderChooser)` | |
+| --- | --- |
+| `unknown` | not known yet: keep the button off |
+| `value`, `isAvailable: true` | the desktop has file dialogs set up |
+| `value`, `isAvailable: false` | it has none, there is no portal, or the app is in a sandbox. On a Mac too |
+
+It is never `noService`. It opens no dialog and starts no app. The question is the portal's: the version of
+its file chooser, which it has only where a service for file dialogs is set up. **It starts the portal** if
+that does not run, which the desktop's session has done for any app that follows its colors; it is asked when
+something watches the value, never at the app's start by itself. It is asked again when the portal is started
+anew, and not otherwise.
+
+**It cannot say that Files will show the dialog.** Where the desktop has dialogs set up and Files is missing,
+does not start or serves none, only a request finds out, and it says `unavailable`: at once, or after up to 30
+seconds where Files starts and never shows a dialog.
+
+### Asking
+
+`chooseFolder({ title, folder?, signal? })` settles when the person is done. There is no time limit.
+
+| Answer | |
+| --- | --- |
+| `chosen`, `folder` | the real path: text, or the bytes where the name is not text. A service of the system takes text only, so say that it cannot use such a folder |
+| `canceled` | by the person, by the `signal`, or as the window it was asked over closed |
+| `unavailable` | no dialog could be had, or it ended with no choice. Also where the dialogs' service ended while the person was looking: the app may be asked again. Not an error: show nothing in red (the desktop says by itself what failed) |
+| `busy` | a dialog from this process is open already. This call did nothing |
+| `sandboxed` | the app is in a sandbox, where the portal gives a path of its own that no service can use. It is not handed out. A caller who looked at `folderChooser` never gets this |
+
+**Which window it belongs to.** The one that has the keyboard at the call, else the one used last. It is over
+that window and holds it. With no window open, or on a display server that gives no handle, the dialog is
+asked for without one, and the desktop places it. A window that closes while the dialog is up takes it along
+(`canceled`). A window that the app removes in the same press as it asks may still be picked: the request is then
+answered `canceled` as that window goes, or the dialog is over a window of the app's that stays. Both were
+seen (`choice.same-tick`), and neither leaves a request open. Keep the window that asks.
+
+A folder that the answer names may be refused by the service that is to use it (Home as a whole, a hidden
+folder): `chooseFolder` promises nothing about that. For a canvas entry: `fakeFolderChooser` and
+`fakeChooseFolder` of `@rouge-kit/system/testing`.
+
 ## The app's own folders
 
 `appFolders()` gives the folders the system keeps for this app alone (D513): `~/apps/<id>/data`,
