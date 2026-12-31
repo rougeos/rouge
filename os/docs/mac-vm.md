@@ -84,6 +84,12 @@ F14 (what a person's own programs may ask of the apps' service, and Software's c
 
 It differs from the runner's machine in three ways: there is no Secure Boot; a `virtio-gpu-pci` is named, as this machine type has no graphics device of its own; and where the guest gets no default route (QEMU 11.2 with `restrict=on` gives none) one that leads nowhere is set in the network's profile, as F14 tells "no network" from "a source is down" by it. The network stays cut off from the outside.
 
+### An account's Trash: `test TR`
+
+    os/tools/mac-vm make RUN_ID [--artifact image-pages16k-aarch64] && os/tools/mac-vm test TR
+
+The accounts test's part TR (TR1 to TR5 and F21, T783) the same way as `test F14`: a new account's Trash, the move of an account from before it, and a power cut at each step of the move. CI runs it on x86_64 only. With a variant's image it runs on that kernel's page size.
+
 ### Our packaged apps: `test-delivery RUN_ID`
 
 DL1 to DL5 ([app-delivery.md](app-delivery.md), "The tests") on arm64, from one `base` run's own two artifacts (T1313):
