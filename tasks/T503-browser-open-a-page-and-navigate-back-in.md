@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T04:46Z
+updated: 2026-12-31T05:53Z
 blocked: Kit has 7391cef2c2 for desktop 84. Wait for the joint run and landing. Separately check the installed image 34 and web runtime on the Air before using accounts. Repeat Quit from the address and the page on an image containing desktop 84.
 parent: T118
 priority: high
@@ -389,3 +389,4 @@ Use Kit’s Chromium web view and plan for Linux, macOS and Windows (D69). Confi
 - 2026-12-31T04:41Z blocked: Kit has 7391cef2c2 for desktop 84. Wait for the joint run and landing. Separately check the installed image 34 and web runtime on the Air before using accounts. Repeat Quit from the address and the page on an image containing desktop 84.
 - 2026-12-31T04:42Z Joined in kit/joint-84 (the 84th build): Apps' runs 52901799585 (arm64) and 52901822716 (x86_64) passed
 - 2026-12-31T04:46Z Kit joined the shortcut in 9cd163642c. I checked 0d38c2d19a after image 34 came in. Cosmos and its lockfile entry match 7391cef2c2. Kit will run both processors before the desktop 84 landing.
+- 2026-12-31T05:53Z The arm64 Software visit ran newer desktop checks on the image 33 disk. The Cosmos and link checks failed there. OS read image 34 on main at 52900441777 with G7 and G46 passing. The Air visit and Quit with desktop 84 are still needed.

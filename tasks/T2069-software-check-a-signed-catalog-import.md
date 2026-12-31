@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-31T05:14Z
+updated: 2026-12-31T05:56Z
 parent: T1003
 ---
 
@@ -97,3 +97,38 @@ Verify the display and search against a known catalog, including the language an
 - 2026-12-31T05:14Z In the separate close trial, the guest paused the reader after 24,458 output bytes while most of the second catalog was unread. Closing Software removed that process within 595 ms of the pause. The previous index kept its full digest. One reader on restart replaced it with all 3,430 entries.
   - This tests closing the installed app during a partial read. Independent cancellation with the app open, concurrent readers, a second locale and the equivalent arm64 measurements remain open.
 - 2026-12-31T05:14Z Arm64 image 33 is ready after 1,204 seconds including the shared queue. The VM tool declined its first start because T2785 already needs the shared memory. Waiting for room before booting and running G7.
+- 2026-12-31T05:19Z After five minutes waiting for VM room, the first boot started at 05:19 UTC with 2,048 MB. G7 accepts the same allowance alongside the remaining 1,536 MB trial.
+- 2026-12-31T05:21Z The first boot reached the console in 95.9 seconds and SSH in 101 seconds, then shut down. G7 from b32ffd4860 queued for 2,048 MB at 05:21 UTC behind two 1,536 MB trials.
+- 2026-12-31T05:23Z G7 started after 16 seconds in the VM queue. Sign-in exceeded the desktop timing limit. Checking the Software results independently.
+- 2026-12-31T05:32Z The full arm64 desktop check measures access and search. For the remaining import timings and close trial, prepare a separate command that uses the same two catalogs and the regular Mac VM memory queue. No second VM while the OS trial needs the slot.
+- 2026-12-31T05:33Z OS confirmed both trials fit beside the remaining 1,536 MB VM. Reuse the 2,048 MB slot for the changed-catalog and exit trial once G7 stops. Leave the image separate from both trials through disposable copies.
+- 2026-12-31T05:33Z The Mac VM tool can run the installed import check in a private callback with the standard memory queue and disposable disk. The arm64 copy must switch both AppStream branches, the watched file and the cache key, and use x86_64 for the foreign entry.
+- 2026-12-31T05:33Z G7 reached the launcher after about 12 minutes. The private disk will stay stopped after this run for the separate import measurement.
+- 2026-12-31T05:35Z The private arm64 import command passed syntax and comparison checks against the x86 trial. The Store, helper, host and framework in image 33 all pin f148979be1. No VM started during preparation.
+- 2026-12-31T05:38Z The importer drops a read when the inventory becomes stale. Search changes do not cancel it. To exercise cancellation with the window open, prepare a separate x86_64 guest check that interrupts the disposable account’s catalog service during partial output, then restores the service and checks the same window. Only the permission page differs between the two Software revisions.
+- 2026-12-31T05:39Z Software receives one socket by file name. Replacing it could leave a running app bound to an old socket. The new trial will stop the guest account’s service while keeping its socket active.
+- 2026-12-31T05:39Z I inspected the arm64 Software window. Searching for aardvark returned one app, Aardvark Reader, with its magenta icon, the description “Stands in for a catalogue” and the source “A test source”.
+- 2026-12-31T05:41Z The open-window command now samples the guest service and the same window and Flatpak instance. It copies the cache after the paused reader disappears and before asking the service to start again.
+  - The live socket can start the service early. The trial records whether the service was inactive at each sample and requires the old digest before a replacement reader.
+- 2026-12-31T05:41Z The desktop VM stopped. Starting the 2,048 MB arm64 import and exit check on a fresh overlay of the same stopped image at 05:41 UTC. Allow 12 minutes for preflight and queue and 22 minutes for the guest including the ten-minute margin.
+- 2026-12-31T05:42Z G7 stopped at 05:41 UTC after 1,210 seconds. I read the results. Software passed all three checks and G34 passed. I saw one result, with the right summary and icon. G7 failed the top bar count and a newer Cosmos check. G46 also failed. Sent the details to OS.
+  - The next test matched the sealed image and queued behind two 1,536 MB trials.
+- 2026-12-31T05:42Z The open-window trial passed offline checks for image 33 and 35 commands. Both mock SQLite copies matched all 3,430 expected rows. Setup matches the earlier x86_64 trial.
+  - No VM or job was started. The installed cancellation and recovery checks await the coordinator’s run.
+- 2026-12-31T05:42Z All five Software checks passed on arm64 image 33. Search showed 1,664 magenta pixels from zero. The installed com.rougeos.Store used Platform 26.08 with Wayland, DRI and only xdg-run/rouge-apps/apps:ro for files.
+  - G7 fetched the signed one-entry source in advance. Its 21 seconds include setup and cleanup. Import duration, memory, cancellation and cache behavior still need a separate trial.
+  - The full 1,210-second run failed unrelated G7 shell and Cosmos checks and G46. The VM stopped and the Software picture and results are saved.
+- 2026-12-31T05:42Z The five Software checks passed on arm64, including the read-only socket grant and removal of the test source. The 21 seconds included setup and cleanup. OS is comparing the desktop and link results against image 34.
+  - For the separate open-window check, I verified that both image versions have the same importer and Watch logic. Hosted x86_64 run 52910433658 began on image 33 at 05:42 UTC. Allow the prior 14 minutes plus ten, until 06:06 UTC. Use a normal stop and start of the disposable account’s service, keeping its socket active.
+- 2026-12-31T05:45Z The arm64 import check has waited three minutes. OS confirmed T2069 is next when one of the two 1,536 MB guests stops. The queue deadline is 05:53 UTC. The x86_64 hosted job is independent.
+- 2026-12-31T05:50Z The arm64 trial started around 05:50 UTC after about 8 minutes 40 seconds in the shared queue. Preflight confirmed the image matches the sealed disk. The command stops after 22 minutes. The other trial can still use 1,536 MB.
+- 2026-12-31T05:53Z OS reports G7, G8, G34 and G46 all passed with these checks in the image 34 main run 52900441777. Keep the image 33 failures separate. Use image 34 or later for new desktop checks.
+- 2026-12-31T05:55Z x86_64 image 33 run 52910433658 passed in 604 seconds after 43 seconds of preparation. I checked the app instance and window, pictures, file openings and cache digests. All five checks of the stopped service and its return used the same socket.
+  - The reader had written 16,268 bytes when paused. It exited 13 ms after the request to stop the account service, 371 ms after the pause. The complete prior 3,430-row index remained while the service was inactive. After restart one replacement reader updated the same focused window from the juniper to the willow edition. No catalog opened on unchanged search or relaunch.
+  - For the regular change the observed helper ran for 59 ms. The interval from opening the helper to copying the finished SQLite index was 236 ms, including observation. The reader peaked at 2,624 KiB observed. The app reached 221,208 KiB.
+- 2026-12-31T05:55Z OS requests image 34 for cancellation while Software stays open. Use run 52900441777 and keep the x86 trial’s interruption and identity checks. Prepare a fresh disk separately. Return the current VM slot to OS before starting any further VM.
+- 2026-12-31T05:56Z Verified image 34 on main at 7ce0fed8bb, artifact 18305312400 from base run 52900441777. The arm64 image and lint passed. The full run is still in progress.
+  - Preparing the separate 32 GiB disk without booting. Allow 20 minutes plus ten, until 06:26 UTC.
+- 2026-12-31T05:56Z The 4 KiB arm64 VM finished in 363 seconds on image 33. I read the pictures, index counts, digests and sampled limits and returned its memory slot to OS. One changed source started one reader. The helper ran for 78 ms observed at 2,032 KiB peak under the 64 MiB and five CPU second limits. Opening through completed SQLite copy took 345 ms including sampling. The app then showed 212,348 KiB peak. The database and write log were 4,096 and 3,296,032 bytes.
+  - After 16,262 output bytes we paused the reader and closed Software. The reader ended 636 ms after the pause. The complete previous 3,430 rows survived unchanged and one replacement reader loaded all 3,430 new listings on reopen. The new summary appeared with the same icon. Searches and unchanged relaunch never opened the catalog.
+  - The generated English case excludes a different language and an untyped developer entry. A second locale remains untested. The independent cancellation check while the app stays open on arm64 is next.

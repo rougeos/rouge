@@ -8,7 +8,7 @@ With T2732 included at `e145773f87`, both arm64 and x86_64 passed the refusal ch
 
 **Image 34.** OS landed `7ce0fed8bb` on main. Its full run is 52900441777. It pins Cosmos, Software, Task Manager and the framework to `c7b8a5e273` with desktop 82. Verify the installed pair of browser and page isolation helper (T2732, T2783) before using personal accounts. Check the terminal engine on arm64 and repeat Task Manager’s X11 Quit check after T2798.
 
-**Notes (T496, T2853).** Image 34 includes the shared editor but omits Notes from its installed apps. OS prepared the first installed trial of Notes and Terminal (T2866) together for after image 35. On both processors, open it from the launcher, edit a note, quit and reopen it. Verify the text and selection.
+**Notes (T496, T2853).** Image 34 includes the shared editor but omits Notes from its installed apps. OS started the first installed trial of Notes, Terminal and creation of the first environment together at `80a02e56ba` (52911273677, T2866, T2867). On both processors, open it from the launcher, edit a note, quit and reopen it. Verify the text and selection.
 
 **Installed on image 23.** Files lets people [rename an item](16-files-app.md#new-folder-and-rename) in Large Icons, List and Columns without leaving the view (T634, T775). Two overlapping windows returned in order after sign-in (T1709). Settings let a person without administrator rights change their own password (T2446).
 
@@ -52,9 +52,9 @@ Image 33 landed at `c7b8a5e273`, including the changes from image 32. The first 
 
    **Turn on Developer Mode in Settings (T2868).** The first preview at `c9ebf8ddfa` uses sample accounts. The password field is disabled. After design review, use the account service (T2352, T2458) to let an administrator turn it on for their own account. Check that the first environment appears once with Projects (OS T2867). Show how to reach the switch when Terminal has no environments. Turning it off stops running sessions. The folders remain. Test this path from a clean installation with Terminal (T2866) on both processors.
 
-   **Open the first shell (T2872, T2867, T2871).** Turning on Developer Mode creates Development with Projects. The first start downloads about 400 MB. Preview the progress and the reasons a download can fail. Show bytes received when known. The total may change. Offer Retry after a failure.
+   **Open the first shell (T2872, T2867, T2871).** Turning on Developer Mode creates Development with Projects. The first start downloads about 400 MB. The first preview at `a045c8f49c` shows progress with or without an estimated total, explains a failed download and offers Retry. The total may change.
 
-   When the service answers “preparing”, check that environment once a second. Continue the original request once it is ready. If the window closes or the environment disappears, stop waiting. Never repeat a request whose outcome is unknown. Check with Kit’s test service and then with a fresh account on both processors.
+   When the service answers “preparing”, follow that environment with Kit’s `waitForSetup` once a second. Repeated unreadable replies should end the wait. Downloads with no estimate can still continue. Continue the original request once it is ready. If the window closes or the environment disappears, stop waiting. Never repeat a request whose outcome is unknown. Check with Kit’s test service and then with a fresh account on both processors.
 
    After the first environment works, add creation, renaming, folder changes, stopping and removal to Settings with OS T2867 and Kit. Keep app links in their own review (T2726).
 
@@ -62,7 +62,7 @@ Image 33 landed at `c7b8a5e273`, including the changes from image 32. The first 
 
    Keep one `useTerminal` hook mounted per pane when switching tabs. Only the active tab needs views (T2819). Check that each hidden pane keeps its screen, scroll position and incoming output while losing focus and clipboard access. Closing a window should release the local terminal and leave the shell running in its environment.
 
-   On arm64 and x86_64, `bdef6f784c` passed 45 tests and six input checks with Ghostty’s text engine (D483) and a test session service (52908845436, 52908852485). The inactive tab kept receiving output. Dragging the divider resized both panes. The left pane took input after reconnecting and reopening. The shared tabs from `9f3f9574b0` are temporary. Bring only the app changes to Kit’s combined build when the tabs are approved (T2814). OS is preparing the installed trial with a temporary pin to `c17d4e8784` (T2866).
+   On arm64 and x86_64, `bdef6f784c` passed 45 tests and six input checks with Ghostty’s text engine (D483) and a test session service (52908845436, 52908852485). The inactive tab kept receiving output. Dragging the divider resized both panes. The left pane took input after reconnecting and reopening. The shared tabs from `9f3f9574b0` are temporary. Bring only the app changes to Kit’s combined build when the tabs are approved (T2814). The OS trial uses a temporary pin to `c17d4e8784` (T2866) and an environment that already has its image. Repeat with a first download before shipping.
 
    All four arm64 input checks passed (T2721). Desktop 82 has the control. Image 33 has the library recipe (T2734), but its framework still omits the engine. Image 34 builds the host with the terminal engine (T2811). Typed input reached a test shell and drew its answer. Check the installed terminal on arm64 with 16 KiB pages.
 
@@ -198,7 +198,9 @@ The owner approved [Software](17-first-party-apps.md#browsing-software) iteratio
 
 Give About and release notes the wider column. Put Permissions and App info in two separate cards in the narrower column (T508). Check that both cards still make sense when they stack in a small window.
 
-Software and its catalog reader ship together in the TEST image (T2397, T515, T516, T2403). On x86_64 image 33, Software found the test app using only the read-only service socket. One reader imported 3,430 entries after a change. Unchanged searches and a fresh launch never opened the catalog. Closing Software during a partial read preserved the previous index. Reopening replaced it once (52905119993). Repeat on arm64. Check that Software follows the image’s source order, currently Flatport before Flathub. Check cancellation while the app remains open and concurrent use of one reader (T2069). Review the switch to Kit’s app icon control with images supplied by the catalog service (T2330).
+Software and its catalog reader ship together in the TEST image (T2397, T515, T516, T2403). On both processors, the installed app on image 33 read through the service socket. One reader imported 3,430 entries after a change. From opening the helper through copying the finished SQLite index took 177 ms on x86_64 and 345 ms on arm64, including sampling. Unchanged searches and a fresh launch never opened the catalog. Closing Software during a partial read preserved the previous index. Reopening replaced it once (T2069).
+
+With Software open, stopping the service on x86_64 ended the reader in 13 ms. The old index stayed complete. On restart the same window showed the new summary after one read (52910433658). Repeat on arm64 with image 34. Check that Software follows the image’s source order, currently Flatport before Flathub. Review the switch to Kit’s app icon control with images supplied by the catalog service (T2330).
 
 **Software update trial (T2661).** After Refresh, the inventory can show a new build up to a second before Software offers Update. The test on main now waits for the action. The production controller is unchanged. All 28 local replay cases passed. On image 31, F14 confirmed one install, one update and one removal in three distinct jobs on each architecture. The controller took 4 seconds on x86_64 and 12 seconds in the arm64 VM.
 
