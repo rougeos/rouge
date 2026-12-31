@@ -10,7 +10,13 @@ import { WebView, type WebViewState } from "../../src/index.ts";
 // Constants.
 //
 
-const START: WebViewState = { url: "", title: "", isLoading: true, canGoBack: false, canGoForward: false };
+const START: WebViewState = {
+  url: "",
+  title: "",
+  isLoading: true,
+  canGoBack: false,
+  canGoForward: false,
+};
 
 //
 // Style.
@@ -65,7 +71,9 @@ const App: FC = () => {
         </List>
         <View src="stand-in:wheel" testID="page" onStateChange={setState} />
       </Panes>
-      <Readout testID="out-title" role="status" aria-label={`out-title=${state.title}`}>{state.title}</Readout>
+      <Readout testID="out-title" role="status" aria-label={`out-title=${state.title}`}>
+        {state.title}
+      </Readout>
     </Page>
   );
 };
