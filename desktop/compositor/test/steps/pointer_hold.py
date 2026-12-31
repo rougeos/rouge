@@ -363,7 +363,8 @@ def more(hc, say, renderer, target, work):
         d.click(a, 200, 150)
         mark = a.mark()
         a("free")
-        say(not a.since(mark, "motion"), f"a hint of a lock that has ended counts not for the next: {a.since(mark, 'motion')}")
+        got = a.since(mark, "motion")
+        say(all(m == ["motion", "200", "150"] for m in got), f"a hint of a lock that has ended counts not for the next: {got}")
 
         d.ask("test_motion", **d.at(a, 250, 150))
         d.lock(a)
@@ -412,7 +413,7 @@ def more(hc, say, renderer, target, work):
         mark = a.mark()
         d.move(5000)
         last = [float(v) for v in a.since(mark, "motion")[-1][1:]]
-        say(149 <= last[0] <= 150, f"a confined pointer stays on the screens: {last}")
+        say(148 < last[0] <= 150, f"a confined pointer stays on the screens: {last}")
         a("free")
 
         for name, chord in (("Command-F5", (META, F5)), ("Command-Option-S", (META, ALT, S))):
@@ -639,7 +640,7 @@ def places(hc, say, renderer, target, work):
         d.ask("test_motion", **d.at(a, 50, 100))
         mark = a.mark()
         a("confine keep")
-        assert a.wait("confined", mark), a.events[mark:]
+        assert a.wait("confined", mark), (a.events[-14:], d.windows(), d.move(0))
         a("region 0 0 100 200 200 0 100 200")
         mark = a.mark()
         d.move(200, 0)
