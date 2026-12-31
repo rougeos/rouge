@@ -80,10 +80,10 @@ test("a missing account reading cannot end setup or authorize a write", async t 
     assert.equal(page.view.finish, undefined);
   }
   await act(async () => page.replace({ ...row, revision: 8 }));
-  assert.equal(page.view.isDue, true);
+  await until(() => page.view.isDue === true, "setup still due at revision 8");
   assert.deepEqual(page.edits, []);
   await act(async () => page.replace({ ...row, revision: 9, personal_setup: undefined }));
-  assert.equal(page.view.isDue, false);
+  await until(() => page.view.isDue === false, "setup finished at revision 9");
   assert.deepEqual(page.edits, []);
 });
 
