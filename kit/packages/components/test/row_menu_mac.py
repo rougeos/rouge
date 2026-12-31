@@ -114,6 +114,7 @@ def item_at(win, path, spec, index):
         rect = [r for r in own_windows(win) if r not in win.before][-1][1:]
         # The item's place in the menu, as the popup lays it out.
         tree = win.app.tree()
+        print(f"REPORT popup: windows before {win.before}, now {own_windows(win)}, menu {find(tree, spec['menu'])['bounds']}, item {find(tree, spec['menu'] + '-act')['bounds']}", flush=True)
         menu, item = (find(tree, id)["bounds"] for id in (spec["menu"], f"{spec['menu']}-{('act', spec['second'])[index]}"))
         return rect[0] + item[0] - menu[0] + item[2] / 2, rect[1] + item[1] - menu[1] + item[3] / 2
     x, y, w, h = rect
