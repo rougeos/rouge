@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2026-12-31T11:49Z
+updated: 2026-12-31T11:50Z
 blocked: Move to Trash and Put Back await T783 and T1451. Delete Immediately and Empty Trash remain sample only pending T2889 and the shared dialog rule in T2938.
 parent: T1451
 preview: canvas kit/t2885-trash: Apps/Files/Trash/Move to Trash; Apps/Files/Trash/Put Back; Apps/Files/Trash/Keep both files; Apps/Files/Trash/Delete Immediately; Apps/Files/Trash/Empty Trash
@@ -109,3 +109,7 @@ Coordinate with OS on the second half of T783 (which currently blocks T1451 by l
   - The proposal and Kit’s latest guidance differ on a full disk. Asked Kit how the result will report a partial folder when the record cannot be updated. A missing mark alone cannot prove the folder is complete.
 - 2026-12-31T11:48Z blocked: Move to Trash and Put Back await T783 and T1451. Delete Immediately and Empty Trash remain sample only pending T2889 and the shared dialog rule in T2938.
 - 2026-12-31T11:49Z Kit confirmed that failing to save a warning does not stop removal. A partial result will say whether the warning was saved. Show “partly removed” only when the result or record establishes it. After a restart, never infer that an unmarked folder is intact. The revised types and checks are still pending.
+- 2026-12-31T11:49Z I checked Kit’s revised types and proposal at 7c7dba167c. A folder can be marked just before a crash without a single file being removed. Asked Kit to correct the wording of isPartial.
+  - For a partial or stopped result, a positive removed count confirms that something was deleted, even if isMarked is false. Keep that result with the exact item. A record alone can only warn that contents may be missing. The implementation and review remain open.
+- 2026-12-31T11:49Z I compared the sample warnings with the proposed calls. Empty Trash uses the top-level items confirmed together. Each folder’s contents are assessed when that folder’s removal starts. Make that timing explicit when reviewing the live warning. No build or deletion ran.
+- 2026-12-31T11:50Z Kit confirmed the distinction. The warning means a removal began and contents may be missing. The count in a partial or stopped result tells whether this attempt actually deleted anything.
