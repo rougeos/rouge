@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-30
-updated: 2026-12-30T14:14Z
+updated: 2026-12-30T21:19Z
 parent: T086
 ---
 
@@ -38,3 +38,8 @@ A trial first, in virtual machines only. Hibernation is its other half (T2713).
   - What macOS has and Linux 7.4 does not: writing the blocks compressed. So about two to three times as much is written for the same memory.
   - Next: a real prototype of the encryption with the tests that would show it wrong, then the measurement (T2780), then both outside readers.
 - 2026-12-30T14:14Z started
+- 2026-12-30T20:40Z Prototype of stage 1: a kernel patch for encrypting swap areas and its trial are committed on the work branch, not wired into the image.
+- 2026-12-30T20:40Z Virtual machine trials pass with 4 and 16 KiB pages; one short emulated round on x86_64. Not tried on real hardware.
+- 2026-12-30T20:54Z The first prototype works in virtual machines: with it on, nothing readable reached the disk and no data was wrong, also when memory or the disk ran out, under faults and after a power cut.
+  - Reading single pages back is slower than it should be. The likely cause is a wait and not the encryption itself; that is measured next, before the two outside readings.
+- 2026-12-30T21:19Z Measuring where the read-back time goes: the trial build waits its turn on the shared build machine.

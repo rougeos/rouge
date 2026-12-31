@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-30
-updated: 2026-12-30T19:34Z
+updated: 2026-12-30T23:58Z
 parent: T2732
 ---
 
@@ -46,3 +46,7 @@ With it, the condition goes that nobody signs in to an account in Cosmos.
 - 2026-12-30T18:45Z Waiting on two runs: the shorter image run 52815924438 (DL7 with the framework's check) and the 16 KiB variant image 52815993805. The VM slot for the 16 KiB check is asked for.
 - 2026-12-30T19:34Z Shorter image run 52815924438: three of the framework's checks pass on the image; the fourth could not start its program, as the test read the engine's folder wrongly. Fixed, running again.
   - The 16 KiB variant run failed before building: the CI step that names cache entries stops for this variant (on main too). Fixed on the branch with a case in its self-test, and started again.
+- 2026-12-30T20:34Z Image run 52824708102: DL6, DL8 and DL10 pass; DL7 has three of the framework's checks passing and every outside look, the fourth still failed because the test read the engine's folder with a program the stand-in Platform lacks. Fixed; running again. The 16 KiB image is still building.
+- 2026-12-30T22:02Z 16 KiB check with the trial pin done (variant run 52824705296, mac-vm test G7): Cosmos opens a page and it is shut in; the one red check is the Software catalogue icon, red on Cosmos's branch too. It is repeated with the final pin, building now.
+- 2026-12-30T22:02Z Coordinator: with 16 KiB pages, as on the M1, Cosmos shows pages and each page is shut in: all its checks pass in a virtual machine. It was the engine before its final version, so the check is made once more with the final one; that image is being built.
+- 2026-12-30T23:58Z Coordinator: in image 34 together with desktop 82, whose full run has started. With the final engine all checks of shut-in pages pass on the image. The repeat with 16 KiB pages is under way.

@@ -1,11 +1,11 @@
 ---
 id: T2811
 title: Terminal — Link the real terminal engine into the installed framework
-status: queued
-owner: unassigned
+status: in-progress
+owner: t2811-term-link
 area: os
 created: 2026-12-30
-updated: 2026-12-30T20:29Z
+updated: 2026-12-30T23:50Z
 parent: T507
 ---
 
@@ -21,5 +21,15 @@ T2722 covers permission to reach sessions. T507 covers the Terminal app and its 
 
 ## Done when
 
-- [ ] The native module in the installed framework uses the terminal engine from T2734 on both architectures. Its build and its licence check agree on the enabled features.
+- [x] The native module in the installed framework uses the terminal engine from T2734 on both architectures. Its build and its licence check agree on the enabled features.
 - [ ] A check with the packaged module shows typed input reaches a program and the response changes the screen. Record the image and module revision for Apps to repeat in T507 and T2349.
+
+## Log
+
+- 2026-12-30T20:32Z started
+- 2026-12-30T20:32Z Branch base/term-link from image 33's candidate: reading the element and the control from desktop 82.
+- 2026-12-30T20:32Z assigned: t2811-term-link
+- 2026-12-30T20:45Z Linking and a DL1 terminal check are on base/term-link (trial pin in its own commit); a run of the image with DL1, a run with the engine left out that must fail, and a 16 KiB kernel trial of the engine are going.
+- 2026-12-30T23:49Z DL1's terminal check: with the engine the typed line reached the shell and the answer filled the screen; without it neither happened. The engine's tests passed on a 16 KiB kernel. A last run with the check's own closing step repaired is going.
+- 2026-12-30T23:50Z Coordinator: accepted for image 34. In the installed system typed text reaches the shell and its answer changes the screen; without the engine the same check fails. The engine's own tests pass with 16 KiB pages. Open: the terminal itself on the M1's processor.
+- 2026-12-30T23:50Z checked: The native module in the installed framework uses the terminal engine from T2734 on both architectures. Its build and its licence check agree on the enabled features.
