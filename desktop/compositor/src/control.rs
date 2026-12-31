@@ -39,6 +39,8 @@
 //!                       drawn, how many pixels of the rectangle differ from
 //!                       what it shows now. Without "rect" it stops, and says
 //!                       them: "differing", a number a frame
+//!   {"cmd":"late_popups","ms":25}  each new popup is told its size that long
+//!                       after it asks; null: at once. Only with test input on
 //!   {"cmd":"display_properties"}  each connector of the screen's device:
 //!                       its properties, its CRTC's and primary plane's,
 //!                       and its EDID's colour (display_props.rs); read
@@ -267,6 +269,8 @@ enum Request {
     Shares,
     /// Every one drawn as it is `ms` after it went, and held there; null: let run. The check's alone.
     HoldLeaving { ms: Option<u64> },
+    /// Each new popup is told its size `ms` after it asks for it; null: at once. The check's alone.
+    LatePopups { ms: Option<u64> },
     /// The windows on their way in (entering.rs).
     Entering,
     /// `HoldLeaving` for those.
@@ -1259,6 +1263,11 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             json!({"ok": true})
         }
         Request::HoldLeaving { .. } if !state.test_input => json!({"ok": false, "error": "test input is off"}),
+        Request::LatePopups { .. } if !state.test_input => json!({"ok": false, "error": "test input is off"}),
+        Request::LatePopups { ms } => {
+            state.replaced.late = ms.map(std::time::Duration::from_millis);
+            json!({"ok": true})
+        }
         Request::HoldLeaving { ms } => {
             state.hold_leaving(ms.map(std::time::Duration::from_millis));
             json!({"ok": true})

@@ -50,6 +50,8 @@ TITLE = re.compile(r"^menu-bar-app-menu-(-?\d+)$")
 MENU = re.compile(r"^menu-bar-app-menu--?\d+-menu$")
 # The fewest of the 1600 watched pixels that a menu changes: its words and its tone.
 MENU_PIXELS = 40
+# Longer than a frame, and shorter than the compositor waits for a menu that replaces another.
+LATE_MS = 25
 ROW = re.compile(r"^menu-bar-app-menu--?\d+-menu(-row:-?\d+-menu)*-row:-?\d+$")
 
 
@@ -301,9 +303,12 @@ def an_app(d):
 
         # An app that does not answer: the menu before stays until the next one says so, and in the end.
         d.is_shut("Window a")
+        # (Each new menu is told its size late, so that there is a moment with no picture of it for certain.)
+        ask_ok(d.ctl, {"cmd": "late_popups", "ms": LATE_MS})
         along = [along_the_bar(d, "Text", "Edit", "Text", "Edit") for _ in range(3)]
         check("app-menus.along-the-bar", all(is_one_step(frames) for frames in along), {"pixels of a menu, a frame each": along})
         said, frames = not_answering_along(d, w)
+        ask_ok(d.ctl, {"cmd": "late_popups", "ms": None})
         settled(d)
         again = d.opens_menu("Edit", "Erase_All")
         d.key(ESC)
