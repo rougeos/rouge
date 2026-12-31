@@ -569,7 +569,7 @@
         "src/openWithDialog.tsx:86"
       ],
       "state": "draft",
-      "translation": "기본 앱을 사용할 수 없습니다. “{$fileName}”을(를) 열 다른 앱을 선택하세요."
+      "translation": "기본 앱을 사용할 수 없습니다. “{$fileName}”을(를) 열 다른 앱을 선택하십시오."
     },
     "5M9VlQmu": {
       "source": "Choose an app for “{$fileName}”.",
@@ -577,7 +577,7 @@
         "src/openWithDialog.tsx:86"
       ],
       "state": "draft",
-      "translation": "“{$fileName}”을(를) 열 앱을 선택하세요."
+      "translation": "“{$fileName}”을(를) 열 앱을 선택하십시오."
     },
     "Ggnv1xR6": {
       "source": "Your default app for “{$fileName}” is unavailable. No other app lists this file type.",
@@ -641,7 +641,7 @@
         "src/openWithDialog.tsx:96"
       ],
       "state": "draft",
-      "translation": "{$browser}에서 앱을 열려고 합니다. 앱을 선택하세요."
+      "translation": "{$browser}에서 앱을 열려고 합니다. 앱을 선택하십시오."
     },
     "wvVhkwOq": {
       "source": "From now on, this type of link opens in the chosen app without asking.",
