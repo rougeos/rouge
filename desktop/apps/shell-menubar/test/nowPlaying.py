@@ -363,8 +363,9 @@ def player_checks():
         gone = wait(label, lambda l: l is None)
         check("nowPlaying.gone-with-its-player", gone is None, {"item": gone})
 
-        # The panel opened by a press with no pointer on it, as a screen reader does it, and the player
-        # going then: the press goes with it.
+        # The panel opened by a press, and the player going then: the press goes with it, as does what
+        # the pointer did. (A surface's press here is the pointer's, so the pointer is moved off the middle
+        # once the item has gone: a screen reader's press has none on it.)
         player = Player(bus, status="Playing", title="Salt", artist=["Nord"])
         wait(label, lambda l: l == "Now Playing: Salt, Nord")
         time.sleep(0.6)
@@ -373,10 +374,12 @@ def player_checks():
         time.sleep(0.8)
         player.stop()
         player = None
-        wait(label, lambda l: l is None)
+        wait(lambda: there("bar-now-playing-place"), lambda t: not t)
+        time.sleep(0.6)
+        bar.inspect.call("input", surface="menu-bar", events=[{"type": "move", "key": "menu-bar-clock"}])
         time.sleep(0.6)
         player = Player(bus, status="Playing", title="Tide", artist=["Nord"])
-        came = wait(label, lambda l: l == "Now Playing: Tide, Nord")
+        came = wait(label, lambda l: l == "Now Playing: Tide, Nord", 4)
         time.sleep(1.0)
         out = there("bar-now-playing-panel")
         check("nowPlaying.next-player-comes-closed", is_out and came == "Now Playing: Tide, Nord" and not out,

@@ -250,7 +250,8 @@ export const NowPlayingItem: FC<NowPlayingItemProps> = props => {
     if (isOver) {
       readPlace();
     }
-    onItemHover(isOver);
+    // (The item of what has gone stays a moment: a pointer on it asks for nothing.)
+    onItemHover(isOver && isShown);
   };
   const onItemPress = () => {
     readPlace();
