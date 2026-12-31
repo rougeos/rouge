@@ -497,6 +497,13 @@ For `~/user/X`, check that `files/X` through that mount refers to the listed ite
 
 OS will first support both layouts. A later migration of an old account starts with an empty Trash and can change file identities. Under [D517](../decisions/D517-restoring-files-selection.md), Files restores the folder but leaves unconfirmed selections clear. Put Back checks the full saved identities of the item and its original parent. A path alone cannot establish a match.
 
+**Proposed desktop interface (T2885, T2884).** Files already runs without a window after sign-in. The dock asks Files for the state of Trash, opens it in Files and can ask Files to confirm emptying it. The transport under review is a private desktop socket for this account. A sandboxed app must not have access. Check the caller and review both ends before enabling it.
+
+- `WatchTrash` gives the current state and changes on one connection. While Files starts or reconnects, the state is unknown. If the mount or either folder is missing, Trash is unavailable. Neither means empty.
+- Count the entries in `trash/files`. At 1,000, report at least that many. The dock needs no names, dates or paths for this. An item without a usable record still appears in Trash with its original location unknown. A record without an item does not increase the count. Watch for changes while subscribed, group nearby updates and release the watch and open folders before sign-out.
+- `OpenTrash` and `RequestEmptyTrash` carry the activation from the press. The latter brings the confirmation forward in Files. The request alone never removes anything. Kit is checking how to limit removal to confirmed items (T2889).
+- A future `DropOnTrash` must match a selection that Files offered for that drag, including the identities of the items. Today the dock receives paths and cannot hand the drag itself to Files. Do not keep or log paths. Leave dropping off until Kit can carry a selection (T1627) and Files can verify it. Report a move only after it is confirmed and never replay an uncertain result.
+
 **Earlier trial (T724).** A rename on the Home volume took under 0.1 ms for a 300 MB file and for a folder of 2,000 items. Covering a directory inside Home to hide it from apps allowed writes that could then disappear. The separate mount avoids that problem. The timing came from the earlier trial.
 
 T721 proposes starting in Home. Undo and Put Back would refer to one specific move, so two discarded files with the same name could be restored independently. Keep the original in place if a move cannot be completed safely. If the original folder has disappeared or a new file occupies the name, offer another destination. Cancelling would leave the item in Trash.

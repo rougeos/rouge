@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2026-12-31T07:21Z
+updated: 2026-12-31T07:23Z
 parent: T1451
 ---
 
@@ -32,3 +32,6 @@ Coordinate with OS on the second half of T783 (which currently blocks T1451 by l
 - 2026-12-31T07:20Z Kit and Apps agree that Files shows the confirmation before emptying and handles the items. The dock needs the empty or full state, a count for accessibility, Open Trash, a request to empty it, and a way for dropped items to reach Files without the dock reading paths. Confirm the source of the count with OS.
 - 2026-12-31T07:21Z OS has started the second half of T783 for new and existing accounts. Kit is reviewing the dock in T2884. Proposed that Files provide a count while windowless and report unavailable separately. Verify the Home mount and both folders before presenting Trash as usable.
 - 2026-12-31T07:21Z OS targets image 36 or 37 if more work is needed. New accounts will start with Trash and existing accounts will move once at sign-in. Images 33 and 34 can already read both layouts. Verify a missing private mount gives an unavailable status.
+- 2026-12-31T07:22Z Proposed the Files interface to OS and Kit. Count payloads up to 1,000, including those missing their original location. Do not count a record without a corresponding item. Watch for changes while subscribed and release at sign-out. The dock requests confirmation in Files. A drop waits for an actual outcome and never silently retries.
+- 2026-12-31T07:23Z The sample uses the existing List menu and a separate Trash table with original folders and dates. The preview offers the shortcut from T081 and Delete only while the list has focus. The Empty Trash dialog uses Kit’s Cancel default.
+- 2026-12-31T07:23Z Correction from Kit after reading the drag support. The dock receives the dropped paths. It cannot pass the drag itself. Keep dropping unavailable until Kit supports dragging Files selections and Files can match the offer and identities. Open and request confirmation to empty can go first. Kit T2889 covers removing only the confirmed item.

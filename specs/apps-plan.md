@@ -4,8 +4,10 @@
 
 **Files on the Air (image 34).** The owner could not delete files or use Open and Save from Helion apps. Prioritize these two paths.
 
-- **Trash (T2885, T1451).** Review moving a Home item to Trash from Files with the keyboard or menu, seeing it in Trash and putting it back. Include a conflict at the original name and confirmation before permanent removal. Keep Empty Trash and deleting a single item distinct. Coordinate the dock entry with Kit (T2884) and the private account volume with OS (T783). OS targets image 36 or 37 for new and existing accounts. Verify both processors with generated files on an installed image. Never replace a failed move with permanent deletion.
+- **Trash (T2885, T1451).** Review moving a Home item to Trash from Files with the keyboard or menu, seeing it in Trash and putting it back. Include a conflict at the original name and confirmation before permanent removal. Keep Empty Trash and deleting a single item distinct. Coordinate the [dock entry and confirmation](16-files-app.md#trash-and-restore-under-review) with Kit (T2884, T2889) and the private account volume with OS (T783). OS targets image 36 or 37 for new and existing accounts. Verify both processors with generated files on an installed image. Never replace a failed move with permanent deletion.
 - **Open and Save (T659).** Pair the Files listener with the desktop provider and the OS change in a local image with desktop 84 (T935, T1701). Check from a sandboxed caller on the Air path, including cancellation, editing and replacement. Keep the trial private.
+
+**Task Manager on the Air (T2887).** The Memory column drops the decimal on whole values. Preview one decimal place throughout the existing MB column with numeric alignment, including individual processes. After review, check small and large inputs, missing readings and sorting on both processors.
 
 **Owner reviews (T2877).** A fresh reader checked all 20 open design reviews. First come the location explanation during setup (T497) and the paste warning in Terminal (T507). Compare the three ways Favorites can work with tabs in the T2064 preview.
 
