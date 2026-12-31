@@ -326,8 +326,11 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
     />
   );
   const selectedCount = shown.length;
-  const count = rows.length;
-  const counts = snapshot === undefined ? t`Opening…`
+  const count = isInTrash ? discardedRows.length : rows.length;
+  const counts = isInTrash && discarded.status !== "ready"
+    ? discarded.status === "loading" ? t`Opening…` : t`Unavailable`
+    : isInTrash ? t`${plural(count, { one: "# item", other: "# items" })}`
+    : snapshot === undefined ? t`Opening…`
     : snapshot.error ? t`Unavailable`
     : status === "size" ? t`Sorting by size…`
     : status === "modified" ? t`Sorting by date…`
@@ -336,11 +339,7 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
     : selectedCount ? t`${plural(selectedCount, { one: "# item selected", other: "# items selected" })}`
     : t`${plural(count, { one: "# item", other: "# items" })}`;
 
-  const discardedCount = discardedRows.length;
-  const subtitle = isInTrash
-    ? discarded.status === "loading" ? t`Opening…` : discarded.status !== "ready" ? t`Unavailable`
-      : t`${plural(discardedCount, { one: "# item", other: "# items" })}`
-    : volume?.isReadOnly ? t`Read Only · ${counts}` : counts;
+  const subtitle = volume?.isReadOnly ? t`Read Only · ${counts}` : counts;
   const selectedVolume = volume && `disk-${volume.id}`;
   const homePlace = sections[0].items.find(item => item.id === (path || "/"))?.id;
   const selectedPlace = isInTrash ? TRASH_PATH : openingVolume ? `disk-${openingVolume}`
