@@ -950,7 +950,8 @@ export const List: FC<ListProps> = props => {
       return;
     }
     if (was.content !== contentKey) {
-      native.show(list, shown !== undefined ? { row: shown } : "start");
+      // Other content is opened, not scrolled to: at once.
+      native.show(list, shown !== undefined ? { row: shown } : "start", false);
     } else if (shown !== undefined && shown !== was.row) {
       native.show(list, { row: shown });
     }

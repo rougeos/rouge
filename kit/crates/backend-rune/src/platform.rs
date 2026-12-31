@@ -172,6 +172,11 @@ pub(crate) fn on_scroll_event<S>(_: &mut S, ev: &WindowEvent, tx: &mut Tx) -> bo
         crate::zoom_view::fingers(ev);
     }
     probe_log::event(ev, os_momentum, tx.input_time());
+    match ev {
+        WindowEvent::Wheel { .. } if !os_momentum => crate::moves::scrolled(),
+        WindowEvent::PointerButton { pressed: true, .. } => crate::moves::pressed(tx),
+        _ => {}
+    }
     crate::rows::note_button(ev);
     if crate::busy::hold_trace()
         && let Some(kind) = discrete(ev)
