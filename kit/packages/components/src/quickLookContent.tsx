@@ -3,7 +3,7 @@
 // there is none. A PDF's thumbnails stand beside that, as a window's sidebar does.
 import { fileText, image, sidebar } from "@rouge-kit/icons";
 import { select, t, Tr } from "@rouge-kit/intl";
-import { Image, native, type HostNode } from "@rouge-kit/react";
+import { Image } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { useRef, useState, type FC } from "react";
 import { Column } from "./column.tsx";
@@ -188,17 +188,12 @@ export const QuickLookContent: FC<QuickLookContentProps> = props => {
   const { picture, failure } = shown.result;
   const { pages } = shown;
   const [isOver, setIsOver] = useState(false);
-  const columnRef = useRef<HostNode>(null);
+  const turnRef = useRef<(page: number) => void>(null);
   const detail = isSlow ? <Tr>Loading…</Tr>
     : picture ? <Tr>{picture.originalSize.width} × {picture.originalSize.height}</Tr>
     : pages?.count !== undefined && !failure ? <Tr>Page {inView.page} of {pages.count}</Tr>
     : undefined;
   const box = { w: size.width, h: size.height };
-  const showPage = (page: number) => {
-    if (columnRef.current) {
-      native.scrollTo(columnRef.current, 0, tops[page - 1]!);
-    }
-  };
 
   return (
     <>
@@ -237,7 +232,7 @@ export const QuickLookContent: FC<QuickLookContentProps> = props => {
             label={t`Thumbnails`}
             height={size.height}
             testID={testID}
-            onChoose={showPage}
+            onChoose={page => turnRef.current?.(page)}
             onLook={onThumbnailsLook}
           />
         ) : undefined}
@@ -261,7 +256,7 @@ export const QuickLookContent: FC<QuickLookContentProps> = props => {
               </Reason>
             </>
           ) : pages && tops.length > 1 ? (
-            <QuickLookPages key={shown.item.id} name={name} pages={pages} width={size.width} tops={tops} height={size.height} inView={inView} columnRef={columnRef} testID={testID} onLook={onLook} />
+            <QuickLookPages key={shown.item.id} name={name} pages={pages} width={size.width} tops={tops} height={size.height} inView={inView} turnRef={turnRef} testID={testID} onLook={onLook} />
           ) : picture ? (
             <Picture source={{ pixels: picture.pixels }} fit="cover" label={name} style={box} testID={testID && `${testID}-picture`} />
           ) : thumbnail ? (

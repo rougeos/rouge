@@ -30,7 +30,7 @@ await build({
       export { pagesInView, keptPlace } from "./src/pageLayout.ts";
       export { quickLookPagesSizes } from "./src/quickLookSize.ts";
       export { readWith } from "../pictures/src/readPicture.ts";
-      export { fake, Fakes, useViewSize } from "@rouge-kit/react";
+      export { fake, Fakes, native, useViewSize } from "@rouge-kit/react";
       export { CloseQuickLook, CommandPlaceContext, CommandRegistry, defineShortcuts, NextPage, PreviousPage } from "@rouge-kit/commands";`,
     resolveDir: pkg,
     loader: "ts",
@@ -114,7 +114,7 @@ function files() {
 
 /** The panel over a caller that records what it is told, and does not remove the panel. Files are
  *  read with `read`, or with the system's own reader for `null`. */
-function shown(item, read = reader().read, { hasOpen = true } = {}) {
+function shown(item, read = reader().read, { hasOpen = true, createNodeMock } = {}) {
   const said = [];
   let areThumbnailsShown = false;
   const registry = new m.CommandRegistry({ keymap: KEYMAP, onError: (e) => { throw new Error(e.message); } });
@@ -125,7 +125,7 @@ function shown(item, read = reader().read, { hasOpen = true } = {}) {
     areThumbnailsShown, onThumbnailsChange: (areShown) => { areThumbnailsShown = areShown; said.push(areShown ? "thumbnails" : "no thumbnails"); },
   })));
   let r;
-  act(() => { r = create(tree(item)); });
+  act(() => { r = create(tree(item), createNodeMock && { createNodeMock }); });
   // One element draws the thumbnail and then the picture: only the picture is named.
   const drawn = (id) => r.root.findAll((n) => typeof n.type === "string" && n.props.testID === `ql-${id}`)[0];
   const part = (id) => {
@@ -835,3 +835,63 @@ test("a wide page among upright ones: its own height, and the next one 8 points 
   p.unmount();
 });
 
+
+test("a page key counts from the place asked for, before any scroll is told", async (t) => {
+  const scrolled = [];
+  t.mock.method(m.native, "scrollTo", (_, x, y) => scrolled.push(y));
+  t.mock.method(m.native, "show", () => {});
+  const f = files();
+  const pages = pagesReader();
+  const item = f.item("report", { name: "Report.pdf", kind: "application/pdf", thumbnail: undefined });
+  // Elements to scroll: any object stands for one here.
+  const p = shown(item, pages, { createNodeMock: () => ({}) });
+  await f.asked[0].opens("PDF", { isLong: true });
+  await read();
+  // The room less 16 points above and below it.
+  const sizes = (hasThumbnails) => m.quickLookPagesSizes("flush", { width: ROOM.width, height: ROOM.height - 32 }, LETTER, 12, hasThumbnails, new Map());
+  const asked = (...keys) => {
+    scrolled.length = 0;
+    keys.forEach((key) => p.key(key));
+    return scrolled.slice();
+  };
+  const { tops, height } = sizes(false);
+  assert.deepEqual(asked("PageDown", "PageDown"), [tops[1], tops[2]]);
+  assert.deepEqual(asked("PageUp", "PageUp"), [tops[1], 0]);
+  assert.deepEqual(asked("PageDown", "PageUp"), [tops[1], 0]);
+  // At the last page nothing goes further.
+  asked(...Array(11).fill("PageDown"));
+  assert.deepEqual(asked("PageDown", "PageDown"), [tops[11], tops[11]]);
+  assert.deepEqual(asked("PageUp"), [tops[10]]);
+  // A page chosen in the thumbnails, and a page key at once.
+  act(() => p.part("thumbnails-button").props.onPress());
+  p.show(item);
+  await read();
+  const beside = sizes(true).tops;
+  scrolled.length = 0;
+  p.press("thumbnail-4");
+  p.key("PageDown");
+  assert.deepEqual(scrolled, [beside[3], beside[4]]);
+  p.unmount();
+});
+
+test("a page key asks for no place past the column's end", async (t) => {
+  const scrolled = [];
+  t.mock.method(m.native, "scrollTo", (_, x, y) => scrolled.push(y));
+  t.mock.method(m.native, "show", () => {});
+  const f = files();
+  // Wide pages, lower than the view: the column ends before the last one reaches its top.
+  const wide = { width: 792, height: 612, unit: "points" };
+  const pages = pagesReader((page) => ({ kind: "picture", image: { width: 10, height: 8, release() {} }, format: "pdf", original: wide, page, pages: 12 }));
+  const p = shown(f.item("report", { name: "Report.pdf", kind: "application/pdf", thumbnail: undefined }), pages, { createNodeMock: () => ({}) });
+  await f.asked[0].opens("PDF", { isLong: true });
+  await read();
+  const { tops, height } = m.quickLookPagesSizes("flush", { width: ROOM.width, height: ROOM.height - 32 }, wide, 12, false, new Map());
+  const end = tops[12] - 8 - height;
+  assert.ok(end < tops[11]);
+  for (let i = 0; i < 12; i++) p.key("PageDown");
+  assert.deepEqual(scrolled.slice(-2), [end, end]);
+  scrolled.length = 0;
+  p.key("PageUp");
+  assert.deepEqual(scrolled, [tops[10]]);
+  p.unmount();
+});

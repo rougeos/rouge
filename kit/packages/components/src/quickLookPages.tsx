@@ -7,7 +7,7 @@ import { NextPage, PreviousPage, useCommandHandler } from "@rouge-kit/commands";
 import { t } from "@rouge-kit/intl";
 import { native, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { useLayoutEffect, useRef, type FC, type RefObject } from "react";
+import { useImperativeHandle, useLayoutEffect, useRef, type FC, type RefObject } from "react";
 import { PageColumn } from "./pageColumn.tsx";
 import { keptPlace, PAGE_GAP, pagesInView, turnedPage, type PagesInView } from "./pageLayout.ts";
 import type { DocumentPagesController } from "./useDocumentPages.ts";
@@ -31,8 +31,8 @@ interface QuickLookPagesProps {
   readonly tops: readonly number[];
   readonly height: number;
   readonly inView: PagesInView;
-  /** The column: a page chosen elsewhere scrolls it. */
-  readonly columnRef: RefObject<HostNode | null>;
+  /** Given the way to a page, for one chosen elsewhere. */
+  readonly turnRef: RefObject<((page: number) => void) | null>;
   readonly testID: string | undefined;
   readonly onLook: (inView: PagesInView) => void;
 }
@@ -53,9 +53,11 @@ const Scroller = tiwi.scroll`
 //
 
 export const QuickLookPages: FC<QuickLookPagesProps> = props => {
-  const { name, pages, width, tops, height, inView, columnRef, testID, onLook } = props;
+  const { name, pages, width, tops, height, inView, turnRef, testID, onLook } = props;
   const count = tops.length - 1;
   const at = useRef({ y: 0, tops });
+  const scrollerRef = useRef<HostNode>(null);
+  const held = (y: number) => Math.max(0, Math.min(y, tops[count]! - PAGE_GAP - height));
 
   const look = (y: number) => {
     at.current = { y, tops };
@@ -69,25 +71,30 @@ export const QuickLookPages: FC<QuickLookPagesProps> = props => {
   // the page is kept.
   useLayoutEffect(() => {
     const was = at.current;
-    const y = Math.max(0, Math.min(keptPlace(was.tops, tops, was.y), tops[count]! - PAGE_GAP - height));
-    if (Math.abs(y - was.y) >= 0.5 && columnRef.current) {
-      native.show(columnRef.current, { offset: y });
+    const y = held(keptPlace(was.tops, tops, was.y));
+    if (Math.abs(y - was.y) >= 0.5 && scrollerRef.current) {
+      native.show(scrollerRef.current, { offset: y });
     }
     look(y);
   }, [height, tops]);
 
+  // The place asked for is kept at once: a page key can come before the scroll is told, and counts
+  // from there.
   const turnTo = (page: number) => {
-    if (columnRef.current) {
-      native.scrollTo(columnRef.current, 0, tops[Math.min(count, Math.max(1, page)) - 1]!);
+    if (scrollerRef.current) {
+      const y = held(tops[Math.min(count, Math.max(1, page)) - 1]!);
+      at.current = { y, tops };
+      native.scrollTo(scrollerRef.current, 0, y);
     }
   };
+  useImperativeHandle(turnRef, () => turnTo);
   useCommandHandler(PreviousPage, () => turnTo(turnedPage(tops, at.current.y, -1)));
   useCommandHandler(NextPage, () => turnTo(turnedPage(tops, at.current.y, 1)));
 
   return (
     // The start is asked for: the core keeps a scroll area's place by its `testID`, so without it the
     // next PDF would show from where this one was left.
-    <Scroller ref={columnRef} role="group" aria-label={t`Pages`} initialScroll="start" testID={testID && `${testID}-pages`} onScroll={({ y }) => look(y)}>
+    <Scroller ref={scrollerRef} role="group" aria-label={t`Pages`} initialScroll="start" testID={testID && `${testID}-pages`} onScroll={({ y }) => look(y)}>
       <PageColumn name={name} pages={pages.pages} tops={tops} width={width} inView={inView} testID={testID} />
     </Scroller>
   );

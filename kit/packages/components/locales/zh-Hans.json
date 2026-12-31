@@ -165,7 +165,7 @@
       "source": "Close Quick Look",
       "where": [
         "src/quickLook.tsx:335",
-        "src/quickLookContent.tsx:210"
+        "src/quickLookContent.tsx:205"
       ],
       "state": "draft",
       "unsure": "A name of a feature, taken from no desktop in particular.",
@@ -190,8 +190,8 @@
     "W2nQ8iYj": {
       "source": "Thumbnails",
       "where": [
-        "src/quickLookContent.tsx:213",
-        "src/quickLookContent.tsx:237"
+        "src/quickLookContent.tsx:208",
+        "src/quickLookContent.tsx:232"
       ],
       "state": "draft",
       "translation": "缩略图"
@@ -208,7 +208,7 @@
         "other": "This file can’t be read."
       },
       "where": [
-        "src/quickLookContent.tsx:249"
+        "src/quickLookContent.tsx:244"
       ],
       "state": "draft",
       "translation": {
@@ -233,7 +233,7 @@
         "other": "This file can’t be read."
       },
       "where": [
-        "src/quickLookContent.tsx:255"
+        "src/quickLookContent.tsx:250"
       ],
       "state": "draft",
       "translation": {
@@ -249,7 +249,7 @@
     "wRR604zR": {
       "source": "Pages",
       "where": [
-        "src/quickLookPages.tsx:90"
+        "src/quickLookPages.tsx:97"
       ],
       "state": "draft",
       "translation": "页面"
