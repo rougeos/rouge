@@ -11,7 +11,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 const { current, watch, write } = await import("../src/family.ts");
 const { computer } = await import("../src/sources.ts");
-const { startFakeComputer } = await import("../src/testing.ts");
+const { startFakeComputer, FAKE_TIME_ZONES } = await import("../src/testing.ts");
 const { checkComputerName } = await import("../src/index.ts");
 
 async function until(condition) {
@@ -216,4 +216,68 @@ test("a field is told whether a name can be used, and what could be", () => {
   for (const nothing of ["", "   ", "'", "---", "\u65e5\u672c", "?"]) {
     assert.deepEqual(checkComputerName(nothing), { isUsable: false, suggestion: undefined }, nothing);
   }
+});
+
+// The zones the computer accepts (T2961).
+/** Watches the zones of a stand-in that starts as `start` says, for `then`. */
+async function withZones(start, then) {
+  const fake = await startFakeComputer(start);
+  const stop = watch(computer.timeZones, () => {});
+  try {
+    await then(fake);
+  } finally {
+    stop();
+    await sleep(500);
+    await fake.stop();
+  }
+}
+
+const listed = (...zones) => ({ kind: "listed", zones });
+const zonesNow = () => current(computer.timeZones);
+
+test("no answer yet, no service, failed and a list are told apart", async () => {
+  await withZones({ timeZones: { kind: "unknown" } }, async (fake) => {
+    // Nothing says that the stand-in was asked, so another source of the same helper does.
+    const stop = watch(computer.timeZone, () => {});
+    await until(() => current(computer.timeZone).kind === "value");
+    stop();
+    assert.deepEqual(zonesNow(), { kind: "unknown" });
+    await fake.set({ timeZones: { kind: "noService" } });
+    await until(() => zonesNow().kind === "noService");
+    await fake.set({ timeZones: { kind: "failed" } });
+    await until(() => zonesNow().value?.kind === "failed");
+    assert.deepEqual(zonesNow(), { kind: "value", value: { kind: "failed" } });
+    await fake.set({ timeZones: listed("Asia/Kolkata", "Etc/UTC") });
+    await until(() => zonesNow().value?.kind === "listed");
+    assert.deepEqual(zonesNow().value, listed("Asia/Kolkata", "Etc/UTC"));
+  });
+});
+
+test("a computer's list is the system's, in its order, without the bare UTC", async () => {
+  await withZones({ timeZones: listed(...FAKE_TIME_ZONES, "UTC") }, async () => {
+    await until(() => zonesNow().kind === "value");
+    assert.deepEqual(zonesNow().value, listed(...FAKE_TIME_ZONES));
+    assert.ok(FAKE_TIME_ZONES.includes("Etc/UTC") && FAKE_TIME_ZONES.includes("Asia/Kolkata"));
+  });
+});
+
+test("UTC stays where it is the only name for it, and an empty list is a failure", async () => {
+  await withZones({ timeZones: listed("Europe/Zurich", "UTC") }, async (fake) => {
+    await until(() => zonesNow().kind === "value");
+    assert.deepEqual(zonesNow().value, listed("Europe/Zurich", "UTC"));
+    await fake.set({ timeZones: listed() });
+    await until(() => zonesNow().value.kind === "failed");
+  });
+});
+
+test("with no stand-in's word about them, the zones are a computer's", async () => {
+  await withZones({}, async () => {
+    await until(() => zonesNow().kind === "value");
+    assert.deepEqual(zonesNow().value, listed(...FAKE_TIME_ZONES));
+  });
+});
+
+test("where there is no helper there is no service", () => {
+  assert.equal(computer.timeZones.isAbsentWithoutHelper, true);
+  assert.equal(computer.timeZones.isOnDemand, true);
 });
