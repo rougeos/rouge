@@ -131,6 +131,11 @@ const KEPT = {
   "kit/packages/lock-look/src/lockPrompt.tsx": ["duration-300", "ease-out", "enter-fade", "exit-fade", "blur-fade"],
   // A minimized window's picture in the dock's prototype, which comes as the window reaches its place
   // (T780). The owner, 2026-12-26: "Minimizing works great." Its motion has a round of its own (T1941).
+  // The docking round (T2905): the springs are its quarter-speed switch, the standard's own times four.
+  "kit/apps/prototypes/windows/halvesDesktop.tsx": ["spring={…}", "spring={…}"],
+  "kit/apps/prototypes/windows/halvesPicture.tsx": ["spring={…}"],
+  "kit/apps/prototypes/windows/halvesTarget.tsx": ["spring={…}"],
+  "kit/apps/prototypes/windows/halvesWindow.tsx": ["spring={…}"],
   "kit/apps/prototypes/dock/windowMiniature.tsx": ["enter-delay-250", "enter-scale"],
   // The time and the date as somebody sees the locked screen again: a fade where they are, in the 300 ms
   // that the gold's scene brings them in (T2220; design/lock-screen.md, section 4).
