@@ -120,10 +120,15 @@ def inside_the_row(a):
     click(a, "sb-projects-drop")
     logged(a, "action.nothing", "action:projects:drop")
     reset(a)
-    click(a, "sb-downloads")
+    # The selected row's spinner turns, so the window is not waited on while it shows.
+    over(a, "sb-downloads")
+    pointer("click")
+    wait_for(lambda: out(a, "log") == "select:downloads")
     time.sleep(APART)
-    click(a, "sb-downloads-sync-busy")
-    logged(a, "action.a-busy-one-nothing", "select:downloads")
+    over(a, "sb-downloads-sync-busy")
+    pointer("click")
+    time.sleep(0.8)
+    check("sidebar-again.action.a-busy-one-nothing", out(a, "log") == "select:downloads", out(a, "log"))
     reset(a)
     click(a, "sb-documents")
     time.sleep(APART)
@@ -191,8 +196,8 @@ def by_focus(a):
     chord("shift", "Tab")
     logged(a, "focus.arriving-nothing", "")
     # The sidebar with the handler has the keyboard by now.
-    key("Down")
-    logged(a, "focus.had-arrived", "select:downloads")
+    key("Up")
+    logged(a, "focus.had-arrived", "select:invoices")
 
 
 def without(a):
