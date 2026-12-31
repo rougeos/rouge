@@ -79,7 +79,7 @@ const Label = tiwi.text`
 const Note = tiwi.text`
   w-[1480px]
   text-xs
-  text-tertiary
+  text-secondary
   whitespace-normal
 `;
 

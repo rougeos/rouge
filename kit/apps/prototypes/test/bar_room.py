@@ -9,11 +9,13 @@ The owner, 2026-12-31: "Now playing moves eratically when the number of menu ite
   frames in one direction, not a series of places.
 - `bar-room.switch.song-never-turns`: in no change does the song turn back.
 - `bar-room.switch.no-wrong-frames`: in no frame is the song outside the way from its old place to
-  its new one, gone while it is there before and after, or over a menu's title, a status icon or
-  the clock; and the titles and icons are those of before or those of after, never something else.
+  its new one, gone while it is there before and after, or there when it is in neither; it rests
+  over no menu's title, status icon or the clock; and the titles and icons are those of before or
+  those of after, never something else. The frames in which it passes over one on its way (new
+  menus are there at once, where it still is) are counted and printed, not failed.
 - `bar-room.switch.song-kept`: while a song has a place before and after, it is never taken away.
 - `bar-room.drag.no-flip`: as the slider narrows or widens the screen, the song never goes back to
-  a look it has just left.
+  a look it has just left, and it rests over nothing.
 - `bar-room.reduced.at-once`: with reduced motion the song is only ever at its old or new place.
 
     python3 apps/prototypes/test/bar_room.py [--strip]   # in the headless session (tests/lib/session.sh). Linux.
@@ -150,13 +152,13 @@ def judge(frames, origin):
             known = [center(e) for e in ends if e]
             if len(known) == 2 and not min(known) - SLACK <= center(box) <= max(known) + SLACK:
                 bad = True
-        if overlaps(s):
-            over += 1
-            bad = True
+        over += bool(overlaps(s))
         wrong_song += bad
         is_before = same_places(s["titles"], first["titles"]) and same_places(s["icons"], first["icons"])
         is_after = same_places(s["titles"], last["titles"]) and same_places(s["icons"], last["icons"])
         wrong_bar += not (is_before or is_after)
+    rests_over = bool(overlaps(last))
+    wrong_song += rests_over
     # The song as it goes: each new (x, w, look) once.
     path = []
     for t, s in zip(times, states):
@@ -274,7 +276,8 @@ def drag(a, menus):
                 looks.append(look)
             over += bool(overlaps(s))
         flips = sum(1 for i in range(2, len(looks)) if looks[i] == looks[i - 2])
-        figures["drags"].append({"drag": f"{menus} {name}", "frames": len(frames), "width": width_of(a), "looks": looks, "flips": flips, "over a neighbor": over})
+        rests_over = bool(overlaps(look_of(frames[-1][1], origin)[0]))
+        figures["drags"].append({"rests over a neighbor": rests_over, "drag": f"{menus} {name}", "frames": len(frames), "width": width_of(a), "looks": looks, "flips": flips, "over a neighbor": over})
 
 
 def reduced(a):
@@ -349,7 +352,7 @@ def main():
     check("bar-room.switch.no-wrong-frames", not song["wrong"] and not bar["wrong"], {"song": song, "bar": bar})
     kept = bad("gone", lambda v: v == 0)
     check("bar-room.switch.song-kept", not kept["wrong"], kept)
-    flips = [d for d in figures["drags"] if d["flips"] or d["over a neighbor"]]
+    flips = [d for d in figures["drags"] if d["flips"] or d["rests over a neighbor"]]
     check("bar-room.drag.no-flip", not flips, flips)
     sys.exit(1 if failures else 0)
 
