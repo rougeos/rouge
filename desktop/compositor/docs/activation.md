@@ -203,6 +203,34 @@ in Flatpak's sandbox (engine `org.flatpak`, the sandbox's own id; no unit's name
 screen has forgotten it. The token stands for that press, so it brings the browser's window forward, on whichever
 desktop that window is.
 
+## A dialog that names no window (T2844)
+
+A file dialog is a window of Files', and goes by the window it belongs to. An app that asks through the portal may
+name none. The portal service then asks which window that is, by `rouge_parent_v1` (`parent_asked.rs`), and is
+answered with a handle of it, as an app gives one out (`proposals/foreign-dialogs.md`), or with "none". It is offered
+to the portal service's unit alone, by the same rule as `rouge_press_v1`.
+
+The app's windows are those of Flatpak's sandbox with its id: no unit's name and nothing a window says counts. Of
+them it is:
+
+1. the one with the keyboard, or that the dialog with the keyboard belongs to;
+2. else the topmost on a desktop in sight;
+3. else the topmost on a desktop out of sight.
+
+A window that is not shown, minimized or hidden is none. The handle stands as long as the service holds the answer's object, at most 64
+at a time, and ends with its window.
+
+What follows is the table above, as for any dialog with a parent:
+
+- **The app has the keyboard:** the dialog opens in front and takes it, unless the person types there.
+- **It has not:** the dialog opens over its own window, behind what is in front, and is marked. A press on that
+  window, or the app's icon in the dock, brings the dialog. A modal one holds its window, also while the app is
+  behind.
+- **The window was not the one meant** (an app with several, where the person went to another before the request
+  came): the dialog is over that one. Closing or moving it frees it.
+- **No window to name** (minimized, hidden, no window, a program outside Flatpak's sandbox): the dialog opens as
+  one that nobody asked for. Going to the app later brings its window alone, not the dialog.
+
 ## The values
 
 All three are to be tuned, and are in one place in the code.

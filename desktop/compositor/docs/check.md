@@ -677,12 +677,19 @@ the shrink way:
 - `"top"` rounds the top two only; bad values are refused and change nothing;
 - at 1: a maximized window is cut, and a press in the black reaches it; with them on, the pointer
   moved is not a whole frame (`damaged_px`); the scene drawn in full (`bench`) costs at most
-  1.2 ms more with them on (MEASURE); a full-screen window is whole, and `drawn` says false; the
-  lock's cover is whole, and the desktop it opens onto has them.
+  1.2 ms more with them on (MEASURE); a full-screen window has them over it too (T1639), and `drawn`
+  says true; the lock's cover is whole, and the desktop it opens onto has them.
 
 The other steps have the corners too, as the desktop does. The ones that judge what a window, a layer or
 the wallpaper itself has in the screen's corners start without them (`start`'s `corners=False`, and
 `no_corners`, which says why): the corners' black lies over just those pixels.
+
+The menu bar over a full screen app (T1639, `test/steps/full_screen_bar.py`), on both renderers: the wait and
+a press before it, the crop with the app unmoved, presses on the bar and on a strip it takes none on, going,
+a press in the app, a drag to the top, a menu, an app that holds a grab or leaves full screen and comes back,
+the lock, the menu's key, two screens and Reduce Motion. That game mode has no corners over the game, and
+that the key brings the bar there, is `game_mode`'s (pixman); that the app's picture is the screen's again
+once the bar has gone is `scanout-check.py`'s.
 
 Then the wallpaper (T810, `wallpaper`), on both renderers at 1, at 1.75 and at 1.75 the shrink
 way. The other steps run with `--wallpaper none`, so that one known color is behind their windows.

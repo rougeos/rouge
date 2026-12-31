@@ -37,6 +37,13 @@ shares no build with the renderer.
     letters, digits, a few signs, Return, clicks and scrolls; a terminal for C and V only, with Shift.
     Every other client, and one whose metadata is not read, gets the keys as typed. Only the modifiers
     told change. See `kit/docs/proposals/command-key.md`.
+  - **The menu bar over an app in full screen** (T1639, D488; `src/full_screen_bar.rs`; `full_screen_bar`,
+    `game_mode`). It comes 0.15 s after the pointer is at the screen's top, or at the menu's key, as far as
+    it is down crops the app, and goes 0.3 s after the pointer has left it, at a press in the app, or, after
+    the key, as its menu closes. The corners are over a full screen window too, but not while a game has game
+    mode. The bar's button there leaves full screen by `take_out`, with no window moved under the pointer
+    (`{"full_screen":"leave"}` on its feed). The control socket's `full_screen_bar` says how far down it is. The rules, on one page:
+    [menu-bar-over-full-screen](../../kit/docs/proposals/menu-bar-over-full-screen.md).
   - **With Control chosen, Alt-F4 closes the window with the keyboard** (`src/shortcut_key.rs`), as
     its red button does; with Command chosen the key is the app's. An account with no
     `keyboard.json` is given one at its first session on a screen: Command where a keyboard of a
@@ -262,6 +269,9 @@ shares no build with the renderer.
   only on a GPU with a render node, headless too (without it a client's window is drawn in software
   on a machine that has a card); on software paths clients get shared memory only, because the
   proof found Mesa crashing when dmabuf is offered on llvmpipe.
+- **A window can hold the pointer** (T1672, D487; `src/pointer_hold.rs`; `pointer_hold`): a lock or a
+  confinement, and the mouse's own movement, for the window in front once the person has pressed in it. Every
+  key that leads out gives the pointer back ([docs/pointer-lock.md](docs/pointer-lock.md)).
 - **Display scale** (T292; [the proposal](docs/proposals/display-scale.md), D205, D208; in
   `src/scale.rs`). The output has a scale: device pixels a point.
   - The default comes from the screen's density (D208): the step whose points per inch are nearest
@@ -2406,7 +2416,10 @@ What a client can and cannot do today:
       the move, whose keys these still are, and the press that puts the window down is no answer to it.
     - The window has `"moving":true` in the line while it lasts. The dock's program has a screen reader say that it
       has begun, and the keys that end it.
-  - Its last word is `{"dock":"look"}`, for an app that could not open: a dock that hides (below) is shown for
+  - It writes `{"starts":7}` at a press on it that starts or opens something, and `{"unopened":7}` if nothing
+    comes of it (T2848, `src/opening.rs`): the keyboard, which nobody has while a window is waited for, goes
+    back at once. It ends only the wait of that press.
+  - Its `{"dock":"look"}`, for an app that could not open, has a dock that hides (below) shown for
     4 s. It needs no press, and is heard once in 10 s.
   - The feed goes to the process that the compositor started, as a descriptor. Another that runs the same command
     has none, and is an ordinary client. The limit is the one named at the focused window's feed, below.
