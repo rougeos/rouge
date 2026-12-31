@@ -86,7 +86,8 @@ export async function film({ folders, only, bundle, out, times, scale = 2, size,
     const press = (id) => call(sock, { op: "act", id });
     const set = async () => {
       await call(sock, { op: "appearance", dark: appearance === "dark" });
-      if (reducedMotion) await call(sock, { op: "reduced_motion", on: true });
+      // Said either way: the machine's own setting is not the film's.
+      await call(sock, { op: "reduced_motion", on: reducedMotion });
     };
     const input = async () => {
       // A release is filmed from a press that has come to rest.

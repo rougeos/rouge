@@ -62,6 +62,7 @@ It writes `strip.png` (every frame under its time, to read at one look), `frame-
 points from the entry's corner; `target` where it is going; `opacity`, `scale`, `fill`). Measure from
 the JSON, not from the pictures. `--only` must name one entry.
 
+- The appearance and Reduce Motion are the command's (light and off unless said), not the machine's.
 - **What starts it**, at time 0: `--press`, `--hover`, `--down`, `--up ID` (by test id) or `--key NAME`.
   With none, the entry appearing. A bundle with none starts when the tool reaches it, which may be a
   little after its first frame.
