@@ -13,7 +13,7 @@ const VALUES =
   "edge_fade_e edge_fade_t edge_fade_b edge_fade_inset_s edge_fade_inset_e edge_fade_inset_t " +
   "edge_fade_inset_b edge_fade_band_s edge_fade_band_e edge_fade_band_t edge_fade_band_b " +
   "edge_fade_band_from_s edge_fade_band_from_e edge_fade_band_from_t edge_fade_band_from_b size weight " +
-  "lh lhr tracking color italic mono liga tabular ul align truncate truncate_fade wrap_text wrap_style lines " +
+  "lh lhr tracking color italic mono face liga tabular ul align truncate truncate_fade wrap_text wrap_style lines " +
   "select cursor caret ph sel motion presence enter enter_delay exit exit_delay child_exit blur_fade " +
   "blur_trail loop arc group ring_off";
 

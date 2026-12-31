@@ -86,7 +86,10 @@ pub fn spring((d, b): (f32, f32)) -> Spring {
 pub fn text_style(t: &TextStyle) -> rune::TextStyle {
     let mut s = rune::TextStyle::new(t.size, t.weight);
     if t.mono {
-        s = s.mono()
+        s = s.mono();
+        if let Some(face) = t.face {
+            s.family = rune::Family::intern(face);
+        }
     }
     if t.italic {
         s = s.italic()

@@ -323,6 +323,7 @@ fn run_style(st: &Style) -> Style {
         color: st.color,
         italic: st.italic,
         mono: st.mono,
+        face: st.face.clone(),
         liga: st.liga,
         tabular: st.tabular,
         ul: st.ul,

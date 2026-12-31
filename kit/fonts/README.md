@@ -17,6 +17,25 @@ checkout.
 | `files/RougeSystemKorean.ttf` | Rouge System's Hangul (variable), cut and renamed by `cut.py` (below) | Pretendard 1.3.9 | `public/variable/PretendardVariable.ttf` in `Pretendard-1.3.9.zip`, https://github.com/orioncactus/pretendard/releases/tag/v1.3.9; its SHA-256 is in `cut.py` | `cd7dfb522b9fe9575dd6b44584f41759caca07d8dc13d3d4aa04a054d86614db` |
 | `files/RougeSystemKorean-LICENSE.txt` | Its license and notice, Pretendard's | Pretendard 1.3.9 | `LICENSE.txt` in the same archive | `b04538c9abec39a3db75108cf0af0fd9c77032fe8aa2cf38345b4d250e98e38e` |
 
+## Monospace candidates (preview only, T2870)
+
+This branch alone, until the owner picks. Each is under the SIL Open Font License 1.1.
+
+| File | What | Version | From | SHA-256 |
+| --- | --- | --- | --- | --- |
+| `files/JetBrainsMono-VF.ttf` | JetBrains Mono (variable) | 2.304 | `fonts/variable/JetBrainsMono[wght].ttf` in `JetBrainsMono-2.304.zip`, https://github.com/JetBrains/JetBrainsMono/releases/tag/v2.304 | `662a196d58f1183bf2d77428b6d5283fe3f45161ab021bea4036bc98e5cac016` |
+| `files/JetBrainsMono-LICENSE.txt` | Its license | 2.304 | `OFL.txt` in the same archive | `30f0c136e3c88e422d0791acd97238870f9054a9729bc34cf2ff0d4ed8cac4ad` |
+| `files/GeistMono-VF.ttf` | Geist Mono (variable) | 1.900 (release v1.10.0) | `geist-font/GeistMono/variable/GeistMono[wght].ttf` in `geist-font-v1.10.0.zip`, https://github.com/vercel/geist-font/releases/tag/v1.10.0 | `12c9e2219aee52933fcd7d75dbd41884c0cd470144d7d3f89fb302f332c1f8d2` |
+| `files/GeistMono-LICENSE.txt` | Its license | 1.900 | `geist-font/OFL.txt` in the same archive | `021caa749f89fecd7c2e40a50499de29e84d2bc19251659b47d499c2fbfffc17` |
+| `files/IBMPlexMono-VF.ttf` | IBM Plex Mono (variable) | 1.000 | `fonts/complete/ttf/IBM Plex Mono Var-Roman.ttf` in `plex-mono-variable.zip`, https://github.com/IBM/plex/releases/tag/%40ibm%2Fplex-mono-variable%401.0.0 | `7e514ee3a359d82b2f572751dc2184f380a72160299c040b4c978a7093013743` |
+| `files/IBMPlexMono-LICENSE.txt` | Its license | 1.000 | `fonts/complete/ttf/license.txt` in the same archive | `91c25c350d3cac39da2736d74f7ba37ef648f5237a4e330a240615bc8d8c4360` |
+| `files/CommitMono-VF.ttf` | Commit Mono (variable) | 1.143 | `src/fonts/fontlab/CommitMonoV143-VF.ttf` at commit `d407cd2bf8e01ca1db70544052fbbb9606406c3b` of https://github.com/eigilnikolajsen/commit-mono (the release holds 400 and 700 alone) | `98de9a901163a769812c3cf2f1b86d63a98a9ced6720d747aa6652688407c34f` |
+| `files/CommitMono-LICENSE.txt` | Its license | 1.143 | `CommitMono-1.143/license.txt` in `CommitMono-1.143.zip`, https://github.com/eigilnikolajsen/commit-mono/releases/tag/v1.143 | `2e2dc937707819086e7631d02e6183fbe52316a89da0a611d9b09d3be7d4bd72` |
+| `files/MonaspaceNeon-VF.ttf` | Monaspace Neon (variable) | 1.400 | `Variable Fonts/Monaspace Neon/Monaspace Neon Var.ttf` in `monaspace-variable-v1.400.zip`, https://github.com/githubnext/monaspace/releases/tag/v1.400 | `e3cc8bf1c4a0384309d584c0dce9291166535066c538e60e2d5ac444b76fec4c` |
+| `files/MonaspaceNeon-LICENSE.txt` | Its license | 1.400 | `LICENSE` at the tag v1.400 of https://github.com/githubnext/monaspace | `0e84e5f7dd6f05e74a00f2fb828ca43e489d954f5509ff0fa439ea18c0d35fe9` |
+
+Their archives: `JetBrainsMono-2.304.zip` `6f6376c6ed2960ea8a963cd7387ec9d76e3f629125bc33d1fdcd7eb7012f7bbf`, `geist-font-v1.10.0.zip` `d1d0044f445342e257e83689207d38c0ebb027906b37f353d31ffb773af13232`, `plex-mono-variable.zip` `46bbde4aeab959180ebad197f5b841c6bb5c8070146ba02c31240556e1e0b40d`, `CommitMono-1.143.zip` `f7d1f26a7c7554800a996f76f5d706bf0648b936ca2a66b5bc4d46e3a2c49ed0`, `monaspace-variable-v1.400.zip` `b69a7f2a3c455c89dcb6cc23b61bb3fb8beecba728ccdebeccd80577e58de0c8`.
+
 The archives' own SHA-256: `Inter-4.1.zip`
 `9883fdd4a49d4fb66bd8177ba6625ef9a64aa45899767dde3d36aa425756b11e`, `Fira_Code_v6.2.zip`
 `0949915ba8eb24d89fd93d10a7ff623f42830d7c5ffc3ecbf960e4ecad3e3e79`, `Pretendard-1.3.9.zip`

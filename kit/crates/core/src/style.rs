@@ -190,6 +190,8 @@ pub struct Style {
     pub color: Option<ColorValue>,
     pub italic: Option<bool>,
     pub mono: Option<bool>,
+    /// Preview only (T2870): the family that monospace text below this is drawn with.
+    pub face: Option<String>,
     /// Ligatures and contextual alternates; `false` turns them off.
     pub liga: Option<bool>,
     /// Digits of equal width (OpenType `tnum`), for counts and columns of figures; inherited.
@@ -329,7 +331,7 @@ impl Style {
             pt pr pb pl mt mr mb ml gap abs hidden fill grad radius corners curve corner_smoothing bw bws bc bstyle opacity shadow
             blur bblur bsat rot rotate_x rotate_y perspective transform_origin scale scale_x scale_y off clip ring bar_top bar_bottom bar_start bar_end bar_edge bar_corners bounce_x bounce_y fade fade_s fade_e fade_share fade_min_s fade_min_e fade_reveal_s fade_reveal_e fade_inset_s fade_inset_e edge_fade edge_fade_s edge_fade_e edge_fade_t edge_fade_b
             edge_fade_inset_s edge_fade_inset_e edge_fade_inset_t edge_fade_inset_b edge_fade_band_s edge_fade_band_e edge_fade_band_t edge_fade_band_b
-            edge_fade_band_from_s edge_fade_band_from_e edge_fade_band_from_t edge_fade_band_from_b size weight lh lhr tracking color italic mono liga tabular ul align truncate truncate_fade
+            edge_fade_band_from_s edge_fade_band_from_e edge_fade_band_from_t edge_fade_band_from_b size weight lh lhr tracking color italic mono face liga tabular ul align truncate truncate_fade
             wrap_text wrap_style lines select cursor caret ph sel motion presence enter enter_delay exit exit_delay child_exit blur_fade blur_trail loop_ arc group ring_off);
         merge_boxes!(self, o; hover press group_press adjacent_press group_focus_visible focus focus_visible open checked selected highlighted invalid disabled
             dark inactive translucent sm md lg xl xxl);

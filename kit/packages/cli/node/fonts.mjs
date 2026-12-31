@@ -18,7 +18,8 @@ export const FONT_DIR = resolve(here, "../../../fonts/files");
  *  that script. */
 export const FONT_FILES = {
   KIT_FONT_INTERFACE: ["InterVariable.ttf", "InterVariable-Italic.ttf"],
-  KIT_FONT_CODE: ["FiraCode-VF.ttf"],
+  // Preview only (T2870): the candidates. The first is the monospace slot.
+  KIT_FONT_CODE: ["FiraCode-VF.ttf", "JetBrainsMono-VF.ttf", "GeistMono-VF.ttf", "IBMPlexMono-VF.ttf", "CommitMono-VF.ttf", "MonaspaceNeon-VF.ttf"],
   KIT_FONT_SCRIPTS: ["Thai=RougeSystemThai.ttf", "Hang=RougeSystemKorean.ttf"],
 };
 /** What the renderer draws with where a role has no file. */

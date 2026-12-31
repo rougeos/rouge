@@ -29,7 +29,8 @@ pub fn element(h: &Host, id: NodeId, look: &Inherited, font: &TextStyle, env: En
     let mut styles: Vec<SpanStyle> = Vec::new();
     for s in &p.stretches {
         let t = s.look.text_style();
-        if t.tracking != font.tracking || t.ligatures != font.ligatures || s.look.tabular != look.tabular {
+        let face = t.face.filter(|f| t.mono && (!font.mono || font.face != Some(f)));
+        if face.is_some() || t.tracking != font.tracking || t.ligatures != font.ligatures || s.look.tabular != look.tabular {
             let mut st = SpanStyle::new(s.range.start, s.range.end).letter_spacing(t.tracking.unwrap_or(0.0));
             let mut feats: Vec<([u8; 4], u16)> = Vec::new();
             if !t.ligatures {
@@ -40,6 +41,9 @@ pub fn element(h: &Host, id: NodeId, look: &Inherited, font: &TextStyle, env: En
             }
             if !feats.is_empty() {
                 st = st.features(feats);
+            }
+            if let Some(face) = face {
+                st = st.family(face);
             }
             styles.push(st);
         }

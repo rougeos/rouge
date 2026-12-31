@@ -321,8 +321,14 @@ fn fit(asked: f32, advance: f32, scale: f32) -> (f32, f32, f32) {
     (pixels / scale, (size * 1.35 * scale).round().max(1.0) / scale, size)
 }
 
-fn metrics(scale: f32, asked: Option<f32>) -> Metrics {
-    let style = |size: f32| TextStyle::new(size, 400.0).mono();
+fn metrics(scale: f32, asked: Option<f32>, face: Option<&str>) -> Metrics {
+    let style = |size: f32| {
+        let mut s = TextStyle::new(size, 400.0).mono();
+        if let Some(face) = face {
+            s.family = rune::Family::intern(face);
+        }
+        s
+    };
     let asked = text_size(asked);
     let advance = rune::text::measure("0000000000", &[], style(asked), None).0 / 10.0;
     let (width, height, size) = fit(asked, advance, scale);
@@ -491,7 +497,7 @@ pub(crate) fn window_left(h: &Host) {
 
 /// The element of node `id`, showing the terminal that `source` names, in a window that has the
 /// keyboard or not.
-pub fn element(id: NodeId, node_key: &str, source: &str, asked_size: Option<f32>, is_dark: bool, in_front: bool) -> El {
+pub fn element(id: NodeId, node_key: &str, source: &str, asked_size: Option<f32>, is_dark: bool, in_front: bool, face: Option<&str>) -> El {
     let outer = el().fill(color(palette::background(is_dark))).clip_x().clip_y().focusable(true).autofocus().cursor(rune::Cursor::Text);
     let terminal = kit_core::terminal::get(source);
     DRAWN.with_borrow_mut(|all| {
@@ -534,13 +540,13 @@ pub fn element(id: NodeId, node_key: &str, source: &str, asked_size: Option<f32>
             drawn.place.lock().unwrap().told = has_the_keyboard;
             terminal.focus(has_the_keyboard);
         }
-        let m = metrics(place.scale, asked_size);
+        let m = metrics(place.scale, asked_size, face);
         if place.size != [0.0; 2] {
             let cells = |room: f32, cell: f32| ((room - 2.0 * INSET) / cell).floor().clamp(0.0, 1000.0) as u16;
             terminal.window_holds(Size { columns: cells(place.size[0], m.width), rows: cells(place.size[1], m.height) });
         }
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
-        (is_dark, m.width.to_bits(), m.height.to_bits(), m.text.size.to_bits(), place.scale.to_bits(), place.has_keyboard).hash(&mut hasher);
+        (is_dark, face, m.width.to_bits(), m.height.to_bits(), m.text.size.to_bits(), place.scale.to_bits(), place.has_keyboard).hash(&mut hasher);
         let shown = drawn.screen.draw(&terminal, hasher.finish(), |r, cursor| row(r, cursor, m, is_dark, place.has_keyboard));
         outer = input(outer, &terminal, &drawn.place, source, m, shown.size);
         let mut cells = grid(shown.size.columns, m.width, m.height, shown.rows).color(color(palette::text(is_dark)));
@@ -822,19 +828,19 @@ mod tests {
         rune::credentials::scoped_headless(|| {
             let mut w = Window::open("sizes");
             let grid = |m: Metrics| Size { columns: ((640.0 - 2.0 * INSET) / m.width).floor() as u16, rows: ((400.0 - 2.0 * INSET) / m.height).floor() as u16 };
-            assert_eq!(sizes(&w), [grid(metrics(SCALE, None))]);
+            assert_eq!(sizes(&w), [grid(metrics(SCALE, None, None))]);
             w.shows("kept text", "kept text");
             w.terminal.select(Select::All);
             let selected = w.terminal.selected_text();
-            let large = grid(metrics(SCALE, Some(20.0)));
-            assert_ne!(large, grid(metrics(SCALE, None)));
+            let large = grid(metrics(SCALE, Some(20.0), None));
+            assert_ne!(large, grid(metrics(SCALE, None, None)));
             patch(&mut w, r#"["u",2,{"text_size":20}]"#);
             assert_eq!(sizes(&w), [large]);
             assert_eq!(w.terminal.size(), large);
             assert!(w.terminal.screen_text().ends_with("kept text"));
             assert_eq!(w.terminal.selected_text(), selected);
             patch(&mut w, r#"["u",2,{"text_size":null}]"#);
-            assert_eq!(sizes(&w), [grid(metrics(SCALE, None))]);
+            assert_eq!(sizes(&w), [grid(metrics(SCALE, None, None))]);
         });
     }
 
@@ -845,9 +851,9 @@ mod tests {
             w.shows("\x1b[?1000h\x1b[?1006hready", "ready");
             patch(&mut w, r#"["u",2,{"text_size":20}]"#);
             sizes(&w);
-            let m = metrics(SCALE, Some(20.0));
+            let m = metrics(SCALE, Some(20.0), None);
             let (x, y) = (inset(SCALE) + 30.5 * m.width, inset(SCALE) + 10.5 * m.height);
-            assert_ne!(cell_at(x, y, SCALE, metrics(SCALE, None), w.terminal.size()), (30, 10));
+            assert_ne!(cell_at(x, y, SCALE, metrics(SCALE, None, None), w.terminal.size()), (30, 10));
             w.rt.pointer_move(x, y);
             w.draw();
             w.rt.pointer_down(x, y);
@@ -1005,7 +1011,7 @@ mod tests {
         rune::credentials::scoped_headless(|| {
             let mut w = Window::open("selects");
             w.shows("hello world", "hello world");
-            let m = metrics(SCALE, None);
+            let m = metrics(SCALE, None, None);
             let at = |column: f32| (inset(SCALE) + column * m.width + 1.0, inset(SCALE) + m.height / 2.0);
             let ((x0, y0), (x1, y1)) = (at(0.0), at(4.0));
             w.rt.pointer_move(x0, y0);
@@ -1036,7 +1042,7 @@ mod tests {
         rune::credentials::scoped_headless(|| {
             let mut w = Window::open("mouse");
             w.shows("\x1b[?1000h\x1b[?1006hready", "ready");
-            let m = metrics(SCALE, None);
+            let m = metrics(SCALE, None, None);
             let (x, y) = (inset(SCALE) + 2.5 * m.width, inset(SCALE) + 1.5 * m.height);
             // The press that brings the window forward is not the program's.
             w.rt.window_focus(false);
