@@ -11,7 +11,7 @@ use crate::answer;
 use crate::ask::{self, Administrators};
 use crate::events::Events;
 use crate::pair;
-use crate::record::{Record, Res, KIND_PASSWORD, KIND_RECOVERY};
+use crate::record::{Privacy, Record, Res, KIND_PASSWORD, KIND_RECOVERY};
 use crate::store::Area;
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
@@ -154,6 +154,12 @@ fn row(p: &Person, reader: &Record, all: &Administrators) -> Value {
         }
         if let Some(layout) = &r.layout {
             v["keyboard"] = json!({"layout": layout, "variant": r.variant.as_deref().unwrap_or("")});
+        }
+        if r.privacy != Privacy::default() {
+            v["privacy"] = json!(r.privacy);
+        }
+        if r.is_setup_due {
+            v["personal_setup"] = json!("due");
         }
     }
     v
@@ -359,6 +365,8 @@ mod tests {
                     layout: text(&a["keyboard"]["layout"]),
                     // Not said in a record that was made with a layout alone.
                     variant: text(&a["keyboard"]["variant"]).filter(|v| !v.is_empty()),
+                    privacy: a.get("privacy").map(|p| serde_json::from_value(p.clone()).unwrap()).unwrap_or_default(),
+                    is_setup_due: a["personal_setup"] == "due",
                     ..sample("x")
                 }),
                 state: match a.get("signed_in") {
@@ -378,7 +386,18 @@ mod tests {
             assert_eq!(list(&all, &reader), *want, "{}", e["name"]);
             seen += 1;
         }
-        assert_eq!(seen, 30);
+        assert_eq!(seen, 31);
+    }
+
+    #[test]
+    fn privacy_and_the_due_setup_are_said_on_ones_own_row_alone() {
+        let mut p = person(1000, "ann", false, "active");
+        let said = |p: &Person, own| ["privacy", "personal_setup"].map(|k| seen(p, own, true, None, false).get(k).cloned());
+        assert_eq!(said(&p, true), [None, None]);
+        (p.record.privacy.usage, p.record.is_setup_due) = (Some(false), true);
+        assert_eq!(said(&p, true), [Some(json!({"usage": false})), Some(json!("due"))]);
+        // Not to an administrator either.
+        assert_eq!(said(&p, false), [None, None]);
     }
 
     /// The interface ties the three together: no display name, and nothing is

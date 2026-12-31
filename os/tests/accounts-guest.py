@@ -5042,6 +5042,11 @@ FIRST = "/run/rouge/first-account"
 FA, FA_PW = "fa1", "first-password-9c41"
 # The keys that were shown, and the user the image may not have yet.
 FA_KEYS, SETUP = [], ("rouge-setup", 855)
+# A made-up city, so that it is in a log only if the service wrote it there.
+FA_CITY = "Testville-7c1d"
+FA_PRIVACY = {"location": False, "usage": True, "errors": False,
+              "place": {"city": 1000001, "name": FA_CITY, "latitude": 47.3744, "longitude": 8.541}}
+FA_KEPT = {**FA_PRIVACY, "place": {**FA_PRIVACY["place"], "latitude": 47.37, "longitude": 8.54}}
 
 # One connection of the setup screen: told a line at a time what to send, it
 # prints each line it gets, and "closed" when there is no more.
@@ -5280,19 +5285,61 @@ def fa2(say):
     undone("folders and records emptied, as by a factory reset")
 
 
+@contextlib.contextmanager
+def first_row_at_start():
+    """What the list file of the first account says when its session's unit
+    starts, before anything of the session runs: a drop-in takes a copy. None:
+    the unit did not get that far, or there was no file."""
+    drop, copy = f"/run/systemd/system/rouge-session@{FA}.service.d", "/run/ag-first-row.json"
+    os.makedirs(drop, exist_ok=True)
+    with open(f"{drop}/90-ag.conf", "w") as f:
+        f.write(f"[Service]\nExecStartPre=+-/bin/sh -c 'cat /run/rouge/accounts-list/$$(id -u %i).json >{copy}'\n")
+    sh(["systemctl", "daemon-reload"])
+    got = {}
+
+    def read():
+        try:
+            with open(copy) as f:
+                got["rows"] = {row["name"]: row for row in json.load(f)["accounts"]}
+        except (OSError, ValueError) as e:
+            got["no copy"] = str(e)
+    try:
+        yield got
+        read()
+    finally:
+        os.unlink(f"{drop}/90-ag.conf")
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(copy)
+        sh(["systemctl", "daemon-reload"])
+
+
 def fa3(say):
     s = SetupScreen()
-    r = s.create()
+    r = s.create(privacy=FA_PRIVACY)
     say("the key is shown", sorted(r), r.get("answer") == "key")
     r = s.ask({"op": "confirm"})
     say("confirmed", r, r == {"answer": "done"})
+    # The setup's own sign-in, on the same connection (T2946): the desktop covers
+    # itself by what the row says when the session starts.
+    with first_row_at_start() as at_start:
+        r, said = s.ask({"op": "signin", "length": len(FA_PW)}, FA_PW), []
+        while "step" in r:
+            said.append(r["step"])
+            r = s.hear()
     s.close()
+    row = at_start.get("rows", {}).get(FA, {})
+    say("the row says that the personal setup is due before the session starts", [said, r, at_start],
+        row.get("personal_setup") == "due" and row.get("privacy") == FA_KEPT)
+    ok, reply, _ = fe("signout", FA)
+    say("signs out of the setup's sign-in", reply.get("error"), ok or r.get("answer") != "done")
     users = {u["user"]: u for u in fe("list")[1].get("users", [])}
     say("the one account is an administrator's", users, list(users) == [FA] and users[FA]["admin"] is True)
     with open(f"{AREA}/users/{FA}.json") as f:
         rec = json.load(f)
     kept = [rec.get(k) for k in ("realName", "language", "layout", "variant")]
     say("the record keeps the name, the language and the keyboard", kept, kept == ["First Person", "fr_CH.UTF-8", "ch", "fr"])
+    kept = [rec.get("privacy"), rec.get("personalSetup")]
+    say("and the privacy answers, with the personal setup due", kept, kept == [FA_KEPT, "due"])
     # The rule of os/accounts/src/subid.rs.
     want = [f"{FA}:{0x70000000 + (rec[k] - 1000) * 0x40000}:65536" for k in ("uid", "gid")]
     say("its ID range is in both files, and is its own", first_ranges(), first_ranges() == [[w] for w in want])
@@ -5328,6 +5375,7 @@ def fa4(say):
     say("the keys that were shown", len(FA_KEYS), len(FA_KEYS) == 6)
     found = sum(k in logs for k in (*FA_KEYS, FA_PW))
     say("those of them, or the password, that a log has", found, found == 0)
+    say("no log names the city", FA_CITY in logs, FA_CITY not in logs)
 
 
 def cmd_first(last="FA4"):
@@ -5888,6 +5936,27 @@ def ac2(say):
         and over["reply"] == {"error": CALLS + "BadRequest", "parameters": {}})
     told = changes_logged(log)
     say("the service's log has the two changes and nothing of the calls that changed nothing", told, told == (2, [(ACB, True, None)] * 2))
+    # The privacy answers (T2945): one at a time, in their own row alone.
+    revision = revision + 2
+    row = own_row(ACB)
+    say("an account that root made has no answer and no setup due", row, "privacy" not in row and "personal_setup" not in row)
+    place = {"city": 1000001, "name": "Testville", "latitude": 47.3744, "longitude": 8.541}
+    r = asks(ACB, account_call("Change", revision=revision, privacy={"usage": True, "place": place}))
+    one = asks(ACB, account_call("Change", revision=revision + 1, privacy={"errors": False}))
+    row = (one["file"].get("accounts") or [{}])[0]
+    say("one answer changes without the others, and the place is kept rounded", [r["reply"], row.get("privacy")],
+        row.get("privacy") == {"usage": True, "errors": False, "place": {**place, "latitude": 47.37, "longitude": 8.54}})
+    say("and is told among the events", row.get("event_counts"),
+        [c["count"] for c in row.get("event_counts", []) if c["what"] == "privacy_changed"] == [2])
+    others = [list_read(ACA)["rows"][ACB], list_read(ACC)["rows"]]
+    say("nobody else is told them", others, "privacy" not in others[0] and ACB not in others[1])
+    on = asks(ACB, account_call("Change", revision=revision + 2, privacy={"location": True}))
+    row = (on["file"].get("accounts") or [{}])[0]
+    say("location on takes the place away", row.get("privacy"), row.get("privacy") == {"location": True, "usage": True, "errors": False})
+    for what, more, field in (("a city with location on", {"privacy": {"place": place}}, "privacy"),
+                              ("asking for the setup", {"personal_setup": "due"}, "personal_setup")):
+        r = asks(ACB, account_call("Change", revision=revision + 3, **more))
+        say(f"{what} is refused", r["reply"], r["reply"] == refusal("value", field=field))
 
 
 def ac3(say):
@@ -7093,6 +7162,13 @@ def ac15(say):
     say("the new person is told what an administrator knows, until each is replaced", [r["reply"], done["reply"], told],
         told == [["password", "recovery_key"], ["recovery_key"], None])
     say("and then nothing that the administrator had opens it", opens, opens == [False, False, True, True])
+    # Its personal setup is due (T2946), and only its own call ends that.
+    rows = [own_row(ACD), list_read(ACA)["rows"].get(ACD, {})]
+    say("the new person's row says the setup is due, the administrator's not", rows,
+        rows[0].get("personal_setup") == "due" and "personal_setup" not in rows[1])
+    done = asks(ACD, account_call("Change", revision=rows[0].get("revision", 0), personal_setup=""))
+    row = own_row(ACD)
+    say("finished, and it stays so", [done["reply"], row], "personal_setup" not in row and "error" not in done["reply"])
     say("no key that was shown, and not the first password, is in a log", len(shown), all(map(is_key, shown)) and in_a_log(first, *shown) == [])
     ok, reply, _ = fe("wipe", ACD)
     S["users"].pop(ACD)

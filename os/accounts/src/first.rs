@@ -32,7 +32,7 @@ use crate::form;
 use crate::between::Sessions;
 use crate::greet::{self, line, send, turn, uid_of, ARRIVE, TURN};
 use crate::own;
-use crate::record::{self, Record};
+use crate::record::{self, Privacy, Record};
 use crate::signin;
 use crate::steps::{self, Created, NewAccount, NotDone, RecoveryKey};
 use crate::turns;
@@ -59,8 +59,8 @@ const CONNECTIONS: usize = 4;
 pub(crate) const HOLD: Duration = Duration::from_secs(30 * 60);
 /// The longest request there can be, its end included: every value as long as
 /// it may be, and each of its characters written as `\uXXXX`, or as two of them.
-const LINE_MAX: usize = 5760;
-const FIELDS: [&str; 7] = ["op", "user", "name", "language", "layout", "variant", "length"];
+const LINE_MAX: usize = 7552;
+const FIELDS: [&str; 8] = ["op", "user", "name", "language", "layout", "variant", "length", "privacy"];
 
 fn unavailable(reason: &str) -> Value {
     json!({"answer": "unavailable", "reason": reason})
@@ -101,9 +101,10 @@ fn asked(req: &Value) -> Result<(NewAccount<'_>, u64), &'static str> {
     if !record::valid_new_real_name(real_name) {
         return Err("name");
     }
+    let privacy = fields.get("privacy").map_or(Some(Privacy::default()), Privacy::first).ok_or("request")?;
     // The ID, the size and the rest of the answer are the service's to give.
     Ok((NewAccount { user, uid: 0, real_name, admin: true, by_another: false, pair: None, language: Some(language), layout: Some(layout), variant: Some(variant),
-                     size: 0, password: b"" }, length))
+                     privacy, is_setup_due: true, size: 0, password: b"" }, length))
 }
 
 /// What a creation says around its recovery key.
@@ -336,7 +337,7 @@ pub(crate) mod tests {
         for (k, v) in [("admin", json!(true)), ("admin", json!(false)), ("size", json!("1G")), ("uid", json!(1000)), ("password", json!("x"))] {
             assert_eq!(asked(&with(k, v)).err(), Some("request"), "{k}");
         }
-        for k in FIELDS.iter().filter(|k| **k != "op") {
+        for k in FIELDS.iter().filter(|k| !["op", "privacy"].contains(k)) {
             let mut r = request();
             r.as_object_mut().unwrap().remove(*k);
             assert_eq!(asked(&r).err(), Some("request"), "no {k}");
@@ -350,6 +351,32 @@ pub(crate) mod tests {
         // The names of the machine that this runs on, if it has any.
         for name in record::system_names_and_ids().0.iter().filter(|n| util::valid_name(n)) {
             assert_eq!(asked(&with("user", json!(name))).err(), Some("user"), "{name}");
+        }
+    }
+
+    #[test]
+    fn a_request_may_bring_privacy_answers() {
+        let of = |privacy: Value| with("privacy", privacy);
+        let (a, _) = asked(&request()).ok().map(|(a, n)| ((a.privacy, a.is_setup_due), n)).unwrap();
+        assert_eq!(a, (Privacy::default(), true));
+        let sent = lines("request").into_iter().find(|r| r.0 == "create-with-privacy").unwrap().1;
+        let got = asked(&sent).ok().unwrap().0;
+        let place = got.privacy.place.clone().unwrap();
+        assert_eq!((got.privacy.location, got.privacy.usage, got.privacy.errors, got.is_setup_due), (Some(false), Some(true), Some(false), true));
+        assert_eq!((place.name.as_str(), place.latitude, place.longitude), ("Zürich", 47.37, 8.55));
+        for good in [json!({}), json!({"location": true}), json!({"place": {"city": 1, "name": "A", "latitude": 1.005, "longitude": 2}})] {
+            assert!(asked(&of(good.clone())).is_ok(), "{good}");
+        }
+        let city = |k: &str, v: Value| {
+            let mut p = sent["privacy"]["place"].clone();
+            p[k] = v;
+            json!({"place": p})
+        };
+        for bad in [Value::Null, json!([]), json!("x"), json!({"location": null}), json!({"usage": 1}), json!({"telemetry": true}),
+                    json!({"location": true, "place": sent["privacy"]["place"]}), json!({"place": null}), json!({"place": [1, "A", 0, 0]}),
+                    json!({"place": {"city": 0, "name": "", "latitude": 0, "longitude": 0}}), city("city", json!(0)), city("name", json!("a\"b")),
+                    city("name", json!("é".repeat(129))), city("latitude", json!(91)), city("country", json!("x"))] {
+            assert_eq!(asked(&of(bad.clone())).err(), Some("request"), "{bad}");
         }
     }
 
@@ -454,13 +481,13 @@ pub(crate) mod tests {
     #[test]
     fn the_file_of_lines_is_what_this_code_takes_and_says() {
         let requests = lines("request");
-        assert_eq!(requests.iter().map(|r| r.0.as_str()).collect::<Vec<_>>(), ["state", "create", "confirm", "signin"]);
+        assert_eq!(requests.iter().map(|r| r.0.as_str()).collect::<Vec<_>>(), ["state", "create-with-privacy", "create", "confirm", "signin"]);
         assert_eq!(requests[0].1, json!({"op": "state"}));
-        assert!(asked(&requests[1].1).is_ok());
-        assert_eq!(requests[2].1, json!({"op": "confirm"}));
+        assert!(asked(&requests[1].1).is_ok() && asked(&requests[2].1).is_ok());
+        assert_eq!(requests[3].1, json!({"op": "confirm"}));
         let (mut screen, mut s) = UnixStream::pair().unwrap();
         let (_process, leader) = UnixStream::pair().unwrap();
-        screen.write_all(format!("{}\nsecret12", requests[3].1).as_bytes()).unwrap();
+        screen.write_all(format!("{}\nsecret12", requests[4].1).as_bytes()).unwrap();
         assert!(signin_asked(&mut s, leader.as_raw_fd(), LONG).is_some());
 
         let busy = Mutex::new(());
@@ -579,6 +606,8 @@ pub(crate) mod tests {
             r[k] = json!(v);
         }
         r["length"] = json!(form::MAX);
+        r["privacy"] = json!({"location": false, "usage": false, "errors": false,
+                              "place": {"city": (1u64 << 53) - 1, "name": "\u{1f600}".repeat(128), "latitude": -89.99999999999999, "longitude": -179.99999999999997}});
         let (a, _) = asked(&r).ok().unwrap();
         assert_eq!(a.real_name.chars().count(), 256);
         // One character more of any is refused.
@@ -587,11 +616,14 @@ pub(crate) mod tests {
             assert!(asked(&longer).is_err(), "{k}");
         }
         // Every character of every value written the longest way.
-        let written: Vec<String> = r.as_object().unwrap().iter().map(|(k, v)| match v.as_str() {
-            Some(t) => format!("\"{k}\":\"{}\"", t.encode_utf16().map(|u| format!("\\u{u:04x}")).collect::<String>()),
-            None => format!("\"{k}\":{v}"),
-        }).collect();
-        let text = format!("{{{}}}\n", written.join(","));
+        fn longest(v: &Value) -> String {
+            match v {
+                Value::String(t) => format!("\"{}\"", t.encode_utf16().map(|u| format!("\\u{u:04x}")).collect::<String>()),
+                Value::Object(all) => format!("{{{}}}", all.iter().map(|(k, v)| format!("\"{k}\":{}", longest(v))).collect::<Vec<_>>().join(",")),
+                other => other.to_string(),
+            }
+        }
+        let text = format!("{}\n", longest(&r));
         assert!(text.len() <= LINE_MAX && text.len() + 256 > LINE_MAX, "{} bytes, and {LINE_MAX} are read", text.len());
         let (mut screen, mut s) = UnixStream::pair().unwrap();
         screen.write_all(text.as_bytes()).unwrap();
