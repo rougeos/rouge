@@ -61,10 +61,11 @@ export const SetupAccount: FC<SetupAccountProps> = props => {
   const [match, setMatch] = useState<"empty" | "typing" | "different" | "same">("empty");
   const type = (field: RefObject<string>, text: string) => {
     field.current = text;
-    // A partial confirmation is expected. Announce a mismatch only at full length or on Return.
+    // Wait for full length, Return or leaving the field before reporting a short confirmation.
     setMatch(!repeated.current ? "empty" : repeated.current.length < password.current.length ? "typing"
       : password.current === repeated.current ? "same" : "different");
   };
+  const checkConfirmation = match === "typing" ? () => setMatch("different") : undefined;
   const isMaking = account.kind === "making";
   const isDisabled = isSaving || isMaking;
   const before = account.kind === "ready" ? account.before : undefined;
@@ -102,7 +103,7 @@ export const SetupAccount: FC<SetupAccountProps> = props => {
         <SectionRow label={t`Confirm password`} isLabelOfControl>
           <TextInput label={t`Confirm password`} variant="row" isSecure isDisabled={isDisabled}
             testID="setup-repeat" onChange={text => type(repeated, text)}
-            onSubmit={match === "typing" ? () => setMatch("different") : undefined} />
+            onSubmit={checkConfirmation} onLeave={checkConfirmation} />
         </SectionRow>
         <SectionRow label={t`Computer name`} isLabelOfControl>
           <TextInput label={t`Computer name`} variant="row" placeholder={t`Name this computer`} spelling="off"

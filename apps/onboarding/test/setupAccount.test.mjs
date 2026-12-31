@@ -125,6 +125,28 @@ test("password confirmation stays quiet while typing, but reports a mismatch on 
   assert.deepEqual(page.writes, []);
 });
 
+test("leaving a short confirmation shows the mismatch, but leaving an empty or matching one stays quiet", async t => {
+  const page = await open(t);
+  const leave = () => act(async () => send({ t: "focus", id: ids.get("setup-repeat"), on: false }));
+  const alerts = () => [...nodes.values()].filter(n => n.role === "alert").map(n => n.text);
+  await type("password", "sample");
+  await leave();
+  assert.deepEqual(alerts(), []);
+  await type("repeat", "sam");
+  assert.deepEqual(alerts(), []);
+  await leave();
+  assert.deepEqual(alerts(), ["The passwords don’t match."]);
+  assert.ok(node("next").disabled);
+  await type("repeat", "samp");
+  assert.deepEqual(alerts(), []);
+  await type("repeat", "sample");
+  await leave();
+  assert.deepEqual(alerts(), []);
+  assert.ok(!node("next").disabled);
+  assert.deepEqual(page.writes, []);
+  assert.deepEqual(page.answers, []);
+});
+
 test("only a fresh press confirms the offered name, privacy, language and keyboard, then the saved key", async t => {
   const page = await open(t, { signin: ["starting"], slowMs: 10 });
   await fill();
