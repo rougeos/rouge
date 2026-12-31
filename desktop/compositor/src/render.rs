@@ -254,6 +254,11 @@ pub struct SceneInput<'a> {
     pub entering: &'a crate::entering::Entering,
     /// The front window is fullscreen, or a dialog over one (mode.rs).
     pub front_full: bool,
+    /// How much of the menu bar is down over a full screen window, and its height, in points
+    /// (full_screen_bar.rs).
+    pub bar_down: Option<(f64, f64)>,
+    /// A game has game mode (game.rs): no corners over a full screen window.
+    pub is_game_mode: bool,
     /// The lock's cover, while any of it is seen (lock.rs).
     pub cover: Option<crate::lock::CoverDraw<'a>>,
     /// The surface of the program that draws the locked screen, over the cover
@@ -367,6 +372,8 @@ macro_rules! scene_input {
             gone_windows: &$c.leaving.windows,
             entering: &$c.entering,
             front_full: $c.mode_front_fullscreen(screen),
+            bar_down: $c.bar_down(screen).filter(|_| $c.mode_front_fullscreen(screen)),
+            is_game_mode: $c.game.on().is_some(),
             cover: $c.lock.cover($c.screens[screen].output.current_scale().fractional_scale()),
             lock: $c.lock_program.shown(&$c.screens[screen].output, $c.lock.stage()),
             question: $c.asking.drawn(&$c.lock_program, &$c.screens[screen].output),
@@ -2381,7 +2388,7 @@ where
     let (overlay, top): (Vec<&LayerSurface>, Vec<&LayerSurface>) = upper
         .into_iter()
         .filter(|l| s.edge.is_none_or(|e| !e.is_it(l.wl_surface())))
-        .filter(|l| s.front_full || l.namespace().rsplit('.').next() != Some(RECORDING_DOT))
+        .filter(|l| s.front_full && s.bar_down.is_none_or(|(down, height)| down < height) || l.namespace().rsplit('.').next() != Some(RECORDING_DOT))
         .partition(|l| l.layer() == Layer::Overlay);
     // Under the question about the paused apps, which is over all others, the color that says so. On
     // every screen.
@@ -2426,9 +2433,20 @@ where
         let at = out.len();
         along(r, &mut out, s, at, scale);
     }
+    // Over a full screen window the bar, as far as it has come down, and the corners under it;
+    // none of the corners while a game has game mode, so that its pictures may go to the screen as
+    // they are.
+    let (hung, rest): (Vec<&LayerSurface>, Vec<&LayerSurface>) =
+        top.iter().copied().partition(|l| s.bar_down.is_some() && crate::corners::reserves_top(&l.cached_state()));
+    if s.front_full {
+        layers(r, &mut out, s, &map, &hung, scale);
+        if !s.is_game_mode {
+            round_corners(r, &mut out, s, scale);
+        }
+    }
     windows(r, &mut out, s, out_geo, scale);
     if s.front_full {
-        layers(r, &mut out, s, &map, &top, scale);
+        layers(r, &mut out, s, &map, &rest, scale);
     }
     layers(r, &mut out, s, &map, &lower, scale);
     out
@@ -2615,7 +2633,8 @@ where
         if let Some(geo) = map.layer_geometry(l)
             && let Some(down) = s.hiding.of(l.wl_surface())
         {
-            let loc = (geo.loc.to_f64() + Point::from((0.0, down))).to_physical_precise_round(scale);
+            let up = s.bar_down.filter(|_| crate::corners::reserves_top(&l.cached_state())).map_or(0.0, |(shown, height)| height - shown);
+            let loc = (geo.loc.to_f64() + Point::from((0.0, down - up))).to_physical_precise_round(scale);
             let app = App::of(l.wl_surface());
             let before = out.len();
             out.extend(l.render_elements::<AppSurface<R>>(r, loc, Scale::from(scale), 1.0).into_iter().map(|e| OutElems::Surface(Counted::new(app, e))));
@@ -2818,7 +2837,14 @@ fn under_the_bar(s: &SceneInput<'_>, scale: f64) -> Option<Rectangle<i32, Physic
         shrink_sizes(s).ok().flatten().map(|(_, p)| (p.shown.0.round() as i32, p.shown.1.round() as i32))
     };
     let (w, h) = px.filter(|(w, h)| *w > 0 && *h > 0)?;
-    let top = ((s.corners_top.max(0) as f64 * scale).round() as i32).min(h);
+    // Over a full screen window: the bar's lower edge as the bar is drawn, rounded as it is, or
+    // the screen's own top.
+    let top = if s.front_full {
+        s.bar_down.map_or(0, |(down, height)| (height * scale).round() as i32 + (-(height - down) * scale).round() as i32)
+    } else {
+        (s.corners_top.max(0) as f64 * scale).round() as i32
+    }
+    .clamp(0, h);
     Some(Rectangle::new((0, top).into(), (w, h - top).into()))
 }
 
@@ -3745,6 +3771,7 @@ impl Comp {
         self.glide_frame(screen);
         self.edge_frame(screen);
         self.hiding_frame(screen);
+        self.bar_frame(screen);
         self.row_frame(screen);
         self.send_frame_callbacks(screen);
     }
@@ -3773,7 +3800,7 @@ impl Comp {
         // desktops (row.rs), what leaves and what enters (leaving.rs, entering.rs), the cover that
         // comes or goes (lock.rs): the next frame, at the next refresh (on the screen, once this
         // one's page flip is done).
-        if self.edge.moves() && screen == self.main_screen() || self.hiding_is_moving(screen) || self.screens[screen].row.goes() {
+        if self.edge.moves() && screen == self.main_screen() || self.hiding_is_moving(screen) || self.bar_is_moving(screen) || self.screens[screen].row.goes() {
             self.schedule_redraw_on(screen.bit());
         }
         if self.lock.moves() || self.unused.moves() {

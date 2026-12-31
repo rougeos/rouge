@@ -111,6 +111,8 @@
 //!                       `output` may name it (there is one); `way`:
 //!                       "exact" or "shrink" (scale.rs); `nudge`: true to
 //!                       move it to the nearest scale the screen divides by
+//!   {"cmd":"full_screen_bar"}   the menu bar over a full screen window (full_screen_bar.rs):
+//!                               how far down it is, in points
 //!   {"cmd":"desktop_corners"}   the desktop's rounded corners (corners.rs):
 //!                       `radius`, `corners`, the `area` they round (points),
 //!                       whether they are `drawn` now, `square_px`, and how
@@ -320,6 +322,8 @@ enum Request {
     /// The desktop's rounded corners (corners.rs): the setting, the area,
     /// whether they are drawn now, a square's side in pixels.
     DesktopCorners,
+    /// The menu bar over a full screen window (full_screen_bar.rs): how far down it is.
+    FullScreenBar,
     /// Either or both set now: `radius` in points (a whole number from 0,
     /// off, to `RADIUS_MAX`, or "default": the windows'), `corners` "all" or
     /// "top".
@@ -1098,6 +1102,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             }
         }
         Request::DesktopCorners => json!({"ok": true, "desktop_corners": state.corners_report()}),
+        Request::FullScreenBar => json!({"ok": true, "full_screen_bar": state.full_screen_bar_report()}),
         Request::Wallpaper => {
             let (w, s) = (&state.wallpaper, state.backend.wallpaper_stats());
             json!({"ok": true, "wallpaper": {

@@ -56,6 +56,7 @@ mod finished;
 mod first_click;
 mod foreign;
 mod frames;
+mod full_screen_bar;
 mod game;
 mod glide;
 mod globals;
@@ -919,6 +920,7 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
                 state.launcher_turn();
                 state.word_list_turn();
                 state.menu_takes_pointer_back();
+                state.full_screen_bar_look();
                 state.keyboard_follow();
                 state.pointer_follow();
                 state.restore_turn();
