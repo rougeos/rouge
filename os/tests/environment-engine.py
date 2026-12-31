@@ -13,9 +13,9 @@ it away at the end. It refuses to start where any of these is there already.
 
 The environment's image is made here from the machine's own programs, so no
 network outside is needed. EE39 (the installed
-Terminal) needs Rouge's image, with its Flatpak; elsewhere it says it is skipped. EE1 to EE45; one line each, exit 1 when one failed.
+Terminal) needs Rouge's image, with its Flatpak; elsewhere it says it is skipped. EE1 to EE48; one line each, exit 1 when one failed.
 
-EE42 to EE45 are the first environment, Settings' calls and the download of the
+EE42 to EE48 are the first environment, Settings' calls and the download of the
 image (T2867). Their image comes from a registry that the test serves itself,
 in the person's network.
 """
@@ -2392,7 +2392,7 @@ def ee42():
     for leftover in glob.glob(f"{HOME}/config/environments/*"):
         shutil.rmtree(leftover) if os.path.isdir(leftover) else os.unlink(leftover)
     switch(False)
-    rc, out = ctl("start", "rouge-environments-first.path", "rouge-environments-sessions.socket")
+    rc, out = ctl("start", "rouge-environments-first.service", "rouge-environments-sessions.socket")
     before = records()
     switch(True)
     made = waited(records)
@@ -2404,6 +2404,7 @@ def ee42():
             [(r["name"], r["folders"], r["image"]) for r in made] == [("Development", [f"{USERDIR}/Projects"], FETCHED)],
         "the folder is there": os.path.isdir(f"{USERDIR}/Projects"),
         "the mark is there": os.path.isfile(MARK),
+        "and the watching ends": waited(lambda: ctl("is-active", "rouge-environments-first.service")[1] == "inactive"),
     }
     switch(False)
     time.sleep(2)
@@ -2422,7 +2423,11 @@ def ee42():
     checks["removed: the change of the mode does not bring it back"] = records() == []
     checks["nor does a List or a sign-in"] = answered("List")["environments"] == [] and env_cmd("first")[0] == 0 and records() == []
     checks["the folder stays"] = os.path.isdir(f"{USERDIR}/Projects")
-    ctl("stop", "rouge-environments-first.path")
+    os.unlink(MARK)
+    own = answered("Create", name="Own", folders=[WORK])["environment"]
+    answered("Remove", environment=own)
+    checks["who made their own and removed it gets none"] = answered("List")["environments"] == [] and os.path.isfile(MARK)
+    ctl("stop", "rouge-environments-first.service")
     check("EE42 development mode makes the first environment once, and a removed one does not come back", checks,
           {"out": out, "made": made, "now": records(), "journal": journal("*")})
 
@@ -2529,6 +2534,84 @@ def ee45():
     check("EE45 the calls of Settings do what they say, and refuse with the word at fault", checks, {"journal": journal(env)})
 
 
+def ee46():
+    """The store lost the image: what List says and what a session says agree."""
+    registry = Registry()
+    try:
+        env = answered("Create", name="Lost", folders=[WORK])["environment"]
+        answered("Fetch", environment=env)
+        checks = {"there first": fetched(env) == {"state": "ready"}}
+        engine_socket(env)
+        rc, out = podman(env, "rmi", "--force", FETCHED)
+        checks["the image is taken from the store"] = rc == 0 and podman(env, "image", "exists", FETCHED)[0] == 1
+        said = ask("NewSession", environment=env, rows=24, columns=80)
+        checks["a session asks for it"] = refusal(said) == "preparing"
+        said = waited(lambda: (s := ask("NewSession", environment=env, rows=24, columns=80)) and "error" not in s and s, 90)
+        checks["and there is one once it is downloaded again"] = bool(said) and "error" not in said
+        checks["which List says too"] = setup_of(env) == {"state": "ready"}
+        check("EE46 an image that the store lost is downloaded again, not said to be ready", checks,
+              {"out": out, "said": said, "journal": journal(env)})
+        answered("Remove", environment=env)
+    finally:
+        registry.stop()
+
+
+def ee47():
+    """A removal that was cut off: not ready, usable again, removed again."""
+    registry = Registry()
+    try:
+        env = answered("Create", name="Cut", folders=[WORK])["environment"]
+        folder_ = f"{HOME}/config/environments/{env}"
+        answered("Fetch", environment=env)
+        checks = {"there first": fetched(env) == {"state": "ready"}}
+        # What the person's IDs cannot delete: the store's deletion stops in it.
+        stuck = f"{folder_}/store/graph/stuck"
+        os.mkdir(stuck)
+        write(f"{stuck}/file", "x", uid=0)
+        said = ask("Remove", environment=env)
+        checks["the removal fails and the record stays"] = refusal(said) == "failed" and os.path.isfile(f"{folder_}/environment.json")
+        after = setup_of(env)
+        checks["it is not said to be ready"] = after == {"state": "waiting"}
+        answered("Fetch", environment=env)
+        checks["it can be used again"] = fetched(env) == {"state": "ready"} and types(env)
+        sh(f"rm -rf {folder_}/store.gone {stuck}")
+        answered("Remove", environment=env)
+        checks["and removed again"] = not os.path.exists(folder_)
+        check("EE47 a removal that was cut off leaves an environment that works or goes", checks,
+              {"said": said, "after": after, "journal": journal(env)})
+    finally:
+        registry.stop()
+
+
+def ee48():
+    """Dev mode off in the middle of a download: nothing starts the engine again."""
+    registry = Registry("slow")
+    try:
+        env = answered("Create", name="Off", folders=[WORK])["environment"]
+        unit = f"rouge-environments-engine@{env}.service"
+        answered("Fetch", environment=env)
+        going = waited(lambda: setup_of(env).get("received") is not None)
+        def started():
+            return ctl("show", "-p", "InactiveExitTimestampMonotonic", "--value", unit)[1]
+        before = started()
+        switch(False)
+        stopped = waited(lambda: ctl("is-active", unit)[1] != "active", 60)
+        time.sleep(5)
+        state = ctl("is-active", unit)[1]
+        checks = {"it was going": bool(going), "the engine ends": bool(stopped), "and stays ended": state != "active"}
+        # A start that the mode refuses is a start all the same: there was none.
+        checks["and none was tried"] = started() == before
+        checks["nothing is said to have failed"] = setup_of(env) == {"state": "waiting"}
+        switch(True)
+        check("EE48 development mode off ends a download, and nothing starts the engine again", checks,
+              {"state": state, "setup": setup_of(env), "starts": (before, started()), "journal": sh(
+                  f"journalctl _UID={UID} -o short-precise --no-pager | grep -E 'engine|rouge-env|mode' | tail -14")[1]})
+        answered("Remove", environment=env)
+    finally:
+        switch(True)
+        registry.stop()
+
+
 def cleanup():
     try:
         pwd.getpwnam(USER)
@@ -2568,6 +2651,9 @@ def main():
         guard("EE43", ee43)
         guard("EE44", ee44)
         guard("EE45", ee45)
+        guard("EE46", ee46)
+        guard("EE47", ee47)
+        guard("EE48", ee48)
         env = create("one", WORK, SECOND)
         other = create("two", SECOND)
         guard("EE2", lambda: ee2(env))

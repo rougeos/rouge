@@ -11,7 +11,7 @@
 use crate::frame;
 use crate::link::{self, Link};
 use crate::record::{Person, Res, by_fd, check_id, dev_mode_of, new_id, open_directory};
-use crate::{add, checked_folders, checked_name, client, first, halt, image, main_container, needs_image, remove, rename, set_folders, start, state};
+use crate::{add, checked_folders, checked_name, client, first, halt, image, main_container, remove, rename, set_folders, start, state};
 use rouge_peer::{Kind, Sandbox};
 use serde_json::{Value, json};
 use std::ffi::OsStr;
@@ -299,7 +299,7 @@ fn new_session(person: &Person, parameters: &Value) -> Value {
         let record = person.load(id).map_err(failed)?;
         start(person, &record).map_err(failed)?;
         // Not downloaded here, with the lock held and a window waiting.
-        if needs_image(person, &record).map_err(failed)? {
+        if image::fetch(person, &_lock, id).map_err(failed)? != image::Fetch::Ready {
             return Err(refused("preparing"));
         }
         let folders = main_container(person, &record).map_err(failed)?;
@@ -343,15 +343,7 @@ fn new_session(person: &Person, parameters: &Value) -> Value {
         }
         Ok(session)
     };
-    let made = made();
-    // With the lock let go, which the download takes.
-    if made.as_ref().is_err_and(|refusal| *refusal == refused("preparing"))
-        && let Err(e) = image::fetch(person, id)
-    {
-        rouge_peer::log!("rouge-env: the image of {id}: {e}");
-        return refused("failed");
-    }
-    made.map_or_else(|refusal| refusal, |session| ok(json!({ "session": session })))
+    made().map_or_else(|refusal| refusal, |session| ok(json!({ "session": session })))
 }
 
 fn end_session(person: &Person, parameters: &Value) -> Value {
@@ -526,7 +518,9 @@ fn environment_of<'a>(person: &Person, parameters: &'a Value) -> Result<&'a str,
 fn needs_dev_mode(person: &Person) -> Result<(), Value> {
     match dev_mode_of(person.uid) {
         Some(true) => Ok(()),
-        _ => Err(refused("not_in_dev_mode")),
+        Some(false) => Err(refused("not_in_dev_mode")),
+        // Not known is not off.
+        None => Err(refused("failed")),
     }
 }
 
@@ -557,7 +551,10 @@ fn change(person: &Person, method: &str, parameters: &Value) -> Result<Value, Va
         }
         "Stop" => halt(person, id).map_err(failed)?,
         "Remove" => remove(person, id).map_err(failed)?,
-        _ => image::fetch(person, id).map_err(failed)?,
+        _ => {
+            let lock = person.lock(id).map_err(failed)?;
+            image::fetch(person, &lock, id).map_err(failed)?;
+        }
     }
     Ok(json!({}))
 }
