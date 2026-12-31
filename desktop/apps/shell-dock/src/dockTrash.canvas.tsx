@@ -320,7 +320,7 @@ const SheetRow: FC<SheetRowProps> = props => {
       {IDEAS.map(([idea]) => (
         <Screen key={idea} role="none" style={{ w, h, radius: 10 }}>
           <Fill role="none" style={{ abs: [0, 0] }}><WallpaperField wallpaper={WALLPAPERS[wallpaper]} w={w} h={h} /></Fill>
-          <Plank role="none" style={{ abs: [8, 8], w: w - 16, h: h - 16 }}>
+          <Plank role="none" style={{ abs: [4, 8], w: w - 8, h: h - 16 }}>
             <AppIcon icon={approvedIconFile("Photos")} size={drawn} />
             <FolderIcon kind="downloads" size={drawn} />
             <TrashIcon idea={idea} size={drawn} isFull={false} />
