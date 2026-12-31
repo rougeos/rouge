@@ -65,6 +65,7 @@ mod min_size;
 mod motion;
 mod motion_reduced;
 mod moves;
+mod own_drag;
 mod multiline;
 #[cfg(target_os = "linux")]
 mod opaque;
@@ -78,6 +79,7 @@ mod password;
 mod picture;
 #[cfg(target_os = "linux")]
 mod ping;
+mod place;
 #[cfg(all(feature = "overlay-surfaces", target_os = "linux"))]
 mod popup_exit;
 #[cfg(feature = "overlay-surfaces")]
@@ -95,6 +97,7 @@ mod field_edits;
 mod scroll_record;
 pub mod surface;
 mod surface_glide;
+mod swipe;
 mod system_menus;
 mod resized;
 #[cfg(test)]
@@ -119,6 +122,7 @@ mod template;
 mod terminal;
 pub use terminal::act as terminal_act;
 pub use terminal::choose_engine as choose_terminal_engine;
+pub use terminal::shown as terminal_shown;
 mod unfinished;
 mod view;
 mod view_size;

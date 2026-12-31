@@ -525,6 +525,12 @@ and after a yes to its question, 60 s from the yes:
   also from a new sandbox of the app, and more than once. While one is up, another connection of the app's opens
   behind, as any second window.
 
+**Loading windows** (T2878, measured with the Minecraft launcher, an X11 app, under its bridge): a loading window,
+closed; a second one, closed a second later; then the app's own, under another app id. All three come from one
+connection, the bridge's, so the compositor knows them as one start's. The row "A new window of a client whose window
+went with the keyboard" lets only one window follow, so without the second point above the third opened behind the
+window in front. A rule by one gone window alone is not enough for such an app.
+
 The next press or typing ends it at once, and so does the lock. Nothing else is changed: a token that an app asks
 for, a link or a file that an app opens, a start of an app that has a window, and a second window are as before, 10 s.
 The app is the one that its sandbox or its unit names (`awake::id_of`), never what a program says of itself.
@@ -621,3 +627,7 @@ socket (`test_token`, headless only) and uses it. The cases below open theirs wi
     app's own token, for an app that had a window, and after a yes to a start that was not the desktop's.
 35. An app that starts itself anew: each next window of a new sandbox of it takes the place of the one that went.
     Behind: one beside the window that is up, and one once the person has pressed.
+36. Loading windows, all from one connection (the step `loading_windows`): two that go one after the other, then the
+    app's own, each in front; also its own before the loading one goes. Behind: after a press elsewhere, between two
+    or while one is up; another connection's beside one that is up; a window after the start's 60 s; an app that
+    nobody started.

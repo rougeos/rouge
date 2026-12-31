@@ -12,6 +12,10 @@
 //! replay even when it is parsed long after. The replay lasts until the last of them is parsed:
 //! only then does anything go to the program.
 //!
+//! **The view's size** is told to the app at each change ([`News::Measured`]), so that it can
+//! attach to its session with it; that sends nothing to the program. When the replay ends the
+//! program is told the view's size only if the session did not say that same size last.
+//!
 //! **A reset** is in force at once: whoever takes the engine first after it makes it new, so
 //! nothing of the session before is read, drawn or encoded afterwards.
 //!
@@ -88,6 +92,10 @@ pub enum News {
     Title(String),
     Copy(String),
     Bell,
+    /// The view's size, told at its first layout and at each change, also during a replay. It is
+    /// for the app alone: nothing of it goes to the program. A view of no columns or rows says
+    /// nothing.
+    Measured(Size),
     /// Input too large to hold: nothing of it is sent.
     Refused,
     /// The person asked to open a link that the program printed.
@@ -155,8 +163,11 @@ struct Queue {
     resize: Option<Size>,
     /// The size that the window holds.
     window: Option<Size>,
-    /// The session said a size since the last reset.
-    is_size_said: bool,
+    /// The size that the session said last since the last reset.
+    said: Option<Size>,
+    /// The view's size changed during a replay of a session that says its sizes: it is taken
+    /// when the replay ends, so that no line of the history is read at another width.
+    is_window_moved: bool,
     out: Option<(u64, Call)>,
     /// The call that is out is the first piece of a typed input: nothing of it was taken yet.
     is_out_unbegun: bool,
@@ -169,6 +180,20 @@ struct Queue {
 }
 
 impl Queue {
+    /// The history is parsed: the program is heard, and learns what the view holds unless that is
+    /// the size the session said.
+    fn begin_live(&mut self) {
+        self.is_live = true;
+        let window = self.window.filter(|w| Some(*w) != self.said);
+        if std::mem::take(&mut self.is_window_moved) {
+            // Before what was written since `go_live`.
+            if let Some(size) = window {
+                self.commands.push_front(Command::Size(size));
+            }
+        }
+        self.resize = window;
+    }
+
     /// The next call to make, if none is out.
     fn next_call(&mut self) -> Option<News> {
         if self.out.is_some() || self.is_over || self.is_closed || !self.is_live {
@@ -463,8 +488,7 @@ impl Inner {
                 }
                 // The history is parsed: the program is heard, and learns what the window holds.
                 Command::Live => {
-                    queue.is_live = true;
-                    queue.resize = queue.window;
+                    queue.begin_live();
                     let news = queue.next_call();
                     drop(queue);
                     self.say(epoch, news);
@@ -554,7 +578,8 @@ impl Terminal {
             replies: 0,
             resize: None,
             window: None,
-            is_size_said: false,
+            said: None,
+            is_window_moved: false,
             out: None,
             is_out_unbegun: false,
             is_out_dropped_if_full: false,
@@ -663,7 +688,8 @@ impl Terminal {
             queue.epoch += 1;
             queue.is_history = true;
             queue.is_live = false;
-            queue.is_size_said = false;
+            queue.said = None;
+            queue.is_window_moved = false;
             let waiting = queue.drop_all();
             queue.commands.push_back(Command::Reset);
             self.inner.work.notify_one();
@@ -684,8 +710,8 @@ impl Terminal {
             queue.is_history = false;
             // With some of the history still to parse, the replay ends once that is done.
             if queue.bytes == 0 {
-                queue.is_live = true;
-                queue.resize = queue.window;
+                queue.begin_live();
+                self.inner.work.notify_one();
             } else {
                 queue.commands.push_back(Command::Live);
                 self.inner.work.notify_one();
@@ -719,33 +745,38 @@ impl Terminal {
         if queue.is_closed {
             return;
         }
-        queue.is_size_said = true;
+        queue.said = Some(size.at_least());
         queue.commands.push_back(Command::Size(size.at_least()));
         self.inner.work.notify_one();
     }
 
     /// The size that the window holds, told when it is first laid out and when it changes. The
-    /// program is told the latest one only, and nothing during a replay. A size that the session
-    /// said holds until this one changes: a first layout is no change.
+    /// app is told it ([`News::Measured`]). The program is told the latest one only, and nothing
+    /// during a replay. A size that the session said holds until this one changes: a first layout
+    /// is no change.
     pub fn window_holds(&self, size: Size) {
+        let is_measure = size.columns > 0 && size.rows > 0;
         let size = size.at_least();
-        let (reset, news) = {
+        let (reset, measured, news) = {
             let mut queue = lock(&self.inner.queue);
             if queue.is_closed || queue.window == Some(size) {
                 return;
             }
             let is_first = queue.window.replace(size).is_none();
-            if !(is_first && queue.is_size_said) {
+            let is_said = queue.said.is_some();
+            if is_said && !is_first && !queue.is_live {
+                queue.is_window_moved = true;
+            } else if !(is_first && is_said) {
                 queue.commands.push_back(Command::Size(size));
                 self.inner.work.notify_one();
             }
-            if queue.is_live {
+            if queue.is_live && !(is_first && queue.said == Some(size)) {
                 queue.resize = Some(size);
             }
             let news = queue.next_call();
-            (queue.epoch, news)
+            (queue.epoch, is_measure.then_some(News::Measured(size)), news)
         };
-        self.inner.say(reset, news);
+        self.inner.say(reset, measured.into_iter().chain(news));
     }
 
     /// Bytes for the program, as they are: typed text, a paste. Nothing during a replay (they are

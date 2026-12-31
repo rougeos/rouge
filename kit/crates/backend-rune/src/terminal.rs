@@ -114,6 +114,11 @@ pub fn choose_engine() {
     kit_core::terminal::set_engine(kit_terminal_engine::engine);
 }
 
+/// The view of the terminal that `source` names was said to be there: its element is built again.
+pub fn shown(source: &str) {
+    rebuild(source);
+}
+
 /// The inset, its corner on a whole pixel.
 fn inset(scale: f32) -> f32 {
     (INSET * scale).round() / scale

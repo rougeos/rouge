@@ -50,6 +50,7 @@ import { EmptyContent } from "./emptyContent.tsx";
 import { framedHeight, framedTops, FRAMED_ENDS, FRAMED_ROW, sectionItems } from "./list-framed.ts";
 import { ListFramedRows } from "./listFramedRows.tsx";
 import { isDrawnIcon, type DrawnIcon } from "./drawn-icons.ts";
+import { isSameOffer } from "./offer.ts";
 import { DrawnIconPicture } from "./drawnIconPicture.tsx";
 import type { FocusRingPlacement } from "./focus.ts";
 import { useForced, type ForcedState } from "./preview.tsx";
@@ -248,6 +249,11 @@ interface ListCommonProps {
   readonly className?: string;
   readonly testID?: string;
   readonly onSelectionChange?: (ids: string[]) => void;
+  /** A drag of what its items `offer` began: what it carries, exactly, and its number. Before any
+   *  receiver can have it (docs/drags.md, "Which drag it was"). */
+  readonly onOfferStart?: (offer: Offer, drag: number) => void;
+  /** That drag ended: dropped on a receiver that took it (`true`), or canceled. */
+  readonly onOfferEnd?: (isDropped: boolean, drag: number) => void;
 }
 
 export interface PlainListProps extends ListCommonProps {
@@ -838,7 +844,7 @@ export const List: FC<ListProps> = props => {
     variant, sections: sectionsGiven, items: itemsGiven, label, selectionMode = "single", selected, defaultSelected, size = DEFAULT_SIZE, rowHeight: rowHeightGiven,
     isAlternating = false, accessoryPlacement = "center", titleCut = "end", reveal, contentKey, look: ownLook = "accent",
     emptyText = t`No Items`, emptyContent, shouldBounce = false, isInSidebar = false, shouldAutoFocus, focusRing: focusRingGiven, forceState, className,
-    edit, testID = "list", rowTestID, onSelectionChange, onOpen,
+    edit, testID = "list", rowTestID, onSelectionChange, onOfferStart, onOfferEnd, onOpen,
   } = props;
   const isFramed = variant === "framed";
   // A framed list's items are its sections', in their order; without sections, one with no heading.
@@ -922,7 +928,7 @@ export const List: FC<ListProps> = props => {
         avatar: it.avatar ?? "", hasAvatar: !!it.avatar, badge: it.badge ? String(it.badge) : "", hasBadge: !!it.badge,
         isSelected: isOn, sel, band, isCursor, isOutlined, ink,
         // The one the core has, when it says the same: items made anew at each render bring a new object.
-        offer: old && JSON.stringify(old.rec.offer) === JSON.stringify(it.offer ?? null) ? old.rec.offer : (it.offer ?? null),
+        offer: old && isSameOffer(old.rec.offer, it.offer ?? null) ? old.rec.offer : (it.offer ?? null),
       };
       // An app may make its items anew at each render, and a localized title is always a new object.
       // The record holds the finished text: an equal one is the one the core has, and is not sent.
@@ -1126,6 +1132,8 @@ export const List: FC<ListProps> = props => {
               style={isInSidebar ? sidebarEnds : undefined}
               testID={`${testID}-list`}
               onVisibleRange={onEditRange}
+              onOfferStart={onOfferStart}
+              onOfferEnd={onOfferEnd}
               reactRow={editedRow}
               row={(r) => drawRow(r as unknown as ListRecord, {
                 sel: r.sel.is(...SELS), band: r.band.is("even", "odd"), iconInk: r.iconInk.is(...ICON_INKS), ink: r.ink.is(...ROW_INKS), isDisabled: r.sel.eq("off"), drawingWindows: r.drawingOnAccent.not().map({ true: "all", false: "inactive" }),

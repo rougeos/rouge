@@ -368,6 +368,7 @@ export const AppStore: FC<AppStoreProps> = props => {
       topInset={12}
       className="flex-1"
       onSelect={browse}
+      onPressSelected={browse}
     />
   );
   return (

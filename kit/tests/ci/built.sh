@@ -17,6 +17,7 @@ sources=(kit/crates desktop/system kit/Cargo.toml kit/Cargo.lock kit/.cargo .car
   kit/design/theme.css kit/fonts/files kit/packages/style/utilities.css kit/packages/cli/node/declaration.mjs
   kit/packages/system/test/accounts-next-examples.jsonl
   kit/packages/system/test/key-answers.jsonl
+  kit/packages/react/src/reconciler.ts
   kit/tests/tools/vinput kit/tests/tools/web-probe kit/tests/tools/refusing-driver.c
   desktop/compositor/protocols os/accounts os/services/network os/who os/bus
   kit/rust-toolchain.toml kit/tests/ci/box-base kit/tests/ci/setup-fedora.sh kit/tests/ci/box.sh

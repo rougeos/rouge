@@ -7,16 +7,14 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::Instant;
 
+use kit_core::entries::{MAX_WHOLE_BYTES, opens_read_only};
 use rustix::event::{PollFd, PollFlags, Timespec};
 use rustix::fs::OFlags;
 use rustix::io::Errno;
 use rustix::process::{Pid, PidfdFlags};
 
-const WORD: &str = "X-Rouge-OpensReadOnly";
 /// Flatpak writes it, with the app's id, into each entry that it installs.
 const FLATPAK: &str = "X-Flatpak";
-/// An entry with every language's texts is some 30 KB.
-const MAX: u64 = 256 * 1024;
 /// Flatpak answers with one word or two.
 const MAX_ANSWER: usize = 64;
 
@@ -77,7 +75,7 @@ fn filled(variable: Option<OsString>) -> Option<OsString> {
 pub fn read(app: &str, folders: &[PathBuf], home: &Path, until: Instant) -> Entry {
     for folder in folders {
         match text(&folder.join("applications").join(format!("{app}.desktop"))) {
-            Ok(text) if has(&text, WORD, |value| value == "true") => return Entry::Shows,
+            Ok(text) if opens_read_only(&text) => return Entry::Shows,
             Ok(text) if has(&text, FLATPAK, |value| !value.is_empty()) => {
                 return match has_folder(app, &text, home, until) {
                     Some(true) => Entry::Free,
@@ -134,7 +132,7 @@ fn answer(mut question: Command, until: Instant) -> Option<Vec<u8>> {
 }
 
 fn text(path: &Path) -> io::Result<String> {
-    rouge_portal::files::text(path, MAX)
+    rouge_portal::files::text(path, MAX_WHOLE_BYTES)
 }
 
 /// Whether the entry has the key with such a value.
@@ -163,26 +161,6 @@ mod tests {
         Instant::now().checked_add(Duration::from_secs(5)).expect("a time")
     }
 
-    fn has_word(text: &str) -> bool {
-        has(text, WORD, |value| value == "true")
-    }
-
-    #[test]
-    fn the_word_is_read_in_its_own_part() {
-        for yes in ["[Desktop Entry]\nX-Rouge-OpensReadOnly=true\n", "# a\n[Desktop Entry]\nName=a\nX-Rouge-OpensReadOnly = true \n[Desktop Action a]"] {
-            assert!(has_word(yes), "{yes}");
-        }
-        for no in [
-            "",
-            "X-Rouge-OpensReadOnly=true",
-            "[Desktop Entry]\nX-Rouge-OpensReadOnly=false",
-            "[Desktop Entry]\n#X-Rouge-OpensReadOnly=true",
-            "[Desktop Entry]\nName=a\n[Desktop Action a]\nX-Rouge-OpensReadOnly=true",
-        ] {
-            assert!(!has_word(no), "{no}");
-        }
-    }
-
     #[test]
     fn the_first_entry_counts_and_a_damaged_one_says_nothing() {
         let root = std::env::temp_dir().join(format!("rouge-portal-{}-entries", std::process::id()));
@@ -196,6 +174,7 @@ mod tests {
         put(0, "both", b"[Desktop Entry]\n");
         put(1, "flatpak", b"[Desktop Entry]\nX-Flatpak=flatpak\n");
         put(1, "flatpak-viewer", b"[Desktop Entry]\nX-Flatpak=flatpak-viewer\nX-Rouge-OpensReadOnly=true\n");
+        put(1, "flatpak-tagged", b"[Desktop Entry]\nX-Flatpak=flatpak-tagged\nX-Flatpak-Tags=opens-read-only;\n");
         put(1, "empty", b"[Desktop Entry]\nX-Flatpak=\nX-Flatpak-Tags=proprietary\n");
         put(0, "bytes", b"[Desktop Entry]\n\xff");
         put(0, "huge", &vec![b'\n'; 300_000]);
@@ -207,6 +186,7 @@ mod tests {
             // A program of that name does not know this app, or is not there at all.
             ("flatpak", Entry::Unreadable),
             ("flatpak-viewer", Entry::Shows),
+            ("flatpak-tagged", Entry::Shows),
             ("empty", Entry::Free),
             ("bytes", Entry::Unreadable),
             ("huge", Entry::Unreadable),

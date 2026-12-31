@@ -901,6 +901,12 @@ impl Tree {
         }
     }
 
+    /// The node is in the tree: not deleted, and not of a window that has been taken out and waits
+    /// to be let go.
+    pub fn is_shown(&self, id: NodeId) -> bool {
+        self.top_of(id).is_some_and(|top| self.root.contains(&top))
+    }
+
     /// The root `id` is drawn in ([`Tree::drawn_in`]); None when it is not in the tree. In an app
     /// whose window has no node, [`ROOT`].
     pub fn root_of(&self, id: NodeId) -> Option<NodeId> {

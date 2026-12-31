@@ -1,0 +1,156 @@
+// addon-features: terminal-engine
+// The only terminal data in these entries is the scripted output below.
+import { useEffect, useRef, type FC } from "react";
+import { entry } from "@rouge-kit/canvas";
+import { Preview, Row, WindowContent, WindowFrame, useTerminal } from "@rouge-kit/components";
+import { fake, Fakes, type Fake } from "@rouge-kit/react";
+import { tiwi } from "@rouge-kit/style";
+import { Shell } from "./shell.tsx";
+import { useShell, type ShellData } from "./useShell.ts";
+import type { WorkspaceSession } from "./layout.ts";
+import { Terminal } from "./terminal.tsx";
+import { useSessions } from "./useSessions.ts";
+
+//
+// Constants.
+//
+
+const HOSTS = [{ id: "web", name: "Web", state: "running" }, { id: "rust", name: "Rust", state: "running" }] as const;
+const TEST_RUN = { environment: "web", session: "check" };
+const SESSIONS: readonly WorkspaceSession[] = [
+  {
+    id: "web:docs", environment: "web", title: "Documentation", activeTab: "docs",
+    tabs: [{
+      id: "docs", title: "Shell", activePane: "docs",
+      columns: [{ id: "docs", panes: [{ environment: "web", session: "docs" }] }],
+    }],
+  },
+  {
+    id: "web:site", environment: "web", title: "Website", activeTab: "serve",
+    tabs: [
+      {
+        id: "site", title: "Shell", activePane: "site",
+        columns: [{ id: "site", panes: [{ environment: "web", session: "site" }] }],
+      },
+      {
+        id: "serve", title: "Preview", activePane: "check",
+        columns: [
+          { id: "serve", panes: [{ environment: "web", session: "serve" }] },
+          { id: "check", panes: [TEST_RUN, { environment: "web", session: "branch" }] },
+        ],
+      },
+    ],
+  },
+  {
+    id: "rust:tools", environment: "rust", title: "Tools", activeTab: "tools",
+    tabs: [{
+      id: "tools", title: "Shell", activePane: "tools",
+      columns: [{ id: "tools", panes: [{ environment: "rust", session: "tools" }] }],
+    }],
+  },
+];
+
+const resize = async () => "written" as const;
+const SAMPLE: readonly Fake[] = [
+  fake(useSessions, function useSampleSessions() {
+    const serial = useRef(0);
+    return {
+      environments: HOSTS, isBusy: false, refresh: () => {}, acknowledge: () => {}, save: () => {},
+      create: (environment, done) => done({ environment, session: `pane-${++serial.current}` }),
+    };
+  }),
+  fake(useShell, function useOutput(pair): ShellData {
+    const terminal = useTerminal({ onInput: async () => "written", onTitleChange: () => {}, onBell: () => {} });
+    useEffect(() => {
+      const project = pair.environment === "rust" ? "tools" : pair.session === "docs" ? "docs" : "site";
+      const prompt = `\x1b[32m~/${project}\x1b[0m $ `;
+      const output = pair.session === "docs" || pair.session === "site"
+        ? [prompt + "git status --short", " \x1b[31mM\x1b[0m src/index.ts", "", prompt + "ls",
+          "README.md   package.json   \x1b[34msrc\x1b[0m   \x1b[34mtest\x1b[0m   yarn.lock", "", prompt]
+        : pair.session === "serve"
+        ? [prompt + "yarn dev", "", "  \x1b[32mReady\x1b[0m in 240 ms", "", "  Local   http://localhost:5173/", "",
+          "  10:42:31  GET /          \x1b[32m200\x1b[0m", "  10:42:32  GET /style.css  \x1b[32m200\x1b[0m"]
+        : pair.session === "check"
+        ? [prompt + "yarn test", "", "  \x1b[32m✓\x1b[0m navigation   8 tests", "  \x1b[32m✓\x1b[0m search       4 tests",
+          "", "  \x1b[32m12 passed\x1b[0m  84 ms", "", prompt]
+        : pair.session === "branch"
+        ? [prompt + "git branch --show-current", "main", "", prompt]
+        : pair.session === "tools"
+        ? [prompt + "cargo check", "    \x1b[32mFinished\x1b[0m dev profile in 0.32s", "", prompt]
+        : [prompt];
+      terminal.reset();
+      void terminal.write(new TextEncoder().encode(output.join("\r\n"))).then(terminal.goLive);
+    }, [pair, terminal]);
+    return { status: undefined, terminal, onResize: resize };
+  }),
+];
+
+//
+// Props.
+//
+
+interface SampleProps {
+  readonly size: number;
+}
+
+//
+// Style.
+//
+
+const Sizes = tiwi(Row)`
+  gap-4
+`;
+
+//
+// Component.
+//
+
+const Sample: FC<SampleProps> = props => {
+  const { size } = props;
+  const shell = useShell(TEST_RUN, undefined);
+  return <Shell shell={shell} environment="Web" testID={`terminal-size-${size}`} textSize={size} />;
+};
+
+//
+// Entries.
+//
+
+export const First = entry("First shell", () => (
+  <Preview>
+    <Fakes fakes={SAMPLE}>
+      <Terminal defaultLayout={{ sessions: SESSIONS, selected: "web:docs" }} />
+    </Fakes>
+  </Preview>
+), { group: "Apps/Terminal", size: [848, 568], padding: 24, background: "sunken" });
+
+export const Restored = entry("Restored session", () => (
+  <Preview>
+    <Fakes fakes={SAMPLE}>
+      <Terminal defaultLayout={{ sessions: SESSIONS, selected: "web:site" }} />
+    </Fakes>
+  </Preview>
+), { group: "Apps/Terminal", size: [848, 568], padding: 24, background: "sunken" });
+
+export const Switch = entry("Switch sessions", () => (
+  <Preview>
+    <Fakes fakes={SAMPLE}>
+      <Terminal defaultLayout={{ sessions: SESSIONS, selected: "web:site" }} isInitiallyOpen />
+    </Fakes>
+  </Preview>
+), { group: "Apps/Terminal", size: [848, 568], padding: 24, background: "sunken" });
+
+export const TextSize = entry("Text size", () => (
+  <Preview>
+    <Fakes fakes={SAMPLE}>
+      <Sizes role="none">
+        {[12, 11].map(size => (
+          <WindowFrame key={size} title={`${size} pt`} layout="unified" width={392} height={216}>
+            <WindowContent isAlone>
+              <Sample size={size} />
+            </WindowContent>
+          </WindowFrame>
+        ))}
+      </Sizes>
+    </Fakes>
+  </Preview>
+), { group: "Apps/Terminal", size: [848, 264], padding: 24, background: "sunken" });

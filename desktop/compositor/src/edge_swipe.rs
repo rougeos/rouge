@@ -25,13 +25,12 @@ use smithay::backend::input::AxisSource;
 
 use crate::scroll::Scroll;
 use crate::state::Comp;
+use crate::touchpad::UNITS_PER_MM;
 
 /// How near the right edge the rightmost finger is as they begin, in millimeters.
 const EDGE: f64 = 8.0;
 /// The way that opens or closes it, in millimeters.
 const GO: f64 = 10.0;
-/// The input library's units a millimeter of a finger's scroll (scroll.rs: T369).
-const UNITS: f64 = 10.5;
 /// Mostly sideways: so many times as far across as up or down.
 const ACROSS: f64 = 2.0;
 
@@ -70,7 +69,7 @@ enum Whose {
 /// The fingers' way, in millimeters, right and down, for a scroll's amounts.
 fn way(amount: [Option<f64>; 2], is_natural: bool) -> [f64; 2] {
     let sign = if is_natural { -1.0 } else { 1.0 };
-    amount.map(|a| sign * a.unwrap_or(0.0) / UNITS)
+    amount.map(|a| sign * a.unwrap_or(0.0) / UNITS_PER_MM)
 }
 
 /// What a scroll that begins with the way `by` is for. `from_right`: where the
@@ -172,7 +171,7 @@ mod tests {
 
     #[test]
     fn the_way_is_the_fingers_whatever_the_setting() {
-        assert_eq!(way([Some(-10.5), None], false), [-1.0, 0.0]);
-        assert_eq!(way([Some(10.5), Some(-21.0)], true), [-1.0, 2.0]);
+        assert_eq!(way([Some(-UNITS_PER_MM), None], false), [-1.0, 0.0]);
+        assert_eq!(way([Some(UNITS_PER_MM), Some(-2.0 * UNITS_PER_MM)], true), [-1.0, 2.0]);
     }
 }
