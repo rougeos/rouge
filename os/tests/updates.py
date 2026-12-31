@@ -2681,11 +2681,13 @@ sys.exit(E.main(sys.argv[1:], firmware=Cut()))
         note(rc == 0 and '"wrote": ["PK"]' in out and '"setup_mode": false' in out,
              f"write: what was already as wanted is left, the platform key is written: {out[:600]}")
         # ops.log is the account service's own record, written as it pleases;
-        # the start screen's marks are empty files; the audit record passes
-        # where no private key is in it.
+        # the start screen's marks are empty files, and so is udev's own while
+        # it handles an event; the audit record passes where no private key is
+        # in it.
         rc, out = v.run("find /var /run /tmp /etc /boot /dev/shm -xdev -type f -newer /var/tmp/mark "
                         "! -path '*/journal/*' ! -path /run/rouge/accounts/ops.log "
-                        "! \\( -path '/run/rouge-*' -empty \\) ! -path /var/log/audit/audit.log 2>/dev/null; "
+                        "! \\( \\( -path '/run/rouge-*' -o -path /run/udev/queue \\) -empty \\) "
+                        "! -path /var/log/audit/audit.log 2>/dev/null; "
                         "grep -l 'PRIVATE KEY' /var/log/audit/audit.log 2>/dev/null; true")
         note(not out.strip(), f"no file but the system's records was written meanwhile: {out.strip()[:600] or 'none'}")
         v.poweroff()
