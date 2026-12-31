@@ -22,7 +22,7 @@ The [board](14-task-board.md) holds evidence and outstanding work. The [app list
 
 The [lead coordinator](../agents/coordinators.md#lead-coordinator) has the owner’s authority for priorities and approvals (T2284). Apps owns design follow-up, review, verification and landing. T2286 groups related changes and checks into one task and one branch per Kit cycle. Use the [shared listener](../agents/coordinators.md#checking-that-a-listener-wakes-its-session) for actual board and mailbox events.
 
-Keep Open Preview usable during design review (T2843). Check which Apps branches already have a matching native module and prepare any missing builds on hosted Macs. Hold Peek’s gray button treatment (T650) for the shared window button review in T2306.
+All 30 open Apps previews could find a matching native module on December 30 (T2843). A hosted Mac supplied the one missing build for external disks. Hold Peek’s gray button treatment (T650) for the shared window button review in T2306.
 
 ## Order of work
 
