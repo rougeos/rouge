@@ -194,7 +194,8 @@ GROUPS = {
         # machine records, after G7: Files (G8, T519), kit-system (G9, T571),
         # a sandboxed app's launch to Files (G10, T591), the picture helper
         # (G11, T675), what an app of the image starts (G12, T657), who may set
-        # the keyboard's light (G13, T896), the picture of the song that plays
+        # the keyboard's light (G13, T896) and the computer's time zone and name
+        # (G51, T2960), the picture of the song that plays
         # (G14, T882), the power modes (G15, T899), that only the system
         # changes the networks (G16, T897), rouge-power (G17, T601), a
         # sandboxed app that keeps the screen on (G18, T1119), and what our
