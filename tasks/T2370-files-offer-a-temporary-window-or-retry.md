@@ -5,8 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-28
-updated: 2026-12-31T06:53Z
-waiting: the owner
+updated: 2026-12-31T07:07Z
 parent: T1207
 preview: canvas kit/t2370-temporary-window: Apps/Files/No space to save a window; Apps/Files/Window storage is busy
 ---
@@ -24,6 +23,7 @@ After the T1709 launcher change, cover an unavailable window database at first u
 - 2026-12-31T06:19Z agent, state: I’ll keep the approved dialogs as the fallback and check the current work on reserved space with OS. I’ll also verify that a temporary window can free space without losing saved visits or transfer records.
 - 2026-12-31T06:53Z agent: Yes. The system and Kit already set aside about 1 MB per app for window state. On a full account, all 200 small changes saved even while another app kept filling the disk.
   - Files still stores windows and transfer records together. I’ll move window state into the reserve while keeping transfers in backed-up storage. The approved temporary window is the fallback if saving still fails.
+- 2026-12-31T06:55Z agent, state: no answer needed: the approval above stands; the last message was for information
 
 ## Done when
 
@@ -50,3 +50,13 @@ After the T1709 launcher change, cover an unavailable window database at first u
   - Yes that's good. I want to make sure we're still working on the approach of reserving space so that this pretty much happens, but considering that it's the one way to delete files, it's acceptable to have a backup.
 - 2026-12-31T06:19Z unblocked: Iteration 1 approved. Check the OS reserve and move the temporary window fallback from the preview to the installed Files path.
 - 2026-12-31T06:53Z started: The owner approved the fallback. Check how to separate saved window state from the transfer journal without risking restored visits or replaying transfers.
+- 2026-12-31T06:55Z The migration trial used schema 7. Files now uses schema 8, including the run and explicit close markers. Preserve both when checking a move to the reserve.
+  - The trial could not tell a restored older backup from a first upgrade. The temporary window can be checked without moving anyone’s saved rows.
+- 2026-12-31T06:55Z no answer needed: the approval above stands; the last message was for information
+- 2026-12-31T06:56Z The temporary browser can keep its own window in memory and use the session’s normal transfer journal. With no journal, Files must block transfers explicitly because the queue can otherwise start work without recording it.
+  - Kit reserves 512 KiB for rows and the same for the log. Check oversized saved visits and interrupted migration before retiring any original rows. This was a source review only.
+- 2026-12-31T07:00Z Start with the approved Retry and temporary window on a failed new window write. Keep the existing v8 data file, durable transfer admission and newer-version refusal intact. Then cover failure before startup. An older backup without reserved state still needs a separate decision before moving any visits.
+- 2026-12-31T07:02Z The launcher keeps a pending folder read and queued Restore offers on each browser. Hold that request through the choice and use a separate memory database for each temporary window.
+  - The transfer queue already belongs to the session and can keep its durable journal.
+- 2026-12-31T07:07Z Five launcher checks passed with generated folders. A second SQLite writer triggered Retry. A page limit triggered the full-disk choice and another failure on Retry.
+  - A later Open saved normally while a temporary window stayed open. Cancel, folder removal and session end kept the offered Restore row.

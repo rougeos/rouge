@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-29T22:05Z
-blocked: Waiting for review of the local player and unsupported file in iteration 1. Real Linux playback, package sound and installed checks follow approval.
+updated: 2026-12-31T07:05Z
+blocked: In the video player, do the controls work well below the picture, and is it clear why the second file won’t play? The preview simulates playback with a still image and no sound.
 waiting: the owner
 parent: T118
 preview: canvas kit/t504-video: Apps/Video/Local video; Apps/Video/Unsupported video
@@ -63,3 +63,4 @@ Start with a local file. Identify the required decoding, audio and video surface
 - 2026-12-29T22:05Z OS and Kit confirmed com.rougeos.Videos for the first player package. Kit plans to add kit.decodesVideo in T2642 for desktop 78. Earlier packagers reject this field.
   - Set it to true alongside playsSound and the document types once supported. Check that it adds only xdg-run/rouge-media/decode:ro. The image must separately grant that socket to the player (T2628). Decoding needs no network access.
   - Check H.264 and H.265 with AAC on both architectures in the installed Flatpak. Record which decoder handled the picture and verify sound stays in sync after a seek. Iteration 1 still awaits review.
+- 2026-12-31T07:05Z blocked: In the video player, do the controls work well below the picture, and is it clear why the second file won’t play? The preview simulates playback with a still image and no sound.

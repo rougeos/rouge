@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-29
-updated: 2026-12-31T04:23Z
-blocked: OS will check Quit with the X11 fix from T2798 on image 34 on the x86_64 PC. Repeat on arm64. Check that only the selected copy quits and that changing selection clears a failed request after the app exits.
+updated: 2026-12-31T07:04Z
+blocked: The x86_64 PC passed on image 34. Verify on arm64 that Quit closes only the selected X11 copy and that changing selection leaves no stale error.
 ---
 
 ## Goal
@@ -174,3 +174,6 @@ Coordinate with kit-coordinator (which is wiring Quit / Force Quit for running a
 - 2026-12-31T02:57Z OS is taking the image 33 test PC checks after run 52864449733. The image pins Task Manager and the compositor to f148979be1, before desktop 82. Confirmed with OS that this check is the baseline for the repeat with T2798 on image 34.
 - 2026-12-31T03:10Z blocked: OS will check Quit with the X11 fix from T2798 on image 34 on the x86_64 PC. Repeat on arm64. Check that only the selected copy quits and that changing selection clears a failed request after the app exits.
 - 2026-12-31T04:23Z OS confirmed the x86_64 PC check on image 34 for the selected X11 window. Image 34 is on main at 7ce0fed8bb with the desktop 82 fix. The repeat on arm64 is separate.
+- 2026-12-31T06:03Z Image 34 is published on both processors. OS will take the test PC to that image after its update check passes. The selected X11 window and second copy still need the installed check.
+- 2026-12-31T07:03Z Test PC, image 34, two copies of VLC from Flathub: Task Manager shows one row with two processes, and opened, a row for each copy with its start time. Quit on one closes only that one; the other goes on. Choosing another row afterwards shows no old error.
+- 2026-12-31T07:04Z blocked: The x86_64 PC passed on image 34. Verify on arm64 that Quit closes only the selected X11 copy and that changing selection leaves no stale error.
