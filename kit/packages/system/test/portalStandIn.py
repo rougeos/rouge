@@ -55,10 +55,16 @@ class Portal:
         self.connection.register_object(PATH, REGISTRY, self.call, None, None)
         if has_chooser:
             self.set_chooser(True)
-        self.name("RequestName", GLib.Variant("(su)", (NAME, 4)))
+        self.own()
+
+    def own(self):
+        # 4: do not wait in line. 1: the name is ours; else another stand-in was left running.
+        if self.name("RequestName", GLib.Variant("(su)", (NAME, 4))) != (1,):
+            sys.exit("portalStandIn: another one has the name")
 
     def name(self, method, arguments):
-        self.connection.call_sync("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", method, arguments, None, 0, 5000, None)
+        answer = self.connection.call_sync("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", method, arguments, None, 0, 5000, None)
+        return answer.unpack()
 
     def set_chooser(self, is_on):
         if is_on and not self.chooser:
@@ -114,7 +120,7 @@ class Portal:
         elif what == "release":
             self.name("ReleaseName", GLib.Variant("(s)", (NAME,)))
         elif what == "own":
-            self.name("RequestName", GLib.Variant("(su)", (NAME, 4)))
+            self.own()
         elif what == "chooser":
             self.set_chooser(command["on"])
         elif what == "exit":

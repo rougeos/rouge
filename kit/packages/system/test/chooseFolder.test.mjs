@@ -309,6 +309,7 @@ test("folderChooser: none without a portal, none without a file chooser, one wit
   assert.deepEqual(await without.next(), { isAvailable: false });
   await portal.stop();
   portal = await startPortal();
+  t.after(portal.stop);
   // The first watch hears of the portal's new owner and asks again.
   assert.deepEqual(await none.next(), { isAvailable: true });
   assert.deepEqual(await without.next(), { isAvailable: true });
