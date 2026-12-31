@@ -2,10 +2,10 @@
 id: T2848
 title: Dock — Return the keyboard promptly when Open Folder fails
 status: in-progress
-owner: t2848-open-fails
+owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T03:51Z
+updated: 2026-12-31T05:31Z
 parent: T2760
 ---
 
@@ -34,3 +34,4 @@ The card closed within 0.25 seconds. The dock had reported fileUnreadable by 1.5
   - checked on arm64 and x86_64; three of the six new checks were red with the old compositor
   - left: the dock's own parts in the build's whole run, and the case itself on an image: a folder that cannot be read, Open Folder, then typing at once
 - 2026-12-31T03:51Z Joined in kit/joint-84 (the 84th build, f489c8a732); the quick checks pass, its early full runs are going
+- 2026-12-31T05:31Z assigned: kit-coordinator

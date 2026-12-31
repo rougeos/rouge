@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-29
-updated: 2026-12-31T04:27Z
+updated: 2026-12-31T05:32Z
 parent: T605
 ---
 
@@ -69,3 +69,9 @@ Keep strict clean-room separation between specification/analysis (Team A) and im
   - Measured kernel ru_maxrss (peak RSS): 342,944 KiB (334.9 MiB) vs MemoryMax=2G (6.1x headroom).
   - Zero IOMMU/DART faults, zero new dmesg lines, zero extra kernel taint; ane.ko unloaded cleanly afterwards (zero reboot).
   - Waiting on CI run 52899117473 before pushing 586c04481ebd for final full CI run; starting focused Round 3 two-harness outside security review of the new libcrypto/screen/accel/plan changes in parallel.
+- 2026-12-31T04:57Z Completed Round 3 two-harness security & correctness review (codex Astra 6.3 xhigh + agy Gemini Neon 4 high Parts A & B; 0 Critical / 0 High; all scratch folders emptied) and applied all 5 Medium + 7 Low fixes red-before-fix on mac/t2621-dictation-service (4fdc564812, holding push until CI 52899117473 finishes):
+  - Fixed non-canonical Ed25519 y>=p / x=0 sign-bit rejection on both pubkey and R, host_consts overlap + 128 MiB live-tensor RSS cap, EncoderOutput shape preservation, step-produced output enforcement, safe --result-fd parsing without FD-5 fallback, worker ExitStatus checking, active-seat re-check before Transcribe, readdir errno/rewinddir, and SHT_DYNSYM audit in dictation.bst.
+  - Verified 62/62 Linux aarch64 release tests (0 warnings; red-before-fix 0/7 -> 8/8 R3 regressions), PIE + Full RELRO + NX + SHT_SYMTAB/SHT_DYNSYM + stripped audits, and check-sources 54/54 pass.
+  - Re-verified real 857.6 MiB 98-subgraph 35.2s Nano live on M1 (/dev/accel/accel0) with the Round 3 hardened stripped binary: exact 0.00% WER in 1,585 ms wall time, 333.8 MiB peak RSS (341,760 KiB vs 2048 MiB MemoryMax), 0 taint change, ane.ko unloaded cleanly.
+- 2026-12-31T05:14Z CI run 52899117473 on mac/t2621-dictation-service (d7a013af46): all build/lint/variant jobs passed (x86_64, products, aarch64, variant apple, lint sources/x86_64/aarch64), DT1 passed (0.9 SAFE systemd-analyze security score, UID/GID 863, rouge-accel 846 zero static members, generic no-profile status), DT3 passed (oversized file, endless-writer pipe, 10s silent stalled pipe, client disconnect SIGKILL+reap, NRestarts=0), and DT2 passed active/background/system-unit refusals; only DT2's Flatpak subcheck hit exit 194 because org.rouge.Test.Ask.None had no saved first-start answer in rouge-answers. Fixed DT2 to record the first-start Answers.Save record (797f4d17f4, alongside 586c04481ebd plan.json DAG runner and 4fdc564812 Round 3 fixes), pushed mac/t2621-dictation-service, and started full merge-gate CI run 52907008766 (integrity + updates + accounts + variant=apple).
+- 2026-12-31T05:32Z Fixed EPIPE race on early NotAllowed server refusal in tests/integration.rs::call_service (6f1a716652; caused dt5 failure in CI 52907008766), re-verified 62/62 Linux aarch64 release tests (0 warnings), pushed mac/t2621-dictation-service, and started full merge-gate CI run 52909270413 (integrity + updates + accounts + variant=apple).

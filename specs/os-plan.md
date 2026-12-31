@@ -36,7 +36,7 @@ Brought up to 2026-12-31. What each image holds is in its task's list.
 | 2 | The thirty-fifth: its full run goes | The desktop's 83rd build, our apps under their names (T2851), the memory guard's repair and its rule for swap on the disk, which only watches (T1622, T2841). |
 | 3 | The base's current release branch, ahead of its next tag (T1693); it lands alone | Everything stands on it. |
 | 4 | Swap files of our own: the repeats, the service, then the measurement on the M1 (T2785) | A laptop with 8 GB keeps many more apps open. |
-| 5 | The thirty-sixth: Notes as an app of the test image (T2853), and the desktop's next build | The apps' checks on an installed system. |
+| 5 | The thirty-sixth: Terminal as an app of the image (T2866), the first environment made for the person (T2867), Notes (T2853), and the desktop's next build | A shell in an environment on the laptop, without a command line; the apps' checks on an installed system. |
 | 6 | The next signing keys and the new names, after the owner's command (T2576, T2577) | The change of keys is tried before a first release. |
 | 7 | Two real editors in an environment, from start to end (T2358) | Daily work in an environment. |
 | 8 | Hibernation of our own (T2713), after the swap files | A laptop that loses nothing in a week in a bag. |
