@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T19:58Z
+updated: 2026-12-31T20:14Z
 blocked: Waiting for OS T2944 and the installed desktop 87 build on both processors. Check setup and sign-in on a fresh TEST installation, spoken feedback with the screen reader, first visible frame, saved choices and restart.
 parent: T118
 preview: canvas kit/t497-round5: Apps/Onboarding/Privacy; Apps/Onboarding/Your first account; Apps/Onboarding/Personal setup; Apps/Onboarding/Welcome to Rouge; Apps/Onboarding/Wi-Fi; Apps/Onboarding/Choose a time zone
@@ -701,3 +701,5 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
 - 2026-12-31T18:37Z I compared the closed desktop 87 branch at 538424b461 with 00dbc91619. Onboarding and both field components match. The signed-in program remains off by default. Kit is checking the combined build in 53018120466 and 53018124087. The installed trial still needs image 38.
 - 2026-12-31T19:58Z On main with the desktop's 87th build (8c1d063d72), green on both processors.
   - The first account, the recovery key, signing in and the look are in. Setup is not started by itself until signing in was tried on image 38 (T2944).
+- 2026-12-31T20:14Z I compared G52 at 1168395e44 on the image 38 branch with the setup walkthrough. The TEST package pins 8c1d063d72 and the stand-in keeps the normal start path. The two trials cover offline and wired setup, Tab and click away from a short confirmation, recovery acknowledgement, sign-in and restart. Neither has run on the image yet.
+  - I asked OS to check the guest exit status and complete results. A partial set of passing results can currently count as a complete run. Keep personal setup separate and both entry points off.
