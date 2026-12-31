@@ -3,6 +3,8 @@ program in the picture helper's place that speaks its protocol (os/docs/picture-
 picture's red and green say where in the original a pixel is from, and its blue which picture it
 is: so one that is stretched, cropped elsewhere or in another order of colors is seen as such.
 
+A change is a fade (T2930), which `hold_wallpaper` holds at one point of it.
+
 Each of these is a fault that was put back and seen here:
 1. a picture of another size stretched to the screen and not cropped;
 2. one cropped from its top left corner;
@@ -35,7 +37,7 @@ import re
 import sys
 import time
 
-SECONDS = (68, 68)
+SECONDS = (85, 85)
 
 # A file is a JSON object that says how it is answered. (No f-string: its own braces stay.)
 STAND_IN = """#!PYTHON -I
@@ -139,8 +141,8 @@ def step(hc, renderer, target, work):
             return self.do("wallpaper")["wallpaper"]
 
         def until(self, pred, timeout=8):
-            """The wallpaper's report once `pred` holds of it, or None."""
-            return hc.wait_for(lambda: (w := self.wall()) and pred(w) and w, timeout, 0.02)
+            """The wallpaper's report once `pred` holds of it and no fade goes on, or None."""
+            return hc.wait_for(lambda: (w := self.wall()) and w["fading"] is None and not w["next"] and pred(w) and w, timeout, 0.02)
 
         def rows(self, output=None, rect=None):
             more = {k: v for k, v in (("output", output), ("rect", rect)) if v is not None}
@@ -331,8 +333,10 @@ def step(hc, renderer, target, work):
         time.sleep(1.8)
         fails_unheard(90)
         d.write('{"pic')
-        w = d.until(lambda w: w["failures"] == 1 and w["shows"] == "gradient")
-        say(w and d.logged("the chosen picture is not shown") == 1, f"or a file that cannot be taken: the gradient, said once: {d.wall()}")
+        w = d.until(lambda w: w["failures"] == 1)
+        time.sleep(0.2)
+        say(w and w["shows"] == "picture" and hc.pixel(d.rows()[2], 5, 5)[2] == 40 and d.logged("the chosen picture is not shown") == 1,
+            f"or a file that cannot be taken: the one shown stays, said once: {d.wall()}")
 
     # 5. A change, looked at while the renderer is given the parts, on a screen of eight.
     big = (2560, 1600)
@@ -351,14 +355,17 @@ def step(hc, renderer, target, work):
             drawn = hc.frames(d.ctl)
             d.choose(200)
             looks, end = [], time.monotonic() + 15
-            while time.monotonic() < end and (not looks or looks[-1] != "new"):
-                # A column of the whole height, left of the window.
+            while time.monotonic() < end and (not looks or looks[-1] != [200]):
+                # A column of the whole height, left of the window: one blue all the way down, of the
+                # old picture, of the new one or between them, and never a picture's part.
                 column = d.rows(rect=[100, 0, 1, big[1]])[2]
-                blues = {hc.pixel(column, 0, y)[2] for y in range(big[1])}
-                looks.append({(40,): "old", (200,): "new"}.get(tuple(blues), f"mixed {sorted(blues)[:4]}"))
+                looks.append(sorted({hc.pixel(column, 0, y)[2] for y in range(big[1])}))
+                if d.wall()["parts"] - parts < 8:
+                    say(looks[-1] == [40], f"the old picture stays untouched until the new one is on the card: {looks[-1]}")
             during = d.wall()["parts"] - parts
-            say(looks[-1] == "new" and looks[:-1] and set(looks[:-1]) == {"old"} and during == 8,
-                f"each frame has the old picture whole or the new one whole: {len(looks)} looks, {sorted(set(looks))}, {during} parts")
+            blues = [look[0] for look in looks]
+            say(all(len(look) == 1 and 40 <= look[0] <= 200 for look in looks) and blues == sorted(blues) and blues[-1] == 200 and during == 8,
+                f"each frame has one blue all the way down, from the old to the new: {looks[:3]}...{looks[-3:]}, {len(looks)} looks, {during} parts")
             say(hc.frames(d.ctl) - drawn > 8, f"and a window goes on drawing meanwhile: {hc.frames(d.ctl) - drawn} frames")
         finally:
             pr.close()
@@ -399,15 +406,21 @@ def step(hc, renderer, target, work):
                 return round(int(next(l for l in f if l.startswith("RssAnon:")).split()[1]) / 1024)
         time.sleep(1)
         gradients, sizes = held(), []
-        for n in range(5):
-            d.choose(40 + 40 * n)
+        for n in range(10):
+            d.choose(20 + 20 * n)
             d.until(lambda w: w["loads"] == 1 + n)
             time.sleep(0.3)
             sizes.append(held())
         w = d.wall()
-        print(f"MEASURE {renderer}: 3840x2160: our memory with the gradient {gradients} MB, after each of five choices {sizes} MB; "
+        print(f"MEASURE {renderer}: 3840x2160: our memory with the gradient {gradients} MB, after each of ten choices {sizes} MB; "
               f"the longest part {w['part_ms']:.2f} ms (T1528)", flush=True)
-        say(w["loads"] == 5 and (renderer == "gles" or max(sizes) - gradients < 16), f"after a change no picture is held but the renderer's own: {gradients} MB, then {sizes}")
+        say(w["loads"] == 10 and w["fades"] == 10 and w["old"] == 0 and (renderer == "gles" or max(sizes) - gradients < 16), f"after a change no picture is held but the renderer's own: {gradients} MB, then {sizes}, {w}")
+        # What a frame costs: at rest nothing is drawn, and each frame of a fade is all of the screen.
+        since = d.do("frames")["frames"]["whole"][-1][0]
+        d.choose(230)
+        d.until(lambda w: w["loads"] == 11)
+        costs = [us / 1000 for t, us in d.do("frames")["frames"]["whole"] if t > since]
+        print(f"MEASURE {renderer}: 3840x2160: the frames of a fade took {[round(c, 1) for c in costs]} ms (T2930)", flush=True)
 
     # 6. What cannot be shown: the gradient, said once, asked for once.
     with Desk("failures", first={"blue": 40}) as d:
@@ -425,24 +438,23 @@ def step(hc, renderer, target, work):
             ("a failure after a whole picture", {"exit": 3}),
             ("a copy that is not there", {"is_there": False}),
         ):
-            asked, loads = len(d.notes()), d.wall()["loads"]
+            asked = len(d.notes())
             given.append(d.choose(77, **how))
             failed += 1
             w = d.until(lambda w: w["failures"] == failed)
-            # The first of them from a picture, for which the gradient comes the same way.
-            d.until(lambda w: w["shows"] == "gradient", 2)
-            time.sleep(0.4)
-            e, now = off(d, gradient), d.wall()
-            say(w and e[0] <= 1.6 and now["shows"] == "gradient" and hc.close(rgb(now["color"]), mean(gradient, W, H), 1),
-                f"{what}: the gradient, and its tint: {e}, {now}")
+            time.sleep(0.2)
+            e, now = off(d, picture(40)), d.wall()
+            say(w and e[0] <= 1.6 and now["shows"] == "picture" and now["fades"] == 0 and hc.close(rgb(now["color"]), mean(picture(40), W, H), 2),
+                f"{what}: the picture there was stays, and its tint: {e}, {now}")
             say(now["failures"] == failed and len(d.notes()) - asked == (0 if "is_there" in how else 1), f"{what}: not asked for again: {len(d.notes()) - asked} asked, {now['failures'] - failed} more failures")
         say(d.logged("the chosen picture is not shown") == failed, f"each is said once in the log: {d.logged('the chosen picture is not shown')} for {failed}")
         say(not any(d.logged(name) for name in given), "and no line names a copy")
         say(d.logged("of the file") == 0, "nor has what the helper says of the file")
 
         # 7. The file: what is not a copy's name changes nothing.
+        loads = d.wall()["loads"]
         d.choose(120)
-        d.until(lambda w: w["shows"] == "picture")
+        d.until(lambda w: w["loads"] == loads + 1)
         with open(os.path.join(d.folder, "elsewhere"), "w") as f:
             json.dump({"blue": 10, "size": WIDE}, f)
         for text in ('{"picture":"../elsewhere"}', json.dumps({"picture": os.path.join(d.folder, "elsewhere")}), '{"picture":".."}', '{"picture":7}', '{"pic', "[]"):
@@ -496,7 +508,7 @@ def step(hc, renderer, target, work):
         d.choose(40)
         w = d.until(lambda w: w["loads"] == 1)
         time.sleep(0.2)
-        say(w and is_covered(d) and d.rows() == before, f"locked, a picture is made and nothing of it is seen, not by a pixel: {is_covered(d)}, {d.rows() == before}, {d.wall()}")
+        say(w and w["fades"] == 0 and is_covered(d) and d.rows() == before, f"locked, a picture is made and nothing of it is seen, not by a pixel: {is_covered(d)}, {d.rows() == before}, {d.wall()}")
         d.do("unlock")
         at = 100, H - 100  # (Not at an edge: the picture comes from smaller, and blurred.)
         seen, end = [], time.monotonic() + 5
@@ -538,6 +550,8 @@ def step(hc, renderer, target, work):
             late = [int(ms) for ms in re.findall(r"was shown (\d+) ms before its picture", f.read())]
         say(opened and w and not [ms for ms in late if ms > 1000], f"one that was given up for the gradient is not what the next is late by: {late} ms")
 
+    fades(hc, renderer, say, Desk, picture, off, mean, rgb, park, gradient, mix, target)
+
     # 11. Nothing has given a permission to open this one.
     os.mkdir(os.path.join(rt, "credentials"), 0o700)
     nobody = {"CREDENTIALS_DIRECTORY": os.path.join(rt, "credentials"), "XDG_SESSION_CLASS": "greeter"}
@@ -546,3 +560,139 @@ def step(hc, renderer, target, work):
         w = d.wall()
         say(d.notes() == [] and w["loads"] == 0 and w["shows"] == "gradient" and not re.search("a picture is chosen", open(d.log, errors="replace").read()),
             f"the sign-in screen reads no choice: {d.notes()}, {w}")
+
+
+def mix(a, b, share):
+    """What is seen of `b` over `a` at that share of it."""
+    return lambda x, y, w, h: [p + (q - p) * share for p, q in zip(a(x, y, w, h), b(x, y, w, h))]
+
+
+def fades(hc, renderer, say, Desk, picture, off, mean, rgb, park, gradient, mix, target):
+    """T2930: another choice fades in over the one before."""
+    W, H = hc.SIZE
+    # Of another shape than the screen's own pictures, so that red and green tell the two apart too.
+    TALL = (700, 1600)
+
+    def held(d, ms):
+        d.do("hold_wallpaper", ms=ms)
+
+    def half(d, **more):
+        """Another is chosen and its fade held in the middle: the share of the new one."""
+        held(d, 53)
+        name = d.choose(**more)
+        w = hc.wait_for(lambda: (w := d.wall())["fading"] is not None and 0.3 < w["fading"] < 0.7 and w, 5, 0.02)
+        time.sleep(0.2)
+        say(w, f"a fade held in its middle: {d.wall()}")
+        return w["fading"] if w else 0.5
+
+    with Desk("fade", first={"blue": 40}) as d:
+        w = d.until(lambda w: w["loads"] == 1)
+        park(d)
+        say(w and w["fades"] == 0, f"the session's first is shown with no fade: {w}")
+        second = d.do("test_screen_add", width=600, height=900)["output"]
+        d.until(lambda w: w["loads"] == 2)
+        share = half(d, blue=200, size=TALL)
+        a, b = picture(40), picture(200, TALL)
+        e = off(d, mix(a, b, share)), off(d, mix(a, b, share), second)
+        say(max(e)[0] <= 3, f"in the middle each screen holds both, at {share:.2f} of the new one: {e}")
+        color = rgb(d.wall()["color"])
+        want = tuple(p + (q - p) * share for p, q in zip(mean(a, W, H), mean(b, W, H)))
+        say(hc.close(color, want, 3) and rgb(d.do("material")["tint"]) == color, f"and the tint is between the two: {color} for {want}")
+        # Two more chosen in the middle of it: what is seen does not move, one waits, the last.
+        seen = d.rows()
+        d.choose(90)
+        d.choose(140)
+        hc.wait_for(lambda: d.wall()["next"] == 2, 5, 0.02)
+        time.sleep(0.3)
+        w = d.wall()
+        say(d.rows() == seen and w["next"] == 2 and w["fades"] == 1, f"chosen again in the middle, nothing jumps, and one picture waits for each screen: {w}")
+        held(d, None)
+        w = d.until(lambda w: w["fades"] == 2)
+        time.sleep(0.2)
+        e = off(d, picture(140)), off(d, picture(140), second)
+        say(w and w["old"] == 0 and max(e)[0] <= 1.6, f"the fade over, the last chosen fades in, and none of the others is left: {e}, {w}")
+        before = hc.frames(d.ctl)
+        time.sleep(0.6)
+        say(hc.frames(d.ctl) == before, f"at rest again nothing is drawn: {hc.frames(d.ctl) - before} frames")
+        d.do("test_screen_remove", output=second)
+
+        # Three quick choices, watched: none holds neither.
+        for blue in (60, 100, 180):
+            d.choose(blue)
+        seen, end = [], time.monotonic() + 8
+        while time.monotonic() < end and (not seen or seen[-1] != 180 or d.wall()["fading"] is not None):
+            seen.append(hc.pixel(d.rows(rect=[5, 5, 1, 1])[2], 0, 0)[2])
+        say(seen and seen[-1] == 180 and all(60 <= v <= 180 for v in seen), f"three quick choices end on the last, each look between two of them: {seen[::max(1, len(seen) // 12)]}")
+
+        # A blur behind a material goes with it, and the fade's last step is what is there after.
+        pr = hc.Probe(target, d.cenv)
+        try:
+            pr("toplevel 500 400 40000000")
+            win = hc.wait_for(lambda: hc.window(d.ctl))
+            pr("material win rects 0 0 500 400 0")
+            pr("material win commit")
+            at = win["x"] + 250, win["y"] + 100
+            seen_at = lambda: hc.pixel(d.rows()[2], *at)[2]
+            hc.wait_for(lambda: seen_at() > 120, 3)
+            d.choose(20)
+            d.until(lambda w: seen_at() < 40)
+            dark = seen_at()
+            half(d, blue=240)
+            mid = seen_at()
+            held(d, None)
+            d.until(lambda w: seen_at() > 120)
+            light = seen_at()
+            say(dark + 20 < mid < light - 20, f"a material's blur is between the two in the middle: {dark}, {mid}, {light}")
+            held(d, 270)
+            d.choose(220)
+            hc.wait_for(lambda: (d.wall()["fading"] or 0) > 0.99, 5, 0.02)
+            time.sleep(0.5)
+            last = d.rows()[2]
+            held(d, None)
+            d.until(lambda w: True)
+            time.sleep(0.5)
+            after = d.rows()[2]
+            worst = max(abs(p - q) for x, y in zip(last, after) for p, q in zip(x, y))
+            say(worst <= 1, f"and in the fade's last step the screen, blur and all, is as after it: off by {worst}")
+        finally:
+            pr.close()
+        hc.wait_for(lambda: not hc.ask(d.ctl, {"cmd": "leaving"})["leaving"]["windows"], 3)
+
+        # A window over the whole screen: the change takes its place with no fade.
+        had = d.wall()["fades"]
+        pr = hc.Probe(target, d.cenv)
+        try:
+            pr("toplevel 200 150 3355aa")
+            pr("fullscreen on")
+            pr("frame 500")
+            time.sleep(0.4)
+            loads = d.wall()["loads"]
+            d.choose(90)
+            w = d.until(lambda w: w["loads"] == loads + 1)
+            say(w and w["fades"] == had, f"under a window over the whole screen there is no fade: {w}")
+        finally:
+            pr.close()
+
+    # From the gradient of the frames' own, and back to it.
+    with Desk("from-gradient") as d:
+        park(d)
+        time.sleep(0.5)
+        share = half(d, blue=200)
+        e = off(d, mix(gradient, picture(200), share))
+        say(e[0] <= 3, f"from the gradient to a picture: {e}")
+        held(d, None)
+        d.until(lambda w: w["loads"] == 1)
+        held(d, 53)
+        d.write("{}")
+        w = hc.wait_for(lambda: (w := d.wall())["fading"] is not None and 0.3 < w["fading"] < 0.7 and w, 5, 0.02)
+        time.sleep(0.2)
+        e = off(d, mix(picture(200), gradient, w["fading"] if w else 0.5))
+        say(w and e[0] <= 3, f"and from a picture to the gradient: {e}")
+
+    with Desk("reduced", env={"ROUGE_REDUCED_MOTION": "1"}, first={"blue": 40}) as d:
+        d.until(lambda w: w["loads"] == 1)
+        d.choose(200)
+        seen, end = [], time.monotonic() + 5
+        while time.monotonic() < end and (not seen or seen[-1] != 200):
+            seen.append(hc.pixel(d.rows(rect=[5, 5, 1, 1])[2], 0, 0)[2])
+        say(seen and seen[-1] == 200 and set(seen) <= {40, 200} and d.wall()["fades"] == 0, f"with reduced motion it is the old or the new, at once: {sorted(set(seen))}, {d.wall()}")

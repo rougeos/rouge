@@ -13,7 +13,13 @@
 //!     frames (`Wallpaper::part`), so that no frame waits for it. It is shown when all of it is in:
 //!     until then the one before it is, stretched where the size is another (`cover`). Screens
 //!     of one size share it.
-//! - **In the scene** it is opaque and never moves, so a frame in which nothing else changes
+//! - **Another choice fades in** (T2930): once every screen's picture of it is on the card, it is drawn
+//!   over the one before, which stays whole under it, from nothing to all in `FADE`. So no frame
+//!   holds neither. The one before is let go as the fade ends. A choice made meanwhile waits, the
+//!   last one alone, and fades in after it: nothing jumps, and no third picture is mixed. The
+//!   materials' fills and blurs follow each step. At once with no fade: the session's first choice,
+//!   reduced motion, the screen locked or dark, a window over every whole screen.
+//! - **In the scene** it is opaque and never moves but for that, so a frame in which nothing else changes
 //!   draws nothing, what is hidden is not drawn, and a material's blur reads it as it reads
 //!   anything behind a surface (blur.rs).
 //! - **Its color** (`mean`): one for the whole picture, averaged in light and not in sRGB
@@ -25,7 +31,11 @@
 //!   gradient's, the plain color every pass is cleared to (render.rs, `BG`), said once, and it is tried
 //!   again at another size.
 
-use std::{cell::Cell, time::Instant};
+use std::{
+    cell::Cell,
+    f64::consts::TAU,
+    time::{Duration, Instant},
+};
 
 use smithay::{
     backend::{
@@ -59,6 +69,46 @@ const STEPS: usize = 4096;
 /// 0.9 ms with pixman and 1.7 ms with OpenGL ES on the processor (a hosted machine), which is less
 /// than a frame leaves free (pace.rs, `MARGIN`).
 const PART: usize = 2 << 20;
+
+/// The time of the fade, in seconds, as the standard set of movements counts it (spring.rs): the
+/// motion of a change in place (`motion-state`, kit/packages/style/utilities.css), which the blur of
+/// the lock screen's picture goes by on Settings' Wallpaper page.
+const FADE: f64 = 0.2;
+/// The least share left of the way that is still a step: under half a level of any color.
+const LEAST: f64 = 1.0 / 512.0;
+/// The fade is over by then.
+pub const FADE_END: Duration = Duration::from_millis(280);
+
+/// The share of the new picture, `t` into the fade: a spring that does not swing.
+pub fn share_at(t: Duration) -> f32 {
+    let x = TAU / FADE * t.as_secs_f64();
+    let left = (1.0 + x) * (-x).exp();
+    if left < LEAST { 1.0 } else { (1.0 - left) as f32 }
+}
+
+/// The new picture coming in over the old one.
+pub struct Fade {
+    pub since: Instant,
+    /// How much of the new one is seen.
+    pub share: f32,
+    /// Its own number among those of the session.
+    pub turn: u64,
+    /// The damage of its steps: a new one for each.
+    bag: DamageBag<i32, BufferCoords>,
+}
+
+impl Fade {
+    /// The next step.
+    pub fn at(&mut self, share: f32) {
+        self.share = share;
+        // (All of any picture.)
+        self.bag.add([Rectangle::from_size((1 << 20, 1 << 20).into())]);
+    }
+}
+
+fn blend(from: [u8; 3], to: [u8; 3], share: f32) -> [u8; 3] {
+    std::array::from_fn(|c| (f32::from(from[c]) + (f32::from(to[c]) - f32::from(from[c])) * share).round() as u8)
+}
 
 /// The cells of `Coarse`, across and down: on a laptop's display one is about as large as what a
 /// blur mixes at a place.
@@ -100,6 +150,16 @@ pub struct Wallpaper {
     pub chosen: Chosen,
     /// The pictures shown, all of one choice, one for each size. None: the gradient of `Kept`.
     pub pictures: Vec<Picture>,
+    /// Those of a choice that is not shown yet, on the card and waiting for the other sizes, or for
+    /// the fade that goes on.
+    pub next: Vec<Picture>,
+    /// While a fade goes on, those it goes from. None: the gradient of `Kept`.
+    pub old: Vec<Picture>,
+    pub fade: Option<Fade>,
+    /// The check's: every fade held that long after its start.
+    pub held: Option<Duration>,
+    /// Fades since the start.
+    pub fades: u64,
     pub coming: Option<Coming>,
     /// Since when the desktop has been drawn without the chosen picture.
     pub shown_without: Cell<Option<Instant>>,
@@ -196,6 +256,11 @@ impl Wallpaper {
             plain_coarse,
             chosen: Chosen::default(),
             pictures: Vec::new(),
+            next: Vec::new(),
+            old: Vec::new(),
+            fade: None,
+            held: None,
+            fades: 0,
             coming: None,
             shown_without: Cell::new(None),
             parts: 0,
@@ -215,30 +280,56 @@ impl Wallpaper {
 
     /// The picture for a pass of `px` pixels: the one made for it, else the largest there is.
     fn at(&self, px: Size<i32, Physical>) -> Option<&Picture> {
-        self.pictures.iter().find(|p| p.px == px).or_else(|| self.largest())
+        at(&self.pictures, px)
     }
 
     pub fn largest(&self) -> Option<&Picture> {
-        self.pictures.iter().max_by_key(|p| i64::from(p.size.0) * i64::from(p.size.1))
+        largest(&self.pictures)
     }
 
     /// The color of what such a pass shows.
     pub fn color_at(&self, px: Size<i32, Physical>) -> Option<[u8; 3]> {
-        self.at(px).filter(|p| p.name.is_some()).map(|p| p.color).or(self.plain)
+        let color = |p: Option<&Picture>| p.filter(|p| p.name.is_some()).map(|p| p.color).or(self.plain);
+        let new = color(self.at(px));
+        match (&self.fade, new) {
+            (Some(fade), Some(new)) => Some(blend(color(at(&self.old, px)).unwrap_or(new), new, fade.share)),
+            _ => new,
+        }
+    }
+
+    /// Takes the pictures that wait in the place of those shown; `is_faded`: by a fade.
+    pub fn swap(&mut self, is_faded: bool) {
+        let old = std::mem::replace(&mut self.pictures, std::mem::take(&mut self.next));
+        self.fade = is_faded.then(|| {
+            self.fades += 1;
+            self.old = old;
+            Fade { since: Instant::now(), share: 0.0, turn: self.fades, bag: DamageBag::default() }
+        });
+    }
+
+    /// The fade is over: what it came from is let go.
+    pub fn end_fade(&mut self) {
+        self.fade = None;
+        self.old = Vec::new();
     }
 
     /// What such a pass shows, by place. `scale`: the pass's.
     pub fn ground(&self, px: Size<i32, Physical>, scale: f64) -> Ground<'_> {
-        let whole = Rectangle::from_size((1.0, 1.0).into());
-        let (coarse, shown) = self.at(px).filter(|p| p.name.is_some()).map_or((&self.plain_coarse, whole), |p| {
+        fn of(p: Option<&Picture>, px: Size<i32, Physical>) -> (Option<&Picture>, Rectangle<f64, BufferCoords>) {
+            let Some(p) = p.filter(|p| p.name.is_some()) else { return (None, Rectangle::from_size((1.0, 1.0).into())) };
             let (part, (w, h)) = (cover(p.size, px), (p.size.0 as f64, p.size.1 as f64));
-            (&p.coarse, Rectangle::new((part.loc.x / w, part.loc.y / h).into(), (part.size.w / w, part.size.h / h).into()))
+            (Some(p), Rectangle::new((part.loc.x / w, part.loc.y / h).into(), (part.size.w / w, part.size.h / h).into()))
+        }
+        let (new, shown) = of(self.at(px), px);
+        let from = self.fade.as_ref().map(|fade| {
+            let (old, shown) = of(at(&self.old, px), px);
+            (old.map_or(&self.plain_coarse, |p| &p.coarse), shown, fade.share)
         });
-        Ground { coarse, shown, px, reach: sigma_px(scale) }
+        Ground { coarse: new.map_or(&self.plain_coarse, |p| &p.coarse), shown, from, px, reach: sigma_px(scale) }
     }
 
     /// Gives the renderer the next part of the picture that is coming. Once it has all of it, the
-    /// picture takes the place of those of another choice, and what it was made of is given back.
+    /// picture waits (`next`; chosen.rs says when it is shown), and what it was made of is given back.
     pub fn part<T: Holds>(&mut self, r: &mut T::By) -> Result<Option<Loaded>, String> {
         let Some(coming) = &mut self.coming else { return Ok(None) };
         let from = Instant::now();
@@ -257,10 +348,19 @@ impl Wallpaper {
             return Ok(None);
         }
         let Some(Coming { loaded, held: Some(held), .. }) = self.coming.take() else { return Ok(None) };
-        self.pictures.retain(|p| p.name == loaded.name);
-        self.pictures.push(Picture { name: loaded.name.clone(), px: loaded.px, size: loaded.size, color: loaded.color, coarse: loaded.coarse.clone(), id: Id::new(), held });
+        self.next.retain(|p| p.name == loaded.name);
+        self.next.push(Picture { name: loaded.name.clone(), px: loaded.px, size: loaded.size, color: loaded.color, coarse: loaded.coarse.clone(), id: Id::new(), held });
         Ok(Some(loaded))
     }
+}
+
+fn largest(pictures: &[Picture]) -> Option<&Picture> {
+    pictures.iter().max_by_key(|p| i64::from(p.size.0) * i64::from(p.size.1))
+}
+
+/// The one of `pictures` for a pass of `px` pixels: the one made for it, else the largest there is.
+fn at(pictures: &[Picture], px: Size<i32, Physical>) -> Option<&Picture> {
+    pictures.iter().find(|p| p.px == px).or_else(|| largest(pictures))
 }
 
 /// The part of a picture of `size` that covers a pass of `px` pixels: its middle, as much of it as has
@@ -398,6 +498,8 @@ pub struct Ground<'a> {
     coarse: &'a Coarse,
     /// The part of the picture that covers the pass, in shares of the picture.
     shown: Rectangle<f64, BufferCoords>,
+    /// During a fade: the one it comes from, and how much of the other is seen.
+    from: Option<(&'a Coarse, Rectangle<f64, BufferCoords>, f32)>,
     /// The pass's pixels, and how far a blur reaches there.
     px: Size<i32, Physical>,
     reach: f64,
@@ -412,8 +514,14 @@ impl Ground<'_> {
             let share = |v: f64| shown.0 + (v / f64::from(px.max(1))).clamp(0.0, 1.0) * shown.1;
             (share(f64::from(from) - self.reach), share(f64::from(from) + f64::from(len) + self.reach))
         };
-        let (loc, size) = (self.shown.loc, self.shown.size);
-        self.coarse.mean(part(at.loc.x, at.size.w, self.px.w, (loc.x, size.w)), part(at.loc.y, at.size.h, self.px.h, (loc.y, size.h)))
+        let of = |coarse: &Coarse, shown: Rectangle<f64, BufferCoords>| {
+            let (loc, size) = (shown.loc, shown.size);
+            coarse.mean(part(at.loc.x, at.size.w, self.px.w, (loc.x, size.w)), part(at.loc.y, at.size.h, self.px.h, (loc.y, size.h)))
+        };
+        let new = of(self.coarse, self.shown);
+        let Some((coarse, shown, share)) = self.from else { return new };
+        let old = of(coarse, shown);
+        std::array::from_fn(|c| old[c] + (new[c] - old[c]) * share)
     }
 }
 
@@ -454,13 +562,31 @@ impl<T> Default for Kept<T> {
 }
 
 impl<T: Holds> Kept<T> {
-    /// The wallpaper as an element over the whole of a pass of `px` pixels: the chosen picture, or
-    /// the gradient, made first if the kept one is not of that size. None: there is no wallpaper.
-    pub fn element(&mut self, r: &mut T::By, wallpaper: &Wallpaper, px: Size<i32, Physical>) -> Option<FullElement<T>> {
+    /// The wallpaper as elements over the whole of a pass of `px` pixels, front to back: the chosen
+    /// picture, or the gradient, made first if the kept one is not of that size. During a fade the one
+    /// it goes to, seen through, and the one it comes from under it. None: there is no wallpaper.
+    pub fn elements(&mut self, r: &mut T::By, wallpaper: &Wallpaper, px: Size<i32, Physical>) -> [Option<FullElement<T>>; 2] {
         if let Some((picture, tex)) = wallpaper.at(px).and_then(|p| Some((p, T::of(&p.held)?))) {
-            (self.of, self.tex) = (None, None);
+            let element = |r: &mut T::By, p: &Picture, tex: &T| {
+                FullElement::new(p.id.clone(), r.context_id(), tex.clone(), cover(p.size, px), px, DamageBag::default().snapshot())
+            };
+            let under = wallpaper.fade.as_ref().and_then(|_| match at(&wallpaper.old, px) {
+                Some(p) => T::of(&p.held).map(|tex| element(r, p, tex)),
+                // From the gradient of the frames' own.
+                None => self.tex.as_ref().filter(|_| self.of == Some((wallpaper.source, px))).map(|tex| {
+                    FullElement::new(self.id.clone(), r.context_id(), tex.clone(), whole(px), px, DamageBag::default().snapshot())
+                }),
+            });
+            if wallpaper.fade.is_none() {
+                (self.of, self.tex) = (None, None);
+            }
             self.stats.size = picture.size;
-            return Some(FullElement::new(picture.id.clone(), r.context_id(), tex.clone(), cover(picture.size, px), px, DamageBag::default().snapshot()));
+            let over = match (&wallpaper.fade, &under) {
+                // (With nothing under it, it is shown whole.)
+                (Some(fade), Some(_)) => FullElement::seen(picture.id.clone(), r.context_id(), tex.clone(), cover(picture.size, px), Rectangle::from_size(px), fade.bag.snapshot(), fade.share),
+                _ => element(r, picture, tex),
+            };
+            return [Some(over), under];
         }
         if wallpaper.is_awaited() && wallpaper.shown_without.get().is_none() {
             wallpaper.shown_without.set(Some(Instant::now()));
@@ -483,10 +609,14 @@ impl<T: Holds> Kept<T> {
                 }
             }
         }
-        let tex = self.tex.clone()?;
-        let shown = Rectangle::<f64, BufferCoords>::from_size((px.w as f64, px.h as f64).into());
-        Some(FullElement::new(self.id.clone(), r.context_id(), tex, shown, px, DamageBag::default().snapshot()))
+        let own = self.tex.clone().map(|tex| FullElement::new(self.id.clone(), r.context_id(), tex, whole(px), px, DamageBag::default().snapshot()));
+        [own, None]
     }
+}
+
+/// All of a picture of `px` pixels.
+fn whole(px: Size<i32, Physical>) -> Rectangle<f64, BufferCoords> {
+    Rectangle::from_size((px.w as f64, px.h as f64).into())
 }
 
 #[cfg(test)]
@@ -604,7 +734,7 @@ mod tests {
         for (w, h) in [(1, 1), (5, 3), (64, 40), (321, 97)] {
             let coarse = Coarse::of(&picture(w, h, |_, _| c), (w, h));
             let shown = Rectangle::from_size((1.0, 1.0).into());
-            let ground = Ground { coarse: &coarse, shown, px: (1280, 800).into(), reach: 30.0 };
+            let ground = Ground { coarse: &coarse, shown, from: None, px: (1280, 800).into(), reach: 30.0 };
             let want = saturated(c.map(|v| f32::from(v) / 255.0), SATURATION);
             for at in [part(0, 0, 1280, 800), part(100, 100, 300, 24), part(-500, 0, 20, 20), part(5000, 5000, 1, 1), part(640, 400, 0, 0)] {
                 let got = ground.even(at);
@@ -619,7 +749,7 @@ mod tests {
     fn the_even_color_follows_its_place_with_no_jump() {
         let coarse = Coarse::of(&picture(640, 400, |x, _| if x < 320 { [0; 3] } else { [255; 3] }), (640, 400));
         let shown = Rectangle::from_size((1.0, 1.0).into());
-        let ground = Ground { coarse: &coarse, shown, px: (1280, 800).into(), reach: 30.0 };
+        let ground = Ground { coarse: &coarse, shown, from: None, px: (1280, 800).into(), reach: 30.0 };
         for (w, most) in [(300, 0.004), (24, 0.013)] {
             let over = |x: i32| ground.even(part(x, 200, w, 100))[0];
             assert!(over(0) < 0.001 && over(1280 - w) > 0.999);
@@ -654,6 +784,18 @@ mod tests {
         // The gradient, once it is back in the picture's place.
         wallpaper.pictures[0].name = None;
         assert_eq!(wallpaper.ground((320, 160).into(), 1.0).even(part(0, 0, 320, 160)), gradient);
+    }
+
+    #[test]
+    fn a_fade_goes_from_nothing_to_all_and_ends_in_time() {
+        let at = |ms| share_at(Duration::from_millis(ms));
+        assert_eq!(at(0), 0.0);
+        assert!((0..400).all(|ms| at(ms) <= at(ms + 1)));
+        // Most of the way at half its time, and whole, in one step of less than half a level, by its end.
+        assert!(at(100) > 0.75 && at(100) < 0.9, "{}", at(100));
+        assert!(share_at(FADE_END) == 1.0 && at(240) < 1.0);
+        assert_eq!(blend([0, 100, 255], [255, 100, 0], 0.0), [0, 100, 255]);
+        assert_eq!(blend([0, 100, 255], [255, 100, 0], 1.0), [255, 100, 0]);
     }
 
     /// What `Wallpaper::new` takes from a small gradient holds for a display's.

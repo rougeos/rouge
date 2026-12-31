@@ -1993,9 +1993,9 @@ fn desktop_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCach
             let cards = cards_gles(r, s, cache, s.scale, pass_px(s));
             let mut elems = scene(r, s, cards.elems);
             if let Some(px) = pass_px(s) {
-                let wall = cache.wall_gles.element(r, s.wallpaper, px).map(OutElems::Full);
-                tag(s, wall.as_slice(), "wallpaper");
-                elems.extend(wall);
+                let from = elems.len();
+                elems.extend(cache.wall_gles.elements(r, s.wallpaper, px).into_iter().flatten().map(OutElems::Full));
+                tag(s, &elems[from..], "wallpaper");
                 let t = Instant::now();
                 crate::blur::prepass_gles(r, &mut elems, s.scale, px, &mut cache.blur_gles);
                 crate::cost::step(s.cost, "blur passes (in compose)", t);
@@ -2014,9 +2014,9 @@ fn desktop_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCach
         let px = (inner_size.w, inner_size.h).into();
         let cards = cards_gles(r, s, cache, s.scale, Some(px));
         let mut inner = content(r, s, s.scale, cards.elems);
-        let wall = cache.wall_gles.element(r, s.wallpaper, px).map(OutElems::Full);
-        tag(s, wall.as_slice(), "wallpaper");
-        inner.extend(wall);
+        let from = inner.len();
+        inner.extend(cache.wall_gles.elements(r, s.wallpaper, px).into_iter().flatten().map(OutElems::Full));
+        tag(s, &inner[from..], "wallpaper");
         let t = Instant::now();
         crate::blur::prepass_gles(r, &mut inner, s.scale, px, &mut cache.blur_gles);
         crate::cost::step(s.cost, "blur passes (in compose)", t);
@@ -2137,7 +2137,7 @@ fn fallback_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCac
     let cards = cards_gles(r, s, cache, outer, pass_px(s));
     let mut c = fallback(r, s, cache, why, screen, cards);
     if let Some(px) = pass_px(s) {
-        c.elems.extend(cache.wall_gles.element(r, s.wallpaper, px).map(OutElems::Full));
+        c.elems.extend(cache.wall_gles.elements(r, s.wallpaper, px).into_iter().flatten().map(OutElems::Full));
         crate::blur::prepass_gles(r, &mut c.elems, outer, px, &mut cache.blur_gles);
         // The prepass sets its own filters: the pass's again.
         outer_filter(r, s, cache, outer, true, false);
@@ -2158,7 +2158,7 @@ unsafe fn fallback_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: &mu
     let cards = unsafe { cards_pixman(r, s, cache, outer, pass_px(s)) };
     let mut c = fallback(r, s, cache, why, screen, cards);
     if let Some(px) = pass_px(s) {
-        c.elems.extend(cache.wall_pixman.element(r, s.wallpaper, px).map(OutElems::Full));
+        c.elems.extend(cache.wall_pixman.elements(r, s.wallpaper, px).into_iter().flatten().map(OutElems::Full));
         crate::leaving::prepass_pixman(r, &mut c.elems);
         crate::blur::prepass_pixman(r, &mut c.elems, outer, px, &mut cache.blur_pixman);
         outer_filter(r, s, cache, outer, true, false);
@@ -2187,9 +2187,9 @@ unsafe fn desktop_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: &mut
             let cards = unsafe { cards_pixman(r, s, cache, s.scale, pass_px(s)) };
             let mut elems = scene(r, s, cards.elems);
             if let Some(px) = pass_px(s) {
-                let wall = cache.wall_pixman.element(r, s.wallpaper, px).map(OutElems::Full);
-                tag(s, wall.as_slice(), "wallpaper");
-                elems.extend(wall);
+                let from = elems.len();
+                elems.extend(cache.wall_pixman.elements(r, s.wallpaper, px).into_iter().flatten().map(OutElems::Full));
+                tag(s, &elems[from..], "wallpaper");
                 crate::leaving::prepass_pixman(r, &mut elems);
                 let t = Instant::now();
                 crate::blur::prepass_pixman(r, &mut elems, s.scale, px, &mut cache.blur_pixman);
@@ -2210,9 +2210,9 @@ unsafe fn desktop_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: &mut
         // SAFETY: the caller's, passed on.
         let cards = unsafe { cards_pixman(r, s, cache, s.scale, Some(px)) };
         let mut inner = content(r, s, s.scale, cards.elems);
-        let wall = cache.wall_pixman.element(r, s.wallpaper, px).map(OutElems::Full);
-        tag(s, wall.as_slice(), "wallpaper");
-        inner.extend(wall);
+        let from = inner.len();
+        inner.extend(cache.wall_pixman.elements(r, s.wallpaper, px).into_iter().flatten().map(OutElems::Full));
+        tag(s, &inner[from..], "wallpaper");
         crate::leaving::prepass_pixman(r, &mut inner);
         let t = Instant::now();
         crate::blur::prepass_pixman(r, &mut inner, s.scale, px, &mut cache.blur_pixman);
@@ -2522,7 +2522,7 @@ fn cards_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCache,
         let own = SceneInput { away: at.away, ..s.clone() };
         let card = crate::row::card(&mut cache.cards, at.desktop, &cache.blur_gles, &cache.blur_pixman);
         let mut elems = desktop_half(r, &own, scale);
-        elems.extend(cache.wall_gles.element(r, s.wallpaper, px).map(OutElems::Full));
+        elems.extend(cache.wall_gles.elements(r, s.wallpaper, px).into_iter().flatten().map(OutElems::Full));
         crate::blur::prepass_gles(r, &mut elems, scale, px, &mut card.blur_gles);
         picture_filter(r, &own, scale, &mut card.picture, &mut card.sharp);
         match card.picture.draw_gles(r, &elems, (px.w, px.h).into(), scale, crate::card_times::Step::Card) {
@@ -2555,7 +2555,7 @@ unsafe fn cards_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: &mut S
         // (One more in the list moves the others, but not their pixels.)
         let card = crate::row::card(&mut cache.cards, at.desktop, &cache.blur_gles, &cache.blur_pixman);
         let mut elems = desktop_half(r, &own, scale);
-        elems.extend(cache.wall_pixman.element(r, s.wallpaper, px).map(OutElems::Full));
+        elems.extend(cache.wall_pixman.elements(r, s.wallpaper, px).into_iter().flatten().map(OutElems::Full));
         crate::blur::prepass_pixman(r, &mut elems, scale, px, &mut card.blur_pixman);
         picture_filter(r, &own, scale, &mut card.picture, &mut card.sharp);
         // SAFETY: each picture is drawn once here, and its texture goes into what is returned, whose
@@ -3445,6 +3445,7 @@ impl Comp {
             return self.unseen_asked();
         }
         self.wallpaper_look();
+        self.wallpaper_step();
         if self.lock.is_quiet() || self.unused.is_off() {
             return self.answer_asleep(screen);
         }
@@ -3801,10 +3802,11 @@ impl Comp {
             self.screens[screen].was_empty_for_damage = self.screens[screen].was_damaged;
         }
         // The desktop's edge on its way (edge.rs), a dock that hides (hiding.rs), a row of
-        // desktops (row.rs), what leaves and what enters (leaving.rs, entering.rs), the cover that
+        // desktops (row.rs), a wallpaper's fade (chosen.rs), what leaves and what enters (leaving.rs, entering.rs), the cover that
         // comes or goes (lock.rs): the next frame, at the next refresh (on the screen, once this
         // one's page flip is done).
-        if self.edge.moves() && screen == self.main_screen() || self.hiding_is_moving(screen) || self.bar_is_moving(screen) || self.screens[screen].row.goes() {
+        // (A fade of the wallpaper too: chosen.rs.)
+        if self.edge.moves() && screen == self.main_screen() || self.hiding_is_moving(screen) || self.bar_is_moving(screen) || self.screens[screen].row.goes() || self.wallpaper_fades() {
             self.schedule_redraw_on(screen.bit());
         }
         if self.lock.moves() || self.unused.moves() {
