@@ -828,7 +828,8 @@ fn putting_back_and_replacing_at_the_same_time_lose_nothing_else() {
                         }
                         std::thread::yield_now();
                     }
-                    (0..(round * 37 % 2000)).for_each(|_| std::hint::spin_loop());
+                    // From at once to well after the removal has ended.
+                    (0..(round * 397 % 60_000)).for_each(|_| std::hint::spin_loop());
                     if round % 2 == 0 {
                         let (trash, work) = (bin.trash.dir(), bin.work.dir());
                         let back = OsString::from(format!("back {round}"));
