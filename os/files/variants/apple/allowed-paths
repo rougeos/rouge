@@ -17,7 +17,9 @@ usr/share/wireplumber/wireplumber.conf.d/50-rouge-apple.conf
 usr/share/rouge/variants/apple/wireplumber/macaudio-acp.lua
 usr/share/rouge/variants/apple/wireplumber/speakers-loopback.lua
 usr/share/alsa/ucm2/ucm.conf
+usr/share/alsa/ucm2/Apple/AppleDCP/**
 usr/share/alsa/ucm2/Apple/AppleJ313/**
+usr/share/alsa/ucm2/conf.d/apple_dcp/**
 usr/share/alsa/ucm2/conf.d/macaudio/**
 usr/share/rouge/variants/apple/power/j313.json
 
