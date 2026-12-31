@@ -35,15 +35,15 @@ fn main() {
             titlebar: Some(TitlebarOptions { title: Some("toolkit-gpui".into()), ..Default::default() }),
             ..Default::default()
         };
-        cx.open_window(options, |_, cx| {
+        // (A task in Sonora's GPUI and a result in Zed's: forgotten, either goes on.)
+        std::mem::forget(cx.open_window(options, |_, cx| {
             cx.new(|_| {
                 let scroll = ScrollHandle::new();
                 scroll.set_offset(point(px(0.), px(-100_000.)));
                 println!("ready gpui");
                 List { scroll }
             })
-        })
-        .unwrap();
+        }));
         cx.activate(true);
     });
 }
