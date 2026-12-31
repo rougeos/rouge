@@ -90,6 +90,11 @@ if (process.argv.includes("--write")) {
     assert.throws(() => capture(() => h("view", { onHoverIn: () => {} }), toWire), /only onPress, onLongPress and onContextMenu/);
   });
 
+  test("a description follows a field, as a name does", () => {
+    const c = capture((r) => h("view", { "aria-description": r.why }), toWire);
+    assert.deepEqual(c.root.bind, { description: { f: "why" } });
+  });
+
   test("named actions keep their names in the props and their handlers' numbers beside the press's", () => {
     const c = capture((r) => h("view", {
       "aria-disabled": r.state.eq("off"), onPress: () => "press",
