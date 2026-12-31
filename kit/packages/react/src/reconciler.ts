@@ -2329,9 +2329,10 @@ export const native = {
   focusFirst: (target: HostNode | RefObject<HostNode | null>): Promise<boolean> =>
     new Promise((answer) => { focusAsks.push({ target, answer }); scheduleFlush(); }),
   /** Where what has the keyboard's focus inside an element is, in the frame now on screen: all of
-   *  it, and the part in view. `undefined` when nothing in the element has the focus. */
+   *  it, and the part in view. `undefined` when nothing in the element has the focus, and where
+   *  nothing is drawn at all: a component's test with no renderer. */
   focusPlace: (n: HostNode): Promise<FocusPlace | undefined> =>
-    new Promise((answer) => { focusPlaceAnswers.set(++lastAsk, answer); ops.push(["fp", n.id, lastAsk]); scheduleFlush(); }),
+    !host ? Promise.resolve(undefined) : new Promise((answer) => { focusPlaceAnswers.set(++lastAsk, answer); ops.push(["fp", n.id, lastAsk]); scheduleFlush(); }),
   /** Runs `run` once the next frame is drawn (`n`: any element of it), for what is to be seen
    *  before it is done: a menu's chosen row. A window that draws nothing waits 50 ms at most, and a
    *  press or a key that comes meanwhile is held until it is done (on macOS, where nothing is held,
