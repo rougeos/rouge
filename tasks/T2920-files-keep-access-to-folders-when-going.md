@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2026-12-31T12:36Z
-blocked: Waiting for the full desktop 86 run, the older-copy decision in T2919 and an installed image pair with the restored window offer. Verify both directions with T2370 and keep intentionally closed windows closed.
+updated: 2026-12-31T16:49Z
+blocked: Waiting for the decision on the older copy in T2919 and a pair of installed images with the window restore change. Verify rollback and return with T2370, including a deliberately closed window.
 parent: T2919
 ---
 
@@ -70,3 +70,6 @@ Coordinate the rollback rule with Kit in T2919 and the reserved window storage i
 - 2026-12-31T12:36Z The arm64 trial 52965195462 and x86_64 trial 52965209146 passed on 8928c0bb87. Each built the matching native module and ran all seven startup checks. The running app kept the original file on a simulated full disk, retried successfully and refused a newer version without changing either file.
   - The independent integrity check found the original version 1 row and a single date in the backup after refusal. Both processors built the same app bundle. Sent the results to Kit.
 - 2026-12-31T12:36Z blocked: Waiting for the full desktop 86 run, the older-copy decision in T2919 and an installed image pair with the restored window offer. Verify both directions with T2370 and keep intentionally closed windows closed.
+- 2026-12-31T16:49Z Desktop 86 landed at 77bfc5ef59 after both complete runs passed on both processors. The Files startup check matches 8928c0bb87. I also compared the window restore code at 37dcab2a17 and the database helper at f32bcd40c2 with main. They match.
+  - Files stays at database version 8. Use LiveDb.open steps before the next schema change. Test a refused window separately from one the person closed.
+- 2026-12-31T16:49Z blocked: Waiting for the decision on the older copy in T2919 and a pair of installed images with the window restore change. Verify rollback and return with T2370, including a deliberately closed window.

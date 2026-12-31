@@ -41,7 +41,8 @@ fn shows(t: &Terminal, text: &str) {
 
 fn quiet(heard: &Receiver<News>) {
     std::thread::sleep(Duration::from_millis(50));
-    assert_eq!(heard.try_iter().collect::<Vec<_>>(), []);
+    // The view's size is news for the app, not for the program (`the_views_size_...`).
+    assert_eq!(heard.try_iter().filter(|n| !matches!(n, News::Measured(_))).collect::<Vec<_>>(), []);
 }
 
 /// The next call to the program.
@@ -806,6 +807,7 @@ fn a_closed_terminal_opens_no_link() {
 fn nothing_goes_to_the_program_before_the_replay_is_parsed() {
     let h = held(20, 3);
     h.t.window_holds(size(20, 3));
+    assert_eq!(h.heard.recv_timeout(WAIT), Ok(News::Measured(size(20, 3))));
     h.t.write(b"t held\n".to_vec());
     assert_eq!(h.heard.recv_timeout(WAIT), Ok(News::Title("held".into())));
     h.t.write(b"p more\n".to_vec());
@@ -1179,3 +1181,141 @@ fn a_reset_sends_nothing_more_of_a_paste_that_has_begun() {
     quiet(&heard);
 }
 
+
+/// The next news of any kind.
+fn next(heard: &Receiver<News>) -> News {
+    heard.recv_timeout(WAIT).expect("news")
+}
+
+#[test]
+fn the_views_size_is_told_to_the_app_and_nothing_to_the_program_during_a_replay() {
+    let (t, heard) = terminal(20, 3);
+    t.window_holds(size(30, 4));
+    assert_eq!(next(&heard), News::Measured(size(30, 4)));
+    t.window_holds(size(31, 4));
+    assert_eq!(next(&heard), News::Measured(size(31, 4)));
+    quiet(&heard);
+}
+
+#[test]
+fn a_view_of_no_size_is_no_measure() {
+    let (t, heard) = terminal(20, 3);
+    t.window_holds(size(0, 4));
+    t.window_holds(size(30, 0));
+    assert_eq!(heard.try_iter().collect::<Vec<_>>(), []);
+}
+
+/// Attached with the view's size: the session says it, and the program is not told it again.
+#[test]
+fn a_size_that_the_session_has_is_not_told_after_the_replay() {
+    for (first, history) in [(true, false), (true, true), (false, false)] {
+        let (t, heard) = terminal(20, 3);
+        if first {
+            t.window_holds(size(30, 4));
+        }
+        t.reset();
+        t.set_size(size(30, 4));
+        if history {
+            // Still being parsed when go_live comes.
+            t.write(flood(HELD / 2));
+        }
+        t.go_live();
+        if !first {
+            until(|| !t.is_replaying());
+            t.window_holds(size(30, 4));
+        }
+        until(|| !t.is_replaying());
+        std::thread::sleep(Duration::from_millis(100));
+        let calls: Vec<_> = heard.try_iter().filter(|n| matches!(n, News::Call { .. })).collect();
+        assert_eq!(calls, [], "laid out first: {first}, with history: {history}");
+        // A change of the view is told as ever.
+        t.window_holds(size(31, 4));
+        assert_eq!(call(&heard).1, Call::Resize(size(31, 4)));
+    }
+}
+
+#[test]
+fn a_size_that_the_session_does_not_have_is_told_once_after_the_replay() {
+    let (t, heard) = terminal(20, 3);
+    t.window_holds(size(30, 4));
+    t.set_size(size(40, 5));
+    t.go_live();
+    let (ticket, first) = call(&heard);
+    assert_eq!(first, Call::Resize(size(30, 4)));
+    t.answered(ticket, Took::Written);
+    quiet(&heard);
+}
+
+/// An engine that keeps what was done to it, in order.
+struct Recorded(StandIn, Arc<Mutex<Vec<String>>>);
+
+impl Engine for Recorded {
+    fn feed(&mut self, bytes: &[u8], source: Source) -> kit_core::terminal::engine::Effects {
+        self.1.lock().unwrap().push(String::from_utf8_lossy(bytes).into_owned());
+        self.0.feed(bytes, source)
+    }
+    fn resize(&mut self, size: Size) {
+        self.1.lock().unwrap().push(format!("{}x{}", size.columns, size.rows));
+        self.0.resize(size)
+    }
+    fn size(&self) -> Size {
+        self.0.size()
+    }
+    fn reset(&mut self) {
+        self.0.reset()
+    }
+    fn read_changes(&mut self, row: &mut Row, changed: &mut dyn FnMut(u16, &Row)) {
+        self.0.read_changes(row, changed)
+    }
+    fn damage_all(&mut self) {
+        self.0.damage_all()
+    }
+    fn scroll(&mut self, rows: isize) {
+        self.0.scroll(rows)
+    }
+    fn scrolled(&self) -> usize {
+        self.0.scrolled()
+    }
+    fn line(&self, index: usize) -> (String, bool) {
+        self.0.line(index)
+    }
+    fn history_length(&self) -> usize {
+        self.0.history_length()
+    }
+    fn set_history_limit(&mut self, rows: usize) {
+        self.0.set_history_limit(rows)
+    }
+    fn clear_history(&mut self) {
+        self.0.clear_history()
+    }
+    fn cursor(&self) -> kit_core::terminal::engine::CursorState {
+        self.0.cursor()
+    }
+    fn modes(&self) -> kit_core::terminal::engine::Modes {
+        self.0.modes()
+    }
+}
+
+/// Lines printed at 110, 87 and 80 columns and shown at 100: each is parsed at its own width, also
+/// when the view changes while the history comes.
+#[test]
+fn the_sizes_of_a_replay_take_effect_in_order_and_a_view_change_waits_for_its_end() {
+    let done: Arc<Mutex<Vec<String>>> = Arc::default();
+    let t = Terminal::new(Box::new(Recorded(StandIn::new(size(80, 24)), done.clone())), Arc::new(|_, _| {}));
+    t.window_holds(size(100, 30));
+    t.reset();
+    for (columns, line) in [(110, "p a\n"), (87, "p b\n"), (80, "p c\n")] {
+        t.set_size(size(columns, 24));
+        t.write(line.as_bytes().to_vec());
+        if columns == 87 {
+            until(|| done.lock().unwrap().last().is_some_and(|d| d == line));
+            t.window_holds(size(101, 30));
+        }
+    }
+    t.go_live();
+    t.write(b"p d\n".to_vec());
+    until(|| done.lock().unwrap().last().is_some_and(|d| d == "p d\n"));
+    let done = done.lock().unwrap().clone();
+    let from = done.iter().position(|d| d == "110x24").unwrap();
+    assert_eq!(done[from..], ["110x24", "p a\n", "87x24", "p b\n", "80x24", "p c\n", "101x30", "p d\n"]);
+}

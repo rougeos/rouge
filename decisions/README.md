@@ -422,6 +422,7 @@ Most of the desktop's and the UI framework's decisions are D40 to D99 and D200 t
 | [D489](D489-every-app-shows-its-menus-without-asking.md) | Every app shows its menus in the bar and the launcher, with no question | decided | 2026-12-30 |
 | [D491](D491-links-into-apps-schemes-ask-once-verified-domains-never.md) | Links into apps: a scheme asks the first time, a verified domain never asks | decided | 2026-12-31 |
 | [D492](D492-commit-mono-is-the-monospace-font.md) | Commit Mono is the monospace font | decided | 2026-12-31 |
+| [D493](D493-volume-follows-the-macos-curve.md) | The volume follows macOS's curve on every output | decided | 2026-12-31 |
 | [D49](D049-we-are-the-platform-vendor.md) | We are the platform vendor, with our own UI style | decided | 2026-12-14 |
 | [D50](D050-an-app-framework-ideally-cross-platform.md) | We ship a framework for building apps, ideally cross-platform | decided | 2026-12-14 |
 | [D51](D051-state-of-the-art-platform.md) | The platform is state of the art for app developers | decided | 2026-12-14 |

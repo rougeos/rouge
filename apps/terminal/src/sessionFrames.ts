@@ -40,7 +40,9 @@ export function sessionReader(onEvent: (event: SessionEvent) => void | Promise<v
   function accepts(kind: number, length: number) {
     switch (kind) {
       case SIZE:
-        return phase !== "replay" && length === 4;
+        // A replay can change size before any run of output, and once more
+        // at the end to set the size currently in force.
+        return length === 4;
       case OUTPUT:
         return phase !== "initial" && length <= MAX_OUTPUT;
       case REPLAYED:

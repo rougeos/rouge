@@ -30,7 +30,7 @@ use proto::{
 const _PROTOCOL: &[u8] = include_bytes!("../protocols/rouge-press-v1.xml");
 
 pub fn create(dh: &DisplayHandle) -> GlobalId {
-    dh.create_global::<Comp, RougePressManagerV1, _>(1, Global)
+    dh.create_global::<Comp, RougePressManagerV1, _>(2, Global)
 }
 
 struct Global;
@@ -47,6 +47,7 @@ impl Dispatch2<RougePressManagerV1, Comp> for Manager {
     fn request(&self, state: &mut Comp, client: &Client, _: &RougePressManagerV1, req: mgr::Request, _: &DisplayHandle, init: &mut DataInit<'_, Comp>) {
         match req {
             mgr::Request::Destroy => {}
+            mgr::Request::GoesTo { token, app } => state.press_goes_to(&token, &app),
             mgr::Request::Ask { id, app } => {
                 let object = init.init(id, Answer);
                 match state.token_for_press(client.id(), &app) {

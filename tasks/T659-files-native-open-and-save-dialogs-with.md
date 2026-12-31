@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-31T12:32Z
-blocked: Waiting for the full desktop 86 checks and T2950 on both image 36 artifacts. OS controls TEST image activation beginning with image 37. Product images stay off.
+updated: 2026-12-31T16:40Z
+blocked: Waiting for T2950 on both image 36 artifacts with the private Files package. OS can enable the provider on TEST images starting with image 37 once both processors pass. Product images wait for T1701.
 parent: T651
 preview: canvas kit/t659-save-layout: Save with File Type; Save with Name Above; Save in Downloads; Simple Save with File Type; Save Dialog Unavailable; File Not Delivered; Open a Mixed Selection; Open an Editable File; Simple Save; Attach a Picture; Save with Quick Look; Save in Nested Folders; Save a Long Name; Save in a Byte Folder; Save in a Literal Folder; Save in Mixed Scripts; Save a Picture
 priority: high
@@ -154,7 +154,7 @@ A person should be able to attach a picture in another app, try several pictures
 ## Done when
 
 - [x] Review Open and Save designs with the owner in Files. Confirm a location, change selection, use Quick Look, dismiss it, cancel and confirm an explicit replacement.
-- [ ] Coordinate the caller contract, independent chooser lifetime, window parenting and portal integration with Kit and OS. Ask the owner in Tasks before committing to major architecture choices.
+- [x] Coordinate the caller contract, independent chooser lifetime, window parenting and portal integration with Kit and OS. Ask the owner in Tasks before committing to major architecture choices.
 - [ ] Check on both architectures with an ordinary Files window, cold and warm starts, a missing caller, a failed preview and two independent requests. With a sandboxed caller, only confirmation can grant new access.
 
 ## Log
@@ -677,3 +677,12 @@ A person should be able to attach a picture in another app, try several pictures
 - 2026-12-31T12:29Z blocked: Waiting for Kit to integrate bd79f34d31 in desktop 86 and for the OS trial T2950 on the image 36 artifacts. Test a sandboxed and an ordinary app on both processors before enabling the chooser on TEST images.
 - 2026-12-31T12:32Z Kit merged bd79f34d31 into the desktop 86 branch at 6a294f2d2d. I compared the Files trees. They match. OS confirms the image 36 build needs only the base update before it can proceed. T2950 waits for that artifact.
 - 2026-12-31T12:32Z blocked: Waiting for the full desktop 86 checks and T2950 on both image 36 artifacts. OS controls TEST image activation beginning with image 37. Product images stay off.
+- 2026-12-31T15:34Z Desktop 86 run 52989870705 reported an arm64 failure in the test of several apps asking for dialogs at once. The first request was still pending, but the dialog the test picked belonged to another app. Sent the failing check to Kit. The image trial remains pending.
+- 2026-12-31T15:35Z Kit confirmed the failure was a timing error in the portal test. An earlier dialog could arrive after the test had moved on to the next app. I read 5782d9764a in desktop 87. The test now waits for the earlier dialog before asking for the next one. Kit is repeating the desktop 86 job. No Files change is needed for this failure.
+- 2026-12-31T16:01Z The repeated desktop 86 run 52989870705 at 9716be8b25 passed all eight parts on arm64 and all eight on x86_64. Kit’s separate framework run 52989867073 is still building for x86_64. The OS trial T2950 still needs image 36.
+- 2026-12-31T16:22Z OS confirmed that image 36 still pins desktop 85 at 08d9aadffa. The second full run of its base update is in progress. OS will send the two TEST artifacts for T2950 once image 36 has built.
+- 2026-12-31T16:40Z Desktop 86 landed on main at 77bfc5ef59. I read 52989867073 and 52989870705, both passed on both processors. All Files sources match the combined run. The installed provider still needs the image 36 trial.
+- 2026-12-31T16:40Z blocked: Waiting for T2950 on both image 36 artifacts with the private Files package. OS can enable the provider on TEST images starting with image 37 once both processors pass. Product images wait for T1701.
+- 2026-12-31T16:40Z I checked the agreement against T664, T935 and T2950. Kit covers parenting, concurrent dialogs, cancellation and returning focus. Files serves requests independently of its browser windows. OS and Kit agreed how the portal and Files start together. The owner decided when the images may offer the dialogs.
+  - This settles coordination. Installed behavior on both processors is the remaining check.
+- 2026-12-31T16:40Z checked: Coordinate the caller contract, independent chooser lifetime, window parenting and portal integration with Kit and OS. Ask the owner in Tasks before committing to major architecture choices.

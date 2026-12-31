@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T11:09Z
+updated: 2026-12-31T16:42Z
 parent: T851
 ---
 
@@ -36,3 +36,5 @@ Give Software a way to act on an explicit press of the selected row. Preserve or
 - 2026-12-31T11:03Z checked: Check a different row and the selected row, keyboard navigation and activation, and an existing sidebar with no need for repeated presses. A focus change alone must not navigate.
 - 2026-12-31T11:09Z Read by the coordinator and accepted. In the 86th build together with Software's half (T851).
 - 2026-12-31T11:09Z assigned: kit-coordinator
+- 2026-12-31T16:42Z On main in build 86 (77bfc5ef59); its whole runs were green on both processors (desktop 52989870705, kit 52989867073).
+  - Left: Apps' look at it in Software.

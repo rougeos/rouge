@@ -51,7 +51,7 @@ impl Comp {
     /// one out of sight. Whichever way, it is one that can be named: of the app, which only one in
     /// Flatpak's sandbox has, by the sandbox's own id; shown on a desktop (so mapped); not minimized,
     /// as a hidden app's windows are; and a toplevel, which a handle is made for.
-    fn window_to_ask_over(&self, app: &str) -> Option<Window> {
+    pub(crate) fn window_to_ask_over(&self, app: &str) -> Option<Window> {
         let is_apps = |w: &Window| {
             let data = client_id(w).and_then(|c| self.dh.backend_handle().get_client_data(c).ok());
             data.is_some_and(|d| d.downcast_ref::<ClientState>().is_some_and(|c| is_flatpak_app(c, app)))

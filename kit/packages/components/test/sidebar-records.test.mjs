@@ -116,8 +116,8 @@ test("an action at work takes no press, keeps its name, and comes back", async (
   const nodes = (node) => node && typeof node === "object"
     ? [node, ...Object.values(node).flatMap(nodes)] : [];
   const shownBy = (field) => nodes(batches.sentSoFar.slice(before)).find((node) => node.bind?.shown?.f === field);
-  const atWork = shownBy("hasBusy0");
-  assert.equal(atWork.props.disabled, true);
+  // The button at work is inside a box that takes the press it does not (T2926).
+  const atWork = nodes(shownBy("hasBusy0")).find((node) => node.props?.disabled);
   assert.equal(atWork.props.focusable, false);
   assert.deepEqual(atWork.bind.label, shownBy("hasAction0").bind.label);
 

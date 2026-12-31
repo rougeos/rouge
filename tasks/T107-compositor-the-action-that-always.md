@@ -1,11 +1,11 @@
 ---
 id: T107
 title: Compositor: the action that always returns to the desktop (D84)
-status: queued
+status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-31T09:20Z
+updated: 2026-12-31T16:30Z
 ---
 
 ## Goal
@@ -62,3 +62,13 @@ What it waits for: which action it is, on a keyboard, a touchpad and a touch scr
   - A question of the system (a permission, a password) stays in front and unanswered while the windows slide away, and nothing typed in it is sent.
   - A dialog of an app's window, open and save too, goes away with its window and comes back with it, unanswered.
   - The Escape of Command-Escape reaches no window and no question, neither its press nor its release, also when Command is let go first: Escape alone means Cancel there. This gets a check of its own.
+- 2026-12-31T15:49Z started
+- 2026-12-31T15:49Z Work begins on kit/t107-way-back, from the 87th build: first a page on where the action is taken and what ends it, read by the coordinator, then the building. The movement is shown to the owner before it is final.
+- 2026-12-31T15:52Z The page before building is on kit/t107-way-back (desktop/compositor/docs/proposals/way-back.md): where the action is taken, what it keeps, what ends the shown desktop (a proposal), the changes and the checks. No product code yet; waiting for the coordinator to read it.
+- 2026-12-31T15:52Z The coordinator accepted the page with answers. Building step one: the action, the movement and its checks.
+- 2026-12-31T15:53Z The page (desktop/compositor/docs/proposals/way-back.md, 3b1ab43003) is read and accepted by the coordinator; building begins.
+  - Every screen shows the desktop at once. A full-screen app keeps its mode while it is away, so that the same action brings it back as it was; its app is told only that it is not seen.
+  - Changed from the page: a slow or hung typing method must not hold the action back.
+  - What ends the shown desktop, besides the action itself, is a proposal that the owner sees together with the movement.
+  - The developers' press with Control and Command goes in a second step (D202).
+- 2026-12-31T16:30Z Step one is built and pushed: Command-Escape and the swipe up, the movement, and its step file. First hosted runs on both renderers: most lines pass; fixing the rest of the check. Key to first moved frame: 13 to 17 ms live, 12 to 14 ms over a stopped full-screen app.

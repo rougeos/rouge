@@ -186,7 +186,7 @@ test("edits arriving together see the last commit and a late edit cannot change 
   assert.deepEqual(seen.at(-1).notes.map(row => row.document), ["", "AB\nText"]);
 });
 
-test("an abrupt process exit preserves the edit and selection independently in both libraries", async t => {
+test("an abrupt exit preserves edits and places for the same note ID in two libraries", async t => {
   // Leaving a WAL intact while checking its version needs Kit's SQLite
   // extension. Exercise the same crash with a rollback journal without it.
   try {
@@ -232,6 +232,8 @@ test("an abrupt process exit preserves the edit and selection independently in b
     act(() => states[2].select("7"));
     act(() => states[2].change("Other title\\n- [ ] Library 2\\n"));
     act(() => states[1].change("Title 7\\n- [x] Last edit before exit\\n\\n"));
+    states[1].keepPlace({ selection: { start: 14, end: 18 }, top: { at: 8, into: 0.25 } });
+    states[2].keepPlace({ selection: { start: 3, end: 3 } });
     process.exit(0);
   `], {
     cwd: dir, env: { ...process.env, HOME: home, KIT_APP_ID: APP, XDG_DATA_HOME: data },
@@ -247,12 +249,116 @@ test("an abrupt process exit preserves the edit and selection independently in b
   assert.equal(right[0].note.noteId, "7");
   assert.equal(left[0].note.document, "Title 7\n- [x] Last edit before exit\n\n");
   assert.equal(right[0].note.document, "Other title\n- [ ] Library 2\n");
+  assert.deepEqual(left[0].place, { selection: { start: 14, end: 18 }, top: { at: 8, into: 0.25 } });
+  assert.deepEqual(right[0].place, { selection: { start: 3, end: 3 } });
   act(() => left[0].select("15"));
   assert.equal(left.at(-1).note.noteId, "15");
+  assert.equal(left.at(-1).place, undefined);
   assert.equal(right.length, 1);
   act(() => left.at(-1).change("Left"));
   assert.equal(right.length, 1);
   assert.equal(right[0].notes.find(row => row.noteId === "15").document, "Title 15\nLibrary 2");
+});
+
+test("switching notes flushes the outgoing selection and scroll, before opening that note again", async t => {
+  const db = await openFixture(join(dir, "switch"));
+  setDb(db);
+  db.run("INSERT INTO notes (library_id, note_id, document) VALUES (1, 'a', ?), (1, 'b', 'Other')",
+    ["Walk\n" + "Another line\n".repeat(300)], ["notes"]);
+  db.run("INSERT INTO selections VALUES (1, 'a')", [], ["selections"]);
+  t.mock.method(native, "publishCommands", () => {});
+  let tree;
+  act(() => { tree = create(createElement(Notes, { isAppWindow: true, testID: "notes" })); });
+  t.after(() => {
+    act(() => tree.unmount());
+    db.raw.close();
+  });
+  const input = () => tree.root.find(node => node.type === "input" && node.props.document).props;
+  const select = id => act(() => tree.root.findByType(List).props.onSelectionChange([id]));
+  const selection = { start: 654, end: 667 };
+  const top = { at: 525, into: 0.5 };
+  input().onSelectionChange(selection);
+  input().onTextTopChange(top);
+  select("b");
+  assert.deepEqual(input().initialSelection, { start: 0, end: 0 });
+  assert.equal(input().initialScroll, "start");
+  input().onSelectionChange({ start: 2, end: 2 });
+  select("a");
+  assert.deepEqual(input().initialSelection, selection);
+  assert.deepEqual(input().initialScroll, { line: top });
+  select("b");
+  assert.deepEqual(input().initialSelection, { start: 2, end: 2 });
+  assert.equal(input().initialScroll, "start");
+});
+
+test("the last window to report a move wins without rereading, revising or reviving a note", async t => {
+  const db = await openFixture(join(dir, "windows"));
+  const [one, two] = observe(t, db, [1, 1]);
+  act(one[0].create);
+  act(() => one.at(-1).change("First\n" + "A long line\n".repeat(10000)));
+  const { note, keepPlace } = one.at(-1);
+  const latest = { selection: { start: 50, end: 60 }, top: { at: 30, into: -0.125 } };
+  const before = db.stats.queryRuns;
+  act(() => {
+    keepPlace({ selection: { start: 2, end: 2 } });
+    two.at(-1).keepPlace(latest);
+    keepPlace({ selection: { start: 6, end: 1 } });
+  });
+  assert.equal(db.stats.queryRuns, before);
+  assert.equal(one.at(-1).note, note);
+  assert.equal(two.at(-1).place, undefined);
+  act(one.at(-1).create);
+  const other = one.at(-1).note.noteId;
+  act(() => one.at(-1).select(note.noteId));
+  assert.deepEqual(one.at(-1).place, latest);
+  assert.deepEqual(one.at(-1).note, note);
+  act(() => one.at(-1).select(other));
+  act(() => keepPlace({ selection: { start: 1, end: 2 } }));
+  assert.equal(db.get("SELECT note_id FROM places").note_id, note.noteId);
+  act(() => db.run("DELETE FROM notes WHERE note_id = ?", [note.noteId], ["notes", "places"]));
+  act(() => keepPlace(latest));
+  assert.equal(db.get("SELECT 1 FROM places"), undefined);
+  assert.equal(one.at(-1).note.noteId, other);
+  assert.equal(one.at(-1).failure, undefined);
+});
+
+test("damaged or refused places leave reading, saving and Retry available", async t => {
+  const db = await openFixture(join(dir, "damaged-place"));
+  const [seen] = observe(t, db);
+  const current = () => seen.at(-1);
+  act(current().create);
+  act(() => current().change("Original"));
+  const first = current().note.noteId;
+  act(current().create);
+  const other = current().note.noteId;
+  for (const place of ["{", "null", '{"selection":{"start":3,"end":1}}',
+    '{"selection":{"start":0,"end":1},"top":{"at":-1,"into":0}}']) {
+    db.run("INSERT OR REPLACE INTO places VALUES (1, ?, ?)", [first, place], ["places"]);
+    act(() => current().select(first));
+    assert.equal(current().place, undefined);
+    assert.equal(current().note.document, "Original");
+    act(() => current().select(other));
+  }
+  db.raw.exec("DROP TABLE places");
+  act(() => current().select(first));
+  assert.equal(current().place, undefined);
+  const move = () => current().keepPlace({ selection: { start: 2, end: 3 } });
+  act(move);
+  act(() => current().change("Saved"));
+  assert.equal(current().failure, undefined);
+  assert.equal(current().note.document, "Saved");
+  db.raw.exec("CREATE TABLE places (other TEXT); INSERT INTO places VALUES ('kept')");
+  prepareLibrary(db);
+  db.raw.exec("CREATE TEMP TRIGGER deny BEFORE UPDATE ON notes BEGIN SELECT RAISE(ABORT, 'blocked'); END");
+  act(() => current().change("Draft"));
+  act(move);
+  assert.equal(db.get("SELECT other FROM places").other, "kept");
+  assert.equal(current().failure, "save");
+  assert.equal(current().note.document, "Draft");
+  db.raw.exec("DROP TRIGGER deny");
+  act(current().retry);
+  assert.equal(current().failure, undefined);
+  assert.equal(current().notes.find(row => row.noteId === first).document, "Draft");
 });
 
 test("a failed selection rolls back creation, and a locked edit stays visible for retry", async t => {
@@ -880,6 +986,65 @@ test("old and unrecognized libraries keep their text, schema and previous backup
     assert.deepEqual(db.raw.all("SELECT name FROM sqlite_schema").map(row => row.name), ["notes"]);
   }
   db.raw.close();
+});
+
+test("adding positions keeps version 3, both libraries and the previous backup", async t => {
+  const data = join(dir, "positions");
+  await mkdir(data);
+  const file = join(data, "notes.sqlite");
+  const kept = file + ".before-change";
+  const db = await openNotesDb(data);
+  db.raw.exec(`
+    DROP TABLE places;
+    INSERT INTO libraries VALUES (2, 'fixture');
+    INSERT INTO notes (library_id, note_id, document, revision)
+      VALUES (1, 'a', 'Title\n- [x] Item\n\n', 5), (2, 'a', 'Other title', 7);
+    INSERT INTO selections VALUES (1, 'a'), (2, 'a');
+  `);
+  db.raw.close();
+  await copyFile(file, kept);
+  const before = await readFile(kept);
+
+  const withPlaces = await openNotesDb(data);
+  const rows = "SELECT * FROM notes JOIN selections USING (library_id, note_id) ORDER BY library_id";
+  assert.deepEqual(withPlaces.raw.all(rows).map(row => [row.document, row.revision]),
+    [["Title\n- [x] Item\n\n", 5], ["Other title", 7]]);
+  const place = { selection: { start: 2, end: 4 } };
+  withPlaces.run("INSERT INTO places VALUES (1, 'a', ?)", [JSON.stringify(place)], ["places"]);
+  withPlaces.raw.close();
+
+  const reopened = await LiveDb.open(file, { newestVersion: 3, shapeVersion: 0 });
+  assert.equal(reopened.get("PRAGMA user_version").user_version, 3);
+  reopened.run("UPDATE notes SET document = 'Later edit', revision = revision + 1 WHERE library_id = 1", [], ["notes"]);
+  reopened.raw.close();
+  const [left, right] = observe(t, await openNotesDb(data), [1, 2]);
+  assert.equal(left[0].note.document, "Later edit");
+  assert.equal(left[0].note.revision, 6);
+  assert.deepEqual(left[0].place, place);
+  assert.equal(right[0].note.document, "Other title");
+  assert.equal(right[0].place, undefined);
+  assert.deepEqual(await readFile(kept), before);
+});
+
+test("an interrupted positions table rolls back without blocking edits or the next open", async t => {
+  const db = await LiveDb.open(join(dir, "interrupted.sqlite"));
+  const execute = db.raw.exec;
+  db.raw.exec = sql => {
+    execute(sql);
+    if (sql.includes("CREATE TABLE IF NOT EXISTS places")) {
+      throw new Error("interrupted");
+    }
+  };
+  prepareLibrary(db);
+  db.raw.exec = execute;
+  assert.equal(db.get("PRAGMA user_version").user_version, 3);
+  assert.equal(db.get("SELECT name FROM sqlite_schema WHERE name = 'places'"), undefined);
+  const [seen] = observe(t, db);
+  act(seen[0].create);
+  act(() => seen.at(-1).change("Still saved"));
+  assert.equal(db.get("SELECT document FROM notes").document, "Still saved");
+  prepareLibrary(db);
+  assert.equal(db.get("SELECT count(*) AS count FROM places").count, 0);
 });
 
 test("a newer library and its readable backup are both left byte for byte", async () => {

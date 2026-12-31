@@ -26,7 +26,7 @@
 //!   points) resize it (grips.rs), a double press on the bar zooms it, a
 //!   button shows its pressed piece while held and acts on a release
 //!   inside it. Close asks the app to close (on an app marked not
-//!   answering it is only logged: Force Quit is stage 5). Minimize sends
+//!   answering it is only logged: a click in the window asks, T2857). Minimize sends
 //!   the window to the dock (minimize.rs); with none there it is drawn
 //!   disabled (its inactive piece, on an active window too) and takes no
 //!   press.
@@ -577,9 +577,16 @@ impl Comp {
             // A window whose app is not answering moves from anywhere in
             // it, by the bar's rule when maximized (taken out at the first
             // motion); fullscreen, nothing (D202).
+            // And a click in it, a press let go where it was made, asks the person whether to wait for it
+            // or to force it to quit (T2857): the move says so. Fullscreen there is no move: at the press.
             Part::Stuck => {
-                if !matches!(crate::mode::mode_of(w), crate::mode::Mode::Fullscreen { .. }) {
+                if matches!(crate::mode::mode_of(w), crate::mode::Mode::Fullscreen { .. }) {
+                    if button == 0x110 {
+                        self.stuck_clicked(w);
+                    }
+                } else {
                     self.window_grab(w, button, time, 0);
+                    self.stuck_pressed = (button == 0x110).then(|| w.clone());
                 }
             }
             Part::Bar => {
@@ -630,7 +637,7 @@ impl Comp {
             // What draws a window that shows it by itself can still close it (T662), also if it takes the
             // word back while the button is held.
             CLOSE if !self.answering(&w) && !self.shows_not_answering(&w) && !held.was_marked => {
-                tracing::info!("close: window {} is not answering: not closed (Force Quit is to come)", held.window);
+                tracing::info!("close: window {} is not answering: not closed", held.window);
             }
             // Held since the press.
             CLOSE if self.holder(&w).is_some() => {

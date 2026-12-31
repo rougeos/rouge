@@ -5,8 +5,8 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-17
-updated: 2026-12-31T11:26Z
-blocked: Waiting for desktop 86 to land and image 37 to test the rebuilt Preview package with OS in T844. Check access from Files, the neighboring file, PDF size and the independence of two windows.
+updated: 2026-12-31T16:49Z
+blocked: Waiting for image 37 to try the rebuilt Preview package with OS in T844. Check the installed tag, access from Files, the neighboring file, PDF size and two independent windows on both processors.
 ---
 
 ## Goal
@@ -144,3 +144,6 @@ Lean: 1
 - 2026-12-31T11:04Z blocked: Waiting for desktop 86 to land and image 37 to test the rebuilt Preview package with OS in T844. Check access from Files, the neighboring file, PDF size and the independence of two windows.
 - 2026-12-31T11:26Z The T2904 files in the current desktop 86 candidate 17b7ec7134 still match a926ec8df5. For the image 37 test, check for opens-read-only in the rebuilt package and in X-Flatpak-Tags on the installed entry. The older T1417 trial opens one picture at a time. It lacks PDF and predates the current workspace and license.
   - Keep the folder test separate from the neighboring-file check. Verify the actual Preview package on both processors with fresh documents, independently of the small viewer in T844. No installed result yet.
+- 2026-12-31T16:49Z Desktop 86 is on main at 77bfc5ef59. I checked that the packaging code and document tests match the T2904 revision a926ec8df5. The packager writes opens-read-only into the Flatpak tags when the app requests it.
+  - The installed entry and access from Files must still be checked on image 37. That route can be tested separately from Open.
+- 2026-12-31T16:49Z blocked: Waiting for image 37 to try the rebuilt Preview package with OS in T844. Check the installed tag, access from Files, the neighboring file, PDF size and two independent windows on both processors.

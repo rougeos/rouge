@@ -42,6 +42,7 @@ import { soundFixture } from "@rouge-kit/shell-controls/soundFixture";
 import { useSound } from "@rouge-kit/shell-controls/useSound";
 import { useNowPlaying, type NowPlayingController } from "./useNowPlaying.ts";
 import { useNowPlayingLevels } from "./useNowPlayingLevels.ts";
+import { useOpenPlayer } from "./useOpenPlayer.ts";
 import { NowPlayingArtwork } from "./nowPlayingArtwork.tsx";
 import { NowPlayingExpanded } from "./nowPlayingExpanded.tsx";
 import { NowPlayingPanel } from "./nowPlayingPanel.tsx";
@@ -226,10 +227,32 @@ const CENTER_CHANGES: Readonly<Record<Exclude<Center, "rest">, SystemChange>> = 
  *  plays. Made up: no real artist, album or player. Still (rate 0), so that a picture is steady. */
 const TRACK: NowPlayingTrack = NOW_PLAYING_TRACKS[0];
 const AT = 72;
+/** A made-up picture like a photograph: a sun low over water, with grain. */
+const PHOTO = (() => {
+  const side = 128;
+  const rgba = new Uint8Array(side * side * 4);
+  for (let y = 0; y < side; y++) {
+    for (let x = 0; x < side; x++) {
+      const grain = ((x * 7919 + y * 104729) % 23) - 11;
+      const sun = Math.hypot(x - 84, y - 58) < 17;
+      const ripple = y > 76 && Math.abs(x - 84) < 34 - (y - 76) / 2 && (y + ((x * 3) % 5)) % 6 < 2;
+      const [r, g, b] = sun || ripple
+        ? [252, 214, 140]
+        : y > 76
+          ? [34 + (127 - y) / 2, 52 + (127 - y) / 2, 84 + (127 - y) / 2]
+          : [60 + y * 2, 70 + y, 130 - y / 3];
+      rgba.set([r + grain, g + grain, b + grain, 255].map((v) => Math.max(0, Math.min(255, v))), (y * side + x) * 4);
+    }
+  }
+  return { width: side, height: side, rgba };
+})();
 const PLAYING: NowPlaying = {
+  player: 0,
+  picture: undefined,
   title: TRACK.title,
   artist: TRACK.artist,
   source: TRACK.app,
+  appId: "org.example.Music",
   isPlaying: true,
   canPlay: true,
   canPause: true,
@@ -284,6 +307,7 @@ const fakesOf = (state: State, center: Center, player: NowPlayingController, des
     choose: () => undefined,
   })),
   fake(useAppName, (appId) => ({ name: appId && (INSTALLED.get(appId) ?? appId) })),
+  fake(useOpenPlayer, appId => ({ appName: appId && "Music", onOpen: () => undefined })),
   fake(useAppNameMenu, () => ({ window: 1, isFullScreen: false, canQuit: true, onHide: () => undefined, onHideOthers: () => undefined, onShowAll: () => undefined, onQuit: () => undefined, onLeaveFullScreen: () => undefined })),
   fake(useClock, () => ({ now: NOW, offset: 0 })),
   fake(useBattery, () => ({ battery: state.battery })),
@@ -549,6 +573,8 @@ const Screen: FC<ScreenProps> = props => {
     nowPlaying: first && {
       ...first,
       ...(step === 0 ? {} : { track: step, title: song.title, artist: song.artist }),
+      // Every other song has a picture, to see it turn in.
+      picture: step % 2 === 0 ? undefined : PHOTO,
       isPlaying: first.isPlaying !== isToggled,
       position: first.position && { seconds: place, at: 0, rate: 0 },
     },
@@ -858,8 +884,14 @@ export const NowPlayingPanels = entry("Menu bar: now playing panel", () => (
     <PanelCell>
       <PanelLabel>The gradients a song can have, by a hash of its title and artist</PanelLabel>
       <Covers>
-        {NOW_PLAYING_COVERS.map((cover) => <NowPlayingArtwork key={cover} cover={cover} size={40} />)}
-        {NOW_PLAYING_COVERS.map((cover) => <NowPlayingArtwork key={`${cover}-small`} cover={cover} size={16} />)}
+        {NOW_PLAYING_COVERS.map((cover) => <NowPlayingArtwork key={cover} cover={cover} song={PLAYING} size={40} />)}
+        {NOW_PLAYING_COVERS.map((cover) => <NowPlayingArtwork key={`${cover}-small`} cover={cover} song={PLAYING} size={16} />)}
+      </Covers>
+    </PanelCell>
+    <PanelCell>
+      <PanelLabel>A song's own picture, at each size it is drawn</PanelLabel>
+      <Covers>
+        {([40, 18, 16] as const).map((size) => <NowPlayingArtwork key={size} cover="ember" song={{ ...PLAYING, picture: PHOTO }} size={size} />)}
       </Covers>
     </PanelCell>
   </Panels>

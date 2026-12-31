@@ -47,24 +47,29 @@ function host(id, sessions = [], state = "running") {
   return { id, name: id, state, folders: [], ended: [], sessions: sessions.map(id => ({ id, name: "", windows: 0 })) };
 }
 
-async function mount(t, environments, saved, sample) {
+async function mount(t, environments, saved, { sample, hasLayout = true } = {}) {
   const shown = new Set();
+  const notify = new Map();
+  const answers = [];
+  const tell = (id, news) => act(() => { notify.get(id)({ reset: 1, ...news }); });
+  const measure = (id, columns, rows) => notify.get(id)({ is: "measured", reset: 0, columns, rows });
   const actions = [];
   const closed = [];
   const output = [];
-  const listeners = new Map();
-  const answers = [];
-  const tell = (id, news) => act(() => { listeners.get(id)({ reset: 1, ...news }); });
   let serial = 0;
   globalThis.__kitHost = {
-    terminalOpen(_source, onNews) {
-      listeners.set(++serial, onNews);
+    terminalOpen: (_, hear) => {
+      notify.set(++serial, hear);
       return serial;
     },
     terminalPasteAnswered: (id, ticket, isPasted) => answers.push([id, ticket, isPasted]),
     terminalShown(id, visible) {
-      if (visible) shown.add(id);
-      else shown.delete(id);
+      if (visible) {
+        shown.add(id);
+        if (hasLayout) measure(id, 110, 30);
+      } else {
+        shown.delete(id);
+      }
       return 0;
     },
     terminalAct: (id, type) => actions.push([id, type]),
@@ -86,9 +91,9 @@ async function mount(t, environments, saved, sample) {
       entry.sessions.push({ id: session, name: "", windows: 0 });
       return { kind: "done", value: { environment, session } };
     }),
-    connect(pair, terminal) {
+    connect(pair, terminal, size) {
       const { promise, resolve } = Promise.withResolvers();
-      sessions.push({ ...pair, terminal, finish: resolve });
+      sessions.push({ ...pair, terminal, size, finish: resolve });
       terminal.reset();
       terminal.goLive();
       return {
@@ -120,7 +125,7 @@ async function mount(t, environments, saved, sample) {
   const props = type => root.root.findByType(type).props;
   const control = (type, id) => root.root.findAllByType(type).find(item => item.props.testID === id)?.props;
   return {
-    sessions, service, detached, shown, actions, output, closed, stop, start, props, control, tell, answers,
+    sessions, service, detached, shown, actions, output, closed, stop, start, props, control, tell, answers, measure,
     has: id => root.root.findAll(node => node.props.testID === id).length > 0,
     screens: () => root.root.findAllByType(TerminalView).map(node => node.props.testID),
     press: id => act(() => { (control(IconButton, id) ?? control(Button, id)).onPress(); }),
@@ -129,6 +134,27 @@ async function mount(t, environments, saved, sample) {
     select: id => act(() => props(Tabs).onSelect(id)),
   };
 }
+
+test("attachment waits for the pane's measured size, once per terminal", async t => {
+  const ui = await mount(t, [host("web", ["one"])], undefined, { hasLayout: false });
+  assert.deepEqual([...ui.shown], [1]);
+  assert.equal(ui.sessions.length, 0);
+  await act(() => ui.measure(1, 87, 22));
+  assert.deepEqual(ui.sessions.map(item => item.size), [{ columns: 87, rows: 22 }]);
+  await act(() => ui.measure(1, 110, 30));
+  assert.equal(ui.sessions.length, 1);
+  await ui.stop();
+  assert.deepEqual(ui.detached, ["one"]);
+});
+
+test("a pane closed before layout never attaches, even on a late measurement", async t => {
+  const ui = await mount(t, [host("web", ["one"])], undefined, { hasLayout: false });
+  assert.deepEqual([...ui.shown], [1]);
+  await ui.stop();
+  await act(() => ui.measure(1, 87, 22));
+  assert.deepEqual(ui.sessions, []);
+  assert.deepEqual(ui.detached, []);
+});
 
 test("new tabs and splits retain hidden terminals, edit only the selected pane and restore exact pairs", async t => {
   t.mock.method(LiveDb, "openState", async (name, options) => {
@@ -179,7 +205,10 @@ test("new tabs and splits retain hidden terminals, edit only the selected pane a
   assert.equal(ui.props(Tabs).selected, "new1");
   assert.equal(ui.props(SplitView).panes[0].width, 316);
   assert.deepEqual(ui.screens(), ["terminal-screen-new1", "terminal-screen-new2", "terminal-screen-new3"]);
-  assert.deepEqual(ui.sessions.slice(5).map(item => item.session), ["one", "new1", "new2", "new3"]);
+  assert.deepEqual(ui.sessions.slice(5).map(item => item.session), ["new1", "new2", "new3"]);
+  await ui.select("one");
+  await ui.select("new1");
+  assert.deepEqual(ui.sessions.slice(5).map(item => item.session), ["new1", "new2", "new3", "one"]);
   assert.equal(ui.service.create.mock.callCount(), 3);
   await ui.press("terminal-close-pane");
   assert.deepEqual(ui.detached.slice(5), ["new3"]);
@@ -308,7 +337,7 @@ test("no environments and a failed refresh are distinct, both without a shell", 
 });
 
 test("the scripted preview uses the same workspace without a real service", async t => {
-  const ui = await mount(t, [], undefined, createElement(Restored.render));
+  const ui = await mount(t, [], undefined, { sample: createElement(Restored.render) });
   assert.deepEqual(ui.screens(), ["terminal-screen-serve", "terminal-screen-check", "terminal-screen-branch"]);
   await ui.select("site");
   assert.deepEqual(ui.screens(), ["terminal-screen-site"]);

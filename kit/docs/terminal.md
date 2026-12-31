@@ -14,6 +14,7 @@ const terminal = useTerminal({
   onTitleChange: ...,
   onBell: ...,
 })
+// Before an attachment: await terminal.measured(), the size to attach with ("The size to attach with").
 // For each attachment: reset(), then each event of the session in order:
 //   size -> terminal.setSize, output -> await terminal.write, replayed -> terminal.goLive()
 <TerminalView
@@ -92,10 +93,60 @@ The panel keeps its corners and its edge.
   `terminal.setSize({ columns: 80, rows: 24 })`. Columns and rows follow the view's size, never below 2 by 1; only the latest is told.
   `setSize` from the session holds until the view's size changes again: `goLive()` does not change it, and
   the view's first layout is no change. After `reset()` the new session starts at the view's size.
+- **When a replay ends**, `onResize` is told the view's size only if it differs from the last `setSize`
+  since the `reset()`; without one, always. So a session that was attached with the view's size and says
+  it is not told it again, and its program draws itself once. The last `setSize` before `goLive()` has
+  to be the size the session is at. Later changes of the view are all told.
+- **Sizes in a replay** take effect in order with the output: each `setSize` among the writes. A view
+  that changes size during the replay of a session that says its sizes is taken when the replay ends,
+  so that no line of the history is read at another width.
+  Each change of width lays the whole history out again, about 1 ms over a full one: 256 changes are
+  parsed in 0.2 to 0.36 s where one size takes 5 ms (hosted runners, both processors; the figures are
+  `figures_for_a_replay_with_many_sizes`). A drawing waits 2 ms at most meanwhile, and the frames show
+  the history as it comes.
 - **Titles** lose control characters, marks that turn the direction of text and line separators, and are
   cut to 256 characters.
 - **Clipboard** (D435; the engine's answers: "Copy from a program", below). A program may copy. It never
   reads what was copied, and what it copies presses no key and is pasted by nobody but the person.
+
+## The size to attach with
+
+```ts
+const closed = new AbortController()  // aborted by the effect's cleanup: the tab or window closes
+const size = await terminal.measured(closed.signal)
+if (!size || closed.signal.aborted) return
+// Attach (or NewSession) with `size`; then reset(), setSize, write, goLive() as the session says.
+```
+
+`measured()` gives the columns and rows of the view that shows the terminal. It sends nothing to the
+program, calls no `onResize` and changes no size. It never rejects.
+
+| Case | What the promise does |
+| --- | --- |
+| A view was laid out before the call | Resolves at once with its latest size, also after the view has gone |
+| A view is there, not yet laid out | Resolves at its first layout |
+| No view (a tab that was not visited) | Waits. It resolves when the tab is first shown |
+| The view goes before its layout, or has no room for a cell | Waits for the next view's layout |
+| Two views one after the other | The first that is laid out ends the wait; then the latest size |
+| `reset()` | Nothing: the view's size is no session's |
+| `signal` aborts, or had aborted | `undefined` |
+| The hook's component goes (a pane that is closed) | `undefined`, now and for later calls |
+
+So a wait never outlives its tab, and a layout that comes late attaches nothing: the wait of a closed
+tab has ended with `undefined`. **To go on without a view**, give a time limit and keep it apart from
+closing:
+
+```ts
+const size = await terminal.measured(AbortSignal.any([closed.signal, AbortSignal.timeout(2000)]))
+if (closed.signal.aborted) return
+const to = size ?? { columns: 80, rows: 24 }   // told the view's size later, if a view comes
+```
+
+**A new session** needs its size before there is one, so show its view first: put the pane with its
+`TerminalView` on screen at the press, await `measured()`, then `NewSession` and `Attach` with that
+size. The view is empty (its cursor only) until the session writes. Where the new view has the same
+room as one that is on screen (a new tab in an unsplit window), that one's `measured()` resolves at
+once; a split has another size.
 
 ## Text size
 
@@ -127,6 +178,30 @@ with the terminal's own ground (`bg-window-content`, or a `WindowContent` panel)
 
 Faded over its own color the ground does not change, and letters, cursor, selection and a program's
 backgrounds come nearer to it. Over another color the ground would change too.
+
+## Lines and blocks
+
+Terminal draws these characters itself, made for the cell in device pixels, and takes none from the font,
+so that they join in every font, at every size and scale (T2933; `crates/backend-rune/src/terminal_glyphs.rs`):
+
+- U+2500 to U+257F: light, heavy, double, mixed and dashed lines, rounded corners, diagonals, half lines.
+- U+2580 to U+259F: blocks, eighths, quadrants, and the three shades as an even quarter, half and three
+  quarters of the text's color.
+- U+E0B0 to U+E0B7: the wedges and half rounds of shell prompts.
+- U+1FB00 to U+1FB3B: sextants.
+
+A light line is a thirteenth of the font's size in device pixels, rounded, one at least: 1 at 13 points on a
+1x screen, 2 on a 2x one. A heavy line is twice that, a double one two light lines a light one apart. A
+line stands on the same pixel in every cell. Arcs, diagonals and wedges are smooth, all else sharp.
+
+Color, reverse, dim, selection, cursor, underline, copying and the screen reader are as for letters.
+
+The font draws the rest: a wide cell, one with a combining mark, the other private-use symbols of prompt
+fonts (U+E0A0 to U+E0A3, U+E0B8 and on), the block symbols of U+1FB3C and on, and braille (U+2800 to
+U+28FF), whose dots need not join and as rectangles took 190 to 270 ms for a full screen.
+
+On the software painter (200 by 50, a new screen): letters 7 ms, table rules with text 2 ms, nothing but
+corners and junctions 26 to 34 ms.
 
 ## Without a view
 
@@ -196,6 +271,7 @@ the cells and not with rows times rows.
 | Which rows are built again | `crates/core/src/terminal/screen.rs` |
 | Colors, light and dark | `crates/core/src/terminal/palette.rs` |
 | Drawing | `crates/backend-rune/src/terminal.rs` |
+| Lines, blocks, wedges | `crates/backend-rune/src/terminal_glyphs.rs` |
 | Node calls | `crates/node-host/src/terminal.rs` |
 | The handle | `packages/components/src/terminal-session.ts` |
 

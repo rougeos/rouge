@@ -1,5 +1,5 @@
 import type { FC } from "react";
-import { Back, Forward, ShowQuickLook, useCommand, useCommandHandler } from "@rouge-kit/commands";
+import { Back, Forward, ShowQuickLook, Undo, useCommand, useCommandHandler } from "@rouge-kit/commands";
 import { Button, CommandIconButton, IconButton, JoinedButtons, SearchField, SegmentedControl, Toolbar, ToolbarSpace, ToolbarTitle } from "@rouge-kit/components";
 import { chevronLeft, chevronRight, columns3, eject, eye, folderPlus, layoutGrid, layoutList, minimize2, panelLeft } from "@rouge-kit/icons";
 import { t, Tr, type Text } from "@rouge-kit/intl";
@@ -27,6 +27,7 @@ export interface FilesToolbarProps {
     readonly onChangeView: ((view: FilesView) => void) | undefined;
     readonly onNewWindow: (() => void) | undefined;
     readonly onNewFolder: () => void;
+    readonly onUndo: (() => void) | undefined;
   };
   readonly canQuickLook?: boolean;
   readonly isQuickLookOpen?: boolean;
@@ -62,6 +63,7 @@ export const FilesToolbar: FC<FilesToolbarProps> = props => {
   useCommandHandler(EnclosingFolder, onParent, { isEnabled: hasParent });
   useCommandHandler(NewWindow, () => actions?.onNewWindow?.(), { isEnabled: !!actions?.onNewWindow });
   useCommandHandler(NewFolder, () => actions?.onNewFolder(), { isEnabled: !!actions?.canCreate });
+  useCommandHandler(Undo, () => actions?.onUndo?.(), { isEnabled: !!actions?.onUndo });
   const back = useCommand(Back);
   const forward = useCommand(Forward);
 

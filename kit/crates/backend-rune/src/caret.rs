@@ -53,6 +53,7 @@ pub(crate) fn tell(h: &Host) {
 /// for the `caret` request. With a selection, the end that moves with Shift and an arrow.
 pub(crate) fn drawn(rt: &rune::Runtime<Host>) {
     crate::field_edits::show_caret(rt);
+    crate::place::tell(rt);
     let h = &rt.state;
     if h.editors.is_empty() {
         return;

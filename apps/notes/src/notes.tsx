@@ -108,7 +108,7 @@ export const Notes: FC<NotesProps> = props => {
   const [isListHidden, setListHidden] = useState(false);
   const [search, setSearch] = useState("");
   const query = search.trim().toLocaleLowerCase();
-  const { notes, note, failure, create, select, change, retry } = useNotes(LOCAL_LIBRARY, !!query, report);
+  const { notes, note, place, failure, create, select, change, keepPlace, retry } = useNotes(LOCAL_LIBRARY, !!query, report);
   const hasDraft = failure === "save" || failure === "conflict";
   const showsList = !isListHidden;
   const items = useMemo(() => notes.flatMap(row => {
@@ -209,9 +209,11 @@ export const Notes: FC<NotesProps> = props => {
                     value={note.document}
                     placeholder={t`Title`}
                     shouldBounce
+                    place={place}
                     testID={`${testID}-editor`}
                     ref={editor}
                     onChange={change}
+                    onPlaceChange={keepPlace}
                   />
                 ) : (
                   <Empty
