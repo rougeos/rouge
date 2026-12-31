@@ -339,8 +339,10 @@ def take1(d):
 
 
 def take2(d):
-    d.click_title("com.rougeos.Store")
+    # A press in its content, clear of every control: a window a press has moved is refused full screen until then.
     w = d.window("com.rougeos.Store")
+    d.ask("test_click", x=w["x"] + 8, y=w["y"] + 260)
+    time.sleep(1)
     d.ask("film_full", id=w["id"])
     assert wait_for(lambda: d.window("com.rougeos.Store")["width"] == W, 10), d.windows()
     d.pointer_away()
