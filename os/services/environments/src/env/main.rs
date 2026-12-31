@@ -582,8 +582,11 @@ fn remove(person: &Person, id: &str) -> Res<()> {
     let _lock = person.lock(id)?;
     person.load(id)?;
     // There was one: no first one is made once it is gone. The environment's
-    // lock, then the folder's; who holds the folder's takes no other.
-    first::mark(&first::locked(person)?)?;
+    // lock, then the folder's; who holds the folder's takes no other. On a full
+    // disk it may fail, and the removal is what makes room.
+    if let Err(e) = first::locked(person).and_then(|held| first::mark(&held)) {
+        rouge_peer::log!("rouge-env: {e}");
+    }
     // First: cut off from here on, it is not said to be ready.
     image::unready(person, id)?;
     image::forget(person, id)?;
