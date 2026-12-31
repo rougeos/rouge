@@ -32,7 +32,7 @@ mod record;
 mod sessions;
 mod view;
 
-use record::{Person, Record, Res, check_id, dev_mode_of, new_id};
+use record::{Person, Record, Res, by_fd, check_id, dev_mode_of, new_id, open_directory};
 use std::io::{IsTerminal, Write};
 use std::os::unix::process::CommandExt;
 use std::path::{Component, PathBuf};
@@ -288,7 +288,7 @@ fn holds_sessions(person: &Person, id: &str) -> Res<bool> {
 /// the record is kept as an image and made anew from it.
 fn main_container(person: &Person, record: &Record) -> Res<Vec<PathBuf>> {
     let folders = made_main(person, record)?;
-    image::ready(person, record);
+    image::ready(person, record)?;
     Ok(folders)
 }
 
@@ -508,7 +508,10 @@ fn add(person: &Person, name: String, image: String, folders: Vec<PathBuf>) -> R
         image,
         folders,
     };
+    // Who made their own gets no first one afterwards, whatever they remove.
+    let held = first::locked(person)?;
     person.save(&record)?;
+    first::mark(&held)?;
     link::changed(person);
     Ok(record.id)
 }
@@ -567,7 +570,7 @@ fn list(person: &Person) -> Res<()> {
 fn halt(person: &Person, id: &str) -> Res<()> {
     let _lock = person.lock(id)?;
     person.load(id)?;
-    image::forget(person, id);
+    image::forget(person, id)?;
     stop(id)?;
     link::changed(person);
     Ok(())
@@ -578,7 +581,9 @@ fn halt(person: &Person, id: &str) -> Res<()> {
 fn remove(person: &Person, id: &str) -> Res<()> {
     let _lock = person.lock(id)?;
     person.load(id)?;
-    image::forget(person, id);
+    // First: cut off from here on, it is not said to be ready.
+    image::unready(person, id)?;
+    image::forget(person, id)?;
     stop(id)?;
     let _ = std::fs::remove_file(person.why_of(id));
     let _ = std::fs::remove_file(person.idle_of(id));
@@ -591,10 +596,18 @@ fn remove(person: &Person, id: &str) -> Res<()> {
     if !status.map_err(|e| format!("{PERSON_NET}: {e}"))?.success() {
         return Err("the store could not be deleted: the environment is kept".into());
     }
-    let folder = person.folder_of(id);
-    std::fs::remove_dir_all(&folder).map_err(|e| format!("{}: {e}", folder.display()))?;
+    let parent = open_directory(&person.environments()).map_err(|e| format!("{}: {e}", person.environments().display()))?;
+    let folder = by_fd(&parent).join(id);
+    let record = folder.join("environment.json");
+    std::fs::remove_file(&record).map_err(|e| format!("{}: {e}", record.display()))?;
+    // It is gone: what fails from here on is no refusal.
+    if let Err(e) = std::fs::remove_dir_all(&folder) {
+        rouge_peer::log!("rouge-env: {}: {e}", folder.display());
+    }
     // Its links and what they gave go.
-    link::follow(person, id)?;
+    if let Err(e) = link::follow(person, id) {
+        rouge_peer::log!("rouge-env: the links of {id}: {e}");
+    }
     link::changed(person);
     Ok(())
 }
@@ -619,13 +632,31 @@ fn ready(person: &Person, id: &str) -> Res<()> {
 fn wipe(id: &str) -> Res<()> {
     check_id(id)?;
     let person = Person::of(0)?;
-    for folder in [person.folder_of(id).join("store"), person.run_of(id)] {
-        match std::fs::remove_dir_all(&folder) {
-            Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
-                return Err(format!("{}: {e}", folder.display()));
-            }
+    // The store is moved aside first: cut off, it is all there or not there,
+    // never half, and the next engine makes a new one.
+    // Through opened folders: no link in the way to them is followed.
+    let opened = |path: PathBuf| match open_directory(&path) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        other => other.map(Some).map_err(|e| format!("{}: {e}", path.display())),
+    };
+    let own = opened(person.folder_of(id))?;
+    let run = person.run_of(id);
+    let runtime = opened(run.parent().ok_or("a path with no folder")?.to_owned())?;
+    let removed = |folder: &PathBuf| match std::fs::remove_dir_all(folder) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(format!("{}: {e}", folder.display())),
+        _ => Ok(()),
+    };
+    if let Some(own) = &own {
+        let (store, aside) = (by_fd(own).join("store"), by_fd(own).join("store.gone"));
+        removed(&aside)?;
+        match std::fs::rename(&store, &aside) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(format!("{}: {e}", store.display())),
             _ => {}
         }
+        removed(&aside)?;
+    }
+    if let Some(runtime) = &runtime {
+        removed(&by_fd(runtime).join(run.file_name().ok_or("a path with no name")?))?;
     }
     Ok(())
 }
@@ -642,7 +673,7 @@ fn command() -> Res<i32> {
         return Ok(0);
     }
     if verb == "first" {
-        first::ensure(&Person::of(uid())?)?;
+        first::watch(&Person::of(uid())?)?;
         return Ok(0);
     }
     if verb == "serve" {

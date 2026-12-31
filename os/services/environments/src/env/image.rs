@@ -6,16 +6,22 @@
 //! each layer is. What says that the image is there is written only once the
 //! engine says so itself, so a download that is cut off leaves "not there" and
 //! the next try takes up the layers already stored.
+//!
+//! Only `serve` downloads, and what runs is kept in its memory. The file
+//! `fetch-<id>` says that a download is wanted, or why one failed; it is
+//! written and removed with the environment's lock. A file that says
+//! "fetching" with no download in memory is one that a `serve` which ended left
+//! behind: it has failed.
 
 use crate::record::{Person, Record, Res, dev_mode_of, new_id};
-use crate::{client, is_there, link, start};
+use crate::{link, needs_image, start, state};
 use serde_json::{Value, json};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fs::File;
 use std::io::{BufRead, BufReader, Read, Write};
-use std::os::fd::AsRawFd;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 /// The one place that names the image of a new environment: the header line,
@@ -26,8 +32,12 @@ const HEADER: &str = "rouge-environment-image 1";
 const SILENCE: Duration = Duration::from_secs(600);
 /// How often how far it is, is written down.
 const EVERY: Duration = Duration::from_millis(500);
-/// The most of an answer's line that is read.
+/// The longest line of an answer, and the most of a refusal.
 const LINE: u64 = 64 << 10;
+/// The most header lines, layers, and letters of a layer's id.
+const HEADERS: usize = 64;
+const LAYERS: usize = 512;
+const ID: usize = 128;
 
 /// The name in the file's text.
 fn named(text: &str) -> Option<String> {
@@ -57,38 +67,63 @@ fn state_of(person: &Person, id: &str) -> PathBuf {
     person.run_of(id).with_file_name(format!("fetch-{id}"))
 }
 
-/// Held for as long as a download goes on, by whoever makes it.
-fn lock_of(person: &Person, id: &str) -> PathBuf {
-    person.run_of(id).with_file_name(format!("fetch-{id}.lock"))
-}
-
 /// Written in the environment's folder once its image is there.
 fn mark_of(person: &Person, id: &str) -> PathBuf {
     person.folder_of(id).join("image-ready")
 }
 
-/// `None`: another holds it, so a download goes on.
-fn take(person: &Person, id: &str) -> Res<Option<File>> {
-    let path = lock_of(person, id);
-    let made = |e: std::io::Error| format!("{}: {e}", path.display());
-    std::fs::create_dir_all(path.parent().ok_or("a path with no folder")?).map_err(made)?;
-    let file = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(&path).map_err(made)?;
-    // SAFETY: a descriptor that is open.
-    if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } < 0 {
-        return Ok(None);
+/// A download that goes on in this process: the file's token, and the bytes.
+struct Active {
+    token: String,
+    received: Option<u64>,
+    total: Option<u64>,
+}
+
+/// By environment.
+static RUNNING: Mutex<BTreeMap<String, Active>> = Mutex::new(BTreeMap::new());
+
+fn running() -> MutexGuard<'static, BTreeMap<String, Active>> {
+    RUNNING.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Takes the download with this token out of memory: a later one stays.
+fn over(id: &str, token: &str) {
+    let mut running = running();
+    if running.get(id).is_some_and(|a| a.token == token) {
+        running.remove(id);
     }
-    Ok(Some(file))
+}
+
+/// What the file says of a download that goes on here, if it is this one.
+fn going(id: &str, said: &Value) -> Option<Value> {
+    let running = running();
+    let active = running.get(id).filter(|a| said["token"] == a.token.as_str())?;
+    let mut state = json!({"state": "fetching"});
+    // Left out where not known, never null.
+    for (name, bytes) in [("received", active.received), ("total", active.total)] {
+        if let Some(bytes) = bytes {
+            state[name] = bytes.into();
+        }
+    }
+    Some(state)
 }
 
 fn read_state(person: &Person, id: &str) -> Option<Value> {
     serde_json::from_slice(&std::fs::read(state_of(person, id)).ok()?).ok()
 }
 
-fn write_state(person: &Person, id: &str, state: &Value) {
+fn write_state(person: &Person, id: &str, state: &Value) -> Res<()> {
     let path = state_of(person, id);
     let new = path.with_extension("new");
-    if let Err(e) = std::fs::write(&new, state.to_string()).and_then(|()| std::fs::rename(&new, &path)) {
-        rouge_peer::log!("rouge-env: {}: {e}", path.display());
+    std::fs::write(&new, state.to_string())
+        .and_then(|()| std::fs::rename(&new, &path))
+        .map_err(|e| format!("{}: {e}", path.display()))
+}
+
+fn gone(path: &Path) -> Res<()> {
+    match std::fs::remove_file(path) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(format!("{}: {e}", path.display())),
+        _ => Ok(()),
     }
 }
 
@@ -97,90 +132,144 @@ pub fn is_ready(person: &Person, record: &Record) -> bool {
     std::fs::read_to_string(mark_of(person, &record.id)).is_ok_and(|name| name == record.image)
 }
 
-pub fn ready(person: &Person, record: &Record) {
-    if !is_ready(person, record)
-        && let Err(e) = std::fs::write(mark_of(person, &record.id), &record.image)
-    {
-        rouge_peer::log!("rouge-env: the mark of the image of {}: {e}", record.id);
+pub fn ready(person: &Person, record: &Record) -> Res<()> {
+    if is_ready(person, record) {
+        return Ok(());
     }
+    let path = mark_of(person, &record.id);
+    std::fs::write(&path, &record.image).map_err(|e| format!("{}: {e}", path.display()))
 }
 
-/// `setup` of `List`. Starts nothing.
+/// Takes the mark away: the image is not, or will not be, there.
+pub fn unready(person: &Person, id: &str) -> Res<()> {
+    gone(&mark_of(person, id))
+}
+
+/// `setup` of `List`. Starts nothing and waits for nothing.
 pub fn setup(person: &Person, record: &Record) -> Value {
-    if is_ready(person, record) {
-        return json!({"state": "ready"});
-    }
-    let Some(mut said) = read_state(person, &record.id) else {
-        return json!({"state": "waiting"});
+    let id = &record.id;
+    let looked = || {
+        if is_ready(person, record) {
+            return Ok(json!({"state": "ready"}));
+        }
+        let Some(mut said) = read_state(person, id) else {
+            return Ok(json!({"state": "waiting"}));
+        };
+        if said["state"] == "fetching" {
+            return going(id, &said).ok_or(());
+        }
+        said.as_object_mut().map(|s| s.remove("token"));
+        Ok(said)
     };
-    // Nobody holds the lock: whoever downloaded has gone without a word.
-    if said["state"] == "fetching" && take(person, &record.id).is_ok_and(|free| free.is_some()) {
-        said = json!({"state": "failed", "reason": "broken"});
-    }
-    said.as_object_mut().map(|s| s.remove("token"));
-    said
+    // Looked at twice: it may have ended between the file and the memory.
+    // Still "fetching" with nobody at it: whoever downloaded has gone.
+    looked().or_else(|()| looked()).unwrap_or_else(|()| json!({"state": "failed", "reason": "broken"}))
 }
 
 /// Ends what is said of a download, so that the one who makes it writes no
 /// more. With the environment's lock; the engine's end then ends the download.
-pub fn forget(person: &Person, id: &str) {
-    let _ = std::fs::remove_file(state_of(person, id));
+pub fn forget(person: &Person, id: &str) -> Res<()> {
+    gone(&state_of(person, id))
 }
 
-/// Downloads the image of `id` where it is not there, in a thread of this
-/// process, and returns at once. Not with the environment's lock.
-pub fn fetch(person: &Person, id: &str) -> Res<()> {
+/// What came of asking for the image.
+#[derive(Debug, PartialEq)]
+pub enum Fetch {
+    Ready,
+    Started,
+    Going,
+}
+
+/// The one place that decides whether the image of `id` has to be downloaded
+/// and starts it, in a thread of this process, for `Fetch` and `NewSession`
+/// alike. `_lock`: the environment's, held. A running engine's word counts
+/// before the mark.
+pub fn fetch(person: &Person, _lock: &File, id: &str) -> Res<Fetch> {
     let record = person.load(id)?;
-    if is_ready(person, &record) {
-        return Ok(());
+    if state(person, id)? == "running" {
+        if !needs_image(person, &record)? {
+            ready(person, &record)?;
+            return Ok(Fetch::Ready);
+        }
+        unready(person, id)?;
+    } else if is_ready(person, &record) {
+        return Ok(Fetch::Ready);
     }
-    // One that goes on is left to go on.
-    let Some(held) = take(person, id)? else {
-        return Ok(());
-    };
+    if read_state(person, id).is_some_and(|s| s["state"] == "fetching" && going(id, &s).is_some()) {
+        return Ok(Fetch::Going);
+    }
     let token = new_id()?;
-    write_state(person, id, &json!({"token": token, "state": "fetching"}));
-    link::changed(person);
+    // In memory before the file says it: who reads the file finds it.
+    running().insert(id.to_owned(), Active { token: token.clone(), received: None, total: None });
     let own = Person { uid: person.uid, home: person.home.clone(), runtime: person.runtime.clone() };
-    let id = id.to_owned();
-    std::thread::Builder::new()
-        .spawn(move || {
-            let _held = held;
-            let done = download(&own, &record, &token);
-            finish(&own, &id, &token, done);
-        })
-        .map_err(|e| format!("a thread: {e}"))?;
-    Ok(())
+    let spawned = write_state(person, id, &json!({"token": token, "state": "fetching"})).and_then(|()| {
+        let (id, token) = (id.to_owned(), token.clone());
+        std::thread::Builder::new()
+            .spawn(move || {
+                let done = download(&own, &record, &token);
+                finish(&own, &id, &token, done);
+            })
+            .map_err(|e| format!("a thread: {e}"))
+    });
+    if let Err(e) = spawned {
+        over(id, &token);
+        forget(person, id)?;
+        return Err(e);
+    }
+    link::changed(person);
+    Ok(Fetch::Started)
 }
 
-/// Writes `state` where the download is still the one that is wanted: with the
+/// Whether the download is still the one that is wanted. With the
 /// environment's lock, so that `Stop` and `Remove` are not written over.
-fn say(person: &Person, id: &str, token: &str, state: Option<&Value>) -> bool {
-    let Ok(_lock) = person.lock(id) else {
-        return false;
-    };
-    if read_state(person, id).is_none_or(|s| s["token"] != token) {
-        return false;
-    }
-    match state {
-        Some(state) => write_state(person, id, state),
-        None => forget(person, id),
-    }
-    true
+fn is_wanted(person: &Person, id: &str, token: &str) -> bool {
+    read_state(person, id).is_some_and(|s| s["token"] == token)
 }
 
+/// Text of the engine's, fit for the log: its end, and no control characters.
+fn short(said: &str) -> String {
+    let plain: Vec<char> = said.chars().filter(|c| !c.is_control()).collect();
+    plain[plain.len().saturating_sub(300)..].iter().collect()
+}
+
+/// Writes down how the download ended, under the environment's lock.
 fn finish(person: &Person, id: &str, token: &str, done: Res<()>) {
     let failed = match &done {
         Ok(()) => None,
-        // Dev mode going off ended the engine: nothing failed.
-        Err(_) if dev_mode_of(person.uid) != Some(true) => None,
+        // Dev mode going off ended the engine: nothing failed. Not known is
+        // not off.
+        Err(_) if dev_mode_of(person.uid) == Some(false) => None,
         Err(e) => {
-            rouge_peer::log!("rouge-env: the image of {id} is not downloaded: {e}");
+            rouge_peer::log!("rouge-env: the image of {id} is not downloaded: {}", short(e));
             Some(json!({"token": token, "state": "failed", "reason": reason(e)}))
         }
     };
-    if say(person, id, token, failed.as_ref()) {
+    // A record that was removed has no lock, and nothing to write.
+    let lock = person.lock(id).ok();
+    let wanted = lock.is_some() && is_wanted(person, id, token);
+    if wanted {
+        let written = match &failed {
+            Some(state) => write_state(person, id, state),
+            None => gone(&state_of(person, id)),
+        };
+        // What is left says "fetching" with nobody at it, which reads as failed.
+        if let Err(e) = written {
+            rouge_peer::log!("rouge-env: {e}");
+        }
+    }
+    over(id, token);
+    drop(lock);
+    if wanted {
         link::changed(person);
+    }
+}
+
+/// Whether the engine's socket may still be connected to: with dev mode off,
+/// that would start the engine again.
+fn may_ask(person: &Person) -> Res<()> {
+    match dev_mode_of(person.uid) {
+        Some(true) => Ok(()),
+        _ => Err("development mode is not on".into()),
     }
 }
 
@@ -188,43 +277,50 @@ fn download(person: &Person, record: &Record, token: &str) -> Res<()> {
     let id = &record.id;
     {
         let _lock = person.lock(id)?;
+        // Stopped or removed since it was asked for: no engine.
+        if !is_wanted(person, id, token) {
+            return Ok(());
+        }
         start(person, record)?;
     }
-    let there = || {
-        let mut exists = client(person, id);
-        exists.args(["image", "exists", &record.image]);
-        is_there(exists)
-    };
-    if !there()? {
+    may_ask(person)?;
+    if needs_image(person, record)? {
         let mut last = None::<Instant>;
-        pull(&person.socket_of(id), &record.image, |received, total| {
+        let pulled = pull(&person.socket_of(id), &record.image, |received, total| {
+            if let Some(active) = running().get_mut(id.as_str()).filter(|a| a.token == token) {
+                (active.received, active.total) = (received, total);
+            }
             if last.is_some_and(|at| at.elapsed() < EVERY) {
                 return true;
             }
             last = Some(Instant::now());
-            let state = json!({"token": token, "state": "fetching", "received": received, "total": total});
-            say(person, id, token, Some(&state))
-        })?;
-        // A stream that was cut off says nothing of its own.
-        if !there()? {
+            may_ask(person).is_ok() && is_wanted(person, id, token)
+        });
+        may_ask(person)?;
+        if !is_wanted(person, id, token) {
+            return Ok(());
+        }
+        // The engine's word, whatever the stream said: a cut one says nothing,
+        // and an image may be there after an error at the end.
+        if needs_image(person, record)? {
+            pulled?;
             return Err("unexpected EOF: the download ended with no image".into());
         }
     }
     let _lock = person.lock(id)?;
     // Not for a record that was removed, or a download that was stopped.
-    if read_state(person, id).is_some_and(|s| s["token"] == token) {
-        ready(person, record);
+    if is_wanted(person, id, token) {
+        ready(person, record)?;
     }
     Ok(())
 }
 
 /// What the person can do something about, from the engine's words.
 fn reason(said: &str) -> &'static str {
+    let said = said.to_lowercase();
     let has = |words: &[&str]| words.iter().any(|w| said.contains(w));
     if has(&["no space left on device", "disk quota exceeded"]) {
         "disk_full"
-    } else if has(&["unexpected EOF", "writing blob", "digest did not match", "does not match", "connection reset"]) {
-        "broken"
     } else if has(&[
         "no network",
         "dial tcp",
@@ -234,12 +330,15 @@ fn reason(said: &str) -> &'static str {
         "network is unreachable",
         "no route to host",
         "i/o timeout",
-        "TLS handshake timeout",
+        "tls handshake timeout",
         "server misbehaving",
         "temporary failure in name resolution",
     ]) {
+        // Before the words of a layer: a network that goes is named in them.
         "no_network"
-    } else if has(&["manifest unknown", "name unknown", "repository not found", "reading manifest"]) {
+    } else if has(&["unexpected eof", "writing blob", "digest did not match", "does not match", "connection reset"]) {
+        "broken"
+    } else if has(&["manifest unknown", "name unknown", "repository not found"]) {
         "not_found"
     } else {
         "failed"
@@ -256,12 +355,16 @@ impl Layers {
         let Ok(said) = serde_json::from_slice::<Value>(line) else {
             return Ok(());
         };
-        if let Some(error) = said.get("error").and_then(Value::as_str) {
+        let error = said["error"].as_str().or_else(|| said["errorDetail"]["message"].as_str());
+        if let Some(error) = error {
             return Err(error.to_owned());
         }
         let Some(id) = said.get("id").and_then(Value::as_str) else {
             return Ok(());
         };
+        if id.len() > ID || (self.0.len() >= LAYERS && !self.0.contains_key(id)) {
+            return Err("the engine names more layers than an image has".into());
+        }
         let number = |name| said["progressDetail"][name].as_u64();
         if let (Some(current), Some(total)) = (number("current"), number("total")) {
             self.0.insert(id.to_owned(), (current.min(total), total));
@@ -273,8 +376,13 @@ impl Layers {
         Ok(())
     }
 
+    /// The bytes so far and of the layers known, within what Varlink's `int`
+    /// holds.
     fn sum(&self) -> (Option<u64>, Option<u64>) {
-        let sum = |pick: fn(&(u64, u64)) -> u64| (!self.0.is_empty()).then(|| self.0.values().map(pick).sum());
+        let sum = |pick: fn(&(u64, u64)) -> u64| {
+            let all = self.0.values().map(pick).fold(0, u64::saturating_add);
+            (!self.0.is_empty()).then(|| all.min(i64::MAX as u64))
+        };
         (sum(|l| l.0), sum(|l| l.1))
     }
 }
@@ -295,34 +403,54 @@ fn pull(socket: &Path, image: &str, mut tell: impl FnMut(Option<u64>, Option<u64
     let failed = |e: std::io::Error| format!("the engine: {e}");
     let mut engine = UnixStream::connect(socket).map_err(failed)?;
     engine.set_read_timeout(Some(SILENCE)).map_err(failed)?;
+    engine.set_write_timeout(Some(SILENCE)).map_err(failed)?;
     write!(
         engine,
         "POST /v1.41/images/create?fromImage={} HTTP/1.0\r\nHost: engine\r\nContent-Length: 0\r\n\r\n",
         encoded(image)
     )
     .map_err(failed)?;
-    let mut answer = BufReader::new(engine);
+    answer(BufReader::new(engine), &mut tell)
+}
+
+/// A line of at most `LINE` bytes into `line`; 0 at the end. A longer one is an
+/// error, not two halves.
+fn line_of(from: &mut impl BufRead, line: &mut Vec<u8>) -> Res<usize> {
+    line.clear();
+    let read = from.take(LINE).read_until(b'\n', line).map_err(|e| format!("the engine: {e}"))?;
+    if read as u64 == LINE && !line.ends_with(b"\n") {
+        return Err("the engine's answer has a line with no end".into());
+    }
+    Ok(read)
+}
+
+fn answer(mut from: impl BufRead, tell: &mut impl FnMut(Option<u64>, Option<u64>) -> bool) -> Res<()> {
     let mut line = Vec::new();
-    let mut next = |line: &mut Vec<u8>| {
-        line.clear();
-        (&mut answer).take(LINE).read_until(b'\n', line).map_err(failed)
-    };
-    next(&mut line)?;
+    line_of(&mut from, &mut line)?;
     let taken = line.split(|&b| b == b' ').nth(1) == Some(b"200");
-    while next(&mut line)? > 0 && line != b"\r\n" {}
-    let mut layers = Layers::default();
-    while next(&mut line)? > 0 {
-        if !taken {
-            let said: Value = serde_json::from_slice(&line).unwrap_or_default();
-            return Err(said["message"].as_str().unwrap_or("the engine refused").to_owned());
+    let mut headers = 0;
+    while line_of(&mut from, &mut line)? > 0 && !matches!(line.as_slice(), b"\r\n" | b"\n") {
+        headers += 1;
+        if headers > HEADERS {
+            return Err("the engine's answer has too many header lines".into());
         }
+    }
+    if !taken {
+        let mut body = Vec::new();
+        from.take(LINE).read_to_end(&mut body).map_err(|e| format!("the engine: {e}"))?;
+        let said: Value = serde_json::from_slice(&body).unwrap_or_default();
+        let said = said["message"].as_str().map_or_else(|| String::from_utf8_lossy(&body), Into::into);
+        return Err(format!("the engine refused: {}", short(&said)));
+    }
+    let mut layers = Layers::default();
+    while line_of(&mut from, &mut line)? > 0 {
         layers.heard(&line)?;
         let (received, total) = layers.sum();
         if !tell(received, total) {
             return Err("stopped".into());
         }
     }
-    if taken { Ok(()) } else { Err("the engine refused".into()) }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -352,6 +480,7 @@ mod tests {
         assert_eq!(two, Ok((Some(6), Some(30))));
         assert_eq!(heard(r#"{"status":"Download complete","progressDetail":{},"id":"a"}"#), Ok((Some(15), Some(30))));
         assert_eq!(heard(r#"{"error":"no","errorDetail":{}}"#), Err("no".into()));
+        assert_eq!(heard(r#"{"errorDetail":{"message":"only here"}}"#), Err("only here".into()));
     }
 
     #[test]
@@ -361,8 +490,11 @@ mod tests {
             ("writing blob: storing blob to file: happened during read: unexpected EOF", "broken"),
             ("pinging container registry x: Get \"https://x/v2/\": dial tcp 1.2.3.4:5: connect: connection refused", "no_network"),
             ("lookup nohost.invalid: no such host", "no_network"),
+            ("writing blob: happened during read: dial tcp 1.2.3.4:5: i/o timeout", "no_network"),
             ("the engine did not start: no network of yours ()", "no_network"),
             ("reading manifest 1 in x/y: manifest unknown", "not_found"),
+            ("reading manifest 1 in x/y: received unexpected HTTP status: 500", "failed"),
+            ("/a/b: No space left on device (os error 28)", "disk_full"),
             ("something else", "failed"),
         ] {
             assert_eq!(reason(said), want, "{said}");
@@ -370,21 +502,84 @@ mod tests {
     }
 
     #[test]
-    fn what_is_said_of_a_download_is_not_believed_once_nobody_holds_it() {
+    fn an_answer_has_its_limits() {
+        let said = |text: &str| answer(text.as_bytes(), &mut |_, _| true);
+        let ok = |body: &str| said(&format!("HTTP/1.0 200 OK\r\nA: b\r\n\r\n{body}"));
+        assert_eq!(ok("{}\n"), Ok(()));
+        let long = format!("{{\"error\":\"{}\"}}\n", "x".repeat(LINE as usize));
+        assert!(ok(&long).unwrap_err().contains("no end"));
+        assert!(said(&format!("HTTP/1.0 200 OK\n{}\n", "A: b\n".repeat(HEADERS + 1))).unwrap_err().contains("header"));
+        let most = u64::MAX;
+        let layer = |i: usize| format!("{{\"id\":\"{i}\",\"progressDetail\":{{\"current\":{most},\"total\":{most}}}}}\n");
+        let many: String = (0..=LAYERS).map(layer).collect();
+        assert!(ok(&many).unwrap_err().contains("layers"));
+        let mut sums = Vec::new();
+        answer(format!("HTTP/1.0 200 OK\n\n{}{}", layer(1), layer(2)).as_bytes(), &mut |r, t| {
+            sums.push((r, t));
+            true
+        })
+        .unwrap();
+        assert_eq!(sums.last(), Some(&(Some(i64::MAX as u64), Some(i64::MAX as u64))));
+        let refused = said("HTTP/1.0 500 X\r\n\r\nplain\n\u{1b}[31mtext").unwrap_err();
+        assert_eq!(refused, "the engine refused: plain[31mtext");
+    }
+
+    /// A person with a record in a scratch folder.
+    fn someone() -> (PathBuf, Person, Record) {
         let top = std::env::temp_dir().join(format!("rouge-env-fetch-{}", new_id().unwrap()));
         let person = Person { uid: 0, home: top.join("home"), runtime: top.join("run") };
-        let record = Record { id: "0123456789ab".into(), name: "n".into(), image: "a.io/b".into(), folders: Vec::new() };
+        let record = Record { id: new_id().unwrap(), name: "n".into(), image: "a.io/b".into(), folders: Vec::new() };
         std::fs::create_dir_all(person.folder_of(&record.id)).unwrap();
+        std::fs::create_dir_all(person.run_of(&record.id).parent().unwrap()).unwrap();
+        (top, person, record)
+    }
+
+    /// A download as `fetch` registers one.
+    fn registered(person: &Person, id: &str, token: &str, total: Option<u64>) {
+        running().insert(id.to_owned(), Active { token: token.into(), received: None, total });
+        write_state(person, id, &json!({"token": token, "state": "fetching"})).unwrap();
+    }
+
+    #[test]
+    fn a_download_is_said_to_go_on_only_while_it_is_in_memory() {
+        let (top, person, record) = someone();
         assert_eq!(setup(&person, &record)["state"], "waiting");
-        let held = take(&person, &record.id).unwrap().unwrap();
-        write_state(&person, &record.id, &json!({"token": "t", "state": "fetching", "total": 3}));
+        registered(&person, &record.id, "t", Some(3));
+        // What is not known is left out, not null.
         assert_eq!(setup(&person, &record), json!({"state": "fetching", "total": 3}));
-        drop(held);
+        // As after a `serve` that ended.
+        over(&record.id, "t");
         assert_eq!(setup(&person, &record), json!({"state": "failed", "reason": "broken"}));
-        ready(&person, &record);
+        ready(&person, &record).unwrap();
         assert_eq!(setup(&person, &record), json!({"state": "ready"}));
         // Another image is not there.
-        assert!(!is_ready(&person, &Record { image: "a.io/c".into(), ..record }));
+        assert!(!is_ready(&person, &Record { image: "a.io/c".into(), ..record.clone() }));
+        unready(&person, &record.id).unwrap();
+        assert!(!is_ready(&person, &record));
+        std::fs::remove_dir_all(top).unwrap();
+    }
+
+    #[test]
+    fn a_download_that_was_stopped_starts_no_engine_and_writes_nothing() {
+        let (top, person, record) = someone();
+        registered(&person, &record.id, "t", None);
+        forget(&person, &record.id).unwrap();
+        // With no dev mode known here, a start of the engine would fail.
+        download(&person, &record, "t").unwrap();
+        finish(&person, &record.id, "t", Err("late".into()));
+        assert!(read_state(&person, &record.id).is_none());
+        assert!(!running().contains_key(&record.id));
+        std::fs::remove_dir_all(top).unwrap();
+    }
+
+    #[test]
+    fn one_that_was_left_behind_takes_nothing_from_the_next() {
+        let (top, person, record) = someone();
+        registered(&person, &record.id, "new", None);
+        finish(&person, &record.id, "old", Err("no such host".into()));
+        assert_eq!(setup(&person, &record), json!({"state": "fetching"}));
+        finish(&person, &record.id, "new", Err("no such host".into()));
+        assert_eq!(setup(&person, &record), json!({"state": "failed", "reason": "no_network"}));
         std::fs::remove_dir_all(top).unwrap();
     }
 }

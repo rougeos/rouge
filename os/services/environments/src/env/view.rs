@@ -144,7 +144,13 @@ struct Sources {
 /// the folders, so none of these is reached through a symbolic link.
 fn sources(person: &Person, record: &Record) -> Res<Sources> {
     let store = person.folder_of(&record.id).join("store");
-    let run = person.run_of(&record.id);
+    let name = person.run_of(&record.id);
+    let parent = name.parent().ok_or("a path with no folder")?;
+    make_dir(parent)?;
+    // Through the opened folder: what is removed, made and opened up here is
+    // not somewhere a link leads.
+    let parent = open_directory(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
+    let run = by_fd(&parent).join(name.file_name().ok_or("a path with no name")?);
     // Emptied at each start: what the last engine left says that containers
     // run which do not.
     match std::fs::remove_dir_all(&run) {
@@ -158,12 +164,17 @@ fn sources(person: &Person, record: &Record) -> Res<Sources> {
     // make one; from outside, the runtime folder above keeps others out.
     let holders = run.join("sessions");
     make_dir(&holders)?;
-    std::fs::set_permissions(
-        &holders,
-        std::os::unix::fs::PermissionsExt::from_mode(0o1777),
-    )
-    .map_err(|e| format!("{}: {e}", holders.display()))?;
+    open_directory(&name.join("sessions"))
+        .and_then(|holders| std::fs::set_permissions(by_fd(&holders), std::os::unix::fs::PermissionsExt::from_mode(0o1777)))
+        .map_err(|e| format!("{}: {e}", holders.display()))?;
     let opened = |path: &Path| open_directory(path).map_err(|e| format!("{}: {e}", path.display()));
+    // A removal that was cut off has moved it aside.
+    match std::fs::create_dir(&store) {
+        Err(e) if e.kind() != std::io::ErrorKind::AlreadyExists => {
+            return Err(format!("{}: {e}", store.display()));
+        }
+        _ => {}
+    }
     let held = opened(&store)?;
     let tmp = by_fd(&held).join("tmp");
     match std::fs::create_dir(&tmp) {
@@ -180,7 +191,7 @@ fn sources(person: &Person, record: &Record) -> Res<Sources> {
     Ok(Sources {
         tmp,
         store: held,
-        run: opened(&run)?,
+        run: opened(&name)?,
         folders: folders
             .into_iter()
             .map(|f| person.open_folder(&f).map(|fd| (f, fd)))

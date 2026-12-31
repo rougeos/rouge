@@ -68,13 +68,12 @@ config:
   - install -Dm755 -t "%{install-root}%{libexecdir}/%{name}" services/environments/target/release/rouge-environments services/environments/target/release/rouge-env static/release/rouge-session
   # Nothing is linked into a target: the bus starts the service, and the
   # service wants the certificate socket and its server.
-  - install -Dm644 -t "%{install-root}%{userunitdir}" services/environments/units/rouge-environments.service services/environments/units/rouge-environments-certs.socket services/environments/units/rouge-environments-certs.service services/environments/units/rouge-environments-sessions.socket services/environments/units/rouge-environments-sessions.service services/environments/units/rouge-environments-commands.socket "services/environments/units/rouge-environments-engine@.service" "services/environments/units/rouge-environments-engine@.socket" services/environments/units/rouge-environments-first.path services/environments/units/rouge-environments-first.service
+  - install -Dm644 -t "%{install-root}%{userunitdir}" services/environments/units/rouge-environments.service services/environments/units/rouge-environments-certs.socket services/environments/units/rouge-environments-certs.service services/environments/units/rouge-environments-sessions.socket services/environments/units/rouge-environments-sessions.service services/environments/units/rouge-environments-commands.socket "services/environments/units/rouge-environments-engine@.service" "services/environments/units/rouge-environments-engine@.socket" services/environments/units/rouge-environments-first.service
   # The image of a new environment, named here alone (spec 43).
   - install -Dm644 services/environments/image "%{install-root}%{datadir}/rouge-environments/image"
   # The first environment is made at the switch of development mode: the user
   # manager watches the account's file, and looks once at each sign-in (T2867).
   - install -d "%{install-root}%{userunitdir}/graphical-session.target.wants"
-  - ln -s ../rouge-environments-first.path "%{install-root}%{userunitdir}/graphical-session.target.wants/rouge-environments-first.path"
   - ln -s ../rouge-environments-first.service "%{install-root}%{userunitdir}/graphical-session.target.wants/rouge-environments-first.service"
   # The sessions' socket is there from the sign-in on: Flatpak gives the
   # Terminal only a socket that is there when it starts (T2722). Nothing runs
