@@ -210,7 +210,12 @@ def run(work):
 
             try:
                 say(f"toplevel 300 200 33aa55 app={app}")
-                full()
+                say("fullscreen on")
+                say(f"buffer {SCREEN[0]} {SCREEN[1]}")
+                wait_for(lambda: mode() == "fullscreen", 10)
+                # (A window that opens with no token is not given the keyboard: a press in it gives it.)
+                ask(ctl, {"cmd": "test_click", "x": SCREEN[0] / 2, "y": SCREEN[1] / 2})
+                wait_for(lambda: find(tree(), "menu-bar-leave"), 10)
                 chord()
                 named = wait_for(lambda: find(tree(), "menu-bar-app-menu-name-menu"), 5)
                 check("menu-key.full-screen-opens-the-apps-menu", bool(named) and rows() is None, {"the app's menu": bool(named), "the system menu": rows(), "mode": mode()})
