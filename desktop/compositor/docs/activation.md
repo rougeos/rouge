@@ -568,6 +568,13 @@ Both go by the rules of every press: it opens one window, while it is still the 
 A question that is closed, or a no, gives nothing, and nor does a start with no question. A yes about one thing that
 a running app wants now opens nothing.
 
+## An app closed to be started again (T2969)
+
+"Start Again", in the dialog that linked an app to an environment, is one press for two things: the app's windows are
+asked to close (`{"apps":"quit","by":"link"}`), and once they are gone the piece starts the app. So that order needs an
+unused press and uses none of it, and the start is one from the desktop (below), with the press's own limits: the last
+press still, and asked within 10 s of it. After a press or a key anywhere else it opens behind, with the mark.
+
 ## A start from the desktop (T2803)
 
 A first start is slow: an app makes its caches, a question is read, a launcher updates itself and starts its new self
